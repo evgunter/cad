@@ -49,10 +49,10 @@ fn slack() -> f64 {
     (1e3 * Tol::witness().get().eps).max(1e-9)
 }
 
-fn vol(body: &Body<f64>) -> f64 {
+fn vol(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
         Tol::witness(),
     )
     .volume
@@ -346,7 +346,7 @@ fn a_cut_in_balls_rows_name_the_input_face_each_cut_divides() {
 /// **The in-band extent escalation row (band-scaled)**: a ball whose
 /// surface reaches into the top face's carrier by exactly the middle of
 /// the resolved band's [zero, escalate) window. The extent trilean
-/// (`bool_sphere_extent_gap`, margin `r − |s|`) can neither call it
+/// (`topo::BooleanOpsRead::SphereExtentGap`, margin `r − |s|`) can neither call it
 /// clear nor a definite escape — the two-tolerance shape's escalation
 /// half, placed FROM the band so the row is honest at every ε.
 #[test]

@@ -42,7 +42,7 @@
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
 //!   transverse there, or, for the tangent arm, definitely determined
-//!   one order up (`tangent_second_order`).
+//!   one order up (`geom_brep::WedgeRead::SecondOrder`).
 //! - **an iso family of one chart**: both faces on one surface key,
 //!   both edges `Chart` images in it on one iso family, and the chart
 //!   regular at the vertex.
@@ -121,15 +121,34 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
-use super::ops::Descendants;
+use super::ops::{Descendants, describe_minted_edges};
 use super::{BooleanError, Cell};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::readback::edge_sides_of;
+
+geom_core::decisions! {
+    /// Whether two edges join into one.
+    pub enum EdgeJoinRead {
+        /// A face is regular at the shared vertex.
+        RegularPoint,
+        /// The two faces meet at a crease.
+        CreaseAt,
+        /// The two edges are on one carrier.
+        OneCarrierPast,
+        /// The far end is on the first edge's carrier.
+        CarriedFar,
+        /// The joined edge comes a turn round.
+        FarATurnOn,
+        /// The joined edge is short of a turn.
+        FarShortOfATurn,
+    }
+}
 
 /// A joinable vertex's two edges: `gone` dies with the vertex, `kept`
 /// becomes the joined edge; `he` is `gone`'s half-edge that ends at the
@@ -141,8 +160,6 @@ struct Join<T> {
     kept: EdgeKey,
     far: VertexKey,
     closed: bool,
-    /// Whether both faces are planes and both edges lines on their one
-    /// intersection ([`planar_spec`]).
     planar: bool,
     /// Where the two edges are one on an iso family their carriers were
     /// read on, the worst Zero either reading's class gates decided
@@ -541,8 +558,9 @@ pub(super) fn singular_at<T: Decide>(
         return Ok(false);
     };
     let arm = points.fold((p - first).norm(), |d, (_, x)| d.min((p - x).norm()));
-    geom_core::k_stats::decide("join_regular_point", Margin::of(arm), band)
+    geom_core::k_stats::decide(EdgeJoinRead::RegularPoint, Margin::of(arm), band)
         .map(|sign| sign != Sign::Positive)
+        .map_err(Escalation::erased)
 }
 
 /// What `e`'s carrier holds at its end `w`, decided ([`crease_at`]).
@@ -603,11 +621,11 @@ fn crease_read<T: Decide>(
 ) -> Result<Crease, Indeterminate> {
     let mut undecided = None;
     for k in creases {
-        match geom_core::k_stats::param_order("edge_join_crease_at", t, k) {
+        match geom_core::k_stats::param_order(EdgeJoinRead::CreaseAt, t, k) {
             Ok(Sign::Zero) => return Ok(Crease::Decided),
             Ok(Sign::Positive | Sign::Negative) => {}
             Err(why) => {
-                undecided.get_or_insert(why);
+                undecided.get_or_insert(why.erased());
             }
         }
     }
@@ -1041,11 +1059,11 @@ fn one_carrier<T: geom::StoresFoot>(
         } else {
             Sign::Positive
         };
-        match geom_core::k_stats::param_order("edge_join_one_carrier_past", last, onto.at_w) {
+        match geom_core::k_stats::param_order(EdgeJoinRead::OneCarrierPast, last, onto.at_w) {
             Ok(past) if past == away => {}
             Ok(_) => return Ok(OneCarrier::Off),
             Err(why) => {
-                undecided.get_or_insert(why.into());
+                undecided.get_or_insert(why.erased().into());
             }
         }
     }
@@ -1492,7 +1510,7 @@ fn carried_far<T: Decide>(
         return None;
     }
     let past = if backward { tw - gx } else { gx - tw };
-    let pick = geom_core::k_stats::choose("edge_join_carried_far", Margin::of(past), "F39");
+    let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
@@ -1580,7 +1598,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                             let start = carrier.eval(if backward { t1 } else { t0 });
                             matches!(
                                 geom_core::k_stats::decide(
-                                    "edge_join_far_a_turn_on",
+                                    EdgeJoinRead::FarATurnOn,
                                     Margin::of((far - start).norm()),
                                     band
                                 ),
@@ -1589,7 +1607,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                         };
                         let short = matches!(
                             geom_core::k_stats::decide(
-                                "edge_join_far_short_of_a_turn",
+                                EdgeJoinRead::FarShortOfATurn,
                                 Margin::of(past),
                                 band
                             ),
@@ -1682,75 +1700,10 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
     })
 }
 
-/// **The joined edge of two planes' line**: the line that
-/// [`geom_brep::edge_line`] gives it, asked the kept piece's first and then
-/// `gone`'s. The two pieces of a split hold one line; two drawn apart hold
-/// two, and a short one's run on along a long one can miss the far vertex
-/// where the long one's reaches the short one's end. The description is the
-/// two planes' intersection, which each piece's already is, at the joined
-/// span's own middle: a piece's selector can be about its own line's
-/// parameters.
-fn planar_spec<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    join: &Join<T>,
-    band: Band,
-) -> Result<geom_brep::EdgeCurveSpec<T>, BooleanError> {
-    let desync = |what| BooleanError::JoinDesync { what };
-    let members = body.kev_merged_members(join.he)?;
-    let &member = members
-        .iter()
-        .find(|m| m.edge == join.kept)
-        .ok_or(desync("a joined edge is not the kill's merged member"))?;
-    let held = |edge: EdgeKey| body.proven_edge(edge).certified();
-    let Some(geom_brep::EdgeDescription::Intersection { pair, .. }) =
-        held(join.kept).map(geom_brep::EdgeCurve::description)
-    else {
-        return Err(desync(
-            "a planar join's piece is not its planes' intersection",
-        ));
-    };
-    let [key_a, key_b] = pair.keys();
-    let on = |key| {
-        body.get_surface(key)
-            .map_err(|_| desync("a planar join's plane does not resolve"))
-    };
-    let lines = [join.kept, join.gone]
-        .into_iter()
-        .filter_map(|edge| held(edge)?.carrier().as_line());
-    let geom_brep::EdgeLine { line, length } = geom_brep::edge_line(
-        lines,
-        (member.start, member.end),
-        [on(key_a)?, on(key_b)?],
-        band,
-    )
-    .map_err(on_faces)?;
-    let carrier = geom::Curve3::Line(line);
-    Ok(geom_brep::EdgeCurveSpec {
-        description: geom_brep::EdgeDescriptionSpec::Intersection {
-            pair: *pair,
-            selector: geom_brep::CurveSelector::Witness(carrier.mid_point(T::zero(), length)),
-        },
-        carrier,
-        param_start: T::zero(),
-        param_end: length,
-    })
-}
-
-/// An edge's line read in band of its ends or its faces: the input's.
-const fn on_faces(diag: Indeterminate) -> BooleanError {
-    BooleanError::Escalated {
-        decision: super::BooleanDecision::EdgeOnFaces,
-        diag,
-    }
-}
-
 /// Joins at `w` (module docs): `gone` dies with `w` through `kev`, and
 /// `kept`, re-based onto `gone`'s far end, is restated over both edges'
-/// span: two planes' edge on the line [`planar_spec`] gives it, any other on
-/// the kept edge's own carrier ([`joined_spec`]).
-///
-/// A planar join's line read in band of one of its planes is the input's,
-/// as an edge's description is (`ops::of_describe`).
+/// span: a planar join as the chord its faces then describe, a curved
+/// one on its own carrier ([`joined_spec`]).
 fn join_one<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     w: VertexKey,
@@ -1759,20 +1712,29 @@ fn join_one<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let spec = if join.planar {
-        planar_spec(body, join, band)?
+        let members = body.kev_merged_members(join.he)?;
+        members
+            .iter()
+            .find(|m| m.edge == join.kept)
+            .map(|m| crate::EdgeCurveSpec::line_between(m.start, m.end))
+            .ok_or(BooleanError::JoinDesync {
+                what: "a joined edge is not the kill's merged member",
+            })?
     } else {
         joined_spec(body, w, join, band)?
     };
-    let killed = body
-        .kev_describing(join.he, &[(join.kept, spec)], tol)
-        .map_err(|refusal| {
-            let line = geom::CurveKind::Line;
-            crate::merge_faces::edge_on_faces_reading(line, &refusal)
-                .filter(|_| join.planar)
-                .map_or_else(|| refusal.into(), on_faces)
-        })?;
+    let killed = body.kev_describing(join.he, &[(join.kept, spec)], tol)?;
     debug_assert_eq!(killed.killed_vertex, w, "the kill takes the joined vertex");
-    Ok(())
+    if !join.planar {
+        return Ok(());
+    }
+    describe_minted_edges(
+        body,
+        &[join.kept],
+        &crate::merge_faces::MergeCoplanarOutcome::default(),
+        band,
+        tol,
+    )
 }
 
 /// **An undecided crease is the join's undecided reading**
@@ -2457,7 +2419,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("dihedral_arm"),
+            predicate: Some(geom_brep::WedgeRead::Arm.key()),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -2651,11 +2613,18 @@ mod undecided_text {
     /// lever alone, with the unreadable note where its margin is poison.
     #[test]
     fn the_booleans_undecided_join_ends_once() {
-        let regularity =
-            |margin| boolean_text(JoinReading::Regularity(diag("dihedral_arm", margin)));
+        let regularity = |margin| {
+            boolean_text(JoinReading::Regularity(diag(
+                geom_brep::WedgeRead::Arm.key(),
+                margin,
+            )))
+        };
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
-                geom_brep::IsoFamilyRefusal::Undecided(diag("pcurve_chart_radial_moving", margin)),
+                geom_brep::IsoFamilyRefusal::Undecided(diag(
+                    geom_brep::ChartClass::RadialMoving.key(),
+                    margin,
+                )),
             ))
         };
         let cases = [
@@ -3892,409 +3861,5 @@ mod at_rest_standing {
             })
             .collect();
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    }
-}
-
-#[cfg(test)]
-mod held_line {
-    //! **An edge's line is held once**: which line an edge has after it is
-    //! described again, joined, or moved ([`geom_brep::edge_line`]).
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-    use std::collections::BTreeSet;
-
-    use geom_core::k_stats::{Bracket, Recorded};
-    use geom_core::{Band, Decide, Interval, Point3, Sign, Tol, Vec3};
-
-    use super::super::{BooleanDecision, BooleanError};
-    use crate::body::Body;
-    use crate::test_support_fixtures::brick;
-    use crate::{EdgeKey, VertexKey};
-
-    fn tol() -> Tol {
-        Tol::witness()
-    }
-
-    fn band() -> Band {
-        Band::linear(tol()).unwrap()
-    }
-
-    fn at<T: Decide>(body: &Body<T>, v: VertexKey) -> Point3<T> {
-        *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
-    }
-
-    fn curve<T: Decide>(body: &Body<T>, e: EdgeKey) -> geom_brep::EdgeCurve<T> {
-        body.edge(e).unwrap().certified().unwrap().clone()
-    }
-
-    fn direction(body: &Body<f64>, e: EdgeKey) -> Vec3<f64> {
-        curve(body, e).carrier().as_line().unwrap().dir.get()
-    }
-
-    /// The brick's edge along x at `y = z = 0`.
-    fn x_edge(body: &Body<f64>) -> EdgeKey {
-        let on = |v| {
-            let p = at(body, v);
-            p.y.abs() < 1e-6 && p.z.abs() < 1e-6
-        };
-        body.edges()
-            .map(|(e, _)| e)
-            .find(|&e| {
-                let (a, b) = crate::query::edge_ends(body, e);
-                on(a) && on(b)
-            })
-            .unwrap()
-    }
-
-    fn redescribe<T: Decide + crate::props::AtRestPolicy>(
-        body: &mut Body<T>,
-        edges: impl IntoIterator<Item = EdgeKey>,
-    ) -> Result<(), BooleanError> {
-        super::super::ops::describe_edges(body, edges, &[], band(), tol())
-            .map_err(super::super::ops::of_describe)
-    }
-
-    /// `e` is described as the transverse intersection of its two faces.
-    fn is_its_faces_intersection(body: &Body<f64>, e: EdgeKey) {
-        let d = body.get_edge(e).unwrap().clone();
-        let (sf, sg) = crate::readback::edge_sides_of(body, e, &d).surfaces();
-        let c = curve(body, e);
-        assert!(
-            matches!(c.description(), geom_brep::EdgeDescription::Intersection { pair, .. }
-                if *pair == geom_brep::SurfacePair::new(sf, sg)),
-            "{:?}",
-            c.description()
-        );
-    }
-
-    /// A brick a millimetre along x, turned a third of a radian about z and
-    /// carried 600 m out, and each edge's stored direction by its key.
-    fn sliver_far_out() -> (Body<f64>, Vec<(EdgeKey, Vec3<f64>)>) {
-        use geom_core::{RigidMotion, UnitVec3};
-        let body = brick::<f64>((0.0, 1e-3), (0.0, 1.0), (0.0, 1.0), tol());
-        let turn = RigidMotion::rotation(UnitVec3::exact_z(), 0.3).unwrap();
-        let out = RigidMotion::translation(Vec3::new(500.1, 300.7, 200.3)).unwrap();
-        let body = crate::transform_rigid(&body, &turn).unwrap();
-        let body = crate::transform_rigid(&body, &out).unwrap();
-        let held = body
-            .edges()
-            .map(|(e, _)| (e, direction(&body, e)))
-            .collect();
-        (body, held)
-    }
-
-    /// **An edge split and joined back holds the line it held**: every edge
-    /// of a millimetre brick 600 m out. Its ends are worth about `1e-13` m
-    /// there, so a line redrawn between them turns by about `1e-10`. Red
-    /// with the joined edge drawn as the chord of its ends.
-    #[test]
-    fn an_edge_split_and_joined_back_holds_its_line() {
-        let (whole, held) = sliver_far_out();
-        for &(e, d) in &held {
-            let mut body = whole.clone();
-            let (t0, t1) = curve(&body, e).params();
-            body.split_edge(e, geom::mid_param(t0, t1), tol()).unwrap();
-            let joins = body.join_edges(band(), tol()).unwrap();
-            assert_eq!(joins.len(), 1);
-            is_its_faces_intersection(&body, joins[0].kept);
-            let turn = d.cross(direction(&body, joins[0].kept)).norm();
-            assert!(turn < 1e-14, "{e:?}: turned by {turn:e}");
-        }
-    }
-
-    /// **An edge described again holds the line it held**
-    /// ([`super::super::ops::describe_edges`], which every boolean, merge
-    /// and split runs over its edges): the millimetre brick 600 m out, all
-    /// its edges described again. Red with a line redrawn between its ends.
-    #[test]
-    fn an_edge_described_again_holds_its_line() {
-        let (mut body, held) = sliver_far_out();
-        redescribe(&mut body, held.iter().map(|&(e, _)| e)).unwrap();
-        for (e, d) in held {
-            let turn = d.cross(direction(&body, e)).norm();
-            assert!(turn < 1e-14, "{e:?}: turned by {turn:e}");
-        }
-    }
-
-    /// An edge whose stored line stands `off` along y from its vertices,
-    /// described again, then split onto a vertex 0.7 zeros on the other side
-    /// of them: what the two doors recorded, and whether the split built.
-    fn described_then_split<T: Decide + crate::props::AtRestPolicy>(off: T) -> (Recorded, bool) {
-        let extents = ((0.0, 2.0), (0.0, 1.0), (0.0, 1.0));
-        let mut body = brick::<T>(extents.0, extents.1, extents.2, tol());
-        // The brick is built alike at every scalar, so its keys are read
-        // where its coordinates are plain numbers.
-        let plain = brick::<f64>(extents.0, extents.1, extents.2, tol());
-        let e = x_edge(&plain);
-        let c = curve(&body, e);
-        let line = c.carrier().as_line().unwrap();
-        let lifted = geom::Line {
-            origin: line.origin + Vec3::new(T::zero(), off, T::zero()),
-            dir: line.dir,
-        };
-        let spec = geom_brep::EdgeCurveSpec {
-            carrier: geom::Curve3::Line(lifted),
-            ..c.restated_spec()
-        };
-        body.set_edge_curve(e, spec, tol()).unwrap();
-        let partner = plain
-            .vertices()
-            .map(|(v, _)| v)
-            .find(|&v| at(&plain, v).y > 0.5 && at(&plain, v).z > 0.5)
-            .unwrap();
-        let key = body.get_vertex(partner).unwrap().point;
-        body.points[key] = Point3::new(T::one(), T::from_f64(-0.7 * band().zero()), T::zero());
-        let log = Bracket::open();
-        let described = redescribe(&mut body, [e]);
-        let (t0, t1) = curve(&body, e).params();
-        let split = body.split_edge_onto(e, geom::mid_param(t0, t1), partner, tol());
-        (log.finish(), described.is_ok() && split.is_ok())
-    }
-
-    /// **A box that certifies holds for every member of it.** The line
-    /// stands 0.45 to 0.501 zeros from its vertices. The witness, at 0.501,
-    /// redraws it, and so does the box, undecided. A member at 0.45 keeps
-    /// it, and its split is refused in band. So the box must not record what
-    /// its witness records with nothing left undecided. Red while the pick is
-    /// read outside the record.
-    #[test]
-    fn a_box_whose_members_keep_different_lines_does_not_certify() {
-        let zero = band().zero();
-        let (near, far) = (0.45 * zero, 0.501 * zero);
-        let signs = |r: &Recorded| -> Vec<(&'static str, Sign)> {
-            r.verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
-        };
-        let (witness, witness_built) = described_then_split::<f64>(far);
-        let (_, member_built) = described_then_split::<f64>(near);
-        let (over, _) = described_then_split::<Interval>(Interval::from_bounds(near, far));
-        assert!(witness_built && !member_built, "the premise: the two part");
-        let certifies = over.escalations.is_empty()
-            && signs(&over) == signs(&witness)
-            && over.marks == witness.marks;
-        assert!(!certifies, "certified over a member that refuses");
-    }
-
-    /// **An edge described again ends at its vertices.** A split vertex is
-    /// moved 0.6 zeros along its edge, and the edges described; then again.
-    /// Each move is one the move's own gate admits from a line that ends at
-    /// the vertex. Red where a kept line keeps an interval that stops short
-    /// of it: the second move reads 1.2 zeros.
-    #[test]
-    fn a_vertex_moved_along_its_line_twice_is_admitted_twice() {
-        let mut body = brick::<f64>((0.0, 2.0), (0.0, 1.0), (0.0, 1.0), tol());
-        let e = x_edge(&body);
-        let (t0, t1) = curve(&body, e).params();
-        let w = body
-            .split_edge(e, geom::mid_param(t0, t1), tol())
-            .unwrap()
-            .vertex;
-        for turn in 0..2 {
-            let to = at(&body, w) + Vec3::new(0.6 * band().zero(), 0.0, 0.0);
-            let run = body.vertex_orbit_linked(w);
-            let gate = body.certify_rebased_run(&run, to, tol());
-            assert!(gate.is_ok(), "move {turn}: {gate:?}");
-            body.move_vertices(&[w], to).unwrap();
-            let edges = body.edges_of_vertex(w).unwrap();
-            redescribe(&mut body, edges).unwrap();
-        }
-    }
-
-    /// A ten-metre edge split `cut` along, the split vertex `off` zeros out
-    /// of its line, each piece the chord of its ends. `shared`: stated as a
-    /// row of both planes' charts. `turned`: the second piece run the other
-    /// way. Answers the longer piece's direction too.
-    fn bent(cut: f64, off: f64, shared: bool, turned: bool) -> (Body<f64>, VertexKey, Vec3<f64>) {
-        let mut body = brick::<f64>((0.0, 10.0), (0.0, 1.0), (0.0, 1.0), tol());
-        let e = x_edge(&body);
-        let c = curve(&body, e);
-        let (t0, t1) = c.params();
-        let t = if c.carrier().eval(t0).x < 5.0 {
-            t0 + cut
-        } else {
-            t1 - cut
-        };
-        let made = body.split_edge(e, t, tol()).unwrap();
-        let key = body.get_vertex(made.vertex).unwrap().point;
-        body.points[key].y += off * band().zero();
-        if turned {
-            let d = body.get_edge_mut(made.new_edge).unwrap();
-            core::mem::swap(&mut d.he_plus, &mut d.he_minus);
-        }
-        let mut long = (0.0, Vec3::unit_x());
-        for piece in body.edges_of_vertex(made.vertex).unwrap() {
-            let d = body.get_edge(piece).unwrap().clone();
-            let (sf, sg) = crate::readback::edge_sides_of(&body, piece, &d).surfaces();
-            let (v0, v1) = crate::query::edge_ends(&body, piece);
-            let (line, len) = geom::Line::chord(at(&body, v0), at(&body, v1));
-            if len > long.0 {
-                long = (len, line.dir.get());
-            }
-            let carrier = geom::Curve3::Line(line);
-            let pair = geom_brep::SurfacePair::new(sf, sg);
-            let selector = if shared {
-                let on = |k| body.get_surface(k).unwrap();
-                geom_brep::analytic_shared_row(
-                    pair,
-                    [(sf, on(sf)), (sg, on(sg))],
-                    &carrier,
-                    (0.0, len),
-                    band(),
-                )
-                .expect("a row of both planes' charts")
-            } else {
-                geom_brep::CurveSelector::Witness(carrier.mid_point(0.0, len))
-            };
-            let spec = geom_brep::EdgeCurveSpec {
-                description: geom_brep::EdgeDescriptionSpec::Intersection { pair, selector },
-                carrier,
-                param_start: 0.0,
-                param_end: len,
-            };
-            body.set_edge_curve(piece, spec, tol()).unwrap();
-        }
-        (body, made.vertex, long.1)
-    }
-
-    /// The one join of [`bent`]'s body, valid: how far from the line along
-    /// `along` through one of its ends the joined edge's own stands at the
-    /// other, in metres.
-    fn joined_off((mut body, w, along): (Body<f64>, VertexKey, Vec3<f64>), label: &str) -> f64 {
-        let joins = body
-            .join_edges(band(), tol())
-            .unwrap_or_else(|e| panic!("{label}: {e:?}"));
-        let [join] = &joins[..] else {
-            panic!("{label}: one join, got {}", joins.len())
-        };
-        assert_eq!(join.vertex, w, "{label}");
-        crate::validate_geometric(&body, tol()).unwrap_or_else(|e| panic!("{label}: {e:?}"));
-        is_its_faces_intersection(&body, join.kept);
-        let (t0, t1) = curve(&body, join.kept).params();
-        along.cross(direction(&body, join.kept)).norm() * (t1 - t0)
-    }
-
-    /// **A long edge joined to a short piece keeps the long one's line**,
-    /// whichever the join keeps and whichever way each runs: a ten-metre
-    /// edge split a millimetre from either end, the split vertex 0.4 of the
-    /// band's zero off its line. The short piece's direction is worth
-    /// thousands of bands over ten metres, so the joined edge cannot run on
-    /// along it; the long one's reaches the short one's end. Red with the
-    /// kept piece's line run on whether or not it holds the edge, with the
-    /// chord drawn where it does not, and with `gone`'s line taken as it
-    /// runs and not turned with the joined edge.
-    #[test]
-    fn a_long_edge_joined_to_a_short_piece_keeps_the_long_ones_line() {
-        for cut in [1e-3, 10.0 - 1e-3] {
-            for turned in [false, true] {
-                let label = format!("cut {cut} turned {turned}");
-                let off = joined_off(bent(cut, 0.4, false, turned), &label);
-                assert!(off < 1e-2 * band().zero(), "{label}: {off:e} m off");
-            }
-        }
-    }
-
-    /// **Where neither piece's line holds the edge, it is drawn anew**
-    /// through the two ends: a ten-metre edge split at its middle, the split
-    /// vertex 0.9 zeros off its line, so either half run on passes the
-    /// other's end by nearly two. Red with a line kept that does not hold.
-    #[test]
-    fn where_neither_piece_holds_the_joined_edge_it_is_the_chord() {
-        for turned in [false, true] {
-            let (body, w, _) = bent(5.0, 0.9, false, turned);
-            let label = format!("turned {turned}");
-            let off = joined_off((body, w, Vec3::unit_x()), &label);
-            assert!(off < 1e-2 * band().zero(), "{label}: {off:e} m off");
-        }
-    }
-
-    /// **Two pieces stated as shared rows of their planes join**, whichever
-    /// line the joined edge takes. A shared row's images are of its own
-    /// carrier's parameter, so they are carried onto no other line, nor onto
-    /// the same one measured from elsewhere. Red with a piece's selector
-    /// kept.
-    #[test]
-    fn pieces_stated_as_shared_rows_join_on_any_line() {
-        for (cut, off) in [(5.0, 0.0), (5.0, 0.45), (1e-3, 0.4), (10.0 - 1e-3, 0.4)] {
-            joined_off(bent(cut, off, true, false), &format!("cut {cut} off {off}"));
-        }
-    }
-
-    /// **A planar join's line read in band of its plane is the input's**: a
-    /// ten-metre edge whose far vertex stands 1.5 zeros off its floor. No
-    /// piece's line reaches it, and the chord that does is in band there.
-    /// Red with the kill's refusal handed on as the kernel's.
-    #[test]
-    fn a_planar_join_in_band_of_a_plane_refuses_as_the_inputs() {
-        let (mut body, w, _) = bent(5.0, 0.0, false, false);
-        let (v0, v1) = crate::query::edge_ends(&body, body.edges_of_vertex(w).unwrap()[0]);
-        let far = if v0 == w { v1 } else { v0 };
-        let key = body.get_vertex(far).unwrap().point;
-        body.points[key].y += 1.5 * band().zero();
-        let only = |v| v == w;
-        let refusal = super::join_all(&mut body, band(), tol(), &only, &BTreeSet::new())
-            .expect_err("in band");
-        assert!(
-            matches!(
-                refusal,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::EdgeOnFaces,
-                    ..
-                }
-            ),
-            "{refusal:?}"
-        );
-    }
-
-    /// **A smooth edge's line is not asked whether it holds**: a chord across
-    /// a brick's top, both faces on one plane, whose line stands 0.45 to
-    /// 0.501 zeros from its vertices in that plane. It is described by where
-    /// it rests, on the carrier it has, whichever line a crossing would take.
-    /// Red where the line is picked before the crossing is read.
-    #[test]
-    fn a_smooth_edge_is_described_without_asking_its_line() {
-        let zero = band().zero();
-        let plain = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
-        let mut body = brick::<Interval>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
-        let top = plain
-            .faces()
-            .map(|(f, _)| f)
-            .find(|&f| {
-                let mut ends = plain
-                    .proven_face(f)
-                    .edges()
-                    .into_iter()
-                    .flat_map(|e| e.ends);
-                ends.all(|v| at(&plain, v).z > 0.5)
-            })
-            .unwrap();
-        let halves: Vec<_> = plain
-            .proven_face(top)
-            .edges()
-            .into_iter()
-            .map(|e| e.half)
-            .collect();
-        let start = |h| body.get_half_edge(h).unwrap().start;
-        let (p, q) = (at(&body, start(halves[0])), at(&body, start(halves[2])));
-        let (line, len) = geom::Line::chord(p, q);
-        let across = line.dir.get().cross(Vec3::unit_z());
-        let off = Interval::from_bounds(0.45 * zero, 0.501 * zero);
-        let cap = body.get_face(top).unwrap().surface;
-        let spec = geom_brep::EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::chart(cap),
-            carrier: geom::Curve3::Line(geom::Line {
-                origin: line.origin + across * off,
-                dir: line.dir,
-            }),
-            param_start: Interval::from_bounds(0.0, 0.0),
-            param_end: len,
-        };
-        let site = crate::euler::MefSite::Chords {
-            he1: halves[0],
-            he2: halves[2],
-        };
-        let made = body
-            .mef(site, spec, crate::euler::FaceSurface::Inherit, tol())
-            .unwrap();
-        let got = redescribe(&mut body, [made.edge]);
-        assert!(got.is_ok(), "{got:?}");
     }
 }

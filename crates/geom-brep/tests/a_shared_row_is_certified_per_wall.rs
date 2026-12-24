@@ -24,7 +24,7 @@ use geom_brep::keys::SurfaceKey;
 use geom_brep::pcurve_cache::{Pcurve, PcurveCache};
 use geom_brep::{
     CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
-    EdgeDraft, NurbsLane, RowRefusal, SharedRow, Structural, SurfacePair,
+    IntersectionDraft, NurbsLane, RowRefusal, SharedRow, Structural, SurfacePair,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -213,17 +213,14 @@ impl Pair {
         .expect("the draft's edge certifies");
         let (t0, t1) = edge.params();
         let [ia, ib] = images.map(|pcurve| geom_brep::ChartImage::Image { pcurve, t0, t1 });
-        EdgeDraft::of(Some(&edge), (p0, p1))
-            .crossing([self.wall(0), self.wall(1)], band())
-            .expect("at a point scalar the draft's line is decided")
-            .shared_row(
-                self.pair(),
-                [
-                    (self.keys[0], self.wall(0), ia),
-                    (self.keys[1], self.wall(1), ib),
-                ],
-                band(),
-            )
+        IntersectionDraft::of(Some(&edge), p0, p1).shared_row(
+            self.pair(),
+            [
+                (self.keys[0], self.wall(0), ia),
+                (self.keys[1], self.wall(1), ib),
+            ],
+            band(),
+        )
     }
 }
 

@@ -79,6 +79,15 @@ use crate::pcurves::{SiteCarriers, SiteHalf, SiteRows};
 use geom_core::Tol;
 use slotmap::SecondaryMap;
 
+geom_core::decisions! {
+    /// Whether an edge still lies on a face whose surface is being
+    /// replaced.
+    pub enum AttachRead {
+        /// The edge is on the new surface.
+        RechartBoundary,
+    }
+}
+
 impl<T: Decide> Body<T> {
     /// The door [`Construct::set_face_surface`](crate::construction::Construct::set_face_surface) forwards to;
     /// documented there.
@@ -752,7 +761,7 @@ impl<T: Decide> Body<T> {
         (plane, band): (&Surface<T>, Band),
     ) -> Result<(), EulerOpError> {
         let on_plane = |residual: T, on: EntityId| match decide(
-            "rechart_boundary_residual",
+            AttachRead::RechartBoundary,
             Margin::of(residual),
             band,
         ) {
@@ -764,7 +773,7 @@ impl<T: Decide> Body<T> {
                 door,
                 face,
                 on,
-                diag,
+                diag: diag.erased(),
             }),
         };
         let mut ends = self.edge_ends(edge);
@@ -1344,7 +1353,7 @@ impl<T: Decide> Body<T> {
             geom_brep::DraftedIntersection::Kept(description) => {
                 self.restate_edge(site, edge, description, tol)
             }
-            geom_brep::DraftedIntersection::Line(spec) => self.set_edge_curve(edge, spec, tol),
+            geom_brep::DraftedIntersection::Chord(spec) => self.set_edge_curve(edge, spec, tol),
         }
     }
 

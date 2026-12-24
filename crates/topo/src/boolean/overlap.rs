@@ -52,6 +52,16 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_normal::NormalAtError;
 use crate::star::corner::{Holds, Leaving};
 
+geom_core::decisions! {
+    /// How two faces on one carrier overlap.
+    pub enum OverlapRead {
+        /// The two face one way.
+        Senses,
+        /// Which of two cuts along an edge comes first.
+        CutOrder,
+    }
+}
+
 /// **Why [`overlap`] gave no answer.**
 #[derive(Clone, Debug)]
 pub enum OverlapRefusal {
@@ -355,15 +365,11 @@ fn one_sense<T: Decide>(
     })?;
     let na = normal_at(a, p, band)?;
     let nb = turned(normal_at(b, p, band)?, reversed);
-    match crate::validate::decide(
-        "bool_overlap_senses",
-        Margin::levered(na.dot(nb), arm),
-        band,
-    ) {
+    match crate::validate::decide(OverlapRead::Senses, Margin::levered(na.dot(nb), arm), band) {
         Ok(Sign::Positive) => Ok(()),
         Ok(Sign::Negative) => Err(OverlapRefusal::OppositeSenses),
         Ok(Sign::Zero) => Err(OverlapRefusal::Unread(OverlapUnread::SquareNormals)),
-        Err(diag) => Err(OverlapRefusal::Senses(diag)),
+        Err(diag) => Err(OverlapRefusal::Senses(diag.erased())),
     }
 }
 
@@ -434,12 +440,11 @@ fn loops<T: Decide>(
 fn edge_span<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
-) -> Result<(&geom::Curve3<T>, (T, T)), OverlapRefusal> {
-    edge_record(body, he).map(|(curve, _)| curve)
+) -> Result<(geom::Curve3<T>, (T, T)), OverlapRefusal> {
+    let (curve, _) = edge_record(body, he)?;
+    let edge = half_edge(body, he)?.edge;
+    Ok(crate::straight_edge::carrier_read(body, edge, curve))
 }
-
-/// A certified carrier and its span.
-type CarrierSpan<'a, T> = (&'a geom::Curve3<T>, (T, T));
 
 /// Half-edge `he`, one of a face's loops ([`loops`]): a miss is a torn
 /// body ([`OverlapUnread::TornBoundary`]).
@@ -451,14 +456,13 @@ fn half_edge<T: Decide>(
         .ok_or(OverlapRefusal::Unread(OverlapUnread::TornBoundary))
 }
 
-/// The certified carrier and span of half-edge `he`'s edge, and the
-/// edge's record. A record that does not resolve past a resolved face is
+/// The certified curve of half-edge `he`'s edge, and the edge's record. A record that does not resolve past a resolved face is
 /// a torn body ([`OverlapUnread::TornBoundary`]); a curve with no
 /// certificate is [`OverlapUnread::UncertifiedEdge`].
 fn edge_record<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
-) -> Result<(CarrierSpan<'_, T>, &crate::entity::Edge), OverlapRefusal> {
+) -> Result<(&geom_brep::EdgeCurve<T>, &crate::entity::Edge), OverlapRefusal> {
     let edge = body.linked_edge(
         half_edge(body, he)?.edge,
         crate::entity::EntityId::HalfEdge(he),
@@ -468,7 +472,7 @@ fn edge_record<T: Decide>(
         .curve()
         .certified()
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedEdge))?;
-    Ok(((curve.carrier(), curve.params()), edge.record()))
+    Ok((curve, edge.record()))
 }
 
 /// The corner of `face` at its vertex `v`: each, where its loops pass `v`
@@ -530,7 +534,8 @@ fn half_plane<T: Decide>(
     he: HalfEdgeKey,
     p: Point3<T>,
 ) -> Result<Corner<T>, OverlapRefusal> {
-    let ((carrier, (t0, t1)), edge) = edge_record(body, he)?;
+    let (curve, edge) = edge_record(body, he)?;
+    let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
     let forward = edge.he_plus == he;
     let t = carrier
         .param_near(p, geom::mid_param(t0, t1))
@@ -694,7 +699,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
     for cycle in loops(x)? {
         for he in cycle {
             let (carrier, (t0, t1)) = edge_span(x.0, he)?;
-            let span = Span::new(carrier, (t0, t1));
+            let span = Span::new(&carrier, (t0, t1));
             let located = boundary.located(&span, band);
             if let Some(fault) = located.fault() {
                 keep(OverlapRefusal::Meeting(fault))?;
@@ -703,7 +708,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
             // The ends sorted with the cuts, so a window's end at one is
             // one cut there.
             let mut cuts = [t0, t1].into_iter().chain(located.cuts()).collect();
-            let speed = geom::carrier_speed::speed_at_any(carrier, geom::mid_param(t0, t1));
+            let speed = geom::carrier_speed::speed_at_any(&carrier, geom::mid_param(t0, t1));
             if let Err(r) = sort_params(&mut cuts, speed, band) {
                 keep(r)?;
                 continue;
@@ -740,11 +745,8 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(
     'next: for &p in params.iter() {
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
-            match crate::validate::decide(
-                "bool_overlap_cut_order",
-                Margin::of((p - q) * speed),
-                band,
-            ) {
+            match crate::validate::decide(OverlapRead::CutOrder, Margin::of((p - q) * speed), band)
+            {
                 Ok(Sign::Negative) => {
                     at = i;
                     break;
@@ -752,7 +754,9 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(
                 Ok(Sign::Zero) => continue 'next,
                 Ok(Sign::Positive) => {}
                 Err(diag) => {
-                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(diag)));
+                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(
+                        diag.erased(),
+                    )));
                 }
             }
         }

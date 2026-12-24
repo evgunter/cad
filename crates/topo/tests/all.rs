@@ -102,12 +102,14 @@ mod a_glued_class_is_read_whole;
 mod a_keel_on_the_floor_subtracts_as_a_slit;
 #[path = "a_keel_wrapped_at_both_ends_splits_as_a_ring.rs"]
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
-#[path = "a_kept_line_splits_over_a_box.rs"]
-mod a_kept_line_splits_over_a_box;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
 #[path = "a_rotation_squares_a_line_direction_how_often.rs"]
 mod a_rotation_squares_a_line_direction_how_often;
+#[path = "a_run_out_along_two_edges_and_back_along_one_chord_builds.rs"]
+mod a_run_out_along_two_edges_and_back_along_one_chord_builds;
+#[path = "a_run_past_a_slit_of_its_own_operand_takes_the_ties_order.rs"]
+mod a_run_past_a_slit_of_its_own_operand_takes_the_ties_order;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
@@ -316,8 +318,6 @@ mod r2_probes;
 mod readback_sense_kind;
 #[path = "records_cite_their_decision.rs"]
 mod records_cite_their_decision;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "result_gate_sites.rs"]
 mod result_gate_sites;
 #[path = "review_4996_carry_probes.rs"]
@@ -438,6 +438,8 @@ mod wedge_flush_review_probes;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "f7d_delta_probes.rs"]
 mod f7d_delta_probes;
+#[path = "fuzz_ops_along_one_line.rs"]
+mod fuzz_ops_along_one_line;
 #[path = "probe_census.rs"]
 mod probe_census;
 #[path = "probe_s5_sectors.rs"]

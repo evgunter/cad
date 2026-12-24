@@ -45,6 +45,10 @@ pub(crate) struct BoundaryEdge<'a, T: geom_core::Real> {
     pub(crate) start: (VertexKey, Point3<T>),
     /// Its certified curve.
     pub(crate) curve: &'a geom_brep::EdgeCurve<T>,
+    /// That curve's course ([`crate::straight_edge::carrier_read`]), for a
+    /// reader of where the boundary runs. Its parameter is not the stored
+    /// one, so a place that an operation keeps is read on `curve`.
+    course: (geom::Curve3<T>, (T, T)),
     /// The edge's two vertices, its span's start first.
     pub(crate) ends: [VertexKey; 2],
 }
@@ -83,12 +87,18 @@ impl<T: Decide> FaceBoundary<'_, T> {
     }
 
     /// **Every meeting of `swept` with the boundary, read past each
-    /// member's refusal** ([`curve_face::located`]).
+    /// member's refusal** ([`curve_face::located`]), each edge on its
+    /// course.
     pub(crate) fn located(&self, swept: &Span<'_, T>, band: Band) -> curve_face::Located<T>
     where
         T: geom::StoresFoot,
     {
-        curve_face::located(swept, &self.spans(), &self.lone_points(), band)
+        let courses: Vec<_> = self
+            .edges
+            .iter()
+            .map(|e| (e.start.1, Span::new(&e.course.0, e.course.1)))
+            .collect();
+        curve_face::located(swept, &courses, &self.lone_points(), band)
     }
 }
 
@@ -129,6 +139,7 @@ pub(crate) fn face_boundary<T: Decide>(
                     key: ek,
                     start: (half.start, start),
                     curve,
+                    course: crate::straight_edge::carrier_read(y, ek, curve),
                     ends: [from, to],
                 });
             }

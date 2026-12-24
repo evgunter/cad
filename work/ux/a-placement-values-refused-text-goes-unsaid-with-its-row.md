@@ -2,10 +2,13 @@
 id: a-placement-values-refused-text-goes-unsaid-with-its-row
 kind: issue
 title: Text that a placement's value refused goes unsaid when its row goes
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
+closed: 2026-12-24
+pr: 10235
 ---
 
 ## Finding
@@ -24,3 +27,7 @@ by the editor's proposal, and not held by the document.
 
 The same sentence (`offer::TextGone`) as the value's row goes, by an Undo and
 by a mate added in the editor.
+
+## Closed (2026-12-24)
+
+PR 10235. The text is said as its row goes, a value's and an offset's alike.

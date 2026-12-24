@@ -89,6 +89,8 @@ mod a_dual_stores_a_searched_crossing_as_its_record_does;
 mod a_failure_is_one_value;
 #[path = "a_flush_pair_unions_over_a_box_interval.rs"]
 mod a_flush_pair_unions_over_a_box_interval;
+#[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
+mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -307,8 +309,6 @@ mod eval6_placers_over_instances;
 mod eval6_placers_over_instances_interval;
 #[path = "eval9_nominal_in_the_key.rs"]
 mod eval9_nominal_in_the_key;
-#[path = "every_predicate_name_is_minted_once.rs"]
-mod every_predicate_name_is_minted_once;
 #[path = "f64_lane_validates_once.rs"]
 mod f64_lane_validates_once;
 #[path = "face_chart_and_signed_depth.rs"]
@@ -369,6 +369,10 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_10171.rs"]
+mod review_10171;
+#[path = "review_10194.rs"]
+mod review_10194;
 #[path = "review_9816.rs"]
 mod review_9816;
 #[path = "review_9816_delta.rs"]
@@ -906,6 +910,8 @@ mod wire_selection_kind_doors;
 #[path = "witness_premises_rows.rs"]
 mod witness_premises_rows;
 
+#[path = "a_copys_entity_is_said_as_its_parts.rs"]
+mod a_copys_entity_is_said_as_its_parts;
 #[path = "a_cut_of_an_instances_copy_runs_its_checks.rs"]
 mod a_cut_of_an_instances_copy_runs_its_checks;
 #[path = "a_cut_through_a_conventional_vertex_reads_its_edge.rs"]
@@ -1099,6 +1105,8 @@ mod vessel_cavity_interval;
 
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+#[path = "review_10254_unread.rs"]
+mod review_10254_unread;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]

@@ -34,6 +34,16 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId};
 use crate::geometry::PointKey;
 
+geom_core::decisions! {
+    /// Whether a curved edge is long enough to be read along.
+    pub enum CensusSpeedRead {
+        /// The edge's greatest speed is positive.
+        Highest,
+        /// The edge's least speed is positive.
+        Floor,
+    }
+}
+
 /// An edge's certified curve as these lanes read it.
 struct Read<T: Real> {
     edge: EdgeKey,
@@ -81,15 +91,19 @@ fn refuse_meeting(edge: EdgeKey, why: MeetUnread, errors: &mut Vec<ValidationErr
 }
 
 /// `margin`'s sign, or `None` with the escalation pushed.
-pub(super) fn decided_as<T: Decide>(
-    name: &'static str,
+pub(super) fn decided_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Sign> {
     // reader_door: refusal — the escalation is pushed as the census's finding
     geom_core::k_stats::decide(name, margin, band)
-        .map_err(|cause| errors.push(ValidationError::CensusEscalated { cause }))
+        .map_err(|cause| {
+            errors.push(ValidationError::CensusEscalated {
+                cause: N::erase(cause),
+            })
+        })
         .ok()
 }
 
@@ -117,8 +131,7 @@ fn read<T: Decide>(
         refuse(edge, crate::validate::EdgeTangentUnread::NoCurve, errors);
         return None;
     };
-    let carrier = curve.carrier().clone();
-    let span = curve.params();
+    let (carrier, span) = crate::straight_edge::carrier_read(body, edge, curve);
     let hi = geom::carrier_speed::speed_range(&carrier).1;
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
@@ -126,12 +139,12 @@ fn read<T: Decide>(
     // other kind's whole-carrier floor, as `speed_range`'s.
     let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
-    if decided_as("pm_census_curved_speed_hi", span_reach, band, errors)? != Sign::Positive {
+    if decided_as(CensusSpeedRead::Highest, span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);
         return None;
     }
     let length = Margin::metered((span.1 - span.0).abs(), lo);
-    if decided_as("pm_census_curved_speed_floor", length, band, errors)? != Sign::Positive {
+    if decided_as(CensusSpeedRead::Floor, length, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoLength, errors);
         return None;
     }
@@ -158,9 +171,9 @@ pub(super) fn may_rest_on<T: geom::StoresFoot>(
     let Some(curve) = body.edge(e).and_then(crate::live::EdgeView::certified) else {
         return true;
     };
-    let (t0, t1) = curve.params();
+    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, e, curve);
     !matches!(
-        Span::new(curve.carrier(), curve.params()).contact(q, geom::mid_param(t0, t1), band),
+        Span::new(&carrier, (t0, t1)).contact(q, geom::mid_param(t0, t1), band),
         Ok(None)
     )
 }
@@ -361,7 +374,7 @@ fn on_interior_at<T: geom::StoresFoot>(
 /// reading that did not run to an answer, or `Err` with the cause of one
 /// in band. A kernel fault is the census's ([`super::meet_fault`],
 /// reported `on` the pair).
-fn meeting_unread(
+pub(crate) fn meeting_unread(
     fault: MeetFault,
     on: core::fmt::Arguments<'_>,
 ) -> Result<MeetUnread, geom_core::Indeterminate> {
@@ -604,7 +617,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
-/// **Two spans' meetings as the census reads them**, the census's one
+/// **Two spans' meetings as the census and check 9 read them**, topo's one
 /// door to [`geom_brep::curve_pair::meet`]: its verdicts held off the
 /// node's verdict log and its escalations forwarded to it (ledger row
 /// F54 in `docs/predicate-dimension-audit.md`). The meeting's walk and
@@ -617,7 +630,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
 )]
-pub(super) fn meet_unlogged<T: geom::StoresFoot>(
+pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
@@ -1034,7 +1047,7 @@ mod tests {
     /// lie `1.8ε` apart, in the band of each other, and the
     /// carriers cross at the `xz` one's end. Red where the meeting at `v`
     /// is read again from the carriers' ends, which escalates
-    /// `curve_pair_span_end_chord`.
+    /// `geom_brep::SpanRead::EndChord`.
     #[test]
     fn two_arcs_joined_at_a_vertex_meet_only_there() {
         let tol = Tol::witness();
@@ -1583,7 +1596,7 @@ mod tests {
     /// both leaving that one stored point, tie there at higher order
     /// (`tied_vertex::rows::an_ellipse_and_its_osculating_circle_tie_at_higher_order`)
     /// and cross again at `5π/4`; the reading escalates in band
-    /// (`curve_pair_coplanar_sub_side`) at the triple contact, so it reads
+    /// (`geom_brep::EdgePairPose::CoplanarSubSide`) at the triple contact, so it reads
     /// no overlap either. Red if a meeting on both interiors is read as an
     /// overlap whatever the carriers.
     #[test]
@@ -1642,7 +1655,7 @@ mod tests {
                 && matches!(
                     errors.as_slice(),
                     [ValidationError::CensusEscalated { cause }]
-                        if cause.predicate == Some("curve_pair_coplanar_sub_side")
+                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.key())
                 ),
             "the triple contact escalates: {errors:?}"
         );
@@ -1818,7 +1831,9 @@ mod tests {
     fn the_census_reads_a_curved_meeting_off_the_log() {
         fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
             let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
-            verdicts.filter(|p| p.starts_with("curve_pair")).collect()
+            verdicts
+                .filter(|p| geom_brep::curve_pair::decided_by_curve_pair(p))
+                .collect()
         }
         fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {
             let (body, a, b) = two_quarters::<T>(tol);
@@ -1915,7 +1930,7 @@ mod tests {
             .recorded()
             .verdicts
             .iter()
-            .filter(|v| v.predicate.starts_with("curve_pair"));
+            .filter(|v| geom_brep::curve_pair::decided_by_curve_pair(v.predicate));
         assert_eq!(route.count(), 0, "the meeting's route reached the log");
     }
 

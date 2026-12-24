@@ -4,11 +4,11 @@ kind: issue
 title: The census reads an edge's direction off its two vertices where the ray's pass reads its stored line
 status: closed
 opened: 2026-11-15
+closed: 2026-12-23
 priority: P2
 cost: M
 refs: [6958]
-closed: 2026-12-23
-pr: 10137
+pr: 9973
 ---
 
 Left by the aimed-ray unit (PR 6958), disclosed in its body and raised by
@@ -77,20 +77,25 @@ with it: whether the defect is still there with the door on, and
 whether what remains is the door's or the site's
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
 
-## Closed: read along the held line, through both vertices
+## Closed (2026-12-23): two ends sharing a boxed term read exactly
 
-`edge_geo` takes the direction the edge's line holds, from the first
-vertex, where that passes the second to rounding, and the chord otherwise
-(`geom_brep::line_through`). The disagreement this row was left for, a
-direction from the carrier with ends from the vertices, is then rounding:
-it is carried as `EdgeGeo::miss` and charged where a reading goes by
-lengths.
+Measured on PR 9973 by a scratch probe at `Sym<Interval>` with one
+parameter boxed: the value's own interval, the read door's enclosure
+(`door_bracket`, what a decision's sign is read on) and the members'
+range at `f64` (401 samples).
+An edge of a cap whose height is boxed `±0.1`, its direction the
+difference of its two ends: the component along the box reads
+`[−0.2, 0.2]` on the value and `[0, 0]` at the door, and the chord's
+length `[1, 1.0198]` and `[1, 1]`. The shared term cancels in the
+expression, so no census decision is wide because `EdgeGeo` reads two
+ends. The two-end direction then stands for the reason it was left:
+the exact sweeps read from both ends and intersect, and a direction
+taken from the carrier disagrees with those ends by the body's
+tolerance.
 
-Un-parked on its own merits, as E12 asks: the change stands at `f64`,
-where a chord's direction is worth its vertices' rounding over the edge's
-length and the held one is exact. A millimetre edge 600 m out reads more
-than `1e-12` off by its chord
-(`a_short_edge_far_out_is_read_along_its_held_line`).
-
-What still reads a chord is
-`a-straight-edge-whose-vertices-stand-off-its-line-is-read-on-its-chord`.
+**Where the door declines** (a margin that holds an opaque value;
+`Real::meet_readings` in `geom-core` states the class) the wide length
+would be the read. No site is known to lose there: on a boxed slab less
+a tilted rod, whose crossings are such values, no predicate of the
+census is among the undecided asks at `± 0.25` or `± 0.45`, and a boxed
+slab with one opaque corner validates over `± 0.3`.

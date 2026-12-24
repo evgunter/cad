@@ -120,7 +120,8 @@ fn the_corpus_replays_at_dual_with_bit_identical_values() {
 /// set as EMPTY and says what a row joining it would mean.
 #[test]
 fn the_corpus_replays_at_interval_and_encloses_the_f64_lane() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     for (i, closed) in coverage_corpus().into_iter().enumerate() {
         let base = replay_at::<f64>(&closed.program);
         // A row that does not reach the comparison is not skipped
@@ -316,7 +317,8 @@ fn no_corpus_row_escalates_at_interval() {
 /// sixteen orders up. Any constant in between distinguishes them.
 #[test]
 fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     use profile::Verb;
 
     /// The eye's one fused step, with every length scaled by `s` — the

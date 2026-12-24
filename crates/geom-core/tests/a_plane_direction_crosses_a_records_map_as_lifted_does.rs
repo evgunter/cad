@@ -13,7 +13,8 @@
 //! enclosure of the nearest unit).
 
 use geom_core::scalar_map::{Included, MapScalar, Reads};
-use geom_core::{Bounds, Interval, UnitVec2, Vec2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, UnitVec2, Vec2};
 
 /// Directions whose `f64` numbers are each a unit only to rounding.
 fn rounded() -> [UnitVec2<f64>; 3] {

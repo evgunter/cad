@@ -139,20 +139,3 @@ spread does not shrink with the width, only its share of `w²` does, and
 an a-priori bound of the sum, which would be a few `u`, would exceed the volume it
 bounds here. What is open is the second direction under *Wanted*: the row
 reading the volume through a certified enclosure, and the 5% going.
-
-## The row's bar is a rounding of the sum (PR 10113, 2026-12-23)
-
-PR 10113 keeps an edge's line where it was redrawn between its vertices, so
-the stored lines move by their rounding and the sum rounds elsewhere: the
-`Turned` 10.5ε channel's `slab ∖ fill` reads 7.0 % off `w²`, where the chord
-read 1.0 %. That is `0.07·2⁻⁵³` m³. Over all 80 built runs of the row and its
-leaning twin the largest error is `0.093·2⁻⁵³` with the line kept and
-`0.092·2⁻⁵³` with the chord, in one build.
-
-So the row holds the volume to `0.2·2⁻⁵³` m³ at every width, and no longer to
-5 % of `w²`, which shrinks with the channel where the rounding does not. It is
-looser than 5 % below 21ε and tighter above. It still tells a wrong body: with
-the fill cut so the channel is 1ε too wide, all 80 runs are red by their
-corners and 70 by the volume too (the ten are at 10.5ε, `0.198·2⁻⁵³` off).
-
-The sum's own bound is still what this row asks for.

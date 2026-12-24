@@ -22,6 +22,7 @@ use geom_core::{
 };
 use test_utils::fuzz::{self, Rng};
 
+use super::pose::EdgePairPose;
 use super::{
     Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Ring, Span, WindowBound, WindowSpans,
     meet, posed, ring,
@@ -99,7 +100,7 @@ fn tangent_leg<T: StoresFoot>(r: T) -> (Curve3<T>, Curve3<T>) {
 /// **A tangent joint is one meeting at every width of its radius.** Red
 /// where the pose solves for the found meeting again: its reflection is
 /// itself a turn on, and over a box the stretch about it reads ten half
-/// turns wide (`curve_pair_pose_level_arc`).
+/// turns wide (`EdgePairPose::LevelArc`).
 #[test]
 fn a_tangent_joint_is_one_meeting_over_a_box_of_its_radius() {
     let (a, l) = tangent_leg(0.5_f64);
@@ -121,7 +122,7 @@ fn a_tangent_joint_is_one_meeting_over_a_box_of_its_radius() {
 /// **An edge standing on an arc's end is one meeting at every width of
 /// where it stands.** Red where the crossing is polished again: the
 /// distance from the pair to the crossing is as wide as the box, and the
-/// basin is not proved (`curve_pair_pose_basin`).
+/// basin is not proved (`EdgePairPose::Basin`).
 #[test]
 fn an_edge_standing_on_an_arcs_end_is_one_meeting_over_a_box() {
     fn stands<T: StoresFoot>(x: T) -> (Curve3<T>, Curve3<T>) {
@@ -265,7 +266,7 @@ fn a_shallow_crossing_is_solved_for() {
         let signs: Vec<_> = log
             .verdicts
             .iter()
-            .filter(|v| v.predicate == "curve_pair_pose_found_one")
+            .filter(|v| v.predicate == EdgePairPose::FoundOne.key())
             .map(|v| v.sign)
             .collect();
         assert!(
@@ -294,7 +295,7 @@ fn an_abandoned_first_reading_leaves_no_escalation() {
             let n = met.as_ref().map(|m| m.points.len());
             assert!(matches!(n, Ok(1)), "turned {turn:e}: {met:?}");
             assert!(
-                !open.contains(&"curve_pair_pose_found_run"),
+                !open.contains(&EdgePairPose::FoundRun.key()),
                 "turned {turn:e}: {open:?}"
             );
         }
@@ -306,7 +307,7 @@ fn an_abandoned_first_reading_leaves_no_escalation() {
 /// under a degree to the plane and to the tangent, so its nearest point is
 /// off its end. The two are within the zero over one stretch, which the end
 /// lies on (C5). Red where the crossing is polished to a second point of
-/// that stretch, which then escalates (`curve_pair_meet_stretch`).
+/// that stretch, which then escalates (`MeetRead::Stretch`).
 #[test]
 fn a_leaning_crossing_off_its_end_is_one_meeting() {
     let r = 7.626484754803153e-1;
@@ -483,6 +484,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     bend: k(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
+                root: crate::curve_pair::Root::Own,
             };
             posed(&mut found, &a, &b, c, band());
             (found.points.len(), found.held.is_empty())
@@ -538,11 +540,12 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     bend: k(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
+                root: crate::curve_pair::Root::Own,
             };
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
             let same = |e: &geom_core::k_stats::Escalation| {
-                e.source.predicate == Some("curve_pair_meet_same")
+                e.source.predicate == Some(super::MeetRead::Same.key())
             };
             let log = bracket.finish().escalations;
             (found.held.len(), log.iter().filter(|e| same(e)).count())
@@ -581,7 +584,7 @@ fn a_crossing_is_steep_enough_by_the_ellipses_tightest_bend() {
     let edge = (4.0 * E * a / (b * b)).cbrt();
     let one = |nu: f64| {
         let at = [0.0, nu.asin()];
-        let row = "curve_pair_pose_found_one";
+        let row = EdgePairPose::FoundOne.key();
         answered(&ellipse(a, b), a, at, row, Sign::Positive)
     };
     assert!(one(1.1 * edge), "steeper");
@@ -595,7 +598,7 @@ fn a_crossing_is_steep_enough_by_the_ellipses_tightest_bend() {
 fn a_crossing_counts_the_escalation_beside_its_run() {
     let one = |r: f64| {
         let (c, square) = (circle(0.0, 0.0, r), [0.0, FRAC_PI_2]);
-        answered(&c, r, square, "curve_pair_pose_found_one", Sign::Positive)
+        answered(&c, r, square, EdgePairPose::FoundOne.key(), Sign::Positive)
     };
     assert!(one(7.0 * E), "wider");
     assert!(!one(5.0 * E), "tighter");
@@ -610,7 +613,7 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
     let zero = |run: f64| {
         // The angle turns `far/near` faster than the line does there.
         let turn = [run * near / (PI * far * far), 0.0];
-        let row = "curve_pair_pose_found_run";
+        let row = EdgePairPose::FoundRun.key();
         answered(&ellipse(near, far), near, turn, row, Sign::Zero)
     };
     assert!(zero(0.7 * Z), "inside the zero");
@@ -619,7 +622,7 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 
 /// **Beside the crossing's threshold the box's record parts from its
 /// member's**, pinned as it stands: the member answers by
-/// `curve_pair_pose_found_one`, the box straddles the row and solves, and
+/// `EdgePairPose::FoundOne`, the box straddles the row and solves, and
 /// both read the one meeting with nothing undecided. An answering reading
 /// that a box cannot take is
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
@@ -658,7 +661,7 @@ fn both_runs_leave_one_record_beside_the_crossings_threshold() {
 fn a_found_run_counts_its_arc_in_metres() {
     let zero = |r: f64, run: f64| {
         let turn = run / (PI * r);
-        let row = "curve_pair_pose_found_run";
+        let row = EdgePairPose::FoundRun.key();
         answered(&circle(0.0, 0.0, r), r, [turn, 0.0], row, Sign::Zero)
     };
     for r in [0.01, 0.5, 20.0] {

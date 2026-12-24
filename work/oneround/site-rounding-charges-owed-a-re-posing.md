@@ -540,12 +540,3 @@ terms.
 It is re-posed as a move in metres and holds no charge, no `turning` and
 no `toward_zero`. The lines above that name it (the charges, `e_r1` and
 `e_r2` over `rho`, and its share of U6) have no site left there.
-
-## 2026-12-23 (BOXFINISH): `geom_brep::line_through`
-
-It takes a straight edge's held direction where that passes the second
-vertex within `rounding_charge(|a| + |b|)`, a bound at the vertices' final
-place. A body turned about a far pivot carries the rounding of the terms that
-cancelled, so it is read on its chords. The bound is a choice off the record
-(ledger F60), so its two lines have to be one to rounding, and a share of the
-band's zero cannot stand in for it.
