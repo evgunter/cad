@@ -29,7 +29,7 @@ All four now refuse at `SelfGap` for a rest. At 1e-9 and 1e-6 all four hold.
 The band's edge, `10 ε`, is 1.37e-11, inside each bracket.
 
 **Later the same day, on main `5ab24b01fe`,** all four asks refuse by
-`Budget { stop: RunFloor }` for a rest instead, which carries no bracket. The rests
+`Floor { at: CellFloor::Run }` for a rest instead, which carries no bracket. The rests
 are the same but for the second ask's, now 34v1 and not 29v1. The table and what
 follows are of the earlier reading, on `b3354a4a25`. Which change moved it is not
 established: PRs 10538 and 10569 both changed this reading in between, and the
@@ -74,7 +74,7 @@ What the two share is a distance read wider than ε beside the shared end.
   on PR 10399's branch. A ball cut by three planes at the far scale, each pair of
   flat faces asked alone. All `Embedded` at 1e-9 and 1e-6.
 - **At ε 1.37e-12,** 1v1 / 7v3 refuses
-  `Budget { stop: RunFloor { of: First, stranger: Rest(8v1) } }`. Tier 3 passes the
+  `Floor { at: Run { of: First, stranger: Rest(8v1) } }`. Tier 3 passes the
   body.
 - **The curves:** the shared edge 9v1 is a line 2.19 cm long from vertex 6v1 at
   (189.106, −175, −294.515). 8v1 is an arc of a circle of radius 437.5 m that ends

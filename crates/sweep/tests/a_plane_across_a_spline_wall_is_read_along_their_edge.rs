@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use topo::clearance::{
-    BoundVerdict, Budgets, CellBudget, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, Side,
+    BoundVerdict, Budgets, CellFloor, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, Side,
     StrangerPart, Sweep, Which,
 };
 use topo::{AtRestBody, Body, EdgeKey, FaceKey, FinishedBody as _, LoopBoundary};
@@ -44,7 +44,7 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> Edges {
 }
 
 /// **Refused at the cutter's floor for the rest of an edge of `plane` that `wall`
-/// does not share** (`RunFloor`): its distance from the wall not decided against
+/// does not share** ([`CellFloor::Run`]): its distance from the wall not decided against
 /// the band.
 ///
 /// The edge itself leaves the wall at 45°: measured on the stored curves its
@@ -55,9 +55,9 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> Edges {
 /// two
 /// (`work/embed/a-rests-head-on-a-finely-fitted-spline-stops-inside-the-band.md`).
 fn by_an_edges_rest<W>(verdict: &BoundVerdict<W>, wall: &Edges, plane: &Edges) -> bool {
-    let BoundVerdict::Refused(EngineRefusal::Budget {
-        stop:
-            CellBudget::RunFloor {
+    let BoundVerdict::Refused(EngineRefusal::Floor {
+        at:
+            CellFloor::Run {
                 of: Which::Second,
                 stranger: StrangerPart::Rest(edge),
             },
