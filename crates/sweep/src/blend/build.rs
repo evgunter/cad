@@ -1176,6 +1176,36 @@ mod tests {
         }
     }
 
+    /// Review of PR 10547. In every length unit of the table, over
+    /// twenty decades: the size tried is the double its telling, typed
+    /// back, reads as, the telling has three figures at most, and the
+    /// size is the one `quantity`'s own directed rounding picks.
+    #[test]
+    fn review_a_size_tried_in_every_unit_reads_back_and_is_quantitys_own_rounding() {
+        use geom_core::quantity::{Rounding, UnitQuantity};
+        let mut seen = 0;
+        for unit in UnitQuantity::Length.units() {
+            let (num, den) = unit.ratio().expect("a length unit has no pi");
+            let size_unit = SizeUnit::of_a_metre(num.into(), den.into()).expect("a unit");
+            let mut x = 1.234_567e-8;
+            while x < 1e10 {
+                for x in [x, unit.canonical_of_float(x), x.next_up(), x.next_down()] {
+                    let size = ThreeFigures::down(x, size_unit).expect("a length").metres();
+                    let told = unit.shortest(size);
+                    assert!(told.figures() <= 3, "{x} in {}: {told:?}", unit.symbol());
+                    assert_eq!(unit.canonical(&told).to_bits(), size.to_bits());
+                    let [near, down] = [Rounding::Nearest, Rounding::Down]
+                        .map(|r| unit.canonical(&unit.decimal(x, 3, r)));
+                    let own = if near <= x { near } else { down };
+                    assert_eq!(own.to_bits(), size.to_bits(), "{x} in {}", unit.symbol());
+                    seen += 1;
+                }
+                x *= 1.003_7;
+            }
+        }
+        assert!(seen > 10_000, "{seen}");
+    }
+
     /// **A size tried in a unit is the greatest three-figure number of it
     /// not above the length**, and the double that number, typed in the
     /// unit, reads as: in millimetres, inches, feet and miles, over

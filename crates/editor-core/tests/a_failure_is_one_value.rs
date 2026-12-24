@@ -859,6 +859,11 @@ fn a_size_rewritten_in_another_unit_is_told_afresh() {
     let inches = Formula::length_in(6.0, quantity::IN).unwrap();
     let (d, node) = mint(&doc, Node::fillet(ex, inches, vec![edge.clone()]));
     let before = eval(&d);
+    // Review of PR 10547: the premise, that the run before says another size.
+    let said = crate::fixture::own_failure(&before, node)
+        .expect("6 in fails")
+        .to_string();
+    assert!(said.contains("0.028702 m blend builds"), "{said}");
     let mm = Formula::length_in(152.4, quantity::MM).unwrap();
     let d = apply(
         &d,
@@ -936,5 +941,75 @@ fn a_size_for_an_expression_is_a_round_number_of_metres() {
         let told = geom_core::Tell::told_in(builds, n).to_string();
         let digits = told.trim_end_matches([' ', 'm']).replace('.', "");
         assert!(digits.trim_matches('0').len() <= 3, "{told}");
+    }
+}
+
+/// Review of PR 10547. **The unit rounded in is the unit told in**, for
+/// the chamfer as for the fillet, and back again: 6 in, rewritten as
+/// 152.4 mm, and the first document run again over the second's run (an
+/// undo), each told in three figures of the unit it is written in.
+#[test]
+fn review_a_size_is_short_in_its_own_unit_for_both_verbs_and_after_an_undo() {
+    let (doc, ex, edges) = review_solid(
+        "r3-both-verbs",
+        vec![chain(&[
+            [0.0, 0.0],
+            [80.0, 0.0],
+            [105.0, 43.301_270_189],
+            [25.0, 43.301_270_189],
+        ])],
+        200.0,
+    );
+    let edge = edges
+        .iter()
+        .find(|name| format!("{name:?}").contains("LateralEdge"))
+        .expect("an upright");
+    let inches = || Formula::length_in(6.0, quantity::IN).unwrap();
+    let fillet = Node::fillet(ex, inches(), vec![edge.clone()]);
+    let chamfer = Node::chamfer(ex, inches(), vec![edge.clone()]);
+    for (node, slot) in [(fillet, SlotId::Radius), (chamfer, SlotId::ChamferDistance)] {
+        let (first, node) = mint(&doc, node);
+        let second = apply(
+            &first,
+            &DocEdit::SetParam {
+                node,
+                slot,
+                value: mm(152.4).into(),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the size is rewritten")
+        .doc;
+        let mut prior: Option<Evaluation<f64>> = None;
+        for (d, unit) in [
+            (&first, quantity::IN),
+            (&second, quantity::MM),
+            (&first, quantity::IN),
+        ] {
+            let ev = evaluate::<f64>(
+                d,
+                prior.as_ref(),
+                &CancelToken::new(),
+                &EvalOptions::default(),
+                Tol::witness(),
+            );
+            let failure = failed(&ev, node).failure(d, Speaker::of(d));
+            let n = failure.notation(Notation::DEFAULT);
+            let Some(FailureLever::Slot {
+                builds: Some(builds),
+                ..
+            }) = failure.levers.first()
+            else {
+                panic!("a size: {}", failure.headline(n))
+            };
+            let told = geom_core::Tell::told_in(builds, n).to_string();
+            let number = told
+                .strip_suffix(&format!(" {}", unit.symbol()))
+                .unwrap_or_else(|| panic!("{}: {told}", unit.symbol()));
+            let digits = number.replace('.', "");
+            assert!(digits.trim_matches('0').len() <= 3, "{slot:?}: {told}");
+            prior = Some(ev);
+        }
     }
 }
