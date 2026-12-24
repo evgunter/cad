@@ -16,7 +16,8 @@ use sweep::test_support::{
     arc_polygon, ball_poled, finished, lofted_cylinder, prism_on, revolved_about_y,
     sketch_from_axes, stacked_at,
 };
-use topo::{AtRestBody, BooleanError, BooleanOp, BooleanResult};
+use topo::construction::Construct as _;
+use topo::{AtRestBody, Body, BooleanError, BooleanOp, BooleanResult};
 
 type P3 = [f64; 3];
 
@@ -525,6 +526,75 @@ fn a_drilled_barrel_is_cut_again_across_its_hole() {
         "drilled, lower part: {:?}",
         lower.map(|_| "it builds")
     );
+}
+
+/// Splits every edge of `body` that is a span of a loop twice, the second
+/// time in the part the first left it, and reads what the splits owe: both
+/// halves of each part hold a row over the part's own interval, and tier
+/// 3's pcurve phase finds nothing.
+fn loop_edges_split_twice(what: &str, body: &AtRestBody<f64>, t: Tol) {
+    let certified = |body: &Body<f64>, edge| match body
+        .get_curve_geom(body.get_edge(edge).expect("the edge").curve)
+    {
+        Some(topo::CurveGeom::Certified(c)) => c.clone(),
+        _ => panic!("{what}: a certified edge"),
+    };
+    let mut body = body.clone().into_body();
+    let on_a_loop: Vec<_> = (body.edges().map(|(edge, _)| edge))
+        .filter(|&edge| {
+            matches!(
+                certified(&body, edge).stored_carrier(),
+                geom::Curve3::Periodic(_)
+            )
+        })
+        .collect();
+    assert!(!on_a_loop.is_empty(), "{what}: an edge on a loop");
+    let mut parts = on_a_loop.clone();
+    for edge in on_a_loop {
+        for share in [0.6, 0.4] {
+            let (t0, t1) = certified(&body, edge).params();
+            let at = t0 + share * (t1 - t0);
+            let made = body
+                .split_edge(edge, at, t)
+                .unwrap_or_else(|e| panic!("{what}: {edge:?} splits at {at}: {e:?}"));
+            parts.push(made.new_edge);
+        }
+    }
+    for edge in parts {
+        let span = certified(&body, edge).params();
+        let e = body.get_edge(edge).expect("the edge");
+        for half in [e.he_plus, e.he_minus] {
+            let row = body.pcurve(half).map(topo::PcurveCache::params);
+            assert_eq!(row, Some(span), "{what}: {half:?}'s row");
+        }
+    }
+    let band = geom_core::Band::linear(t).expect("the band");
+    let findings = topo::pcurves::validate_pcurves(&body, band);
+    assert!(findings.is_empty(), "{what}: {findings:?}");
+}
+
+/// **An edge on a loop splits, and its part splits again**: on a lofted
+/// wall, whose image of it is a fit, and on a cylinder's, whose image is
+/// projected, as the rod's is on both.
+///
+/// Red against: a split that leaves each part the image of the whole edge
+/// (or one made on the whole edge's view), which no reader of the part
+/// pairs with the part's own view of the loop.
+#[test]
+fn an_edge_on_a_drilled_rim_splits_twice() {
+    let t = Tol::witness();
+    let rod = Rod::through(MID, 0.2, 0.0, 0.0).body(t);
+    let post = Rod {
+        from: [0.0, 0.0, 0.0],
+        along: [0.0, 0.0, 1.0],
+        across: [0.6, 0.8, 0.0],
+        r: 1.0,
+        length: 1.0,
+    };
+    for (what, host) in [("a cylinder", post.body(t)), ("a barrel", BARREL.body(t))] {
+        let drilled = run(BooleanOp::Subtract, (&host, &rod), t).expect("it builds");
+        loop_edges_split_twice(what, &drilled.body().expect("never empty here").body, t);
+    }
 }
 
 /// **A rod that stops inside the barrel** drills a blind hole, through one
