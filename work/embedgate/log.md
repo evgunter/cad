@@ -2084,3 +2084,5 @@ Order: plane against cylinder at a node, traced; the two-curve corner; walls tan
 2026-12-24 10:56Z **The barrel's first PR (seam) is built, checks running.** Wall faces `Embedded` at every cut tried, in U and V, a pocket's mouth left of, right of and across the seam too; a wall curling through itself beside the seam still reads `Crosses`. Unequal weights refuse typed. Another face crossing at the hole's rim goes to the second PR, whose row is P1 (`two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them`). Into the gate it needs about 100 calls to take a band: that lane prepares that merge, after merge 5.
 
 2026-12-24 10:57Z **Slow set, the rest of the workspace, on be8ea023f5:** 384 of 1,102 read, 374 pass, eight red, two at the cap. Five of the ten are new to the census (four in editor-core and the like, three of them a count that must be large and is now small); each is to be run on the merge base and on merge 5.
+
+2026-12-24 10:57Z **PR 10399's first review is in** (no crossing pair certified in 1,500 drawn); held for the second, then both are coded.
