@@ -48,7 +48,7 @@ JUNCTION	1	0	1	the same root refusal, corner not logged	the JUNCTION lane, after
 LOFT-WALL	1	0	1	a plane's corner of about 80 degrees between two spline edges, one shared with a lofted wall, unread at depth	PR 10475	by title	a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces	
 NARROW	1	0	1	a turned thin sector	PR 10333	by title	a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned	
 NOTCH-END	1	0	1	a plane cell at the end of a notch	PR 10452	by title	a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose	
-PIERCE-WIDE	1	0	1	a plane face stuck on the shared edge at a pierce	line-and-arc lane: a vertex tied inside an edge	told	the_sweep_subset_ships_no_bad_body	
+PIERCE-WIDE	1	0	1	a plane face stuck on the shared edge at a pierce	freed since the tip by PR 10310: passes on the gate at 2d1d2417a8	told	the_sweep_subset_ships_no_bad_body	
 PINCHED-FACE	1	0	1	a cylinder face with two vertices on one point: a cell holding both corners is stuck, beside an edge it shares with a plane; the test is red on main too, by the mesher	pinched-walls lane, on PR 10411	told	a_face_through_two_vertices_on_one_point_tessellates	
 POKED-CROWN	0	1	0	no verdict in 900 s: poked crowns, not traced	nobody		every_poked_crowns_crossing_faces_are_never_read_embedded	
 SEAM-ON-WALL	1	0	1	a cylinder and a plane at a vertex of a seam on the wall	two-cylinder-walls lane	told	seams_lying_on_the_walls_read_the_axes_across_the_region	
