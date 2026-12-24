@@ -10,9 +10,12 @@
 use geom_core::interval::certified_hi;
 use geom_core::scalar_map::Included;
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::{Bounds, Interval, Point3, Real, Share};
 
-use super::{DEGREE, ScrewNet, blossom, cis, greville, int, max_size, mul, scale, up, up_mul};
+use super::{
+    DEGREE, ScrewNet, blossom, chart_whole, cis, greville, max_size, mul, point, scale, unit_knots,
+    up, up_mul,
+};
 use crate::NurbsSurface;
 
 /// **What bounds a wall's partials**, the same over every span
@@ -32,7 +35,10 @@ impl ScrewNet {
     /// How many spans the chart has along the screw, and how wide each is:
     /// a power of two.
     pub fn spans(&self) -> (usize, f64) {
-        (self.spans, 1.0 / int(self.spans.next_power_of_two()))
+        (
+            self.spans,
+            Share::of(1_usize, chart_whole(self.spans)).get(),
+        )
     }
 
     /// **The patch that every span of the wall is, moved rigidly**, in the
@@ -52,18 +58,21 @@ impl ScrewNet {
             return None;
         }
         let even: Vec<_> = (0..=DEGREE)
-            .map(|j| cis(self.theta * Interval::from_f64(greville(j))))
+            .map(|j| cis(self.theta * greville(j)))
             .collect();
-        let knots: Vec<f64> = (0..=2 * DEGREE).map(|k| int(k) - int(DEGREE)).collect();
+        let knots = unit_knots();
         let turn: Vec<_> = (0..=DEGREE)
             .map(|k| {
                 let args: Vec<_> = (0..DEGREE)
-                    .map(|i| Some(if i < k { 1.0 } else { 0.0 }))
+                    .map(|i| {
+                        Some(if i < k {
+                            Interval::one()
+                        } else {
+                            Interval::zero()
+                        })
+                    })
                     .collect();
-                scale(
-                    blossom(&knots, DEGREE, &even, &args),
-                    Interval::from_f64(self.centre),
-                )
+                scale(blossom(&knots, DEGREE, &even, &args), self.centre)
             })
             .collect();
         let reach = up(
@@ -82,7 +91,7 @@ impl ScrewNet {
             .flat_map(|q| {
                 turn.iter().enumerate().map(move |(k, e)| {
                     let (x, y) = mul(*q, *e);
-                    let z = climb * Interval::from_f64(int(k)) / Interval::from_f64(int(DEGREE));
+                    let z = climb * Interval::integer(k) / Interval::integer(DEGREE);
                     Point3::new(x + pad, y + pad, z + pad)
                 })
             })
@@ -90,7 +99,7 @@ impl ScrewNet {
         let (_, width) = self.spans();
         let ends = |x: f64| core::iter::repeat_n(x, DEGREE + 1);
         let v = KnotVector::clamped(ends(0.0).chain(ends(width)).collect(), DEGREE).ok()?;
-        let u = KnotVector::clamped(self.knots.clone(), DEGREE).ok()?;
+        let u = KnotVector::clamped(self.knots(), DEGREE).ok()?;
         let on = |knots: KnotVector| Knots::<f64>::from(knots).included();
         let weights = vec![Interval::one(); control.len()];
         NurbsSurface::new(on(u), on(v), control, weights).ok()
@@ -104,7 +113,7 @@ impl ScrewNet {
         *self.stretch.get_or_init(|| {
             let mut read: Option<WallStretch> = None;
             for (s_u, s_s) in self.partials() {
-                let s_v = s_s / Interval::from_f64(self.spans().1);
+                let s_v = s_s / point(self.spans().1);
                 let ends = |x: Interval| x.ends().map(|e| (e.lo(), e.hi()));
                 let (u, v) = (ends(s_u.norm())?, ends(s_v.norm())?);
                 let area = ends(s_u.cross(s_v).norm())?.0;

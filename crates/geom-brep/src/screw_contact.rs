@@ -19,9 +19,10 @@ use geom::Surface;
 /// A touch is decided at the reach `touching`, as any face pair's is. A
 /// crossing's sign is that of `(n × n')·τ`, `n` the first face's chart
 /// normal and `τ` the edge's way, proved over the whole column or row of
-/// the net and so over every part of it. `None` where neither face is a
-/// screw's wall, and where the edge is not such a one or the sign is not
-/// proved: the reader that then goes the general way is reported.
+/// the net and so over every part of it, and refused where that does not
+/// prove it: no search along the turns would read more. `None` where
+/// neither face is a screw's wall, and where the edge is not such a one:
+/// the reader that then goes the general way is reported.
 pub(crate) fn contact<T: Decide>(
     faces: [(&Surface<T>, Option<&Pcurve<T>>); 2],
     touching: crate::ReachBounds<'_, T>,
@@ -45,32 +46,29 @@ fn proved<T: Decide>(
     band: Band,
 ) -> Option<Result<Contact<T>, Indeterminate>> {
     let line = |k: usize| match faces[k].1? {
-        Pcurve::IsoLine { line, rate, .. } => {
-            let way = prove(ContactRead::ScrewWay, Margin::sign_of(*rate)).ok()?;
-            Some((line.axis, line.value.point_value()?, way))
-        }
+        Pcurve::IsoLine { line, rate, .. } => Some((line.axis, line.value.point_value()?, *rate)),
         _ => None,
     };
     let net = |k: usize| faces[k].0.approx().and_then(|a| a.screw_net());
-    let (turned, way) = match [net(0), net(1)] {
+    let (turned, rate) = match [net(0), net(1)] {
         [Some(plus), Some(minus)] => {
-            let ((a, u, way), (b, w, _)) = (line(0)?, line(1)?);
+            let ((a, u, rate), (b, w, _)) = (line(0)?, line(1)?);
             if a != ChartAxis::U || b != ChartAxis::U {
                 return None;
             }
             let strut = plus.along_strut(&minus, (u, w))?;
-            // from_f64: a certified bound on the sine's size, one number
-            // over the whole strut.
+            // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
+            // the most that the sine is over the whole strut, certified
             match touch(T::from_f64(strut.sine_sup), touching, band) {
                 Ok(Magnitude::Zero) => return Some(Ok(Contact::Touching)),
                 Ok(Magnitude::Positive) => {}
                 Err(cause) => return Some(Err(cause)),
             }
-            (strut.turned, way)
+            (strut.turned, rate)
         }
         [Some(wall), None] | [None, Some(wall)] => {
             let k = usize::from(faces[0].0.screw().is_none());
-            let (axis, _, way) = line(k)?;
+            let (axis, _, rate) = line(k)?;
             let Surface::Plane { frame } = faces[1 - k].0 else {
                 return None;
             };
@@ -80,15 +78,17 @@ fn proved<T: Decide>(
             let bracket = |x: T| x.structure_ends().map(Interval::from);
             let n = frame.axis();
             let turned = wall.along_row(Vec3::new(bracket(n.x)?, bracket(n.y)?, bracket(n.z)?))?;
-            (if k == 0 { turned } else { -turned }, way)
+            (if k == 0 { turned } else { -turned }, rate)
         }
         [None, None] => return None,
     };
-    let sign = prove(ContactRead::ScrewCrossing, Margin::sign_of(turned)).ok()?;
-    let sign = match (sign, way) {
-        (Sign::Zero, _) | (_, Sign::Zero) => return None,
-        (a, b) if a == b => NonzeroSign::Positive,
-        _ => NonzeroSign::Negative,
+    let signs = prove(ContactRead::ScrewCrossing, Margin::sign_of(turned))
+        .and_then(|sign| Ok((sign, prove(ContactRead::ScrewWay, Margin::sign_of(rate))?)));
+    let sign = match signs {
+        Err(cause) => return Some(Err(cause.erased())),
+        Ok((Sign::Zero, _) | (_, Sign::Zero)) => return None,
+        Ok((a, b)) if a == b => NonzeroSign::Positive,
+        Ok(_) => NonzeroSign::Negative,
     };
     Some(Ok(Contact::Crossing(Crossed::everywhere(sign))))
 }

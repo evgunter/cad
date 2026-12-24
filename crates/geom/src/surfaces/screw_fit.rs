@@ -58,6 +58,7 @@ mod contact;
 mod measure;
 mod span;
 
+use core::num::NonZeroUsize;
 use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
@@ -66,12 +67,13 @@ pub use span::WallStretch;
 use crate::NurbsSurface;
 use crate::surfaces::approx::{ApproxWindow, ScrewCertificate, SurfaceDescription};
 use crate::surfaces::screw::SweptByScrew;
+use geom_core::bracket_mid;
 use geom_core::interval::certified_hi;
 use geom_core::scalar_map::Reads;
-use geom_core::spline::{KnotVector, Knots, SplineError};
+use geom_core::spline::{Knots, SplineError};
 use geom_core::{
     CertifiedBounds, CertifiedEnclosure, Interval, KERNEL_DEFECT_ENDING,
-    KERNEL_OR_FILE_DEFECT_ENDING, NOT_YET_ENDING, Point3, Real, SpanLocate, Tol,
+    KERNEL_OR_FILE_DEFECT_ENDING, Lit, NOT_YET_ENDING, Real, Share, SpanLocate, Tol, lit,
 };
 
 /// The degree of both splines: the highest whose plane cap has its area
@@ -127,13 +129,27 @@ pub enum ScrewFitError {
     Structure,
 }
 
+/// A curve's kind, in words.
+fn kind_words(kind: crate::CurveKind) -> &'static str {
+    use crate::CurveKind as K;
+    match kind {
+        K::Line => "a straight line",
+        K::Circle => "a circle",
+        K::Ellipse => "an ellipse",
+        K::Spiric => "a spiric",
+        K::Nurbs => "a spline",
+        K::Periodic => "a closed spline",
+    }
+}
+
 impl core::fmt::Display for ScrewFitError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::CurveKind { kind } => write!(
                 f,
                 "a screw's wall is swept from a straight segment or an arc, and this section has a \
-                 curve of another kind ({kind:?}). {NOT_YET_ENDING}"
+                 curve of another kind ({}). {NOT_YET_ENDING}",
+                kind_words(*kind)
             ),
             Self::NotFinite => f.write_str(
                 "a screw's wall holds a number that is not finite, or a climb with no extent. \
@@ -174,6 +190,27 @@ impl core::fmt::Display for ScrewFitError {
 }
 
 impl core::error::Error for ScrewFitError {}
+
+// --------------------------------------------------------------- numbers
+
+/// A number that a certificate's arithmetic takes as the `f64` it is: a
+/// knot, a bound already rounded outward, a setting.
+pub(crate) fn point(x: f64) -> Interval {
+    // from_f64: concrete — the f64 is itself what is meant: a knot, a proved bound, a setting
+    Interval::from_f64(x)
+}
+
+/// `f64`s taken as the numbers they are.
+fn points(xs: &[f64]) -> Vec<Interval> {
+    xs.iter().map(|x| point(*x)).collect()
+}
+
+/// `a − b`, exactly.
+fn less<T: Real>(a: usize, b: usize) -> T {
+    #[allow(clippy::cast_possible_wrap)] // counts of spans and degrees, far below 2^53
+    let by = a as i64 - b as i64;
+    T::integer(by)
+}
 
 // ---------------------------------------------------------------- complex
 
@@ -224,11 +261,11 @@ fn int(n: usize) -> f64 {
 }
 
 fn up(a: f64, b: f64) -> f64 {
-    certified_hi(Interval::from_f64(a) + Interval::from_f64(b))
+    certified_hi(point(a) + point(b))
 }
 
 fn up_mul(a: f64, b: f64) -> f64 {
-    certified_hi(Interval::from_f64(a) * Interval::from_f64(b))
+    certified_hi(point(a) * point(b))
 }
 
 // ------------------------------------------------------ the flat section
@@ -252,38 +289,28 @@ fn flat_series<T: Real>(s: &SweptByScrew<T>, t: T, n: usize) -> Result<Vec<C<T>>
             v.dot(frame.axis()),
         )
     };
-    // `centre + a·cos t + b·sin t`, by the angle addition of its phase.
-    let mut round = |centre: Point3<T>, a: geom_core::Vec3<T>, b: geom_core::Vec3<T>| {
-        let (sin, cos) = t.sin_cos();
-        let (c, a, b) = (frame.local(centre), turned(a), turned(b));
-        let mut over = T::one();
-        for k in 0..n {
-            // The k-th derivatives of cosine and sine at `t`.
-            let (dc, ds) = match k % 4 {
-                0 => (cos, sin),
-                1 => (T::zero() - sin, cos),
-                2 => (T::zero() - cos, T::zero() - sin),
-                _ => (sin, T::zero() - cos),
-            };
-            if k > 0 {
-                over = over / T::from_f64(int(k));
-            }
-            let at = |a: T, b: T| (a * dc + b * ds) * over;
-            let (mut x, mut y, mut h) = (at(a.0, b.0), at(a.1, b.1), at(a.2, b.2));
-            if k == 0 {
-                (x, y, h) = (x + c.0, y + c.1, h + c.2);
-            }
-            put(k, (x, y, h));
-        }
-    };
     match &s.curve {
         crate::Curve3::Line(line) => {
-            put(0, frame.local(line.origin + line.dir.get() * t));
+            put(0, frame.local(line.at(t)));
             put(1, turned(line.dir.get()));
         }
-        crate::Curve3::Circle(c) => {
-            let (at, r) = (c.frame(), c.radius());
-            round(at.origin(), at.u_ref() * r, at.v_ref() * r);
+        crate::Curve3::Circle(circle) => {
+            use crate::Conic as _;
+            put(0, frame.local(circle.point_at(t)));
+            // Its derivatives come round after four, each the negative of
+            // the one two before it.
+            let (first, second) = (circle.derivative_at(t), circle.second_derivative_at(t));
+            let mut over = T::one();
+            for k in 1..n {
+                over = over / T::integer(k);
+                let d = if k % 2 == 1 { first } else { second };
+                let sign = if (k - 1) % 4 < 2 {
+                    over
+                } else {
+                    T::zero() - over
+                };
+                put(k, turned(d * sign));
+            }
         }
         crate::Curve3::Ellipse(_)
         | crate::Curve3::Spiric { .. }
@@ -304,10 +331,10 @@ fn flat_series<T: Real>(s: &SweptByScrew<T>, t: T, n: usize) -> Result<Vec<C<T>>
         }
         let mut sum = zero();
         for j in 1..=k {
-            sum = add(sum, scale(y[k - j], z[j] * T::from_f64(int(j))));
+            sum = add(sum, scale(y[k - j], z[j] * T::integer(j)));
         }
         let turned = scale((T::zero() - sum.1, sum.0), rate);
-        y.push(scale(turned, T::one() / T::from_f64(int(k))));
+        y.push(scale(turned, T::one() / T::integer(k)));
     }
     Ok((0..n)
         .map(|k| (0..=k).fold(zero(), |a, j| add(a, mul(w[j], y[k - j]))))
@@ -320,19 +347,16 @@ fn flat_series<T: Real>(s: &SweptByScrew<T>, t: T, n: usize) -> Result<Vec<C<T>>
 /// the span that starts at knot `span`, at `args`: `p` numbers, an
 /// argument `None` standing for the unit vector, whose polar form is a
 /// derivative.
-fn blossom<T: Real>(knots: &[f64], span: usize, row: &[C<T>], args: &[Option<f64>]) -> C<T> {
+fn blossom<T: Real>(knots: &[T], span: usize, row: &[C<T>], args: &[Option<T>]) -> C<T> {
     let p = row.len() - 1;
     let mut d = row.to_vec();
     for (r, arg) in args.iter().enumerate() {
         for j in (r + 1..=p).rev() {
             let (lo, hi) = (knots[j + span - p], knots[j + span - r]);
             let step = sub(d[j], d[j - 1]);
-            let width = T::from_f64(hi) - T::from_f64(lo);
+            let width = hi - lo;
             d[j] = match arg {
-                Some(t) => add(
-                    d[j - 1],
-                    scale(step, (T::from_f64(*t) - T::from_f64(lo)) / width),
-                ),
+                Some(t) => add(d[j - 1], scale(step, (*t - lo) / width)),
                 None => scale(step, T::one() / width),
             };
         }
@@ -341,45 +365,50 @@ fn blossom<T: Real>(knots: &[f64], span: usize, row: &[C<T>], args: &[Option<f64
 }
 
 /// The Taylor coefficients about `mid` of a spline's piece on one span.
-fn piece_series<T: Real>(knots: &[f64], span: usize, row: &[C<T>], mid: f64) -> Vec<C<T>> {
+fn piece_series<T: Real>(knots: &[T], span: usize, row: &[C<T>], mid: T) -> Vec<C<T>> {
     let p = row.len() - 1;
-    let mut choose = 1.0;
     (0..=p)
         .map(|k| {
-            if k > 0 {
-                choose = choose * int(p + 1 - k) / int(k);
-            }
-            let args: Vec<Option<f64>> = (0..p).map(|i| (i >= k).then_some(mid)).collect();
-            scale(blossom(knots, span, row, &args), T::from_f64(choose))
+            // `C(p, k)`, each partial product a binomial itself.
+            let choose = (1..=k).fold(1, |c, i| c * (p + 1 - i) / i);
+            let args: Vec<Option<T>> = (0..p).map(|i| (i >= k).then_some(mid)).collect();
+            scale(blossom(knots, span, row, &args), T::integer(choose))
         })
         .collect()
 }
 
+/// The knots about one span of an even spline, one apart: `−p ..= p`, the
+/// span `DEGREE` of them starting at `0`.
+fn unit_knots<T: Real>() -> Vec<T> {
+    (0..=2 * DEGREE).map(|k| less(k, DEGREE)).collect()
+}
+
 /// `λ`, which centres the turn's error: the real spline that the phases
 /// sum to is largest and least at a knot and at the middle of a span, by
-/// symmetry. A choice, so an `f64`, and any `λ` near one is as sound.
-fn centring(theta: f64) -> f64 {
-    let knots: Vec<f64> = (0..=2 * DEGREE).map(|k| int(k) - int(DEGREE)).collect();
-    let row: Vec<C<f64>> = (0..=DEGREE).map(|j| cis(theta * greville(j))).collect();
-    let at = |t: f64| {
-        let e = blossom(&knots, DEGREE, &row, &[Some(t); DEGREE]);
-        mul(e, cis(-theta * t)).0
-    };
-    2.0 / (at(0.0) + at(0.5))
+/// symmetry, and `λ` is one over the mean of the two. It is the series of
+/// [`MOMENTS`] at an imaginary rate, `λ(iθ) = Σ m_k·(iθ)^k/k!`, by Horner's
+/// rule in `−θ²`; any `λ` near this one is as sound.
+fn centring<T: Real>(theta: T) -> T {
+    let square = theta.powi(2);
+    (0..TERMS / 2).rev().fold(T::zero(), |sum, half| {
+        let k = 2 * half;
+        T::lit(MOMENTS[k]) - sum * square / T::integer((k + 1) * (k + 2))
+    })
 }
 
 /// The mean of the knots of the turn's pole `j`, in spans: its knots are
-/// `j + 1 − p ..= j`.
-fn greville(j: usize) -> f64 {
-    int(j) - int(DEGREE - 1) / 2.0
+/// `j + 1 − p ..= j`, for an odd `p`.
+fn greville<T: Real>(j: usize) -> T {
+    const { assert!(DEGREE % 2 == 1) };
+    less(j, DEGREE / 2)
 }
 
 /// **The turn's spline** over `spans` even spans that each turn by
 /// `theta`: its poles on the clamped knots `0, 1 … spans`, by the formula
 /// in the module docs.
-fn turn_poles<T: Real>(spans: usize, theta: T, centre: f64) -> Vec<C<T>> {
+fn turn_poles<T: Real>(spans: usize, theta: T, centre: T) -> Vec<C<T>> {
     let even: Vec<C<T>> = (0..spans + DEGREE)
-        .map(|j| scale(cis(theta * T::from_f64(greville(j))), T::from_f64(centre)))
+        .map(|j| scale(cis(theta * greville(j)), centre))
         .collect();
     clamped(&even)
 }
@@ -390,12 +419,12 @@ fn turn_poles<T: Real>(spans: usize, theta: T, centre: f64) -> Vec<C<T>> {
 fn clamped<T: Real>(even: &[C<T>]) -> Vec<C<T>> {
     let p = DEGREE;
     let n = even.len() - p;
-    let knots: Vec<f64> = (0..=n + 2 * p).map(|k| int(k) - int(p)).collect();
+    let knots: Vec<T> = (0..=n + 2 * p).map(|k| less(k, p)).collect();
     // A clamped pole's own knots are an end's, repeated, where the even
     // ones pass it: only the first and the last few differ.
-    let own = |j: usize| -> Vec<Option<f64>> {
+    let own = |j: usize| -> Vec<Option<T>> {
         (j + 1..=j + p)
-            .map(|k| Some((int(k) - int(p)).clamp(0.0, int(n))))
+            .map(|k| Some(T::integer(k.clamp(p, n + p) - p)))
             .collect()
     };
     (0..n + p)
@@ -420,31 +449,27 @@ fn clamped<T: Real>(even: &[C<T>]) -> Vec<C<T>> {
 /// **The most that the turn's spline is off the turn**, for a unit radius,
 /// over one span and so over each: a span's poles are any other's by one
 /// rotation. `spans` bounds how far the phases go, and nothing else.
-fn turn_strays(theta: Interval, centre: f64) -> f64 {
-    let knots: Vec<f64> = (0..=2 * DEGREE).map(|k| int(k) - int(DEGREE)).collect();
+fn turn_strays(theta: Interval, centre: Interval) -> f64 {
+    let knots = unit_knots();
     let row: Vec<C<Interval>> = (0..=DEGREE)
-        .map(|j| {
-            scale(
-                cis(theta * Interval::from_f64(greville(j))),
-                Interval::from_f64(centre),
-            )
-        })
+        .map(|j| scale(cis(theta * greville(j)), centre))
         .collect();
-    let fit = piece_series(&knots, DEGREE, &row, 0.5);
+    let mid = point(0.5);
+    let fit = piece_series(&knots, DEGREE, &row, mid);
     let series = |t: Interval, n: usize| {
         let mut out = vec![cis(theta * t)];
         for k in 1..n {
             let e: C<Interval> = out[k - 1];
             out.push(scale(
                 (Interval::zero() - e.1, e.0),
-                theta / Interval::from_f64(int(k)),
+                theta / Interval::integer(k),
             ));
         }
         out
     };
     strays(
         &fit,
-        &series(Interval::from_f64(0.5), TERMS),
+        &series(mid, TERMS),
         series(Interval::from_bounds(0.0, 1.0), TERMS + 1)[TERMS],
         0.5,
     )
@@ -459,7 +484,7 @@ const PARTS: usize = 8;
 /// width: the difference's own polynomial, written again about the middle
 /// of each part, and the remainder.
 fn strays(fit: &[C<Interval>], of: &[C<Interval>], rest: C<Interval>, half: f64) -> f64 {
-    let half = Interval::from_f64(half);
+    let half = point(half);
     let mut power = Interval::one();
     // In units of the half span.
     let mut left: Vec<C<Interval>> = Vec::with_capacity(of.len());
@@ -471,7 +496,7 @@ fn strays(fit: &[C<Interval>], of: &[C<Interval>], rest: C<Interval>, half: f64)
     let reach = 1.0 / int(PARTS);
     let most = (0..PARTS)
         .map(|part| {
-            let at = Interval::from_f64((2.0 * int(part) + 1.0) / int(PARTS) - 1.0);
+            let at = Interval::integer(2 * part + 1) / Interval::integer(PARTS) - Interval::one();
             let mut here = left.clone();
             for done in 0..here.len() {
                 for k in (done..here.len() - 1).rev() {
@@ -489,23 +514,58 @@ fn strays(fit: &[C<Interval>], of: &[C<Interval>], rest: C<Interval>, half: f64)
 
 // ------------------------------------------------------------- the fit
 
-/// The knots `0, 1 … spans`, clamped, times the power of two that puts
-/// their end in `(1/2, 1]`.
-fn even_knots(spans: usize) -> Vec<f64> {
-    let step = 1.0 / int(spans.next_power_of_two());
-    let mut out = vec![0.0; DEGREE];
-    out.extend((0..=spans).map(|k| int(k) * step));
-    out.extend(core::iter::repeat_n(int(spans) * step, DEGREE));
-    out
+/// The clamped knots `0, 1 … spans`, each over `whole`.
+fn even_shares(spans: usize, whole: usize) -> impl Iterator<Item = Share> {
+    core::iter::repeat_n(0, DEGREE)
+        .chain(0..=spans)
+        .chain(core::iter::repeat_n(spans, DEGREE))
+        .map(move |k| Share::of(k, whole))
 }
+
+/// The same as an `f64` vector.
+fn even_knots(spans: usize, whole: usize) -> Vec<f64> {
+    even_shares(spans, whole).map(Share::get).collect()
+}
+
+/// Whether `knots` are those, each a point.
+fn stand_even<T: SpanLocate>(knots: &Knots<T>, spans: usize, whole: usize) -> bool {
+    knots
+        .values()
+        .iter()
+        .map(|k| k.point_value())
+        .eq(even_shares(spans, whole).map(|k| Some(k.get())))
+}
+
+/// What the spans along the screw are counted against: the power of two
+/// that puts the chart's end in `(1/2, 1]`, so that every knot is exact.
+fn chart_whole(spans: usize) -> usize {
+    spans.next_power_of_two()
+}
+
+/// [`moments`], which a test holds these to.
+const MOMENTS: [Lit; TERMS] = [
+    lit!(1.0),
+    lit!(0.0),
+    lit!(-0.5),
+    lit!(0.0),
+    lit!(0.8),
+    lit!(0.0),
+    lit!(-2.2734375),
+    lit!(0.0),
+    lit!(9.625390625),
+    lit!(0.0),
+    lit!(-55.662109375),
+    lit!(0.0),
+];
 
 /// **The weights of a function's Taylor coefficients in its pole**, on
 /// knots one apart and about the pole's site: `λ(s) = Σ m_k·s^k/k!` for
-/// `λ` the centring of `e^{st}` ([`centring`] at a real rate), so
+/// `λ` the centring of `e^{st}`, so
 /// `m_k = k!·[s^k]λ`. Through degree five they reproduce a polynomial, and
 /// the next centres the error of what is left. A choice, as `λ` is.
+#[cfg(test)]
 fn moments() -> [f64; TERMS] {
-    let knots: Vec<f64> = (0..=2 * DEGREE).map(|k| int(k) - int(DEGREE)).collect();
+    let knots = unit_knots();
     // `Σ_j B_j(t)·(g_j − t)^k/k!` at a knot and at the middle of a span.
     let mean = |k: usize| -> f64 {
         [0.0, 0.5]
@@ -513,7 +573,7 @@ fn moments() -> [f64; TERMS] {
             .map(|t| {
                 let row: Vec<C<f64>> = (0..=DEGREE)
                     .map(|j| {
-                        let power = (1..=k).fold(1.0, |a, i| a * (greville(j) - t) / int(i));
+                        let power = (1..=k).fold(1.0, |a, i| a * (greville::<f64>(j) - t) / int(i));
                         (power, 0.0)
                     })
                     .collect();
@@ -532,20 +592,16 @@ fn moments() -> [f64; TERMS] {
 }
 
 /// The flat section's poles over `spans` even spans of the curve (module
-/// docs), with the knots that they stand on.
-fn section_poles<T: Real>(
-    s: &SweptByScrew<T>,
-    spans: usize,
-) -> Result<(Vec<f64>, Vec<C<T>>), ScrewFitError> {
-    let weights = moments();
+/// docs), on [`even_shares`] of the spans.
+fn section_poles<T: Real>(s: &SweptByScrew<T>, spans: usize) -> Result<Vec<C<T>>, ScrewFitError> {
     let (a, b) = s.span;
-    let along = (b - a) / T::from_f64(int(spans));
+    let along = (b - a) / T::integer(spans);
     let even = (0..spans + DEGREE)
         .map(|j| {
-            let series = flat_series(s, a + along * T::from_f64(greville(j)), TERMS)?;
+            let series = flat_series(s, a + along * greville(j), TERMS)?;
             let mut power = T::one();
-            Ok(series.into_iter().zip(weights).fold(zero(), |sum, (c, m)| {
-                let term = scale(c, power * T::from_f64(m));
+            Ok(series.into_iter().zip(MOMENTS).fold(zero(), |sum, (c, m)| {
+                let term = scale(c, power * T::lit(m));
                 power = power * along;
                 add(sum, term)
             }))
@@ -556,16 +612,13 @@ fn section_poles<T: Real>(
     // walls whose curves run smoothly on meet smoothly: a fit's own error
     // would lean them apart by more than the band.
     let last = poles.len() - 1;
-    let step = along / T::from_f64(int(DEGREE));
+    let step = along / T::integer(DEGREE);
     let ends = [flat_series(s, a, 2)?, flat_series(s, b, 2)?];
     poles[0] = ends[0][0];
     poles[1] = add(ends[0][0], scale(ends[0][1], step));
     poles[last] = ends[1][0];
     poles[last - 1] = sub(ends[1][0], scale(ends[1][1], step));
-    let mut knots = vec![0.0; DEGREE + 1];
-    knots.extend((1..spans).map(|k| int(k) / int(spans)));
-    knots.extend(core::iter::repeat_n(1.0, DEGREE + 1));
-    Ok((knots, poles))
+    Ok(poles)
 }
 
 /// A description read as enclosures, each certified and bounded.
@@ -588,28 +641,20 @@ fn bounded(s: Option<SweptByScrew<Interval>>) -> Result<SweptByScrew<Interval>, 
     .ok_or(ScrewFitError::NotFinite)
 }
 
-/// The most that the poles `row` on `knots` are off the flat section over
+/// The most that the poles `row` on even knots are off the flat section over
 /// the whole curve.
-fn section_strays(
-    s: &SweptByScrew<Interval>,
-    knots: &[f64],
-    row: &[C<Interval>],
-) -> Result<f64, ScrewFitError> {
-    let p = row.len() + 1;
-    let p = knots.len() - p;
+fn section_strays(s: &SweptByScrew<Interval>, row: &[C<Interval>]) -> Result<f64, ScrewFitError> {
+    let p = DEGREE;
+    let spans = row.len() - p;
+    let knots = even_knots(spans, spans);
+    let held = points(&knots);
     let (a, b) = s.span;
     let along = b - a;
     let mut most: f64 = 0.0;
     for k in p..knots.len() - p - 1 {
         let (lo, hi) = (knots[k], knots[k + 1]);
-        if lo >= hi {
-            continue;
-        }
-        let mid = lo + (hi - lo) / 2.0;
-        let half = certified_hi(
-            (Interval::from_f64(hi) - Interval::from_f64(mid))
-                .max(Interval::from_f64(mid) - Interval::from_f64(lo)),
-        );
+        let mid = bracket_mid((lo, hi));
+        let half = certified_hi((point(hi) - point(mid)).max(point(mid) - point(lo)));
         let at = |x: Interval| a + along * x;
         // The section's series runs in the curve's parameter; the fit's in
         // the share of it.
@@ -623,13 +668,13 @@ fn section_strays(
                 })
                 .collect::<Vec<_>>()
         };
-        let of = shares(flat_series(s, at(Interval::from_f64(mid)), TERMS)?);
+        let of = shares(flat_series(s, at(point(mid)), TERMS)?);
         let rest = shares(flat_series(
             s,
             at(Interval::from_bounds(lo, hi)),
             TERMS + 1,
         )?)[TERMS];
-        let fit = piece_series(knots, k, &row[k - p..=k], mid);
+        let fit = piece_series(&held, k, &row[k - p..=k], point(mid));
         most = geom_core::interval::max_bound(most, strays(&fit, &of, rest, half));
     }
     Ok(most)
@@ -664,6 +709,11 @@ fn spans_within(
     }
 }
 
+/// A full turn, in radians.
+fn full_turn() -> f64 {
+    geom_core::period::Period::angle().length()
+}
+
 /// **The spans of the turn for walls that reach `far` from the axis**: the
 /// fewest whose turn strays by half of the fit's share of ε at `far`. The
 /// walls of one sweep take one count, so that two of them hold their
@@ -681,21 +731,20 @@ pub fn turn_spans<T: SpanLocate>(
     let mid = |x: T| x.middle();
     let turned = mid(rise * screw.rate()).ok_or(ScrewFitError::NotFinite)?;
     let target = tol.eps() * FIT_SHARE / 2.0;
-    let least = ((turned / core::f64::consts::TAU).abs() * LEAST_PER_TURN).max(int(DEGREE));
+    let least = ((turned / full_turn()).abs() * LEAST_PER_TURN).max(int(DEGREE));
     spans_within(least, target, |n| {
         let theta = turned / int(n);
         Ok(up_mul(
-            turn_strays(Interval::from_f64(theta), centring(theta)),
+            turn_strays(point(theta), point(centring(theta))),
             far,
         ))
     })
 }
 
-/// One wall's flat section, fitted: the knots and the poles, in the plane
+/// One wall's flat section, fitted: its poles on even knots, in the plane
 /// square to the axis at the frame's height.
 #[derive(Clone, Debug)]
 pub struct FlatFit<T: Real> {
-    knots: Vec<f64>,
     poles: Vec<C<T>>,
 }
 
@@ -729,7 +778,7 @@ impl<T: SpanLocate> FlatFit<T> {
         };
         self.poles
             .iter()
-            .map(|p| hi(p.0).hypot(hi(p.1)))
+            .map(|p| size((point(hi(p.0)), point(hi(p.1)))))
             .fold(0.0, f64::max)
     }
 }
@@ -741,7 +790,7 @@ impl<T: SpanLocate> FlatFit<T> {
 ///
 /// [`ScrewFitError`]: the curve's kind, a number that is not finite, or no
 /// fit within the most spans.
-pub fn fit_section<T: SpanLocate + CertifiedEnclosure>(
+pub fn fit_section<T: CertifiedEnclosure>(
     s: &SweptByScrew<T>,
     tol: Tol,
 ) -> Result<FlatFit<T>, ScrewFitError> {
@@ -754,30 +803,29 @@ pub fn fit_section<T: SpanLocate + CertifiedEnclosure>(
         crate::Curve3::Circle(_) => certified_hi((ends[1] - ends[0]).abs()),
         _ => 0.0,
     };
-    let along = (read.span.1 - read.span.0) / Interval::from_f64(8.0);
+    let along = (read.span.1 - read.span.0) / Interval::integer(8);
     let heights: f64 = (0..8)
         .map(|k| {
             let z = |k: usize| {
-                let p = read
-                    .curve
-                    .eval(read.span.0 + along * Interval::from_f64(int(k)));
+                let p = read.curve.eval(read.span.0 + along * Interval::integer(k));
                 read.screw.frame.height(p)
             };
             certified_hi(((z(k + 1) - z(k)) * read.screw.rate()).abs())
         })
         .sum();
-    let least = ((own + heights) / core::f64::consts::TAU * LEAST_PER_TURN).max(int(DEGREE));
+    let least = ((own + heights) / full_turn() * LEAST_PER_TURN).max(int(DEGREE));
     let spans = spans_within(least, target, |n| {
-        let (knots, mut row) = section_poles(&read, n)?;
+        let mut row = section_poles(&read, n)?;
         // The net's poles are points, or near them.
         for p in &mut row {
-            let mid = |x: Interval| Interval::from_f64(x.middle().unwrap_or(f64::NAN));
+            let mid = |x: Interval| point(x.middle().unwrap_or(f64::NAN));
             *p = (mid(p.0), mid(p.1));
         }
-        section_strays(&read, &knots, &row)
+        section_strays(&read, &row)
     })?;
-    let (knots, poles) = section_poles(s, spans)?;
-    Ok(FlatFit { knots, poles })
+    Ok(FlatFit {
+        poles: section_poles(s, spans)?,
+    })
 }
 
 /// **The wall**: `section` turned over `spans` even spans of the screw's
@@ -792,13 +840,11 @@ pub fn wall<T: SpanLocate>(
     section: &FlatFit<T>,
     spans: usize,
 ) -> Result<crate::SurfaceSpec<T>, ScrewFitError> {
-    let theta = s.rise * s.screw.rate() / T::from_f64(int(spans));
-    let centre = centring(theta.middle().ok_or(ScrewFitError::NotFinite)?);
-    let turn = turn_poles(spans, theta, centre);
-    let knots = even_knots(spans);
+    let theta = s.rise * s.screw.rate() / T::integer(spans);
+    let turn = turn_poles(spans, theta, centring(theta));
     let mut net = Vec::with_capacity(section.poles.len() * turn.len());
     let heights: Vec<T> = (0..turn.len())
-        .map(|j| s.rise * T::from_f64(share(&knots, j)))
+        .map(|j| s.rise * T::share(risen(spans, j)))
         .collect();
     for q in &section.poles {
         for (e, z) in turn.iter().zip(&heights) {
@@ -807,11 +853,20 @@ pub fn wall<T: SpanLocate>(
         }
     }
     let of = |_: SplineError| ScrewFitError::Structure;
-    let held = |knots: Vec<f64>| Knots::from(KnotVector::clamped(knots, DEGREE)?).map(T::from_f64);
+    let held = |spans: usize, whole: usize| {
+        let one = NonZeroUsize::MIN;
+        let end = one.saturating_add(DEGREE);
+        let runs = (0..=spans).map(|k| {
+            let run = if k == 0 || k == spans { end } else { one };
+            (T::share(Share::of(k, whole)), run)
+        });
+        Knots::new(runs.collect(), DEGREE)
+    };
+    let along = section.poles.len() - DEGREE;
     let ones = vec![T::one(); net.len()];
     let fit = NurbsSurface::new(
-        held(section.knots.clone()).map_err(of)?,
-        held(knots).map_err(of)?,
+        held(along, along).map_err(of)?,
+        held(spans, chart_whole(spans)).map_err(of)?,
         net,
         ones,
     )
@@ -825,12 +880,11 @@ pub fn wall<T: SpanLocate>(
 
 /// The share of the rise at which pole `j` stands: the mean of its knots
 /// over the last, and exactly the ends at the ends.
-fn share(knots: &[f64], j: usize) -> f64 {
-    let end = knots[knots.len() - 1];
-    if j + DEGREE + 2 == knots.len() {
-        return 1.0;
-    }
-    knots[j + 1..=j + DEGREE].iter().sum::<f64>() / int(DEGREE) / end
+fn risen(spans: usize, j: usize) -> Share {
+    let sum: usize = (j + 1..=j + DEGREE)
+        .map(|k| k.saturating_sub(DEGREE).min(spans))
+        .sum();
+    Share::of(sum, DEGREE * spans)
 }
 
 // ------------------------------------------------------ the net, read
@@ -843,16 +897,14 @@ fn share(knots: &[f64], j: usize) -> f64 {
 pub struct ScrewNet {
     /// The description, as enclosures.
     of: SweptByScrew<Interval>,
-    /// The knots of the flat section.
-    knots: Vec<f64>,
-    /// Its poles.
+    /// The poles of the flat section, on even knots.
     section: Vec<C<Interval>>,
     /// The spans along the screw.
     spans: usize,
     /// The turn over one of them.
     theta: Interval,
     /// `λ`.
-    centre: f64,
+    centre: Interval,
     /// The most that a stored pole is off the product.
     net_sup: f64,
     /// [`Self::stretch`]'s answer.
@@ -872,19 +924,21 @@ impl ScrewNet {
         fit: &NurbsSurface<T>,
     ) -> Result<Self, ScrewFitError> {
         let s = bounded(stated.structure_brackets())?;
-        let (ku, kv) = (fit.knots_u_f64_interim(), fit.knots_v_f64_interim());
-        let spans = kv.control_count().saturating_sub(DEGREE);
+        let (ku, kv) = (fit.knot_values_u(), fit.knot_values_v());
+        let spans = kv.structure().control_count().saturating_sub(DEGREE);
+        let along = ku.structure().control_count().saturating_sub(DEGREE);
         if ku.degree() != DEGREE
             || kv.degree() != DEGREE
             || spans == 0
-            || kv.knots() != even_knots(spans)
-            || ku.domain() != (0.0, 1.0)
+            || along == 0
+            || !stand_even(kv, spans, chart_whole(spans))
+            || !stand_even(ku, along, along)
             || fit.constant_weight().is_none()
         {
             return Err(ScrewFitError::Shape);
         }
-        let theta = s.rise * s.screw.rate() / Interval::from_f64(int(spans));
-        let centre = centring(theta.middle().ok_or(ScrewFitError::NotFinite)?);
+        let theta = s.rise * s.screw.rate() / Interval::integer(spans);
+        let centre = centring(theta);
         let turn = turn_poles(spans, theta, centre);
         let (nu, nv) = fit.control_counts();
         let local = |i: usize, j: usize| {
@@ -893,7 +947,7 @@ impl ScrewNet {
             let ends = |x: T| x.structure_ends().map(Interval::from);
             s.screw
                 .frame
-                .local(p.map(|x| ends(x).unwrap_or_else(|| Interval::from_f64(f64::NAN))))
+                .local(p.map(|x| ends(x).unwrap_or_else(|| point(f64::NAN))))
         };
         // The section's poles are the first row's, turned back by the
         // turn's first pole.
@@ -908,7 +962,7 @@ impl ScrewNet {
             .collect();
         let mut net_sup: f64 = 0.0;
         for (j, e) in turn.iter().enumerate() {
-            let z = s.rise * Interval::from_f64(share(kv.knots(), j));
+            let z = s.rise * Interval::share(risen(spans, j));
             for (i, q) in section.iter().enumerate() {
                 let (x, y, h) = local(i, j);
                 let w = mul(*q, *e);
@@ -916,12 +970,11 @@ impl ScrewNet {
                 net_sup = geom_core::interval::max_bound(net_sup, certified_hi(d));
             }
         }
-        let net_sup = certified_hi(Interval::from_f64(net_sup).sqrt());
+        let net_sup = certified_hi(point(net_sup).sqrt());
         if !net_sup.is_finite() {
             return Err(ScrewFitError::NotFinite);
         }
         Ok(Self {
-            knots: ku.knots().to_vec(),
             stretch: OnceLock::new(),
             of: s,
             section,
@@ -942,7 +995,6 @@ impl ScrewNet {
 ///
 /// [`ScrewFitError::Strays`] where the bound is above ε, and the shape,
 /// window and finiteness refusals.
-// bounds: screw-fit — the enclosures of the net and the description the certificate is proved on
 pub fn certify_screw<T: CertifiedBounds>(
     description: &SurfaceDescription<T>,
     fit: &NurbsSurface<T>,
@@ -958,7 +1010,7 @@ pub fn certify_screw<T: CertifiedBounds>(
     let net = ScrewNet::read(stated, fit)?;
     let reach = max_size(&net.section);
     let turn_sup = up_mul(turn_strays(net.theta, net.centre), reach);
-    let section_sup = section_strays(&net.of, fit.knots_u_f64_interim().knots(), &net.section)?;
+    let section_sup = section_strays(&net.of, &net.section)?;
     let net_sup = net.net_sup;
     let hull_sup = up(up(section_sup, turn_sup), net_sup);
     if !hull_sup.is_finite() {
@@ -1006,7 +1058,6 @@ pub struct ScrewLane<T: Real> {
     section: Section<T>,
 }
 
-// bounds: screw-fit — the lane's one constructor: the certification right its value stands for
 impl<T: CertifiedBounds> ScrewLane<T> {
     /// The certifying body.
     #[must_use]
@@ -1055,7 +1106,9 @@ impl<T: Real> ScrewLane<T> {
         window: ApproxWindow,
         tol: Tol,
     ) -> Result<T::Carries<ScrewCertificate>, ScrewFitError> {
-        T::certified(Derived(self.certify(description, fit, window, tol)))
+        let derived = self.certify(description, fit, window, tol);
+        let held = T::certified(Derived(derived))?;
+        Ok(held)
     }
 }
 
@@ -1072,8 +1125,35 @@ impl<T: Real> geom_core::CertifyHalf<T> for Derived {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use geom_core::Point3;
+
+    #[test]
+    fn the_moments_are_the_centrings() {
+        for (k, (held, m)) in MOMENTS.iter().zip(moments()).enumerate() {
+            let held: f64 = Real::lit(*held);
+            assert!(
+                (held - m).abs() <= 1e-9 * m.abs().max(1.0),
+                "{k}: {held} for {m}"
+            );
+        }
+        // One over the mean, at a knot and at the middle of a span, of the
+        // spline that the phases sum to, turned back.
+        for theta in [0.02, 0.15, 0.26] {
+            let row: Vec<C<f64>> = (0..=DEGREE)
+                .map(|j| cis(theta * greville::<f64>(j)))
+                .collect();
+            let at = |t: f64| {
+                let e = blossom(&unit_knots(), DEGREE, &row, &[Some(t); DEGREE]);
+                mul(e, cis(-theta * t)).0
+            };
+            let mean = (at(0.0) + at(0.5)) / 2.0;
+            let off = centring(theta) * mean - 1.0;
+            assert!(off.abs() <= 1e-12, "{theta}: {off:e}");
+        }
+    }
     use crate::{Curve3, Frame, Screw};
     use geom_core::{Bounds, UnitVec3, Vec3};
     use std::sync::Arc;
@@ -1267,22 +1347,25 @@ mod tests {
         let rule = [(-a, wa), (-b, wb), (b, wb), (a, wa)];
         let centre = Point3::new(0.301, -0.2005, 0.1002);
         for (name, fit, net) in read_walls() {
-            let end = fit.knots_v_f64_interim().domain().1;
+            let end = fit.knot_values_v().domain().1;
             for (u, v) in [
                 ((0.0, 1.0), (0.0, end)),
                 ((0.13, 0.71), (0.3 * end, 0.45 * end)),
             ] {
-                let cuts = |knots: &KnotVector, (lo, hi): (f64, f64)| {
+                let cuts = |knots: &Knots<f64>, (lo, hi): (f64, f64)| {
                     let mut at = vec![lo];
-                    at.extend(knots.knots().iter().copied().filter(|k| lo < *k && *k < hi));
+                    at.extend(
+                        knots
+                            .values()
+                            .iter()
+                            .copied()
+                            .filter(|k| lo < *k && *k < hi),
+                    );
                     at.push(hi);
                     at.dedup();
                     at
                 };
-                let (cu, cv) = (
-                    cuts(fit.knots_u_f64_interim(), u),
-                    cuts(fit.knots_v_f64_interim(), v),
-                );
+                let (cu, cv) = (cuts(fit.knot_values_u(), u), cuts(fit.knot_values_v(), v));
                 let (mut flux, mut area) = (0.0, 0.0);
                 for x in cu.windows(2) {
                     for y in cv.windows(2) {
@@ -1385,7 +1468,7 @@ mod tests {
         };
         for nth in [0, 1] {
             let ((crest, a), (flank, b)) = (find("crest", nth), find("flank", nth));
-            let end = crest.knots_v_f64_interim().domain().1;
+            let end = crest.knot_values_v().domain().1;
             // Fitted apart, the two take their own counts of spans.
             if a.spans().0 == b.spans().0 {
                 let held = a.along_strut(b, (1.0, 0.0)).expect("one screw").turned;

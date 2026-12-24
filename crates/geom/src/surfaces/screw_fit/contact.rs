@@ -15,11 +15,12 @@
 //! makes of it, and by what the frame's numbers are off square, and the
 //! products are taken in enclosures of the grown vectors.
 
+use geom_core::bracket_mid;
 use geom_core::interval::certified_hi;
 use geom_core::{Bounds, Interval, Real, Vec3};
 
 use super::measure::{FirstSpan, at, derived};
-use super::{C, DEGREE, ScrewNet, int, mul, piece_series, scale, size, sub};
+use super::{C, DEGREE, ScrewNet, mul, piece_series, point, points, scale, size, sub};
 
 /// Into how many equal parts a span of the section is cut to read a row.
 const PARTS: u32 = 8;
@@ -37,6 +38,9 @@ pub struct StrutCrossing {
     pub sine_sup: f64,
 }
 
+/// A section and its derivative at an end.
+type End = (C<Interval>, C<Interval>);
+
 fn grown(x: V, by: f64) -> V {
     let pad = Interval::from_bounds(-by, by);
     Vec3::new(x.x + pad, x.y + pad, x.z + pad)
@@ -46,22 +50,19 @@ impl ScrewNet {
     /// **The wall's partials `(S_u, S_s)`**, each pair of enclosures over a
     /// part of the section and every height; together they cover it.
     pub(super) fn partials(&self) -> Vec<(V, V)> {
-        let p = DEGREE;
+        let (p, knots) = (DEGREE, self.knots());
+        let held = points(&knots);
         let turn = self.turn();
         let mut out = Vec::new();
-        for k in p..self.knots.len() - p - 1 {
-            let (a, b) = (self.knots[k], self.knots[k + 1]);
-            if a >= b {
-                continue;
-            }
-            let mid = a + (b - a) / 2.0;
-            let c = piece_series(&self.knots, k, &self.section[k - p..=k], mid);
+        for k in p..knots.len() - p - 1 {
+            let mid = point(bracket_mid((knots[k], knots[k + 1])));
+            let c = piece_series(&held, k, &self.section[k - p..=k], mid);
             let d = derived(&c);
-            let half = Interval::from_f64(b) - Interval::from_f64(mid);
-            let from = Interval::from_f64(a) - Interval::from_f64(mid);
-            let part = Interval::from_f64(1.0 / f64::from(PARTS));
+            let half = held[k + 1] - mid;
+            let from = held[k] - mid;
+            let part = Interval::integer(PARTS);
             for i in 0..PARTS {
-                let over = Interval::from_bounds(f64::from(i), f64::from(i + 1)) * part;
+                let over = Interval::from_bounds(f64::from(i), f64::from(i + 1)) / part;
                 let x = from + (half - from) * over;
                 out.push((
                     self.along_section(&turn, at(&d, x)),
@@ -97,31 +98,33 @@ impl ScrewNet {
         self.slack().1 + self.skew() * (size(a) + certified_hi(self.climb().abs()))
     }
 
-    /// Whether `other` is the same screw's, turned by the same spline.
+    /// Whether `other` is the same screw's, turned by the same spline: the
+    /// walls of one sweep hold one screw, stated once. A `false` costs the
+    /// closed form.
     fn one_turn_with(&self, other: &Self) -> bool {
-        let same = |a: Interval, b: Interval| a.repr_bits() == b.repr_bits();
-        self.of.same_motion(&other.of, same)
-            && self.spans == other.spans
-            && same(self.theta, other.theta)
-            && self.centre.to_bits() == other.centre.to_bits()
+        let same = |a: Interval, b: Interval| {
+            let ends = |x: Interval| x.ends().map(|e| (e.lo(), e.hi()));
+            ends(a).is_some_and(|a| ends(b) == Some(a))
+        };
+        self.spans == other.spans && self.of.same_motion(&other.of, same)
     }
 
     /// The section and its derivative at an end `u` of the chart.
-    fn at_end(&self, u: f64) -> Option<(C<Interval>, C<Interval>)> {
+    fn at_end(&self, u: f64) -> Option<End> {
         let last = self.section.len() - 1;
-        let (a, b, q, knots) = if u == 0.0 {
-            (0, 1, 0, (DEGREE, DEGREE + 1))
+        let (a, b, q) = if u == 0.0 {
+            (0, 1, 0)
         } else if u == 1.0 {
-            (last - 1, last, last, (last, last + 1))
+            (last - 1, last, last)
         } else {
             return None;
         };
-        let width =
-            Interval::from_f64(self.knots[knots.1]) - Interval::from_f64(self.knots[knots.0]);
+        // Over the width of a span, one of as many as the section has.
+        let spans = self.section.len() - DEGREE;
         let step = sub(self.section[b], self.section[a]);
         Some((
             self.section[q],
-            scale(step, Interval::from_f64(int(DEGREE)) / width),
+            scale(step, Interval::integer(DEGREE * spans)),
         ))
     }
 
@@ -161,12 +164,12 @@ impl ScrewNet {
         &self,
         other: &Self,
         turn: &FirstSpan,
-        ((q, d), (p, c)): ((C<Interval>, C<Interval>), (C<Interval>, C<Interval>)),
+        ((q, d), (p, c)): (End, End),
         (n, m, s): (V, V, V),
     ) -> f64 {
         let root = turn.square_range.sqrt();
         let (a, b) = (scale(d, root), scale(c, root));
-        let up = Interval::from_f64;
+        let up = point;
         let (ga, gb) = (up(self.section_slack(a)), up(other.section_slack(b)));
         let own = (d.0 * c.1 - d.1 * c.0).abs() * turn.square_range * self.climb().abs();
         let along = |q| scale(mul(q, turn.turning_range), Interval::one() / root);

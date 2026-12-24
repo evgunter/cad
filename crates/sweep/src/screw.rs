@@ -499,7 +499,7 @@ impl<T: Decide> Flat<T> {
         let mut pieces = self.placed(l, zero, tol);
         if let [whole] = &pieces[..] {
             let (a, b) = whole.span;
-            let mid = a + (b - a) * T::from_f64(0.5);
+            let mid = geom_core::bracket_mid((a, b));
             let half = |part, corner, span| Piece {
                 part,
                 corner,

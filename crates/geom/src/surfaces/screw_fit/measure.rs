@@ -46,8 +46,10 @@ use geom_core::interval::{certified_hi, max_bound};
 use geom_core::{Bounds, Interval, Point3, Real};
 
 use super::{
-    C, DEGREE, ScrewNet, add, cis, greville, int, mul, piece_series, scale, size, sub, zero,
+    C, DEGREE, ScrewNet, add, cis, even_knots, greville, int, mul, piece_series, point, points,
+    scale, size, sub, unit_knots, zero,
 };
+use geom_core::bracket_mid;
 
 /// How many equal parts a span of the section is cut to for the area.
 const AREA_PARTS: usize = 8;
@@ -85,7 +87,7 @@ pub(super) fn derived(a: &[C<Interval>]) -> Vec<C<Interval>> {
     a.iter()
         .enumerate()
         .skip(1)
-        .map(|(k, c)| scale(*c, Interval::from_f64(int(k))))
+        .map(|(k, c)| scale(*c, Interval::integer(k)))
         .collect()
 }
 
@@ -94,7 +96,7 @@ fn integral(a: &[C<Interval>], (lo, hi): (Interval, Interval)) -> C<Interval> {
     let (mut l, mut h) = (lo, hi);
     let mut sum = zero();
     for (k, c) in a.iter().enumerate() {
-        sum = add(sum, scale(*c, (h - l) / Interval::from_f64(int(k + 1))));
+        sum = add(sum, scale(*c, (h - l) / Interval::integer(k + 1)));
         (l, h) = (l * lo, h * hi);
     }
     sum
@@ -112,7 +114,7 @@ fn steepest(poles: &[C<Interval>], least: Interval) -> f64 {
         .windows(2)
         .map(|w| size(sub(w[1], w[0])))
         .fold(0.0, max_bound);
-    certified_hi(Interval::from_f64(step) * Interval::from_f64(int(DEGREE)) / least)
+    certified_hi(point(step) * Interval::integer(DEGREE) / least)
 }
 
 /// `∫ √(A + B²) du` over a span of the section, for `A` and `B`
@@ -123,10 +125,10 @@ fn length(a: &[C<Interval>], b: &[C<Interval>], (lo, hi): (Interval, Interval)) 
     let real = |z: C<Interval>| z.0;
     let (a1, b1) = (derived(a), derived(b));
     let (a2, b2) = (derived(&a1), derived(&b1));
-    let two = Interval::from_f64(2.0);
-    let step = (hi - lo) / Interval::from_f64(int(AREA_PARTS));
+    let two = point(2.0);
+    let step = (hi - lo) / Interval::integer(AREA_PARTS);
     (0..AREA_PARTS).fold(Interval::zero(), |sum, part| {
-        let from = lo + step * Interval::from_f64(int(part));
+        let from = lo + step * Interval::integer(part);
         let over = from + step * Interval::from_bounds(0.0, 1.0);
         let mid = from + step / two;
         let g = |x: Interval| {
@@ -142,7 +144,7 @@ fn length(a: &[C<Interval>], b: &[C<Interval>], (lo, hi): (Interval, Interval)) 
         let bend = (real(at(&a2, over)) / two + bd.powi(2) + bv * real(at(&b2, over))
             - slope.powi(2))
             / whole;
-        let fine = step * g(mid) + step.powi(3) / Interval::from_f64(24.0) * bend;
+        let fine = step * g(mid) + step.powi(3) / point(24.0) * bend;
         sum + if fine.is_certified()
             && fine.is_bounded()
             && whole.ends().is_some_and(|e| e.lo() > 0.0)
@@ -175,15 +177,9 @@ impl ScrewNet {
     /// The turn's spline on its first span.
     pub(super) fn turn(&self) -> FirstSpan {
         let even: Vec<C<Interval>> = (0..=DEGREE)
-            .map(|j| {
-                scale(
-                    cis(self.theta * Interval::from_f64(greville(j))),
-                    Interval::from_f64(self.centre),
-                )
-            })
+            .map(|j| scale(cis(self.theta * greville(j)), self.centre))
             .collect();
-        let knots: Vec<f64> = (0..=2 * DEGREE).map(|k| int(k) - int(DEGREE)).collect();
-        let e = piece_series(&knots, DEGREE, &even, 0.5);
+        let e = piece_series(&unit_knots(), DEGREE, &even, point(0.5));
         let square = times(&conjugate(&e), &e);
         let turning = times(&conjugate(&e), &derived(&e));
         let whole = Interval::from_bounds(-0.5, 0.5);
@@ -199,12 +195,18 @@ impl ScrewNet {
 
     /// The climb over one span.
     pub(super) fn climb(&self) -> Interval {
-        self.of.rise / Interval::from_f64(int(self.spans))
+        self.of.rise / Interval::integer(self.spans)
+    }
+
+    /// The knots of the section.
+    pub(super) fn knots(&self) -> Vec<f64> {
+        let spans = self.section.len() - DEGREE;
+        even_knots(spans, spans)
     }
 
     /// The least length of a span of the section.
     fn narrowest(&self) -> f64 {
-        self.knots
+        self.knots()
             .windows(2)
             .map(|w| w[1] - w[0])
             .filter(|w| *w > 0.0)
@@ -214,11 +216,8 @@ impl ScrewNet {
     /// The most that the stored net's partials in `u` and in `s` are off
     /// the product's: two poles' differences, over a span.
     pub(super) fn slack(&self) -> (f64, f64) {
-        let by = Interval::from_f64(self.net_sup) * Interval::from_f64(2.0 * int(DEGREE));
-        (
-            certified_hi(by / Interval::from_f64(self.narrowest())),
-            certified_hi(by),
-        )
+        let by = point(self.net_sup) * Interval::integer(2 * DEGREE);
+        (certified_hi(by / point(self.narrowest())), certified_hi(by))
     }
 
     /// How far the frame's three vectors are from unit and square: a bound
@@ -252,7 +251,7 @@ impl ScrewNet {
         v: (f64, f64),
         centre: Option<Point3<Interval>>,
     ) -> Option<WallMeasure> {
-        let step = 1.0 / int(self.spans.next_power_of_two());
+        let (_, step) = self.spans();
         let end = int(self.spans) * step;
         if !(0.0 <= u.0 && u.0 < u.1 && u.1 <= 1.0 && 0.0 <= v.0 && v.0 < v.1 && v.1 <= end) {
             return None;
@@ -261,7 +260,7 @@ impl ScrewNet {
         let (ox, oy, oz) = frame.local(centre.unwrap_or_else(Point3::origin));
         let o = (ox, oy);
         let climb = self.climb();
-        let half = Interval::from_f64(0.5);
+        let half = point(0.5);
 
         // The section.
         let (mut m, mut q_run, mut line) = (zero(), zero(), Interval::zero());
@@ -274,20 +273,18 @@ impl ScrewNet {
             turning_range,
         } = self.turn();
 
-        let p = DEGREE;
-        for k in p..self.knots.len() - p - 1 {
-            let (a, b) = (self.knots[k], self.knots[k + 1]);
-            if a >= b {
-                continue;
-            }
+        let (p, knots) = (DEGREE, self.knots());
+        let held = points(&knots);
+        for k in p..knots.len() - p - 1 {
+            let (a, b) = (knots[k], knots[k + 1]);
             let (lo, hi) = (a.max(u.0), b.min(u.1));
             if lo >= hi {
                 continue;
             }
-            let mid = a + (b - a) / 2.0;
-            let c = piece_series(&self.knots, k, &self.section[k - p..=k], mid);
+            let mid = point(bracket_mid((a, b)));
+            let c = piece_series(&held, k, &self.section[k - p..=k], mid);
             let d = derived(&c);
-            let share = |x: f64| Interval::from_f64(x) - Interval::from_f64(mid);
+            let share = |x: f64| point(x) - mid;
             let over = (share(lo), share(hi));
             m = add(m, integral(&times(&conjugate(&c), &d), over));
             q_run = add(q_run, integral(&d, over));
@@ -330,36 +327,32 @@ impl ScrewNet {
             let (s, el, t0, t1) = if lo == at && hi == at + 1.0 {
                 full
             } else {
-                let share = |x: f64| Interval::from_f64(x) - Interval::from_f64(at + 0.5);
+                let share = |x: f64| point(x) - point(at + 0.5);
                 read((share(lo), share(hi)))
             };
             n = add(n, s);
-            l = add(l, mul(el, cis(self.theta * Interval::from_f64(at))));
-            let height = climb * Interval::from_f64(at + 0.5) - oz;
+            l = add(l, mul(el, cis(self.theta * point(at))));
+            let height = climb * point(at + 0.5) - oz;
             k_sum = add(k_sum, add(scale(t0, height), scale(t1, climb)));
         }
         let flux = climb * (n.0 * m.1 - mul(conj(o), mul(q_run, l)).1) + mul(conj(m), k_sum).1;
-        let along = Interval::from_f64(to) - Interval::from_f64(from);
+        let along = point(to) - point(from);
         let area = line * along;
 
         // What the stored net is off the product by.
-        let least = Interval::from_f64(self.narrowest());
+        let least = point(self.narrowest());
         let far = self.section.iter().map(|q| size(*q)).fold(0.0, max_bound);
-        let big = |x: Interval| Interval::from_f64(certified_hi(x));
-        let off = Interval::from_f64(self.net_sup);
+        let big = |x: Interval| point(certified_hi(x));
+        let off = point(self.net_sup);
         let e_far = even.iter().map(|z| size(*z)).fold(0.0, max_bound);
-        let flat = Interval::from_f64(far) * Interval::from_f64(e_far) + off;
-        let heights = [v.0, v.1]
-            .map(|v| (climb * (Interval::from_f64(v) / Interval::from_f64(step)) - oz).abs());
-        let reach = flat + Interval::from_f64(size(o)) + heights[0].max(heights[1]) + off;
+        let flat = point(far) * point(e_far) + off;
+        let heights = [v.0, v.1].map(|v| (climb * (point(v) / point(step)) - oz).abs());
+        let reach = flat + point(size(o)) + heights[0].max(heights[1]) + off;
         let (slack_u, slack_s) = self.slack();
-        let (slack_u, slack_s) = (Interval::from_f64(slack_u), Interval::from_f64(slack_s));
-        let run_u = Interval::from_f64(steepest(&self.section, least)) * Interval::from_f64(e_far)
-            + slack_u;
-        let run_s = Interval::from_f64(far) * Interval::from_f64(steepest(&even, Interval::one()))
-            + climb.abs()
-            + slack_s;
-        let chart = (Interval::from_f64(u.1) - Interval::from_f64(u.0)) * along;
+        let (slack_u, slack_s) = (point(slack_u), point(slack_s));
+        let run_u = point(steepest(&self.section, least)) * point(e_far) + slack_u;
+        let run_s = point(far) * point(steepest(&even, Interval::one())) + climb.abs() + slack_s;
+        let chart = (point(u.1) - point(u.0)) * along;
         let normal_off = slack_u * run_s + run_u * slack_s;
         let area_off = certified_hi(big(chart) * big(normal_off));
         let flux_off = certified_hi(big(chart) * big(off * run_u * run_s + reach * normal_off));
@@ -367,7 +360,7 @@ impl ScrewNet {
         // Back to the world.
         let turned = frame.u_ref().cross(frame.v_ref()).dot(frame.axis());
         let skew = self.skew();
-        let stretch = Interval::from_f64(1.0) + Interval::from_bounds(-skew, skew);
+        let stretch = point(1.0) + Interval::from_bounds(-skew, skew);
         let pad = |x: Interval, by: f64| x + Interval::from_bounds(-by, by);
         let out = WallMeasure {
             flux: pad(flux, flux_off) / turned,

@@ -1,6 +1,10 @@
 //! **A section swept along a screw** (`sweep::screw_sweep`): rods, springs
 //! and twisted bars as finished bodies, their volume, mesh and file, what a
 //! long one costs beside a short one, and what is refused.
+//!
+//! ITS PROBE-GATED CODE IS NOT EXECUTED BY CI: it is one more scalar in a
+//! test whose other scalars run on every merge, and it asks nothing of the
+//! constants that the probe's sweep measures.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -161,10 +165,7 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
 fn strays(swept: &ScrewSwept<f64>) -> f64 {
     let mut most: f64 = 0.0;
     for &face in swept.walls.iter().flatten().flatten() {
-        let surface = swept
-            .body
-            .get_surface(swept.body.get_face(face).unwrap().surface)
-            .unwrap();
+        let surface = swept.body.face_surface(face).unwrap();
         assert!(surface.screw().is_some(), "a wall knows its screw");
         let wall = surface.approx().unwrap();
         let proof = geom_brep::certify_screw(wall.description(), wall.fit(), wall.window(), tol())
@@ -272,8 +273,13 @@ fn either_hand_and_either_side_of_a_leaning_axis() {
         stages(&what, &swept, 0.6 * P * P * TAU * 4.0e-3 * turns);
         // The hand is the wall's own: a point of it a quarter turn on.
         let face = swept.walls[0][0][0];
-        let key = swept.body.get_face(face).unwrap().surface;
-        let screw = swept.body.get_surface(key).unwrap().screw().unwrap().screw;
+        let screw = swept
+            .body
+            .face_surface(face)
+            .unwrap()
+            .screw()
+            .unwrap()
+            .screw;
         assert_eq!(screw.climb.to_bits(), climb.to_bits(), "{what}");
     }
 }

@@ -40,3 +40,14 @@ stored lines, an `f64` chosen so no line sits at the window's end. A
 window a turn wide holds every angle whatever its start, so it bounds
 the face at every valuation; listed `owed` here, since the gate has no
 class for such a bound.
+
+## Sites of a screw's wall (2026-12-24)
+
+A screw's wall is read off one span of its fit, in enclosures, and what
+that proves over the whole wall is an `f64` bound:
+
+- `geom_brep::pcurve_cache` `approx_stretch_bounds` and
+  `chart_stretch_inf`: the most and the least that the wall's partials
+  and its area element are (`WallStretch`), as the chart's stretch.
+- `geom_brep::screw_contact` `proved`: the most that the sine between two
+  walls is along a strut (`StrutCrossing::sine_sup`), as a touch's sine.
