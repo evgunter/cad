@@ -7,8 +7,7 @@
 //! the split refuses it or cuts it into halves that stand
 //! (`[topo.split-face]`, `crates/topo/README.md`).
 //!
-//! `[topo.split-face]` reads the lean along the ruling over the ruling's
-//! length, and the lean across it over the run across.
+//! The clause calls a plane that does not lean across the face a tangency.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
