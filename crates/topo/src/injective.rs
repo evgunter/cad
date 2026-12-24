@@ -18012,11 +18012,9 @@ fn curve_onward(
 /// line; the vertices in reach are [`corner_reach`]'s.
 ///
 /// **A cylinder's horn**, whose curve leaves along the parallel's own ray, is
-/// read from tier 3's tie there ([`lens_leaves`]) where its rate does not put
-/// it on the face's side. A curve that rises across the parallel first is
-/// refused by its rate at any size, however far within ε; the tie concedes it
-/// where that slope, levered at the tie's arm, is within ε. Where the tie does
-/// not, the rate's own refusal stands: a reflex corner is `Structural`.
+/// read from tier 3's tie there where its rate does not put it on the face's
+/// side ([`lens_leaves`] says what the tie concedes). A reflex corner it can
+/// concede in no cell is `Structural`.
 fn present_line_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -18183,9 +18181,12 @@ fn present_line_corner<'a>(
             let tied = chart_parallel(surface, e)
                 .and_then(|_| LensVertex::tied(b, c.vertex, point(vm), (e.key, o.key), at));
             let (_, n, _) = rect_jet(surface, walked.x, walked.y);
-            tied.is_some_and(|tied| lens_leaves(o, &walked, h, (n, sigma), &[tied], band).is_ok())
-                .then_some(())
-                .ok_or(unread)
+            match tied {
+                Some(tied) if tied.may_concede(o, (n, sigma), band) => {
+                    lens_leaves(o, &walked, h, (n, sigma), &[tied], band)
+                }
+                _ => Err(unread),
+            }
         })?;
     }
     if let Some(f) = &second {
@@ -18478,9 +18479,8 @@ fn present_plane_corner<'a>(
     // from that tie at its one end as a lens is at its two
     // ([`lens_leaves`]); any other corner at its order of contact
     // ([`leaves_line`]; a plane's chart has no copies).
-    // The tie is asked first: a rate's sign refuses a curve that rises across
-    // the line at any slope the walk tells from zero, which the tie concedes
-    // within ε at its arm.
+    // A rate's sign alone would refuse a curve that rises across the line at
+    // any slope the walk tells from zero, which the tie concedes within ε.
     let horn = |rim: &Rim, path: &ChartCurve, vertex, x: f64| {
         LensVertex::tied(
             b,
@@ -20622,6 +20622,18 @@ impl LensVertex {
         self.tie.parting_dir * at(self.past)
     }
 
+    /// Whether the tie puts the curve `o` toward the face (`face` along `n`)
+    /// and concedes its rate at the vertex: what [`lens_leaves`] asks that no
+    /// cell changes, so where this fails a smaller cell reads nothing more.
+    fn may_concede(&self, o: &Rim, (n, face): (Vec3<Interval>, f64), band: Band) -> bool {
+        let face = at(face.signum());
+        o.over().is_some_and(|(carrier, span)| {
+            let leaving = carrier.deriv(self.end.pick(*span)) * at(self.end.away());
+            parts_toward(self.parting(), n * face)
+                && slope_conceded(n, leaving, face, self.tie.arm, band)
+        })
+    }
+
     /// The end at `vertex` where tier 3 kept a tie between the straight
     /// edge `line` and the curve `curve`, each at its end in `at` where
     /// one is given; `None` where it kept none, which no reading of the
@@ -20694,6 +20706,20 @@ impl LensVertex {
 /// `O`, on every copy by whole turns, misses `reach` (a lens's middle, a
 /// horn's rest), so the boundary there is the straight side and the
 /// pieces read.
+///
+/// **What a tie concedes, and when it is asked.** A corner's own rate is read
+/// first: a side it puts the other edge on toward the face needs no tie. Where
+/// it does not, undecided or decided across, the tie is asked, and concedes one
+/// depth beside the vertex, `r²/(2b)` for a rate `r` left over and the least
+/// bend `b`: never more than ε, and never for the tie's being kept. Here `r`
+/// levered at the arm is within ε and the sagitta `S` of `b` there is past the
+/// band, so the depth, the first squared over `4S`, is under `ε/4`; at a vertex
+/// the pair shares alone it is decided itself ([`HornRay::opens`]). Where the
+/// tie does not concede, the rate's own refusal stands, but one it could concede
+/// in a smaller cell is `Local` ([`LensVertex::may_concede`]). Two readers ask
+/// at another place, which gives no certificate this order would not:
+/// [`horn_graph`]'s caller asks nothing against a sign decided all over `R`, and
+/// [`present_plane_corner`] asks the tie first, whose reading needs no rate.
 ///
 /// **A far end in `R`** ([`corner_reach`], [`far_end`]). Where a run
 /// reaches `O`'s far end `F`, the run is the whole of `O`, at least the
@@ -21014,15 +21040,26 @@ fn lens_bends(
     arm: Lever<Interval>,
     band: Band,
 ) -> bool {
-    let size = n.norm();
-    let slope = n.dot(leaving) / (size * leaving.norm()) * face;
-    let off = matches!(
+    let bend = n.dot(carrier.deriv2(t)) / (n.norm() * carrier.deriv(t).norm_squared()) * face;
+    slope_conceded(n, leaving, face, arm, band)
+        && definite_as(InjectiveRead::SecondOrder, Margin::sagitta(bend, arm), band)
+            == Some(Sign::Positive)
+}
+
+/// Whether a curve `leaving` a vertex rises off the face (`face`, `±1` along
+/// `n`) by no more than the band at the tie's `arm` ([`lens_bends`]).
+fn slope_conceded(
+    n: Vec3<Interval>,
+    leaving: Vec3<Interval>,
+    face: Interval,
+    arm: Lever<Interval>,
+    band: Band,
+) -> bool {
+    let slope = n.dot(leaving) / (n.norm() * leaving.norm()) * face;
+    !matches!(
         decide(InjectiveRead::OnShared, Margin::levered(slope, arm), band),
         Ok(Sign::Negative) | Err(_)
-    );
-    let bend = n.dot(carrier.deriv2(t)) / (size * carrier.deriv(t).norm_squared()) * face;
-    !off && definite_as(InjectiveRead::SecondOrder, Margin::sagitta(bend, arm), band)
-        == Some(Sign::Positive)
+    )
 }
 
 /// **The order [`walk_from_vertex`] asks a piece's side at**: first,
@@ -56826,9 +56863,12 @@ mod presentation_rows {
     /// edge. A section that rises over the parallel before it falls is conceded
     /// where the rise, levered at the tie's arm, is within ε, and no farther;
     /// past that its rate is the parallel's reading's refusal, reflex at any
-    /// depth. Red if the horn is read from one of its edges alone, or without
-    /// the tie, or by an end the tie is not of, or without the rate at the
-    /// vertex, or if the tie's refusal hides the rate's.
+    /// depth of cell. So is one that stands past ε over the parallel, its slope
+    /// decided across it, for all its tie; one the tie concedes, in a cell too
+    /// wide to read it, is not. Red if the horn is read from one of its edges
+    /// alone, or without the tie, or by an end the tie is not of, or without the
+    /// rate at the vertex, or if the tie's refusal hides the rate's or the
+    /// rate's stands where a smaller cell reads the tie.
     #[test]
     fn a_parallels_horn_is_read_from_either_edge_by_its_tie() {
         let short = [0.8; 2];
@@ -56868,7 +56908,7 @@ mod presentation_rows {
             ] {
                 let b = parallels_horn(rise * band().zero() / 0.5, short, true, -1.0);
                 let read = horn_read(&b, &[shared], TIP);
-                let what = format!("edge {shared} shared: {rise} eps over, {read:?}");
+                let what = format!("edge {shared} shared: {rise} eps at the arm, {read:?}");
                 if conceded {
                     assert_eq!(read, Ok(own), "{what}");
                 } else {
@@ -56877,6 +56917,25 @@ mod presentation_rows {
                 // At the finest ε a rise of 30 ε is within what the walk
                 // tells the parallel's rate to, and stays undecided.
                 if shared == 0 && rise > 1000.0 {
+                    assert!(matches!(read, Err(Unpresented::Structural(_))), "{what}");
+                }
+            }
+            // Past a quarter turn the section bends the other way, so a cell
+            // that far round decides nothing, and a smaller one reads it.
+            let b = parallels_horn(0.98 * band().zero() / 0.5, [2.0; 2], true, -1.0);
+            let wide = horn_read(&b, &[shared], ((0.98, 2.65), (-0.3, 0.52)));
+            assert!(
+                matches!(wide, Err(Unpresented::Local(_))),
+                "edge {shared} shared, in a wide cell: {wide:?}"
+            );
+            assert_eq!(horn_read_by(&b, shared), own, "the same, at its tip");
+            // Its curvature is a half, so a slope `r` stands `r²` over.
+            for dip in [1.01, 30.0] {
+                let b = parallels_horn((dip * band().zero()).sqrt(), short, true, -1.0);
+                let read = horn_read(&b, &[shared], TIP);
+                let what = format!("edge {shared} shared: {dip} eps over, {read:?}");
+                assert!(read.is_err(), "{what}");
+                if shared == 0 {
                     assert!(matches!(read, Err(Unpresented::Structural(_))), "{what}");
                 }
             }
@@ -56917,7 +56976,7 @@ mod presentation_rows {
         }
         // At a slope no quadrant's lean fits in, a rounding among them, the
         // corner opens and is read about its ray.
-        for lean in [-0.5, -2.0, -1e-15, -1e-6] {
+        for lean in [-0.5, -2.0, -1e-15, -band().zero()] {
             let b = parallels_horn(lean, [0.8; 2], true, -1.0);
             assert!(horn_read_alone(&b, TIP), "opening at slope {lean}");
         }
