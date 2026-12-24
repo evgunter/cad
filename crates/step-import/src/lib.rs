@@ -598,10 +598,13 @@ pub enum NormalizationKind {
     CarrierBuilt {
         /// The move (metres): a certified bound on how far any point of
         /// the printed carrier over the edge stands off the built
-        /// carrier's locus. A pair with a closed form reads at rounding;
-        /// any other within an eighth of the file band's zero of the
-        /// distance it bounds, so the same locus may read as that and not
-        /// as zero.
+        /// carrier's locus, or, where that is more, a distance that a point
+        /// of the built edge is proved to stand off the printed one (a bulb
+        /// of the wall whose neck the printed edge cuts across). The bound
+        /// of a pair with a closed form reads at rounding; any other within
+        /// an eighth of the file band's zero of the distance it bounds, so
+        /// the same locus may read as that and not as zero, and within the
+        /// zero itself where an eighth would take too long.
         moved_by: f64,
     },
     /// **A NURBS carrier promoted to an analytic kind** (D7 stage 1,

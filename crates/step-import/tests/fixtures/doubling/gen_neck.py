@@ -6,10 +6,11 @@ import sys
 # cut across the neck
 g=float(sys.argv[1]); mode=sys.argv[2]; unc=sys.argv[3]
 h=g/2
+S=float(sys.argv[4]) if len(sys.argv)>4 else 1.   # the bulb's scale
 c=[(-1,0),(-.6,0),(-h,.1),(-h,.5),              # foot to neck
-   (-h,.9),(-.8,.9),(-.8,1.5),                  # neck to bulb left
-   (-.8,2.1),(.8,2.1),(.8,1.5),                 # over
-   (.8,.9),(h,.9),(h,.5),
+   (-h,.5+.4*S),(-.8*S,.5+.4*S),(-.8*S,.5+S),   # neck to bulb left
+   (-.8*S,.5+1.6*S),(.8*S,.5+1.6*S),(.8*S,.5+S), # over
+   (.8*S,.5+.4*S),(h,.5+.4*S),(h,.5),
    (h,.1),(.6,0),(1,0)]
 def spl(ctrl,knots,mults):
     return ctrl,knots,mults
@@ -28,7 +29,8 @@ def joints(ctrl,knots):
         p,q=ctrl[3*j-1],ctrl[3*j+1]
         ctrl[3*j]=tuple((p[i]*b+q[i]*a)/(a+b) for i in (0,1))
     return ctrl
-full=joints(c,[0,1,2,3,4,5]); FULL=c1(full,[0,1,2,3,4,5])
+K=[0,1,1+S,1+2*S,1+3*S,2+3*S]
+full=joints(c,K); FULL=c1(full,K)
 e=g   # tiny knot span for the u-turn
 k=[0,1,1+e,3+e]
 arm=full[3][1]-full[2][1]

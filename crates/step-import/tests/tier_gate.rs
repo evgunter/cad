@@ -721,6 +721,10 @@ const CORPUS: &[(&str, Disposition)] = &[
         Refused("(step_import::Reading::EdgeOnDescription)"),
     ),
     (
+        "tests/fixtures/doubling/bulb_shallow_cut.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
         "tests/fixtures/doubling/doubled_along.step",
         Pass(1, 1, 6, 12, 8),
     ),

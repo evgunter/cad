@@ -10,13 +10,36 @@ use core::f64::consts::TAU;
 use geom::{Curve3, NearestFound, NearestOn, NurbsCurve3};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Interval, Point3, Size, Vec3};
 use test_utils::fuzz;
 
 const WITHIN: f64 = 1e-7;
 
+/// Far more than any row here reads.
+fn tubes() -> Counter {
+    counter(1_000_000)
+}
+
+fn counter(size: usize) -> Counter {
+    const TUBES: Counted = Counted {
+        name: "nearest_on_rows",
+        unit: "tubes",
+    };
+    Counter::new(Allowed::fixed(Cap::new(&TUBES, size)))
+}
+
 fn spline(degree: usize, knots: Vec<f64>, control: Vec<Point3<f64>>) -> Curve3<f64> {
     let weights = vec![1.0; control.len()];
+    rational(degree, knots, control, weights)
+}
+
+fn rational(
+    degree: usize,
+    knots: Vec<f64>,
+    control: Vec<Point3<f64>>,
+    weights: Vec<f64>,
+) -> Curve3<f64> {
     let knots = KnotVector::clamped(knots, degree).unwrap();
     Curve3::Nurbs(std::sync::Arc::new(
         NurbsCurve3::new(knots, control, weights).unwrap(),
@@ -24,7 +47,9 @@ fn spline(degree: usize, knots: Vec<f64>, control: Vec<Point3<f64>>) -> Curve3<f
 }
 
 fn nearest(on: &mut NearestOn, p: Point3<f64>, near: Option<f64>) -> NearestFound {
-    on.nearest(p.included::<Interval>(), near, WITHIN, usize::MAX)
+    let found = on.nearest(p.included::<Interval>(), near, WITHIN, &mut tubes());
+    assert!(!found.ran_out, "{p:?}: {found:?}");
+    found
 }
 
 /// The least distance of `p` from `count` stations of `curve` over the
@@ -148,41 +173,165 @@ fn a_guess_is_kept_on_its_own_stretch_unless_another_is_nearer() {
     let kept = nearest(&mut NearestOn::whole(&twin), p, Some(2.4));
     assert!((kept.t - 2.5).abs() < 1e-9, "its own stretch: {kept:?}");
     let off = p + Vec3::new(0.0, -1e-3, 0.0);
-    let left = NearestOn::whole(&twin).nearest(off.included(), Some(2.4), 1e-12, usize::MAX);
+    let left = NearestOn::whole(&twin).nearest(off.included(), Some(2.4), 1e-12, &mut tubes());
     assert!(left.upper >= 1e-3 && left.lower > 0.99e-3, "{left:?}");
 }
 
-/// Random walks and points beside them, near and far: any walk is a
-/// counterexample.
+/// **A knot span an ulp wide is held by its own controls**: the curve runs
+/// through `(0.05, 0.75, 0)` inside a span whose middle rounds up to its end,
+/// where the next span starts and no parameter names the point. Red if the
+/// span is read at that middle: the next one's tube "proves" 0.747 m.
 #[test]
-fn fuzz_the_bounds_hold_the_dense_read() {
-    let mut rng = fuzz::start("nearest_on walks");
-    for walk in 0..fuzz::scaled(6) {
+fn a_span_an_ulp_wide_is_held_by_its_own_controls() {
+    let from = 1.0_f64.next_up();
+    let to = from.next_up();
+    assert!(geom::mid_param(from, to) == to, "the middle rounds up");
+    let knots = [vec![0.0; 4], vec![from; 3], vec![to; 3], vec![2.0; 4]].concat();
+    let x = [-1.0, -0.7, -0.3, 0.0, 0.0, 0.1, 0.1, 0.101, 0.102, 0.103];
+    let y = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let control = x.iter().zip(y).map(|(&x, y)| Point3::new(x, y, 0.0));
+    let curve = spline(3, knots, control.collect());
+    let p = Point3::new(0.05, 0.75, 0.0);
+    let found = nearest(&mut NearestOn::whole(&curve), p, None);
+    assert!(found.lower <= 1e-15, "the curve runs through it: {found:?}");
+}
+
+/// **A search ends where its tubes are as thin as the curve's own points are
+/// known**, and one that runs out says so: a curve at rest at its start, asked
+/// for a point a few ulps off that at a band finer than its evaluations, and
+/// the same under a count of a few tubes.
+#[test]
+fn a_search_finer_than_the_curve_is_known_ends() {
+    let start = Point3::new(10.1, 7.3, 0.3);
+    let control = (0..10_u32).map(|i| {
+        let d = f64::from(i.saturating_sub(2));
+        start + Vec3::new(0.1 * d, 0.05 * d * d, 0.0)
+    });
+    let knots = [vec![0.0; 10], vec![1.0; 10]].concat();
+    let curve = spline(9, knots, control.collect());
+    let e = 64.0 * f64::EPSILON * 10.0;
+    let p = (start + Vec3::new(-e, e, e)).included::<Interval>();
+    let mut allowed = tubes();
+    let found = NearestOn::whole(&curve).nearest(p, None, 1e-14, &mut allowed);
+    assert!(
+        !found.ran_out && allowed.spent() < 20_000 && found.upper < 1e-12,
+        "{found:?} in {}",
+        allowed.spent()
+    );
+    let mut allowed = tubes();
+    let nowhere = Point3::new(f64::NAN, 0.0, 0.0).included::<Interval>();
+    let found = NearestOn::whole(&curve).nearest(nowhere, None, 1e-14, &mut allowed);
+    assert!(
+        found.lower == 0.0 && allowed.spent() < 10,
+        "a point that is no number has no nearest to search for: {found:?}"
+    );
+    let far = start.included::<Interval>() + Vec3::new(1.0, 1.0, 0.0).included::<Interval>();
+    let few = NearestOn::whole(&curve).nearest(far, None, 1e-12, &mut counter(3));
+    let all = NearestOn::whole(&curve).nearest(far, None, 1e-12, &mut tubes());
+    assert!(few.ran_out && !all.ran_out, "{few:?} {all:?}");
+    assert!(
+        few.lower <= all.upper && few.upper >= all.lower,
+        "both bounds hold still: {few:?} {all:?}"
+    );
+}
+
+/// A point of the Bézier piece over a span both whose ends have full
+/// multiplicity, at the share `s` of it, by de Casteljau on its own controls:
+/// a point of the curve whether a parameter names it or not.
+fn on_piece(control: &[Point3<f64>], weights: &[f64], s: f64) -> Point3<f64> {
+    let mut net: Vec<[f64; 4]> = control
+        .iter()
+        .zip(weights)
+        .map(|(c, &w)| [c.x * w, c.y * w, c.z * w, w])
+        .collect();
+    while net.len() > 1 {
+        net = net
+            .windows(2)
+            .map(|p| [0, 1, 2, 3].map(|k| p[0][k] + (p[1][k] - p[0][k]) * s))
+            .collect();
+    }
+    let [x, y, z, w] = net[0];
+    Point3::new(x / w, y / w, z / w)
+}
+
+/// **Random splines, and points beside points of them**: degree 1 to 9,
+/// weights over a decade, knots repeated and spans one ulp wide. Any draw
+/// whose lower bound passes a known point is a counterexample.
+#[test]
+fn fuzz_the_bounds_hold_the_known_points() {
+    let mut rng = fuzz::start("nearest_on splines");
+    for walk in 0..fuzz::scaled(60) {
+        let what = format!("walk {walk} {}", fuzz::replay());
+        let degree = 1 + rng.below(9);
         let spans = 1 + rng.below(6);
-        #[allow(clippy::cast_precision_loss)]
-        let end = spans as f64;
-        let mut knots = vec![0.0; 4];
-        #[allow(clippy::cast_precision_loss)]
-        knots.extend((1..spans).map(|k| k as f64));
-        knots.extend([end; 4]);
+        let mut end = [-7.0, 1.0, 1.0_f64.next_up(), 1e4][rng.below(4)];
+        let mut ulps = false;
+        let mut knots = vec![end; degree + 1];
+        let mut multiplicity = vec![degree];
+        for span in 0..spans {
+            end = if rng.unit() < 0.4 {
+                ulps = true;
+                end.next_up()
+            } else {
+                end + rng.range(0.1, 1.0)
+            };
+            let full = rng.unit() < 0.8;
+            multiplicity.push(if full { degree } else { 1 + rng.below(degree) });
+            let copies = if span + 1 == spans {
+                degree + 1
+            } else {
+                multiplicity[span + 1]
+            };
+            knots.extend(vec![end; copies]);
+        }
+        multiplicity[spans] = degree;
+        let count = knots.len() - degree - 1;
         let mut at = Point3::new(0.0, 0.0, 0.0);
         let mut step = |reach: f64| {
             let mut axis = || rng.range(-reach, reach);
             Vec3::new(axis(), axis(), axis())
         };
-        let control = (0..spans + 3)
+        let control: Vec<_> = (0..count)
             .map(|_| {
                 at = at + step(0.5);
                 at
             })
             .collect();
-        let curve = spline(3, knots, control);
+        let weights: Vec<f64> = (0..count).map(|_| 10.0_f64.powf(step(0.5).x)).collect();
+        let start = knots[0];
+        let curve = rational(degree, knots, control.clone(), weights.clone());
         let mut on = NearestOn::whole(&curve);
-        for k in 0..8 {
-            let p =
-                curve.eval(end * f64::from(k) / 8.0) + step(if k % 2 == 0 { 1e-4 } else { 0.5 });
-            let what = format!("walk {walk} {}", fuzz::replay());
-            holds(&what, &mut on, (0.0, end), p);
+        // The points known: the pieces' own, then the parameters'.
+        let mut known = Vec::new();
+        let mut first = 0;
+        for ends in multiplicity.windows(2) {
+            if ends == [degree, degree] {
+                let piece = first..first + degree + 1;
+                known.extend(
+                    [0.3, 0.5]
+                        .map(|s| on_piece(&control[piece.clone()], &weights[piece.clone()], s)),
+                );
+            }
+            first += ends[1];
+        }
+        known.extend((0..5).map(|k| curve.eval(start + (end - start) * f64::from(k) / 4.0)));
+        for (k, &q) in known.iter().enumerate() {
+            let off = step([0.0, 1e-9, 1e-4, 0.5][k % 4]);
+            let p = q + off;
+            for within in [WITHIN, 1e-12] {
+                let asked = p.included::<Interval>();
+                let found = on.nearest(asked, None, within, &mut tubes());
+                assert!(
+                    !found.ran_out && found.lower <= p.distance(q) + 1e-13,
+                    "{what}: {p:?}: a proof past a point {:e} off: {found:?}",
+                    p.distance(q)
+                );
+                // An ulp's span has points no parameter names.
+                assert!(
+                    ulps || found.lower >= found.upper - (within + 1e-10).max(found.upper / 64.0),
+                    "{what}: {p:?}: the bounds meet: {found:?}"
+                );
+            }
         }
     }
 }

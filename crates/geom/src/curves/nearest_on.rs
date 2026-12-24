@@ -19,11 +19,9 @@
 //!   of their common end from the chord across both, since a chord's
 //!   distance from another is greatest at an end.
 //!
-//! **The lower bound.** For any direction `n`, every point `x` of a chord
-//! `[a, b]` has `(p − x)·n ≥ min((p − a)·n, (p − b)·n)`, so the chord lies at
-//! least that over `|n|` from `p`, and the stretch at least `δ` less. The
-//! direction read is from the chord's nearest point to `p`; a poor one costs
-//! width alone. The bounds are outward at [`Interval`].
+//! **The lower bound.** A stretch stands at least the chord's distance less
+//! `δ` from `p`, the bound that a cover reads a held arc's pieces by too
+//! (`cover::tube_nearest`), outward at [`Interval`].
 //!
 //! The stretches are read nearest first, from a tree over the knot spans,
 //! halved only where a reading needs it, and kept for the next point.
@@ -33,8 +31,10 @@ use std::collections::BinaryHeap;
 
 use geom_core::interval::{add_up, certified_hi, certified_lo, middle_of, norm_sup};
 use geom_core::scalar_map::Included as _;
+use geom_core::work::Counter;
 use geom_core::{Interval, Point3, Real as _, Vec3};
 
+use crate::cover::{Site, tube_nearest};
 use crate::curves::{Curve3, SpanDers};
 
 /// How many equal stretches a conic's or a spiric's turn starts as: enough
@@ -50,9 +50,9 @@ const FOOT_STEPS: usize = 6;
 /// bounds, where that is more than the caller's `within`.
 const SHARE: f64 = 1.0 / 128.0;
 
-/// What a halving costs beside reading one tube, for [`NearestOn::work`]:
-/// the two enclosures of `C″` it takes.
-const HALVING: usize = 32;
+/// What a halving costs, in tubes read: the two enclosures of `C″` it
+/// takes, and its halves' own tubes.
+const HALVING: usize = 34;
 
 /// **A curve's first three derivatives over a parameter range**, enclosed.
 #[derive(Clone, Copy, Debug)]
@@ -131,6 +131,8 @@ pub struct NearestFound {
     /// A certified lower bound on the distance from every point of the curve
     /// read (its window, where it has one); zero proves nothing.
     pub lower: f64,
+    /// Whether the work allowed ran out before the two bounds met.
+    pub ran_out: bool,
 }
 
 /// A stretch of the curve and its tube.
@@ -139,6 +141,10 @@ struct Stretch {
     ends: [Point3<Interval>; 2],
     /// The tube's radius (metres); infinite where none is certified.
     radius: f64,
+    /// Whether the radius is [`NearestOn::bulge`]'s, which bounds how far a
+    /// point lies from the chord's own at its parameter and not from the
+    /// chord alone.
+    timed: bool,
     halves: Option<[usize; 2]>,
 }
 
@@ -153,7 +159,6 @@ pub struct NearestOn {
     turn: Option<f64>,
     stretches: Vec<Stretch>,
     root: usize,
-    work: usize,
 }
 
 impl NearestOn {
@@ -195,7 +200,6 @@ impl NearestOn {
             turn,
             stretches: Vec::new(),
             root: 0,
-            work: 0,
         };
         let Some((lo, hi)) = window else {
             return read;
@@ -246,17 +250,18 @@ impl NearestOn {
         &mut self.held
     }
 
-    /// What the readings have cost so far, in tubes read: the caller's to
-    /// cap.
-    #[must_use]
-    pub fn work(&self) -> usize {
-        self.work
-    }
-
-    /// **`p`'s distance from the curve, from both sides**: the bounds meet
-    /// within `within` metres or a small share of the distance, unless the
-    /// readings pass `budget` ([`Self::work`]), where they are looser and
-    /// hold still. `near` is a guess at the foot: the point found from it is
+    /// **`p`'s distance from the curve, from both sides.** The bounds hold
+    /// always, and meet within `within` metres or a small share of the
+    /// distance, with two exceptions:
+    ///
+    /// - `work` runs out first ([`NearestFound::ran_out`]). It counts tubes
+    ///   read, and is the caller's: one counter over many readings is one
+    ///   allowance for all of them. The point answered is then the best found
+    ///   so far, which may be the guess's own foot;
+    /// - `within` is finer than the enclosures of the curve's own points, or
+    ///   than its parameter divides: the tube left there is the bound.
+    ///
+    /// `near` is a guess at the foot: the point found from it is
     /// the answer where no other is nearer by more than that, so a reader
     /// stepping along one curve stays on one stretch of the other.
     pub fn nearest(
@@ -264,7 +269,7 @@ impl NearestOn {
         p: Point3<Interval>,
         near: Option<f64>,
         within: f64,
-        budget: usize,
+        work: &mut Counter,
     ) -> NearestFound {
         let at = p.map(middle_of);
         let Some((lo, _)) = self.window else {
@@ -273,16 +278,27 @@ impl NearestOn {
         let mut best = self.foot_from(at, near.unwrap_or(lo));
         let slack = |d: f64| within.max(d * SHARE);
         let mut unread = f64::INFINITY;
+        let mut ran_out = false;
+        work.spend(1);
         let mut heap = BinaryHeap::from([Reverse(Tube(self.off(self.root, p), self.root))]);
         let lower = loop {
             let Some(Reverse(Tube(off, k))) = heap.pop() else {
                 break unread;
             };
-            if off >= best.1 - slack(best.1) || self.work > budget {
+            // A point that is no number has no nearest to search for.
+            if !best.1.is_finite() || off >= best.1 - slack(best.1) {
+                break off.min(unread);
+            }
+            // The most a round costs, so no round passes what is allowed.
+            if !work.admits(HALVING) {
+                ran_out = true;
                 break off.min(unread);
             }
             let halves = match self.stretches[k].halves {
-                Some(halves) => halves,
+                Some(halves) => {
+                    work.spend(halves.len());
+                    halves
+                }
                 None => {
                     let seed = self.seed(k, at);
                     if self.curve.eval(seed).distance(at) < best.1 {
@@ -291,10 +307,11 @@ impl NearestOn {
                             best = foot;
                         }
                     }
-                    match self.halved(k) {
+                    work.spend(HALVING);
+                    let halves = (!self.fine(k)).then(|| self.halved(k)).flatten();
+                    match halves {
                         Some(halves) => halves,
-                        // As fine as the parameter goes: the tube is the
-                        // bound.
+                        // No halving tells more: the tube is the bound.
                         None => {
                             unread = unread.min(off);
                             continue;
@@ -319,6 +336,7 @@ impl NearestOn {
             t: best.0,
             upper: self.apart(p, best.0),
             lower,
+            ran_out,
         }
     }
 
@@ -367,6 +385,7 @@ impl NearestOn {
             t: line.param(at),
             upper: certified_hi(off),
             lower: certified_lo(off).max(0.0),
+            ran_out: false,
         }
     }
 
@@ -376,7 +395,9 @@ impl NearestOn {
         let radius = match (&self.curve, self.held.curve()) {
             (Curve3::Line(_), _) => 0.0,
             (Curve3::Nurbs(n), Curve3::Nurbs(held)) => {
-                match n.span_at(crate::mid_param(over.0, over.1)) {
+                // The span that starts at the stretch's start, or holds it:
+                // a middle may round up to the next span's start.
+                match n.span_at(over.0) {
                     Some(span) => held.control()[span.window()]
                         .iter()
                         .map(|&c| off_chord(c, ends))
@@ -386,7 +407,7 @@ impl NearestOn {
             }
             _ => self.bulge(over),
         };
-        self.push(over, ends, radius, None)
+        self.push(over, ends, (radius, false), None)
     }
 
     /// The stretch across two neighbours.
@@ -395,7 +416,25 @@ impl NearestOn {
         let ends = [x.ends[0], y.ends[1]];
         let radius = add_up(x.radius.max(y.radius), off_chord(x.ends[1], ends));
         let over = (x.over.0, y.over.1);
-        self.push(over, ends, radius, Some([a, b]))
+        self.push(over, ends, (radius, false), Some([a, b]))
+    }
+
+    /// Whether a stretch's tube is no thicker than the enclosures of its own
+    /// ends: its halves' would be as wide, and the point it was seeded at is
+    /// as near as any of it.
+    fn fine(&self, k: usize) -> bool {
+        let Stretch {
+            ends,
+            radius,
+            timed,
+            ..
+        } = &self.stretches[k];
+        let wide = |x: Interval| certified_hi(x) - certified_lo(x);
+        *timed
+            && ends
+                .iter()
+                .flat_map(|e| e.to_array())
+                .any(|x| *radius <= wide(x))
     }
 
     /// The two halves of a stretch; `None` where its middle is an end.
@@ -407,13 +446,12 @@ impl NearestOn {
         }
         let [from, to] = self.stretches[k].ends;
         let mid = self.held.curve().eval(point(m));
-        self.work += HALVING;
         let halves = [((a, m), [from, mid]), ((m, b), [mid, to])].map(|(over, ends)| {
             let radius = match self.curve {
                 Curve3::Line(_) => 0.0,
                 _ => self.bulge(over),
             };
-            self.push(over, ends, radius, None)
+            self.push(over, ends, (radius, true), None)
         });
         self.stretches[k].halves = Some(halves);
         Some(halves)
@@ -434,7 +472,7 @@ impl NearestOn {
         &mut self,
         over: (f64, f64),
         ends: [Point3<Interval>; 2],
-        radius: f64,
+        (radius, timed): (f64, bool),
         halves: Option<[usize; 2]>,
     ) -> usize {
         self.stretches.push(Stretch {
@@ -445,6 +483,7 @@ impl NearestOn {
             } else {
                 radius
             },
+            timed,
             halves,
         });
         self.stretches.len() - 1
@@ -458,22 +497,13 @@ impl NearestOn {
 
     /// The least distance of a stretch's tube from `p`, from below: zero
     /// inside it, and where nothing is certified.
-    fn off(&mut self, k: usize, p: Point3<Interval>) -> f64 {
-        self.work += 1;
+    fn off(&self, k: usize, p: Point3<Interval>) -> f64 {
         let Stretch { ends, radius, .. } = &self.stretches[k];
-        let [a, b] = ends.map(|e| e.map(middle_of));
-        let at = p.map(middle_of);
-        let n = at - (a + (b - a) * share(at, [a, b]));
-        let n = Vec3::new(point(n.x), point(n.y), point(n.z));
-        let along = |x: Point3<Interval>| certified_lo((p - x).dot(n));
-        let least = along(ends[0]).min(along(ends[1]));
-        // `|n|` read from above keeps the bound below, where there is one.
-        let chord = if least > 0.0 {
-            geom_core::interval::div_down(least, norm_sup(&n.to_array()))
-        } else {
-            0.0
-        };
-        certified_lo(point(chord) - point(*radius)).max(0.0)
+        if radius.is_infinite() {
+            return 0.0;
+        }
+        let near = tube_nearest((ends[0], ends[1]), point(*radius), &Site::Point(p));
+        certified_lo(near).max(0.0)
     }
 }
 

@@ -2409,9 +2409,7 @@ fn points_farthest<T: Real>(points: &[Point3<T>], site: &Site<T>) -> T {
 /// The nearest the pieces of a held arc stand from `site`, each within its
 /// bulge's length of its chord ([`HeldArc::nearest_from`]).
 fn chords_near<T: Real>(chords: &[(Point3<T>, Point3<T>, T); 4], site: &Site<T>) -> T {
-    let near = |(x0, x1, bulge): (Point3<T>, Point3<T>, T)| {
-        (segment_nearest(x0, x1, site) - bulge).max(T::zero())
-    };
+    let near = |(x0, x1, bulge)| tube_nearest((x0, x1), bulge, site);
     chords[1..]
         .iter()
         .fold(near(chords[0]), |least, &chord| least.min(near(chord)))
@@ -2425,6 +2423,18 @@ fn held_arc_nearest<T: Real>(
     q: Point3<T>,
 ) -> T {
     chords_near(chords, &Site::Point(q)).max(gauge.distance_below(q))
+}
+
+/// **The nearest a curve within `bulge` of its chord stands from `site`**:
+/// the chord's nearest less the bulge, never below zero. The one home of the
+/// tube round a chord: a held arc's pieces and a curve's stretches
+/// ([`crate::NearestOn`]) are each held in one.
+pub(crate) fn tube_nearest<T: Real>(
+    (from, to): (Point3<T>, Point3<T>),
+    bulge: T,
+    site: &Site<T>,
+) -> T {
+    (segment_nearest(from, to, site) - bulge).max(T::zero())
 }
 
 /// The segment's nearest point's distance: the clamped foot of the site on

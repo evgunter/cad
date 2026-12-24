@@ -36,8 +36,8 @@
 //!
 //! **The refinement.** The piece of greatest bound is halved until the two
 //! bounds meet ([`settled`]), the lower one is past the band's zero (a miss
-//! is proved, and no more is asked), or the work allowed is spent, which
-//! leaves both bounds as they stand.
+//! is proved, and no more is asked), or the work allowed is spent
+//! ([`PIECES`], [`TUBES`]), which leaves both bounds as they stand.
 //!
 //! The feet name parameters of `B` and certify nothing. Every term of the
 //! bounds is outward at [`Interval`], the carriers entering by the
@@ -52,10 +52,11 @@ use geom::{Curve3, NearestOn, RatedCurve, RatesOver};
 use geom_core::Interval;
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{add_up, certified_hi, max_bound, norm_sup};
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 
 /// The share of the band's zero that a bound inside the band settles
-/// within: what `CarrierBuilt.moved_by` overstates by at most. The pieces
-/// cost its inverse fourth root.
+/// within, where [`CLOSER`] pieces reach it: what `CarrierBuilt.moved_by`
+/// then overstates by at most. The pieces cost its inverse fourth root.
 const INSIDE: f64 = 1.0 / 8.0;
 
 /// The share of the band's zero within which a bound still past the zero is
@@ -63,14 +64,40 @@ const INSIDE: f64 = 1.0 / 8.0;
 /// as neither inside nor past.
 const PAST: f64 = 1.0 / 64.0;
 
-/// The tubes one reading may spend on proofs ([`NearestOn::work`]): far past
-/// what any curve of the corpora asks, and a second or so. Past it a foot is
-/// the guess's own, and only the proofs are poorer.
-const TUBES: usize = 500_000;
+/// The tubes one question may read of a curve ([`NearestOn::nearest`]): all
+/// the feet of one [`stand_off`] together, or one point's alone
+/// ([`tubes`]). Set by time: a few seconds of an optimised build. A
+/// [`stand_off`] past it takes each foot from its guess, and only its proofs
+/// are poorer.
+const TUBES: Cap = Cap::new(
+    &Counted {
+        name: "step_import_nearest_tubes",
+        unit: "tubes",
+    },
+    500_000,
+);
 
-/// The pieces one reading may cut its trim into: as [`TUBES`], a second or
-/// so.
-const PIECES: usize = 10_000;
+/// The pieces one reading may cut its trim into to decide whether its bound
+/// lies within the band's zero. Set by time too: a sound file asks the
+/// inverse fourth root of its band's zero of them, and only one that nothing
+/// settles asks them all, which takes about ten seconds of an optimised
+/// build. A slow import is better than a sound file refused.
+const PIECES: Cap = Cap::new(
+    &Counted {
+        name: "step_import_stand_off_pieces",
+        unit: "pieces",
+    },
+    80_000,
+);
+
+/// The pieces past which a bound already within the zero is not brought
+/// closer: they would change the move the ledger reports and no verdict.
+const CLOSER: usize = 10_000;
+
+/// A fresh count of [`TUBES`].
+pub(crate) fn tubes() -> Counter {
+    Counter::new(Allowed::fixed(TUBES))
+}
 
 /// **What [`stand_off`] read**: the greatest distance of the printed trim
 /// from the built curve, from both sides (metres).
@@ -108,7 +135,7 @@ fn within_pieces(
     (printed, (t0, t1)): Trim<'_>,
     built: &Curve3<f64>,
     (window, zero): (Option<(f64, f64)>, f64),
-    most: usize,
+    most: Cap,
 ) -> StandOff {
     if !(t0 < t1) || !t0.is_finite() || !t1.is_finite() {
         return StandOff {
@@ -123,9 +150,10 @@ fn within_pieces(
             Some(window) => NearestOn::over(built, window),
             None => NearestOn::whole(built),
         },
+        tubes: tubes(),
+        starved: false,
         zero,
-        pieces: 0,
-        most,
+        pieces: Counter::new(Allowed::fixed(most)),
         proved: 0.0,
     };
     let mut cuts = vec![t0];
@@ -157,8 +185,8 @@ fn within_pieces(
         let [a, m, b] = top.at;
         if settled(read, zero)
             || pair.proved > zero
-            || pair.pieces + 2 > most
-            || (pair.built.work() > TUBES && read.sup <= zero)
+            || !pair.pieces.admits(2)
+            || (read.sup <= zero && (pair.starved || pair.pieces.spent() >= CLOSER))
             || !(a.t < m.t && m.t < b.t)
         {
             return read;
@@ -214,10 +242,13 @@ struct Pair<'a> {
     printed: &'a Curve3<f64>,
     printed_in: RatedCurve,
     built: NearestOn,
+    /// What the feet on `built` have read, all together.
+    tubes: Counter,
+    /// Whether a foot ran out of them.
+    starved: bool,
     zero: f64,
-    pieces: usize,
-    /// How many pieces may be read; one past them is bounded by nothing.
-    most: usize,
+    /// The pieces read; one past what is allowed is bounded by nothing.
+    pieces: Counter,
     /// The greatest distance proved of a printed point so far.
     proved: f64,
 }
@@ -227,12 +258,15 @@ impl Pair<'_> {
     /// `near`.
     fn station(&mut self, t: f64, near: Option<f64>) -> Station {
         let p = self.printed_in.curve().eval(Interval::point(t));
-        let mut found = self.built.nearest(p, near, self.within(), TUBES);
+        let mut found = self.built.nearest(p, near, self.within(), &mut self.tubes);
         // A miss is proved by the finer reading alone.
         if found.upper > self.zero && found.lower <= self.zero {
             let within = self.zero * PAST / 2.0;
-            found = self.built.nearest(p, Some(found.t), within, TUBES);
+            found = self
+                .built
+                .nearest(p, Some(found.t), within, &mut self.tubes);
         }
+        self.starved |= found.ran_out;
         self.proved = self.proved.max(found.lower);
         Station {
             t,
@@ -249,7 +283,8 @@ impl Pair<'_> {
 
     /// The piece between two stations.
     fn piece(&mut self, [a, b]: [Station; 2]) -> Piece {
-        self.pieces += 1;
+        let allowed = self.pieces.admits(1);
+        self.pieces.spend(1);
         let t = geom::mid_param(a.t, b.t);
         let m = self.station(t, Some(geom::mid_param(a.foot, b.foot)));
         // The derivatives are read over one stretch of the built curve: each
@@ -257,9 +292,9 @@ impl Pair<'_> {
         // near as the nearest.
         let (from, to) = (self.beside(a, m.foot), self.beside(b, m.foot));
         let half = farther(a.t, t, b.t);
-        let run = match self.pieces > self.most {
-            true => None,
-            false => self.printed_in.over((a.t, b.t)),
+        let run = match allowed {
+            true => self.printed_in.over((a.t, b.t)),
+            false => None,
         };
         let first = run.as_ref().map_or(f64::INFINITY, |run| {
             let reach = half * Interval::point(norm_sup(&run.first.to_array()));
@@ -434,6 +469,14 @@ mod tests {
     use geom_core::{Point3, Size, Vec3};
 
     const FINE: f64 = 1e-5;
+
+    fn few(pieces: usize) -> Cap {
+        const FEW: Counted = Counted {
+            name: "few",
+            unit: "pieces",
+        };
+        Cap::new(&FEW, pieces)
+    }
 
     fn conics() -> [(&'static str, Curve3<f64>); 3] {
         let (c, x, z) = (
@@ -715,15 +758,93 @@ mod tests {
         }
     }
 
-    /// The same over random walks (a fuzzer: any walk is a counterexample).
+    /// A random spline and a copy with each control moved by at most `by`
+    /// along each axis: degree 1 to 9, weights over a decade, knots repeated,
+    /// and spans one ulp wide where `ulps`. The controls walk by `step`.
+    fn spline_and_copy(
+        rng: &mut test_utils::fuzz::Rng,
+        (degree, spans): (usize, usize),
+        (step, by): (f64, f64),
+        ulps: bool,
+    ) -> (Curve3<f64>, Curve3<f64>, (f64, f64)) {
+        let mut end = [1.0, 1.0_f64.next_up(), -7.0][rng.below(3)];
+        let start = end;
+        let mut knots = vec![end; degree + 1];
+        for span in 1..=spans {
+            end = if ulps && rng.unit() < 0.3 {
+                end.next_up()
+            } else {
+                end + rng.range(0.3, 1.0)
+            };
+            let copies = if span == spans {
+                degree + 1
+            } else {
+                1 + rng.below(degree)
+            };
+            knots.extend(vec![end; copies]);
+        }
+        let count = knots.len() - degree - 1;
+        let mut near = |reach: f64| {
+            let mut axis = || rng.range(-reach, reach);
+            Vec3::new(axis(), axis(), axis())
+        };
+        let mut at = Point3::new(0.0, 0.0, 0.0);
+        let control: Vec<_> = (0..count)
+            .map(|_| {
+                at = at + near(step);
+                at
+            })
+            .collect();
+        let moved: Vec<_> = control.iter().map(|&q| q + near(by)).collect();
+        let weights: Vec<_> = (0..count).map(|_| 10.0_f64.powf(near(0.5).x)).collect();
+        let curve = |control| {
+            let knots = KnotVector::clamped(knots.clone(), degree).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(knots, control, weights.clone()).unwrap(),
+            ))
+        };
+        (curve(control), curve(moved), (start, end))
+    }
+
+    /// **A copy is read on its own stretch, whatever spline it is of** (a
+    /// fuzzer: any draw is a counterexample): a tenth of the band off at a
+    /// parameter, it is never proved farther, and it settles within the band,
+    /// at a coarse one and at the run's least. A span an ulp wide is proved
+    /// nothing false of, and may stay unsettled, so few pieces are asked.
     #[test]
     fn fuzz_a_copy_is_read_on_its_own_stretch() {
         let mut rng = test_utils::fuzz::start("stand_off copies");
-        for k in 0..test_utils::fuzz::scaled(12) {
-            reads_the_copy(&format!("walk {k}: {}", test_utils::fuzz::replay()), || {
-                rng.unit()
-            });
+        for k in 0..test_utils::fuzz::scaled(8) {
+            let zero = [1e-6, test_utils::least_eps()][k % 2];
+            let ulps = k % 4 > 1;
+            // Smaller where the band is finer, for the pieces it asks.
+            let step = [0.5, 0.003][k % 2];
+            let (degree, spans) = (1 + rng.below(9), 1 + rng.below(4));
+            let by = zero / 10.0;
+            let (printed, built, trim) =
+                spline_and_copy(&mut rng, (degree, spans), (step, by), ulps);
+            let most = if ulps { few(500) } else { PIECES };
+            let read = within_pieces((&printed, trim), &built, (None, zero), most);
+            // What rounding moves a point of either by.
+            let gap = by * 3.0_f64.sqrt() + 1e-14;
+            assert!(
+                read.proved <= gap && (ulps || read.sup <= zero),
+                "copy {k}, degree {degree}, band {zero:e}: {read:?}: {}",
+                test_utils::fuzz::replay()
+            );
         }
+    }
+
+    /// **A sound copy at the run's least band is settled**: a metre-scale
+    /// degree-5 rational curve, which asks more pieces than a coarser band
+    /// does. Red if [`PIECES`] is [`CLOSER`], which leaves it unsettled.
+    #[test]
+    fn a_copy_at_the_least_band_is_settled() {
+        let mut rng = test_utils::fuzz::pinned("stand_off least band", 7);
+        let zero = test_utils::least_eps();
+        let (printed, built, trim) = spline_and_copy(&mut rng, (5, 3), (0.5, zero / 10.0), false);
+        let read = stand_off((&printed, trim), &built, None, zero);
+        assert!(read.sup <= zero && read.proved <= zero / 5.0, "{read:?}");
     }
 
     /// **A spent budget leaves both bounds standing, never a sample**: a few
@@ -735,7 +856,7 @@ mod tests {
         let printed = cubic(|t| ellipse.eval(t), (0.0, 3.0), 16);
         let truth = dense((&printed, (0.0, 3.0)), &ellipse);
         let zero = truth * 1.5;
-        let read = within_pieces((&printed, (0.0, 3.0)), &ellipse, (None, zero), 24);
+        let read = within_pieces((&printed, (0.0, 3.0)), &ellipse, (None, zero), few(24));
         assert!(!settled(read, zero), "the budget is spent: {read:?}");
         assert!(
             read.sup >= truth && read.sup.is_finite() && read.proved <= truth * 1.01,

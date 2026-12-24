@@ -80,6 +80,17 @@ fn a_rim_across_a_neck_refuses_and_round_the_bulb_imports() {
     assert!((volume - 3.660_081).abs() <= 1e-9, "{volume}");
 }
 
+/// **The ledger says how far the wall runs from a rim that cuts across a
+/// shallow bulb**: the bulb is 0.96 mm deep, inside ten times the file's
+/// 0.1 mm, so the body comes in with it, while no point of the rim stands a
+/// tenth of a millimetre off the wall. Red if the move reported is the rim's
+/// alone.
+#[test]
+fn a_bulb_a_rim_cuts_across_is_reported_at_its_depth() {
+    let (_, moved) = imported("bulb_shallow_cut");
+    assert!(moved > 7e-4 && moved < 1e-3, "{moved:e}");
+}
+
 /// **A rim that runs back along its wall and on again** covers it, and
 /// imports at the wall's volume; one that runs back at its middle, where its
 /// sense is read, refuses saying so.

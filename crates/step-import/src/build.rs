@@ -332,7 +332,8 @@ pub(crate) fn build<'a>(
             whole,
             (tol, file),
         )?;
-        covered(id, spec, (&carrier, (t0, t1)), file)?;
+        let back = covered(id, spec, (&carrier, (t0, t1)), file)?;
+        let moved_by = moved_by.map(|by| by.max(back));
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
                 wall,
@@ -1605,7 +1606,7 @@ fn running_with(
 ) -> Result<Curve3<f64>, StepImportError> {
     let half = geom::mid_param(spec.t0, spec.t1);
     let (mid, tangent) = spec.carrier.ders1(half);
-    let Some(at) = param_at(&built, mid, file.band()) else {
+    let Some(at) = param_at(&built, mid, file.band()).ok().flatten() else {
         return Err(unbuilt(
             file,
             id,
@@ -1657,25 +1658,46 @@ fn spline_end_param(
 /// The parameter of `p`'s foot on `c`: the closed-form inverse of an
 /// analytic carrier, the projection of a spline one read at `band`
 /// ([`spline_param`]).
-fn param_at(c: &Curve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
+fn param_at(
+    c: &Curve3<f64>,
+    p: Point3<f64>,
+    band: geom_core::Band,
+) -> Result<Option<f64>, FootRanOut> {
     match c {
         Curve3::Nurbs(n) => spline_param(n, p, band),
-        _ => c.param_near(p, 0.0),
+        _ => Ok(c.param_near(p, 0.0)),
     }
 }
+
+/// A search for a point's foot that ran out of its work
+/// ([`crate::stand_off::tubes`]) before it told the nearest: it says neither
+/// that the foot is on the point nor that it is not.
+#[derive(Clone, Copy, Debug)]
+struct FootRanOut;
 
 /// **The parameter of `p`'s foot on a spline carrier**, read at `band`
 /// as a foot on the point ([`geom_brep::stopped_foot::foot_on`]). A
 /// parameter is structure later reads build on (a sense, a span, a
 /// root's seed), so an iterate the band does not place on the point is
 /// no foot.
-fn spline_param(n: &geom::NurbsCurve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
-    let near = geom::NearestOn::whole(&Curve3::Nurbs(std::sync::Arc::new(n.clone())))
-        .nearest(included(p), None, band.zero() / 64.0, usize::MAX)
-        .t;
-    geom_brep::stopped_foot::foot_on(n.project_from_seed(p, near), band, Reading::SplineFoot)
-        .ok()
-        .map(|f| f.iterate().t)
+fn spline_param(
+    n: &geom::NurbsCurve3<f64>,
+    p: Point3<f64>,
+    band: geom_core::Band,
+) -> Result<Option<f64>, FootRanOut> {
+    let whole = Curve3::Nurbs(std::sync::Arc::new(n.clone()));
+    let near = geom::NearestOn::whole(&whole).nearest(
+        included(p),
+        None,
+        band.zero() / 64.0,
+        &mut crate::stand_off::tubes(),
+    );
+    if near.ran_out {
+        return Err(FootRanOut);
+    }
+    let foot = n.project_from_seed(p, near.t);
+    let foot = geom_brep::stopped_foot::foot_on(foot, band, Reading::SplineFoot);
+    Ok(foot.ok().map(|f| f.iterate().t))
 }
 
 /// **The printed edge, `printed` over `(t0, t1)`, as a span of
@@ -1688,7 +1710,7 @@ fn span_on(
     (printed, (t0, t1)): (&Curve3<f64>, (f64, f64)),
     band: geom_core::Band,
 ) -> Option<(f64, f64)> {
-    let foot = |t: f64| param_at(carrier, printed.eval(t), band);
+    let foot = |t: f64| param_at(carrier, printed.eval(t), band).ok().flatten();
     let (a, b) = (foot(t0)?, foot(t1)?);
     let middle = foot(geom::mid_param(t0, t1))?;
     let (lo, hi) = (a.min(b), a.max(b));
@@ -1706,10 +1728,13 @@ fn span_on(
 }
 
 /// `p`'s distance from the whole of `c`, from both sides
-/// ([`geom::NearestOn`]), read for the file's band.
+/// ([`geom::NearestOn`]), read for the file's band. Each bound holds where
+/// the work runs out, and a lower one that proves nothing leaves its reader
+/// not yet supported.
 fn distance_to(c: &Curve3<f64>, p: Point3<f64>, file: FileBand) -> geom::NearestFound {
     let within = file.band().zero() / 64.0;
-    geom::NearestOn::whole(c).nearest(included(p), None, within, usize::MAX)
+    let mut tubes = crate::stand_off::tubes();
+    geom::NearestOn::whole(c).nearest(included(p), None, within, &mut tubes)
 }
 
 /// `p`, exact, at the certified scalar.
@@ -1731,23 +1756,42 @@ fn lies_on(spec: &EdgeSpec, built: &Curve3<f64>, file: FileBand) -> Option<f64> 
 /// band. Refused as the file's where a built point is proved farther from
 /// the whole printed trim than the band's escalation: a printed end may
 /// stand off its built vertex by more than the band's zero, never by that.
+/// Not yet supported where it is proved neither past that nor within it.
+/// Answers a distance some built point is proved to stand off the printed
+/// trim; zero for a built carrier of another kind, which is not read.
 fn covered(
     id: u64,
     spec: &EdgeSpec,
     built: crate::stand_off::Trim<'_>,
     file: FileBand,
-) -> Result<(), StepImportError> {
+) -> Result<f64, StepImportError> {
     if !matches!(built.0, Curve3::Nurbs(_)) {
-        return Ok(());
+        return Ok(0.0);
     }
     let window = Some((spec.t0, spec.t1));
     let past = file.band().escalate();
     let back = crate::stand_off::stand_off(built, &spec.carrier, window, past);
     if back.proved > past {
-        return file.agree_at(id, Reading::EdgeOnDescription, back.proved);
+        file.agree_at(id, Reading::EdgeOnDescription, back.proved)?;
     }
-    Ok(())
+    if back.sup > past {
+        return Err(unbuilt(
+            file,
+            id,
+            format!(
+                "an edge whose built curve is not settled to run beside the printed one: it is \
+                 certified within {:e} m of it and proved at least {:e} m off",
+                back.sup, back.proved
+            ),
+            STAND_OFF_LANE,
+        ));
+    }
+    Ok(back.proved)
 }
+
+/// What decides a distance between two curves that its bounds leave open.
+const STAND_OFF_LANE: &str =
+    "the certified distance between two curves (`step_import`'s `stand_off`)";
 
 /// **D7 step 2's verification**: the printed carrier lies on the built one
 /// within the file's band over its whole trim ([`printed_on`]), and the
@@ -1777,7 +1821,7 @@ fn standing_on(id: u64, off: StandOff, file: FileBand) -> Result<f64, StepImport
              certified within {:e} m of it and proved at least {:e} m off",
             off.sup, off.proved
         ),
-        "the certified distance between two curves (`step_import`'s `stand_off`)",
+        STAND_OFF_LANE,
     ))
 }
 
@@ -2010,7 +2054,8 @@ fn cap_row(
 /// cosine of their tangents there, read at the file's band.
 fn runs_along(iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool {
     let (mid, tangent) = spec.carrier.ders1(geom::mid_param(spec.t0, spec.t1));
-    spline_param(iso, mid, file.band()).is_some_and(|t| {
+    let at = spline_param(iso, mid, file.band()).ok().flatten();
+    at.is_some_and(|t| {
         let along = iso.deriv(t);
         let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
         decide(Reading::BuiltSense, Margin::of(cosine), file.band())
@@ -2827,8 +2872,16 @@ fn root_on(
 ) -> Result<Result<Point3<f64>, topo::CornerVerdict<f64>>, geom_core::Indeterminate> {
     let mut verdict = None;
     let root = |p: Point3<f64>| -> Result<Option<Point3<f64>>, geom_core::Indeterminate> {
-        let Some(seed) = param_at(carrier, p, band) else {
-            return Ok(None);
+        let seed = match param_at(carrier, p, band) {
+            Ok(Some(seed)) => seed,
+            Ok(None) => return Ok(None),
+            Err(FootRanOut) => {
+                verdict.get_or_insert(topo::CornerVerdict::Unsupported {
+                    what: "the search for the vertex's foot on the edge's carrier ran out of the \
+                           work it is allowed",
+                });
+                return Ok(None);
+            }
         };
         Ok(
             match topo::root_along(surface, carrier, seed, edge, band)? {
@@ -2908,7 +2961,10 @@ fn settled_foot(
     printed: Point3<f64>,
     band: geom_core::Band,
 ) -> Option<Point3<f64>> {
-    let foot = |p: Point3<f64>| Ok(param_at(c, p, band).map(|t| c.eval(t)));
+    let foot = |p: Point3<f64>| {
+        let at = param_at(c, p, band).ok().flatten();
+        Ok(at.map(|t| c.eval(t)))
+    };
     settled(printed, foot).ok().flatten()
 }
 
@@ -3052,6 +3108,92 @@ mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
 
+    /// A bend, and a ball that it crosses along the circle of radius 0.25
+    /// about the origin in `z = 0`: as wide as the tube, but for `off`, where
+    /// the spine leaves the origin along the ball's tangent.
+    fn bend_and_ball(off: f64) -> (Surface<f64>, Surface<f64>) {
+        let tol = geom_core::Tol::witness();
+        let bend = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 0.0, 0.0),
+                Vec3::unit_y(),
+                Vec3::unit_x() * -1.0,
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.25, tol),
+        };
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.1), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.25_f64.hypot(0.1) + off, tol),
+        };
+        (bend, ball)
+    }
+
+    /// An edge over a radian of the circle of `radius` about the `z` axis at
+    /// height `z`.
+    fn arc_edge(z: f64, radius: f64) -> EdgeSpec {
+        EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier: Curve3::circle(
+                Point3::new(0.0, 0.0, z),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(radius),
+                Vec3::unit_x(),
+            ),
+            t0: 0.0,
+            t1: 1.0,
+            reversed: false,
+            curve: None,
+        }
+    }
+
+    /// **An edge is left to the section's other readings by a proof that it
+    /// is clear of the circle**: a hair past the band's escalation, where a
+    /// hair short of it refuses undecided. Red if a bound from above, or a
+    /// reading in the band, leaves it.
+    #[test]
+    fn an_edge_proved_clear_of_a_section_circle_is_left_to_the_other_readings() {
+        let eps_band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let file = FileBand::test(1e-9);
+        let past = file.band().escalate();
+        let (bend, ball) = bend_and_ball(0.0);
+        let read = |off: f64| {
+            let spec = arc_edge(0.0, 0.25 + off);
+            let stands = printed_on(&spec, &arc_edge(0.0, 0.25).carrier, file);
+            let circle = section_circle(7, &spec, (&bend, &ball), (file, eps_band));
+            (stands, circle)
+        };
+        let (stands, circle) = read(1.1 * past);
+        assert!(stands.proved > past, "{stands:?}");
+        assert!(matches!(circle, Ok(None)), "{circle:?}");
+        let (stands, circle) = read(0.9 * past);
+        assert!(
+            stands.proved > file.band().zero() && stands.proved < past,
+            "{stands:?}"
+        );
+        assert!(
+            matches!(circle, Err(StepImportError::Interpretation { .. })),
+            "{circle:?}"
+        );
+    }
+
+    /// **An edge neither bound settles is left to them too**: a hair past
+    /// the band's zero, nearer than a proof resolves, it is certified past
+    /// the zero and proved no farther. Red if the bound from above alone
+    /// refuses it.
+    #[test]
+    fn an_edge_unsettled_on_a_section_circle_is_left_to_the_other_readings() {
+        let eps_band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let file = FileBand::test(1e-9);
+        let zero = file.band().zero();
+        let (bend, ball) = bend_and_ball(0.0);
+        let spec = arc_edge(0.0, 0.25 + zero * (1.0 + 2e-7));
+        let stands = printed_on(&spec, &arc_edge(0.0, 0.25).carrier, file);
+        assert!(stands.sup > zero && stands.proved <= zero, "{stands:?}");
+        let circle = section_circle(7, &spec, (&bend, &ball), (file, eps_band));
+        assert!(matches!(circle, Ok(None)), "{circle:?}");
+    }
+
     /// **A section circle takes only the edge that lies on it**: where the
     /// walls hold one, or are three ε from holding it, an edge clear of it
     /// or with no bound on how far it stands off is left to the section's
@@ -3061,47 +3203,14 @@ mod tests {
     /// before the edge.
     #[test]
     fn a_section_circle_takes_only_the_edge_that_lies_on_it() {
-        let tol = geom_core::Tol::witness();
-        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let eps_band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let e = eps_band.zero();
         let file = FileBand::test(1e-9);
-        let bend = Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(1.0, 0.0, 0.0),
-                Vec3::unit_y(),
-                Vec3::unit_x() * -1.0,
-            ),
-            ring: geom::RingTorus::fixture(1.0, 0.25, tol),
-        };
-        // As wide as the tube, but for `off`, where the spine leaves the
-        // origin along the ball's tangent.
-        let ball = |off: f64| Surface::Sphere {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.1), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(0.25_f64.hypot(0.1) + off, tol),
-        };
-        let edge = |carrier, t1| EdgeSpec {
-            start: 1,
-            end: 2,
-            carrier,
-            t0: 0.0,
-            t1,
-            reversed: false,
-            curve: None,
-        };
-        let arc = |z: f64, radius: f64| {
-            edge(
-                Curve3::circle(
-                    Point3::new(0.0, 0.0, z),
-                    Vec3::unit_z(),
-                    geom_core::Size::fixture(radius),
-                    Vec3::unit_x(),
-                ),
-                1.0,
-            )
-        };
+        let arc = arc_edge;
         let unbounded = arc(f64::NAN, 0.25);
         let read = |spec: &EdgeSpec, off: f64| {
-            section_circle(7, spec, (&bend, &ball(off)), (file, eps_band))
+            let (bend, ball) = bend_and_ball(off);
+            section_circle(7, spec, (&bend, &ball), (file, eps_band))
         };
         for off in [0.0, 3.0 * e] {
             for (name, spec) in [
