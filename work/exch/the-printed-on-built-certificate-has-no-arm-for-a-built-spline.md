@@ -112,9 +112,18 @@ Decided with it:
   printed curve that cuts across the neck of a bulb narrower than the band
   lies on the built one all along, and the body would come in with the
   bulb. Refused only where proved past the band's escalation, since a
-  printed end may stand off its built vertex by more than the zero.
+  printed end may stand off its built vertex by more than the zero. A bulb
+  shallower than that comes in, and the ledger says how deep it is.
 - **`CarrierBuilt.moved_by`** is the certified bound, no longer the
-  farthest of five samples.
+  farthest of five samples, or the distance that the built edge is proved
+  to run from the printed one where that is more.
+- **The work allowed is set by time, and not by what the corpora ask**
+  (the second look at PR 10536). At 10,000 pieces a trim, 22 of 36 sound
+  prisms at the least ε were refused as unsettled, every rational wall
+  among them; they ask up to about 25,000 to be decided. It is 80,000 now,
+  about ten seconds, which only a trim that nothing settles spends. What is
+  still refused is
+  `a-weighted-rim-far-from-the-origin-is-refused-unsettled-at-the-least-tolerance`.
 
 The same shape elsewhere in the importer:
 
