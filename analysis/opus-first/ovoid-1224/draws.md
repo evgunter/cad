@@ -51,3 +51,7 @@ PR 10340: n6 reported 2026-12-24 ~10:44Z, started 08:14Z (150.8 min, 288,419 tok
 The pair is uneven in means: k7 had a cloud machine, and n6 shared a local one. Say so in the row.
 
 Pre-note (orchestrator, unblinded). Bilateral: the feet on the log (MINOR both); no row on the log; the marker's class; the unreachable concentric arm; coordinates' rounding far out; the feet read twice; the one-curve reading read twice. Only k7: spans that share an end; memory on one pair. Only n6: the lanes part on `shared`; the dropped one-curve reading. Tally candidates: none. All TAKEN.
+
+PR 10340: k7 served claude-opus-5-6; output 57,908 tokens, cache read 10,997,152, cache write 454,924, cost $7.00. Blind coding done (`pr-10340/coding.md`): tally 0; six defects bilateral; unilateral A (R1) 1 MINOR and 4 NOTE, unilateral B (R2) 2 MINOR and 2 NOTE.
+**EXCLUDED from the tally by rule 6(e)**: n6 was cut short. The machine's build slot held it up, and the orchestrator asked it to finish before its 20 mutants had run. Recorded all the same. Cause: three local reviewers on one 4-core machine with one build slot, because cloud machines were refused.
+PR 10328: both reviewers (p5, v1) got the same "bring it to an end" message at 10:20Z. Whether that truncated either is read from their reports.
