@@ -5,6 +5,7 @@ title: No gate row reaches a curved run whose meeting and ends read different we
 status: open
 opened: 2026-12-04
 priority: P3
+cost: M
 ---
 
 
@@ -58,3 +59,5 @@ end, so that each of M6–M9 reds it at the gate. Candidates:
 - a face that turns about a circle along the run (a torus through one
   of its Villarceau circles, or a spline face);
 - a run one of whose points reads unread where another decides.
+
+- 2026-12-24 — P3, from P3, no cost: the band stands. The row needs a body whose run turns, and the obvious ones were tried.

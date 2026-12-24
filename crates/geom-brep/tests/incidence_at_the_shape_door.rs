@@ -251,7 +251,7 @@ fn a_carrier_that_evaluates_to_no_finite_point_escalates() {
     );
     let got = door(&surf::sphere(1.0), line);
     assert!(
-        matches!(&got, Err(PropsError::Escalated { cause, .. }) if cause.predicate == Some(geom_brep::FaceRead::CarrierOnSurface.key())),
+        matches!(&got, Err(PropsError::Escalated { cause, .. }) if cause.predicate == Some(geom_brep::FaceRead::CarrierOnSurface.erased())),
         "{got:?}"
     );
 }

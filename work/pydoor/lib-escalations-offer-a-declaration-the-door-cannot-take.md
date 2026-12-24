@@ -2,8 +2,9 @@
 id: lib-escalations-offer-a-declaration-the-door-cannot-take
 kind: issue
 title: lib: Python's import_step and Body.validate_geometric show the census's declare menu and give the caller no declaration
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -52,3 +53,7 @@ There are two ways through, one for each door:
 the door.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The census's menu no longer offers a declaration: `too_close` (`crates/topo/src/validate.rs`), which ends `CensusEscalated`, gives `geom_core::MOVE_RECOURSE`, whose one arm is to move the geometry. The import channel this row wanted bound, `declared_contacts`, is deleted.

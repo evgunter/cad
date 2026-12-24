@@ -5,6 +5,7 @@ title: A census row is told from a node's own rows by its site in door_rows and 
 status: open
 opened: 2026-12-06
 priority: P2
+cost: E
 ---
 
 

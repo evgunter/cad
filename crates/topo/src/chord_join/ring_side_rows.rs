@@ -40,7 +40,7 @@ fn a_ring_vertex_refusal_stands_by_its_own_standing() {
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!()),
-                predicate: Some("t"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         },

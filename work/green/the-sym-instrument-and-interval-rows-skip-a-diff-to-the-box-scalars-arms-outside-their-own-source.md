@@ -4,6 +4,8 @@ kind: issue
 title: The sym instrument and interval rows are keyed on their scalar's own source, so a diff to the box scalars' arms in topo skips them
 status: open
 opened: 2026-12-13
+priority: P3
+cost: E
 ---
 
 

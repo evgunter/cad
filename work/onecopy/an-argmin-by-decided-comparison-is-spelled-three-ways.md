@@ -2,8 +2,9 @@
 id: an-argmin-by-decided-comparison-is-spelled-three-ways
 kind: issue
 title: The decided argmin (geom_core::ladder::argmin_decided) is built and ported, first_pair included; the folds left outside it are registered
-status: open
+status: closed
 opened: 2026-11-09
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -237,3 +238,7 @@ the mutual test does not.
 **A cycle is proved away at each site, not typed.** Every caller of the door reads `Unpicked::Cyclic` as `unreachable!` with its site's proof that its comparison, one scalar's difference or a lexicographic order of such, ranks in no cycle. The stronger form would make that proof structural: a scalar-key door, whose comparison is one difference by type and whose result type has no `Cyclic`. It is not built.
 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `Turn::facing`, `germ_arm` and `rotational_sense` are gone. `first_pair_rows`' conic rows (the all-mutual circle and the six-germ counterexample on the ellipse of aspect 10) are read on the germs' feet along a closed conic now (`join::edge_foot_of`, `foot_travel`); the counterexample's two incumbent-fold matchings and the refusal in either scan order are unchanged.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Everything the row asked for is on main: `geom_core::ladder::argmin_decided` is built, all the folds read it (`first_pair` last), and `scripts/gates/argmin-folds.sh` refuses a new one. The structural form named at the end (a scalar-key door with no `Cyclic`) is an idea nothing waits on. `boolean/join.rs` cites this file for the all-mutual theorem and its counterexample, which stay above.

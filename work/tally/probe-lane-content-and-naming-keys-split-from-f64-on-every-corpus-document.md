@@ -1,7 +1,7 @@
 ---
 id: probe-lane-content-and-naming-keys-split-from-f64-on-every-corpus-document
 kind: issue
-title: The Probe lane's content and naming keys split from f64's on every corpus document (m4_pr8_k_probe's differential, which aborts scripts/k_probe_sweep.sh); pinned 2026-10-28
+title: The Probe lane decides axis_projection's node 44 differently from f64 (122 pcurve verdicts it never makes), and its content and naming keys split from f64's; pinned red
 status: open
 opened: 2026-10-28
 priority: P3

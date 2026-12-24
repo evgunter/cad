@@ -1204,6 +1204,26 @@ mod cvd {
         worst
     }
 
+    /// The visuals the viewer installs for `theme`
+    /// ([`viewer::app::apply_polarity`]), read back off a context.
+    #[cfg(feature = "app")]
+    fn installed_visuals(theme: &Theme) -> egui::Visuals {
+        let ctx = egui::Context::default();
+        viewer::app::apply_polarity(&ctx, theme.polarity);
+        // The preference takes effect at the next pass.
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
+        let visuals = ctx.global_style().visuals.clone();
+        assert_eq!(
+            visuals.dark_mode,
+            theme.polarity == viewer::theme::Polarity::Dark,
+            "{}: the ground installed is the theme's",
+            theme.name
+        );
+        visuals
+    }
+
     /// egui's panel, plain text and weak text for `theme`'s polarity,
     /// each as the opaque colour the eye receives over the panel.
     ///
@@ -1212,11 +1232,7 @@ mod cvd {
     /// encoding, where the gamma-space framebuffer blends it.
     #[cfg(feature = "app")]
     pub(super) fn chrome_voices(theme: &Theme) -> [(&'static str, Rgba8); 3] {
-        use viewer::theme::Polarity;
-        let visuals = match theme.polarity {
-            Polarity::Light => egui::Visuals::light(),
-            Polarity::Dark => egui::Visuals::dark(),
-        };
+        let visuals = installed_visuals(theme);
         let panel = visuals.panel_fill;
         assert_eq!(panel.a(), 255, "{}: egui's panel is opaque", theme.name);
         let over_panel = |c: egui::Color32| {
@@ -1264,11 +1280,7 @@ mod cvd {
     /// canvas), and the theme's actionable colour.
     #[cfg(feature = "app")]
     fn graph_beside_its_marks(theme: &Theme) -> [(&'static str, Rgba8); 5] {
-        use viewer::theme::Polarity;
-        let visuals = match theme.polarity {
-            Polarity::Light => egui::Visuals::light(),
-            Polarity::Dark => egui::Visuals::dark(),
-        };
+        let visuals = installed_visuals(theme);
         let opaque = |what: &str, c: egui::Color32| {
             assert_eq!(c.a(), 255, "{}: egui's {what} is opaque", theme.name);
             Rgba8::opaque(c.r(), c.g(), c.b())

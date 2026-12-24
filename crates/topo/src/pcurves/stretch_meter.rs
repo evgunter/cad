@@ -559,7 +559,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
     ] {
         let gap = turns * tau + side * 0.8 * zero / lever;
         let out = super::lever_periods(
-            "each_branch_row",
+            geom_core::test_support::StandIn::Reading,
             SupSpeed::new(lever),
             gap,
             geom_brep::Period::new(tau),
@@ -568,7 +568,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
         );
         assert!(
             matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                    if cause.predicate == Some(PcurveJointRead::PoleGap.key())),
+                    if cause.predicate == Some(PcurveJointRead::PoleGap.erased())),
             "gap {turns}τ {side:+}·0.8ε/lever: the nearer branch is in band: {out:?}"
         );
     }
@@ -580,15 +580,25 @@ fn each_branch_astride_the_walks_mark_is_tried() {
 #[test]
 fn first_within_answers_the_first_deferred_cause() {
     let margins = [3e-9, 7e-9];
-    let out = geom_brep::first_within("first_within_row", margins, band(), |&m| Margin::of(m));
-    let want = decide("first_within_row", Margin::of(margins[0]), band());
+    let out = geom_brep::first_within(
+        geom_core::test_support::StandIn::Reading,
+        margins,
+        band(),
+        |&m| Margin::of(m),
+    );
+    let want = decide(
+        geom_core::test_support::StandIn::Reading,
+        Margin::of(margins[0]),
+        band(),
+    )
+    .map_err(geom_core::Escalation::erased);
     let got = out.err().map(|cause| format!("{:?}", cause.margin));
     let first = want.err().map(|cause| format!("{:?}", cause.margin));
     assert!(first.is_some(), "the first margin is in band");
     assert_eq!(got, first, "the first in-band candidate's margin");
     assert!(
         matches!(
-            geom_brep::first_within("first_within_row", [7e-9, 0.0], band(), |&m| Margin::of(m)),
+            geom_brep::first_within(geom_core::test_support::StandIn::Reading, [7e-9, 0.0], band(), |&m| Margin::of(m)),
             Ok(Some(m)) if m == 0.0
         ),
         "an in-band candidate does not stop a later Zero"
@@ -605,7 +615,7 @@ fn an_undecided_mark_keeps_its_own_cause() {
     let arm = SupSpeed::new(0.5 * band().zero());
     let tau = std::f64::consts::TAU;
     let out = super::lever_periods(
-        "undecided_mark_row",
+        geom_core::test_support::StandIn::Reading,
         arm,
         2.0 * tau,
         geom_brep::Period::new(tau),
@@ -614,7 +624,7 @@ fn an_undecided_mark_keeps_its_own_cause() {
     );
     assert!(
         matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                if cause.predicate == Some("undecided_mark_row")),
+                if cause.predicate == Some(geom_core::test_support::StandIn::Reading.erased())),
         "the marks' own escalation: {out:?}"
     );
 }

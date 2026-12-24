@@ -2,8 +2,9 @@
 id: the-rim-routings-sense-guard-has-no-finished-fixture
 kind: issue
 title: The rim routing's second-sense guard has no finished fixture: its row reversed a torus's walls, which the at-rest gate refuses
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [3987]
@@ -39,3 +40,7 @@ Waits on `intent-stage4-is-built`, not on the whole program: the guard is on ver
 Stage 4 F (`declared-pairs-retire`) retired every boolean declaration: no author can declare a pair, the glue is what the margins decide, and the declare offer, the flush detector and the carried declarations are gone. What this row waited on has fired; re-read it against that tree.
 
 Moved from TANGTAIL to TANG on 2026-11-20, by `git mv`, when TANGTAIL merged into TANG: TANGTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The hazard named, two adjacent `bool`s, is gone. `rim_wedge::classify_shared_rim` takes one `SideFace { surface, sense }` per face, and its caller `rim_routing` takes one `(body, face, surface, sense)` tuple per operand. The declared-`Tangent` door the proposed fixture would have gone through is retired. The doc of `mate7a_torus_rest.rs`'s `the_rim_routing_reads_the_second_faces_sense_and_not_the_firsts` still describes the old signature and cites this row.

@@ -1,11 +1,11 @@
 ---
 id: the-both-stuck-refusal-names-the-pairs-first-near-edge-not-the-vertex-it-is-stuck-at
 kind: issue
-title: The both-stuck refusal names the pair's first near edge where the common stuck vertex is the cell it is about
+title: A Departure refusal names the pair's first near edge, where the cell it is stuck at, or the cells left undecided, lie elsewhere
 status: open
 opened: 2026-12-01
 priority: P3
-cost: E
+cost: M
 ---
 
 
@@ -45,3 +45,16 @@ the right cell for another reason.
 Kept out of `embed/stuck-typing` by the orchestrator's answer to its
 design note (choice c): that unit changes when the pair is refused, not
 what the refusal says.
+
+## Merged from `a-departure-refusal-names-the-shared-edge-when-the-undecided-pair-lies-elsewhere` (2026-12-24)
+
+The same field misleads on a pair refused at the depth floor. `Uncertified`
+prints that the two faces "touch through" the shared edge
+(`crates/topo/src/clearance.rs`), whatever the cells left undecided are; the
+routed tongue rows refused that way at pair depth 40 on cells that need not
+hold the edge. All three designers of the routed-crossing fork named it
+(`analysis/design-fork/embed-what-stops-a-routed-walk-on-a-crossing`).
+
+Also done when: a refusal of an undecided pair names where that pair lies
+(the two cells, or a point of them) beside the faces and what they share, and
+a row pins the text for a pair away from the shared edge.

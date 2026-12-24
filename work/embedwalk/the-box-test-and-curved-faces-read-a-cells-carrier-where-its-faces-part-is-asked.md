@@ -4,7 +4,7 @@ kind: issue
 title: The box test and curved faces still read a cell's carrier where the face's part is asked
 status: open
 opened: 2026-12-07
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -115,8 +115,9 @@ Closed for its weak return against those costs. If this is taken up again:
 carry `graph_read`'s wrapped reach out on `Curved` rather than re-deriving
 it, pin the lone-curve arm on a periodic axis stored a turn off, and decide
 the concession posture first. Parked, P2, on the residue row, which is what
-holds the witnesses. The box test is its own row,
-`the-box-test-reads-two-cells-carrier-boxes-where-their-faces-parts-are-asked`.
+holds the witnesses. The box test was split off as
+`the-box-test-reads-two-cells-carrier-boxes-where-their-faces-parts-are-asked`
+and is merged back here.
 
 ## Its trigger fired (2026-12-16, lane `curved-traces`)
 
@@ -131,3 +132,13 @@ and a vertex shared alone on the distance path, now
 So this row has no measured witness. It is opened rather than closed:
 whether the posture question above is still worth deciding without a
 witness is the orchestrator's call.
+
+## Merged from `the-box-test-reads-two-cells-carrier-boxes-where-their-faces-parts-are-asked` (2026-12-24)
+
+The box test is the walk's first reading of a pair, `separation` of the two cells' carrier
+enclosures, before `parted_on_faces`. A cell holding a corner of its face is boxed with the
+carrier past the corner. The support test after it reads each face's part, so a pair that the
+box leaves open is read again. No measured refusal has needed the box to read parts.
+
+Re-banded P2 to P3 (2026-12-24): neither half has a measured witness since 2026-12-16, so what is
+left is latent and only refuses.

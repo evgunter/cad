@@ -2,8 +2,9 @@
 id: readers-of-a-constant-denominator-other-than-one-are-dead-under-the-fold
 kind: issue
 title: Nine readers still handle a constant denominator other than one, which the fold's invariant makes dead: delete them or keep them as defence
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -30,3 +31,7 @@ it relies on the invariant or is meant to survive without it.
 
 Delete each arm and let the invariant carry it (with the `debug_assert`
 as the guard), or keep each as defence and say so where it stands.
+
+## Closed (2026-12-24, tracker clean-up): merged into `rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms`
+
+One change would do both; what this row asks for is carried under its own heading in `rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms`.

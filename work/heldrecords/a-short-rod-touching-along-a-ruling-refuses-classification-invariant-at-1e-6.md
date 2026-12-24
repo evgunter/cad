@@ -2,8 +2,9 @@
 id: a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6
 kind: issue
 title: Two rods touching along a ruling, the second thirty ε tall at ε 1e-6 with both seams on the ruling, refuse ClassificationInvariant
-status: open
+status: closed
 opened: 2026-12-16
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -65,3 +66,7 @@ no longer does was not traced: the vertex pairs at the strip's ends are
 read where they were, and what this row asks of a pose three bands long
 (a typed refusal, or the touch's edges read off their own ends) stands
 unanswered by this pose.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 9565. `two_rods_touching_along_a_ruling_build_at_every_seam_phase` (sweep) holds the thirty-ε rod at the phase of both seams on the ruling, building through tier 3′ at every ε. The generalisation this row also speculates about has no failing pose.

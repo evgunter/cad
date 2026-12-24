@@ -2,8 +2,9 @@
 id: source-lacks-an-item-body-carve-and-shared-means-any-mention
 kind: issue
 title: test_utils::source has no item-body carve (five hand-rolled copies) and the census's Shared check accepts any mention of the crate
-status: open
+status: closed
 opened: 2026-09-05
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -207,3 +208,7 @@ onto `item_body`; finding 2 is blocked on a `live.rs` vs `boxes.rs`
 disposition ruling that did not exist when the row was filed.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`crates/test-utils/src/source.rs` has `item_body`, `ItemBody` and `fn_items`, and the reader census has no `Shared` disposition any more. A few suites still carve by hand; each can move to `item_body` when it is next edited.

@@ -2,10 +2,12 @@
 id: a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677
 kind: issue
 title: Since PR 9677, the drive over a loft section's width refuses its one leaf with a FlipCrossing on pcurve_iso_boundary (Positive to Zero) where it certified
-status: open
+status: review
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
+pr: 10036
+branch: boxfinish/a-wall-is-compared-with-its-edge
 ---
 
 Found by GREEN lane B on 2026-12-23, sorting the two `editor-core` rows CIW added to `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2.md`.
@@ -31,3 +33,11 @@ Trace the flipped verdict (recipe node ordinal 30) on the witness and on the lea
 The row is pinned red (`test_utils::pinned_red::row`) on this item.
 
 Reproduce: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=m10_4_stackup_interval::a_loft_section_seed_rides_the_section_to_the_measure)'` (passes under the pin; remove it to see the refusal).
+
+## Merged from `main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary` (2026-12-24, tracker clean-up)
+
+**Where the two records part.** Before the loft's finish, while its walls' rows are minted: entry 770 of the node's record, on `boxfinish/delete-sweep-leaf-switch`. There the box lane goes on to certify an edge (`session_box_reach`, `nurbs_span_meter`), and `f64` reads a row's interval (`pcurve_interval_meter`). They do not part there at a box of no width.
+
+`the_lanes_record_alike_at_the_nominal_interval::loft_prism` is red on main too, at the nominal. Its first difference is the same two routes, `pcurve_interval_meter` against `session_box_reach`. That the two tests have one cause is inferred, not traced.
+
+Band P2 → P1 (2026-12-24) with the merged row, which was P1.

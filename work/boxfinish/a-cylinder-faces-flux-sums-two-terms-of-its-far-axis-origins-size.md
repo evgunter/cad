@@ -2,8 +2,9 @@
 id: a-cylinder-faces-flux-sums-two-terms-of-its-far-axis-origins-size
 kind: issue
 title: A cylinder face's flux is R^2 A + origin.A-vector about its axis origin, two terms of size far.area that cancel to the face's own flux
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-corner-cut-tens-of-eps-deep-finishes-with-a-definite-volume-of-the-wrong-sign]
@@ -55,3 +56,7 @@ point the other faces use, or the loop's own vertex), not about the
 surface's stored origin, so neither term carries the distance to the
 axis; the closed form of the chart term then pairs with a vector area
 taken about the same point.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 9570. `cylinder_face` (`crates/geom-brep/src/props/curved.rs`) reads its flux about an anchor on the face: `cylinder_vector_area` is summed about the anchor's lever, and `cylinder_shape` is a curvature term of one sign plus the anchor's own stand-off, with no term of the axis origin's size at `f64`. An enclosure still reads the anchor's offset at the axis origin's distance, which is `work/nearpoint/an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance.md`. Whether this was the cause of the wrong-signed corner cut was never shown, and that question stays on its own row.
