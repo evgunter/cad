@@ -790,24 +790,34 @@ where
     P: RaySpace<T>,
 {
     let n = verts.len();
-    // Any segment holding `q` puts it on the boundary, whatever an
-    // earlier segment read ([`climb`], [`Answering::Any`]): a segment read
-    // in band is kept, refusing only where no segment holds `q`.
+    any_segment(n, |i| {
+        on_segment(verts[i], verts[(i + 1) % n], q, &rows.segment_rows(), band)
+    })
+}
+
+/// **Whether any of a cycle's `n` closed segments holds a point**, each as
+/// `holds` reads it: one that does puts the point on the boundary, whatever
+/// an earlier one read ([`climb`], [`Answering::Any`]), and one read in band
+/// is kept, refusing only where none does.
+///
+/// # Errors
+///
+/// As [`on_boundary`].
+pub(crate) fn any_segment(
+    n: usize,
+    mut holds: impl FnMut(usize) -> Result<bool, Indeterminate>,
+) -> Result<bool, Indeterminate> {
     // any-climb: pin — a_segment_holding_the_point_answers_past_one_in_band
     climb(Answering::Any, 0..n, |i| {
-        Rung::of_reading(
-            on_segment(verts[i], verts[(i + 1) % n], q, &rows.segment_rows(), band)
-                .map(|on| on.then_some(())),
-        )
+        Rung::of_reading(holds(i).map(|on| on.then_some(())))
     })
     .into_reading()
     .map(|on| on.is_some())
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of
-/// [`on_boundary`], for a caller whose cycle is not all segments — a
-/// loop with arcs asks it of its straight edges only, since an arc's
-/// chord is not boundary.
+/// [`on_boundary`], between two bare points: a polygon's corners. A caller
+/// that holds an edge reads the edge's own line ([`on_segment_margin`]).
 ///
 /// # Errors
 ///
@@ -823,11 +833,12 @@ where
     T: Decide,
     P: RaySpace<T>,
 {
-    on_segment_margin(a, b, q, rows, band).map(|on| on.is_some())
+    on_segment_margin(a, b, q, || P::segment_distance(a, b, q), rows, band).map(|on| on.is_some())
 }
 
 /// [`on_segment`], answering the margin that decided `q` on the segment
-/// (`None` off it).
+/// (`None` off it), with `distance` the reading of how far `q` stands from
+/// it, asked where the segment has a length.
 ///
 /// # Errors
 ///
@@ -836,6 +847,7 @@ pub(crate) fn on_segment_margin<N: geom_core::decision::Names, T, P>(
     a: P,
     b: P,
     q: P,
+    distance: impl FnOnce() -> T,
     rows: &SegmentRows<N>,
     band: Band,
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate>
@@ -849,7 +861,7 @@ where
     // which `Margin::of` admits. The two are the same norm, bit for bit.
     let gap = match decide(rows.segment(), P::length_margin(b.disp(a)), band).map_err(N::erase)? {
         Sign::Zero => P::length_margin(q.disp(a)),
-        _ => Margin::of(P::segment_distance(a, b, q)),
+        _ => Margin::of(distance()),
     };
     // Zero ⇒ on boundary; Positive (Negative unreachable for a
     // distance) ⇒ strictly off this segment.

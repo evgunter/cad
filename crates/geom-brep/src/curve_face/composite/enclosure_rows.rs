@@ -836,7 +836,7 @@ fn offset_circle(radius: f64, d: f64, (from, to): (f64, f64)) -> (Surface<f64>, 
 }
 
 /// **The slope's verdict is read only where its own pose holds**
-/// (`walk::slope_lever`). A circle crossing a cylinder of 800 m at
+/// (`walk::slope_levers`). A circle crossing a cylinder of 800 m at
 /// the shallow sine `d ÷ R`, read with a zero of `2·10⁻¹³` m: the slope
 /// row's terms stand at `R²`, its least coefficient at `R · d`. Where
 /// `d` keeps the lever within the box, the crossing is placed, its
@@ -1032,7 +1032,7 @@ fn a_knot_arm_that_refuses_windows_both_pieces() {
 ///   walk windows the two as a touch (`CompositeRead::PastTheBand`).
 ///   The window holds both crossings, which a zero of `10⁻¹²` places.
 /// - A ring of 100 m by 0.1 m crossed at a sine of `10⁻⁵`: the slope's
-///   verdict is past its own lever (`walk::slope_lever`), and the span
+///   verdict is past its own lever (`walk::slope_levers`), and the span
 ///   is the pose's meter (`CompositeRead::Posed`) at both zeros.
 ///
 /// Numbers past the box are [`numbers_past_the_box_read_no_pose`]'s, and
@@ -1099,22 +1099,28 @@ fn the_composites_remaining_refusals_hold_what_they_refuse() {
             segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
         )
     };
+    // Nowhere on this segment is the slope posed. At 1e-9 every share of it
+    // stands within the band, and the refusal says so.
     for zero in [1e-9, 1e-12] {
         let (surface, net) = ring(100.0, 0.1, 1e-5);
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
         let span = Span::new(&carrier, (0.0, 1.0));
         let answer =
             crate::curve_face::cross(&span, &surface, Band::new(zero, 10.0 * zero).unwrap());
+        let named = |why: &CrossWhy| match why {
+            CrossWhy::Method {
+                fault: MeetFault::Touch(_),
+                ..
+            } => zero == 1e-9,
+            CrossWhy::Method {
+                fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
+                ..
+            } => zero == 1e-12 && *row == CompositeRead::Posed.erased(),
+            _ => false,
+        };
         assert!(
-            matches!(&answer, Err(refusal) if refusal.windows.iter().all(|w| matches!(
-                w.why,
-                CrossWhy::Method {
-                    fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                        row
-                    }),
-                    ..
-                } if row == CompositeRead::Posed.erased()))),
-            "zero {zero:e}: the slope's pose refuses: {answer:?}"
+            matches!(&answer, Err(refusal) if refusal.windows.iter().all(|w| named(&w.why))),
+            "zero {zero:e}: the band's gap or the slope's pose refuses: {answer:?}"
         );
     }
 }

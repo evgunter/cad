@@ -7,8 +7,18 @@
 /// major iterate is the nearest point of the affine hull of a corral of
 /// at most four of the points, and the last is the convex hull's point
 /// nearest the origin, up to the arithmetic. Every step commutes with a
-/// rotation of the points. Capped at 64 major iterates; empty for no
-/// points.
+/// rotation of the points. Empty for no points.
+///
+/// The step from a corral's weights toward its minimizer's stops where
+/// the first weight reaches zero, and only the points whose weight stops
+/// it are dropped. A point that rounding leaves with next to no weight can
+/// hold the step to nothing; it goes, and the point just added stays,
+/// though its own weight is still nothing. A limit on the weight would
+/// drop both and end the search short of the nearest point.
+///
+/// The search ends: each step inside a corral drops a point, and an
+/// iterate is kept only where its norm is strictly below the last one's,
+/// so none comes twice. It is capped at 64 major iterates.
 ///
 /// At `f64`, so its callers take only a DIRECTION from it and certify
 /// their own reading along that direction: an iterate that rounding
@@ -42,7 +52,7 @@ pub fn min_norm_point_iterates(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
         set.push(j);
         w.push(0.0);
         // Minor cycles: move toward the corral's affine minimizer,
-        // dropping the points whose weight it drives to zero.
+        // dropping the points whose weight stops the move.
         for _ in 0..8 {
             let Some(lambda) = affine_minimizer(points, &set) else {
                 break;
@@ -51,20 +61,25 @@ pub fn min_norm_point_iterates(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
                 w = lambda;
                 break;
             }
-            let theta = w
+            // How far each weight lets the move go: to its zero, where it
+            // falls.
+            let reach: Vec<f64> = w
                 .iter()
                 .zip(&lambda)
-                .filter(|(_, l)| **l <= 0.0)
-                .map(|(a, l)| a / (a - l))
-                .fold(1.0f64, f64::min);
-            for (a, l) in w.iter_mut().zip(&lambda) {
-                *a = (1.0 - theta) * *a + theta * l;
-            }
-            let kept: Vec<(usize, f64)> = set
-                .iter()
-                .zip(&w)
-                .filter(|(_, a)| **a > 1e-14)
-                .map(|(&k, &a)| (k, a))
+                .map(|(&a, &l)| {
+                    if l > 0.0 {
+                        f64::INFINITY
+                    } else if a > 0.0 {
+                        a / (a - l)
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            let theta = reach.iter().copied().fold(1.0f64, f64::min);
+            let kept: Vec<(usize, f64)> = (0..set.len())
+                .filter(|&i| reach[i] > theta)
+                .map(|i| (set[i], (1.0 - theta) * w[i] + theta * lambda[i]))
                 .collect();
             let total: f64 = kept.iter().map(|(_, a)| a).sum();
             if kept.is_empty() || total.is_nan() || total <= 0.0 {
@@ -129,4 +144,218 @@ fn affine_minimizer(points: &[[f64; 3]], set: &[usize]) -> Option<Vec<f64>> {
 #[must_use]
 pub fn min_norm_point(points: &[[f64; 3]]) -> Option<[f64; 3]> {
     min_norm_point_iterates(points).last().copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use test_utils::fuzz;
+
+    fn dot(p: &[f64; 3], q: &[f64; 3]) -> f64 {
+        p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+    }
+
+    fn sub(p: &[f64; 3], q: &[f64; 3]) -> [f64; 3] {
+        core::array::from_fn(|i| p[i] - q[i])
+    }
+
+    fn cross(p: &[f64; 3], q: &[f64; 3]) -> [f64; 3] {
+        [
+            p[1] * q[2] - p[2] * q[1],
+            p[2] * q[0] - p[0] * q[2],
+            p[0] * q[1] - p[1] * q[0],
+        ]
+    }
+
+    fn unit(p: [f64; 3]) -> [f64; 3] {
+        let len = dot(&p, &p).sqrt();
+        p.map(|c| c / len)
+    }
+
+    /// `minₚ (p·n)/‖n‖`: how far `n` holds every one of `points` off the
+    /// origin, which is what both callers read along the direction. No
+    /// `n` reads above the hull's distance from the origin, and the
+    /// nearest point reads that distance.
+    fn reading(points: &[[f64; 3]], n: &[f64; 3]) -> f64 {
+        let least = points
+            .iter()
+            .map(|p| dot(p, n))
+            .fold(f64::INFINITY, f64::min);
+        least / dot(n, n).sqrt()
+    }
+
+    /// The best [`reading`] over every direction the nearest point can
+    /// lie along: a point, the origin's foot on the line of two, and the
+    /// normal of the plane of three. It solves no system and walks no
+    /// corral.
+    fn direct(points: &[[f64; 3]]) -> f64 {
+        let mut best = f64::NEG_INFINITY;
+        let mut offer = |n: [f64; 3]| {
+            let r = reading(points, &n);
+            if r > best {
+                best = r;
+            }
+        };
+        for (i, p) in points.iter().enumerate() {
+            offer(*p);
+            for (j, q) in points.iter().enumerate().skip(i + 1) {
+                let d = sub(q, p);
+                let t = dot(p, &d) / dot(&d, &d);
+                offer(core::array::from_fn(|k| p[k] - t * d[k]));
+                for r in points.iter().skip(j + 1) {
+                    let n = cross(&d, &sub(r, p));
+                    offer(n);
+                    offer(n.map(|c| -c));
+                }
+            }
+        }
+        best
+    }
+
+    /// A turn drawn evenly over the rotations, as its three rows.
+    fn turn(rng: &mut fuzz::Rng) -> [[f64; 3]; 3] {
+        loop {
+            let [w, x, y, z] = [(); 4].map(|()| rng.range(-1.0, 1.0));
+            let s = w * w + x * x + y * y + z * z;
+            if !(1e-3..=1.0).contains(&s) {
+                continue;
+            }
+            let k = 2.0 / s;
+            return [
+                [
+                    1.0 - k * (y * y + z * z),
+                    k * (x * y - w * z),
+                    k * (x * z + w * y),
+                ],
+                [
+                    k * (x * y + w * z),
+                    1.0 - k * (x * x + z * z),
+                    k * (y * z - w * x),
+                ],
+                [
+                    k * (x * z - w * y),
+                    k * (y * z + w * x),
+                    1.0 - k * (x * x + y * y),
+                ],
+            ];
+        }
+    }
+
+    /// Four axes of two faces at a corner: one face filling a notch whose
+    /// other wall leans by 1, so the four are symmetric and the second
+    /// corral has a weight that is zero but for rounding.
+    fn leaning_corner() -> Vec<[f64; 3]> {
+        vec![
+            unit([1.0, 1.0, 0.0]),
+            unit([-1.0, 1.0, 0.0]),
+            [-1.0, 0.0, 0.0],
+            unit([-1.0, 0.0, 1.0]),
+        ]
+    }
+
+    /// **A point with next to no weight does not stop the search**, on two
+    /// sets where one holds the step to nothing: the leaning corner in one
+    /// turn, whose second corral has a weight at a rounding unit above
+    /// zero, and a long set with a weight a little above `1e-14`. Red where
+    /// the step drops every point under a limit on the weight: on the
+    /// corner at any limit above that unit, and on the long set at `1e-14`
+    /// also where a corral is cleared of such points before the next one is
+    /// added.
+    #[test]
+    fn a_point_with_next_to_no_weight_does_not_stop_the_search() {
+        let corner = [
+            [-0.5684516610163275, 0.8194688820487118, 0.07303054457973285],
+            [0.8044683080757711, 0.5350564443071116, 0.2579638399216771],
+            [
+                0.9708010201714482,
+                -0.20110996338088227,
+                0.13076758720346335,
+            ],
+            [
+                0.8083071231859948,
+                0.0030269604637871983,
+                -0.5887532862898783,
+            ],
+        ];
+        let long = [
+            [1.0, 0.0, -40.0],
+            [-1.0, 2.0, 0.0],
+            [-3.0, 2.0, -40.0],
+            [0.0, 1.0, 40.0],
+        ];
+        for points in [corner, long] {
+            let read = min_norm_point(&points).map(|n| reading(&points, &n));
+            let want = direct(&points);
+            assert!(
+                read.is_some_and(|r| (r - want).abs() < 1e-12),
+                "read {read:?}, the hull is {want} off, on {points:?}"
+            );
+        }
+    }
+
+    /// **The nearest point reads the hull's distance from the origin**, as
+    /// a [`direct`] solve over every point, pair and triple does, over sets
+    /// drawn from the shapes that try the arithmetic: the leaning corner
+    /// turned, and stirred by a little; small whole-number points, the same
+    /// drawn out along one axis, near duplicates of them, and points nearly
+    /// in one plane. Red where the search ends early, as in
+    /// [`a_point_with_next_to_no_weight_does_not_stop_the_search`] at about
+    /// one turn in a hundred of the leaning corner.
+    #[test]
+    fn the_nearest_point_reads_what_a_direct_solve_reads() {
+        let mut rng = fuzz::start("linalg::min_norm::direct");
+        for i in 0..fuzz::scaled(3_000) {
+            let whole = |rng: &mut fuzz::Rng, n: usize| -> Vec<[f64; 3]> {
+                (0..n)
+                    .map(|_| [(); 3].map(|()| [-1.0, 0.0, 1.0, 2.0][rng.below(4)]))
+                    .collect()
+            };
+            let little = rng.log_uniform(1e-17, 1e-6);
+            let stirred =
+                |rng: &mut fuzz::Rng, p: [f64; 3]| p.map(|c| c + little * rng.range(-1.0, 1.0));
+            let set = match i % 6 {
+                0 => leaning_corner(),
+                1 => leaning_corner()
+                    .into_iter()
+                    .map(|p| stirred(&mut rng, p))
+                    .collect(),
+                2 => whole(&mut rng, 4),
+                3 => {
+                    let mut set = whole(&mut rng, 3);
+                    for _ in 0..2 {
+                        let p = set[rng.below(3)];
+                        set.push(stirred(&mut rng, p));
+                    }
+                    set
+                }
+                4 => whole(&mut rng, 4)
+                    .iter()
+                    .map(|&[x, y, z]| [x, y, 40.0 * z])
+                    .collect(),
+                _ => (0..5)
+                    .map(|_| {
+                        let p = [rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 0.3];
+                        stirred(&mut rng, p)
+                    })
+                    .collect(),
+            };
+            let r = turn(&mut rng);
+            let points: Vec<[f64; 3]> = set.iter().map(|p| r.map(|row| dot(&row, p))).collect();
+            let want = direct(&points);
+            // Below this the hull holds the origin or grazes it, and the
+            // direction is rounding's.
+            if want < 1e-6 {
+                continue;
+            }
+            let read = min_norm_point(&points).map(|n| reading(&points, &n));
+            // Points nearly in one plane leave the corral's system near
+            // singular, which costs the reading a few parts in a million.
+            assert!(
+                read.is_some_and(|r| r >= want * (1.0 - 1e-3)),
+                "shape {}: read {read:?}, the direct solve {want}, on {points:?}; {}",
+                i % 6,
+                fuzz::replay()
+            );
+        }
+    }
 }

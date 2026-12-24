@@ -11,7 +11,6 @@ pr: 10525
 branch: attempts/on-demand
 ---
 
-
 ## The finding
 
 `edge_meets` reads every vertex and edge end up front
@@ -55,6 +54,8 @@ acceptance adds those two counts.
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
 
+- 2026-12-24 — **Dispatched (ATTEMPTS), letter M, single and full**, stacked on `attempts/one-sided`: how clusters form decides which side a ray reads, so it takes more than reading.
+
 ## Closed (2026-12-24, PR 10525)
 
 A vertex, and the place where an edge's line passes the ray short of being
@@ -63,18 +64,26 @@ read where the count reaches it (`ray_walk::Crossings::first_count_as`,
 whose doc states when a cluster is formed and why the count is the same).
 An edge passed behind the ray's start is dropped before its gap is asked.
 
-The acceptance row is `topo`'s
-`a_vertex_undecided_past_the_counts_turn_leaves_the_witness_record`. The
-tilted cut with the read door shut, before and after: ± 0.025, 4 leaves and
-2; ± 0.05, 8 and 4; ± 0.2, 58 and 18. As predicted. No answer of those
-drives keeps an escalation.
+**What moves the tilted cut's leaf counts is the order of an edge's own
+questions, and not the waiting.** An edge is asked where along it the ray
+passes before it is asked its gap, so one passed behind the start or past
+an end leaves no escalation of its gap. By mutants, read door shut, at
+± 0.025, ± 0.05 and ± 0.2, before main's PR 10731 was merged in: 2, 4 and
+18 leaves; 4, 8 and 58 with the gap asked first; and 2, 4 and 18 with
+every waiting place read at the first cluster. With the door open
+at ± 0.2, 0 leaves certify and 2 part, the same with every place read at
+once, and 3 certify and 2 part with the gap asked first.
 
-**With the read door open the same drives certify less until the pair walk's
-row closes** (`the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`).
-Fewer leaves are split before the subtract, so wider ones reach it and
-are refused `Parted` there, which nothing splits. At ± 0.2 the drive
-certified 3 leaves and refused 2, and now certifies none and refuses 2 that
-cover the box.
+**No document measured here gains from the waiting.** It is still right: a
+count's answer does not rest on a vertex past its turn, so an escalation
+read there would be on the answer's record without being part of its reason
+(E6), and could part a leaf from its witness. The row that holds it is
+`topo`'s `a_vertex_undecided_past_the_counts_turn_leaves_the_witness_record`.
+
+With the read door open the drives part at the pair walk until its row
+closes
+(`the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`):
+wider leaves reach the subtract, and nothing splits a parted leaf.
 
 What is still read for the whole ray, past the count's turn as well:
 `a-face-or-edge-a-ray-meets-past-its-counts-turn-still-sets-the-ray-aside`.

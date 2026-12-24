@@ -462,10 +462,7 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
     println!("L {l:?}\ncylinder {c:?}");
     for t in [l, c] {
         assert!(t.answers * 4 > t.rays, "{t:?} {}", fuzz::replay());
-        // A wrong side at the least ε is the ignored row's below, on the
-        // parent too.
-        let wrong = if eps < 1e-9 { 0 } else { t.wrong };
-        assert_eq!((t.apart, wrong), (0, 0), "{t:?} {}", fuzz::replay());
+        assert_eq!((t.apart, t.wrong), (0, 0), "{t:?} {}", fuzz::replay());
     }
 }
 
@@ -577,11 +574,10 @@ fn a_side_read_over_a_box_is_every_members() {
 
 /// **Points whose first schedule ray runs nearly along an edge of the L,
 /// some bands clear of it**: no answer of the point reader is another side
-/// than the point's. Red on the parent too: the gap's lower end, less its
-/// rounding over the lines' angle, reaches zero, and the edge is read met
-/// by a ray that misses it (by reading, not traced).
+/// than the point's. It holds something at the least ε: there the gap's
+/// lower end, less its rounding over the lines' angle, reaches zero, which
+/// alone shows no edge met.
 #[test]
-#[ignore = "red at the least ε, here and on the parent: an edge the ray clears is read met where the lines are nearly parallel"]
 fn a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();

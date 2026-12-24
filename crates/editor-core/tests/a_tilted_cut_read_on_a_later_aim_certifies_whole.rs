@@ -184,11 +184,14 @@ fn span(b: &ParamBox) -> (f64, f64) {
 /// when that row closes. With the door shut: in 2 leaves (1 split) and 4
 /// (3 splits), none refused. Every side read at these widths answers on
 /// its first aim, so this row pins the drive and not the door's route
-/// (the next row reads that). Red where a ray reads what its count never
-/// reaches (more leaves with the door shut), since a leaf whose answering
-/// ray keeps an escalation bisects; and with the read door shut in the
-/// shipped drive. No answer here keeps one: dropping an answering
-/// attempt's escalations (the reader door's mutant M6) moves no count.
+/// (the next row reads that). Red where a ray asks an edge's gap before
+/// where along the edge it passes (twice the leaves with the door shut),
+/// since a leaf whose answering ray keeps an escalation bisects; and with
+/// the read door shut in the shipped drive. Not red where a ray reads a
+/// vertex or an edge's end its count never reaches: no count here moves
+/// under that (`topo`'s `waiting_rows` hold it). No answer here keeps an
+/// escalation: dropping an answering attempt's (the reader door's mutant
+/// M6) moves no count.
 #[test]
 fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
     for (door, half, certified, parted, splits) in [
