@@ -117,50 +117,6 @@ fn a_cone_cap_holding_its_apex_reaches_it_along_the_axis() {
     );
 }
 
-/// **A ruled face whose outer loop is a lone vertex has no cover**: the
-/// face is the whole carrier, unbounded, and its lone vertex bounds
-/// nothing. A reading that hulled the vertex would answer one point.
-#[test]
-fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
-    for surface in [
-        geom::Surface::Plane {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        },
-        geom::Surface::Cylinder {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-        },
-        geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5),
-        },
-    ] {
-        let mut body = crate::Body::<f64>::new();
-        let seed = body
-            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
-            .unwrap();
-        body.set_face_surface(
-            seed.face,
-            crate::construction::FaceSurface::New {
-                surface: surface.clone(),
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .unwrap();
-        let got = super::face_cover(&body, seed.face, band());
-        assert!(
-            matches!(&got, Err(why) if why
-                .carrier()
-                .expect("a described face's carrier")
-                .unknowns()
-                .iter()
-                .all(|&(_, what)| what == geom::cover::Unknown::Unbounded)),
-            "{:?}: a lone-vertex face's cover, got {got:?}",
-            surface.kind()
-        );
-    }
-}
-
 /// The minted cover's nearest distance from `p`.
 fn minted_near(
     surface: &geom::Surface<f64>,

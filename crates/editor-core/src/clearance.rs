@@ -673,12 +673,17 @@ pub struct GeometryWitness {
     /// swept by a negative-angle revolve occupies `[θ, 0]` with `θ`
     /// negative, and a witness there reports a negative `u`. Fold it
     /// and it names a different point of the same surface.
+    ///
+    /// On a closed spline chart a station of a face across its seam may lie
+    /// past the knot domain, in the chart's cover
+    /// ([`geom_brep::eval_at_in_cover`] reads it).
     pub a_uv: (f64, f64),
     /// The point there.
     pub a_point: Point3<f64>,
     /// The second face.
     pub b: FaceKey,
-    /// Its carrier parameters, in the second face's stored chart.
+    /// Its carrier parameters, in the second face's stored chart, as
+    /// [`Self::a_uv`] is in the first's.
     pub b_uv: (f64, f64),
     /// The point there.
     pub b_point: Point3<f64>,
@@ -1160,7 +1165,6 @@ impl SelectionRefusal {
         match self {
             Self::NodeDidNotBuild(standing) => {
                 let (word, node, through) = match *standing {
-                    NodeStanding::NotEvaluated { node } => ("not_evaluated", node, None),
                     NodeStanding::NotInDocument { node } => ("not_in_document", node, None),
                     NodeStanding::Members { .. } => {
                         unreachable!("a family that is no one value refuses as `NoBodies`")
@@ -2309,13 +2313,13 @@ fn verify_witness(
         resolver: resolver.cloned(),
         ..lane_opts(stop)
     };
-    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stop) = crate::Stopped::of(ev.outcome) {
+    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol).map_err(|run| {
         // Recorded for the query to refuse with; the engine's reading of
         // this `Err` is never reported.
+        let stop = crate::Stopped::from(run);
         let _ = stopped.set(stop);
-        return Err(format!("the f64 rebuild stopped: {stop}"));
-    }
+        format!("the f64 rebuild stopped: {stop}")
+    })?;
     // The SAME chart the interval pass subdivided in: the stored one.
     // A witness's `(u, v)` are coordinates in that chart, and the `f64`
     // replay of the same node mints the same frame, so reading them
@@ -2542,4 +2546,73 @@ struct Station {
 fn separation_f64(a: &Point3<f64>, b: &Point3<f64>) -> f64 {
     let d = *a - *b;
     (d.x.powi(2) + d.y.powi(2) + d.z.powi(2)).sqrt()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod closed_wall_witness_rows {
+    use geom_core::{Band, RigidMotion, Tol, Vec3};
+    use topo::clearance::{
+        BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
+    };
+    use topo::test_support::{barrel, barrel_solid};
+
+    use super::closest_pair;
+
+    /// **A witness past the seam of a closed spline wall is a point of the
+    /// wall**: two barrels 0.3 apart, the one's wall face across its seam
+    /// nearest the other just past it.
+    ///
+    /// *Breaks if* its station, a point of the wall's cover, is read on the
+    /// chart's boundary cell run on past the seam.
+    #[test]
+    fn a_witness_past_the_seam_is_a_point_of_the_wall() {
+        let (tol, wall) = (Tol::witness(), barrel(1.0, 0.0));
+        let band = Band::linear(tol).unwrap();
+        // A tenth of a lap round from the first wall's seam.
+        let (sin, cos) = (0.1 * core::f64::consts::TAU).sin_cos();
+        let apart = Vec3::new(2.6 * cos, 2.6 * sin, 0.0);
+        let motion = RigidMotion::translation(apart).unwrap();
+        let body = barrel_solid(&wall, (0.3, 0.95), tol);
+        let walls: Vec<_> = (body.faces().map(|(k, _)| k))
+            .filter(|&k| body.face_surface(k).unwrap().spline_chart().is_some())
+            .collect();
+        let side = |face| Side {
+            body: &body,
+            faces: vec![face],
+        };
+        let (near, far) = (side(walls[1]), side(walls[0]));
+        let near = near.windows(Which::First, band).unwrap();
+        let far = far.windows_at(Which::Second, Some(&motion), band).unwrap();
+        let sweep = Sweep {
+            bound: ClearanceBound::at_least(0.5),
+            band,
+            budgets: Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 16_384,
+            },
+        };
+        let seats = (topo::Seat::own(&body), topo::Seat::at(&body, motion));
+        let report = sweep.run(&near, &far, false, |candidate| {
+            let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
+            let stations = candidate.on_face_stations();
+            closest_pair(seats, faces, stations, (ask, band), &over)
+        });
+        let BoundVerdict::Violated(told) = report.verdict else {
+            panic!(
+                "{axis:?}: the two are nearer than half: {:?}",
+                report.verdict
+            );
+        };
+        let (at, height) = told.a_uv;
+        assert!(at > 1.0, "past the seam: {at}");
+        // Its place a lap back, on the wall as it is stated.
+        let own = wall.eval(at - 1.0, height);
+        assert!(told.a_point.distance(own) < 1e-12, "{:?}", told.a_point);
+        assert!(
+            told.distance > 0.29 && told.distance < 0.5,
+            "{}",
+            told.distance
+        );
+    }
 }

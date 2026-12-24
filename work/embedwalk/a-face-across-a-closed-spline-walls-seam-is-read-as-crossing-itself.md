@@ -72,9 +72,14 @@ body whose splines do not close is read differently.
 
 ## Where it stands, 2026-12-24
 
-PR 10576 reads each wall face in its lap: every face alone, and each beside
+PR 10576 reads each wall face in its lap: each of the two alone, and beside
 the caps, is `Embedded`, in `u` and in `v`. The whole solid is refused
 `Uncertified { Departure }` at a generator its two wall faces share, which is
 no matter of the seam
 (`two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them`).
 The three tests pass when that lands. This row stays open until they do.
+
+A wall of one face is another matter, and refused, typed: with no edge along
+the seam (`a-seamless-face-round-a-closed-spline-wall-is-refused-by-the-embedding-question`),
+and cut once off it
+(`a-face-wrapped-once-round-a-closed-spline-wall-is-refused-at-its-own-cut`).

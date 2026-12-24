@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::curved_lane_spline_rows::{CHORD_ON_Y, against_a_spline_face, spline_sheet_at};
-use super::{Coincide, ContactAcc, CurvedEvent};
+use super::{ContactAcc, CurvedEvent};
 use crate::boolean::{CoverSide, GluedPairs, Operand, tagged};
 use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
@@ -157,7 +157,7 @@ fn lying<T: Decide + AtRestPolicy>(p: T) -> Vec<T> {
         edge_key: edge,
         ends,
         face,
-        side: Coincide::Sectors,
+        side: super::VertexFaceRead::Curved,
         band: band(),
         tol: Tol::witness(),
     };

@@ -24,8 +24,8 @@
 //! read on the boundary cell and its run is charged to its chord.
 //!
 //! **The clearance engine reads the same net** ([`face_in_cover`]), over the
-//! one whole lap a face across a seam lies in. It has no chord to charge the knots'
-//! rounding to, so it is charged to the net ([`held_past`]).
+//! one whole lap a face across a seam lies in. It has no chord to charge the
+//! knots' rounding to, so it is charged to the net ([`held_past`]).
 
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::interval::certification::Certification as _;
@@ -35,7 +35,9 @@ use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Ends, Point3};
 
 use super::TrimChord;
 use crate::chart_cover::laps::{Laps, laps};
-use crate::chart_cover::repeated::{NoRepeat, metres_along, repeat_rows, touched};
+use crate::chart_cover::repeated::{
+    NoRepeat, TooManyLaps, laps_touched, metres_along, repeat_rows,
+};
 use crate::props::PropsError;
 use crate::ssi::ChartAxis;
 
@@ -156,11 +158,30 @@ fn repeated_u(
     Ok((repeated.map_err(|_| refuse(DEFECT))?, moved))
 }
 
+/// [`repeated_u`] in the channel `axis`.
+fn repeated(
+    net: &NurbsSurface<Interval>,
+    axis: ChartAxis,
+    laps: Laps,
+    span: (i32, i32),
+) -> Result<(NurbsSurface<Interval>, f64), PropsError> {
+    match axis {
+        ChartAxis::U => repeated_u(net, laps, span),
+        ChartAxis::V => {
+            let (turned, drift) = repeated_u(&net.transposed(), laps, span)?;
+            Ok((turned.transposed(), drift))
+        }
+    }
+}
+
 /// **`net` wide enough to hold the chart `drift` away in `u`**: each control
 /// point widened by the metres `drift` covers at most, so what is read of the
 /// net at a chart point encloses the chart's own there.
 ///
-/// Its partials are enclosed with it. `net` is polynomial and cut into its
+/// Its first partials are enclosed with it, but between a moved knot and the
+/// place it belongs at where the net is no more than C¹ there: the two cells'
+/// partials change places over that rounding, and the net read is the wall
+/// with that knot moved, which is as good a wall to certify. `net` is polynomial and cut into its
 /// Bézier cells (nothing else drifts, [`repeated_u`]), so `S_u` is a blend of
 /// the coefficients `p·(P₁ − P₀)/Δ`, `Δ` its cell's width, none longer than
 /// `M`, their largest. `S_uu` is then at most `2(p − 1)M/Δ`, and `S_u` moves
@@ -189,79 +210,120 @@ fn held_past(net: &NurbsSurface<Interval>, drift: f64) -> Option<NurbsSurface<In
     NurbsSurface::new(ku.clone(), kv, control, net.weights().to_vec()).ok()
 }
 
-/// **Where a face on a closed chart is read** ([`face_in_cover`]).
+/// **Where a face on a spline chart is read** ([`face_in_cover`]).
 #[derive(Clone, Debug)]
-pub struct FaceInCover {
-    /// The chart's net repeated over the laps [`Self::window`] touches, its
-    /// knot domain theirs, where the face crosses a seam; `None` where the
-    /// chart's own net holds the window. At a seam between two laps its row
-    /// is the hull of the two sides', so what is read there holds both and
-    /// the gap between them.
-    pub net: Option<NurbsSurface<Interval>>,
-    /// The window `[u, v]` of the cover.
-    pub window: [(f64, f64); 2],
+pub enum FaceInCover {
+    /// Over the chart's knot domain, on its own net.
+    Domain,
+    /// Beside a seam, on one side of it: over this window `[u, v]`, a part
+    /// of the knot domain, on the chart's own net.
+    Beside([(f64, f64); 2]),
+    /// Across a seam.
+    Across {
+        /// The chart's net repeated over the laps `window` touches, its knot
+        /// domain theirs. At a seam between two laps its row is the hull of
+        /// the two sides', so what is read there holds both and the gap
+        /// between them.
+        net: NurbsSurface<Interval>,
+        /// The window `[u, v]` of the cover.
+        window: [(f64, f64); 2],
+    },
+}
+
+/// The knot domain of `chart`, `[u, v]`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a chart's domain read at its
+// ends' middles, as structure; decides nothing
+fn knot_domain<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> [(f64, f64); 2] {
+    [chart.knot_values_u(), chart.knot_values_v()].map(|knots| {
+        let (lo, hi) = knots.domain();
+        (middle_of(lo), middle_of(hi))
+    })
+}
+
+/// **How many laps on a face's loops are moved, `[u, v]`, to stand in the lap
+/// of `chart`'s cover its readers name it by**: the first of those their hull
+/// `loops` touches ([`laps_touched`]) is laid on the knot domain. None in a
+/// channel that does not close, or where the hull lies in the domain.
+///
+/// A loop is lifted from whichever of its edges it starts at, and a joint on a
+/// seam is stored at one side of it, so the same face may be lifted into any
+/// lap. Nothing about the face says which, and no reader may ask: whether a
+/// face lies beside a seam or across it ([`face_in_cover`]) is a question
+/// about the face so moved.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a lap's number read off a hull,
+// as structure; decides nothing
+pub fn laps_home<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    loops: [(f64, f64); 2],
+    band: Band,
+) -> [i32; 2] {
+    let own = knot_domain(chart);
+    [ChartAxis::U, ChartAxis::V].map(|axis| {
+        let k = usize::from(axis == ChartAxis::V);
+        if own[k].0 <= loops[k].0 && loops[k].1 <= own[k].1 {
+            return 0;
+        }
+        match laps_touched(chart, axis, loops[k], band) {
+            Ok(Some((_, first, _))) => -first,
+            Ok(None) | Err(TooManyLaps) => 0,
+        }
+    })
 }
 
 /// **The window of `chart`'s cover that a face on it is read over, and the
 /// net to read it on**, for the clearance engine: `loops` is the hull `[u, v]`
-/// of the face's loops, each lifted into the outer loop's cover (C4), and a
-/// repeated net is the one the volume is read on ([module docs](self)).
+/// of the face's loops, each lifted into the outer loop's cover (C4) and the
+/// whole of them moved home ([`laps_home`]). A repeated net is the one the
+/// volume is read on ([module docs](self)).
 ///
 /// In a channel whose net closes:
 /// - **a face across the seam** has the one whole lap with the face in its
 ///   middle. A lap holds every point of the wall once in that channel, so the
-///   window holds the face whatever `loops` left out, and no point twice but
-///   along its two ends, which lie as far from the face as they can;
+///   window holds the face, and no point twice but along its two ends, which
+///   lie as far from the face as they can. A face a whole turn wide leaves
+///   none of the lap, and its two ends are the window's;
 /// - **a face beside the seam, on one side of it**, has its knot domain up to
 ///   the middle of what the face leaves of it. The seam's other side is no
-///   part of its window, so neither is a corner the wall turns there. It is
-///   the domain less a part that stands off the face by half of all there is
-///   on that side.
+///   part of its window, so neither is a corner the wall turns there. The
+///   part left out stands off the face by half of all there is on that side,
+///   which is more than half the band's zero; so it holds none of the face
+///   but where an image is off by more than that, and an image is off by its
+///   own certified error, in the band.
 ///
-/// `None` where the window is the knot domain in both channels: a chart whose
-/// net does not close; a face with room on both sides of every seam; and one
-/// that closes on itself along the seam, its loops running from one end of
-/// the domain to the other. Whether a channel closes is asked only where the
-/// loops come within the band of its domain's end.
+/// **[`FaceInCover::Domain`]** is the answer in every other case: in a channel
+/// that does not close, whatever `loops` says of it (a hull may be a control
+/// net's, past the domain where no image is); for a face with room on both
+/// sides of every seam; and for one that runs from one end of the domain to
+/// the other, closing on itself along the seam. Whether a channel closes is
+/// asked only where the loops come within the band of its domain's end.
 ///
 /// # Errors
 ///
-/// What the face is where it has no such window: over more than one lap; past
-/// the domain of a channel whose net does not close in `band`; beside a seam
-/// the chart collapses to a point; and across one whose net does not repeat
-/// (its weights unequal and its knots rounded, or the seam's two rows of two
-/// weights).
+/// What the face is where it has no such window: over more than one lap;
+/// beside a seam the chart collapses to a point; and across one whose net
+/// does not repeat (its weights unequal and its knots rounded, or the seam's
+/// two rows of two weights).
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a chart's stored net crossed
 // into certification arithmetic for the clearance engine, never formed at a dual
 pub fn face_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
     chart: &NurbsSurface<T>,
     loops: [(f64, f64); 2],
     band: Band,
-) -> Result<Option<FaceInCover>, &'static str> {
+) -> Result<FaceInCover, &'static str> {
     let what = |e| match e {
         PropsError::QuadratureUnsupported { what } => what,
         _ => unreachable!("the net's readers refuse only `QuadratureUnsupported`"),
     };
-    let own = [chart.knot_values_u(), chart.knot_values_v()].map(|knots| {
-        let (lo, hi) = knots.domain();
-        (middle_of(lo), middle_of(hi))
-    });
+    let own = knot_domain(chart);
     let (mut net, mut window) = (None, own);
     for (axis, (lo, hi)) in [ChartAxis::U, ChartAxis::V].into_iter().zip(loops) {
         let k = usize::from(axis == ChartAxis::V);
         let (start, end) = own[k];
         let metres = metres_along(chart, axis);
         let clear = |run: f64| metres(run.max(0.0)) > band.zero();
-        if clear(lo - start) && clear(end - hi) {
+        if (clear(lo - start) && clear(end - hi)) || laps(chart, axis, band).is_none() {
             continue;
         }
-        let (before, after) = (clear(start - lo), clear(hi - end));
-        let Some(laps) = laps(chart, axis, band) else {
-            if before || after {
-                return Err("a face past the knot domain of a spline chart that does not close");
-            }
-            continue;
-        };
         let period = end - start;
         if clear((hi - lo) - period) {
             return Err("a face over more than one lap of its closed spline chart");
@@ -276,7 +338,7 @@ pub fn face_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
         if collapsed.iter().any(|(side, _)| side.fixed == axis) {
             return Err("a face beside the seam of a closed spline chart that is one point there");
         }
-        if !(before || after) {
+        if !(clear(start - lo) || clear(hi - end)) {
             window[k] = if from_start {
                 (start, geom::mid_param(hi, end))
             } else {
@@ -285,24 +347,33 @@ pub fn face_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
             continue;
         }
         let from = geom::mid_param(lo, hi) - 0.5 * period;
-        window[k] = (from.min(lo), (from + period).max(hi));
-        let (first, last) = touched(laps, window[k], |_| false)
-            .ok_or("a face over more laps of its closed chart than a face has")?;
-        let turned = |net: NurbsSurface<Interval>| match axis {
-            ChartAxis::U => net,
-            ChartAxis::V => net.transposed(),
+        let lap = (from.min(lo), (from + period).max(hi));
+        let Some((laps, first, last)) = laps_touched(chart, axis, lap, band)
+            .map_err(|TooManyLaps| "a face over more laps of its closed chart than a face has")?
+        else {
+            continue;
         };
+        // A lap the window only grazes is not laid under it.
+        window[k] = (lap.0.max(laps.line(first)), lap.1.min(laps.line(last + 1)));
         let one = match net.take() {
             Some(net) => net,
             None => bracketed(chart).map_err(what)?,
         };
-        let (mut over, drift) = repeated_u(&turned(one), laps, (first, last)).map_err(what)?;
+        let (mut over, drift) = repeated(&one, axis, laps, (first, last)).map_err(what)?;
         if drift > 0.0 {
-            over = held_past(&over, drift).ok_or(DEFECT)?;
+            over = match axis {
+                ChartAxis::U => held_past(&over, drift),
+                ChartAxis::V => held_past(&over.transposed(), drift).map(|net| net.transposed()),
+            }
+            .ok_or(DEFECT)?;
         }
-        net = Some(turned(over));
+        net = Some(over);
     }
-    Ok((window != own).then_some(FaceInCover { net, window }))
+    Ok(match net {
+        Some(net) => FaceInCover::Across { net, window },
+        None if window != own => FaceInCover::Beside(window),
+        None => FaceInCover::Domain,
+    })
 }
 
 /// The chart coordinates a chord touches along `axis`, at most: `NaN` where
@@ -367,28 +438,20 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
     }
 
     for axis in [ChartAxis::U, ChartAxis::V] {
-        let Some(laps) = laps(chart, axis, band) else {
+        let ranges: Vec<(f64, f64)> = chords.iter().map(|c| reach(c, axis)).collect();
+        let whole = (ranges.iter()).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| {
+            (lo.min(r.0), hi.max(r.1))
+        });
+        let touched = laps_touched(chart, axis, whole, band).map_err(|TooManyLaps| {
+            refuse("a NURBS-face boundary over more laps of its closed chart than a face has")
+        })?;
+        let Some((laps, from, to)) = touched else {
             continue;
         };
         let metres = metres_along(chart, axis);
-        let ranges: Vec<(f64, f64)> = chords.iter().map(|c| reach(c, axis)).collect();
-        let (lo, hi) = ranges
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| {
-                (lo.min(r.0), hi.max(r.1))
-            });
-        let (from, to) = touched(laps, (lo, hi), |over| metres(over) <= band.zero()).ok_or(
-            refuse("a NURBS-face boundary over more laps of its closed chart than a face has"),
-        )?;
         let mut drift = 0.0;
         if (from, to) != (0, 0) {
-            (net, drift) = match axis {
-                ChartAxis::U => repeated_u(&net, laps, (from, to))?,
-                ChartAxis::V => {
-                    let (turned, drift) = repeated_u(&net.transposed(), laps, (from, to))?;
-                    (turned.transposed(), drift)
-                }
-            };
+            (net, drift) = repeated(&net, axis, laps, (from, to))?;
         }
         let (first, last) = (laps.line(from), laps.line(to + 1));
         for (chord, (lo, hi)) in chords.iter_mut().zip(ranges) {
@@ -697,6 +760,43 @@ mod tests {
         }
     }
 
+    fn is_domain(read: &FaceInCover) -> bool {
+        matches!(read, FaceInCover::Domain)
+    }
+
+    /// The net and the window of a face read across a seam.
+    fn across(read: FaceInCover) -> Option<(NurbsSurface<Interval>, [(f64, f64); 2])> {
+        match read {
+            FaceInCover::Across { net, window } => Some((net, window)),
+            _ => None,
+        }
+    }
+
+    /// **A face moved home is one face**, whichever lap its loops were lifted
+    /// into: it starts in the knot domain, a face that ends on a seam beside
+    /// it and not a lap off. On a chart that does not close it isn't moved.
+    ///
+    /// *Breaks if* a loop that ends on a seam from below stays below it.
+    #[test]
+    fn a_face_is_moved_home_from_any_lap() {
+        for axis in [ChartAxis::U, ChartAxis::V] {
+            let k = usize::from(axis == ChartAxis::V);
+            for period in [1.0, 1.1] {
+                let chart = along(axis, wall(period, 0.0, 1.0));
+                for reach in [(0.0, 0.5), (0.5, 1.0), (0.0, 1.0), (0.95, 1.3), (0.7, 1.3)] {
+                    for n in -3..=3 {
+                        let at = |x: f64| (x + f64::from(n)) * period;
+                        let home =
+                            laps_home(&chart, over(axis, (at(reach.0), at(reach.1))), band());
+                        assert_eq!((home[k], home[1 - k]), (-n, 0), "{reach:?}, {n} laps off");
+                    }
+                }
+            }
+            let open = along(axis, wall(1.0, 0.1, 1.0));
+            assert_eq!(laps_home(&open, over(axis, (1.2, 1.4)), band()), [0, 0]);
+        }
+    }
+
     /// **A face across a seam is read in the one lap it lies in, and the net
     /// read there holds the wall**: its own points a lap back, on
     /// both sides of a seam that is a gap wide, and at knots that do not move
@@ -714,11 +814,10 @@ mod tests {
                 for reach in [(0.95, 1.3), (-0.2, 0.1), (-0.7, 0.2), (1.4, 1.9)] {
                     let reach = (reach.0 * period, reach.1 * period);
                     let read = face_in_cover(&chart, over(axis, reach), band()).unwrap();
-                    let lap = read.expect("off the domain's middle");
-                    let net = lap.net.expect("a net past the seam");
+                    let (net, window) = across(read).expect("a net past the seam");
                     let k = usize::from(axis == ChartAxis::V);
-                    let (lo, hi) = lap.window[k];
-                    assert_eq!(lap.window[1 - k], (0.0, 1.0));
+                    let (lo, hi) = window[k];
+                    assert_eq!(window[1 - k], (0.0, 1.0));
                     assert!(lo <= reach.0 && reach.1 <= hi, "{reach:?} in {lo}..{hi}");
                     assert!((hi - lo - period).abs() < 1e-14, "one lap: {lo}..{hi}");
                     for i in 0..=200 {
@@ -784,9 +883,10 @@ mod tests {
                 for (reach, window) in [((0.0, 0.4), (0.0, 0.7)), ((0.3, 1.0), (0.15, 1.0))] {
                     let laid = |(lo, hi): (f64, f64)| (lo * period, hi * period);
                     let read = face_in_cover(&chart, over(axis, laid(reach)), band()).unwrap();
-                    let read = read.expect("a window short of the domain");
-                    assert!(read.net.is_none(), "{reach:?}: the chart's own net");
-                    let (at, want) = (read.window[k], laid(window));
+                    let FaceInCover::Beside(at) = read else {
+                        panic!("{reach:?}: beside the seam: {read:?}");
+                    };
+                    let (at, want) = (at[k], laid(window));
                     assert!(
                         (at.0 - want.0).abs() < 1e-14 && (at.1 - want.1).abs() < 1e-14,
                         "{reach:?} in {at:?}"
@@ -799,7 +899,8 @@ mod tests {
     /// **Every face with no seam beside it keeps its chart as it is**: one with
     /// room on both sides of the seam, one that runs from end to end of the
     /// domain, and any on a chart that does not close, a wall whose ends come
-    /// within three ε of closing among them.
+    /// within three ε of closing among them, though its loops' hull reach past
+    /// the domain, as a control net's may.
     ///
     /// *Breaks if* a closure in the band joins, or a face that closes along
     /// its seam is moved off its domain.
@@ -809,19 +910,15 @@ mod tests {
         for axis in [ChartAxis::U, ChartAxis::V] {
             let read = |gap, reach| {
                 let chart = along(axis, wall(1.0, gap, 1.0));
-                face_in_cover(&chart, over(axis, reach), band()).map(|lap| lap.is_some())
+                face_in_cover(&chart, over(axis, reach), band()).map(|lap| !is_domain(&lap))
             };
             for reach in [(0.1, 0.9), (0.0, 1.0), (1e-6, 1.0 - 1e-6)] {
                 assert_eq!(read(0.0, reach), Ok(false), "{reach:?}");
             }
             for gap in [1.5 * eps, 3.0 * eps, 0.1] {
-                for reach in [(0.0, 0.4), (0.3, 1.0), (0.0, 1.0)] {
+                for reach in [(0.0, 0.4), (0.3, 1.0), (0.0, 1.0), (0.95, 1.3), (-0.1, 0.5)] {
                     assert_eq!(read(gap, reach), Ok(false), "gap {gap:e}, {reach:?}");
                 }
-                assert!(
-                    read(gap, (0.95, 1.3)).is_err(),
-                    "gap {gap:e}: past an open end"
-                );
             }
         }
     }
@@ -836,7 +933,7 @@ mod tests {
             let read = |(period, w), reach: (f64, f64)| {
                 let chart = along(axis, wall(period, 0.0, w));
                 let reach = over(axis, (reach.0 * period, reach.1 * period));
-                face_in_cover(&chart, reach, band()).map(|lap| lap.is_some())
+                face_in_cover(&chart, reach, band()).map(|lap| !is_domain(&lap))
             };
             assert!(read((1.0, 1.0), (0.2, 1.5)).is_err(), "more than a lap");
             assert!(read((1.0, 1.0), (-0.01, 1.01)).is_err(), "more than a lap");
@@ -862,7 +959,7 @@ mod tests {
             let chart = along(axis, pinched.clone());
             let read = |reach| face_in_cover(&chart, over(axis, reach), band());
             assert!(read((0.95, 1.3)).unwrap_err().contains("one point"));
-            assert!(read((0.1, 0.9)).unwrap().is_none());
+            assert!(is_domain(&read((0.1, 0.9)).unwrap()));
         }
     }
 
@@ -879,9 +976,9 @@ mod tests {
             let widths = |period: f64| {
                 let chart = along(axis, wall(period, 0.0, 1.0));
                 let reach = over(axis, (0.95 * period, 1.3 * period));
-                let lap = face_in_cover(&chart, reach, band()).unwrap().unwrap();
+                let lap = face_in_cover(&chart, reach, band()).unwrap();
                 let wide = |x: Interval| certified_hi(x) - certified_lo(x);
-                let net = lap.net.expect("past the seam");
+                let (net, _) = across(lap).expect("past the seam");
                 let net = net.control().iter();
                 let least = net.map(|p| wide(p.x).min(wide(p.y)).min(wide(p.z)));
                 least.fold(f64::INFINITY, f64::min)
@@ -901,6 +998,70 @@ mod tests {
                 "{:e}",
                 widths(period)
             );
+        }
+    }
+
+    /// **A ringed face across a seam reads its area whichever channel its
+    /// wall is closed in**, the ring over the seam or past it, and about as
+    /// wide either way: a column runs up the region, not up the laps laid
+    /// under it.
+    ///
+    /// Red against columns that start at the net's own lowest `v`, which
+    /// refuse both rings on the wall closed in `v`.
+    #[test]
+    fn a_ringed_faces_area_reads_alike_on_either_closed_channel() {
+        use crate::props::quad::{PatchNet, RoundWindow, trimmed_patch_face_rounds};
+        let given = wall(1.0, 0.0, 1.0);
+        let rectangle = |(a, b): (f64, f64), (c, d): (f64, f64), closed: ChartAxis| {
+            let at = |u: f64, v: f64| match closed {
+                ChartAxis::U => (Interval::point(u), Interval::point(v)),
+                ChartAxis::V => (Interval::point(v), Interval::point(u)),
+            };
+            let corners = [at(a, c), at(b, c), at(b, d), at(a, d)];
+            [0, 1, 2, 3].map(|i| TrimChord {
+                a: corners[i],
+                b: corners[(i + 1) % 4],
+                ..chord(a, b)
+            })
+        };
+        let area = |ring: (f64, f64), closed: ChartAxis| {
+            let chart = match closed {
+                ChartAxis::U => given.clone(),
+                ChartAxis::V => given.transposed(),
+            };
+            let outer = rectangle((0.6, 1.3), (0.1, 0.9), closed);
+            // Its corners walked the other way round.
+            let hole = rectangle((ring.1, ring.0), (0.3, 0.7), closed);
+            let chords = outer.into_iter().chain(hole).collect();
+            let (chords, net) = trim_in_cover(chords, &chart, band()).unwrap();
+            let control: Vec<_> = net.control().iter().map(|p| [p.x, p.y, p.z]).collect();
+            let held = |knots: &Knots<Interval>| {
+                let runs = runs(knots).unwrap().into_iter();
+                let knots = runs.flat_map(|(k, m)| core::iter::repeat_n(k, m));
+                spline::KnotVector::clamped(knots.collect(), 2).unwrap()
+            };
+            let (ku, kv) = (held(net.knot_values_u()), held(net.knot_values_v()));
+            let ones = vec![1.0; control.len()];
+            let patch = PatchNet::new(&ku, &kv, &control, &ones).unwrap();
+            trimmed_patch_face_rounds::<f64>(
+                &patch,
+                &[&chords[..4], &chords[4..]],
+                band(),
+                RoundWindow::at(0),
+                None,
+                &mut |_, _| Ok(true),
+            )
+            .unwrap_or_else(|e| panic!("ring {ring:?}, closed in {closed:?}: {e:?}"))
+            .bounds
+            .area
+        };
+        for ring in [(0.95, 1.05), (1.1, 1.2)] {
+            let (u, v) = (area(ring, ChartAxis::U), area(ring, ChartAxis::V));
+            assert!(
+                u.lo() <= v.hi() && v.lo() <= u.hi(),
+                "{ring:?}: {u:?}, {v:?}"
+            );
+            assert!(v.width() <= 1.5 * u.width(), "{ring:?}: {u:?}, {v:?}");
         }
     }
 }

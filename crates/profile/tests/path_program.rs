@@ -77,6 +77,7 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
             | Step::Line(_)
             | Step::LineTo(_)
             | Step::ContinueTo(_)
+            | Step::EllipseTo { .. }
             | Step::TangentArcTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
@@ -84,6 +85,7 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
             | Step::CloseTo
             | Step::Circle { .. }
             | Step::CircleSplit { .. }
+            | Step::Ellipse { .. }
             | Step::Rectangle { .. } => {}
         }
     }
@@ -1051,8 +1053,8 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     assert_eq!(
         unwalkable.to_string(),
         "step 0: the Fillet verb is not a legal continuation of tip state Entry. \
-         Recourse: continue with At, Angle, Toward, ArcFillet, ArcFilletArc, Circle, CircleSplit \
-         or Rectangle"
+         Recourse: continue with At, Angle, Toward, ArcFillet, ArcFilletArc, Circle, CircleSplit, \
+         Ellipse or Rectangle"
     );
 
     let unclosed = replay(
@@ -1066,7 +1068,7 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     assert_eq!(
         unclosed.to_string(),
         "step 2: the program ends at tip state DirectedPoint without closing the loop. \
-         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, Line, LineTo, ContinueTo, ArcTo, ArcOnto, Fillet, \
+         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, Line, LineTo, ContinueTo, ArcTo, EllipseTo, ArcOnto, Fillet, \
          FilletArc, ArcFillet or ArcFilletArc"
     );
 }
@@ -1382,16 +1384,15 @@ fn an_arc_no_radius_drew_records_no_emission() {
 }
 
 /// The carrier radius of the segment LEAVING vertex `i`, as stored.
-/// `None` where the stored segment is straight.
+/// `None` where the stored segment is straight, or an ellipse arc.
 ///
 /// The emission record names a segment; this is what says the segment
 /// it names is the arc the authored radius drew, rather than a
 /// neighbour that happens to be an arc too.
 fn stored_radius(closed: &ClosedLoop<f64>, i: usize) -> Option<f64> {
     match closed.loop_.clone().into_loop().segments()[i] {
-        profile::Segment::Line => None,
+        profile::Segment::Line | profile::Segment::Ellipse(_) => None,
         profile::Segment::Arc(arc) => Some(arc.radius),
-        profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 

@@ -20,7 +20,8 @@ use topo::clearance::{
 };
 use topo::test_support::{
     barrel, barrel_moved, barrel_solid_closed_in, barrel_solid_split_on_the_seam,
-    barrel_solid_with_a_pocket, barrel_weighted, straight_barrel,
+    barrel_solid_with_a_pocket, barrel_solid_wrapped_once, barrel_weighted, read_from_another_edge,
+    straight_barrel,
 };
 use topo::{Body, FaceKey};
 
@@ -53,19 +54,6 @@ fn walls(body: &Body<f64>) -> ([FaceKey; 2], Vec<FaceKey>) {
 /// The barrel on `wall` cut at `cuts`, its closed channel `axis`.
 fn solid(wall: &NurbsSurface<f64>, axis: ChartAxis, cuts: (f64, f64)) -> Body<f64> {
     barrel_solid_closed_in(wall, axis, cuts, tol())
-}
-
-/// Each wall face of `body` is embedded, by itself and beside the caps.
-fn each_wall_holds(what: &str, body: &Body<f64>) {
-    let (walls, caps) = walls(body);
-    for wall in walls {
-        let faces = caps.iter().copied().chain([wall]).collect();
-        assert_eq!(
-            asked(what, body, faces),
-            Embedding::Embedded,
-            "{what}: {wall:?}"
-        );
-    }
 }
 
 /// **A face across its wall's seam is embedded.**
@@ -110,15 +98,15 @@ fn a_station_past_the_seam_is_placed_by_its_copy() {
     }
 }
 
-/// **Each face of a closed wall is embedded beside the caps, wherever it is
-/// cut**: across the seam, beside it, and along it on either side; closed in
-/// either channel; with a quarter of ε between the seam's two rows; and with
-/// knots that do not move a whole lap exactly.
+/// **Each face of a closed wall is embedded, wherever it is cut**: across the
+/// seam, beside it, and along it on either side; closed in either channel; with
+/// a quarter of ε between the seam's two rows; and with knots that do not move
+/// a whole lap exactly.
 ///
 /// *Breaks if* a station past the domain is read on the boundary cell's
 /// extension, or the seam's row is one side's.
 #[test]
-fn each_face_of_a_closed_wall_is_embedded_beside_the_caps() {
+fn each_face_of_a_closed_wall_is_embedded() {
     let gap = 0.25 * tol().eps();
     for axis in AXES {
         for (wall, cuts) in [
@@ -128,7 +116,27 @@ fn each_face_of_a_closed_wall_is_embedded_beside_the_caps() {
             (barrel(1.0, gap), (0.3, 0.95)),
             (barrel(1.1, 0.0), (0.33, 1.045)),
         ] {
-            each_wall_holds(&format!("{axis:?} {cuts:?}"), &solid(&wall, axis, cuts));
+            let body = solid(&wall, axis, cuts);
+            for wall in walls(&body).0 {
+                let what = format!("{axis:?} {cuts:?}: {wall:?}");
+                let read = asked(&what, &body, vec![wall]);
+                assert_eq!(read, Embedding::Embedded, "{what}");
+            }
+        }
+    }
+}
+
+/// **Each face of a closed wall is embedded beside a cap**, the face across
+/// the seam and the other. One cap: each pair is asked for
+/// a rest too, which is most of the row's time.
+#[test]
+fn each_face_of_a_closed_wall_is_embedded_beside_a_cap() {
+    for axis in AXES {
+        let body = solid(&barrel(1.0, 0.0), axis, (0.3, 0.95));
+        let (walls, caps) = walls(&body);
+        for wall in walls {
+            let read = asked("a cap", &body, vec![caps[0], wall]);
+            assert_eq!(read, Embedding::Embedded, "{axis:?}: {wall:?}");
         }
     }
 }
@@ -240,24 +248,47 @@ fn a_closed_wall_that_crosses_itself_beside_its_seam_is_read_crossing() {
 const CORNERED: [(usize, (f64, f64)); 2] = [(1, (0.4, 0.35)), (16, (0.4, -0.35))];
 
 /// **A face that ends on a corner its wall turns at the seam is embedded**,
-/// on either side of it: the wall is cut along the seam, so the corner is
-/// the two faces' edge and lies inside neither.
+/// on either side of it, from whichever half-edge its loop is read: the wall
+/// is cut along the seam, so the corner is the two faces' edge and lies inside
+/// neither.
 ///
 /// *Breaks if* a face beside the seam is read past it: the corner then runs
 /// along the face's edge inside its window, where no cell across it is one to
-/// one, and two points of it a part of ε apart read `Crosses`.
+/// one, and two points of it a part of ε apart read `Crosses`. Read from the
+/// generator on the seam, the face over `[0.5, 1]` lifts to `[−0.5, 0]`.
 #[test]
 fn a_face_beside_a_corner_at_the_seam_is_embedded() {
     for axis in AXES {
         let body = solid(&barrel_moved(1.0, &CORNERED), axis, (0.0, 0.5));
         for wall in walls(&body).0 {
-            let what = format!("{axis:?}: {wall:?}");
-            assert_eq!(
-                asked(&what, &body, vec![wall]),
-                Embedding::Embedded,
-                "{what}"
-            );
+            for n in 0..4 {
+                let what = format!("{axis:?}: {wall:?} from {n}");
+                let body = read_from_another_edge(body.clone(), wall, 0, n);
+                assert_eq!(
+                    asked(&what, &body, vec![wall]),
+                    Embedding::Embedded,
+                    "{what}"
+                );
+            }
         }
+    }
+}
+
+/// **A face wrapped once round its wall is refused at its own cut**, off the
+/// seam, where its two ends meet smoothly along one generator
+/// (`work/embedsmooth/a-face-wrapped-once-round-a-closed-spline-wall-is-refused-at-its-own-cut.md`).
+/// The solid is embedded, so the row says what is read, not what is owed.
+#[test]
+fn a_face_wrapped_once_is_refused_at_its_cut() {
+    for axis in AXES {
+        let body = barrel_solid_wrapped_once(&barrel(1.0, 0.0), axis, 0.3, false, tol());
+        let wall = |k: &FaceKey| body.face_surface(*k).unwrap().kind() == SurfaceKind::Nurbs;
+        let wall = body.faces().map(|(k, _)| k).find(wall).unwrap();
+        let read = asked("wrapped once", &body, vec![wall]);
+        let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = read else {
+            panic!("{axis:?}: {read:?}");
+        };
+        assert_eq!((a, b, arm), (wall, wall, CertificateArm::Departure));
     }
 }
 

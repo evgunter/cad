@@ -133,7 +133,8 @@ fn at(wall: &NurbsSurface<f64>, u: f64, z: f64) -> Point3<f64> {
 /// edge: the wall's own arcs, joined at its knots, and the row it is.
 fn rim(
     wall: &NurbsSurface<f64>,
-    (key, axis): (SurfaceKey, ChartAxis),
+    key: SurfaceKey,
+    axis: ChartAxis,
     (a, b): (f64, f64),
     z: f64,
 ) -> EdgeCurveSpec<f64> {
@@ -163,12 +164,13 @@ fn rim(
     let weights = vec![1.0; control.len()];
     let image = NurbsCurve2::new(
         KnotVector::clamped(vec![a, a, b, b], 1).unwrap(),
-        [a, b]
+        vec![a, b]
+            .into_iter()
             .map(|u| match axis {
                 ChartAxis::U => Point2::new(u, z),
                 ChartAxis::V => Point2::new(z, u),
             })
-            .to_vec(),
+            .collect(),
         vec![1.0; 2],
     )
     .unwrap();
@@ -182,27 +184,40 @@ fn rim(
     }
 }
 
-/// The generator at `u`, stated as the wall's column.
+/// The image of the wall's line at `u` over the heights `span`.
+fn upright(axis: ChartAxis, u: f64, span: (f64, f64)) -> Pcurve<f64> {
+    match axis {
+        ChartAxis::U => Pcurve::iso_column(u, span, span),
+        ChartAxis::V => Pcurve::iso_row(u, span, span),
+    }
+}
+
+/// `wall`'s net with its closed channel `axis`, and the side of it that
+/// faces out.
+fn charted(wall: &NurbsSurface<f64>, axis: ChartAxis) -> (NurbsSurface<f64>, FaceSense) {
+    match axis {
+        ChartAxis::U => (wall.clone(), FaceSense::ALONG),
+        ChartAxis::V => (wall.transposed(), FaceSense::AGAINST),
+    }
+}
+
+/// The generator at `u`, stated as the wall's own iso line there.
 fn generator(
     wall: &NurbsSurface<f64>,
-    (key, axis): (SurfaceKey, ChartAxis),
+    key: SurfaceKey,
+    axis: ChartAxis,
     u: f64,
 ) -> EdgeCurveSpec<f64> {
     let foot = at(wall, u, 0.0);
-    // Its weights are every column's. The net's first column stands at `(s, 0, z)`, `s` its row's scale.
+    // Its weights are every column's. The net's first column stands at
+    // `(s, 0, z)`, `s` its row's scale.
     let rows = &wall.control()[..3];
     let control = rows
         .iter()
         .map(|p| Point3::new(p.x * foot.x, p.x * foot.y, p.z));
     let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
     EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(
-            key,
-            match axis {
-                ChartAxis::U => Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0)),
-                ChartAxis::V => Pcurve::iso_row(u, (0.0, 1.0), (0.0, 1.0)),
-            },
-        ),
+        description: EdgeDescriptionSpec::chart_image(key, upright(axis, u, (0.0, 1.0))),
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(
                 KnotVector::clamped(knots, 2).unwrap(),
@@ -245,24 +260,41 @@ pub fn barrel_solid_closed_in(
     cuts: (f64, f64),
     tol: Tol,
 ) -> Body<f64> {
-    let open = walled(wall, axis, cuts, tol);
-    capped(open.body, open.ends, Vec::new(), tol)
+    let (body, ends, _) = walled(wall, axis, cuts, tol);
+    capped(body, ends, Vec::new(), tol)
 }
 
-/// [`barrel_solid_closed_in`] with its floor and its top on the wall still.
-struct Walled {
-    body: Body<f64>,
-    /// The wall, and its closed channel.
-    on: (SurfaceKey, ChartAxis),
-    /// The floor's face and the top's.
-    ends: [crate::FaceKey; 2],
-    /// The half at `z = 0` from `b` round to `a`, in the face across the
-    /// seam.
-    across: HalfEdgeKey,
+/// **[`barrel_solid`] with a window in the face across the seam**: the
+/// rectangle of the wall's chart over `[c, d]` by `[z0, z1]`, `[c, d]` in
+/// the cover, a ring of that face and the outline of a face of its own on
+/// the same wall, on the wall's net with its closed channel `axis`. The
+/// solid is the one without it.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_windowed(
+    wall: &NurbsSurface<f64>,
+    axis: ChartAxis,
+    cuts: (f64, f64),
+    (window, height): ((f64, f64), (f64, f64)),
+    tol: Tol,
+) -> Body<f64> {
+    let (mut body, ends, across) = walled(wall, axis, cuts, tol);
+    plant_window(&mut body, across, (wall, axis), (window, height), tol);
+    capped(body, ends, Vec::new(), tol)
 }
 
-fn walled(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: Tol) -> Walled {
-    let (net, sense) = laid(wall, axis);
+/// [`barrel_solid`] before its ends are planes and its rows minted, beside
+/// its floor and top and the wall face across the seam.
+fn walled(
+    wall: &NurbsSurface<f64>,
+    axis: ChartAxis,
+    (a, b): (f64, f64),
+    tol: Tol,
+) -> (Body<f64>, [crate::FaceKey; 2], crate::FaceKey) {
+    let (net, sense) = charted(wall, axis);
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
     let key = body
@@ -274,7 +306,6 @@ fn walled(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: To
             },
         )
         .unwrap();
-    let on = (key, axis);
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let first = body
         .mev(
@@ -282,7 +313,7 @@ fn walled(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: To
                 r#loop: seed.r#loop,
             },
             at(wall, b, 0.0),
-            rim(wall, on, (a, b), 0.0),
+            rim(wall, key, axis, (a, b), 0.0),
             tol,
         )
         .unwrap();
@@ -292,7 +323,7 @@ fn walled(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: To
                 he1: first.he_minus,
                 he2: first.he_plus,
             },
-            rim(wall, on, (b, a + period(wall)), 0.0),
+            rim(wall, key, axis, (b, a + period(wall)), 0.0),
             FaceSurface::Inherit,
             tol,
         )
@@ -302,7 +333,7 @@ fn walled(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: To
         .mev(
             fan(first.he_plus),
             at(wall, a, 1.0),
-            generator(wall, on, a),
+            generator(wall, key, axis, a),
             tol,
         )
         .unwrap();
@@ -310,7 +341,7 @@ fn walled(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: To
         .mev(
             fan(floor.he_plus),
             at(wall, b, 1.0),
-            generator(wall, on, b),
+            generator(wall, key, axis, b),
             tol,
         )
         .unwrap();
@@ -320,31 +351,178 @@ fn walled(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: To
                 he1: up_a.he_minus,
                 he2: up_b.he_minus,
             },
-            rim(wall, on, (a, b), 1.0),
+            rim(wall, key, axis, (a, b), 1.0),
             FaceSurface::Inherit,
             tol,
         )
         .unwrap();
-    body.mef(
-        MefSite::Chords {
-            he1: up_b.he_minus,
-            he2: wall_ab.he_plus,
-        },
-        rim(wall, on, (b, a + period(wall)), 1.0),
-        FaceSurface::Inherit,
-        tol,
-    )
-    .unwrap();
-    Walled {
-        body,
-        on,
-        ends: [floor.face, seed.face],
-        across: floor.he_plus,
+    let across = body
+        .mef(
+            MefSite::Chords {
+                he1: up_b.he_minus,
+                he2: wall_ab.he_plus,
+            },
+            rim(wall, key, axis, (b, a + period(wall)), 1.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    (body, [floor.face, seed.face], across.face)
+}
+
+/// **[`barrel_solid`] with one wall face, wrapped once round**: cut at the one
+/// generator `cut`, `0 ≤ cut < period / 2`, an edge the face uses twice; or,
+/// `seamless`, at none, so that each rim of the face winds the wall and one of
+/// them is its outer loop. On the wall's net with its closed channel `axis`.
+/// Each rim is two edges, from the cut to half a turn on and back.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_wrapped_once(
+    wall: &NurbsSurface<f64>,
+    axis: ChartAxis,
+    cut: f64,
+    seamless: bool,
+    tol: Tol,
+) -> Body<f64> {
+    let (net, sense) = charted(wall, axis);
+    let (a, b) = (cut, cut + 0.5 * period(wall));
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
+    let surface = Surface::Nurbs(Arc::new(net));
+    let key = body
+        .set_face_surface(seed.face, FaceSurface::New { surface, sense })
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    // A rim from the vertex at `a`: out to `b`, and back round the seam.
+    let round = |body: &mut Body<f64>, from: MevSite, z: f64| {
+        let there = rim(wall, key, axis, (a, b), z);
+        let out = body.mev(from, at(wall, b, z), there, tol).unwrap();
+        let sides = MefSite::Chords {
+            he1: out.he_minus,
+            he2: out.he_plus,
+        };
+        let back = rim(wall, key, axis, (b, a + period(wall)), z);
+        let shut = body.mef(sides, back, FaceSurface::Inherit, tol).unwrap();
+        (out, shut.face)
+    };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let (foot, _) = round(&mut body, lone, 0.0);
+    let mut upright = generator(wall, key, axis, a);
+    if let (false, EdgeDescriptionSpec::Chart { wrap, .. }) = (seamless, &mut upright.description) {
+        *wrap = true;
     }
+    let up = body
+        .mev(fan(foot.he_plus), at(wall, a, 1.0), upright, tol)
+        .unwrap();
+    round(&mut body, fan(up.he_minus), 1.0);
+    // The ends are the faces of a rim alone, two edges each.
+    let edges = |body: &Body<f64>, f| {
+        let outer = body.get_face(f).unwrap().outer;
+        let crate::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
+            panic!("each face is bounded");
+        };
+        let next = |&he: &HalfEdgeKey| Some(body.get_half_edge(he).unwrap().next);
+        let walk = std::iter::successors(Some(first), next);
+        1 + walk.skip(1).take_while(|&he| he != first).count()
+    };
+    let low = |f: &crate::FaceKey, body: &Body<f64>| {
+        body.half_edges()
+            .filter(|&(k, _)| body.face_of_linked(k) == *f)
+            .any(|(_, h)| body.point_of(h.start, &body.vertices[h.start]).z < 0.5)
+    };
+    let mut ends: Vec<_> = (body.faces().map(|(k, _)| k))
+        .filter(|&f| edges(&body, f) == 2)
+        .collect();
+    ends.sort_by_key(|f| !low(f, &body));
+    if seamless {
+        body.kemr(up.he_plus, up.he_minus).unwrap();
+    }
+    capped(body, ends.try_into().unwrap(), Vec::new(), tol)
+}
+
+/// `body` with a loop of `face`, its outer loop at `ring` 0 and its rings from
+/// 1 on, read from its half-edge `n` on from the one it is read from: the same
+/// solid, named another way.
+#[must_use]
+pub fn read_from_another_edge(
+    mut body: Body<f64>,
+    face: crate::FaceKey,
+    ring: usize,
+    n: usize,
+) -> Body<f64> {
+    let record = body.get_face(face).unwrap();
+    let mut loops = std::iter::once(record.outer).chain(record.rings.iter().copied());
+    let at = loops.nth(ring).unwrap();
+    let crate::LoopBoundary::Cycle { first } = body.get_loop(at).unwrap().boundary else {
+        panic!("the loop has edges");
+    };
+    let first = (0..n).fold(first, |he, _| body.get_half_edge(he).unwrap().next);
+    body.loops[at].boundary = crate::LoopBoundary::Cycle { first };
+    body
+}
+
+/// The window over `[a, b]` by `[z0, z1]` planted in the wall face `host`
+/// of `body`, whose rows are not minted yet.
+fn plant_window(
+    body: &mut Body<f64>,
+    host: crate::FaceKey,
+    (wall, axis): (&NurbsSurface<f64>, ChartAxis),
+    ((a, b), (z0, z1)): ((f64, f64), (f64, f64)),
+    tol: Tol,
+) -> [HalfEdgeKey; 4] {
+    let key = body.get_face(host).unwrap().surface;
+    let outer = body.get_face(host).unwrap().outer;
+    let crate::LoopBoundary::Cycle { first: at_rim } = body.get_loop(outer).unwrap().boundary
+    else {
+        panic!("the wall's outline is a cycle");
+    };
+    let rise = |u: f64| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            upright(axis, u % period(wall), (z0, z1)),
+        ),
+        param_start: z0,
+        param_end: z1,
+        ..generator(wall, key, axis, u)
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let strut = body.mev_line(fan(at_rim), at(wall, a, z0), tol).unwrap();
+    let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+    let foot = body
+        .mev(
+            MevSite::Lone { r#loop: ring },
+            at(wall, b, z0),
+            rim(wall, key, axis, (a, b), z0),
+            tol,
+        )
+        .unwrap();
+    let up_a = body
+        .mev(fan(foot.he_plus), at(wall, a, z1), rise(a), tol)
+        .unwrap();
+    let up_b = body
+        .mev(fan(foot.he_minus), at(wall, b, z1), rise(b), tol)
+        .unwrap();
+    let head = body
+        .mef(
+            MefSite::Chords {
+                he1: up_a.he_minus,
+                he2: up_b.he_minus,
+            },
+            rim(wall, key, axis, (a, b), z1),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    [foot.he_plus, up_b.he_plus, head.he_minus, up_a.he_minus]
 }
 
 /// `body` with its `floor` and `top` described as the planes at `z = 0` and
-/// `z = 1`, `others` as each says, and its rows minted.
+/// `z = 1`, and its rows minted.
 fn capped(
     mut body: Body<f64>,
     [floor, top]: [crate::FaceKey; 2],
@@ -398,87 +576,6 @@ fn iso_rim(
     }
 }
 
-/// `wall`'s net with its closed channel `axis`, and its sense outward.
-fn laid(wall: &NurbsSurface<f64>, axis: ChartAxis) -> (NurbsSurface<f64>, FaceSense) {
-    match axis {
-        ChartAxis::U => (wall.clone(), FaceSense::ALONG),
-        // The channels exchanged, its normal is inward.
-        ChartAxis::V => (wall.transposed(), FaceSense::AGAINST),
-    }
-}
-
-/// **[`barrel_solid`] with a window in the face across the seam**: the
-/// rectangle of the wall's chart over `[c, d]` by `[z0, z1]`, `[c, d]` in
-/// the cover, a ring of that face and the outline of a face of its own on
-/// the same wall. The solid is the one without it.
-///
-/// # Panics
-///
-/// Where a construction operator refuses.
-#[must_use]
-pub fn barrel_solid_windowed(
-    wall: &NurbsSurface<f64>,
-    cuts: (f64, f64),
-    window: ((f64, f64), (f64, f64)),
-    tol: Tol,
-) -> Body<f64> {
-    let Walled {
-        mut body,
-        on,
-        ends,
-        across,
-    } = walled(wall, ChartAxis::U, cuts, tol);
-    plant_window(&mut body, across, (wall, on), window, tol);
-    capped(body, ends, Vec::new(), tol)
-}
-
-/// The window over `[a, b]` by `[z0, z1]` planted in the wall face of `body`
-/// that `at_rim` bounds, whose rows are not minted yet: its outline, from
-/// `(a, z0)` round to `(a, z1)`.
-fn plant_window(
-    body: &mut Body<f64>,
-    at_rim: HalfEdgeKey,
-    (wall, on): (&NurbsSurface<f64>, (SurfaceKey, ChartAxis)),
-    ((a, b), (z0, z1)): ((f64, f64), (f64, f64)),
-    tol: Tol,
-) -> [HalfEdgeKey; 4] {
-    // An iso image is stated in the knot domain.
-    let rise = |u: f64| EdgeCurveSpec {
-        param_start: z0,
-        param_end: z1,
-        ..generator(wall, on, u % period(wall))
-    };
-    let fan = |he| MevSite::Fan { he1: he, he2: he };
-    let strut = body.mev_line(fan(at_rim), at(wall, a, z0), tol).unwrap();
-    let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
-    let foot = body
-        .mev(
-            MevSite::Lone { r#loop: ring },
-            at(wall, b, z0),
-            rim(wall, on, (a, b), z0),
-            tol,
-        )
-        .unwrap();
-    let up_a = body
-        .mev(fan(foot.he_plus), at(wall, a, z1), rise(a), tol)
-        .unwrap();
-    let up_b = body
-        .mev(fan(foot.he_minus), at(wall, b, z1), rise(b), tol)
-        .unwrap();
-    let head = body
-        .mef(
-            MefSite::Chords {
-                he1: up_a.he_minus,
-                he2: up_b.he_minus,
-            },
-            rim(wall, on, (a, b), z1),
-            FaceSurface::Inherit,
-            tol,
-        )
-        .unwrap();
-    [foot.he_plus, up_b.he_plus, head.he_minus, up_a.he_minus]
-}
-
 /// **[`barrel_solid_closed_in`] with a pocket in the face over
 /// `[b, a + period]`**: the wall over `[c, d]` between the heights 0.4 and
 /// 0.6 is cut away, `b < c < d < a + period`, down to a flat floor 0.9 from
@@ -501,13 +598,8 @@ pub fn barrel_solid_with_a_pocket(
     const LOW: f64 = 0.4;
     const HIGH: f64 = 0.6;
     const DEEP: f64 = 0.9;
-    let Walled {
-        mut body,
-        on,
-        ends,
-        across,
-    } = walled(wall, axis, cuts, tol);
-    let round = plant_window(&mut body, across, (wall, on), ((c, d), (LOW, HIGH)), tol);
+    let (mut body, ends, across) = walled(wall, axis, cuts, tol);
+    let round = plant_window(&mut body, across, (wall, axis), ((c, d), (LOW, HIGH)), tol);
     let mouth = [(c, LOW), (d, LOW), (d, HIGH), (c, HIGH)].map(|(u, z)| at(wall, u, z));
     let outward = {
         let p = at(wall, 0.5 * (c + d), 0.0);
@@ -595,7 +687,7 @@ pub fn barrel_solid_split_on_the_seam(
     (a, b): (f64, f64),
     tol: Tol,
 ) -> Body<f64> {
-    let (net, sense) = laid(wall, axis);
+    let (net, sense) = charted(wall, axis);
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
     let key = body
@@ -640,7 +732,7 @@ pub fn barrel_solid_split_on_the_seam(
         .mev(
             fan(ab.he_plus),
             at(wall, a, 1.0),
-            generator(wall, (key, axis), a),
+            generator(wall, key, axis, a),
             tol,
         )
         .unwrap();
@@ -648,7 +740,7 @@ pub fn barrel_solid_split_on_the_seam(
         .mev(
             fan(bs.he_plus),
             at(wall, b, 1.0),
-            generator(wall, (key, axis), b),
+            generator(wall, key, axis, b),
             tol,
         )
         .unwrap();
