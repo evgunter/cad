@@ -205,17 +205,13 @@ pub(crate) struct SpeedSpans<T> {
 }
 
 impl<T: SpanLocate> SpeedSpans<T> {
-    /// Bounds on `‖C′‖` over the parameters between `a` and `b`,
-    /// ascending: the least and the greatest of the bounds of the spans
-    /// the run is not proved clear of, where it is proved inside the
-    /// domain, and the whole curve's elsewhere.
+    /// Bounds on `‖C′‖` over the domain's parameters between `a` and
+    /// `b`, ascending: the least and the greatest of the bounds of the
+    /// spans the run is not proved clear of. A run proved clear of them
+    /// all, outside the domain, reads the whole curve's. (Past an end no
+    /// bound holds, this or the whole curve's: a curve is evaluated there
+    /// by its end span's own quotient.)
     pub(crate) fn over(&self, (a, b): (T, T)) -> (T, T) {
-        let (Some(first), Some(last)) = (self.spans.first(), self.spans.last()) else {
-            return self.whole;
-        };
-        if !(proved_at_or_below(first.0, a) && proved_at_or_below(b, last.1)) {
-            return self.whole;
-        }
         self.spans
             .iter()
             .filter(|(lo, hi, ..)| !(proved_at_or_below(*hi, a) || proved_at_or_below(b, *lo)))
@@ -2910,5 +2906,92 @@ mod tests {
             s.memo.accel.get().is_none(),
             "a session's read filled the memo"
         );
+    }
+}
+
+/// Rows for the speed bounds read over a stretch
+/// ([`crate::carrier_speed::window_speed`] on a spline).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod stretch_speed {
+    use super::{KnotVector, NurbsCurve3};
+    use crate::Curve3;
+    use crate::carrier_speed::{curvature_hi_over, speed_between, speed_range};
+    use geom_core::{Point3, Real, spline::Knots};
+    use std::sync::Arc;
+
+    /// The hyperbola `(b·cosh t, b·sinh t)` over `e^t ∈ [1/ρ, ρ]`: one
+    /// quadratic on simple knots at the powers of four, slow along its far
+    /// limb and fast at its start.
+    fn hyperbola(b: f64, half: i32) -> Curve3<f64> {
+        let breaks: Vec<f64> = (-half..=half).map(|i| 4.0_f64.powi(i)).collect();
+        let (first, last) = (breaks[0], breaks[breaks.len() - 1]);
+        let flat: Vec<f64> = [first; 2]
+            .into_iter()
+            .chain(breaks)
+            .chain([last; 2])
+            .collect();
+        let (control, weights) = flat[1..flat.len() - 1]
+            .windows(2)
+            .map(|w| {
+                let (p, q) = (w[0], w[1]);
+                let sum = p + q;
+                (
+                    Point3::new(b * (p * q + 1.0) / sum, b * (p * q - 1.0) / sum, 0.0),
+                    sum / 2.0,
+                )
+            })
+            .unzip();
+        let knots = Knots::from(KnotVector::clamped(flat, 2).unwrap());
+        Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(knots.fixture_at(f64::from_f64), control, weights).unwrap(),
+        ))
+    }
+
+    /// **A stretch is read at its own spans' speed**: on a hyperbola whose
+    /// speed ranges over ten orders, the bounds over each span hold the
+    /// speed at every sample of it and stand within the ratio of its own
+    /// ends' speeds, where the whole carrier's stand orders apart. A run
+    /// that starts before the domain reads the spans it meets. The
+    /// curvature bound over a span holds the curvature there and is
+    /// finite metres where the whole carrier's floor would read it under
+    /// a nanometre of radius. Red where a stretch reads the whole
+    /// carrier's bounds.
+    #[test]
+    fn a_stretch_is_read_at_its_own_spans_speed() {
+        let (b, half) = (1e-4, 7);
+        let carrier = hyperbola(b, half);
+        let (inf, sup) = speed_range(&carrier);
+        assert!(sup.get() / inf.get() > 1e7, "{inf:?} {sup:?}");
+        for i in -half..half {
+            let (lo, hi) = (4.0_f64.powi(i), 4.0_f64.powi(i + 1));
+            let run = (lo + (hi - lo) * 1e-3, hi - (hi - lo) * 1e-3);
+            let (inf, sup) = speed_between(&carrier, run.0, run.1);
+            let kappa = curvature_hi_over(&carrier, run);
+            for k in 0..=16 {
+                let s = run.0 + (run.1 - run.0) * f64::from(k) / 16.0;
+                let speed = carrier.deriv(s).norm();
+                assert!(
+                    inf.get() <= speed * (1.0 + 1e-9) && speed <= sup.get() * (1.0 + 1e-9),
+                    "span {i} at {s}: {speed} outside {inf:?} {sup:?}"
+                );
+                // On `(b·cosh t, b·sinh t)` the curvature is
+                // `1/(b·cosh(2t)^{3/2})`.
+                let cosh2t = (s * s + 1.0 / (s * s)) / 2.0;
+                let true_kappa = 1.0 / (b * cosh2t.powf(1.5));
+                assert!(
+                    true_kappa <= kappa * (1.0 + 1e-9) && 1.0 / kappa > 1e-8,
+                    "span {i} at {s}: curvature {true_kappa} against {kappa}"
+                );
+            }
+            assert!(
+                sup.get() / inf.get() < 17.0,
+                "span {i}: {inf:?} {sup:?} stand past its own ends' ratio"
+            );
+        }
+        let start = 4.0_f64.powi(-half);
+        let within = speed_between(&carrier, start, start * 2.0).0.get();
+        let before = speed_between(&carrier, -start, start * 2.0).0.get();
+        assert_eq!(before.to_bits(), within.to_bits(), "a run past the start");
     }
 }
