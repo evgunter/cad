@@ -7,6 +7,7 @@ opened: 2026-12-23
 closed: 2026-12-24
 priority: P1
 cost: M
+pr: 10325
 branch: embed/a-piece-reads-the-stops-near-it
 ---
 
@@ -65,12 +66,44 @@ opt level 1), the two builds side by side:
 | `cutaway_above`, whole (0.33 s with no rest asked) | 3.3 s | 1.3 s |
 | `cutaway_below`, whole (0.51 s) | 3.4 s | 1.4 s |
 
-**No answer moves.** Both forms were asked of every set in one build, rests
+**No answer moved on the sets compared.** Both forms were asked of every set in one build, rests
 asked: 396,751 sets over `topo`'s 5,157 lib rows and 53,071 over the tour's 84
-bodies. All agree, so nothing more clears either.
+bodies. All agree. That is of the sets compared: the ball may clear a stop that
+a run gives up on at its budget, so on another body a set left undecided before
+may clear. The review of PR 10325 found such sets by fuzzing (a short arc
+against a spiric stop at the band; 317 of 18,000 sets at wide bounds), and none
+cleared wrongly.
+
+**Where the runs are still made.** The ball is as wide as the piece is long,
+so it saves least where the stops stand close together beside a long piece.
+Of the stops asked of it on the tour, these still started a run: `chute` 396 of
+544, the coil `spring` 698 of 1,440, `bracket` 112 of 400; against 1,152 of
+7,200 on a heat sink and 456 of 11,260 on `cutaway_above`.
+
+**What it does not mend.** Three small pipe elbows, turned: one goes from 2.6 s
+to 1.2, and two stay at 6 to 7 s. Their slow rests start no run. They lie on
+the other face's torus and are cut to 1,024 pieces by the part's own distance,
+for the reason in
+`a-pieces-farthest-from-its-own-carrier-is-read-loose-in-the-pieces-length`.
+
+**Where the runs are still made.** The ball is as wide as the piece is long,
+so it saves least where the stops stand close together beside a long piece.
+Of the stops asked of it on the tour, these still started a run: `chute` 396 of
+544, the coil `spring` 698 of 1,440, `bracket` 112 of 400; against 1,152 of
+7,200 on a heat sink and 456 of 11,260 on `cutaway_above`.
+
+**What it does not mend.** Three small pipe elbows, turned: one goes from 2.6 s
+to 1.2, and two stay at 6 to 7 s. Their slow rests start no run. They lie on
+the other face's torus and are cut to 1,024 pieces by the part's own distance,
+for the reason in
+`a-pieces-farthest-from-its-own-carrier-is-read-loose-in-the-pieces-length`.
 
 Rows, in `cell_region::margin_rows`:
 `a_run_starts_only_at_a_stop_beside_the_piece` counts the edges a run starts,
 and `a_stop_is_dropped_off_a_middle_past_every_term_of_the_bound` is red where
 the bound leaves out the piece's half length, the set's reach or the stop's
-error. The early exit has no row: without it only the time grows.
+error. `a_run_is_cut_while_a_cut_may_clear_its_stop_and_no_longer` holds the
+run's loop from both sides: an arc that clears only once its run is cut, and a
+segment within a stop's error, given up in a few cuts and not at the budget.
+`a_wide_vertex_is_cleared_by_the_callers_own_distance` holds the order: the
+caller's distance is asked of a stop before anything else is.

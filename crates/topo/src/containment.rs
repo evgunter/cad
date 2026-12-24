@@ -2365,6 +2365,7 @@ mod tests {
                     ei,
                     (Interval::from_f64(span.0), Interval::from_f64(span.1)),
                 ),
+                crate::cell_region::StopError::Band,
                 band
             ),
             "the cell's ball is cleared of an arc that enters it"
