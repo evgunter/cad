@@ -23,7 +23,7 @@ use std::cell::RefCell;
 
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use topo::construction::Construct as _;
 use topo::test_support::{Stored, restate_geometry, restate_surface};
 use topo::{AtRestBody, SurfaceKey};
@@ -214,24 +214,24 @@ fn two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded() {
     }
 }
 
-/// **Two rods that also lean along the rims' common tangent are refused
-/// without a split.** The bodies are valid. The arm reads a pair on one side
-/// of the plate only where neither wall leans along the tangent over the
-/// cell's reach, which no cell the walk reaches meets here, so asking
-/// it would spend thousands of splits on the same refusal. Red (the pair
-/// budget runs out) if the pair is admitted for its tie alone.
+/// **Two rods that also lean along the rims' common tangent are `Embedded`**,
+/// at a lean along it of a ten-thousandth, a twentieth and a fifth, within
+/// 256 pairs of cells: the walls open by the excess of one over the other
+/// across the tangent, and no length is asked of what they lean along it
+/// (`injective::opening`).
+/// [`two_bosses_crossing_from_a_common_vertex_are_not_embedded`] is the
+/// neighbour whose walls lean into each other.
 #[test]
-fn two_rods_leaning_along_the_rims_tangent_are_refused_at_once() {
+fn two_rods_leaning_along_the_rims_tangent_are_embedded() {
     for (rods, lean) in [(Rods::Bosses, -0.05), (Rods::Holes, 0.05)] {
-        let built = two_on_a_plate(rods, (lean, 0.2), (-lean, 0.2));
-        let verdict = asked(&built, 256);
-        assert!(
-            matches!(
-                verdict,
-                Embedding::Refused(EngineRefusal::Uncertified { .. })
-            ),
-            "{rods:?}: {verdict:?}"
-        );
+        for along in [1e-4, 0.05, 0.2] {
+            let built = two_on_a_plate(rods, (lean, along), (-lean, along));
+            let verdict = asked(&built, 256);
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{rods:?}, {along} along: {verdict:?}"
+            );
+        }
     }
 }
 

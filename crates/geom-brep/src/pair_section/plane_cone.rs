@@ -27,7 +27,8 @@
 //! - **A plane through the apex tangent to the cone** touches it along
 //!   one generator: classification data, that generator cut by the
 //!   region with no carrier ([`NoCarrier::Tangent`]), the row that
-//!   decided it (`SectionPoseRead::PlaneConeApexSection`) among the section's verdicts.
+//!   decided it (`SectionPoseRead::PlaneConeApexSection`) among the section's verdicts
+//!   where the region reaches the generator, and neither past it.
 //! - **A plane through the apex clearing the cone** meets it at the apex
 //!   alone: a point with no carrier ([`NoCarrier::ApexTouch`]), where
 //!   the region holds it.
@@ -212,9 +213,6 @@ pub(super) fn plane_cone<T: Decide>(
             margin,
         });
     }
-    if let Some(margin) = pose.rows.tangent {
-        decided.push(tangency(margin));
-    }
     let mut nodes = Vec::new();
     let components: Vec<SectionComponent<T>> = match &pose.section {
         PlaneConeSection::TiltedEllipse(c) | PlaneConeSection::AxisNormalCircle(c) => {
@@ -287,6 +285,12 @@ pub(super) fn plane_cone<T: Decide>(
                 .collect()
         }
     };
+    // The row decides `Zero` on the tangent generator alone, its one
+    // component where the region reaches it.
+    decided.extend(super::where_reached(
+        pose.rows.tangent.map(tangency),
+        !components.is_empty(),
+    ));
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
     Ok(PairSection {
         lever: region.lever_from(apex),

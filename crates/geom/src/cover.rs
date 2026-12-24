@@ -296,6 +296,14 @@ impl Uncovered {
         &self.unknowns
     }
 
+    /// Whether every entity refused only for its locus's being unbounded,
+    /// so nothing stored is at fault.
+    pub fn unbounded_only(&self) -> bool {
+        self.unknowns
+            .iter()
+            .all(|(_, what)| matches!(what, Unknown::Unbounded))
+    }
+
     fn and(mut self, other: Self) -> Self {
         self.unknowns.extend(other.unknowns);
         self

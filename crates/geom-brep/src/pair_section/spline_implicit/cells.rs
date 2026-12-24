@@ -33,6 +33,7 @@ use super::super::{
 use super::Bracketed;
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::exhaust::UvRect;
+use crate::ssi::pose::Anchor;
 use crate::ssi::{SsiBranch, SsiTube};
 
 #[cfg(test)]
@@ -135,6 +136,9 @@ struct Reader<'a> {
     samples: Vec<Point3<Interval>>,
     /// The tube's pads along `u` and `v`, in chart units.
     pads: (f64, f64),
+    /// The anchor the pair is read about, whose world grid each cell's
+    /// image is put on before it is read ([`Reader::cell`]).
+    grid: Anchor,
 }
 
 fn unread(why: LoopTubeRefusal) -> CarryError {
@@ -151,7 +155,7 @@ impl<'a> Reader<'a> {
     fn new(
         b: &SsiBranch,
         carrier: &geom::NurbsCurve3<f64>,
-        net: &'a NurbsSurface<f64>,
+        (net, grid): (&'a NurbsSurface<f64>, Anchor),
         partner: Bracketed<'a>,
         (rung, pads): (f64, (f64, f64)),
         band: Band,
@@ -185,6 +189,7 @@ impl<'a> Reader<'a> {
             past: band.escalate().max(2.0 * b.certificate().hull_sup),
             samples,
             pads,
+            grid,
         };
         let witness = lifted.eval(lift(geom::mid_param(b.params().0, b.params().1)));
         (reader, witness)
@@ -274,6 +279,12 @@ impl<'a> Reader<'a> {
         window: usize,
         node: Option<usize>,
     ) -> Result<Cell, CarryError> {
+        // The image on the world's grid about the anchor, before its pad
+        // is read (`ssi::pose`, the write-back rule).
+        let image = self
+            .grid
+            .snapped_box(image)
+            .ok_or_else(|| unread(LoopTubeRefusal::OffAnchor))?;
         let (near, _) = self.nearest(image, hint);
         let pad = parts(image).into_iter().try_fold(0.0f64, |acc, part| {
             let far = self.nearest(part, near).1;
@@ -332,12 +343,25 @@ pub(super) struct Enclosure<'a> {
 }
 
 impl<'a> Enclosure<'a> {
-    /// **The first reading of the branch `b`'s cells** on the wall `net`
+    /// [`Self::first_on`] at the world's anchor.
+    #[cfg(test)]
+    pub(super) fn first(
+        b: &SsiBranch,
+        net: &'a NurbsSurface<f64>,
+        partner: Bracketed<'a>,
+        ends: [Option<usize>; 2],
+        band: Band,
+    ) -> Result<Self, CarryError> {
+        Self::first_on(b, (net, Anchor::WORLD), partner, ends, band)
+    }
+
+    /// **The first reading of the branch `b`'s cells** on the wall `net`, read about `grid`,
     /// against `partner`, its ends at the section's nodes `ends` (start
     /// first): each window of its certificate's chart tube
     /// (`ssi::certify::chart_tube`) cut to the knot rectangle and halved
     /// to cells no wider than [`FIRST_CELL_RUNGS`] rungs, the cleared
-    /// ones dropped. A node's box is one cell, never cleared.
+    /// ones dropped; each cell's image is put on the world's grid about
+    /// `grid` before it is read. A node's box is one cell, never cleared.
     ///
     /// # Errors
     ///
@@ -345,10 +369,11 @@ impl<'a> Enclosure<'a> {
     /// carries no wall pcurve, its carrier is not a spline, its node
     /// ends are not its certificate's, or a window lies off the knot
     /// rectangle; [`CarryRefusal::TubeUnread`] where the windows or a
-    /// cell do not read.
-    pub(super) fn first(
+    /// cell do not read; [`LoopTubeRefusal::OffAnchor`] where a cell's
+    /// image lies outside the anchor's reach.
+    pub(super) fn first_on(
         b: &SsiBranch,
-        net: &'a NurbsSurface<f64>,
+        (net, grid): (&'a NurbsSurface<f64>, Anchor),
         partner: Bracketed<'a>,
         ends: [Option<usize>; 2],
         band: Band,
@@ -383,7 +408,14 @@ impl<'a> Enclosure<'a> {
         }
         let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)
             .ok_or_else(|| unread(LoopTubeRefusal::Uncertified))?;
-        let (reader, witness) = Reader::new(b, carrier, net, partner, (rung, (pad_u, pad_v)), band);
+        let (reader, witness) = Reader::new(
+            b,
+            carrier,
+            (net, grid),
+            partner,
+            (rung, (pad_u, pad_v)),
+            band,
+        );
         let domain = reader.boxes.domain();
         let last_sample = reader.samples.len() - 1;
         let last = windows.len() - 1;
