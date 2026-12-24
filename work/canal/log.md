@@ -287,3 +287,18 @@ the filed row about a crossing of two degrees names a wrong cause. The
 author measures again after the cure. Slow hosted probes wait hours, since
 all programs share five places; the runners are past their number at the
 peak, so the places stay as they are, and a lane names its rows narrowly.
+
+16:45Z. A correction to the entry on PR 10443: most of the gain, from about
+30 s a reading to 5 to 6 s, is main's own change (PR 10212), which landed
+while 10443 was in review; 10443 takes it to about 3 s. The two rows that
+gave 10443 all of it are corrected.
+
+**PR 10703 (`canal/rod-cap`)**: the filleted rod's flat cap meshes. One line
+of the mesher's division of the turn had two names, 0 and 2π. Tier: my own
+read, since the change is one fold of an angle moved to the kernel's door;
+the mesh suite passed in the lane.
+
+Main's d9fa598112a derives and bounds a NURBS carrier's image over its span,
+and has no lane for a fitted chart, so an edge there has to state its
+image. A survey body is refused by it. The carve merges main now to see
+whether its trims state theirs.
