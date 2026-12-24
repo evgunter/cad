@@ -600,9 +600,15 @@ reader.
   cone's ruling at its apex, they close neither way.
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
-  polynomial along a line or conic, a B-spline along a row of spline
-  charts, and the turn bound for any other crease (`contact`,
-  `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`).
+  polynomial along a line or conic, a polynomial per knot span along a
+  spline carrier, a B-spline along a row of spline charts (an iso line
+  or an arc rim), and the turn bound for any crease these do not decide
+  (`contact`, `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline
+  carrier is a fit, on its faces within its tolerance and not by
+  construction, so along one only a crease is read and never a tangency.
+  A span is read only once the edge is decided to run along it and each
+  spline chart to leave it, past the band; a sine that is exactly zero
+  is then conceded as it stands.
 
 **A fitted face's contact is read from what the face describes.** A fit
 is within ε of the surface that it stands for, and says nothing exact of
@@ -769,6 +775,15 @@ numbers are cited from code.
    it stopped. It is never an uncertified quadrature, and never refuses
    for being wide. *Not yet*: a rational pcurve, which refuses
    `QuadratureUnsupported`.
+   A face past its closed chart's seam is integrated over the chart's net
+   repeated over the laps that its boundary touches. The seam's row there
+   is the hull of the two rows that close, so the gap between them is in
+   the enclosure, and so is the rounding of a knot moved a lap on.
+   *Not yet*: a wall with unequal weights whose knots do not move a lap
+   exactly, or whose seam's two rows differ in weight, which refuses
+   `QuadratureUnsupported`
+   (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
    (D9).

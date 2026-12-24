@@ -1799,7 +1799,7 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
     let mated = leave_of(&mut session, c2)
         .answer
         .expect("its mate reads the world");
-    assert!(mated.contains("strike"), "{mated}");
+    assert!(mated.contains("remove"), "{mated}");
     let rested_on = leave_of(&mut session, c1)
         .answer
         .expect("copy 2 rests on it");

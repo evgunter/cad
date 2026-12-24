@@ -1035,7 +1035,7 @@ const AXIS_UP: [(f64, f64); 2] = [(0.0, 0.0), (1.0, 1.0)];
 /// The predicate and sign of each decision a build took.
 fn answers(
     d: &[geom_core::sym::revalue::Decision],
-) -> Vec<(&'static str, Option<geom_core::Sign>)> {
+) -> Vec<(geom_core::Predicate, Option<geom_core::Sign>)> {
     d.iter().map(|d| (d.predicate, d.sign)).collect()
 }
 
@@ -1043,7 +1043,7 @@ fn answers(
 /// per director stored as an axis, `None` for one that escalated.
 fn axis_readings(d: &[geom_core::sym::revalue::Decision]) -> Vec<Option<geom_core::Sign>> {
     d.iter()
-        .filter(|d| d.predicate == profile::Gate::SegmentDirectionAxis.key())
+        .filter(|d| d.predicate == profile::Gate::SegmentDirectionAxis.erased())
         .map(|d| d.sign)
         .collect()
 }

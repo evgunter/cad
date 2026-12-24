@@ -205,7 +205,7 @@ fn a_corner_in_the_gap_escalates() {
     let grazing = line([-off, 1.0 + off, 0.0], [1.0, 1.0, 0.0]);
     match read(&grazing, (-1.0, 1.0)) {
         Err(BoundaryRefusal::Met(crate::curve_pair::MeetKind::Escalated(diag))) => {
-            assert_eq!(diag.predicate, Some(geom::CarrierRead::Gap.key()));
+            assert_eq!(diag.predicate, Some(geom::CarrierRead::Gap.erased()));
         }
         other => panic!("a corner in the gap: {other:?}"),
     }

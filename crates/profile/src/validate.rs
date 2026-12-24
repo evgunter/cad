@@ -2351,10 +2351,10 @@ impl<T: Decide> ConstructedProfile<T> {
 /// a lane scalar (`lex_min_index`, `Gate::LoopOrientation`). Each is decided
 /// at that site and nowhere else, so where the guided pass decides what
 /// the recording one did, its log is the recording's less these.
-pub const PINNED_UNDER_GUIDANCE: [&str; 3] = [
-    Gate::CanonicalOrderX.key(),
-    Gate::CanonicalOrderY.key(),
-    Gate::LoopOrientation.key(),
+pub const PINNED_UNDER_GUIDANCE: [geom_core::Predicate; 3] = [
+    Gate::CanonicalOrderX.erased(),
+    Gate::CanonicalOrderY.erased(),
+    Gate::LoopOrientation.erased(),
 ];
 
 /// How a validation treats its own discrete decisions: selecting
@@ -2533,7 +2533,7 @@ pub(crate) fn judge_pair<T: Decide>(
             CKind::Touch => {
                 let mut discounted = false;
                 for &v in &shared {
-                    // question-mark: hand-rolled — work/onecopy/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
                     match seg::coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
                         .map_err(|source| ProfileError::escalated(site, source))?
                     {

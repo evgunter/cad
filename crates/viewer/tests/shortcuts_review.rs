@@ -324,9 +324,9 @@ fn typed_and_undone_in_one_frame_is_the_fields() {
     }
 }
 
-/// **An undo while a value is dragged says why it does nothing.** The
-/// drag's next move takes the words away
-/// (`work/ux/what-is-refused-in-a-drag-is-said-until-the-next-move.md`).
+/// **An undo while a value is dragged says why it does nothing**, for as
+/// long as the drag goes on. Red where the next move takes the words
+/// away.
 #[test]
 fn an_undo_during_a_drag_says_why_not() {
     const SAID: &str = "a drag is still open";
@@ -345,6 +345,11 @@ fn an_undo_during_a_drag_says_why_not() {
         d.step(Vec::new());
     }
     assert_eq!(at(&d), steps);
+    assert!(d.dump().contains(SAID), "{}", d.dump());
+    d.step(vec![Event::PointerMoved(from + Vec2::new(48.0, 0.0))]);
+    for _ in 0..4 {
+        d.step(Vec::new());
+    }
     assert!(d.dump().contains(SAID), "{}", d.dump());
 }
 
