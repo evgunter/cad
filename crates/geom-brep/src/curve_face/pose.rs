@@ -288,8 +288,8 @@ pub enum PoseRefusal {
     InBand {
         /// The rung.
         rung: PoseRung,
-        /// Its diagnostics.
-        diag: Indeterminate,
+        /// Its reading.
+        diag: PoseMargin,
     },
     /// A meter the rung reads refused: the reading's own error is not
     /// definitely inside the band. No margin says how far it was.
@@ -312,10 +312,18 @@ pub enum PoseRefusal {
     Fault(&'static str),
 }
 
+crate::door_margin::door_margin! {
+    /// **The reading a pose rung left in band** ([`PoseRefusal::InBand`]).
+    PoseMargin
+}
+
 impl PoseRefusal {
     /// A rung's escalation.
     pub(super) const fn in_band(rung: PoseRung) -> impl Fn(Indeterminate) -> Self {
-        move |diag| Self::InBand { rung, diag }
+        move |diag| Self::InBand {
+            rung,
+            diag: PoseMargin::of(diag),
+        }
     }
 
     /// Whether a rung read in its zero band where the class needs it
@@ -351,12 +359,12 @@ fn zero_band<N: geom_core::decision::Names>(
 ) -> PoseRefusal {
     PoseRefusal::InBand {
         rung,
-        diag: N::erase(geom_core::k_stats::gate_rejection(
+        diag: PoseMargin::of(N::erase(geom_core::k_stats::gate_rejection(
             name,
             decided,
             band,
             geom_core::SizedPass::NonZero,
-        )),
+        ))),
     }
 }
 
@@ -640,7 +648,7 @@ impl Constant {
         match self {
             Self::Apart => Ok(Pose::Apart),
             Self::Lies(_) => on_surface(span, surface, band),
-            Self::Straddle(diag) => Err(PoseRefusal::InBand { rung, diag }),
+            Self::Straddle(diag) => Err(PoseRefusal::in_band(rung)(diag)),
         }
     }
 }
@@ -669,10 +677,7 @@ pub(super) fn within<T: ScalarLanes>(
     ) {
         Ok(BandReading::Within { margin }) => Ok(Some(margin)),
         Ok(BandReading::Off { .. }) => Ok(None),
-        Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::InBand {
-            rung: PoseRung::WithinBand,
-            diag,
-        }),
+        Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::in_band(PoseRung::WithinBand)(diag)),
         Err(BandRefusal::Limit(limit)) => Err(PoseRefusal::KernelLimit(limit)),
     }
 }
@@ -1390,13 +1395,15 @@ fn spiric_plane<T: ScalarLanes>(
                 .map_err(|e| in_band(e.erased()))?;
             return Err(PoseRefusal::InBand {
                 rung: PoseRung::SpiricRegime,
-                diag: geom_core::k_stats::gate_rejection(
-                    name,
-                    read,
-                    band,
-                    geom_core::SizedPass::Positive,
-                )
-                .erased(),
+                diag: PoseMargin::of(
+                    geom_core::k_stats::gate_rejection(
+                        name,
+                        read,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )
+                    .erased(),
+                ),
             });
         }
     }
@@ -2041,7 +2048,7 @@ pub(super) fn line_cone_read<T: Decide>(
                 )),
                 Err(diag) => Err(PoseRefusal::InBand {
                     rung: PoseRung::Discriminant,
-                    diag: diag.erased(),
+                    diag: PoseMargin::of(diag.erased()),
                 }),
             };
             Ok(ConeRead::Graze {
@@ -2532,7 +2539,7 @@ fn first_harmonic<T: ScalarLanes>(
                 )),
                 Err(diag) => Err(PoseRefusal::InBand {
                     rung: PoseRung::Extreme,
-                    diag: diag.erased(),
+                    diag: PoseMargin::of(diag.erased()),
                 }),
             }
         });
@@ -2605,7 +2612,7 @@ fn conic_apex<T: Decide>(
         }))),
         Err(diag) => Err(PoseRefusal::InBand {
             rung: PoseRung::ApexSpread,
-            diag: diag.erased(),
+            diag: PoseMargin::of(diag.erased()),
         }),
         Ok(Sign::Positive | Sign::Negative) => Err(PoseRefusal::Meter {
             rung: PoseRung::ApexSpread,

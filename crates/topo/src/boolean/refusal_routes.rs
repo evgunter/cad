@@ -3012,7 +3012,10 @@ pub(in crate::boolean) mod tests {
         let b = band();
         let diag = diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0));
         let (pose, method) = (
-            |rung| CrossWhy::Pose(PoseRefusal::InBand { rung, diag }),
+            |rung| {
+                let diag = geom_brep::curve_face::PoseMargin::fixture(diag);
+                CrossWhy::Pose(PoseRefusal::InBand { rung, diag })
+            },
             |fault| CrossWhy::Method {
                 door: geom_brep::curve_face::Door::PlaneCrossing,
                 fault,

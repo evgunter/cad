@@ -490,7 +490,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 unreachable!("the curve × face reading faulted: {what}")
             }
             let cause = match leading.why {
-                CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(diag),
+                CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(diag.reading()),
                 CrossWhy::Method { fault, .. } => match fault.kind() {
                     MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Some(diag),
                     MeetKind::Unread(_) | MeetKind::Fault { .. } => None,
