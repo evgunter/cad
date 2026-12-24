@@ -53,6 +53,6 @@ divided. Either divide the undivided edge there, so that all three chords
 break at one place, or record the ring vertex on the edge and let the join
 divide the chord. `join::folds_back` then reads the run by its places.
 Take `join::corners_on_chord` out with it, its decision
-(`bool_ring_run_corner_on_chord`) and its row in
+(`GermJoinRead::RunCornerOnChord`) and its row in
 `docs/predicate-dimension-audit.md`. Whether the result holds for
 `LineWedges` is the next question.

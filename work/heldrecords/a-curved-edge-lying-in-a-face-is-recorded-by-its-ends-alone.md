@@ -41,3 +41,25 @@ item.
 
 The classification mints an edge-on-face row of the arc from the pose's
 margin, and its record cites that row.
+
+## 2026-12-23: the line half is built; the curved edge's confirm and search are owed here (REACHHOLD)
+
+`reachhold/line-in-a-curved-wall` records and confirms a line edge lying
+in a face, planar or curved, and closed the row that carried the confirm
+(`an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`). A
+curved edge is not read by the same code: it needs its span split into the
+runs a face holds along a conic, and the edge's walls read beside a curve
+that bends in the face, where a line's stand still along it. So this row
+also owes:
+
+- **The confirm.** `census::confirm_edge_face` reads a curved edge lying
+  on the face's carrier through `census::point::lies_in_face`: stale where
+  it lies outside the face, else `ContactReach::NoLane`, held on its
+  citation. A producer that mints the row before the confirm has a lane
+  lands a record held unread.
+- **The search.** The census finds a line edge in a face only
+  (`sweep_edge_face`, `sweep_edge_in_curved_face`), so a closed circle
+  lying in a plane face it does not bound, both walls going into the face's
+  material, passes unread (the slab `brick((-3,3),(-1,0),(-3,3))` less the
+  full revolve about y of the triangle `(1,0),(0.5,-0.5),(1.5,-0.5)`,
+  merged coplanar).
