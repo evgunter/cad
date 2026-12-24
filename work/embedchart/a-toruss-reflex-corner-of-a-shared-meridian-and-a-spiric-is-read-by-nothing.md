@@ -5,7 +5,7 @@ title: A torus's reflex corner of a meridian and a spiric is refused where the p
 status: open
 opened: 2026-12-24
 priority: P3
-cost: S
+cost: E
 ---
 
 ## Finding
