@@ -86,17 +86,15 @@ fn turned(corners: &[(f64, f64, f64)], rim: usize, fillet: bool, size: f64) -> t
     .into_body()
 }
 
-/// **A groove's chamfer, and the two chamfers that are no cone, survive
-/// the trip.** The groove is a half circle cut into a flat, so its rim is
-/// a torus meeting a plane. The ridge chamfers to a flat ring between two
-/// circles, and the flange's edge, a V turned on its side, to a cylinder.
+/// **A groove's chamfer survives the trip**: a half circle cut into a
+/// flat, so its rim is a torus meeting a plane.
 ///
 /// The groove's fillet exports, and refuses to come back: its band touches
 /// the groove's wall along a circle, two tori about one axis, which
 /// `geom_brep::coaxial_tangent_circle` does not read
 /// (`work/importgate/a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import.md`).
 #[test]
-fn blends_round_a_shared_axis_round_trip_through_step() {
+fn a_grooves_chamfer_round_trips_through_step() {
     let groove = [
         (1.0, 0.0, 0.0),
         (3.0, 0.0, 0.0),
@@ -125,6 +123,12 @@ fn blends_round_a_shared_axis_round_trip_through_step() {
         &turned(&groove, 3, false, 0.05),
         &["TOROIDAL_SURFACE(", "CONICAL_SURFACE("],
     );
+}
+
+/// A ridge chamfers to a flat ring between two circles, and it survives
+/// the trip.
+#[test]
+fn a_flat_chamfer_round_trips_through_step() {
     let ridge = [
         (1.0, 0.0, 0.0),
         (2.0, 0.0, 0.0),
@@ -136,6 +140,12 @@ fn blends_round_a_shared_axis_round_trip_through_step() {
         &turned(&ridge, 3, false, 0.1),
         &["PLANE(", "CONICAL_SURFACE("],
     );
+}
+
+/// A flange's edge, a V turned on its side, chamfers to a cylinder, and it
+/// survives the trip.
+#[test]
+fn a_cylindrical_chamfer_round_trips_through_step() {
     let flange = [
         (1.0, 0.0, 0.0),
         (1.5, 0.0, 0.0),

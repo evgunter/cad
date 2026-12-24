@@ -37,7 +37,7 @@ A fillet against a torus wall is the second too (PR 10369): a half-round
 groove of tube 0.3 in a flat, its rim filleted at 0.05, refuses on the edge
 where the band leaves the groove's wall. Its chamfer comes back.
 `crates/step-import/tests/verbs_chamfer_roundtrip.rs`
-(`blends_round_a_shared_axis_round_trip_through_step`) holds both, and its
+(`a_grooves_chamfer_round_trips_through_step`) holds both, and its
 fillet turns to a round trip when the arm is built.
 
 ## Why
