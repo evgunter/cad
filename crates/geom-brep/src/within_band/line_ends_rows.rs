@@ -16,7 +16,7 @@ fn band() -> Band {
 
 /// The first escalation a reading logs: its predicate, and whether it is
 /// a terminal sliver.
-type First = Option<(&'static str, bool)>;
+type First = Option<(geom_core::Predicate, bool)>;
 
 /// The line from `(0, 0, start)` along `x`, rising `rise` a metre, against
 /// the plane `z = floor`, over `params`: its answer and first escalation.
