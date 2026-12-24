@@ -2,12 +2,14 @@
 id: a-box-with-rounded-bottom-edges-cannot-be-shelled-open
 kind: issue
 title: a box with its edges rounded, bottom edges among them, cannot be shelled open at the top: three refusals by which edges are round, one of them "a kernel defect"
-status: review
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: H
 refs: [an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement, opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth]
 branch: shell/rounded-box
+closed: 2026-12-24
+pr: 10256
 ---
 
 ## Finding
@@ -159,3 +161,8 @@ the flat beside the round refuses without that advice
 A normal verb refused on normal geometry: a rounded box, hollowed and open
 at the top. The refusals leave the person nothing to change, and one says it
 is a kernel defect.
+
+## Closed
+
+2026-12-24, by PR 10256. The opening beside a tangent round goes on in the
+two rows named under *What is left*, which one lane holds.
