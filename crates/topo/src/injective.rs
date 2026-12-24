@@ -1577,7 +1577,7 @@ impl Boundary {
             .as_ref()
             .and_then(|h| {
                 h.trimmed
-                    .as_ref()?
+                    .as_ref().filter(|_| std::env::var_os("NOTRIM").is_none())?
                     .extent(|p| is_zero(p.far, band) && off(p.vertex))
             })
             .or(self.extent)
@@ -26771,6 +26771,7 @@ fn seam_of(
     let &[(e, _), (o, _)] = near.edges.as_slice() else {
         return None;
     };
+    if std::env::var_os("NOSEAM").is_some() { return None; }
     let both = [x.edges.get(e)?.key, x.edges.get(o)?.key];
     [px, py]
         .iter()
