@@ -840,7 +840,8 @@ fn graze_window<T: Decide>(
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
 /// overlap, in the gap or in the zero band, or the place turning on a run
 /// read in the gap; its meter ([`super::carrier_distance::END_RUN_BUDGET`])
-/// where it turns on a run not certified within its budget.
+/// where it turns on a run read uncertified with no diagnosis: its budget
+/// spent with no point read in the gap, or a point with no distance.
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,

@@ -95,7 +95,7 @@
 //! [`line_off_cylinder_sup`] and [`line_off_cone_form`] for a line over
 //! the edge's interval), converted to
 //! metres per part of the twin net's knot spans, each cut into equal
-//! parts in the composite's own ring (`CurveCertData::with_breaks`; the
+//! parts in the composite's own ring (`ComposedCurve::cut`; the
 //! net itself is never refined through an `f64` plan, which would
 //! re-round it): first the parts its own turn needs
 //! (`pcurve_cache::Parts::ByTurn`), and `INCIDENCE_CUTS` parts where
@@ -116,12 +116,12 @@
 //! `|f| / ((r + max(0, r − D₁))·((ρ_min + R)² − r²))` with
 //! `D₁ = |f| / (r·((ρ_min + R)² − r²))`, whose lever `(ρ_min + R)² − r²`
 //! must decide positive the same way (a spindle torus's inner sheet
-//! drives it negative). `ρ_min` and `(σz)_min` are
-//! read off each part's own controls (`piece_controls`, ratios in the
-//! scalar; `part_floors`: the box's nearest point maxed with the
-//! chord-support bound where its divisor certifies). The composite
-//! takes no root; `ρ_min` takes one square root of a scalar bound, in
-//! the scalar's outward-rounded arithmetic. **Fidelity** is the
+//! drives it negative). `ρ_min` and `(σz)_min` are read off each part's
+//! own controls (`ComposedSpans::controls`, ratios in the scalar;
+//! `part_floors`: the box's nearest point maxed with the chord-support
+//! bound where its divisor certifies). The composite takes no root;
+//! `ρ_min` takes one square root of a scalar bound, in the scalar's
+//! outward-rounded arithmetic. **Fidelity** is the
 //! stored net's distance from `ξ̂` (`max |qᵢ − q̂ᵢ|`, the partition of
 //! unity) through `N`'s Lipschitz bound on the segment between them:
 //! `max(1, R/ρ)` on the cylinder, `r/|ξ|` on the sphere,
@@ -158,9 +158,10 @@
 //! does not reach the axis. Sector, branch and incidence
 //! are decided over the pieces and spans the edge's interval `[t0, t1]`
 //! overlaps; a piece wholly outside it is not the edge's. The azimuth
-//! period gate reads the image's sweep on a cover finer than its pieces
-//! (`SWEEP_CUTS` a piece, graded toward both ends by `SWEEP_GRADE`
-//! halvings), so a whole turn certifies and a sweep past one refuses.
+//! period gate reads the image's sweep on a cover finer than its pieces,
+//! so a whole turn certifies and a sweep past one refuses: `SWEEP_CUTS`
+//! parts a piece, graded toward both ends by `SWEEP_GRADE` halvings, of
+//! the pieces whose own box does not already lie in the sweep.
 //!
 //! **The rate** (`ProjectedImage::rate_box`) is read per piece the asked
 //! span overlaps. At `f64` a break is the start of the piece after it,
@@ -1241,10 +1242,14 @@ pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
         let (span, _) = kv.span_range(stretch);
         let held_ends = (held_param(knots, ends.0), held_param(knots, ends.1));
         let window: Vec<[T; N]> = span.window().map(&homogeneous).collect();
-        let channels: [Vec<T>; N] = core::array::from_fn(|k| {
-            let line: Vec<T> = window.iter().map(|c| c[k]).collect();
-            T::restrict_window(&line, span, held, ends, held_ends)
-        });
+        let lines: [Vec<T>; N] = core::array::from_fn(|k| window.iter().map(|c| c[k]).collect());
+        let channels: [Vec<T>; N] = T::restrict_windows(
+            lines.each_ref().map(Vec::as_slice),
+            span,
+            held,
+            ends,
+            held_ends,
+        );
         let controls = (0..channels[0].len())
             .map(|j| core::array::from_fn(|k| channels[k][j]))
             .collect();
@@ -1594,13 +1599,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
         first: ChartWindow<T>,
         rest: impl Iterator<Item = ChartWindow<T>>,
     ) -> ChartWindow<T> {
-        let w = rest.fold(first, |o, w| ChartWindow {
+        self.place_box(rest.fold(first, Self::hull_of))
+    }
+
+    /// The hull of two windows.
+    fn hull_of(o: ChartWindow<T>, w: ChartWindow<T>) -> ChartWindow<T> {
+        ChartWindow {
             u_min: o.u_min.min(w.u_min),
             u_max: o.u_max.max(w.u_max),
             v_min: o.v_min.min(w.v_min),
             v_max: o.v_max.max(w.v_max),
-        });
-        self.place_box(w)
+        }
     }
 
     /// The window a poison read answers: [`poison_from`] of `seed` in
@@ -1713,42 +1722,26 @@ impl<T: SpanLocate> ProjectedImage<T> {
     }
 
     /// The channel ranges over `[t0, t1]` read on a cover finer than the
-    /// pieces: each piece cut into [`SWEEP_CUTS`] equal parts, and the
+    /// pieces: each piece cut into parts ([`Self::sweep_cuts`]), and the
     /// parts `[t0, t1]` overlaps boxed on their piece's branch. The
     /// period gate's reading (check 2): a piece's box is as wide as its
     /// sector allows, so the hull of piece boxes over-reads a long sweep
     /// by up to a sector at each end, while a short part's box is tight
     /// to the part's own sweep.
+    ///
+    /// The two end pieces are read in parts, and of the pieces between
+    /// them those that [`Self::hull_past`] asks for, by their own boxes.
+    /// The answer is a hull of some of the parts' boxes, never wider than
+    /// the hull of all of them, and holds every piece.
+    ///
+    /// **It is a bound in its values alone.** A derivative channel is the
+    /// tangent of the parts that were read: a piece that ties the hull is
+    /// not, and its tangent is not hulled in. The period gate decides on
+    /// the values.
     pub(super) fn sweep_box(&self, t0: T, t1: T) -> ChartWindow<T> {
         let knots = self.breaks.knots();
         let pieces = self.pieces();
-        let mut fine = Vec::with_capacity(pieces * SWEEP_CUTS + 2 * usize::from(SWEEP_GRADE) + 1);
-        fine.push(knots[1]);
-        for k in 0..pieces {
-            let (a, b) = (knots[k + 1], knots[k + 2]);
-            #[allow(clippy::cast_precision_loss)]
-            let step = (b - a) / SWEEP_CUTS as f64;
-            // The partition's two ends are graded geometrically, so the
-            // parts there are short enough that their boxes read the
-            // sweep's ends tightly.
-            if k == 0 {
-                fine.extend(
-                    (1..=SWEEP_GRADE)
-                        .rev()
-                        .map(|j| a + step * 0.5f64.powi(i32::from(j))),
-                );
-            }
-            for c in 1..SWEEP_CUTS {
-                #[allow(clippy::cast_precision_loss)]
-                fine.push(a + step * c as f64);
-            }
-            if k + 1 == pieces {
-                fine.extend((1..=SWEEP_GRADE).map(|j| b - step * 0.5f64.powi(i32::from(j))));
-            }
-            fine.push(b);
-        }
-        fine.dedup();
-        let fine = breaks_vector(&fine);
+        let fine = breaks_vector(&self.sweep_cuts());
         let (Some(lo), Some(hi)) = (
             self.carrier.piece_param(t0).locate_spans(&fine),
             self.carrier.piece_param(t1).locate_spans(&fine),
@@ -1757,21 +1750,104 @@ impl<T: SpanLocate> ProjectedImage<T> {
         };
         let first = lo.first.index().min(hi.first.index()) - 1;
         let last = lo.last.index().max(hi.last.index()) - 1;
-        let cuts = fine.knots();
-        let part = |j: usize| {
+        // The cuts without the clamped vector's first repeat: part `j` is
+        // `[cuts[j], cuts[j + 1]]`.
+        let cuts = &fine.knots()[1..];
+        let part = |k: usize, j: usize| {
             // The cuts are a knot vector's, so a part's ends are ordered
             // numbers; a pair that is not names no part, and reads as
             // poison.
-            let Some(part) = ParamRange::new(cuts[j + 1], cuts[j + 2]) else {
-                return Self::poison_window(t0 + t1);
-            };
-            // The piece holding the part is the one its start locates
-            // in: the start is inside it and the part does not cross a
-            // break.
-            let k = self.breaks.span_range(part).0.index() - 1;
-            self.window(k, &self.frame_box_on(k, part, t0, t1))
+            ParamRange::new(cuts[j], cuts[j + 1]).map_or_else(
+                || Self::poison_window(t0 + t1),
+                |part| self.window(k, &self.frame_box_on(k, part, t0, t1)),
+            )
         };
-        self.placed_hull(part(first), (first + 1..=last).map(part))
+        // The piece holding a part is the one its start locates in: the
+        // start is inside it and the part does not cross a break.
+        let piece_of = |j: usize| knots[1..=pieces].partition_point(|&b| b <= cuts[j]) - 1;
+        // `hull` and piece `k`'s parts, `first` being in every hull.
+        let with_parts = |hull: ChartWindow<T>, k: usize| {
+            let starts_before = |b: f64| cuts.partition_point(|&c| c < b);
+            let (from, to) = (starts_before(knots[k + 1]), starts_before(knots[k + 2]));
+            (from.max(first + 1)..to.min(last + 1))
+                .map(|j| part(k, j))
+                .fold(hull, Self::hull_of)
+        };
+        let (start, end) = (piece_of(first), piece_of(last));
+        let mut hull = with_parts(part(start, first), start);
+        if end > start {
+            hull = with_parts(hull, end);
+        }
+        let between = (start + 1..end)
+            .map(|k| (k, self.window(k, &self.frame_box_clipped(k, t0, t1))))
+            .collect();
+        self.place_box(Self::hull_past(hull, between, with_parts))
+    }
+
+    /// The parameters [`Self::sweep_box`] cuts the partition at: every
+    /// piece into [`SWEEP_CUTS`] equal parts, and the partition's two end
+    /// parts graded geometrically ([`SWEEP_GRADE`]), short enough that
+    /// their boxes read the sweep's ends tightly.
+    fn sweep_cuts(&self) -> Vec<f64> {
+        let knots = self.breaks.knots();
+        let pieces = self.pieces();
+        let mut cuts = Vec::with_capacity(pieces * SWEEP_CUTS + 2 * usize::from(SWEEP_GRADE) + 1);
+        cuts.push(knots[1]);
+        for k in 0..pieces {
+            let (a, b) = (knots[k + 1], knots[k + 2]);
+            #[allow(clippy::cast_precision_loss)]
+            let step = (b - a) / SWEEP_CUTS as f64;
+            let halved = |j: u8| step * 0.5f64.powi(i32::from(j));
+            if k == 0 {
+                cuts.extend((1..=SWEEP_GRADE).rev().map(|j| a + halved(j)));
+            }
+            #[allow(clippy::cast_precision_loss)]
+            cuts.extend((1..SWEEP_CUTS).map(|c| a + step * c as f64));
+            if k + 1 == pieces {
+                cuts.extend((1..=SWEEP_GRADE).map(|j| b - halved(j)));
+            }
+            cuts.push(b);
+        }
+        cuts.dedup();
+        cuts
+    }
+
+    /// **`hull` grown to hold every piece of `coarse`, reading few of them
+    /// finely.** Each comes with its own box, which holds all that
+    /// `with_parts` would add for it. A piece whose box does not certify on
+    /// some side is read. Then, side by side, the furthest-reaching piece
+    /// left is read while its box may reach past the hull: at its most,
+    /// past the least that the hull certainly reaches.
+    fn hull_past(
+        mut hull: ChartWindow<T>,
+        coarse: Vec<(usize, ChartWindow<T>)>,
+        with_parts: impl Fn(ChartWindow<T>, usize) -> ChartWindow<T>,
+    ) -> ChartWindow<T> {
+        let mut left = Vec::with_capacity(coarse.len());
+        for (k, own) in coarse {
+            let reach = Side::ALL.map(|side| side.reach(&own));
+            if reach.iter().all(Option::is_some) {
+                left.push((k, own));
+            } else {
+                hull = with_parts(hull, k);
+            }
+        }
+        for side in Side::ALL {
+            let most = |(_, own): &(usize, ChartWindow<T>)| side.reach(own).map(|(_, most)| most);
+            while let Some((at, most)) = left
+                .iter()
+                .enumerate()
+                .filter_map(|(at, piece)| Some((at, most(piece)?)))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+            {
+                // A side the hull has lost to poison stays lost.
+                if side.reach(&hull).is_none_or(|(least, _)| most <= least) {
+                    break;
+                }
+                hull = with_parts(hull, left.swap_remove(at).0);
+            }
+        }
+        hull
     }
 }
 
@@ -1992,6 +2068,33 @@ impl<T: SpanLocate> ProjectedImage<T> {
 /// `work/pcert/projected-check4-incidence-can-falsely-refuse-in-the-sliver-below-the-band.md`).
 /// Limb 2's rounds start at as many.
 pub(crate) const INCIDENCE_CUTS: usize = 8;
+
+/// A side of a [`ChartWindow`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    UMin,
+    UMax,
+    VMin,
+    VMax,
+}
+
+impl Side {
+    const ALL: [Self; 4] = [Self::UMin, Self::UMax, Self::VMin, Self::VMax];
+
+    /// How far `w` reaches outward on this side (`−u_min`, `u_max`,
+    /// `−v_min`, `v_max`), at its least and its most; `None` where the
+    /// value does not certify.
+    fn reach<T: SpanLocate>(self, w: &ChartWindow<T>) -> Option<(f64, f64)> {
+        let above = |x: T| x.structure_ends().map(|x| (x.lo(), x.hi()));
+        let below = |x: T| above(x).map(|(lo, hi)| (-hi, -lo));
+        match self {
+            Self::UMin => below(w.u_min),
+            Self::UMax => above(w.u_max),
+            Self::VMin => below(w.v_min),
+            Self::VMax => above(w.v_max),
+        }
+    }
+}
 
 /// How many equal parts [`ProjectedImage::sweep_box`] cuts a piece into.
 const SWEEP_CUTS: usize = 16;
@@ -5256,3 +5359,7 @@ mod one_reading_rows;
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod old_formula_rows;
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod sweep_rows;
