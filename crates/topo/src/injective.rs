@@ -17965,7 +17965,17 @@ fn reach_before(
 /// of `R` past both the vertex and `O`'s reach that way ([`reach_before`])
 /// holds none of the boundary. It is a rectangle that holds the line's
 /// continuation past the vertex, which lies outside the face, so all of it
-/// does, and it is cut off: no point of the face is dropped. Where `O` does
+/// does, and it is cut off: no point of the face is dropped.
+///
+/// **So every point of the face in the cell is in what is left.** A point of
+/// the face in `R` past both would be joined to the line's continuation there
+/// by a segment in that part, which crosses none of the boundary, and the
+/// continuation is outside the face. The part is convex, and it is read on
+/// `R` as certified: no edge or wall but `E` and `O` is in reach, `E` lies on
+/// one side of the vertex by its own row, and `O`'s reach is enclosed over
+/// every parameter at which it can be in `R`. `R` is never cut below the
+/// vertex, so what is left always holds the corner: in a cell wholly past the
+/// vertex it is the vertex's line, and holds none of the face. Where `O` does
 /// not run on past the vertex, the side then ends there but for the
 /// enclosure of `O`'s reach, and lies on its edge ([`Along::on_edges`])
 /// where that is within what a cover allows ([`covered`]).
@@ -43572,6 +43582,16 @@ mod presentation_rows {
         above: bool,
         read: impl FnOnce(&Boundary, Result<Presentation<'_>, Unpresented>) -> R,
     ) -> R {
+        in_iso_and_row(ctrl, above, (0.48, 0.52), read)
+    }
+
+    /// [`at_iso_and_row`] in the cell `(0.58, 0.62) × v`.
+    fn in_iso_and_row<R>(
+        ctrl: [(f64, f64); 2],
+        above: bool,
+        v: (f64, f64),
+        read: impl FnOnce(&Boundary, Result<Presentation<'_>, Unpresented>) -> R,
+    ) -> R {
         let s = skewed_net(0.3);
         let b = iso_and_row(&s, ctrl, above);
         let local = Local {
@@ -43585,7 +43605,7 @@ mod presentation_rows {
             whole: false,
             boundary: &b,
             u: (0.58, 0.62),
-            v: (0.48, 0.52),
+            v,
             local: &local,
             ball: Ball::holding(origin(), origin()),
         };
@@ -43666,6 +43686,127 @@ mod presentation_rows {
                     assert_eq!(a.on_edges, on, "{why}");
                 });
             }
+        }
+    }
+
+    /// The row straight to `rise` past the vertex at its far end, out of the
+    /// line's edge.
+    fn rising(rise: f64, above: bool) -> [(f64, f64); 2] {
+        let out = if above { -1.0 } else { 1.0 };
+        [(0.35, 0.5 + out * rise / 2.0), (0.1, 0.5 + out * rise)]
+    }
+
+    /// **A plane by the line's edge, off every axis**, unit normal: tilted 0.4
+    /// out of [`skewed_net`]'s plane, `ψ` rising into the face, and turned about
+    /// the iso `u = 0.6` so that along it `ψ` is zero at the cell's end on the
+    /// line's edge and `at_vertex` at the vertex, growing on past it.
+    fn plane_by_the_iso(at_vertex: f64, above: bool) -> Psi {
+        let (c, s) = (0.3_f64.cos(), 0.3_f64.sin());
+        let (tilt_c, tilt_s) = (0.4_f64.cos(), 0.4_f64.sin());
+        let (end, on) = if above { (0.52, -1.0) } else { (0.48, 1.0) };
+        let turn = on * at_vertex / 0.02;
+        // Into the face, square to the iso; and up along the iso.
+        let (across, up) = (Vec3::new(-s, c, 0.0), Vec3::new(c, s, 0.0));
+        let n = across * tilt_c + up * turn + Vec3::new(0.0, 0.0, tilt_s);
+        Psi::Linear {
+            n: n.map(iv0),
+            q: Point3::new(iv0(0.6 + end * c), iv0(end * s), iv0(0.0)),
+        }
+    }
+
+    /// **What is cut away of a line corner's rectangle is not asked, and what is
+    /// kept is** ([`present_line_corner`]), by a plane off every axis that stands
+    /// off the line's edge by `at_vertex` ε at the vertex and by twice that at the
+    /// cell's end past it ([`plane_by_the_iso`]).
+    ///
+    /// - The other edge level with the vertex: nothing of the face is past it, and
+    ///   the plane is read where it is within ε at the vertex, though it is past ε
+    ///   in what was cut away.
+    /// - 1.1 ε off at the vertex, in what is kept: not read.
+    /// - The other edge rising past the vertex: the face is there, and the same
+    ///   plane, past ε under the row, is not read.
+    ///
+    /// Either way off. Red if the rectangle runs on to the cell's end, or if it is
+    /// cut at the vertex under a row that rises past it.
+    #[test]
+    fn a_plane_past_a_line_corners_vertex_is_asked_where_the_face_is() {
+        let eps = band().zero();
+        // At the cell's far column the row stands `rise · 0.04` past the vertex,
+        // where the plane is off by `1 + rise · 2` times `at_vertex`.
+        for (rise, at_vertex, reads) in [
+            (0.0, 0.9, true),
+            (0.0, 1.1, false),
+            (-0.3, 0.9, true),
+            (-0.3, 1.1, false),
+            (0.3, 0.9, false),
+            (0.3, 0.5, true),
+        ] {
+            for above in [false, true] {
+                for way in [1.0, -1.0] {
+                    let psi = plane_by_the_iso(way * at_vertex * eps, above);
+                    at_iso_and_row(rising(rise, above), above, |_, got| {
+                        let why = format!("rise {rise}, {at_vertex} ε, {way}, above {above}");
+                        let Ok(Presentation::Of(q)) = got else {
+                            panic!("presented: {why}");
+                        };
+                        let side = sign_on(&psi, None, &q, None, band()).map(|d| d.side());
+                        assert_eq!(side, reads.then_some(Sign::Positive), "{why}");
+                    });
+                }
+            }
+        }
+    }
+
+    /// **A plane that lists the line's edge, and not its whole line, reads the side
+    /// only where it lies on the edge** ([`Along::on_edges`]): a row level with the
+    /// vertex, and not one that rises past it by a few ε, whose side runs past the
+    /// edge. Red if the side is said to be on its edge whatever the row does.
+    #[test]
+    fn a_plane_listing_a_line_corners_edge_reads_no_side_past_it() {
+        let few_eps = 4.0 * band().zero() * (0.5 / 0.02);
+        let listing = On {
+            run: None,
+            edges: vec![edge(31)],
+            vertices: Vec::new(),
+            whole: false,
+            banded: Banded::default(),
+        };
+        for (rise, reads) in [(0.0, true), (few_eps, false)] {
+            for above in [false, true] {
+                let psi = plane_by_the_iso(0.0, above);
+                at_iso_and_row(rising(rise, above), above, |_, got| {
+                    let Ok(Presentation::Of(q)) = got else {
+                        panic!("presented: rise {rise}, above {above}");
+                    };
+                    let side = sign_on(&psi, Some(&listing), &q, None, band());
+                    let want = reads.then_some(Sign::Positive);
+                    assert_eq!(side.map(|d| d.side()), want, "rise {rise}, above {above}");
+                });
+            }
+        }
+    }
+
+    /// **A cell wholly past the vertex and the other edge keeps the vertex's own
+    /// line**: none of the face is in it, and the rectangle is not empty but as thin
+    /// as the vertex's reading, still signed. Red if it is refused, or if it runs
+    /// into the cell.
+    #[test]
+    fn a_cell_past_a_line_corners_vertex_is_presented_by_the_vertexs_line() {
+        for (above, v) in [(false, (0.505, 0.52)), (true, (0.48, 0.495))] {
+            let psi = plane_by_the_iso(0.0, above);
+            in_iso_and_row(rising(0.0, above), above, v, |_, got| {
+                let Ok(Presentation::Of(q)) = got else {
+                    panic!("presented: above {above}");
+                };
+                let thin = few_ulps(1.0);
+                assert!(
+                    q.y.0 <= q.y.1 && 0.5 - q.y.0 <= thin && q.y.1 - 0.5 <= thin,
+                    "the vertex's line: {:?}",
+                    q.y
+                );
+                let side = sign_on(&psi, None, &q, None, band()).map(|d| d.side());
+                assert_eq!(side, Some(Sign::Positive), "above {above}");
+            });
         }
     }
 
