@@ -1,5 +1,5 @@
 //! The signed winding of a planar boundary around a normal — the
-//! `bool_ring_run_winding` predicate, stated once for the `topo` sites
+//! `LoopWindingRead::RingRun` predicate, stated once for the `topo` sites
 //! that ask it. Of a stored loop: the merge's role assigner
 //! (`merge_faces`' `merged_outline_ring`), which ASSIGNS outer/ring
 //! roles by it; tier 3's check 6 planar arm (`validate`), which
@@ -8,13 +8,24 @@
 //! role; and the chord joiner's `loop_holds_outer`, which reads
 //! which side of a one-site loop holds a face's outer. Of an OPEN run
 //! closed by the chord the join will mint: the boolean join's ring lane
-//! (`boolean::join::ring_run_ccw`), to pick an island's new outer
-//! boundary. Of a spline face's loops in its `(u, v)` chart: tier 3's
-//! check 6 spline reading (`crate::spline_trim::chart_side`), which
-//! reads the chart's chains itself and decides their metered area
-//! through this module's ladder ([`winding_refined`]). One home is what
-//! keeps them from answering about different carrier sets, by different
-//! claims, or by different arithmetic.
+//! (`boolean::join::ring_run_turn`), to pick an island's new outer
+//! boundary, and the fate cut's (`boolean::fate`), to pick the outer
+//! loop of the piece a kept edge closes in a ring; of the one closed
+//! curve such a cut mints, the same. Of a spline face's loops in its
+//! `(u, v)` chart: tier 3's check 6 spline reading
+//! (`crate::spline_trim::chart_side`), which reads the chart's chains
+//! itself and decides their metered area through this module's ladder
+//! ([`winding_refined`]). One home is what keeps them from answering
+//! about different carrier sets, by different claims, or by different
+//! arithmetic.
+//!
+//! The ring lane asks here only of a run that no record of the operation
+//! shows going back along its own chord (`boolean::join`'s
+//! `folds_back`): one that does encloses nothing, and has no winding to
+//! read. A `Zero` on a run it does ask of is one the band cannot tell
+//! from a run with no inside, and that lane then asks whether the run's
+//! corners stand on the chord (`corners_on_chord`), and refuses it where
+//! they do not.
 //!
 //! # Dimension (audit F4, `docs/predicate-dimension-audit.md`)
 //!
@@ -27,7 +38,7 @@
 //! enclosed region away. A margin above ε says "this boundary encloses
 //! material no ε-scale point perturbation can unwind"; one below it
 //! says the region is thinner than the model's own resolution.
-//! Precedent: the splitter's `split_section_area` (2|A|/P, the same mean width).
+//! Precedent: the splitter's `SplitJoinRead::SectionArea` (2|A|/P, the same mean width).
 //!
 //! `P` is the closed region's own boundary: each half-edge contributes
 //! its arc length (below), and an open run's closing curve is one more
@@ -117,6 +128,7 @@ use geom::Curve3;
 use geom_brep::props::{
     NoTermAt, SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind,
 };
+use geom_core::decision::Escalation;
 use geom_core::{Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
@@ -124,12 +136,23 @@ use crate::entity::{EntityId, HalfEdgeKey, LoopKey, VertexKey};
 use crate::live::linked;
 use crate::props::QuadLaneOf;
 
-/// The winding decision's predicate name: the K-stats key its margin is
-/// recorded under, and the name an escalation of it carries. Every margin
-/// under it is a length in metres: a plane's mean width `2A/P`, and a
-/// spline chart's `2A·lever/P`, its chart mean width taken to metres by
-/// the least stretch over the region (`crate::spline_trim::chart_side`).
-pub(crate) const WINDING_PREDICATE: &str = "bool_ring_run_winding";
+geom_core::decisions! {
+    /// Which way a loop winds.
+    pub enum LoopWindingRead {
+        /// Which way a ring's run winds about its face.
+        ///
+        /// The winding decision's predicate name: the K-stats key
+        /// its margin is recorded under, and the name an escalation
+        /// of it carries. Every margin under it is a length in
+        /// metres: a plane's mean width `2A/P`, and a spline
+        /// chart's `2A·lever/P`, its chart mean width taken to
+        /// metres by the least stretch over the region
+        /// (`crate::spline_trim::chart_side`).
+        RingRun,
+        /// A coarser enclosure of the winding settles it.
+        EnclosureRefine,
+    }
+}
 
 /// [`Body::planar_run_winding_decided`]'s refusal: the run's walk from
 /// its first half came back round to it without reaching its last, so
@@ -278,7 +301,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// the `next`-order arc from `h1` through `h2` — closed by `closing`
     /// from `h2`'s end back to `h1`'s start: the region the boolean
     /// join's ring lane walls off as an island's new face
-    /// (`boolean::join::ring_run_ccw`). The sum, the carrier set and the
+    /// (`boolean::join::ring_run_turn`). The sum, the carrier set and the
     /// claim are [`Body::planar_loop_winding_decided`]'s; the closing
     /// curve is the one thing a run adds. `Ok(Err(_))` for a run the sum
     /// does not wind, as for a cycle; [`RunMissesEnd`]
@@ -301,6 +324,20 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .winding_walk(h1, EntityId::HalfEdge(h1), "next", |he, _| he == h2)
             .ok_or(RunMissesEnd)?;
         Ok(self.winding_of_halves(&run, Closing::Run(closing), normal, band))
+    }
+
+    /// The signed winding around `normal` of the region one closed curve
+    /// bounds, run with its parameter: the cycle of the one edge a fate
+    /// cut will mint along it (`boolean::fate::circular`), by
+    /// [`Body::planar_loop_winding_decided`]'s sum and claim.
+    pub(crate) fn closed_curve_winding(
+        (carrier, params): (&Curve3<T>, (T, T)),
+        normal: Vec3<T>,
+        band: geom_core::Band,
+    ) -> Winding {
+        let start = carrier.eval(params.0);
+        let step = (start, Some(((carrier, params), true)));
+        Self::winding_of_steps(&[step], start, None, false, normal, band)
     }
 
     /// The halves from `first` (`holder`'s field `field`) in `next`
@@ -437,10 +474,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let closing_term = closing.and_then(|(c, fwd)| closed_segment_term(c, fwd));
         let (area, perimeter) = winding_sum(&points, end, closing_term, open, normal);
         Ok(crate::validate::decide_reported(
-            WINDING_PREDICATE,
+            LoopWindingRead::RingRun,
             Margin::over_lever(area, perimeter),
             band,
-        ))
+        )
+        .map_err(Escalation::erased))
     }
 
     /// [`Body::winding_of_halves`] for a cycle carrying an edge read by
@@ -449,7 +487,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// certified lane and each edge built once ([`SegmentQ::of`]), a
     /// spiric's or a spline's bulge its certified enclosure at
     /// [`ENCLOSURE_PIECES`]' counts in turn, until the winding is decided
-    /// (**`planar_winding_enclosure_refine`**: the same margin, read
+    /// (**`LoopWindingRead::EnclosureRefine`**: the same margin, read
     /// where a finer enclosure may yet decide it). A count at which an
     /// edge has no term (a spiric piece whose `f` is not certified
     /// positive) reads nothing, and the next is tried; with none at the
@@ -515,8 +553,8 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
 
 /// **A winding read off enclosures refined to a decision**: the margin
 /// `margin` reads at each of the caller's `rungs` in turn, coarse to fine
-/// (a planar cycle's [`ENCLOSURE_PIECES`], a chart's halvings), decided as [`WINDING_PREDICATE`] at the first count where it
-/// decides (**`planar_winding_enclosure_refine`**: the same margin, read
+/// (a planar cycle's [`ENCLOSURE_PIECES`], a chart's halvings), decided as `LoopWindingRead::RingRun` at the first count where it
+/// decides (**`LoopWindingRead::EnclosureRefine`**: the same margin, read
 /// where a finer enclosure may yet decide it), else at the finest, where
 /// a margin in band is `Zero` and an undecided one escalates. A count at
 /// which `margin` reads nothing is passed over; at the finest its error
@@ -542,21 +580,19 @@ pub(crate) fn winding_refined<R: Copy, E>(
         let Ok(read) = margin(pieces) else {
             continue;
         };
-        if crate::validate::decide("planar_winding_enclosure_refine", read, band)
+        if crate::validate::decide(LoopWindingRead::EnclosureRefine, read, band)
             .is_ok_and(|sign| zero_settles || sign != geom_core::Sign::Zero)
         {
-            return Ok(crate::validate::decide_reported(
-                WINDING_PREDICATE,
-                read,
-                band,
-            ));
+            return Ok(
+                crate::validate::decide_reported(LoopWindingRead::RingRun, read, band)
+                    .map_err(Escalation::erased),
+            );
         }
     }
-    Ok(crate::validate::decide_reported(
-        WINDING_PREDICATE,
-        margin(finest)?,
-        band,
-    ))
+    Ok(
+        crate::validate::decide_reported(LoopWindingRead::RingRun, margin(finest)?, band)
+            .map_err(Escalation::erased),
+    )
 }
 
 /// **The winding sum's area and perimeter** (module docs), at any

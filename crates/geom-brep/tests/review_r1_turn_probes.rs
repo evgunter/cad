@@ -336,7 +336,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                             let span = t1 - t0;
                             let rate = InfSpeed::new(r);
                             let fwd = decide_reported(
-                                "interval_span_forward",
+                                geom_brep::IntervalSpan::Forward,
                                 Margin::metered(span, rate),
                                 band,
                             );
@@ -350,11 +350,11 @@ fn r1_circle_check_two_records_the_same_stream() {
                             format!(
                                 "wind {:?}",
                                 decide(
-                                    "interval_span_winding",
+                                    geom_brep::IntervalSpan::Winding,
                                     Margin::metered(TAU - span, rate),
                                     band
                                 )
-                                .map_err(|e| format!("{:?}", e.margin))
+                                .map_err(|e| format!("{:?}", e.source().margin))
                             )
                         })();
                         let old_rec = old_b.finish();
@@ -362,7 +362,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                         let new = (|| {
                             let rate = Exact::new(r);
                             let extent = match Extent::forward(
-                                "interval_span_forward",
+                                geom_brep::IntervalSpan::Forward.key(),
                                 t0,
                                 t1,
                                 InfSpeed::new(r),
@@ -383,7 +383,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                                 }
                             };
                             let got = Period::new(TAU).turn(
-                                TurnRows::exact("interval_span_winding"),
+                                TurnRows::exact(geom_brep::IntervalSpan::Winding.key()),
                                 extent,
                                 rate,
                                 band,

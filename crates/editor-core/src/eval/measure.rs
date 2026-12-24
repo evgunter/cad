@@ -14,16 +14,16 @@
 //! |-----------|------|-------------|-------|
 //! | `distance` | vertex x vertex | `‖p_b − p_a‖` | none — an exact norm |
 //! | `distance` | vertex x plane face | `\|(p − o)·n̂\|` | none — a metre projection on a unit normal |
-//! | `distance` | plane face x plane face | `\|(o_b − o_a)·n̂_a\|`, PARALLEL required | `carrier_pose_planes_parallel` at the centre separation |
-//! | `distance` | cylinder face x cylinder face | axis-line distance minus nothing: `‖Δo − (Δo·â)â‖`, PARALLEL required | `carrier_pose_axes_parallel` at the axis separation |
+//! | `distance` | plane face x plane face | `\|(o_b − o_a)·n̂_a\|`, PARALLEL required | `geom_brep::PoseRead::PlanesParallel` at the centre separation |
+//! | `distance` | cylinder face x cylinder face | axis-line distance minus nothing: `‖Δo − (Δo·â)â‖`, PARALLEL required | `geom_brep::PoseRead::AxesParallel` at the axis separation |
 //! | `distance` | point (a vertex or a point pose) x point, axis or plane pose | `‖q − p‖`, the point's offset from the line, `\|(p − o)·n̂\|` | none |
-//! | `distance` | axis pose x axis pose | their separation where parallel, else their common perpendicular's length | `carrier_pose_axes_parallel` levered over the faces they were read off |
+//! | `distance` | axis pose x axis pose | their separation where parallel, else their common perpendicular's length | `geom_brep::PoseRead::AxesParallel` levered over the faces they were read off |
 //! | `angle` | plane face x plane face | `atan2(‖n̂_a × n̂_b‖, n̂_a·n̂_b)` | none — a ratio of unit quantities |
 //! | `angle` | line edge x line edge | `atan2(‖d̂_a × d̂_b‖, d̂_a·d̂_b)` | none |
-//! | `gap` | plane face x plane face | `(o_i − o_o)·ŵ_o` (SIGNED), `ŵ_o` the outer face's OUTWARD normal (S10 sense folded, not the chart normal) | `carrier_pose_planes_parallel` |
-//! | `gap` | sphere face x sphere face | the inner's touching point, `d = ‖Δc‖` (below) | `carrier_pose_round_side`, `carrier_pose_round_larger` |
-//! | `gap` | cylinder face x cylinder face | the inner's touching point, `d` the axes' separation (below) | `carrier_pose_axes_parallel`, `carrier_pose_round_side`, `carrier_pose_round_larger` |
-//! | `gap` | plane face x sphere or cylinder face, either seat | `h ∓ r`, `h` the centre's or axis's offset along the plane's outward normal | `carrier_pose_round_side`; `carrier_pose_axis_along_plane` for a cylinder |
+//! | `gap` | plane face x plane face | `(o_i − o_o)·ŵ_o` (SIGNED), `ŵ_o` the outer face's OUTWARD normal (S10 sense folded, not the chart normal) | `geom_brep::PoseRead::PlanesParallel` |
+//! | `gap` | sphere face x sphere face | the inner's touching point, `d = ‖Δc‖` (below) | `geom_brep::PoseRead::RoundSide`, `geom_brep::PoseRead::RoundLarger` |
+//! | `gap` | cylinder face x cylinder face | the inner's touching point, `d` the axes' separation (below) | `geom_brep::PoseRead::AxesParallel`, `geom_brep::PoseRead::RoundSide`, `geom_brep::PoseRead::RoundLarger` |
+//! | `gap` | plane face x sphere or cylinder face, either seat | `h ∓ r`, `h` the centre's or axis's offset along the plane's outward normal | `geom_brep::PoseRead::RoundSide`; `geom_brep::PoseRead::AxisAlongPlane` for a cylinder |
 //! | `gap` | vertex x plane, sphere or cylinder face, either seat | the vertex's signed offset from the face's carrier, positive away from its material | none |
 //! | `gap` | line edge x plane face, either seat | the lower end's offset `min((e − o)·ŵ)` | none |
 //! | `gap` | line edge x sphere or cylinder face, either seat | the edge's lowest offset from the carrier, `±(d − r)` at the least of `d` along it or an end | none |
@@ -35,8 +35,8 @@
 //! A face pair reads the inner carrier's point that touches the outer
 //! at a tangency, along the outer's outward normal. Which point that is
 //! is the configuration the two meet in, decided from the values at
-//! `carrier_pose_round_side` (and, for two nested round carriers, which is the
-//! larger at `carrier_pose_round_larger`): two round carriers apart or nested, by
+//! `geom_brep::PoseRead::RoundSide` (and, for two nested round carriers, which is the
+//! larger at `geom_brep::PoseRead::RoundLarger`): two round carriers apart or nested, by
 //! whether the smaller one's centre or axis lies inside the larger, and
 //! a round carrier against a plane by which side of it the centre or
 //! axis lies. At every tangency the margin is a radius, so a touch
@@ -68,9 +68,9 @@
 //! # Which trileans this module consumes
 //!
 //! The pose's decisions (`geom_brep::carrier_pose`), among them its two
-//! parallelisms: `carrier_pose_planes_parallel` (`Margin::levered(‖n̂_a × n̂_b‖, arm)`,
+//! parallelisms: `geom_brep::PoseRead::PlanesParallel` (`Margin::levered(‖n̂_a × n̂_b‖, arm)`,
 //! the sine of the normals' disagreement priced at a lever arm) and
-//! `carrier_pose_axes_parallel` (the same shape on the axes). A vertex's
+//! `geom_brep::PoseRead::AxesParallel` (the same shape on the axes). A vertex's
 //! or an edge's material decides through the link's own door, every
 //! sign a point's distance from a plane (`topo::link`'s module docs). A
 //! measure whose decision escalates refuses typed rather than
@@ -127,11 +127,79 @@ impl core::fmt::Display for MeasureUnsupported {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "`{}` has no closed form for {} against {} — the v1 vocabulary is the pair table \
-             in `eval::measure`, and the general pair belongs to the clearance machinery, \
-             not to a degraded version of one of these arms",
-            self.verb, self.a, self.b
+            "{} {} cannot be measured between {} and {}. {}",
+            crate::sentence::article(self.verb),
+            self.verb,
+            self.a,
+            self.b,
+            crate::sentence::Recourse(self.recourse())
         )
+    }
+}
+
+impl MeasureUnsupported {
+    /// What to do instead, by the measure asked: the pairs an `angle`
+    /// reads, the `gap` that reads a pair a `distance` does not, or a
+    /// clearance, which reads any two faces.
+    fn recourse(&self) -> &'static str {
+        use crate::measure::PairMeasure as P;
+        if self.verb == P::Angle.verb() {
+            "pick two flat faces, or two straight edges"
+        } else if self.verb == P::Distance.verb() && a_gap_reads(self.a, self.b) {
+            "ask for a gap, which reads such a pair, or pick another pair"
+        } else {
+            "pick another pair, or require a clearance between two faces"
+        }
+    }
+}
+
+/// The class of a planar face's carrier.
+const PLANE_FACE: &str = "a plane face";
+/// The class of a cylindrical face's carrier.
+const CYLINDER_FACE: &str = "a cylinder face";
+/// The class of a spherical face's carrier.
+const SPHERE_FACE: &str = "a sphere face";
+/// The class of a vertex's position.
+const VERTEX: &str = "a vertex";
+/// The class of a straight edge's carrier.
+const LINE_EDGE: &str = "a line edge";
+
+/// **Whether [`gap`]'s table has a row for two carriers of these
+/// classes**: every pair of a flat face, a cylinder, a sphere, a vertex
+/// and a straight edge, but a sphere with a cylinder.
+fn a_gap_reads(a: &str, b: &str) -> bool {
+    let read = |class| [PLANE_FACE, CYLINDER_FACE, SPHERE_FACE, VERTEX, LINE_EDGE].contains(&class);
+    let ball_and_rod = [(SPHERE_FACE, CYLINDER_FACE), (CYLINDER_FACE, SPHERE_FACE)];
+    read(a) && read(b) && !ball_and_rod.contains(&(a, b))
+}
+
+/// **What a measure that reads parallel carriers needs of two of these
+/// classes, what these are instead, and what to pick**: a
+/// [`PrimitiveRefusal::NotParallel`]'s sentence, for a person who picked
+/// the two.
+pub(super) fn needs_parallel(a: &str, b: &str) -> [&'static str; 3] {
+    const AT_AN_ANGLE: &str = "and these are at an angle";
+    match (a, b) {
+        (CYLINDER_FACE, CYLINDER_FACE) => [
+            "two round faces whose axes are parallel",
+            AT_AN_ANGLE,
+            "pick two whose axes are parallel",
+        ],
+        (CYLINDER_FACE, _) | (_, CYLINDER_FACE) => [
+            "a round face whose axis runs along the flat one",
+            AT_AN_ANGLE,
+            "pick two that run along each other",
+        ],
+        (LINE_EDGE, _) | (_, LINE_EDGE) => [
+            "a straight edge that runs along the plane",
+            AT_AN_ANGLE,
+            "pick two that run along each other",
+        ],
+        _ => [
+            "two parallel faces",
+            "and these are not",
+            "pick two that are parallel",
+        ],
     }
 }
 
@@ -284,11 +352,11 @@ impl<T: geom_core::Real> Carrier<'_, T> {
     /// The carrier's class, for a refusal's prose.
     pub(crate) fn class(&self) -> &'static str {
         match self {
-            Self::Point { .. } => "a vertex",
-            Self::Plane { .. } => "a plane face",
-            Self::Cylinder { .. } => "a cylinder face",
-            Self::Sphere { .. } => "a sphere face",
-            Self::Line { .. } => "a line edge",
+            Self::Point { .. } => VERTEX,
+            Self::Plane { .. } => PLANE_FACE,
+            Self::Cylinder { .. } => CYLINDER_FACE,
+            Self::Sphere { .. } => SPHERE_FACE,
+            Self::Line { .. } => LINE_EDGE,
             Self::Pose {
                 pose: Pose::Point(_),
                 ..
@@ -517,7 +585,7 @@ pub(crate) enum PrimitiveRefusal {
         /// The second operand's class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// A parallelism or coaxiality trilean landed in the band: the
     /// measurement's MEANING depends on a fact the run cannot decide,
@@ -555,7 +623,7 @@ pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
 /// [`PrimitiveRefusal::NotParallel`]).
 fn not_parallel<T: geom_core::Real, X>(
     verb: &'static str,
-    predicate: &'static str,
+    predicate: geom_core::Predicate,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
 ) -> Result<X, PrimitiveRefusal> {
@@ -621,7 +689,7 @@ fn parallel<T: Decide>(
 /// bound on the EXTENT of the two operands together, with no floor**
 /// (ERROR-DESIGN E3's amendment, ratified at revision E12).
 ///
-/// A `carrier_pose_planes_parallel` verdict is not consumed as "these normals
+/// A `geom_brep::PoseRead::PlanesParallel` verdict is not consumed as "these normals
 /// agree"; it is consumed as "the separation is CONSTANT across the
 /// faces", by [`gap`]'s sign and by the mate consumers. What that costs
 /// is a deviation `sin θ · L` where `L` is the length the faces span,
@@ -775,7 +843,7 @@ fn distance<T: Decide>(
         ) => {
             let planes = geom_brep::Directions::PlaneNormals;
             if !parallel(planes, *na, *nb, arm(a, b), band)? {
-                return not_parallel("distance", planes.name(), a, b);
+                return not_parallel("distance", planes.name().erased(), a, b);
             }
             Ok(magnitude((*ob - *oa).dot(na.get())))
         }
@@ -788,7 +856,7 @@ fn distance<T: Decide>(
         (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
             let axes = geom_brep::Directions::Axes;
             if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
-                return not_parallel("distance", axes.name(), a, b);
+                return not_parallel("distance", axes.name().erased(), a, b);
             }
             Ok(la.distance(lb.origin))
         }
@@ -817,10 +885,18 @@ fn distance<T: Decide>(
     }
 }
 
+geom_core::decisions! {
+    /// **What a measure decides of its own.**
+    pub enum MeasureRead {
+        /// Whether a line edge runs parallel to a plane.
+        LineParallelToPlane,
+    }
+}
+
 /// **A line edge's offset from a plane is one number only where the line
 /// runs parallel to it**: its two ends' offsets along the unit `normal`
 /// decided apart by no more than the band
-/// (`measure_line_parallel_to_plane`, the difference a length). A line
+/// ([`MeasureRead::LineParallelToPlane`], the difference a length). A line
 /// that tilts across the plane, crossing it or not, has no one offset,
 /// and refuses `NotParallel`, as two planes that are not parallel have no
 /// distance. A difference in the band's gap escalates.
@@ -832,13 +908,13 @@ fn line_off_plane<T: Decide>(
     band: Band,
 ) -> Result<(), PrimitiveRefusal> {
     match geom_core::k_stats::decide(
-        "measure_line_parallel_to_plane",
+        MeasureRead::LineParallelToPlane,
         geom_core::Margin::of(normal.get().dot(end - start)),
         band,
     ) {
         Ok(geom_core::Sign::Zero) => Ok(()),
-        Ok(_) => not_parallel(verb, "measure_line_parallel_to_plane", a, b),
-        Err(diag) => Err(PrimitiveRefusal::Escalated(diag)),
+        Ok(_) => not_parallel(verb, MeasureRead::LineParallelToPlane.erased(), a, b),
+        Err(e) => Err(PrimitiveRefusal::Escalated(e.erased())),
     }
 }
 
@@ -857,7 +933,7 @@ fn line_offset<T: Decide>(
 /// **`distance` over a pose** (D10 `[assertions.quiet]`): a point (a
 /// vertex's, or a point pose) from a point, an axis or a plane, and an
 /// axis from an axis as one scalar: their separation where the pose's
-/// axis verdict (`carrier_pose_axes_parallel`, levered over the faces
+/// axis verdict (`geom_brep::PoseRead::AxesParallel`, levered over the faces
 /// they were read off) reads them parallel, else the length of their
 /// common perpendicular. It is zero exactly where the axes are one line
 /// or meet. Two axes read off no face have no lever, and refuse.
@@ -1711,6 +1787,58 @@ mod tests {
         }
     }
 
+    /// **A distance that a gap could read says to ask for one, and no
+    /// other does**: over a flat, a round and a ball face, a straight edge
+    /// and a vertex, a pair that `distance` has no row for names a gap
+    /// exactly where `gap` has one. An angle names what an angle reads.
+    ///
+    /// Red where a row added to either table leaves the sentence behind.
+    /// Pairs of edges and vertices alone are left out: their gap is read
+    /// off a body's link.
+    #[test]
+    fn an_unread_distance_names_a_gap_where_a_gap_reads_the_pair() {
+        let up = v(0.0, 0.0, 1.0);
+        let faces = [
+            plane(p(0.0, 0.0, 0.0), up),
+            pin(p(0.0, 0.0, 3.0), v(1.0, 0.0, 0.0), 0.5, true),
+            ball(p(0.0, 0.0, 7.0), 0.5, true),
+        ];
+        let cells = [
+            line(p(0.0, 0.0, 9.0), p(1.0, 0.0, 9.0)),
+            vertex(p(0.0, 0.0, 11.0)),
+        ];
+        let mut named = Vec::new();
+        for face in &faces {
+            for other in faces.iter().chain(&cells) {
+                for (a, b) in [(face, other), (other, face)] {
+                    let Err(PrimitiveRefusal::Unsupported(said)) = distance(a, b, band()) else {
+                        continue;
+                    };
+                    let no_row = MeasureUnsupported {
+                        verb: "gap",
+                        ..said
+                    };
+                    let reads = !matches!(
+                        gap(a, b, band()),
+                        Err(PrimitiveRefusal::Unsupported(refused)) if refused == no_row
+                    );
+                    let says = said.to_string();
+                    assert_eq!(says.contains("ask for a gap"), reads, "{says}");
+                    named.push(reads);
+                }
+            }
+        }
+        assert!(named.contains(&true) && named.contains(&false), "{named:?}");
+        let Err(PrimitiveRefusal::Unsupported(said)) = angle(&faces[0], &faces[1]) else {
+            panic!("an angle reads no round face")
+        };
+        assert_eq!(
+            said.to_string(),
+            "an angle cannot be measured between a plane face and a cylinder face. \
+             Recourse: pick two flat faces, or two straight edges"
+        );
+    }
+
     /// The facing of the pose `outer` and `inner`'s gap is read in.
     fn facing(
         outer: &Carrier<'_, f64>,
@@ -2210,7 +2338,7 @@ mod tests {
     /// R1 probe: the ruling's margin at a tangency is ±r, so a real
     /// touch never lands in band. A thin rod of r = 0.5 internally
     /// tangent inside a fat one of R = 1 (d = 0.5), read thin-outer:
-    /// `carrier_pose_round_side`'s margin is d − r_out = 0.5 − 0.5 = 0. Red: a
+    /// `geom_brep::PoseRead::RoundSide`'s margin is d − r_out = 0.5 − 0.5 = 0. Red: a
     /// real tangency refuses in band.
     #[test]
     fn r1_probe_a_real_touch_never_lands_in_band() {
@@ -2362,7 +2490,7 @@ mod tests {
         );
     }
 
-    /// **R2 probe: a real touch lands in `carrier_pose_round_side`'s band.** A
+    /// **R2 probe: a real touch lands in `geom_brep::PoseRead::RoundSide`'s band.** A
     /// rod of 0.3 inside one of 0.6, touching inside, read with the thin
     /// one as outer: the margin `d − r_out` is `0.3 − 0.3 = 0`, so the
     /// gap refuses at a tangency. Red if it refuses.

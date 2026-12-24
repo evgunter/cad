@@ -19,12 +19,20 @@
 
 use super::*;
 use crate::interval::Interval;
-use crate::real::{Bounds, Real};
+use crate::real::Real;
 use crate::sym::{Sym, SymBudget, with_session};
+use crate::test_support::RawEnds as _;
 use crate::test_support::fixture_lever;
 use crate::{Dual, k_stats};
 
 use crate::spline::compose::exact_q::Q;
+
+crate::decisions! {
+    /// What this file's rows decide.
+    enum AllowanceAsked {
+        AllowanceRows,
+    }
+}
 
 const ZERO: f64 = 1e-9;
 const ESCALATE: f64 = 1e-8;
@@ -70,7 +78,7 @@ fn word(r: Result<Decided, Indeterminate>) -> String {
 }
 
 fn verdict_of<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> String {
-    word(k_stats::decide_reported("allowance_rows", m, band()))
+    word(k_stats::decide_reported(AllowanceAsked::AllowanceRows, m, band()).map_err(|e| e.erased()))
 }
 
 /// One scalar's rows: for each margin, allowance and door, the new
@@ -225,21 +233,30 @@ fn an_exact_zero_bound_proves_nothing_at_sym() {
         let x = Sym::<f64>::from_f64(0.3);
         let zero = x - x;
         (
-            proven(k_stats::decide_reported(
-                "allowance_rows",
-                Margin::<Sym<f64>>::bound(0.0),
-                band(),
-            )),
-            proven(k_stats::decide_reported(
-                "allowance_rows",
-                Margin::of(zero).less(0.0),
-                band(),
-            )),
-            proven(k_stats::decide_reported(
-                "allowance_rows",
-                Margin::<Sym<f64>>::bound_of(Margin::of(0.0)),
-                band(),
-            )),
+            proven(
+                k_stats::decide_reported(
+                    AllowanceAsked::AllowanceRows,
+                    Margin::<Sym<f64>>::bound(0.0),
+                    band(),
+                )
+                .map_err(|e| e.erased()),
+            ),
+            proven(
+                k_stats::decide_reported(
+                    AllowanceAsked::AllowanceRows,
+                    Margin::of(zero).less(0.0),
+                    band(),
+                )
+                .map_err(|e| e.erased()),
+            ),
+            proven(
+                k_stats::decide_reported(
+                    AllowanceAsked::AllowanceRows,
+                    Margin::<Sym<f64>>::bound_of(Margin::of(0.0)),
+                    band(),
+                )
+                .map_err(|e| e.erased()),
+            ),
         )
     });
     assert!(
@@ -256,16 +273,22 @@ fn a_levered_form_zero_at_sym_is_proved_as_the_lifted_arm_was() {
         let x = Sym::<f64>::from_f64(0.3);
         let zero = x - x;
         (
-            proven(k_stats::decide_reported(
-                "allowance_rows",
-                Margin::levered(zero, fixture_lever(Sym::from_computed(2.5))),
-                band(),
-            )),
-            proven(k_stats::decide_reported(
-                "allowance_rows",
-                Margin::levered_at(zero, fixture_lever(2.5)),
-                band(),
-            )),
+            proven(
+                k_stats::decide_reported(
+                    AllowanceAsked::AllowanceRows,
+                    Margin::levered(zero, fixture_lever(Sym::from_computed(2.5))),
+                    band(),
+                )
+                .map_err(|e| e.erased()),
+            ),
+            proven(
+                k_stats::decide_reported(
+                    AllowanceAsked::AllowanceRows,
+                    Margin::levered_at(zero, fixture_lever(2.5)),
+                    band(),
+                )
+                .map_err(|e| e.erased()),
+            ),
         )
     });
     assert!(lifted, "the lifted arm's product is proved zero");

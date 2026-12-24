@@ -1652,12 +1652,12 @@ pub(crate) mod tests {
     /// escalation and said loudly, `None` for the row to pass over: at
     /// ε `10⁻⁶` a circle `d = 10⁻⁶` from the pole puts the second ball's
     /// vertex `1.4·10⁻⁶` from the first's face, inside the band
-    /// (`bool_vertex_face_side`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
+    /// (`topo::ReduceRead::VertexFaceSide`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
-    /// band (`pcurve_azimuth_period`,
+    /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
     /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`);
     /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
-    /// of its partner over its whole span (`curve_face_departure`,
+    /// of its partner over its whole span (`geom_brep::WallRead::Departure`,
     /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
     fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
         use test_utils::kernel_limit::at_row;
@@ -1681,11 +1681,11 @@ pub(crate) mod tests {
         let eps = tol.get().eps;
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
-            Some("bool_vertex_face_side")
+            Some(topo::ReduceRead::VertexFaceSide.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
-            Some("pcurve_azimuth_period")
+            Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
-            Some("curve_face_departure")
+            Some(geom_brep::WallRead::Departure.erased())
         } else {
             None
         };

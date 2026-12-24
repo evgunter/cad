@@ -75,7 +75,7 @@ use crate::names::table::EntityKey;
 // The kernel query seat's vocabulary, re-exported at its historical
 // home so this crate's public surface is unchanged (see the module
 // docs' layering note).
-pub use crate::pose::SEL_PLANE_DISTANCE;
+pub use crate::pose::SelectionRead;
 pub use topo::query::{CurveKind, CurveKindSet, SurfaceKindSet};
 
 /// The comparison a [`GeomPred::PlaneDistance`] makes against its
@@ -205,8 +205,8 @@ pub enum SelectRefusal {
     InBand {
         /// The candidate whose margin was indeterminate.
         name: Box<StableName>,
-        /// The funnel site ([`SEL_PLANE_DISTANCE`]).
-        predicate: &'static str,
+        /// What was decided of it.
+        read: SelectionRead,
         /// The funnel's own diagnostic (margin, band, recourse).
         source: geom_core::Indeterminate,
     },
@@ -303,25 +303,21 @@ pub enum SelectRefusal {
 // that wrap another layer's refusal forward that layer's words.
 impl crate::spoken::Say for SelectRefusal {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        let named = |f: &mut crate::Sentence, name: &StableName| say!(f, by.name(name));
+        let named = |f: &mut crate::Sentence, name: &StableName| say!(f, by.here().name(name));
         match self {
             // The name rides in its bracket, so a name whose words run on
             // (a join, a qualifier's list) never reads as more of the
             // question.
-            Self::InBand {
-                name,
-                predicate,
-                source,
-            } => say!(
+            Self::InBand { name, read, source } => say!(
                 f,
                 // The subject is written ahead of the refusal's own
                 // words, which an empty subject leaves whole.
                 format_args!("whether the {} (", name.kind.noun()),
-                by.name(name),
+                by.here().name(name),
                 ") is in or out of the selection",
                 format_args!(
                     "{}",
-                    source.undecided("", crate::decision::ending(Some(predicate), source))
+                    source.undecided("", crate::decision::ending(Some(read.erased()), source))
                 )
             ),
             Self::TiedDisagrees {
@@ -529,7 +525,7 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
                 let at = topo::readback::face_pose(body.body(), f).map_err(|_| unresolved())?;
                 let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
                 let band = Band::linear(tol)?;
-                let normal = geom_core::UnitVec3::new(normal, query::POSE_UNIT_NORM, band)
+                let normal = geom_core::UnitVec3::new(normal, query::PoseQueryRead::UnitNorm, band)
                     .map_err(|_| unresolved())?;
                 Ok(Prepared::Distance {
                     plane: PoseValue::plane_through(at.origin, normal),
@@ -617,7 +613,7 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
                     Err(source) => {
                         return Err(SelectRefusal::InBand {
                             name: Box::new(name.clone()),
-                            predicate: SEL_PLANE_DISTANCE,
+                            read: SelectionRead::PlaneDistance,
                             source,
                         });
                     }
@@ -681,7 +677,7 @@ mod census {
         geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-11),
             band: Band::new(1e-12, 1e-9).expect("zero < escalate"),
-            predicate: Some(SEL_PLANE_DISTANCE),
+            predicate: Some(SelectionRead::PlaneDistance.erased()),
             terminal_sliver: false,
         }
     }
@@ -691,7 +687,7 @@ mod census {
         let samples = [
             SelectRefusal::InBand {
                 name: name(),
-                predicate: SEL_PLANE_DISTANCE,
+                read: SelectionRead::PlaneDistance,
                 source: in_band(),
             },
             SelectRefusal::TiedDisagrees {

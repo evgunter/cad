@@ -27,30 +27,30 @@
 //! **Which gates a caller can actually drive in band, and which not.**
 //! Eight `fillet_*` predicates are decided in `sugar.rs`. **Five of them
 //! take an in-band verdict from a request a caller can author** —
-//! `fillet_enclosing_carrier`, the three offset clearances
-//! (`fillet_offset_line_circle`, `fillet_offset_circles_external`,
-//! `fillet_offset_circles_internal`) and `fillet_corner_turn`. Three do
+//! `profile::Gate::FilletEnclosingCarrier`, the three offset clearances
+//! (`profile::Gate::FilletOffsetLineCircle`, `profile::Gate::FilletOffsetCirclesExternal`,
+//! `profile::Gate::FilletOffsetCirclesInternal`) and `profile::Gate::FilletCornerTurn`. Three do
 //! not, and the reasons are different shapes of fact:
 //!
-//! - **`fillet_corner_arm` is shadowed by magnitude, not by ordering.**
+//! - **`profile::Gate::FilletCornerArm` is shadowed by magnitude, not by ordering.**
 //!   Its margin IS the lever arm, so every way of putting it inside the
 //!   band puts a length-shaped gate on the same request inside the band
 //!   too: a short straight leg is the ray-order window's own margin
-//!   (`path_corner_advance`, and below the band
+//!   (`profile::Gate::PathCornerAdvance`, and below the band
 //!   `CornerWindow::BehindIncomingRay`), a short arc extent is
-//!   `path_corner_reach_arc`'s, and a collapsed carrier radius is
-//!   `path_arc_center_radius`'s. Reported per configuration by
+//!   `profile::Gate::PathCornerReachArc`'s, and a collapsed carrier radius is
+//!   `profile::Gate::PathArcCenterRadius`'s. Reported per configuration by
 //!   `review_fillet_recourse_arm_r1_probes::the_arm_gate_is_pre_empted_by_the_advance_gate_on_the_same_margin`
 //!   and
 //!   `review_fillet_recourse_arm_r2_probes::r2_the_arm_gate_is_shadowed_by_a_gate_of_the_same_magnitude`
 //!   — a family of witnesses, not a proof that no configuration exists.
-//! - **`fillet_leg_fit` and `fillet_leg_reach` are unreachable AT THIS
+//! - **`profile::Gate::FilletLegFit` and `profile::Gate::FilletLegReach` are unreachable AT THIS
 //!   SCALAR, and only at this scalar.** Both classify against the
 //!   exact-order band `(f64::from_bits(1), f64::from_bits(2))`, inside
 //!   which no representable f64 lies, so `sign_within` is total on every
 //!   finite f64 margin. That is a statement about `f64` and nothing
 //!   wider: at the interval scalar a margin is an enclosure, and
-//!   `tests/interval_lane.rs` already drives `fillet_leg_fit` in band
+//!   `tests/interval_lane.rs` already drives `profile::Gate::FilletLegFit` in band
 //!   there. The two rows below are scalar-scoped by construction.
 //!
 //! The turn gate was read as pre-empted when this suite was first
@@ -146,7 +146,7 @@ fn carries_its_own_recourse(err: &PathError<f64>, sentence: &str, what: &str) {
 }
 
 /// The escalation's predicate name, or a panic naming what came instead.
-fn escalating_predicate(err: &PathError<f64>, what: &str) -> &'static str {
+fn escalating_predicate(err: &PathError<f64>, what: &str) -> geom_core::Predicate {
     match err.refusal() {
         PathError::Escalated { source, .. } => source
             .predicate
@@ -313,7 +313,7 @@ fn every_fillet_gate_has_its_own_sentence_and_never_the_shared_one() {
     let family: Vec<Gate> = Gate::ALL
         .iter()
         .copied()
-        .filter(|gate| gate.predicate().starts_with("fillet_"))
+        .filter(|gate| format!("{gate:?}").starts_with("Fillet"))
         .collect();
     assert_eq!(
         family.len(),
@@ -327,13 +327,13 @@ fn every_fillet_gate_has_its_own_sentence_and_never_the_shared_one() {
             source: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-5.0 * tol().eps()),
                 band: geom_core::Band::linear(tol()).expect("the run's band forms"),
-                predicate: Some(gate.predicate()),
+                predicate: Some(gate.erased()),
                 terminal_sliver: false,
             },
         };
-        carries_its_own_recourse(&err, gate.kind().lever(), gate.predicate());
+        carries_its_own_recourse(&err, gate.kind().lever(), gate.key());
         assert!(
-            !err.to_string().contains(gate.predicate()),
+            !err.to_string().contains(gate.key()),
             "the refusal names the gate in words, not by its routing name: {err}"
         );
     }
@@ -401,7 +401,7 @@ fn the_offset_clearance_recourse_reaches_the_caller_and_reduces() {
         line_arc_internal(1.0 - 2.5 * eps).expect_err("the offset carriers' clearance is in band");
     assert_eq!(
         escalating_predicate(&line_circle, "the line x circle clearance"),
-        "fillet_offset_line_circle"
+        profile::Gate::FilletOffsetLineCircle.erased()
     );
     carries_its_own_recourse(
         &line_circle,
@@ -414,7 +414,7 @@ fn the_offset_clearance_recourse_reaches_the_caller_and_reduces() {
         two_lobes(0.5 - 2.5 * eps).expect_err("the offset carriers' clearance is in band");
     assert_eq!(
         escalating_predicate(&circles, "the circle x circle clearance"),
-        "fillet_offset_circles_external"
+        profile::Gate::FilletOffsetCirclesExternal.erased()
     );
     carries_its_own_recourse(
         &circles,
@@ -426,7 +426,7 @@ fn the_offset_clearance_recourse_reaches_the_caller_and_reduces() {
     let mixed = mixed_corner(1.0 - 2.5 * eps).expect_err("the internal clearance is in band");
     assert_eq!(
         escalating_predicate(&mixed, "the mixed corner's internal clearance"),
-        "fillet_offset_circles_internal"
+        profile::Gate::FilletOffsetCirclesInternal.erased()
     );
     carries_its_own_recourse(
         &mixed,
@@ -494,7 +494,7 @@ fn the_enclosing_recourse_endorses_a_bound_that_builds() {
     let inband = two_lobes(1.0 + 5.0 * tol().eps()).expect_err("rho inside the band");
     assert_eq!(
         escalating_predicate(&inband, "the enclosing gate in band"),
-        "fillet_enclosing_carrier"
+        profile::Gate::FilletEnclosingCarrier.erased()
     );
     carries_its_own_recourse(
         &inband,
@@ -515,14 +515,14 @@ fn the_enclosing_recourse_endorses_a_bound_that_builds() {
 ///
 /// 1. **the angle is degenerate.** A bend of one epsilon at a lever arm
 ///    of 7 lands at `7*eps`. It escalates under the PATH family's own
-///    key (`path_corner_turn`) rather than the fillet one, so what a
+///    key (`profile::Gate::PathCornerTurn`) rather than the fillet one, so what a
 ///    caller reads at this site is the shared coincidence recourse and
 ///    not this sentence — recorded, not asserted away.
 /// 2. **the angle is real and the LEG is short.** A straight leg of
 ///    `500*eps` meeting a radius-2 circle at `asin(0.01)` puts
 ///    `sin(phi) * arm` at `5*eps` while the arm itself is far above the
 ///    band and the raw carriers cross transversally, so no length-shaped
-///    gate and no `path_carrier_meet` verdict answers first. The fillet
+///    gate and no `profile::Gate::PathCarrierMeet` verdict answers first. The fillet
 ///    gate escalates by name and the caller reads this sentence.
 ///
 /// At (2) the corner is not degenerate at all, which is what the
@@ -542,13 +542,9 @@ fn the_turn_in_band_recourse_names_both_of_its_situations() {
     // not what the caller reads there.
     let degenerate = bend(0.0, eps, 0.2).expect_err("a turn inside the band");
     match degenerate.refusal() {
-        PathError::Escalated { source, .. } => assert!(
-            matches!(
-                source.predicate,
-                Some("path_corner_turn" | "path_junction_turn")
-            ),
-            "the degenerate turn escalates under a PATH key, not a fillet one, got {:?}",
-            source.predicate
+        PathError::Escalated { gate, .. } => assert!(
+            matches!(gate, Gate::PathCornerTurn | Gate::PathJunctionTurn),
+            "the degenerate turn escalates under a PATH gate, not a fillet one, got {gate:?}"
         ),
         other => panic!("expected the in-band escalation, got {other:?}"),
     }
@@ -561,7 +557,7 @@ fn the_turn_in_band_recourse_names_both_of_its_situations() {
         .expect_err("the levered turn margin is in band");
     assert_eq!(
         escalating_predicate(&short, "a real angle on a short leg"),
-        "fillet_corner_turn"
+        profile::Gate::FilletCornerTurn.erased()
     );
     carries_its_own_recourse(
         &short,
@@ -571,7 +567,7 @@ fn the_turn_in_band_recourse_names_both_of_its_situations() {
     // The lever the sentence names at THIS site, followed: the identical
     // carriers with a leg long enough to take the setback.
     // The corner turns 179.4°: at 1e-12 every radius lies in the
-    // half-turn class (`fillet_half_turn`), which refuses in its words.
+    // half-turn class (`profile::Gate::FilletHalfTurn`), which refuses in its words.
     let longer = short_leg_at_angle(1.0, 1e-4, 0.05);
     match &longer {
         Err(e) if crate::common::half_turn_radius(e).is_some() => {
@@ -583,7 +579,7 @@ fn the_turn_in_band_recourse_names_both_of_its_situations() {
 
 /// **`FILLET_LEG_EXTENT_RECOURSE` — "give the leg a real extent".**
 ///
-/// The collapsed-arm gate (`fillet_corner_arm`) meters the minimum leg
+/// The collapsed-arm gate (`profile::Gate::FilletCornerArm`) meters the minimum leg
 /// lever arm, but a leg shrunk to nothing on the incoming side puts the
 /// carrier intersection behind the ray's own start, and the ray-order
 /// gate answers first — the envelope's entry for that corner reads
@@ -664,7 +660,7 @@ fn carries(err: &PathError<f64>, sentence: &str, what: &str) {
 
 /// **The flattening recourse, followed in its own regime.** A fillet
 /// whose arc is shorter than ε stores no segment at all — its two
-/// vertices coincide (`vertex_separation`) — and the sentence reaches
+/// vertices coincide (`profile::Gate::VertexSeparation`) — and the sentence reaches
 /// the caller; both levers it names are then executed AT THE SAME ε and
 /// each builds and validates. (A fillet that merely flattens to its
 /// chord does not refuse: the chord turns from each leg by half the

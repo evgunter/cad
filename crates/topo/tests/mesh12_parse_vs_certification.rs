@@ -2,8 +2,8 @@
 //! `Body::mev`** (issue 1601): on the same `(t0, t1)`, rung by rung
 //! around both band edges, the Euler door's verdict on the edge and
 //! the parse's verdict on the hand-built loop agree — admit, escalate
-//! (`ParamSpan` / `props_meridian_span_winding` at the branch door,
-//! `props_sphere_arc_span_winding` on the flux lane) and refuse
+//! (`ParamSpan` / `geom_brep::MeridianRead::SpanWinding` at the branch door,
+//! `geom_brep::SphereFaceRead::ArcSpanWinding` on the flux lane) and refuse
 //! (`StatedInterval` / `SpanUncertified` or `SphereLoop`) land on the
 //! same rungs, save that a headroom wholly negative in band, which the
 //! parse escalates, the door refuses as its caller's interval past a
@@ -30,9 +30,9 @@ const TAU: f64 = core::f64::consts::TAU;
 /// The sphere under every row: R = 10 mm about +Z at the origin.
 const RS: f64 = 0.010;
 /// The branch door's winding decide.
-const NAME: &str = "props_meridian_span_winding";
+const NAME: &str = geom_brep::MeridianRead::SpanWinding.key();
 /// The flux lane's winding decide, asked of every arc.
-const ARC_NAME: &str = "props_sphere_arc_span_winding";
+const ARC_NAME: &str = geom_brep::SphereFaceRead::ArcSpanWinding.key();
 
 fn sphere() -> Surface<f64> {
     Surface::Sphere {
@@ -116,16 +116,18 @@ fn mev_disp(t0: f64, t1: f64) -> Disp {
 }
 /// The parse's disposition of the span. A pair of one great circle run
 /// twice that passes every span decision is refused after them, at its
-/// junctions (`props_sphere_loop_cusp`, a census Zero): its span was
+/// junctions (`geom_brep::SphereFaceRead::LoopCusp`, a census Zero): its span was
 /// admitted.
 fn parse_disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
     match r {
         Ok(_) => Disp::Admit,
-        Err(PropsError::SphereLoop {
-            what: "props_sphere_loop_cusp",
-        }) => Disp::Admit,
+        Err(PropsError::SphereLoop { what })
+            if *what == geom_brep::SphereFaceRead::LoopCusp.key() =>
+        {
+            Disp::Admit
+        }
         Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some("props_sphere_loop_cusp") =>
+            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.key()) =>
         {
             Disp::Admit
         }

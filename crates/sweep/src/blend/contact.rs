@@ -40,7 +40,7 @@
 //! battery decides each cap's plane through the touch and square to the
 //! line over the end's extent, so every point of either cap lies within
 //! the band of the other's plane (`battery::contact_caps_square`,
-//! `fillet3_contact_caps_one_plane`), so a union that left them on two
+//! `BlendDecision::ContactCapsOnePlane`), so a union that left them on two
 //! coplanar stored planes builds as one that left them on one, and two
 //! caps that are not one plane refuse [`ContactUnbuilt::Caps`]. The band
 //! is cut off there, as a ruled band is at its caps. Where both pieces
@@ -312,7 +312,7 @@ fn contact_ends<T: Decide>(
 /// plate's width), so the foot is the crossing only where the whole cap
 /// the edge bounds lies in one plane square to the line through it. An
 /// end that is built does: before the band is minted, the battery
-/// decides one reading per end (`fillet3_contact_caps_one_plane`) that
+/// decides one reading per end (`BlendDecision::ContactCapsOnePlane`) that
 /// bounds every point of both caps, the far start point included, within
 /// the band's zero width of the plane square to the line through this
 /// point. It refuses [`ContactUnbuilt::Caps`] otherwise. So no crossing

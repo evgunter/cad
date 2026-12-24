@@ -1204,10 +1204,9 @@ class RangeRefusal(PncadError):
     as `lo` and `hi`, in the kernel's units); the document declares no
     such continuous parameter (`not_a_continuous_param`, `param`); it
     has no such node (`unknown_node`, `node`), or the node carries no
-    such slot (`unknown_slot`, `node` and `slot`); the slot is a
-    count, which selects between shapes and has no interval
-    (`structural_slot`); or the slot reads a variable defined by a
-    formula, which has no interval of its own (`slot_is_defined`). A
+    such slot (`unknown_slot`, `node` and `slot`); the slot holds a
+    count, which has no interval (`count_slot`); or the slot reads a
+    variable defined by a formula, which has no interval of its own (`slot_is_defined`). A
     `built` evaluation of another document is
     `evaluation_of_another_document` at the kernel's door; this door
     raises ValueError for it first.
@@ -1461,7 +1460,10 @@ class ClosedLoop:
     """A closed loop and the program that produced it."""
 
     @property
-    def vertex_count(self) -> int: ...
+    def vertex_count(self) -> int:
+        """How many vertices the drawn loop has. A loop written with a
+        formula is drawn only when the document evaluates it, and
+        raises ValueError."""
     @property
     def step_count(self) -> int: ...
     @property
@@ -1863,22 +1865,32 @@ class PathDirected:
 
 Start: Final[StartToken]
 
-def circle(centre: tuple[Length, Length], radius: Length) -> ClosedLoop: ...
+def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
+    """The whole circle as one step. Written in `Length`s it is drawn
+    here, and a refusal is raised here. With a `Var` or a `Formula`
+    among its arguments it is drawn when the document evaluates it, at
+    the values its variables hold then, so a radius that reads a
+    parameter follows every edit of it; `Node.profile` checks each
+    argument against its slot."""
 def circle_split(
-    centre: tuple[Length, Length],
-    radius: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    radius: _LengthArg,
     n: int,
-    phase: Angle,
-) -> ClosedLoop: ...
+    phase: _AngleArg,
+) -> ClosedLoop:
+    """The circle as `n` arcs of equal sweep, the first vertex at
+    `phase` from x. Its arguments are read as `circle`'s are; `n` is
+    structural, a plain integer."""
 def rectangle(
-    centre: tuple[Length, Length],
-    width: Length,
-    height: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    width: _LengthArg,
+    height: _LengthArg,
 ) -> ClosedLoop:
     """The axis-aligned rectangle as written: one step keeping its
     centre, width and height, lowered to four legs counterclockwise
     from the lower-left corner. Its sides are `Role.piece(0)` to
-    `Role.piece(3)`: bottom, right, top, left."""
+    `Role.piece(3)`: bottom, right, top, left. Its arguments are read
+    as `circle`'s are."""
 
 # --- a profile drawn on a frame, tracing faces --------------------------
 # A chain written in the document's own vocabulary: the document replays
@@ -2763,7 +2775,8 @@ class Node:
         scalar as readily as a length. `Doc.parse_formula("0.5 mm")` is
         the one spelling, and it reaches document parameters
         (`"min_web"`) in the same call — which is what makes an
-        assertion re-decidable by a parameter edit.
+        assertion re-decidable by a parameter edit. It is the node's
+        `bound` slot, which `DocEdit.set_param` rewrites.
 
         That the value's dimension is the bound's is checked at
         `Doc.apply` (EditError `assertion_dimension`): a document never
@@ -4008,7 +4021,7 @@ class DocEdit:
     def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId) -> DocEdit:
         """Replace a CONTINUOUS slot's expression on a live node — an
         extrude's `distance`, a fillet's `radius`, a revolve's
-        `revolve_angle` — after the constructor that minted it.
+        `revolve_angle`, an assertion's `bound` — after the constructor that minted it.
 
         The constructors take numbers, so a node arrives with its
         slots holding literals. This moves one afterwards, and puts an
@@ -4037,7 +4050,8 @@ class DocEdit:
         Refuses typed: `unknown_node`, `unknown_slot` naming the slot
         the node lacks, `slot_dimension_mismatch` carrying what the
         slot takes and the offered dimension (an expression at an
-        operand among them), and `slot_unknown_var_name` /
+        operand among them), `assertion_dimension` for a `bound` of
+        another dimension than its value, and `slot_unknown_var_name` /
         `slot_var_kind` for a read the slot does not take; at an
         operand also `operand_unresolved`, `ambiguous_output`,
         `defines_nothing` and `would_cycle`."""
@@ -4686,7 +4700,9 @@ class Doc:
         `label=` labels the new node in the same call: the insert and
         `DocEdit.set_label`, both applied or neither. A text that is
         not a label raises EditError before anything is applied. See
-        `apply` for what a mate refuses here (`mate_refused`)."""
+        `apply` for what a mate refuses here (`mate_refused`). A
+        placement of a source whose own body was deleted refuses
+        `source_body_gone`."""
     def measure(self, primitives: list[MeasurePrimitive]) -> Measured:
         """Insert measures: one `Measure` node per primitive, in order,
         as one action — all land or none does. Answers a `Measured`:
@@ -5725,21 +5741,24 @@ class Settle:
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
         `"void"` (negative). Recorded under
-        `py_measure_sign_exact`."""
+        `pncad_py::PyMeasureRead::Sign`."""
     @staticmethod
     def at_most(bound: float) -> Settle:
         """The volume at most `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_most`."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::AtMost`."""
     @staticmethod
     def at_least(bound: float) -> Settle:
         """The volume at least `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_least`."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::AtLeast`."""
     @staticmethod
     def contains(lo: float, hi: float) -> Settle:
         """The volume within `[lo, hi]` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_contains`. A `lo` definitely
-        above `hi` names no volume and raises (`measure_refusal ==
-        "empty_contains"`)."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::Contains`. A `lo`
+        definitely above `hi` names no volume and raises
+        (`measure_refusal == "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
         """The measured surface refined until its enclosure spans at

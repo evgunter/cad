@@ -43,9 +43,11 @@ fn s3() -> f64 {
 
 /// The named predicate an escalation came from (panics with the actual
 /// error when it is not an escalation).
-fn escalated_predicate(err: &PathError<f64>) -> &'static str {
+fn escalated_predicate(err: &PathError<f64>) -> geom_core::Predicate {
     match err {
-        PathError::Escalated { source, .. } => source.predicate.unwrap_or("<unnamed>"),
+        PathError::Escalated { source, .. } => {
+            source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        }
         other => panic!("expected an escalation, got {other:?}"),
     }
 }
@@ -230,7 +232,7 @@ fn line_arc_internal_validates_with_constructed_tangency() {
 /// the fillet step's `RunOut`; the fused `fillet_arc` has no `Leg` to
 /// name it instead. Below a turn of about ε/2 the corner refuses as a
 /// tangent seam, and inside the band it escalates on
-/// `path_junction_turn`, so each turn is floored at Kε.
+/// `profile::Gate::PathJunctionTurn`, so each turn is floored at Kε.
 #[test]
 fn a_short_closing_run_out_on_the_arrival_circle_is_named_the_run_out() {
     use profile::{Piece, PieceRole};
@@ -1080,18 +1082,18 @@ fn an_underflowed_arrival_carrier_is_refused_by_its_own_name() {
 
 // ------------------------ the definitely / exactly / in-band predicate trios
 //
-// The exact-order predicate `fillet_leg_reach` has no in-band row at
+// The exact-order predicate `profile::Gate::FilletLegReach` has no in-band row at
 // `f64` by construction — no representable `f64` lies strictly inside
-// the hairline band. `fillet_leg_fit` reads the run on the linear band;
+// the hairline band. `profile::Gate::FilletLegFit` reads the run on the linear band;
 // its in-band rows are `fillet_run_fit.rs`'s. Everything else has all
 // three rows here.
 //
 // The algebra gates the DERIVED corner before it reaches the shared
 // construction, so two of the constructor door's gates are shadowed by
 // an earlier one that meters the same quantity: an in-band incoming
-// extent escalates at `path_corner_advance` (never at
-// `fillet_corner_arm`), and an in-band near-tangency escalates at
-// `path_carrier_meet` (never at `fillet_corner_turn`) — the carriers
+// extent escalates at `profile::Gate::PathCornerAdvance` (never at
+// `profile::Gate::FilletCornerArm`), and an in-band near-tangency escalates at
+// `profile::Gate::PathCarrierMeet` (never at `profile::Gate::FilletCornerTurn`) — the carriers
 // have to MEET before there is a corner whose turn could be metered.
 
 /// ε-relative offsets: `5·ε` sits strictly inside the run's ambiguity
@@ -1121,7 +1123,10 @@ fn corner_advance_trio() {
             Tol::witness(),
         )
         .expect_err("an in-band advance must escalate");
-    assert_eq!(escalated_predicate(&err), "path_corner_advance");
+    assert_eq!(
+        escalated_predicate(&err),
+        profile::Gate::PathCornerAdvance.erased()
+    );
     // The two-tolerance discipline: the escalation renders the shared
     // sub-ε_input recourse, one situation, one sentence. Named, not
     // restated: a copied sentence agrees with itself.
@@ -1152,7 +1157,10 @@ fn carrier_meet_trio() {
             Tol::witness(),
         )
         .expect_err("a hairline-crossing carrier pair must escalate");
-    assert_eq!(escalated_predicate(&err), "path_carrier_meet");
+    assert_eq!(
+        escalated_predicate(&err),
+        profile::Gate::PathCarrierMeet.erased()
+    );
     assert!(
         err.to_string().contains(geom_core::COINCIDENCE_RECOURSE),
         "recourse: {err}"
@@ -1175,7 +1183,10 @@ fn fillet_offset_line_circle_trio() {
     // in-band: (2 − r) − r = 5ε.
     let err = line_arc_internal(0.5f64.mul_add(-in_band(), 1.0))
         .expect_err("an in-band offset clearance must escalate");
-    assert_eq!(escalated_predicate(&err), "fillet_offset_line_circle");
+    assert_eq!(
+        escalated_predicate(&err),
+        profile::Gate::FilletOffsetLineCircle.erased()
+    );
     // A fillet gate's in-band verdict renders the corner-existence
     // recourse, not the shared coincidence one: the caller asked for a
     // fillet and authored no joint, so the lever is the radius.
@@ -1200,7 +1211,10 @@ fn fillet_offset_circles_external_trio() {
     // in-band.
     let err = arc_arc_internal(0.5f64.mul_add(-in_band(), 1.0))
         .expect_err("an in-band external clearance must escalate");
-    assert_eq!(escalated_predicate(&err), "fillet_offset_circles_external");
+    assert_eq!(
+        escalated_predicate(&err),
+        profile::Gate::FilletOffsetCirclesExternal.erased()
+    );
 }
 
 #[test]
@@ -1215,7 +1229,10 @@ fn fillet_offset_circles_internal_trio() {
         .expect("the internally-tangent-offset fillet validates");
     let err = arc_arc_mixed(0.5f64.mul_add(-in_band(), 1.0))
         .expect_err("an in-band internal clearance must escalate");
-    assert_eq!(escalated_predicate(&err), "fillet_offset_circles_internal");
+    assert_eq!(
+        escalated_predicate(&err),
+        profile::Gate::FilletOffsetCirclesInternal.erased()
+    );
 }
 
 #[test]
@@ -1243,11 +1260,11 @@ fn fillet_leg_fit_trio_definite_and_exact() {
 
 #[test]
 fn a_zero_radius_fillet_is_refused_at_the_verb() {
-    // `fillet_leg_reach`'s definite rows are the negative-radius row and
+    // `profile::Gate::FilletLegReach`'s definite rows are the negative-radius row and
     // the arc×arc no-corner-side row. Its exactly-zero row — both
     // tangent points ON the corner — is no longer reachable from the
     // surface: r = 0 names no fillet arc, and the funnel gate
-    // (`path_fillet_radius`) classifies it at the verb, before a corner
+    // (`profile::Gate::PathFilletRadius`) classifies it at the verb, before a corner
     // is ever derived. A degenerate arc is refused where it is
     // authored, not downstream at validation.
     match line_arc_internal(0.0).expect_err("r = 0 must refuse at the verb") {
