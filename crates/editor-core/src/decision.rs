@@ -28,7 +28,10 @@ pub(crate) fn words(predicate: geom_core::Predicate) -> Option<&'static str> {
 }
 
 /// The second column of `table`'s row for `predicate`.
-fn lookup<V: Copy>(table: &[(geom_core::Predicate, V)], predicate: geom_core::Predicate) -> Option<V> {
+fn lookup<V: Copy>(
+    table: &[(geom_core::Predicate, V)],
+    predicate: geom_core::Predicate,
+) -> Option<V> {
     table
         .iter()
         .find(|(name, _)| *name == predicate)
