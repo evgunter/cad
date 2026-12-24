@@ -25,3 +25,7 @@ The same reading, `Ruled::ceiling` over the crossing's core, at the finest band.
 - PR 9749's review scanned 59 crossing poses in both orders: 58 rows build at 1e-9 and 34 at 1e-12. Among those that escalate: the rod of radius `0.5` at `0.3` and at `0.5` off the generator, and the rod of radius `10` at `0.6`.
 
 Band P2, that row's: it reaches ordinary poses, not only narrow cones.
+
+## An isolated touch too (2026-12-24, the tangent-ruling-clear lane)
+
+The same ceiling reads in band over an isolated touch (a maximum of the discriminant, no crossing) once the pair is moved off the frame (`Placed::oblique`, turned `0.9` about `(0.3, −0.5, 0.8)` and moved by `(0.7, −1.3, 2.1)`): the narrow cone of half-angle `0.3` touching the 45° cone from outside at `(0, 1, 1)` reads `1.31e-6` and `1.01e-6` (the two orders) at ε 1e-6, and the rod of radius `0.3` touching it there reads `1.11e-12` at ε 1e-12; each escalates `ruling_tangency` in every region, and both build unmoved at every ε and moved at the other two (local runs, `crates/geom-brep/tests/a_tangency_the_region_does_not_reach_is_no_verdict.rs`, which checks the escalation and skips the pose).
