@@ -349,12 +349,12 @@ impl<T: Decide<Value = T>> Patch<T> {
 /// **The cut of `(r0, r1)` at `w`, or the first past it toward an end**
 /// whose place, as [`Patch::split`] computes it, does not round to the
 /// near side of `w`. `None` where that is the end itself: nothing to cut.
-/// The ratio steps by what one rounding of the place is, doubling, so it
-/// is there in a few.
+/// The ratio steps by the least that moves the place, doubling, so it is
+/// there in a few.
 fn cut_past((r0, r1): (f64, f64), w: f64, toward: Past) -> Option<Cut> {
     let width = r1 - r0;
     let mut s = (w - r0) / width;
-    let mut step = f64::EPSILON * (1.0 + r0.abs().max(r1.abs()) / width);
+    let mut step = ((w.next_up() - w) / width).max(s.next_up() - s);
     while s > 0.0 && s < 1.0 {
         let place = place_of((r0, r1), s);
         match toward {
