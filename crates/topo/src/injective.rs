@@ -7447,13 +7447,23 @@ fn placed(
 /// says what is beside itself, and not what is in the cell. So the two
 /// rims of a half tube, seen from past one of them, and the rulings of a
 /// cone's face that passes its apex twice, seen from the gap between its
-/// two sectors. It is held to that where it could say otherwise: `facing`
-/// lists each such line nearer than the cell is wide, a clip of the
-/// rectangle, and each must lie past the touched line ([`past`]), the face
-/// between the two. A clip anywhere else (on the touched line itself, as a
-/// slit's other edge is, across the cell, on its other hand or on the
-/// other axis) claims the cell the touch denies, and the cell is not read
-/// here.
+/// two sectors. It must stand off the cell, though, by more than the touch
+/// admits a line inside it, or the strip the touch drops could be the whole
+/// width of the face between the two lines, which the cell on the other
+/// side would drop as well, by the other line. `facing` lists the lines to
+/// be held to more: each that does not stand off so, or that is no farther
+/// off than the cell is wide and so clips its rectangle. Each must lie past
+/// the touched line, the face between the two, and off the cell by more
+/// than the touch ([`past`]). One anywhere else (on the touched line
+/// itself, as a slit's other edge is, across the cell, on its other hand or
+/// on the other axis) claims the cell the touch denies, and the cell is not
+/// read here.
+///
+/// Every distance here is in the chart, along the axis the line holds. What
+/// is asked is whether the line meets the cell, a fact of the chart: near a
+/// pole, an apex or round a thin tube the face past a line far off in the
+/// chart may be within the band of the cell in metres, but it is in other
+/// cells, whose pairs are asked.
 ///
 /// What is read is `rect`, the cell clipped to the face's sheet
 /// ([`sheets`]): the face's part of the cell lies in it, so a cell
@@ -7499,7 +7509,7 @@ fn vacuous(
 ) -> bool {
     let lines = Lines::of(surface);
     outside.iter().any(|&(side, line, ei)| {
-        if !facing.iter().all(|&f| past(f, (side, line))) {
+        if !facing.iter().all(|&f| past(f, side, rect)) {
             return false;
         }
         let (lo, hi) = side.axis().of(rect);
@@ -7537,24 +7547,31 @@ fn vacuous(
     })
 }
 
-/// **Whether the line `far`, a cell on its face side, lies past the line
-/// `touched`, the cell on its non-face side**: both held on one axis, the
-/// face between them, and `far`'s enclosure strictly beyond `touched`'s.
+/// **Whether the line `far`, the cell `rect` on its face side, lies past a
+/// touched line on `touched`, the cell on its non-face side**: both held on
+/// one axis, the face between them, and `far` off the cell by more than the
+/// touch ([`off_the_touch`]). A touched line is off it by no more, so `far`
+/// is the farther of the two without their being compared.
 ///
 /// On a periodic axis both are the placed copies ([`placed`]). On the
 /// face's sheet they are two lines of its one copy the cell meets. On an
 /// axis nothing bounds the face on, each is its line's copy nearest the
 /// middle of the cell, which is under a turn wide: a copy of `far` in the
 /// cell would be nearer than one past its side, so none is.
-fn past(far: (Side, Interval), touched: (Side, Interval)) -> bool {
-    let ((f, far), (t, touched)) = (far, touched);
-    f.axis() == t.axis()
-        && f != t
-        && if t.low() {
-            touched.hi() < far.lo()
-        } else {
-            far.hi() < touched.lo()
-        }
+fn past(far: (Side, Interval), touched: Side, rect: ChartRect) -> bool {
+    far.0.axis() == touched.axis() && far.0 != touched && off_the_touch(far, rect)
+}
+
+/// **Whether a line that has the cell on its face side stands off it by
+/// more than [`few_ulps`]**, the most by which a line inside the cell is
+/// read as touching its side ([`within_touch`]).
+fn off_the_touch((side, line): (Side, Interval), rect: ChartRect) -> bool {
+    let (lo, hi) = side.axis().of(rect);
+    if side.low() {
+        certified_hi(line) < lo - few_ulps(lo)
+    } else {
+        certified_lo(line) > hi + few_ulps(hi)
+    }
 }
 
 /// **The edges a line on `side` may run on through**: of `lines`, those
@@ -8209,9 +8226,10 @@ fn present_chart_in<'a>(
     let mut clips: Vec<Clip> = Vec::new();
     let mut outside: Vec<(Side, Interval, usize)> = Vec::new();
     // Whether some near line whose edges reach the cell has it on its
-    // face side, and those of them that clip the rectangle: a line it lies
-    // outside of says that it holds none of the face only where each of
-    // these lies past that line ([`vacuous`]).
+    // face side, and those of them that clip the rectangle or stand no
+    // farther off the cell than the touch: a line it lies outside of says
+    // that it holds none of the face only where each of these lies past
+    // that line ([`vacuous`]).
     let mut inside = false;
     let mut facing: Vec<(Side, Interval)> = Vec::new();
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
@@ -8297,8 +8315,10 @@ fn present_chart_in<'a>(
             continue;
         }
         inside = true;
-        if clips_it {
+        if clips_it || !off_the_touch((side, line), cell) {
             facing.push((side, line));
+        }
+        if clips_it {
             clips.push(Clip::line(side, line, vec![ei]));
         }
     }
@@ -30657,6 +30677,7 @@ mod presentation_rows {
         let below = |v: f64| rim(2, [3, 4], Axis::V, v, (3.0, v), (0.0, v));
         let read = |second: Rim| chart(&s, &with(second), &[0, 1], (1.0, 1.2), (0.5, 0.6));
         let across = |u: f64| rim(2, [3, 4], Axis::U, u, (u, 0.0), (u, 1.0));
+        let before = |u: f64| rim(2, [3, 4], Axis::U, u, (u, 1.0), (u, 0.0));
         for (what, second) in [
             ("the face between the two", above(0.4)),
             ("a far line past the cell", below(0.8)),
@@ -30668,8 +30689,130 @@ mod presentation_rows {
             ("a slit closed to nothing", above(0.5)),
             ("a line just past the cell", below(0.65)),
             ("a near line on the other axis", across(1.3)),
+            (
+                "a near line on the other axis, on its low side",
+                before(0.9),
+            ),
         ] {
             assert_ne!(read(second), Read::Vacuous, "{what}");
+        }
+    }
+
+    /// **A face between two lines a rounding apart is not dropped by both
+    /// cells beside it** ([`off_the_touch`]): the face over `v ∈ [a, b]`,
+    /// `a` and `b` each within the touch of the cells' common side
+    /// `v = 0.5`. The cell above touches the line `b`, the one below `a`,
+    /// and each other line is held on the touched one's axis, the face
+    /// between them; were both read empty no cell would hold the face.
+    ///
+    /// Then a cell a few ulps high, whose far line is farther off than the
+    /// cell is wide and clips nothing, but within the touch: it is asked
+    /// too. (A cell narrower than the touch may have both lines within the
+    /// touch of its far side, and drops the face by either, whatever a
+    /// facing line says.) Red if a line on the touched one's axis, or one
+    /// farther off than the cell is wide, is let stand within the touch.
+    #[test]
+    fn a_face_a_rounding_wide_is_not_dropped_by_both_cells_beside_it() {
+        let s = cylinder();
+        let ulp = f64::EPSILON / 2.0;
+        let read = |(a, b): (f64, f64), v| {
+            let face = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: geom_brep::FaceSense::ALONG,
+                edges: vec![
+                    rim(1, [1, 2], Axis::V, a, (0.0, a), (3.0, a)),
+                    rim(2, [3, 4], Axis::V, b, (3.0, b), (0.0, b)),
+                ],
+                vertices: BTreeMap::new(),
+                extent: Some([(0.0, 3.0), (0.0, 1.0)]),
+                walk: None,
+                facts: None,
+            };
+            chart(&s, &face, &[0, 1], (1.0, 1.2), v)
+        };
+        for face in [
+            (0.5 - ulp, 0.5 + ulp),
+            (0.5, 0.5 + 2.0 * ulp),
+            (0.5 - ulp, 0.5),
+        ] {
+            let (above, below) = (read(face, (0.5, 0.6)), read(face, (0.4, 0.5)));
+            assert!(
+                !(above == Read::Vacuous && below == Read::Vacuous),
+                "the face over {face:?}: {above:?} and {below:?}"
+            );
+        }
+        let narrow = read((0.5 - 14.0 * ulp, 0.5), (0.5, 0.5 + 4.0 * ulp));
+        assert_ne!(narrow, Read::Vacuous, "a far line within the touch");
+    }
+
+    /// **The face coming back into a cell past the line it touches is not
+    /// dropped, by however little it comes** ([`vacuous`]): the cell above
+    /// `v = 0.5`, the face below that line, and a farther line that has the
+    /// cell on its face side, past the touched one (`v = 0.4`) or farther
+    /// off than the cell is wide (`v = 0.8`). A third line, with the face
+    /// past it, stands inside the cell by 3 ε and by 30 ε, from its far
+    /// side and from either end. With the third line that far *outside* the
+    /// cell, or between the other two, the cell is empty. Red if a line
+    /// crossing the cell is let pass as one of the farther ones.
+    #[test]
+    fn a_face_coming_back_into_a_cell_past_its_touched_line_is_not_dropped() {
+        let s = cylinder();
+        let eps = band().zero();
+        let (u, v) = ((1.0, 1.2), (0.5, 0.6));
+        let above = |n: u64, v: f64| rim(n, [2 * n, 2 * n + 1], Axis::V, v, (0.0, v), (3.0, v));
+        let below = |n: u64, v: f64| rim(n, [2 * n, 2 * n + 1], Axis::V, v, (3.0, v), (0.0, v));
+        let past = |n: u64, u: f64| rim(n, [2 * n, 2 * n + 1], Axis::U, u, (u, 1.0), (u, 0.0));
+        let before = |n: u64, u: f64| rim(n, [2 * n, 2 * n + 1], Axis::U, u, (u, 0.0), (u, 1.0));
+        let read = |edges: Vec<Rim>| {
+            let near: Vec<usize> = (0..edges.len()).collect();
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: geom_brep::FaceSense::ALONG,
+                edges,
+                vertices: BTreeMap::new(),
+                extent: Some([(0.0, 3.0), (0.0, 1.0)]),
+                walk: None,
+                facts: None,
+            };
+            chart(&s, &b, &near, u, v)
+        };
+        for (what, far) in [("past", above(2, 0.4)), ("far off", below(2, 0.8))] {
+            for by in [3.0 * eps, 30.0 * eps] {
+                let ends: [(&str, fn(u64, f64) -> Rim, f64, f64); 3] = [
+                    ("its far side", above, v.1, -1.0),
+                    ("its low end", before, u.0, 1.0),
+                    ("its high end", past, u.1, -1.0),
+                ];
+                for (side, line, end, into) in ends {
+                    let at = |d: f64| line(3, end + into * d);
+                    assert_ne!(
+                        read(vec![below(1, 0.5), far.clone(), at(by)]),
+                        Read::Vacuous,
+                        "{what}: the face {by:e} into the cell from {side}"
+                    );
+                    assert_eq!(
+                        read(vec![below(1, 0.5), far.clone(), at(-by)]),
+                        Read::Vacuous,
+                        "{what}: the face {by:e} short of the cell at {side}"
+                    );
+                }
+            }
+        }
+        for (what, far, third) in [
+            ("past", above(2, 0.4), above(3, 0.45)),
+            ("far off", below(2, 0.8), above(3, 0.7)),
+        ] {
+            assert_eq!(
+                read(vec![below(1, 0.5), far, third]),
+                Read::Vacuous,
+                "{what}: a third line between"
+            );
         }
     }
 
