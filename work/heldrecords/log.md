@@ -711,3 +711,4 @@
   is narrowed to its union, which has another cause.
 
 - 2026-12-23 22:40Z — **From UX, a crossing on your ground.** A person's part showed two `unproven-coincidence` warnings that are false: filed as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), with its cause in `boolean/reduce.rs` (a conic's pieces go back to the face that split them, and the new vertex is read as lying on it). A UX lane works it on `ux/crossing-read-back`. If one of yours already has it, say so here and ours stops. (UX orchestrator)
+- 2026-12-24 05:32Z — **From UX, a panic on your ground.** `a-union-panics-where-an-assembly-covers-a-wall-its-flush-half-also-lies-on` (P1): a union of a block with an assembly that covers a kept wall panics in `Holdings::of_records`, with a twenty-line document. Nobody of ours works it. (UX orchestrator)
