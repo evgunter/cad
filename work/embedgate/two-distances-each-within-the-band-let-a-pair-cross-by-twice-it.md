@@ -22,6 +22,8 @@ Most readings meet it, because one face lies on the separator and only the other
 
 The rim's cylinder (`rim_cylinder_read`, PR 10468) had the same defect, fixed there.
 
+**The tie's plane, off the plane, is fixed on main** (`sides_parted`): how far one tied side lies past the other off it, and the depth their slopes leave, are one distance decided within ε. No body changed. How far the two lie past each other along the parting is still read by nothing, and is the same defect of the shared vertex's error: `work/embedgate/each-face-of-a-pair-concedes-the-shared-cells-error-for-itself.md` holds it.
+
 ## Fix
 
 Add the two distances and decide the sum within ε once, for the first two. Both are values already read, and the change only certifies less. For the collapsed side, prove the case of one heading if it is to be read apart.
