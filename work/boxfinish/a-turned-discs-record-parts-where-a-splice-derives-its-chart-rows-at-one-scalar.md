@@ -2,9 +2,10 @@
 id: a-turned-discs-record-parts-where-a-splice-derives-its-chart-rows-at-one-scalar
 kind: issue
 title: Two discs of one radius, one turned, build over ±1e-6 with nothing open and a record that parts: chart rows are derived at a splice at f64 and later over the box
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
+closed: 2026-12-24
 ---
 
 
@@ -27,13 +28,13 @@ caller, the reads of that name differ in two places outside certification:
 | `pcurves/site.rs` `site_rows`, from a splice in `euler.rs` | 34 | 32 |
 | `pcurves/complete.rs` `fill_face` | 0 | 4 |
 
-**The reader, by reading, and not confirmed by a run.** `site_rows` walks the
-loops that the splice leaves, and answers a refused walk by clearing the face's
-rows: `let Ok(pinned) = walk_cycle(…) else { return Ok(SiteRows::Clear(…)) }`.
-The refusal is dropped there, and `fill_face` derives the rows later. So where the
-walk refuses at one scalar alone, the two records part with nothing on the log.
-Which refusal it is was not read. The box holds one `PcurveJointRead::Branch`
-more, so a branch between two images is the first to look at.
+## Closed as a second sight of `work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`
 
-**Done** when the two records are equal, or the refusal that `site_rows` drops is
-on the log.
+This row first blamed `site_rows`, which answers a refused walk by clearing the
+face's rows. **Run, that is not what happens**: it clears nothing, at either
+scalar. What differs is an earlier door. The merge leaves the two walls on one
+record, and the re-chart (`attach.rs` `set_face_surfaces_certifying`) drops the
+rows of 14 half-edges over the box and of 10 at `f64`: it keeps a restated edge's rows
+where `Real::same_value` finds its curve unmoved, and `Sym` answers that `false`
+always. `describe_edges` then finds gaps on two walls and mints nothing there,
+and the finish fills them. The width of the box has no part in it.

@@ -50,3 +50,8 @@ its doc says it is, a certificate's knob.
 The same knob taken for another question:
 `work/inside/a-slit-is-not-paired-at-the-symbolic-scalar.md`,
 `work/embedsmooth/the-contact-reader-picks-an-arm-and-a-closest-piece-by-same-value-so-a-symbolic-build-takes-the-other.md`.
+
+**A second document** (BOXFINISH, 2026-12-24): a disc standing on another of its
+radius, turned about their axis. Its union builds over ±1e-6 with nothing open
+and parts here, 14 half-edges' rows dropped where `f64` drops 10. No box that
+holds such a union certifies until this is cured.

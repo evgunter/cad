@@ -3,7 +3,7 @@ id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
 status: parked
-blocked_on: [a-turned-discs-record-parts-where-a-splice-derives-its-chart-rows-at-one-scalar]
+blocked_on: [a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them]
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -95,4 +95,4 @@ the direction. The rest are chart phases and the crests and roots of harmonics.
 `r2_rule_d_folds_nothing_past_its_caps_or_at_other_shapes`).
 
 **Parked** until it finishes a document, behind
-`work/boxfinish/a-turned-discs-record-parts-where-a-splice-derives-its-chart-rows-at-one-scalar`.
+`work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`.
