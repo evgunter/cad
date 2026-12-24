@@ -17,7 +17,7 @@ fn fixture(name: &str) -> String {
 
 /// The file imported as a solid that passes tier 3, and its volume.
 fn imported(name: &str, tol: Tol) -> (topo::Body<f64>, f64) {
-    let body = match import_step(&fixture(name), &ImportOptions::default(), tol) {
+    let body = match import_step(fixture(name), &ImportOptions::default(), tol) {
         Ok(StepImport::Solid { body, .. }) => body.into_body(),
         Ok(other) => panic!("{name}: imported as something other than a solid: {other:?}"),
         Err(e) => panic!("{name}: {}", e.render()),
@@ -60,11 +60,11 @@ fn a_cone_with_two_struts_to_its_apex_refuses_typed() {
     let tol = Tol::witness();
     test_utils::pinned_red::row(
         tol.eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the two-strut cone",
         &["internal: a built vertex with no built fan anchor"],
         || match import_step(
-            &fixture("cone_with_two_struts_to_its_apex.step"),
+            fixture("cone_with_two_struts_to_its_apex.step"),
             &ImportOptions::default(),
             tol,
         ) {
@@ -92,7 +92,7 @@ fn graze_in_band(tol: Tol) -> bool {
 /// gate: the 1 µm wrap edge's pcurve map residual escalates in the band.
 fn refuses_at_the_band(tol: Tol) {
     match import_step(
-        &fixture("hole_grazing_the_pole.step"),
+        fixture("hole_grazing_the_pole.step"),
         &ImportOptions::default(),
         tol,
     ) {

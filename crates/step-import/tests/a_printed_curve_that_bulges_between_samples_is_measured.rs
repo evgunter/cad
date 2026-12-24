@@ -81,7 +81,7 @@ fn import(off: f64, eps_in: f64) -> Result<StepImport, step_import::StepImportEr
     let options = ImportOptions {
         eps_in: Some(eps_in),
     };
-    import_step(&bulging_rim(off), &options, Tol::witness())
+    import_step(bulging_rim(off), &options, Tol::witness())
 }
 
 /// Edge `#41`'s `CarrierBuilt` move.

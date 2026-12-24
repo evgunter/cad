@@ -65,6 +65,8 @@ mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
+#[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
+mod a_line_two_planes_meet_in_is_stored_in_the_box;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
 mod a_printed_curve_that_bulges_between_samples_is_measured;
 #[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]

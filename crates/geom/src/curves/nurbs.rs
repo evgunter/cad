@@ -173,6 +173,7 @@
 //! weights, once per combination
 //! ([`geom_core::spline::CurvePlan::apply_rational`]).
 
+use geom_core::lift::{HeldBrackets, HoldsBrackets};
 use geom_core::spline::ProjectiveScalar;
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
@@ -208,8 +209,9 @@ struct AccelSpans<T> {
 /// `tests/curves/piece_coverage_meter.rs` that every piece is read.
 const SPEED_PIECE_SPLITS: usize = 32;
 
-/// **What a curve remembers of its own readings**, each filled on its
-/// first read outside a symbolic session ([`session_memo`]).
+/// **What a curve remembers of itself**: its rate meters, its rounding
+/// scale, and its two images at another scalar, each filled on its first
+/// read outside a symbolic session ([`session_memo`]).
 struct Memo<T: Real> {
     /// `speed_lower_bound`.
     speed: OnceLock<geom_core::InfSpeed<T>>,
@@ -223,6 +225,8 @@ struct Memo<T: Real> {
     scale: OnceLock<f64>,
     /// [`NurbsCurve3::held_projection`]; a 2-D curve's is never read.
     projection: OnceLock<Arc<NurbsCurve3<T::Value>>>,
+    /// [`HoldsBrackets::held_brackets`]; a 2-D curve's is never read.
+    brackets: OnceLock<HeldBrackets<NurbsCurve3<Interval>>>,
 }
 
 impl<T: Real> Default for Memo<T> {
@@ -234,7 +238,33 @@ impl<T: Real> Default for Memo<T> {
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
             projection: OnceLock::new(),
+            brackets: OnceLock::new(),
         }
+    }
+}
+
+#[cfg(test)]
+impl<T: Real> Memo<T> {
+    /// Each cell by name, and whether it is filled.
+    fn filled(&self) -> [(&'static str, bool); 7] {
+        let Self {
+            speed,
+            speed_sup,
+            accel,
+            accel_spans,
+            scale,
+            projection,
+            brackets,
+        } = self;
+        [
+            ("speed", speed.get().is_some()),
+            ("speed_sup", speed_sup.get().is_some()),
+            ("accel", accel.get().is_some()),
+            ("accel_spans", accel_spans.get().is_some()),
+            ("scale", scale.get().is_some()),
+            ("projection", projection.get().is_some()),
+            ("brackets", brackets.get().is_some()),
+        ]
     }
 }
 
@@ -254,20 +284,37 @@ type EndKey = (u64, u64, bool);
 
 /// **How many times this thread has cut a curve into its speed pieces**,
 /// a pass over the whole net each: a reader that must not bound one
-/// curve's speed twice is pinned by the count and not by a clock.
-#[cfg(test)]
-pub(super) mod speed_cuts {
+/// curve's speed twice is pinned by the count and not by a clock. Every
+/// pass counts: a whole-curve bound's first read, and each ask of
+/// `length_upper_bound` and `span_speed_upper_bounds`, which no curve
+/// holds. Built for this crate's tests and under `test-support`.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) mod speed_cuts {
     use std::cell::Cell;
 
     thread_local! {
         static TAKEN: Cell<u64> = const { Cell::new(0) };
+        static CERTIFIED: Cell<u64> = const { Cell::new(0) };
     }
 
-    pub(super) fn one() {
+    pub(super) fn one<T: geom_core::Real>() {
         TAKEN.with(|n| n.set(n.get() + 1));
+        if T::WITNESS == geom_core::Witness::Exact {
+            CERTIFIED.with(|n| n.set(n.get() + 1));
+        }
+    }
+
+    /// The cuts `f` takes on this thread at a scalar that proves
+    /// ([`geom_core::Witness::Exact`]), and its answer.
+    #[cfg(feature = "test-support")]
+    pub(crate) fn certified_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
+        let before = CERTIFIED.with(Cell::get);
+        let out = f();
+        (CERTIFIED.with(Cell::get) - before, out)
     }
 
     /// The cuts `f` takes on this thread, and its answer.
+    #[cfg(test)]
     pub(in crate::curves) fn taken_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
         let before = TAKEN.with(Cell::get);
         let out = f();
@@ -1746,8 +1793,8 @@ macro_rules! nurbs_curve {
                 &self,
                 rational: bool,
             ) -> Option<Vec<(usize, Vec<spline::QuotientPiece<T, $dim>>)>> {
-                #[cfg(test)]
-                speed_cuts::one();
+                #[cfg(any(test, feature = "test-support"))]
+                speed_cuts::one::<T>();
                 let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
                 spline::speed_pieces_by_span(
                     &self.knots,
@@ -2261,6 +2308,17 @@ impl<T: Real> NurbsCurve3<T> {
     }
 }
 
+/// Made once per curve value outside a symbolic session, so what the read
+/// remembers of itself (its certified meters) lasts as long as the curve.
+impl<T: Real> HoldsBrackets<T> for NurbsCurve3<T> {
+    fn held_brackets(&self) -> HeldBrackets<NurbsCurve3<Interval>>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
+        session_memo(&self.memo.brackets, || HeldBrackets::of(self))
+    }
+}
+
 impl<T: SpanLocate> NurbsCurve3<T> {
     /// **The curve's rounding scale, held with it**: `read`'s answer,
     /// asked once per curve value outside a symbolic session. The caller
@@ -2676,6 +2734,7 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve2<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::NurbsCurve3;
+    use geom_core::lift::HoldsBrackets as _;
     use geom_core::spline::{KnotVector, Knots};
     use geom_core::{Dual, Point3, Real, Sym};
     use test_utils::fuzz;
@@ -2925,11 +2984,18 @@ mod tests {
         }
     }
 
-    /// A read inside a symbolic session leaves the memo empty: what the
-    /// session minted is not kept for a later read, in or out of a
-    /// session. A read outside one fills it.
+    /// Reads every cell of `c`'s memo.
+    fn read_all(c: &NurbsCurve3<Sym<f64>>) {
+        let _ = (c.speed_lower_bound(), c.speed_upper_bound());
+        let _ = (c.accel_upper_bound(), c.accel_spans());
+        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+    }
+
+    /// A read inside a symbolic session leaves every cell of the memo
+    /// empty: what the session minted is not kept for a later read, in or
+    /// out of a session. A read outside one fills it.
     #[test]
-    fn a_session_never_fills_the_speed_memo() {
+    fn a_session_never_fills_the_memo() {
         use geom_core::SymBudget;
         use geom_core::sym::with_session;
         let c = swaying().fixture_at(Sym::<f64>::from_f64);
@@ -2937,16 +3003,14 @@ mod tests {
             max_terms: 64,
             max_degree: 8,
         };
-        let _ = with_session(budget, || c.speed_lower_bound());
-        assert!(
-            c.memo.speed.get().is_none(),
-            "a session's read filled the memo"
-        );
-        let _ = c.speed_lower_bound();
-        assert!(
-            c.memo.speed.get().is_some(),
-            "a read outside a session left the memo empty"
-        );
+        let _ = with_session(budget, || read_all(&c));
+        for (cell, filled) in c.memo.filled() {
+            assert!(!filled, "a session's read filled {cell}");
+        }
+        read_all(&c);
+        for (cell, filled) in c.memo.filled() {
+            assert!(filled, "a read outside a session left {cell} empty");
+        }
     }
 
     /// **Clones share one cell for each meter**: a read of a clone taken
@@ -2961,12 +3025,11 @@ mod tests {
         let _ = (early.speed_lower_bound(), early.accel_upper_bound());
         let _ = (c.speed_upper_bound(), c.accel_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
+        let _ = early.held_brackets();
         for of in [&c, &early] {
-            assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
-            assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
-            assert!(of.memo.accel.get().is_some(), "the acceleration bound");
-            assert!(of.memo.accel_spans.get().is_some(), "its spans");
-            assert!(of.memo.projection.get().is_some(), "the projection");
+            for (cell, filled) in of.memo.filled() {
+                assert!(filled, "{cell} is not shared");
+            }
             assert_eq!(
                 of.held_scale(|| 3.0).to_bits(),
                 2.0f64.to_bits(),
@@ -2979,10 +3042,66 @@ mod tests {
             "a projection's own meter"
         );
         let raised = c.elevate_degree(1).unwrap();
-        assert!(
-            raised.memo.speed.get().is_none(),
-            "another curve's own meter"
-        );
+        for (made, of) in [("raised", raised), ("run back", c.reversed())] {
+            for (cell, filled) in of.memo.filled() {
+                assert!(!filled, "a curve {made} holds the first one's {cell}");
+            }
+        }
+    }
+
+    /// **A reader of one speed bound computes one**: each half of
+    /// [`crate::carrier_speed::speed_range`], over the whole curve or over
+    /// a stretch, is one pass over the net of a curve read for the first
+    /// time, on a clamped spline and on a loop, and has the pair's bits.
+    /// Red where a half is read off the pair.
+    #[test]
+    fn a_reader_of_one_speed_bound_cuts_the_curve_once() {
+        use crate::Curve3;
+        use crate::carrier_speed as speed;
+        use crate::curves::nurbs::speed_cuts;
+        use std::sync::Arc;
+        let anew = || {
+            let around = (0..8).map(|i| {
+                let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
+                Point3::new(2.0 * c, s, 0.0)
+            });
+            let knots = (0..8).map(f64::from).collect();
+            let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
+            [
+                Curve3::Nurbs(Arc::new(swaying())),
+                Curve3::Periodic(Arc::new(lap)),
+            ]
+        };
+        type Half = fn(&Curve3<f64>) -> f64;
+        let halves: [(&str, Half, Half); 4] = [
+            (
+                "sup",
+                |c| speed::speed_sup(c).get(),
+                |c| speed::speed_range(c).1.get(),
+            ),
+            (
+                "inf",
+                |c| speed::speed_inf(c).get(),
+                |c| speed::speed_range(c).0.get(),
+            ),
+            (
+                "sup over a stretch",
+                |c| speed::speed_sup_between(c, 0.0, 1.0).get(),
+                |c| speed::speed_range(c).1.get(),
+            ),
+            (
+                "inf over a stretch",
+                |c| speed::speed_inf_between(c, 0.0, 1.0).get(),
+                |c| speed::speed_range(c).0.get(),
+            ),
+        ];
+        for (name, half, of_the_pair) in halves {
+            for carrier in anew() {
+                let (cuts, read) = speed_cuts::taken_by(|| half(&carrier));
+                assert_eq!(cuts, 1, "{name}, {:?}", carrier.kind());
+                assert_eq!(read.to_bits(), of_the_pair(&carrier).to_bits(), "{name}");
+            }
+        }
     }
 
     /// **The acceleration bound's memo serves the computation's bits**,

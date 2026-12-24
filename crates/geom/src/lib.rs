@@ -176,6 +176,7 @@ pub use chart_point::{
     NoClosedInverse,
 };
 pub use convention::SquareFrame;
+pub use cover::stored::{Stored, StoredExtent, StoredPoint};
 pub use curves::nearest_on::{NearestFound, NearestOn, RatedCurve, RatesOver};
 pub use curves::one_foot::{self, FootRead, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
