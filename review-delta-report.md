@@ -1,7 +1,7 @@
 (delta review of 10416) Head 481c378629 against its merge base 26b314e1b8.
 VERDICT: the four MINORs are fixed, and I found nothing new wrong in the code. No MAJOR, no MINOR. Two corrections to the body.
 1. COMPARISON, results and decision logs, sound and corrupted bodies. All identical (sure):
-- f64, 17 bodies (cut cylinders, two shells, cavity, pole caps, tilted-cut balls, tori, lane sphere AGAINST its normal, three with its pole moved to a trim vertex): 1305 lines each at 1e-6 and 1e-9. At 1e-12 the first 845 lines, then my time limit; six of the bodies were not reached.
+- f64, 17 bodies (cut cylinders, two shells, cavity, pole caps, tilted-cut balls, tori, lane sphere AGAINST its normal, two with its pole moved to a trim vertex, one rebuilt in place): 1305 lines each at 1e-6 and 1e-9. At 1e-12 the first 845 lines, then my time limit; four of the bodies were not reached (both double-cut cylinders and the two pole-on-trim ones), and the last was partial.
 - Interval, two cut cylinders and a cut torus: 50 lines at each of 1e-6, 1e-9, 1e-12. Sym, the same bodies: 44 lines at 1e-6 and 1e-9, node ids left out (they differ between two runs of main).
 - Still not covered: a sphere in the lane at Interval or Sym. It cannot be built: the boolean refuses the rod and ball (`NoLane` at that scalar) on both trees. Corrupted transversal and ball-and-rod bodies were not run on this head.
 2. THE MINORs, by planted faults at 1e-6:
