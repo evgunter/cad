@@ -2202,21 +2202,34 @@ fn oriented_arc<T: Decide>(
     // a parameter read a zero span, which the chord's mint refuses.
     // Each span is read forward from its own start, never as a turn
     // less the other's, which would carry `ulp(τ)` in a short arc.
+    //
+    // An arc that reaches its end's parameter with no turn added ends at that
+    // parameter, bit for bit, and not at the start and the span's rounding of
+    // it: two arcs of one section that meet at a site then name it by one
+    // parameter whichever way they run, which is how the edge join knows them
+    // for one curve (`boolean::edge_join`'s `carried_far`).
+    let end = |from: T, to: T| {
+        let span = turn.run_from(from, to);
+        match ((to - from).plain_constant(), span.plain_constant()) {
+            (Some(gap), Some(run)) if gap == run => to,
+            _ => from + span,
+        }
+    };
     if ccw {
-        let span = match to {
-            ArcEnd::At(th2) => turn.run_from(th1, th2),
-            ArcEnd::WholeTurn => turn.length(),
+        let t2 = match to {
+            ArcEnd::At(th2) => end(th1, th2),
+            ArcEnd::WholeTurn => th1 + turn.length(),
         };
-        Ok((conic.carrier().clone(), th1, th1 + span))
+        Ok((conic.carrier().clone(), th1, t2))
     } else {
         // The cw arc: the carrier run back runs forward from p1.
-        let span = match to {
-            ArcEnd::At(th2) => turn.run_from(th2, th1),
-            ArcEnd::WholeTurn => turn.length(),
-        };
         let flipped = conic.carrier().reversed();
         let th1f = T::zero() - th1;
-        Ok((flipped, th1f, th1f + span))
+        let t2 = match to {
+            ArcEnd::At(th2) => end(th1f, T::zero() - th2),
+            ArcEnd::WholeTurn => th1f + turn.length(),
+        };
+        Ok((flipped, th1f, t2))
     }
 }
 
