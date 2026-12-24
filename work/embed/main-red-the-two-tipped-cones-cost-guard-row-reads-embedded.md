@@ -38,8 +38,9 @@ pose.
 
 ## Closed (2026-12-23, `embedgate/cone-corner-alone`)
 
-Main `44c570d888` reads the body `Embedded` without that branch, so which
-change made it hold is still not traced. The row is re-pinned `Embedded`,
+Main `44c570d888` reads the body `Embedded` without that branch. Which
+change made it hold was not traced, and is not owed: the row holds the
+verdict now, whichever it was. The row is re-pinned `Embedded`,
 in four poses at `f64`, at the default ε, 1e-6 and 1e-12, as
 `the_body_two_tipped_cones_share_is_embedded`; the operands are `f64`
 alone. That two parts stuck at one vertex are refused with no walk to the

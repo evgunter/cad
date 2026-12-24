@@ -11742,7 +11742,9 @@ fn curved_walls<'a>(
 /// shares, read from a line ([`line_edge`], which [`corner_of`] puts
 /// first at a vertex alone), or any corner where nothing is shared
 /// ([`OnShared::Nothing`]), where no quadrant reads and the order is moot.
-/// Only a plane's line reads either ([`reading_in`]).
+/// Of a line edge's corners a plane's alone has a reading after the
+/// quadrant's ([`reading_in`]); a ruling's on a cylinder or a cone has the
+/// quadrant or none.
 fn quadrant_first(piece: &Piece<'_>, c: Corner) -> bool {
     match c.on {
         OnShared::Nothing => true,
@@ -12482,7 +12484,8 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// inside it, with no vertex there for [`only`] to refuse
 /// (`posed_rows`' `a_sphere_rectangle_reaching_its_pole_is_read_by_no_line_corner`).
 ///
-/// **On a cone it is stated defence, pinned at a unit fixture only.** A face whose
+/// **On a cone, for the line corner, it is stated defence, pinned at a unit
+/// fixture only.** A face whose
 /// closure holds the apex has it as a vertex, and a rectangle holding a
 /// vertex that is not the corner's is refused by [`only`], which the
 /// line corner asks after this. A face off the apex can still have a
@@ -12527,8 +12530,16 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// [`graph_read`]), of its rectangle as grown to the next edge's reach.
 /// Where the next edge is not shared, [`past_read`] rests on it: a point
 /// of the run there with a shared point's image is a lift of the shared
-/// edge only where the chart is one-to-one. No other curved reading asks
-/// it. Of the charts that collapse, a cone's rows alone have a form past
+/// edge only where the chart is one-to-one.
+///
+/// **A quadrant at a vertex shared alone asks it** of its whole reach
+/// ([`quadrant`]), and its corner's vertex is asked first
+/// ([`vertex_corner_in`]). On a cone both are load-bearing: that reading
+/// admits what the corner reads and not what bounds the face, and no
+/// vertex need stand at the apex to refuse a reach through it
+/// (`focal_rows`' `a_cones_quadrant_reads_no_reach_that_holds_the_apex`).
+///
+/// No other curved reading asks it. Of the charts that collapse, a cone's rows alone have a form past
 /// the vertex: a face off the apex has no chart point on the collapsed
 /// row, so a rectangle through `v = 0` holds no point of the face there to
 /// misread, and a face whose closure holds the apex has it as a vertex,
@@ -15519,7 +15530,7 @@ fn plane_line(s: &Surface<Interval>, e: &Rim, o: &Rim, whole: bool, band: Band) 
         return None;
     }
     plane_curve(s, o, band)
-        .filter(beside_a_line)
+        .filter(|h| beside_a_line(s, h))
         .map(Reading::PlaneLine)
 }
 
@@ -15531,15 +15542,18 @@ fn line_edge(r: &Rim) -> bool {
     r.over().is_some_and(|(k, _)| !k.is_curved())
 }
 
-/// **Whether a curve beside a straight edge is one a line corner reads**:
-/// its chart curve harmonic, or its chart path read by its enclosures
-/// ([`ChartCurve::is_enclosed_only`], a spiric's cap among them).
-/// The one admission of both a plane's line reading ([`plane_line`]) and
-/// the quadrant at a vertex alone ([`vertex_corner_in`]): [`after_quadrant`]
-/// asks the quadrant first and the line after, which rests on the two
-/// admitting the same corners.
-fn beside_a_line(h: &ChartCurve) -> bool {
-    h.harmonic().is_some() || h.is_enclosed_only()
+/// **Whether a curve beside a straight edge on `surface`'s chart is one a
+/// line corner reads**: its chart curve harmonic, or its chart path read by
+/// its enclosures there ([`ChartCurve::enclosed_on`]: a spiric's cap among
+/// them, and a section ellipse's focal image on its cone). Not a harmonic
+/// curve on a torus, which no line reading argues ([`reading_in`]), and no
+/// wall's image. The one admission of a plane's line reading
+/// ([`plane_line`]) and of the quadrant at a vertex alone
+/// ([`vertex_corner_in`]): [`after_quadrant`] asks the quadrant first and
+/// the line after, which on a plane rests on the two admitting the same
+/// curves.
+fn beside_a_line(surface: &Surface<Interval>, h: &ChartCurve) -> bool {
+    h.enclosed_on(surface) || (h.harmonic().is_some() && !matches!(surface, Surface::Torus { .. }))
 }
 
 /// **The reading of a [`Corner::lens`]**: on a cylinder, a parallel and
@@ -17385,9 +17399,10 @@ fn chord_on(
     (opposite == Some(Sign::Negative)).then_some((f, w))
 }
 
-/// **Whether a cell's corner at a vertex the pair shares alone is read
-/// as a quadrant on its face's chart**: a plane's or a cylinder's, the
-/// charts that are regular everywhere, and not a face read whole.
+/// **Whether a corner of any two edges at a vertex the pair shares alone is
+/// read as a quadrant on its face's chart**: a plane's or a cylinder's, and
+/// not a face read whole. A line's and a curve's is read on more
+/// ([`line_quadrant_chart`]).
 fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     !whole && matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. })
 }
@@ -17421,22 +17436,15 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 ///   either edge by whole turns, on either axis, is out of `R` by the
 ///   reads [`present_vertex_corner`] names, each made on every periodic
 ///   axis.
+///
+/// **A straight corner on either is given none** ([`vertex_corner_in`]): one
+/// whose curve does not lean off the line, or off the line continued, by a
+/// decided amount. Every quadrant's side runs along the line there, so none
+/// holds the face, and the lean is one value of the corner that no smaller
+/// cell changes.
 fn line_quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     quadrant_chart(surface, whole)
         || (!whole && matches!(surface, Surface::Cone { .. } | Surface::Torus { .. }))
-}
-
-/// **Whether a quadrant on `surface`'s chart reads the curve `h` beside a
-/// line** ([`vertex_corner_in`]): what a line corner reads
-/// ([`beside_a_line`]), a section ellipse's focal image on its cone
-/// ([`ChartCurve::enclosed_on`]), and on a torus a row read by its
-/// enclosures alone: a wall's image is no such row, and a harmonic curve
-/// there is argued by no line reading ([`reading_in`]).
-fn quadrant_reads(surface: &Surface<Interval>, h: &ChartCurve) -> bool {
-    match surface {
-        Surface::Torus { .. } => h.is_enclosed_only(),
-        _ => beside_a_line(h) || h.enclosed_on(surface),
-    }
 }
 
 /// **A corner at a vertex the pair shares alone**, where an edge
@@ -17444,12 +17452,16 @@ fn quadrant_reads(surface: &Surface<Interval>, h: &ChartCurve) -> bool {
 /// the curved one, and the curved one's chart curve. Read on a plane (a
 /// line edge) and, off a cone's apex, on a cylinder, a cone and a ring
 /// torus (a coordinate line; [`line_quadrant_chart`]), the curve one
-/// [`quadrant_reads`]; a half-disc's corner too
+/// [`beside_a_line`]; a half-disc's corner too
 /// ([`alone_pair`]). `None` for any other corner:
 /// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
 /// neither wall near, not [`vertex_alone`]: a shared edge near that is no
-/// wall of the corner, a seam, does not stop it.
+/// wall of the corner, a seam, does not stop it. `None` too for a corner on a
+/// cone or a torus that is straight to the band
+/// ([`line_quadrant_chart`]). A cylinder's straight one is given a quadrant,
+/// which no cell reads
+/// (`work/embedchart/a-cylinders-straight-corner-at-a-vertex-alone-splits-to-the-depth-floor.md`).
 fn vertex_corner(
     piece: &Piece<'_>,
     walls: &[usize],
@@ -17508,8 +17520,17 @@ fn vertex_corner_in(
     }) {
         return None;
     }
-    let h = chart_curve(surface, ro, u, band)?;
-    quadrant_reads(surface, &h).then_some((v, line, other, h))
+    let h = chart_curve(surface, ro, u, band).filter(|h| beside_a_line(surface, h))?;
+    // Off a plane and a cylinder, a corner not decided off straight is one no
+    // quadrant holds at any depth: its lean is one value of the corner.
+    if !quadrant_chart(surface, whole) {
+        let (a, [near, _]) = straight(surface, rl, v)?;
+        let (end, t, _) = end_param(ro, v)?;
+        let edges = [(rl, a), (ro, tangent_away(&h, end, t))];
+        let lean = chart_lean(surface, b, v, [near.x, near.y], edges)?;
+        interval_sign_as(lean, InjectiveRead::Corner, band)?;
+    }
+    Some((v, line, other, h))
 }
 
 /// **Present a cell at a corner whose vertex `V` is the shared cell
@@ -17850,7 +17871,19 @@ fn curves_lean(
     let [(r1, c1), (r2, c2)] = curves;
     let ((e1, t1, _), (e2, t2, _)) = (end_param(r1, v)?, end_param(r2, v)?);
     let (d1, d2) = (tangent_away(c1, e1, t1), tangent_away(c2, e2, t2));
-    let w = c1.at(t1);
+    chart_lean(surface, b, v, c1.at(t1), [(r1, d1), (r2, d2)])
+}
+
+/// [`curves_lean`]'s lean, of two edges leaving `v`, at the chart point
+/// `w`, along the chart directions given.
+fn chart_lean(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    v: VertexKey,
+    w: [Interval; 2],
+    edges: [(&Rim, [Interval; 2]); 2],
+) -> Option<Interval> {
+    let [(r1, d1), (r2, d2)] = edges;
     let jet = surface.jet(w[0], w[1]);
     let metric = |d: [Interval; 2]| jet.du * d[0] + jet.dv * d[1];
     let cross = d1[0] * d2[1] - d1[1] * d2[0];
@@ -57379,7 +57412,8 @@ mod presentation_rows {
         b
     }
 
-    fn at_the_corner() -> Local {
+    /// The local boundary of a corner of edges 0 and 1 at vertex 1.
+    pub(super) fn at_the_corner() -> Local {
         Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -57928,6 +57962,65 @@ mod presentation_rows {
                 );
             }
         }
+    }
+
+    /// **A torus's straight corner at a vertex alone is refused at once, and
+    /// so is one beside a curve no line reads there** ([`vertex_corner_in`],
+    /// [`beside_a_line`]): a section's row leaving along the line's own ray or
+    /// along its continuation, in cells of every size; and a parallel beside a
+    /// wall's image, the oval a plane along the axis cuts, on either side of
+    /// it. A harmonic row, read beside a cylinder's line, is not beside a
+    /// torus's. Red, `Local`, if the first is left to a smaller cell, or if
+    /// every curve is taken beside a line.
+    #[test]
+    fn a_toruss_corner_no_quadrant_holds_is_refused_in_every_cell() {
+        let s = ring(2.0);
+        let local = at_the_corner();
+        let structural = Some(Unpresented::Structural(Stuck::at(vertex(1))));
+        let read = |b: &Boundary, at: (f64, f64), size: f64| {
+            let cell = (
+                (at.0 - size, at.0 + 1.2 * size),
+                (at.1 - size, at.1 + 1.1 * size),
+            );
+            on_wall(&s, b, &local, (&[], &[vertex(1)]), cell).err()
+        };
+        for size in [1e-2, 1e-4, 1e-6] {
+            for kept in [Kept::Parallel, Kept::Meridian] {
+                // Off the equators a parallel's chord drifts in `v`, so the row
+                // leaves it at an angle.
+                let straight = match kept {
+                    Kept::Parallel => &ROW_CORNERS[..2],
+                    Kept::Meridian => &ROW_CORNERS[..],
+                };
+                for &at in straight {
+                    for deg in [0.0, 180.0] {
+                        let way = leaving_at(kept, at, deg, 0.2);
+                        let b = row_corner(kept, at, (way, 4), geom_brep::FaceSense::ALONG);
+                        assert_eq!(
+                            read(&b, at, size),
+                            structural,
+                            "{kept:?} at {at:?}, {deg} degrees, a cell {size} about it"
+                        );
+                    }
+                }
+            }
+            for (du, plus) in [(-0.5, false), (0.5, false), (-0.5, true), (0.5, true)] {
+                let b = wall_corner(du, plus, 1.0);
+                assert_eq!(
+                    read(&b, (g(1.0), 1.0), size),
+                    structural,
+                    "beside a wall's image, {du}, along {plus}, a cell {size} about it"
+                );
+            }
+        }
+        let slanted = harmonic_rim(
+            2,
+            [1, 3],
+            harmonic([0.0, 0.5], 1.0, (0.0, 0.0, 0.5)),
+            (0.0, 1.0),
+        );
+        let curve = slanted.uses[0].curve.as_ref().expect("a harmonic row");
+        assert!(beside_a_line(&cylinder(), curve) && !beside_a_line(&s, curve));
     }
 
     /// **A row that comes back into the cell on another copy is not read**
@@ -70341,7 +70434,7 @@ mod margin_reach_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod focal_rows {
     use super::presentation_rows::{
-        SeamRead, about_the_seam, both_arcs, seam_boundary, seam_corner, seam_read,
+        SeamRead, about_the_seam, at_the_corner, both_arcs, seam_boundary, seam_corner, seam_read,
     };
     use super::*;
     use geom_brep::{FocalImage, Pcurve};
@@ -70370,19 +70463,29 @@ mod focal_rows {
 
     /// The cone of half-angle [`ALPHA`] about `z`, its apex the origin.
     fn cone() -> Surface<Interval> {
+        cone_of(ALPHA)
+    }
+
+    /// [`cone`] at the half-angle `alpha`.
+    fn cone_of(alpha: f64) -> Surface<Interval> {
         Surface::Cone {
             frame: geom::Frame::new(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(ALPHA)),
+            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
         }
     }
 
     /// The cone's point at the chart point `(u, v)`.
     fn on_cone(u: f64, v: f64) -> Point3<Interval> {
-        let (s, c) = ALPHA.sin_cos();
+        on_cone_of(ALPHA, u, v)
+    }
+
+    /// [`on_cone`] at the half-angle `alpha`.
+    fn on_cone_of(alpha: f64, u: f64, v: f64) -> Point3<Interval> {
+        let (s, c) = alpha.sin_cos();
         Point3::new(iv0(v * s * u.cos()), iv0(v * s * u.sin()), iv0(v * c))
     }
 
@@ -70822,7 +70925,18 @@ mod focal_rows {
     /// a rim's arc where it is `V`. Its carrier runs toward the greater
     /// moving coordinate, so the loop runs it forward only where `b`'s is.
     fn line_rim(n: u64, ends: [u64; 2], held: Axis, a: (f64, f64), b: (f64, f64)) -> Rim {
-        let (s, c) = ALPHA.sin_cos();
+        line_rim_of(ALPHA, (n, ends), held, a, b)
+    }
+
+    /// [`line_rim`] at the half-angle `alpha`.
+    fn line_rim_of(
+        alpha: f64,
+        (n, ends): (u64, [u64; 2]),
+        held: Axis,
+        a: (f64, f64),
+        b: (f64, f64),
+    ) -> Rim {
+        let (s, c) = alpha.sin_cos();
         let plus = match held {
             Axis::U => b.1 > a.1,
             Axis::V => b.0 > a.0,
@@ -70835,7 +70949,7 @@ mod focal_rows {
         let (carrier, span) = match held {
             Axis::U => (
                 Curve3::line(
-                    on_cone(lo.0, lo.1),
+                    on_cone_of(alpha, lo.0, lo.1),
                     geom_core::UnitVec3::checked(Vec3::new(
                         iv0(s * lo.0.cos()),
                         iv0(s * lo.0.sin()),
@@ -71000,10 +71114,47 @@ mod focal_rows {
         }
     }
 
+    /// **The section of the cone of half-angle `alpha` through `ends` in the
+    /// plane of both and `tangents`**, as an exact rational quadratic over
+    /// `span`: its middle point where the end tangents meet, weighted to put the
+    /// curve on the cone between them.
+    fn conic_arc(
+        alpha: f64,
+        ends: [Point3<f64>; 2],
+        tangents: [Vec3<f64>; 2],
+        span: (f64, f64),
+    ) -> Curve3<Interval> {
+        let ([p, q], [a, b]) = (ends, tangents);
+        let across = a.cross(b);
+        let meet = p + a * ((q - p).cross(b).dot(across) / across.dot(across));
+        let half = p.lerp(q, 0.5);
+        // The cone's point on the way from the chord's middle to the meeting.
+        let t2 = alpha.tan().powi(2);
+        let on = |x: Vec3<f64>, y: Vec3<f64>| x.x * y.x + x.y * y.y - t2 * x.z * y.z;
+        let (o, d) = (half - Point3::origin(), meet - half);
+        let (k2, k1, k0) = (on(d, d), on(o, d), on(o, o));
+        let root = (k1 * k1 - k2 * k0).max(0.0).sqrt();
+        let s = [-1.0, 1.0]
+            .map(|w| k0 / (-k1 + w * root))
+            .into_iter()
+            .find(|s| *s > 0.0 && *s < 1.0)
+            .expect("the section passes between");
+        let (lo, hi) = span;
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![lo, lo, lo, hi, hi, hi], 2).expect("knots"),
+            vec![p, meet, q],
+            vec![1.0, s / (1.0 - s), 1.0],
+        )
+        .expect("a conic");
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
+    }
+
     /// A corner of [`alone_corner`]: which coordinate line, the section it
     /// meets, and where on it.
     #[derive(Clone, Copy, Debug)]
     struct AloneAt {
+        /// The cone's half-angle.
+        alpha: f64,
         /// The line the corner's straight edge runs on: `U` a ruling.
         held: Axis,
         /// The section plane's tilt off the axis.
@@ -71027,6 +71178,7 @@ mod focal_rows {
     /// the arc's image.
     fn alone_corner(at: AloneAt) -> (Boundary, (f64, f64), FocalImage<f64>) {
         let AloneAt {
+            alpha,
             held,
             tilt,
             u0,
@@ -71036,7 +71188,7 @@ mod focal_rows {
             nappe,
             scale,
         } = at;
-        let (a, b) = (ALPHA.cos() * tilt.cos(), ALPHA.sin() * tilt.sin());
+        let (a, b) = (alpha.cos() * tilt.cos(), alpha.sin() * tilt.sin());
         let e = b / a;
         let c = nappe * scale / (a * (1.0 - e * e));
         let image = FocalImage {
@@ -71062,6 +71214,21 @@ mod focal_rows {
             row = section_rim(11, [1, 3], &image, (ta, tb));
             row.uses[0].plus = false;
         }
+        let (lo, hi) = (ta.min(tb), ta.max(tb));
+        let place = |t: f64| {
+            let ((u, v), (s, c)) = (stored(&image, t), alpha.sin_cos());
+            Point3::new(v * s * u.cos(), v * s * u.sin(), v * c)
+        };
+        let along = |t: f64| (place(t + 1e-6) - place(t - 1e-6)) / 2e-6;
+        row.arc = Some(RunEdge::new(
+            conic_arc(
+                alpha,
+                [place(lo), place(hi)],
+                [along(lo), along(hi)],
+                (lo, hi),
+            ),
+            (iv0(lo), iv0(hi)),
+        ));
         let hull =
             |p: f64, q: f64, r: f64, pad: f64| (p.min(q).min(r) - pad, p.max(q).max(r) + pad);
         let (vlo, vhi) = hull(corner.1, far.1, end.1, 0.3 * corner.1.abs());
@@ -71071,11 +71238,11 @@ mod focal_rows {
             loops: [None; 2],
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
-            edges: vec![line_rim(10, [1, 2], held, corner, end), row],
+            edges: vec![line_rim_of(alpha, (10, [1, 2]), held, corner, end), row],
             vertices: BTreeMap::from([
-                (vertex(1), on_cone(corner.0, corner.1)),
-                (vertex(2), on_cone(end.0, end.1)),
-                (vertex(3), on_cone(far.0, far.1)),
+                (vertex(1), on_cone_of(alpha, corner.0, corner.1)),
+                (vertex(2), on_cone_of(alpha, end.0, end.1)),
+                (vertex(3), on_cone_of(alpha, far.0, far.1)),
             ]),
             extent: Some([hull(corner.0, far.0, end.0, 0.3), (vlo, vhi)]),
             walk: None,
@@ -71135,13 +71302,6 @@ mod focal_rows {
         }
     }
 
-    fn at_the_corner() -> Local {
-        Local {
-            edges: vec![0, 1],
-            vertices: vec![vertex(1)],
-        }
-    }
-
     /// Every way a line and the section's arc leave one corner: both
     /// lines, both ways along each and along the arc, on both nappes.
     fn alone_corners(tilt: f64, u0: f64, nu: f64) -> Vec<AloneAt> {
@@ -71152,6 +71312,7 @@ mod focal_rows {
                 for arc in ways {
                     for nappe in ways {
                         all.push(AloneAt {
+                            alpha: ALPHA,
                             held,
                             tilt,
                             u0,
@@ -71206,6 +71367,136 @@ mod focal_rows {
         }
     }
 
+    /// **A cone's straight corner at a vertex alone is refused at once**
+    /// ([`vertex_corner_in`]): a rim tangent to the section at the ellipse's
+    /// vertex, the arc leaving along the rim's own ray or along its
+    /// continuation, on both nappes. No quadrant's side is off the rim there,
+    /// at any size of cell, so the corner is `Structural` in all of them. Red,
+    /// `Local`, if it is left to a smaller one.
+    #[test]
+    fn a_cones_straight_corner_at_a_vertex_alone_is_refused_in_every_cell() {
+        let (s, local) = (cone(), at_the_corner());
+        for nu in [0.0, core::f64::consts::PI] {
+            for at in alone_corners(0.4, 0.3, nu) {
+                if at.held == Axis::U {
+                    continue;
+                }
+                let (b, corner, _) = alone_corner(at);
+                for size in [0.1, 1e-3, 1e-6] {
+                    let cell = (
+                        (corner.0 - size, corner.0 + 1.2 * size),
+                        (corner.1 - 0.9 * size, corner.1 + size),
+                    );
+                    assert_eq!(
+                        alone(&s, &b, &local, cell).err(),
+                        Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                        "{at:?}, a cell {size} about it"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A cone's corner beside an open section is its quadrant too**
+    /// ([`beside_a_line`]): a hyperbola, by a plane along the axis, and a
+    /// parabola, by one along a ruling, each stored as its exact rational
+    /// quadratic, whose chart image is a projected row. At a point off the
+    /// section's vertex, a ruling and a rim each way: convex, the vertex is the
+    /// zero, and reflex, the corner is `Structural`. Red if a cone reads its
+    /// ellipses alone.
+    #[test]
+    fn a_cones_corner_beside_an_open_section_is_its_quadrant_where_convex() {
+        let (s, local) = (cone(), at_the_corner());
+        let t = ALPHA.tan();
+        let hyperbola = |y: f64| Point3::new(0.4, y, 0.4f64.hypot(y) / t);
+        let parabola = |y: f64| {
+            let c = 0.5 * t;
+            let x = (y * y - c * c) / (2.0 * c);
+            Point3::new(x, y, x.hypot(y) / t)
+        };
+        let arc = |on: &dyn Fn(f64) -> Point3<f64>| {
+            let along = |y: f64| (on(y + 1e-6) - on(y - 1e-6)) / 2e-6;
+            conic_arc(
+                ALPHA,
+                [on(-0.6), on(0.6)],
+                [along(-0.6), along(0.6)],
+                (0.0, 1.0),
+            )
+        };
+        let sections = [
+            ("a hyperbola", arc(&hyperbola)),
+            ("a parabola", arc(&parabola)),
+        ];
+        for (what, carrier) in sections {
+            let row = geom_brep::chart_pcurve_over(&carrier, iv0(0.3), iv0(1.0), &s, band())
+                .expect("the section's image");
+            assert!(matches!(row, geom_brep::Pcurve::Projected(_)), "{what}");
+            let chart = ChartCurve::of(row, (0.3, 1.0), false).expect("a chart curve");
+            let point = |t: f64| {
+                let [u, v] = chart.at(iv0(t));
+                (mid(u), mid(v))
+            };
+            let (corner, next, far) = (point(0.3), point(0.3 + 1e-6), point(1.0));
+            let leaves = (next.1 - corner.1).atan2(next.0 - corner.0);
+            for (held, along, end) in [
+                (Axis::U, 0.25, (corner.0, corner.1 * 1.5)),
+                (Axis::U, 0.75, (corner.0, corner.1 * 0.5)),
+                (Axis::V, 0.0, (corner.0 + 0.8, corner.1)),
+                (Axis::V, 0.5, (corner.0 - 0.8, corner.1)),
+            ] {
+                // The face left of the line out and of the arc in.
+                let turn = (leaves - along * TURN).rem_euclid(TURN);
+                let b = Boundary {
+                    sense: geom_brep::FaceSense::ALONG,
+                    edges: vec![
+                        line_rim(10, [1, 2], held, corner, end),
+                        Rim {
+                            key: edge(11),
+                            arc: Some(RunEdge::new(carrier.clone(), (iv0(0.3), iv0(1.0)))),
+                            ends: [1, 3].map(vertex),
+                            uses: vec![Use {
+                                plus: false,
+                                image: Some([p2(corner), p2(far)]),
+                                iso: None,
+                                curve: Some(chart.clone()),
+                            }],
+                            ..Rim::bare()
+                        },
+                    ],
+                    vertices: BTreeMap::from([
+                        (vertex(1), on_cone(corner.0, corner.1)),
+                        (vertex(2), on_cone(end.0, end.1)),
+                        (vertex(3), on_cone(far.0, far.1)),
+                    ]),
+                    extent: Some([
+                        (corner.0 - 1.5, corner.0 + 1.5),
+                        (0.2 * corner.1, 3.0 * corner.1),
+                    ]),
+                    ..Boundary::default()
+                };
+                let cell = (
+                    (corner.0 - 0.01, corner.0 + 0.012),
+                    (corner.1 - 0.009, corner.1 + 0.01),
+                );
+                let got = alone(&s, &b, &local, cell);
+                if turn < core::f64::consts::PI {
+                    assert!(
+                        matches!(&got, Ok(Presentation::Of(q))
+                            if matches!(q.zero, Zero::Point(_, _, v) if v == vertex(1))),
+                        "{what}, {held:?} {along}, convex by {turn}: {:?}",
+                        got.as_ref().err()
+                    );
+                } else {
+                    assert_eq!(
+                        got.err(),
+                        Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                        "{what}, {held:?} {along}, reflex by {turn}"
+                    );
+                }
+            }
+        }
+    }
+
     /// **No quadrant's reach holds a cone's apex** ([`quadrant`],
     /// [`chart_regular`]): the corner's cell run down to the row `v = 0`
     /// or through it is left to a smaller cell, on either nappe, though no
@@ -71218,6 +71509,7 @@ mod focal_rows {
         let (s, local) = (cone(), at_the_corner());
         for nappe in [1.0, -1.0] {
             let at = AloneAt {
+                alpha: ALPHA,
                 held: Axis::U,
                 tilt: 0.3,
                 u0: 0.0,
@@ -71285,22 +71577,32 @@ mod focal_rows {
 
     /// **The quadrant holds the face's part of the cell** (a counterexample
     /// search: the seed varies and is logged, the count rides
-    /// `CAD_FUZZ_EFFORT`): random convex corners of [`alone_corner`], the
-    /// section up to near a parabola's tilt, the figure from a hundredth to
-    /// a hundred across, and a random cell about the vertex up to a tenth of
-    /// its distance from the apex. Each presented cell's sampled points that
-    /// lie on the face, by the line and by the arc's own stored row, lie in
-    /// the presented rectangle.
+    /// `CAD_FUZZ_EFFORT`): random convex corners of [`alone_corner`], the cone
+    /// from a needle to nearly flat, the section up to near a parabola's tilt,
+    /// the figure from a hundredth to a hundred across, and a random cell
+    /// about the vertex up to six tenths of its distance from the apex. In half
+    /// the cases the line ends short and the loop turns back there, away from
+    /// the face ([`stepped`]), so that the face comes round the line's end.
+    /// Each presented cell's sampled points that lie on the face, on a grid,
+    /// close along the arc, and round that end, lie in the presented
+    /// rectangle. A share of the convex corners' cells is presented and holds
+    /// points, so that a cone read by nothing does not pass.
     #[test]
     fn a_cones_quadrant_holds_the_faces_part_of_its_cell() {
         let mut rng = test_utils::fuzz::start("cone_quadrant_holds");
-        let (s, local) = (cone(), at_the_corner());
-        let (mut read, mut held) = (0_u32, 0_u32);
-        for case in 0..test_utils::fuzz::scaled(300) {
+        let local = at_the_corner();
+        let (mut convex, mut read, mut held) = (0_u32, 0_u32, 0_u32);
+        for case in 0..test_utils::fuzz::scaled(1_000) {
             let way = |x: f64| if x < 0.5 { 1.0 } else { -1.0 };
+            let alpha = rng.range(0.05, 1.4);
+            // A plane tilted past the complement of `alpha` cuts no ellipse.
+            let steepest = core::f64::consts::FRAC_PI_2 - alpha;
+            // Half the cases large and steep, where an arc bends past the lean.
+            let bent = case % 4 >= 2;
             let at = AloneAt {
+                alpha,
                 held: if case % 2 == 0 { Axis::U } else { Axis::V },
-                tilt: rng.range(0.0, 1.0),
+                tilt: rng.range(if bent { 0.5 } else { 0.0 }, 0.95) * steepest,
                 u0: rng.range(-6.0, 6.0),
                 nu: rng.range(-2.2, 2.2),
                 line: way(rng.unit()),
@@ -71308,12 +71610,18 @@ mod focal_rows {
                 nappe: way(rng.unit()),
                 scale: 10f64.powf(rng.range(-2.0, 2.0)),
             };
-            let (b, corner, image) = alone_corner(at);
+            let s = cone_of(alpha);
+            let (mut b, corner, image) = alone_corner(at);
             let turn = turn_through(at, corner, &image);
             if turn >= core::f64::consts::PI {
                 continue;
             }
-            let size = 10f64.powf(rng.range(-4.0, -1.0));
+            convex += 1;
+            let size = 10f64.powf(rng.range(if bent { -0.7 } else { -4.0 }, -0.2));
+            let step = (case % 8 < 4).then(|| size * rng.range(0.05, 1.0));
+            if let Some(step) = step {
+                stepped(&mut b, at, corner, step);
+            }
             let mut span = |c: f64, r: f64| {
                 let (lo, hi) = (rng.range(-1.0, 0.3), rng.range(-0.3, 1.0));
                 (c + r * lo.min(hi - 0.1), c + r * hi)
@@ -71328,45 +71636,92 @@ mod focal_rows {
             };
             let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
             let det = a[0] * bv[1] - a[1] * bv[0];
-            for i in 0..=12 {
-                for j in 0..=12 {
-                    let f = |(lo, hi): (f64, f64), k: i32| lo + (hi - lo) * f64::from(k) / 12.0;
-                    let (u, v) = (f(cell.0, i), f(cell.1, j));
-                    // Left of the line as the loop runs it out, and left of
-                    // the arc as the loop runs it in, each over the cell.
-                    let on_line = match at.held {
-                        Axis::U => (corner.0 - u) * at.line,
-                        Axis::V => (v - corner.1) * at.line,
+            let arc_at = |u: f64| stored(&image, anomaly_of(&image, u - at.u0)).1;
+            let on_face = |(u, v): (f64, f64)| {
+                // From the corner along the line's way, and off it to the
+                // face's side, each in the chart's own units.
+                let (along, off) = match at.held {
+                    Axis::U => ((v - corner.1) * at.line, (corner.0 - u) * at.line),
+                    Axis::V => ((u - corner.0) * at.line, (v - corner.1) * at.line),
+                };
+                // The arc bounds the face on its own side of the corner alone.
+                let beside = (u - corner.0) * at.arc > 0.0;
+                let within = (v - arc_at(u)) * -at.arc > 0.0;
+                let sharp = turn < core::f64::consts::FRAC_PI_2;
+                let sector = off > 0.0 && within && (beside || !sharp);
+                // Round the line's short end, within the edge that turns back.
+                let past = step.is_some_and(|step| {
+                    let unit = match at.held {
+                        Axis::U => corner.1.abs(),
+                        Axis::V => 1.0,
                     };
-                    let (_, on) = stored(&image, anomaly_of(&image, u - at.u0));
-                    let on_arc = (v - on) * -at.arc;
-                    // A corner over a right angle or under one, the face is
-                    // where both hold: it is convex.
-                    if !(on_line > 0.0 && on_arc > 0.0) {
-                        continue;
-                    }
-                    held += 1;
-                    let w = [u - o[0], v - o[1]];
-                    let (x, y) = (
-                        (w[0] * bv[1] - w[1] * bv[0]) / det,
-                        (a[0] * w[1] - a[1] * w[0]) / det,
-                    );
-                    let slack = 1e-9 * (1.0 + q.x.1.abs().max(q.y.1.abs()));
-                    assert!(
-                        x >= q.x.0 - slack
-                            && x <= q.x.1 + slack
-                            && y >= q.y.0 - slack
-                            && y <= q.y.1 + slack,
-                        "case {case} {at:?}: the face's ({u}, {v}) reads ({x}, {y}) off \
-                         {:?} x {:?} ({})",
-                        q.x,
-                        q.y,
-                        test_utils::fuzz::replay()
-                    );
+                    along > step * unit && off <= 0.0 && (!beside || within)
+                });
+                sector || past
+            };
+            let on =
+                |(lo, hi): (f64, f64), k: i32, n: i32| lo + (hi - lo) * f64::from(k) / f64::from(n);
+            let grid = (0..=12)
+                .flat_map(|i| (0..=12).map(move |j| (on(cell.0, i, 12), on(cell.1, j, 12))));
+            // Just inside the arc, where a face bulges past the leaned side.
+            let along_arc = (0..=48).map(|i| {
+                let u = on(cell.0, i, 48);
+                (u, arc_at(u) - 1e-6 * corner.1.abs() * at.arc)
+            });
+            for (u, v) in grid.chain(along_arc) {
+                if !(cell.1.0 <= v && v <= cell.1.1 && on_face((u, v))) {
+                    continue;
                 }
+                held += 1;
+                let w = [u - o[0], v - o[1]];
+                let (x, y) = (
+                    (w[0] * bv[1] - w[1] * bv[0]) / det,
+                    (a[0] * w[1] - a[1] * w[0]) / det,
+                );
+                let slack = 1e-9 * (1.0 + q.x.1.abs().max(q.y.1.abs()));
+                assert!(
+                    x >= q.x.0 - slack
+                        && x <= q.x.1 + slack
+                        && y >= q.y.0 - slack
+                        && y <= q.y.1 + slack,
+                    "case {case} {at:?}, step {step:?}: the face's ({u}, {v}) reads ({x}, {y}) \
+                     off {:?} x {:?} ({})",
+                    q.x,
+                    q.y,
+                    test_utils::fuzz::replay()
+                );
             }
         }
-        println!("presented {read}, points held {held}");
+        println!("convex {convex}, presented {read}, points held {held}");
+        assert!(
+            read >= convex / 4 && held >= 10 * read,
+            "of {convex} convex corners {read} presented, {held} points held ({})",
+            test_utils::fuzz::replay()
+        );
+    }
+
+    /// [`alone_corner`]'s line cut to `step` of its corner's distance from the
+    /// apex (a ruling) or `step` radians (a rim), and the loop turned there
+    /// onto the other coordinate line, away from the face (edge 2, vertex 2 to
+    /// 4).
+    fn stepped(b: &mut Boundary, at: AloneAt, corner: (f64, f64), step: f64) {
+        let ((u, v), height) = (corner, corner.1.abs());
+        let (end, back, other) = match at.held {
+            Axis::U => {
+                let end = (u, v + step * at.line * height);
+                (end, (u + 0.3 * at.line, end.1), Axis::V)
+            }
+            Axis::V => {
+                let end = (u + step * at.line, v);
+                (end, (end.0, v - 0.3 * at.line * height), Axis::U)
+            }
+        };
+        b.edges[0] = line_rim_of(at.alpha, (10, [1, 2]), at.held, corner, end);
+        b.edges
+            .push(line_rim_of(at.alpha, (12, [2, 4]), other, end, back));
+        for (n, p) in [(2, end), (4, back)] {
+            b.vertices.insert(vertex(n), on_cone_of(at.alpha, p.0, p.1));
+        }
     }
 
     /// **Two faces of one cone at a vertex they share alone are parted only
@@ -71389,6 +71744,7 @@ mod focal_rows {
                 // The four sectors a ruling and an arc cut at the vertex.
                 let of = |line: f64, arc: f64| {
                     let at = AloneAt {
+                        alpha: ALPHA,
                         held: Axis::U,
                         tilt,
                         u0: 0.4,
