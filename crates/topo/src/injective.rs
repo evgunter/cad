@@ -65488,67 +65488,70 @@ mod presentation_rows {
         };
         // A partner's surface, its boundary and the edges of it at the apex.
         type Partner<'a> = (&'a Surface<Interval>, &'a Boundary, Vec<usize>);
-        let ask = |c: &Boundary, (s, w, at_a): Partner<'_>, cells: [ChartRect; 2]| {
-            let at_apex = |edges: Vec<usize>| Local {
-                edges,
-                vertices: vec![vertex(1)],
-            };
-            let along = Local {
-                edges: vec![0],
-                vertices: vec![],
-            };
-            let (lc, lw) = (at_apex(vec![0]), at_apex(at_a));
-            let [at, off] = cells;
-            let mut out = Vec::new();
-            for (what, (lc, lw), v, (z, x), vertices) in [
-                ("at the apex", (&lc, &lw), (0.0, 1e-3), at, vec![vertex(1)]),
-                (
-                    "along the ruling",
-                    (&along, &along),
-                    (0.499, 0.501),
-                    off,
-                    vec![],
-                ),
-            ] {
-                let piece = |n: u64, surface, boundary, u, v, local| Piece {
-                    toward: None,
-                    face: face(n),
-                    surface,
-                    whole: false,
-                    boundary,
-                    u,
-                    v,
-                    local,
-                    ball: Ball::holding(origin(), origin()),
+        let ask =
+            |(c, u): (&Boundary, (f64, f64)), (s, w, at_a): Partner<'_>, cells: [ChartRect; 2]| {
+                let at_apex = |edges: Vec<usize>| Local {
+                    edges,
+                    vertices: vec![vertex(1)],
                 };
-                for first in [true, false] {
-                    let (n, m) = if first { (1, 2) } else { (2, 1) };
-                    let x_ = piece(n, &cone, c, (-1e-2, 1e-2), v, lc);
-                    let y_ = piece(m, s, w, z, x, lw);
-                    let near = Near {
-                        edges: vec![(0, 0)],
-                        vertices: vertices.clone(),
+                let along = Local {
+                    edges: vec![0],
+                    vertices: vec![],
+                };
+                let (lc, lw) = (at_apex(vec![0]), at_apex(at_a));
+                let [at, off] = cells;
+                let mut out = Vec::new();
+                for (what, (lc, lw), v, (z, x), vertices) in [
+                    ("at the apex", (&lc, &lw), (0.0, 1e-3), at, vec![vertex(1)]),
+                    (
+                        "along the ruling",
+                        (&along, &along),
+                        (0.499, 0.501),
+                        off,
+                        vec![],
+                    ),
+                ] {
+                    let piece = |n: u64, surface, boundary, u, v, local| Piece {
+                        toward: None,
+                        face: face(n),
+                        surface,
+                        whole: false,
+                        boundary,
+                        u,
+                        v,
+                        local,
+                        ball: Ball::holding(origin(), origin()),
                     };
-                    let got = if first {
-                        certify_pair(&x_, &y_, &near, band())
-                    } else {
-                        certify_pair(&y_, &x_, &near, band())
-                    };
-                    out.push((what, first, got));
+                    for first in [true, false] {
+                        let (n, m) = if first { (1, 2) } else { (2, 1) };
+                        let x_ = piece(n, &cone, c, u, v, lc);
+                        let y_ = piece(m, s, w, z, x, lw);
+                        let near = Near {
+                            edges: vec![(0, 0)],
+                            vertices: vertices.clone(),
+                        };
+                        let got = if first {
+                            certify_pair(&x_, &y_, &near, band())
+                        } else {
+                            certify_pair(&y_, &x_, &near, band())
+                        };
+                        out.push((what, first, got));
+                    }
                 }
-            }
-            out
-        };
+                out
+            };
         let mid = 0.5 * s2;
         let near = |x: f64| (x - 1e-3, x + 1e-3);
-        let beside_wall = |c: &Boundary, own: u64| {
+        let across = (-1e-2, 1e-2);
+        let beside_wall_in = |c: &Boundary, u: (f64, f64), own: u64| {
             let w = wall(own);
             ask(
-                c,
+                (c, u),
                 (&plane, &w, vec![0, 2]),
                 [(near(0.0), near(0.0)), (near(mid), near(mid))],
             )
         };
+        let beside_wall = |c: &Boundary, own: u64| beside_wall_in(c, across, own);
         let contradicted = |got: &Outcome| {
             matches!(got, Outcome::Refuse(EngineRefusal::TurnContradicted { edge: e, .. })
                 if *e == edge(9))
@@ -65582,8 +65585,18 @@ mod presentation_rows {
                 }
             }
         }
-        // The face over the side `u < 0` alone, or `u > 0`, on the same cone.
+        // A cell wholly on one side of the ruling and short of it holds that
+        // side alone.
         let c = cone_face(Concave, Convex, false);
+        for (own, u) in [(40, (4e-3, 1e-2)), (41, (-1e-2, -4e-3))] {
+            for (what, first, got) in beside_wall_in(&c, u, own) {
+                assert!(
+                    matches!(got, Outcome::Certified { .. }),
+                    "edge {own}, a cell over {u:?}, {what}, cone first {first}: {got:?}"
+                );
+            }
+        }
+        // The face over the side `u < 0` alone, or `u > 0`, on the same cone.
         for (kept, plus, u) in [([2, 4], true, (-1e-2, 0.0)), ([1, 3], false, (0.0, 1e-2))] {
             let mut half = c.clone();
             half.edges = [0, kept[0], kept[1]].map(|i| c.edges[i].clone()).into();
@@ -65592,7 +65605,7 @@ mod presentation_rows {
             facts.sides.clear();
             facts.classes.clear();
             let cells = [(u, (0.0, 1e-3)), (u, (0.499, 0.501))];
-            for (what, first, got) in ask(&c, (&cone, &half, vec![0]), cells) {
+            for (what, first, got) in ask((&c, across), (&cone, &half, vec![0]), cells) {
                 assert!(
                     !matches!(got, Outcome::Certified { .. }),
                     "a face on the side {u:?}, {what}, cone first {first}: {got:?}"
