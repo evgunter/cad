@@ -1100,11 +1100,11 @@ impl<T: crate::real::Real> Lever<T> {
 /// supremum, a rounding pad, an arm read off a bracket) carries it as its
 /// [`Allowance`], the second parameter; `()` there is a margin read in
 /// `T` alone. Which of the two a margin is, is a fact of its type, never
-/// of the bound's value. The bound stays `f64` until the decision, which
-/// forms the margin in the run's scalar with the operations the bound's
-/// lifted spelling used, so it decides and proves what that spelling
-/// did; the `T` it forms is the decision's and reaches no caller. A
-/// margin carrying a bound has no [`Margin::value`] exit.
+/// of the bound's value: a margin with no bound to carry is not one with
+/// a bound of zero, which nothing proves zero. The bound stays `f64` until
+/// the decision, which forms the margin in the run's scalar, reading the
+/// bound at its number over a box; the `T` it forms is the decision's and
+/// reaches no caller. A margin carrying a bound has no [`Margin::value`] exit.
 ///
 /// **A bound formed in `T`** (the hull of a form's coefficients over a
 /// stretch) is a margin whose second parameter is [`HullBound`]
@@ -1118,6 +1118,17 @@ pub struct Margin<T, A = ()> {
 /// **The `f64` term of a margin built from a bound.** Minted only by
 /// [`Margin`]'s doors that take an `f64`, here; no accessor hands it out,
 /// so nothing outside this module can apply one to a `T`.
+///
+/// **What a caller of any of those doors owes**: the bound holds at every
+/// member of the box the reading speaks for, not at the nominal alone, and
+/// an arm holds in the direction it decides (one no shorter than a member's
+/// settles that member's zero, and only one no longer settles its sign).
+///
+/// **Whether a refusal under it is final** is read for a bound that shrinks
+/// with the box ([`Allowance::no_smaller_bound_decides`]). *Not yet*
+/// for one that can grow on a smaller box, an enclosure's lower end or a
+/// position: a leaf is refused there that a split could decide
+/// (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
 #[derive(Debug, Clone, Copy)]
 pub struct Allowance(Term);
 
@@ -1135,22 +1146,77 @@ enum Term {
     Bound(f64),
 }
 
+/// **A margin's bound, on its way into the decision that reads it**
+/// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`], so
+/// a scalar's `from_bound` has no other caller.
+#[derive(Debug, Clone, Copy)]
+pub struct HeldBound(f64);
+
+impl HeldBound {
+    /// The bound, for a scalar's `from_bound`.
+    pub(crate) const fn get(self) -> f64 {
+        self.0
+    }
+}
+
 impl Allowance {
     /// **The margin, formed in `T`**: the reading with the bound entered
-    /// through [`crate::Real::from_computed`] (at `Sym` an unknown, at a
-    /// dual a constant, at `Interval` the point) and combined as its
-    /// lifted spelling combined it. Its callers are this module's
-    /// decision ([`MarginTerms`]) and [`Margin::at_f64`], which reads the
-    /// concrete `f64`; the `T` is decided and dropped.
+    /// through [`crate::Real::from_bound`] and combined as its term
+    /// says. Its callers are this module's decision ([`MarginTerms`]) and
+    /// [`Margin::at_f64`], which reads the concrete `f64`; the `T` is
+    /// decided and dropped.
+    ///
+    /// **A bound is one number for the whole box.** At a dual it is a
+    /// constant, at `Interval` the point, and at `Sym` a number the
+    /// identity test takes as an unknown, so no margin is proved zero
+    /// over a bound it subtracts, while a read over the box takes it at its
+    /// point. So the read door reads the margin's expression where the
+    /// reading moves (E12: an expression gives no enclosure only where it
+    /// holds a value found by iteration, and a bound is none), on the
+    /// number the interval already takes the bound at.
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
-        // from_computed: owed(bounds-re-enter-t-through-from-computed-with-no-row) — Allowance::apply:
-        //   an allowance's f64 bound formed in T for the Sym reading
-        let lift = T::from_computed;
+        let lift = |b| T::from_bound(HeldBound(b));
         match self.0 {
             Term::Less(b) => reading - lift(b),
             Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),
             Term::Scale(s) => reading * lift(s),
             Term::Bound(b) => lift(b),
+        }
+    }
+
+    /// **Whether a margin in band at this bound is in band at every bound
+    /// from zero to it**, on the same side: `at` its enclosure. A sliver is
+    /// final only where no smaller box could decide it. A bound read off an
+    /// enclosure shrinks with the box, so a margin in band at it can still
+    /// decide on a smaller one; staying in band at every smaller bound is
+    /// how the final ones are told today.
+    ///
+    /// For example, at ε = 1 nm and `K·ε` = 10 nm, 13.1 nm less
+    /// `10·y·(1 − y)` nm. Over `y ∈ [0, 1]` the bound's interval ends at
+    /// 10 nm and the margin reads 3.1 nm, in the band; over any sixteenth
+    /// it ends under 2.9 nm, and the margin is decided positive.
+    ///
+    /// A refusal that is not final costs splits: a true near-coincidence
+    /// under a scaled margin, a bound alone, or a bound larger than the
+    /// band is split to the drive's budget and reported as a spent one.
+    ///
+    /// The margin runs one way in the bound, so its two ends hold what
+    /// lies between. At a bound of zero a difference is its reading, which
+    /// is the margin with the bound put back; a scaled margin and a bound
+    /// alone are zero there, in no band. The sums round to nearest: the
+    /// band's edges are `f64`s, so a sum that reaches one rounds to it or
+    /// past it.
+    fn no_smaller_bound_decides(self, at: MarginDiag, band: Band) -> bool {
+        let (Reading::Enclosure { lo, hi, .. }, Term::Less(b) | Term::LessFloored(b)) =
+            (at.0, self.0)
+        else {
+            return false;
+        };
+        let (lo0, hi0) = (lo + b, hi + b);
+        if lo > 0.0 {
+            band.zero() < lo0 && hi0 < band.escalate()
+        } else {
+            -band.escalate() < lo0 && hi0 < -band.zero()
         }
     }
 }
@@ -1178,7 +1244,13 @@ mod sealed {
 
     impl Sealed for Allowance {
         fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
-            self.apply(reading).sign_within(band)
+            self.apply(reading).sign_within(band).map_err(|e| {
+                if self.no_smaller_bound_decides(e.margin, band) {
+                    e
+                } else {
+                    e.a_split_may_decide()
+                }
+            })
         }
     }
 
@@ -1352,8 +1424,7 @@ impl<T: crate::real::Real> Margin<T> {
     /// lever that scales it — a ring run's Newell area over its
     /// perimeter (`2A/P`, the run's mean width), a chart-orientation
     /// area `a×b·n̂` over its radius, a crossing determinant over its
-    /// straddle height — or a signed volume (m³) over the surface area
-    /// that levers it (`V/A`, a body's mean thickness) — is the point
+    /// straddle height — is the point
     /// displacement the measure subtends at that lever. Exactly zero
     /// when the measure is exactly zero, so non-strict pass directions
     /// are unmoved.
@@ -1418,9 +1489,8 @@ impl<T: crate::real::Real> Margin<T> {
 
     /// Door: **a bound with no `T` operand**, an `f64` length (a floor, a
     /// supremum, a bracket end) decided at the run's scalar on its value
-    /// alone, as `T::from_computed(x)` was: at `Interval` the point
-    /// `[x, x]`, at `Sym` an unknown no identity is proved over, at a dual
-    /// its value; a recording lane records it as it records every
+    /// alone: at `Interval` the point `[x, x]`, at `Sym` a number no
+    /// identity is proved over, at a dual its value; a recording lane records it as it records every
     /// margin. The dimensional argument is [`Margin::of`]'s.
     pub fn bound(x: f64) -> Margin<T, Allowance> {
         Self::with(T::zero(), Term::Bound(x))
@@ -1778,6 +1848,9 @@ enum Reading {
         hi: f64,
         tag: Option<Rejection>,
         zero: ZeroWord,
+        /// Wholly in the band where a smaller box may still leave it
+        /// ([`Indeterminate::a_split_may_decide`]).
+        open: bool,
     },
     /// The margin was poisoned.
     Invalid,
@@ -1821,14 +1894,18 @@ pub enum MarginKind {
     /// An enclosure: what interval classification saw, or the hull of two
     /// sound bounds on one quantity ([`crate::k_stats::straddle`]). When
     /// it rides an [`Indeterminate`], the enclosure straddles a decision
-    /// boundary or lies inside the ambiguity band. Q1's subdivision driver responds
-    /// by splitting the parameter box and re-evaluating at a tighter
-    /// enclosure — with one **terminal** case: an enclosure lying wholly
-    /// inside one open sliver band (`zero`, `escalate`), or its mirror on
-    /// the negative side, is not refinable by subdivision at all (the
-    /// band is semantically indeterminate at any width, even for a point
-    /// — module docs); the driver escalates it as a genuine D4 ¶3
-    /// sliver, not a resolution failure.
+    /// boundary or lies inside the ambiguity band. Q1's subdivision driver
+    /// responds by splitting the parameter box and re-evaluating at a
+    /// tighter enclosure, except where no smaller box could decide it.
+    /// That is the **terminal** case, which the driver escalates as a
+    /// genuine D4 ¶3 sliver and not a resolution failure. A plain
+    /// reading's enclosure wholly inside one open sliver band
+    /// (`zero`, `escalate`), or its mirror on the negative side, is
+    /// terminal: a smaller box's lies inside it, and the band is
+    /// indeterminate at any width, even for a point (module docs). A
+    /// margin less a bound can still leave the band as the bound shrinks
+    /// ([`Indeterminate::terminal_sliver`],
+    /// [`Allowance::no_smaller_bound_decides`]).
     Enclosure,
     /// The margin was poisoned: NaN at `f64`, or — at the interval
     /// scalar — an empty/ill-formed enclosure or a decoration recording
@@ -2407,6 +2484,7 @@ impl MarginDiag {
             hi,
             tag: None,
             zero: ZeroWord::NONE,
+            open: false,
         })
     }
 
@@ -2460,8 +2538,39 @@ impl MarginDiag {
         let tag = Some(rejection);
         Self(match self.0 {
             Reading::Value(m, _, zero) => Reading::Value(m, tag, zero),
-            Reading::Enclosure { lo, hi, zero, .. } => Reading::Enclosure { lo, hi, tag, zero },
+            Reading::Enclosure {
+                lo, hi, zero, open, ..
+            } => Reading::Enclosure {
+                lo,
+                hi,
+                tag,
+                zero,
+                open,
+            },
             Reading::Invalid => Reading::Invalid,
+        })
+    }
+
+    /// Whether this enclosure lies in the band where a smaller box may
+    /// still leave it.
+    const fn open(self) -> bool {
+        matches!(self.0, Reading::Enclosure { open: true, .. })
+    }
+
+    /// This enclosure as one that lies in the band where a smaller box
+    /// may still leave it, or as none.
+    const fn with_open(self, open: bool) -> Self {
+        Self(match self.0 {
+            Reading::Enclosure {
+                lo, hi, tag, zero, ..
+            } => Reading::Enclosure {
+                lo,
+                hi,
+                tag,
+                zero,
+                open,
+            },
+            other => other,
         })
     }
 
@@ -2479,7 +2588,15 @@ impl MarginDiag {
         let zero = ZeroWord::of(zero);
         Self(match self.0 {
             Reading::Value(m, tag, _) => Reading::Value(m, tag, zero),
-            Reading::Enclosure { lo, hi, tag, .. } => Reading::Enclosure { lo, hi, tag, zero },
+            Reading::Enclosure {
+                lo, hi, tag, open, ..
+            } => Reading::Enclosure {
+                lo,
+                hi,
+                tag,
+                zero,
+                open,
+            },
             Reading::Invalid => Reading::Invalid,
         })
     }
@@ -3062,13 +3179,15 @@ pub struct Indeterminate {
     /// where the escalation is minted, as a definite outcome records its
     /// sign: `true` when interval classification found the enclosure
     /// wholly inside one open sliver band, `(zero, escalate)` or its
-    /// mirror, where no subdivision decides it — interval enclosures
-    /// shrink monotonically, so a sub-box's stays inside the band its
-    /// parent's was inside (DESIGN Q1: such an enclosure is *terminal*
-    /// for the driver). `false` for every other escalation: a straddling
-    /// enclosure, a point margin, a poisoned one, and every escalation
-    /// minted outside the classifier. The driver reads this, never the
-    /// margin.
+    /// mirror, and no smaller box could decide it (DESIGN Q1: such an
+    /// enclosure is *terminal* for the driver). Interval enclosures shrink
+    /// monotonically, so a sub-box's stays inside the band its parent's
+    /// was inside. A margin carrying a bound ([`Margin::less`]) can leave
+    /// it, since a bound read off an enclosure shrinks with the box; that
+    /// it is in band at every smaller bound too is how a final one is told
+    /// today. `false` for every other escalation: a straddling enclosure,
+    /// a point margin, a poisoned one, and every escalation minted outside
+    /// the classifier. The driver reads this, never the margin.
     ///
     /// It answers that one question, not D9's row-1 terminal-vs-curable
     /// axis in full: a `Value`-kind escalation is terminal there (a
@@ -3612,12 +3731,63 @@ impl Indeterminate {
     /// values but whose upper end the band does not answer for. A
     /// poisoned reading holds nothing, and reaches both.
     ///
-    /// It differs from [`crate::ladder::in_band`], the subdivision
-    /// question, on an enclosure straddling zero inside both edges: every
-    /// value lies in the band, and a finer reading may still decide it.
+    /// It differs from [`Self::in_band`] on an enclosure straddling zero
+    /// inside both edges: every value lies in the band, and a finer reading
+    /// may still decide it.
     #[must_use]
     pub fn edge_reach(&self) -> EdgeReach {
         self.margin.edge_reach(self.band)
+    }
+
+    /// **Whether the reading lies in the band**: a point margin the
+    /// classifier left undecided, or an enclosure wholly inside one sliver
+    /// band. One straddling the band's edge is not, nor is a poisoned
+    /// margin, nor an escalation of several readings of which one is not
+    /// ([`crate::k_stats::read_in_turn_with`]).
+    ///
+    /// It is not whether a split helps, which is
+    /// [`Indeterminate::terminal_sliver`]: a margin under a bound may lie in
+    /// the band here and past it on a smaller box, whose bound is smaller.
+    #[must_use]
+    pub fn in_band(&self) -> bool {
+        self.margin.kind() == MarginKind::Value || self.encloses_in_band()
+    }
+
+    /// **Whether the reading is an enclosure that lies in the band**:
+    /// [`Self::in_band`] of an enclosure, and never of a point margin.
+    #[must_use]
+    pub fn encloses_in_band(&self) -> bool {
+        self.terminal_sliver || self.margin.open()
+    }
+
+    /// This escalation where a smaller box may decide it: final no more,
+    /// and in the band where it was ([`Self::in_band`]).
+    pub(crate) fn a_split_may_decide(self) -> Self {
+        Self {
+            margin: self.margin.with_open(self.in_band()),
+            terminal_sliver: false,
+            ..self
+        }
+    }
+
+    /// This escalation read on `margin`, in the band where it was.
+    pub(crate) fn on(self, margin: MarginDiag) -> Self {
+        Self {
+            margin: margin.with_open(self.margin.open()),
+            ..self
+        }
+    }
+
+    /// **This escalation beside a reading that did not settle**: final no
+    /// more, since a narrower box may settle the other, and no reading in
+    /// the band.
+    #[must_use]
+    pub fn beside_unsettled(self) -> Self {
+        Self {
+            margin: self.margin.with_open(false),
+            terminal_sliver: false,
+            ..self
+        }
     }
 
     /// Attaches a predicate's static name, so an escalation names the
@@ -3691,11 +3861,10 @@ impl Indeterminate {
     /// undecided enclosure and an unreadable margin lose the offer:
     /// neither names a tolerance that decides. Each takes its own first
     /// lever in front of the door's instead. An enclosure the band
-    /// leaves undecided can be subdivided, unless it lies wholly inside
-    /// one sliver band ([`Indeterminate::terminal_sliver`]), where
-    /// subdividing is futile. A margin nobody could read at a build is
-    /// a question about the operation's inputs, and takes the build's
-    /// note ([`UNREADABLE_MARGIN_NOTE`]).
+    /// leaves undecided can be subdivided, unless no smaller box
+    /// could decide it ([`Indeterminate::terminal_sliver`]). A margin
+    /// nobody could read at a build is a question about the operation's
+    /// inputs, and takes the build's note ([`UNREADABLE_MARGIN_NOTE`]).
     #[must_use]
     pub fn ending(&self, levers: &str) -> String {
         self.ending_with(levers, KindLever::Inputs, UNREADABLE_MARGIN_NOTE)

@@ -78,6 +78,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 "V ≥ 0",
                 Settle::AtLeast {
                     bound: 0.0,
+                    tolerance: 0.0,
                     name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
@@ -86,6 +87,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 "V ≥ V/2",
                 Settle::AtLeast {
                     bound: 0.5 * truth,
+                    tolerance: 0.0,
                     name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,

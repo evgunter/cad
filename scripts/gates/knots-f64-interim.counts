@@ -42,7 +42,9 @@ crates/geom 200
 # (curve_face/composite.rs's composite_rows) retire: the table's arm
 # cuts the carrier's held knots and weights at the scalar (INSIDE, the
 # face door's spline arm).
-crates/geom-brep 220
+# geom-brep 220 -> 219: patch_bound's composite nets take their row count
+# from the net held and not from the knots (SCALAR).
+crates/geom-brep 219
 crates/geom-core 18
 crates/mesh 27
 crates/step-export 9
