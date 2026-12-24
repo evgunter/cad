@@ -4,7 +4,7 @@ kind: issue
 title: A plane that holds a spline edge whole refuses as a tangency, so a round loft is not halved along its own axis
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P0
 cost: H
 ---
 
