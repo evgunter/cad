@@ -106,10 +106,7 @@ use geom_core::k_stats::{CandidateRead, Mark, MarkItem, Role, Site, Verdict};
 use geom_core::{Decide, Sign};
 
 use crate::eval::{Evaluation, KeyHasher, NodeStanding};
-use crate::names::StableName;
 use crate::node::RecipeNodeId;
-
-use super::derivation_nodes;
 
 /// A node's outcome in one run — the tag every derived form carries:
 /// [`NodeVerdictDelta`]'s, the population form's
@@ -689,14 +686,6 @@ impl FlipSet {
             .filter(|(id, _)| nodes.contains(id))
             .filter_map(|(&id, d)| d.flip.map(|f| (id, f)))
             .collect()
-    }
-
-    /// The flips localized to a name's derivation path (spec D2:
-    /// "localizable to derivation paths"): flips at the name's
-    /// minting node, at every node an embedded operand name derives
-    /// from, and at every discriminator partner's node.
-    pub fn flips_on_path(&self, name: &StableName) -> Vec<(RecipeNodeId, VerdictFlip)> {
-        self.flips_on_nodes(&derivation_nodes(name))
     }
 }
 

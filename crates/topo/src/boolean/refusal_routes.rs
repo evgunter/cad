@@ -5,7 +5,8 @@
 //!
 //! - [`BooleanDecision`]: which decision `BooleanError::Escalated`
 //!   escalated on, set at the site that wraps the escalation, or by the
-//!   reading itself where its family asks one question ([`OneQuestion`]).
+//!   reading itself where its family names its question ([`OneQuestion`],
+//!   [`CoincidenceQuestion`]).
 //!   [`BooleanDecision::written`] composes the whole sentence from the
 //!   decision and its verdict: a coincidence between the two solids its
 //!   subject ([`Coincide::subject`]) and its own ending from its own
@@ -24,7 +25,8 @@
 //!   [`NEIGHBOUR_OFFSET`], as their escalations do.
 //!
 //! A coincidence is a decision each wrap site states, naming which
-//! question it asks ([`Coincide`]) and carrying what the door read of
+//! question it asks ([`Coincide`]; the reading names it where its family
+//! is a [`CoincidenceQuestion`]) and carrying what the door read of
 //! the pair's declaration ahead of it ([`DeclarationRead`]), which only
 //! the declared-pairs lookup mints as settling: the refusal offers a
 //! declaration only where one read ahead would settle the question.
@@ -1300,6 +1302,16 @@ const fn sized(lever: &'static str, size: &'static str, passes: SizedPass) -> En
 pub(super) trait OneQuestion: geom_core::decision::Decision {
     /// The question an undecided reading is raised under.
     fn question(self) -> BooleanDecision;
+}
+
+/// **A family of readings whose questions are coincidences of the two
+/// solids**: which coincidence is the reading's own, and what the site
+/// read of the pair's declaration ahead of it is the site's to hand over
+/// ([`super::BooleanError::with_read`]). Such a family is no
+/// [`OneQuestion`]: a `?` would drop the read.
+pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
+    /// The coincidence an undecided reading is raised under.
+    fn coincidence(self) -> Coincide;
 }
 
 impl BooleanDecision {
@@ -3793,23 +3805,124 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// The zip's readings raise under the seam's sense, each carrying its
-    /// own reading.
+    /// Every reading of a [`OneQuestion`] family raises under the question
+    /// named here, carrying its own reading.
     #[test]
-    fn the_zips_readings_raise_under_the_seams_sense() {
+    fn a_family_of_one_question_raises_under_it() {
+        fn raises<D: OneQuestion>(question: BooleanDecision) {
+            let b = band();
+            let mid = f64::midpoint(b.zero(), b.escalate());
+            for &read in D::ALL {
+                let escalation = crate::validate::decide(read, geom_core::Margin::of(mid), b)
+                    .expect_err("a margin inside the band");
+                assert_eq!(
+                    BooleanError::from(escalation).escalated(),
+                    Some((question, escalation.erased())),
+                    "{read:?}"
+                );
+            }
+        }
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
+        raises::<super::super::insert::InsertRead>(sectors);
+        raises::<super::super::node::NodeRead>(sectors);
+        raises::<crate::CrossingsApartRead>(BooleanDecision::VertexOnVertex);
+        raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
+            SphereQuestion::CutIn,
+        ));
+        raises::<crate::FateRead>(sectors);
+    }
+
+    /// The rider's readings ask six questions, each reading one: named
+    /// here by the raise a site gets.
+    #[test]
+    fn a_rider_reading_raises_under_its_own_question() {
+        use crate::SlitRead as R;
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
-        for &read in super::super::ZipRead::ALL {
-            let escalation = crate::validate::decide(read, geom_core::Margin::of(mid), b)
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (
+                R::ClosePoleSide,
+                BooleanDecision::Sphere(SphereQuestion::CutIn),
+            ),
+            (
+                R::RiderOnCurved,
+                BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot),
+            ),
+            (R::RiderWallSide, sectors),
+            (R::RiderWallSideStraddle, sectors),
+            (R::RiderWallCoplanar, sectors),
+            (R::RiderWallBendAcross, sectors),
+            (R::RiderWallBendAcrossStraddle, sectors),
+            (R::PassAfterLeaving, BooleanDecision::RiderPass),
+            (R::PassStraddle, BooleanDecision::RiderPass),
+            (R::PassBendStraddle, BooleanDecision::RiderPass),
+            (R::ClosedDisc, BooleanDecision::ClosedDisc),
+            (R::PartingOrder, BooleanDecision::PartingOrder),
+            (R::PartingOnePoint, BooleanDecision::PartingOrder),
+            (R::PartingStraddle, BooleanDecision::PartingOrder),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
                 .expect_err("a margin inside the band");
             assert_eq!(
                 BooleanError::from(escalation).escalated(),
-                Some((
-                    BooleanDecision::SelfCheck(SelfCheck::SeamSense),
-                    escalation.erased()
-                )),
-                "{read:?}"
+                Some((question, escalation.erased())),
+                "{reading:?}"
             );
+        }
+    }
+
+    /// The pierce's readings ask two questions, each reading one.
+    #[test]
+    fn a_pierce_reading_raises_under_its_own_question() {
+        use crate::VertexGlueRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::NodeCapLine, sectors),
+            (R::NodeEdgeSector, sectors),
+            (R::NodeRimWedge, sectors),
+            (R::GermLine, sectors),
+            (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// A reading whose question carries the site's read of the declaration
+    /// raises under its own coincidence with that read, and with none
+    /// where the site takes no declaration.
+    #[test]
+    fn a_coincidence_reading_raises_with_the_read_its_site_hands_over() {
+        use crate::FactoredCrossingRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for &reading in R::ALL {
+            let which = match reading {
+                R::InBisector => Coincide::EdgeOnCurvedFace,
+                R::PlaneSide | R::EndOnPartner => Coincide::VertexOnCurvedFace,
+            };
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            for (read, want) in [(Some(spent), spent), (None, DeclarationRead::Moot)] {
+                assert_eq!(
+                    BooleanError::with_read(escalation, read).escalated(),
+                    Some((
+                        BooleanDecision::Coincidence(which, want),
+                        escalation.erased()
+                    )),
+                    "{reading:?}"
+                );
+            }
         }
     }
 
