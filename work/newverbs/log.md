@@ -521,3 +521,11 @@ Nothing dispatched.
   asked otherwise and was wrong. The review found by reading that the pull's
   re-pick shows the opposite of what is stored when the neutral plane is on
   another body.
+- 2026-12-24 — **A document and Python write a thread and a spring**
+  (PR 10708), and the unit is in its one review at `223363eba0`. Two units
+  joined it: a line meets a screw in its section (PR 10761: a 40-turn rod
+  at 1e-6 goes from 30 s to 1.3 s), and
+  `a-screw-with-its-numbers-as-symbols-costs-eight-seconds-a-turn`
+  (`newverbs/screw-symbols`), since the coincidence walk builds a thread
+  with symbols and a bolt that rests on something is what threads are for.
+  The merge order is PR 10374, then 10724, 10708 and 10761 on it.
