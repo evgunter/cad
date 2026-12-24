@@ -67,3 +67,35 @@ Measured at `f64` on main, 2026-12-23:
 The body itself is sound: on a 6 × 4 × 3 block with `R = 0.4`, `t = 0.2`,
 subtracting the bore by hand gives one shell, valid at tier 3, with the
 volume of its closed form.
+
+## Where two ends meet at a corner
+
+At a rim corner `V`, kept faces `A` and `B` share an edge `E` that ends
+there. Their moved surfaces meet in `E'`. `A`'s square end cuts `E'` at `P`,
+and `B`'s end cuts it at `Q`.
+
+- **`P = Q`**: the two ends meet along one edge from `V` to that point. Where
+  the ends lie on one surface they are one face, and that edge is not made.
+  An opening beside smooth edges only is this case, since `A` and `B` have one
+  normal at `V`.
+- **`P ≠ Q`**: a face with corners `V`, `P`, `Q` closes the step, its side
+  `PQ` on `E'`. It lies in the surface through `E` and `E'`. Between two
+  planes that is a plane, and worked by hand a wall leaning by 5° beside an
+  upright one at `t = 2` gives `PQ = 0.1750`, the number above.
+- **A plane and a cylinder along the cylinder's axis direction** share a
+  straight ruling, `E'` is parallel to it, and the surface is a plane again.
+- **Where `E` is a circle** (a flat square to a cylinder's axis), the surface
+  through `E` and `E'` is a cone or one of its limits, and `A`'s end cuts it
+  in a conic, not a straight line. **Along any other edge** it is a general
+  ruled surface.
+
+So a step builds where the joint is a plane and both ends are planes, and
+every other step refuses, typed. A corner where three or more kept faces meet
+builds where all their ends reach one point, and otherwise refuses: a face
+that has only the corner on the rim has no edge there to end along.
+
+**Whether two ends lie on one surface is decided once, before any face
+moves**, by the predicate that the merge at rest uses. Ends decided one
+surface get one stored surface, so no nearly equal pair is minted, and an
+answer in the band refuses. The opened face's surface is not compared,
+because it is not read.
