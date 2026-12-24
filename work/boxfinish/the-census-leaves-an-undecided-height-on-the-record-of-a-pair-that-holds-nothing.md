@@ -16,7 +16,7 @@ cured where a line is asked against a plane.
 **It asks another question.** It asks which side of the plane each end is
 on, and then whether the edge crosses the face, lies on it, or neither. It
 reads both ends' vertices as they are stored, so it has no point to form at
-`f64`, and no end speaks by its place: an undecided end is read under every
+`f64`, and in its answer no end speaks by its place: an undecided end is read under every
 sign it can take. What it leaves on the record is wrong, in two ways.
 
 **1. A pair that holds nothing leaves its undecided heights on the record.**
