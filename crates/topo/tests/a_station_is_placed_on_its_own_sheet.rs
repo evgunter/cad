@@ -96,11 +96,11 @@ fn a_solid_on_a_wall_that_meets_itself_off_the_face_is_embedded() {
 }
 
 /// **A face that holds both sheets is still told it crosses itself**, at the
-/// two stations that are one point: the face over `[0.0625, 0.9]` of the same
+/// two stations that are one point: the face over `[0.0625, 0.8]` of the same
 /// wall.
 #[test]
 fn a_face_that_holds_both_sheets_crosses_itself() {
-    let body = barrel_segment(&speared(), (0.0625, 0.9), Tol::witness());
+    let body = barrel_segment(&speared(), (0.0625, 0.8), Tol::witness());
     let wall = wall_of(&body);
     let Embedding::Crosses(Crossing::Coincidence {
         faces, stations, ..
