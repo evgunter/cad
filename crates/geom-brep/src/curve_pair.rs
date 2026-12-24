@@ -1588,6 +1588,8 @@ mod found_meeting_rows;
 #[cfg(test)]
 mod kind_rows;
 #[cfg(test)]
+mod review_probe_rows;
+#[cfg(test)]
 mod ladder_rows;
 #[cfg(test)]
 mod lever_rows;

@@ -26787,6 +26787,111 @@ mod arc_interiors {
         }
     }
 
+    /// Review probe: tiny pieces that kiss or nest.
+    #[test]
+    #[allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
+    fn rp_small_pieces() {
+        let (c, _, _, v) = frame();
+        let e = band().escalate();
+        for f in [0.6, 0.9, 1.2, 1.5, 1.8, 2.2, 2.5, 3.0, 3.8, 4.5, 8.0, 100.0] {
+            let r = f * e;
+            for (what, center, span, share) in [
+                ("kiss", c + v * (1.0 + r), (PI, 2.0 * PI), false),
+                ("inside", c + v * (1.0 - r), (0.0, PI), true),
+            ] {
+                let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let mut body = Body::<f64>::new();
+                    let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+                    let fb = add_piece(&mut body, center, r, span);
+                    let curved = |f: FaceKey| {
+                        body.proven_face(f).edge_set().into_iter().find(|&e| {
+                            body.proven_edge(e).certified().unwrap().carrier().is_curved()
+                        }).unwrap()
+                    };
+                    let (ea, eb) = (curved(fa), curved(fb));
+                    let geo = snapshot(&body);
+                    let mut out = Vec::new();
+                    for swap in [false, true] {
+                        let (ea, eb, fa, fb) = if swap { (eb, ea, fb, fa) } else { (ea, eb, fa, fb) };
+                        let mut errors = Vec::new();
+                        let met = curved::interiors_meeting(&body, ea, eb, band(), &mut errors).flatten();
+                        let Some(met) = met else { out.push(format!("no meeting {errors:?}").chars().take(160).collect()); continue };
+                        let axis = crate::face_normal::face_outward_normal(&body, fa).unwrap().vec();
+                        let pair = [(fa, FaceContainment::OnEdge(ea)), (fb, FaceContainment::OnEdge(eb))];
+                        let spot = Spot::of_edges((ea, eb), &met);
+                        let now = materials_meet(&body, &geo, pair, spot, axis, Facing::Same, band(), &mut errors);
+                        let cones = cones_meet(&body, &geo, pair, spot.point, axis, Facing::Same, band(), &mut errors);
+                        let cl = in_overlap_closure(&body, &geo, (fa, fb), (EntityId::Edge(ea), EntityId::Edge(eb)), spot, band(), &mut errors);
+                        let clp = in_overlap_closure(&body, &geo, (fa, fb), (EntityId::Edge(ea), EntityId::Edge(eb)), spot.point, band(), &mut errors);
+                        let fim = face_interiors_meet(&body, &geo, fa, fb, Facing::Same, band());
+                        out.push(format!("now {now:?} before(cones) {cones:?} | closure now {cl:?} before {clp:?} | witness {fim:?}"));
+                    }
+                    out
+                }));
+                println!("RP piece r={f}e {what} (true share {share}): {got:?}");
+            }
+        }
+    }
+
+    /// Review probe: the kind's reading against the cones', every curved pair of random pieces; and ATREST's six poses.
+    #[test]
+    #[allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
+    fn rp_population() {
+        let (c, _, u, v) = frame();
+        let mut seed = 0xdead_beef_1234_u64;
+        let mut g = |a: f64, b: f64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            a + (b - a) * ((seed >> 11) as f64 / (1u64 << 53) as f64)
+        };
+        let mut tab = std::collections::BTreeMap::new();
+        for _ in 0..1500 {
+            let r = 10f64.powf(g(-2.5, 0.5));
+            let th = g(0.2, PI - 0.2);
+            let sign = if g(0.0, 1.0) < 0.5 { 1.0 } else { -1.0 };
+            let deep = if g(0.0, 1.0) < 0.5 { 0.0 } else { g(-1.0, 1.0) * r.min(1.0) * 10f64.powf(g(-6.0, 0.0)) };
+            let at = 1.0 + sign * r - deep;
+            let center = c + u * (at * th.cos()) + v * (at * th.sin());
+            let t0 = g(0.0, 2.0 * PI);
+            let span = (t0, t0 + g(0.5, 5.5));
+            let line = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut body = Body::<f64>::new();
+                let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+                let fb = add_piece(&mut body, center, r, span);
+                let geo = snapshot(&body);
+                let axis = crate::face_normal::face_outward_normal(&body, fa).unwrap().vec();
+                let mut out = Vec::new();
+                for ea in body.proven_face(fa).edge_set() {
+                    for eb in body.proven_face(fb).edge_set() {
+                        let mut errors = Vec::new();
+                        let Some(Some(met)) = curved::interiors_meeting(&body, ea, eb, band(), &mut errors) else { continue };
+                        let pair = [(fa, FaceContainment::OnEdge(ea)), (fb, FaceContainment::OnEdge(eb))];
+                        let kind = format!("{:?}", met.kind).split([' ', '{']).next().unwrap().to_string();
+                        let now = materials_meet(&body, &geo, pair, Spot::of_edges((ea, eb), &met), axis, Facing::Same, band(), &mut errors);
+                        let was = cones_meet(&body, &geo, pair, met.point, axis, Facing::Same, band(), &mut errors);
+                        out.push((kind, format!("was {was:?} now {now:?}")));
+                    }
+                }
+                out
+            }));
+            for k in line.unwrap_or_else(|_| vec![("panic".into(), String::new())]) {
+                *tab.entry(k).or_insert(0) += 1;
+            }
+        }
+        println!("RP population {tab:#?}");
+        let e = Tol::witness().eps();
+        let r = 0.4;
+        let d = (2.0 * 0.9 * e / (1.0 / r + 1.0)).sqrt() / r;
+        let m = 1.5 * PI;
+        for (what, span) in [("full", (PI, 2.0 * PI)), ("stops at", (PI, m)), ("stops past", (PI, m + d)), ("stops short", (PI, m - d)), ("starts before", (m - d, 2.0 * PI)), ("starts past", (m + d, 2.0 * PI))] {
+            let mut body = Body::<f64>::new();
+            let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+            let fb = add_piece(&mut body, c + v * 1.4, r, span);
+            println!("RP atrest {what}: {:?}", face_interiors_meet(&body, &snapshot(&body), fa, fb, Facing::Same, band()));
+        }
+    }
+
     /// **A meeting no reading decided is not read as either**: the kiss
     /// above with its kind undecided is refused, and named, whatever its
     /// point. Red where it falls through to the cones.

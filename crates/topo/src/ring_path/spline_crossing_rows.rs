@@ -172,3 +172,82 @@ fn a_touch_never_flips_the_parity_whichever_point_is_reported() {
     assert_eq!(arrives(Some(SpanEnd::Start)), None, "the other end");
     assert_eq!(arrives(None), None, "no arrival");
 }
+
+mod review_probe {
+    #![allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
+    use super::*;
+    use geom_brep::curve_pair::{Hit, MeetingKind, Span, meet};
+    use std::collections::BTreeMap;
+
+    fn sp(pts: &[[f64; 2]], inner: &[f64]) -> Curve3<f64> {
+        let mut k = vec![0.0; 4];
+        k.extend_from_slice(inner);
+        k.extend([1.0; 4]);
+        let p: Vec<_> = pts.iter().map(|p| Point3::new(p[0], p[1], 0.0)).collect();
+        let w = vec![1.0; p.len()];
+        Curve3::Nurbs(std::sync::Arc::new(geom::NurbsCurve3::new(KnotVector::clamped(k, 3).unwrap(), p, w).unwrap()))
+    }
+
+    /// What the count was before: every on-on meeting whose sine over the reach is definite.
+    fn old(piece: &Curve3<f64>, params: (f64, f64), arc: &Curve3<f64>, b: Band) -> String {
+        match meet(&Span::new(piece, params), &Span::new(arc, (0.0, 1.0)), b) {
+            Err(e) => format!("refused {:?}", e.fault).chars().take(30).collect(),
+            Ok(m) => {
+                let mut n = 0;
+                for m in m.points {
+                    let (Hit::On { t: s, .. }, Hit::On { t, .. }) = (m.on_a, m.on_b) else { return "None".into() };
+                    let sine = piece.deriv(s).normalize().cross(arc.deriv(t).normalize()).norm();
+                    let reach = (piece.eval(params.0) - piece.eval(s)).norm().max((piece.eval(params.1) - piece.eval(s)).norm());
+                    if sine * reach < b.zero() { return "None".into() }
+                    if sine * reach < b.escalate() { return "Err".into() }
+                    n += 1;
+                }
+                format!("Some({n})")
+            }
+        }
+    }
+
+    #[test]
+    fn rp_example() {
+        let b = Band::new(1e-3, 1e-2).unwrap();
+        let k = 100.0;
+        for s in [5e-4, 3e-3, 6e-3, 0.1, 0.5, 1.0, 2.0] {
+            let arc = cubic([[0.0, 1.0, 0.0, 0.0], [0.0, s, 0.0, k], [0.0; 4]]);
+            for (what, piece) in [("ruling", ruling as fn() -> PieceSpan<f64>), ("iso", iso_line)] {
+                println!("RP example {what} sine {s}: now {:?}", spline_crossings(piece(), &arc, false, b));
+            }
+        }
+    }
+
+    #[test]
+    fn rp_folded_splines() {
+        let b = band();
+        let shapes = [
+            ("graph", sp(&[[0.0, 0.0], [1.0, 0.3], [2.0, -0.3], [3.0, 0.0]], &[])),
+            ("U one span", sp(&[[0.0, 1.0], [0.0, -1.0], [1.0, -1.0], [1.0, 1.0]], &[])),
+            ("deep U", sp(&[[0.0, 2.0], [-0.5, -1.0], [1.5, -1.0], [1.0, 2.0]], &[])),
+            ("S 3 spans", sp(&[[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [0.0, 1.0], [0.0, 2.0], [2.0, 2.0]], &[1.0 / 3.0, 2.0 / 3.0])),
+            ("closed 5 spans", sp(&[[1.0, 0.0], [1.0, 0.6], [0.0, 1.2], [-1.2, 0.6], [-1.2, -0.6], [0.0, -1.2], [1.0, -0.6], [1.0, 0.0]], &[0.2, 0.4, 0.6, 0.8])),
+            ("teardrop 1 span", sp(&[[0.0, 0.0], [3.0, 1.0], [-2.0, 1.0], [1.0, 0.0]], &[])),
+        ];
+        for (what, c) in shapes {
+            let arc = SplineArc::on_by_construction(&c, (0.0, 1.0)).unwrap();
+            let mut tab: BTreeMap<(String, String), u32> = BTreeMap::new();
+            let mut seed = 7u64;
+            let mut r = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f64 / (1u64 << 53) as f64 };
+            for _ in 0..400 {
+                let at = c.eval(0.05 + 0.9 * r());
+                let th = r() * 6.283185307179586;
+                let from = Point3::new(at.x - 5.0 * th.cos(), at.y - 5.0 * th.sin(), 0.0);
+                let to = Point3::new(at.x + 5.0 * th.cos(), at.y + 5.0 * th.sin(), 0.0);
+                let ps = Piece::Ruling { from, to }.spanned(0.0);
+                let before = old(&ps.curve, ps.params, &c, b);
+                let ps = Piece::Ruling { from, to }.spanned(0.0);
+                let now = match spline_crossings(ps, &arc, false, b) { Ok(n) => format!("{n:?}"), Err(_) => "Err".into() };
+                *tab.entry((before, now)).or_insert(0) += 1;
+            }
+            println!("RP folded {what}: floor {:e} (before, now) {tab:?}", geom::carrier_speed::speed_range(&c).0.get());
+        }
+        let _ = MeetingKind::<f64>::AtEnd;
+    }
+}
