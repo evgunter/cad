@@ -537,6 +537,13 @@ impl<T: Real> EdgeGeo<T> {
             dir: self.dir,
         })
     }
+
+    /// Its two ends as a body stores them; `None` for a segment no body
+    /// holds.
+    fn stored_ends(&self) -> Option<[curved::StoredEnd<T>; 2]> {
+        let [start, stop] = self.points;
+        Some([(start?, self.p0), (stop?, self.p1)])
+    }
 }
 
 /// A part of a line, by its start and its length in the line's parameter;
@@ -6974,7 +6981,7 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Edge(ea.key), EntityId::Edge(eb.key));
     let sides = [ea.f_plus, ea.f_minus];
     let sides = (&sides[..], &[eb.f_plus, eb.f_minus][..]);
-    match ee_meeting(ea, eb, band, errors) {
+    match lines_meeting(body, ea, eb, band, errors) {
         Some(Some(Meeting::Cross(margin))) => {
             let q = ee_cross_point(ea, eb);
             declared.confine(body, geo, cells, sides, q, band, errors, |errors| {
@@ -7011,7 +7018,50 @@ enum Meeting<T> {
     Overlap((T, T), MarginDiag),
 }
 
-/// How two line edges' interiors meet: through the parallel screen
+/// **How two line edges' interiors meet**: `Some(Some(_))` where they do,
+/// `Some(None)` where they do not, `None` where a decision escalated or a
+/// reading refused (pushed). Two edges on different plane records are two
+/// curves to the curve-pair table, read as pass 5′ reads a pair with a
+/// curve ([`curved::segments_meeting`]). Two on one record are no curve
+/// pair (C5, `crates/geom-brep/README.md`, "Two curves"), and are read by
+/// [`ee_meeting`].
+fn lines_meeting<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ea: &EdgeGeo<T>,
+    eb: &EdgeGeo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Option<Meeting<T>>> {
+    if on_one_plane_record(body, ea, eb) {
+        return ee_meeting(ea, eb, band, errors);
+    }
+    let met = curved::segments_meeting(body, ea, eb, band, errors)?;
+    Some(met.map(|met| {
+        if met.overlap {
+            Meeting::Overlap(ee_overlap_span(ea, eb), met.margin)
+        } else {
+            Meeting::Cross(met.margin)
+        }
+    }))
+}
+
+/// Whether a face of each edge lies on one plane record: the surface key,
+/// and never two records of one plane.
+fn on_one_plane_record<T: Real>(body: &Body<T>, ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> bool {
+    let record = |f: FaceKey| {
+        let key = body.get_face(f)?.surface;
+        matches!(body.get_surface(key), Ok(geom::Surface::Plane { .. })).then_some(key)
+    };
+    let of_b = [eb.f_plus, eb.f_minus].map(record);
+    [ea.f_plus, ea.f_minus]
+        .into_iter()
+        .filter_map(record)
+        .any(|key| of_b.contains(&Some(key)))
+}
+
+/// How two segments' interiors meet by the chain of readings that the
+/// pairs on one plane record take ([`lines_meeting`]), and the segments no
+/// body holds: through the parallel screen
 /// ([`parallel_reading`]) to the crossing ([`crossing_reading`]) or the
 /// collinear overlap ([`collinear_overlap`]). `Some(Some(_))` where
 /// they meet, `Some(None)` where they do not, `None` where a decision
@@ -14858,7 +14908,7 @@ fn edges_meet<T: geom::StoresFoot>(
         )
     };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
-        return match ee_meeting(ex, ey, band, &mut errors) {
+        return match lines_meeting(body, ex, ey, band, &mut errors) {
             Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
                 margin,
                 #[cfg(any(test, feature = "test-support"))]
@@ -15658,7 +15708,7 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
                     }
                 }
             }
-            PlanarProbe::Sides(ea, eb) => match ee_meeting(ea, eb, band, &mut read) {
+            PlanarProbe::Sides(ea, eb) => match lines_meeting(body, ea, eb, band, &mut read) {
                 Some(Some(Meeting::Cross(_))) => Ok(true),
                 Some(Some(Meeting::Overlap(..)) | None) => Ok(false),
                 None => Err(InteriorsUnread::Undecided),

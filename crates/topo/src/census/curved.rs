@@ -50,7 +50,7 @@ struct Read<T: Real> {
     curve: Curve3<T>,
     span: (T, T),
     /// Its two ends as the body stores them ([`stored_ends`]); `None`
-    /// only for a fixture's span no body holds (`Read::unheld`, a test fixture).
+    /// only for a span no body holds (`Read::unheld`, a test fixture).
     ends: Option<[StoredEnd<T>; 2]>,
 }
 
@@ -659,6 +659,25 @@ pub(super) fn interiors_meeting<T: geom::StoresFoot>(
     interior_meeting(body, &ra, &rb, band, errors)
 }
 
+/// **[`interiors_meeting`] of two line edges**, each read as the segment
+/// between its vertices ([`super::EdgeGeo`]), as pass 5 reads a line edge
+/// wherever it reads one, and never over its carrier's own parameters.
+pub(super) fn segments_meeting<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ea: &super::EdgeGeo<T>,
+    eb: &super::EdgeGeo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Option<Interior<T>>> {
+    let [ra, rb] = [ea, eb].map(|e| Read {
+        edge: e.key,
+        curve: e.carrier(),
+        span: (T::zero(), e.len),
+        ends: e.stored_ends(),
+    });
+    interior_meeting(body, &ra, &rb, band, errors)
+}
+
 /// The first meeting [`meet_unlogged`] places on both
 /// interiors, a decided one standing whatever refusal followed it; a
 /// refusal with none such pushed typed on both edges.
@@ -728,7 +747,7 @@ fn meetings_of<T: geom::StoresFoot>(
     };
     let why = match meeting_unread(
         refusal.fault,
-        format_args!("curved edges {:?} and {:?}", ra.edge, rb.edge),
+        format_args!("edges {:?} and {:?}", ra.edge, rb.edge),
     ) {
         Ok(why) => why,
         Err(cause) => {
