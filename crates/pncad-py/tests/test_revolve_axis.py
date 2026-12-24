@@ -55,7 +55,7 @@ def ball():
 
 
 def volume(doc, node):
-    return pinned(evaluate(doc).body(node)).volume.cubic_meters
+    return pinned(evaluate(doc).value(node).body()).volume
 
 
 class TestALineAlongAPiece(unittest.TestCase):
@@ -97,21 +97,22 @@ class TestALineAlongAPiece(unittest.TestCase):
         stranded = [r.node for r in doc.last_maintenance if r.variant == "stranded_axis"]
         self.assertEqual(stranded, [turned])
         with self.assertRaises(EvaluationError) as caught:
-            evaluate(doc).body(turned)
-        self.assertEqual(caught.exception.variant, "axis_piece")
+            evaluate(doc).value(turned)
+        self.assertEqual(caught.exception.kind, "axis_piece")
 
     def test_an_arc_and_another_profiles_piece_refuse_at_the_edit(self):
         doc, profile, steps, turned = ball()
         other_outline, other_steps = half_disc((0.1, 0.2), (0.4, 0.6))
         other = doc.insert(Node.profile(other_outline))
-        for piece in (
-            doc.piece(profile, 0, steps[2].leg),
-            doc.piece(other, 0, other_steps[1].leg),
+        for piece, why in (
+            (doc.piece(profile, 0, steps[2].leg), "arc"),
+            (doc.piece(other, 0, other_steps[1].leg), "other_coordinates"),
         ):
             with self.subTest(piece=str(piece)):
                 with self.assertRaises(EditError) as caught:
                     doc.apply(DocEdit.set_param(turned, "axis_line", Pose2Def.along(piece)))
                 self.assertEqual(caught.exception.variant, "axis_line")
+                self.assertEqual(caught.exception.inner_variant, why)
 
 
 class TestAMovedAxis(unittest.TestCase):
@@ -154,7 +155,7 @@ class TestAMovedAxis(unittest.TestCase):
             Pose2Def.moved("y", (Formula.length_in(2.5, m), Formula.length_in(0, m)))
         )
         with self.assertRaises(EvaluationError):
-            evaluate(doc).body(turned)
+            evaluate(doc).value(turned)
 
     def test_an_unknown_axis_is_no_axis(self):
         with self.assertRaises(ValueError):
