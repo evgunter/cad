@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 priority: P0
 cost: M
+pr: 10731
 branch: attempts/line-edge-met
 ---
 
@@ -27,8 +28,12 @@ neither.
 
 PR 10643 is the same defect of a curved edge.
 
+Points inside read `Out` too: 3 of 154,701 on a bar 50 m long (PR 10731's
+review).
+
 ## The rule
 
-A lower bound shows an edge passed, and an upper one shows it met
-(`solid_contain::edge_gap`, `Gap::bounded`), for line and curved edges
-alike. Between the two the ray is set aside, never as final.
+A lower bound shows an edge passed, and an upper one shows it met. Both are
+read by one function, for line and curved edges alike
+(`solid_contain::edge_gap`, `Reach::between`). Between the two the ray is set
+aside, never as final.
