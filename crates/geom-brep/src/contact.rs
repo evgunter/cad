@@ -57,7 +57,7 @@
 //!   An arc rim is read off the walls' own copies of it, which have to be
 //!   one row value for value ([`rim_cover`]): *not yet* compared with the
 //!   edge
-//!   (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
+//!   (`work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
 //! - **A spline wall's row against a plane** ([`plane_cover`]): the edge
 //!   is one side of the wall's chart domain, and the plane's normal `n`
 //!   is one vector everywhere, so `(N × n)·C′`, `N = C′ × D`, is the sine
@@ -150,7 +150,13 @@ const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crat
     acts: crate::EverySign,
 };
 
-/// How many times the cover halves a piece it cannot decide.
+/// How many times the cover halves a piece it cannot decide. A piece that
+/// spends it, or [`READS`], is undecided, so the contact is not read or the
+/// turn bound stands in for it ([`contact_over`]). Both are caps: what the
+/// cover decides is true of the faces at any count. *Not yet* for a body at
+/// rest: its check passes an edge that spent one without a word, so a body
+/// can stand that a deeper reading refuses as mixed
+/// (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
 const DEPTH: u8 = 10;
 
 /// How many pieces the cover reads in all before it stops halving.
@@ -7049,7 +7055,7 @@ mod tests {
     /// copies are compared number for number there, and no moving number is
     /// known equal to another. Pinned as it reads, a class at `f64` and none
     /// over the box
-    /// (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
+    /// (`work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
     #[test]
     fn an_arc_rim_in_two_copies_is_not_read_over_a_box() {
         for (below, class) in [((1.0, -1.0), "Touching"), ((2.0, 0.0), "crossing Positive")] {
