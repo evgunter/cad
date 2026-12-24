@@ -169,9 +169,9 @@
 //!   circle, `L = [a·û, b·v̂]`, and the constants' gap plus `‖L₁ − L₂Q‖`
 //!   for the best rotation `Q`, its rounding charged, bounds how far a
 //!   point of either lies from the other, a tilt out of the plane
-//!   included. Read zero is [`Pose::Coincident`], and so is a gap that the
-//!   charge leaves undecided and that is proven zero without it (two arcs
-//!   of one circle over a box on its radius). Past it:
+//!   included. Read zero is [`Pose::Coincident`], and so is a gap proven
+//!   zero, which no charge is added to (two arcs of one circle over a box
+//!   on its radius). Past it:
 //!   - **two circles**: their centres' distance `d`
 //!     (`EdgePairPose::Centres`). Zero is one centre, and the radii's gap
 //!     with `d` and the slant as its spread (`EdgePairPose::Radii`)
@@ -3162,16 +3162,15 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
 }
 
 /// **Whether two conics read in one plane are one curve** (module docs):
-/// [`one_curve_gap`] read zero, or, where that does not decide, the gap
-/// with no charge proven zero ([`geom_core::MarginDiag::proven`]). Two
-/// arcs of one stored circle are one curve whatever its radius, and over
-/// a box on the radius only the bare gap shows it: a charge added to a
-/// form that is zero leaves a form that is not, and the box's width then
-/// stands in the band's gap. The proof is sound whatever the semi-axes
-/// are: it says that the gap the stored numbers state is zero at every
-/// member, and the charge is for computing that gap, which the proof does
-/// not. It is asked only of a pair the charged reading leaves undecided,
-/// so it moves no other answer.
+/// a gap proven zero ([`geom_core::MarginDiag::proven`]) is one curve, and
+/// any other is read with its rounding charged ([`one_curve_gap`]).
+///
+/// The proof is sound whatever the semi-axes are: it says that the gap the
+/// stored numbers state is zero at every member, and the charge is for
+/// computing that gap, which the proof does not. It is asked of the bare
+/// gap, since a charge added to a form that is zero leaves a form that is
+/// not: two arcs of one circle over a box on its radius would then stand
+/// apart by the box's width.
 ///
 /// # Errors
 ///
@@ -3181,16 +3180,12 @@ pub(super) fn one_curve<T: Decide>(
     f: &dyn Conic<T>,
     band: Band,
 ) -> Result<bool, MeetFault> {
+    let gap = e.pairing_gap(f);
     let read = |gap: T| definite_as(EdgePairPose::OneCurve, Margin::of(gap), band);
-    let (charged, record) = apart_from_the_log(|| read(one_curve_gap(e, f)));
-    if charged.is_err() {
-        let gap = e.pairing_gap(f);
-        if gap.sign_within(band).is_ok_and(|d| d.margin.proven()) {
-            return Ok(!read(gap)?);
-        }
+    if gap.sign_within(band).is_ok_and(|d| d.margin.proven()) {
+        return Ok(!read(gap)?);
     }
-    geom_core::k_stats::splice(record);
-    Ok(!charged?)
+    Ok(!read(one_curve_gap(e, f))?)
 }
 
 /// **The one-curve reading's margin** (module docs): the conics' bound

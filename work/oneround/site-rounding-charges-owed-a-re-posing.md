@@ -561,12 +561,8 @@ at its semi-axis, which nothing bounds:
 that the bare gap reads one and that stand over 1e-9 apart. So the charge
 stays.
 
-It is owed a re-posing all the same, since the charge itself passes the
-band. At ε = 1e-9 an ellipse held on its arc and the same numbers held at
-its derived centre read a bare gap of 0 and a charged gap of 3.6e-8 at a
-semi-axis of 1e7 m and 3.6e-6 at 1e9 m, both past Kε: the reading answers
-that they are two curves, and does not refuse. That is a reading of
-`one_curve` alone; no body was tried.
+The charge itself can pass the band, which has its own row:
+`the-one-curve-readings-charge-reads-one-far-ellipse-as-two-curves`.
 
-What does not wait for it: a gap that the charge leaves undecided and that
-is proven zero without it is one curve (`pose::one_curve`).
+What does not wait for either: a gap proven zero is one curve, with no
+charge added (`pose::one_curve`).
