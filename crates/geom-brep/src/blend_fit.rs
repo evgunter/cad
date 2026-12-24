@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use crate::descent::{Descent, Stop, Work};
 use crate::offset_fit::{BestBound, bisect, mark};
+use crate::ssi::residual::ImplicitForm;
 use certificate::measure;
 use spine::{Band, Guide};
 
@@ -206,12 +207,14 @@ impl core::fmt::Display for BlendFitError {
                 "a blend cannot have a length of {length} m. Recourse: use a finite, positive \
                  radius or setback"
             ),
-            Self::Support { support: _, kind } => write!(
-                f,
-                "a blend along this edge has no closed form, and fitting one against a {kind:?} \
-                 face is not yet built. {}",
-                NOT_YET_ENDING
-            ),
+            Self::Support { support: _, kind } => {
+                write!(f, "a blend with no closed form cannot be fitted against ")?;
+                match ImplicitForm::kind(*kind) {
+                    Some(name) => write!(f, "a {name} face yet")?,
+                    None => write!(f, "a spline or fitted face yet")?,
+                }
+                write!(f, ". {NOT_YET_ENDING}")
+            }
             Self::NoRoom {
                 support: _,
                 radius,
@@ -348,8 +351,11 @@ fn fit_to(
     let mut work = Work::new(BLEND_FIT_WORK);
     let mut descent = None;
     loop {
+        // question-mark: not-a-search — a round reads its own sections, and no round's
+        // refusal is about another's.
         let fit = guide.fit(&band, &params)?;
         work.spend(params.len());
+        // question-mark: not-a-search — a fit that is no band is no reading of the bound.
         let report = measure(&band, &fit)?;
         let achieved = report.certificate.hull_sup;
         if achieved <= tolerance {
@@ -358,7 +364,10 @@ fn fit_to(
                 Some(limb) => Err(BlendFitError::Unproved { limb }),
             };
         }
-        let grid = (params.len(), fit.knots_v_f64_interim().control_count());
+        let grid = (
+            params.len(),
+            fit.knot_values_v().structure().control_count(),
+        );
         let rounds = Descent::after(descent.take(), achieved, grid);
         let best = Some(rounds.lowest())
             .filter(|(bound, _)| bound.is_finite())

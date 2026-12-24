@@ -15,11 +15,18 @@ use super::{BlendFitError, SpineStretch, StretchEnd};
 /// away it takes four.
 const NEWTON_STEPS: usize = 32;
 
+/// How short a step has to be, as a share of the length solved in, for a
+/// solve that has stopped shrinking its steps to have settled.
+const SETTLED: f64 = 1e-6;
+
 /// The most the spine may turn between two points of the march, and the
 /// turn below which the next step grows, in radians. The march only has
 /// to stay on its branch and give the parameter a smooth speed.
 const MARCH_TURN: f64 = 0.15;
 const MARCH_GROW: f64 = 0.06;
+
+/// How many times in a row a step of the march is halved.
+const MARCH_HALVINGS: usize = 24;
 
 /// The most points a march takes: some hundred turns.
 const MARCH_POINTS: usize = 8192;
@@ -53,27 +60,27 @@ fn cross_solve(rows: [Vec3<f64>; 3], rhs: [f64; 3]) -> Vec3<f64> {
     (bc * rhs[0] + ca * rhs[1] + ab * rhs[2]) * (1.0 / a.dot(bc))
 }
 
-/// `step` iterated on `x` until it moves it by no more than rounding, or
-/// `None` where it does not settle.
+/// `step` iterated on `x` for as long as each step is under half the one
+/// before it, which Newton's are until rounding is all that is left.
+/// `None` where they stop shrinking while still longer than
+/// [`SETTLED`] of `length`, the size of what is solved.
 fn newton(
     mut x: Point3<f64>,
     length: f64,
     step: impl Fn(Point3<f64>) -> Vec3<f64>,
 ) -> Option<Point3<f64>> {
+    let mut before = f64::INFINITY;
     for _ in 0..NEWTON_STEPS {
         let d = step(x);
-        x = x + d;
         let size = d.norm();
         if !size.is_finite() {
             return None;
         }
-        // Newton's error after a step is of the order of the step's
-        // square over the length, so a step this small leaves rounding
-        // alone, and rounding makes no larger one.
-        let scale = length + (x - Point3::origin()).norm();
-        if size <= f64::EPSILON.powf(0.75) * scale {
+        x = x + d;
+        if size + size >= before && size <= SETTLED * length {
             return Some(x);
         }
+        before = size;
     }
     None
 }
@@ -141,7 +148,7 @@ impl Band {
     /// near where the feet say it is, in its own normal plane through the
     /// point halfway between them.
     pub(super) fn spine_of_feet(&self, feet: [Point3<f64>; 2]) -> Option<Point3<f64>> {
-        let middle = feet[0] + (feet[1] - feet[0]) * 0.5;
+        let middle = feet[0].mid(feet[1]);
         let near = match self.form {
             BlendForm::Ball => feet[0] + self.supports[0].normal(feet[0]) * self.levels[0],
             BlendForm::Chamfer => middle,
@@ -182,9 +189,9 @@ impl Band {
                     let guess = x + toward * (r / toward.norm());
                     newton(guess, r, |p| {
                         let a = p - x;
-                        let away = a.norm();
+                        let (toward, away) = a.direction_and_length();
                         cross_solve(
-                            [self.supports[i].normal(p), a * (1.0 / away), t],
+                            [self.supports[i].normal(p), toward, t],
                             [-self.supports[i].distance(p), r - away, -a.dot(t)],
                         )
                     })
@@ -242,6 +249,7 @@ impl Guide {
         };
         let mut points = vec![start];
         let mut x = start;
+        let mut halvings = 0;
         loop {
             let t = tangent(x);
             let next = band
@@ -249,7 +257,8 @@ impl Guide {
                 .filter(|n| tangent(*n).dot(t) >= MARCH_TURN.cos());
             let Some(next) = next else {
                 h *= 0.5;
-                if h <= scale.min(band.length) * f64::EPSILON.sqrt() {
+                halvings += 1;
+                if halvings > MARCH_HALVINGS {
                     return Err(lost(x));
                 }
                 continue;
@@ -265,6 +274,7 @@ impl Guide {
             if tangent(next).dot(t) >= MARCH_GROW.cos() {
                 h *= 1.5;
             }
+            halvings = 0;
             x = next;
         }
         // A last step that is a sliver of the one before it would put a
@@ -284,7 +294,7 @@ impl Guide {
             while points.len() < 4 {
                 let mut finer = Vec::new();
                 for w in points.windows(2) {
-                    let middle = w[0] + (w[1] - w[0]) * 0.5;
+                    let middle = w[0].mid(w[1]);
                     finer.push(w[0]);
                     finer.push(band.onto_spine(middle).ok_or_else(|| lost(middle))?);
                 }
