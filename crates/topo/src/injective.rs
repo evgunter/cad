@@ -6059,9 +6059,9 @@ fn inward(want: (f64, f64), (on, strips): (Axis, Strips)) -> (f64, f64) {
 }
 
 /// Whether [`inward`] leaves any of `want`: where it leaves none, [`covered`]
-/// answers without reading a range.
-fn has_width(want: (f64, f64)) -> bool {
-    let want = inward(want);
+/// reads its middle alone, and says nothing of its ends.
+fn has_width(want: (f64, f64), drops: (Axis, Strips)) -> bool {
+    let want = inward(want, drops);
     want.0 < want.1
 }
 
@@ -9321,9 +9321,11 @@ fn present_chart_in<'a>(
                 // other is zero under the graph by its edges
                 // ([`Along::under_graph`]), and given parameters would be
                 // asked by them. Nor for a side no wider than [`inward`]
-                // takes off its ends: [`covered`] reads no edge there, and
-                // says so of a side on neither arc.
-                Some(&[e, o]) if on_edges && a.whole && has_width(range) => {
+                // takes off its ends: [`covered`] reads its middle alone
+                // there, and its ends may lie past both arcs.
+                Some(&[e, o])
+                    if on_edges && a.whole && has_width(range, (held.other(), strips)) =>
+                {
                     let params = b
                         .edges
                         .get(e)
