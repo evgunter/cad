@@ -59,9 +59,10 @@
 //!   and is accepted while the carrier is within the band beyond it.
 //!   Where the path lands on the side it has a corner. An image that
 //!   rounds the corner within its share of the band stands; one whose
-//!   path lands on a side and still misses at the cap is built again,
-//!   once, with a break at each landing ([`landing`]), as at a knot line
-//!   of the wall. An image that misses at the cap with no landing is
+//!   path lands on a side and still misses once the first build's rounds
+//!   or knots are spent ([`UNBROKEN_ROUNDS`], [`UNBROKEN_KNOTS`]) is built
+//!   again, once, with a break at each landing ([`landing`]), as at a knot
+//!   line of the wall. An image that misses there with no landing is
 //!   refused as built.
 //! - **A seam.** A side the wall closes across is no side of the wall.
 //!   A carrier that passes one by more than the band's zero is followed on in the
@@ -96,10 +97,10 @@
 //!   image's degree (C⁰), whatever the wall's continuity across the
 //!   line: only a knot of full multiplicity has a control point at the
 //!   knot, which is what puts the image's point there on the line to
-//!   the bit. The feet are followed again, at most [`IMAGE_ROUNDS`]
-//!   times. Past that cap the function refuses, on the last round's
-//!   reading in limb 2's words ([`ImageRefusal::Miss`]): a sampled
-//!   reading, not a bound.
+//!   the bit. The feet are followed again, at most [`UNBROKEN_ROUNDS`]
+//!   times, and [`IMAGE_ROUNDS`] in a second build. Past the last build's
+//!   bounds the function refuses, on the last round's reading in limb 2's
+//!   words ([`ImageRefusal::Miss`]): a sampled reading, not a bound.
 //!
 //! Everything here is the `f64` structure lane (C6): the feet, the
 //! knots and the miss are read at the middles of the caller's scalar's
@@ -142,11 +143,34 @@ pub(crate) const CLOSED_FORM_SPANS: usize = 8;
 /// reads the miss between those midpoints too, and over-reads it.
 pub(crate) const IMAGE_MISS: f64 = 1.0 / 16.0;
 
-/// The most rounds of knot insertion (D9). Each halves the spans that
+/// The most rounds of knot insertion (D9) in the first build, which takes
+/// no break where the path lands on a side. Each halves the spans that
 /// miss, so the last round's are `2⁻²⁴` of the chain's.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// where the path lands on a side, spending it picks the image that breaks
+/// at its landings, built under [`IMAGE_ROUNDS`]. That one waits because a
+/// break at every landing makes edges refuse that certify: limb 3 links no
+/// tube along a side of the wall
+/// (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
+/// A path that lands nowhere has no second build, and is refused here.
+pub(crate) const UNBROKEN_ROUNDS: usize = 24;
+
+/// The most knots the first build adds to its chain's (D9).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// spent, it picks the image that breaks at its landings, as
+/// [`UNBROKEN_ROUNDS`] does.
+pub(crate) const UNBROKEN_KNOTS: usize = 4096;
+
+/// The most rounds of knot insertion (D9) in the second build, which
+/// breaks at the path's landings: a cap, since spending it refuses. Each
+/// halves the spans that miss, so the last round's are `2⁻²⁴` of the
+/// chain's.
 pub(crate) const IMAGE_ROUNDS: usize = 24;
 
-/// The most knots an image holds past its chain's (D9).
+/// The most knots the second build adds to its chain's (D9): a cap, as
+/// [`IMAGE_ROUNDS`] is.
 pub(crate) const IMAGE_KNOTS: usize = 4096;
 
 /// The unit fraction of the carrier's own extent the foot path is
@@ -166,7 +190,12 @@ const ENTRY: f64 = 0.5;
 const FOLLOW_HALVINGS: u32 = 16;
 
 /// How many halvings place a path's crossing of a wall's knot line
-/// ([`crossing`]): to `f64`'s resolution of the unit interval (D9).
+/// ([`crossing`]), or its landing on a side ([`landing`]), and so the
+/// resolution a break is placed to: `2⁻⁶⁰` of the span between the two
+/// feet, or adjacent floats where those come first (D9).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the count is that resolution, and the end reached is the break.
 const CROSSING_HALVINGS: u32 = 60;
 
 /// How near a chain's knot, on the unit interval, a break of the path
@@ -829,8 +858,9 @@ where
     let mut on_line: Vec<(f64, usize, f64)> = Vec::new();
     // The chain is first refined by its spans' middles and the wall's
     // knot lines alone, which holds a path that rounds its landing on a
-    // side within the image's share; one that still misses at the cap
-    // is imaged again with a break at each landing.
+    // side within the image's share; one that still misses once that
+    // build's bounds are spent is imaged again with a break at each
+    // landing.
     let mut refused = ImageRefusal::Fit;
     // Whether the first build's path landed on a side of the rectangle:
     // only then has the second a break to take.
@@ -839,6 +869,11 @@ where
         if pressed && !landed {
             break;
         }
+        let (rounds, most) = if pressed {
+            (IMAGE_ROUNDS, IMAGE_KNOTS)
+        } else {
+            (UNBROKEN_ROUNDS, UNBROKEN_KNOTS)
+        };
         let mut chain = spans.clone();
         on_line.clear();
         // The last round's largest miss: a chain refined until its
@@ -848,7 +883,7 @@ where
         let mut missed: Option<f64> = None;
         let stalled =
             |missed: Option<f64>| missed.map_or(ImageRefusal::Fit, |worst| at_cap(worst, band));
-        for round in 0..=IMAGE_ROUNDS {
+        for round in 0..=rounds {
             let knots = KnotVector::clamped(chain.clone(), degree).map_err(|_| stalled(missed))?;
             // The chain on the carrier's own span, before any foot is read
             // at its parameters: knots that collide there are the span's
@@ -982,8 +1017,8 @@ where
             }
             if capped(
                 add.len() + usize::from(named),
-                round,
-                chain.len() - chain_knots,
+                (round, rounds),
+                (chain.len() - chain_knots, most),
             ) {
                 refused = at_cap(worst, band);
                 break;
@@ -1030,11 +1065,15 @@ fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], w
     }
 }
 
-/// Whether a round that still misses is the last: no span can take a
-/// knot, the rounds are spent ([`IMAGE_ROUNDS`]), or the knots the round
-/// asks for would pass [`IMAGE_KNOTS`] with the `held` already added.
-pub(crate) fn capped(asked: usize, round: usize, held: usize) -> bool {
-    asked == 0 || round == IMAGE_ROUNDS || held + asked > IMAGE_KNOTS
+/// Whether a round that still misses is its build's last: no span can take
+/// a knot, the build's `rounds` are spent, or the knots the round asks for
+/// would pass the `most` it may add with the `held` already added.
+pub(crate) fn capped(
+    asked: usize,
+    (round, rounds): (usize, usize),
+    (held, most): (usize, usize),
+) -> bool {
+    asked == 0 || round == rounds || held + asked > most
 }
 
 /// **The image's refusal at the cap**, whatever the miss reads: a chain

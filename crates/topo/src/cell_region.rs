@@ -33,7 +33,8 @@
 //!    ([`placement_band`]); a
 //!    station the curved door reads off its own carrier is the kernel's
 //!    defect, and panics. A spline face's station is placed by its chart
-//!    point where its stops' errors are certified ([`chart_clearance`]).
+//!    point ([`side_of_station`]), off the trim by the reading's rounding
+//!    alone where its stops' errors are certified ([`chart_clearance`]).
 //!
 //! Anything else is [`CellRegion::Undecided`]: an edge not decided
 //! clear (in the band, poisoned, or genuinely crossing), a station the
@@ -237,9 +238,13 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
 /// is undecided; so it is where the door does not read the station.
 ///
-/// A spline face's is placed in its chart where every stop's error is
-/// certified ([`chart_clearance`]), and at `band` by its point door where
-/// one is not.
+/// This asks on which side of the trim the station's own place of the chart
+/// lies, where [`station_region`] asks whether its point is in the face. The
+/// two part where a spline carrier meets itself or folds: a point there lies
+/// on two sheets, and is in the face where either is. So a spline face's
+/// station is placed in its chart ([`side_of_station`]), on a closed one at
+/// each of its places a period apart. No foot has to be searched for, which
+/// beside a side that is a point takes seconds.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
@@ -250,7 +255,7 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     (u, v): (f64, f64),
     band: Band,
 ) -> CellRegion {
-    if chart_clearance(body, face, (stored, boundary), band).is_some() {
+    if stored.spline_chart().is_some() {
         return side_of_station(body, face, (stored, boundary), (u, v), band);
     }
     let at = placement_band(stored, boundary, band);
@@ -276,8 +281,7 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// [`geom_core::tolerance::ADMISSION_FLOOR`] is over
 /// (`spline_stops::rows::the_trims_cuts_round_under_the_least_band`).
 ///
-/// `None`, and the station is placed at the band by the point door:
-/// - on any other carrier;
+/// `None`, and the station is placed at the band, in the chart too:
 /// - where a stop was cleared at the band, which says nothing of where its
 ///   image lies;
 /// - on a chart with a collapsed side: no case is known where the argument
@@ -328,6 +332,10 @@ fn certified_worst(boundary: &[BoundaryStop]) -> Option<f64> {
 /// [`crate::contain::curved_face_placement`] on a curved carrier. `None`
 /// for a face that does not resolve, a door that refuses, and a curved
 /// door's unread remainder.
+///
+/// This asks whether the station's point is in the face, by whichever sheet
+/// of the carrier; on which side of the trim its own place lies is
+/// [`witness`]'s question.
 ///
 /// # Panics
 ///
@@ -795,14 +803,14 @@ impl EdgeErrors {
     ) -> Self {
         let certificate = T::held(curve.certificate());
         let lifted = geom_core::scalar_map::Reads::read_brackets(surface);
-        // Whether the edge's certificate took this reading: its support is
-        // this edge, its carrier as stored (a periodic spline's whole loop),
-        // and this face, value for value, at this band.
+        // Whether the edge's certificate took this reading: it covers this
+        // edge, its carrier as stored (a periodic spline's whole loop), on
+        // this face, value for value, at this band.
         let own = certificate.locus().is_some_and(|locus| {
             let [s1, s2] = locus.pair();
             [[surface, s2], [s1, surface]]
                 .into_iter()
-                .any(|pair| locus.reads(curve.stored_carrier(), curve.params(), pair, band))
+                .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
         });
         let within = own || Self::reads_within(arc, &lifted, band);
         let Some(miss) = within
@@ -962,17 +970,6 @@ impl NearPiece {
         }
     }
 
-    /// The length of a [`Self::chord`], from below; zero of a point.
-    fn length_floor(&self) -> f64 {
-        match self {
-            Self::Span(edge) => {
-                let (t0, t1) = edge.span();
-                (t1 - t0).ends().map_or(0.0, geom_core::Ends::lo)
-            }
-            Self::Point(_) => 0.0,
-        }
-    }
-
     /// The piece as a near run reads from it.
     fn run_from(&self) -> geom_brep::RunFrom<'_, Interval> {
         match self {
@@ -1001,9 +998,7 @@ impl NearPiece {
         let far = match self {
             Self::Span(edge) => {
                 // cover-reader: refuses — the piece's cover's far distance is taken off what the ball's stops stand from its middle: a looser cover widens the ball and clears less, never a wrong clear
-                crate::cover::run_edge_cover(edge)?
-                    .distance_range(&geom::cover::Site::Point(centre))
-                    .1
+                crate::cover::run_edge_cover(edge)?.farthest_from(&geom::cover::Site::Point(centre))
             }
             Self::Point(_) => Interval::from_bounds(0.0, 0.0),
         };
@@ -1035,7 +1030,8 @@ pub(crate) struct Near {
 /// **How far a set read about a piece reaches, and how far the trim is
 /// known to stand from that piece** ([`clears_every_stop`]), both in metres.
 /// The two are of ONE piece: a distance known of some other piece (an edge,
-/// where the set is read about its projection) bounds nothing here.
+/// where the set is read about its projection) is held of this one less the
+/// farthest that any point moves from the one to the other.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Reach {
     /// Every point of the set lies this near the piece.
@@ -1043,21 +1039,23 @@ pub(crate) struct Reach {
     /// A distance from the piece to every stop of the trim, from below,
     /// that the caller already holds: zero where it holds none.
     pub(crate) apart: f64,
-    /// Whether a stop that `apart` does not clear is read for itself, by
-    /// the set's ball and then by a near run. Without it a set is cleared
-    /// by `apart` alone, for the price of a comparison.
-    pub(crate) runs: bool,
 }
 
 impl Reach {
     /// A set within `within` of its piece, nothing known of the trim.
     pub(crate) fn of(within: f64) -> Self {
-        Self {
-            within,
-            apart: 0.0,
-            runs: true,
-        }
+        Self { within, apart: 0.0 }
     }
+}
+
+/// **What cleared every stop of a trim from a set** ([`clears_every_stop`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClearedBy {
+    /// The distance the caller holds, alone ([`Reach::apart`]): a comparison
+    /// a stop.
+    Held,
+    /// Some stop's own reading, by the set's ball or a near run.
+    Stops,
 }
 
 /// **The radius under which a ball about a point near a carrier cuts
@@ -1126,30 +1124,33 @@ pub(crate) fn cuts_in_one_piece(
 /// [`cuts_in_one_piece`] holds the set to one nappe. So nothing is asked of
 /// the face's vertices, as a path asks nothing of them ([`path_on_face`]).
 ///
-/// `false` where the piece is not shown within the set's reach of the
+/// `None` where the piece is not shown within the set's reach of the
 /// carrier, where the carrier is not shown cut in one piece at that reach
 /// ([`cuts_in_one_piece`]), and where a stop does not clear.
 pub(crate) fn near_is_free(
     (surface, boundary): (&Surface<Interval>, &[BoundaryStop]),
     near: &Near,
     band: Band,
-) -> bool {
+) -> Option<ClearedBy> {
     let within = near.reach.within;
-    piece_farthest_from_carrier(surface, &near.piece).is_some_and(|off| off <= within)
-        && cuts_in_one_piece(surface, &near.piece, within, band)
-        && clears_every_stop(&near.piece, boundary, near.reach, band)
+    let one_set = piece_farthest_from_carrier(surface, &near.piece)
+        .is_some_and(|off| off <= within)
+        && cuts_in_one_piece(surface, &near.piece, within, band);
+    one_set
+        .then(|| clears_every_stop(&near.piece, boundary, near.reach, band))
+        .flatten()
 }
 
 /// **Whether every stop of a face's trim is farther than `reach.within` from
-/// a piece, past the stop's error**: then no point that near the
+/// a piece, past the stop's error**, and by what ([`ClearedBy`]): then no point that near the
 /// piece is a point of the trim, and a connected set of the face's carrier
 /// all that near it lies on one side of the trim, so one station of the set
 /// places it ([`witness`]). What makes the caller's set connected,
 /// and within that reach, is the caller's ([`near_is_free`]).
 ///
 /// A stop is asked three distances in turn, and the first that clears it
-/// ends its reading: `reach.apart`, which the caller holds; then, where
-/// `reach.runs`, the ball that holds all of the set ([`NearPiece::ball`]);
+/// ends its reading: `reach.apart`, which the caller holds; then the
+/// ball that holds all of the set ([`NearPiece::ball`]);
 /// then a near run from the piece to the stop. The ball clears a stop that
 /// stands off the piece's middle by more than the piece's farthest point
 /// does, the reach and the stop's error besides, so a run starts only where
@@ -1163,17 +1164,14 @@ pub(crate) fn near_is_free(
 pub(crate) fn clears_every_stop(
     piece: &NearPiece,
     boundary: &[BoundaryStop],
-    Reach {
-        within,
-        apart,
-        runs,
-    }: Reach,
+    Reach { within, apart }: Reach,
     band: Band,
-) -> bool {
+) -> Option<ClearedBy> {
     use geom_brep::{NearRun, RunPart};
     let reach = Interval::from_bounds(within, within);
     let apart = Interval::from_bounds(apart, apart);
     let ball = std::cell::OnceCell::new();
+    let by = std::cell::Cell::new(ClearedBy::Held);
     let clear = |stop: &BoundaryStop| {
         let (target, error) = match stop {
             BoundaryStop::Vertex(p, error) => (RunPart::Vertex(*p), *error),
@@ -1183,9 +1181,7 @@ pub(crate) fn clears_every_stop(
         if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
             return true;
         }
-        if !runs {
-            return false;
-        }
+        by.set(ClearedBy::Stops);
         if ball
             .get_or_init(|| piece.ball(reach))
             .is_some_and(|ball| ball.clear_of_stop(stop, band))
@@ -1195,7 +1191,7 @@ pub(crate) fn clears_every_stop(
         NearRun::of(piece.run_from(), &[target])
             .is_some_and(|mut run| run_clears(&mut run, reach, error, band))
     };
-    boundary.iter().all(clear)
+    boundary.iter().all(clear).then(|| by.get())
 }
 
 /// **Whether a stop's near run comes to clear it** past the stop's error
@@ -1309,16 +1305,6 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
     }
 }
 
-/// **How many times a path is led on** to place it ([`path_on_face`]),
-/// each lead twice as long as the last. The first is about a band long, so
-/// eight reach some hundred bands: the point door's margin is short of the
-/// trim's true distance by how unevenly the chart runs there, and a
-/// station that many times farther off is past it on any chart but one
-/// that all but collapses beside the trim. A station placed off the trim by
-/// its rounding alone ([`chart_clearance`]) needs none on any row; one at the
-/// band, beside a chart slanted by a thirtieth, takes four.
-const LEADS: i32 = 8;
-
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):
 /// the cell reading's two steps with the path in place of a cell's patch.
 ///
@@ -1327,11 +1313,13 @@ const LEADS: i32 = 8;
 ///    ([`clears_every_stop`]).
 /// 2. **One of its points is in the face**, read by its chart point: an
 ///    end of the path, either. Where neither is placed (a station close
-///    beside the trim, which the point door leaves undecided on a spline
-///    chart that runs unevenly), the path is led on: a longer path from one
-///    of its ends, straight on in the chart, that misses the trim too and
-///    ends at a point in the face. The two share that end, so they are one
-///    connected path.
+///    beside the trim, on a spline chart that runs unevenly), the path is led
+///    on from an end, along either axis of the chart and either way. A lead
+///    is a path that starts where the last ended and misses the trim too, so
+///    all are one connected path, and any that ends at a point in the face
+///    places it. Which leads are tried decides nothing false. The first is
+///    about a band long, and the chain is not one long path because that would
+///    bow from its chord as the square of its length.
 ///
 /// **Why clearing the stops in space is enough.** The face is the image
 /// of a region of the chart (of its cover, where an axis is periodic).
@@ -1364,8 +1352,9 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     path: &FacePath,
     band: Band,
 ) -> bool {
-    let clear =
-        |path: &FacePath| clears_every_stop(&path.chord, boundary, Reach::of(path.bow), band);
+    let clear = |path: &FacePath| {
+        clears_every_stop(&path.chord, boundary, Reach::of(path.bow), band).is_some()
+    };
     let holds = |uv: (f64, f64)| {
         side_of_station(body, face, (stored, boundary), uv, band) == CellRegion::Inside
     };
@@ -1377,23 +1366,36 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     if holds(to) || from != to && holds(from) {
         return true;
     }
-    // Straight on from an end, the first lead about a band long.
-    let long = path.chord.length_floor();
-    let Some([us, vs]) = spline_domain(surface).filter(|_| long > 0.0) else {
+    let Some([us, vs]) = spline_domain(surface) else {
         return false;
     };
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
-    let first = (band.escalate() / long).max(1.0);
-    [(from, to), (to, from)].into_iter().any(|(from, to)| {
-        (0..LEADS)
-            .map(|k| {
-                let on = first * 2.0_f64.powi(k);
-                (to.0 + (to.0 - from.0) * on, to.1 + (to.1 - from.1) * on)
+    // The chain from `end` along `step`, each lead ending twice as far out as
+    // the one before: the chart's domain ends it where nothing else does.
+    let led = |end: (f64, f64), step: (f64, f64)| {
+        let mut last = end;
+        core::iter::successors(Some(1.0), |on| Some(on * 2.0))
+            .map(|on| (end.0 + step.0 * on, end.1 + step.1 * on))
+            .take_while(|&at| in_domain(at))
+            .map(|at| {
+                let link = [core::mem::replace(&mut last, at), at];
+                (at, FacePath::between(surface, link))
             })
-            .take_while(|&end| in_domain(end))
-            .map(|end| (end, FacePath::between(surface, [to, end])))
             .take_while(|(_, lead)| clear(lead))
-            .any(|(end, _)| holds(end))
+            .any(|(at, _)| holds(at))
+    };
+    let ends = if from == to { vec![to] } else { vec![to, from] };
+    ends.into_iter().any(|end| {
+        let jet = surface.point_jet(end.0, end.1);
+        // A side that is a point has no speed along it, and no lead.
+        let band_long = |rate: geom_core::Vec3<Interval>| {
+            let speed = rate.norm().ends().map_or(0.0, geom_core::Ends::hi);
+            band.escalate() / speed
+        };
+        let (u, v) = (band_long(jet.du), band_long(jet.dv));
+        [(u, 0.0), (-u, 0.0), (0.0, v), (0.0, -v)]
+            .into_iter()
+            .any(|step| led(end, step))
     })
 }
 
@@ -1487,7 +1489,7 @@ pub(crate) mod margin_rows {
             piece: near.piece.clone(),
             reach: Reach::of(near.reach.within.max(off.hi())),
         };
-        if !near_is_free((surface, boundary), &holding, band) {
+        if near_is_free((surface, boundary), &holding, band).is_none() {
             return CellRegion::Undecided;
         }
         witness(body, face, (stored, boundary), uv, band)
@@ -1758,36 +1760,37 @@ pub(crate) mod margin_rows {
             };
             edge.is_started()
         };
-        let clears = |piece: &NearPiece, apart, runs| {
+        let clears = |piece: &NearPiece, apart| {
             let reach = super::Reach {
                 within: 1e-9,
                 apart,
-                runs,
             };
-            super::clears_every_stop(piece, &boundary, reach, band())
+            super::clears_every_stop(piece, &boundary, reach, band()).is_some()
         };
         let long = segment([0.2, 0.2, 1.0], [0.8, 0.2, 1.0]);
-        assert!(clears(&long, 0.2, true), "every stop is 0.2 off");
-        assert!(
-            !clears(&long, 0.0, false),
-            "nothing known, and no run asked"
-        );
+        assert!(clears(&long, 0.2), "every stop is 0.2 off");
         let short = segment([0.4, 0.5, 1.0], [0.6, 0.5, 1.0]);
-        assert!(
-            clears(&short, 0.0, true),
-            "0.5 off from a middle 0.1 to each end"
-        );
+        assert!(clears(&short, 0.0), "0.5 off from a middle 0.1 to each end");
         assert_eq!(started(&boundary), 0, "no run was made");
         assert!(
             !is_started(&long) && !is_started(&short),
             "nor one from a piece"
         );
         assert!(
-            clears(&long, 0.0, true),
+            clears(&long, 0.0),
             "the run finds what the ball does not say"
         );
         assert_eq!(started(&boundary), 1, "the edge it runs beside, alone");
         assert!(is_started(&long), "the run was from the piece");
+        let unread = [super::BoundaryStop::Unreadable];
+        let far = super::Reach {
+            within: 0.0,
+            apart: 1.0,
+        };
+        assert!(
+            super::clears_every_stop(&short, &unread, far, band()).is_none(),
+            "a boundary that did not read clears nothing, whatever the caller knows"
+        );
     }
 
     /// **A stop is dropped off a piece's middle only past the piece's own
@@ -1804,7 +1807,7 @@ pub(crate) mod margin_rows {
         let eps = band().zero();
         let clears = |g: f64, within: f64| {
             let piece = segment([0.5, 0.4, 1.0], [0.5, g * eps, 1.0]);
-            super::clears_every_stop(&piece, &boundary, Reach::of(within * eps), band())
+            super::clears_every_stop(&piece, &boundary, Reach::of(within * eps), band()).is_some()
         };
         assert!(clears(3.0, 0.0), "3 eps short, past the error");
         assert_eq!(started(&boundary), 0, "by the ball alone");
@@ -1833,9 +1836,8 @@ pub(crate) mod margin_rows {
                 let reach = super::Reach {
                     within: held * (1.0 - 1e-15),
                     apart,
-                    runs: true,
                 };
-                super::clears_every_stop(&piece, &stops, reach, band())
+                super::clears_every_stop(&piece, &stops, reach, band()).is_some()
             };
             assert!(clears(held), "{w:e} wide: the caller's distance clears");
             assert!(!clears(0.0), "{w:e} wide: the vertex's own does not");
@@ -1910,7 +1912,7 @@ pub(crate) mod margin_rows {
         let (clears, cuts) = run(&arc);
         assert!(clears && cuts > 0, "an arc 1e-3 off: {clears}, {cuts} cuts");
         assert!(
-            super::clears_every_stop(&arc, &boundary, Reach::of(0.0), band()),
+            super::clears_every_stop(&arc, &boundary, Reach::of(0.0), band()).is_some(),
             "and so the set about it"
         );
         let (clears, cuts) = run(&segment([0.5, 0.4, 1.0], [0.5, 0.5 * eps, 1.0]));
@@ -2900,11 +2902,12 @@ pub(crate) mod margin_rows {
     ///
     /// At `1e17 ε` out the coordinates stand further apart than ε, and the
     /// move leaves each edge at a height of its own over the plane: some
-    /// within ε, most not. So every vertex reads the band, since each has an
-    /// edge that is off. An edge that reads certified is within ε as it is
-    /// stored, and carries beside that its vertices' true distances from the
-    /// line's ends. That part holds only where an edge reads certified there:
-    /// one does at ε 1e-9 and at 1e-12, and none at 1e-6.
+    /// within ε, most not. So a vertex reads the band where either of its
+    /// edges does, and certified where neither does; some vertex reads the
+    /// band. An edge that reads certified is within ε as it is stored, and
+    /// carries beside that its vertices' true distances from the line's
+    /// ends. That part holds only where an edge reads certified there: one
+    /// does at ε 1e-9, two at the least, and none at 1e-6.
     ///
     /// Red where a moved edge's stops read the band, where either vertex's
     /// distance from its end is dropped, and, farthest out, where the
@@ -2962,13 +2965,28 @@ pub(crate) mod margin_rows {
             }
         }
         let far = lift_boundary(&turned(&still, 1e17 * eps), face, band());
-        let mut points = Vec::new();
+        // The walk holds each vertex before the edge that starts there.
+        let (mut points, mut at, mut along) = (Vec::new(), Vec::new(), Vec::new());
         for stop in &far {
-            if let BoundaryStop::Vertex(p, error) = stop {
-                assert_eq!(*error, StopError::Band, "a vertex far out: {far:?}");
-                points.push(*p);
+            match stop {
+                BoundaryStop::Vertex(p, error) => {
+                    points.push(*p);
+                    at.push(*error);
+                }
+                BoundaryStop::Arc(_, error) => along.push(*error),
+                BoundaryStop::Unreadable => panic!("the face resolves: {far:?}"),
             }
         }
+        let band_at = |errors: &[StopError], i: usize| errors[i] == StopError::Band;
+        assert_eq!((at.len(), along.len()), (4, 4), "a square: {far:?}");
+        for i in 0..4 {
+            assert_eq!(
+                band_at(&at, i),
+                band_at(&along, i) || band_at(&along, (i + 3) % 4),
+                "vertex {i} far out: {far:?}"
+            );
+        }
+        assert!(at.contains(&StopError::Band), "an edge is off: {far:?}");
         for stop in &far {
             let BoundaryStop::Arc(arc, StopError::Certified(error)) = stop else {
                 continue;

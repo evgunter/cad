@@ -213,9 +213,11 @@ dia), far.**
   `J` is in `m2`'s discard's `seams` but not its `whole`, so no channel
   places the corner on `m2`'s half.
 
-**Every order-dependent table left here comes from one fact the
+**Every order-dependent table of these shapes comes from one fact the
 record lacks**: where a point on a joined edge lies relative to the
-vertex the join removed.
+vertex the join removed. (Not every one there is:
+`two-lost-regions-that-meet-under-a-third-member-are-two-obstacles` has
+no joined edge in it.)
 - In all 40 join-first orders of the 5-member shapes, the outcome is
   the same whichever half the corner is on: the identity reading
   cannot see the corner's place.
