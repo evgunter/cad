@@ -414,4 +414,23 @@ mod said {
             assert!(driver.shows(said), "{said}:\n{}", driver.dump());
         }
     }
+
+    /// **In a pane dragged to its least width a space's row is cut, and
+    /// its whole name is on its hover.**
+    #[test]
+    fn a_space_cut_by_a_narrow_pane_is_told_on_hover() {
+        use eframe::egui::{pos2, vec2};
+        let (mut driver, _) = copies("spaces-narrow", 1280.0);
+        let edge = driver.viewport().expect("the view is up").right_center();
+        let (none, primary) = (Modifiers::default(), Button::Primary);
+        driver
+            .drag(edge, edge + vec2(420.0, 0.0), primary, none, 8)
+            .expect("drags the pane narrow");
+        driver.settle().expect("settles");
+        let said = "bay, the space of copy 1 of Tube 1";
+        let row = driver.find(said, 0).expect("its row");
+        let pane = driver.viewport().expect("the view is up").right();
+        driver.rest_at(pos2(pane + 10.0, row.y));
+        assert!(driver.find(said, 1).is_ok(), "{}", driver.dump());
+    }
 }
