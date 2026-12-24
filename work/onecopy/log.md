@@ -528,3 +528,4 @@ Both new programs are `ready`, with nobody on them.
   - **No fork.** The geom-brep README already says that a meeting is a point or a longer run. A reader that needs one curve over both whole spans must be able to ask for that by type.
   - **Tier:** PR 1 is H and dual, since every reader of `meet` rests on it. PR 2 is single FULL. Set before any draw.
   - **Alternatives, and why not:** keeping the census's overlap arm leaves two rules, and moving first loses the run silently.
+- 2026-12-24 — `walk-touch-spread`: the walk's hold alone refused right answers that the measurement had missed, wide-angle crossings of a spline that nearly stops elsewhere. The curvature reading now takes the speed near the parameter where the whole carrier's floor proves nothing. A crossing exactly at a C0 crease is still lost: cured in the unit if one bound does it, else a P2 row. The plane-touch arm can carry a spread past the zero, so it is held.
