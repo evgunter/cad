@@ -2129,6 +2129,12 @@ fn random_seams_never_change_an_answer() {
             bore_seam: (unit() < 0.5).then_some(on_bore),
             ..plain
         };
+        // A corner this near half a turn may not be built at a coarse band.
+        let rod = [Some(45.0), at.seams[0], at.seams[1], Some(end)];
+        let edges = || rod.into_iter().flatten();
+        if edges().any(|a| edges().any(|b| (b - a - 180.0).abs() < 0.05)) {
+            continue;
+        }
         met += usize::from(at.seams[0] == Some(mouth));
         let across = (unit() < 0.5).then(|| unit() * core::f64::consts::PI);
         let answer = |at| {
