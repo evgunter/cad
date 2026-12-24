@@ -207,6 +207,8 @@ pub(crate) mod section_cert;
 mod section_table;
 #[cfg(test)]
 mod section_unbuilt_rows;
+#[cfg(any(test, feature = "test-support"))]
+mod spline_join_fixtures;
 mod spline_known;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use ops::{ChartCache, section_report};
@@ -1147,6 +1149,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::spline_region::SplineRegionRead as R;
         return Some(match read {
             R::Carrier => "how far a point lies off a spline face's carrier",
+            R::Ball => "how far a point lies from every point of a spline face",
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -3675,7 +3678,7 @@ pub enum EdgeCarrierSite {
     /// operand.
     CurvedCrossing,
     /// The join's section frame for a germ that runs along an edge of
-    /// either solid.
+    /// one solid alone. An edge of both has its two ends, on any carrier.
     GermFrame,
     /// The join's ring lane, winding the run of a face's loop that a new
     /// face is walled off along.
@@ -4516,12 +4519,13 @@ pub enum BooleanError {
     /// **Two edges along one germ whose identity no rule decides.**
     /// Where both operands' edges leave a vertex pair along the germ and
     /// the reduction paired their far ends, the join reads them as one
-    /// segment only for lines and circles, which meet a line or circle
-    /// tangent to them at the site nowhere else, and for two sections of
-    /// one plane and one cylinder or cone, the faces either side of each
-    /// edge on carriers the glue door verified one with the other's. Any
+    /// segment for lines and circles, which meet a line or circle tangent
+    /// to them at the site nowhere else, for two sections of one plane and
+    /// one cylinder or cone, the faces either side of each edge on
+    /// carriers the glue door verified one with the other's, and for two
+    /// curves that read as one from end to end (`sectors::one_run`). Any
     /// other conic or spline can meet such a partner again, so the paired
-    /// ends do not make the two edges one, and nothing here reads whether
+    /// ends do not make the two edges one, and nothing here says that
     /// they are (`closed` false). And a closed edge along the germ, whose
     /// far end is the site itself, where nothing reads whether its
     /// carrier lies on the partner's faces around the site
@@ -4533,8 +4537,7 @@ pub enum BooleanError {
     /// A limit: a rule for the identity not built (row 2).
     GermEdgeCarrierUnsupported {
         /// The operand whose edge is not read: for two edges, the first,
-        /// A before B, that is neither a line nor a circle, where the two
-        /// are not sections of one plane and one cylinder or cone; for a
+        /// A before B, that is neither a line nor a circle; for a
         /// closed edge, its own.
         operand: Operand,
         /// The edge: the operand's own, its split pieces' root.
@@ -6879,9 +6882,9 @@ impl BooleanError {
             } => write!(
                 f,
                 "an edge of each solid runs between the same two points, and the Boolean \
-                 reads two such edges as one curve only when both are lines or circles, or \
-                 both lie where one plane meets one cylinder or cone; the {} operand's edge \
-                 is neither. Recourse: move the parts so those edges do not run together",
+                 cannot tell that the two are one curve: the {} operand's edge is neither a \
+                 line nor a circle, and it does not read as the other's from end to end. \
+                 Recourse: move the parts so those edges do not run together",
                 operand_word(*operand),
             ),
             Self::GermEdgeCarrierUnsupported {
