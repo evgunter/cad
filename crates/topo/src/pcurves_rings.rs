@@ -809,9 +809,7 @@ impl<'a, T: Decide> Outer<'a, T> {
     /// definitely positive, halved until they do; every way out of it is
     /// decided past the band, so a piece's gap inside it, metered by the
     /// window's arms, lower-bounds the way to the piece. The widest window is
-    /// tried first, its arms being closed forms that cost the same over any; a
-    /// spline chart's read its cells, and there the narrowest is
-    /// (`spline_trim`'s `Trim::read_window`). The arms are
+    /// tried first (`spline_trim`'s `Trim::windows` says why). The arms are
     /// read at `q`'s copy within half a `v` period of 0: a deck
     /// translation is an isometry of the chart.
     fn side(&self, q: Point2<T>, band: Band) -> Side {

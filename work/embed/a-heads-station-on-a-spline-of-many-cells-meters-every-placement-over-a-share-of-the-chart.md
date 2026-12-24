@@ -87,7 +87,7 @@ windows (`Trim::meter_about`, `crates/topo/src/spline_trim/loops.rs`), since the
 window's way out caps the gap that it can show.
 
 A narrow window often ends at a knot but for rounding. The part of the next cell
-that it then cuts an ulp wide is read over a thousandth of that cell
+that it then cuts an ulp wide is read over a thousandth of the window
 (`Rect::held_wide`): its own control points' differences are rounding.
 
 On the flat net of 200 rows (opt level 1, one 4-core box):

@@ -1132,7 +1132,8 @@ fn strip_trim<S: geom_core::Decide<Value = S>>(
 }
 
 /// The arms of a strip of 256 cells over `[0, 0.7]`, at `S`, over windows that
-/// end one ulp and two past a knot: two metres and one for each unit.
+/// end one ulp and two past a knot: two metres and one for each unit, to a
+/// thousandth.
 fn slivers_read_as_their_cell<S: geom_core::Decide<Value = S>>(chart: &NurbsSurface<S>) {
     let cells = bezier_cells(chart).unwrap();
     for k in 60..90 {
@@ -1147,7 +1148,7 @@ fn slivers_read_as_their_cell<S: geom_core::Decide<Value = S>>(chart: &NurbsSurf
             for (arm, want) in [(u.get(), 2.0), (v.get(), 1.0)] {
                 let off = (arm - S::from_f64(want)).abs();
                 let off = off.structure_ends().unwrap().hi();
-                assert!(off < 1e-4, "past knot {k}: {arm:?} of {want}");
+                assert!(off < 1e-3 * want, "past knot {k}: {arm:?} of {want}");
             }
         }
     }
@@ -1187,6 +1188,39 @@ fn a_cells_middle_is_placed_though_its_window_ends_at_a_knot() {
         let chart = even_strip(256, 0.7, degree);
         middles_are_inside(&chart);
         middles_are_inside(&chart.fixture_at(lift));
+    }
+}
+
+/// **A small cell beside an end of the chart that is a point is placed**: on a
+/// flat triangle whose side `v = 0` or `v = 1` is its corner, a cell of 2⁻¹²
+/// of the domain, that far off the corner, at fine bands.
+///
+/// Red where the part a window takes is widened by a share of the chart's
+/// cell: it then reaches the corner, where the chart has no arm.
+#[test]
+fn a_small_cell_beside_a_pole_is_placed() {
+    let trim = strip_trim::<f64>((0.1, 0.9), 1.0, None);
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let (tip, a, b) = (
+        Point3::new(0.5, 1.0, 0.0),
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+    );
+    let s = 1.0 / 4096.0;
+    for (net, v) in [
+        (vec![tip, a, tip, b], (s, 2.0 * s)),
+        (vec![a, tip, b, tip], (1.0 - 2.0 * s, 1.0 - s)),
+    ] {
+        let cells = bezier_cells(&NurbsSurface::new(kv(), kv(), net, vec![1.0; 4]).unwrap());
+        let q = super::Rect {
+            u: (0.5, 0.5 + s),
+            v,
+        };
+        for eps in [1e-10, 1e-11, 1.37e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let side = trim.place(cells.as_ref().unwrap(), q, band);
+            assert!(matches!(side, Side::Out), "v {v:?}, ε {eps:e}: {side:?}");
+        }
     }
 }
 

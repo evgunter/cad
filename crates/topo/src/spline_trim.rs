@@ -148,20 +148,28 @@ impl Rect {
         (u.0 < u.1 && v.0 < v.1).then_some(Self { u, v })
     }
 
-    /// The part `self` of the cell `of`, widened inside it to at least a
-    /// [`THIN`]th of each side. A window that ends an ulp past a knot cuts the
-    /// next cell that thin, and the difference of two control points an ulp
-    /// apart is rounding and no speed. The least speed over a larger part is no
-    /// greater, so an arm read over it holds on `self`.
-    fn held_wide(self, of: Self) -> Self {
-        let wide = |(lo, hi): (f64, f64), (r0, r1): (f64, f64)| {
-            let least = (r1 - r0) / THIN;
+    /// The part `self` that `window` takes of the cell `of`, widened inside the
+    /// cell to a [`THIN`]th of the window where it is thinner. A window that
+    /// ends an ulp past a knot cuts the next cell that thin, and the difference
+    /// of two control points an ulp apart is rounding and no speed. The least
+    /// speed over a larger part is no greater, so an arm read over it holds on
+    /// `self`.
+    ///
+    /// Such a part lies at the cell's end, and grows from there. One as wide as
+    /// its window is left as it is, however small: beside an end of the chart
+    /// that is a point, a wider one would reach the point, where no arm is.
+    fn held_wide(self, window: Self, of: Self) -> Self {
+        let wide = |(lo, hi): (f64, f64), (w0, w1): (f64, f64), (r0, r1): (f64, f64)| {
+            let least = (w1 - w0) / THIN;
+            if hi - lo >= least {
+                return (lo, hi);
+            }
             let lo = lo.min(r1 - least).max(r0);
             (lo, hi.max(lo + least).min(r1))
         };
         Self {
-            u: wide(self.u, of.u),
-            v: wide(self.v, of.v),
+            u: wide(self.u, window.u, of.u),
+            v: wide(self.v, window.v, of.v),
         }
     }
 
@@ -173,10 +181,10 @@ impl Rect {
     }
 }
 
-/// The share of a cell a part of it is read over, at the least
-/// ([`Rect::held_wide`]): a choice, wide enough that a control point's
-/// rounding is no part of the difference of two, and narrow enough that a
-/// speed hardly turns across it.
+/// The share of a window that the part it takes of a cell is read over, at the
+/// least ([`Rect::held_wide`]): a choice, wide enough that a control point's
+/// rounding is no part of the difference of two, and a small share of what the
+/// window reads beside it.
 const THIN: f64 = 1024.0;
 
 /// Where [`Patch::split`] cuts a cell: its halving, a constant the type
@@ -2344,12 +2352,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// over: its arms, read off the cells at the window's place in the
     /// chart, then its way out, then the copies (`copies`) or `q` alone. It is
     /// the narrowest of [`Self::windows`] whose way out is past the band, which
-    /// is all that a window has to be, and it reads the fewest cells. The gap
-    /// of two loops takes the widest of the same windows ([`loops`]'s
-    /// `meter_about`): a way shown between them is no longer than the window's
-    /// way out. A ring on an analytic chart takes the widest first too
-    /// (`pcurves_rings`' `Ring::side`), whose arms are closed forms and cost
-    /// the same over any window.
+    /// is all that a window has to be, and it reads the fewest cells.
     /// `clear` is what a piece, and the way out, is decided clear at, and
     /// `chart` what the arms are gated at ([`ChartBands`]).
     fn read_window(&self, cells: &[Patch<S>], at: Rect, bands: (Band, Band), copies: bool) -> Side {
@@ -2430,6 +2433,14 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// The windows about `q`, the widest `room` past it a side, each half
     /// the last's and clipped to the domain; `None` where one misses it.
+    ///
+    /// **They are read in two orders.** A query's reading takes the narrowest
+    /// that will do ([`Self::read_window`]), since a window costs the cells it
+    /// overlaps. The gap of two loops takes the widest that has arms
+    /// (`Trim::meter_about`, in [`loops`]), since it can show no way longer than
+    /// the window's way out. A ring's reading on an analytic chart
+    /// (`pcurves_rings`' `Ring::side`) takes its own widest first: arms in closed
+    /// form cost the same over any window.
     fn windows(
         &self,
         q: Rect,
@@ -2793,7 +2804,7 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
         };
         #[cfg(test)]
         probe::cell_read();
-        let surface = (cell.restricted(part.held_wide(cell.rect)).surface()).ok_or(None)?;
+        let surface = (cell.restricted(part.held_wide(window, cell.rect)).surface()).ok_or(None)?;
         let floor = |x: T| {
             x.structure_ends()
                 .map(geom_core::Ends::pair)
