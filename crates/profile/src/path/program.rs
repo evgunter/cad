@@ -2181,6 +2181,66 @@ transition_table! {
         }
     }
 
+    #[doc = " Spelled `ellipse(centre, along, a, b)`: a whole ellipse as one loop."]
+    verb Ellipse {
+        #[doc = " The ellipse's centre."]
+        centre: Point2<T>,
+        #[doc = " The direction the semi-axis `a` lies along. Only its ratio is read,"]
+        #[doc = " but its length is checked as a length is: one within the tolerance"]
+        #[doc = " of zero refuses, so write it near 1."]
+        along: geom_core::Vec2<T>,
+        #[doc = " The semi-axis along `along` (definitely positive)."]
+        a: T,
+        #[doc = " The semi-axis across `along` (definitely positive)."]
+        b: T,
+    } = "ellipse"
+        means "Draws a whole loop: an ellipse about a centre, from its semi-axis along a direction and the one across it."
+        bind { centre, along, a, b } rows {
+        free {
+            /// The whole ellipse (PATHS-DESIGN §2a): a **one-step
+            /// complete-loop program form**, as [`circle`] is.
+            ///
+            /// It lowers to one full turn at one vertex,
+            /// `centre + a·along`, counterclockwise, which is the step's
+            /// [`PieceRole::Piece`](crate::PieceRole::Piece) `0`. Either
+            /// semi-axis may be the longer, and the piece keeps its count
+            /// and its name as one passes the other. A full turn has no
+            /// joint, so the form constructs none.
+            ///
+            /// `along` is read as [`.toward`](PartialPath::toward) reads a
+            /// ray: only the ratio of its components counts, and a zero one
+            /// names no direction ([`PathError::ZeroDirection`]). `a` and
+            /// `b` must each classify definitely positive
+            /// ([`PathError::NonpositiveEllipseSemiAxis`]), and two that the
+            /// tolerance does not tell apart are a circle's
+            /// ([`PathError::StretchNearCircle`]), as they are for
+            /// [`ellipse_to`](PartialPath::ellipse_to).
+            fn ellipse [<T: Decide>(
+                centre: Point2<T>,
+                along: geom_core::Vec2<T>,
+                a: T,
+                b: T,
+                tol: Tol,
+            ) -> Result<ClosedLoop<T>, PathError<T>>] {
+                let loop_ = super::ellipse::whole(centre, along, a, b, tol)?;
+                Ok(ClosedLoop {
+                    structure: ReplayStructure::carrier(super::StepForm::Ellipse, loop_.len())?,
+                    loop_: ConstructedLoop::from_chain(loop_, Vec::new()),
+                    program: vec![Step::Ellipse {
+                        centre,
+                        along,
+                        a,
+                        b,
+                    }],
+                })
+                .inspect(|closed| closed.structure.check_role_lists(&closed.program))
+            }
+            arms {
+                Entry => Ok(Applied::Closed(ellipse(centre, along, a, b, tol)?)),
+            }
+        }
+    }
+
     #[doc = " Spelled `rectangle(centre, width, height)`."]
     verb Rectangle {
         #[doc = " The rectangle's centre."]
@@ -2309,6 +2369,17 @@ impl<T: Real> Step<T> {
                 radius: f(radius),
                 n,
                 phase: f(phase),
+            },
+            Step::Ellipse {
+                centre,
+                along,
+                a,
+                b,
+            } => Step::Ellipse {
+                centre: centre.map(&f),
+                along: geom_core::Vec2::new(f(along.x), f(along.y)),
+                a: f(a),
+                b: f(b),
             },
             Step::Rectangle {
                 centre,
@@ -4156,7 +4227,7 @@ impl<T: Real> Drawing<T> {
 /// tangent ([`Self::constructed_joints`]).
 ///
 /// Minted at the lattice's closings — a chain's `finish` and the
-/// `circle`, `circle_split` and `rectangle` forms — which the builder
+/// `circle`, `circle_split`, `ellipse` and `rectangle` forms — which the builder
 /// and every replay ([`replay`], [`replay_recording`],
 /// [`replay_guided`]) go through, and from such a loop by
 /// [`Self::reversed`] and [`Self::value_channel`]; under `test` and
@@ -4444,7 +4515,7 @@ fn walk<T: ArcCarrierScalar>(
     // that mints a core and forgets the install fails here, at its
     // first use, instead of quietly degrading a lane pass.
     //
-    // The complete-loop forms (`Circle`, `CircleSplit`, `Rectangle`) mint no core at
+    // The complete-loop forms (`Circle`, `CircleSplit`, `Ellipse`, `Rectangle`) mint no core at
     // all and resolve no fillet, so they are exempt by construction —
     // they close in the same step, and the check runs only where a
     // chain continues.

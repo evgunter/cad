@@ -28,10 +28,11 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::names::{EntityKey, Entry};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
-    VarDecl, VarName, evaluate,
+    VarDecl, VarName,
 };
 use geom_core::{Band, Interval, Sym, SymRules, Tol};
 use topo::{JointRead, LoopJointKind, LoopRole};

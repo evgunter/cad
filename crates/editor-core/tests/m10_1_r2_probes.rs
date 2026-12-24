@@ -35,11 +35,11 @@ test_utils::gated_to![
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AnalysisPolicy, CancelToken, DEFAULT_QUANTILE_MASS, Dimension, Distribution, DocEdit,
     DocumentId, EditError, EvalOptions, FreeValue, FreeVar, MeasureUnavailable, OffsetInterval,
-    PersistError, ProfileDoc, VarName, analyzed_box, apply, box_mass, evaluate, load, save,
-    tail_mass,
+    PersistError, ProfileDoc, VarName, analyzed_box, apply, box_mass, load, save, tail_mass,
 };
 use geom_core::Tol;
 use test_utils::fuzz;

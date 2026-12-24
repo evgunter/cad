@@ -9,6 +9,7 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
@@ -670,7 +671,9 @@ impl Bench {
     /// Whether `op` lands on the document, and answers `answers`.
     fn does(&self, op: &SessionOp, answers: Option<Answers>, press: Press<'_>) -> bool {
         match answers {
-            Some(answers) => self.leaves_clear(answers, op, press),
+            // One that could not be tried is not offered, and is given no
+            // reason.
+            Some(answers) => self.leaves_clear(answers, op, press).unwrap_or(false),
             None => self
                 .recordable(op, press)
                 .is_ok_and(|staged| staged.is_some()),
@@ -690,19 +693,29 @@ impl Bench {
     /// `op` staged, evaluated from the landed run, and the failures of
     /// the two compared: each node's own, the product's, and the bodies
     /// nothing uses.
-    fn leaves_clear(&self, answers: Answers, op: &SessionOp, press: Press<'_>) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be tried, so that nothing is known of what it
+    /// leaves: the history cannot hold the document, or its run left a
+    /// node owed.
+    fn leaves_clear(
+        &self,
+        answers: Answers,
+        op: &SessionOp,
+        press: Press<'_>,
+    ) -> Result<bool, Refusal> {
         let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.staged(op, press)) else {
-            return false;
+            return Ok(false);
         };
         let doc = &staged.recorded.doc;
         let judged = (&self.options, press.cancel);
-        let Ok(after) = super::run_as_committed(doc, Some(ran), judged, self.tol) else {
-            return false;
-        };
+        let after =
+            super::run_as_committed(doc, Some(ran), judged, self.tol)?.map_err(super::stopped)?;
         let was = Faults::landed(&self.doc, ran, self.gather);
         let now = Faults::of(doc, &after, self.tol);
         let raised = now.raised_since(&was);
-        match answers {
+        Ok(match answers {
             Answers::Node(node) => raised.is_empty() && !now.nodes.contains(&node),
             Answers::Unused(node) => raised.is_empty() && !now.unused.contains(&node),
             Answers::Probe => raised.is_empty(),
@@ -716,31 +729,32 @@ impl Bench {
                     && (now.product.is_none()
                         || (now.product_reads_a_failure() && world::strays(doc).is_empty() && !own))
             }
-        }
+        })
     }
 
     /// Why `placement`'s copy has no space of its own to go to, and the
-    /// steps to one.
-    fn own_space(&self, placement: RecipeNodeId, press: Press<'_>) -> Option<&'static str> {
+    /// steps to one; or that giving it one could not be tried.
+    fn own_space(&self, placement: RecipeNodeId, press: Press<'_>) -> Option<Cow<'static, str>> {
         let op = SessionOp::IntoOwnSpace { placement };
-        if self.leaves_clear(Answers::Probe, &op, press) {
-            return None;
+        match self.leaves_clear(Answers::Probe, &op, press) {
+            Ok(true) => return None,
+            Ok(false) => {}
+            Err(untried) => return Some(self.words(&untried).into()),
         }
         let doc = &*self.doc;
-        Some(
-            if super::target_change_held(doc, placement, PlaceTarget::NewSpace).is_err() {
-                "Its own mates or values read the world, so it cannot leave alone: edit the placement \
+        let why = if super::target_change_held(doc, placement, PlaceTarget::NewSpace).is_err() {
+            "Its own mates or values read the world, so it cannot leave alone: edit the placement \
                  and remove or re-pick them first"
-            } else if doc
-                .output(placement, 0)
-                .is_some_and(|copy| world::product_read_of(doc, copy).is_some())
-            {
-                "The product reads it, so take it out of the product first, then give it a space \
+        } else if doc
+            .output(placement, 0)
+            .is_some_and(|copy| world::product_read_of(doc, copy).is_some())
+        {
+            "The product reads it, so take it out of the product first, then give it a space \
                  of its own"
-            } else {
-                "Another body reads it where it stands: remove or re-pick what reads it first"
-            },
-        )
+        } else {
+            "Another body reads it where it stands: remove or re-pick what reads it first"
+        };
+        Some(why.into())
     }
 
     /// **What one press brings into the world for a product reading
@@ -1142,7 +1156,7 @@ impl DocSession {
     /// **Why a copy in the world has no "Into a space of its own"**, and
     /// the steps to it: `None` where one press gives it one and raises no
     /// failure.
-    pub fn own_space_held(&self, placement: RecipeNodeId) -> Settled<Option<&'static str>> {
+    pub fn own_space_held(&self, placement: RecipeNodeId) -> Settled<Option<Cow<'static, str>>> {
         let question = || Question::OwnSpace(placement);
         let Settled { answer, waits } = self.trial_of(&self.own_spaces, &placement, question, true);
         Settled {

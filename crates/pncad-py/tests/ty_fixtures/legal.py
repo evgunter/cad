@@ -138,6 +138,7 @@ from pncad import (
     circle,
     content_pin,
     deg,
+    ellipse,
     rad,
     enforce_checks,
     band,
@@ -207,6 +208,7 @@ walked = (
 )
 
 disc = circle((0 * mm, 0 * mm), 10 * mm)
+oval = ellipse((0 * mm, 0 * mm), (3, 4), 10 * mm, 5 * mm)
 
 doc = Doc()
 plate = doc.insert(Node.extrude(doc.insert(Node.profile(rounded)), Formula.length_in(8, mm)))
@@ -319,6 +321,13 @@ chamfered: NodeId = doc.insert(Node.chamfer(upright, Formula.length_in(0.05, m),
 open_faces: list[str] = evaluate(doc).all_faces(upright)[:1]
 hollowed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), open_faces))
 sealed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), []))
+
+# A draft's walls are names, its plane and its pull are poses (read whole
+# or through a role), and its angle is an Angle or a formula.
+parting = PoseDef.plane(upright, open_faces[0])
+drafted: NodeId = doc.insert(
+    Node.draft(upright, open_faces, parting, RoleRead(parting, "normal"), 2 * deg)
+)
 
 # The tube pair. The window is a VALUE with two spellings, and the
 # hollow kind's wall is a required Length — there is no `wall=None`

@@ -69,6 +69,8 @@ pub enum ScalarParam {
     RevolveAngle,
     /// [`crate::Shell`]'s `thickness`.
     ShellThickness,
+    /// [`crate::Draft`]'s angle.
+    DraftAngle,
 }
 
 impl ScalarParam {
@@ -79,6 +81,7 @@ impl ScalarParam {
         Self::ExtrudeDistance,
         Self::RevolveAngle,
         Self::ShellThickness,
+        Self::DraftAngle,
     ];
 
     /// Which verb the parameter belongs to.
@@ -90,6 +93,7 @@ impl ScalarParam {
             Self::ExtrudeDistance => VerbKind::Extrude,
             Self::RevolveAngle => VerbKind::Revolve,
             Self::ShellThickness => VerbKind::Shell,
+            Self::DraftAngle => VerbKind::Draft,
         }
     }
 }
@@ -142,6 +146,7 @@ impl FlowSource {
         Self::Param(ScalarParam::ExtrudeDistance),
         Self::Param(ScalarParam::RevolveAngle),
         Self::Param(ScalarParam::ShellThickness),
+        Self::Param(ScalarParam::DraftAngle),
         Self::ProfileEdge(EdgeScalar::Radius),
     ];
 }
@@ -362,6 +367,13 @@ const SHELL_FLOW: &[ParamFlow] = &[ParamFlow {
     fields: &[],
 }];
 
+/// The draft's angle reaches no stored field: a drafted wall is a plane,
+/// whose stored data is a placement, and the angle turns it.
+const DRAFT_FLOW: &[ParamFlow] = &[ParamFlow {
+    source: FlowSource::Param(ScalarParam::DraftAngle),
+    fields: &[],
+}];
+
 impl VerbKind {
     /// This verb's parameter→field flow, one row per scalar parameter.
     #[must_use]
@@ -374,6 +386,7 @@ impl VerbKind {
             Self::Boolean(_) => BOOLEAN_FLOW,
             Self::Split => SPLIT_FLOW,
             Self::Shell => SHELL_FLOW,
+            Self::Draft => DRAFT_FLOW,
         }
     }
 }
@@ -391,11 +404,12 @@ mod all_census {
     #[test]
     fn all_is_every_scalar_parameter() {
         let variants = match ScalarParam::FilletRadius {
-            ScalarParam::FilletRadius => 5,
-            ScalarParam::ChamferDistance => 5,
-            ScalarParam::ExtrudeDistance => 5,
-            ScalarParam::RevolveAngle => 5,
-            ScalarParam::ShellThickness => 5,
+            ScalarParam::FilletRadius => 6,
+            ScalarParam::ChamferDistance => 6,
+            ScalarParam::ExtrudeDistance => 6,
+            ScalarParam::RevolveAngle => 6,
+            ScalarParam::ShellThickness => 6,
+            ScalarParam::DraftAngle => 6,
         };
         for (i, param) in ScalarParam::ALL.iter().enumerate() {
             assert!(
@@ -424,10 +438,11 @@ mod all_census {
                 | ScalarParam::ChamferDistance
                 | ScalarParam::ExtrudeDistance
                 | ScalarParam::RevolveAngle
-                | ScalarParam::ShellThickness => 6,
+                | ScalarParam::ShellThickness
+                | ScalarParam::DraftAngle => 7,
             },
             FlowSource::ProfileEdge(edge) => match edge {
-                EdgeScalar::Radius => 6,
+                EdgeScalar::Radius => 7,
             },
         };
         for (i, source) in FlowSource::ALL.iter().enumerate() {

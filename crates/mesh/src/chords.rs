@@ -596,14 +596,14 @@ type SideAsk = Result<(f64, f64), TessellateError>;
 
 /// One side of an edge as the rule reads it: its face's lattice steps,
 /// the edge's span and its image's per-axis speed over all of it, and the
-/// image with its speed reader where the bound reads a piece of it
+/// image where its bound reads a piece of it
 /// ([`reads_the_span`]; `None` for an image whose bound is the same over
 /// every piece).
 struct Side<'a> {
     steps: (f64, f64),
     span: (f64, f64),
     speeds: (f64, f64),
-    image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
+    image: Option<&'a Pcurve<f64>>,
 }
 
 impl Side<'_> {
@@ -618,8 +618,8 @@ impl Side<'_> {
     /// image's speed bound over that piece: `(∞, 0)` where the bound does
     /// not read it.
     fn over(&self, a: f64, b: f64) -> SideAsk {
-        let speeds = match &self.image {
-            Some((_, reader)) => match reader.bound(a, b) {
+        let speeds = match self.image {
+            Some(image) => match image.speed_bound(a, b) {
                 Ok(speeds) => speeds,
                 Err(_) => return Ok((f64::INFINITY, 0.0)),
             },
@@ -650,9 +650,9 @@ impl Side<'_> {
         // its own `s·Δ/h` of any partition; one whose bound reads the
         // piece is floored by its chart displacement across it, which no
         // chord sequence covers in fewer steps.
-        let floor = match &self.image {
+        let floor = match self.image {
             None => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
-            Some((image, _)) => {
+            Some(image) => {
                 let (p, q) = (image.eval(a), image.eval(b));
                 share((q.x - p.x).abs(), hu).max(share((q.y - p.y).abs(), hv))
             }
@@ -828,9 +828,9 @@ impl Schedule {
 struct Ask<'a> {
     speeds: (f64, f64),
     joints: usize,
-    /// The stored image and its speed reader, where the image's bound
-    /// reads the span it is asked over ([`reads_the_span`]).
-    image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
+    /// The stored image, where its bound reads the span it is asked over
+    /// ([`reads_the_span`]).
+    image: Option<&'a Pcurve<f64>>,
 }
 
 /// A face's lattice as the chord rule reads it: the widths its steps
@@ -958,15 +958,8 @@ impl FaceLattice {
             (e, _) => refuse(no_speed_note(e)),
         };
         let image = cache.pcurve();
-        let (speeds, image) = if reads_the_span(image) {
-            let reader = image.speed_reader().map_err(unbounded)?;
-            (
-                reader.bound(t0, t1).map_err(unbounded)?,
-                Some((image, reader)),
-            )
-        } else {
-            (image.speed_bound(t0, t1).map_err(unbounded)?, None)
-        };
+        let speeds = image.speed_bound(t0, t1).map_err(unbounded)?;
+        let image = reads_the_span(image).then_some(image);
         Ok(Ask {
             speeds,
             joints,
@@ -1721,7 +1714,7 @@ pub(crate) mod tests {
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
     /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`);
     /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
-    /// of its partner over its whole span (`geom_brep::WallRead::Departure`,
+    /// of its partner over its whole span (`topo::SectorPairRead::FaceDeparture`,
     /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
     fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
         use test_utils::kernel_limit::at_row;
@@ -1749,7 +1742,7 @@ pub(crate) mod tests {
         } else if d == 1e-5 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
             Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
-            Some(geom_brep::WallRead::Departure.erased())
+            Some(topo::SectorPairRead::FaceDeparture.erased())
         } else {
             None
         };
@@ -2188,15 +2181,12 @@ pub(crate) mod tests {
         let image =
             geom_brep::chart_pcurve(&Curve3::Nurbs(std::sync::Arc::new(quarter)), &sphere, band)
                 .expect("a spline arc of the equator has a projected image");
-        let reader = image
-            .speed_reader()
-            .expect("a projected image has a reader");
-        let speeds = reader.bound(0.0, 1.0).expect("its own span reads");
+        let speeds = image.speed_bound(0.0, 1.0).expect("its own span reads");
         let side = Side {
             steps: (0.05, 0.05),
             span: (0.0, 1.0),
             speeds,
-            image: Some((&image, reader)),
+            image: Some(&image),
         };
         let past = side.over(0.5, 1.5).unwrap();
         assert!(

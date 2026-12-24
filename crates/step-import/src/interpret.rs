@@ -61,6 +61,10 @@ geom_core::decisions! {
         /// far it stands off the built carrier over its trim (`build::description_gap`),
         /// read at the file's band.
         EdgeOnDescription,
+        /// What the section of an edge's two surfaces decides on (how they
+        /// stand to each other, where the section is cut), read at the file's
+        /// band: a length of the surfaces' own, and no gap of the edge's.
+        EdgeSection,
         /// Whether a wall's column lies on the arc of an edge's printed circle (a
         /// promoted spline's, or a stated `CIRCLE`) that it covers: the column's
         /// `recognize_curve::arc_residual` against that circle's frame,
@@ -107,6 +111,9 @@ geom_core::decisions! {
         /// Whether one face bound lies clear of another's chart polygon, in
         /// metres: only apart decides which bound contains which.
         RingContainment,
+        /// How far the seam or wrap edge the import adds stands clear of a
+        /// face's interior rings, in metres: only apart is clear.
+        SeamClearance,
         /// A point the pass reads coincident with another (a singular point, a
         /// boundary vertex, a carrier's foot): Zero at the pass's band.
         SingularityPoint,
@@ -669,6 +676,21 @@ pub enum Refusal {
         /// The run's ε (metres), which floors the band.
         run_eps: f64,
     },
+    /// **A section undecided**: a length of an edge's two surfaces (how far
+    /// they stand from touching, or a place their section is cut) lies in
+    /// the band the file is read at, where how they meet is not decided. It
+    /// is no gap between two statements of the file, so no ε_in at least it
+    /// makes them one, and it may be a length of the band's own, so none
+    /// just below it is known to decide it either. A band small beside the
+    /// edge does, so a smaller one is offered, and no value for it.
+    SectionInBand {
+        /// The reading (its decision).
+        reading: Reading,
+        /// The length, in metres.
+        length: f64,
+        /// The run's ε (metres), which floors the band.
+        run_eps: f64,
+    },
     /// **An invalid root**: a value no kernel construction takes,
     /// whatever ε_in is (a radius that is not positive).
     InvalidRoot {
@@ -757,19 +779,14 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// The ambiguity a kernel reading at the file's band escalated with
-    /// (`cause`, its margin and band) under a run of ε `run_eps`, where
-    /// the margin is a point value.
-    pub(crate) fn in_band(
-        reading: Reading,
-        cause: &geom_core::Indeterminate,
-        run_eps: f64,
-    ) -> Option<Self> {
-        let (gap, k) = in_band_gap(cause)?;
-        Some(Self::Ambiguous {
-            reading,
-            gap,
-            k,
+    /// The refusal of an edge whose section escalated at the file's band
+    /// with `cause` under a run of ε `run_eps`, where the margin is a point
+    /// value.
+    pub(crate) fn section_in_band(cause: &geom_core::Indeterminate, run_eps: f64) -> Option<Self> {
+        let (length, _) = in_band_gap(cause)?;
+        Some(Self::SectionInBand {
+            reading: Reading::EdgeSection,
+            length,
             run_eps,
         })
     }
@@ -785,7 +802,12 @@ impl Refusal {
             }
             Self::Ambiguous { reading, gap, .. }
             | Self::Touching { reading, gap, .. }
-            | Self::ApartInBand { reading, gap, .. } => (reading, gap.is_finite()),
+            | Self::ApartInBand { reading, gap, .. }
+            | Self::SectionInBand {
+                reading,
+                length: gap,
+                ..
+            } => (reading, gap.is_finite()),
             Self::Unheld {
                 reading, gap, step, ..
             } => (reading, gap.is_finite() && step.is_finite()),
@@ -831,6 +853,18 @@ impl Refusal {
                  larger of its declared ε_in = {} m and this run's tolerance {} m), where it is \
                  undecided whether the two are one",
                 Readable(gap),
+                Readable(eps_in),
+                Readable(run_eps)
+            ),
+            Self::SectionInBand {
+                reading,
+                length,
+                run_eps,
+            } => format!(
+                "the length {} m ({reading}) lies in the band the file is read at (from the \
+                 larger of its declared ε_in = {} m and this run's tolerance {} m), where how \
+                 the edge's two surfaces meet is undecided",
+                Readable(length),
                 Readable(eps_in),
                 Readable(run_eps)
             ),
@@ -956,6 +990,14 @@ impl Refusal {
                 finer(step / k, eps_in, run_eps),
                 Readable(gap)
             ),
+            Self::SectionInBand { run_eps, .. } => {
+                let levers = match () {
+                    () if eps_in > run_eps => "import with a much smaller ε_in",
+                    () if eps_in < run_eps => "import at a much smaller tolerance",
+                    () => "import with a much smaller ε_in and tolerance",
+                };
+                format!("Recourse: {levers}, so that the band is small beside the edge")
+            }
             Self::InvalidRoot { .. } | Self::HalfAngle { .. } => {
                 format!("Recourse: {lever} from a valid model")
             }

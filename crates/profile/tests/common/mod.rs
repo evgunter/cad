@@ -1312,6 +1312,16 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         )
         .unwrap();
 
+    // 21. A whole ellipse, its first semi-axis the shorter.
+    let oval = profile::ellipse(
+        Point2::new(0.25, -1.0),
+        geom_core::Vec2::new(3.0, 4.0),
+        0.75,
+        2.0,
+        Tol::witness(),
+    )
+    .unwrap();
+
     vec![
         fused,
         walk,
@@ -1333,6 +1343,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         split,
         rectangle,
         elliptic,
+        oval,
     ]
 }
 

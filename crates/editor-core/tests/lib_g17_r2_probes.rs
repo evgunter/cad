@@ -7,9 +7,10 @@ use crate::corpus::{self, body_of, cup, eval, failures};
 use crate::fixture;
 use editor_core::AuthoredNode;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, LoopProgram, Node, NodeErrorKind, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate, names::Entry,
+    ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, apply, names::Entry,
 };
 use geom_core::Tol;
 use topo::ShellError;

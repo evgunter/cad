@@ -123,8 +123,10 @@ landing gate was the cone's corner, and `two_cones_through_one_apex_…` and
 quadrant a section row's is. The quadrant asks no mapped curve: it asks the
 curve's chart point and its rate on each axis, enclosed over a part of its
 span, and combines the two rates in the leaned frame. The equator donut joined
-with its box, and less it (`germ_coplanar_conic`), stopped there and are
-`Embedded`.
+with its box, and less it (`germ_coplanar_conic`), stopped there: every torus and
+plane pair of theirs that shares a vertex alone is `Embedded`. Neither body is
+whole yet. Each has another pair, across a section's edge, that waits for
+PR 10438.
 
 Left of the finding: a sphere's corner, and any corner of two curves off a
 plane or a cylinder.

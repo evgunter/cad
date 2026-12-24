@@ -12,9 +12,10 @@
 
 use crate::fixture::{desc, insert, len, slid};
 use crate::resolve_group_membership::{Placed, moved, placed};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution,
-    ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry, resolve::Diagnosis,
+    ResolveError, RoleSeg, RunCtx, StableName, names::Entry, resolve::Diagnosis,
 };
 use geom_core::Tol;
 

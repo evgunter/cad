@@ -104,9 +104,9 @@ use crate::node::RecipeNodeId;
 /// [`NodeVerdictDelta`]'s, the population form's
 /// [`NodeVerdicts::status`] and the strict form's
 /// [`VerdictRow::outcome`]. `Ok`, or the kind of the node's
-/// [`NodeStanding`] (`Absent` is its `NotEvaluated` and its
-/// `NotInDocument`), read off [`Evaluation::usable`] by [`status`], so
-/// the forms cannot disagree about a node's standing.
+/// [`NodeStanding`] (`Absent` is its `NotInDocument`), read off
+/// [`Evaluation::usable`] by [`status`], so the forms cannot disagree
+/// about a node's standing.
 ///
 /// Serializable: it rides in [`VerdictSummary`], the cross-process ε
 /// audit's persist-grade seam. Its key tag bytes are chosen at
@@ -120,8 +120,8 @@ pub enum RunStatus {
     Failed,
     /// Poisoned by an upstream failure.
     Poisoned,
-    /// No result in the run (canceled suffix, or the node does not
-    /// exist in that run's document).
+    /// No result in the run: the node does not exist in that run's
+    /// document.
     Absent,
 }
 
@@ -607,9 +607,7 @@ fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId)
         Err(NodeStanding::Members { .. }) => RunStatus::Ok,
         Err(NodeStanding::Failed { .. }) => RunStatus::Failed,
         Err(NodeStanding::Poisoned { .. }) => RunStatus::Poisoned,
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
-            RunStatus::Absent
-        }
+        Err(NodeStanding::NotInDocument { .. }) => RunStatus::Absent,
     }
 }
 

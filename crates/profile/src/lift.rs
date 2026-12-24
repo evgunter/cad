@@ -72,7 +72,8 @@
 //! means). An arc is written about its stored centre
 //! (`arc_to(Center)`), in the winding its stored sweep turns, and an
 //! ellipse arc as `ellipse_to` along its principal axis, by the ratio of
-//! its semi-axes.
+//! its semi-axes. A whole ellipse is `ellipse`, along the axis whose end
+//! its vertex is.
 
 use crate::path::PathError;
 use crate::path::program::{ArcData, ReplayError, ReplayErrorKind, Step, Target, replay};
@@ -104,8 +105,8 @@ pub enum Fidelity {
 #[derive(Clone, Debug, PartialEq)]
 pub enum LiftRefusal {
     /// Fewer than two vertices: the chain vocabulary spells a loop
-    /// from two vertices up, so a one-segment loop (D1's full turn) has
-    /// no spelling here yet.
+    /// from two vertices up, so a circle's full turn at one vertex has
+    /// no spelling here yet. A whole ellipse has `ellipse`.
     TooFewVertices {
         /// How many the loop carried.
         vertices: usize,
@@ -117,12 +118,11 @@ pub enum LiftRefusal {
         /// The offending vertex index.
         vertex: usize,
     },
-    /// The loop is one whole ellipse, which the stored form holds
-    /// ([`Segment::Ellipse`]) and no one path step draws: `ellipse_to`
-    /// spans no arc whose ends coincide
-    /// (`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
-    /// An ellipse arc of any other loop lifts to `ellipse_to`.
-    WholeEllipse,
+    /// The loop is one whole ellipse as `ellipse` does not draw it: its
+    /// vertex is further than the tolerance from every axis end, or it
+    /// runs clockwise. The stored form holds one from any vertex and
+    /// either way round.
+    WholeEllipseOffForm,
     /// The loop's tangent junctions could not be derived: a segment or
     /// a joint validation refuses or cannot decide, so there is no set
     /// to spell. The error reads the lifted loop as loop 0, the only
@@ -155,9 +155,10 @@ impl std::fmt::Display for LiftRefusal {
                     "vertex {vertex} carries a non-finite coordinate or arc field"
                 )
             }
-            Self::WholeEllipse => {
-                write!(f, "the loop is one whole ellipse, which no path step draws")
-            }
+            Self::WholeEllipseOffForm => f.write_str(
+                "the loop is one whole ellipse that `ellipse` does not draw: its vertex is at no \
+                 end of an axis, or it runs clockwise",
+            ),
             Self::Unclassified(error) => {
                 write!(
                     f,
@@ -215,7 +216,10 @@ pub enum LiftOutcome {
         error: ReplayError<f64>,
     },
     /// The lifted program replayed to a DIFFERENT loop. A defect in
-    /// this tool — surfaced, never silently counted as a lift.
+    /// this tool, surfaced and never silently counted as a lift, but for
+    /// a whole ellipse stored from a vertex that is off its axis end by
+    /// more than rounding and no more than the tolerance: `ellipse` draws
+    /// it from the end itself.
     Mismatch {
         /// The program that was tried.
         program: Vec<Step<f64>>,
@@ -282,7 +286,7 @@ pub fn lift_checked(loop_: &ProfileLoop<f64>, tol: Tol) -> LiftOutcome {
     let Seamed {
         program,
         rotation,
-        tangent,
+        source,
     } = match lift_seamed(loop_, tol) {
         Ok(lifted) => lifted,
         Err(refusal) => return LiftOutcome::Refused(refusal),
@@ -297,7 +301,7 @@ pub fn lift_checked(loop_: &ProfileLoop<f64>, tol: Tol) -> LiftOutcome {
             };
         }
     };
-    let verdict = compare(&rotated(loop_, &tangent, rotation), &replayed);
+    let verdict = compare(&source, &replayed);
     if verdict.equal {
         LiftOutcome::Lifted {
             program,
@@ -325,21 +329,19 @@ pub fn lift_checked(loop_: &ProfileLoop<f64>, tol: Tol) -> LiftOutcome {
 // ------------------------------------------------------------------
 
 /// What the lift minted: the program, the seam rotation it authored
-/// at, and the source's tangent junctions it spelled.
+/// at, and the source as that program spells it, which its replay is
+/// compared with.
 struct Seamed {
     program: Vec<Step<f64>>,
     rotation: usize,
-    tangent: Vec<usize>,
+    source: Source,
 }
 
 /// The lift proper ([`Seamed`]).
 fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal> {
     let n = loop_.vertices.len();
-    if n < 2 {
-        return Err(match loop_.segments.as_slice() {
-            [Segment::Ellipse(_)] => LiftRefusal::WholeEllipse,
-            _ => LiftRefusal::TooFewVertices { vertices: n },
-        });
+    if n < 2 && !matches!(loop_.segments.as_slice(), [Segment::Ellipse(_)]) {
+        return Err(LiftRefusal::TooFewVertices { vertices: n });
     }
     for (i, (v, segment)) in loop_.vertices.iter().zip(&loop_.segments).enumerate() {
         let arc_finite = match segment {
@@ -366,12 +368,18 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
         crate::validate::table_tangent_joints(loop_, 0, tol).map_err(LiftRefusal::Unclassified)?;
 
     // The closed-carrier forms first: a loop that IS a carrier has no
-    // seam to author, and `circle`/`circle_split` say so in one step.
+    // seam to author, and `ellipse`/`circle`/`circle_split` say so in one
+    // step.
+    if let ([vertex], [Segment::Ellipse(ellipse)]) =
+        (loop_.vertices.as_slice(), loop_.segments.as_slice())
+    {
+        return whole_ellipse_form(*vertex, *ellipse, tol).ok_or(LiftRefusal::WholeEllipseOffForm);
+    }
     if let Some((program, rotation)) = carrier_form(loop_, &tangent, tol) {
         return Ok(Seamed {
             program,
             rotation,
-            tangent,
+            source: rotated(loop_, &tangent, rotation),
         });
     }
 
@@ -391,7 +399,54 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
     Ok(Seamed {
         program,
         rotation,
-        tangent,
+        source: rotated(loop_, &tangent, rotation),
+    })
+}
+
+/// **The one-step spelling of a whole ellipse**: `None` where `ellipse`
+/// does not draw it, clockwise or from a vertex further than the
+/// tolerance from every axis end.
+///
+/// The step's vertex is the end of the axis its `along` names, and a
+/// stored ellipse names either axis, either way along it. So the stored
+/// frame is turned by quarters until its first axis is the vertex's, its
+/// semi-axes swapping at each, which is reindexing and moves no bit.
+/// Whether the step then draws the same numbers is the replay's to say
+/// ([`lift_checked`]), as it is of a chain.
+fn whole_ellipse_form(vertex: Point2<f64>, stored: Ellipse2<f64>, tol: Tol) -> Option<Seamed> {
+    if stored.sweep <= 0.0 {
+        return None;
+    }
+    let ellipse = core::iter::successors(Some(stored), |e| {
+        Some(Ellipse2 {
+            principal: e.principal.quarter_turn(),
+            semi_u: e.semi_v,
+            semi_v: e.semi_u,
+            ..*e
+        })
+    })
+    .take(4)
+    .find(|e| {
+        let at = e.phase_at(vertex).get();
+        at.x >= at.y.abs()
+    })?;
+    let along = ellipse.principal.get();
+    let axis_end = ellipse.centre + along * ellipse.semi_u;
+    if (vertex - axis_end).norm() > tol.eps() {
+        return None;
+    }
+    Some(Seamed {
+        program: vec![Step::Ellipse {
+            centre: ellipse.centre,
+            along,
+            a: ellipse.semi_u,
+            b: ellipse.semi_v,
+        }],
+        rotation: 0,
+        source: Source {
+            loop_: ProfileLoop::from_chain([(vertex, Segment::Ellipse(ellipse))]),
+            tangent: Vec::new(),
+        },
     })
 }
 
@@ -708,8 +763,10 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     // its centre, radius and sweep, an ellipse arc its carrier's numbers
     // and sweep. The stored fields are what is compared, except that an
     // ellipse arc's size and sweep are compared by what they do to the
-    // loop ([`ellipse_values`]). Two loops whose segments differ in kind do
-    // not correspond.
+    // loop ([`ellipse_values`]). A whole ellipse's are compared as stored:
+    // `ellipse` states both semi-axes, and a full turn ends where it starts
+    // at any size. Two loops whose segments differ in kind do not
+    // correspond.
     let rows = |vertices: &[Point2<f64>], segments: &mut dyn Iterator<Item = Segment<f64>>| {
         vertices
             .iter()
@@ -725,8 +782,13 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
                     let shared = vec![p.x, p.y, e.centre.x, e.centre.y, u.x, u.y];
                     let mut stored = shared.clone();
                     stored.extend([e.semi_u, e.semi_v, e.sweep]);
-                    let mut values = shared;
-                    values.extend(ellipse_values(*p, e));
+                    let values = if vertices.len() == 1 {
+                        stored.clone()
+                    } else {
+                        let mut values = shared;
+                        values.extend(ellipse_values(*p, e));
+                        values
+                    };
                     (stored, values)
                 }
             })
@@ -926,6 +988,42 @@ mod tests {
             ("its way round", quarter, (2.0, 1.0, FRAC_PI_2 - TAU)),
         ] {
             assert!(!compared(drawn, replayed).equal, "{what}");
+        }
+    }
+
+    /// **Two whole ellipses compare equal only where each semi-axis, the
+    /// vertex and the way round are the same.**
+    ///
+    /// Red if the comparator leaves one of them out.
+    #[test]
+    fn a_whole_ellipse_compares_by_both_its_semi_axes() {
+        use core::f64::consts::TAU;
+        let of = |(x, semi_u, semi_v, sweep): (f64, f64, f64, f64)| {
+            let whole = Segment::Ellipse(geom_core::Ellipse2 {
+                centre: Point2::new(0.0, 0.0),
+                principal: geom_core::UnitVec2::exact_x(),
+                semi_u,
+                semi_v,
+                sweep,
+            });
+            ProfileLoop::from_chain([(Point2::new(x, 0.0), whole)])
+        };
+        let drawn = (2.0, 2.0, 1.0, TAU);
+        let compared = |replayed| {
+            let drawn = Source {
+                loop_: of(drawn),
+                tangent: vec![],
+            };
+            compare(&drawn, &ConstructedLoop::fixture(of(replayed), vec![]))
+        };
+        assert!(compared(drawn).bit_identical);
+        for (what, replayed) in [
+            ("its first semi-axis", (2.0, 2.0 + 1e-9, 1.0, TAU)),
+            ("its second semi-axis", (2.0, 2.0, 1.0 + 1e-9, TAU)),
+            ("its vertex", (2.0 + 1e-9, 2.0, 1.0, TAU)),
+            ("its way round", (2.0, 2.0, 1.0, -TAU)),
+        ] {
+            assert!(!compared(replayed).equal, "{what}");
         }
     }
 }

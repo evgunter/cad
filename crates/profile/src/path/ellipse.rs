@@ -10,6 +10,9 @@
 //! The authored data is redundant by one number, as `Center`'s is: `p`
 //! must lie on that ellipse. It is checked and never repaired. So is a
 //! direction bound at the tip, against the ellipse's own start tangent.
+//!
+//! **`ellipse(c, along, a, b)`: the whole ellipse** ([`whole`], §2a), from
+//! its two semi-axes. Its data fix it once, so nothing in it can disagree.
 
 use geom_core::k_stats::{decide, decide_reported, prove, straddle};
 use geom_core::{ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Real, Sign, Tol, Vec2};
@@ -137,11 +140,64 @@ fn ellipse_leg<T: Decide>(
     })
 }
 
-/// **The segment an ellipse leg stores: the one place that says what
-/// becomes of a stretch near 1.** An ellipse whose two semi-axes the
-/// tolerance does not tell apart is a circle to it, and a circle is a
-/// carrier of its own, so the leg refuses and names the verb that writes
-/// one ([`PathError::StretchNearCircle`]), as validation refuses the same
+/// **The ellipse `ellipse(c, along, a, b)` draws**: one full turn at one
+/// vertex, `centre + a·along`, counterclockwise, read back as every
+/// constructed arc is ([`super::arc_reads_back`]).
+pub(super) fn whole<T: Decide>(
+    centre: Point2<T>,
+    along: Vec2<T>,
+    a: T,
+    b: T,
+    tol: Tol,
+) -> Result<super::ConstructedChain<T>, PathError<T>> {
+    let band = linear_band(tol)?;
+    let principal = super::unit_from_components(along.x, along.y, tol)?;
+    for (axis, semi) in [("along", a), ("across", b)] {
+        gate_positive(Gate::PathEllipseSemiAxis, semi, band, |semi| {
+            PathError::NonpositiveEllipseSemiAxis {
+                axis,
+                length: super::authored_length(semi),
+            }
+        })?;
+    }
+    let turn = ArcSweep::Ccw;
+    let built = BuiltEllipse {
+        ellipse: Ellipse2 {
+            centre,
+            principal,
+            semi_u: a,
+            semi_v: b,
+            sweep: T::tau(),
+        },
+        turn,
+    };
+    let vertex = centre + principal.get() * a;
+    let Drawn::Curve(Curve::Ellipse(built)) = stored(built, band)? else {
+        return Err(super::disagrees("an `ellipse` stored as no ellipse arc"));
+    };
+    let form = super::StepForm::Ellipse;
+    let pieces = crate::structure::carrier_schedule(form)?.pieces();
+    let [piece] = pieces[..] else {
+        return Err(super::disagrees(
+            "a complete-loop form built other than its pieces",
+        ));
+    };
+    super::arc_reads_back(
+        Curve::Ellipse(built),
+        vertex,
+        vertex,
+        band,
+        piece,
+        form.verb(),
+    )?;
+    Ok(vec![(vertex, built.constructed())])
+}
+
+/// **The segment an ellipse stores, a leg's or a whole one's: the one
+/// place that says what becomes of a stretch near 1.** An ellipse whose
+/// two semi-axes the tolerance does not tell apart is a circle to it, and
+/// a circle is a carrier of its own, so the step refuses and names the
+/// verbs that write one ([`PathError::StretchNearCircle`]), as validation refuses the same
 /// ellipse in a table (`Gate::EllipseSemiAxesApart`).
 fn stored<T: Decide>(built: BuiltEllipse<T>, band: Band) -> Result<Drawn<T>, PathError<T>> {
     let difference = built.ellipse.semi_u - built.ellipse.semi_v;

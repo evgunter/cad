@@ -445,8 +445,9 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
                 check_ellipse(ellipse, a, a, Range::FullTurn, band)?;
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
-            // No door constructs a whole ellipse in one segment yet:
-            // this arm trusts one, as the arc's does.
+            // `ellipse` writes one from an axis end of its own ellipse
+            // through ΔE = 2π, and reads that end back
+            // (`path::ellipse::whole`): this arm trusts it.
             Consistency::ByConstruction => {
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
@@ -1410,7 +1411,7 @@ fn sagitta<T: Real>(bow: T, len: T) -> Margin<T> {
 /// its check, so nothing is read there.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+    reason = "reader door, dropped (ledger row F24): read on the witness lane alone, so no box has a record to part from; a poisoned straightness reading is refused by the carrier's checks after it"
 )]
 pub(crate) fn read_back_arc<T: Decide>(
     built: &crate::BuiltArc<T>,
@@ -1627,7 +1628,7 @@ enum Reading<T> {
 /// sign.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+    reason = "reader door, dropped (ledger row F24): read on the witness lane alone, so no box has a record to part from; a poisoned straightness reading is refused by the carrier's checks after it"
 )]
 fn read_back<T: Decide>(
     read: ArcRead,

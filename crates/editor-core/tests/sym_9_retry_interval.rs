@@ -59,7 +59,8 @@ use std::time::Instant;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
-use editor_core::{CancelToken, EvalOptions, ProfileDoc, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, ProfileDoc};
 use geom_core::sym::report::{
     DecisionShape, ShapeOutcome, name_param, start_shape_report, take_shape_report,
 };
@@ -671,8 +672,10 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// at both budgets (each touch was decided at `Interval`, outside this
 /// tally, and is now proved `Zero` at `Sym`), and at [`LADDER_TERMS`]
 /// one of its forms freezes on the way (`frozen` 20 -> 21); no verdict
-/// moves.
+/// moves. 86 of `numeric` are the stored extent's reading
+/// (`SessionBoxRead::StoredReach`), one for each edge certified, at every
+/// ε; what else moved since is `work/green/`'s `sym_9` row's.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1437, 2166, 0, 4]),
-    (LADDER_TERMS, [1435, 2168, 0, 21]),
+    (DEFAULT_SYM_MAX_TERMS, [1457, 2280, 0, 4]),
+    (LADDER_TERMS, [1455, 2282, 0, 20]),
 ];

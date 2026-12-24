@@ -1475,8 +1475,8 @@ impl<T: SpanLocate> EdgeReach<T> {
     /// face's vertex a whole-face reading folds over every edge of the
     /// face). What it bounds is the edge's far distance from that point,
     /// which is defined wherever the point is: `cover` the region the edge
-    /// occupies (topo's edge cover, the carrier's hulled with the edge's
-    /// ends), its far distance from `vertex` read here from above
+    /// occupies (topo's edge cover: a line's segment between the edge's ends,
+    /// a curve's carrier hulled with them), its far distance from `vertex` read here from above
     /// ([`ExtentBall::of_cover_from`]; no cover reads the poison ball,
     /// which a reading levered at it escalates), and from below the
     /// edge's samples' greatest distance from `vertex`, each sample a
@@ -1899,7 +1899,8 @@ impl<T> From<Lever<T>> for LeverBounds<T> {
 /// **How far an edge reaches from `pivot`, bounded from both sides**,
 /// given `above`, the far distance from `pivot` of the region the edge
 /// occupies, which the caller reads off that region (topo reads its
-/// edge's cover, the carrier's hulled with the edge's ends): the lever
+/// edge's cover, a line's segment between the edge's ends and a curve's
+/// carrier hulled with them): the lever
 /// of a reading that acts on every sign, read from any point (a corner's
 /// departure, a tangent at an interior point, a point off the edge). On
 /// a line or a circle arc that far distance is the reach itself, from a
@@ -2124,23 +2125,13 @@ impl<T: SpanLocate> Reach<T> {
     }
 }
 
-/// **A cover's range along `dir`, read from `pivot`**: bounds on
-/// `(x − pivot)·dir` over the region the cover holds
-/// ([`Cover::range_along`]), exact on a segment and a conic arc.
-#[must_use]
-pub fn cover_range_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
-    let base = (pivot - Point3::origin()).dot(dir);
-    let (lo, hi) = cover.range_along(dir);
-    (lo - base, hi - base)
-}
-
 /// **How far the region `cover` holds runs from `pivot` along `dir`**,
 /// `dir` unit, from above: the far end of its range there
-/// ([`cover_range_from`]). The lever of a reading that tilts along `dir`
+/// ([`Cover::range_along`]). The lever of a reading that tilts along `dir`
 /// about `pivot`.
 #[must_use]
 pub fn cover_run_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> Lever<T> {
-    Lever::of_consumed_extent(cover_range_from(cover, pivot, dir).1)
+    Lever::of_consumed_extent(cover.range_along(pivot, dir).1)
 }
 
 /// **A face's window along `dir`, read from the point it was measured
@@ -2224,7 +2215,7 @@ impl<T: Real> Reach<T> {
                 let (lo, hi) = face_window(*axis, (*below, *above), *across, dir);
                 (at(*from) + lo, at(*from) + hi)
             }
-            Self::Region(cover) => cover_range_from(cover, pivot, dir),
+            Self::Region(cover) => cover.range_along(pivot, dir),
         }
     }
 

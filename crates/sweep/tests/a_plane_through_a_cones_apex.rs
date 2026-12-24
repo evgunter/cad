@@ -152,28 +152,31 @@ fn closed_forms(r: f64, pose: &Pose) -> [(f64, f64); 2] {
 /// that variant, `None` at an ε no row measured.
 ///
 /// - ε 1e-6: the sliver lies within the band. Off the seam it lands
-///   whole on its material side. Along the seam the split's plane
-///   crossing reads the seam edge, which lies in the plane, as a
-///   tangency it does not settle (`CrossingEscalated`, `Method { door:
-///   PlaneCrossing, fault: Unsettled(Tangency) }`), ahead of the
-///   reduction that would read it and the extremal ruling beside it
-///   both On
-///   (`a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6`).
+///   whole on its material side. Along the seam the reduction reads the
+///   seam edge, which lies in the plane, and the extremal ruling beside
+///   it both On (`ConsecutiveOnSectors`,
+///   `a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6`).
 ///   At 60° the base circle reads the near graze in band first, at every
 ///   azimuth (`CrossingEscalated`, its pose's `BellyGraze` rung,
 ///   `a-sixty-degree-cones-base-circle-reads-a-milliradian-graze-in-band-at-1e-6`).
-/// - ε 1e-9 and 1e-12: the apex lane's pair reach reads in band
-///   (`SectionGermsEscalated`) and then off the apex (`ApexSection`,
+/// - ε 1e-9: every pose lands at its closed forms.
+/// - the least ε: the plane's gap to the apex is a rounding, which the
+///   section's rulings read a thousandfold (`1/t`), so what a pose does is
+///   its own rounding's: at 30° held off `θ = 2` the pair is served and
+///   the pose lands, and every other pose reads its section off the apex
+///   or its stand-off in band (`ApexSection`,
 ///   `a-plane-a-milliradian-off-a-cones-ruling-through-its-apex-reads-its-section-off-the-apex`).
 fn near_tangent(deg: f64, theta: f64, eps: f64) -> Option<Option<&'static str>> {
     Some(if eps == 1e-6 {
-        if deg == 60.0 || theta == 0.0 {
+        if deg == 60.0 {
             Some("CrossingEscalated")
+        } else if theta == 0.0 {
+            Some("ConsecutiveOnSectors")
         } else {
             None
         }
-    } else if eps == 1e-9 {
-        Some("SectionGermsEscalated")
+    } else if eps == 1e-9 || (eps == test_utils::least_eps() && deg == 30.0 && theta != 2.0) {
+        None
     } else if eps == test_utils::least_eps() {
         Some("ApexSection")
     } else {

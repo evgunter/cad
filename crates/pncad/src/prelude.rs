@@ -203,12 +203,12 @@ pub use ::profile::{
 // `.end(tol)` returns one); and `circle_split` is the
 // declared-subdivision carrier the boss corpus authors with (the
 // `bossplate` scene's three-arc rim IS one), so `circle` alone left
-// half of the closed-carrier vocabulary a crate away; `rectangle` is
-// the third complete-loop form, beside them.
+// half of the closed-carrier vocabulary a crate away; `ellipse` and
+// `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
     CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split,
+    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split, ellipse,
     rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside

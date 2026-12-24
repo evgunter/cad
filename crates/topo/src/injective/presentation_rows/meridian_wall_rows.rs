@@ -10,7 +10,7 @@
 
 use core::f64::consts::PI;
 
-use super::wall_corner_alone_rows::{Corner, Cut};
+use super::wall_corner_alone_rows::{Corner, Cut, comes_back};
 use super::*;
 
 /// A chart rectangle, `u` then `v`.
@@ -173,10 +173,11 @@ fn a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it() {
 /// ([`leaves_line`], [`leaving`]): from `0.3` short of an equator, the outer and
 /// the inner, it leaves its meridian, turns at the equator and is back `0.3` past
 /// it, where its arc stops a hair short. Cells that stop short of the turn read
-/// the corner; one that reaches over it is left to be split. Red if the corner is
-/// read from either edge by nothing. A cell over the turn is refused by more than
-/// the rate: with only the piece at the vertex asked, this row stays green, and
-/// `a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it` is red.
+/// the corner; one that reaches over it is left to be split. And a wall that comes
+/// back past the **continuation** of the meridian ([`comes_back`]), with no end of
+/// either edge near: cells that hold the return are not read, from either edge.
+/// Red if the corner is read from either edge by nothing, or if only the wall's
+/// piece at the vertex is asked.
 #[test]
 fn a_wall_that_turns_back_over_its_meridian_is_not_read_there() {
     let cut = Cut {
@@ -209,13 +210,28 @@ fn a_wall_that_turns_back_over_its_meridian_is_not_read_there() {
             }
         }
     }
+    let c = comes_back();
+    let b = c.face_convex();
+    for shared in [MERIDIAN, WALL] {
+        for (size, reads) in [(1e-5, true), (1e-4, true), (0.041, false), (0.08, false)] {
+            let got = read(&b, shared, about(c.at(), size));
+            let what = format!("coming back, shared {shared}, a cell {size}");
+            assert_eq!(cornered(&got), reads, "{what}: {:?}", got.as_ref().err());
+            if !reads {
+                assert_eq!(got.err(), Some(Unpresented::Local(None)), "{what}");
+            }
+        }
+    }
 }
 
 /// **What is presented holds the face's part of the cell, on the side it names**
 /// (a counterexample search: the seed varies and is logged, the count rides
 /// `CAD_FUZZ_EFFORT`): random corners of a meridian and a wall, convex and reflex,
-/// and random cells about the vertex up to the edges' own length, read from
-/// either edge. Every sampled point of a presented cell that is on the face
+/// half of them close to an equator, where the wall turns, on planes up to a hair
+/// inside the inner equator, their walls long enough to come back past the
+/// meridian's continuation; and random cells about the vertex up to the edges' own
+/// length, read from either edge. A corner whose wall comes back over the meridian
+/// itself bounds no face, and is the one kind left out. Every sampled point of a presented cell that is on the face
 /// ([`Corner::holds`]) lies in the presented rectangle and on the zero's face
 /// side. A share of the convex ones is presented from each edge, so that a corner
 /// read by nothing does not pass.
@@ -226,27 +242,35 @@ fn a_meridian_corners_reading_holds_the_faces_part_of_its_cell() {
     let mut presented = [0_u32; 2];
     for case in 0..test_utils::fuzz::scaled(40) {
         let way = |x: f64| if x < 0.5 { 1.0 } else { -1.0 };
+        let close = case % 2 == 1;
+        let equator = if rng.unit() < 0.5 { 0.0 } else { PI };
         let c = Corner {
             cut: Cut {
                 turn: rng.range(-6.0, 6.0),
-                off: way(rng.unit()) * rng.range(0.01, 1.49),
+                off: way(rng.unit())
+                    * if close {
+                        1.5 - 10f64.powf(rng.range(-4.0, -1.0))
+                    } else {
+                        rng.range(0.01, 1.49)
+                    },
             },
-            t: rng.range(-3.0, 3.0),
+            t: if close {
+                equator + way(rng.unit()) * 10f64.powf(rng.range(-3.0, -0.5))
+            } else {
+                rng.range(-3.0, 3.0)
+            },
             kept: Kept::Meridian,
             line: way(rng.unit()),
             wall: way(rng.unit()),
-            runs: (rng.range(0.05, 0.5), rng.range(0.05, 0.5)),
+            runs: (
+                rng.range(0.05, 1.0),
+                rng.range(0.05, if close { 2.0 } else { 0.5 }),
+            ),
         };
-        let at = c.at();
-        let end = c.t + c.wall * c.runs.1;
-        // The whole arc on the oval, and off its own meridian past the vertex.
-        let arc = |k: i32| c.t + (end - c.t) * f64::from(k) / 64.0;
-        let off = (c.cut.azimuth(arc(1)) - at.0).signum();
-        let whole = (0..=64).all(|k| c.cut.half_chord(arc(k)) > 1e-3)
-            && (1..=64).all(|k| (c.cut.azimuth(arc(k)) - at.0) * off > 0.0);
-        if !whole {
+        if c.crosses_itself() {
             continue;
         }
+        let at = c.at();
         convex += u32::from(c.turns() < PI);
         let size = 10f64.powf(rng.range(-4.0, 0.0)) * c.runs.0.min(c.runs.1);
         let mut span = |c: f64| {
@@ -265,6 +289,7 @@ fn a_meridian_corners_reading_holds_the_faces_part_of_its_cell() {
                 let v = on(cell.1, j, 24);
                 [
                     (c.cut.azimuth(v) + 1e-9 * c.wall, v),
+                    (c.cut.azimuth(v) - 1e-9 * c.wall, v),
                     (at.0 - 1e-9 * c.line, v),
                 ]
             }))

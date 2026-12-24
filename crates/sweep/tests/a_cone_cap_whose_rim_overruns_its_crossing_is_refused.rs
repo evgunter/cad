@@ -32,7 +32,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, UnitVec3, Vec3};
 use profile::{ProfileLoop, RawLoop};
 use sweep::{Revolution, revolve};
-use topo::construction::{Construct as _, FaceSurface, MevSite, Rechart};
+use topo::construction::{Construct as _, FaceSurface, MevSite, Rechart, Redescription};
 use topo::{Body, Built, EulerOpError};
 
 use crate::revolve_common::{axis_y, validated};
@@ -64,7 +64,10 @@ fn arc(a: f64, b: f64, tol: Tol) -> NurbsCurve3<f64> {
         side.push(x);
         x += x.signum() * x.abs().min(step);
     }
+    // The middle is a break, so the span that joins the two sides is no
+    // longer than the others.
     let mut breaks: Vec<f64> = side.iter().map(|x| a + x).collect();
+    breaks.push(a + half);
     breaks.extend(side.iter().rev().map(|x| b - x));
     let (mut control, mut knots) = (vec![at(a)], vec![0.0; 4]);
     for p in breaks.windows(2) {
@@ -183,7 +186,7 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
             let carrier = arc(a, z, tol);
             Some((
                 key,
-                EdgeCurveSpec {
+                Redescription::TakesCurve(EdgeCurveSpec {
                     description: EdgeDescriptionSpec::Intersection {
                         pair: SurfacePair::new(cone, wall),
                         selector: CurveSelector::Witness(carrier.eval(0.5)),
@@ -191,7 +194,7 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
                     carrier: Curve3::Nurbs(Arc::new(carrier)),
                     param_start: 0.0,
                     param_end: 1.0,
-                },
+                }),
             ))
         })
         .collect();

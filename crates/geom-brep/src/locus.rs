@@ -163,7 +163,7 @@ pub fn tangent_locus<T: Decide>(
         b,
         reach,
         band,
-        None::<fn(UnitVec3<T>) -> [Option<(T, T)>; 2]>,
+        None::<fn(Point3<T>, UnitVec3<T>) -> [Option<(T, T)>; 2]>,
     )
 }
 
@@ -178,14 +178,14 @@ pub fn tangent_locus_kinds(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
 }
 
 /// [`tangent_locus`] of two faces on `a` and `b`, whose extents settle
-/// an in-band reading: `extents` gives each face's least and greatest
-/// coordinate along a unit direction about the world origin, padded,
+/// an in-band reading: `extents` gives how far each face runs either way
+/// from a point along a unit direction, `(least, greatest)`, padded,
 /// `a`'s first (`None` where a face's extent does not read).
 ///
 /// That contract is the caller's to keep: an extent narrower than its
 /// face reads a reaching face clear, and nothing here can tell, since
 /// the lane holds the carriers and not the faces. `topo` keeps it by
-/// the kernel's one face box rule read in the direction's frame.
+/// the kernel's one face cover, read from the point along the direction.
 ///
 /// The carriers are read across `reach`, which encloses both faces,
 /// so an in-band reading is the carriers'. Where it escalates, the
@@ -203,7 +203,7 @@ pub fn tangent_locus_of_faces<T: Decide>(
     b: &geom::Surface<T>,
     reach: ExtentBall<T>,
     band: Band,
-    extents: impl FnOnce(UnitVec3<T>) -> [Option<(T, T)>; 2],
+    extents: impl FnOnce(Point3<T>, UnitVec3<T>) -> [Option<(T, T)>; 2],
 ) -> Result<TangentLocus<T>, TangentLocusError> {
     locus_of(a, b, reach, band, Some(extents))
 }
@@ -219,7 +219,7 @@ fn locus_of<T: Decide>(
     b: &geom::Surface<T>,
     reach: ExtentBall<T>,
     band: Band,
-    extents: Option<impl FnOnce(UnitVec3<T>) -> [Option<(T, T)>; 2]>,
+    extents: Option<impl FnOnce(Point3<T>, UnitVec3<T>) -> [Option<(T, T)>; 2]>,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
     // The witness reads the ball its callers hand it
     // (`crate::extent`'s module docs).
@@ -614,21 +614,21 @@ impl<T: Decide> Pending<T> {
 /// **A closed-form pair's cross-section across its locus**, where a
 /// face that does not reach the locus is read against the other
 /// carrier. `across` is the unit direction perpendicular to the locus
-/// in the plane both carriers are tangent to, and `at` the locus's
-/// coordinate along it about the world origin.
+/// in the plane both carriers are tangent to, and `at` a point as far
+/// along `across` as the locus, which a face's extent is read from.
 ///
 /// Each carrier is a line (a plane) or a circle (a cylinder) in every
 /// section perpendicular to the first cylinder's axis, the plane's
 /// axis in the plane×cylinder arm; `slack` bounds how far the second
 /// carrier stands, across the reach, from its section at the feet (the
 /// tilt the axis row allows, levered across the reach). A point of a
-/// face whose coordinate along `across` stands `s` or more off `at` is
+/// face that stands `s` or more off `at` along `across` is
 /// then at least [`Section::clearance`] off the other carrier, so a
 /// face whose padded extent stands there lies definitely clear of the
 /// other face.
 struct Section<T: Real> {
     across: UnitVec3<T>,
-    at: T,
+    at: Point3<T>,
     walls: Walls<T>,
 }
 
@@ -662,7 +662,7 @@ impl<T: Decide> Section<T> {
             UnitVec3::new(pc.a.get().cross(pc.n) * pc.r.get(), LocusRead::Across, band).ok()?;
         let tilt = frame.c.abs() * reach.lever_from(frame.o).length();
         Some(Self {
-            at: across.get().dot(frame.o - Point3::origin()),
+            at: frame.o,
             across,
             walls: Walls::PlaneCylinder {
                 plane_first,
@@ -690,7 +690,7 @@ impl<T: Decide> Section<T> {
         let foot2 = axes.foot1 + axes.d_vec;
         let turn = (a1 - a2).norm().min((a1 + a2).norm());
         Some(Self {
-            at: across.get().dot(axes.foot1 - Point3::origin()),
+            at: axes.foot1,
             across,
             walls: Walls::Cylinders {
                 radii,
@@ -733,20 +733,20 @@ impl<T: Decide> Section<T> {
     }
 
     /// Whether some face's extent across the locus (`extents`, read
-    /// along `across`) stands far enough off it to lie definitely clear
+    /// from `at` along `across`) stands far enough off it to lie definitely clear
     /// of the other carrier, decided on `LocusRead::FaceClear`: the
     /// first clearance decided positive, `None` where none is.
     fn faces_clear(
         &self,
-        extents: impl FnOnce(UnitVec3<T>) -> [Option<(T, T)>; 2],
+        extents: impl FnOnce(Point3<T>, UnitVec3<T>) -> [Option<(T, T)>; 2],
         band: Band,
     ) -> Option<Decided> {
-        extents(self.across)
+        extents(self.at, self.across)
             .into_iter()
             .enumerate()
             .find_map(|(i, extent)| {
                 let (lo, hi) = extent?;
-                let s = (lo - self.at).max(self.at - hi);
+                let s = lo.max(T::zero() - hi);
                 decide_reported(LocusRead::FaceClear, Margin::of(self.clearance(i, s)), band)
                     .ok()
                     .filter(|decided| decided.sign == Sign::Positive)
@@ -1231,7 +1231,7 @@ mod tests {
         let reach = ExtentBall::fixture(Point3::new(0.5, 0.0, 0.0), 1.5);
         let wall = (-1.0, 1.0);
         let across = |plane_face: (f64, f64)| {
-            move |dir: UnitVec3<f64>| {
+            move |_, dir: UnitVec3<f64>| {
                 // The across direction is ±ŷ; read each face's span on it.
                 let flip = |(lo, hi): (f64, f64)| {
                     if dir.get().y > 0.0 {
@@ -1255,8 +1255,8 @@ mod tests {
             }
             other => panic!("the face off the ruling is no tangency: {other:?}"),
         }
-        match tangent_locus_of_faces(&cyl, &plane, reach, band, |d| {
-            let [p, w] = across((0.01, 0.5))(d);
+        match tangent_locus_of_faces(&cyl, &plane, reach, band, |at, d| {
+            let [p, w] = across((0.01, 0.5))(at, d);
             [w, p]
         }) {
             Err(TangentLocusError::NotTangent { predicate, .. }) => {
@@ -1271,7 +1271,7 @@ mod tests {
             ),
             (
                 "unread",
-                tangent_locus_of_faces(&plane, &cyl, reach, band, |_| [None, None]),
+                tangent_locus_of_faces(&plane, &cyl, reach, band, |_, _| [None, None]),
             ),
         ] {
             match read {
@@ -1302,7 +1302,7 @@ mod tests {
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 1.0, 0.0), 2.0);
         let across = |second: (f64, f64)| {
-            move |dir: UnitVec3<f64>| {
+            move |_, dir: UnitVec3<f64>| {
                 let flip = |(lo, hi): (f64, f64)| {
                     if dir.get().z > 0.0 {
                         (lo, hi)
@@ -1370,7 +1370,7 @@ mod tests {
         // `which` is the face whose extent starts `s` off the ruling, the
         // other spanning it.
         let read = |a: &Surface<f64>, b: &Surface<f64>, z_across: bool, which: usize, s: f64| {
-            tangent_locus_of_faces(a, b, reach, band, move |dir: UnitVec3<f64>| {
+            tangent_locus_of_faces(a, b, reach, band, move |_, dir: UnitVec3<f64>| {
                 let positive = if z_across { dir.get().z } else { dir.get().y } > 0.0;
                 let span = |(lo, hi): (f64, f64)| if positive { (lo, hi) } else { (-hi, -lo) };
                 let mut out = [Some(span((-1.0, 1.0))), Some(span((-1.0, 1.0)))];
@@ -1444,7 +1444,7 @@ mod tests {
             }
         };
         let bracket = geom_core::k_stats::Bracket::open();
-        let out = tangent_locus_of_faces(&plane, &lifted, reach, band, |d| {
+        let out = tangent_locus_of_faces(&plane, &lifted, reach, band, |_, d| {
             [Some(flip(d, (1e-6, 0.5))), Some(flip(d, (0.5, 1.0)))]
         });
         let log = bracket.finish();

@@ -11,10 +11,11 @@ use std::sync::Arc;
 
 use editor_core::analysis::ParamBox;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
-    apply, evaluate,
+    apply,
 };
 use geom_core::sym::{Sym, SymBudget, SymRules, with_session_rules};
 use geom_core::{Interval, Tol};

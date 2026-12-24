@@ -196,6 +196,8 @@ mod recorded_directions;
 mod review_fillet_recourse_arm_r2_probes;
 #[path = "unclosed_chain_review.rs"]
 mod unclosed_chain_review;
+#[path = "whole_ellipse.rs"]
+mod whole_ellipse;
 
 #[path = "review_r2_differential.rs"]
 mod review_r2_differential;

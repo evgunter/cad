@@ -36,9 +36,9 @@
 use crate::corpus;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, RimSupport, RoleSeg,
-    evaluate,
 };
 use fixture::{ang, edge_of, insert, len, on_frame, revolve_about, table};
 use geom::Surface;
