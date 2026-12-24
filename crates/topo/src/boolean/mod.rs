@@ -656,7 +656,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::OnArm => "whether a point of an edge is as near its vertex as asked",
             R::Clear => "which side of a face a point of an edge along it stands on",
-            _ => return None,
+            R::InCornerAfterLeaving
+            | R::InCornerBeforeArriving
+            | R::InCornerTurn
+            | R::InCornerStraight
+            | R::InCornerStraddle
+            | R::InCornerBend
+            | R::InCornerBendStraddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
