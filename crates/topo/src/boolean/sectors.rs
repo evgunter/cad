@@ -6751,6 +6751,38 @@ mod spline_charge_rows {
         );
     }
 
+    /// **A curve tangent to a cone has its side**: a circle leaving along a
+    /// ruling, or square to one, bending out of the cone or in under it.
+    #[test]
+    fn a_curve_tangent_to_a_cone_is_read_off_it() {
+        let alpha = 0.5_f64;
+        let (s, c) = alpha.sin_cos();
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
+        let (at, up) = (Point3::new(s, 0.0, c), Vec3::new(c, 0.0, -s));
+        for ahead in [Vec3::new(s, 0.0, c), Vec3::unit_y()] {
+            for (toward, side) in [(up, SideCode::Out), (-up, SideCode::In)] {
+                let circle = geom::Curve3::circle(
+                    at + toward * 0.2,
+                    (-toward).cross(ahead),
+                    geom_core::Size::fixture(0.2),
+                    -toward,
+                );
+                let edge = EdgeRun {
+                    carrier: circle,
+                    params: (0.0, 1.0),
+                    from: geom_brep::curve_pair::SpanEnd::Start,
+                };
+                let normal = OutwardNormal::from_chart(up, geom_brep::FaceSense::ALONG);
+                let refuses = super::InBandDeparture::Refuses;
+                let got = super::departure_code(&edge, &cone, normal, refuses, band());
+                assert_eq!(got.unwrap(), Some(side), "{ahead:?} toward {toward:?}");
+            }
+        }
+    }
+
     /// **A bound whose curve no departure reads is charged for its own bend**:
     /// a circle of radius 1/600 m leaves the bump at `θ = √(1200·zero)` out of
     /// it (`1.1e-3` rad at the default band) and bends back through it, out by
