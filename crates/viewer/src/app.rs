@@ -3822,7 +3822,7 @@ impl ViewerApp {
         // refusal until the seam they name succeeds, and this is a
         // count the frame re-takes. A profile left out of the
         // picture is otherwise a document without it.
-        if let Some(badge) = frame::profiles_badge(self.viewport_reads.profiles_undrawn) {
+        if let Some(badge) = frame::outlines_badge(self.viewport_reads.outlines_undrawn) {
             draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
         }
         // And the held edges the mark could not tell held or not.
@@ -4258,8 +4258,8 @@ impl eframe::App for ViewerApp {
 pub(crate) struct ViewportReads {
     /// How many committed profiles the viewport drew nothing of
     /// (`crate::sketch::CommittedProfiles::undrawn`), for
-    /// [`frame::profiles_badge`].
-    pub(crate) profiles_undrawn: usize,
+    /// [`frame::outlines_badge`].
+    pub(crate) outlines_undrawn: usize,
     /// What the index could not name on the held edge set's body
     /// (`marks::EdgeOverlay::held_refused`), for
     /// [`frame::held_edges_badge`].
@@ -6837,9 +6837,8 @@ mod properties_pane_tests {
         };
         use crate::tools::ToolKind;
         Host::Section(match kind {
-            ToolKind::Loft | ToolKind::Sweep | ToolKind::ProfileOnFace | ToolKind::RevolveAxis => {
-                ADD_FEATURE
-            }
+            ToolKind::Loft | ToolKind::Sweep | ToolKind::ProfileOnFace => ADD_FEATURE,
+            ToolKind::RevolveAxis => return Host::OnAProfile(ADD_FEATURE),
             ToolKind::Place => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
@@ -6857,9 +6856,28 @@ mod properties_pane_tests {
     enum Host {
         /// Under a collapsed Properties section, by its header.
         Section(&'static str),
+        /// Under a collapsed Properties section, by its header, and
+        /// waiting for a profile to be selected.
+        OnAProfile(&'static str),
         /// On a selected node's reads row, beside the slot it re-picks:
         /// the startup extrude's profile row, here.
         ReadsRow,
+    }
+
+    /// Click `section` open and press the button reading `text` that it
+    /// brings: the pane of what is selected may offer the same act.
+    fn press_in(driven: &mut Driven, section: &str, text: &str) {
+        let before = driven.frame(Vec::new());
+        driven.click(section);
+        let brought: Vec<_> = driven
+            .frame(Vec::new())
+            .into_iter()
+            .filter(|landed| landed.0 == text && !before.contains(landed))
+            .collect();
+        let [(_, at)] = brought[..] else {
+            panic!("{section:?} brings one {text:?}: {brought:?}");
+        };
+        driven.click_at(at.center());
     }
 
     /// Every text the app painted once the plate fixture has
@@ -6889,7 +6907,7 @@ mod properties_pane_tests {
         clicked(&mut app, picks(body));
         let landed = settle(&mut app, quiescent, |app| paint(app, Vec::new()));
         {
-            let Host::Section(section) = section_of(tool) else {
+            let (Host::Section(section) | Host::OnAProfile(section)) = section_of(tool) else {
                 unreachable!("{tool:?}: a tool painted here is hosted by a section")
             };
             let at = landed
@@ -10766,13 +10784,17 @@ mod properties_pane_tests {
                     "{kind:?}'s button is painted before {host:?} opens: {closed:?}"
                 );
                 match host {
-                    Host::Section(section) => driven.click(section),
+                    Host::Section(section) => press_in(&mut driven, section, &kind.button()),
+                    Host::OnAProfile(section) => {
+                        driven.select(Selection::Node(startup_node(0)));
+                        press_in(&mut driven, section, &kind.button());
+                    }
                     Host::ReadsRow => {
                         driven.select(Selection::Node(extrude()));
                         unfold(&mut driven, "Reads (");
+                        driven.click(&kind.button());
                     }
                 }
-                driven.click(&kind.button());
                 let opened = driven.app.tools.open_kind();
                 driven.app.tools.close();
                 // A menu closes with the click in it; the selection
@@ -10790,7 +10812,8 @@ mod properties_pane_tests {
 
     /// **Opening a tool writes nothing to the document**: each kind's
     /// button pressed with each kind of thing selected leaves the
-    /// committed document equal and undo with nothing new to take back.
+    /// committed document equal and undo with nothing new to take back,
+    /// and so does one that waits for a profile, pressed without one.
     /// Red where a tool whose first pick is its commit is handed the
     /// selection as a pick, as the Place tool would be a body.
     #[test]
@@ -10851,25 +10874,30 @@ mod properties_pane_tests {
             for kind in ToolKind::ALL {
                 driven.select(selection.clone());
                 driven.settle();
-                match section_of(kind) {
-                    Host::Section(section) => driven.click(section),
+                let host = section_of(kind);
+                match host {
+                    Host::Section(section) | Host::OnAProfile(section) => {
+                        press_in(&mut driven, section, &kind.button());
+                    }
                     // Drawn on a node that reads something, and nowhere else.
                     Host::ReadsRow if selection == Selection::Node(extrude()) => {
                         unfold(&mut driven, "Reads (");
+                        driven.click(&kind.button());
                     }
                     Host::ReadsRow => continue,
                 }
-                driven.click(&kind.button());
                 driven.settle();
+                let waits =
+                    matches!(host, Host::OnAProfile(_)) && selection != Selection::Node(profile);
                 assert_eq!(
                     driven.app.tools.open_kind(),
-                    Some(kind),
+                    (!waits).then_some(kind),
                     "the premise, with {selection:?}"
                 );
                 let session = &driven.app.session;
                 assert!(
                     session.committed_doc() == &doc && session.history().len() == steps,
-                    "{kind:?} opened with {selection:?} wrote to the document"
+                    "{kind:?}'s button pressed with {selection:?} wrote to the document"
                 );
                 driven.app.tools.close();
             }
@@ -15550,6 +15578,88 @@ mod properties_pane_tests {
                 Some(driven.app.session.generation()),
                 "{why}: its own is drawn in the end"
             );
+        }
+    }
+
+    /// **A run that stopped leaves what is drawn as it was**, whether it
+    /// was canceled or ran out of its budget: the run landed before it stays
+    /// the landed one, the picture of that run still comes, and its checks
+    /// say what they said. Red if a run that stopped lands, or if its
+    /// landing drops the picture under way.
+    #[test]
+    fn a_run_that_stopped_leaves_what_is_drawn_as_it_was() {
+        const FRAMES: usize = 4;
+        for canceled in [false, true] {
+            let mut made = None;
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                let tol = pncad::tolerance::witness();
+                let (mut doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+                // A second copy of the first block, where the first is.
+                doc = crate::test_support::placed(&doc, blocks[0], tol).0;
+                let axis = pncad::document::TargetAxis::Y;
+                let (doc, row) =
+                    crate::test_support::row_of_copies(&doc, blocks[0], 2, (axis, 0.1), tol);
+                let reach = doc.node_reach(row);
+                let index = reach.chain().expect("a family")[0];
+                made = Some((blocks[0], index));
+                app.session = crate::session::DocSession::inline(doc, tol)
+                    .with_checker(Box::new(quick_checker()));
+                app.picks = crate::pickcache::PickCache::new(Box::new(Building {
+                    frames: FRAMES,
+                    polls: 0,
+                    running: None,
+                    waiting: None,
+                }));
+            });
+            let (block, index) = made.expect("a block and a row");
+            let said = |painted: &[(String, egui::Rect)]| -> Vec<String> {
+                (painted.iter().map(|(run, _)| run.clone()))
+                    .filter(|run| run.starts_with("checks:") || run.starts_with("at rest:"))
+                    .collect()
+            };
+            let words = said(&driven.quiet());
+            assert_eq!(words.len(), 2, "the premise, both badges: {words:?}");
+            let from = driven.app.drawn.generation();
+            let thicker = |by| SessionOp::SetSlot {
+                node: block,
+                slot: SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(by),
+            };
+            driven.app.perform_batch(vec![thicker(0.03)]);
+            driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+            let landed = driven.app.session.landed_generation().expect("a run");
+            assert_ne!(Some(landed), from, "the premise: the edit landed");
+            assert_eq!(driven.app.drawn.generation(), from, "and is not drawn yet");
+            driven.app.perform_batch(if canceled {
+                vec![thicker(0.04), SessionOp::CancelEvaluation]
+            } else {
+                vec![SessionOp::SetVariable {
+                    var: index,
+                    value: crate::props::SlotValue::Count(i64::from(u32::MAX)),
+                }]
+            });
+            for frame in 0..3 * FRAMES {
+                let now = said(&driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]));
+                let why = format!("canceled {canceled}, frame {frame}");
+                let stopped = driven.app.session.outstanding();
+                assert_eq!(
+                    canceled,
+                    stopped == crate::session::Outstanding::Canceled,
+                    "{why}: {stopped:?}"
+                );
+                assert_eq!(
+                    driven.app.session.landed_generation(),
+                    Some(landed),
+                    "{why}"
+                );
+                let drawn = driven.app.drawn.generation();
+                if drawn != Some(landed) {
+                    assert_eq!(drawn, from, "{why}");
+                    assert!(driven.app.picks.builds(landed), "{why}: it still comes");
+                }
+                assert_eq!(now, words, "{why}");
+            }
+            assert_eq!(driven.app.drawn.generation(), Some(landed), "{canceled}");
         }
     }
 
@@ -21332,7 +21442,7 @@ mod properties_pane_tests {
         // viewport not drawn, the same held set and the same refusing
         // index badge nothing, and drawn again they badge again. Only
         // `held_edges_refused` is non-zero here, so the whole-value
-        // asserts below guard that member alone; `profiles_undrawn`
+        // asserts below guard that member alone; `outlines_undrawn`
         // waits on a fixture that makes it non-zero
         // (`work/chrome/committed-profiles-undrawn-has-no-witness.md`).
         assert_ne!(
@@ -25665,7 +25775,12 @@ mod properties_pane_tests {
             for text in ["a/2", "30 deg"] {
                 let formula = crate::session::parse_text(&before, text).expect("it parses");
                 assert!(
-                    pncad::document::slot_admits(outline(0, StepArg::PointX), &formula).is_err(),
+                    pncad::document::slot_admits(
+                        outline(0, StepArg::PointX),
+                        crate::sketch::ReadAs::Loops,
+                        &formula
+                    )
+                    .is_err(),
                     "premise: an angle is no length"
                 );
                 let words = "that is an angle, and this is a length";
@@ -25846,7 +25961,7 @@ mod properties_pane_tests {
             };
             let why = failure.line.to_string();
             assert!(
-                why.contains(&outline(2, StepArg::TargetX).label()),
+                why.contains(&outline(2, StepArg::TargetX).label(crate::sketch::ReadAs::Loops)),
                 "named at its row as drawn: {why}"
             );
         }
@@ -25926,7 +26041,7 @@ mod properties_pane_tests {
                     driven.row(profile(), slot).unit,
                     Some(pncad::quantity::CM.def()),
                     "{} is written in the unit picked",
-                    slot.label()
+                    slot.label(crate::sketch::ReadAs::Loops)
                 );
             }
             // The menu lists each field's doors under its tag: the first
@@ -28414,6 +28529,15 @@ mod properties_pane_tests {
                 }],
             ),
             (
+                "ellipse",
+                vec![Step::Ellipse {
+                    centre: p(0.03, 0.02),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
+                    a: 0.02,
+                    b: 0.01,
+                }],
+            ),
+            (
                 "rectangle",
                 vec![Step::Rectangle {
                     centre: p(0.03, 0.02),
@@ -28652,6 +28776,15 @@ mod properties_pane_tests {
                 vec![Step::Circle {
                     centre: p(0.03, 0.02),
                     radius: 0.015,
+                }],
+            ),
+            (
+                "ellipse",
+                vec![Step::Ellipse {
+                    centre: p(0.03, 0.02),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
+                    a: 0.02,
+                    b: 0.01,
                 }],
             ),
             (

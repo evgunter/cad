@@ -755,7 +755,7 @@ pub(crate) fn edit_door_ui(
             };
             let at = (usize::try_from(loop_).ok()?, usize::try_from(step).ok()?);
             (at.0 == index).then(|| {
-                let why = StepsEdit::judge_text(at, arg, text, landed).err();
+                let why = StepsEdit::judge_text((read, at), arg, text, landed).err();
                 (at.1, arg, text.to_owned(), why)
             })
         });
@@ -1796,89 +1796,89 @@ pub(crate) fn step_rows_ui(
                     }
                 };
                 let shown = verb.map_or(PICK_A_VERB, |verb| verb.phrase_at(state));
-                let combo = crate::widgets::combo(ui, (salt, "verb", index), shown, VERB_WIDTH)
-                    // Every verb in view at once, as far as the window
-                    // allows: a list scrolled past half its verbs hides the
-                    // ones a person is choosing between.
-                    .height(VERB_MENU_HEIGHT)
-                    .show_ui(ui, |ui| {
-                        ui.set_min_width(VERB_MENU_WIDTH);
-                        ui.set_max_width(VERB_MENU_WIDTH);
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        let driven = args.driven(place);
-                        for &option in Verb::ALL {
-                            let picked = || {
-                                reverb(
-                                    (index, option, state),
-                                    (&viewed, places[index], blank),
-                                    within,
-                                    args.notation(),
-                                    tol,
+                let combo = crate::widgets::combo(ui, (salt, "verb", index), shown, VERB_WIDTH);
+                // Every verb in view at once, as far as the window
+                // allows: a list scrolled past half its verbs hides the
+                // ones a person is choosing between.
+                let height = ui.ctx().content_rect().height() - VERB_MENU_SPARE;
+                let combo = crate::widgets::tall_list(ui, combo, height, |ui| {
+                    ui.set_min_width(VERB_MENU_WIDTH);
+                    ui.set_max_width(VERB_MENU_WIDTH);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let driven = args.driven(place);
+                    for &option in Verb::ALL {
+                        let picked = || {
+                            reverb(
+                                (index, option, state, read),
+                                (&viewed, places[index], blank),
+                                within,
+                                args.notation(),
+                                tol,
+                            )
+                        };
+                        let drops = || match (&listed[index], picked()) {
+                            (Some(was), RowEdit::Replace { step, .. }) => {
+                                crate::widgets::drops_driven(
+                                    &driven,
+                                    &sketch::step_args(was),
+                                    &sketch::step_args(&step),
+                                    option.phrase_at(state),
                                 )
-                            };
-                            let drops = || match (&listed[index], picked()) {
-                                (Some(was), RowEdit::Replace { step, .. }) => {
-                                    crate::widgets::drops_driven(
-                                        &driven,
-                                        &sketch::step_args(was),
-                                        &sketch::step_args(&step),
-                                        option.phrase_at(state),
-                                    )
+                            }
+                            _ => None,
+                        };
+                        let refusal = if Some(option) == verb {
+                            None
+                        } else if let Err(state) = sketch::admits_at(state, option) {
+                            Some(sketch::refused_verb_hover(option, state, read))
+                        } else if let Some(why) =
+                            closes_a_path(read).filter(|_| closes_a_loop(option))
+                        {
+                            Some(why)
+                        } else if let Some(why) = whole_loop_refusal(&verbs, index, option) {
+                            Some(why.to_owned())
+                        } else if driven.is_empty() || blank {
+                            None
+                        } else {
+                            drops()
+                        };
+                        ui.horizontal(|ui| {
+                            // `add_enabled` on the widget itself, not
+                            // an `add_enabled_ui` around it: the reason
+                            // a choice is greyed out is told through
+                            // `on_disabled_hover_text`, and that is a
+                            // `Response`'s door.
+                            let choice = ui.add_enabled(
+                                refusal.is_none(),
+                                egui::Button::selectable(
+                                    Some(option) == verb,
+                                    option.phrase_at(state),
+                                )
+                                .min_size(egui::vec2(VERB_WIDTH, 0.0)),
+                            );
+                            // One line per verb, so the whole list is in
+                            // view; the sentence in full is the hover.
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(option.meaning_as(read)).weak().small(),
+                                )
+                                .truncate(),
+                            );
+                            match refusal {
+                                Some(why) => {
+                                    choice.on_disabled_hover_text(why);
                                 }
-                                _ => None,
-                            };
-                            let refusal = if Some(option) == verb {
-                                None
-                            } else if let Err(state) = sketch::admits_at(state, option) {
-                                Some(sketch::refused_verb_hover(option, state, read))
-                            } else if let Some(why) =
-                                closes_a_path(read).filter(|_| closes_a_loop(option))
-                            {
-                                Some(why)
-                            } else if let Some(why) = whole_loop_refusal(&verbs, index, option) {
-                                Some(why.to_owned())
-                            } else if driven.is_empty() || blank {
-                                None
-                            } else {
-                                drops()
-                            };
-                            ui.horizontal(|ui| {
-                                // `add_enabled` on the widget itself, not
-                                // an `add_enabled_ui` around it: the reason
-                                // a choice is greyed out is told through
-                                // `on_disabled_hover_text`, and that is a
-                                // `Response`'s door.
-                                let choice = ui.add_enabled(
-                                    refusal.is_none(),
-                                    egui::Button::selectable(
-                                        Some(option) == verb,
-                                        option.phrase_at(state),
-                                    )
-                                    .min_size(egui::vec2(VERB_WIDTH, 0.0)),
-                                );
-                                // One line per verb, so the whole list is in
-                                // view; the sentence in full is the hover.
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(option.meaning_as(read)).weak().small(),
-                                    )
-                                    .truncate(),
-                                );
-                                match refusal {
-                                    Some(why) => {
-                                        choice.on_disabled_hover_text(why);
-                                    }
-                                    None => {
-                                        let choice =
-                                            choice.on_hover_text(sketch::verb_hover(option, read));
-                                        if choice.clicked() && Some(option) != verb {
-                                            edit = edit.take().or_else(|| Some(picked()));
-                                        }
+                                None => {
+                                    let choice =
+                                        choice.on_hover_text(sketch::verb_hover(option, read));
+                                    if choice.clicked() && Some(option) != verb {
+                                        edit = edit.take().or_else(|| Some(picked()));
                                     }
                                 }
-                            });
-                        }
-                    });
+                            }
+                        });
+                    }
+                });
                 verb_menu = Some(combo.response.id);
                 if let Some(verb) = verb {
                     combo.response.on_hover_text(sketch::verb_hover(verb, read));
@@ -1895,7 +1895,7 @@ pub(crate) fn step_rows_ui(
                         &viewed[(place + 1).min(viewed.len())..],
                     );
                     if let Some(placed) =
-                        sketch::replaced(&was, step, around, within, args.notation(), tol)
+                        sketch::replaced(&was, (step, read), around, within, args.notation(), tol)
                     {
                         *step = placed;
                     }
@@ -2017,10 +2017,11 @@ fn adds_step(rows: &[Row]) -> bool {
 /// point, which is what follows a start. The line is also what follows
 /// where the last verb's step would be refused and the line would not.
 ///
-/// **A path goes straight on** from the leg it ends at, and turns only
-/// where its author turns it: what is swept along it is refused at a
-/// corner that it reaches across, which a section about its own origin
-/// does at every one.
+/// **A path goes on along its heading**, by a length or an angle and to
+/// no point, so an edit of an earlier leg carries the later ones along: a
+/// straight leg from the leg it ends at, and an arc after the step that
+/// says it goes on smoothly, which a straight leg does without it. It
+/// turns a corner only where its author turns one.
 ///
 /// `None` where the tip takes neither, or is not known (a step before it
 /// is refused): the person picks.
@@ -2033,14 +2034,16 @@ fn next_step(
 ) -> Option<Step<f64>> {
     let tip = tip?;
     let last = steps.last()?.verb();
-    let verbs = match read {
-        ReadAs::Loops => [last, Verb::LineTo],
-        ReadAs::Path => [Verb::ContinueTo, Verb::LineTo],
+    let verbs: &[Verb] = match read {
+        ReadAs::Loops => &[last, Verb::LineTo],
+        ReadAs::Path if last == Verb::Tangent => &[Verb::ArcTo],
+        ReadAs::Path => &[Verb::Line, Verb::LineTo],
     };
-    let ways: Vec<Step<f64>> = (verbs.into_iter())
-        .filter(|&verb| sketch::admits_at(Some(tip), verb).is_ok())
-        .map(|verb| {
-            sketch::placed_step((verb, Some(tip)), None, (steps, &[]), within, notation, tol)
+    let ways: Vec<Step<f64>> = (verbs.iter())
+        .filter(|&&verb| sketch::admits_at(Some(tip), verb).is_ok())
+        .map(|&verb| {
+            let verb = (verb, Some(tip), read);
+            sketch::placed_step(verb, None, (steps, &[]), within, notation, tol)
         })
         .collect();
     let clean = |step: &&Step<f64>| sketch::stands_clean(&[steps, &[**step]].concat(), tol);
@@ -2053,7 +2056,7 @@ fn next_step(
 /// row's step goes in between `viewed`'s, a step row's is replaced and
 /// keeps the numbers both verbs have.
 fn reverb(
-    (index, verb, state): (usize, Verb, Option<TipState>),
+    (index, verb, state, read): (usize, Verb, Option<TipState>, ReadAs),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
@@ -2064,7 +2067,7 @@ fn reverb(
     RowEdit::Replace {
         index,
         step: sketch::placed_step(
-            (verb, state),
+            (verb, state, read),
             viewed[place..after].first(),
             (&viewed[..place], &viewed[after..]),
             within,
@@ -2351,9 +2354,9 @@ const NO_DOORS: &str = "its values get their doors once this change is evaluated
 const VERB_WIDTH: f32 = 130.0;
 /// How wide the verb menu opens: a phrase and its sentence.
 const VERB_MENU_WIDTH: f32 = 640.0;
-/// The tallest the verb menu opens before it scrolls: past any window,
-/// so the window's height is what bounds it.
-const VERB_MENU_HEIGHT: f32 = 4000.0;
+/// How much shorter than the window the verb menu stops and scrolls: its
+/// own frame, and a little of the window either side.
+const VERB_MENU_SPARE: f32 = 24.0;
 
 /// Why a row's move-earlier control is not live.
 const STEP_IS_FIRST: &str = "it is already the first step";
@@ -2442,7 +2445,7 @@ mod tests {
         let tol = Tol::witness();
         let place = |verb, tip, before: &[Step<f64>]| {
             sketch::placed_step(
-                (verb, tip),
+                (verb, tip, crate::sketch::ReadAs::Loops),
                 None,
                 (before, &[]),
                 None,
@@ -2560,7 +2563,7 @@ mod tests {
                         continue;
                     }
                     let now = sketch::placed_step(
-                        (verb, state),
+                        (verb, state, crate::sketch::ReadAs::Loops),
                         Some(&was),
                         (&before, &[]),
                         None,
@@ -2613,7 +2616,7 @@ mod tests {
             tried += 1;
             let now = sketch::replaced(
                 &was,
-                &spec(Target::Start),
+                (&spec(Target::Start), sketch::ReadAs::Loops),
                 (&before, &[]),
                 None,
                 Notation::DEFAULT,
@@ -2678,12 +2681,24 @@ mod tests {
                     }
                     let to = Step::ArcTo(to);
                     let around = (&before[..], &[][..]);
-                    let Some(now) =
-                        sketch::replaced(&was, &to, around, None, Notation::DEFAULT, tol)
-                    else {
+                    let Some(now) = sketch::replaced(
+                        &was,
+                        (&to, sketch::ReadAs::Loops),
+                        around,
+                        None,
+                        Notation::DEFAULT,
+                        tol,
+                    ) else {
                         continue;
                     };
-                    let main = sketch::placed(to, None, around, None, Notation::DEFAULT, tol);
+                    let main = sketch::placed(
+                        (to, sketch::ReadAs::Loops),
+                        None,
+                        around,
+                        None,
+                        Notation::DEFAULT,
+                        tol,
+                    );
                     tried += 1;
                     if stands(main) == 0 && stands(now) != 0 {
                         bad.push(format!("{spec:?}; now {now:?}; a fresh one {main:?}"));
@@ -4532,7 +4547,7 @@ mod tests {
             .remove(2);
         let state = sketch::tip_state_at(&steps, 1, tol);
         let picked = super::reverb(
-            (1, Verb::ArcTo, state),
+            (1, Verb::ArcTo, state, sketch::ReadAs::Loops),
             (&steps, 1, false),
             None,
             Notation::CANONICAL,
@@ -5390,7 +5405,7 @@ mod tests {
             !session.committed_doc().bit_eq(&before),
             "the removal landed"
         );
-        let ev = pncad::document::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             session.committed_doc(),
             None,
             &pncad::document::CancelToken::new(),
@@ -6165,9 +6180,22 @@ mod tests {
             Step::ContinueTo(Target::Point(_)) => Step::ContinueTo(Target::Point(far)),
             Step::TangentArcTo(Target::Point(_)) => Step::TangentArcTo(Target::Point(far)),
             Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
+            Step::EllipseTo { winding, .. } => Step::EllipseTo {
+                c: far,
+                along: pncad::geom_core::Vec2::new(HUGE, HUGE),
+                factor: HUGE,
+                winding,
+                target: Target::Point(far),
+            },
             Step::Circle { .. } => Step::Circle {
                 centre: far,
                 radius: HUGE,
+            },
+            Step::Ellipse { .. } => Step::Ellipse {
+                centre: far,
+                along: pncad::geom_core::Vec2::new(HUGE, HUGE),
+                a: HUGE,
+                b: HUGE,
             },
             Step::Rectangle { .. } => Step::Rectangle {
                 centre: far,

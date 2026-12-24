@@ -1327,9 +1327,10 @@ mod tests {
     const HEIGHT: f64 = 0.0125;
 
     fn measure_fixture() -> MeasureFixture {
+        use editor_core::test_support::evaluate;
         use pncad::document::{
             AssertionRelation, CancelToken, Doc, EvalOptions, Formula, MeasurePrimitive, Node,
-            SitedRef, evaluate,
+            SitedRef,
         };
         use pncad::geom_core::Tol;
         use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};
@@ -1853,7 +1854,7 @@ mod tests {
         let assertion = fixture.row(fixture.holds);
         let driven = SlotRow {
             slot: SlotId::Distance,
-            label: SlotId::Distance.label(),
+            label: SlotId::Distance.label(crate::sketch::ReadAs::Loops),
             dimension: Dimension::Length,
             structural: false,
             driver: SlotDriver::Expression {

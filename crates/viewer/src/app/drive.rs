@@ -600,13 +600,20 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 
 /// **Nothing the toolbar's progress read names can change before the
 /// next op**: every key and click that arrived is done, no wait is
-/// outstanding (so the document landed and its evaluation is current), the
-/// landing's product is gathered and checked, the index attempt is
-/// answered, and every act a control offers has been
+/// outstanding (so the document landed, and its evaluation is current or
+/// stopped for good), the landing's product is gathered and checked, the
+/// index attempt is answered, and every act a control offers has been
 /// tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
+    use crate::frame::Progress;
+    use crate::pickcache::IndexSeam::Idle;
     app.pressed.is_done()
-        && app.progress().is_none()
+        && matches!(
+            app.progress(),
+            None | Some(
+                Progress::Canceled { index: Idle } | Progress::Exhausted { index: Idle, .. }
+            )
+        )
         && !app.session.checking()
         && index_answered(app)
         && !app.session.trying()

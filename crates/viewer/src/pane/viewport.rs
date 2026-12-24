@@ -3518,7 +3518,7 @@ impl ViewerBehavior<'_> {
         let mut profiles = CommittedLanes::default();
         let mut datums = Vec::new();
         if let Some((doc, evaluation)) = self.session.landed_pair() {
-            (self.viewport_reads.profiles_undrawn, datums) = push_committed(
+            (self.viewport_reads.outlines_undrawn, datums) = push_committed(
                 &mut profiles,
                 doc,
                 evaluation,
@@ -6164,7 +6164,8 @@ mod tests {
     ///   for the node.
     #[test]
     fn a_refused_edit_hides_the_committed_profile_with_or_without_a_prefix() {
-        use pncad::document::{CancelToken, Doc, EvalOptions, evaluate};
+        use editor_core::test_support::evaluate;
+        use pncad::document::{CancelToken, Doc, EvalOptions};
         use pncad::geom_core::Point2;
         use pncad::profile::{Step, TipState, Verb};
 

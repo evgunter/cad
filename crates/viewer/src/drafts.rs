@@ -19,7 +19,7 @@ use pncad::document::{
     ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
     VarId, VarName, slot_admits,
 };
-use pncad::geom_core::{Point2, Tol};
+use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::profile::{Step, Target, Verb};
 use pncad::quantity::UnitDef;
 use pncad::topo::BooleanOp;
@@ -763,17 +763,10 @@ impl StepsEdit {
         // A name typed into the draft is read as the variable `landed`
         // names so; one it does not hold reads nothing, and says why.
         Some(match landed.resolve(&formula) {
-            Ok(read) => {
-                props::formula_row(landed, (slot, dimension), slot.label_as(self.read), &read)
-            }
+            Ok(read) => props::formula_row(landed, (slot, dimension), slot.label(self.read), &read),
             Err(fault) => props::SlotRow {
                 value: Err(props::SlotFault::Unresolved(fault)),
-                ..props::formula_row(
-                    landed,
-                    (slot, dimension),
-                    slot.label_as(self.read),
-                    &formula,
-                )
+                ..props::formula_row(landed, (slot, dimension), slot.label(self.read), &formula)
             },
         })
     }
@@ -853,13 +846,13 @@ impl StepsEdit {
     /// The parse's [`Refusal`]; [`Refusal::Edit`] for a formula of
     /// another dimension than the argument's.
     pub(crate) fn judge_text(
-        at: (usize, usize),
+        (read, at): (sketch::ReadAs, (usize, usize)),
         arg: StepArg,
         text: &str,
         doc: &Doc<ProfileProgram>,
     ) -> Result<Formula, Refusal> {
         let formula = crate::session::parse_text(doc, text)?;
-        Self::admit(at, arg, &formula)?;
+        Self::admit((read, at), arg, &formula)?;
         // As the door writes it: a lone `0` at the slot's dimension.
         Ok(if formula.is_zero() {
             Formula::zero(arg.dimension())
@@ -870,8 +863,12 @@ impl StepsEdit {
 
     /// Whether argument `arg` of held row `at` takes `formula`: the
     /// edit door's own rule ([`slot_admits`]), in its words.
-    fn admit(at: (usize, usize), arg: StepArg, formula: &Formula) -> Result<(), Refusal> {
-        admit(Self::held_slot(at, arg), formula)
+    fn admit(
+        (read, at): (sketch::ReadAs, (usize, usize)),
+        arg: StepArg,
+        formula: &Formula,
+    ) -> Result<(), Refusal> {
+        admit(Self::held_slot(at, arg), read, formula)
     }
 
     /// **What a held field's entry writes into argument `arg` of held
@@ -894,9 +891,9 @@ impl StepsEdit {
         doc: &Doc<ProfileProgram>,
     ) -> Result<(), Refusal> {
         let formula = match entry {
-            HeldEntry::Text(text) => Self::judge_text((loop_, row), arg, text, doc)?,
+            HeldEntry::Text(text) => Self::judge_text((self.read, (loop_, row)), arg, text, doc)?,
             HeldEntry::Literal(formula) => {
-                Self::admit((loop_, row), arg, formula)?;
+                Self::admit((self.read, (loop_, row)), arg, formula)?;
                 formula.clone()
             }
         };
@@ -907,7 +904,7 @@ impl StepsEdit {
             .and_then(|held| held.with_arg(arg, formula))
             .ok_or_else(|| Refusal::NoSuchSlot {
                 node: doc.spoken(self.node),
-                slot: Self::held_slot((loop_, row), arg),
+                called: Self::held_slot((loop_, row), arg).label(self.read),
             })?;
         self.loops[loop_][row] = written;
         self.last_blank = None;
@@ -1581,6 +1578,7 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         Node::Fillet { .. } => Some(SlotId::Radius),
         Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
         Node::Shell { .. } => Some(SlotId::ShellThickness),
+        Node::Draft { .. } => Some(SlotId::DraftAngle),
         Node::Sweep { .. } => Some(SlotId::Heading),
         // The second section's height, the first of the loft's rows; the
         // low bound of a clearance, or the one it has.
@@ -1603,8 +1601,8 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
 }
 
 /// Whether `slot` takes `formula`, in the edit door's words.
-fn admit(slot: SlotId, formula: &Formula) -> Result<(), Refusal> {
-    slot_admits(slot, formula).map_err(|error| Refusal::Edit(Box::new(error)))
+fn admit(slot: SlotId, read: sketch::ReadAs, formula: &Formula) -> Result<(), Refusal> {
+    slot_admits(slot, read, formula).map_err(|error| Refusal::Edit(Box::new(error)))
 }
 
 /// **A variable offered for a refused text's unknown name**.
@@ -2969,10 +2967,12 @@ pub(crate) struct TemplateRoom<'d> {
 /// grid is a round number of the author's unit, so the centre reads as
 /// a number the author would type. A circle takes the last circle's
 /// radius where that fits there, else the largest round radius that
-/// does; a rectangle is half the outline's width and height, scaled
+/// does; an ellipse is a circle's size along the sketch's x and half as
+/// much across it; a rectangle is half the outline's width and height, scaled
 /// down to fit. A size too small for the grid is the largest round
 /// number that fits. With nothing drawn, a circle of diameter
-/// [`sketch::NOTHING_DRAWN`] or a square of that side on the origin.
+/// [`sketch::NOTHING_DRAWN`], an ellipse that long and half as wide, or a
+/// square of that side on the origin.
 ///
 /// **A new loop never crosses one drawn**: with no room inside the
 /// outline, `None`, which the editor says rather than add a loop that
@@ -2999,11 +2999,18 @@ pub(crate) fn template_steps(
                     centre: Point2::origin(),
                     radius: 0.5 * sketch::NOTHING_DRAWN,
                 }],
-                _ => vec![Step::Rectangle {
+                ShapeKind::Ellipse => vec![Step::Ellipse {
+                    centre: Point2::origin(),
+                    along: Vec2::new(1.0, 0.0),
+                    a: 0.5 * sketch::NOTHING_DRAWN,
+                    b: 0.25 * sketch::NOTHING_DRAWN,
+                }],
+                ShapeKind::Rectangle => vec![Step::Rectangle {
                     centre: Point2::origin(),
                     width: sketch::NOTHING_DRAWN,
                     height: sketch::NOTHING_DRAWN,
                 }],
+                ShapeKind::Path => unreachable!("a path has returned"),
             },
             false,
         ));
@@ -3019,13 +3026,21 @@ pub(crate) fn template_steps(
     let spot = Point2::new(counted(spot.x), counted(spot.y));
     // What fits at the spot, a round number of `step` where one does.
     let within = |room_for: f64| round_within(room_for, step, metres).map(counted);
+    // The reach of a round loop at the spot, and whether it is `wanted`:
+    // that where there is half as much room again, else what fits so.
+    let reach = |wanted: f64| {
+        if clear >= 1.5 * wanted {
+            Some((wanted, true))
+        } else {
+            within(clear / 1.5).map(|less| (less, false))
+        }
+    };
     match kind {
         ShapeKind::Circle => {
             let wanted = room
                 .like
                 .unwrap_or_else(|| counted(round_down(0.25 * w.min(h), step)));
-            let fits = clear >= 1.5 * wanted;
-            let radius = if fits { wanted } else { within(clear / 1.5)? };
+            let (radius, fits) = reach(wanted)?;
             Some((
                 vec![Step::Circle {
                     centre: spot,
@@ -3034,7 +3049,21 @@ pub(crate) fn template_steps(
                 fits && room.like.is_some(),
             ))
         }
-        _ => {
+        ShapeKind::Ellipse => {
+            let wanted = counted(round_down(0.25 * w.min(h), step));
+            let (a, _) = reach(wanted)?;
+            Some((
+                vec![Step::Ellipse {
+                    centre: spot,
+                    along: Vec2::new(1.0, 0.0),
+                    a,
+                    b: counted(0.5 * a),
+                }],
+                false,
+            ))
+        }
+        ShapeKind::Path => unreachable!("a path has returned"),
+        ShapeKind::Rectangle => {
             let (width, height) = (round_down(0.5 * w, step), round_down(0.5 * h, step));
             let half_diagonal = 0.5 * length_of(width, height);
             let scale = (clear / (1.5 * half_diagonal)).min(1.0);
@@ -3413,9 +3442,10 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
+    use editor_core::test_support::evaluate;
     use pncad::document::{
         CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, Node,
-        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg, evaluate,
+        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg,
     };
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};
@@ -3884,6 +3914,44 @@ mod tests {
                     "{like:?}: {value} is round in mm"
                 );
             }
+        }
+    }
+
+    /// **An ellipse added starts as one that validates**, drawn whole,
+    /// and beside a drawn loop it stands inside the outline, clear of
+    /// the hole.
+    #[test]
+    fn an_added_ellipse_is_whole_and_inside_the_outline() {
+        let placed = |drawn: &[Vec<[f64; 2]>]| {
+            let room = super::TemplateRoom {
+                drawn,
+                like: Some(0.0025),
+                unit: pncad::quantity::MM.def(),
+            };
+            super::template_steps(ShapeKind::Ellipse, room).expect("room for one")
+        };
+        let (steps, took) = placed(&[]);
+        assert!(!took, "no radius was taken");
+        let preview = sketch::preview(sketch::profile_plane(), &[steps], Tol::witness(), 1.0e-4)
+            .expect("one ellipse previews");
+        assert!(preview.loops[0].end.is_whole(), "drawn whole");
+        assert!(preview.invalid.is_none(), "{:?}", preview.invalid);
+
+        let drawn = [
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_rect(0.0, 0.0, 0.03, 0.02),
+        ];
+        let (steps, _) = placed(&drawn);
+        let [Step::Ellipse { centre, a, b, .. }] = steps[..] else {
+            panic!("one ellipse: {steps:?}");
+        };
+        assert!(a > b && b > 0.0, "{a} by {b}");
+        for lp in &drawn {
+            let clear = rev_dist(lp, centre.to_array());
+            assert!(
+                a < clear,
+                "{a} about {centre:?} reaches a loop {clear} away"
+            );
         }
     }
 
@@ -4574,7 +4642,7 @@ mod tests {
             assert!(!edit.differs_from_base(), "row {at}: nothing to offer");
             let steps = drawn_steps(edit, &doc);
             let placed = sketch::placed_step(
-                (Verb::LineTo, None),
+                (Verb::LineTo, None, crate::sketch::ReadAs::Loops),
                 None,
                 (&steps[..at], &steps[at..]),
                 None,
@@ -4666,7 +4734,7 @@ mod tests {
         let edit = drafts.steps_edit(&before, profile).expect("held");
         let steps = drawn_steps(edit, &before);
         let step = sketch::placed_step(
-            (Verb::LineTo, None),
+            (Verb::LineTo, None, crate::sketch::ReadAs::Loops),
             None,
             (&steps[..4], &steps[4..]),
             None,

@@ -1,7 +1,7 @@
 ---
 id: a-fillets-refusal-carries-its-search-in-some-runs-and-not-others
 kind: issue
-title: certify_reads_review's corpus row fails in some runs: a fillet's refusal carries its search in one of two evaluations and not in the other
+title: certify_reads_review's corpus row fails in some runs: a blend's refusal carries its search in one of two evaluations and not in the other
 status: open
 opened: 2026-12-24
 priority: P2
@@ -24,3 +24,8 @@ In the failure at step 4 the two answers differ in one thing: the refusal
 through: true, .. })`. The document has no path in it. So one evaluation
 ran the fillet's search and the other did not. What decides that (a
 budget, or a memo that another thread fills) was not looked into.
+
+**A chamfer too**: the review of PR 10516 saw the row fail on
+`die_chamfer` at step 3 (`doors/author-a-sweep` at `395df3c78`), again
+with `search` present in one answer and `None` in the other. So it is the
+blend's search, and not the fillet's.

@@ -67,7 +67,7 @@ fn empty_landed(
     pncad::document::Evaluation<f64>,
 ) {
     let doc = Doc::empty_derived(name, Tol::witness());
-    let evaluation = pncad::document::evaluate(
+    let evaluation = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),
@@ -376,12 +376,12 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
 }
 
 /// A space no document holds, by its tagged id: `the space <id>`.
-fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
-    pncad::document::ProfileDoc::empty(
+fn spoken_space(tag: u64) -> viewer::spaces::Stands {
+    let doc = pncad::document::ProfileDoc::empty(
         pncad::document::DocumentId::derive("frame-policy-spaces"),
         pncad::geom_core::Tol::witness(),
-    )
-    .spoken_space(pncad::document::VarId::new(0, tagged(tag)))
+    );
+    viewer::spaces::Stands::at(&doc, pncad::document::VarId::new(0, tagged(tag)))
 }
 
 /// One of each admission fault.
@@ -1701,7 +1701,7 @@ fn a_badge_that_has_nothing_to_say_says_nothing() {
         "a store that keeps preferences says nothing about keeping them"
     );
     assert_eq!(
-        frame::profiles_badge(0),
+        frame::outlines_badge(0),
         None,
         "every committed profile drew, or there are none — the same zero"
     );
@@ -1784,7 +1784,7 @@ fn a_held_edge_refusal_is_said_from_its_own_document_and_by_tag_from_another() {
 /// document's.** One and two are the two nouns; the subject is the
 /// document because no camera move brings an undrawable point back.
 #[test]
-fn the_profiles_badge_counts_what_it_could_not_draw() {
+fn the_outlines_badge_counts_what_it_could_not_draw() {
     for (undrawn, label) in [
         (
             1,
@@ -1795,7 +1795,7 @@ fn the_profiles_badge_counts_what_it_could_not_draw() {
             "outlines: 2 outlines with a point the viewport cannot draw",
         ),
     ] {
-        let badge = frame::profiles_badge(undrawn).expect("something went undrawn");
+        let badge = frame::outlines_badge(undrawn).expect("something went undrawn");
         assert_eq!(badge.label(), label);
         assert_eq!(badge.subject(), frame::Subject::Document);
         assert_eq!(
@@ -4291,7 +4291,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
                     }),
                 ),
                 resolution: Box::new(Resolution::Indeterminate(ResolveIndeterminate {
-                    standing: NodeStanding::NotEvaluated {
+                    standing: NodeStanding::NotInDocument {
                         node: RecipeNodeId::new(0, tagged(3)),
                     },
                 })),

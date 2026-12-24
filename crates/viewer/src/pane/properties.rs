@@ -1400,7 +1400,7 @@ impl ViewerBehavior<'_> {
                             }
                         }
                         Some(steps) => {
-                            crate::widgets::trial_words(ui, steps, held.waits, &self.theme);
+                            crate::widgets::trial_words(ui, &steps, held.waits, &self.theme);
                         }
                     }
                 }
@@ -3769,7 +3769,7 @@ mod layout_tests {
     fn distance_row(driver: SlotDriver, value: Result<SlotValue, SlotFault>) -> SlotRow {
         SlotRow {
             slot: SlotId::Distance,
-            label: SlotId::Distance.label(),
+            label: SlotId::Distance.label(crate::sketch::ReadAs::Loops),
             dimension: Dimension::Length,
             structural: false,
             driver,
@@ -3823,7 +3823,7 @@ mod layout_tests {
                 Notation::DEFAULT,
             );
         });
-        let label = SlotId::Distance.label();
+        let label = SlotId::Distance.label(crate::sketch::ReadAs::Loops);
         let values = find(&painted, &format!("{label} at each member: {spelled}"));
         assert_own_lines(region, values);
         let refusal = find(
@@ -4168,7 +4168,11 @@ mod layout_tests {
         });
         let fault = find(
             &painted,
-            &format!("{}: {}", SlotId::Distance.label(), SlotFault::NoExpression),
+            &format!(
+                "{}: {}",
+                SlotId::Distance.label(crate::sketch::ReadAs::Loops),
+                SlotFault::NoExpression
+            ),
         );
         assert_own_lines(region, fault);
     }
@@ -4877,7 +4881,7 @@ mod verdict_tests {
             },
             tol,
         );
-        let landed = pncad::document::evaluate(
+        let landed = editor_core::test_support::evaluate(
             &doc,
             None,
             &pncad::document::CancelToken::new(),

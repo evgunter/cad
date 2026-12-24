@@ -72,7 +72,6 @@ pub use conic::{
     crest_roots, jet_product, transcendental,
 };
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
-use geom_core::decision::Escalation;
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{
@@ -85,7 +84,8 @@ use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
     CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
-    PieceRead, PieceStep, PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
+    PieceRead, PieceStep, PieceWalkRefusal, Sought, ellipse_level_clearance, held_in,
+    level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -529,17 +529,16 @@ pub enum SpiricRegime {
 ///
 /// # Errors
 ///
-/// [`Indeterminate`], naming the row left in band.
-pub fn spiric_regime<T: Decide>(
+/// The escalation of the row left in band, `sites`' own.
+pub fn spiric_regime<N: geom_core::Names, T: Decide>(
     ring: crate::RingTorus<T>,
     offset: T,
     swing: T,
-    sites: SpiricRegimeSites,
+    sites: SpiricRegimeSites<N>,
     band: Band,
-) -> Result<SpiricRegime, Indeterminate> {
+) -> Result<SpiricRegime, N::Escalation> {
     use geom_core::k_stats::{decide, decide_across};
-    if decide(sites.off_axis(), Margin::of(offset), band).map_err(Escalation::erased)? == Sign::Zero
-    {
+    if decide(sites.off_axis(), Margin::of(offset), band)? == Sign::Zero {
         return Ok(SpiricRegime::ThroughAxis);
     }
     Ok(
@@ -548,9 +547,7 @@ pub fn spiric_regime<T: Decide>(
             (ring.major_radius() - ring.minor_radius()) - offset.abs(),
             swing,
             band,
-        )
-        .map_err(Escalation::erased)?
-        {
+        )? {
             Sign::Positive => SpiricRegime::TwoOvals,
             Sign::Zero | Sign::Negative => SpiricRegime::PastInnerEquator,
         },
@@ -1506,7 +1503,7 @@ impl<T: Decide> Curve3<T> {
     /// direction, a 1e-12-long axis among them, and only a zero (or one
     /// under the format) refuses, or escalates where an enclosure
     /// straddles it. It is [`Frame::new`]'s arithmetic step for step, so
-    /// a frame already unit and square keeps its bits; a degenerate one
+    /// the frame is that door's bit for bit; a degenerate one
     /// refuses typed ([`EllipseInvalid::Frame`]) where the undecided
     /// square poisoned it.
     ///
@@ -1597,7 +1594,7 @@ impl<T: Decide> Curve3<T> {
             Ok(SpiricRegime::TwoOvals) => {}
             Ok(SpiricRegime::ThroughAxis) => return Err(SpiricInvalid::ThroughAxis),
             Ok(SpiricRegime::PastInnerEquator) => return Err(SpiricInvalid::NotTwoOvals),
-            Err(diag) => return Err(SpiricInvalid::Escalated(diag)),
+            Err(why) => return Err(SpiricInvalid::Escalated(why.erased())),
         }
         match decide(
             SpiricFrame::Orthogonal,
@@ -2784,22 +2781,16 @@ mod tests {
         );
     }
 
-    /// **A quarter turn of an ellipse's seam keeps the merge base's
-    /// bits**: the turned seam is the merge base's own formula,
-    /// `axis × u_ref` normalized with no re-projection onto the plane
-    /// square to the axis (`f7f9c07ad`'s `quarter_turned_where`:
-    /// `u_ref = v_ref().normalize()`, `v_ref = axis × u_ref`), spelled
-    /// here off the stored axis and seam with the plain vector cross and
-    /// `Vec3::normalize`, neither of which this change touched. The axis
-    /// is kept bit for bit. Over 4096 random poses and 512 near-axis ones
-    /// (an axis a few ulps to `1e-3` off a world axis, a seam nearly along
-    /// it), and a pose where the re-squared spelling and the frame's own
-    /// `v` each part from it. Red under `Frame::quarter_turned()` (the
-    /// exact permutation) and under the seam re-squared to the axis
-    /// (`RigidMotion::squared_about` of `v_ref.normalize()`, the arm this
-    /// row replaced).
+    /// **A quarter turn of an ellipse's seam is the frame's own axes
+    /// permuted and signed**: the turned `u` is the stored `v`, the turned
+    /// `v` the stored `u` negated, and the axis is kept, each bit for bit,
+    /// with the semi-axes swapped. Over 4096 random poses and 512 near-axis
+    /// ones (an axis a few ulps to `1e-3` off a world axis, a seam nearly
+    /// along it), each moved by a general turn, so that some store a `v`
+    /// whose bits are not `axis × u_ref` normalized. Red under the seam
+    /// formed again as that product.
     #[test]
-    fn a_quarter_turned_seam_is_the_base_formula_bit_for_bit() {
+    fn a_quarter_turned_seam_is_the_stored_second_axis() {
         let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
         let mut unit = move || {
@@ -2820,52 +2811,39 @@ mod tests {
             let seam = Vec3::new(unit() - 0.5, unit() - 0.5, unit() - 0.5);
             poses.push((world + off, seam + world * (10.0 * unit())));
         }
-        let (mut parted_squared, mut parted_exact) = (0, 0);
+        let turn = geom_core::RigidMotion::rotation(
+            geom_core::UnitVec3::squared(Vec3::new(0.3, -0.7, 0.2)),
+            1.234,
+        )
+        .unwrap();
+        let mut parted = 0;
         for (k, &(axis, u_ref)) in poses.iter().enumerate() {
             let e = crate::Ellipse::new(
-                crate::Frame::new(Point3::new(1.0, -2.0, 0.5), axis, u_ref),
+                crate::Frame::new(Point3::new(1.0, -2.0, 0.5), axis, u_ref).moved(&turn),
                 geom_core::Size::fixture(5.0),
                 geom_core::Size::fixture(2.0),
             );
-            let (a, u) = (e.frame().axis(), e.frame().u_ref());
-            let base = Vec3::new(
-                a.y * u.z - a.z * u.y,
-                a.z * u.x - a.x * u.z,
-                a.x * u.y - a.y * u.x,
-            )
-            .normalize();
             let turned = e.quarter_turned_where(1.0);
-            assert_eq!(bits(turned.frame().u_ref()), bits(base), "pose {k}");
-            assert_eq!(
-                bits(turned.frame().axis()),
-                bits(a),
-                "pose {k}: the axis is kept"
-            );
+            let (f, t) = (e.frame().motion(), turned.frame().motion());
+            assert_eq!(bits(t.u().get()), bits(f.v().get()), "pose {k}: u");
+            assert_eq!(bits(t.v().get()), bits(-f.u().get()), "pose {k}: v");
+            assert_eq!(bits(t.w().get()), bits(f.w().get()), "pose {k}: w");
             assert_eq!((turned.semi_u(), turned.semi_v()), (2.0, 5.0), "pose {k}");
-            if bits(
-                geom_core::RigidMotion::squared_about(e.frame().origin(), e.axis_unit(), base)
-                    .u()
-                    .get(),
-            ) != bits(base)
-            {
-                parted_squared += 1;
-            }
-            if bits(e.frame().v_ref()) != bits(base) {
-                parted_exact += 1;
+            if bits(f.w().get().cross(f.u().get()).normalize()) != bits(f.v().get()) {
+                parted += 1;
             }
         }
         assert!(
-            parted_squared > 0 && parted_exact > 0,
-            "no pose parts the base formula from the re-squared seam ({parted_squared}) or \
-             from the frame's own v ({parted_exact}): the row pins nothing"
+            parted > 0,
+            "every stored v is axis × u_ref normalized: the row tells no spelling apart"
         );
     }
 
     /// **A re-seam goes to the principal vertex its direction names**,
     /// with the documented tie-break: an exact tie keeps the seam's own
     /// axis, and a zero component points forward. The turned seam is
-    /// renormalized: a frame whose `axis × u_ref` reads 4 ulp long turns
-    /// to a seam unit to within one.
+    /// unit: axes stated 2 ulp long each turn to a seam unit to within
+    /// one.
     #[test]
     fn a_reseam_goes_to_the_vertex_its_direction_names() {
         let at = |axis: Vec3<f64>, u_ref: Vec3<f64>| {
@@ -3400,18 +3378,14 @@ mod tests {
             "past the equator by more than the swing"
         );
         let in_band = at(0.5 + 0.5 * band().zero()).expect_err("floor in band");
-        assert_eq!(in_band.predicate, Some(floor.erased()), "{in_band:?}");
+        assert_eq!(in_band.decision(), floor, "{in_band:?}");
         assert_eq!(
             spiric_regime(ring, 1e-12, 0.5, sites, band()),
             Ok(SpiricRegime::ThroughAxis),
             "an offset in the zero band"
         );
         let poison = spiric_regime(ring, f64::NAN, 0.0, sites, band()).expect_err("poison");
-        assert_eq!(
-            poison.predicate,
-            Some(sites.off_axis().erased()),
-            "{poison:?}"
-        );
+        assert_eq!(poison.decision(), sites.off_axis(), "{poison:?}");
     }
 
     fn spiric_fields(c: &Curve3<f64>) -> (Point3<f64>, Vec3<f64>, Vec3<f64>, f64, f64, f64) {

@@ -51,13 +51,9 @@ the same.
 
 ## A path sweep's recourse too (2026-12-24, `doors/author-a-sweep`)
 
-"author the direction (.turn(delta)/.angle(theta)) and use line_to" (a
-`continue straight to` that misses its line) reaches a person through the
-path editor, beside rows that say `turn by` and `line to`. It is met
-sooner now that `Add step` goes straight on in a path. (The corner of a
-sweep, `PathSweepRefusal::Corner`, says the menu's phrases since PR
-10516.)
-
-A path has no seam and no loop, and the undeclared cusp's sentence ends
-on both: "At the seam the closing leg arrives REVERSED: rotate the
-loop's authoring origin". `PathError` does not know which it is about.
+Done in PR 10516: the corner of a sweep (`PathSweepRefusal::Corner`), and a
+`continue straight to` that misses its line, whose recourse named
+`line_to` after a turn, where no surface takes it. Both say the menu's
+phrases now. Not done: the sentences of the list above. The undeclared
+cusp's also spoke to a path of "the loop's authoring origin"; it is now
+said of a loop's closing leg alone.
