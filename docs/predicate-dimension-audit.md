@@ -610,7 +610,8 @@ which is what actually moves the number.
 | boolean/join.rs (`foot_travel`, for `along_facing` and `edge_facing`) | bool_join_foot_ahead | the carrier parameter from one site's foot to the other's, the way the germ leaves, metered by a floor on the carrier's speed between the two feet | m | OK |
 | boolean/join.rs (`along_sign`) | bool_join_foot_travel | a DIFFERENCE of two such parameters, metered by that speed: which partner's foot the germ reaches first | m | OK |
 | boolean/join.rs (`along_sign`) | bool_join_line_travel | a DIFFERENCE of two partners' foot parameters on a straight germ's line, each the germ's unit direction · the chord to the partner: which partner the germ reaches first | m | OK |
-| boolean/join.rs (`ring_run_ccw`, through `Body::planar_run_winding_decided`) | bool_ring_run_winding | (n̂ · Newell sum, each curved edge's bulge added) / run perimeter, the closing curve's length included — 2A/P, the run's mean width | m | FIXED (F4; was a bare **m² AREA**) |
+| boolean/join.rs (`ring_run_sign`, through `Body::planar_run_winding_decided`) | bool_ring_run_winding | (n̂ · Newell sum, each curved edge's bulge added) / run perimeter, the closing curve's length included — 2A/P, the run's mean width | m | FIXED (F4; was a bare **m² AREA**) |
+| boolean/join.rs (`corners_on_chord`) | GermJoinRead::RunCornerOnChord | a run's corner's distance from the segment between the run's two ends, asked only where the run's area reads Zero | m | OK |
 | boolean/fate.rs (`chord`, through `Body::planar_run_winding_decided`; `circular`, through `Body::closed_curve_winding`) | bool_ring_run_winding | the same sum over the ring a kept edge closes, its own curve the closing one: 2A/P, the mean width of the piece the cut makes | m | OK |
 | boolean/ops.rs:1194–1480 | bool_sphere_* | radius/gap differences; sin × radius | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_parallel | sin(n̂1,n̂2) × arm | m | OK |
@@ -1072,7 +1073,7 @@ speculative — each row below states what it measured):
   at 1e-6 (`test_support_volume`'s module docs; its
   `the_slack_is_eps_over_the_operands_boundary` pins the slack).
 - **F4** `bool_ring_run_winding` (one predicate, six readers — the
-  boolean join's ring lane `ring_run_ccw`, the fate cut's ring
+  boolean join's ring lane `ring_run_sign`, the fate cut's ring
   (`boolean/fate.rs`, `chord` and `circular`), the merge's role assigner
   `merged_outline_ring`, tier 3's check 6 planar arm, the splitter's
   `section_loops::loop_sense` and the chord joiner's
@@ -1304,7 +1305,15 @@ Flagged, NOT fixed here (dispositions):
   distance between cells that do not touch in M (*Self-intersection
   scope*), so a coincidence at the run's tolerance is the violation the
   check exists to find. One name with
-  two readings would put two populations under one K row.
+  two readings would put two populations under one K row. Under
+  `clearance_margin` the bound is also read one-sided (DESIGN
+  `[verdicts.bound]`): where the band leaves `d − c` open, its part
+  past the bound alone (`min(d − c, 0)` for `≥`, `max(d − c, 0)` for
+  `≤`) is decided at the same site, and a Zero there answers as Zero
+  does. One reading of the two is recorded (`decide_one_sided`, each
+  run `detached`): the part's Zero, whose answer supersedes the whole
+  margin's escalation, or else the whole margin's verdict or
+  escalation, which stands for the part's.
 
   A third compare, `clearance_support_gap` (`separated_by_support`),
   is asked of a pair whose box margin is indeterminate, and by the
@@ -1333,10 +1342,13 @@ Flagged, NOT fixed here (dispositions):
   *Where a verdict is loose*). Either way the comparand is METRES
   against the linear band, and **the site is not flagged**: the parts'
   shortfall is the presentation's, a stated concession at its own sites,
-  and not a misreading of the dimension here. Only `Sign::Positive` is read, and it
-  discharges the pair under either bound: `L` bounds the separation from
-  nowhere above, so a `Zero` or a `Negative` is no coincidence and no
-  violation, and the pair goes on to the box margin's indeterminate arm.
+  and not a misreading of the dimension here. A `Sign::Positive`
+  discharges the pair under either bound, and under a non-strict lower
+  bound so does `min(L − c, 0)` decided Zero, the one-sided reading
+  above: every separation is then at or above `c` within the band's
+  zero. `L` bounds the separation from nowhere above, so nothing else
+  is a coincidence or a violation, and the pair goes on to the box
+  margin's indeterminate arm.
   `n` only chooses which bound is decided; it is a raw `f64` read of the
   cells' centre normals and centres, and the choice among three
   directions decides nothing.
@@ -1348,7 +1360,7 @@ Flagged, NOT fixed here (dispositions):
   (`census::depth_gap::gaps_in_depth`, the comparand of
   `census_backstop_depth_gap`). `G` is METRES and bounds the two faces'
   separation from below, so **the site is not flagged** and it is read
-  as `L` is: only `Sign::Positive`, which discharges the root whole. It
+  as `L` is, discharging the root whole. It
   has its own name because its population is a face pair's depth
   margins, not a cell pair's support margins.
   A fifth compare, `clearance_radial_gap` (`parted_about_loci`), is
@@ -1363,8 +1375,7 @@ Flagged, NOT fixed here (dispositions):
   or a circle is 1-Lipschitz, so `R` bounds the cells' separation from
   below, in METRES, and **the site is not flagged**; read off a part,
   it bounds the faces' separation to within the parts' ε concessions,
-  as `L` does. It is read as `L` is: only `Sign::Positive`, which
-  discharges the pair under either bound. Its own name, so the cells'
+  as `L` does. It is read as `L` is. Its own name, so the cells'
   radial margins and their support margins are two populations.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
@@ -2423,8 +2434,10 @@ Flagged, NOT fixed here (dispositions):
 
 - **F54** (added by HELDRECORDS' census-log unit) every verdict
   `geom_brep::curve_pair::meet` takes where the census reads two
-  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged`, the
-  census's one door to `meet`. Its callers: the curved edge–edge
+  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged`, topo's
+  one door to `meet` off the log. Check 9's reading of two loops of one
+  planar face (`topo/src/validate.rs` `spans_meet`, arm 6) calls it, and
+  the census's callers do: the curved edge–edge
   reading (`interior_meeting`), which serves pass 5′'s sweep, the
   confirm of a curved edge–edge record, and `curved_overlap`, which ∖
   reads for an unjoined coincidence (`boolean/ops.rs`
