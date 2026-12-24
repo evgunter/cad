@@ -9012,14 +9012,9 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
         }
         for (op, twin) in a_cone_and_a_box_across_its_apex::<Interval>(alpha, bx) {
             let at_the_apex_window = matches!(
-                &twin,
-                Err(topo::BooleanError::Escalated {
-                    diag: geom_core::Indeterminate {
-                        predicate: Some(read),
-                        ..
-                    },
-                    ..
-                }) if *read == topo::ApexSectorRead::Window.erased());
+                twin.as_ref().err().and_then(topo::BooleanError::escalated),
+                Some((_, diag)) if diag.predicate == Some(topo::ApexSectorRead::Window.erased())
+            );
             if !at_the_apex_window {
                 failed.push(format!(
                     "the {alpha}° cone, {op}, at Interval: {:?}",

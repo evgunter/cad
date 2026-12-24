@@ -322,8 +322,10 @@ fn a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on() {
                         {
                             decision
                         }
-                        Err(BooleanError::Escalated { decision, .. }) => decision,
-                        r => panic!("{label}: escalates: {r:?}"),
+                        r => match r.as_ref().err().and_then(BooleanError::escalated) {
+                            Some((decision, _)) => decision,
+                            None => panic!("{label}: escalates: {r:?}"),
+                        },
                     };
                     if how == "leaned" {
                         assert_eq!(
@@ -894,10 +896,12 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     );
                 };
                 let escalated = |res: &Result<_, BooleanError>, want, predicate| {
-                    let Err(BooleanError::Escalated { decision, diag }) = res else {
+                    let Some((decision, diag)) =
+                        res.as_ref().err().and_then(BooleanError::escalated)
+                    else {
                         panic!("{label}: escalates on {predicate}: {res:?}");
                     };
-                    assert_eq!(*decision, want, "{label}");
+                    assert_eq!(decision, want, "{label}");
                     assert_eq!(diag.predicate, Some(predicate), "{label}");
                 };
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
