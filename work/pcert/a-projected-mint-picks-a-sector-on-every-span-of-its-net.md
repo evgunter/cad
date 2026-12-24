@@ -33,8 +33,10 @@ On a cone ∪ a rod whose section leaves through the cone's base,
 `choose_quarters` is 9.5 × 10⁹ of 66.1 × 10⁹ instructions, and
 `project_ending` with it 12.3 × 10⁹: the largest reader of this shape in
 that operation. Before an edge kept the whole net of its section
-(PR 10303), `project_ending` was 4.2 × 10⁹ there, so this is more than all of what
-the operation still costs over that (6.8 × 10⁹).
+(PR 10303) the operation asked `project_ending` as often, 378 times, for
+4.2 × 10⁹. The 8.0 × 10⁹ between them is more than all that the operation
+costs over that (6.8 × 10⁹), and nothing asks for it: the arcs and the
+questions are the same, and each reads a short span of its net.
 
 ## What a fix has to weigh
 
