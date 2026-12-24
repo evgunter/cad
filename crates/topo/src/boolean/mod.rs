@@ -6865,8 +6865,9 @@ impl BooleanError {
             } => write!(
                 f,
                 "a closed edge of the {} operand runs through a rim where its face and a face of \
-                 the other join smoothly, and the Boolean cannot yet read past an end that is \
-                 both of its ends. There is no way through this in the kernel yet",
+                 the other join smoothly, and the Boolean cannot find a stretch past the edge's \
+                 end where it clearly leaves the other face's surface. There is no way through \
+                 this in the kernel yet",
                 operand_word(*operand),
             ),
             Self::CurvedPierceUnsupported {
@@ -9751,7 +9752,8 @@ pub enum JunctionEndGap {
     /// side is read: the other face's carrier one sheet over it, the rim
     /// turning by at most half a radian.
     Window,
-    /// The edge is closed, both its ends at the one point on the rim.
+    /// The edge is closed and has no such window past one of its ends. The
+    /// two leave the rim opposite ways, so no turn of the parts opens one.
     Closed,
     /// Some boundary of the other face, other than the rim, is not decided
     /// farther from the end than the window's spread: the face may reach a
