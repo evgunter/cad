@@ -2018,3 +2018,261 @@ fn r3_sweep() {
 fn r4_sweep() {
     shaped_sweep(8888, 60);
 }
+
+/// PR 10758, second look: the body cut shown through a copy or a feature,
+/// the tool listed itself; and the volume of what showed the body cut.
+#[test]
+fn q3_where_the_result_stands() {
+    let (doc, [a, b, c, d]) = four_in_world();
+    let (doc, g) = list(&doc, vec![one(a), one(c)]);
+    let (d1, copy) = place(&doc, g, [0.0, 0.0, 0.3]);
+    let (d2, shell) = common::inserted(&doc, Node::shell(plain(g), len(0.001), Vec::new()), t());
+    let (d3, less) = minus(&doc, plain(g), plain(d));
+    let (d4, joined) = common::inserted(
+        &doc,
+        Node::Union {
+            members: Bodies::Spelled(vec![one(g), one(d)]),
+        },
+        t(),
+    );
+    let (d5, k) = list(&doc, vec![one(g), one(d)]);
+    let (d5, p) = place(&d5, k, [0.0, 0.0, 0.3]);
+    let of = vec![d5.output(g, 0).expect("g")];
+    let (d5, pick) = list(&d5, vec![one(Operand::pick(Operand::Node(p), of))]);
+    for (what, doc, x) in [
+        ("a far copy of g", d1, copy),
+        ("shell(g)", d2, shell),
+        ("g - d", d3, less),
+        ("g ∪ d", d4, joined),
+        ("a piece g of a copy", d5, pick),
+    ] {
+        let (doc, top) = list(&doc, vec![one(x), one(b)]);
+        let mut s = session(&slot(&doc, top));
+        for (w, spec) in [
+            ("a - b", cut(a, &[b])),
+            ("a ∪ b", u(&[a, b])),
+            ("b ∪ a", u(&[b, a])),
+            ("a ∩ b", BooleanSpec::Intersect(vec![a.into(), b.into()])),
+        ] {
+            let alone = |s: &DocSession| vol(&session(&slot(s.committed_doc(), x)));
+            let op = combine(&s, spec.clone());
+            let mut parts = String::new();
+            if let Ok(op) = op {
+                let was = alone(&s);
+                let made = s.perform(op).made;
+                s.pump();
+                let top_reads: Vec<_> = s
+                    .committed_doc()
+                    .upstream(top)
+                    .iter()
+                    .map(|&n| kind(s.committed_doc(), n))
+                    .collect();
+                let in_g = made.is_some_and(|m| s.committed_doc().upstream(g).contains(&m));
+                parts = format!(
+                    "{was} -> {}; the result is in g: {in_g}; the product reads {top_reads:?}",
+                    alone(&s)
+                );
+                s.perform(SessionOp::Undo);
+                s.pump();
+            }
+            go(
+                &mut s,
+                spec,
+                &format!("Q3 product [{what}, b], g=[a,c]: {w}"),
+            );
+            println!("   what showed a: {parts}");
+        }
+    }
+}
+
+/// [`shaped_sweep`] with picked pieces, unions of two loose bodies alone; a
+/// line says LOWER where the product's volume falls.
+fn pieced_sweep(seed: u64, rounds: usize) {
+    let mut state = seed;
+    let mut below = |n: usize| {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        usize::try_from((state >> 33) % (n as u64)).expect("small")
+    };
+    let (start, world) = four_in_world();
+    for round in 0..rounds {
+        let mut doc = start.clone();
+        let mut nodes: Vec<(String, RecipeNodeId)> = ["a", "b", "c", "d"]
+            .iter()
+            .zip(world)
+            .map(|(n, id)| ((*n).to_owned(), id))
+            .collect();
+        let short = |n: &str| n.split('=').next().expect("a name").to_owned();
+        for step in 0..4 {
+            let first = below(nodes.len());
+            let mut second = below(nodes.len());
+            if second == first {
+                second = (first + 1) % nodes.len();
+            }
+            let ((n1, x), (n2, y)) = (nodes[first].clone(), nodes[second].clone());
+            let (n1, n2) = (short(&n1), short(&n2));
+            let pair = || Bodies::Spelled(vec![one(x), one(y)]);
+            let (node, said) = match if step == 0 { 0 } else { below(8) } {
+                0 | 1 => (Node::Assemble { members: pair() }, format!("[{n1},{n2}]")),
+                2 => (common::world_place(x.into()), format!("copy({n1})")),
+                3 => (Node::Union { members: pair() }, format!("{n1}∪{n2}")),
+                4 | 5 => (
+                    Node::Subtract {
+                        from: plain(x),
+                        tool: Bodies::Spelled(vec![one(y)]),
+                    },
+                    format!("{n1}-{n2}"),
+                ),
+                6 => (Node::Intersect { members: pair() }, format!("{n1}∩{n2}")),
+                _ => {
+                    // A group of the two, its copy, and the first as a piece.
+                    let (next, group) = list(&doc, vec![one(x), one(y)]);
+                    let (next, copy) =
+                        common::inserted(&next, common::world_place(group.into()), t());
+                    doc = next;
+                    let Some(of) = doc.read_of_node(x) else {
+                        continue;
+                    };
+                    let pick = Operand::pick(Operand::Node(copy), vec![of]);
+                    if below(2) == 0 {
+                        let third = below(4);
+                        (
+                            Node::Subtract {
+                                from: plain(world[third]),
+                                tool: Bodies::Spelled(vec![one(pick)]),
+                            },
+                            format!("{}-piece {n1} of copy[{n1},{n2}]", nodes[third].0),
+                        )
+                    } else {
+                        (
+                            Node::Assemble {
+                                members: Bodies::Spelled(vec![one(pick)]),
+                            },
+                            format!("[piece {n1} of copy[{n1},{n2}]]"),
+                        )
+                    }
+                }
+            };
+            let copy = matches!(node, Node::Place { .. });
+            let (mut next, id) = common::inserted(&doc, node, t());
+            if copy {
+                next = drawn::pinned(next, id, &drawn::translated([0.0, 0.0, 0.3]));
+            }
+            doc = next;
+            nodes.push((format!("n{}={said}", nodes.len()), id));
+        }
+        let (p, q) = (4 + below(nodes.len() - 4), below(4));
+        let (next, top) = list(&doc, vec![one(nodes[p].1), one(nodes[q].1)]);
+        let mut s = session(&slot(&next, top));
+        if vol(&s).contains("FAULT") {
+            continue;
+        }
+        let said: Vec<_> = nodes[4..].iter().map(|(n, _)| n.as_str()).collect();
+        let head = format!(
+            "{} product [{},{}]",
+            said.join(" "),
+            short(&nodes[p].0),
+            nodes[q].0
+        );
+        for _ in 0..4 {
+            let (first, mut second) = (below(4), below(4));
+            if second == first {
+                second = (first + 1) % 4;
+            }
+            let cuts = below(3) == 0;
+            let spec = if cuts {
+                cut(nodes[first].1, &[nodes[second].1])
+            } else {
+                u(&[nodes[first].1, nodes[second].1])
+            };
+            let was = vol(&s);
+            let out = match combine(&s, spec) {
+                Err(why) => format!(
+                    "NO {}",
+                    why.split("why: ")
+                        .nth(1)
+                        .unwrap_or(&why)
+                        .chars()
+                        .take(16)
+                        .collect::<String>()
+                ),
+                Ok(op) => {
+                    let before = s.committed_doc().clone();
+                    let made = s.perform(op).made;
+                    s.pump();
+                    let now = vol(&s);
+                    let after = s.committed_doc().clone();
+                    let in_lists: Vec<_> = nodes
+                        .iter()
+                        .chain([&("top".to_owned(), top)])
+                        .filter(|(_, n)| {
+                            after.node(*n).is_some()
+                                && matches!(after.node(*n), Some(Node::Assemble { .. }))
+                                && made.is_some_and(|m| after.upstream(*n).contains(&m))
+                        })
+                        .map(|(n, _)| short(n))
+                        .collect();
+                    s.perform(SessionOp::Undo);
+                    s.pump();
+                    let same = s.committed_doc().bit_eq(&before);
+                    let number = |v: &str| v.split(' ').next().and_then(|v| v.parse::<f64>().ok());
+                    let lower = !cuts
+                        && number(&now)
+                            .zip(number(&was))
+                            .is_some_and(|(n, w)| n < w - 1e-6);
+                    format!(
+                        "{was} -> {}{}{} in {in_lists:?}",
+                        now.chars().take(40).collect::<String>(),
+                        if same { "" } else { " UNDO DIFFERS" },
+                        if lower { " LOWER" } else { "" }
+                    )
+                }
+            };
+            println!(
+                "@@ #{seed}.{round} {head} | {}{}{} => {out}",
+                nodes[first].0,
+                if cuts { "-" } else { "∪" },
+                nodes[second].0
+            );
+        }
+    }
+}
+#[test]
+fn w1_sweep() {
+    pieced_sweep(91, 70);
+}
+#[test]
+fn w2_sweep() {
+    pieced_sweep(929, 70);
+}
+#[test]
+fn w3_sweep() {
+    pieced_sweep(9393, 70);
+}
+#[test]
+fn w4_sweep() {
+    pieced_sweep(94949, 70);
+}
+
+/// A plate in a list that is drilled, cut again by a second drill that the
+/// product lists itself.
+#[test]
+fn q4_a_second_cut_keeps_the_first() {
+    let (doc, [a, b, c, _]) = four_in_world();
+    let (doc, first) = place(&doc, b, [0.02, 0.01, 0.0]);
+    let (doc, g) = list(&doc, vec![one(a), one(c)]);
+    let (doc, x) = minus(&doc, plain(g), plain(first));
+    let (doc, top) = list(&doc, vec![one(x), one(b)]);
+    let mut s = session(&slot(&doc, top));
+    println!(
+        "   the drilled list alone: {}",
+        vol(&session(&slot(&doc, x)))
+    );
+    go(
+        &mut s,
+        cut(a, &[b]),
+        "Q4 product [[a,c] - t, b], t in a: a - b",
+    );
+    go(&mut s, u(&[a, b]), "Q4 the same: a ∪ b");
+}
