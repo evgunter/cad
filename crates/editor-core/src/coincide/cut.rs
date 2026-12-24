@@ -55,6 +55,12 @@ impl Cut {
 
     /// Whether the two are written alike, every number by its bits
     /// ([`crate::Doc::bit_eq`]).
+    ///
+    /// Three things in a document are not compared, and none reaches a
+    /// proof: the unit a number is written in, which is how it is shown;
+    /// the tables a document derives from its other fields
+    /// ([`crate::kept::Kept`]); and whether a walk has marked a nested
+    /// name, which says what the walk may skip and nothing of the name.
     pub(super) fn same(&self, other: &Self) -> bool {
         self.doc.bit_eq(&other.doc)
     }

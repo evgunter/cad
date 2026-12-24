@@ -239,7 +239,7 @@ fn resting(
         ),
         (Coord::SPIN, Formula::zero(Dimension::Angle)),
     ];
-    let (doc, _) = fixture::constrain_with(doc, mate, &values);
+    let (doc, _) = fixture::mated(doc, placed, mate, &values);
     (doc, placed)
 }
 

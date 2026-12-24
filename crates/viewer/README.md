@@ -754,6 +754,8 @@ being built, at most two.
   still out by then, the badge says that more is pending only once that
   has taken long; it says so at once where nothing is found and it
   counted something before.
+  An edit that no coincidence reads leaves every answer of the door
+  standing (below), and the badge as it is.
 - **A mark of work under way comes once the work has taken long**, today
   a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
   "pending" from then on, and no sooner.
@@ -766,6 +768,30 @@ Three things are not in it, since each is about something else:
   document is refused, because a drag dissolved under the pointer is
   half an act. So there is never one to clear;
 - the file and its folder.
+
+### A coincidence is proved once
+
+The coincidence door's answers are kept from landing to landing
+(`DocSession::kept_proofs`, `editor_core::coincide::KeptProofs`), so an
+edit proves again the coincidences that read what it changed and no
+others. The check worker settles what is kept into the report as it makes
+it, and asks the door only where something is left.
+
+- **A kept answer is the answer the door would give now.** Each is kept
+  with all that it was read off: the part of the document that the proof
+  was handed, which is all it can read, as it was written; each part of
+  an assembly as the document that was read; what the proof may spend;
+  and each question that it asked of the whole document, with its answer.
+  It is given again where every one of these is equal now, numbers by
+  their bits, and none by a hash.
+- What the findings call a node or a variable is no part of an answer. It
+  is said from the document of now.
+- An undo goes back to what was proved, so it asks nothing. What is kept
+  is bounded by its size (`KEPT`, today 100 000 nodes, variables and
+  answers): past that, the landings used longest ago go, and the last
+  one's answers never do.
+- A canceled proof is not kept. One that ran out of its budget is, for
+  that budget.
 
 ### A frame costs what the document holds
 

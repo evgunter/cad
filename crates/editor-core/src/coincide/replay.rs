@@ -201,6 +201,17 @@ pub(super) struct FromCells {
     gap: Option<Option<[crate::VarId; 2]>>,
 }
 
+#[cfg(test)]
+impl FromCells {
+    /// A row's cells leaving it at `component`.
+    pub(super) fn left_at(component: Option<Component>) -> Self {
+        Self {
+            component,
+            ..Self::default()
+        }
+    }
+}
+
 /// **A row the door answers without a replay**: what its site alone says
 /// of its faces, and why it is not replayed.
 pub(super) fn unread(row: &Decided, why: Unreplayed) -> Left {

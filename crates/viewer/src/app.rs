@@ -15764,6 +15764,65 @@ mod properties_pane_tests {
         }
     }
 
+    /// **An edit beside every coincidence leaves the badge as it stands**:
+    /// each row the door answered is answered as before, so the badge says
+    /// what it found throughout and the door is asked nothing. An edit
+    /// that a row reads asks the door.
+    #[test]
+    fn an_edit_beside_every_coincidence_leaves_the_badge_as_it_stands() {
+        let (mut driven, door, over) = a_door_and_an_overlap();
+        // The door's findings alone: one of the two blocks that overlap
+        // goes, and the other is beside them.
+        let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
+        driven.app.perform_batch(over.iter().map(gone).collect());
+        let badge = |painted: &[(String, egui::Rect)]| {
+            (painted.iter())
+                .find(|(run, _)| run.starts_with("checks:"))
+                .cloned()
+                .expect("the badge")
+        };
+        let stood = badge(&driven.quiet());
+        let doc = driven.app.session.doc();
+        let extrudes: Vec<RecipeNodeId> = (doc.ids().into_iter())
+            .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+            .collect();
+        let [_, boss, beside] = extrudes.as_slice() else {
+            panic!("the cylinder, its boss and a block: {extrudes:?}")
+        };
+        let checks = driven.app.session.checks().expect("the checks ran");
+        assert!(
+            !checks.findings.is_empty()
+                && (checks.findings.iter())
+                    .all(|found| found.check == pncad::document::CheckId::UnprovenCoincidence),
+            "the premise: the door's findings alone: {checks}"
+        );
+        door.0.lock().expect("a lock").1 = true;
+        let deepened = |driven: &mut Driven, node, depth| {
+            driven.app.perform_batch(vec![SessionOp::SetSlot {
+                node,
+                slot: SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(depth),
+            }]);
+        };
+        for depth in [0.02, 0.03] {
+            deepened(&mut driven, *beside, depth);
+            for _ in 0..6 {
+                let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                assert_eq!(badge(&painted), stood);
+            }
+            let wanted = driven.app.session.generation();
+            assert_eq!(driven.app.drawn.generation(), Some(wanted), "it is drawn");
+        }
+        deepened(&mut driven, *boss, 0.25);
+        for _ in 0..6 {
+            driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        }
+        let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        assert_eq!(badge(&painted).0, crate::frame::CHECKS_PENDING);
+        door.0.lock().expect("a lock").1 = false;
+        assert_eq!(badge(&driven.quiet()), stood, "the same rows, proved again");
+    }
+
     /// **A quick check never reads pending over a drag**, whether a run
     /// lands on every frame or on every second one: the badge says what the
     /// checks said of the picture drawn, until the next picture and its own

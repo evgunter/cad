@@ -11,6 +11,12 @@
 //! is not kept. One that ran out of a budget did so for its cut and under
 //! the limits it was given, which are among its inputs, so it is kept
 //! like any other.
+//!
+//! Every type compared here derives its equality or says at its `impl`
+//! what it leaves out ([`Cut::same`], [`Resolved`]), and none holds an
+//! `f64` but a cut, which compares them by their bits. The run's
+//! tolerance is not among them: a process commits to one for its life
+//! ([`geom_core::Tol`]), and a store lives no longer.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -122,18 +128,37 @@ impl KeptCut {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Store {
+    /// How many nodes, variables and answers are kept ([`KEPT`]).
+    most: usize,
     cuts: BTreeMap<Seeds, Vec<KeptCut>>,
     parts: BTreeMap<DocRef, Vec<std::sync::Weak<Resolved>>>,
     runs: u64,
 }
 
+impl Store {
+    fn holding(most: usize) -> Self {
+        Self {
+            most,
+            cuts: BTreeMap::new(),
+            parts: BTreeMap::new(),
+            runs: 0,
+        }
+    }
+}
+
 /// **The coincidence door's answers, kept from run to run**: a handle,
 /// whose clones share one store. An empty one keeps nothing yet, and a
 /// door handed it proves every row.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct KeptProofs(Arc<Mutex<Store>>);
+
+impl Default for KeptProofs {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Store::holding(KEPT))))
+    }
+}
 
 /// One run of the door over the store.
 pub(super) struct Run {
@@ -262,7 +287,7 @@ impl Run {
 }
 
 impl Drop for Run {
-    /// Drops the cuts used longest ago, past [`KEPT`], and none this run
+    /// Drops the cuts used longest ago, past what the store keeps, and none this run
     /// used.
     fn drop(&mut self) {
         let mut store = self.store.lock();
@@ -273,14 +298,14 @@ impl Drop for Run {
             .map(|held| (held.used, held.size()))
             .collect();
         let mut held: usize = cuts.iter().map(|(_, size)| size).sum();
-        if held <= KEPT {
+        if held <= store.most {
             return;
         }
         // Whole runs go, oldest first: what one run used goes together.
         cuts.sort_unstable();
         let mut past = 0;
         for (used, size) in cuts {
-            if used >= self.at || (held <= KEPT && used > past) {
+            if used >= self.at || (held <= store.most && used > past) {
                 break;
             }
             held -= size;
@@ -293,5 +318,267 @@ impl Drop for Run {
         store
             .parts
             .retain(|_, held| held.iter().any(|held| held.strong_count() > 0));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::coincide::stated::Key;
+    use crate::coincide::{Component, Construction, NamedCell, Origin, Unreplayed};
+    use crate::{DocumentId, MintId};
+    use geom_core::Tol;
+
+    fn node(n: u32) -> RecipeNodeId {
+        RecipeNodeId(MintId::new(n, 0))
+    }
+
+    fn var(n: u32) -> VarId {
+        VarId(MintId::new(n, 0))
+    }
+
+    /// The row of cell `n`.
+    fn row(n: u32) -> Decided {
+        Decided {
+            cells: vec![NamedCell::Entity {
+                input: var(n),
+                name: crate::StableName {
+                    kind: crate::EntityKind::Face,
+                    node: node(n),
+                    path: vec![crate::RoleSeg::Cap(crate::CapEnd::End)].into(),
+                },
+            }],
+            relation: topo::Relation::SameOpposite,
+            site: topo::DecisionSite::PlaneLadder,
+        }
+    }
+
+    fn cells(component: Option<Component>) -> FromCells {
+        FromCells::left_at(component)
+    }
+
+    fn inputs() -> Inputs {
+        Inputs {
+            kind: Kind::Edit,
+            node: node(1),
+            ordinal: Some(0),
+            limits: Limits::of(&crate::Stop::default()),
+            cells: Some(cells(None)),
+            left: Some(Left::unread(Unreplayed::Refused)),
+            named: vec![var(1)],
+            parts: None,
+        }
+    }
+
+    fn document(id: &str) -> ProfileDoc {
+        ProfileDoc::empty(DocumentId::derive(id), Tol::witness())
+    }
+
+    fn proven() -> Answer {
+        Answer::Proven(Rung::SameConstruction)
+    }
+
+    /// **Each thing a proof is handed beside its cut is compared**: an
+    /// answer is given again to the inputs it was kept for, and to none
+    /// that differ from them in one field.
+    #[test]
+    fn an_answer_is_given_to_equal_inputs_alone() {
+        let doc = document("kept-inputs");
+        let rows = Vec::new();
+        let whole = Whole::of(&doc, &rows, Tol::witness());
+        let run = KeptProofs::default().run();
+        let seeds = Seeds::default();
+        let cut = run.cut(&doc, &seeds);
+        run.keep((&seeds, &cut), &row(1), (inputs(), Vec::new()), proven());
+        let given = |inputs: &Inputs, of: u32| {
+            run.answer((&seeds, &cut), &row(of), inputs, &whole)
+                .is_some()
+        };
+        assert!(given(&inputs(), 1), "the inputs it was kept for");
+        assert!(!given(&inputs(), 2), "another row");
+        let more = crate::Stop {
+            member_budget: 1,
+            ..crate::Stop::default()
+        };
+        let factor = core::num::NonZeroU32::new(2).unwrap();
+        let longer = crate::Stop {
+            allowance: geom_core::WorkAllowance::times(factor),
+            ..crate::Stop::default()
+        };
+        let changes: [(&str, fn(&mut Inputs, [Limits; 2])); 9] = [
+            ("kind", |i, _| i.kind = Kind::Node),
+            ("node", |i, _| i.node = node(2)),
+            ("ordinal", |i, _| i.ordinal = Some(1)),
+            ("member budget", |i, [more, _]| i.limits = more),
+            ("allowance", |i, [_, longer]| i.limits = longer),
+            ("cells", |i, _| i.cells = Some(cells(Some(Component::Axis)))),
+            ("left", |i, _| {
+                i.left = Some(Left::unread(Unreplayed::ThroughAPart));
+            }),
+            ("named", |i, _| i.named = Vec::new()),
+            ("parts", |i, _| i.parts = Some(Parts::default())),
+        ];
+        for (what, change) in changes {
+            let mut other = inputs();
+            change(&mut other, [Limits::of(&more), Limits::of(&longer)]);
+            assert!(!given(&other, 1), "another {what}");
+        }
+    }
+
+    /// **Each thing a cut holds is compared**, and the numbers by their
+    /// bits.
+    #[test]
+    fn a_cut_is_given_again_where_it_is_written_alike_alone() {
+        let doc = document("kept-cut");
+        let holding = |value: f64| {
+            let mut doc = doc.clone();
+            let free = crate::FreeVar::continuous(crate::Dimension::Length, value);
+            let def = crate::var::WrittenDef::Free(free);
+            let mut vars: BTreeMap<VarId, crate::Var> = (*doc.vars).clone();
+            vars.insert(var(1), crate::Var::written(def));
+            doc.vars = vars.into();
+            doc
+        };
+        let base = holding(0.0);
+        let seeds = Seeds {
+            vars: [var(1)].into(),
+            ..Seeds::default()
+        };
+        let run = KeptProofs::default().run();
+        let cut = run.cut(&base, &seeds);
+        run.keep((&seeds, &cut), &row(1), (inputs(), Vec::new()), proven());
+        let kept = |doc: &ProfileDoc| Arc::ptr_eq(&run.cut(doc, &seeds), &cut);
+        assert!(kept(&base.clone()), "the document it was cut from");
+        let mut id = base.clone();
+        id.id = DocumentId::derive("kept-another");
+        let mut tolerance = base.clone();
+        tolerance.epsilon *= 2.0;
+        let mut witness = base.clone();
+        let datum = crate::witness::WitnessDatum {
+            schema: 1,
+            bytes: vec![1],
+        };
+        witness.witnesses.insert(RecipeNodeId::WORLD, datum);
+        for (what, other) in [
+            ("id", id),
+            ("tolerance", tolerance),
+            ("witness", witness),
+            ("sign of a zero", holding(-0.0)),
+            ("value", holding(1.0)),
+            ("variable", doc.clone()),
+        ] {
+            assert!(!kept(&other), "another {what}");
+        }
+    }
+
+    /// **Each question asked of the whole is asked again**: an answer
+    /// whose question is answered otherwise now is not given, and is where
+    /// the question's answer has come back.
+    #[test]
+    fn an_answer_is_given_while_every_question_it_asked_stands() {
+        let doc = document("kept-asks");
+        let rows = vec![(node(1), vec![row(1)])];
+        let whole = Whole::of(&doc, &rows, Tol::witness());
+        let at = |n| Construction {
+            origin: Origin::Pose(var(n), None),
+            maps: Vec::new(),
+        };
+        let key = |n| Key::plane(&at(n));
+        let asks = [
+            (
+                Ask::Sense(key(1), key(2)),
+                Told::Sense(None),
+                Told::Sense(Some(true)),
+            ),
+            (
+                Ask::Class(key(1)),
+                Told::Class(vec![(at(1), false)]),
+                Told::Class(vec![(at(1), false), (at(2), false)]),
+            ),
+            (
+                Ask::Reached(key(1)),
+                Told::Reached(None),
+                Told::Reached(Some(var(2))),
+            ),
+            (
+                Ask::OnAPart(node(1)),
+                Told::OnAPart(false),
+                Told::OnAPart(true),
+            ),
+            (
+                Ask::SlotReading(var(1)),
+                Told::SlotReading(None),
+                Told::SlotReading(Some((node(1), crate::SlotId::Distance))),
+            ),
+        ];
+        for (ask, now, then) in asks {
+            assert!(whole.still(&[(ask.clone(), now)]), "{ask:?} as it is");
+            assert!(!whole.still(&[(ask.clone(), then)]), "{ask:?} as it was");
+        }
+        // How many proven rows rest on a copy, while a row that may is not
+        // settled, once it is unproven and once it is proven.
+        let resting = |told| whole.still(&[(Ask::Resting(node(1)), Told::Resting(told))]);
+        assert!(!resting(None), "no answer is like no answer");
+        whole.settle((0, 0), false);
+        assert!(resting(Some(0)));
+        assert!(!resting(Some(1)));
+    }
+
+    /// The answers to `n` rows from `from` on, kept in one run of
+    /// `store`, on a cut seeded by `from`.
+    fn keep_rows(store: &KeptProofs, doc: &ProfileDoc, (from, n): (u32, u32)) {
+        let run = store.run();
+        let seeds = Seeds {
+            vars: [var(from)].into(),
+            ..Seeds::default()
+        };
+        let cut = run.cut(doc, &seeds);
+        for at in from..from + n {
+            run.keep((&seeds, &cut), &row(at), (inputs(), Vec::new()), proven());
+        }
+    }
+
+    /// **What is kept is bounded**: past what a store holds, the runs used
+    /// longest ago go, and the last run's own answers never do.
+    #[test]
+    fn what_is_kept_is_bounded_and_the_last_runs_own_is_not() {
+        let doc = document("kept-bound");
+        let most = 1_000;
+        let store = KeptProofs(Arc::new(Mutex::new(Store::holding(1_000))));
+        for run in 0..3 {
+            keep_rows(&store, &doc, (1 + run * most, most / 5 * 2));
+        }
+        let held = store.held();
+        assert!((800..=1_000).contains(&held), "two runs: {held}");
+        keep_rows(&store, &doc, (1 + 3 * most, most + most / 5));
+        let held = store.held();
+        assert!((1_200..1_210).contains(&held), "{held}");
+    }
+
+    /// **A row keeps a few answers to one question** ([`VARIANTS`]), the
+    /// latest.
+    #[test]
+    fn a_row_keeps_its_latest_answers_to_one_question() {
+        let doc = document("kept-variants");
+        let rows = Vec::new();
+        let whole = Whole::of(&doc, &rows, Tol::witness());
+        let run = KeptProofs::default().run();
+        let seeds = Seeds::default();
+        let cut = run.cut(&doc, &seeds);
+        let at = |ordinal| Inputs {
+            ordinal: Some(ordinal),
+            ..inputs()
+        };
+        for ordinal in 0..=VARIANTS {
+            run.keep((&seeds, &cut), &row(1), (at(ordinal), Vec::new()), proven());
+        }
+        let held: Vec<bool> = (0..=VARIANTS)
+            .map(|n| {
+                run.answer((&seeds, &cut), &row(1), &at(n), &whole)
+                    .is_some()
+            })
+            .collect();
+        assert_eq!(held, [false, true, true, true, true]);
     }
 }
