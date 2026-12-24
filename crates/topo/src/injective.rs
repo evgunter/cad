@@ -12410,13 +12410,21 @@ enum Form {
         chart: ChartCurve,
         image: Box<CapImage>,
     },
+    /// A section ellipse's focal image on its cone, and its image in space
+    /// ([`FocalTrig`]).
+    Focal {
+        chart: ChartCurve,
+        image: Box<FocalTrig>,
+    },
     /// A chart curve read by its enclosures alone: no separator's value
     /// is read along it ([`Curved::psi`] is `None`), so the carrier arm
     /// never signs a side it bounds, and a plane or the graph signs it by
     /// membership. Which rows these are is [`ChartCurve::enclosed_on`]'s,
     /// less those [`Form::of`] reads first: a spiric's cap on its plane
     /// is a [`Form::Cap`], and a `Row` only where [`CapImage::of`]
-    /// refuses it (read in a frame, or on a horn or spindle carrier).
+    /// refuses it (read in a frame, or on a horn or spindle carrier); a
+    /// focal image on a cone is a [`Form::Focal`], and a `Row` only where
+    /// [`FocalTrig::of`] refuses it (read in a frame).
     Row(ChartCurve),
 }
 
@@ -12430,7 +12438,8 @@ impl Form {
     /// order and the first that reads wins: a cap is also a row
     /// [`ChartCurve::enclosed_on`] names, so the cap is asked first, and
     /// a cap row it refuses (read in a frame, on a horn carrier) is read
-    /// as a [`Form::Row`].
+    /// as a [`Form::Row`]. So is a focal image on a cone
+    /// ([`FocalTrig::of`]).
     /// [`present_curved`]'s argument is made for any chart curve it reads
     /// by enclosures of its image and rate, so a wall image is read by it
     /// wherever it is asked: as one run at a corner [`present_wall`] does
@@ -12466,6 +12475,12 @@ impl Form {
                 image: Box::new(image),
             });
         }
+        if let Some(image) = FocalTrig::of(surface, &chart) {
+            return Some(Self::Focal {
+                chart,
+                image: Box::new(image),
+            });
+        }
         chart.enclosed_on(surface).then_some(Self::Row(chart))
     }
 
@@ -12476,6 +12491,7 @@ impl Form {
             Self::Harmonic { image, .. } => image.psi(psi, t),
             Self::Wall { image, .. } => image.psi(psi, t),
             Self::Cap { image, .. } => image.psi(psi, t),
+            Self::Focal { image, .. } => image.psi(psi, t),
             Self::Row(_) => None,
         }
     }
@@ -12486,6 +12502,7 @@ impl Form {
             Self::Harmonic { chart, .. }
             | Self::Wall { chart, .. }
             | Self::Cap { chart, .. }
+            | Self::Focal { chart, .. }
             | Self::Row(chart) => chart,
         }
     }
@@ -14731,6 +14748,104 @@ impl CapImage {
             )
             | Psi::Graph { .. } => None,
         }
+    }
+}
+
+/// **A section ellipse's image on its cone, in space**
+/// (`geom_brep::Pcurve::FocalSection`): an ellipse `trig`, and `off`, a
+/// bound on how far the face's own image of the row is from it at one
+/// parameter.
+///
+/// **Which curve the face is presented on.** The row's: the cone's point
+/// at `(u, v)(t)`, with `v = c + a·cos E + b·sin E` about the vertex
+/// (`E = t − t0`) and `u = u0 + sense·ν(E)`,
+/// `ν = E + 2·atan2(β·sin E, 1 − β·cos E)`. With `e = 2β/(1 + β²)` that
+/// `ν` is the angle from the focus whose eccentric anomaly is `E`, so for
+/// every `E`, exactly,
+///
+/// `(1 − e·cos E)·(cos ν, sin ν) = (cos E − e, √(1 − e²)·sin E)`,
+/// `√(1 − e²) = (1 − β²)/(1 + β²)`.
+///
+/// A section's slant is `c·(1 − e·cos E)`: `a = −c·e` and `b = 0`. A
+/// stored row holds each to a rounding, so its slant is that plus
+/// `δ(E) = (a + c·e)·cos E + b·sin E`. The cone's point is the apex plus
+/// `v·cos α` along the axis plus `v·sin α` along the radial at `u`, whence
+///
+/// `P(t) = trig(t) + sin α·δ(E)·radial(u)`,
+///
+/// `trig` with the axial part `v·cos α` whole and the radial part
+/// `c·sin α·(cos E − e, sense·√(1 − e²)·sin E)` on the frame turned to
+/// `u0`. The radial is a unit vector, so `off = sin α·(|a + c·e| + |b|)`
+/// holds the second term at every `t`. Nothing here asks that the row be a
+/// section, or that `v` keep a sign: a row that is none has an `off` as
+/// large as it misses by.
+///
+/// The edge's carrier is a third curve, a rounding from both. No fact of it
+/// is read here, as none is for a [`Trig`]: `ψ` is the face's own.
+#[derive(Clone, Copy, Debug)]
+struct FocalTrig {
+    trig: Trig,
+    off: Interval,
+}
+
+impl FocalTrig {
+    /// The image of a focal row on `surface`, a cone; `None` on anything
+    /// else, for any other row, for one read in a frame, whose numbers are
+    /// not the cone's chart's, and for a slant with a linear term (a
+    /// Villarceau circle's tube angle).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/conic/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
+    )]
+    fn of(surface: &Surface<Interval>, chart: &ChartCurve) -> Option<Self> {
+        let Surface::Cone { frame, half_angle } = surface else {
+            return None;
+        };
+        let (geom_brep::Pcurve::FocalSection(f), None) = (chart.row(), chart.frame) else {
+            return None;
+        };
+        let [c, cos_t, sin_t, linear] = f.second.coefficients();
+        if !exactly(linear, 0.0) {
+            return None;
+        }
+        let one = at(1.0);
+        // The slant about the vertex: cos t = cos t0·cos E − sin t0·sin E,
+        // sin t = sin t0·cos E + cos t0·sin E.
+        let (s0, c0) = f.t0.sin_cos();
+        let (a, b) = (cos_t * c0 + sin_t * s0, sin_t * c0 - cos_t * s0);
+        let square = f.beta.powi(2);
+        let e = f.beta * at(2.0) / (one + square);
+        let short = (one - square) / (one + square);
+        let (sin, cos) = half_angle.sin_cos();
+        let axis = frame.axis();
+        let along = frame.radial(f.u0) * sin;
+        let across = frame.tangential(f.u0) * (sin * f.sense);
+        let on_cos = axis * (cos * a) + along * c;
+        let on_sin = axis * (cos * b) + across * (c * short);
+        let off = ((a + c * e).abs() + b.abs()) * sin;
+        Some(Self {
+            trig: Trig {
+                c: frame.origin() + axis * (cos * c) - along * (c * e),
+                // Back to the row's own parameter.
+                a: on_cos * c0 - on_sin * s0,
+                b: on_cos * s0 + on_sin * c0,
+            },
+            off,
+        })
+    }
+
+    /// **`ψ` along the image over `t`**, bounded: along the ellipse
+    /// ([`Trig::psi`]), and `off` either way, times `|∇ψ|`, since a
+    /// separator [`Trig::psi`] reads is linear or a signed distance and so
+    /// moves by no more than that over a step of `off`. `None` where
+    /// [`Trig::psi`] is, and where `off` does not certify.
+    fn psi(&self, psi: &Psi, t: Interval) -> Option<Interval> {
+        let slack = self.off * psi.gradient_norm();
+        if !slack.is_certified() {
+            return None;
+        }
+        let slack = certified_hi(slack);
+        Some(self.trig.psi(psi, t)? + Interval::from_bounds(-slack, slack))
     }
 }
 
@@ -74598,7 +74713,11 @@ mod focal_rows {
         );
         assert!(
             matches!(Form::of(&cone(), curve), Some(Form::Row(_))),
-            "read by its enclosures on a cone"
+            "a slant with a linear term is no section's: read by its enclosures on a cone"
+        );
+        assert!(
+            matches!(Form::of(&cone(), focal(&base)), Some(Form::Focal { .. })),
+            "a section's is read along its ellipse"
         );
         let rim = section_rim(11, [1, 3], &image, (0.0, 1.0));
         assert!(is_curved(&torus, &rim) && !reads_curve(&torus, &rim, band()));
