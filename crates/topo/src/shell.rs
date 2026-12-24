@@ -2087,9 +2087,10 @@ const RIM_MAX_CELL_PAIRS: usize = 1_024;
 /// made is asked the embedding question ([`crate::clearance::embedded`])
 /// with each face whose box its own meets.
 ///
-/// An end stands on its wall's own normals, so nothing about the walls or
-/// the cavity keeps it out of a part of the body that rises beside the
-/// opening. A crossing the question shows is refused. A pair it cannot
+/// An end stands on its wall's own normals, between the wall and its inner
+/// side, so it meets neither, and is not asked with them where it ends one
+/// wall alone. But nothing about the walls or the cavity keeps it out of a
+/// part of the body that rises beside the opening. A crossing the question shows is refused. A pair it cannot
 /// answer is let through: the body is finished, which is all that is asked
 /// of any other face.
 fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -2110,13 +2111,33 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     };
     let mut asked: BTreeSet<FaceKey> = BTreeSet::new();
     for rim in &naming.rims {
-        for end in rim.ends.iter().map(|end| end.face) {
+        for RimEnd {
+            face: end, edges, ..
+        } in &rim.ends
+        {
+            let end = *end;
             asked.insert(end);
+            // Whether `other` is the one wall this ends, or its inner side.
+            let own = |other: FaceKey| {
+                let along = |edge: EdgeKey| {
+                    body.get_edge(edge).is_some_and(|record| {
+                        [record.he_plus, record.he_minus]
+                            .iter()
+                            .any(|&he| body.face_of_linked(he) == other)
+                    })
+                };
+                let twin = |edge: EdgeKey| {
+                    let row = rim.ring_edges.iter().find(|(_, source)| *source == edge);
+                    row.is_some_and(|&(twin, _)| along(twin))
+                };
+                !edges.is_empty()
+                    && (edges.iter().all(|&e| along(e)) || edges.iter().all(|&e| twin(e)))
+            };
             let Some((_, room)) = boxes.iter().find(|(face, _)| *face == end) else {
                 unreachable!("{end:?} is a face of the thin solid its rim was recorded on")
             };
             for (other, theirs) in &boxes {
-                if asked.contains(other) || !room.overlaps(theirs) {
+                if asked.contains(other) || own(*other) || !room.overlaps(theirs) {
                     continue;
                 }
                 if let Embedding::Crosses(crossing) =
