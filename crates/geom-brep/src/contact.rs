@@ -4262,6 +4262,7 @@ mod tests {
             crossing: CrossingArm::Folded(LazyArm::known(arm), None),
             touching: reach,
             closes: Closes::EitherEnd,
+            vanishing: None,
         };
         let unit = Norms {
             least: T::one(),
