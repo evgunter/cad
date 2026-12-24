@@ -80072,9 +80072,7 @@ mod crease_rows {
         let read = |half: f64| {
             let x = leaning(&sx, -1.0, lean, half);
             let y = leaning(&sy, 1.0, -lean, half);
-            let at_v = |p: &Presented<'_>| {
-                tied_at_vertex(&psi, p, origin(), &t, band()).expect("read at the vertex")
-            };
+            let at_v = |p: &Presented<'_>| tied_at_vertex(&psi, p, origin(), &t, band()).unwrap();
             (
                 tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band()) == Depth::Within,
                 sides_parted((&at_v(&x), &at_v(&y)), Sign::Positive, band()) == Depth::Within,
