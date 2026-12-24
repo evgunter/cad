@@ -410,12 +410,13 @@ the cells it cuts:
 - *An edge two faces share, near its end.* The two faces meet at most
   where the edge possibly runs. A cell names the edge where it certainly
   runs. Past that, up to the end's far bound, a cell names it only where
-  all of the cell past the near bound lies inside the end vertex's joint
-  enclosure, the cell stands to one side of the edge's line, and what is
-  read along the edge holds past any end: where the edge is itself the
-  whole line or circle its chart line is the image of. A meeting inside
-  the joint's enclosure is the joint's own concession; one past it is
-  never excused as the shared edge.
+  the cell lies whole inside the end vertex's joint enclosure and to one
+  side of the edge's line, and what is read along the edge holds past any
+  end: where the edge is itself the whole line or circle its chart line
+  is the image of. A meeting inside the joint's enclosure is the joint's
+  own concession; one past it is never excused as the shared edge. An
+  end enclosed wider than a joint concedes puts the face in every cell
+  the end may lie in, and names nothing there.
 - *How deep the walk goes* is counted in the cuts taken to make a cell,
   whatever share of the face the cell is.
 
