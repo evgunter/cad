@@ -79,3 +79,11 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
     (`chord_join::ring_in_run`), on every curved wall.
   - A split beside such an edge is
     `split-beside-a-nurbs-edge-refuses-run-edge-carrier`.
+
+- 2026-12-24 (`shell/open-conic-split`): the split carries it. A cone
+  face's crossings are walked by their height along the branch, and each
+  chord is the arc between two of them (`splitting/join.rs`
+  `open_conic_pairs`). Two readers past the chord had no spline arm: an
+  edge with both ends on the plane is now held by its control points
+  (`splitting/finish.rs` `edge_held`), and a section polygon with such an
+  edge by the area it encloses (`certify_enclosed_area`).
