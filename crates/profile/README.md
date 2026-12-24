@@ -264,9 +264,13 @@ its vertices stand.
   slowest end and at its fastest. One that they read apart is undecided.
 - **Both its vertices are on the carrier, and its sweep carries each onto
   the other.** Each fact is one reading of both ends, so an arc and its
-  reverse get one verdict. A vertex is read from its foot on the
-  ellipse, so the distance is in metres at either end of a slender one,
-  and never under the true distance.
+  reverse get one verdict on them. A vertex's distance is read from below
+  and from above, in metres at either end of a slender ellipse, and it is
+  undecided where the two part, at a tip as sharp as the offset is long.
+
+  How flat the arc is comes after, from its start's phase alone. So over a
+  wide box of semi-axes that can be undecided one way round and not the
+  other.
 
 A fact that fails refuses `InconsistentEllipse`, or
 `EllipseBelowSceneResolution` where the coordinates are too large for ε

@@ -250,6 +250,19 @@ fn nearly_whole_ellipse(gap: f64) -> Door {
     ]))
 }
 
+/// A needle, its vertex within ε of its tip and beside it.
+fn beside_a_needles_tip(eps0: f64) -> Door {
+    let ellipse = Ellipse2 {
+        centre: Point2::new(0.0, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u: 1.0,
+        semi_v: 0.03 * eps0.sqrt(),
+        sweep: TAU,
+    };
+    let vertex = Point2::new(1.0, 0.5 * eps0);
+    door(RawLoop::new([(vertex, Segment::Ellipse(ellipse))]))
+}
+
 /// One gate driven in band at a door.
 struct Driven {
     /// What the row drives.
@@ -422,6 +435,13 @@ const DRIVEN: &[Driven] = &[
         lever: MOVE,
         offers: false,
         run: |e| nearly_whole_ellipse(1e3 * e),
+    },
+    Driven {
+        id: "a vertex beside a needle's tip",
+        gate: Gate::EllipseEndsStraddle,
+        lever: MOVE,
+        offers: false,
+        run: beside_a_needles_tip,
     },
     Driven {
         id: "a guided replay's fillet gate",

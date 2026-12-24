@@ -28,7 +28,7 @@
 //! `work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
 
 use crate::gate::{Escalation, Gate, check_unlogged};
-use geom_core::k_stats::{decide, decide_reported};
+use geom_core::k_stats::{decide, decide_reported, straddle};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 use geom_core::one_line::on_one_line_2d;
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRate, TurnRows};
@@ -853,8 +853,12 @@ fn check_ellipse<T: Decide>(
 /// and `b`**, each in metres and each one reading of both ends, so an arc
 /// and its reverse get one verdict:
 ///
-/// - `Gate::EllipseEndsOnCarrier`: the farther of the two from its foot
-///   ([`Ellipse2::off_carrier`]). An arc of a circle asks its start alone,
+/// - `Gate::EllipseEndsOnCarrier`: how far the farther of the two is off
+///   the carrier, read from below ([`Ellipse2::off_carrier_at_least`]) and
+///   from above ([`Ellipse2::off_carrier`]). It is off where the lower
+///   reading is past the band, on where the upper one is within ε, and
+///   undecided where they part (`Gate::EllipseEndsStraddle`), at a tip as
+///   sharp as the offset is long. An arc of a circle asks its start alone,
 ///   since a circle's landing holds the end to it. An ellipse asks both
 ///   under their own check, which names the fact that fails.
 /// - `Gate::EllipseLanding`: the greater of how far the arc from `a`
@@ -866,10 +870,10 @@ fn check_ellipse<T: Decide>(
 /// A definite difference is refused as unreadable past the magnitude
 /// where the check's rounding reaches the band. That rounding moves a
 /// vertex by the arc's ulp counts ([`ON_CARRIER_ULPS`], [`LANDING_ULPS`])
-/// at the greatest coordinate; the foot is read in metres, so the first
-/// check carries it as it is, and the second carries it from the slower
-/// end to the faster by the ratio of their speeds, which the scale
-/// counts.
+/// at the greatest coordinate. The first check refuses on its lower
+/// reading, which is never over the distance, so it carries that as it
+/// is. The second carries it from the slower end to the faster by the
+/// ratio of their speeds, which the scale counts.
 fn check_ellipse_ends<T: Decide>(
     ellipse: Ellipse2<T>,
     a: Point2<T>,
@@ -884,36 +888,59 @@ fn check_ellipse_ends<T: Decide>(
     let (at_a, at_b) = (speed(a), speed(b));
     let there = ellipse.landing(a).distance(b);
     let back = ellipse.reversed().landing(b).distance(a);
-    for (check, difference, scale, ulps) in [
-        (
-            EllipseCheck::OnCarrier,
-            ellipse.off_carrier(a).max(ellipse.off_carrier(b)),
+    let carrier = EllipseCheck::OnCarrier;
+    let read = |difference: T, check: EllipseCheck| {
+        decide_reported(check.gate(), Margin::of(difference), band).map_err(SegIssue::escalated)
+    };
+    let least = (ellipse.off_carrier_at_least(a)).max(ellipse.off_carrier_at_least(b));
+    let below = read(least, carrier)?;
+    if below.sign != Sign::Zero {
+        return Err(refused_ellipse(
+            carrier,
+            below.margin,
             scale,
             ON_CARRIER_ULPS,
-        ),
-        (
-            EllipseCheck::Landing,
-            there.max(back),
-            scale * (at_a.max(at_b) / at_a.min(at_b)),
+            band,
+        ));
+    }
+    let above = read(ellipse.off_carrier(a).max(ellipse.off_carrier(b)), carrier)?;
+    if above.sign != Sign::Zero {
+        let source = straddle(Gate::EllipseEndsStraddle, below, above, band);
+        return Err(SegIssue::escalated(source));
+    }
+    let landed = read(there.max(back), EllipseCheck::Landing)?;
+    if landed.sign != Sign::Zero {
+        let scale = scale * (at_a.max(at_b) / at_a.min(at_b));
+        let check = EllipseCheck::Landing;
+        return Err(refused_ellipse(
+            check,
+            landed.margin,
+            scale,
             LANDING_ULPS,
-        ),
-    ] {
-        let read = decide_reported(check.gate(), Margin::of(difference), band)
-            .map_err(SegIssue::escalated)?;
-        if read.sign == Sign::Zero {
-            continue;
-        }
-        let headroom = unresolved(Gate::EllipseCarrierResolution, scale, ulps, band)?;
-        return Err(match headroom {
-            None => SegIssue::InconsistentEllipse { check },
-            Some(headroom) => SegIssue::EllipseBelowSceneResolution {
-                check,
-                margin: read.margin,
-                headroom,
-            },
-        });
+            band,
+        ));
     }
     Ok(())
+}
+
+/// The refusal of an ellipse arc's definite difference `margin`, read at
+/// `scale`: that its data disagree, or that the scene cannot read it.
+fn refused_ellipse<T: Decide>(
+    check: EllipseCheck,
+    margin: MarginDiag,
+    scale: T,
+    ulps: f64,
+    band: Band,
+) -> SegIssue<T> {
+    match unresolved(Gate::EllipseCarrierResolution, scale, ulps, band) {
+        Err(escalated) => escalated,
+        Ok(None) => SegIssue::InconsistentEllipse { check },
+        Ok(Some(headroom)) => SegIssue::EllipseBelowSceneResolution {
+            check,
+            margin,
+            headroom,
+        },
+    }
 }
 
 /// [`resolves`]'s margin: K·ε/(ulps·2⁻⁵²) − `scale`, meters.
