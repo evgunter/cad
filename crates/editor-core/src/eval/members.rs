@@ -354,12 +354,6 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             doc.bind_member(nominal, at);
         },
     );
-    // Each member is looked up at its own keys: in the evaluation's
-    // family by its values, or in the drive's store.
-    let prior_members = match prior {
-        super::FamilyPrior::Held(p) => Some(p),
-        super::FamilyPrior::None | super::FamilyPrior::Store(..) => None,
-    };
     let overlay = Overlay::new(results);
     let mut members = Vec::new();
     let mut reused = true;
@@ -396,11 +390,14 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             mints: op_env.mints,
         };
         let over = overlay.at(&bound);
+        // Each member is looked up at its own keys: in the evaluation's
+        // family by its values, or in the drive's store.
         let prior_member = match prior {
             super::FamilyPrior::Store(store, box_) => super::NodePrior::Store(store, box_),
-            super::FamilyPrior::None | super::FamilyPrior::Held(_) => prior_members
-                .and_then(|m| m.at(&narrow))
-                .map_or(super::NodePrior::None, super::NodePrior::Held),
+            super::FamilyPrior::None | super::FamilyPrior::Held(..) => {
+                let mut held = prior.each().map(|family| family.members.at(&narrow));
+                super::NodePrior::either(held.next().flatten(), held.next().flatten())
+            }
         };
         let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at);
         reused &= step.reused;
@@ -450,6 +447,28 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
                 });
             }
         }
+    }
+    // Every member served, and each one an earlier family's own at its
+    // place, is that family: its names and its gathers are the ones it
+    // holds.
+    if reused
+        && let Some(family) = prior.each().find(|family| {
+            *family.members.over == *chain
+                && family.members.members.len() == members.len()
+                && family.members.members.iter().zip(&members).all(
+                    |((held_at, held), (at, value))| {
+                        held_at == at
+                            && held.content_key == value.content_key
+                            && held.naming_key == value.naming_key
+                    },
+                )
+        })
+    {
+        return Ok(NodeStep {
+            result: NodeResult::Members(Arc::new(family.served())),
+            reused,
+            written: None,
+        });
     }
     let members = Members {
         over: chain.into(),
@@ -560,6 +579,7 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
         naming_key: NamingKey(naming.finish().0),
         sym: Arc::default(),
         gathered: super::Gathered::default(),
+        whole: Arc::default(),
     };
     for &port in family.ports() {
         family.bodies(port)?;

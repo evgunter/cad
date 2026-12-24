@@ -291,6 +291,31 @@ impl Held<f64> {
 pub struct Framed<T: topo::AtRestPolicy> {
     body: Held<T>,
     frame: Frame<T>,
+    /// Whether the held body's pieces can be counted, once asked
+    /// ([`Self::countable`]). It is about the body in its own
+    /// coordinates, so every copy of the body shares it.
+    countable: Countable,
+}
+
+/// **Whether a body's pieces can be counted, as first read off it**
+/// ([`Framed::countable`]). A cache, no part of the value: its `Debug`
+/// says nothing of what it holds.
+#[derive(Clone, Default)]
+struct Countable(Arc<std::sync::OnceLock<Result<(), Uncountable>>>);
+
+impl core::fmt::Debug for Countable {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Countable")
+    }
+}
+
+/// **Why a body's pieces cannot be counted.**
+#[derive(Clone, Debug)]
+pub(crate) enum Uncountable {
+    /// It does not finish.
+    NotFinished(topo::NotFinished),
+    /// A shell of it reads no role.
+    Shells(topo::ShellClassifyError),
 }
 
 impl<T: topo::AtRestPolicy> Framed<T> {
@@ -320,7 +345,55 @@ impl<T: topo::AtRestPolicy> Framed<T> {
 
     /// `body` in `frame`.
     pub(crate) fn held(body: Held<T>, frame: Frame<T>) -> Self {
-        Self { body, frame }
+        Self {
+            body,
+            frame,
+            countable: Countable::default(),
+        }
+    }
+
+    /// **Whether every shell of the body it holds reads a role**
+    /// ([`topo::classify_shells`]), so that its solids are its pieces:
+    /// asked of the body the first time, and kept with it. It reads the
+    /// body and `tol`, the run's one committed tolerance.
+    ///
+    /// # Errors
+    ///
+    /// Why they cannot be counted.
+    // bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the
+    // registry's doors run
+    pub(crate) fn countable(&self, tol: Tol) -> Result<(), &Uncountable>
+    where
+        T: topo::CertifiedPolicy + geom_core::CertifiedBounds,
+    {
+        self.countable
+            .0
+            .get_or_init(|| {
+                // The shell door takes a finished body: a box scalar's
+                // leaf is taken here ([`Held::finished`]).
+                let finished = self
+                    .holding()
+                    .finished(tol)
+                    .map_err(Uncountable::NotFinished)?;
+                let classes =
+                    topo::classify_shells(&*finished, tol).map_err(Uncountable::Shells)?;
+                debug_assert_eq!(
+                    classes
+                        .iter()
+                        .filter(|c| c.role == topo::ShellRole::Outer)
+                        .count(),
+                    self.body().solids().count(),
+                    "a solid is one piece, bounded by one outer shell"
+                );
+                Ok(())
+            })
+            .as_ref()
+            .copied()
+    }
+
+    /// Whether the two are one body in one frame, each by its `Arc`.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        self.body.same(&other.body) && self.frame.same(&other.frame)
     }
 
     /// **The body, in its own coordinates.** A reader that relates it to
@@ -345,6 +418,7 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         Self {
             body: Held::Finished(body),
             frame: self.frame.clone(),
+            countable: Countable::default(),
         }
     }
 
@@ -424,6 +498,7 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         Ok(Self {
             body: self.body.clone(),
             frame: self.frame.moved(motion)?,
+            countable: self.countable.clone(),
         })
     }
 
