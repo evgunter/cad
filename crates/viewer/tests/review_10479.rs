@@ -295,3 +295,71 @@ fn an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried() {
         }
     }
 }
+
+#[cfg(feature = "app")]
+mod driven {
+    use eframe::egui::{self, Modifiers, Vec2};
+    use viewer::app::drive::Driver;
+
+    use super::{READS_THE_ROW, Refusal, SessionOp, around, common, mates};
+
+    fn click(d: &mut Driver, label: &str) {
+        d.click(label, 0)
+            .unwrap_or_else(|error| panic!("{label}: {error}\n{}", d.dump()));
+        d.settle().expect("settles");
+    }
+
+    /// **In the app, past the budget**: the picture that finished stays and
+    /// the window says why; a plane made on a face that settled is seated
+    /// in one press; and the placement editor says that a change to the
+    /// copy of the row could not be tried. Red where the driver takes a
+    /// run that stopped for one still going, or where either edit is
+    /// refused for the other's reason.
+    #[test]
+    fn the_app_takes_what_does_not_read_the_row_and_says_what_it_could_not_try() {
+        let mut s = around(false);
+        let dir = common::tempdir("rv-10479");
+        let saved = dir.join("saved.pncad");
+        let refusal: Option<Refusal> = s.session.perform(SessionOp::Save(saved.clone())).refusal;
+        assert!(refusal.is_none(), "{refusal:?}");
+        let mut d = Driver::start(dir.join("prefs.toml"), pncad::tolerance::witness())
+            .expect("the app starts");
+        d.resize(Vec2::new(1400.0, 900.0));
+        d.open(&saved).expect("opened");
+        d.settle().expect("settles");
+        // The top of the copy at 0.4 m, off its middle.
+        let top = pncad::geom_core::Point3::new(0.41, 0.01, 0.004);
+        let at = d.at_point(top).expect("in view");
+        click(&mut d, "3");
+        d.key(egui::Key::A, Modifiers::COMMAND).expect("pressed");
+        d.type_text("4000000000").expect("typed");
+        d.key(egui::Key::Enter, Modifiers::NONE).expect("pressed");
+        d.settle().expect("a run that stopped is at rest");
+        assert!(
+            d.dump()
+                .contains("showing an older result: the run ran out of the member budget"),
+            "{}",
+            d.dump()
+        );
+
+        d.select(s.copies[READS_THE_ROW].1).expect("selected");
+        d.settle().expect("settles");
+        click(&mut d, "edit placement");
+        click(&mut d, "a new space");
+        assert!(d.dump().contains("this could not be tried"), "{}", d.dump());
+        click(&mut d, "Discard pending changes");
+        click(&mut d, "Close");
+
+        d.click_at(at, egui::PointerButton::Primary, Modifiers::NONE, 1)
+            .expect("clicked");
+        d.settle().expect("settles");
+        let before = d.session().committed_doc().ids().clone();
+        click(&mut d, "Add");
+        click(&mut d, "New plane");
+        let doc = d.session().committed_doc();
+        let datum = (doc.ids().into_iter())
+            .find(|id| !before.contains(id))
+            .unwrap_or_else(|| panic!("a plane is made: {}", d.dump()));
+        assert_eq!(mates(d.session(), datum), 1, "seated on the face");
+    }
+}
