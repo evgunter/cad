@@ -1365,11 +1365,11 @@ fn place_germ(
 type Rep<T> = (Vec3<T>, BoundSupport<T>);
 
 /// A wedge's two flankers with their representatives.
-type Flanks<T> = [(usize, Rep<T>); 2];
+type FlankPair<T> = [(usize, Rep<T>); 2];
 
 /// A boundary of a solid's about a line that crosses the other solid's
 /// material: its two flankers, and which of them lie in it.
-type Crossing<T> = (Flanks<T>, [bool; 2]);
+type Crossing<T> = (FlankPair<T>, [bool; 2]);
 
 /// **A face of one solid's through a vertex pair's point**: the face
 /// the other solid's vertex there touches (`vtxfac`'s pierce read
@@ -1658,7 +1658,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     let operand_of = |slot: usize| Operand::BOTH[slot];
     let wedges = [aw, bw];
     // A wedge's two flanks: each flanker's bound off the line.
-    let flanks = |secs: &[BoolSector<T>], w: Wedge| -> Flanks<T> {
+    let flanks = |secs: &[BoolSector<T>], w: Wedge| -> FlankPair<T> {
         let [f_s, f_e] = w.flankers;
         [
             (f_s, (secs[f_s].end, secs[f_s].end_reach)),
@@ -2043,7 +2043,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     // A held face bounds none of it that the other crosses: the other's
     // vertex only touches it, so its flanks lie on one side of the face.
     let crossings = |own_is_a: bool,
-                     fl: Flanks<T>,
+                     fl: FlankPair<T>,
                      inside: [bool; 2]|
      -> Result<Vec<Crossing<T>>, BooleanError> {
         let mut crossing = Vec::new();
