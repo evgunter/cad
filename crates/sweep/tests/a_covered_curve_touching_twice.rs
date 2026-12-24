@@ -93,11 +93,11 @@ fn passes_through(curve: &geom_brep::EdgeCurve<f64>, p: Point3<f64>) -> bool {
     off(at) < 10.0 * eps()
 }
 
-/// Whether a record of `r` is of the puck's rim arc touching at `p`: its
-/// cells but faces all pass through `p`, and one is a vertex or a curved
-/// edge. (The rod's seam runs along the line it touches, and passes
-/// through every touch there.)
-fn touch_is_recorded(r: &topo::BooleanBody<f64>, p: Point3<f64>) -> bool {
+/// The records of `r` that may be the puck's rim arc touching at `p`: the
+/// record's cells but faces all pass through `p`, and one is a vertex or a
+/// curved edge. (The rod's seam runs along the line it touches, and
+/// passes through every touch there.)
+fn records_at(r: &topo::BooleanBody<f64>, p: Point3<f64>) -> Vec<(topo::Cell, topo::Cell)> {
     let body: &topo::Body<f64> = &r.body;
     let holds = |c: topo::Cell| match c {
         topo::Cell::Vertex(v) => {
@@ -119,7 +119,8 @@ fn touch_is_recorded(r: &topo::BooleanBody<f64>, p: Point3<f64>) -> bool {
     };
     r.contacts()
         .cell_pairs()
-        .any(|(x, y)| holds(x) && holds(y) && (of_the_arc(x) || of_the_arc(y)))
+        .filter(|&(x, y)| holds(x) && holds(y) && (of_the_arc(x) || of_the_arc(y)))
+        .collect()
 }
 
 /// ∪ of the pair in both orders: `true` where it builds, with a record at
@@ -133,11 +134,19 @@ fn unions(
     [("puck, rod", puck, rod), ("rod, puck", rod, puck)].map(|(order, p, q)| {
         match topo::union(p, q, tol()) {
             Ok(BooleanResult::Body(u)) => {
-                for &t in touches {
+                // An arc the union leaves whole passes through both of its
+                // touches, so each takes a record of its own, the one with
+                // fewer to choose from first.
+                let mut at: Vec<_> = touches.iter().map(|&t| (t, records_at(&u, t))).collect();
+                at.sort_by_key(|(_, records)| records.len());
+                let mut taken = Vec::new();
+                for (t, records) in &at {
+                    let own = records.iter().find(|r| !taken.contains(r));
                     assert!(
-                        touch_is_recorded(&u, t),
-                        "{what}, {order}: ∪ builds with no record of the touch at {t:?}"
+                        own.is_some(),
+                        "{what}, {order}: ∪ builds with no record of the touch at {t:?}: {at:?}"
                     );
+                    taken.extend(own);
                 }
                 true
             }
@@ -199,7 +208,9 @@ fn a_rim_arc_touching_a_rod_at_an_end_and_inside_is_not_dropped() {
 /// chord's end: outside it, on it, or inside, up to halfway. In band of
 /// the wall the start is on it by the band alone, and the arc's one
 /// meeting with the ruling may be the far one. ∪ in both orders records
-/// every touch the arc holds, or escalates.
+/// every touch the arc holds, or escalates. Today every one escalates, at
+/// the census's confirm of the records or before it. The row passes either
+/// way, and does not notice when they start to build.
 ///
 /// Mutant: the one meeting in an end's stretch taken for that end's, red.
 #[test]

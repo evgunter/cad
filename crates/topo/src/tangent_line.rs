@@ -25,8 +25,6 @@ pub(crate) enum LocusMeetings<T: Real> {
     Along,
     /// Every meeting, each at a point.
     Points {
-        /// The curve.
-        locus: geom::Curve3<T>,
         /// Those strictly inside the edge, each at its parameter, in the
         /// reader's order.
         inside: Vec<(T, Point3<T>)>,
@@ -52,13 +50,13 @@ pub(crate) struct ReaderFault {
 pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
     span: &Span<'_, T>,
     (x, view): (&Body<T>, crate::live::EdgeView<'_, T>),
-    locus: geom::Curve3<T>,
+    locus: &geom::Curve3<T>,
     band: Band,
 ) -> Result<LocusMeetings<T>, ReaderFault> {
-    let Some(window) = window(&locus, x, view) else {
+    let Some(window) = window(locus, x, view) else {
         return Ok(LocusMeetings::Unread);
     };
-    let meetings = match meet(span, &Span::new(&locus, window), band) {
+    let meetings = match meet(span, &Span::new(locus, window), band) {
         Ok(meetings) => meetings,
         Err(refusal) => {
             return fault_or_unread(refusal.fault).map(|()| LocusMeetings::Unread);
@@ -75,11 +73,7 @@ pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
             Hit::End(_) => at_an_end = true,
         }
     }
-    Ok(LocusMeetings::Points {
-        locus,
-        inside,
-        at_an_end,
-    })
+    Ok(LocusMeetings::Points { inside, at_an_end })
 }
 
 /// A meeting reader's refusal, which leaves the meetings unread.

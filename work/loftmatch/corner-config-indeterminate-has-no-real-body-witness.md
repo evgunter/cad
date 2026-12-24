@@ -37,3 +37,5 @@ prelude tag, which is worth deciding only once this row finds a body
 that reaches it. (Was item 2 of VERDICT's `blend-payloads-outside-the-margin-family`.)
 
 **2026-12-24 (tracker clean-up):** A missing test witness for a refusal tag, so P4.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.

@@ -556,7 +556,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     let surface = body.face(face)?.surface().ok()?;
     let span = curved::span_of(body, edge, band, &mut Vec::new())?;
     let at = (body, body.proven_edge(edge));
-    let met = span_on_locus(&span.span(), at, line, band).unwrap_or_else(|fault| {
+    let met = span_on_locus(&span.span(), at, &line, band).unwrap_or_else(|fault| {
         super::census_fault(
             format_args!("{edge:?} against the line {wall:?} and {face:?} are tangent along"),
             fault.what,
@@ -847,7 +847,13 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
         unreachable!("census: a skew pair is read only on two cylinders")
     };
     let skew = Skew::of(first, second);
-    match separates(skew.kappa(), arm1.min(arm2), band, errors) {
+    match separates(
+        PointTouchRead::Kappa,
+        skew.kappa(),
+        arm1.min(arm2),
+        band,
+        errors,
+    ) {
         Some(true) => {}
         None => return SkewRead::Point(Read::Pushed),
         Some(false) => unreachable!("census: sin²φ is never definitely negative"),

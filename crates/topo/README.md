@@ -333,9 +333,14 @@ the *one-sided cover*:
     of its own, however near that end it is. The ends are the whole answer
     only once each stretch that comes within the band of the surface has
     an end on the surface, holds a meeting, or is off the face. Otherwise
-    it refuses. It also refuses where one stretch is the whole of a conic
-    edge and the curve is a circle, unless that stretch is off the face: a
-    conic can come near a circle without meeting it.
+    it refuses.
+  - An end or a meeting accounts for its stretch only where the edge comes
+    near the curve nowhere but where it meets it, or once if it never
+    does. That holds of a straight edge. It holds of a circle or an ellipse
+    against a straight line, and against a circle that runs round the
+    cylinder, sphere or cone it lies on. In the circle's own plane, or on
+    a torus, it is not known to hold, and the edge refuses unless each
+    stretch is off the face.
   - A straight edge against a cylinder or a sphere, with an end that
     touches, is read by its ends alone and not against that curve. It is
     in the band over one stretch, and the end's record stands for all of

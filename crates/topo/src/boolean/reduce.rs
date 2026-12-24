@@ -2569,7 +2569,7 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    match locus_meetings((x, x_is, edge_key), face, declared, band)? {
+    match locus_meetings((x, x_is, edge_key), face, declared, band)?.0 {
         // A meeting at an end is the end's own incidence, which the arms
         // read: the deferral stands, and the interior meetings read beside
         // it are dropped with it.
@@ -2587,6 +2587,9 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
 /// curves ([`geom_brep::curve_pair::meet`]). The two carriers meet on that
 /// curve alone, so these are the edge's meetings with `face`'s carrier.
 ///
+/// With them, whether meetings read as points account for all of the edge
+/// that comes near the curve ([`one_approach_a_meeting`]).
+///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] for a reader's fault
@@ -2596,16 +2599,21 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &super::GluedPairs<T>,
     band: Band,
-) -> Result<LocusMeetings<T>, BooleanError> {
+) -> Result<(LocusMeetings<T>, bool), BooleanError> {
     let view = x.proven_edge(edge_key);
-    let locus = covering_parents(x, x_is, view.record(), face, declared)
-        .find_map(|(f, _)| declared.tangent_locus(x_is, f, x_is.other(), face));
-    let Some(locus) = locus else {
-        return Ok(LocusMeetings::Unread);
+    let glued = covering_parents(x, x_is, view.record(), face, declared).find_map(|(f, _)| {
+        let locus = declared.tangent_locus(x_is, f, x_is.other(), face)?;
+        Some((x.proven_face(f).expect_described().kind(), locus))
+    });
+    let Some((on, locus)) = glued else {
+        return Ok((LocusMeetings::Unread, false));
     };
     let curve = certified(view)?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-    Ok(span_on_locus(&span, (x, view), locus, band)?)
+    Ok((
+        span_on_locus(&span, (x, view), &locus, band)?,
+        one_approach_a_meeting(curve.carrier(), on, &locus),
+    ))
 }
 
 /// **Where a covered `x`'s edge, an end of it on `face`'s carrier (`on`),
@@ -2624,15 +2632,16 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
 /// crossing reading `answer` ([`geom_brep::curve_face::cross()`]) is asked
 /// for every stretch within the band of the carrier, and each has to be
 /// accounted for: it holds an end that is on the carrier, or a meeting, or
-/// it is off the face ([`super::face_reading::window_off_face`]). With no
-/// meetings read (the glue keeps no curve of a junction, nor of two faces
-/// tangent along a rim they both end on) only the last will do.
+/// it is off the face ([`super::face_reading::window_off_face`]).
 ///
-/// A stretch that is the whole edge may run by several near approaches. It
-/// is accounted for only where the edge comes near the curve once for each
-/// meeting, and once at most where it has none ([`one_approach_a_meeting`]).
-/// Every approach the edge holds is then at a meeting inside it, or runs
-/// out through an end, which is on the carrier.
+/// One stretch may hold several near approaches, since a reading can run
+/// them together. So an end or a meeting accounts for one only where the
+/// edge comes near the curve once for each meeting, and once at most where
+/// it has none ([`one_approach_a_meeting`]): every approach the edge holds
+/// is then at a meeting inside it, or runs out through an end, which is on
+/// the carrier. Elsewhere, and with no meetings read (the glue keeps no
+/// curve of a junction, nor of two faces tangent along a rim they both end
+/// on), every stretch has to be off the face.
 ///
 /// # Errors
 ///
@@ -2656,12 +2665,13 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     use geom_brep::curve_face::{Crossings, MeetingKind, OnSpan, Pose};
     let curve = certified(x.proven_edge(edge_key))?;
     let (t0, t1) = curve.params();
-    let (locus, touches) = match locus_meetings((x, x_is, edge_key), face, declared, band)? {
+    let (met, account) = locus_meetings((x, x_is, edge_key), face, declared, band)?;
+    let (account, touches) = match met {
         // The edge lies on the carrier, and touches it at no point apart
         // from its ends.
         LocusMeetings::Along => return Ok(None),
-        LocusMeetings::Points { locus, inside, .. } => (Some(locus), inside),
-        LocusMeetings::Unread => (None, Vec::new()),
+        LocusMeetings::Points { inside, .. } => (account, inside),
+        LocusMeetings::Unread => (false, Vec::new()),
     };
     let mut stretches = Vec::new();
     let meetings = match answer {
@@ -2704,10 +2714,7 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
         for &(t, _) in &touches {
             held |= holds(stretch, t)?;
         }
-        let told = locus.as_ref().is_some_and(|locus| {
-            ends != [true; 2] || one_approach_a_meeting(curve.carrier(), locus)
-        });
-        if !(held && told)
+        if !(held && account)
             && !super::face_reading::window_off_face(y, face, surface, &span, stretch, band)?
         {
             return Err(frontier());
@@ -2720,9 +2727,9 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
 }
 
-/// Whether an edge on `carrier`, on a surface tangent to another along
-/// `locus`, comes near `locus` once for each time it meets it, and once at
-/// most where it meets it nowhere.
+/// Whether an edge on `carrier`, on a surface of kind `on` tangent to
+/// another along `locus`, comes near `locus` once for each time it meets
+/// it, and once at most where it meets it nowhere.
 ///
 /// - A line does. Across a straight `locus` its offset is linear, and so
 ///   is its height over a circle's plane where the surface is one of
@@ -2733,12 +2740,25 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ///   from the line is a sinusoid: that rises and falls once, so it
 ///   vanishes twice or its size has one least value. Round a cylinder or a
 ///   cone its azimuth passes the line once a turn.
-/// - Neither is said to against a circle: an ellipse in the circle's plane
-///   can come near it on two sides and meet it on one.
-fn one_approach_a_meeting<T: Decide>(carrier: &geom::Curve3<T>, locus: &geom::Curve3<T>) -> bool {
+/// - It does against a circle on a cylinder, a sphere or a cone, which the
+///   circle runs round. Its height over the circle's plane is a sinusoid,
+///   and how far a point of the surface is from the circle, along the
+///   meridian, grows with its height on either side.
+/// - In the circle's own plane an ellipse does not: it can come near the
+///   circle on two sides and meet it on one. No conic there is said to, nor
+///   one on a torus, where the distance along the meridian does not grow
+///   with the height all the way.
+fn one_approach_a_meeting<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    on: geom::SurfaceKind,
+    locus: &geom::Curve3<T>,
+) -> bool {
+    use geom::SurfaceKind::{Cone, Cylinder, Sphere};
     match carrier {
         geom::Curve3::Line(..) => true,
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => locus.as_line().is_some(),
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
+            locus.as_line().is_some() || matches!(on, Cylinder | Sphere | Cone)
+        }
         _ => false,
     }
 }
@@ -8542,7 +8562,6 @@ mod inside_touch_rows;
 #[cfg(test)]
 #[path = "crossed_end_rows.rs"]
 mod crossed_end_rows;
-
 #[cfg(test)]
 #[path = "curved_lane_spline_rows.rs"]
 mod curved_lane_spline_rows;

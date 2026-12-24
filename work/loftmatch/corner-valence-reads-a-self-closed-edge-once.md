@@ -75,3 +75,5 @@ there. The turn's astray arm sits behind `corner_at`'s three-faces
 gate and inherits this row's reach: no door builds the degree-4 fan.
 
 **2026-12-24 (tracker clean-up):** No body the tree builds reaches it, and what it would give is a typed refusal under the wrong tag, not a wrong body: P4.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
