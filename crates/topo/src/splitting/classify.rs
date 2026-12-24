@@ -54,7 +54,15 @@ geom_core::decisions! {
 ///
 /// Edge carriers: `Line`, `Circle`, `Ellipse` and `Spiric` pass. A
 /// spline carrier refuses typed only when the plane may meet it
-/// ([`edge_clears`]). A face whose surface key, or an edge whose curve
+/// ([`edge_clears`]).
+///
+/// **Which edges reach a section.** An edge on a section's loop is a line,
+/// a circle or an ellipse. The join's own chords lie on faces of the armed
+/// kinds, and an operand's edge there lies in the plane: a spline one is
+/// refused here, and a spiric one bounds a torus face, which then meets the
+/// plane and is refused here too.
+///
+/// A face whose surface key, or an edge whose curve
 /// key, does not resolve is a torn body and panics (the operand is a
 /// public body, at rest), and so does a null edge: every door that
 /// reaches here holds its body tier-2 clean first (a finished operand,

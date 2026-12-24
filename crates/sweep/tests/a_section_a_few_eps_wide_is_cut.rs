@@ -349,7 +349,7 @@ fn a_thin_strip_refuses<T: Decide + AtRestPolicy>(strips: &[Strip]) {
 }
 
 /// **A strip too thin to read is refused by the split and by the section
-/// query**, each naming the two edges that stand too near and what helps,
+/// query**, each naming two distinct edges of the cut and what helps,
 /// and neither as a defect of the kernel.
 #[test]
 fn a_strip_too_thin_to_read_refuses_with_the_readers_reason() {
@@ -359,4 +359,35 @@ fn a_strip_too_thin_to_read_refuses_with_the_readers_reason() {
 #[test]
 fn a_strip_too_thin_to_read_refuses_with_the_readers_reason_at_interval() {
     a_thin_strip_refuses::<Interval>(&[Strip::Corner]);
+}
+
+/// **A tip too small for its volume's sign to be read says to move the
+/// plane**, and moving it does cut: half a rod, cut across the corner of
+/// its flat side `by`ε in, so that the section is a few ε all round.
+#[test]
+fn a_tip_too_small_to_read_says_to_move_the_plane() {
+    let tol = Tol::witness();
+    let half = vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 0.0)];
+    let rod = finished("half a rod", prism(half, 1.0, tol), tol);
+    let n = Vec3::new(1.0, -1.0, 1.0) / 3.0_f64.sqrt();
+    let cut = |by: f64| {
+        let at = Point3::new(1.0, 0.0, 1.0) - n * (by * tol.eps());
+        split(&rod, &split_plane(at, n, tol), tol)
+    };
+    match cut(10.5) {
+        Err(e) => {
+            let said = e.render(Reading::Build).to_string();
+            assert!(
+                said.contains("the sign of a solid's volume cannot be read")
+                    && said.ends_with("Recourse: move the split plane so that the piece is larger"),
+                "{said}"
+            );
+        }
+        Ok(_) => panic!("the tip's volume was read"),
+    }
+    let far = cut(1.0e-2 / tol.eps()).expect("a tip a centimetre deep");
+    assert!(matches!(
+        (&far.above, &far.below),
+        (SplitPart::Body(_), SplitPart::Body(_))
+    ));
 }

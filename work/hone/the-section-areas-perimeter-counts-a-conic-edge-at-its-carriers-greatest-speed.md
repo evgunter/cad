@@ -57,7 +57,7 @@ within a piece of the carrier's speed. It moves verdicts only toward
 
 The refusal goes, and the over-stated perimeter with it. The split's join
 no longer sums a section's area: it asks topology alone whether a section
-bounds anything (`bounds_a_region`), and which way the section's loops turn
+bounds anything (`section_kind`, `readable_loops`), and which way the section's loops turn
 is read by the one reader (`section_loops::loop_sense`). The plate above is
 sectioned at both of its planes, and each section's area is the triangle's
 to a part in ten thousand

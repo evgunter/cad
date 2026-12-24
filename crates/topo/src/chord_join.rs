@@ -313,8 +313,8 @@ pub enum JoinError {
         diag: Indeterminate,
     },
     /// A completed section polygon bounds nothing, read from its topology
-    /// (`splitting::join`'s `bounds_a_region`): no degenerate body is ever
-    /// emitted. How thin a section is does not reach it.
+    /// (`splitting::join`'s `section_kind` and `readable_loops`): no
+    /// degenerate body is ever emitted.
     ///
     /// A section loop that closes on one vertex bounds nothing however
     /// large the section it should be

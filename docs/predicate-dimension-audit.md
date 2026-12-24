@@ -820,7 +820,7 @@ which is what actually moves the number.
 | pcurves/decision.rs (`half_turn_off`) | pcurve_singular_sheet | (the unit direction an edge's carrier leaves the singular point along, its chord over an eighth of the span taken across the chart's axis) · (the unit direction of its image's azimuth there) × the faces' extent (`JointSides::lever`) | m | OK |
 | pcurves/decision.rs (`apex_nappe`) | pcurve_singular_nappe | an edge's height off the apex's normal plane, at its far end or mid-span | m | OK |
 | geom-brep chart_singularity.rs (`sheet_apex_copy`, read by `pcurves/decision.rs`'s `apex_side` and by props' sheet arm) | pcurve_sheet_apex_copy | a chart end's `v` at a spindle sheet's apex (a joint's, or a stored lift's end) × the polar radius (`v_meter`; props: the sheet's minor radius) | m | OK |
-| splitting/join.rs (`certify_section_area`, retired) | split_section_area (retired: the join asks topology alone what a section bounds, `bounds_a_region`, and which way its loops turn is read by `splitting/section_loops.rs`'s `loop_sense`, the `LoopTurnRead` rows) | — | — | retired |
+| splitting/join.rs (`certify_section_area`, retired) | split_section_area (retired: the join asks topology alone what a section bounds, `section_kind` and `readable_loops`, and which way its loops turn is read by `splitting/section_loops.rs`'s `loop_sense`, the `LoopTurnRead` rows) | — | — | retired |
 | splitting/join.rs (`spur_tips`, retired) | split_section_spur (retired: a slit is read from topology, by its halves' point keys, `Tree::slit`) | — | — | retired |
 | splitting/finish.rs:414 | classify_dihedral arm | edge extents (m) | m | OK |
 

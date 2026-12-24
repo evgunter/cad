@@ -56,15 +56,15 @@
 //! ([`SectionKind::Slit`]; the finish kills that loop whole and nests
 //! the other as a zero-area ring). Of every other polygon it refuses,
 //! again from topology alone, one that bounds nothing
-//! ([`JoinError::DegenerateSection`], `bounds_a_region`), then kills its
+//! ([`JoinError::DegenerateSection`]), and one with an edge that the
+//! stages after it do not read (`readable_loops`), then kills its
 //! trees, the zero-width spurs over each of which the other loop runs as
 //! a slit (`Sweep::strip_spurs`), so the finish and the section query
 //! read one loop. Last, it writes the F9 record.
 //!
-//! **Which way a polygon turns is not asked here.** Nothing that this
-//! lane builds rests on it. The finish and the section query each ask it
-//! of the loops they read (`section_loops::loop_sense`), and refuse a
-//! turn that is not read, however wide the polygon is.
+//! **Which way a polygon turns** is read by the finish and by the section
+//! query, each of the loops it uses (`section_loops::loop_sense`), and a
+//! turn that is not read refuses there.
 
 use geom_core::NonzeroSign;
 use geom_core::UnitVec3;
@@ -118,7 +118,7 @@ pub(crate) struct CompletedSection {
 }
 
 /// What a completed section polygon is, read from its topology
-/// ([`Sweep::section_kind`]).
+/// ([`section_kind`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SectionKind {
     /// A polygon that bounds a region, by both its loops.
@@ -1025,13 +1025,19 @@ impl<T: Decide> Sweep<T> {
             CutOutcome::Completed { face, ring } => {
                 let outer_loop = body.get_face(face).ok_or_else(|| corrupt_face(face))?.outer;
                 let (above_loop, below_loop) = self.resolve_roles(body, face, outer_loop, ring)?;
-                let kind = match self.section_kind(body, face, above_loop, below_loop)? {
-                    Shape::Slit { strut } => SectionKind::Slit { strut },
-                    Shape::Area { above, below } => {
-                        bounds_a_region(body, face, [(&below, below_loop), (&above, above_loop)])?;
-                        self.strip_spurs(body, face, [(above, above_loop), (below, below_loop)])?
-                    }
-                };
+                let kind =
+                    match section_kind(body, face, (above_loop, below_loop), self.joiner.copies())?
+                    {
+                        Shape::Slit { strut } => SectionKind::Slit { strut },
+                        Shape::Area { above, below } => {
+                            readable_loops(body, face, [below_loop, above_loop])?;
+                            self.strip_spurs(
+                                body,
+                                face,
+                                [(above, above_loop), (below, below_loop)],
+                            )?
+                        }
+                    };
                 body.set_null_face_pair(
                     face,
                     NullFacePair::Split {
@@ -1080,63 +1086,63 @@ impl<T: Decide> Sweep<T> {
             _ => Err(JoinError::SectionLoopMixed { face }),
         }
     }
-
-    /// **What a completed polygon is, read from its topology alone**:
-    /// each loop's tree ([`Tree`]). Where one loop's tree is the whole
-    /// loop and the other's is not, the polygon is a slit trace, and the
-    /// other loop must be its slit, run over each of the tree's edges
-    /// twice and nothing else. Every other polygon is an area polygon,
-    /// held next to bounding a region ([`bounds_a_region`]), whose trees
-    /// are spurs ([`Self::strip_spurs`]).
-    ///
-    /// # Errors
-    ///
-    /// Corruption on a torn loop; [`Tree::slit`]'s refusal.
-    ///
-    /// # Panics
-    ///
-    /// Where the other loop runs over more than the tree's slit, which the
-    /// two coincident loops of one trace cannot.
-    fn section_kind(
-        &self,
-        body: &Body<T>,
-        face: FaceKey,
-        above_loop: LoopKey,
-        below_loop: LoopKey,
-    ) -> Result<Shape, JoinError> {
-        let (above, below) = (Tree::of(body, above_loop)?, Tree::of(body, below_loop)?);
-        let (strut, tree, slit_loop) = match (above.whole, below.whole) {
-            (true, false) => (above_loop, above, below_loop),
-            (false, true) => (below_loop, below, above_loop),
-            _ => return Ok(Shape::Area { above, below }),
-        };
-        let slit = tree.slit(body, face, slit_loop, self.joiner.copies())?;
-        let cycle = loop_halves(body, slit_loop)?;
-        if 2 * slit.len() != cycle.len() {
-            unreachable!(
-                "section polygon {face:?}: loop {strut:?} walks round the tree {:?}, and its \
-                 coincident loop {slit_loop:?} runs along {cycle:?}, more than the tree's slit \
-                 {slit:?}: the two loops of one trace trace one tree",
-                tree.edges
-            );
-        }
-        Ok(Shape::Slit { strut })
-    }
 }
 
-/// **An area polygon bounds a region, read from its topology alone**:
-/// each of its `loops`, with its tree, is one with extent
-/// ([`Body::area_cycle`]), and not both are all tree. What follows is
-/// built on it: a spur is pruned to the cycle that it hangs off
-/// ([`Sweep::strip_spurs`]), and the section's frame runs along an edge of
-/// its loop (`section_loops::chord_frame`). How wide the region is, and
-/// which way a loop turns, is not asked (module docs).
+/// **What a completed polygon is, read from its topology alone**: each
+/// loop's tree ([`Tree`]). Where one loop's tree is the whole loop and the
+/// other's is not, the polygon is a slit trace, and the other loop must be
+/// its slit, run over each of the tree's edges twice and nothing else.
+/// Where both are all tree it bounds nothing. Every other polygon is an
+/// area polygon, whose loops are held to what reads them next
+/// ([`readable_loops`]) and whose trees are spurs
+/// ([`Sweep::strip_spurs`]).
 ///
-/// **A spiric or spline section edge refuses**
-/// ([`JoinError::RunEdgeCarrierUnsupported`]). The turn of such a loop
-/// reads, and what comes after the turn does not: the nesting decides no
-/// contact with such an edge (`section_loops::outlines_disjoint`), and a
-/// section query's polygon states none (`section::SectionEdge`):
+/// # Errors
+///
+/// [`JoinError::DegenerateSection`] where both loops are all tree;
+/// corruption on a torn loop; [`Tree::slit`]'s refusal.
+///
+/// # Panics
+///
+/// Where the other loop runs over more than the tree's slit, which the
+/// two coincident loops of one trace cannot.
+fn section_kind<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (above_loop, below_loop): (LoopKey, LoopKey),
+    copies: &crate::lineage::EdgeCopies,
+) -> Result<Shape, JoinError> {
+    let (above, below) = (Tree::of(body, above_loop)?, Tree::of(body, below_loop)?);
+    let (strut, tree, slit_loop) = match (above.whole, below.whole) {
+        (true, false) => (above_loop, above, below_loop),
+        (false, true) => (below_loop, below, above_loop),
+        (true, true) => return Err(JoinError::DegenerateSection { face }),
+        (false, false) => return Ok(Shape::Area { above, below }),
+    };
+    let slit = tree.slit(body, face, slit_loop, copies)?;
+    let cycle = loop_halves(body, slit_loop)?;
+    if 2 * slit.len() != cycle.len() {
+        unreachable!(
+            "section polygon {face:?}: loop {strut:?} walks round the tree {:?}, and its \
+             coincident loop {slit_loop:?} runs along {cycle:?}, more than the tree's slit \
+             {slit:?}: the two loops of one trace trace one tree",
+            tree.edges
+        );
+    }
+    Ok(Shape::Slit { strut })
+}
+
+/// **An area polygon's two loops are ones that every later reader reads**:
+/// each has extent ([`Body::area_cycle`]), so that the section's frame runs
+/// along an edge of it (`section_loops::chord_frame`), and each of its
+/// edges is a line, a circle or an ellipse.
+///
+/// **A spiric or spline edge refuses**
+/// ([`JoinError::RunEdgeCarrierUnsupported`]): the nesting decides no
+/// contact with one (`section_loops::outlines_disjoint`), and a section
+/// query's polygon states none (`section::SectionEdge`). No operand gets
+/// one here, the carrier gate refusing it first
+/// ([`super::classify::carrier_gate`], "Which edges reach a section"):
 /// `work/splice/a-section-with-a-spiric-or-spline-edge-waits-on-its-nesting-and-its-polygon.md`.
 ///
 /// The join's body is mid-operation, and an edge's curve is a link there
@@ -1145,16 +1151,15 @@ impl<T: Decide> Sweep<T> {
 ///
 /// # Errors
 ///
-/// [`JoinError::DegenerateSection`] where the polygon bounds nothing, a
-/// loop being one point, or holding a lone site's self-loop, which no
-/// lane has given a curve, or both being all tree;
+/// [`JoinError::DegenerateSection`] where a loop is one point, or holds a
+/// lone site's self-loop, which no lane has given a curve;
 /// [`JoinError::RunEdgeCarrierUnsupported`]; corruption on a torn loop.
-fn bounds_a_region<T: Decide>(
+fn readable_loops<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    loops: [(&Tree, LoopKey); 2],
+    loops: [LoopKey; 2],
 ) -> Result<(), JoinError> {
-    for (_, l) in loops {
+    for l in loops {
         let edges = match body.area_cycle(l) {
             Ok(area) => area.cycle_loop().edges(),
             Err(NoArea::Point | NoArea::Undescribed) => {
@@ -1180,9 +1185,6 @@ fn bounds_a_region<T: Decide>(
                 }
             }
         }
-    }
-    if loops.iter().all(|(tree, _)| tree.whole) {
-        return Err(JoinError::DegenerateSection { face });
     }
     Ok(())
 }
@@ -1266,7 +1268,7 @@ impl<T: Decide> Sweep<T> {
     }
 }
 
-/// What [`Sweep::section_kind`] reads a completed polygon as.
+/// What [`section_kind`] reads a completed polygon as.
 enum Shape {
     /// A slit trace: the loop `strut` is a tree.
     Slit { strut: LoopKey },
@@ -1648,7 +1650,7 @@ mod torn_hop_rows {
         );
     }
 
-    /// `bounds_a_region`: a torn curve on a completed section's below loop
+    /// `readable_loops`: a torn curve on a completed section's below loop
     /// panics rather than being stepped over as null scaffolding.
     #[test]
     fn a_sections_region_panics_on_a_torn_curve() {
@@ -1674,22 +1676,19 @@ mod torn_hop_rows {
             GeomRef::Curve(curve)
         );
         assert_torn_op_panics(
-            "bounds_a_region",
+            "readable_loops",
             &mut red.body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| bounds(b),
         );
     }
 
-    /// [`bounds_a_region`] of a completed section, as [`Sweep::cut`] asks it.
+    /// [`readable_loops`] of a completed section, as [`Sweep::cut`] asks it.
     pub(super) fn section_bounds(
         body: &Body<f64>,
         section: &CompletedSection,
     ) -> Result<(), JoinError> {
-        let trees = [section.below_loop, section.above_loop]
-            .map(|l| (Tree::of(body, l).expect("a whole loop"), l));
-        let [(below, b), (above, a)] = &trees;
-        bounds_a_region(body, section.face, [(below, *b), (above, *a)])
+        readable_loops(body, section.face, [section.below_loop, section.above_loop])
     }
 }
 
@@ -1698,11 +1697,10 @@ mod torn_hop_rows {
 mod placeholder_rows {
     use super::*;
 
-    /// [`bounds_a_region`] of loop `l`, read as both loops of a section.
+    /// [`readable_loops`] of loop `l`, read as both loops of a section.
     pub(super) fn bounds(body: &Body<f64>, l: LoopKey) -> Result<(), JoinError> {
-        let tree = Tree::of(body, l)?;
         let face = body.get_loop(l).unwrap().face;
-        bounds_a_region(body, face, [(&tree, l), (&tree, l)])
+        readable_loops(body, face, [l, l])
     }
 
     /// **A loop of lone-site self-loops is no section.** The chord sugar at
@@ -1734,7 +1732,7 @@ mod placeholder_rows {
 
     /// **A section both of whose loops are all tree bounds nothing**: a
     /// segment walked out and back. With one such loop it is a slit trace,
-    /// which never gets here, or a loop that a cycle bounds beside it.
+    /// which builds.
     #[test]
     fn a_section_that_is_all_tree_on_both_sides_is_degenerate() {
         let tol = Tol::witness();
@@ -1752,19 +1750,27 @@ mod placeholder_rows {
             tol,
         )
         .unwrap();
-        let tree = Tree::of(&body, seed.r#loop).unwrap();
-        assert!(tree.whole);
-        let got = bounds(&body, seed.r#loop);
+        let l = seed.r#loop;
+        assert!(Tree::of(&body, l).unwrap().whole);
+        let copies = crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies);
+        let got = section_kind(&body, seed.face, (l, l), &copies).map(|_| ());
         assert!(
             matches!(got, Err(JoinError::DegenerateSection { face }) if face == seed.face),
             "{got:?}"
         );
-        let cycle = Tree {
-            whole: false,
-            ..Tree::of(&body, seed.r#loop).unwrap()
-        };
-        let l = seed.r#loop;
-        assert!(bounds_a_region(&body, seed.face, [(&tree, l), (&cycle, l)]).is_ok());
+
+        // Each of the two loops is held to having extent.
+        let point = body
+            .mvfs(Point3::new(5.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .r#loop;
+        assert!(readable_loops(&body, seed.face, [l, l]).is_ok());
+        for loops in [[l, point], [point, l]] {
+            assert!(matches!(
+                readable_loops(&body, seed.face, loops),
+                Err(JoinError::DegenerateSection { .. })
+            ));
+        }
     }
 }
 

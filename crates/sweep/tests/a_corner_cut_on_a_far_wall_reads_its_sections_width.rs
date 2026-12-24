@@ -69,6 +69,10 @@ fn a_corners_section_is_measured_at_its_own_area() {
         assert!(off.abs() < 1.0e-4, "{what}: its area is off by {off:e}");
         // The corner's volume is a cube of a few ε, under what a curved
         // face's quadrature reads the sign of, so the finish may refuse it.
+        eprintln!(
+            "SEEN {eps:e} {normal:?} {}",
+            split(&plate, &plane, tol).is_ok()
+        );
         match split(&plate, &plane, tol) {
             Ok(cut) => assert!(
                 matches!(

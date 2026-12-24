@@ -1,10 +1,10 @@
 ---
 id: a-section-with-a-spiric-or-spline-edge-waits-on-its-nesting-and-its-polygon
 kind: issue
-title: A split or a section query whose section has a spiric or spline edge refuses: the nesting decides no pair with one, and a section polygon states none
+title: "The split's join refuses a spiric or spline section edge, latent behind the carrier gate: past the gate, the nesting decides no pair with one and a section polygon states none"
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -13,24 +13,30 @@ Filed with PR 10664, 2026-12-24. The refusal itself is older: PR 6437
 (`section-area-skips-a-spiric-or-nurbs-section-edge`) made it in place of
 an area that skipped such an edge.
 
-**What refuses.** A legal body whose cut leaves a spiric or spline (NURBS)
-edge on a section's loop refuses with `JoinError::RunEdgeCarrierUnsupported`
-(`crates/topo/src/splitting/join.rs`, `bounds_a_region`), at the split and at
-`plane_section`.
+**No body gets there today, so this is latent (P3).** The split's carrier
+gate (`crates/topo/src/splitting/classify.rs`, `carrier_gate`) refuses a
+spline edge, a spline face and a torus face that the plane may meet, and a
+spiric edge bounds a torus face. So a cut that would leave such an edge on a
+section's loop refuses at the gate, as `CurvedBooleanUnsupported` or
+`CurvedEdgeUnsupported`
+(`crates/topo/tests/review_m3_pr3_consumer.rs`,
+`a_spline_section_edge_never_reaches_the_join`). The arm behind it is
+`JoinError::RunEdgeCarrierUnsupported` in
+`crates/topo/src/splitting/join.rs`, `readable_loops`.
 
-**What it no longer waits for.** The way such a loop turns is read by the one
-reader (`crates/topo/src/loop_winding.rs`), and the join asks nothing of a
-section's area.
+**What the arm does not wait for.** The way such a loop turns is read by the
+one reader (`crates/topo/src/loop_winding.rs`), and the join asks nothing of
+a section's area.
 
-**What it waits for**, both in `crates/topo/src/splitting/`:
+**Owed**, in order, all in `crates/topo/src/splitting/`:
 
-1. `section_loops::outlines_disjoint` decides no pair of loops where one has
-   a spiric, spline or periodic edge, so a hole beside such an outline is
-   placed nowhere.
-2. `section::SectionEdge` has a segment and a conic arc, and no arm for
-   another curve, so a section query cannot state the polygon.
+1. The gate admits such a face or edge, which needs the split's arms for its
+   crossings and its section (`classify::armed`).
+2. `section_loops::outlines_disjoint` decides a pair of loops where one has a
+   spiric, spline or periodic edge. Until then a hole beside such an outline
+   is placed nowhere.
+3. `section::SectionEdge` gets an arm for such a curve, beside the segment
+   and the conic arc, so that a section query can state the polygon.
 
-**Owed.** Both, and then the arm of `bounds_a_region` goes, with a row that
-splits a body on such a section and one that measures the section. A section
-of one loop has no pair to decide, so the split may be able to admit it before
-the first is built (not checked).
+Then the arm of `readable_loops` goes, with a row that splits a body on such
+a section and one that measures the section.

@@ -375,8 +375,8 @@ where
                         end: *end + turn,
                     }
                 }
-                // The split's carrier gate admits no spiric or NURBS edge,
-                // and its nesting reads none.
+                // No section edge is one (`super::classify::carrier_gate`,
+                // "Which edges reach a section").
                 HalfCarrier::Unread => {
                     return Err(SectionError::WindingUndecided {
                         corner,

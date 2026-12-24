@@ -1432,9 +1432,8 @@ pub enum SplitFinishError {
     /// Which way a section loop turns about its chart normal is not
     /// read, so neither is the section face's material side (`unread`),
     /// or (`None`) the loop encloses nothing or carries an edge the
-    /// winding does not read. The split's carrier gate admits only line,
-    /// circle and ellipse edges, so every section edge is one the
-    /// winding reads.
+    /// winding does not read. No section edge is one
+    /// (`super::classify::carrier_gate`, "Which edges reach a section").
     SectionWindingUndecided {
         /// The null face the section loop bounds.
         face: FaceKey,
@@ -1576,6 +1575,9 @@ pub enum SplitFinishError {
         error: crate::MergeCoplanarError,
     },
 }
+
+/// What helps where a piece is too small for its volume's sign to be read.
+const SMALL_PIECE_RECOURSE: &str = "Recourse: move the split plane so that the piece is larger";
 
 impl SplitFinishError {
     /// **A side its finish refused**: the escalation it is where every
@@ -1949,13 +1951,27 @@ impl SplitFinishError {
                     escalation.recourse(),
                 )
                 .fmt(f),
-            Self::ResultNotAtRest { side, findings } => write!(
-                f,
-                "the piece on the {} side of the plane is not a finished body, so no body is \
-                 returned: {}",
-                side.word(),
-                read_at(findings, at)
-            ),
+            Self::ResultNotAtRest { side, findings } => {
+                write!(
+                    f,
+                    "the piece on the {} side of the plane is not a finished body, so no body is \
+                     returned: ",
+                    side.word()
+                )?;
+                match findings.as_slice() {
+                    // The operand's own sign was read, so what a curved
+                    // face's quadrature does not reach is how small the
+                    // plane left the piece, and the plane is a lever.
+                    [
+                        crate::ValidationError::VolumeSignUnresolved {
+                            limit: limit @ crate::props::SignLimit::Quadrature,
+                            volume,
+                            ..
+                        },
+                    ] => limit.unread_volume(f, *volume, SMALL_PIECE_RECOURSE),
+                    _ => write!(f, "{}", read_at(findings, at)),
+                }
+            }
             Self::CellOffItsSide {
                 side,
                 cell,
