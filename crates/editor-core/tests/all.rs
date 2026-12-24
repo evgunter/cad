@@ -79,6 +79,8 @@ mod a_capped_node_is_asked_again;
 mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
 mod a_check_carries_the_assertion_that_quiets_it;
+#[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
+mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
 #[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
@@ -1157,6 +1159,8 @@ mod review_10479;
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
+#[path = "review_door_readers.rs"]
+mod review_door_readers;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
 

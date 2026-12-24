@@ -93,11 +93,11 @@ use geom_core::predicate::Decide;
 /// `carries`** (what a node's inputs carry, a family's as its members',
 /// or what its own value carries): not where any carries
 /// a door's census or pieces (`Carry::touches_census`). A census runs
-/// where its first reader asks for it. Every reader logs what it decided
-/// (`product::Census`), but *Not yet* counts it: its symbolic record is
-/// its first reader's alone, so a door served to one leaf with its
-/// census run by another's reader would leave this leaf's reader a
-/// record without it
+/// where its first reader asks for it. Its log is every reader's
+/// (`product::Census`), and its symbolic record *Not yet*: that is its
+/// first reader's alone, so a door served to one leaf with its census
+/// run by another's reader would leave this leaf's reader a record
+/// without it
 /// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
 /// So the door and every reader of it are built in every leaf, as with
 /// no store.
