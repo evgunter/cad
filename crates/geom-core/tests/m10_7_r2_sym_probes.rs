@@ -123,7 +123,7 @@ fn r2_a_nominal_coincidence_never_decides_symbolically_and_widens() {
                 s != Ok(Sign::Zero),
                 "half-width {half:e} at eps={eps:e}: a coincidence decided Zero"
             );
-            geom_core::Bounds::hi(m) - geom_core::Bounds::lo(m)
+            geom_core::test_support::RawEnds::hi(m) - geom_core::test_support::RawEnds::lo(m)
         });
         assert_eq!(
             counts.symbolic, 0,
@@ -611,8 +611,8 @@ fn r2_two_distinct_opaque_values_cancel_to_a_false_theorem() {
         let m = a - b; // the real margin is exactly −1
         (
             sign_of(m),
-            geom_core::Bounds::lo(m),
-            geom_core::Bounds::hi(m),
+            geom_core::test_support::RawEnds::lo(m),
+            geom_core::test_support::RawEnds::hi(m),
         )
     });
     assert_eq!(

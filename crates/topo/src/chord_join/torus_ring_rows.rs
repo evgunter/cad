@@ -364,12 +364,12 @@ fn winds_as_the_oracle(
     // a root read about a harmonic's centre the cut side of its crest's
     // angle (`geom::ConicRead::HarmonicCrest`), a root read beside a span's end
     // whether an end of the run joining it to the end is off the surface
-    // (`curve_face_end_run_off`, one per end-side read: the end rule),
-    // each span end read against the surface once (`curve_face_end_run_at`,
-    // `cross`'s end pass) where no window holds it (`curve_face_window`, an
-    // answer's windows read against each end), and a path's
-    // parallel and crest meet the direction they are placed on
-    // (`split_ring_path_parallel_seam`, `split_ring_path_crest_radial`),
+    // (`geom_brep::EndRunRead::Off`, one per end-side read: the end rule),
+    // each span end read against the surface once (`geom_brep::EndRunRead::At`,
+    // `cross`'s end pass) where no window holds it (`WindowRead::Gap`, an
+    // answer's windows read against each end), and a path's parallel and
+    // crest meet the direction they are placed on
+    // (`RingPathRead::ParallelSeam`, `RingPathRead::CrestRadial`),
     // which differ by pose, so the record per run is a mean, read in
     // fortieths of a verdict; every scale records the same.
     assert_eq!(

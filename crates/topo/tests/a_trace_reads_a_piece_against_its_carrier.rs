@@ -300,9 +300,15 @@ fn a_circle_in_the_torus_poses_band_refuses_with_the_poses_escalation() {
         panic!("the door's escalation, not {got:?}");
     };
     assert!(
-        diag.predicate
-            .is_some_and(|p| geom_brep::curve_face::decided_by_curve_face(p)
-                && p.starts_with("curve_face_pose_torus_")),
+        matches!(
+            diag.decided(),
+            Some(
+                geom_brep::EdgeFacePose::TorusTilt
+                    | geom_brep::EdgeFacePose::TorusOffset
+                    | geom_brep::EdgeFacePose::TorusConstant
+                    | geom_brep::EdgeFacePose::TorusPlaneHeight
+            )
+        ),
         "named by the pose's torus rung: {diag:?}"
     );
 }

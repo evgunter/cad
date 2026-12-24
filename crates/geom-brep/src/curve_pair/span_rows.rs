@@ -11,7 +11,7 @@ use geom_core::{Band, Point3, Vec3};
 
 use crate::curve_face::carrier_distance::Run;
 
-use super::{Hit, Place, Span, SpanEnd};
+use super::{Hit, Place, Span, SpanEnd, SpanRead};
 
 const ZERO: f64 = 1e-9;
 
@@ -345,7 +345,7 @@ fn a_foot_held_at_an_end_reads_past_by_its_chord_and_walk() {
 /// parameter straddles zero, and reads past the span by its chord and
 /// walk. Red where only an order decided zero names the end held: the
 /// side is read at `m` within a few ulps of zero, and straddles
-/// (`curve_pair_span_end_straddle`; `sweep`'s cylinder tee refused its
+/// (`SpanRead::EndStraddle`; `sweep`'s cylinder tee refused its
 /// union on that).
 #[test]
 fn a_foot_held_at_an_enclosing_end_reads_past_by_its_chord_and_walk() {
@@ -575,7 +575,10 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
                 .collect();
             let placed: Vec<&&str> = names
                 .iter()
-                .filter(|n| n.starts_with("curve_pair_span_") && **n != "curve_pair_span_end_chord")
+                .filter(|n| {
+                    <super::SpanRead as geom_core::decision::Decision>::of_key(n)
+                        .is_some_and(|read| read != super::SpanRead::EndChord)
+                })
                 .collect();
             let label = format!("span ({t0}, {t1}), seed {seed}");
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
@@ -936,7 +939,8 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 #[test]
 fn a_span_over_a_hairpin_closer_than_the_band_reads_on_at_the_seeds_branch() {
     use super::Reading;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let c = cubic_hairpin(1e-10);
     let p = c.eval(0.08);
     for (seed, at) in [(0.5, 0.08), (0.92, 0.92)] {
@@ -1017,7 +1021,8 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
 #[test]
 fn a_gap_from_a_spans_end_is_metered_over_the_gap() {
     use super::GapMeter;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let thin = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         geom_core::Size::fixture(3.0),
@@ -1123,11 +1128,11 @@ fn witness() -> Band {
 }
 
 /// A two-valued run reading, as the end rule reads it.
-fn on_off(on: bool) -> super::RunReading {
+fn on_off(on: bool) -> crate::curve_face::carrier_distance::RunReading {
     if on {
-        super::RunReading::On
+        crate::curve_face::carrier_distance::RunReading::On
     } else {
-        super::RunReading::Off
+        crate::curve_face::carrier_distance::RunReading::Off
     }
 }
 
@@ -1189,7 +1194,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
         geom_core::UnitVec3::squared(Vec3::unit_x()),
     );
     let span = Span::new(&c, (0.0, 1.0));
-    const CHORD: &str = "refused: curve_pair_span_end_chord";
+    const CHORD: &str = "refused: geom_brep::SpanRead::EndChord";
     // The plane through the `x` axis's point at `at`, its unit normal
     // tilted `sin` out of the axis's direction.
     let read = |t: f64, at: f64, sin: f64| {
@@ -1304,7 +1309,7 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
     let span = Span::new(&c, (0.0, 1.0));
     let speed = c.deriv(1.0).norm();
     for (arc, want) in [
-        (0.3 * k, "refused: curve_pair_span_end_chord"),
+        (0.3 * k, "refused: geom_brep::SpanRead::EndChord"),
         (0.5, "End(Stop)"),
     ] {
         let t = 1.0 + arc * z / speed;
@@ -1362,17 +1367,18 @@ fn root_read<T: geom_core::Decide>(
 /// middle (one run passes the other end, and the copies part).
 #[test]
 fn a_gap_root_joined_to_both_ends_is_each_ends_meeting() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let (t0, t1) = (0.0, 1.5 * PI);
     let want = "Joined(Start (-0.785398, 0.000000), Stop (4.712389, 5.497787))";
     for t in [1.75 * PI, -0.25 * PI] {
-        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| super::RunReading::On, band());
+        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| crate::curve_face::carrier_distance::RunReading::On, band());
         assert_eq!(root_read(f, |x| x), want, "f64, the root named {t}");
         let i = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1))).place_root(
             Interval::from_bounds(t - 1e-12, t + 1e-12),
-            |_, _| super::RunReading::On,
+            |_, _| crate::curve_face::carrier_distance::RunReading::On,
             band(),
         );
         assert_eq!(
@@ -1397,7 +1403,7 @@ fn a_root_past_an_end_has_one_run_to_that_end() {
         (1.5, "Joined(Stop (1.000000, 1.500000))"),
         (-0.5, "Joined(Start (-0.500000, 0.000000))"),
     ] {
-        let got = span.place_root(t, |_, _| super::RunReading::On, band());
+        let got = span.place_root(t, |_, _| crate::curve_face::carrier_distance::RunReading::On, band());
         assert_eq!(root_read(got, |x| x), want, "the root at {t}");
     }
 }
@@ -1440,7 +1446,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let got = span.place_root(t1 + 2.5 * z, held, band());
     assert_eq!(
         root_read(got, |x| x),
-        "refused: curve_pair_span_end_side",
+        "refused: geom_brep::SpanRead::EndSide",
         "parting readings escalate on the side"
     );
 }
@@ -1501,7 +1507,8 @@ fn lane_log<R>(work: impl FnOnce() -> R) -> (R, Vec<String>) {
 /// alike, and an ulp off it refuses at `f64`).
 #[test]
 fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let z = band().zero();
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
@@ -1546,7 +1553,8 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
 /// poison passes.
 #[test]
 fn a_witness_is_taken_from_a_foot_held_to_its_span() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let l = line();
     let span = Span::new(&l, (1.0, 3.0));
     let at = |f: f64| span.witness_params([f]);
@@ -1577,7 +1585,8 @@ fn a_witness_is_taken_from_a_foot_held_to_its_span() {
 /// and a shared vertex's two-arc meets part (PR 9336's review: 113).
 #[test]
 fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let (t0, t1) = (0.3, 0.3 + 1.5 * PI);
@@ -1625,7 +1634,7 @@ fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
 /// gap `5ζ` in arc, between the band's zero and its escalation, a root
 /// `5ε` in arc (`2.5ζ` in parameter) along from the start with its side
 /// undecided asks whether the span leaves a gap, and the rule escalates
-/// (`curve_pair_span_whole_turn`). The place escalates on it, and the
+/// (`SpanRead::WholeTurn`). The place escalates on it, and the
 /// side's own undecided reading reaches the log beside it. Red where that
 /// return drops the side's record.
 #[test]
@@ -1642,12 +1651,14 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
     });
     assert_eq!(
         root_read(got, |x| x),
-        "refused: curve_pair_span_whole_turn",
+        "refused: geom_brep::SpanRead::WholeTurn",
         "the whole turn undecided: {log:?}"
     );
     assert!(
-        log.iter().any(|l| l == "ESC curve_pair_span_end_side")
-            || log.iter().any(|l| l == "ESC curve_pair_span_end_straddle"),
+        log.iter().any(|l| l == "ESC geom_brep::SpanRead::EndSide")
+            || log
+                .iter()
+                .any(|l| l == "ESC geom_brep::SpanRead::EndStraddle"),
         "the undecided side's record is on the log: {log:?}"
     );
 }
@@ -1662,7 +1673,8 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
 #[test]
 #[ignore = "red on main and here: work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md"]
 fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let m = |x: Interval| 0.5 * (x.lo() + x.hi());
@@ -1849,18 +1861,24 @@ fn a_point_that_crosses_a_spans_end_turns_its_record() {
     let witness = read(1.5);
     assert_eq!(
         witness,
-        (Some(false), vec!["curve_pair_span_on:Positive".to_owned()])
+        (
+            Some(false),
+            vec![format!("{}:Positive", SpanRead::On.key())]
+        )
     );
     let (on, log) = over(0.5, 0.1);
     assert_eq!(on, Some(true));
     assert_eq!(
         log,
-        ["curve_pair_span_on:Zero", "curve_pair_span_at:Zero"],
+        [
+            format!("{}:Zero", SpanRead::On.key()),
+            format!("{}:Zero", SpanRead::At.key())
+        ],
         "the same question, turned"
     );
     let (on, log) = over(1.0, 20.0);
     assert_eq!(on, None, "a box over the end is not answered");
-    assert_eq!(log, ["ESC curve_pair_span_on"]);
+    assert_eq!(log, [format!("ESC {}", SpanRead::On.key())]);
 }
 
 /// **A place that turns over a box is not recorded as its witness's**
@@ -1947,13 +1965,17 @@ fn a_restarts_point_is_placed_by_its_own_parameter() {
         panic!("on the whole hairpin: {got:?}");
     };
     assert!((t - at).abs() < 1e-6, "at the point's own branch: {t}");
-    let verdicts: Vec<_> = log.iter().filter(|l| !l.starts_with("ESC")).collect();
+    let verdicts: Vec<_> = log
+        .iter()
+        .filter(|l| !l.starts_with("ESC"))
+        .map(String::as_str)
+        .collect();
     assert_eq!(
         verdicts,
         [
-            "curve_pair_span_on:Zero",
-            "curve_pair_span_at:Zero",
-            "curve_pair_span_restarted:Positive"
+            format!("{}:Zero", SpanRead::On.key()),
+            format!("{}:Zero", SpanRead::At.key()),
+            format!("{}:Positive", SpanRead::Restarted.key())
         ]
     );
     let short = Span::new(&c, (0.0, 0.2));
@@ -2119,9 +2141,9 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
 fn a_place_and_an_end_are_recorded_whole() {
     let c = line();
     let span = Span::new(&c, (0.0, 1.0));
-    let within = |s: &str| format!("curve_pair_span_within:{s}");
-    let on = |s: &str| format!("curve_pair_span_on:{s}");
-    let at = |s: &str| format!("curve_pair_span_at:{s}");
+    let within = |s: &str| format!("{}:{s}", SpanRead::Within.key());
+    let on = |s: &str| format!("{}:{s}", SpanRead::On.key());
+    let at = |s: &str| format!("{}:{s}", SpanRead::At.key());
     for (t, place, read) in [
         (
             0.0,
@@ -2162,7 +2184,7 @@ fn a_place_and_an_end_are_recorded_whole() {
         [
             on("Zero"),
             at("Positive"),
-            "ESC curve_pair_span_end_chord".to_owned()
+            format!("ESC {}", SpanRead::EndChord.key())
         ]
     );
 }
@@ -2189,7 +2211,7 @@ fn a_spans_restarted_parameter_is_on_its_record() {
         "{got:?}"
     );
     assert!(
-        log.contains(&"curve_pair_span_restarted:Positive".to_owned()),
+        log.contains(&format!("{}:Positive", SpanRead::Restarted.key())),
         "{log:?}"
     );
 }
@@ -2239,7 +2261,7 @@ fn a_span_no_walk_can_read_says_so_on_the_record() {
     let span = Span::new(&c, (0.0, 1.0)).endless();
     let (got, log) = lane_log(|| span.read(Point3::new(2.0, 0.0, 0.0), 0.5, band()));
     assert!(got.is_err(), "{got:?}");
-    assert_eq!(log, ["curve_pair_span_unwalked:Zero"]);
+    assert_eq!(log, [format!("{}:Zero", SpanRead::Unwalked.key())]);
 }
 
 /// **A piece the walk only keeps puts no point inside** ([`Span::place`]):
@@ -2362,7 +2384,8 @@ fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
 /// uncertain run's reading is quoted.
 #[test]
 fn a_root_unplaced_by_two_runs_quotes_the_one_that_binds() {
-    use super::{RootUnplaced, RunReading};
+    use super::RootUnplaced;
+    use crate::curve_face::carrier_distance::RunReading;
     let band = band();
     let gap = |m: f64| {
         let read = geom_core::k_stats::decide("span_rows_run", geom_core::Margin::of(m), band);

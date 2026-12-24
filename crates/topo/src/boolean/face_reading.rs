@@ -50,6 +50,7 @@ use geom_brep::curve_face::{
     Stored, StoresCrossing, Undecided,
 };
 use geom_brep::curve_pair::Span;
+use geom_core::interval::certified_hi;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
@@ -67,6 +68,16 @@ use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 use geom_brep::curve_face::BoundaryRefusal;
+
+geom_core::decisions! {
+    /// Whether a touch is clear of a face's boundary.
+    pub enum FaceReadingRead {
+        /// A boundary edge is within the ball's reach.
+        BallInReach,
+        /// A run's box is apart from a boundary edge's.
+        RunBoxApart,
+    }
+}
 
 /// **What the face reading made of `cross`'s answer** ([`face_crossings`]).
 pub(super) enum FaceCrossings<T: Real> {
@@ -247,14 +258,14 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
             // table's placement never saw it.
             let after = |a: &Meeting<T>, b: &Meeting<T>| -> bool {
                 use geom_brep::curve_pair::SpanEnd::{Start, Stop};
-                let descending = t1.hi() < t0.hi();
+                let descending = certified_hi(t1) < certified_hi(t0);
                 match (a.on_span, b.on_span) {
                     (OnSpan::Inside, OnSpan::Inside) => a.place.decide(|ta, _| {
                         b.place.decide(|tb, _| {
                             if descending {
-                                tb.hi() < ta.hi()
+                                certified_hi(tb) < certified_hi(ta)
                             } else {
-                                ta.hi() < tb.hi()
+                                certified_hi(ta) < certified_hi(tb)
                             }
                         })
                     }),
@@ -307,15 +318,19 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 // (`geom_brep::curve_face::pose`'s `Touch`), so the clamp
                 // below is the arc's part inside the span.
                 debug_assert!(
-                    arc.0.hi() <= arc.1.hi(),
+                    certified_hi(arc.0).partial_cmp(&certified_hi(arc.1))
+                        != Some(core::cmp::Ordering::Greater),
                     "a touch's arc is ascending: {arc:?}"
                 );
                 let (a, b) = span.params();
                 let inside = (arc.0.max(a.min(b)), arc.1.min(a.max(b)));
                 // question-mark: which — a touch's arc inside the span: which meeting the face
                 // holds first is the event.
-                if inside.0.hi() < inside.1.hi()
-                    && !window_off_face(y, face, surface, span, inside, band)?
+                // One that does not certify is not certified empty.
+                if matches!(
+                    certified_hi(inside.0).partial_cmp(&certified_hi(inside.1)),
+                    None | Some(core::cmp::Ordering::Less)
+                ) && !window_off_face(y, face, surface, span, inside, band)?
                 {
                     out.push(FaceMeeting::TouchOnFace(None));
                     break;
@@ -476,13 +491,16 @@ struct OnMember<T: Real> {
 /// ([`geom_brep::curve_face::Stored::until`]). A member the span meets past
 /// that stretch is another crossing's.
 ///
-/// The span is read over the part that can hold such a point
-/// ([`geom_brep::curve_face::Stored::near`]). The points are the boundary
-/// pass's meetings and, where the pass could not read a member, the
-/// span's closest to each edge, where the edge's own closest point there is
-/// not decided apart from it. They go in one list, each with the member it
-/// was found on and asked the same two questions (is it on the crossing's
-/// stretch, which member holds it), and one answer is read off the list:
+/// The span is read over a part that holds every such point
+/// ([`geom_brep::curve_face::Stored::part_about`]), so that few of another
+/// crossing's members are asked.
+///
+/// The points are the boundary pass's meetings and, where the pass could not
+/// read a member, the span's closest to each edge, where the edge's own
+/// closest point there is not decided apart from it. They go in one list,
+/// each with the member it was found on and asked the same two questions (is
+/// it on the crossing's stretch, which member holds it), and one answer is
+/// read off the list:
 ///
 /// - two places decided apart cannot both be the crossing, nor can a place
 ///   whose stretch is undecided be left out: the span does not say;
@@ -522,12 +540,11 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     use super::reduce::Placed;
     use geom_brep::curve_face::carrier_distance::Between;
     use geom_brep::curve_pair::{Hit, MeetKind, Place};
-    let run = stored.near(span, surface, band);
-    let Some(boundary) = boundary_near(y, face, span.carrier(), run, band)? else {
+    let part = Span::new(span.carrier(), stored.part_about(span, surface, band));
+    let Some(boundary) = boundary_near(y, face, &part, band)? else {
         return Ok(OnTheTrim::Apart);
     };
-    let near = Span::new(span.carrier(), run);
-    let located = boundary.located(&near, band);
+    let located = boundary.located(&part, band);
     if let Some(BoundaryRefusal::Met(MeetKind::Fault { what })) = located.fault() {
         return Err(BooleanError::ClassificationInvariant { what });
     }
@@ -577,7 +594,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     if unread.is_some() {
         for member in &boundary.edges {
             let edge = Span::new(member.curve.carrier(), member.curve.params());
-            let (t, u) = near.beside(&edge, stored.at(), band);
+            let (t, u) = part.beside(&edge, stored.at(), band);
             let p = span.carrier().eval(t);
             if !matches!(span.place_param(t, band), Ok(Place::Inside)) {
                 continue;
@@ -633,16 +650,16 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     Ok(unread.map_or(OnTheTrim::Apart, |u| OnTheTrim::Unread(boundary_why(u.why))))
 }
 
-/// **The boundary members of `face` the run `run` of `carrier` may come
-/// near**, as the boundary pass reads them; `None` where it comes near
-/// none. A member is left out only where it is decided farther than the
-/// band's escalation from every point of the run: it is decided clear, which
-/// is past the escalation, of the ball about the run's middle that holds the
-/// run at the carrier's greatest speed.
+/// **The boundary members of `face` the span may come near**, as the
+/// boundary pass reads them; `None` where it comes near none. A member is
+/// left out only where it is decided farther than the band's escalation
+/// from every point of the span: it is decided clear, which is past the
+/// escalation, of the ball about the span's middle that holds the span at
+/// its carrier's greatest speed.
 ///
 /// The greatest speed is a computed one: `geom`'s `carrier_speed::speed_range`
 /// says a rational spline's floating spread is no bound at extreme weights,
-/// and there the ball may fall short of the run and a member be left out
+/// and there the ball may fall short of the span and a member be left out
 /// (`work/scalar/a-rational-splines-speed-bound-prunes-a-crossings-trim-members-uncertified.md`).
 ///
 /// # Errors
@@ -653,10 +670,13 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
 fn boundary_near<'y, T: Decide + Bounds>(
     y: &'y Body<T>,
     face: FaceKey,
-    carrier: &geom::Curve3<T>,
-    run: (T, T),
+    span: &Span<'_, T>,
     band: Band,
 ) -> Result<Option<crate::face_boundary::FaceBoundary<'y, T>>, BooleanError> {
+    let (carrier, run) = (
+        span.carrier(),
+        geom_brep::curve_face::ascending(span.params()),
+    );
     let speed = geom::carrier_speed::speed_range(carrier).1;
     let centre = carrier.eval(geom::mid_param(run.0, run.1));
     let radius = geom_core::bisect::reach(speed, run);
@@ -863,7 +883,7 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
 /// **Whether the ball of `radius` about `foot`, on the carrier, meets
 /// the carrier in one disc that no boundary member of `face` reaches**
 /// (module docs): the radius decided below the carrier's reach
-/// (`bool_touch_ball_in_reach`), and every boundary vertex and edge
+/// (`FaceReadingRead::BallInReach`), and every boundary vertex and edge
 /// decided clear of the ball. The face then holds all of that disc or
 /// none of it.
 ///
@@ -903,7 +923,7 @@ fn ball_clear_at<T: Decide, S: Decide>(
 ) -> Result<bool, BooleanError> {
     if let MedialDistance::Bounded(rho) = rho
         && !matches!(
-            decide("bool_touch_ball_in_reach", Margin::of(rho - radius), band),
+            decide(FaceReadingRead::BallInReach, Margin::of(rho - radius), band),
             Ok(Sign::Positive)
         )
     {
@@ -929,10 +949,6 @@ fn ball_clear_at<T: Decide, S: Decide>(
         Climb::Passed => Ok(true),
     }
 }
-
-/// The run ball's box decided apart from a boundary edge's on one side
-/// ([`run_clear_of_boundary`]).
-pub(super) const RUN_BOX_APART: &str = "bool_touch_run_box_apart";
 
 /// **Whether the run `(lo, hi)` of `carrier`, everywhere within the band
 /// of the face's carrier (`geom_brep::curve_face::OnSpan::Joined`),
@@ -985,7 +1001,11 @@ fn run_clear_of_boundary<T: Decide>(
     // ball's own pad, beyond the edge box's far face.
     let apart = |gap: T::Value, past: f64| {
         matches!(
-            geom_core::k_stats::decide(RUN_BOX_APART, Margin::of(gap).less(past + pad), band),
+            geom_core::k_stats::decide(
+                FaceReadingRead::RunBoxApart,
+                Margin::of(gap).less(past + pad),
+                band
+            ),
             Ok(Sign::Positive)
         )
     };

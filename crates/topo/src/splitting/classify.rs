@@ -18,6 +18,18 @@ use crate::null::CurveGeom;
 use crate::validate::decide;
 use crate::vertex_section::VertexRefusal;
 
+geom_core::decisions! {
+    /// Which side of a split plane each part of a body is on.
+    pub enum SplitClassifyRead {
+        /// An entity's reach stands off the plane.
+        GateBoxSide,
+        /// A finished side's face stays on its side.
+        SideFaceReach,
+        /// Which side of the plane a vertex is on.
+        VertexSide,
+    }
+}
+
 /// **The carrier gate, scoped to what the plane can reach** (C12.1:
 /// the gate retires per arm, never wholesale).
 ///
@@ -149,10 +161,6 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
         })
 }
 
-/// K name: an unarmed entity's padded reach, its distance from the
-/// split plane along the plane's normal (metres).
-const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
-
 /// Whether the plane certainly misses a reach along its normal, bounds
 /// on `n·p`: the reach's gap from the plane's own offset along that
 /// normal, less the boolean sweep's pad, decided definitely positive.
@@ -160,15 +168,15 @@ const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
 fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
     reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
         matches!(
-            decide(SPLIT_GATE_BOX_SIDE, Margin::of(above.max(below)), band),
+            decide(
+                SplitClassifyRead::GateBoxSide,
+                Margin::of(above.max(below)),
+                band
+            ),
             Ok(Sign::Positive)
         )
     })
 }
-
-/// K name: a finished side's face reach, its gap from the split plane on
-/// the side's side (metres).
-const SPLIT_SIDE_FACE_REACH: &str = "split_side_face_reach";
 
 /// Whether the plane certainly misses a reach on `side`, the reach lying
 /// wholly there: [`reach_clears`] read toward that side alone. `On`
@@ -186,7 +194,7 @@ pub(super) fn reach_clears_on<T: Decide>(
     });
     gap.is_some_and(|gap| {
         matches!(
-            decide(SPLIT_SIDE_FACE_REACH, Margin::of(gap), band),
+            decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     })
@@ -212,7 +220,7 @@ fn reach_gaps<T: Decide>(
 }
 
 /// F6: classify every vertex against the plane through the
-/// `split_vertex_side` trilean (margin = signed distance in meters,
+/// `SplitClassifyRead::VertexSide` trilean (margin = signed distance in meters,
 /// linear band), then each vertex that reads ON against the sections
 /// the plane ends at it ([`crate::vertex_section`]), its walk reading
 /// the far vertices' offset verdicts. One offset evaluation per vertex
@@ -264,13 +272,13 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     for (vertex_key, p) in body.vertex_points() {
         let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
         let decided = crate::validate::decide_reported(
-            "split_vertex_side",
+            SplitClassifyRead::VertexSide,
             geom_core::Margin::of(offset),
             band,
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
             vertex: vertex_key,
-            diag,
+            diag: diag.erased(),
         })?;
         if decided.sign == Sign::Zero {
             zero.push((vertex_key, p, offset, decided));
@@ -1002,7 +1010,7 @@ mod tests {
                 Err(CrossWhy::Pose(PoseRefusal::InBand {
                     rung: PoseRung::Kappa,
                     diag,
-                })) if diag.predicate == Some("curve_face_end_run_off")
+                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.key())
             ),
             "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
         );
@@ -1109,7 +1117,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some("curve_face_pose_belly_graze"),
+                    Some(geom_brep::EdgeFacePose::BellyGraze.key()),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =

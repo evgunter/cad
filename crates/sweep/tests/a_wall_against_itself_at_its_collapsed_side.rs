@@ -16,6 +16,7 @@
 //! weight an enclosure wider than a point (`CarrierWeightNotAPoint`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3,
 };

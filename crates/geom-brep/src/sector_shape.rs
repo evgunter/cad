@@ -109,8 +109,8 @@
 //!
 //! # One K name per rung
 //!
-//! The three rungs emit `sector_arm`, `sector_reflex` and
-//! `sector_straight`, **one name each, spelled here and nowhere else**:
+//! The three rungs emit `SectorRead::Arm`, `SectorRead::Reflex` and
+//! `SectorRead::Straight`, **one name each, spelled here and nowhere else**:
 //! a reader that wants one of these margins calls [`sector_shape`] (or
 //! [`sector_arm`]). The names are private to this module, so no other
 //! file can import one; a crate's own guard row reads its sources for
@@ -124,36 +124,35 @@ use geom_core::{
     Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
 };
 
-/// Rung 1's K name: the corner's arm is positive. Private, as its two
-/// siblings are (module docs, "One K name per rung").
-const SECTOR_ARM: &str = "sector_arm";
-
-/// Rung 2's K name: the corner is convex (`sin θ` levered at the arm).
-const SECTOR_REFLEX: &str = "sector_reflex";
-
-/// Rung 3's K name: the straight/spike disambiguation (`cos θ` levered
-/// at the arm, so a straight corner reads NEGATIVE), reached only when
-/// rung 2 is not definitely signed. A recourse may read that sign: a
-/// tighter tolerance can decide a straight corner, never a spike.
-const SECTOR_STRAIGHT: &str = "sector_straight";
-
-/// Each rung's straddle: its two readings, at the arm's bound from below
-/// and from above, decided different signs ([`decide_at_lever`](crate::decide_at_lever)).
-const SECTOR_ARM_STRADDLE: &str = "sector_arm_straddle";
-const SECTOR_REFLEX_STRADDLE: &str = "sector_reflex_straddle";
-const SECTOR_STRAIGHT_STRADDLE: &str = "sector_straight_straddle";
+geom_core::decisions! {
+    /// The shape of a face's corner, rung by rung.
+    pub enum SectorRead {
+        /// The corner's arm is positive.
+        Arm,
+        /// The corner is convex.
+        Reflex,
+        /// A corner that reads neither convex nor reflex is straight,
+        /// or a spike.
+        Straight,
+        /// The arm's two readings disagree.
+        ArmStraddle,
+        /// The convexity's two readings disagree.
+        ReflexStraddle,
+        /// The straightness's two readings disagree.
+        StraightStraddle,
+    }
+}
 
 /// What the rung named `predicate` decides, in the words a flip report
 /// states; `None` for a name that is not one of the three or their
 /// straddles.
 pub fn rung_words(predicate: &str) -> Option<&'static str> {
-    Some(match predicate {
-        SECTOR_ARM | SECTOR_ARM_STRADDLE => SectorRung::Arm.subject(),
-        SECTOR_REFLEX | SECTOR_REFLEX_STRADDLE => "whether a corner is convex or reflex",
-        SECTOR_STRAIGHT | SECTOR_STRAIGHT_STRADDLE => {
+    Some(match geom_core::decision::Decision::of_key(predicate)? {
+        SectorRead::Arm | SectorRead::ArmStraddle => SectorRung::Arm.subject(),
+        SectorRead::Reflex | SectorRead::ReflexStraddle => "whether a corner is convex or reflex",
+        SectorRead::Straight | SectorRead::StraightStraddle => {
             SectorRung::Straight { full_circle: false }.subject()
         }
-        _ => return None,
     })
 }
 
@@ -315,9 +314,9 @@ impl<T: Decide> CornerArm<T> {
     /// names the reading it takes ([`Self::decide_levered`],
     /// [`Self::decide_parting`]), so no closure outside it is handed a
     /// bound of the arm.
-    fn decide(
+    fn decide<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
     ) -> Result<Decided, Indeterminate> {
@@ -330,9 +329,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_levered_reading(
+    pub fn decide_levered_reading<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: Band,
     ) -> Result<Decided, Indeterminate> {
@@ -345,9 +344,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_levered(
+    pub fn decide_levered<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
@@ -361,9 +360,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_parting(
+    pub fn decide_parting<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         (bend, u): (Vec3<T>, Vec3<T>),
         band: Band,
     ) -> Result<Sign, Indeterminate> {
@@ -496,7 +495,7 @@ pub fn sector_shape<T: Decide>(
     // margin is definite whenever the first is not).
     let n = normal.vec();
     let reflex = arm.decide_levered(
-        (SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE),
+        (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
         b.cross(a).dot(n),
         band,
     );
@@ -510,7 +509,10 @@ pub fn sector_shape<T: Decide>(
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
                 .decide(
-                    (SECTOR_STRAIGHT, SECTOR_STRAIGHT_STRADDLE),
+                    (
+                        SectorRead::Straight.key(),
+                        SectorRead::StraightStraddle.key(),
+                    ),
                     |l| Margin::levered(a.dot(b), l),
                     band,
                 )
@@ -520,12 +522,10 @@ pub fn sector_shape<T: Decide>(
             // two distinct edges only θ ≈ π (a negative `cos θ`) is a
             // corner; a spike has no interior direction to guess.
             if !full_circle && straight.sign != Sign::Negative {
-                return Err(refused(rung)(gate_rejection(
-                    SECTOR_STRAIGHT,
-                    straight,
-                    band,
-                    SizedPass::Negative,
-                )));
+                return Err(refused(rung)(
+                    gate_rejection(SectorRead::Straight, straight, band, SizedPass::Negative)
+                        .erased(),
+                ));
             }
             // 90° into the interior, valid throughout the band.
             Some(UnitVec3::squared(n.cross(b)))
@@ -553,7 +553,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     }
     let decided = arm
         .decide(
-            (SECTOR_ARM, SECTOR_ARM_STRADDLE),
+            (SectorRead::Arm.key(), SectorRead::ArmStraddle.key()),
             |l| Margin::levered(T::one(), l),
             band,
         )
@@ -561,12 +561,9 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     if decided.sign == Sign::Positive {
         Ok(())
     } else {
-        Err(refused(SectorRung::Arm)(gate_rejection(
-            SECTOR_ARM,
-            decided,
-            band,
-            SizedPass::Positive,
-        )))
+        Err(refused(SectorRung::Arm)(
+            gate_rejection(SectorRead::Arm, decided, band, SizedPass::Positive).erased(),
+        ))
     }
 }
 
@@ -909,7 +906,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a spike is a rung refusal, not a chord-length one: {e:?}");
         };
-        assert_eq!(e.predicate, Some("sector_straight"));
+        assert_eq!(e.predicate, Some(SectorRead::Straight.key()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -942,7 +939,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some(SECTOR_ARM),
+                    Some(SectorRead::Arm.key()),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),
@@ -1031,10 +1028,14 @@ mod tests {
             "a straddle is no convex verdict: {shape:?}"
         );
         assert_eq!(
-            arm.decide_levered((SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE), t, band)
-                .expect_err("Zero at 1, Positive at 10")
-                .predicate,
-            Some(SECTOR_REFLEX_STRADDLE)
+            arm.decide_levered(
+                (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
+                t,
+                band
+            )
+            .expect_err("Zero at 1, Positive at 10")
+            .predicate,
+            Some(SectorRead::ReflexStraddle.key())
         );
     }
 
@@ -1401,7 +1402,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a collapsed chord has a finite length: {e:?}");
         };
-        assert_eq!(e.predicate, Some("sector_arm"));
+        assert_eq!(e.predicate, Some(SectorRead::Arm.key()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -1418,12 +1419,12 @@ mod tests {
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 0.0),
-                SECTOR_ARM,
+                SectorRead::Arm.key(),
             ),
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
-                SECTOR_STRAIGHT,
+                SectorRead::Straight.key(),
             ),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();
@@ -1487,25 +1488,12 @@ mod tests {
         assert_eq!(fractions, TurnOrder::FromNext.quarter_fractions());
     }
 
-    /// **The anti-re-fork row, for this crate's sources.** The three
-    /// rung names are spelled, in quotes, in this module and in no other
-    /// file under `geom-brep/src`, and the six per-reader names they
-    /// pooled (`bool_sector_*`, `split_sector_*`, `docs/K-REPORT.md`'s
-    /// census note) are spelled nowhere. A crate that reads these rungs
-    /// guards its own sources the same way (`topo::sector_shape`'s row).
-    ///
-    /// Both rosters are built from the rung words rather than written
-    /// out, so this file is read like any other. The retired set is
-    /// therefore tied to the current rung words: a rung renamed would
-    /// stop guarding its old retired spellings, and whoever renames one
-    /// carries them forward by hand.
-    ///
-    /// The check reads each file's code and string literals
-    /// (`test_utils::source::code_and_literals`), where a predicate name
-    /// is spelled; a name quoted in prose is not a spelling.
+    /// **The anti-re-fork row, for this crate's sources.** The code of
+    /// this module names the three rungs' variants, and no other file's
+    /// under `geom-brep/src` does. A crate that reads these rungs guards
+    /// its own sources the same way (`topo::sector_shape`'s row).
     #[test]
     fn the_rungs_are_decided_in_one_place() {
-        let (pooled, retired) = rung_rosters();
         let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
         let home = src.join("sector_shape.rs");
         let files = test_utils::source::rust_sources(&src);
@@ -1514,57 +1502,27 @@ mod tests {
             "the walk found {} file(s) but not the home module",
             files.len()
         );
+        let rungs = ["Arm", "Reflex", "Straight"].map(|rung| format!("SectorRead::{rung}"));
         for path in &files {
             let raw = std::fs::read_to_string(path).expect("a readable source file");
-            // A file whose text holds no rung name cannot spell one in a
-            // literal, so only the files that do are lexed.
-            if !pooled
-                .iter()
-                .chain(&retired)
-                .any(|name| raw.contains(name.as_str()))
+            // Only a file whose text holds a rung's name is lexed.
+            if path != &home
+                && !rungs
+                    .iter()
+                    .any(|name| test_utils::source::holds(&raw, name))
             {
                 continue;
             }
-            let text = test_utils::source::code_and_literals(&raw);
-            for name in &retired {
-                assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the retired per-reader sector predicate {name}",
-                    path.display()
-                );
-            }
-            if path == &home {
-                continue;
-            }
-            for name in &pooled {
-                assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the sector-shape predicate {name}: the rungs are decided \
-                     only in `sector_shape`",
+            let code = test_utils::source::code_only(&raw);
+            for name in &rungs {
+                assert_eq!(
+                    test_utils::source::holds(&code, name),
+                    path == &home,
+                    "{}: `{name}` is named by the code of `sector_shape`, where the rungs \
+                     are decided, and by no other file's",
                     path.display()
                 );
             }
         }
-        let here = test_utils::source::code_and_literals(
-            &std::fs::read_to_string(&home).expect("the home module is readable"),
-        );
-        for name in &pooled {
-            assert!(
-                here.contains(name.as_str()),
-                "{name} is spelled in the home"
-            );
-        }
-    }
-
-    /// The three pooled names and the six retired ones, each with its
-    /// quotes, assembled from the rung words.
-    fn rung_rosters() -> (Vec<String>, Vec<String>) {
-        let rungs = ["arm", "reflex", "straight"];
-        let pooled = rungs.iter().map(|r| format!("\"sector_{r}\"")).collect();
-        let retired = ["bool", "split"]
-            .iter()
-            .flat_map(|lane| rungs.iter().map(move |r| format!("\"{lane}_sector_{r}\"")))
-            .collect();
-        (pooled, retired)
     }
 }

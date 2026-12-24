@@ -11,7 +11,7 @@
 //! the ends' distances checked first. A straight line on the plane door
 //! takes the inside arc alone: an arc of it with both ends within the
 //! band rises less than the band's escalation, and the pose refuses it
-//! whole (`curve_face_pose_axis_parallel`).
+//! whole (`EdgeFacePose::AxisParallel`).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -187,11 +187,11 @@ fn refused(pose: &Pose, what: &str, params: (f64, f64), stop: &str) -> CrossRefu
 }
 
 /// The end's own reading against the surface, as the end pass reads it.
-const END_AT: &str = super::carrier_distance::END_RUN_AT;
+const END_AT: &str = super::carrier_distance::EndRunRead::At.key();
 
 /// The run's question whether an end of it is off the surface, as the
 /// root's place reads it.
-const RUN_OFF: &str = super::carrier_distance::END_RUN_OFF;
+const RUN_OFF: &str = super::carrier_distance::EndRunRead::Off.key();
 
 /// **A crossing just past the stop, the start in the gap: the stop's
 /// meeting is found and the arc refuses on the start.** The root's one
@@ -323,7 +323,7 @@ fn an_inside_root_whose_run_to_a_gap_end_is_undecided_refuses() {
 }
 
 /// **An end decided on the surface that no meeting holds refuses**
-/// (`curve_face_end_owed`). On the sphere at slope 1.414e-4, the arc past
+/// (`CrossRead::EndOwed`). On the sphere at slope 1.414e-4, the arc past
 /// the stop: the first-harmonic arm's slack window about the root lies
 /// past the stop and is dropped, so the door places no meeting at all
 /// (`work/splice/a-closed-form-roots-slack-past-a-span-end-is-dropped-unread.md`);
@@ -346,11 +346,9 @@ fn an_end_on_the_surface_no_meeting_holds_refuses() {
                 && matches!(
                     w.why,
                     CrossWhy::Method {
-                        fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                            row: super::cross::END_OWED
-                        }),
+                        fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
                         ..
-                    }
+                    } if row == super::cross::CrossRead::EndOwed.key()
                 )
         }),
         "the stop refused as owed a meeting, got {:?}",

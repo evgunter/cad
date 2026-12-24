@@ -85,7 +85,7 @@ fn shelled_to_closed_form(what: &str, body: &Body<f64>) -> topo::Shelled<f64> {
     );
     assert_eq!(out.body.shells().count(), 2, "{what}: outer + cavity");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -399,7 +399,7 @@ fn shells_with_one_surface_vertices(
     );
     assert_eq!(out.body.shells().count(), 2, "{what}: outer + cavity");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -782,7 +782,7 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 /// has a [torus, meridian cap] corner whose azimuth the MOVED cap fixes
 /// — off the sketch plane — and the rim edge between the torus and the
 /// cap is minted as the spiric it is, its window read forward of its
-/// start (`offset_axial_edge_window`). Its two equator seams are
+/// start (`topo::OffsetAxialRead::EdgeWindow`). Its two equator seams are
 /// `RevolvedPoint` declarations whose ends the moved caps turn about
 /// the axis, and they re-author onto the moved corners. The hollow
 /// passes tier 3, check 7 measuring its spiric-bounded faces, and its
@@ -793,8 +793,8 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 /// edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error:
 /// IntervalNotForward { margin: −1.413716694115407 } } } }` — the rim
 /// window read backwards by `π·r′` on `atan2`'s branch cut; before it
-/// the seams' re-author (`offset_axial_reauthor_plane`), and before
-/// that the latitude mint's `offset_axial_centre`.
+/// the seams' re-author (`topo::OffsetAxialRead::ReauthorPlane`), and before
+/// that the latitude mint's `topo::OffsetAxialRead::Centre`.
 #[test]
 fn a_partial_two_arc_torus_hollows_to_its_measured_volume() {
     let (big_r, r, t) = (2.0, 0.5, 0.05);
@@ -860,11 +860,7 @@ fn a_three_quarter_turn_cone_frustum_hollows() {
     // The boundary's area, the cavity's cone cap bounded by the
     // hyperbolic arcs read through the certified rim lane about its apex.
     let tol = tol();
-    let measured = topo::test_support::pinned_volume(
-        "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-        tol,
-    );
+    let measured = topo::test_support::pinned_volume("props", &hollow, tol);
     let area = frustum_wedge_cavity_area(r0, r1, h, turn, 0.0)
         + frustum_wedge_cavity_area(r0, r1, h, turn, t);
     println!(

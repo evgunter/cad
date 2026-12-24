@@ -64,8 +64,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{CertifiedEnclosure, Interval};
 use interval_transcendentals::{DInterval, Decoration};
 
@@ -73,7 +73,7 @@ use interval_transcendentals::{DInterval, Decoration};
 /// Returns whether the door certified, so callers can count.
 #[track_caller]
 fn door_certifies<T: CertifiedEnclosure>(tag: &str, x: T) -> bool {
-    match x.certified_bracket() {
+    match x.certified_bracket().map(geom_core::Ends::pair) {
         None => false,
         Some((lo, hi)) => {
             assert!(
@@ -147,7 +147,11 @@ fn the_f64_door_refuses_exactly_its_nans() {
             "{tag} = {x}: the f64 door and f64 poison disagree"
         );
         if ok {
-            assert_eq!(x.certified_bracket(), Some((x, x)), "{tag}: bracket moved");
+            assert_eq!(
+                x.certified_bracket().map(geom_core::Ends::pair),
+                Some((x, x)),
+                "{tag}: bracket moved"
+            );
             certified += 1;
         } else {
             refused += 1;
@@ -239,7 +243,7 @@ fn the_interval_door_refuses_exactly_below_def() {
         );
         if ok {
             assert_eq!(
-                r.certified_bracket(),
+                r.certified_bracket().map(geom_core::Ends::pair),
                 Some((r.lo(), r.hi())),
                 "{tag}: a certified enclosure must hand over its own endpoints"
             );
