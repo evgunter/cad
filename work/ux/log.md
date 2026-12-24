@@ -4725,3 +4725,69 @@ review, and my own read of the fixes and of the one conflict with PR 10160).
   the rest of the class.
 - Next: `ux/checks-off-the-window` (the checks leave the window's thread). The
   two other P1 rows that this PR opens want a design first.
+
+**2026-12-24 08:21Z. What the window shows while something is still being worked out**
+(PR 10449; Ev said yes to both halves).
+
+- Each thing appears as soon as what it reads is worked out, and a body that is
+  being worked out again keeps its last finished picture, faded and named. GQ2 and
+  GQ6 say it. The kernel's half is on `ux/as-it-settles`, and the window's follows
+  it.
+- The chain downstream of an older finished result is left out of the first
+  version (`a-copy-trails-its-body-by-an-edit-during-a-drag`).
+**2026-12-24 06:54Z. A cut no longer warns of its own crossing** (PR 10277, a kernel fix
+for a person's report; a dual review, and my own read of the last shape).
+
+- **Class: a value read back as a finding.** A crossing put a vertex on a face,
+  a later pass measured that vertex against the same face, read zero, and called
+  it a coincidence. What an operation makes is not evidence about the document.
+- Five pins held such rows as right, one of them on purpose. **A pin that counts
+  warnings says what each of them is**, or it holds the false ones too.
+- 2026-12-24, from EMBEDGATE: PR 10305's row `two_halves_of_one_split_land_again_deciding_nothing`
+  costs 1.3 s alone and reddens the closure job on other branches; filed as
+  `a-split-landed-again-row-is-over-the-fast-sets-bar`.
+**2026-12-24 05:48Z. A revolve's axis is a line of its profile** (PR 10323, U7 of selfref's
+chain; one full review, and my own read of the fixes and of the merge with
+PR 10160).
+
+- **Class: a number of a node that the node does not hold.** The line's slides and
+  spin sit in a variable's definition, and every reader that asked the node for
+  its numbers missed them: who reads a variable, how it is said, whether a
+  delete is structural. The node's own list is called `own_slots` now, so that
+  a reader has to choose, and `Doc::slots` is the whole.
+- **Files that hold a revolve do not open any more.** Before release nothing is
+  migrated (DESIGN, Band 4). `scripts/revolve_axis_lines.py` rewrites one.
+
+**2026-12-24 06:46Z. PR 10323's hosted run named three things that no local
+gate had** (UX orchestrator). `demos/tour` was unformatted, since `cargo fmt
+--all` stops at the workspace; two `zip`s had no `strict=`, since nobody ran
+`ruff`; and a row of PR 10305 costs 1.4 s, since that PR landed on local
+evidence and its time was never read on a runner. **Class: a landing without
+the hosted run has to run what only the hosted run does**, or name it as not
+run. The lanes' local gate (`ux/briefs`) lists the first two now.
+
+**2026-12-24 08:38Z. Revolve asks for its axis, and a click on it makes the solid**
+(PR 10292; one full review, and my own read of the fixes).
+
+- A half disc and one click on its straight side are a ball. `making-a-sphere-…`
+  stays open: a circle still does not do, and nothing offers a sphere.
+- **A tool that offers things to pick asks the kernel about each before it offers
+  it** (`sweep::revolve_admits`, the first half of `revolve` itself, so there is
+  one copy of the rule).
+- **Friction:** a test of this branch took 40 s because it waited out a seam that
+  it held shut itself; it takes 0.4 s now.
+
+**2026-12-24 09:25Z. A blend too big for its face says a size that builds** (PR 10309; one
+full review, and my own read of the fixes).
+
+- **Class: a remedy that nobody tried.** The refusal offered "split the request"
+  for every collision of two chains, and over 184 of them it worked in none. A
+  remedy with a number, or one that is an act, is built before it is offered.
+- **Class: a search inside a door that refuses.** It cost every caller, a drive's
+  leaves among them. It is its own question now, asked by a run whose refusals a
+  person reads (`EvalOptions::remedies`), and bounded by a count of edges.
+- It gives up something: more than 24 edges in one request state no size.
+- Two findings that are not this unit's ride along:
+  `opening-a-document-slows-faster-than-it-grows` (from PR 10401's review) and
+  `green/main-red-the-nightlys-wasm32-check-stops-at-dev-externals` (from nightly
+  51517239357).

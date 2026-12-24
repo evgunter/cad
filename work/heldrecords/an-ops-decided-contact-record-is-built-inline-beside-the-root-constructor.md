@@ -4,7 +4,7 @@ kind: issue
 title: An op's decided contact record is built inline at several sites beside the root constructor coincidence::decided_edge_pair / decided_vertex_on_face
 status: open
 opened: 2026-12-08
-priority: P2
+priority: P4
 cost: E
 ---
 
@@ -33,3 +33,5 @@ adding the kinds it lacks (vertex–vertex, vertex–edge) beside the two
 there; leave a pure predicate where it is if it builds no record. Each
 move from `boolean/` to the root lowers that file's counts in
 `scripts/gates/engine-leaves.sh`.
+
+Re-banded P2 → P4 (2026-12-24, tracker clean-up): the sites build the same record, so this is one constructor to share.

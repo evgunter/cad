@@ -5,6 +5,7 @@ title: main red at ε 1e-12: a_flap_through_a_pinched_cap_at_its_vertex_never_ho
 status: open
 opened: 2026-12-15
 priority: P2
+cost: E
 refs: [a-planes-four-walls-at-one-vertex-are-read-by-no-presentation]
 ---
 

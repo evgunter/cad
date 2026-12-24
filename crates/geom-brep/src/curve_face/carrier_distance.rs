@@ -253,7 +253,7 @@ const RUN_BUDGET: usize = 64;
 /// The meter's row, where the run's certificate ran out.
 pub const fn uncertified(
     diag: Option<geom_core::Indeterminate>,
-) -> Result<geom_core::Indeterminate, &'static str> {
+) -> Result<geom_core::Indeterminate, geom_core::Predicate> {
     match diag {
         Some(diag) => Ok(diag),
         None => Err(EndRunRead::Budget.erased()),
