@@ -1764,8 +1764,6 @@ mod a_boxed_plates_volume_holds_every_members_exact_volume;
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
-#[path = "rev_g_probe.rs"]
-mod rev_g_probe;
 #[path = "a_general_edge_is_judged_by_its_growth.rs"]
 mod a_general_edge_is_judged_by_its_growth;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
@@ -1808,3 +1806,5 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
+#[path = "rev_g_probe.rs"]
+mod rev_g_probe;
