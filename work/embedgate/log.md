@@ -2193,3 +2193,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:55Z **PR 10264 (a pair near two shared edges, asked near each alone) is frozen at 5941d6fd04, letter M**, read by the orchestrator, brief on the review branch, in the host's queue after 10603. The ring row's 28% is taken for now; the reviewer is asked for a cheap skip.
 
 2026-12-24 12:56Z **Overlaps of the two-cylinder-walls lane's next PRs.** Ellipse rims (`tied_rims`, `tied_rim`) add the same `As::Past` and guards in `present_curved_as` as PR 10402, written to its shape: whoever lands second keeps one variant and both callers. The tangent site changes `cut_apart` as PR 10399 does (a line that ends at an arc there, a wall cut at a vertex here): a merge by hand, and the lane compares the two readings before its draft.
+
+2026-12-24 12:57Z **PR 10363 fixed and frozen at 26d7d2045f**; read by the orchestrator, no cap, cost said plainly. A fresh reviewer on the host, right after 10210's.
