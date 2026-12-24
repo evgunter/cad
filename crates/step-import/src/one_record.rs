@@ -331,16 +331,15 @@ fn gap(solid: &SolidSpec, placed: &Placed, record: u64) -> Option<f64> {
 /// that region, lies from plane `to`: the height of a point `p` over `to`,
 /// and of its foot on `own`, are both affine in `p`.
 fn plane_gap(own: geom::Frame<f64>, to: geom::Frame<f64>, region: &Reach) -> f64 {
-    let height = |f: geom::Frame<f64>| f.axis().dot(f.origin() - Point3::origin());
-    let off = |dir: Vec3<f64>, level: f64| {
-        let (lo, hi) = region.along(dir);
-        max_bound((lo - level).abs(), (hi - level).abs())
+    let off = |at: Point3<f64>, dir: Vec3<f64>, height: f64| {
+        let (lo, hi) = region.along(at, dir);
+        max_bound((lo + height).abs(), (hi + height).abs())
     };
     let (n, m) = (own.axis(), to.axis());
-    let cosine = n.dot(m);
+    let across = m - n * n.dot(m);
     max_bound(
-        off(m, height(to)),
-        off(m - n * cosine, height(to) - height(own) * cosine),
+        off(to.origin(), m, 0.0),
+        off(own.origin(), across, m.dot(own.origin() - to.origin())),
     )
 }
 
