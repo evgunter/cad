@@ -6,7 +6,7 @@
 //! its Bézier pieces by Boehm's insertion at the scalar
 //! ([`crate::pcurve_cache::spline_incidence::refined`]), each held as
 //! its parameter's ends and the composite's numerator and denominator
-//! rows ([`geom_core::spline::compose::CanonicalSurface::piece_rows`],
+//! rows ([`geom_core::canonical_form::CanonicalSurface::piece_rows`],
 //! `geom_core::spline::canonical_rows`). At `f64` the rows are real
 //! numbers, with no rounding charged or padded (DESIGN
 //! `[simple.conditioned]`); at an interval scalar they are enclosures.

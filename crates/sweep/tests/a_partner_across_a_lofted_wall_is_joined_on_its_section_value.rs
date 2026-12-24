@@ -2,7 +2,7 @@
 //! value.** The loft prism's walls are splines; a ball or a brick across
 //! one meets it in an arc from the wall's rim to its rim, or from side to
 //! side, which the join reads as the carried component the section value
-//! lists, its chords cut from the reading's own certified carrier on
+//! lists, its chords spans of the reading's own certified carrier on
 //! both operands. Each run passes the join's lanes and the inside/outside
 //! test, which crosses the spline walls (`geom_brep::curve_face::line_patch`),
 //! and builds, or stops past both, at the result's own checks. A ball

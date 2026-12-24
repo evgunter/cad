@@ -6,7 +6,8 @@
 //!
 //! Values stay close to the wire: numbers keep their raw token (reals
 //! parse downstream with `str::parse::<f64>`, which round-trips the
-//! writer's printer to identical bits), strings are unescaped, and
+//! writer's printer to identical bits, `-0.0` aside, which it prints as
+//! `0.0`), strings are unescaped, and
 //! typed parameters (`LENGTH_MEASURE(1e-9)`) are their own variant.
 //! Errors are typed and carry the 1-based line number. A parameter
 //! nested more than [`MAX_NESTING`] lists deep refuses as a syntax
