@@ -20,3 +20,7 @@ An orchestrator holds the track. Six units go out at once, since none needs anot
 - **The ladders are 77 and not 58**, with 81 runs held by hand; at 30 and 21 of them the record is the answer's only trace on some arm. Decided: `k_stats::ask` around the question, and not `Held`, which never sees the answer. Part 2 becomes a track of its own if it outgrows this one.
 - 2026-12-24 10:01Z: **Foot seeds is built** (PR 10502, d56a74fc3) and its single full review is out. The row's sort was wrong in four places, and one, `offset_derive::nearest`, would have certified past a turn if it had been taken as sorted. No document is shown to gain by it yet, and the reviewer is asked for one.
 - BOXFINISH's `read_candidate` gets a third answer, `Unread`. The pair walk's head is not frozen for review before that is merged in.
+
+## 2026-12-24 11:15 UTC — one-sided is in review
+
+PR 10499, frozen at a8d7c3704e, single full review. I read the kernel half of the diff first. The slow set is still running: five of its rows are red in editor-core, and the lane is running them on the merge base. One of them, the tilted cut with a pocket with the door shut, may be the unit's: two more leaves run out of budget.

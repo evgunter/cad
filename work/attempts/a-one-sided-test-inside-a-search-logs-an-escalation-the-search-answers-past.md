@@ -2,11 +2,12 @@
 id: a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past
 kind: issue
 title: a one-sided test inside a search logs an escalation the search answers past
-status: dispatched
+status: review
 opened: 2026-12-13
 priority: P1
 cost: H
 branch: attempts/one-sided
+pr: 10499
 ---
 
 
