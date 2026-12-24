@@ -3,11 +3,11 @@
 //!
 //! A part is a prism with pockets, slots, posts and loose neighbours. The
 //! oracle turns each wall's plane itself, solves each corner from the
-//! planes at it, and asks three questions of the polygons that come out:
-//! whether two sides of one face cross, whether a side runs through a face
-//! it is not on, and whether any point near them is wound other than none
-//! or once. A body the draft serves has the oracle's corners and none of
-//! the three.
+//! planes at it, and asks four questions of the polygons that come out:
+//! whether two sides of one face cross, whether a hole is outside its
+//! face, whether a side runs through a face it is not on, and whether any
+//! point near them is wound other than none or once. A body the draft
+//! serves has the oracle's corners and none of the four.
 //!
 //! A refusal is not judged: the oracle samples, so it cannot say that a
 //! draft it finds nothing wrong with was one to serve.
@@ -220,6 +220,21 @@ impl Polyhedron {
         })
     }
 
+    /// A loop that stands outside its face: about a corner of a hole the
+    /// other loops wind once, and about a corner of the outline not at all.
+    fn a_hole_is_outside(&self) -> bool {
+        self.faces.iter().any(|face| {
+            (0..face.loops.len()).any(|i| {
+                let mut others = face.seen_from(&self.at, self.at[&face.loops[i][0]]);
+                let own = others.remove(i);
+                let area: f64 = (0..own.len())
+                    .map(|k| turn((0.0, 0.0), own[k], own[(k + 1) % own.len()]))
+                    .sum();
+                winding(&others) != i32::from(area < 0.0)
+            })
+        })
+    }
+
     /// A side that runs through the inside of a face it does not touch.
     fn a_side_runs_through(&self) -> bool {
         self.faces.iter().any(|face| {
@@ -262,6 +277,9 @@ impl Polyhedron {
     fn wrong(&self, rng: &mut Rng, points: usize) -> Option<String> {
         if self.sides_cross() {
             return Some("two sides of a face cross".into());
+        }
+        if self.a_hole_is_outside() {
+            return Some("a hole is outside its face".into());
         }
         if self.a_side_runs_through() {
             return Some("a side runs through a face".into());
@@ -497,6 +515,21 @@ fn the_oracle_finds_a_wrong_body() {
             .wrong(&mut rng, 1500),
         None
     );
+    // A pocket [3.8, 3.9] at the top, which the wall passes whole.
+    let cut = topo::subtract(
+        &finished("the block", block(), tol()),
+        &finished(
+            "the pocket",
+            slab(&rect((3.8, 3.9), (1.0, 2.0)), (1.9, 3.0)),
+            tol(),
+        ),
+        tol(),
+    )
+    .unwrap();
+    let cut: &Body<f64> = &cut.body().unwrap().body;
+    let cut = Polyhedron::of(cut);
+    let passed = cut.drafted(&right(&cut), &level(0.2));
+    assert!(passed.a_hole_is_outside() && !passed.sides_cross());
     // A block 0.1 off the wall, and one that the wall takes in whole.
     let near = Polyhedron::of(&join(
         block(),
