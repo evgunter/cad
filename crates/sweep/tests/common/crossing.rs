@@ -34,6 +34,8 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::FactoredCrossingRead>,
     of::<topo::CrossingsApartRead>,
     of::<topo::FanRead>,
+    of::<topo::FanNappeRead>,
+    of::<topo::FanUnraisedRead>,
     of::<topo::FateRead>,
     of::<topo::InsertRead>,
     of::<topo::GermJoinRead>,

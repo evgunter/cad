@@ -3870,6 +3870,46 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// The fan's readings ask three coincidences, each reading one, and
+    /// its nappe's carries the read its site hands over.
+    #[test]
+    fn a_fan_reading_raises_under_its_own_question() {
+        use crate::FanRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        for (reading, which) in [
+            (R::Side, Coincide::Sectors),
+            (R::SheetsParallel, Coincide::Sectors),
+            (R::Meet, Coincide::Sectors),
+            (R::Coaxial, Coincide::Sectors),
+            (R::OneCone, Coincide::Sectors),
+            (R::BoundsAlong, Coincide::Sectors),
+            (R::Parallel, Coincide::CornerCrossing),
+            (R::ShareApex, Coincide::Section),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(which, DeclarationRead::Moot),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        let escalation = crate::validate::decide(crate::FanNappeRead::Nappe, mid, b)
+            .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::with_read(escalation, Some(spent)).escalated(),
+            Some((
+                BooleanDecision::Coincidence(Coincide::Sectors, spent),
+                escalation.erased()
+            ))
+        );
+    }
+
     /// The join's readings ask three questions, each reading one.
     #[test]
     fn a_join_reading_raises_under_its_own_question() {
@@ -3884,6 +3924,7 @@ pub(in crate::boolean) mod tests {
             (R::LineTravel, join),
             (R::Nearest, join),
             (R::OnRuling, join),
+            (R::ShareApex, join),
             (R::FootHeading, join),
             (R::FootAhead, join),
             (R::EdgeHeading, join),
