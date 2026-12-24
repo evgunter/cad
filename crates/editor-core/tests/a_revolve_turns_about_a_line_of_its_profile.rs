@@ -749,9 +749,10 @@ fn a_moved_axiss_number_is_spoken_by_its_revolve() {
 }
 
 /// A square ring about a y axis slid by `w`, `w` uniform within a
-/// thousandth of a half: the document, the ring, and the distance its
-/// axis stands from the y axis itself, which is `w`.
-fn toleranced() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+/// thousandth of a half: the document, the frame all of it is drawn on,
+/// the ring, and the distance its axis stands from the origin, which
+/// is `w`.
+fn toleranced() -> (ProfileDoc, VarId, RecipeNodeId, RecipeNodeId) {
     use editor_core::{Dimension, Distribution, FreeVar, MeasurePrimitive, UnitSym, VarName};
     let name = VarName::from_static("w");
     let (doc, _) = step(
@@ -769,24 +770,23 @@ fn toleranced() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             }),
         },
     );
-    let ring = |doc: ProfileDoc, slide: Formula| {
-        let (doc, profile) = insert(doc, drawn(off_square(), None));
-        let still = Formula::zero(Dimension::Angle);
-        let line = Pose2Def::moved(SketchAxis::Y, [slide, len(0.0)], still);
-        insert(doc, revolve(profile, line, full_turn()))
-    };
-    let (doc, fixed) = ring(doc, len(0.0));
-    let (doc, turned) = ring(doc, Formula::named(name, Dimension::Length));
+    let (doc, on) = frame(doc);
+    let (doc, profile) = insert(doc, drawn(off_square(), Some(on)));
+    let slide = Formula::named(name, Dimension::Length);
+    let still = Formula::zero(Dimension::Angle);
+    let line = Pose2Def::moved(SketchAxis::Y, [slide, len(0.0)], still);
+    let (doc, turned) = insert(doc, revolve(profile, line, full_turn()));
+    let origin = editor_core::pose::PoseDef::point_in(&Operand::Var(on), [0.0; 3].map(len));
     let (doc, measured) = insert(
         doc,
         Node::Measure {
             primitive: MeasurePrimitive::Distance {
                 a: Operand::output(turned, 1),
-                b: Operand::output(fixed, 1),
+                b: Operand::Pose(Box::new(origin)),
             },
         },
     );
-    (doc, turned, measured)
+    (doc, on, turned, measured)
 }
 
 /// **A slide with a distribution is analysed as any other dimension
@@ -797,7 +797,7 @@ fn a_toleranced_slide_is_sampled_and_stacked_up() {
     use editor_core::analysis::{AnalysisPolicy, analyzed_box};
     use editor_core::mc::{McConfig, monte_carlo};
     let (tol, stop) = (Tol::witness(), editor_core::Stop::default());
-    let (doc, _, measured) = toleranced();
+    let (doc, _, _, measured) = toleranced();
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let config = McConfig {
         samples: 32,
@@ -841,7 +841,7 @@ fn a_clearance_is_decided_over_a_toleranced_slide() {
     use editor_core::analysis::{AnalysisPolicy, analyzed_box};
     use editor_core::clearance::ClearanceVerdict;
     use editor_core::{AssertionVerdict, ClearanceBounds};
-    let (doc, turned, _) = toleranced();
+    let (doc, on, turned, _) = toleranced();
     let beside = LoopProgram::polygon([(-4.0, 0.0), (-2.5, 0.0), (-2.5, 1.0), (-4.0, 1.0)])
         .expect("finite corners");
     let (doc, face) = insert(
@@ -849,7 +849,10 @@ fn a_clearance_is_decided_over_a_toleranced_slide() {
         Node::Profile(ProfileProgram {
             loops: vec![beside],
             ids: Vec::new(),
-            on: None,
+            on: Some(DrawnOn {
+                frame: Operand::Var(on),
+                faces: Vec::new(),
+            }),
         }),
     );
     let (doc, block) = insert(
@@ -860,12 +863,12 @@ fn a_clearance_is_decided_over_a_toleranced_slide() {
         },
     );
     for (bound, holds) in [(0.45, true), (0.55, false)] {
-        let body = |node| Operand::output(node, 0);
+        let wall = fixture::fname(block, fixture::wall(&doc, block, 1));
         let (doc, claim) = insert(
             doc.clone(),
             Node::clearance(
-                body(turned),
-                body(block),
+                Operand::output(turned, 0),
+                Operand::select(block, vec![wall]),
                 ClearanceBounds::AtLeast(len(bound)),
             ),
         );

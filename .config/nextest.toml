@@ -2793,10 +2793,12 @@ failure-output = "immediate-final"
 # viewer driven through its button (this box, dev, alone):
 #    2.6 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::each_form_of_the_axis_builds_at_every_scalar
 #    0.8 s  viewer::all drive::inspector_surfaces::revolve_turns_about_the_y_axis_slid_clear_and_lists_its_numbers
+#   56.5 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide
+#    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
 default-filter = """
 not (
   (binary_id(topo) & (test(=spline_stops::rows::a_spline_tops_stops_read_how_far_it_was_moved) | test(=spline_stops::rows::the_trims_cuts_round_under_the_least_band) | test(=spline_stops::rows::verdicts_beside_a_trim_are_the_trims_as_read) | test(=spline_stops::rows::a_cell_on_an_image_with_no_error_is_undecided) | test(=spline_stops::rows::a_cell_between_a_struts_two_images_is_not_out) | test(=spline_stops::rows::a_cell_between_a_struts_two_images_is_not_out_at_interval))) |
-  (binary_id(editor-core::all) & test(=a_revolve_turns_about_a_line_of_its_profile::each_form_of_the_axis_builds_at_every_scalar)) |
+  (binary_id(editor-core::all) & (test(=a_revolve_turns_about_a_line_of_its_profile::each_form_of_the_axis_builds_at_every_scalar) | test(=a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide) | test(=a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up))) |
   (binary_id(viewer::all) & test(=drive::inspector_surfaces::revolve_turns_about_the_y_axis_slid_clear_and_lists_its_numbers)) |
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
