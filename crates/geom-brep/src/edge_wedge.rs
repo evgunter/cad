@@ -3815,7 +3815,7 @@ mod a_crease_within_a_bracketed_reach {
             Interval::from_bounds(0.5, 1.5),
             crate::NurbsLane::certified(),
         );
-        let unread = vec![Some(crate::contact::ContactRead::Crossing.key())];
+        let unread = vec![Some(crate::contact::ContactRead::Crossing.erased())];
         assert_eq!(
             (witness.2, boxed.2),
             (unread.clone(), unread),
