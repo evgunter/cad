@@ -57,8 +57,9 @@ impl Cut {
 
     /// **Whether the cut is alike in two documents that differ by
     /// `changed`**: nothing it holds, or was to hold, is among that. A cut
-    /// is made by reading its seeds, what those read and what each node
-    /// defines, so where all of that is written alike it is made alike.
+    /// is made by reading its seeds, what those read, what each node
+    /// defines and what is found by a search ([`Found`]), so where all of
+    /// that is alike it is made alike.
     pub(super) fn stands(&self, changed: &Changed) -> bool {
         let Changed { all, nodes, vars } = changed;
         !all && nodes
@@ -99,7 +100,8 @@ pub(super) struct Changed {
     all: bool,
     /// The nodes that one lacks, or whose text, witness or outputs differ.
     nodes: BTreeSet<RecipeNodeId>,
-    /// The variables that one lacks or that are written otherwise.
+    /// The variables that one lacks, that are written otherwise, or of
+    /// which a search finds otherwise ([`Found`]).
     vars: BTreeSet<VarId>,
 }
 
@@ -114,18 +116,72 @@ impl Changed {
     pub(super) fn between(a: &ProfileDoc, b: &ProfileDoc) -> Self {
         let mut nodes = apart(&a.nodes, &b.nodes, Node::bit_eq);
         nodes.extend(apart(&a.witnesses, &b.witnesses, |a, b| a == b));
-        let vars = apart(&a.vars, &b.vars, crate::Var::bit_eq);
+        let mut vars = apart(&a.vars, &b.vars, crate::Var::bit_eq);
         for var in &vars {
             for doc in [a, b] {
                 let output = doc.vars.get(var).and_then(|var| var.def().output());
                 nodes.extend(output.map(|(node, _)| node));
             }
         }
+        vars.extend(apart(&Found::all(a), &Found::all(b), PartialEq::eq));
         Self {
             all: a.id != b.id || a.epsilon.to_bits() != b.epsilon.to_bits(),
             nodes,
             vars,
         }
+    }
+}
+
+/// **What a variable means that neither it nor what it reads says**, and
+/// a search of the document finds. A cut holds it, and two documents that
+/// find it otherwise differ at the variable, though it is written alike
+/// in both.
+#[derive(Debug, PartialEq, Eq)]
+enum Found {
+    /// Of an index and of a yield: its binder, whose every index a yield
+    /// is made over, whichever it reads.
+    Binder {
+        /// Its indices, outermost first: each says the one before it, and
+        /// none the one after.
+        indices: Vec<VarId>,
+        /// Where it yields nothing, the first assertion that stands in it:
+        /// with one, what else stands in it is evaluated, and without one
+        /// it is refused.
+        asserting: Option<RecipeNodeId>,
+    },
+    /// Of a line along a piece: the profile that draws the piece, which
+    /// need not be the one that is turned about it.
+    Drawn(RecipeNodeId),
+}
+
+impl Found {
+    /// Of `var` in `doc`.
+    fn of(doc: &ProfileDoc, var: VarId) -> Option<Self> {
+        let binder = doc.binder_of(var).or_else(|| doc.yielding(var));
+        if let Some(binder) = binder {
+            let stands_in = |&at: &RecipeNodeId| {
+                let reached = doc.node_reach(at);
+                let first = reached.chain().and_then(<[_]>::first);
+                first.is_some_and(|&index| doc.binder_of(index) == Some(binder))
+            };
+            let mut assertions = (doc.nodes.iter())
+                .filter(|(_, node)| matches!(node, Node::Assertion(_)))
+                .map(|(&at, _)| at);
+            return Some(Self::Binder {
+                indices: doc.binder_indices(binder),
+                asserting: (doc.yields(binder).is_empty())
+                    .then(|| assertions.find(stands_in))
+                    .flatten(),
+            });
+        }
+        let piece = doc.vars.get(&var)?.def().pose2()?.piece()?;
+        doc.profile_of_step(piece.step).map(Self::Drawn)
+    }
+
+    /// Of every variable of `doc`.
+    fn all(doc: &ProfileDoc) -> BTreeMap<VarId, Self> {
+        let of = |&var: &VarId| Some((var, Self::of(doc, var)?));
+        doc.vars.keys().filter_map(of).collect()
     }
 }
 
@@ -144,14 +200,16 @@ fn apart<K: Ord + Copy, V>(
 }
 
 /// **`doc` with the nodes and variables `seeds` read, and what those read
-/// in turn**: a variable with what its definition reads and the operation
-/// it is an output of, a node with every variable it reads and every one
-/// it defines.
+/// in turn**: a variable with what its definition reads, the operation
+/// it is an output of and what a search finds of it ([`Found`]), a node
+/// with every variable it reads and every one it defines.
 ///
 /// Left out are the variables' names, the labels, the metadata, the
 /// appearance, the product and the mint's history, which no proof reads:
 /// a proof is in ids. A binder keeps the yields the cut holds, since
-/// another yield beside them is another result.
+/// another yield beside them is another result; where it holds none of
+/// them, it keeps the first, since what stands in a binder that yields
+/// nothing is refused.
 ///
 /// Beside it, what was read for and `doc` does not hold.
 fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
@@ -190,6 +248,14 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
             vars.insert(at, var.clone());
             to_vars.extend(doc.definition_reads(at));
             to_nodes.extend(var.def().output().map(|(node, _)| node));
+            match Found::of(doc, at) {
+                Some(Found::Binder { indices, asserting }) => {
+                    to_vars.extend(indices);
+                    to_nodes.extend(asserting);
+                }
+                Some(Found::Drawn(profile)) => to_nodes.push(profile),
+                None => {}
+            }
         } else if let Some(at) = to_nodes.pop() {
             if nodes.contains_key(&at) {
                 continue;

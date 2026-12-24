@@ -19,7 +19,7 @@ use editor_core::coincide::{self, KeptProofs, NamedCoincidence, Proof, Recourse,
 use editor_core::{
     Bodies, CancelToken, CapEnd, Coord, Dimension, DocEdit, DocRef, EvalOptions, Evaluation,
     Formula, FreeValue, FreeVar, Node, Operand, PartResolver, ProfileDoc, RecipeNodeId,
-    ResolveFailure, ResolveFault, RoleSeg, SlotId, Stop, TargetAxis, VarDecl, VarName,
+    ResolveFailure, ResolveFault, RoleSeg, SlotId, Stop, TargetAxis, VarDecl, VarId, VarName,
     witness::WitnessDatum,
 };
 use geom_core::{Tol, WorkAllowance};
@@ -39,7 +39,7 @@ fn rows(doc: &ProfileDoc, opts: &EvalOptions) -> Rows {
     let decided = ev
         .order
         .iter()
-        .filter_map(|&node| Some((node, ev.value(node)?.coincidences.to_vec())))
+        .filter_map(|&node| Some((node, ev.stand(node).ok()?.coincidences().to_vec())))
         .filter(|(_, rows)| !rows.is_empty());
     let at_rest = crate::coincidence_door::at_rest_rows(doc, &ev)
         .into_iter()
@@ -698,6 +698,259 @@ fn a_member_on_a_part_asks_again_the_rows_of_its_union() {
         &after.proved(&KeptProofs::default())[0][0],
         Proof::Unproven { residual, .. } if residual.replay == Unreplayed::ThroughAPart
     ));
+}
+
+/// **What the copies of a post are made over**: `i` has two values and
+/// `j`, the index after it, `inner`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Over {
+    /// `None` for a binder of one index.
+    inner: Option<i64>,
+    /// Which of the two the post's place reads.
+    reads: (bool, bool),
+}
+
+/// **How the copies are read.**
+#[derive(Clone, Copy, Debug)]
+enum Read {
+    /// Every one of them, in one union with the slab.
+    Whole,
+    /// One, by its place.
+    Member,
+    /// Each in a union of its own, in the binder, which yields the unions
+    /// where it says so and nothing where not.
+    Within { yielded: bool },
+}
+
+/// A slab and a post, copied on it over a binder, and what unites them.
+struct Posts {
+    doc: ProfileDoc,
+    slab: RecipeNodeId,
+    copies: RecipeNodeId,
+    union: RecipeNodeId,
+    /// The binder's indices.
+    indices: Vec<VarId>,
+}
+
+/// `solids(body) = 1`, asserted.
+fn asserted(doc: ProfileDoc, body: RecipeNodeId) -> ProfileDoc {
+    let of = Operand::source(editor_core::BodyRead::plain(Operand::Node(body)));
+    let (doc, measure) = insert(
+        doc,
+        Node::measure(&editor_core::MeasurePrimitive::Solids { of }),
+    );
+    let value = fixture::value_of(&doc, measure);
+    let claim = editor_core::Claim::Value {
+        value,
+        bound: Formula::count(1),
+        relation: editor_core::AssertionRelation::Equal,
+    };
+    insert(doc, Node::Assertion(claim)).0
+}
+
+fn posts(over: Over, read: Read) -> Posts {
+    let doc = ProfileDoc::empty_derived("kept-posts-over-a-binder", Tol::witness());
+    let (doc, slab) = block(doc, (-1.0, 9.0), (-1.0, 9.0), 1.0);
+    let (doc, post) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (mut doc, i) = fixture::index(doc, "i", 2);
+    let mut indices = vec![i];
+    if let Some(inner) = over.inner {
+        let (more, j) = fixture::index_of(doc, "j", Formula::count(inner), Some(i));
+        doc = more;
+        indices.push(j);
+    }
+    let by = |index: Option<&VarId>, reads: bool| match index {
+        Some(&index) if reads => {
+            Formula::mul(fixture::scalar_of(index), len(3.0)).expect("a length")
+        }
+        _ => len(0.0),
+    };
+    let at = [
+        by(indices.first(), over.reads.0),
+        by(indices.get(1), over.reads.1),
+        len(1.0),
+    ];
+    let (doc, copies) = by_values(doc, post, slab, at);
+    let slab_read = editor_core::BodyRead::plain(Operand::Node(slab));
+    let (doc, with) = match read {
+        Read::Whole => {
+            let all = editor_core::BodyRead::plain(Operand::Node(copies));
+            (
+                fixture::yielded(doc, copies),
+                editor_core::Spell::All(all),
+            )
+        }
+        Read::Member => {
+            let place = indices.iter().map(|_| Formula::count(0)).collect();
+            let one = editor_core::BodyRead::indexed(Operand::Node(copies), place);
+            (
+                fixture::yielded(doc, copies),
+                editor_core::Spell::One(one),
+            )
+        }
+        Read::Within { .. } => {
+            let one = editor_core::BodyRead::plain(Operand::Node(copies));
+            (doc, editor_core::Spell::One(one))
+        }
+    };
+    let members = Bodies::Spelled(vec![editor_core::Spell::One(slab_read), with]);
+    let (doc, union) = insert(doc, Node::Union { members });
+    let doc = match read {
+        Read::Within { yielded: true } => {
+            // What is yielded is made of the union, and no row reads it.
+            let (doc, moved) = by_values(doc, union, slab, [len(20.0), len(0.0), len(0.0)]);
+            fixture::yielded(doc, moved)
+        }
+        Read::Within { yielded: false } => asserted(doc, union),
+        Read::Whole | Read::Member => doc,
+    };
+    Posts {
+        doc,
+        slab,
+        copies,
+        union,
+        indices,
+    }
+}
+
+/// The rests among `asked`'s rows, `each` of them at each node.
+fn rests(asked: &mut Asked<'_>, each: usize) {
+    asked.rows.retain_mut(|(_, rows)| {
+        rows.retain(|row| row.relation == topo::Relation::SameOpposite);
+        rows.truncate(each);
+        !rows.is_empty()
+    });
+}
+
+/// Every way [`posts`] are made and read.
+fn every_binder() -> Vec<(Over, Read)> {
+    let reads = [
+        Read::Whole,
+        Read::Member,
+        Read::Within { yielded: true },
+        Read::Within { yielded: false },
+    ];
+    let overs = [
+        (None, (true, false)),
+        (Some(1), (true, false)),
+        (Some(1), (false, true)),
+        (Some(1), (true, true)),
+    ];
+    (overs.into_iter())
+        .flat_map(|(inner, over)| reads.map(|read| (Over { inner, reads: over }, read)))
+        .collect()
+}
+
+/// **A yield is cut with every index of its binder**, whichever it reads,
+/// and what stands in a binder is cut with what lets it stand: the binder
+/// yields something, or an assertion stands in it. Read whole, one member
+/// by its place, or in the binder itself, a proof says on its cut what it
+/// says on the document.
+#[test]
+fn what_a_binder_makes_is_proved_on_a_cut_as_on_the_document() {
+    for (over, read) in every_binder() {
+        let posts = posts(over, read);
+        let mut asked = Asked::of(&posts.doc);
+        rests(&mut asked, 1);
+        assert!(!asked.all().is_empty(), "{over:?} {read:?}: the premise");
+        let whole = asked.proved(&KeptProofs::uncut());
+        assert!(
+            (whole.iter().flatten()).all(|proof| matches!(proof, Proof::Structural(_))),
+            "{over:?} {read:?}: the premise: {whole:?}"
+        );
+        assert_eq!(
+            asked.proved(&KeptProofs::default()),
+            whole,
+            "{over:?} {read:?}"
+        );
+    }
+}
+
+/// **A binder's indices are what every row on its yield reads**: one
+/// declared after them asks the rows again, though nothing that the yield
+/// reads is written otherwise. So does an assertion that lets a binder
+/// stand.
+#[test]
+fn an_index_elsewhere_in_the_binder_asks_again_the_rows_of_its_yield() {
+    let over = Over {
+        inner: None,
+        reads: (true, false),
+    };
+    let posts = posts(over, Read::Whole);
+    let i = posts.indices[0];
+    let (more, j) = fixture::index_of(posts.doc.clone(), "j", Formula::count(1), Some(i));
+    let mut before = Asked::of(&posts.doc);
+    let mut after = Asked::of(&more);
+    rests(&mut before, 1);
+    rests(&mut after, 1);
+    assert_eq!(asked_after(&before, &after), after.all(), "one index more");
+    let twice = fixture::recount(more.clone(), j, Formula::count(2));
+    let mut last = Asked::of(&twice);
+    rests(&mut last, 1);
+    assert_eq!(asked_after(&after, &last), last.all(), "its count");
+}
+
+/// **A line along a piece of another profile is cut with that profile**,
+/// which the revolve turning about the line does not name: two washers,
+/// one on the other, turned about the side of a triangle on their frame.
+#[test]
+fn a_line_of_another_profile_is_cut_with_the_profile_that_draws_it() {
+    use editor_core::{DrawnOn, DrawnPiece, LoopProgram, PieceRole, ProfileProgram, pose2::Pose2Def};
+    let drawn = |points: &[[f64; 2]], frame: VarId| {
+        let mut steps = vec![editor_core::ProgramStep::At(fixture::len2(points[0]))];
+        steps.extend(points[1..].iter().map(|&to| {
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(fixture::len2(to)))
+        }));
+        steps.push(editor_core::ProgramStep::LineTo(
+            editor_core::ProgramTarget::Start,
+        ));
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(steps)],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame: Operand::Var(frame),
+                faces: Vec::new(),
+            }),
+        })
+    };
+    let doc = ProfileDoc::empty_derived("kept-two-washers", Tol::witness());
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let frame = doc.output(datum, 0).expect("a datum defines its frame");
+    let square = [[2.0, 0.0], [3.0, 0.0], [3.0, 1.0], [2.0, 1.0]];
+    let (doc, square) = insert(doc, drawn(&square, frame));
+    let (doc, other) = insert(doc, drawn(&[[0.0, 0.0], [0.0, 1.0], [-1.0, 0.5]], frame));
+    let step = match doc.node(other) {
+        Some(Node::Profile(program)) => program.step_ids().expect("its steps")[0][1],
+        other => panic!("a profile, not {other:?}"),
+    };
+    let piece = DrawnPiece {
+        step,
+        role: PieceRole::Leg,
+        member: Vec::new(),
+    };
+    let (doc, washer) = insert(
+        doc,
+        Node::Revolve {
+            profile: square.into(),
+            axis: Pose2Def::along(piece).into(),
+            angle: fixture::ang(core::f64::consts::TAU),
+        },
+    );
+    let (doc, upper) = by_values(doc, washer, washer, [len(0.0), len(1.0), len(0.0)]);
+    let (doc, _) = united(doc, &[washer, upper]);
+    let mut asked = Asked::of(&doc);
+    rests(&mut asked, 1);
+    assert!(!asked.all().is_empty(), "the premise");
+    let whole = asked.proved(&KeptProofs::uncut());
+    assert_eq!(asked.proved(&KeptProofs::default()), whole);
+    assert!(
+        !matches!(
+            whole[0][0],
+            Proof::Unproven { residual, .. } if residual.replay != Unreplayed::Numeric
+        ),
+        "the premise: {whole:?}"
+    );
 }
 
 /// A small deterministic generator (xorshift64*).
