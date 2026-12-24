@@ -2960,10 +2960,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
 /// the band is a circle, or oblique, so it is an ellipse?
 ///
 /// Margin: the cap normal's **departure** from the ruling, `|n̂ × τ̂|`
-/// in METERS at the link's own lever arm — [`Link::arm_len`], the
-/// extent [`super::arms::Ruling::lever`] already meters the
-/// shared-ruling hypothesis at, so the two decisions about one link's
-/// ruling are levered alike. `Sign::Zero` is the circle; a definite
+/// in METERS at `lever` ([`cap_lever`]). `Sign::Zero` is the circle; a definite
 /// departure is the ellipse; an in-band reading escalates
 /// (two-tolerance, D4 ¶1 addendum). Nothing here reads a sampled
 /// normal: the cap plane's normal is the stored surface's, the ruling
@@ -3041,6 +3038,17 @@ pub fn cap_transverse<T: Decide + Bounds>(
                 })
         }
     }
+}
+
+/// **The arm an end face's tilt off square is levered at**: the longer
+/// of the link's own extent ([`Link::arm_len`], which
+/// [`super::arms::Ruling::lever`] meters the shared-ruling hypothesis at)
+/// and the ball's radius. The volume reads the circle this decides
+/// against the band's cylinder at the circle's radius, so on an edge
+/// shorter than the ball is wide the edge's extent would call square a
+/// circle the finished body then does not decide.
+fn cap_lever<T: Real, B>(link: &Link<T, B>, radius: T) -> Lever<T> {
+    link.arm_len.max(corner_arm(radius))
 }
 
 /// [`cap_transverse`]'s decision, on the cross product `tilt` of the
@@ -3386,7 +3394,7 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
             ));
         };
         let axis = frame.axis();
-        let section = cap_transverse(vertex, normal, axis, radius, link.arm_len, band)?;
+        let section = cap_transverse(vertex, normal, axis, radius, cap_lever(link, radius), band)?;
         if let EndSection::Ellipse(_) = section {
             let p = point_at(body, vertex)?;
             let mut normals = [Vec3::new(T::zero(), T::zero(), T::zero()); 3];
@@ -3558,7 +3566,7 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
                     miss,
                 )
             })?;
-            mixed_corner_square(vertex, odd, &resolved, e_normal, band)?;
+            mixed_corner_square(vertex, odd, &resolved, (e_normal, radius), band)?;
             corner_independence(vertex, normals, radius, band)?;
             if named == 3 {
                 mixed = Some(MixedVertex { vertex, pair });
@@ -3641,7 +3649,7 @@ fn mixed_corner_square<T: Decide>(
     vertex: VertexKey,
     odd: &Link<T, ArmRecord<T>>,
     links: &[Link<T, ArmRecord<T>>],
-    e_normal: Vec3<T>,
+    (e_normal, radius): (Vec3<T>, T),
     band: Band,
 ) -> Result<(), BlendError> {
     if !links.iter().all(|l| l.arm.is_plane_plane()) {
@@ -3663,7 +3671,7 @@ fn mixed_corner_square<T: Decide>(
         ));
     };
     let tilt = spine.dir.get().normalize().cross(e_normal.normalize());
-    let decided = cap_departure(vertex, tilt, odd.arm_len, band)?;
+    let decided = cap_departure(vertex, tilt, cap_lever(odd, radius), band)?;
     match decided.sign {
         Sign::Zero => Ok(()),
         Sign::Positive | Sign::Negative => Err(BlendError::ObliqueMixedCorner {
@@ -3763,7 +3771,7 @@ fn cut_off_section<T: Decide + Bounds, B: Banded<T>>(
                 ));
             };
             let axis = frame.axis();
-            cap_transverse(vertex, normal, axis, radius, link.arm_len, band)
+            cap_transverse(vertex, normal, axis, radius, cap_lever(link, radius), band)
         }
     }
 }

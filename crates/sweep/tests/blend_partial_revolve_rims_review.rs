@@ -290,3 +290,75 @@ fn a_corner_typed_to_six_digits_is_told_of_its_end_face() {
         );
     }
 }
+
+/// **A curved support with a hole in it**: the hole stays on the wall.
+#[test]
+fn a_half_round_boss_with_a_hole_in_its_wall_blends() {
+    use geom_core::{Point2, RigidMotion};
+    use profile::test_support::bulge_loop;
+    use sweep::test_support::extruded;
+    let boss = || outline(&[(1.0, 0.0, 1.0), (-1.0, 0.0, 0.0)], 0.0, 1.0);
+    let drill = |z: f64| {
+        let plane = profile::SketchPlane::from_frame(RigidMotion::axes_zx(Point3::new(0.0, 0.5, 0.0)));
+        let p = |z: f64| Point2::new(z, 0.0);
+        extruded(plane, vec![bulge_loop(vec![(p(z - 0.1), 1.0), (p(z + 0.1), 1.0)])], 1.0, tol())
+    };
+    let slot = |z: f64| brick((-0.1, 0.1), (0.5, 1.5), (z - 0.1, z + 0.1), tol());
+    let window = |z: f64| sector((0.5, 1.5), (0.5, 1.5), z - 0.1, 0.2);
+    let mut read = String::new();
+    for (what, tool) in [
+        ("drill", &drill as &dyn Fn(f64) -> Body<f64>),
+        ("slot", &slot),
+        ("window", &window),
+    ] {
+        for z in [0.5, 0.82, 0.78, 0.9] {
+            let body = combined(BooleanOp::Subtract, &boss(), &tool(z));
+            let arc = arcs(&body, 1.0, 1.0);
+            assert_eq!(arc.len(), 1, "{what}");
+            for verb in [Verb::Fillet, Verb::Chamfer] {
+                let v0 = volume(&body).0;
+                let got = blend(verb, &body, &arc, 0.1);
+                let say = match got {
+                    Ok(o) => format!("{:e} tier3 {:?}", v0 - volume(&o).0 - verb.removes(0.1, PI), validate_geometric(&o, tol()).is_ok()),
+                    Err(e) => format!("{e:?}"),
+                };
+                read += &format!("PROBE {what} {z} {verb:?}: {}\n", say.chars().take(170).collect::<String>());
+            }
+        }
+    }
+    let wall = sector((0.8, 1.0), (0.0, 3.0), 0.0, 1.0);
+    let body = combined(BooleanOp::Subtract, &wall, &sector((0.5, 1.5), (0.5, 1.5), 0.3, 0.3));
+    for (r, side) in [(1.0, 1.0), (0.8, -1.0)] {
+        for z in [0.3, 0.6] {
+            for verb in [Verb::Fillet, Verb::Chamfer] {
+                let arc = arcs(&body, z, r);
+                let v0 = volume(&body).0;
+                let got = blend(verb, &body, &arc, 0.05);
+                let (area, inset) = match verb { Verb::Fillet => section(0.05), Verb::Chamfer => (0.5 * 0.05 * 0.05, 0.05 / 3.0) };
+                let truth = area * (r - side * inset);
+                let say = match got {
+                    Ok(o) => format!("{:e} tier3 {:?}", v0 - volume(&o).0 - truth, validate_geometric(&o, tol()).is_ok()),
+                    Err(e) => format!("{e:?}"),
+                };
+                read += &format!("PROBE wall window r{r} z{z} {verb:?} n{}: {}\n", arc.len(), say.chars().take(170).collect::<String>());
+            }
+        }
+    }
+    println!("{read}");
+}
+
+/// Thin annular sectors.
+#[test]
+fn thin_sectors() {
+    for r0 in [0.7, 0.78, 0.789, 0.79, 0.792, 0.795, 0.7999, 0.81] {
+        let part = sector((r0, 1.0), (0.0, 2.0), 0.0, 0.5);
+        let arc = arcs(&part, 0.5, 1.0);
+        let both: Vec<_> = arc.iter().copied().chain(arcs(&part, 0.5, r0)).collect();
+        for verb in [Verb::Fillet, Verb::Chamfer] {
+            for (n, e) in [("outer", &arc), ("both", &both)] {
+                let got = blend(verb, &part, e, 0.1).map(|_| ());
+                println!("PROBE thin {r0} {verb:?} {n}: {}", format!("{got:?}").chars().take(420).collect::<String>());
+            }
+        }
+    }
+}

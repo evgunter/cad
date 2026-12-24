@@ -622,22 +622,29 @@ fn a_wall_a_hair_off_the_axis_decides_by_what_it_moves() {
     assert!(wrong.is_empty(), "{}", wrong.concat());
 }
 
-/// **A straight edge's end face too**: a slip of plate far shorter than
-/// the band is wide, one end leaning by a hair.
+/// **A straight edge's end face is decided at the ball's radius where the
+/// edge is shorter than that**: on a slip of plate a tenth as long as the
+/// ball is wide, a lean that moves the section's circle by less than the
+/// tolerance builds, one in band escalates naming the reading, and one
+/// past the band ends in the ellipse. The chamfer's chord builds at any.
 #[test]
-fn a_short_edges_leaning_end_finishes_wherever_the_blend_builds() {
+fn a_short_edges_leaning_end_decides_at_the_balls_radius() {
     use sweep::blend::BlendDecision;
-    let eps = tol().eps();
-    let mut read = Vec::new();
-    for verb in [Verb::Fillet, Verb::Chamfer] {
-        for moved in [0.1, 0.9, 1.1, 5.0, 12.0, 100.0] {
-            let long = 0.01;
-            let lean = moved * eps / long;
+    let (eps, long, r) = (tol().eps(), 0.01, 0.1);
+    let mut wrong = Vec::new();
+    for (moved, in_band) in [
+        (0.5, false),
+        (0.95, false),
+        (1.05, true),
+        (9.0, true),
+        (12.0, false),
+    ] {
+        for verb in [Verb::Fillet, Verb::Chamfer] {
             let body = outline::<f64>(
                 &[
                     (0.0, 0.0, 0.0),
                     (long, 0.0, 0.0),
-                    (long + lean, 1.0, 0.0),
+                    (long + moved * eps / r, 1.0, 0.0),
                     (0.0, 1.0, 0.0),
                 ],
                 0.0,
@@ -645,15 +652,23 @@ fn a_short_edges_leaning_end_finishes_wherever_the_blend_builds() {
             );
             let edge = edges_at(&body, 0.5, |_, y| y < 0.1);
             assert_eq!(edge.len(), 1, "the short edge");
-            let got = blend(verb, &body, &edge, 0.1);
-            read.push(format!(
-                "{verb:?} {moved}: {}\n",
-                match &got {
-                    Ok(_) => "builds".to_owned(),
-                    Err(e) => format!("{e:?}"),
-                }
-            ));
+            let got = blend(verb, &body, &edge, r);
+            let held = match (&got, verb) {
+                (
+                    Err(BlendError::Escalated {
+                        decision: BlendDecision::CapTransverse,
+                        ..
+                    }),
+                    Verb::Fillet,
+                ) => in_band,
+                (Ok(_), Verb::Fillet) => !in_band,
+                (got, Verb::Chamfer) => got.is_ok(),
+                _ => false,
+            };
+            if !held {
+                wrong.push(format!("{verb:?}, {moved} eps: {got:?}\n"));
+            }
         }
     }
-    println!("{}", read.concat());
+    assert!(wrong.is_empty(), "{}", wrong.concat());
 }

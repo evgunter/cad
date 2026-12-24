@@ -802,14 +802,6 @@ impl<T: Decide> RequestedBoundary<T> {
                 CORNER_SUPPORT_NOT_PLANAR,
             ));
         }
-        if outward_of(body, face).is_none()
-            && body.get_face(face).is_some_and(|f| !f.rings.is_empty())
-        {
-            return Err(unbuilt_geometry(
-                EntityId::Face(face),
-                CURVED_SUPPORT_WITH_A_RING,
-            ));
-        }
         Ok(Self {
             face,
             stations,
