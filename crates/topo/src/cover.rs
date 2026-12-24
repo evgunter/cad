@@ -1381,7 +1381,7 @@ impl<T: Real> WindowLoop<T> {
 /// [`WindowStep`]s and nothing else. The face cover's sphere, torus and
 /// spindle arms and the embedding walk's sphere, torus, sheet and
 /// cylinder windows enter through [`bounded_chart_window`]; the test rows
-/// enter through [`window_over`].
+/// enter through `window_over`.
 ///
 /// # Why the window is a superset of the face's chart region
 ///
