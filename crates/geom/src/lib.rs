@@ -191,7 +191,7 @@ pub use curves::{
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,
     Sought, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain,
-    conic_period, crest_roots, ellipse_level_clearance, jet_product, level_clearance,
+    conic_period, crest_roots, ellipse_level_clearance, jet_product, level_clearance, spans_met,
     spiric_curvature_sup, spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial,
     spiric_rate_bounds, spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
 };

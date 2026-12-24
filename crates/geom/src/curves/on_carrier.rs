@@ -835,16 +835,14 @@ impl<T: Decide> Curve3<T> {
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
         let spans = match self {
-            Curve3::Nurbs(n) => n.span_speed_upper_bounds_where(|lo, hi| {
-                crate::curves::nurbs::meets((lo, hi), (t0.min(t1), t0.max(t1)))
-            }),
+            Curve3::Nurbs(n) => n.span_speed_upper_bounds(),
             _ => None,
         }
         .unwrap_or_default();
         bisect([(t0, t1)], |(a, b)| {
             let mid = crate::mid_param(a, b);
-            let hi = (spans.iter())
-                .filter(|&&(ends, _)| crate::curves::nurbs::meets(ends, (a.min(b), a.max(b))))
+            let run = (a.min(b), a.max(b));
+            let hi = (crate::spans_met(&spans, |&(ends, _)| ends, run).iter())
                 .map(|&(_, sup)| sup)
                 .reduce(T::max)
                 .map_or(hi, |own| SupSpeed::new(hi.get().min(own)));
