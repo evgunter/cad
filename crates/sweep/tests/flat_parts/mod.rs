@@ -12,10 +12,10 @@ use sweep::test_support::{corners, extruded, sketch_at, sketch_from_axes};
 use test_utils::fuzz::Rng;
 use topo::{Body, FaceKey, VertexKey};
 
-pub type Done = <f64 as topo::AtRestPolicy>::Finished;
-pub type Outline = Vec<(f64, f64)>;
+pub(crate) type Done = <f64 as topo::AtRestPolicy>::Finished;
+pub(crate) type Outline = Vec<(f64, f64)>;
 
-pub fn tol() -> Tol {
+pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
@@ -24,23 +24,23 @@ pub fn tol() -> Tol {
 /// A plane face as its polygons: the loops wind counterclockwise about
 /// `normal`, holes the other way.
 #[derive(Clone)]
-pub struct Flat {
-    pub key: FaceKey,
-    pub normal: Vec3<f64>,
-    pub through: Point3<f64>,
-    pub loops: Vec<Vec<VertexKey>>,
+pub(crate) struct Flat {
+    pub(crate) key: FaceKey,
+    pub(crate) normal: Vec3<f64>,
+    pub(crate) through: Point3<f64>,
+    pub(crate) loops: Vec<Vec<VertexKey>>,
 }
 
 /// A flat-faced body as polygons.
 #[derive(Clone)]
-pub struct Polyhedron {
-    pub faces: Vec<Flat>,
-    pub at: BTreeMap<VertexKey, Point3<f64>>,
+pub(crate) struct Polyhedron {
+    pub(crate) faces: Vec<Flat>,
+    pub(crate) at: BTreeMap<VertexKey, Point3<f64>>,
 }
 
 /// Two directions square to `normal` and to each other, turning
 /// counterclockwise about it.
-pub fn across(normal: Vec3<f64>) -> (Vec3<f64>, Vec3<f64>) {
+pub(crate) fn across(normal: Vec3<f64>) -> (Vec3<f64>, Vec3<f64>) {
     let u = if normal.x.abs() < 0.6 {
         Vec3::unit_x()
     } else {
@@ -52,12 +52,12 @@ pub fn across(normal: Vec3<f64>) -> (Vec3<f64>, Vec3<f64>) {
 }
 
 /// Twice the signed area of the triangle `a b c`.
-pub fn turn(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
+pub(crate) fn turn(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
     (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
 }
 
 /// How often the closed polygons wind about the origin.
-pub fn winding(polygons: &[Vec<(f64, f64)>]) -> i32 {
+pub(crate) fn winding(polygons: &[Vec<(f64, f64)>]) -> i32 {
     let mut winds = 0;
     for polygon in polygons {
         for (i, &p) in polygon.iter().enumerate() {
@@ -77,7 +77,7 @@ pub fn winding(polygons: &[Vec<(f64, f64)>]) -> i32 {
 
 impl Flat {
     /// The loops as polygons in the face's plane, seen from `eye`.
-    pub fn seen_from(
+    pub(crate) fn seen_from(
         &self,
         at: &BTreeMap<VertexKey, Point3<f64>>,
         eye: Point3<f64>,
@@ -94,7 +94,7 @@ impl Flat {
     }
 
     /// The sides, each by its two corners.
-    pub fn sides(&self) -> Vec<(VertexKey, VertexKey)> {
+    pub(crate) fn sides(&self) -> Vec<(VertexKey, VertexKey)> {
         self.loops
             .iter()
             .flat_map(|lp| (0..lp.len()).map(|i| (lp[i], lp[(i + 1) % lp.len()])))
@@ -103,7 +103,7 @@ impl Flat {
 }
 
 impl Polyhedron {
-    pub fn of(body: &Body<f64>) -> Self {
+    pub(crate) fn of(body: &Body<f64>) -> Self {
         let faces = body
             .faces()
             .map(|(key, _)| {
@@ -134,7 +134,7 @@ impl Polyhedron {
     /// Puts every corner of a face `moved` names where the planes at it
     /// meet, solved from the three that fix it best, and answers one whose
     /// other planes miss that point.
-    pub fn solve_corners(&mut self, moved: &dyn Fn(FaceKey) -> bool) -> Option<VertexKey> {
+    pub(crate) fn solve_corners(&mut self, moved: &dyn Fn(FaceKey) -> bool) -> Option<VertexKey> {
         let mut missed = None;
         for (v, at) in &mut self.at {
             let around: Vec<&Flat> = self
@@ -171,7 +171,7 @@ impl Polyhedron {
     }
 
     /// Two sides of one face that cross, neither at an end.
-    pub fn sides_cross(&self) -> bool {
+    pub(crate) fn sides_cross(&self) -> bool {
         self.faces.iter().any(|face| {
             let (a, b) = across(face.normal);
             let flat = |v: VertexKey| {
@@ -191,7 +191,7 @@ impl Polyhedron {
 
     /// A loop that stands outside its face: about a corner of a hole the
     /// other loops wind once, and about a corner of the outline not at all.
-    pub fn a_hole_is_outside(&self) -> bool {
+    pub(crate) fn a_hole_is_outside(&self) -> bool {
         self.faces.iter().any(|face| {
             (0..face.loops.len()).any(|i| {
                 let mut others = face.seen_from(&self.at, self.at[&face.loops[i][0]]);
@@ -205,7 +205,7 @@ impl Polyhedron {
     }
 
     /// A side that runs through the inside of a face it does not touch.
-    pub fn a_side_runs_through(&self) -> bool {
+    pub(crate) fn a_side_runs_through(&self) -> bool {
         self.faces.iter().any(|face| {
             let own: Vec<VertexKey> = face.loops.iter().flatten().copied().collect();
             self.faces
@@ -227,7 +227,7 @@ impl Polyhedron {
 
     /// How often the body's boundary winds about `x`, by a ray along
     /// `ray`.
-    pub fn winds(&self, x: Point3<f64>, ray: Vec3<f64>) -> i32 {
+    pub(crate) fn winds(&self, x: Point3<f64>, ray: Vec3<f64>) -> i32 {
         self.faces
             .iter()
             .map(|face| {
@@ -243,7 +243,7 @@ impl Polyhedron {
     }
 
     /// What is wrong with this body, if anything is.
-    pub fn wrong(&self, rng: &mut Rng, points: usize) -> Option<String> {
+    pub(crate) fn wrong(&self, rng: &mut Rng, points: usize) -> Option<String> {
         if self.sides_cross() {
             return Some("two sides of a face cross".into());
         }
@@ -280,7 +280,7 @@ impl Polyhedron {
 // ---- The draws. ----
 
 /// A closed outline of 3 to 7 corners about `centre`.
-pub fn star(rng: &mut Rng, centre: (f64, f64), radius: (f64, f64)) -> Outline {
+pub(crate) fn star(rng: &mut Rng, centre: (f64, f64), radius: (f64, f64)) -> Outline {
     let n = 3 + rng.below(5);
     let phase = rng.unit();
     (0..n)
@@ -293,17 +293,17 @@ pub fn star(rng: &mut Rng, centre: (f64, f64), radius: (f64, f64)) -> Outline {
         .collect()
 }
 
-pub fn rect(x: (f64, f64), y: (f64, f64)) -> Outline {
+pub(crate) fn rect(x: (f64, f64), y: (f64, f64)) -> Outline {
     vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
 }
 
-pub fn slab(outline: &[(f64, f64)], z: (f64, f64)) -> Body<f64> {
+pub(crate) fn slab(outline: &[(f64, f64)], z: (f64, f64)) -> Body<f64> {
     let ring = profile::test_support::bulge_loop(corners::<f64>(outline));
     extruded(sketch_at(z.0), vec![ring], z.1 - z.0, tol())
 }
 
 /// `outline` in the plane of `x` and `z`, four long over `y`.
-pub fn on_its_side(outline: &[(f64, f64)]) -> Body<f64> {
+pub(crate) fn on_its_side(outline: &[(f64, f64)]) -> Body<f64> {
     let ring = profile::test_support::bulge_loop(corners::<f64>(outline));
     let origin = Point3::new(0.0, 2.0, 0.0);
     let sketch = sketch_from_axes(origin, Vec3::unit_x(), Vec3::unit_z(), tol());
@@ -311,13 +311,13 @@ pub fn on_its_side(outline: &[(f64, f64)]) -> Body<f64> {
 }
 
 /// `body` finished, where it is at rest.
-pub fn at_rest(body: Body<f64>) -> Option<Done> {
+pub(crate) fn at_rest(body: Body<f64>) -> Option<Done> {
     topo::finish(topo::Built::of(body), tol()).ok()
 }
 
 /// A prism with up to three features, or `None` where the draw makes no
 /// part.
-pub fn part(rng: &mut Rng) -> Option<Done> {
+pub(crate) fn part(rng: &mut Rng) -> Option<Done> {
     let mut body = match rng.below(4) {
         0 | 1 => slab(&star(rng, (0.0, 0.0), (1.5, 3.0)), (0.0, 2.0)),
         2 => on_its_side(&star(rng, (0.0, 1.0), (1.0, 2.5))),

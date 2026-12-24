@@ -772,12 +772,17 @@ pub(crate) enum OffJoints {
 /// [`meet_unlogged`] of their two spans, each end on one stored point
 /// joined ([`joined`]), any other meeting of either one's interior or end
 /// with the other's a crossing, a touch or a shared run. A meeting placed
-/// before a refusal stands. An edge with no certified curve or no length
-/// has nothing to cross, and is the validator's to refuse.
+/// before a refusal stands. A refusal that placed none is settled where the
+/// two are shown apart but beside the ends they share
+/// ([`meet_unlogged_past`]): `flat` is the normal of a plane both edges lie
+/// in, where they have one, and two that share an end and lie in none are
+/// not asked. An edge with no certified curve or no length has nothing to
+/// cross, and is the validator's to refuse.
 pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
+    flat: Option<geom_core::Vec3<T>>,
     band: Band,
 ) -> OffJoints {
     let mut errors = Vec::new();
@@ -807,16 +812,30 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     let off = |points: &[Meeting<T>], beside: &[Meeting<T>]| {
         points.iter().chain(beside).any(|m| !joint(m))
     };
-    match meet_unlogged(&sa, &sb, MeetingAsked::Whether, band) {
-        Ok(met) if off(&met.points, &met.beside) => OffJoints::Meet,
-        Ok(_) => OffJoints::OnlyJoined,
-        Err(refusal) if off(&refusal.found, &refusal.beside) => OffJoints::Meet,
-        Err(refusal) => {
-            match meeting_unread(refusal.fault, format_args!("edges {a:?} and {b:?}")) {
-                Ok(why) => OffJoints::Unread(why),
-                Err(cause) => OffJoints::Undecided(cause),
-            }
-        }
+    const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
+    let shared: Vec<_> = ENDS
+        .into_iter()
+        .flat_map(|x| ENDS.map(|y| (x, y)))
+        .filter(|&(x, y)| super::on_one_point_key(end(&ra, x), end(&rb, y)))
+        .collect();
+    let normal = flat.or_else(|| {
+        // Any direction serves two that share no end.
+        let any = || geom_core::Vec3::new(T::zero(), T::zero(), T::one());
+        shared.is_empty().then(any)
+    });
+    let ends = normal.map(|normal| (shared.as_slice(), normal));
+    let (met, open) = meet_unlogged_past(&sa, &sb, ends, MeetingAsked::Whether, band);
+    let (points, beside) = match &met {
+        Ok(met) => (&met.points, &met.beside),
+        Err(refusal) => (&refusal.found, &refusal.beside),
+    };
+    if off(points, beside) {
+        return OffJoints::Meet;
+    }
+    match open.map(|fault| meeting_unread(fault, format_args!("edges {a:?} and {b:?}"))) {
+        None => OffJoints::OnlyJoined,
+        Some(Ok(why)) => OffJoints::Unread(why),
+        Some(Err(cause)) => OffJoints::Undecided(cause),
     }
 }
 

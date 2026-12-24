@@ -135,7 +135,13 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 {
                     continue;
                 }
-                let how = match meet_off_joints(body, edge, other, band) {
+                // A plane both lie in, of whichever face.
+                let flat = crate::edge_faces(body, edge)
+                    .into_iter()
+                    .filter(|&f| crate::edge_faces(body, other).into_iter().any(|g| g == f))
+                    .find_map(|f| crate::face_normal::face_plane(body, f))
+                    .map(|plane| plane.normal);
+                let how = match meet_off_joints(body, edge, other, flat, band) {
                     OffJoints::OnlyJoined => continue,
                     OffJoints::Meet => HowEdgesMeet::Meet,
                     OffJoints::Undecided(source) => HowEdgesMeet::Undecided(source),
