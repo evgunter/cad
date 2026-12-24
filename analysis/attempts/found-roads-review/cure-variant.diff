@@ -1,0 +1,41 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 724b634dd2..3cc4eeda83 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -1865,6 +1865,8 @@ pub(crate) mod far_graze_rows;
+ #[cfg(test)]
+ mod found_meeting_rows;
+ #[cfg(test)]
++mod review_draw;
++#[cfg(test)]
+ mod in_one_plane_rows;
+ #[cfg(test)]
+ mod kind_rows;
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index d718e836f7..bfc602a712 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -4314,14 +4314,15 @@ fn owed<'c, T: Decide>(
+     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+     let least = geom_core::rounding_charge(T::tau());
+     let across = |c: &Candidate<T>| {
+-        let sides = side(first) * side(c);
+-        shown(EdgePairPose::RootSide, T::zero() - sides).or_else(|open| {
+-            if shown(EdgePairPose::RootSide, least - sides.abs()) == Ok(true) {
+-                Ok(false)
+-            } else {
+-                Err(open)
+-            }
+-        })
++        // The reviewer's variant: each side charged for its own angle.
++        let (x, y) = (side(first), side(c));
++        both(
++            shown(EdgePairPose::RootSide, x.abs() - least),
++            || both(
++                shown(EdgePairPose::RootSide, y.abs() - least),
++                || shown(EdgePairPose::RootSide, T::zero() - x * y),
++            ),
++        )
+     };
+     let extremes = [(r.hi, r.at_hi), (r.lo, r.at_hi + T::pi())];
+     let readings: [&dyn Fn() -> Result<bool, Indeterminate>; 3] = [
