@@ -226,10 +226,11 @@ use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, Surf
 use geom_core::decision::Escalation;
 use geom_core::k_stats::decide;
 use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
+use geom_core::scalar_map::resting_on;
 use geom_core::{
     Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
-    KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, NOT_YET_ENDING,
-    Point3, Real, Sign, Tol, Vec3,
+    KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag,
+    NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3,
 };
 
 use crate::attach::Rechart;
@@ -1783,6 +1784,9 @@ struct EdgePlan<T: Real> {
     /// section, whose ends are its corners' and whose parameters are
     /// read there.
     ends: Option<(Point3<T>, Point3<T>)>,
+    /// The Zero a transported edge's neighbour held the move on
+    /// (`offset_derive::holds_the_move`).
+    hold: Option<MarginDiag>,
     /// The surface keys on the edge's two sides, the moved chart's
     /// standing for the surface it moves to.
     sides: [SurfaceKey; 2],
@@ -3107,6 +3111,8 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         // Were they ever to differ, an `at` at an end of the old domain
         // but not the fit's refuses typed at the extraction
         // (`IsoRowError::Interior`) rather than reading another row.
+        // The Zero it holds on is not named: a fit is minted at `f64`
+        // alone, where nothing reads what a number rests on.
         let extract = row.filter(|&(axis, at, _)| {
             self_shared || {
                 // A pending neighbour holds nothing: its section refuses below.
@@ -3118,6 +3124,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                         d,
                         band,
                     )
+                    .is_some()
                 })
             }
         });
@@ -3183,6 +3190,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 start,
                 end,
                 ends,
+                hold: None,
                 sides,
                 refused: None,
                 apex_pair: None,
@@ -3229,6 +3237,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     } else {
         sides[0]
     };
+    let mut hold = None;
     if other_key != old_key {
         let held = held_surface(body, edge, other_key)?;
         let extent = geom_brep::edge_extent_inf(&old_carrier, t0, t1);
@@ -3236,7 +3245,10 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             && held.kind() == SurfaceKind::Nurbs
             && matches!(&description, EdgeDescription::Chart(c)
                 if c.surface == other_key && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. }));
-        if wall_iso || !crate::offset_derive::holds_the_move(old_surface, held, None, d, band) {
+        if !wall_iso {
+            hold = crate::offset_derive::holds_the_move(old_surface, held, None, d, band);
+        }
+        if hold.is_none() {
             // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return derive_edge(
                 (edge, start, end, sides),
@@ -3269,6 +3281,11 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             edge,
             what: "its kind of curve has no exact offset on this kind of surface",
         })?;
+    // Off the Zero its neighbour held on, the edge is their section.
+    let carrier = match hold {
+        Some(zero) => resting_on(&carrier, zero),
+        None => carrier,
+    };
     let new_mid = carrier.mid_point(t0, t1);
 
     // **The declaring pushforward travels with the face** (PCURVE
@@ -3583,6 +3600,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         start,
         end,
         ends: Some((carrier.eval(t0), carrier.eval(t1))),
+        hold,
         sides,
         refused: None,
         apex_pair: None,
@@ -3708,6 +3726,7 @@ fn plan_between_moved<'w, 's, T: geom::StoresFoot>(
             start,
             end,
             ends: Some((carrier.eval(t0), carrier.eval(t1))),
+            hold: None,
             sides,
             refused: None,
             apex_pair: None,
@@ -4011,6 +4030,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         start,
         end,
         ends: None,
+        hold: None,
         sides,
         read_over: read_over.filter(|_| refused.is_none()),
         refused,
@@ -5012,6 +5032,14 @@ fn corner_of_root<T: Decide>(
     }
 }
 
+/// The two Zeros taken jointly, where both are.
+fn jointly(a: Option<MarginDiag>, b: Option<MarginDiag>) -> Option<MarginDiag> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.jointly(b)),
+        (a, b) => a.or(b),
+    }
+}
+
 /// **Where each moved corner lands** (module docs).
 ///
 /// A corner where ONE chart moves, and every held surface around which
@@ -5051,7 +5079,7 @@ fn solve_corners<T: Decide>(
             }),
         }
     };
-    let mut holds: Vec<(SurfaceKey, SurfaceKey, bool)> = Vec::new();
+    let mut holds: Vec<(SurfaceKey, SurfaceKey, Option<MarginDiag>)> = Vec::new();
     let mut corners = Corners {
         groups: Vec::new(),
         offsets: Vec::new(),
@@ -5069,7 +5097,7 @@ fn solve_corners<T: Decide>(
     // One corner's solve, its rows pushed to `corners` only once it holds.
     let solve = |group: Vec<VertexKey>,
                  corners: &mut Corners<T>,
-                 holds: &mut Vec<(SurfaceKey, SurfaceKey, bool)>|
+                 holds: &mut Vec<(SurfaceKey, SurfaceKey, Option<MarginDiag>)>|
      -> Result<(), ReplaceFaceError<T>> {
         let vertex = group[0];
         let old_point = body.resolve_vertex_point(vertex, crate::live::Proven);
@@ -5099,6 +5127,8 @@ fn solve_corners<T: Decide>(
                 around.push(k);
             }
         }
+        // The Zeros the held surfaces hold on, where they all do.
+        let mut hold = None;
         let all_hold = match movers.as_slice() {
             [mover] => {
                 let mut all_hold = true;
@@ -5120,7 +5150,8 @@ fn solve_corners<T: Decide>(
                             held
                         }
                     };
-                    all_hold &= held;
+                    all_hold &= held.is_some();
+                    hold = jointly(hold, held);
                 }
                 all_hold
             }
@@ -5150,7 +5181,18 @@ fn solve_corners<T: Decide>(
         let points: Vec<(Point3<T>, f64)> = if (all_hold || carried_whole)
             && !transported.is_empty()
         {
-            transported.into_iter().map(|p| (p, 0.0)).collect()
+            if carried_whole {
+                hold = (plans.iter())
+                    .filter(|p| group.contains(&p.start) || group.contains(&p.end))
+                    .fold(None, |hold, p| jointly(hold, p.hold));
+            }
+            let mut points = transported;
+            if let Some(zero) = hold {
+                for point in &mut points {
+                    *point = resting_on(point, zero);
+                }
+            }
+            points.into_iter().map(|p| (p, 0.0)).collect()
         } else {
             corners.rooted.extend(group.iter().copied());
             let mut points = Vec::new();
@@ -7098,6 +7140,7 @@ mod read_ends_rows {
             start: VertexKey::default(),
             end: VertexKey::default(),
             ends: None,
+            hold: None,
             sides: [SurfaceKey::default(); 2],
             refused: None,
             apex_pair: None,
@@ -7217,6 +7260,7 @@ mod pair_over_its_span_rows {
                 start: VertexKey::default(),
                 end: VertexKey::default(),
                 ends: None,
+                hold: None,
                 sides: [SurfaceKey::default(); 2],
                 refused: None,
                 apex_pair: Some((plane.clone(), cone.clone())),
@@ -7291,6 +7335,7 @@ mod pair_over_its_span_rows {
                 start: VertexKey::default(),
                 end: VertexKey::default(),
                 ends: None,
+                hold: None,
                 sides: [SurfaceKey::default(); 2],
                 refused: None,
                 apex_pair: Some((plane, cone.clone())),
