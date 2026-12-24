@@ -3372,11 +3372,31 @@ fn review_probe_crossings_outside_the_region() {
     let turned = Vec3::unit_z() * 0.4f64.cos() + Vec3::unit_x() * 0.4f64.sin();
     let w2 = cylinder(p(0.6, 0.0, 0.0), turned, 0.5);
     let cases: Vec<(&str, &Surface<f64>, &Surface<f64>, ExtentBall<f64>)> = vec![
-        ("graze clear of both crossings", &cone, &graze, ExtentBall::fixture(p(1.2, 0.0, 1.5), 0.6)),
-        ("graze holding one crossing", &cone, &graze, ExtentBall::fixture(p(0.0, 0.5, 0.5), 0.4)),
+        (
+            "graze clear of both crossings",
+            &cone,
+            &graze,
+            ExtentBall::fixture(p(1.2, 0.0, 1.5), 0.6),
+        ),
+        (
+            "graze holding one crossing",
+            &cone,
+            &graze,
+            ExtentBall::fixture(p(0.0, 0.5, 0.5), 0.4),
+        ),
         ("graze holding both", &cone, &graze, region()),
-        ("bisector arc, no node", &w1, &w2, ExtentBall::fixture(p(0.5, 0.0, -1.52), 0.2)),
-        ("bisector whole", &w1, &w2, ExtentBall::fixture(p(0.0, 0.0, -1.42), 3.0)),
+        (
+            "bisector arc, no node",
+            &w1,
+            &w2,
+            ExtentBall::fixture(p(0.5, 0.0, -1.52), 0.2),
+        ),
+        (
+            "bisector whole",
+            &w1,
+            &w2,
+            ExtentBall::fixture(p(0.0, 0.0, -1.42), 3.0),
+        ),
     ];
     for (what, a, b, region) in cases {
         for (order, x, y) in [("a,b", a, b), ("b,a", b, a)] {
