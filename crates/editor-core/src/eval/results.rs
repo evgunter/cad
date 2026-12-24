@@ -164,3 +164,33 @@ impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
         self.over.len()
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    /// **A settled node is there to be read by what reads it, and by
+    /// nothing else**: of a chain and a node beside it, all settled, the
+    /// chain's end reads the chain. Red if a reader is handed whatever has
+    /// settled, which would make its answer the schedule's.
+    #[test]
+    fn a_reader_is_handed_what_it_reads_and_nothing_else() {
+        let [first, second, reader, beside, unscheduled] =
+            [1, 2, 3, 4, 5].map(|n| RecipeNodeId(crate::mint::MintId::new(n, 0)));
+        let slots = Slots::<f64>::new([
+            (first, vec![]),
+            (second, vec![first]),
+            (reader, vec![second]),
+            (beside, vec![]),
+        ]);
+        for id in [first, second, beside] {
+            slots.settle(id, Arc::new(NodeResult::Poisoned { through: id }));
+        }
+        let read = Results::read_by(&slots, reader);
+        assert!(read.get(&second).is_some(), "what it reads");
+        assert!(read.get(&first).is_some(), "what it reads through another");
+        assert!(read.get(&beside).is_none(), "settled, and not its to read");
+        assert!(read.get(&unscheduled).is_none());
+    }
+}

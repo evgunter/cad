@@ -192,7 +192,9 @@ section is how it is met today (`src/eval/crew.rs`).
   that it adds is half as wide as the last, down to one thread, and a
   step takes the widest that is free. So the pools it adds have fewer
   than `3n` threads together, and a long node beside short ones has a
-  full pool. They are kept for the next run. A node on one of them has
+  full pool. They are kept for the next run, as long as those kept have
+  fewer threads together than three for each that the machine runs at
+  once; past that a pool ends with its run. A node on one of them has
   the stack that rayon gives a worker, as it would in the caller's pool.
 - **A run that cannot be split is walked serially**: one in a symbolic
   session or under a shape report, whose decisions belong to one thread.

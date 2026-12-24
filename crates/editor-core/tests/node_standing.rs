@@ -166,6 +166,36 @@ fn a_stopped_run_says_of_each_node_that_it_was_stopped_before_it() {
     );
 }
 
+/// **A node that a run was not asked for is neither owed nor missing**:
+/// a stopped run of the sketch alone says so of the extrude, and what it
+/// hands out of the extrude refuses it as [`NodeStanding::NotAsked`]. Red
+/// if it reads as stopped, or as a node the document lacks.
+#[test]
+fn a_stopped_run_says_of_a_node_nothing_asked_for_that_it_was_not() {
+    let s = Standings::new();
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let run = editor_core::eval::evaluate_reads::<f64>(
+        &s.doc,
+        &[s.profile],
+        None,
+        &cancel,
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+    .expect_err("it was canceled");
+    assert_eq!(run.owed(s.profile), Some(Owed::Stopped));
+    let node = s.failed;
+    let unasked = NodeStanding::NotAsked { node };
+    assert_eq!(run.owed(node), None);
+    assert_eq!(
+        run.stand(node).expect_err("nothing asked for it"),
+        NotStanding::Settled(unasked)
+    );
+    let read = run.reads(&[node]).expect("it is not owed");
+    assert_eq!(read.stand(node).err(), Some(unasked));
+}
+
 /// **Every standing renders one way through every door that carries
 /// it**, each under that door's own subject: the hit test, the
 /// pick-index build, the name lookup, the name read, the resolution

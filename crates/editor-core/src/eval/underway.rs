@@ -230,12 +230,9 @@ impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
 
 impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     /// **Why `id` has no result here**, `None` where it has one. `None`
-    /// too for an id the document lacks, which no run owes
-    /// ([`Self::stand`] tells the two apart).
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::stand`].
+    /// too for an id the document lacks, which no run owes, and for a node
+    /// that the run was not asked for ([`Self::stand`] tells the three
+    /// apart).
     #[must_use]
     pub fn owed(&self, id: RecipeNodeId) -> Option<Owed> {
         let run = &*self.0;

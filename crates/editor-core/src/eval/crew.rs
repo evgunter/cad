@@ -339,8 +339,26 @@ enum Seat {
 /// longer to start than most steps take to run.
 struct Pool(Option<rayon::ThreadPool>);
 
-/// The pools no seat holds.
+/// The pools no seat holds ([`keep`]).
 static UNLENT: Mutex<Vec<rayon::ThreadPool>> = Mutex::new(Vec::new());
+
+/// **`pool` joins the pools kept for later runs, unless they would then
+/// hold `most` threads**: runs at once, or in pools of many sizes, leave no
+/// more behind than one run in a pool as wide as the machine.
+fn keep(kept: &mut Vec<rayon::ThreadPool>, pool: rayon::ThreadPool, most: usize) {
+    let held: usize = (kept.iter().chain([&pool]))
+        .map(rayon::ThreadPool::current_num_threads)
+        .sum();
+    if held < most {
+        kept.push(pool);
+    }
+}
+
+/// One past the most threads that idle pools hold: `3n`, for the `n`
+/// threads the machine runs at once.
+fn most_kept() -> usize {
+    3 * std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+}
 
 impl Pool {
     /// A pool of `threads` threads, `None` where the system starts none.
@@ -377,10 +395,10 @@ impl Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        UNLENT
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend(self.0.take());
+        let mut unlent = UNLENT.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(pool) = self.0.take() {
+            keep(&mut unlent, pool, most_kept());
+        }
     }
 }
 
@@ -561,6 +579,57 @@ mod tests {
         }
     }
 
+    /// Two steps that panic together end the run with the words of one,
+    /// and it does not hang.
+    #[test]
+    fn two_panics_at_once_are_one() {
+        let met = Barrier::new(2);
+        let work = |step: usize| -> bool {
+            met.wait();
+            panic!("step {step} gave way")
+        };
+        let caught = catch_unwind(AssertUnwindSafe(|| {
+            run(chains(), 2, Choice::Earliest, Log::default(), work, || {
+                false
+            })
+        }));
+        let said = caught.err().expect("the run panics");
+        let said = said.downcast_ref::<String>().expect("its words");
+        assert!(["step 0 gave way", "step 1 gave way"].contains(&said.as_str()));
+    }
+
+    /// **A step may make a run of its own**, on the caller's pool or a hired
+    /// one, in a pool with no thread to spare: neither waits for the other's
+    /// threads. Red (it never ends) if a run's steps go to the pool its
+    /// caller is a worker of.
+    #[test]
+    fn a_run_inside_a_step_ends() {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        let inner = |_| {
+            let met = Barrier::new(2);
+            let work = |step: usize| {
+                if step < 2 {
+                    met.wait();
+                }
+                true
+            };
+            let log = run(chains(), 2, Choice::Earliest, Log::default(), work, || {
+                false
+            });
+            log.said.len() == 14
+        };
+        let log = pool.install(|| {
+            run(chains(), 2, Choice::Earliest, Log::default(), inner, || {
+                false
+            })
+        });
+        assert_eq!(log.said.len(), 14);
+        assert!(!log.stopped);
+    }
+
     /// **The pools of a run are fewer than `3n` threads between them**,
     /// where the caller's pool has `n`, and the first is as wide as it.
     /// Red if every pool is as wide as the caller's.
@@ -571,6 +640,24 @@ mod tests {
             assert!(all < 3 * n, "{n}: {all}");
             assert_eq!(width(n, 0), n);
         }
+    }
+
+    /// **The pools kept for later runs hold fewer than so many threads**,
+    /// however many are handed back. Red if every pool is kept.
+    #[test]
+    fn idle_pools_are_kept_up_to_a_bound() {
+        let mut kept = Vec::new();
+        for threads in [2, 1, 2, 1, 1, 1] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            keep(&mut kept, pool, 6);
+        }
+        let widths: Vec<usize> = (kept.iter())
+            .map(rayon::ThreadPool::current_num_threads)
+            .collect();
+        assert_eq!(widths, [2, 1, 2]);
     }
 
     /// **A step on a hired seat has the widest pool that is free**: once

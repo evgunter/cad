@@ -8,6 +8,8 @@
 //! - random documents under a schedule drawn by a seed, on one seat and
 //!   on four, against the serial walk: values, records, refusals, which
 //!   nodes ran and which were reused, and where a budget ran out;
+//! - two parts built in a drawn order: their records are listed in the
+//!   document's;
 //! - one operation held back: everything beside it settles, and what
 //!   reads it says which node it waits for;
 //! - a run stopped while nodes run: each is settled or stopped, and what
@@ -281,9 +283,7 @@ fn compared(rng: &mut Rng, size: usize) -> Met {
 }
 
 /// **Whatever finishes first, a run says what the serial walk says.** Red
-/// if a node reads a result that the schedule happened to have settled,
-/// if a budget is charged in the order nodes start, or if a part's
-/// build is counted at whichever instance came first.
+/// if a budget is charged in the order nodes start.
 #[test]
 fn a_drawn_schedule_says_what_the_serial_walk_says() {
     let mut rng = fuzz::start("a_drawn_schedule_says_what_the_serial_walk_says");
@@ -304,6 +304,29 @@ fn drawn_schedules_say_what_the_serial_walk_says_over_many_documents() {
         met.failed > 0 && met.poisoned > 0 && met.reused > 0 && met.out > 0,
         "the documents drawn are too plain: {met:?}"
     );
+}
+
+/// **What a part's build recorded is listed where the serial walk lists
+/// it**, whichever part was built first: two parts under schedules drawn on
+/// one seat, some of which build the second first. Red if the records are
+/// listed in the order the parts are built.
+#[test]
+fn the_parts_records_are_listed_in_the_documents_order() {
+    let (store, parts) = parts(Tol::witness());
+    let doc = parts.iter().fold(
+        ProfileDoc::empty_derived("schedule-two-parts", Tol::witness()),
+        |doc, &part| fixture::insert(doc, fixture::mated_instance(part)).0,
+    );
+    let opts = fixture::resolver::with_resolver(store);
+    let listed = |opts: &EvalOptions| -> Vec<DocRef> {
+        let ev = evaluated(&doc, None, opts).expect("nothing stops it");
+        ev.parts_sym.iter().map(|&(part, _)| part).collect()
+    };
+    let serial = listed(&opts);
+    assert_eq!(serial.len(), 2, "two parts are built");
+    for seed in 0..8 {
+        assert_eq!(listed(&drawn_schedule(&opts, seed)), serial, "seed {seed}");
+    }
 }
 
 /// Holds one node's operation until it is let go, or fails the run after
