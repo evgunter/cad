@@ -2266,7 +2266,11 @@ impl crate::Say for SnapshotError {
                 _ => say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
+                    format_args!(
+                        "'s {} {} ",
+                        by.slot(node.id(), *slot),
+                        slot.agree("reads", "read")
+                    ),
                     by.var(var),
                     format_args!(
                         ", which is {} {found}, where it takes {expected}",

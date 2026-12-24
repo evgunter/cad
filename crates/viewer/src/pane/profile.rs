@@ -755,7 +755,7 @@ pub(crate) fn edit_door_ui(
             };
             let at = (usize::try_from(loop_).ok()?, usize::try_from(step).ok()?);
             (at.0 == index).then(|| {
-                let why = StepsEdit::judge_text(at, arg, text, landed).err();
+                let why = StepsEdit::judge_text((read, at), arg, text, landed).err();
                 (at.1, arg, text.to_owned(), why)
             })
         });
@@ -1809,7 +1809,7 @@ pub(crate) fn step_rows_ui(
                     for &option in Verb::ALL {
                         let picked = || {
                             reverb(
-                                (index, option, state),
+                                (index, option, state, read),
                                 (&viewed, places[index], blank),
                                 within,
                                 args.notation(),
@@ -1895,7 +1895,7 @@ pub(crate) fn step_rows_ui(
                         &viewed[(place + 1).min(viewed.len())..],
                     );
                     if let Some(placed) =
-                        sketch::replaced(&was, step, around, within, args.notation(), tol)
+                        sketch::replaced(&was, (step, read), around, within, args.notation(), tol)
                     {
                         *step = placed;
                     }
@@ -2017,10 +2017,11 @@ fn adds_step(rows: &[Row]) -> bool {
 /// point, which is what follows a start. The line is also what follows
 /// where the last verb's step would be refused and the line would not.
 ///
-/// **A path goes straight on** from the leg it ends at, and turns only
-/// where its author turns it: what is swept along it is refused at a
-/// corner that it reaches across, which a section about its own origin
-/// does at every one.
+/// **A path goes on along its heading**, by a length or an angle and to
+/// no point, so an edit of an earlier leg carries the later ones along: a
+/// straight leg from the leg it ends at, and an arc after the step that
+/// says it goes on smoothly, which a straight leg does without it. It
+/// turns a corner only where its author turns one.
 ///
 /// `None` where the tip takes neither, or is not known (a step before it
 /// is refused): the person picks.
@@ -2033,14 +2034,16 @@ fn next_step(
 ) -> Option<Step<f64>> {
     let tip = tip?;
     let last = steps.last()?.verb();
-    let verbs = match read {
-        ReadAs::Loops => [last, Verb::LineTo],
-        ReadAs::Path => [Verb::ContinueTo, Verb::LineTo],
+    let verbs: &[Verb] = match read {
+        ReadAs::Loops => &[last, Verb::LineTo],
+        ReadAs::Path if last == Verb::Tangent => &[Verb::ArcTo],
+        ReadAs::Path => &[Verb::Line, Verb::LineTo],
     };
-    let ways: Vec<Step<f64>> = (verbs.into_iter())
-        .filter(|&verb| sketch::admits_at(Some(tip), verb).is_ok())
-        .map(|verb| {
-            sketch::placed_step((verb, Some(tip)), None, (steps, &[]), within, notation, tol)
+    let ways: Vec<Step<f64>> = (verbs.iter())
+        .filter(|&&verb| sketch::admits_at(Some(tip), verb).is_ok())
+        .map(|&verb| {
+            let verb = (verb, Some(tip), read);
+            sketch::placed_step(verb, None, (steps, &[]), within, notation, tol)
         })
         .collect();
     let clean = |step: &&Step<f64>| sketch::stands_clean(&[steps, &[**step]].concat(), tol);
@@ -2053,7 +2056,7 @@ fn next_step(
 /// row's step goes in between `viewed`'s, a step row's is replaced and
 /// keeps the numbers both verbs have.
 fn reverb(
-    (index, verb, state): (usize, Verb, Option<TipState>),
+    (index, verb, state, read): (usize, Verb, Option<TipState>, ReadAs),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
@@ -2064,7 +2067,7 @@ fn reverb(
     RowEdit::Replace {
         index,
         step: sketch::placed_step(
-            (verb, state),
+            (verb, state, read),
             viewed[place..after].first(),
             (&viewed[..place], &viewed[after..]),
             within,
@@ -2442,7 +2445,7 @@ mod tests {
         let tol = Tol::witness();
         let place = |verb, tip, before: &[Step<f64>]| {
             sketch::placed_step(
-                (verb, tip),
+                (verb, tip, crate::sketch::ReadAs::Loops),
                 None,
                 (before, &[]),
                 None,
@@ -2560,7 +2563,7 @@ mod tests {
                         continue;
                     }
                     let now = sketch::placed_step(
-                        (verb, state),
+                        (verb, state, crate::sketch::ReadAs::Loops),
                         Some(&was),
                         (&before, &[]),
                         None,
@@ -2613,7 +2616,7 @@ mod tests {
             tried += 1;
             let now = sketch::replaced(
                 &was,
-                &spec(Target::Start),
+                (&spec(Target::Start), sketch::ReadAs::Loops),
                 (&before, &[]),
                 None,
                 Notation::DEFAULT,
@@ -2678,12 +2681,24 @@ mod tests {
                     }
                     let to = Step::ArcTo(to);
                     let around = (&before[..], &[][..]);
-                    let Some(now) =
-                        sketch::replaced(&was, &to, around, None, Notation::DEFAULT, tol)
-                    else {
+                    let Some(now) = sketch::replaced(
+                        &was,
+                        (&to, sketch::ReadAs::Loops),
+                        around,
+                        None,
+                        Notation::DEFAULT,
+                        tol,
+                    ) else {
                         continue;
                     };
-                    let main = sketch::placed(to, None, around, None, Notation::DEFAULT, tol);
+                    let main = sketch::placed(
+                        (to, sketch::ReadAs::Loops),
+                        None,
+                        around,
+                        None,
+                        Notation::DEFAULT,
+                        tol,
+                    );
                     tried += 1;
                     if stands(main) == 0 && stands(now) != 0 {
                         bad.push(format!("{spec:?}; now {now:?}; a fresh one {main:?}"));
@@ -4532,7 +4547,7 @@ mod tests {
             .remove(2);
         let state = sketch::tip_state_at(&steps, 1, tol);
         let picked = super::reverb(
-            (1, Verb::ArcTo, state),
+            (1, Verb::ArcTo, state, sketch::ReadAs::Loops),
             (&steps, 1, false),
             None,
             Notation::CANONICAL,

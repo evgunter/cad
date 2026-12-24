@@ -355,7 +355,7 @@ fn a_sweep_the_path_cannot_carry_refuses_in_the_kernels_words() {
         error
             .kind
             .to_string()
-            .contains("\"continue smoothly\" and \"tangent arc to\""),
+            .contains("\"continue smoothly\" and \"arc\""),
         "{}",
         error.kind
     );
@@ -396,6 +396,48 @@ fn a_sweep_the_path_cannot_carry_refuses_in_the_kernels_words() {
         "{:?}",
         error.kind
     );
+}
+
+/// **An arc too tight for the section is said by its leg, its radius and
+/// the section's reach**, on the side it bends to: 5 mm of the section
+/// reach left and right of its origin, and 10 mm along the other axis,
+/// which a quarter turn of the heading bends toward.
+///
+/// Red if the refusal is the revolve's, or the reach is read on another
+/// side.
+#[test]
+fn a_bend_too_tight_for_the_section_names_its_radius_and_the_reach() {
+    let tol = Tol::witness();
+    for (turn, left) in [("left", 1.0), ("right", -1.0)] {
+        let mut session = session(tol);
+        let tight = [
+            start(),
+            line_to(0.03, 0.0),
+            Step::Tangent,
+            Step::TangentArcTo(Target::Point(Point2::new(0.034, left * 0.004))),
+        ];
+        let path = drawn_path(&mut session, &tight);
+        let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
+        let sweep = swept(&mut session, profile, path);
+        for (heading, reach) in [(0.0, "0.005 m"), (FRAC_PI_2, "0.01 m")] {
+            set(&mut session, sweep, SlotId::Heading, heading);
+            let kind = &failure(&session, sweep).kind;
+            assert!(
+                matches!(
+                    kind,
+                    NodeErrorKind::PathSweep(PathSweepRefusal::Bend { leg: 1, .. })
+                ),
+                "{turn}: {kind:?}"
+            );
+            let said = kind.to_string();
+            assert!(
+                said.contains("its radius is 0.004 m")
+                    && said.contains(&format!("the section reaches {reach} toward"))
+                    && !said.contains("axis"),
+                "{turn}: {said}"
+            );
+        }
+    }
 }
 
 /// **The doors take a profile for the profile and a path for the path**,
@@ -474,7 +516,7 @@ fn the_path_and_sweep_doors_refuse_by_kind_and_in_the_kernels_words() {
         ids: Vec::new(),
     });
     assert!(
-        matches!(out.refusal, Some(Refusal::WrongNodeKind { .. })),
+        matches!(out.refusal, Some(Refusal::NoSteps { .. })),
         "an extrude is written in no steps: {:?}",
         out.refusal
     );
@@ -635,7 +677,7 @@ mod driven {
         click(&mut d, "Add step");
         type_in(&mut d, "0.04");
         click(&mut d, "Add step");
-        click(&mut d, "continue straight to");
+        click(&mut d, "line of length");
         for closes in [
             "circle",
             "split circle",
@@ -646,18 +688,14 @@ mod driven {
         }
         click(&mut d, "continue smoothly");
         click(&mut d, "Add step");
-        click(&mut d, "pick a verb");
+        click(&mut d, "arc");
         click(&mut d, "tangent arc to");
         nth(&mut d, "point", 1);
         assert!(!live(&mut d, "Start (close)"), "{}", d.dump());
         d.key(egui::Key::Escape, egui::Modifiers::NONE)
             .expect("the menu closes");
         d.settle().expect("settles");
-        nth(&mut d, "0.04 m", 1);
-        type_in(&mut d, "0.06");
         click(&mut d, "Add step");
-        click(&mut d, "continue straight to");
-        click(&mut d, "line of length");
         assert!(d.shows("3 leg(s), drawn in the viewport"), "{}", d.dump());
         assert!(!d.shows("unfinished"), "{}", d.dump());
 
@@ -693,29 +731,124 @@ mod driven {
         assert_ne!(before, after, "the edited leg moves the body");
     }
 
-    /// **Three presses of Add step, a rectangle and Sweep, each at the
-    /// values it opens with, build a body**: the first pipe a person
-    /// draws. A path goes straight on until its author turns it.
-    ///
-    /// Red where a path's next step turns a corner, as a polygon's does.
-    #[test]
-    fn a_path_of_three_presses_is_swept() {
-        let mut d = empty("three-presses");
-        click(&mut d, "Add");
-        click(&mut d, "New path");
-        for _ in 0..3 {
-            click(&mut d, "Add step");
-        }
-        assert!(d.shows("3 leg(s), drawn in the viewport"), "{}", d.dump());
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        click(&mut d, "Add rectangle loop");
-        click(&mut d, "Sweep…");
-        click(&mut d, "Path 1");
-        click(&mut d, &ToolKind::Sweep.commit());
-        let sweep = the_one(&d, |node| matches!(node, Node::Sweep { .. }));
+    /// The path just written, swept by the loop `shape` adds to a new
+    /// profile at the values it opens with; answers the sweep.
+    fn swept_by_presses(d: &mut Driver, shape: &str) -> RecipeNodeId {
+        click(d, "Add");
+        click(d, "New profile");
+        click(d, shape);
+        click(d, "Sweep…");
+        click(d, "Path 1");
+        click(d, &ToolKind::Sweep.commit());
+        the_one(d, |node| matches!(node, Node::Sweep { .. }))
+    }
+
+    /// The sweep `sweep` built, `what`.
+    fn built(d: &Driver, sweep: RecipeNodeId, what: &str) {
         let run = d.session().evaluation().expect("landed");
-        assert!(run.value(sweep).is_some(), "{:?}", run.node_error(sweep));
+        assert!(
+            run.value(sweep).is_some(),
+            "{what}: {:?}\n{}",
+            run.node_error(sweep).map(|error| error.kind.to_string()),
+            d.dump()
+        );
+    }
+
+    /// The radius and the signed sweep of the path's arcs.
+    fn arcs(d: &Driver) -> Vec<(f64, f64)> {
+        let path = the_one(d, |node| matches!(node, Node::Path(_)));
+        let run = d.session().evaluation().expect("landed");
+        let Some(pncad::document::ValuePayload::Path(chain)) =
+            run.value(path).map(|value| &value.payload)
+        else {
+            panic!("the path has a value: {}", d.dump())
+        };
+        chain
+            .legs()
+            .filter_map(|leg| match leg.segment {
+                pncad::profile::ConstructedSegment::Arc { arc, .. } => {
+                    Some((arc.radius, arc.sweep))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn new_path(d: &mut Driver, steps: usize) {
+        click(d, "Add");
+        click(d, "New path");
+        for _ in 0..steps {
+            click(d, "Add step");
+        }
+    }
+
+    /// **A path bent by presses alone, every number the one it opens
+    /// with, sweeps** a rectangle and a circle: a leg, on smoothly, the arc
+    /// that `Add step` writes there or the tangent arc its menu has, and a
+    /// leg out of it. The bend is a quarter turn at twice the first leg.
+    ///
+    /// Red where a default bend is tighter than a default section reaches,
+    /// or where the leg after it does not go on from it.
+    #[test]
+    fn a_path_bent_by_presses_alone_is_swept() {
+        for shape in ["Add rectangle loop", "Add circle loop"] {
+            for tangent_arc in [false, true] {
+                let mut d = empty("bent-by-presses");
+                new_path(&mut d, 2);
+                click(&mut d, "line of length");
+                click(&mut d, "continue smoothly");
+                click(&mut d, "Add step");
+                if tangent_arc {
+                    click(&mut d, "arc");
+                    click(&mut d, "tangent arc to");
+                }
+                click(&mut d, "Add step");
+                assert!(d.shows("3 leg(s), drawn in the viewport"), "{}", d.dump());
+                let sweep = swept_by_presses(&mut d, shape);
+                built(&d, sweep, &format!("{shape}, tangent arc {tangent_arc}"));
+                let [(radius, turn)] = arcs(&d)[..] else {
+                    panic!("one bend: {}", d.dump())
+                };
+                assert!((radius - 0.02).abs() < 1.0e-12, "{radius}");
+                assert!(
+                    (turn - core::f64::consts::FRAC_PI_2).abs() < 1.0e-9,
+                    "{turn}"
+                );
+            }
+        }
+    }
+
+    /// **Each leg of the pipe that three presses make can be turned after
+    /// it is swept, and the legs after it go along**: the first by the
+    /// point it ends at, a later one by going on smoothly into an arc. A
+    /// longer first leg moves the later ones too.
+    ///
+    /// Red where a later leg stands at a point of its own, which the
+    /// turned one does not reach.
+    #[test]
+    fn a_turn_typed_into_each_leg_of_the_swept_pipe_carries_the_rest() {
+        let mut d = empty("turned-after");
+        new_path(&mut d, 3);
+        assert!(arcs(&d).is_empty(), "the premise: straight");
+        let sweep = swept_by_presses(&mut d, "Add rectangle loop");
+        built(&d, sweep, "straight");
+        click(&mut d, "Path 1");
+        // The first leg's end: its y, then its x.
+        nth(&mut d, "0 m", 2);
+        type_in(&mut d, "0.01");
+        built(&d, sweep, "the first leg turned");
+        // The scale bar reads so too.
+        nth(&mut d, "0.01 m", 1);
+        type_in(&mut d, "0.03");
+        built(&d, sweep, "the first leg longer");
+        // The second leg goes on smoothly, and the third is the arc.
+        click(&mut d, "line of length");
+        click(&mut d, "continue smoothly");
+        built(&d, sweep, "the second leg given to the turn");
+        click(&mut d, "line of length");
+        click(&mut d, "arc");
+        built(&d, sweep, "the third leg an arc");
+        assert_eq!(arcs(&d).len(), 1, "{}", d.dump());
     }
 
     /// **A number that does not evaluate keeps the legs before it, and is
@@ -738,12 +871,12 @@ mod driven {
             one.map_or(0, |one| one.loops[0].vertices.len() - 1)
         };
         assert_eq!(legs(&d), 3);
-        // The last step's x, which has the keyboard.
-        type_in(&mut d, "0.03 m/0");
+        // The last step's length, which has the keyboard.
+        type_in(&mut d, "0.01 m/0");
         assert!(d.shows("Path 1 failed"), "{}", d.dump());
         assert_eq!(legs(&d), 2, "{}", d.dump());
         let said = d.dump();
-        assert!(said.contains("step 3 · target x"), "{said}");
+        assert!(said.contains("step 3 · length"), "{said}");
         assert!(!said.contains("loop"), "{said}");
     }
 

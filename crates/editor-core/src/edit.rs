@@ -1348,14 +1348,20 @@ fn zero_at_its_slots<P: Clone + crate::program::SlotPayload<Formula>>(
 /// # Errors
 ///
 /// [`EditError::SlotDimensionMismatch`].
-pub fn slot_admits(slot: SlotId, formula: &Formula) -> Result<(), EditError> {
-    match slot.dimension_fault(formula) {
+pub fn slot_admits(
+    slot: SlotId,
+    read: profile::ReadAs,
+    formula: &Formula,
+) -> Result<(), EditError> {
+    match slot.dimension_fault(read, formula) {
         Some(SlotDimensionFault {
             slot,
+            read,
             expected,
             found,
         }) => Err(EditError::SlotDimensionMismatch {
             slot,
+            read,
             expected,
             found,
         }),
@@ -1565,7 +1571,7 @@ fn mint_pose2<P: crate::program::ProfilePayload>(
         let slot = SlotId::AxisLine(at);
         let mut formula = formula.clone();
         zero_at(Some(at.dimension()), &mut formula);
-        slot_admits(slot, &formula)?;
+        slot_admits(slot, profile::ReadAs::default(), &formula)?;
         let var = lowering
             .slot(doc, &formula)
             .map_err(|fault| fault.at(doc, spoken(), ExprSite::Slot(slot)))?;
@@ -3154,6 +3160,8 @@ pub enum EditError {
     SlotDimensionMismatch {
         /// The slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
         /// What the slot takes: its dimension's kind, or an operand's
         /// kind, which no expression has.
         expected: crate::SlotKind,
@@ -3165,11 +3173,15 @@ pub enum EditError {
     StructuralSlotNeedsStructuralEdit {
         /// The structural slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
     },
     /// `SetStructuralParam` aimed at a continuous slot.
     NotStructuralSlot {
         /// The continuous slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
     },
     /// A SLOT expression the edit writes reads a name the document
     /// does not hold. First of the six variable-read arms at this door,
@@ -4460,11 +4472,12 @@ impl EditError {
             | Self::AppearanceBodyNotARead { name: _, body: _ }
             | Self::SlotDimensionMismatch {
                 slot: _,
+                read: _,
                 expected: _,
                 found: _,
             }
-            | Self::StructuralSlotNeedsStructuralEdit { slot: _ }
-            | Self::NotStructuralSlot { slot: _ }
+            | Self::StructuralSlotNeedsStructuralEdit { slot: _, read: _ }
+            | Self::NotStructuralSlot { slot: _, read: _ }
             | Self::UnknownVar { var: _, door: _ }
             | Self::FreshUnheld {
                 index: _,
@@ -4656,9 +4669,11 @@ impl EditError {
                 )
             }
             Self::PoseShape { slot, fault, .. } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
-                    format_args!("the pose defined at {slot} is not one a document stores: "),
+                    format_args!("the pose defined at {seat_said} is not one a document stores: "),
                     Said(fault, by)
                 )?;
                 let kinds = "read a frame through its axes, origin or planes, a plane through its \
@@ -4684,6 +4699,7 @@ impl EditError {
                 found,
                 expected,
             } => {
+                let seat_said = by.slot(node.id(), *slot);
                 match slot {
                     SlotId::Operand(seat) => match seat.selection_entry(*at) {
                         Some(entry) => say!(
@@ -4696,7 +4712,7 @@ impl EditError {
                             f,
                             format_args!("name {at} of "),
                             by.mention(node),
-                            format_args!("'s {slot} is "),
+                            format_args!("'s {seat_said} is "),
                             Said(&name, by)
                         )?,
                     },
@@ -4704,7 +4720,7 @@ impl EditError {
                         f,
                         format_args!("name {at} of "),
                         by.mention(node),
-                        format_args!("'s {slot} is "),
+                        format_args!("'s {seat_said} is "),
                         Said(&name, by)
                     )?,
                 }
@@ -4726,10 +4742,11 @@ impl EditError {
                 )
             }
             Self::PickPath { node, slot, at } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     PicksNoPiece {
-                        read: sentence!(by.mention(node), format_args!("'s {slot}")),
+                        read: sentence!(by.mention(node), format_args!("'s {seat_said}")),
                         picks: slot.agree("picks", "pick"),
                         at: *at,
                     }
@@ -4743,11 +4760,12 @@ impl EditError {
                 )
             }
             Self::SelectionShape { node, slot, fault } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
                     format_args!(
-                        "'s {slot} {} not a selection a document stores: {fault}",
+                        "'s {seat_said} {} not a selection a document stores: {fault}",
                         slot.agree("is", "are")
                     )
                 )?;
@@ -4767,10 +4785,11 @@ impl EditError {
                 }
             }
             Self::OperandUnresolved { node, slot, read } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
+                    format_args!("'s {seat_said} {} ", slot.agree("reads", "read")),
                     by.operand(read),
                     ", which is not a variable of this document"
                 )?;
@@ -4780,10 +4799,11 @@ impl EditError {
                 )
             }
             Self::SourceBodyGone { node, slot, source } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
+                    format_args!("'s {seat_said} {} ", slot.agree("reads", "read")),
                     by.var(source),
                     ", a source whose body is no longer in this document"
                 )?;
@@ -4794,12 +4814,14 @@ impl EditError {
                 )
             }
             Self::AmbiguousOutput { input, slot, ports } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
                     by.mention(input),
                     format_args!(
                         " defines {} outputs ({}), so naming it alone does not say which its \
-                     {slot} {}",
+                     {seat_said} {}",
                         ports.len(),
                         ports.join(", "),
                         slot.agree("reads", "read")
@@ -4807,14 +4829,22 @@ impl EditError {
                 )?;
                 tail.recourse(
                     f,
-                    format_args!("name the port the {slot} {}", slot.agree("reads", "read")),
+                    format_args!(
+                        "name the port the {seat_said} {}",
+                        slot.agree("reads", "read")
+                    ),
                 )
             }
             Self::DefinesNothing { input, slot } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
                     by.mention(input),
-                    format_args!(" defines nothing {}{slot} could read", slot.agree("a ", ""))
+                    format_args!(
+                        " defines nothing {}{seat_said} could read",
+                        slot.agree("a ", "")
+                    )
                 )?;
                 tail.recourse(f, format_args!("read an operation that defines a value"))
             }
@@ -4831,6 +4861,7 @@ impl EditError {
             // clause and nothing more.
             Self::SlotDimensionMismatch {
                 slot,
+                read,
                 expected,
                 found,
             } => {
@@ -4839,6 +4870,7 @@ impl EditError {
                     "{}",
                     SlotDimensionFault {
                         slot: *slot,
+                        read: *read,
                         expected: *expected,
                         found: *found
                     }
@@ -4853,21 +4885,25 @@ impl EditError {
                     other => tail.recourse(f, format_args!("write it as {other}")),
                 }
             }
-            Self::StructuralSlotNeedsStructuralEdit { slot } => {
+            Self::StructuralSlotNeedsStructuralEdit { slot, read } => {
                 write!(
                     f,
                     "slot {} holds a whole number, so a continuous edit cannot set it",
-                    slot.label()
+                    slot.label(*read)
                 )?;
                 tail.recourse(f, format_args!("set it with a structural edit"))
             }
-            Self::NotStructuralSlot { slot } => {
+            Self::NotStructuralSlot { slot, read } => {
                 match slot {
                     // A bound may be a count, and still shapes nothing.
                     SlotId::Bound => {
                         f.write_str("a bound shapes nothing, so a structural edit cannot set it")
                     }
-                    _ => write!(f, "slot {} is continuous, not a whole number", slot.label()),
+                    _ => write!(
+                        f,
+                        "slot {} is continuous, not a whole number",
+                        slot.label(*read)
+                    ),
                 }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
@@ -9841,12 +9877,14 @@ fn lower_authored<P: crate::program::ProfilePayload>(
     let node = lower_node(new, &lowering, authored, spoken)?;
     if let Some(SlotDimensionFault {
         slot,
+        read,
         expected,
         found,
     }) = authored.formula_dimension_fault()
     {
         return Err(EditError::SlotDimensionMismatch {
             slot,
+            read,
             expected,
             found,
         });
@@ -10555,8 +10593,9 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 None => Lowering::start(new, fresh)?,
             };
             let loops = lower_loops(new, &lowering, doc.spoken(*node), loops)?;
+            let read = doc.node(*node).and_then(Node::read_as).unwrap_or_default();
             for &(slot, formula) in &rows {
-                slot_admits(slot, formula)?;
+                slot_admits(slot, read, formula)?;
             }
             // The ids FIRST: ids the door could not honour make the
             // program's own fault below moot, and the caller mends the field named
@@ -10649,7 +10688,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             fresh,
         } => {
             if slot.is_structural() {
-                return Err(EditError::StructuralSlotNeedsStructuralEdit { slot: *slot });
+                return Err(EditError::StructuralSlotNeedsStructuralEdit {
+                    slot: *slot,
+                    read: doc.node(*node).and_then(Node::read_as).unwrap_or_default(),
+                });
             }
             let formula = match (slot, value) {
                 (SlotId::Operand(operand), SlotValue::Read(read)) => {
@@ -10707,7 +10749,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             fresh,
         } => {
             if !slot.is_structural() {
-                return Err(EditError::NotStructuralSlot { slot: *slot });
+                return Err(EditError::NotStructuralSlot {
+                    slot: *slot,
+                    read: doc.node(*node).and_then(Node::read_as).unwrap_or_default(),
+                });
             }
             let fresh = set_slot(new, doc, *node, *slot, expr, fresh)?;
             EditRecord {
@@ -11644,7 +11689,7 @@ fn lower_index<P>(
     let mut formula = formula.clone();
     zero_at(slot.dimension(), &mut formula);
     let formula = &formula;
-    slot_admits(slot, formula)?;
+    slot_admits(slot, profile::ReadAs::default(), formula)?;
     let var = Lowering::none()
         .slot(new, formula)
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
@@ -11705,7 +11750,8 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
     // rule the node-wide walk asks, of a formula the node does not
     // hold yet. A value claim's bound is held to its value instead
     // (E10), in the words the insert refuses it with.
-    slot_admits(slot, formula)?;
+    let read = before.node(id).and_then(Node::read_as).unwrap_or_default();
+    slot_admits(slot, read, formula)?;
     // Where nothing says what the slot takes, the formula does.
     let dim = takes.unwrap_or(formula.dim());
     if let Some(AssertionBoundFault { measured, bound }) =

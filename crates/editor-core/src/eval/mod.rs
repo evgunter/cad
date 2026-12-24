@@ -2349,6 +2349,20 @@ pub enum PathSweepRefusal {
         /// The chain sweep's refusal at the corner's turn.
         source: Arc<sweep::PathSweepError>,
     },
+    /// The section is not wholly outside an arc's bend: it reaches to or
+    /// across the axis through the arc's centre, about which the arc
+    /// turns it, or lies wholly past it.
+    Bend {
+        /// The drawn arc leg, from zero.
+        leg: usize,
+        /// The arc's radius.
+        radius: geom_core::Told,
+        /// How far the section reaches toward the arc's centre from where
+        /// the path runs through it.
+        reach: geom_core::Told,
+        /// The chain sweep's refusal at the arc's turn.
+        source: Arc<sweep::PathSweepError>,
+    },
     /// The kernel's chain sweep refused ([`sweep::path_sweep()`]), at
     /// `place` where its refusal names a leg.
     Build {
@@ -2360,6 +2374,34 @@ pub enum PathSweepRefusal {
 }
 
 impl PathSweepRefusal {
+    /// [`Self::Bend`]'s sentence, its lengths in `notation`; nothing for
+    /// another arm.
+    fn write_bend(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        notation: geom_core::Notation,
+    ) -> core::fmt::Result {
+        use geom_core::Tell;
+        let Self::Bend {
+            leg,
+            radius,
+            reach,
+            source,
+        } = self
+        else {
+            return Ok(());
+        };
+        write!(
+            f,
+            "the arc of {} bends too tightly for the section: its radius is {}, and the section \
+             reaches {} toward the inside of the bend. Recourse: give the arc a radius greater \
+             than that reach, or make the section smaller",
+            PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg)),
+            radius.told_in(notation),
+            reach.told_in(notation),
+        )
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -2388,9 +2430,10 @@ impl PathSweepRefusal {
                  bend",
                 PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after)),
                 profile::Verb::Tangent.phrase(),
-                profile::Verb::TangentArcTo.phrase(),
+                profile::Verb::ArcTo.phrase(),
                 profile::Verb::Fillet.phrase(),
             ),
+            Self::Bend { .. } => self.write_bend(f, geom_core::Notation::CANONICAL),
             Self::Build { place, source } => match place {
                 Some(place) => source.write_labelled(f, at, &|k| place.spelled(k)),
                 None => match at {
@@ -2403,6 +2446,21 @@ impl PathSweepRefusal {
 }
 
 geom_brep::ended_by_write!(PathSweepRefusal);
+
+/// Its lengths in the reader's notation, read at the build that ran it.
+impl geom_core::Tell for PathSweepRefusal {
+    fn tell(
+        &self,
+        notation: geom_core::Notation,
+        f: &mut core::fmt::Formatter<'_>,
+    ) -> core::fmt::Result {
+        match self {
+            Self::Bend { .. } => self.write_bend(f, notation),
+            // reads-at: build — a node's refusal is read at the build that ran it
+            other => f.write_str(&other.render(geom_brep::recourse::Reading::Build)),
+        }
+    }
+}
 
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
@@ -3434,11 +3492,10 @@ impl crate::spoken::Say for NodeErrorKind {
                 // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
-            Self::PathSweep(e) => write!(
+            Self::PathSweep(e) => say!(
                 f,
-                "the path sweep refused: {}",
-                // reads-at: build — a node's refusal is read at the build that ran it
-                e.render(geom_brep::recourse::Reading::Build)
+                "the path sweep refused: ",
+                crate::spoken::ToldText::new(e.clone())
             ),
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
@@ -3731,7 +3788,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 write!(
                     f,
                     "the node's wiring expected its {} input, which is absent. {}",
-                    slot.label(),
+                    by.slot_here(*slot),
                     geom_core::KERNEL_DEFECT_ENDING
                 )
             }
@@ -3774,7 +3831,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 write!(
                     f,
                     "the {} input evaluated to {count}, and it admits ",
-                    slot.label()
+                    by.slot_here(*slot)
                 )?;
                 if most == i64::MAX {
                     write!(f, "at least {least}")?;

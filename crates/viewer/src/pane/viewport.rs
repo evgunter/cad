@@ -3518,7 +3518,7 @@ impl ViewerBehavior<'_> {
         let mut profiles = CommittedLanes::default();
         let mut datums = Vec::new();
         if let Some((doc, evaluation)) = self.session.landed_pair() {
-            (self.viewport_reads.profiles_undrawn, datums) = push_committed(
+            (self.viewport_reads.outlines_undrawn, datums) = push_committed(
                 &mut profiles,
                 doc,
                 evaluation,

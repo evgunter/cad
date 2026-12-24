@@ -1542,7 +1542,8 @@ impl crate::Say for ProgramRefusal {
                 write!(
                     f,
                     "a program expression failed to resolve at slot {}",
-                    slot.label()
+                    // The program alone does not say whose it is.
+                    slot.label(profile::ReadAs::Loops)
                 )
             }
             Self::Transition {
@@ -1636,7 +1637,8 @@ pub enum StraySeat {
 impl core::fmt::Display for StraySeat {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Slot(slot) => write!(f, "slot {}", slot.label()),
+            // Only a profile's program holds a block.
+            Self::Slot(slot) => write!(f, "slot {}", slot.label(profile::ReadAs::Loops)),
             Self::Operand(crate::OperandSlot::Frame) => f.write_str("the frame it is drawn on"),
             Self::Operand(crate::OperandSlot::Traced(i)) => write!(f, "traced face {i}"),
             Self::Operand(other) => write!(f, "the read at {other}"),
@@ -2828,7 +2830,10 @@ impl From<(SlotId, EvalError)> for ProgramResolveFault {
 impl core::fmt::Display for ProgramResolveFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Expr { slot, source } => write!(f, "slot {}: {source}", slot.label()),
+            // The program alone does not say whose it is.
+            Self::Expr { slot, source } => {
+                write!(f, "slot {}: {source}", slot.label(profile::ReadAs::Loops))
+            }
             Self::Trace(refusal) => write!(f, "{refusal}"),
             Self::Unlisted { loop_, index } => write!(
                 f,

@@ -216,7 +216,7 @@ fn a_literal_slot_always_has_a_value_because_every_door_fixes_its_dimension() {
                 assert!(
                     row.value.is_ok(),
                     "{} is a literal with no value: {:?}",
-                    row.slot.label(),
+                    row.slot.label(viewer::sketch::ReadAs::Loops),
                     row.value
                 );
             }
@@ -255,6 +255,7 @@ fn the_edit_doors_refuse_both_directions_of_the_count_divide() {
             slot,
             expected,
             found,
+            read: pncad::profile::ReadAs::Loops,
         }) => {
             // The payload, named rather than compared with another
             // reading of itself: this is the row that says WHICH
@@ -284,6 +285,7 @@ fn the_edit_doors_refuse_both_directions_of_the_count_divide() {
             slot,
             expected,
             found,
+            read: pncad::profile::ReadAs::Loops,
         }) => {
             assert_eq!(slot, INDEX);
             assert_eq!(
@@ -741,6 +743,7 @@ test_utils::f6_variants! {
         EmptyName,
         NotAFileName,
         WrongNodeKind,
+        NoSteps,
         PickedMember,
         NotABodyRead,
         StepClear,

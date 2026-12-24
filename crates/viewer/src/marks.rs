@@ -505,7 +505,7 @@ pub fn site_said(
         && mark.stand_ins.contains(profile)
     {
         return Some(format!(
-            "where {} failed: drawn as the loops it wrote",
+            "where {} failed: drawn as far as it was written",
             crate::nodes::name_of(doc, *profile)
         ));
     }

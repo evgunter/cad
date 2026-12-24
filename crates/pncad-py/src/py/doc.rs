@@ -318,6 +318,7 @@ pub(crate) fn slot_expr(
             slot,
             expected: slot.kind(),
             found,
+            read: pncad::profile::ReadAs::Loops,
         },
     ))
 }
@@ -2867,6 +2868,7 @@ fn loops_on_face(
                     },
                     expected,
                     found,
+                    read: pncad::profile::ReadAs::Loops,
                 },
                 other => other,
             };

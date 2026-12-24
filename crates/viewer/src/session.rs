@@ -274,7 +274,7 @@ fn guard_driven(
         .find(|row| row.slot == slot)
         .ok_or_else(|| Refusal::NoSuchSlot {
             node: doc.spoken(node),
-            slot,
+            called: props::slot_called(doc, node, slot),
         })?;
     driven_refusal(node, &row, notation)
 }
@@ -415,7 +415,7 @@ fn carry_unmoved(
         let SlotId::Profile { loop_, step, arg } = slot else {
             unreachable!(
                 "a profile node lists only profile slots, and {} is not one",
-                slot.label()
+                slot.label(sketch::ReadAs::Loops)
             )
         };
         // A step the program drops: nothing of it is written.
@@ -425,7 +425,7 @@ fn carry_unmoved(
         let Some(&committed) = old.expr(slot) else {
             unreachable!(
                 "`Node::own_slots` is the domain of `Node::expr`, and {} was listed by it",
-                slot.label()
+                slot.label(sketch::ReadAs::Loops)
             )
         };
         let moved = SlotId::Profile {
@@ -8344,10 +8344,8 @@ fn set_program_of(
 ) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
     // A path is written in the same steps, and by the same door.
     let Some((_, current)) = sketch::steps_of(doc, node) else {
-        return Err(Refusal::WrongNodeKind {
+        return Err(Refusal::NoSteps {
             node: doc.spoken(node),
-            wanted: NodeKindWanted::Steps,
-            each: None,
         });
     };
     // The editor's program is an edit OF the program it loaded;

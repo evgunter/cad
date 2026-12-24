@@ -1420,9 +1420,9 @@ fn a_profile_step_argument_widens() {
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");
     assert!(
-        VarName::new(slot.label().replace(' ', "_")).is_err(),
+        VarName::new(slot.label(profile::ReadAs::Loops).replace(' ', "_")).is_err(),
         "the fixture's premise: the label {:?} is not an identifier",
-        slot.label()
+        slot.label(profile::ReadAs::Loops)
     );
     let derived = derive(
         &doc,
@@ -1430,7 +1430,12 @@ fn a_profile_step_argument_widens() {
         RangeSeed::symmetric(0.1),
         tol(),
     )
-    .unwrap_or_else(|e| panic!("the {} slot widens: {e}", slot.label()));
+    .unwrap_or_else(|e| {
+        panic!(
+            "the {} slot widens: {e}",
+            slot.label(profile::ReadAs::Loops)
+        )
+    });
     assert_eq!(
         Some(derived.axis),
         doc.slot(p, slot),

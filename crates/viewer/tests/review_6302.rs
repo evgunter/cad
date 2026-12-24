@@ -224,7 +224,7 @@ fn review_6302_a_moved_corner_keeps_every_neighbour_as_written() {
                     a.unit,
                     "{}: node {node}: {} changed unit (moved {tl},{tr})",
                     doc.name,
-                    b.slot.label()
+                    b.slot.label(viewer::sketch::ReadAs::Loops)
                 );
                 if b.slot != slot(tl, tr, StepArg::TargetX) {
                     assert_eq!(
@@ -232,7 +232,7 @@ fn review_6302_a_moved_corner_keeps_every_neighbour_as_written() {
                         a.source,
                         "{}: node {node}: {} changed source",
                         doc.name,
-                        b.slot.label()
+                        b.slot.label(viewer::sketch::ReadAs::Loops)
                     );
                 }
             }

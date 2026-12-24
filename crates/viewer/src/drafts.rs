@@ -763,17 +763,10 @@ impl StepsEdit {
         // A name typed into the draft is read as the variable `landed`
         // names so; one it does not hold reads nothing, and says why.
         Some(match landed.resolve(&formula) {
-            Ok(read) => {
-                props::formula_row(landed, (slot, dimension), slot.label_as(self.read), &read)
-            }
+            Ok(read) => props::formula_row(landed, (slot, dimension), slot.label(self.read), &read),
             Err(fault) => props::SlotRow {
                 value: Err(props::SlotFault::Unresolved(fault)),
-                ..props::formula_row(
-                    landed,
-                    (slot, dimension),
-                    slot.label_as(self.read),
-                    &formula,
-                )
+                ..props::formula_row(landed, (slot, dimension), slot.label(self.read), &formula)
             },
         })
     }
@@ -853,13 +846,13 @@ impl StepsEdit {
     /// The parse's [`Refusal`]; [`Refusal::Edit`] for a formula of
     /// another dimension than the argument's.
     pub(crate) fn judge_text(
-        at: (usize, usize),
+        (read, at): (sketch::ReadAs, (usize, usize)),
         arg: StepArg,
         text: &str,
         doc: &Doc<ProfileProgram>,
     ) -> Result<Formula, Refusal> {
         let formula = crate::session::parse_text(doc, text)?;
-        Self::admit(at, arg, &formula)?;
+        Self::admit((read, at), arg, &formula)?;
         // As the door writes it: a lone `0` at the slot's dimension.
         Ok(if formula.is_zero() {
             Formula::zero(arg.dimension())
@@ -870,8 +863,12 @@ impl StepsEdit {
 
     /// Whether argument `arg` of held row `at` takes `formula`: the
     /// edit door's own rule ([`slot_admits`]), in its words.
-    fn admit(at: (usize, usize), arg: StepArg, formula: &Formula) -> Result<(), Refusal> {
-        admit(Self::held_slot(at, arg), formula)
+    fn admit(
+        (read, at): (sketch::ReadAs, (usize, usize)),
+        arg: StepArg,
+        formula: &Formula,
+    ) -> Result<(), Refusal> {
+        admit(Self::held_slot(at, arg), read, formula)
     }
 
     /// **What a held field's entry writes into argument `arg` of held
@@ -894,9 +891,9 @@ impl StepsEdit {
         doc: &Doc<ProfileProgram>,
     ) -> Result<(), Refusal> {
         let formula = match entry {
-            HeldEntry::Text(text) => Self::judge_text((loop_, row), arg, text, doc)?,
+            HeldEntry::Text(text) => Self::judge_text((self.read, (loop_, row)), arg, text, doc)?,
             HeldEntry::Literal(formula) => {
-                Self::admit((loop_, row), arg, formula)?;
+                Self::admit((self.read, (loop_, row)), arg, formula)?;
                 formula.clone()
             }
         };
@@ -907,7 +904,7 @@ impl StepsEdit {
             .and_then(|held| held.with_arg(arg, formula))
             .ok_or_else(|| Refusal::NoSuchSlot {
                 node: doc.spoken(self.node),
-                slot: Self::held_slot((loop_, row), arg),
+                called: Self::held_slot((loop_, row), arg).label(self.read),
             })?;
         self.loops[loop_][row] = written;
         self.last_blank = None;
@@ -1604,8 +1601,8 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
 }
 
 /// Whether `slot` takes `formula`, in the edit door's words.
-fn admit(slot: SlotId, formula: &Formula) -> Result<(), Refusal> {
-    slot_admits(slot, formula).map_err(|error| Refusal::Edit(Box::new(error)))
+fn admit(slot: SlotId, read: sketch::ReadAs, formula: &Formula) -> Result<(), Refusal> {
+    slot_admits(slot, read, formula).map_err(|error| Refusal::Edit(Box::new(error)))
 }
 
 /// **A variable offered for a refused text's unknown name**.
@@ -4645,7 +4642,7 @@ mod tests {
             assert!(!edit.differs_from_base(), "row {at}: nothing to offer");
             let steps = drawn_steps(edit, &doc);
             let placed = sketch::placed_step(
-                (Verb::LineTo, None),
+                (Verb::LineTo, None, crate::sketch::ReadAs::Loops),
                 None,
                 (&steps[..at], &steps[at..]),
                 None,
@@ -4737,7 +4734,7 @@ mod tests {
         let edit = drafts.steps_edit(&before, profile).expect("held");
         let steps = drawn_steps(edit, &before);
         let step = sketch::placed_step(
-            (Verb::LineTo, None),
+            (Verb::LineTo, None, crate::sketch::ReadAs::Loops),
             None,
             (&steps[..4], &steps[4..]),
             None,

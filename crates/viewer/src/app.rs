@@ -3822,7 +3822,7 @@ impl ViewerApp {
         // refusal until the seam they name succeeds, and this is a
         // count the frame re-takes. A profile left out of the
         // picture is otherwise a document without it.
-        if let Some(badge) = frame::profiles_badge(self.viewport_reads.profiles_undrawn) {
+        if let Some(badge) = frame::outlines_badge(self.viewport_reads.outlines_undrawn) {
             draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
         }
         // And the held edges the mark could not tell held or not.
@@ -4258,8 +4258,8 @@ impl eframe::App for ViewerApp {
 pub(crate) struct ViewportReads {
     /// How many committed profiles the viewport drew nothing of
     /// (`crate::sketch::CommittedProfiles::undrawn`), for
-    /// [`frame::profiles_badge`].
-    pub(crate) profiles_undrawn: usize,
+    /// [`frame::outlines_badge`].
+    pub(crate) outlines_undrawn: usize,
     /// What the index could not name on the held edge set's body
     /// (`marks::EdgeOverlay::held_refused`), for
     /// [`frame::held_edges_badge`].
@@ -21414,7 +21414,7 @@ mod properties_pane_tests {
         // viewport not drawn, the same held set and the same refusing
         // index badge nothing, and drawn again they badge again. Only
         // `held_edges_refused` is non-zero here, so the whole-value
-        // asserts below guard that member alone; `profiles_undrawn`
+        // asserts below guard that member alone; `outlines_undrawn`
         // waits on a fixture that makes it non-zero
         // (`work/chrome/committed-profiles-undrawn-has-no-witness.md`).
         assert_ne!(
@@ -25747,7 +25747,12 @@ mod properties_pane_tests {
             for text in ["a/2", "30 deg"] {
                 let formula = crate::session::parse_text(&before, text).expect("it parses");
                 assert!(
-                    pncad::document::slot_admits(outline(0, StepArg::PointX), &formula).is_err(),
+                    pncad::document::slot_admits(
+                        outline(0, StepArg::PointX),
+                        crate::sketch::ReadAs::Loops,
+                        &formula
+                    )
+                    .is_err(),
                     "premise: an angle is no length"
                 );
                 let words = "that is an angle, and this is a length";
@@ -25928,7 +25933,7 @@ mod properties_pane_tests {
             };
             let why = failure.line.to_string();
             assert!(
-                why.contains(&outline(2, StepArg::TargetX).label()),
+                why.contains(&outline(2, StepArg::TargetX).label(crate::sketch::ReadAs::Loops)),
                 "named at its row as drawn: {why}"
             );
         }
@@ -26008,7 +26013,7 @@ mod properties_pane_tests {
                     driven.row(profile(), slot).unit,
                     Some(pncad::quantity::CM.def()),
                     "{} is written in the unit picked",
-                    slot.label()
+                    slot.label(crate::sketch::ReadAs::Loops)
                 );
             }
             // The menu lists each field's doors under its tag: the first

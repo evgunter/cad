@@ -2414,7 +2414,7 @@ fn typed_count(
     let formula =
         crate::session::parse_in(&scope(), text).map_err(|refused| words(refused.into()))?;
     // Any slot that is a count answers alike, and its words name none.
-    slot_admits(SlotId::VDegree, &formula)
+    slot_admits(SlotId::VDegree, sketch::ReadAs::default(), &formula)
         .map_err(|error| words(Refusal::Edit(Box::new(error))))?;
     let count = if formula.is_zero() {
         0

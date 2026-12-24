@@ -1854,7 +1854,7 @@ mod tests {
         let assertion = fixture.row(fixture.holds);
         let driven = SlotRow {
             slot: SlotId::Distance,
-            label: SlotId::Distance.label(),
+            label: SlotId::Distance.label(crate::sketch::ReadAs::Loops),
             dimension: Dimension::Length,
             structural: false,
             driver: SlotDriver::Expression {

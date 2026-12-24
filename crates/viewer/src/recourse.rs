@@ -1027,6 +1027,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         },
         Refusal::DrivenByExpression { .. }
         | Refusal::NoSuchSlot { .. }
+        | Refusal::NoSteps { .. }
         | Refusal::NoSuchVariable(_)
         | Refusal::NotOffered(_)
         | Refusal::OfferIsNamed(_)

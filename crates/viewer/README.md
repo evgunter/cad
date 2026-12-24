@@ -236,9 +236,12 @@ open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
 is drawn. So **Add step** is the first thing to press. Pressed again, it
-goes straight on: a path turns only where its author turns it, since a
-section about its own origin is refused at a sharp corner. It is
-unfinished until a step ends a leg. A step or an end that would close it
+goes on along the heading by a length, and after `continue smoothly` by a
+quarter turn of radius 20 mm, which clears a default profile. None of
+these ends at a point of its own, so an edit of an earlier leg carries
+the later ones along. A path turns a corner only where its author does,
+since a section about its own origin is refused there. It is unfinished
+until a step ends a leg. A step or an end that would close it
 is greyed.
 
 **Sweep…**, beside a selected profile or path, and **Sweep tool…** in

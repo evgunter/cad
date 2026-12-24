@@ -2653,7 +2653,7 @@ impl<T: Real> Tell for PathError<T> {
                 "this junction reverses onto the incoming direction at any precision you \
                  could care about (turn margin {margin} on a {arm} arm): an undeclared \
                  cusp. Recourse: if intended, declare a cusp (`cusp`) at an interior junction; \
-                 otherwise move the geometry. At the seam the closing leg arrives REVERSED: \
+                 otherwise move the geometry. Where this is a loop\'s closing leg, it arrives REVERSED: \
                  rotate the loop\'s authoring origin, or cut the seam at a corner",
                 margin = margin.told_in(notation),
                 arm = arm.told_in(notation)
@@ -2699,7 +2699,8 @@ impl<T: Real> Tell for PathError<T> {
                  line bound where the run\'s direction was bound): it misses by {across} \
                  across the line, {along} along it from the departing point. Recourse: move \
                  the target onto the run\'s line; if a TURN was \
-                 meant, author the direction (.turn(delta)/.angle(theta)) and use line_to",
+                 meant, end this leg by \"{line_to}\" instead",
+                line_to = program::Verb::LineTo.phrase(),
                 across = across.told_in(notation),
                 along = along.told_in(notation)
             ),

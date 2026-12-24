@@ -321,8 +321,14 @@ fn every_verb_the_editor_offers_loads_back_as_itself() {
                 on: None,
             },
         );
-        sketch::held_program(pncad::document::SpokenNode::absent(node).into(), &program)
-            .unwrap_or_else(|refusal| panic!("{verb}: {refusal}"));
+        sketch::held_program(
+            (
+                pncad::document::SpokenNode::absent(node).into(),
+                sketch::ReadAs::Loops,
+            ),
+            &program,
+        )
+        .unwrap_or_else(|refusal| panic!("{verb}: {refusal}"));
         let held = sketch::held_rows(&sketch::written_program(&doc, &program));
         let back = written_back(&held, MM);
         assert_eq!(back, held, "{verb}: came back as {back:?}");
@@ -344,7 +350,12 @@ fn committed_expr(
     session
         .committed_doc()
         .slot_expansion(node, slot)
-        .unwrap_or_else(|| panic!("node {node} has no {}", slot.label()))
+        .unwrap_or_else(|| {
+            panic!(
+                "node {node} has no {}",
+                slot.label(viewer::sketch::ReadAs::Loops)
+            )
+        })
 }
 
 /// **A moved number is one undoable edit, written in the unit its
@@ -885,7 +896,7 @@ fn editing_a_non_profile_refuses_wrong_kind() {
         ids: Vec::new(),
     });
     assert!(
-        matches!(&out.refusal, Some(Refusal::WrongNodeKind { node, .. }) if node.id() == block),
+        matches!(&out.refusal, Some(Refusal::NoSteps { node }) if node.id() == block),
         "{:?}",
         out.refusal
     );
