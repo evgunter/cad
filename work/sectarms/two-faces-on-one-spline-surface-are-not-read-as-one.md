@@ -35,7 +35,7 @@ glued.
 
 3. **A point inside every face.** Two faces whose boundary points do not
    part them are asked at a grid inside each
-   (`spline_region::points_inside`). A face too narrow for the grid to
+   (`spline_region::farthest_inside`). A face too narrow for the grid to
    land in has none, nor has one whose trim is not read (`Trim::of`: loops
    that wind a closed chart, or rows not stored). Such a pair refuses as
    undecided where its boundary lies on both surfaces.

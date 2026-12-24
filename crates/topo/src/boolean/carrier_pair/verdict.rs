@@ -34,7 +34,7 @@ use geom_core::decision::Names as _;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Says, Unanswered, read_in_turn_with,
 };
-use geom_core::{Band, Decided, Margin, MarginDiag, Point3, Sign};
+use geom_core::{Band, Decided, Margin, MarginDiag, Sign};
 
 use super::{PairExtent, PairUnread, glue_extent, held_extent, seated_carriers, seated_extent};
 use crate::Seat;
@@ -543,7 +543,7 @@ fn spline_surfaces<T: ScalarLanes>(
 /// - **No one record** where each face has a point decided past the band
 ///   from the other's whole patch. The points are the face's boundary
 ///   vertices and its edges' midpoints, and where those do not part it,
-///   points inside it ([`crate::spline_region::points_inside`]): two faces
+///   points inside it ([`crate::spline_region::farthest_inside`]): two faces
 ///   may share their whole boundary.
 /// - **Undecided** otherwise.
 fn spline_pair<T: ScalarLanes>(
@@ -556,58 +556,61 @@ fn spline_pair<T: ScalarLanes>(
         seat.body().proven_face(face).record().sense.same_sense()
     };
     let materials_agree = sense(faces[0]) == sense(faces[1]);
-    // Whether the farthest of `points`, on `seat`, is off `patch`.
-    let farthest = |seat: Seat<'_, T>, points: Vec<Point3<T>>, patch: &geom::NurbsSurface<T>| {
-        let clearances = points
+    // How far a face's points stand off the other's patch: its boundary's,
+    // and with `inside` those inside it.
+    let off = |(seat, face): (Seat<'_, T>, FaceKey), patch: &geom::NurbsSurface<T>, inside| {
+        let clearance = |p| hull_clearance(patch, seat.point(p));
+        let boundary = super::face_witnesses(seat.body(), face)
             .into_iter()
-            .map(|p| hull_clearance(patch, seat.point(p)));
-        let far = clearances.reduce(T::max)?;
+            .flatten()
+            .chain(super::edge_midpoints(seat.body(), face))
+            .map(clearance);
+        let within = if inside {
+            crate::spline_region::farthest_inside(seat.body(), face, band, clearance)
+        } else {
+            None
+        };
+        let far = boundary.chain(within).reduce(T::max)?;
         Some(geom_core::k_stats::decide_reported(
             OneNetRead::OffPatch,
             Margin::of(far),
             band,
         ))
     };
-    // A face's reading off the other's patch, or why it says nothing: its
-    // boundary first, then its inside, a cell of its chart at a time.
-    let parted = |(seat, face): (Seat<'_, T>, FaceKey), patch: &geom::NurbsSurface<T>| {
-        let mut boundary: Vec<_> = super::face_witnesses(seat.body(), face)
-            .into_iter()
-            .flatten()
-            .collect();
-        boundary.extend(super::edge_midpoints(seat.body(), face));
-        let inside = crate::spline_region::points_inside(seat.body(), face, band);
-        let mut end = AttemptEnd::Unread;
-        for points in core::iter::once(boundary).chain(inside) {
-            match farthest(seat, points, patch) {
-                Some(Ok(read)) if read.sign == Sign::Positive => return Ok(read.margin),
-                Some(Err(diag)) => end = AttemptEnd::Undecided(OneNetRead::erase(diag)),
-                Some(Ok(_)) | None => {}
-            }
-        }
-        Err(end)
+    // A face's reading off the other's patch, or why it says nothing.
+    let parted = |read: Option<Result<Decided, _>>| match read {
+        Some(Ok(read)) if read.sign == Sign::Positive => Ok(read.margin),
+        Some(Err(diag)) => Err(AttemptEnd::Undecided(OneNetRead::erase(diag))),
+        Some(Ok(_)) | None => Err(AttemptEnd::Unread),
     };
-    // `None` is the report of the points' attempt: the refusal says why the
+    // `None` is the report of the points' attempts: the refusal says why the
     // nets did not decide.
     let ended = |ending, report| Ended { ending, report };
-    let read = read_in_turn_with(OneNetRead::Pair, [Ask::Nets, Ask::Points], |ask, _| {
-        Ok::<_, core::convert::Infallible>(match ask {
-            Ask::Nets => match one_surface(na, nb, band) {
-                Ok(one) => {
-                    let aligned = materials_agree == one.charts_agree;
-                    Ok(Answered::with(
-                        SplinePair::One { aligned },
-                        (one.margin, one.margin),
-                    ))
+    let read = read_in_turn_with(
+        OneNetRead::Pair,
+        [Ask::Nets, Ask::Boundary, Ask::Inside],
+        |ask, _| {
+            Ok::<_, core::convert::Infallible>(match ask {
+                Ask::Nets => match one_surface(na, nb, band) {
+                    Ok(one) => {
+                        let aligned = materials_agree == one.charts_agree;
+                        Ok(Answered::with(
+                            SplinePair::One { aligned },
+                            (one.margin, one.margin),
+                        ))
+                    }
+                    Err(why) => Err(ended(nets_end(&why), Some(why))),
+                },
+                Ask::Boundary | Ask::Inside => {
+                    let inside = matches!(ask, Ask::Inside);
+                    parted(off(faces[0], nb, inside))
+                        .and_then(|first| Ok((first, parted(off(faces[1], na, inside))?)))
+                        .map(|read| Answered::with(SplinePair::NoOneRecord, read))
+                        .map_err(|ending| ended(ending, None))
                 }
-                Err(why) => Err(ended(nets_end(&why), Some(why))),
-            },
-            Ask::Points => parted(faces[0], nb)
-                .and_then(|first| Ok((first, parted(faces[1], na)?)))
-                .map(|read| Answered::with(SplinePair::NoOneRecord, read))
-                .map_err(|ending| ended(ending, None)),
-        })
-    });
+            })
+        },
+    );
     let read = match read {
         Ok(read) => read,
         Err(never) => match never {},
@@ -642,13 +645,16 @@ fn spline_pair<T: ScalarLanes>(
     }
 }
 
-/// The two readings of [`spline_pair`], in turn.
+/// The readings of [`spline_pair`], in turn.
 #[derive(Clone, Copy)]
 enum Ask {
     /// The two nets, for one surface.
     Nets,
-    /// Each face's points against the other's patch, for no one record.
-    Points,
+    /// Each face's boundary points against the other's patch, for no one
+    /// record.
+    Boundary,
+    /// The same, with points inside each face.
+    Inside,
 }
 
 /// How the nets' attempt ended.
