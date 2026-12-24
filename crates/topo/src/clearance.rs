@@ -6194,22 +6194,32 @@ fn measured_allowance<T: geom_core::Certifies>(
     crate::cover::RowAllowance::measured(envelope)
 }
 
-/// **A face's window on a periodic axis, started at its seam**: one whole
-/// turn from past the seam, so no window end lies inside the seam's
-/// enclosure and the strip between the seam and its copy a turn on is
-/// read once, at the window's top.
+/// **A face's window on a periodic axis, started off the face's lines**:
+/// one whole turn whose ends lie inside no line's enclosure, so the strip
+/// by which its end overlaps its start holds none of the face twice. Any
+/// whole turn holds the face, so the start concedes nothing.
 ///
-/// The current means is this key: where the window `w` on `axis` is the
-/// canonical turn ([`full_turn`]) and the face has a seam on the axis (an
-/// edge it uses twice, a line of the axis whose first use certifies), the
-/// window runs from the seam's far bound to that bound's copy a turn on,
-/// the far end outward ([`injective::turn_from`]). That is a whole turn
-/// wherever in its enclosure the seam lies and whatever the turn rounds
-/// to. Every other window, and a canonical turn on a face with no seam, is
-/// `w`, its far end outward: a line that such a window's end cuts is read
-/// at both ends
+/// The current means, where the window `w` on `axis` is the canonical turn
+/// ([`full_turn`]):
+///
+/// - on a face with a seam on the axis (an edge it uses twice, a line of
+///   the axis whose first use certifies), the turn from the seam's far
+///   bound;
+/// - on a face whose stored extent ([`Boundary::extent`]) leaves a gap
+///   round the turn and is not already inside the window off both its
+///   ends, the turn from inside the gap, which holds the extent as stored.
+///   It starts `1/√2` of the gap below the extent: an irrational part, so
+///   on a face whose ends are a rational part of a turn apart no halving
+///   of the window lands on one of its lines, as from the gap's middle a
+///   half-turn face's does. Where it starts moves the walk's grid and no
+///   verdict's reading.
+///
+/// Both end outward ([`injective::turn_from`]), a whole turn wherever in
+/// its enclosure the seam lies and whatever the turn rounds to. Every other
+/// window is `w`: a line at the canonical turn's end, on a face that spans
+/// the turn with no seam, is read at both ends
 /// (`work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md`).
-pub(crate) fn seam_start(
+pub(crate) fn turn_start(
     surface: &Surface<Interval>,
     boundary: &Boundary,
     axis: Axis,
@@ -6226,9 +6236,15 @@ pub(crate) fn seam_start(
             .filter(|i| i.held == axis && !i.full)
             .map(|i| i.at)
             .collect();
-        (ats.len() == 2 && ats[0].is_certified()).then(|| ats[0])
+        (ats.len() == 2 && ats[0].is_certified()).then(|| certified_hi(ats[0]))
     });
-    seam.map_or(w, |at| injective::turn_from(certified_hi(at)))
+    let gap = || {
+        let (lo, hi) = boundary.extent?[axis.index()];
+        let inside = w.0 < lo && hi < w.1;
+        let gap = injective::TURN - (hi - lo);
+        (!inside && gap > 0.0).then(|| lo - gap * core::f64::consts::FRAC_1_SQRT_2)
+    };
+    seam.or_else(gap).map_or(w, injective::turn_from)
 }
 
 /// **Which carriers are admitted, and the argument for each window.**
@@ -6462,8 +6478,8 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     }
     let (u, v) = if matches!(region, Region::Trimmed) {
         (
-            seam_start(&charted, &boundary, Axis::U, u),
-            seam_start(&charted, &boundary, Axis::V, v),
+            turn_start(&charted, &boundary, Axis::U, u),
+            turn_start(&charted, &boundary, Axis::V, v),
         )
     } else {
         (u, v)

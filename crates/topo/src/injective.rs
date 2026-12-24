@@ -68246,7 +68246,7 @@ mod presentation_rows {
     }
 
     /// **A window started at a seam is a whole turn from the seam's far
-    /// bound** (`clearance`'s `seam_start`), however wide the seam: it holds
+    /// bound** (`clearance`'s `turn_start`), however wide the seam: it holds
     /// every angle of the face, and no end of it lies inside the seam's
     /// enclosure. Red if it starts elsewhere, or ends short of a turn.
     #[test]
@@ -68256,7 +68256,7 @@ mod presentation_rows {
             b.edges[3].uses[0].iso.as_mut().unwrap().at = Interval::from_bounds(0.0, w);
             let again = b.edges[3].uses[0].clone();
             b.edges[3].uses.push(again);
-            let (lo, hi) = crate::clearance::seam_start(&cylinder(), &b, Axis::U, full_turn());
+            let (lo, hi) = crate::clearance::turn_start(&cylinder(), &b, Axis::U, full_turn());
             assert_eq!(lo, w, "from the seam's far bound");
             let copy = wrap_by(iv0(lo), 1.0);
             assert!(
@@ -68264,6 +68264,48 @@ mod presentation_rows {
                 "{w}: ({lo:e}, {hi}) is {:e} short of a turn",
                 TURN - (hi - lo)
             );
+        }
+    }
+
+    /// **A whole turn starts in the gap the face leaves**, where the face's
+    /// extent meets the canonical turn's end: a face from `0`, one up to a
+    /// turn, one ending an ulp past it, one astride `0`. The window holds a
+    /// whole turn and the extent as stored, off both its ends by a tenth of
+    /// a radian, so no cell reads the face's line a turn on, and no
+    /// halving of it, twelve deep, lands within `1e-9` of an end of a face
+    /// a half, a quarter or three quarters of a turn long. A face
+    /// already off both ends keeps the canonical turn, and so does one
+    /// spanning it. Red if the start stays, or leaves the gap.
+    #[test]
+    fn a_whole_turn_starts_in_the_gap_its_face_leaves() {
+        use core::f64::consts::PI;
+        let started = |lo: f64, hi: f64| {
+            let mut b = staircase(&[(lo, 0.0), (hi, 0.0), (hi, 1.0), (lo, 1.0)]);
+            b.extent = Some([(lo, hi), (0.0, 1.0)]);
+            crate::clearance::turn_start(&cylinder(), &b, Axis::U, full_turn())
+        };
+        for (lo, hi) in [
+            (0.0, 1.5),
+            (-2e-323, 1.5),
+            (4.8, TURN),
+            (4.8, TURN.next_up().next_up()),
+            (-0.5, 0.5),
+            (3.4, 6.6),
+        ] {
+            let (a, z) = started(lo, hi);
+            assert!(a + 0.1 < lo && hi + 0.1 < z, "[{lo}, {hi}]: ({a}, {z})");
+            let end = certified_hi(wrap_by(iv0(a), 1.0));
+            assert!(z >= end, "({a}, {z}) is short of a turn");
+        }
+        for (lo, hi) in [(0.0, PI), (-PI / 2.0, 0.0), (0.0, 1.5 * PI)] {
+            let (a, z) = started(lo, hi);
+            for end in [lo, hi] {
+                let part = (end - a) / (z - a) * 4096.0;
+                assert!((part - part.round()).abs() > 1e-6, "[{lo}, {hi}]: {part}");
+            }
+        }
+        for (lo, hi) in [(0.5, 1.5), (0.0, TURN), (-0.1, TURN)] {
+            assert_eq!(started(lo, hi), full_turn(), "[{lo}, {hi}]");
         }
     }
 
