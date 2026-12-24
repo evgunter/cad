@@ -3705,6 +3705,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 &replaced_in_sheet,
                 band,
             );
+            // question-mark: not-a-search — every face and band must read clear, and the loop
+            // ends early only on a request already refused.
             let sign =
                 clearance_sign(clear, EntityId::Face(face), convexity_of(reach.chain), band)?;
             if sign == Sign::Positive {
@@ -3962,6 +3964,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             );
             // The other band has no face yet: name its chain.
             let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
+            // question-mark: not-a-search — every face and band must read clear, and the loop
+            // ends early only on a request already refused.
             let sign = clearance_sign(clear, at, chain, band)?;
             if sign != Sign::Positive {
                 unclear.bound(
