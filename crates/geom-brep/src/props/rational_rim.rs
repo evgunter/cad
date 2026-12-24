@@ -795,6 +795,25 @@ mod tests {
         rational_vector_area_split(&e, pieces).0
     }
 
+    /// **The power form encloses the exact one past the binomials an
+    /// `f64` holds.** A Bernstein row of ones is the constant one, whose
+    /// power form is `1, 0, 0, …`: every coefficient holds its value at
+    /// degrees either side of 56, and at 130, past what a `u128` holds.
+    #[test]
+    fn the_power_form_of_one_holds_at_every_degree() {
+        for p in [7, 56, 57, 58, 130] {
+            let power = centred_power(&vec![Interval::one(); p + 1]);
+            assert_eq!(power.len(), p + 1);
+            for (k, c) in power.iter().enumerate() {
+                let want = if k == 0 { 1.0 } else { 0.0 };
+                assert!(
+                    c.is_certified() && c.lo() <= want && want <= c.hi(),
+                    "degree {p}, coefficient {k}: {c:?}"
+                );
+            }
+        }
+    }
+
     /// **A rim of degree past 3, or of weights spread over decades, holds
     /// its 40-digit truth at every resolution, and narrows** (the truths:
     /// mpmath at 40 digits on the carrier's own Cox–de Boor evaluation,

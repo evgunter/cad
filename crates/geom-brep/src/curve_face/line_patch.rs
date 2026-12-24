@@ -1465,6 +1465,34 @@ mod rows {
         NurbsSurface::new(knots(2), knots(1), control, weights).unwrap()
     }
 
+    /// **A form's product encloses the exact one past the binomials an
+    /// `f64` holds.** Forms of ones, whose product's coefficients are one,
+    /// at the degrees a patch of degree 14, 16, 30 and 64 both ways reads
+    /// its gradient at: every coefficient holds one at `Interval`, to
+    /// rounding, and reads it at `f64`.
+    #[test]
+    fn a_forms_product_encloses_at_every_degree() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        fn ones<T: Real>(du: usize, dv: usize) -> Form<T> {
+            Form {
+                du,
+                dv,
+                c: vec![T::one(); (du + 1) * (dv + 1)],
+            }
+        }
+        for (p, q) in [(14, 14), (16, 16), (30, 2), (64, 1)] {
+            let held = ones::<Interval>(p, q).times(&ones(p - 1, q));
+            assert_eq!((held.du, held.dv), (2 * p - 1, 2 * q));
+            for x in &held.c {
+                assert!(x.lo() <= 1.0 && 1.0 <= x.hi(), "({p}, {q}): {x:?}");
+                assert!(x.hi() - x.lo() < 1e-12, "({p}, {q}): {x:?}");
+            }
+            let read = ones::<f64>(p, q).times(&ones(p - 1, q));
+            assert!(read.c.iter().all(|x| (x - 1.0).abs() < 1e-12), "({p}, {q})");
+        }
+    }
+
     #[test]
     fn a_line_into_a_rational_quarter_crosses_it_once_where_the_circle_is() {
         // Along `+x` at y = 0.5: the circle is at x = √0.75.
