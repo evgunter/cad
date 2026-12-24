@@ -131,7 +131,7 @@ impl<T: Real> Wall<T> {
 /// square and their half-angles summing to a right angle), and a point `at`
 /// says which is asked for: each wall's own ruling nearest it. It chooses
 /// and is read for nothing else, so the line is built from the surfaces
-/// alone.
+/// alone, anchored at its own point nearest the world's origin.
 ///
 /// The ruling is decided across `reach` as one reading
 /// (`SharedRulingRead::Rulings`): how far the two walls' rulings stand
@@ -186,7 +186,7 @@ pub fn shared_ruling<T: Decide>(
     let miss = partner.distance(foot) + turn * reach.lever_from(foot).length();
     match decide(SharedRulingRead::Rulings, Margin::of(miss), band).map_err(|e| e.erased())? {
         Sign::Zero => Ok(Some(Line {
-            origin: foot,
+            origin: ruling.foot(Point3::origin()),
             dir: ruling.dir,
         })),
         Sign::Positive | Sign::Negative => Ok(None),
@@ -247,8 +247,10 @@ mod tests {
         }
     }
 
-    fn reach() -> ExtentBall<f64> {
-        ExtentBall::unsourced(Point3::origin(), 0.5)
+    /// The box of half-side 0.3 about `at`, in its ball.
+    fn reach(at: Point3<f64>) -> ExtentBall<f64> {
+        let half = v(0.3, 0.3, 0.3);
+        ExtentBall::of_box(at - half, at + half)
     }
 
     fn both_ways(
@@ -258,8 +260,8 @@ mod tests {
         // Beside the ruling, as an edge printed a little off it.
         let at = Point3::new(1e-7, -1e-7, 0.1);
         [
-            shared_ruling(a, b, at, reach(), band()),
-            shared_ruling(b, a, at, reach(), band()),
+            shared_ruling(a, b, at, reach(Point3::origin()), band()),
+            shared_ruling(b, a, at, reach(Point3::origin()), band()),
         ]
     }
 
@@ -306,7 +308,7 @@ mod tests {
         for side in [1.0, -1.0] {
             let want = v(1.0, 0.0, side).normalize();
             let at = Point3::origin() + want * 0.3;
-            let line = shared_ruling(&a, &b, at, ExtentBall::unsourced(at, 0.2), band());
+            let line = shared_ruling(&a, &b, at, reach(at), band());
             let Ok(Some(line)) = line else {
                 panic!("{side}: {line:?}");
             };

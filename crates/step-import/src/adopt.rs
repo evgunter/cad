@@ -33,7 +33,8 @@
 //! - `SharedRow` as the row of both charts that it is
 //!   ([`geom_brep::analytic_shared_row`]), as a path sweep states its
 //!   joints. Where one chart holds it as no row (a plane's axes askew to
-//!   it, a sphere's poles off it), as the must-carry rule describes it,
+//!   it, a sphere's poles off it), or a ruling runs to a cone's apex, as the
+//!   must-carry rule describes it,
 //!   the pair among its answers, since the locus was built from both;
 //! - `Wrap` where one face of a periodic surface bounds both uses;
 //! - `Chart` as the image in one surface's chart, declared by its mapped
@@ -348,14 +349,14 @@ fn adopt_edges(
                 unreachable!("{k:?} names a face's surface `attach_surfaces` attached: {miss}")
             })
         };
+        let walls = [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))];
+        // A row that runs to a cone's apex has no certificate there.
         let row = match &edge.description {
-            Description::SharedRow => geom_brep::analytic_shared_row(
-                pair,
-                [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],
-                &edge.carrier,
-                interval,
-                band,
-            ),
+            Description::SharedRow
+                if !geom_brep::row_reaches_a_singularity(walls, &edge.carrier, interval, band) =>
+            {
+                geom_brep::analytic_shared_row(pair, walls, &edge.carrier, interval, band)
+            }
             _ => None,
         };
         let (candidate, mut description) = match &edge.description {
@@ -371,7 +372,7 @@ fn adopt_edges(
                 },
             ),
             // A plane's or a sphere's chart may hold the shared locus as no
-            // row.
+            // row, or a cone's as one that reaches its apex.
             Description::Tangent | Description::SharedRow => {
                 let reach_read = topo::wedge_reach(
                     body,
@@ -382,7 +383,7 @@ fn adopt_edges(
                 );
                 let reach = reach_read.bounds();
                 let description = match must_carry_rung(
-                    [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],
+                    walls,
                     &edge.carrier,
                     interval,
                     reach,

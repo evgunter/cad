@@ -6,8 +6,8 @@
 //! apertures, and classifies none of one aperture. The circle is closed
 //! form in both.
 
-use geom::{Circle, Curve3, Surface};
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Size};
+use geom::{Circle, Curve3, Frame, HalfAngle, Surface};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Size};
 
 use crate::dihedral::decide;
 use crate::extent::ExtentBall;
@@ -21,6 +21,13 @@ geom_core::decisions! {
         MeridiansPart,
         /// The circle has a radius.
         Radius,
+    }
+}
+
+fn cone<T: Real>(s: &Surface<T>) -> Option<(Frame<T>, HalfAngle<T>)> {
+    match *s {
+        Surface::Cone { frame, half_angle } => Some((frame, half_angle)),
+        _ => None,
     }
 }
 
@@ -43,14 +50,7 @@ pub fn coaxial_cones_circle<T: Decide>(
     reach: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Curve3<T>>, Indeterminate> {
-    let (
-        &Surface::Cone { frame, half_angle },
-        &Surface::Cone {
-            frame: next,
-            half_angle: next_angle,
-        },
-    ) = (a, b)
-    else {
+    let (Some((frame, half_angle)), Some((next, next_angle))) = (cone(a), cone(b)) else {
         return Ok(None);
     };
     let read =
@@ -90,7 +90,6 @@ pub fn coaxial_cones_circle<T: Decide>(
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom::{Frame, HalfAngle};
     use geom_core::{RigidMotion, Tol, UnitVec3, Vec3};
 
     fn band() -> Band {
@@ -116,7 +115,8 @@ mod tests {
         at: (f64, f64),
     ) -> [Result<Option<Curve3<f64>>, Indeterminate>; 2] {
         let at = Point3::new(at.0, 0.0, at.1);
-        let reach = ExtentBall::unsourced(at, 0.5);
+        let half = Vec3::new(0.3, 0.3, 0.3);
+        let reach = ExtentBall::of_box(at - half, at + half);
         [
             coaxial_cones_circle(a, b, at, reach, band()),
             coaxial_cones_circle(b, a, at, reach, band()),

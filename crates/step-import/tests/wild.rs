@@ -36,7 +36,7 @@ use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 /// The imports-class corpus: files that import to a first-class,
 /// tier-valid body, each with an oracle-derived `.expect` sidecar.
-pub(crate) const WILD_IMPORTS: [&str; 12] = [
+pub(crate) const WILD_IMPORTS: [&str; 13] = [
     "adafruit/328_2500mAh_battery.step",
     "adafruit/1982_MPR121.step",
     "adafruit/805_slide_switch.step",
@@ -52,6 +52,9 @@ pub(crate) const WILD_IMPORTS: [&str; 12] = [
     "occ-oss/b123d_nema17_bracket.step",
     // Siemens NX, by ST-Developer.
     "openbot/Name_Back.step",
+    // A slot countersunk along its length: a cone at each end, and flat
+    // walls tangent to them along rulings that run to their apexes.
+    "openbot/glue_connector_bottom.step",
     // Zoo's writer: a cylinder in an AP242 file.
     "zoo/helix_defaults_negative_extrude_output.step",
     // Five solids placed as an assembly, AP242.
@@ -66,7 +69,7 @@ const TAIL_TURBINE_BY_EPS: &str = "tier_gate's cell at this ε";
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose — or, for a file
 /// that refuses by ε, [`TAIL_TURBINE_BY_EPS`].
-const WILD_REFUSALS: [(&str, &str); 14] = [
+const WILD_REFUSALS: [(&str, &str); 13] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -113,11 +116,6 @@ const WILD_REFUSALS: [(&str, &str); 14] = [
     // M7-5 seam re-mint flipped both to `WILD_IMPORTS`.
     //
     // Each file below refuses for one cause its tracker row owns.
-    // `an-imported-tangency-with-no-closed-form-locus-refuses`.
-    (
-        "openbot/glue_connector_bottom.step",
-        "a tangency of its plane and its cone with no closed-form locus",
-    ),
     // `degenerate-toroidal-surface-imports-as-a-spindle-sheet`.
     (
         "openbot/glue_connector_top_A.step",

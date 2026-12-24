@@ -163,8 +163,8 @@ pub fn shared_section_circle<T: Decide>(
             .collect();
         (along, lean, sites, next.tube.get())
     } else if let Surface::Sphere { frame, radius } = *other {
-        let ball = frame.origin();
-        let along = bend.axis.cross(ball - bend.center);
+        let point = frame.origin();
+        let along = bend.axis.cross(point - bend.center);
         match decide(
             SectionCircleRead::SectionPlane,
             Margin::of(along.norm()),
@@ -176,7 +176,7 @@ pub fn shared_section_circle<T: Decide>(
             Sign::Zero | Sign::Negative => return Ok(None),
         }
         let along = UnitVec3::squared(along);
-        let sites = bend.ends(along.get()).map(|p| (p, ball));
+        let sites = bend.ends(along.get()).map(|p| (p, point));
         (along, T::zero(), sites.to_vec(), radius.get())
     } else {
         return Ok(None);

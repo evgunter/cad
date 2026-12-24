@@ -70,6 +70,30 @@ pub fn analytic_shared_row<T: Decide>(
     ))
 }
 
+/// **Whether `carrier` over `(t0, t1)` is a row that reaches a singular
+/// point of either wall's chart**, decided: a cone's ruling to its apex.
+/// The shared row's certificate refuses such a row
+/// ([`RowRefusal::Singular`]). False for a wall it is no row of, and where
+/// the reading is undecided, which that certificate meets and reports.
+pub fn row_reaches_a_singularity<T: Decide>(
+    walls: [(SurfaceKey, &Surface<T>); 2],
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> bool {
+    walls.into_iter().any(|(key, wall)| {
+        crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band).is_ok_and(|image| {
+            matches!(
+                row_clear_of_singularities(key, wall, &image, (t0, t1), band),
+                Err(CertifyError::Row {
+                    refusal: RowRefusal::Singular,
+                    ..
+                })
+            )
+        })
+    })
+}
+
 /// **A row of `wall` keeps clear of its chart's singular points over
 /// `(t0, t1)`**, where its normal is smooth. A cone's row
 /// must not reach its apex (`v = 0`): a parallel's `v` is decided nonzero,

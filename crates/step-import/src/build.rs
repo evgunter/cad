@@ -876,7 +876,8 @@ fn analytic_pair(
     // tangent along. The section of two cones, or of a cone and a cylinder,
     // pinches on that pose and does not say that it is tangent, so the
     // ruling is asked first.
-    if matches!(spec.carrier, Curve3::Line(_))
+    let straight = matches!(spec.carrier, Curve3::Line(_));
+    if straight
         && ruling_at(spec, (sa, sb), region, file.band())
             .map_err(|source| ambiguous(id, &source, file))?
             .is_some()
