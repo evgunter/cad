@@ -44,8 +44,8 @@
 //!
 //! An edge lying on a leg's own circle — the leg runs along it — grazes
 //! where the path reaches it; a first leg that turns at its corner short
-//! of it does not. A parallel past the band from a parallel leg is not on
-//! it, and is no meeting, read by the distance between the two circles
+//! of it does not. A parallel past twice the band from a parallel leg is not
+//! on it, and is no meeting, read by the distance between the two circles
 //! ([`region::Course::clear_of`]): by the torus's top and bottom circles
 //! their planes are one to second order, and do not tell them apart.
 //!
@@ -109,7 +109,8 @@
 //! - `TorusRegionRead::Component`: which of the two curves that a plane,
 //!   or the sphere square to the torus along a parallel leg, cuts from the
 //!   torus a root lies on, an edge's offset from a leg's plane it is
-//!   parallel to, and a parallel's distance from a parallel leg, from below.
+//!   parallel to, and how far a parallel stands from a parallel leg past the
+//!   band.
 //! - `geom_brep::OnSurfaceRead::LegClear`: how far a leg's nearer extreme
 //!   stands from an edge's plane past what the edge stands off the
 //!   torus. `geom_brep::OnSurfaceRead::EndClear`: a crossing's distance from
@@ -1405,6 +1406,60 @@ mod tests {
         }
     }
 
+    /// **A leg slips through no corner beside an edge that stands off the
+    /// torus.** A patch over `0.4 < u < 2` whose lower parallel stands `n`
+    /// bands off along the normal and `t` over the leg, its meridians ending
+    /// `l` over the leg and `r` under it, each end within the band of one vertex
+    /// that is within the band of the parallel's. The leg passes under the one
+    /// and over the other. From a point well outside the patch it must not read
+    /// inside.
+    ///
+    /// Read by its distance from the leg alone, the parallel is past the band
+    /// and called clear, and the leg then meets the far meridian from within.
+    #[test]
+    fn a_leg_slips_through_no_corner_beside_an_edge_off_the_torus() {
+        let b = 1e-9;
+        let band = Band::new(0.5 * b, b).unwrap();
+        let corners = [
+            (0.99, 0.2, 1.6, -1.25),
+            (0.99, 0.3, 1.6, -1.3),
+            (0.9, 0.5, 1.6, -1.1),
+            (0.0, 1.05, 1.1, -0.9),
+            (0.0, 0.2, 1.6, -1.25),
+        ];
+        for (n, t, l, r) in corners {
+            for v0 in [0.0, 0.8, FRAC_PI_2, 2.0] {
+                for off in [n, -n] {
+                    let (us, v1) = ((0.4, 2.0), v0 + 1.0);
+                    let over = |bands: f64| v0 + bands * b / MINOR;
+                    let mut low = parallel_arc(over(t), us, true, 1);
+                    let (sin, cos) = sin_cos(over(t));
+                    let tube = MINOR + off * b;
+                    low.carrier = geom::Curve3::circle(
+                        Point3::new(0.0, 0.0, tube * sin),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        geom_core::Size::fixture(R + tube * cos),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    );
+                    let mut left = meridian_arc(us.0, (over(l), v1));
+                    left.forward = false;
+                    let region = region(
+                        R,
+                        MINOR,
+                        vec![
+                            low,
+                            meridian_arc(us.1, (over(r), v1)),
+                            parallel_arc(v1, us, false, 3),
+                            left,
+                        ],
+                    );
+                    let got = region.contains(at(-1.0, v0), band);
+                    assert_ne!(got, Ok(Some(true)), "{off} off, {t}, {l}, {r} at v {v0}");
+                }
+            }
+        }
+    }
+
     /// **A leg ending in band of an edge's plane sets the path aside.** A
     /// parallel leg read across a meridian arc's plane, bounded so its end
     /// lies `5e-9` (in the band's gap) short of that plane: the leg's
@@ -1712,21 +1767,10 @@ mod tests {
     }
 
     /// [`a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation`]'s
-    /// count: 35 while a leg's plane squared its curve's normal again
-    /// (`SurfaceCurve::plane_surface`), 33 with the normal held as the
-    /// curve's frame holds it; either re-square (the whole frame, or the
-    /// normal alone) puts it back to 35. With the plane door's roots
-    /// posed from the belly ([`geom::ConicPoly::roots_from`]) beside it,
-    /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
-    /// 19 with both from the pinned `libm`; 28 since the patch's frames'
-    /// seams are squared as `a × (u × a)`: the 19 stand, and nine more
-    /// queries on the parallel legs `v0` and `v1` (stations 0.02 to 0.95,
-    /// eight `1e-8` inside and one outside) have one frame refuse at
-    /// `geom_brep::EdgeFacePose::PlaneOffset` where another answers, the frames'
-    /// last bits choosing which. 29 with a parallel edge read by its distance
-    /// from a parallel leg: one query left the count, every frame answering
-    /// it, and two entered that every frame refuses, by different margins.
-    /// The row asserts that no frame answers against another.
+    /// count: the queries at the band's escalation that some frame answers or
+    /// refuses otherwise than the first, by its last bits. It may rise or fall
+    /// with nothing wrong. What must hold is the row's other assertion, that
+    /// no frame answers against another.
     const KEPT_TORUS: usize = 29;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of

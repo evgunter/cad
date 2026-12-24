@@ -5929,7 +5929,9 @@ struct RegionMemo {
     stations: BTreeMap<(bool, usize, u64, u64), Option<FaceContainment>>,
     /// The sides stations were asked for ([`Self::side`]), by the same key: a
     /// head asks one again where its course and its own end stand at one
-    /// place.
+    /// place. Not [`Self::stations`]: that door places a witness at the
+    /// sweep's band and says which cell holds it, and this one says the side
+    /// at the trim's own error.
     sides: BTreeMap<(bool, usize, u64, u64), CellRegion>,
     /// Each window's boundary lifted, once: every cell of the window
     /// reads it.
