@@ -566,11 +566,13 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             &m.faces,
         )?);
     }
-    crate::replace_face::move_points_then_rechart(&mut work, &moved, charts, &specs, tol)?;
+    crate::replace_face::move_points_then_rechart(&mut work, &moved, charts, &specs, tol)
+        .map_err(|error| crate::replace_face::corners_passed(error, &specs))?;
     // Tiers 1 and 2 over the WHOLE clone, in one walk (`Scope`'s docs
     // carry the account of what stays linear in the body).
     work.close_gated("offset_planes_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
+    crate::replace_face::moved_edges_apart(&staged, specs.iter().map(|&(e, _)| e), band)?;
     let joins =
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);

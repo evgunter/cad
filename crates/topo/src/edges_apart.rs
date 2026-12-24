@@ -1,0 +1,125 @@
+//! **A moved face's boundary meets itself only at its corners**: the one
+//! reading that every door which moves a face's edges asks of the body it
+//! made, before the body is read any further.
+//!
+//! Every edge that moved is read against every other edge of each face it
+//! bounds, of the same loop or another, on any carrier
+//! ([`crate::census::meet_off_joints`]). A pair that meets anywhere but at a
+//! corner the two share refuses, and so does one that is not read to an
+//! answer.
+//!
+//! **What rests on it.** A corner solve and an edge's section each read one
+//! corner or edge alone, so neither sees two edges carried across each
+//! other. The shell's reading of two walls against each other
+//! (`shell::walls_cross`) cuts each by the line their planes share, which
+//! is what the face covers only where its boundary is simple.
+//!
+//! **What it does not read** is which side of a loop another stands on: a
+//! hole carried whole past its face's outline meets no edge of it. Tier 3
+//! refuses that (its check 9), and a draft reads it (`draft::rings_nest`).
+
+use std::cell::OnceCell;
+use std::collections::BTreeSet;
+
+use geom_brep::curve_pair::MeetUnread;
+use geom_core::{Band, Indeterminate};
+
+use crate::body::Body;
+use crate::census::{OffJoints, meet_off_joints};
+use crate::entity::{EdgeKey, EntityId, FaceKey};
+use crate::live::proven;
+use crate::separating::{Item, apart_by};
+
+/// Two edges of `face`'s boundary that are not shown to meet at their
+/// corners alone.
+pub(crate) struct EdgesMeet {
+    /// The face.
+    pub(crate) face: FaceKey,
+    /// The two edges, one that moved first.
+    pub(crate) edges: [EdgeKey; 2],
+    /// What the reading came to.
+    pub(crate) how: HowEdgesMeet,
+}
+
+/// What a pair of edges that refuses reads as ([`EdgesMeet`]).
+#[derive(Debug)]
+pub(crate) enum HowEdgesMeet {
+    /// They meet away from every corner they share.
+    Meet,
+    /// A decision of the reading fell in the band.
+    Undecided(Indeterminate),
+    /// The reading did not run to an answer.
+    Unread(MeetUnread),
+}
+
+/// **Whether an edge of `moved` meets another edge of one of `faces` it
+/// bounds** anywhere but at a corner the two share (module docs). A pair
+/// decided to meet refuses ahead of one left undecided, and the faces are
+/// read in the order given.
+///
+/// # Errors
+///
+/// The pair.
+pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    body: &Body<T>,
+    faces: impl IntoIterator<Item = FaceKey>,
+    moved: &BTreeSet<EdgeKey>,
+    band: Band,
+) -> Result<(), EdgesMeet> {
+    let mut undecided = None;
+    // Two faces may share both edges of a pair.
+    let mut read = BTreeSet::new();
+    for face in faces {
+        // Each edge once, a wrap edge's two sides being one, with its cover.
+        let mut seen = BTreeSet::new();
+        let edges: Vec<(EdgeKey, OnceCell<_>)> = body
+            .proven_face(face)
+            .half_edges()
+            .into_iter()
+            .map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).edge)
+            .filter(|&edge| seen.insert(edge))
+            .map(|edge| (edge, OnceCell::new()))
+            .collect();
+        for (i, (a, cover_a)) in edges.iter().enumerate() {
+            for (b, cover_b) in &edges[i + 1..] {
+                let (&edge, &other) = if moved.contains(a) { (a, b) } else { (b, a) };
+                if !moved.contains(&edge) {
+                    continue;
+                }
+                let of = |held: &OnceCell<_>, edge| {
+                    // cover-reader: prunes — two edges of one face whose covers clear are never handed to the meeting reader: a bigger cover costs a pair the exact reading
+                    held.get_or_init(|| crate::cover::edge_cover(body, edge).ok())
+                        .clone()
+                };
+                if apart_by(
+                    (body, Item::Edge(*a)),
+                    (body, Item::Edge(*b)),
+                    &[],
+                    0.0,
+                    band,
+                    (&|_| of(cover_a, *a), &|_| of(cover_b, *b)),
+                ) || !read.insert((*a.min(b), *a.max(b)))
+                {
+                    continue;
+                }
+                let how = match meet_off_joints(body, edge, other, band) {
+                    OffJoints::OnlyJoined => continue,
+                    OffJoints::Meet => HowEdgesMeet::Meet,
+                    OffJoints::Undecided(source) => HowEdgesMeet::Undecided(source),
+                    OffJoints::Unread(why) => HowEdgesMeet::Unread(why),
+                };
+                let met = matches!(how, HowEdgesMeet::Meet);
+                let found = EdgesMeet {
+                    face,
+                    edges: [edge, other],
+                    how,
+                };
+                if met {
+                    return Err(found);
+                }
+                undecided.get_or_insert(found);
+            }
+        }
+    }
+    undecided.map_or(Ok(()), Err)
+}

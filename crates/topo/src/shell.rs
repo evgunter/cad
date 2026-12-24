@@ -1101,14 +1101,14 @@ impl<T: Real> AsShelled<'_, T> {
                 f,
                 "a wall this thick carries an edge of a face into another edge of that face, \
                  where the two share no corner, and the shell adds none. Recourse: \
-                 {THINNER_WALL}, or turn a round wall so that its seam stands clear of the \
-                 other edge"
+                 {THINNER_WALL}, or, where one of them is a round wall's seam, turn that wall \
+                 so that the seam stands clear of the other"
             ),
             R::MovedCornersPass { .. } => write!(
                 f,
                 "a wall this thick carries two corners of a face past each other along the edge \
-                 between them. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
-                 stands farther from the other corner"
+                 between them. Recourse: {THINNER_WALL}, or, where a round wall's seam ends at \
+                 one of them, turn that wall so that the seam stands farther from the other"
             ),
             R::CornerSection {
                 verdict: verdict @ crate::offset_derive::CornerVerdict::NoRoot,
@@ -5271,8 +5271,10 @@ fn footprints_may_overlap<T: Decide>(
 /// transversal (they diverge across the pair by more than the band),
 /// both faces are cut by `L`, the line the two planes share, and the
 /// two sets of `L` they cover are compared. Two planar regions in
-/// transversal planes meet only on `L`, so the pair is clear exactly
-/// when those sets meet only where the two faces are joined: along a
+/// transversal planes meet only on `L`, and a face with a simple boundary
+/// covers just its cut of `L`. Every offset door has read the boundaries
+/// of the faces it moved as simple ([`crate::edges_apart`]), so the pair is
+/// clear exactly when those sets meet only where the two faces are joined: along a
 /// moved common edge, which lies on `L` and which both faces hold, or
 /// at a shared vertex. So the overlap of the two sets, less every
 /// moved common edge and every shared vertex (widened to twice the

@@ -1240,57 +1240,28 @@ impl<T: Real> Plan<T> {
 }
 
 impl<T: geom_brep::ScalarLanes> Plan<T> {
-    /// The two faces that meet where two edges or vertices of `face`'s
-    /// boundary do: the ones across them from `face`, a drafted wall
-    /// first. An edge between two faces that stand still is moved at an
-    /// end, by the wall there. Where neither side has a drafted wall, or
-    /// both have one and the same, `face` stands for one of them.
-    fn named_at_a_contact(
+    /// The two faces that meet where two edges of `face`'s boundary do: the
+    /// ones across them from `face`, a drafted wall first. An edge between
+    /// two faces that stand still is moved at an end, by the wall there.
+    /// Where neither side has a drafted wall, or both have one and the same,
+    /// `face` stands for one of them.
+    fn named_where_edges_meet(
         &self,
         staged: &Body<T>,
         face: FaceKey,
-        contact: crate::validate::RingContact,
+        [a, b]: [EdgeKey; 2],
     ) -> (FaceKey, FaceKey) {
-        use crate::validate::RingContact as C;
-        let first = |lp| Cell::Vertex(loop_vertices(staged, lp)[0]);
-        let (a, b) = match contact {
-            C::Vertex {
-                ring_vertex,
-                outer_vertex,
-            } => (Cell::Vertex(ring_vertex), Cell::Vertex(outer_vertex)),
-            C::VertexOnEdge {
-                ring_vertex,
-                outer_edge,
-            } => (Cell::Vertex(ring_vertex), Cell::Edge(outer_edge)),
-            C::OuterVertexOnEdge {
-                outer_vertex,
-                ring_edge,
-            } => (Cell::Edge(ring_edge), Cell::Vertex(outer_vertex)),
-            C::Edge {
-                ring_edge,
-                outer_edge,
-            }
-            | C::EdgesMeet {
-                ring_edge,
-                outer_edge,
-            } => (Cell::Edge(ring_edge), Cell::Edge(outer_edge)),
-            C::Circles {
-                ring_loop,
-                outer_loop,
-            } => (first(ring_loop), first(outer_loop)),
-        };
-        let across = |cell: Cell| {
+        let across = |edge: EdgeKey| {
             let drafted = |f: &FaceKey| self.wall_of(*f).is_some();
-            let mut beside = faces_at(staged, cell);
-            let at_an_end = match cell {
-                Cell::Edge(edge) if !beside.iter().any(drafted) => {
-                    let (from, to) = crate::query::edge_ends(staged, edge);
-                    [from, to]
-                        .into_iter()
-                        .flat_map(|v| staged.faces_of_vertex_linked(v))
-                        .find(drafted)
-                }
-                _ => None,
+            let mut beside = crate::edge_faces(staged, edge).to_vec();
+            let at_an_end = if beside.iter().any(drafted) {
+                None
+            } else {
+                let (from, to) = crate::query::edge_ends(staged, edge);
+                [from, to]
+                    .into_iter()
+                    .flat_map(|v| staged.faces_of_vertex_linked(v))
+                    .find(drafted)
             };
             beside.retain(|&f| f != face);
             beside.sort_by_key(|f| !drafted(f));
@@ -1690,50 +1661,30 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
 }
 
 /// **The boundary of every changed face is simple, and its loops stand
-/// apart**: read edge against edge, within a loop
-/// ([`crate::validate::loop_own_contact`]) and between two
-/// ([`crate::validate::ring_outer_contact`]), as the at-rest gate reads a
-/// hole against its outer loop.
+/// apart**: each edge that moved read against every other edge of the face,
+/// of its own loop or another ([`crate::edges_apart`]).
 fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     staged: &Body<T>,
     plan: &Plan<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
-    use crate::validate::{RingOuterVerdict, loop_own_contact, ring_outer_contact};
-    let moved = |edge: EdgeKey| plan.specs.iter().any(|&(e, _)| e == edge);
-    for face in plan.changed_walls_first() {
-        let loops: Vec<LoopKey> = staged
-            .proven_face(face)
-            .loops()
-            .map(|(lp, ..)| lp)
-            .collect();
-        for (i, &lp) in loops.iter().enumerate() {
-            let own = core::iter::once_with(|| loop_own_contact(staged, lp, &moved, band));
-            let with_rest = loops[i + 1..]
-                .iter()
-                .map(|&ring| ring_outer_contact(staged, lp, ring, band));
-            for read in own.chain(with_rest) {
-                match read {
-                    RingOuterVerdict::Disjoint => {}
-                    RingOuterVerdict::Contact(contact) => {
-                        let (wall, other) = plan.named_at_a_contact(staged, face, contact);
-                        return Err(DraftError::Interfere { wall, other });
-                    }
-                    RingOuterVerdict::Escalated(source) => {
-                        return Err(DraftError::Undecided {
-                            wall: None,
-                            question: DraftQuestion::Interference,
-                            source,
-                        });
-                    }
-                    RingOuterVerdict::Unread(why) => {
-                        return Err(DraftError::BoundaryUnread { face, why });
-                    }
-                }
+    use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    let moved = plan.specs.iter().map(|&(e, _)| e).collect();
+    edges_stand_apart(staged, plan.changed_walls_first(), &moved, band).map_err(|found| {
+        let face = found.face;
+        match found.how {
+            HowEdgesMeet::Meet => {
+                let (wall, other) = plan.named_where_edges_meet(staged, face, found.edges);
+                DraftError::Interfere { wall, other }
             }
+            HowEdgesMeet::Undecided(source) => DraftError::Undecided {
+                wall: None,
+                question: DraftQuestion::Interference,
+                source,
+            },
+            HowEdgesMeet::Unread(why) => DraftError::BoundaryUnread { face, why },
         }
-    }
-    Ok(())
+    })
 }
 
 /// The cell pairs the clearance engine may read for one pair of faces: a
