@@ -322,6 +322,8 @@ mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
+#[path = "a_turned_prism_with_a_flat_bulge_keeps_its_volume.rs"]
+mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
 mod a_turned_spindle_body_stays_finished;
 #[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
@@ -334,6 +336,8 @@ mod a_vertex_on_a_grazing_plane;
 mod a_vertex_piercing_a_lens_wall;
 #[path = "a_wall_against_itself_at_its_collapsed_side.rs"]
 mod a_wall_against_itself_at_its_collapsed_side;
+#[path = "a_wall_beside_a_pinched_cap.rs"]
+mod a_wall_beside_a_pinched_cap;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
