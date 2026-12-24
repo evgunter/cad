@@ -71,3 +71,10 @@ Build the rule as ruled above. **Tier: dual, letter M**: the reading is under ev
 - Every witness under *Reach* moves to its event, or its row says what stops it now. A body that builds is held to a volume that an independent computation gives.
 - `RUN_PAST_THE_BOUNDARY` goes, or is left with a stated case. A root read on the face with a piece off it and no boundary meeting between contradicts the boundary pass: decide whether that is a fault or a refusal, by `[loud-failure]`, and say why.
 - C5's *Not yet* entry goes with it.
+
+## Built (2026-12-24, branch `splice/joined-run-boundary`)
+
+- **One path.** An end's stretch is read by the reading that an inside crossing's is (`face_reading::on_the_trim`), from the end and not from the root (`past_an_end`, `Stored::at_end`). The run between the two is on the surface throughout, so what is on the one's stretch is on the other's. So both orientations, both silent siblings, a run of several roots and an end that is its own root are one case, and no searched root is stored.
+- **`RUN_PAST_THE_BOUNDARY` is gone**, and with it the reading that could contradict the boundary pass: nothing reads a joined run's side of the trim any more, so there is no contradiction left to call a fault or a refusal.
+- **The witnesses.** The unit rows read the edge. The needle's three `A`-first cells reach the corner's crossing refusal, as the `B`-first ones do. The six cone poses build in all four operations, and so do four on a cylinder, each held to the volume the chords give (`sweep`'s `a_rim_between_the_crossing_and_the_edges_end_is_met`).
+- **What stops short.** With the boundary past the crossing on a curved wall, the split is made and the piece back to the end refuses, on an open question: `a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface`, which has the counts.

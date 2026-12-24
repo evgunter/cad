@@ -3,9 +3,10 @@
 //! `crates/geom-brep/README.md`): the one reading of a run of the span
 //! that the face's boundary reaches, for the off-face reading
 //! ([`super::carrier_touch::off_face`], which the face reading's windows
-//! read too), wherever the boundary reaches a cluster's ball. The run is walked by the off-face reading's
-//! one walk ([`super::carrier_touch::Walk::read_run`]); this module is
-//! what the walk makes of each piece.
+//! read too), wherever the boundary reaches a cluster's ball. The run is
+//! walked by the off-face reading's one walk
+//! ([`super::carrier_touch::Walk::read_run`]); this module is what the walk
+//! makes of each piece.
 //!
 //! The face's side of the run is read at the span's meetings with the
 //! face's boundary and between them:

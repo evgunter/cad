@@ -575,6 +575,10 @@ The fourth has one question and one answer, for every reader:
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
+- a piece of a span that stays on a curved surface from one end to the
+  other, as a split where the span meets the boundary can leave: its
+  root is neither end's, and the Boolean refuses it
+  (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`);
 - two readers that still place such roots by a rule of their own
   (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,
   `work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
