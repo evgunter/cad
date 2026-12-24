@@ -213,7 +213,8 @@ while IFS=$'\t' read -r mode pkg module _; do
   run_plain "$pkg" "$module"
 done <<<"$roster"
 
-for eps in 1e-6 1e-9 1e-12; do
+# The least ε the rows run at is named once, in .config/least-eps.
+for eps in 1e-6 1e-9 "$(cat .config/least-eps)"; do
   corpus="$outdir/.corpus-$eps.csv"
   demos="$outdir/.demos-$eps.csv"
   merged="$outdir/$prefix$eps.csv"

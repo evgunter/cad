@@ -53,7 +53,7 @@ both shapes.
 ## More witnesses: a ring on a cone wall (GERM, `germ/cone-ring-volume`)
 
 A cone wall with a hole now measures too: the cone's closed form reads
-every loop's vector area (`geom_brep::props::cone_face_closed_form`).
+every loop's vector area (`geom_brep::props::cone_face_contribution`).
 `mesh::tessellate` refuses those bodies with the same
 `RingOnCurvedFace` (`crates/mesh/src/curved.rs`, the ring check at the
 top of the curved patch). Witness: T1's ∪ in both member orders and

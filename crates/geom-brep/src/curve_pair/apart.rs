@@ -19,6 +19,7 @@
 //! never shown apart wrongly.
 
 mod nets;
+mod parts;
 
 use geom::Curve3;
 use geom_core::interval::Interval;
@@ -26,6 +27,7 @@ use geom_core::{Band, Decide, Point3, SpanLocate, Vec3};
 
 use super::Span;
 use nets::{Net, Node, Run, Way, across, between, search, strip};
+pub(super) use parts::parts;
 
 /// How many pairs of pieces, or of runs of them, one pair of spans may
 /// have read.
@@ -95,17 +97,14 @@ pub(super) fn least_way<T: Decide>(
 /// ([`Span::joined`]); `None` where it has none ([`NotApart::Unread`]).
 fn pieces<T: Decide>(span: &Span<'_, T>) -> Option<Run<3>> {
     let (t0, t1) = span.params();
-    let mut pieces = match span.carrier() {
+    let nets = |pieces: Vec<Bezier<T>>| pieces.into_iter().map(|piece| piece.net).collect();
+    let mut pieces: Vec<Vec<Weighted<T>>> = match span.carrier() {
         Curve3::Line(_) => vec![vec![
             Weighted::on(span.carrier().eval(t0)),
             Weighted::on(span.carrier().eval(t1)),
         ]],
         Curve3::Circle(_) | Curve3::Ellipse(_) => arcs(span.carrier(), (t0, t1))?,
-        Curve3::Nurbs(curve) => spline(curve, (t0, t1))?,
-        Curve3::Periodic(curve) => {
-            let view = curve.clamped_view(outer((t0, t1))?).ok()?;
-            spline(&view, (t0, t1))?
-        }
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => nets(splines(span)?),
         Curve3::Spiric { .. } => return None,
     };
     let (start, stop) = span.end_points();
@@ -122,6 +121,28 @@ fn pieces<T: Decide>(span: &Span<'_, T>) -> Option<Run<3>> {
         })
         .collect::<Option<Vec<_>>>()?;
     Run::over(&nets)
+}
+
+/// One Bézier piece of a spline span.
+struct Bezier<T: Decide> {
+    net: Vec<Weighted<T>>,
+    /// The parameters it runs over.
+    run: (T, T),
+    /// Whether it starts at a crease of the carrier.
+    creased: bool,
+}
+
+/// A spline span's pieces, in order; `None` for any other carrier, or
+/// where it has none.
+fn splines<T: Decide>(span: &Span<'_, T>) -> Option<Vec<Bezier<T>>> {
+    match span.carrier() {
+        Curve3::Nurbs(curve) => spline(curve, span.params()),
+        Curve3::Periodic(curve) => spline(
+            &curve.clamped_view(outer(span.params())?).ok()?,
+            span.params(),
+        ),
+        _ => None,
+    }
 }
 
 /// A node at the span's scalar, homogeneous, the enclosure of what it was
@@ -212,12 +233,12 @@ fn arcs<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<Vec<Vec<Weig
 /// **A spline's Bézier pieces over `(t0, t1)`**, by knot insertion at its
 /// scalar ([`geom::NurbsCurve3::refine_knots`]). A span whose ends are
 /// wider than points is cut outside them, so its pieces hold it.
-fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<Vec<Weighted<T>>>> {
+fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<Bezier<T>>> {
     let degree = curve.degree();
-    let runs: Vec<(f64, usize)> = curve
-        .knot_values()
-        .runs()
-        .map(|(value, times)| (value.value_channel(), times))
+    let knots: Vec<(T, usize)> = curve.knot_values().runs().collect();
+    let runs: Vec<(f64, usize)> = knots
+        .iter()
+        .map(|&(value, times)| (value.value_channel(), times))
         .collect();
     let (&(lo, _), &(hi, _)) = (runs.first()?, runs.last()?);
     let (a, b) = outer(span)?;
@@ -250,12 +271,30 @@ fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<V
             held: None,
         }
     };
-    let pieces: Vec<Vec<_>> = breaks
+    // The parameter a break stands for: the span's own end, or its knot.
+    let at = |x: f64| {
+        if x == a {
+            return Some((span.0, 0));
+        }
+        if x == b {
+            return Some((span.1, 0));
+        }
+        let knot = runs.iter().position(|&(v, _)| v == x)?;
+        Some(knots[knot])
+    };
+    let pieces: Vec<Bezier<T>> = breaks
         .windows(2)
         .enumerate()
         .filter(|(_, ends)| a <= ends[0] && ends[1] <= b)
-        .map(|(k, _)| (k * degree..=(k + 1) * degree).map(node).collect())
-        .collect();
+        .map(|(k, ends)| {
+            let ((from, times), (to, _)) = (at(ends[0])?, at(ends[1])?);
+            Some(Bezier {
+                net: (k * degree..=(k + 1) * degree).map(node).collect(),
+                run: (from, to),
+                creased: times >= degree,
+            })
+        })
+        .collect::<Option<_>>()?;
     (!pieces.is_empty()).then_some(pieces)
 }
 

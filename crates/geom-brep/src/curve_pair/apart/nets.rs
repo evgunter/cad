@@ -78,7 +78,7 @@ impl<const N: usize> Net<N> {
     }
 
     /// The two halves of the piece's parameter, by de Casteljau.
-    fn halves(&self) -> Option<(Self, Self)> {
+    pub(super) fn halves(&self) -> Option<(Self, Self)> {
         let half = point(0.5);
         let step = |x, y| Interval::homogeneous_step(x, y, half);
         let mut row = self.0.clone();
@@ -100,7 +100,7 @@ impl<const N: usize> Net<N> {
 }
 
 /// `x`, exact.
-fn point(x: f64) -> Interval {
+pub(super) fn point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 

@@ -109,7 +109,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
     // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the sheath on its blade reads each arc rim's on-row checks once",
         &[
             "blade ∪ sheath: each arc rim's on-row checks are read once",

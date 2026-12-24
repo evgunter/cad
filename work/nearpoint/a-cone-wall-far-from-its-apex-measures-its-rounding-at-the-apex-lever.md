@@ -2,10 +2,11 @@
 id: a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever
 kind: issue
 title: A cone wall far from its apex sums its vector area about the apex, so a rigid turn reads the rounding at the apex's lever: a drafted revolve measures 2.6% wrong with pad 0
-status: open
+status: closed
 opened: 2026-10-15
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -16,7 +17,7 @@ the same rounding-times-lever shape, with the cone's apex as the lever.
 ## What
 
 `geom_brep::props::curved::cone_loops` sums each loop's vector area
-`loop_vector_area(edges, apex)`, and `cone_face_closed_form` takes the
+`loop_vector_area(edges, apex)`, and `cone_face_contribution` takes the
 flux as `apex·A⃗`. On a wall far from its apex every term is the apex's
 distance squared and they cancel to the wall's area, so the rounding of
 the differences `p − apex` (at the apex's magnitude) reaches `A⃗` times
@@ -67,3 +68,18 @@ session box. The review measured it inside: τ = 2e-3 (apexes at 500 m
 and 1 km), ε = 1e-12, the turned body reads 6.8e-9 m³ off, about 850×
 ε·A, with `Ok` and pad 0, while `validate_geometric` refuses it; at
 τ = 4e-3 the miss is about 75× ε·A. So the P1 stands on an in-box body.
+
+## Closed (NEARPOINT, 2026-12-24)
+
+PR 10179 merged (`09ecd387c2`). A cone face now reads no datum at a lever.
+
+The drafted revolve, turned and moved, with a pad of 0:
+
+| Draft | Before | After |
+|---|---|---|
+| τ = 1e-3 (apexes at 1 km and 2 km) | missed volume by 5.8e-8, area by 7.2e-8 | within 7.8e-15 and 6.0e-14 |
+| τ = 1e-5 | refused | builds; within 7.4e-12 and 1.5e-13 |
+
+The area no longer divides by `sin α`, except in the near-apex ellipse form and the per-loop side and areas. Both remainders have rows: `a-cone-faces-side-and-loop-areas-divide-its-vector-area-by-the-half-angles-sine` and `a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine`.
+
+These figures were checked by a paired review and by two confirming reads, each against its own 60-digit reference.

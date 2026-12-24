@@ -25,7 +25,8 @@
 
 use geom::Curve3;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, Meetings, Span, SpanEnd,
+    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
+    SpanEnd,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -444,6 +445,15 @@ impl<T: Decide> EdgeSpan<T> {
         span
     }
 
+    /// [`Self::of`], closed on no vertex.
+    #[cfg(test)]
+    pub(crate) fn of_endless(curve: Curve3<T>, span: (T, T)) -> Self {
+        Self {
+            read: Read::unheld(curve, span),
+            endless: true,
+        }
+    }
+
     /// A span of `curve` with its ends, owned by no edge
     /// ([`Read::unheld`]).
     #[cfg(test)]
@@ -556,6 +566,8 @@ pub(crate) struct Interior<T: Real> {
     /// Whether the carriers are one curve: the edges then overlap
     /// along a run of it, rather than crossing or touching at a point.
     pub(super) overlap: bool,
+    /// Whether the two edges cross there or touch, as the meeting says.
+    pub(super) kind: MeetingKind<T>,
 }
 
 /// **The ends of two edges' run along one curve**, each with its
@@ -608,8 +620,9 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
-/// curve**: a meeting on both interiors of two carriers read as one
-/// curve. A meeting on both interiors of two curves that are not one is a
+/// curve**: a meeting on both interiors of two spans read as one curve,
+/// over both or over the run they share
+/// ([`geom_brep::curve_pair::Meetings::shared`]). A meeting on both interiors of two curves that are not one is a
 /// crossing or a touch, even where the two leave a vertex alike to second
 /// order: an ellipse and its osculating circle at a point off the
 /// ellipse's vertices meet there three times over and cross once more
@@ -684,27 +697,6 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     )
 }
 
-/// **The parts of a span that run on**
-/// ([`geom_brep::curve_pair::parts_that_run_on`]), its verdicts held off
-/// the node's log as [`meet_unlogged`]'s are: an enclosure cuts where the
-/// `f64` witness does not. What the parts say of each other is the
-/// meetings' to answer, and where no parts were shown the escalations are
-/// the node's cue.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F54): where a span is cut parts the lanes' vectors, so its verdicts stay off; where it is not shown to run on its escalations are the node's cue, and where it is they were superseded"
-)]
-pub(crate) fn parts_unlogged<T: geom::StoresFoot>(
-    span: &Span<'_, T>,
-    band: Band,
-) -> Result<Vec<(T, T)>, geom_core::bisect::Exhausted> {
-    geom_core::k_stats::unlogged_but_escalations(
-        "F54",
-        || geom_brep::curve_pair::parts_that_run_on(span, band),
-        Result::is_err,
-    )
-}
-
 /// **The first meeting [`meet_unlogged`] places on both of `a`'s and
 /// `b`'s interiors**: pass 5′'s reading (`census::sweep_curved_edge_edge`),
 /// a curved edge–edge record's confirm, and [`super::curved_overlap`]. `Some(None)` where none is placed;
@@ -772,6 +764,7 @@ fn meetings_of<T: geom::StoresFoot>(
                     margin,
                     params: (ta, tb),
                     overlap,
+                    kind: m.kind,
                 }),
                 _ => None,
             })
