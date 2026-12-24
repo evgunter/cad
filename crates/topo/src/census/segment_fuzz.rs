@@ -432,7 +432,7 @@ fn each_readings_error_stays_inside_its_charge_far_from_the_unit_box() {
                 (ga.p1, gb.p0),
                 (ga.p1, gb.p1),
             ] {
-                let read = gap_from_ends(qq - pp, n, s);
+                let read = gap_from_ends(qq - pp, n, s, 0.0);
                 hi = hi.min(read[1]);
                 let ratio = ratio(read, real_gap);
                 if ratio > worst[0].0 {
@@ -445,7 +445,7 @@ fn each_readings_error_stays_inside_its_charge_far_from_the_unit_box() {
                 for (k, pp) in [xx.p0, xx.p1].into_iter().enumerate() {
                     let real = t[k] * xx.len;
                     for qq in [yy.p0, yy.p1] {
-                        let ratio = ratio(reach_from_end(qq - pp, w, k == 1, hi, s), real);
+                        let ratio = ratio(reach_from_end(qq - pp, w, k == 1, hi, (s, 0.0)), real);
                         if ratio > worst[1].0 {
                             worst[1] = (
                                 ratio,

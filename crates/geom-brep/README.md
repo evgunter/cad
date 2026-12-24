@@ -1001,12 +1001,15 @@ between the vertices. Whether a line holds is a decision like any other,
 so a box that leaves it open escalates. The line starts at the foot of the
 edge's first vertex, wherever it started before.
 
+A held line passes its vertices within the band and not through them. A
+reader that needs both vertices on one line asks `line_through`: the held
+direction from the first vertex where that passes the second to rounding,
+else the chord.
+
 *Not yet*: a surface with no height in closed form (a spline, a spindle's
 sheet) can show no line to hold, so an edge on one is drawn afresh each
 time
-(`work/boxfinish/a-straight-edge-beside-a-spline-is-redrawn-from-its-two-ends.md`),
-and readers in `topo` still draw chords of their own
-(`work/boxfinish/the-census-reads-an-edges-direction-off-its-two-ends.md`).
+(`work/boxfinish/a-straight-edge-beside-a-spline-is-redrawn-from-its-two-ends.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section

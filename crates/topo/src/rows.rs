@@ -113,7 +113,7 @@ impl ParityRows {
     }
 }
 
-/// The two of a [`ParityRows`] that [`on_segment`](crate::ray_walk::on_segment) reads, for a caller
+/// The two of a [`ParityRows`] that [`on_segment_margin`](crate::ray_walk::on_segment_margin) reads, for a caller
 /// that reads a segment's boundary and casts no ray through it, so
 /// mints no `side` or `advance`. A new value is a roster change, as a
 /// [`ParityRows`] value is.
@@ -380,7 +380,7 @@ impl RayRows {
 }
 
 /// The rows a caller reads a loop's boundary under: a straight edge's
-/// ([`ray_walk::on_segment`](crate::ray_walk::on_segment)'s two), a conic edge's, a spiric edge's and
+/// ([`ray_walk::on_segment_margin`](crate::ray_walk::on_segment_margin)'s two), a conic edge's, a spiric edge's and
 /// a spline edge's.
 #[derive(Clone, Copy)]
 pub(crate) struct BoundaryRows {

@@ -718,7 +718,7 @@ pub(super) fn curved_boundary_containment<T: geom::StoresFoot>(
 /// hit shadow a ring vertex, fixed here with its red-then-green row
 /// below) — then edge interiors over all loops, each edge on the row
 /// its carrier has: a `Line` is the distance to its closed segment
-/// ([`crate::ray_walk::on_segment`]), a circle or an ellipse is asked its
+/// ([`crate::ray_walk::on_segment_margin`]), a circle or an ellipse is asked its
 /// own conic and trim, and a spiric or a spline is read piece by piece
 /// on its own carrier — all through
 /// [`crate::containment::LoopEdge::contact`], the one

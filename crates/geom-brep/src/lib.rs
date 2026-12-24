@@ -175,8 +175,8 @@ pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
     EdgeCurve, EdgeCurveSpec, EdgeDraft, EdgeLine, ForwardReading, IntersectionDraft, NurbsLane,
     NurbsLaneOf, RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
-    StatedSpan, WindingReading, WindowReader, certify_side_row, edge_line, folded_parallelism,
-    is_side_row, read_end, sample_param, schedule_param,
+    StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, edge_line, folded_parallelism,
+    is_side_row, line_through, read_end, sample_param, schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{

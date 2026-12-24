@@ -648,29 +648,24 @@ where
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of
-/// [`on_boundary`], for a caller whose cycle is not all segments — a
-/// loop with arcs asks it of its straight edges only, since an arc's
-/// chord is not boundary.
+/// [`on_boundary`], between two bare points. A caller that holds an edge
+/// reads its line ([`on_segment_margin`]), and only its straight edges, since
+/// an arc's chord is not boundary.
 ///
 /// # Errors
 ///
 /// As [`on_boundary`].
-pub(crate) fn on_segment<T, P>(
-    a: P,
-    b: P,
-    q: P,
-    rows: &SegmentRows,
-    band: Band,
-) -> Result<bool, Indeterminate>
+fn on_segment<T, P>(a: P, b: P, q: P, rows: &SegmentRows, band: Band) -> Result<bool, Indeterminate>
 where
     T: Decide,
     P: RaySpace<T>,
 {
-    on_segment_margin(a, b, q, rows, band).map(|on| on.is_some())
+    on_segment_margin(a, b, q, || P::segment_distance(a, b, q), rows, band).map(|on| on.is_some())
 }
 
 /// [`on_segment`], answering the margin that decided `q` on the segment
-/// (`None` off it).
+/// (`None` off it), with `distance` the reading of how far `q` stands from
+/// it, asked where the segment has a length.
 ///
 /// # Errors
 ///
@@ -679,6 +674,7 @@ pub(crate) fn on_segment_margin<T, P>(
     a: P,
     b: P,
     q: P,
+    distance: impl FnOnce() -> T,
     rows: &SegmentRows,
     band: Band,
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate>
@@ -692,7 +688,7 @@ where
     // which `Margin::of` admits. The two are the same norm, bit for bit.
     let gap = match decide(rows.segment(), P::length_margin(b.disp(a)), band)? {
         Sign::Zero => P::length_margin(q.disp(a)),
-        _ => Margin::of(P::segment_distance(a, b, q)),
+        _ => Margin::of(distance()),
     };
     // Zero ⇒ on boundary; Positive (Negative unreachable for a
     // distance) ⇒ strictly off this segment.
