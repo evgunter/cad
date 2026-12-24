@@ -235,7 +235,10 @@ fn an_undecided_side_is_no_count() {
 /// normal holds zero, where at `f64` it is a rounding's own direction.
 #[test]
 fn a_line_along_the_fixed_vector_reads_no_count() {
-    let flat = turn(24, |a| Point3::new(a.cos(), 0.7 * a.sin(), 0.0));
+    // Begun off its quarter turns, so that no cut's end is in the half-plane.
+    let flat = turn(24, |a| {
+        Point3::new((a + 0.3).cos(), 0.7 * (a + 0.3).sin(), 0.0)
+    });
     let granted = |to: Vec3<f64>| {
         let pose = turned(to);
         let edges = once(&[periodic(&flat.iter().map(|&p| pose(p)).collect::<Vec<_>>())]);
