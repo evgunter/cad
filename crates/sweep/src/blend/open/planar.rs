@@ -967,8 +967,6 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
                     decision: BlendDecision::MitreSection,
                     source: margin.reading(),
                 },
-                // The bisector pose's closed form or its refusal: no cap
-                // is reached here.
                 _ => unbuilt(),
             })?;
             let EqualCylinderSection::TwoEllipses { e1, .. } = section else {

@@ -2366,26 +2366,6 @@ impl SignLimit {
         }
     }
 
-    /// The sentence of a solid whose volume's sign is not read, ended in
-    /// `ending`: [`Self::ending`], or a door's own where it has more that
-    /// helps.
-    pub(crate) fn unread_volume(
-        self,
-        f: &mut core::fmt::Formatter<'_>,
-        volume: Option<(f64, f64)>,
-        ending: &str,
-    ) -> core::fmt::Result {
-        write!(
-            f,
-            "the sign of a solid's volume cannot be read: {}",
-            self.words()
-        )?;
-        if let Some((lo, hi)) = volume {
-            write!(f, "; the volume lies in [{lo:e}, {hi:e}] m³")?;
-        }
-        write!(f, ". {ending}")
-    }
-
     /// The refusal's ending: a capability limit, never a defect.
     #[must_use]
     pub fn ending(self) -> &'static str {

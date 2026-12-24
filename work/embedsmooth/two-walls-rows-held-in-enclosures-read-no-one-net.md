@@ -2,10 +2,11 @@
 id: two-walls-rows-held-in-enclosures-read-no-one-net
 kind: issue
 title: Two walls' shared strut held in enclosures wider than points reads no one net, so an Interval loft's struts are unread
-status: open
+status: parked
 opened: 2026-12-23
 priority: P1
 cost: M
+blocked_on: [10036]
 ---
 
 
@@ -67,4 +68,4 @@ PR 10036's head `cb69f0cc21` alike:
 
 So this row no longer holds up the refusal at rest. What is left of it: two
 walls that meet *smoothly* along a row held in wide boxes have no reading
-on main. PR 10661 carries the rule in PR 10036's place, so it is to be closed on such a body.
+on main. Close it on such a body once PR 10036 has landed.

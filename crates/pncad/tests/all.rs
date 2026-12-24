@@ -453,6 +453,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
         BlendDecision::RingClearance => "ring_clearance",
+        BlendDecision::ContactCapRing => "contact_cap_ring",
         BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
@@ -9245,21 +9246,18 @@ mod pattern_presets_are_recognised_as_themselves {
 /// closure property): each refusal a [`pncad::analysis::ClearanceReport`]
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
-/// engine's refusal and its budget, floor, shared cell, certificate arm
-/// and side, a sliver's near part and its stranger, and the tangent reading
+/// engine's refusal and its budget, shared cell, certificate arm and
+/// side, a sliver's near part and its stranger, and the tangent reading
 /// that failed; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
-        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths,
-        EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
+        CellBudget, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
+        NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
-    }
-    fn floor(f: &CellFloor) -> String {
-        format!("{f:?}")
     }
     fn shared(c: &SharedCell) -> String {
         c.payload()
@@ -9303,7 +9301,6 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
         match r {
             ClearanceRefusal::Engine { refusal, .. } => match refusal {
                 EngineRefusal::Budget { stop: b, .. } => budget(b),
-                EngineRefusal::Floor { at, .. } => floor(at),
                 EngineRefusal::Uncertified {
                     shared: c, arm: a, ..
                 } => {

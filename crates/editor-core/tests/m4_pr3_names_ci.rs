@@ -10,7 +10,6 @@ use crate::fixture;
 
 use editor_core::test_support::evaluate;
 use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, VarName};
-use fixture::digest::names_digest;
 use fixture::{DEPTH, die, step};
 use geom_core::Tol;
 
@@ -41,11 +40,25 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
     h.finish()
 }
 
-/// The pinned names-only die digest ([`names_digest`]): it moves only
-/// where what the names SAY moves, the role vocabulary, the entry shapes
-/// or the recipe's structure. Update only on a
+/// Names-only digest (review R11): each name with its node ids spelled
+/// by their place and its entry's shape (`fixture::digest::name_shapes`)
+/// — no arena key, no mint id. It moves only where what the names SAY
+/// moves: the role vocabulary, the entry shapes, the recipe's structure.
+fn digest_names(ev: &Evaluation<f64>) -> u64 {
+    let mut h = crate::fixture::digest::Fnv::new();
+    for (place, id) in ev.order.iter().enumerate() {
+        h.feed(format!("@node{place}").as_bytes());
+        for row in crate::fixture::digest::name_shapes(ev, *id) {
+            h.feed(row.as_bytes());
+            h.feed(b";");
+        }
+    }
+    h.finish()
+}
+
+/// The pinned names-only die digest ([`digest_names`]); update only on a
 /// ratified naming change.
-const DIE_NAMES_DIGEST: u64 = 0x0edc_2fdb_c7cf_2a1c;
+const DIE_NAMES_DIGEST: u64 = 0xb543_5c1d_c3e1_8fac;
 
 /// **The die's tables are a function of its recipe and verdicts, and
 /// its names are the ratified ones.** Two fresh evaluations of the die
@@ -66,10 +79,10 @@ fn die_name_tables_are_golden() {
         "two evaluations of the die named its entities differently: a replay-identity break"
     );
     assert_eq!(
-        names_digest(&ev),
+        digest_names(&ev),
         DIE_NAMES_DIGEST,
         "die NAMES-ONLY digest drifted (naming semantics changed): got {:#018x}",
-        names_digest(&ev)
+        digest_names(&ev)
     );
 }
 

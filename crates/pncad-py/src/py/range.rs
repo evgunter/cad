@@ -587,10 +587,8 @@ impl NotDecided {
     /// search still had work here when it stopped), `"stalled"`
     /// (halvings past the proof's last move decided nothing), or the
     /// driver's own reason for the frontier interval: `"budget"`,
-    /// `"resolution"` (the interval has no midpoint on the `f64` grid,
-    /// so no budget moves it), `"sliver_terminal"`,
-    /// `"reads_no_variable"` (the deciding node does not read the
-    /// field, so no halving settles it), `"parted"`
+    /// `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
+    /// does not read the field, so no halving settles it), `"parted"`
     /// (the replay's decisions part from the current build's with none
     /// answered the other way), `"flip_crossing"` (a flip at the current
     /// value: never a difference), `"bifurcation"` or `"infeasible"`.
@@ -619,8 +617,9 @@ impl NotDecided {
         }
     }
 
-    /// Which bound a `"budget"` ran out of, `"depth"` (the halvings one
-    /// side may take), and `None` for another reason.
+    /// Which bound a `"budget"` ran out of — `"depth"` (the halvings one
+    /// side may take) or `"resolution"` (the `f64` grid) — and `None`
+    /// for another reason.
     #[getter]
     fn budget(&self) -> Option<&'static str> {
         match self.inner.reason() {
@@ -632,7 +631,6 @@ impl NotDecided {
                 | a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }
                 | a::RefusalReason::Bifurcation(_)
-                | a::RefusalReason::Resolution(_)
                 | a::RefusalReason::ReadsNoVariable(_)
                 | a::RefusalReason::Infeasible,
             )
@@ -654,7 +652,6 @@ impl NotDecided {
                 | a::RefusalReason::Parted { .. }
                 | a::RefusalReason::Bifurcation(_)
                 | a::RefusalReason::Infeasible
-                | a::RefusalReason::Resolution(_)
                 | a::RefusalReason::ReadsNoVariable(_)
                 | a::RefusalReason::Budget { .. },
             )

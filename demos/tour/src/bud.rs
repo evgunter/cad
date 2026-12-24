@@ -56,9 +56,12 @@
 //! 1. **All three rims roll in ONE call — including the two that
 //!    SHARE the pucker cone.** This scene originally met the opposite
 //!    walking in: the obvious spelling refused `UnsupportedChain`,
-//!    because both bands cut the cone's seam, and the second looked
-//!    for the whole of it. Now each band cuts the piece that still
-//!    meets its own rim, so the convenient spelling IS the door's grain. The scene pins the
+//!    because an annulus band consumes its supports' seam meridians
+//!    and a later rim's plan named a seam the first carve had split.
+//!    #935 serves it now — the carve re-reads each later rim's
+//!    seam-piece identities against the partially-carved body, every
+//!    decision still made in the plan against the source — so the
+//!    convenient spelling IS the door's grain. The scene pins the
 //!    success the way it used to pin the refusal: the one-call body's
 //!    volume equals the sequential composition's (the mouth first,
 //!    then lip + bore base on its result) to one summation ulp —
@@ -295,13 +298,13 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // ---- finding 1, executed: the convenient spelling BUILDS ----
     //
     // All three rims at once is what a consumer writes first, and the
-    // mouth and the lip share the pucker cone. One call
+    // mouth and the lip share the pucker cone. #935's seam refresh
     // serves exactly this, so the natural spelling is the one the
     // scene ships.
     let rolled = fillet_edges(&sharp, &[mouth, lip, bore_base], ROLL, tol).unwrap_or_else(|e| {
         panic!(
-            "all three rims roll in ONE call — the shared pucker cone is no \
-                 obstacle; got {e:?}"
+            "all three rims roll in ONE call — the shared pucker cone is served by \
+                 the #935 seam refresh; got {e:?}"
         )
     });
     println!("   [budfillet] all three rims in ONE call — three bands, one request");
@@ -518,16 +521,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
               all three rims in one request: each coaxial pair confines the rolling \
               ball's centre to the meridian half-plane, where the two offset traces \
               cross, so every band is an exact TORUS through the ring-free annulus \
-              surgery. The mouth and the lip share the pucker cone, and one call \
-              serves both: each band cuts the piece of the cone's seam that still \
-              meets its own rim",
+              surgery. The mouth and the lip share the pucker cone, which one call \
+              serves by re-reading the later rim's seam-piece identities between \
+              carves (#935)",
         delta: DELTA,
         note: Some(format!(
             "{v} vertices, {e} edges, {f} faces — the sharp bud's 5/8/5 plus exactly \
              three times the annulus band's own (+1, +2, +1). All three rims roll in \
-             ONE call, the mouth and the lip sharing the pucker cone included: each \
-             band cuts the piece of the cone's seam that still meets its own \
-             rim, and the scene cross-checks the one-call \
+             ONE call, the mouth and the lip sharing the pucker cone included: the \
+             carve re-reads the later rim's seam-piece identities against the \
+             partially-carved body (#935), and the scene cross-checks the one-call \
              body against the sequential composition — volumes equal to one \
              summation ulp ({one_call_volume:.9} m³). AT MONTAGE SCALE THE \
              ROLLS BARELY MOVE THE SILHOUETTE, and that is expected: a constant-radius \

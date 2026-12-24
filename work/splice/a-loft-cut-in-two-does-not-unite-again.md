@@ -2,7 +2,7 @@
 id: a-loft-cut-in-two-does-not-unite-again
 kind: issue
 title: A loft cut by a plane refuses the union of its two halves
-status: dispatched
+status: open
 opened: 2026-12-24
 priority: P0
 cost: M
@@ -136,5 +136,3 @@ met only once 1 is answered.
 
 The three lofts, cut by each of these at ε 1e-6, 1e-9 and 1e-12, unite to
 the loft's volume and area, with a closed mesh.
-
-- 2026-12-24 — dispatched: SECTARMS builds it, across PRs 10706, 10489, 10732, 10458 and 10531 and the rows its log names. (SPLICE orchestrator)

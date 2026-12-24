@@ -2,13 +2,12 @@
 id: a-curved-side-a-rounding-past-the-edges-piece-is-read-under-no-graph
 kind: issue
 title: A curved side whose parameters end a rounding past the edge's piece is read under no graph, so its pair splits to the depth floor
-status: closed
+status: review
 opened: 2026-12-23
 priority: P1
 cost: E
 pr: 10029
 branch: embedgate/graph-piece-and-heading
-closed: 2026-12-23
 ---
 
 

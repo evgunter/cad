@@ -448,14 +448,14 @@ fn an_undescribed_edges_ending_blames_what_was_measured() {
 /// exact.
 #[test]
 fn a_refusal_that_measures_no_miss_blames_no_exact_carrier() {
-    use geom_brep::{AnalyticRung3Refusal, BoundStop, CertifyError};
+    use geom_brep::{AnalyticRung3Refusal, CertifyError, HullStop};
     let said = |error: &BooleanError| error.render(geom_brep::recourse::Reading::Build);
     let limit = refused_exactly(CertifyError::AnalyticRung3(
         AnalyticRung3Refusal::KernelLimit {
             operand: geom::SurfaceKind::Torus,
             bound: 3e-6,
             margin: diag().margin,
-            stop: BoundStop::Stall,
+            stop: HullStop::Stall,
             width: 1e-9,
             extent: 1.0,
         },

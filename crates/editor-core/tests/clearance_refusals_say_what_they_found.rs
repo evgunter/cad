@@ -15,9 +15,8 @@ use std::collections::BTreeMap;
 
 use editor_core::analysis::ParamBox;
 use editor_core::clearance::{
-    CellBudget, CellFloor, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal,
-    FaceScope, MinSeparationRefusal, NearPart, Selection, SelectionRefusal, SharedCell,
-    StrangerPart, Which,
+    CellBudget, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
+    MinSeparationRefusal, NearPart, Selection, SelectionRefusal, SharedCell, StrangerPart, Which,
 };
 use editor_core::{
     EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName, names::Entry,
@@ -162,17 +161,12 @@ fn a_refused_report_renders_the_refusal_in_words() {
 }
 
 /// **A refusal made on a cell pair names the pair's two faces**: a
-/// budget, the `f64` grid, a sliver and a witness the verifier declined are each one
+/// budget, a sliver and a witness the verifier declined are each one
 /// finding on two faces, said with the sides like every other pair's.
 #[test]
 fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     let k = FaceKey::default();
     let budget = |stop| EngineRefusal::Budget { stop, a: k, b: k };
-    let grid = EngineRefusal::Floor {
-        at: CellFloor::Cell,
-        a: k,
-        b: k,
-    };
     assert_eq!(
         budget(CellBudget::Depth { max_cell_depth: 40 }).to_string(),
         "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
@@ -185,14 +179,14 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
          them of face FaceKey(null) of the first side and face FaceKey(null) of the second side"
     );
     assert_eq!(
-        grid.to_string(),
+        budget(CellBudget::Resolution).to_string(),
         "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
          second side could not be bisected: its midpoint lands on an endpoint, so the f64 grid \
          itself is the bound"
     );
     assert_eq!(
-        grid.payload(),
-        "Cell first=FaceKey(null) second=FaceKey(null)"
+        budget(CellBudget::Resolution).payload(),
+        "Resolution first=FaceKey(null) second=FaceKey(null)"
     );
     let sliver = EngineRefusal::Sliver {
         predicate: topo::ClearanceRead::Margin.erased(),
@@ -357,7 +351,6 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
          it, which topo::ClearanceRead::SelfGap does not decide past its band"
     );
     let head = |stop| EngineRefusal::Budget { stop, a: k, b: k }.to_string();
-    let floor = |at| EngineRefusal::Floor { at, a: k, b: k }.to_string();
     let followed = "beside a cell shared by face FaceKey(null) of the first side and face \
                     FaceKey(null) of the second side, the edge EdgeKey(null), which meets it, \
                     was followed 5e-5 m from it, where it is still within the band of the other \
@@ -371,7 +364,7 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
         format!("{followed}in 4096 cuts, its budget, and where it leaves the band is not decided")
     );
     assert_eq!(
-        floor(CellFloor::Head {
+        head(CellBudget::HeadFloor {
             edge: e,
             reached: 5e-5,
         }),
@@ -384,7 +377,7 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
                 cell, past where it is within the band beside that cell,";
     let stranger = StrangerPart::Rest(e);
     assert_eq!(
-        floor(CellFloor::Run {
+        head(CellBudget::RunFloor {
             of: Which::Second,
             stranger,
         }),

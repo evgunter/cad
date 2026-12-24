@@ -411,64 +411,6 @@ fn a_near_circle_at_radius_a_thousand_past_the_zero_is_not_one_curve() {
     }
 }
 
-/// **Two arcs of one stored circle are one curve over any box on its
-/// radius**: a circle and the same circle seamed a half turn on, its
-/// radius boxed to a thousand times the band's zero either side of 1. A
-/// circle whose radius is another unknown over the same box is not read
-/// one with it: that pair escalates. Each records one reading, its
-/// verdict or its escalation. *Red where* the charged gap alone is read:
-/// both pairs then escalate alike.
-#[test]
-fn two_arcs_of_one_circle_are_one_curve_over_a_box_on_its_radius() {
-    use geom_core::sym::{ParamSymbol, with_session};
-    use geom_core::{Interval, Real, Sym, SymBudget};
-    type S = Sym<Interval>;
-    let b = band();
-    let half = 1e3 * b.zero();
-    let budget = SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
-    };
-    with_session(budget, || {
-        let l = S::from_f64;
-        let boxed = |id: u64| {
-            Sym::param(
-                ParamSymbol::new(id),
-                Interval::from_bounds(1.0 - half, 1.0 + half),
-            )
-        };
-        let seamed = |seam: f64, r: S| {
-            geom::Circle::new(
-                geom::Frame::new(
-                    Point3::new(l(0.0), l(0.0), l(0.0)),
-                    Vec3::new(l(0.0), l(0.0), l(1.0)),
-                    Vec3::new(l(seam), l(0.0), l(0.0)),
-                ),
-                Size::fixture(r),
-            )
-        };
-        let (r, other) = (boxed(7), boxed(8));
-        let read = |e: &dyn Conic<S>, f: &dyn Conic<S>| {
-            let bracket = geom_core::k_stats::Bracket::open();
-            let got = one_curve(e, f, b);
-            let left = bracket.finish();
-            (got, left.verdicts.len(), left.escalations.len())
-        };
-        let (e, f, g) = (seamed(1.0, r), seamed(-1.0, r), seamed(-1.0, other));
-        for (x, y) in [(&e, &f), (&f, &e)] {
-            assert_eq!(read(x, y), (Ok(true), 1, 0), "two arcs of one circle");
-        }
-        for (x, y) in [(&e, &g), (&g, &e)] {
-            let (got, verdicts, escalations) = read(x, y);
-            assert!(
-                matches!(got, Err(MeetFault::Escalated(_))),
-                "two circles whose radii are two unknowns: {got:?}"
-            );
-            assert_eq!((verdicts, escalations), (0, 1), "one escalation, once");
-        }
-    });
-}
-
 /// **Two circles of one centre and radius, their planes tilted, are not
 /// one curve**: the unit circle about `ẑ` and the same circle about an
 /// axis turned `100·z` rad (`z` the band's zero), which stand `100·z` m

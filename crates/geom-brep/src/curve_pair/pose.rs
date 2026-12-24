@@ -170,9 +170,7 @@
 //!   circle, `L = [a·û, b·v̂]`, and the constants' gap plus `‖L₁ − L₂Q‖`
 //!   for the best rotation `Q`, its rounding charged, bounds how far a
 //!   point of either lies from the other, a tilt out of the plane
-//!   included. Read zero is [`Pose::Coincident`], and so is a gap proven
-//!   zero, which no charge is added to (two arcs of one circle over a box
-//!   on its radius). Past it:
+//!   included. Read zero is [`Pose::Coincident`]. Past it:
 //!   - **two circles**: their centres' distance `d`
 //!     (`EdgePairPose::Centres`). Zero is one centre, and the radii's gap
 //!     with `d` and the slant as its spread (`EdgePairPose::Radii`)
@@ -3259,15 +3257,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
 }
 
 /// **Whether two conics read in one plane are one curve** (module docs):
-/// a gap proven zero ([`geom_core::MarginDiag::proven`]) is one curve, and
-/// any other is read with its rounding charged ([`one_curve_gap`]).
-///
-/// The proof is sound whatever the semi-axes are: it says that the gap the
-/// stored numbers state is zero at every member, and the charge is for
-/// computing that gap, which the proof does not. It is asked of the bare
-/// gap, since a charge added to a form that is zero leaves a form that is
-/// not: two arcs of one circle over a box on its radius would then stand
-/// apart by the box's width.
+/// [`one_curve_gap`] read zero.
 ///
 /// # Errors
 ///
@@ -3277,17 +3267,11 @@ pub(super) fn one_curve<T: Decide>(
     f: &dyn Conic<T>,
     band: Band,
 ) -> Result<bool, MeetFault> {
-    let proven = first_road(true, || {
-        let gap = Margin::of(e.pairing_gap(f));
-        geom_core::k_stats::decide_reported(EdgePairPose::OneCurve, gap, band)
-            .map(|read| read.margin.proven())
-            .map_err(geom_core::decision::Escalation::erased)
-    });
-    if proven {
-        return Ok(true);
-    }
-    let gap = Margin::of(one_curve_gap(e, f));
-    Ok(!definite_as(EdgePairPose::OneCurve, gap, band)?)
+    Ok(!definite_as(
+        EdgePairPose::OneCurve,
+        Margin::of(one_curve_gap(e, f)),
+        band,
+    )?)
 }
 
 /// **The one-curve reading's margin** (module docs): the conics' bound
@@ -3295,7 +3279,7 @@ pub(super) fn one_curve<T: Decide>(
 /// plane included ([`Conic::pairing_gap`]), its rounding charged.
 ///
 /// **The gap carries the rounding its conics' stored semi-axes
-/// amplify**, so no computed reading of it is bare: carrier terms, which the run's
+/// amplify**, so no reading of it is bare: carrier terms, which the run's
 /// admission rule (`geom_core::tolerance::admissible`) does not cover,
 /// read here on the chain's own derived count. With `m` a conic's larger
 /// semi-axis magnitude and `g` the gap, the computed semi-axis vectors

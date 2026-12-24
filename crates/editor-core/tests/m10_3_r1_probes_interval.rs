@@ -312,11 +312,10 @@ fn an_unsplittable_box_refuses_resolution_or_certifies_and_the_receipt_holds() {
         assert!(
             matches!(
                 leaf.reason,
-                RefusalReason::Resolution(_)
-                    | RefusalReason::Budget {
-                        kind: BudgetKind::Depth { .. },
-                        ..
-                    }
+                RefusalReason::Budget {
+                    kind: BudgetKind::Resolution | BudgetKind::Depth { .. },
+                    ..
+                }
             ),
             "unexpected refusal at the grid floor: {:?}",
             leaf.reason

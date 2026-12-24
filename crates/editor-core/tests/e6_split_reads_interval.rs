@@ -324,30 +324,29 @@ fn assert_spoken_under_its_class(
 /// one split there is room for leaves halves the grid cannot split. Either way the refusal names the loft,
 /// failed with its class, and the goldening form spells both.
 ///
-/// The grid speaks before a budget spent at the same leaf.
-///
-/// Mutant: a refusal that keeps the node and calls it undecided; one
-/// that prices the leaf budget ahead of `Unsplit::Grid`, or files the
-/// grid as a budget.
+/// Mutant: a budget refusal at the grid that keeps no node
+/// (`Unsplit::refusal`'s `Budget` arm with `stopped_on: None` for
+/// `Resolution`); one that keeps the node and calls it undecided.
 #[test]
-fn a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid() {
-    let grid = f64::from_bits(1);
-    for (half, config, depth, spelled) in [
+fn a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid() {
+    for (half, config, kind, spelled) in [
         (
             eps() / 16.0,
             DriveConfig {
                 max_depth: 0,
                 ..DriveConfig::default()
             },
-            Some(0),
-            "budget depth=0",
+            BudgetKind::Depth { max_depth: 0 },
+            "depth=0",
         ),
         // The least subnormal: the box's offsets are `-m, 0, m`, split
         // once at zero into halves whose midpoint lands on an end.
-        (grid, DriveConfig::default(), None, "resolution"),
-        // Two leaves is what that one split makes, so each stands at the
-        // grid with no leaf left to split into.
-        (grid, leaves(2), None, "resolution"),
+        (
+            f64::from_bits(1),
+            DriveConfig::default(),
+            BudgetKind::Resolution,
+            "resolution",
+        ),
     ] {
         let mut r = Recorder::new();
         declare(&mut r, "w", 1.0, half);
@@ -359,33 +358,25 @@ fn a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid() {
             "{spelled}: premise: a leaf refuses"
         );
         for leaf in v.refused() {
-            let stopped_on = match (&leaf.reason, depth) {
-                (
-                    RefusalReason::Budget {
-                        kind: BudgetKind::Depth { max_depth },
-                        stopped_on: Some(d),
-                    },
-                    Some(depth),
-                ) if *max_depth == depth => Some(d),
-                (RefusalReason::Resolution(d), None) => Some(d),
-                _ => None,
-            };
             assert!(
                 matches!(
-                    stopped_on,
-                    Some(Deciding {
-                        node,
-                        unsettled: Unsettled::Failed {
-                            class: editor_core::NodeErrorClass::Skin,
-                            ..
-                        },
-                    }) if *node == loft
+                    &leaf.reason,
+                    RefusalReason::Budget {
+                        kind: k,
+                        stopped_on: Some(Deciding {
+                            node,
+                            unsettled: Unsettled::Failed {
+                                class: editor_core::NodeErrorClass::Skin,
+                                ..
+                            },
+                        }),
+                    } if *k == kind && *node == loft
                 ),
                 "{spelled}: the refusal names the failed loft: {:?}",
                 leaf.reason
             );
         }
-        let line = format!("{spelled} {} failed:Skin", loft.full());
+        let line = format!("budget {spelled} {} failed:Skin", loft.full());
         assert!(
             v.serialize().contains(&line),
             "{spelled}: the goldening form names the node and its failure:\n{}",
@@ -407,7 +398,7 @@ fn a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid() {
 /// child refuses for the loft.
 ///
 /// Red when `drive()` prices `Unsplit::Unread` as a budget
-/// or as the grid's floor, and when `drive::bisect` admits every
+/// (`BudgetKind::Resolution`), and when `drive::bisect` admits every
 /// varying axis (the leaves then bisect to the leaf budget).
 #[test]
 fn a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child() {

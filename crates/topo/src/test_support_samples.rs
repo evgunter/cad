@@ -476,7 +476,7 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
 }
 
 /// A wall image's three stops ([`geom_brep::WallImageStop`]).
-fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
+fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
     [
         geom_brep::WallImageStop::OffWall {
             t: 0.25,
@@ -488,16 +488,6 @@ fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
             t: 0.25,
             apart: 1e-8,
         },
-        geom_brep::WallImageStop::Spent(
-            geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
-                &geom_core::work::Counted {
-                    name: "image_rounds",
-                    unit: "rounds",
-                },
-                24,
-            ))
-            .ran_out(24),
-        ),
     ]
 }
 
@@ -522,7 +512,6 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::WallImage(wall_image_stops()[0]),
         PlaneNurbsRefusal::WallImage(wall_image_stops()[1]),
-        PlaneNurbsRefusal::WallImage(wall_image_stops()[2]),
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
@@ -668,18 +657,6 @@ fn certify_errors() -> Vec<CertifyError> {
                 piece: 1,
                 channel: geom_brep::SectorChannel::Azimuth,
             },
-        },
-        CertifyError::ImageSpent {
-            chart: geom::SurfaceKind::Nurbs,
-            carrier: geom::CurveKind::Circle,
-            out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
-                &geom_core::work::Counted {
-                    name: "image_knots",
-                    unit: "knots added to the wall's image",
-                },
-                4096,
-            ))
-            .ran_out(4090),
         },
         CertifyError::Incidence(geom_brep::IncidenceRefusal::off_chart(
             geom::SurfaceKind::Plane,
@@ -906,7 +883,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Plane,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::BoundStop::Stall,
+            stop: geom_brep::HullStop::Stall,
             width: 1e-6,
             extent: 2.0,
         },
@@ -914,23 +891,15 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Torus,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::BoundStop::Work,
+            stop: geom_brep::HullStop::Work,
             width: 1e-15,
-            extent: 2.0,
-        },
-        A::KernelLimit {
-            operand: geom::SurfaceKind::Plane,
-            bound: 7.5e-5,
-            margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::BoundStop::End,
-            width: 7.5e-5,
             extent: 2.0,
         },
         A::KernelLimit {
             operand: geom::SurfaceKind::Sphere,
             bound: 1e-6,
             margin: MarginDiag::value(1e-6),
-            stop: geom_brep::BoundStop::Cleared,
+            stop: geom_brep::HullStop::Cleared,
             width: 1e-6,
             extent: 2.0,
         },
@@ -1090,7 +1059,6 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
         },
         PcurveCertifyError::WallImage(wall_image_stops()[0]),
         PcurveCertifyError::WallImage(wall_image_stops()[1]),
-        PcurveCertifyError::WallImage(wall_image_stops()[2]),
         PcurveCertifyError::CarrierDomain(carrier_domain_collapsed()),
         PcurveCertifyError::CarrierEnclosure(carrier_enclosure()),
         PcurveCertifyError::FittedEscalated {
@@ -3778,18 +3746,14 @@ mod tests {
                     AK::KernelLimit => match &refusal {
                         A::KernelLimit { stop, .. } => {
                             let stopped = match stop {
-                                geom_brep::BoundStop::Stall => {
+                                geom_brep::HullStop::Stall => {
                                     "Halving the curve's spans stopped lowering the bound."
                                 }
-                                geom_brep::BoundStop::Work => {
+                                geom_brep::HullStop::Work => {
                                     "The rounds that halve the curve's spans ran out of work \
                                      before they stalled."
                                 }
-                                geom_brep::BoundStop::End => {
-                                    "The line is read at its two ends, and rounding leaves one \
-                                     of them this wide."
-                                }
-                                geom_brep::BoundStop::Cleared => {
+                                geom_brep::HullStop::Cleared => {
                                     "The bound cleared on the curve's spans but not as read \
                                      over the edge."
                                 }

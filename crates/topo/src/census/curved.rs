@@ -790,8 +790,8 @@ fn meetings_of<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<(Vec<Interior<T>>, bool)> {
-    // A shared run's witness first, then the meetings beside it, which
-    // are points and no overlap.
+    // A shared run's points inside both first, then the meetings beside it,
+    // which are points and no overlap.
     let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
         let run = points.iter().map(|m| (m, shared.is_some()));
         run.chain(beside.iter().map(|m| (m, false)))

@@ -519,11 +519,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
                     && !parts[0].unbounded
                     && parts[0].witness.is_none());
         return match &sec {
-            Section::Tangent(_) | Section::Spent(_)
-                if !matches!(pose.partner, Surface::Plane { .. }) =>
-            {
-                Vec::new()
-            }
+            Section::Tangent(_) if !matches!(pose.partner, Surface::Plane { .. }) => Vec::new(),
             // Coaxial apexes in the band: R-tan as a touch at the apex.
             Section::Touch(t) if t.name == SectionCertRead::ConeApexes.erased() => Vec::new(),
             _ if parabola => Vec::new(),
@@ -534,11 +530,8 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
         Section::Components { parts, single } => (parts.clone(), *single),
         Section::Tangent(_) if m < 4.0 * b.escalate() => return Vec::new(),
         // A cylinder or cone partner is the section value's, whose sweep
-        // stands down, or runs out of cells, within the general search's
-        // must-answer distance.
-        Section::Tangent(_) | Section::Spent(_)
-            if value_read && m < super::cone_pair_search::must_answer(k.scale) =>
-        {
+        // stands down within the general search's must-answer distance.
+        Section::Tangent(_) if value_read && m < super::cone_pair_search::must_answer(k.scale) => {
             return Vec::new();
         }
         Section::Touch(t)

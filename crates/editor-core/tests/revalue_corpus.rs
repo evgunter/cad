@@ -347,12 +347,10 @@ fn tally(
             found.zeros.insert(a.predicate);
         }
         let same = |x: f64, y: f64| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
-        // A bound beside an identity's node re-values to nothing.
-        let revalued = |env| (!a.bounds_another_real).then(|| revalue(a.node, env))?;
-        if revalued(env0).is_some_and(|r| !same(r, v0)) {
+        if revalue(a.node, env0).is_some_and(|r| !same(r, v0)) {
             found.drifted += 1;
         }
-        match revalued(env) {
+        match revalue(a.node, env) {
             None => found.opaque += 1,
             Some(r) => {
                 if !same(v0, v1) {

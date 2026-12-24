@@ -28,7 +28,7 @@
 
 use std::cell::RefCell;
 
-use super::{Asks, ParamSymbol, SESSION, Sym, SymId};
+use super::{Asks, ParamSymbol, SESSION, SymId};
 use crate::Real;
 use crate::predicate::{Decided, Indeterminate, Sign};
 
@@ -43,10 +43,6 @@ pub struct Decision {
     /// from its `Debug` rendering, which at `f64` is round-trip exact
     /// (the scalar's bits are reached through no other door here).
     pub value: Option<f64>,
-    /// Whether the value bounds another real than the node's
-    /// ([`crate::Decide::free_identity`]), and so is not what the node
-    /// re-values to.
-    pub bounds_another_real: bool,
     /// The sign the decision answered; `None` where it answered none
     /// (indeterminate, or refused). Two builds that decided one
     /// predicate with different signs may have branched after it.
@@ -107,7 +103,7 @@ pub(super) fn truncate(mark: Option<usize>) {
 /// The hook `Sym`'s decisions call before they decide: one
 /// thread-local read when no recorder is installed. Returns the
 /// decision's index for [`settle`].
-pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
+pub(super) fn note<T: Real>(node: SymId, value: T, asks: Asks) -> Option<usize> {
     debug_assert!(
         !SESSION.with(|s| s.borrow().as_ref().is_some_and(|s| s.instrumented)),
         "a decision after `contradiction::check` in its session: the instrument is asked last, \
@@ -117,9 +113,8 @@ pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
         r.borrow_mut().as_mut().map(|v| {
             v.push(Decision {
                 predicate: crate::k_stats::current_predicate(),
-                node: margin.node(),
-                value: format!("{:?}", margin.own_number()).parse::<f64>().ok(),
-                bounds_another_real: margin.bounds_another_real(),
+                node,
+                value: format!("{value:?}").parse::<f64>().ok(),
                 sign: None,
                 proven: false,
                 role: crate::k_stats::current_role(),
@@ -214,7 +209,7 @@ mod tests {
     #[test]
     fn a_posed_reading_re_values_to_its_own_bits() {
         type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
-        let rows: [Row; 8] = [
+        let rows: [Row; 6] = [
             ("tau", r::tau, None),
             (
                 "sin_of_a_twelfth",
@@ -225,12 +220,6 @@ mod tests {
             ("harmonic_belly", r::harmonic_belly, Some(r::plain_belly)),
             ("quartic_disc", r::quartic_disc, Some(r::plain_disc)),
             ("quartic_depth", r::quartic_depth, Some(r::plain_depth)),
-            (
-                "nearest_rotation",
-                r::read_rotation,
-                Some(r::plain_rotation),
-            ),
-            ("nearest_unit", r::read_unit, Some(r::plain_unit)),
         ];
         let samples = [
             (0.3, 0.7),
