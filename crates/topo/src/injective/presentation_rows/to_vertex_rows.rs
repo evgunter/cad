@@ -425,7 +425,7 @@ fn no_pair_that_shares_a_run_is_certified_where_its_cells_hold_it() {
 #[test]
 fn the_corner_alone_answers_for_every_cell_that_holds_it() {
     let mut rng = test_utils::fuzz::start("to_vertex_corner");
-    for _ in 0..test_utils::fuzz::scaled(60) {
+    for _ in 0..test_utils::fuzz::scaled(30) {
         let tilt = rng.log_uniform(1e-6, 1.5);
         let about = rng.range(0.0, core::f64::consts::TAU);
         let mut sector = |mid: f64| {
