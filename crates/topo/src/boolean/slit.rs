@@ -2439,7 +2439,13 @@ fn spline_crosses<T: geom_brep::ScalarLanes>(
 
 /// The rows [`spiric_on_curved`] reads a spiric's regime under
 /// ([`geom::spiric_regime`]): its offset off zero, and short of `R − r`.
-const RIDER_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::BooleanRider.sites();
+const RIDER_SPIRIC_REGIME: geom::SpiricRegimeSites<SlitRead> = geom::SpiricRegimeSites::of(
+    SlitRead::RiderSpiricOffAxis,
+    [
+        SlitRead::RiderSpiricTwoOvals,
+        SlitRead::RiderSpiricTwoOvalsFloor,
+    ],
+);
 
 /// **Where spiric `carrier`, over `(t0, t1)`, lies against sphere,
 /// cylinder, cone or ring torus `surface`**: off it along every piece
@@ -2508,12 +2514,10 @@ fn spiric_on_curved<T: Decide>(
     band: Band,
 ) -> Result<Placed, BooleanError> {
     let unread = Placed::Unread(EdgeInFaceGap::CarrierUnread);
-    let refused =
-        |diag| BooleanError::coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot, diag);
     let Some(ring) = carrier.spiric_torus() else {
         return Ok(unread);
     };
-    if geom::spiric_regime(ring, offset, T::zero(), RIDER_SPIRIC_REGIME, band).map_err(refused)?
+    if geom::spiric_regime(ring, offset, T::zero(), RIDER_SPIRIC_REGIME, band)?
         != geom::SpiricRegime::TwoOvals
     {
         return Ok(unread);
@@ -2526,10 +2530,7 @@ fn spiric_on_curved<T: Decide>(
         .map(|f| carrier.eval(t0 + (t1 - t0) * f))
         .collect();
     Ok(
-        match variety
-            .read_piece(&points, SlitRead::RiderOnCurved, band)
-            .map_err(refused)?
-        {
+        match variety.read_piece(&points, SlitRead::RiderOnCurved, band)? {
             Piece::Off => Placed::Off,
             Piece::Sampled => unread,
         },
@@ -3023,7 +3024,10 @@ impl super::refusal_routes::OneQuestion for SlitRead {
     fn question(self) -> BooleanDecision {
         match self {
             Self::ClosePoleSide => BooleanDecision::Sphere(super::SphereQuestion::CutIn),
-            Self::RiderOnCurved => {
+            Self::RiderOnCurved
+            | Self::RiderSpiricOffAxis
+            | Self::RiderSpiricTwoOvals
+            | Self::RiderSpiricTwoOvalsFloor => {
                 BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot)
             }
             Self::RiderWallSide
