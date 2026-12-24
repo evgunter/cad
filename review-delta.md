@@ -50,4 +50,4 @@ opens the roster owes that group one line per site.
 97 well-formed slots, rounded boxes, waves, tubes and grids, round and oval: every round and flat one builds. The ovals that do not are D3.
 I did not run main's binary beside it. Cones and splines at P2: agreed, it is old and rarer. The poking cavity at P1: agreed.
 
-Not done: suites; `seam_gate`, `line_on_quadric_carrier` and `offset_axial` beyond reading; Interval and Dual on the new arms.
+Not done: suites. **Not reviewed:** `chart_region::seam_gate`, `line_on_quadric_carrier`, `offset_axial::surface_residual`; Interval and Dual on the new arms.
