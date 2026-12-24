@@ -81309,7 +81309,7 @@ mod torus_carrier_rows {
         }
     }
 
-    /// **The quartic's three spellings agree**: `Trig::psi`'s (read at a
+    /// **The quartic's three spellings agree**: `Trig::psi_formed`'s (read at a
     /// point of a curve held at that point, times its divisor),
     /// `geom_core`'s `ImplicitSurface::Torus` and `CanonicalSurface::Torus`
     /// (each composed along a degree-1 curve at the point), and the
@@ -81340,7 +81340,8 @@ mod torus_carrier_rows {
                 b: zero().map(iv0),
             };
             let divisor = SMALL * (BIG - SMALL) * (BIG + SMALL);
-            let trig = held.psi(&psi, iv0(0.0)).expect("a torus reads").hi() * divisor;
+            let trig = held.psi_formed(&psi, iv0(0.0));
+            let trig = trig.expect("a torus reads").hi() * divisor;
             let coords: Vec<Vec<Interval>> =
                 [q.x, q.y, q.z].iter().map(|&x| vec![iv0(x); 2]).collect();
             let data = CurveCertData::new(&kv, &weights, &coords).expect("a curve at the point");
@@ -81369,7 +81370,7 @@ mod torus_carrier_rows {
                 near(trig)
                     && near(implicit.lo().abs().max(implicit.hi().abs()))
                     && near(canonical.lo().abs().max(canonical.hi().abs())),
-                "at {q:?}: closed {closed}, Trig::psi {trig}, ImplicitSurface {implicit:?}, \
+                "at {q:?}: closed {closed}, Trig::psi_formed {trig}, ImplicitSurface {implicit:?}, \
                  CanonicalSurface {canonical:?}"
             );
         }
@@ -81404,7 +81405,7 @@ mod torus_carrier_rows {
                 let truth = (d - small).abs();
                 let factor =
                     (d + small) * (far - small * small) / (small * (big * big - small * small));
-                let read = image.psi(&psi, iv0(t)).expect("a torus reads");
+                let read = image.psi_formed(&psi, iv0(t)).expect("a torus reads");
                 assert!(
                     truth <= read.hi() * (1.0 + 1e-9)
                         && read.hi() <= truth * factor * (1.0 + 1e-9) + 1e-12,
@@ -81504,8 +81505,9 @@ mod torus_carrier_rows {
         (d + SMALL) * (far - SMALL * SMALL) / (SMALL * (BIG * BIG - SMALL * SMALL))
     }
 
-    /// **Item: `ψ` along a conic image ([`Trig::psi`]) is an upper
-    /// bound of `|ψ|` at its every point, and on the torus rounding**:
+    /// **Item: `ψ` along a conic image, formed ([`Trig::psi_formed`]), is an
+    /// upper bound of `|ψ|` at its every point, and on the torus rounding,
+    /// and [`Trig::psi`] holds `ψ` itself there and is no wider**:
     /// a meridian circle, the top parallel and a Villarceau circle lie
     /// on the torus and read within 1e-12 over any span; each moved off
     /// it by `δ` (scaled about its centre), and an ellipse through the
@@ -81541,6 +81543,22 @@ mod torus_carrier_rows {
         };
         let point =
             |(c, a, b): (Vec3<f64>, Vec3<f64>, Vec3<f64>), t: f64| c + a * t.cos() + b * t.sin();
+        // The formed reading, once the two met is seen to hold `ψ` at five
+        // points of `t` and to lie within it.
+        let read_of = |curve: (Vec3<f64>, Vec3<f64>, Vec3<f64>), t: Interval| {
+            let formed = image(curve).psi_formed(&psi, t)?;
+            let met = image(curve).psi(&psi, t)?;
+            assert!(formed.lo() <= met.lo() && met.hi() <= formed.hi());
+            for k in 0..=4 {
+                let s = t.lo() + (t.hi() - t.lo()) * f64::from(k) / 4.0;
+                let truth = psi_at(point(curve, s));
+                assert!(
+                    met.lo() - 1e-12 <= truth && truth <= met.hi() + 1e-12,
+                    "at {s} of {t:?}: ψ {truth}, read {met:?}"
+                );
+            }
+            Some(formed)
+        };
         let spans = [(0.0, 0.1), (1.0, 2.5), (-3.0, 3.0), (2.0, 2.0)];
         for (what, curve) in [
             ("meridian", meridian),
@@ -81554,7 +81572,7 @@ mod torus_carrier_rows {
                 );
             }
             for (t0, t1) in spans {
-                let read = image(curve).psi(&psi, Interval::from_bounds(t0, t1));
+                let read = read_of(curve, Interval::from_bounds(t0, t1));
                 let read = read.expect("a torus reads");
                 assert!(read.hi() < 1e-12, "{what} over ({t0}, {t1}): {read:?}");
             }
@@ -81563,7 +81581,7 @@ mod torus_carrier_rows {
                 let off = (c, a * (1.0 + delta), b * (1.0 + delta));
                 for t in [0.2, 1.7, 3.0, 5.1] {
                     let truth = psi_at(point(off, t)).abs();
-                    let read = image(off).psi(&psi, iv0(t)).expect("a torus reads");
+                    let read = read_of(off, iv0(t)).expect("a torus reads");
                     let factor = slack(point(off, t));
                     assert!(
                         truth <= read.hi() * (1.0 + 1e-9)
@@ -81573,7 +81591,7 @@ mod torus_carrier_rows {
                     );
                 }
                 for (t0, t1) in spans {
-                    let read = image(off).psi(&psi, Interval::from_bounds(t0, t1));
+                    let read = read_of(off, Interval::from_bounds(t0, t1));
                     let read = read.expect("a torus reads");
                     for k in 0..=16 {
                         let t = t0 + (t1 - t0) * f64::from(k) / 16.0;
@@ -81591,7 +81609,7 @@ mod torus_carrier_rows {
         let ellipse = (centre() + ax() * 0.1, e1() * 2.4, e2() * 0.7 + ax() * 0.3);
         for t in [0.0, 0.9, 2.2, 3.5, 4.4, 6.0] {
             let truth = psi_at(point(ellipse, t)).abs();
-            let read = image(ellipse).psi(&psi, iv0(t)).expect("a torus reads");
+            let read = read_of(ellipse, iv0(t)).expect("a torus reads");
             let factor = slack(point(ellipse, t));
             assert!(
                 truth <= read.hi() * (1.0 + 1e-9)
