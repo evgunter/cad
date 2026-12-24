@@ -21,7 +21,7 @@ use geom_core::Point3;
 use profile::SketchPlane;
 
 use geom::NurbsSurface;
-use geom_core::{Mat3, Point2, Tol, Vec3};
+use geom_core::{Mat3, Point2, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{RawLoop, test_support::bulge_loop};
 use sweep::skin::{LoftGeometry, Section, loft_geometry, loft_parameters};
 use sweep::test_support::stacked_at;
@@ -145,6 +145,44 @@ fn a_loft_spelled_from_each_corner_builds_the_same_body() {
     };
     let base = spelled(0);
     for start in 1..4 {
+        let (what, other) = (format!("written from corner {start}"), spelled(start));
+        assert_same_loft(&base, &other, start, &what);
+        assert_same_caps(&base.1, &other.1, &what);
+    }
+}
+
+/// An irregular pentagon on three stations of a tilted stack, written
+/// from each corner: no vertex, centroid or normal is a short binary
+/// number, so a cap fitted to its ring in the authored order rounds
+/// differently for each start.
+#[test]
+fn a_tilted_irregular_loft_keeps_its_caps_from_every_corner() {
+    let pts = [
+        (0.0, 0.1),
+        (1.3, -0.2),
+        (1.7, 0.9),
+        (0.6, 1.55),
+        (-0.45, 0.8),
+    ];
+    let places: Vec<SketchPlane<f64>> = [(0.0, 0.0), (0.17, 0.9), (0.4, 2.1)]
+        .map(|(x, z)| {
+            SketchPlane::from_frame(
+                RigidMotion::rotation(UnitVec3::exact_x(), 0.37)
+                    .unwrap()
+                    .translated(Vec3::new(x, 0.3 * x, z))
+                    .unwrap(),
+            )
+        })
+        .into();
+    let spelled = |start| {
+        let sections = [1.0, 1.21, 0.83].map(|k| {
+            let scaled = pts.map(|(x, y)| (k * x, k * y));
+            vec![poly(&scaled, start, false)]
+        });
+        build(&sections, &places)
+    };
+    let base = spelled(0);
+    for start in 1..pts.len() {
         let (what, other) = (format!("written from corner {start}"), spelled(start));
         assert_same_loft(&base, &other, start, &what);
         assert_same_caps(&base.1, &other.1, &what);

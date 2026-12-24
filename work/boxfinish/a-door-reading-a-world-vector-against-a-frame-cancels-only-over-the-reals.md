@@ -31,12 +31,15 @@ was turned about) hold that.
 
 A coordinate that is not zero keeps its uncancelled products, so a
 vector leaning any other way over a boxed rise on a turned plane still
-refuses, loudly, at `extrusion_obliquity`. The delta read of PR 9690
+refuses, loudly, at `extrusion_obliquity` where the profile holds an
+arc. A profile of lines asks no obliquity and builds, its walls'
+normals and struts as wide as the uncancelled products (1.4 half-widths
+of the box on a normal). The delta read of PR 9690
 measured it: on `tilted()`, a lean along sketch y gives a margin of
 `[5.5e-10, 3.59e-2]`; on a plane turned about a generic axis, a lean
 along x gives `[0, 3.09e-2]`. Every member builds at `f64`.
-`a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_refuses_at_the_obliquity_gate`
-pins today's truth. Reading the coordinates through the read door is
+`a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds_from_lines_alone`
+pins today's truth, both halves. Reading the coordinates through the read door is
 what would close it; the row is then re-cut to hold its members.
 
 Not yet looked at, the reviewer's two places:
