@@ -1468,6 +1468,22 @@ pub(super) fn chart_section<T: CertifiedBounds>(
     (section, by_u.max(by_v))
 }
 
+/// [`chart_section`]'s direction off the wall's normal and the partner's
+/// gradient enclosed apart, at a part of its cost: as wide as their turns
+/// over the window make it.
+pub(super) fn chart_section_apart<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    phi: ChartPhi<'_>,
+    rect: UvWindow,
+) -> [Interval; 3] {
+    let [u, v] = [true, false].map(|along_u| {
+        let d = boxes.deriv_box(rect, along_u);
+        [d.x, d.y, d.z]
+    });
+    let gradient = ChartPhi::gradient(phi.0, boxes, Some(rect));
+    geom_core::interval::cross(&gradient, &geom_core::interval::cross(&u, &v))
+}
+
 #[cfg(test)]
 std::thread_local! {
     /// How many windows' margins this thread has read
@@ -4632,6 +4648,13 @@ pub(super) mod tests {
                 sine <= exact && sine >= 0.7 * exact,
                 "{turn}: a sine of {sine}, of {exact}"
             );
+            let apart = super::chart_section_apart(&boxes, ChartPhi(&form), w);
+            for k in 0..3 {
+                assert!(
+                    apart[k].lo() <= section[k].hi() && section[k].lo() <= apart[k].hi(),
+                    "{turn}: {apart:?} and {section:?}"
+                );
+            }
             let [x, y, z] = section.map(|c| 0.5 * (c.lo() + c.hi()));
             let along = (x * run.x + y * run.y) / (x * x + y * y + z * z).sqrt();
             assert!(along.abs() > 1.0 - 1e-9, "{turn}: {section:?}");

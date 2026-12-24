@@ -2183,11 +2183,17 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
             return Err(unread);
         }
         // Limb 3's own quantity, along each axis of space.
+        let normals =
+            |about: Box3| [s1, s2].map(|s| super::enclose::implicit_gradient_enclosure(s, about));
         let crossing = |about: Box3| {
             let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
             let tangent = axes.map(|e| graph_quantity(s1, s2, about, e));
-            let normals = [s1, s2].map(|s| super::enclose::implicit_gradient_enclosure(s, about));
-            super::onward::Crossing::across(tangent, &normals)
+            super::onward::Crossing::across(tangent, &normals(about))
+        };
+        let across = |about: Box3| {
+            let [a, b] = normals(about);
+            let direction = geom_core::interval::cross(&a, &b);
+            super::onward::Across::new(direction, move || crossing(about))
         };
         let stretches: Vec<_> = links
             .iter()
@@ -2195,13 +2201,13 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
             .enumerate()
             .map(|(k, (link, b))| super::onward::Stretch {
                 params: link.span,
-                crossing: (from..to).contains(&k).then(|| crossing(*b)),
+                across: (from..to).contains(&k).then(|| across(*b)),
             })
             .collect();
         let cubes = self.cubes(nodes);
         let beside = |k: usize, part: (f64, f64)| {
-            let own = stretches.get(k)?.crossing?;
-            let share = own.section_beside(reach);
+            let own = stretches.get(k)?.across.as_ref()?;
+            let share = own.crossing.section_beside(reach);
             let [x, y, z] = super::onward::hull_over(&self.spans, part)?;
             let hull = Box3 { x, y, z };
             Some(crossing(hull.pad(share * cubes.pad(hull, reach.radius))))
@@ -3333,7 +3339,7 @@ fn wall_normal<T: geom_core::CertifiedBounds>(
 /// Whether a carrier of `rows` runs past its own start again
 /// ([`super::onward::passes_start`]), decided.
 fn runs_past_no_start(
-    run: super::onward::Run<'_>,
+    run: super::onward::Run<'_, '_>,
     reach: super::onward::Reach,
 ) -> Result<(), Shortfall> {
     use super::onward::Closing;
@@ -3351,7 +3357,10 @@ const NO_CLAMPED_VIEW: &str = "a periodic carrier has no clamped view over the b
 /// **Whether the carrier of `run` runs its chain's arc once**
 /// ([`super::onward`]): it does not run past its own start, and it backs up
 /// by no more than ε.
-fn runs_once(run: super::onward::Run<'_>, reach: super::onward::Reach) -> Result<(), Shortfall> {
+fn runs_once(
+    run: super::onward::Run<'_, '_>,
+    reach: super::onward::Reach,
+) -> Result<(), Shortfall> {
     use super::onward::Fall;
     let eps = reach.eps;
     runs_past_no_start(run, reach)?;
@@ -3425,16 +3434,21 @@ fn chart_runs_once<'p, T: Decide + Bounds + CertifiedEnclosure + 'p>(
         let (tangent, sine) = super::enclose::chart_section(boxes, phi, rect);
         super::onward::Crossing::new(tangent, sine)
     };
+    let across = |rect| {
+        let direction = super::enclose::chart_section_apart(boxes, phi, rect);
+        super::onward::Across::new(direction, move || crossing(rect))
+    };
     let stretches: Vec<_> = links
         .iter()
         .map(|(w, rect)| super::onward::Stretch {
             params: w.ends,
-            crossing: (!w.node).then(|| crossing(*rect)),
+            across: (!w.node).then(|| across(*rect)),
         })
         .collect();
     let beside = |k: usize, part: (f64, f64)| {
         let rect = links.get(k)?.0.rect;
-        let share = stretches.get(k)?.crossing?.section_beside(reach);
+        let own = stretches.get(k)?.across.as_ref()?;
+        let share = own.crossing.section_beside(reach);
         let pad = (share * pad.0, share * pad.1);
         window_beside(&images, part, pad, (rect.u, rect.v)).map(crossing)
     };
@@ -3477,14 +3491,20 @@ fn pair_runs_once<T: Decide + Bounds + CertifiedEnclosure>(
     let stretches: Vec<_> = links
         .iter()
         .zip(normals)
-        .map(|((_, params), normals)| super::onward::Stretch {
-            params: *params,
-            crossing: Some(super::onward::Crossing::of(&normals)),
+        .map(|((_, params), normals)| {
+            let [a, b] = normals;
+            let direction = geom_core::interval::cross(&a, &b);
+            let crossing = move || super::onward::Crossing::of(&normals);
+            super::onward::Stretch {
+                params: *params,
+                across: Some(super::onward::Across::new(direction, crossing)),
+            }
         })
         .collect();
     let beside = |k: usize, part: (f64, f64)| {
         let [au, av, bu, bv] = links.get(k)?.0.0;
-        let share = stretches.get(k)?.crossing?.section_beside(reach);
+        let own = stretches.get(k)?.across.as_ref()?;
+        let share = own.crossing.section_beside(reach);
         let [a, b] = [pads.0, pads.1].map(|pad| (share * pad.0, share * pad.1));
         let a = window_beside(&images.0, part, a, (au, av))?;
         let b = window_beside(&images.1, part, b, (bu, bv))?;

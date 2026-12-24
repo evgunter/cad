@@ -31,6 +31,8 @@
 //! round it, and going round again is no fall. So the carrier is read
 //! against its start as well ([`passes_start`]).
 
+use std::cell::LazyCell;
+
 use geom::NurbsCurve3;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::{Knots, restrict_segment};
@@ -260,9 +262,29 @@ impl Crossing {
 /// **A stretch of the carrier and the section beside it**: its parameter
 /// range, and how the surfaces cross over limb 3's box about it, `None` in
 /// a node's box, where they touch.
-pub(crate) struct Stretch {
+pub(crate) struct Stretch<'a> {
     pub(crate) params: (f64, f64),
-    pub(crate) crossing: Option<Crossing>,
+    pub(crate) across: Option<Across<'a>>,
+}
+
+/// How the surfaces cross over a box: read cheaply, and as finely as limb 3
+/// reads its margin. The finer costs many times the other, and is asked
+/// only where it is needed.
+pub(crate) struct Across<'a> {
+    /// The section's direction, of either length: what most stretches are
+    /// read by.
+    pub(crate) direction: [Interval; 3],
+    /// The crossing, read when first asked.
+    pub(crate) crossing: LazyCell<Crossing, Box<dyn FnOnce() -> Crossing + 'a>>,
+}
+
+impl<'a> Across<'a> {
+    pub(crate) fn new(direction: [Interval; 3], crossing: impl FnOnce() -> Crossing + 'a) -> Self {
+        Self {
+            direction,
+            crossing: LazyCell::new(Box::new(crossing)),
+        }
+    }
 }
 
 /// How the surfaces cross beside a part of stretch `k`, enclosed over
@@ -273,13 +295,13 @@ pub(crate) type Beside<'a> = &'a dyn Fn(usize, (f64, f64)) -> Option<Crossing>;
 /// The carrier's `spans` about its own start ([`net_spans`]), its
 /// `stretches`, and the crossing `beside` a part of one.
 #[derive(Clone, Copy)]
-pub(crate) struct Run<'a> {
+pub(crate) struct Run<'a, 's> {
     pub(crate) spans: &'a [Channels<3>],
-    pub(crate) stretches: &'a [Stretch],
+    pub(crate) stretches: &'a [Stretch<'s>],
     pub(crate) beside: Beside<'a>,
 }
 
-impl Run<'_> {
+impl Run<'_, '_> {
     /// The section's heading beside `part` of stretch `k`.
     fn heading(&self, k: usize, part: (f64, f64)) -> Option<Heading> {
         Heading::of(&(self.beside)(k, part)?.tangent)
@@ -329,10 +351,10 @@ impl Run<'_> {
     fn against(&self, work: &mut Counter) -> bool {
         let mut forward = 0.0;
         for (k, stretch) in self.stretches.iter().enumerate() {
-            let Some(crossing) = &stretch.crossing else {
+            let Some(across) = &stretch.across else {
                 continue;
             };
-            let whole = Heading::of(&crossing.tangent).filter(Heading::reads);
+            let whole = Heading::of(&across.direction).filter(Heading::reads);
             let mut open: Vec<_> = parts(self.spans, stretch.params).collect();
             while let Some((s, part)) = open.pop() {
                 let heading = whole.or_else(|| self.heading(k, part));
@@ -476,7 +498,7 @@ fn less(a: &[Interval; 3], b: &[Interval; 3]) -> [Interval; 3] {
 /// What is bounded is the largest drop from any point to any later one,
 /// along the whole run ([`Behind`]): an advance closes a drop that is open,
 /// down to nothing, and earns no credit for a later one.
-pub(crate) fn backs_up(run: Run<'_>, enough: f64, halvings: usize) -> Fall {
+pub(crate) fn backs_up(run: Run<'_, '_>, enough: f64, halvings: usize) -> Fall {
     let mut work = counter(halvings);
     let against = run.against(&mut work);
     let mut walk = Walk {
@@ -491,8 +513,8 @@ pub(crate) fn backs_up(run: Run<'_>, enough: f64, halvings: usize) -> Fall {
         sure: 0.0,
     };
     for (k, stretch) in run.stretches.iter().enumerate() {
-        let along = match &stretch.crossing {
-            Some(crossing) => Heading::of(&crossing.tangent).map_or(Along::Part, Along::Whole),
+        let along = match &stretch.across {
+            Some(across) => Heading::of(&across.direction).map_or(Along::Part, Along::Whole),
             None => match run.at_node(k) {
                 Some(h) => Along::Node(h),
                 None => return Fall::Unread,
@@ -518,11 +540,12 @@ pub(crate) fn backs_up(run: Run<'_>, enough: f64, halvings: usize) -> Fall {
 /// the move not of one sign along it.
 fn run(s: &Channels<3>, heading: &Heading, part: (f64, f64)) -> Option<f64> {
     let d = less(&s.at(part.1)?, &s.at(part.0)?);
-    let (least, most) = heading.moves(&d);
     let along = middle(geom_core::interval::dot(&d, &heading.axis));
     if heading.reads() {
-        Some(along)
-    } else if least >= 0.0 {
+        return Some(along);
+    }
+    let (least, most) = heading.moves(&d);
+    if least >= 0.0 {
         Some(along.abs())
     } else if most <= 0.0 {
         Some(-along.abs())
@@ -581,7 +604,7 @@ pub(crate) enum Closing {
 /// A chain that starts in a node's box does not pass its start, since the
 /// tube holds no node but at an end.
 pub(crate) fn passes_start(
-    along: Run<'_>,
+    along: Run<'_, '_>,
     Reach { eps, off, radius }: Reach,
     halvings: usize,
 ) -> Closing {
@@ -595,7 +618,7 @@ pub(crate) fn passes_start(
     let (Some(span), Some(first)) = (spans.first(), stretches.first()) else {
         return Closing::Unread;
     };
-    let Some(setting_out) = &first.crossing else {
+    let Some(setting_out) = &first.across else {
         return Closing::Once;
     };
     let Some(from) = span.at(span.span.0.max(first.params.0)) else {
@@ -607,16 +630,14 @@ pub(crate) fn passes_start(
     // The farthest a whole box's carrier has stood from the start, and
     // whether the section has turned by less than square since.
     let mut farthest = 0.0f64;
-    let set_out = Heading::of(&setting_out.tangent);
+    let set_out = Heading::of(&setting_out.direction);
     let mut onward = true;
     let mut said = Closing::Once;
     for (k, stretch) in stretches.iter().enumerate() {
         // At a node's box, the chain's last, the arc ends.
-        let Some(crossing) = &stretch.crossing else {
+        let Some(across) = &stretch.across else {
             continue;
         };
-        onward &= set_out
-            .is_some_and(|h| low(geom_core::interval::dot(&h.axis, &crossing.tangent)) >= 0.0);
         // How far the hull of `points` stands from the start.
         let away = |points: &[[Interval; 3]]| {
             let hull = points
@@ -630,18 +651,29 @@ pub(crate) fn passes_start(
                 .max(0.0)
             })
         };
-        let wide = tube_width(off, crossing.sine);
         let beside = |apart: f64| high(point(apart) + point(2.0) * point(eps));
-        // `min` takes the slack where no angle reads. The lead is past ε
-        // before the reach ends.
-        let reach = beside(wide.min(slack));
         let mut open: Vec<_> = parts(spans, stretch.params).collect();
         let whole: Option<Vec<_>> = open.iter().map(|(s, p)| s.points(*p)).collect();
         let whole = whole.map_or(0.0, |w| away(&w.concat()));
+        let far = beside(slack);
+        // Until the carrier has gone past every reach there is.
+        if farthest <= far {
+            onward &= set_out
+                .is_some_and(|h| low(geom_core::interval::dot(&h.axis, &across.direction)) >= 0.0);
+        }
+        // Past it no angle need be read.
+        if whole > far {
+            farthest = farthest.max(whole);
+            continue;
+        }
+        let wide = tube_width(off, across.crossing.sine);
+        // `min` takes the slack where no angle reads. The lead is past ε
+        // before the reach ends.
+        let reach = beside(wide.min(slack));
         let left = farthest > reach;
         // A lap goes farther than any two points that stand for one, and
         // the start is in this box.
-        let laps = farthest > beside(slack) && beside(wide) <= radius;
+        let laps = farthest > far && beside(wide) <= radius;
         farthest = farthest.max(whole);
         if whole > reach {
             continue;
@@ -725,14 +757,14 @@ enum Along {
 }
 
 /// The walk of [`backs_up`] over the parts of its run.
-struct Walk<'a> {
-    run: Run<'a>,
+struct Walk<'a, 's> {
+    run: Run<'a, 's>,
     against: bool,
     enough: f64,
     work: Counter,
 }
 
-impl Walk<'_> {
+impl Walk<'_, '_> {
     /// `behind` after `part` of the span `s` in stretch `k`, read `along`;
     /// `None` where a row does not read.
     fn over(
@@ -756,19 +788,26 @@ impl Walk<'_> {
             heading
         };
         let points = s.points(part)?;
-        let (first, last) = (points.first()?, points.last()?);
-        let ahead = |from: &[Interval; 3], to: &[Interval; 3]| heading.moves(&less(to, from));
+        let end = points.len().checked_sub(1)?;
         // The fall from a point here to a later one, and from the part's
-        // start, and to its last point.
+        // start, and to its last point; and the move from one to the other.
         let (mut fall, mut from_start, mut to_last) = (0.0f64, 0.0f64, 0.0f64);
+        let (mut net, mut at_most) = (0.0, 0.0);
         for (i, p) in points.iter().enumerate() {
-            for q in &points[i + 1..] {
-                fall = fall.max(-ahead(p, q).0);
+            for (j, q) in points.iter().enumerate().skip(i + 1) {
+                let (least, most) = heading.moves(&less(q, p));
+                fall = fall.max(-least);
+                if i == 0 {
+                    from_start = from_start.max(-least);
+                }
+                if j == end {
+                    to_last = to_last.max(-least);
+                }
+                if (i, j) == (0, end) {
+                    (net, at_most) = (least, most);
+                }
             }
-            from_start = from_start.max(-ahead(first, p).0);
-            to_last = to_last.max(-ahead(p, last).0);
         }
-        let (net, at_most) = ahead(first, last);
         let start = high(point(behind.now) - point(net));
         let whole = Behind {
             now: start.max(to_last),
@@ -835,6 +874,11 @@ mod tests {
             .collect()
     }
 
+    /// One crossing, read as finely at either asking.
+    fn across(crossing: Crossing) -> Option<Across<'static>> {
+        Some(Across::new(crossing.tangent, move || crossing))
+    }
+
     /// How far a carrier through `net` backs up where the normals' cross
     /// product is `(1, turn, 0)` throughout, asked of `enough`.
     fn read(net: &[[f64; 3]], turn: Interval, enough: f64) -> f64 {
@@ -844,7 +888,7 @@ mod tests {
         ];
         let stretch = Stretch {
             params: (0.0, (net.len() - 1) as f64),
-            crossing: Some(Crossing::of(&normals)),
+            across: across(Crossing::of(&normals)),
         };
         let run = Run {
             spans: &through(net),
@@ -926,11 +970,11 @@ mod tests {
             let stretches = [
                 Stretch {
                     params: (0.0, 1.0),
-                    crossing: Some(Crossing::of(&normals)),
+                    across: across(Crossing::of(&normals)),
                 },
                 Stretch {
                     params: (1.0, (net.len() - 1) as f64),
-                    crossing: None,
+                    across: None,
                 },
             ];
             let run = Run {
@@ -971,7 +1015,7 @@ mod tests {
         let stretches: Vec<_> = (0..net.len() - 1)
             .map(|k| Stretch {
                 params: (k as f64, k as f64 + 1.0),
-                crossing: Some(crossing(k)),
+                across: across(crossing(k)),
             })
             .collect();
         let run = Run {
@@ -1004,7 +1048,7 @@ mod tests {
         let stretches: Vec<_> = (0..3)
             .map(|k| Stretch {
                 params: (k as f64, k as f64 + 1.0),
-                crossing: Some(crossing(k)),
+                across: across(crossing(k)),
             })
             .collect();
         let run = Run {
@@ -1041,7 +1085,7 @@ mod tests {
         let stretches: Vec<_> = (0..5)
             .map(|k| Stretch {
                 params: (k as f64, k as f64 + 1.0),
-                crossing: Some(crossing(k)),
+                across: across(crossing(k)),
             })
             .collect();
         let run = Run {
@@ -1081,7 +1125,7 @@ mod tests {
             let stretches: Vec<_> = (0..net.len() - 1)
                 .map(|k| Stretch {
                     params: (k as f64, k as f64 + 1.0),
-                    crossing: Some(Crossing::of(&normals(k))),
+                    across: across(Crossing::of(&normals(k))),
                 })
                 .collect();
             let run = Run {
