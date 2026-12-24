@@ -34,3 +34,19 @@ allowance for an end (`at_end`, twice the band's outer edge in metres) is
 too narrow for a carrier that leaves the start this slowly. What closing
 it takes: decide that at this seed, then the fix and the seed as a fixed
 case.
+
+## A third seed (2026-12-24)
+
+Found by SECT's `sect/span-speeds-held` lane, and alike without its change,
+at `e69555605f`:
+
+```
+CAD_FUZZ_SEED=0xa94e5ce42496213a CAD_FUZZ_EFFORT=1
+
+case 0 eps 1e-6 offset 2.3623483615178387e-7: t 0.9992166666666666
+within the zero band is in no window ([], [])
+```
+
+The sample is again beside an end. The second seed is
+`work/green/main-red-the-ring-composite-leaves-a-near-pass-in-no-window-at-a-seed.md`,
+the same failure filed twice.
