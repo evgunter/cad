@@ -159,7 +159,9 @@
 //! catch an undecided reading and try another: a reader that tries
 //! sufficient readings in turn records its answer once and nothing of
 //! its route (ERROR-DESIGN E6). `scripts/gates/reader-door-catches.sh`
-//! registers every catch outside it. A site whose escalation a definite outcome of the same
+//! registers every catch outside it. A one-sided test inside a search is
+//! no catch, since what follows holds either way: it is read through
+//! [`aside`] and leaves nothing. A site whose escalation a definite outcome of the same
 //! op superseded splices that reading with [`splice_superseded`], which
 //! carries its verdicts and samples and leaves the escalation out. The
 //! tangency certificate (`geom_brep::certify`) does; `topo`'s contact
@@ -2808,34 +2810,100 @@ pub fn supersede(recording: Detached, why: &'static str) {
     splice_superseded(recording);
 }
 
-/// **A step whose undecided readings stay unless `settled` says its
-/// outcome does not rest on them**, and then `why` ([`supersede`]).
+/// **A step that leaves nothing where `settled` says the question's answer
+/// does not rest on it**, and `why` says what the answer rests on then: its
+/// verdicts and its escalations go, since both are route (DESIGN
+/// `[verdicts.consumers]`), and its samples reach the sink. Otherwise its
+/// whole record stays, in place.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: a step's run, its escalations kept unless its caller says why not"
+    reason = "reader door, home: a step's run, kept whole unless its caller says why the answer does not rest on it"
 )]
 pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce(&R) -> bool) -> R {
-    let (out, recording) = detached(work);
+    let _ = why;
+    let (out, mut recording) = detached(work);
     if settled(&out) {
-        supersede(recording, why);
-    } else {
-        splice(recording);
+        recording.recorded = Recorded::default();
     }
+    splice(recording);
     out
 }
 
-/// **Whether `margin` is proved positive** ([`prove`]), as a step of a
-/// question that holds an answer either way: "not proved" is no refusal,
-/// and `why` says what answers then ([`step`]).
+/// **A one-sided test inside a search, read and not recorded**: is this
+/// piece clear, is this part past the band? Shown, it prunes; not shown, the
+/// search halves the piece or takes its general reading, and that holds
+/// whichever way the test would have gone. So the test is a lane choice
+/// (DESIGN `[verdicts.consumers]`) and leaves no verdict and no escalation:
+/// a box halves a piece that the nominal value shows clear whole, and
+/// neither record may say so. `why` says what holds where the test shows
+/// nothing. Its K samples reach the sink under `name`.
+///
+/// **Two things the door cannot check, and the caller owes:**
+///
+/// - **"Not shown" is not "false".** [`Aside::shows`] answers `None` for an
+///   undecided reading, and a site that builds on `None` as if the opposite
+///   had been shown is silent here. It is a site for [`decide`].
+/// - **A search that stops on a test, and refuses or hands the reading on,
+///   rests on it**, and says so with [`Aside::rests`], which puts the reading
+///   on the record. Without it a refusal claims to have met nothing
+///   undecided ([`AttemptEnd::Unread`]).
+pub fn aside<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+    why: &'static str,
+) -> Aside {
+    let _ = why;
+    let frame = Bracket::open();
+    let read = decide_reported(name, margin, band).map_err(N::erase);
+    Aside {
+        read,
+        recorded: frame.finish(),
+    }
+}
+
+/// **A one-sided test's reading, off the record** ([`aside`]), until
+/// [`Self::rests`] puts it there.
+#[derive(Clone, Debug)]
+#[must_use = "a test read and not asked prunes nothing"]
+pub struct Aside {
+    read: Result<Decided, Indeterminate>,
+    recorded: Recorded,
+}
+
+impl Aside {
+    /// The sign the test shows, `None` where it is undecided.
+    #[must_use]
+    pub fn shows(&self) -> Option<Sign> {
+        self.read.ok().map(|decided| decided.sign)
+    }
+
+    /// The undecided reading, where it is one: still off the record.
+    #[must_use]
+    pub fn undecided(&self) -> Option<Indeterminate> {
+        self.read.err()
+    }
+
+    /// **The search's outcome rests on this reading**: it goes on this
+    /// thread's open frame, in the role it was read in, and is handed back.
+    ///
+    /// # Errors
+    ///
+    /// The escalation, as [`decide_reported`] gives it.
+    pub fn rests(self) -> Result<Decided, Indeterminate> {
+        relog(&self.recorded);
+        self.read
+    }
+}
+
+/// **Whether `margin` is proved positive**, as a one-sided test: [`aside`]
+/// at the band [`prove`] reads at.
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    matches!(
-        step(why, || prove(name, margin), |_| true),
-        Ok(Sign::Positive)
-    )
+    aside(name, margin, Band::least(), why).shows() == Some(Sign::Positive)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

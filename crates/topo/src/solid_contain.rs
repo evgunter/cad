@@ -5433,7 +5433,7 @@ mod infinity_rows {
     fn a_reading_taken_outside_an_attempt_is_read_again_inside_one() {
         let band = Band::new(1e-9, 1e-6).unwrap();
         let read = || {
-            let _ = geom_core::k_stats::check_unlogged(RowRead::Side, 1e-7, band, "a row's own");
+            let _ = geom_core::k_stats::check_unlogged(RowRead::Side, 1e-7, band, "F23");
             Ok(Ok(Strict::Out))
         };
         let inside = |r: &SelectionInfinity| recorded(|| in_attempt(|| r.get(band, read))).1;

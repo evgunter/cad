@@ -32,8 +32,9 @@
 use geom_core::NonzeroSign;
 use geom_core::Tol;
 use geom_core::k_stats::{
-    Bracket, Escalation, Magnitude, Role, Verdict, decide, decide_flagged, decide_magnitude,
-    decide_negative, decide_nonzero, decide_positive, decide_reported, gate_measured,
+    Bracket, Escalation, Magnitude, Recorded, Role, Verdict, aside, checking, decide,
+    decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
+    decide_reported, gate_measured, proved, step,
 };
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
@@ -42,6 +43,7 @@ use geom_core::{
 geom_core::decisions! {
     /// What this file's rows decide.
     enum Asked {
+        Aside,
         Swing,
         SwingFloor,
         ReportedBound,
@@ -89,6 +91,65 @@ geom_core::decisions! {
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
+}
+
+/// **A one-sided test leaves nothing, shown or not, until its reader says
+/// the outcome rests on it**: then its verdict, or its escalation, goes
+/// where the reader is, in the role it was read in.
+#[test]
+fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let read = |m: f64| aside(Asked::Aside, Margin::of(m), b, "a row's own");
+    let bracket = Bracket::open();
+    assert_eq!(read(1.0).shows(), Some(Sign::Positive));
+    assert_eq!(read(-1.0).shows(), Some(Sign::Negative));
+    assert_eq!(read(0.0).shows(), Some(Sign::Zero));
+    assert_eq!(read(mid).shows(), None);
+    assert!(read(mid).undecided().is_some());
+    // The band's gap is past the least band: proved, and still not logged.
+    assert!(proved(Asked::Aside, Margin::of(mid), "a row's own"));
+    assert!(!proved(Asked::Aside, Margin::of(-1.0), "a row's own"));
+    assert_eq!(bracket.finish(), Recorded::default());
+
+    let bracket = Bracket::open();
+    let held = checking(|| read(-1.0));
+    assert_eq!(held.rests().map(|d| d.sign), Ok(Sign::Negative));
+    let source = read(mid).rests().unwrap_err();
+    let recorded = bracket.finish();
+    assert_eq!(
+        recorded.verdicts,
+        [Verdict {
+            predicate: Asked::Aside.erased(),
+            sign: Sign::Negative,
+            role: Role::Check,
+        }]
+    );
+    assert_eq!(recorded.escalations, [Escalation { source }]);
+    assert_eq!(source.predicate, Some(Asked::Aside.erased()));
+}
+
+/// **A step the answer does not rest on leaves neither channel**; one it
+/// does rest on leaves both.
+#[test]
+fn a_settled_step_leaves_nothing_and_an_unsettled_one_its_whole_record() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let run = |settled| {
+        let bracket = Bracket::open();
+        step(
+            "a row's own",
+            || {
+                let _ = decide(Asked::DoorA, Margin::of(1.0), b);
+                let _ = decide(Asked::DoorB, Margin::of(mid), b);
+            },
+            |()| settled,
+        );
+        bracket.finish()
+    };
+    assert_eq!(run(true), Recorded::default());
+    let kept = run(false);
+    assert_eq!((kept.verdicts.len(), kept.escalations.len()), (1, 1));
 }
 
 /// The fixture interleaves the doors deliberately — a run that grouped
