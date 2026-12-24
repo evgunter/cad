@@ -1861,4 +1861,91 @@ mod rows {
         eprintln!("refused {refused}, reached the overlap rule {reached}");
         assert!(missed.is_empty(), "{missed:?}");
     }
+
+    /// Fuzz: a box of lines the patch reads whole reads as every member
+    /// does, and a box it refuses with nothing on the record claims no
+    /// more than that it did not settle.
+    #[test]
+    fn a_boxs_crossings_are_every_members() {
+        std::thread::scope(|scope| {
+            for (k, chart) in [wall(), quarter(), twisted(), four_spans()]
+                .into_iter()
+                .enumerate()
+            {
+                scope.spawn(move || crossings_of_members(&chart, k as u64));
+            }
+        });
+    }
+
+    fn crossings_of_members(chart: &NurbsSurface<f64>, k: u64) {
+        use geom_core::Interval;
+        use geom_core::k_stats::detached;
+        let mut s = 0xdead_beef_cafe_f00du64 ^ (k * 0x1_0001_0001);
+        let mut unit = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let on = |x: f64| <Interval as Real>::from_f64(x);
+        let (mut read_whole, mut refused, mut wrong) = (0, 0, 0);
+        {
+            let boxed_chart = chart.fixture_at(on);
+            for _ in 0..80 {
+                let aim = chart.eval(unit(), unit());
+                let mut d = || 2.0 * unit() - 1.0;
+                let d = [d(), d(), d()];
+                let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                let d = d.map(|x| x / n);
+                let o = [aim.x - 2.0 * d[0], aim.y - 2.0 * d[1], aim.z - 2.0 * d[2]];
+                let r = [1e-8, 1e-6, 1e-4, 1e-2, 5e-2][(unit() * 5.0) as usize];
+                let span = (unit() * 1.99, 2.0 + 2.0 * unit());
+                let wide = |x: f64| Interval::from_bounds(x - r, x + r);
+                let l = geom::Line {
+                    origin: Point3::new(wide(o[0]), wide(o[1]), wide(o[2])),
+                    dir: UnitVec3::new(
+                        Vec3::new(on(d[0]), on(d[1]), on(d[2])),
+                        geom_core::test_support::StandIn::Reading,
+                        band(),
+                    )
+                    .unwrap(),
+                };
+                let (over, rec) =
+                    detached(|| read(&l, (on(span.0), on(span.1)), &boxed_chart, band()));
+                let signs = |f: &[Sign]| {
+                    let mut s = f.to_vec();
+                    s.sort_by_key(|s| *s == Sign::Positive);
+                    s
+                };
+                match &over {
+                    Ok(f) => {
+                        read_whole += 1;
+                        let have: Vec<Sign> = f.iter().map(|c| c.incidence).collect();
+                        for _ in 0..4 {
+                            let mut m = |x: f64| x + (2.0 * unit() - 1.0) * r;
+                            let l = line([m(o[0]), m(o[1]), m(o[2])], d);
+                            if let Ok(own) = read(&l, span, chart, band()) {
+                                let own: Vec<Sign> = own.iter().map(|c| c.incidence).collect();
+                                wrong += usize::from(signs(&own) != signs(&have));
+                            }
+                        }
+                    }
+                    Err(PatchRefusal::Stretches { unread, .. }) => {
+                        refused += 1;
+                        if rec.recorded().escalations.is_empty() {
+                            assert!(
+                                unread
+                                    .iter()
+                                    .all(|u| matches!(u.fault, MeetFault::Unsettled(_))),
+                                "{unread:?}"
+                            );
+                        }
+                    }
+                    Err(PatchRefusal::Whole(_)) => refused += 1,
+                }
+            }
+        }
+        assert!(read_whole > 10 && refused > 5);
+        assert_eq!(wrong, 0);
+    }
 }
