@@ -967,6 +967,11 @@ impl<R> Each<R> {
 }
 
 /// **What a meeting is** ([`Meeting`]).
+///
+/// Two curves that meet have a kind of their own
+/// ([`crate::curve_pair::MeetingKind`]), whose touch gives where they stand
+/// clear of the band. This one's gives the opposite, the stretch that may
+/// be in it.
 #[derive(Clone, Copy, Debug)]
 pub enum MeetingKind<T> {
     /// A crossing: the residual changes sign there.

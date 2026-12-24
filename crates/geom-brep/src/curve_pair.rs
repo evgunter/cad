@@ -61,7 +61,7 @@ pub mod span;
 mod tangent;
 mod walk;
 
-pub use kind::{MeetingKind, TouchArc};
+pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
@@ -618,9 +618,10 @@ fn candidate<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, m: &Meeting<T>) -> Can
 enum Ring {
     /// Decided past the band of every one.
     Out,
-    /// Within the escalation width of one, at every member of a box. A
-    /// point reading in the band's gap is within it.
-    In,
+    /// Within the escalation width of one, at every member of a box: the
+    /// first such, by its place in the list. A point reading in the band's
+    /// gap is within it.
+    In(usize),
     /// Neither: some member may stand past the band and another within it.
     /// A decided or in-band point reading is never open, since the gap
     /// itself is within the escalation. A poisoned reading is, the side that
@@ -707,7 +708,7 @@ fn ring<T: Decide>(
     band: Band,
 ) -> Ring {
     let mut open: Option<OpenDistance> = None;
-    for m in found {
+    for (at, m) in found.into_iter().enumerate() {
         let distance = geom_core::Margin::norm3(m - point);
         match (far_edge(MeetRead::Same, distance, band), &mut open) {
             (FarEdge::Past(_), _) => {}
@@ -717,7 +718,7 @@ fn ring<T: Decide>(
                 if let Some(open) = open {
                     open.passed();
                 }
-                return Ring::In;
+                return Ring::In(at);
             }
         }
     }
@@ -734,7 +735,7 @@ pub(crate) fn ringed_by<T: Decide>(
 ) -> bool {
     match ring(found, point, band) {
         Ring::Out => false,
-        Ring::In => true,
+        Ring::In(_) => true,
         Ring::Open(open) => {
             let _ = open.stands();
             true
@@ -1008,8 +1009,9 @@ impl<T: Decide> Found<T> {
         let open = match self.ring(c.point, band) {
             Ring::Out => None,
             Ring::Open(open) => Some(open),
-            Ring::In => {
+            Ring::In(at) => {
                 how.supersede();
+                self.stands_for(at, c.root);
                 return;
             }
         };
@@ -1051,6 +1053,18 @@ impl<T: Decide> Found<T> {
         ring(points_of(&self.points), point, band)
     }
 
+    /// **The found meeting `at` stands for a candidate of `root` in its
+    /// ring too.** Where both are crossings the curves pass each other
+    /// twice within the band, which one meeting cannot say: it is no
+    /// crossing and no touch ([`MeetingKind::Undecided`]).
+    fn stands_for(&mut self, at: usize, root: Root<T>) {
+        if let (Root::Crossing, Some(found)) = (root, self.points.get_mut(at))
+            && matches!(found.kind, MeetingKind::Crossing)
+        {
+            found.kind = MeetingKind::Undecided;
+        }
+    }
+
     /// **`point` read on both spans by `read`**, unless it is a meeting
     /// already found ([`Self::ring`]): a meeting with the tangents of what
     /// `root` says it solves ([`tangent`]).
@@ -1064,7 +1078,7 @@ impl<T: Decide> Found<T> {
         T: geom::StoresFoot,
     {
         match self.ring(point, band) {
-            Ring::In => {}
+            Ring::In(at) => self.stands_for(at, root),
             Ring::Out => {
                 let read = read().map_err(Into::into);
                 self.keep((a, b), (point, root), (None, read), band);
@@ -1162,7 +1176,7 @@ impl<T: Decide> Found<T> {
         let held = held
             .iter()
             .find(|(q, _)| match ring(points_of(&points), *q, band) {
-                Ring::In => false,
+                Ring::In(_) => false,
                 Ring::Out => true,
                 Ring::Open(open) => {
                     open.stands();

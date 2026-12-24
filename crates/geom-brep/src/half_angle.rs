@@ -285,10 +285,18 @@ pub struct Touch<T> {
     /// How far in metres the reported point can lie from the extremum's.
     pub spread: T,
     /// The parameters either side of the touch where the residual reads
-    /// twice the band's escalation, on the copy of the turn `at` is on: the
-    /// ends of the convex piece where it does not reach that. The piece
-    /// holds no other touch or root.
-    pub arc: (T, T),
+    /// [`clear_of_a_touch`], the lower first: the ends of the convex piece
+    /// where it does not reach that. The piece holds no other touch or root.
+    pub clear: (T, T),
+    /// Whether the residual is positive off the touch, and not negative.
+    pub above: bool,
+}
+
+/// How far apart two touching curves stand where they are read as parted
+/// (`curve_pair::Parting`): twice the band's escalation, so that a decision
+/// of the gap there is clear of the band's edge.
+pub(crate) fn clear_of_a_touch<T: Decide>(band: Band) -> T {
+    band.escalate_width().at::<T>() * T::integer(2)
 }
 
 /// `F·(1 + t²)²` in `t = tan((θ − anchor)/2)`, low coefficient first:
@@ -1196,7 +1204,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                         + slope_hi.powi(2) / (two * curve);
                     match decide(touch.stretch(), Margin::of(fall / f_per_metre), band) {
                         Ok(Sign::Zero) => {
-                            let level = band.escalate_width().at::<T>() * T::integer(2);
+                            let level = clear_of_a_touch::<T>(band);
                             let past = |t: T, start: Sign| {
                                 let r = residual(t);
                                 let r = if sl == Sign::Positive { r } else { -r };
@@ -1213,11 +1221,11 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                             // residual is still past the level.
                             let (from, _) = sign_change(&|t| past(t, Sign::Positive), (l, at));
                             let (_, to) = sign_change(&|t| past(t, Sign::Negative), (at, r));
-                            let turn = reported(at) - at;
                             touches.push(Touch {
                                 at: reported(at),
                                 spread: speed_hi * slope_hi / curve,
-                                arc: (from + turn, to + turn),
+                                clear: (from, to),
+                                above: sl == Sign::Positive,
                             });
                             return Step::Settled;
                         }
