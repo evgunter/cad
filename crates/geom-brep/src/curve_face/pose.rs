@@ -335,9 +335,7 @@ pub fn pose<T: ScalarLanes>(
             Door::ConicQuadric => conic_quadric(span, surface, band),
             Door::ConicTorus => conic_torus(span, surface, band).map_err(Refused::from),
             Door::SpiricPlane => spiric_plane(span, surface, band).map_err(Refused::from),
-            // A spline span is read by its method alone: no pose is
-            // decided ahead of the composite's pieces.
-            Door::SplineComposite => Ok(Pose::Isolated(Form(Formed::SplineComposite))),
+            Door::SplineComposite => Ok(spline_composite(span, surface, band)),
             // A line against a spline chart is read by its method alone
             // (`super::line_patch`): no pose is decided ahead of its cells.
             Door::SplineFace if matches!(carrier, geom::Curve3::Line(_)) => {
@@ -931,6 +929,45 @@ fn curvature<T: Decide>(
         arc: (g.at - half, g.at + half),
         reach,
     }))
+}
+
+// ------------------------------------------------------------- spline
+
+/// **A spline span against an analytic face**
+/// ([`Door::SplineComposite`]): in a plane where its net is
+/// (`curve_face_pose_spline_net`), and otherwise its method's to read,
+/// piece by piece.
+///
+/// **Why the net decides it.** The weights are positive, so every point of
+/// the carrier is a convex combination of its control points, and a
+/// plane's signed distance is affine: no point stands off the plane by
+/// more than the control point farthest from it does. The converse does
+/// not hold (a net may stand off a plane its curve comes near), so a net
+/// that is not decided within the band's zero claims nothing, and refuses
+/// nothing of its own.
+fn spline_composite<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Pose<T> {
+    let isolated = Pose::Isolated(Form(Formed::SplineComposite));
+    let (&geom::Surface::Plane { frame, .. }, geom::Curve3::Nurbs(net)) = (surface, span.carrier())
+    else {
+        return isolated;
+    };
+    let farthest = net
+        .control()
+        .iter()
+        .map(|&p| geom::plane_offset(frame.origin(), frame.axis(), p).abs())
+        .fold(T::zero(), T::max);
+    match geom_core::k_stats::decide_reported(
+        "curve_face_pose_spline_net",
+        Margin::of(farthest),
+        band,
+    ) {
+        Ok(read) if read.sign == Sign::Zero => Pose::Lies(read.margin),
+        _ => isolated,
+    }
 }
 
 // ------------------------------------------------------------- plane

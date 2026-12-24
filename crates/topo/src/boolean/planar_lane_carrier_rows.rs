@@ -382,3 +382,33 @@ fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
         other => panic!("the spline {edge:?} touches the face: {other:?}"),
     }
 }
+
+/// **A spline edge lying in a face's plane is no crossing of it**: the
+/// Bézier arc against a brick whose top face is the arc's own plane. Its
+/// ends are the only points the sweep reads on that face, each on it where
+/// it stands in the face's trim, and the edge is not split there, as a
+/// line's or a conic's lying in the plane is not.
+#[test]
+fn a_spline_edge_in_a_faces_plane_is_read_by_its_ends() {
+    let tol = Tol::witness();
+    let (a, _) = bezier_arc_sheet(1.0, 0.5, tol);
+    let b: Body<f64> = brick((-1.0, 3.0), (-1.0, 3.0), (-1.0, 0.0), tol);
+    let top = b
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| {
+            crate::face_normal::face_plane(&b, f)
+                .is_some_and(|p| p.normal.dot(Vec3::unit_z()) > 0.5)
+        })
+        .expect("the brick has a top");
+    let edges = a.edges().count();
+    let got = sweep_a(&a, &b);
+    assert!(
+        got.as_ref().is_ok_and(|(x, _)| x.edges().count() == edges),
+        "the arc is not split: {:?}",
+        got.as_ref().map(|(x, _)| x.edges().count())
+    );
+    let mut at: Vec<f64> = on_face(got, top).iter().map(|p| p.x).collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at, [0.0, 2.0], "its two ends, on the top");
+}

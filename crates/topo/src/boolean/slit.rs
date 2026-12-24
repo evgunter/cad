@@ -2173,7 +2173,8 @@ pub(super) enum Placed {
 /// says it lies there along no piece: it reads off only where the
 /// curve × face table's composite door reads every piece of its span
 /// clear of an analytic surface or crossing it at isolated points
-/// ([`spline_crosses`]), as a spline ending on a plane is. A spiric lies
+/// ([`spline_placed`]), as a spline ending on a plane is, and on a plane
+/// where the pose reads its whole net there. A spiric lies
 /// along no piece of a sphere, a cylinder or a cone by degree, and on a ring torus lies along a piece
 /// only where along all of it; either way it reads off where a point of
 /// its span reads off ([`spiric_on_curved`]). A spline neither certified
@@ -2249,11 +2250,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         (geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_), _)
             if surface.spline_chart().is_none() =>
         {
-            Ok(if spline_crosses(carrier, (t0, t1), surface, band) {
-                Placed::Off
-            } else {
-                Placed::Unread(EdgeInFaceGap::CarrierUnread)
-            })
+            Ok(spline_placed(carrier, (t0, t1), surface, band))
         }
         _ => Ok(match surface.spline_chart() {
             Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
@@ -2389,27 +2386,32 @@ fn even_points<T: Decide>(carrier: &geom::Curve3<T>, t0: T, n: u32) -> Vec<Point
     (0..n).map(|k| carrier.eval(t0 + step * count(k))).collect()
 }
 
-/// **Whether a spline carrier meets an analytic surface at
-/// isolated points only over `(t0, t1)`**: the curve × face table's composite door
-/// ([`geom_brep::curve_face::cross()`]) read every piece of the span
-/// clear of the surface or monotone across it, so no piece lies on it. A
-/// touch, or a piece within the band of the surface, refuses there, and
-/// is no reading that the carrier is on.
-fn spline_crosses<T: geom_brep::ScalarLanes>(
+/// **Where a spline carrier over `(t0, t1)` lies against an analytic
+/// surface**, by the curve × face table's composite door
+/// ([`geom_brep::curve_face::cross()`]): on it where the pose reads it
+/// lying there, and off it where every piece of the span reads clear of
+/// the surface or monotone across it, so no piece lies on it. A touch, or
+/// a piece within the band of the surface, refuses there, and is unread.
+fn spline_placed<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
     band: Band,
-) -> bool {
+) -> Placed {
     let route = geom_brep::curve_face::route(carrier.kind(), surface.kind());
-    route.implemented
-        && route.door == geom_brep::curve_face::Door::SplineComposite
-        && geom_brep::curve_face::cross(
-            &Span::new(carrier, (t0.min(t1), t0.max(t1))),
-            surface,
-            band,
-        )
-        .is_ok()
+    let unread = Placed::Unread(EdgeInFaceGap::CarrierUnread);
+    if !route.implemented || route.door != geom_brep::curve_face::Door::SplineComposite {
+        return unread;
+    }
+    let span = Span::new(carrier, (t0.min(t1), t0.max(t1)));
+    match geom_brep::curve_face::cross(&span, surface, band) {
+        Ok(geom_brep::curve_face::Crossings {
+            pose: geom_brep::curve_face::Pose::Lies(margin),
+            ..
+        }) => Placed::On(margin),
+        Ok(_) => Placed::Off,
+        Err(_) => unread,
+    }
 }
 
 /// The rows [`spiric_on_curved`] reads a spiric's regime under
@@ -4500,12 +4502,64 @@ mod marched_rider {
             radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         assert!(
-            super::spline_crosses(&half, span, &wall, band),
+            matches!(
+                super::spline_placed(&half, span, &wall, band),
+                super::Placed::Off
+            ),
             "the crossed wall reads it off"
         );
         assert!(
-            !super::spline_crosses(&half, span, &torus, band),
+            !matches!(
+                super::spline_placed(&half, span, &torus, band),
+                super::Placed::Off
+            ),
             "its own torus never reads it off"
+        );
+    }
+
+    /// **A spline whose net is in a plane is on it, never off**: the
+    /// crossing door answers it with no meeting, which alone would read as
+    /// a carrier that lies on the plane along no piece. One whose light
+    /// control point alone leaves the plane is unread.
+    #[test]
+    fn a_spline_in_a_plane_reads_on_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let bow = |z: f64, w: f64| {
+            geom::Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(
+                        geom_core::spline::KnotVector::clamped(
+                            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                            2,
+                        )
+                        .unwrap(),
+                    ),
+                    vec![
+                        Point3::new(0.0, 0.0, 0.0),
+                        Point3::new(1.0, 1.0, z),
+                        Point3::new(2.0, 0.0, 0.0),
+                    ],
+                    vec![1.0, w, 1.0],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |z, w| super::spline_placed(&bow(z, w), (0.0, 1.0), &plane, band);
+        assert!(
+            matches!(read(0.0, 1.0), super::Placed::On(_)),
+            "in the plane"
+        );
+        assert!(
+            matches!(read(0.5, 1.0), super::Placed::Off),
+            "bowed out of it"
+        );
+        let zero = band.zero();
+        assert!(
+            matches!(read(1e4 * zero, 1e-6), super::Placed::Unread(_)),
+            "its net out of the plane and the curve within the zero of it"
         );
     }
 }

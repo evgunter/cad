@@ -1169,9 +1169,60 @@ pub(super) fn meet<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    match one_spline_run(a, b, band)? {
-        Some(met) => Ok(met),
-        None => walked(a, b, band),
+    if let Some(met) = one_spline_run(a, b, band)? {
+        return Ok(met);
+    }
+    if let Some(met) = one_spline_run_back(a, b, band)? {
+        return Ok(met);
+    }
+    walked(a, b, band)
+}
+
+/// **[`one_spline_run`] of `a` and `b` run back** ([`Span::run_back`]): two
+/// halves of one cut hold its edge on one net, each running its own way.
+/// The net read backwards on its negated knots is exact
+/// ([`crate::nurbs_iso::reversed_column`]), so the reading is the one the
+/// two spans get on one basis. Each parameter on `b` is negated back, and
+/// each end of `b` is the other one.
+///
+/// # Errors
+///
+/// As [`one_spline_run`].
+fn one_spline_run_back<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Result<Option<Meetings<T>>, MeetRefusal<T>> {
+    let Curve3::Nurbs(net) = b.carrier() else {
+        return Ok(None);
+    };
+    let back = Curve3::Nurbs(crate::nurbs_iso::reversed_column(net).into());
+    let forward = |m: Meeting<T>| Meeting {
+        on_b: match m.on_b {
+            super::Hit::On { t, margin } => super::Hit::On {
+                t: T::zero() - t,
+                margin,
+            },
+            super::Hit::End(super::SpanEnd::Start) => super::Hit::End(super::SpanEnd::Stop),
+            super::Hit::End(super::SpanEnd::Stop) => super::Hit::End(super::SpanEnd::Start),
+        },
+        ..m
+    };
+    let all = |points: Vec<Meeting<T>>| points.into_iter().map(forward).collect::<Vec<_>>();
+    // The run was read `Same` against `b` run back.
+    let turned = |shared: Option<super::Sense>| shared.map(|_| super::Sense::Opposite);
+    match one_spline_run(a, &b.run_back(&back), band) {
+        Ok(met) => Ok(met.map(|met| Meetings {
+            shared: turned(met.shared),
+            points: all(met.points),
+            beside: all(met.beside.into()).into(),
+        })),
+        Err(refusal) => Err(MeetRefusal {
+            fault: refusal.fault,
+            found: all(refusal.found),
+            shared: turned(refusal.shared),
+            beside: all(refusal.beside.into()).into(),
+        }),
     }
 }
 
