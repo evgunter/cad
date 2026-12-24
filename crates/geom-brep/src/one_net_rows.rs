@@ -539,6 +539,30 @@ fn a_point_close_over_a_patch_keeps_its_clearance() {
     }
 }
 
+/// **A point close over a corner is parted**, as it leans inward by ever less
+/// of its height: 1e-6 of a unit patch's size off, and 3e-8. Red where a tie
+/// between the corner and the foot beside it goes to the corner, whose
+/// direction names the far points for ever.
+#[test]
+fn a_point_close_over_a_corner_is_parted() {
+    let (x, y) = (Vec3::new(0.36, 0.48, 0.8), Vec3::new(-0.8, 0.6, 0.0));
+    let n = x.cross(y);
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let corner = Point3::new(0.3, -0.7, 0.2);
+    let net = vec![corner, corner + y, corner + x, corner + x + y];
+    let patch = NurbsSurface::new(kv(), kv(), net, vec![1.0; 4]).unwrap();
+    for height in [1e-6, 3e-8] {
+        for k in 0..64 {
+            let lean = 1e-5 * 0.8_f64.powi(k);
+            for along in [x, y, x + y * 0.5] {
+                let read = hull_clearance(&patch, corner + (n + along * lean) * height);
+                assert!(read > 0.2 * height, "{height:e}, {lean:e}: {read:e}");
+                assert!(read < 1.01 * height, "{height:e}, {lean:e}: {read:e}");
+            }
+        }
+    }
+}
+
 /// **No choice reads a tie's rounding for a sign.** A flat patch, askew in
 /// space, seen from points where candidates tie by construction: over its
 /// middle, and on it at a quarter's middle. At `Sym` the algebra proves such a margin zero, and
