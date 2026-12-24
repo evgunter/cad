@@ -3940,9 +3940,8 @@ fn rides_plane<T: Decide>(
     let Ok(cover) = crate::cover::edge_cover(body, edge) else {
         return Ok(false);
     };
-    let (lo, hi) = cover.range_along(ctx.normal.get());
-    let at = (ctx.origin - Point3::origin()).dot(ctx.normal.get());
-    let on = |bound: T| decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound - at), band);
+    let (lo, hi) = cover.range_along(ctx.origin, ctx.normal.get());
+    let on = |bound: T| decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound), band);
     match (on(lo), on(hi)) {
         (Ok(sign), _) | (_, Ok(sign)) if sign != Sign::Zero => Ok(false),
         (Err(e), _) | (_, Err(e)) => Err(e),

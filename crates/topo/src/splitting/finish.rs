@@ -3160,7 +3160,7 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
             // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it across and refuses the finish
             crate::cover::edge_cover(body, edge.key())
                 .ok()
-                .map(|cover| cover.range_along(plane.normal.get()))
+                .map(|cover| cover.range_along(plane.origin, plane.normal.get()))
         };
         let span = (curve.carrier(), curve.params());
         if edge_held(span, ends_on, reach, side, plane, band).map_err(|reading| (cell, reading))? {
@@ -3178,8 +3178,8 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         {
             continue;
         }
-        let reach = crate::census::face_reach_toward(body, key, band, plane.normal);
-        if !super::classify::reach_clears_on(reach, plane, side, band) {
+        let reach = crate::census::face_reach_toward(body, key, plane.origin, plane.normal, band);
+        if !super::classify::reach_clears_on(reach, side, band) {
             return Err((EntityId::Face(key), HalfSpaceReading::Reach));
         }
     }
@@ -3246,12 +3246,10 @@ fn edge_held<T: Decide>(
             Err(HalfSpaceReading::Point(d.margin))
         }
         Ok(d) if PlaneSide::of_sign(d.sign) == side => Ok(true),
-        _ if spline && ends_on => {
-            match super::classify::reach_not_across(reach(), plane, side, band) {
-                Ok(true) => Ok(false),
-                Ok(false) | Err(_) => Err(HalfSpaceReading::Unvouched),
-            }
-        }
+        _ if spline && ends_on => match super::classify::reach_not_across(reach(), side, band) {
+            Ok(true) => Ok(false),
+            Ok(false) | Err(_) => Err(HalfSpaceReading::Unvouched),
+        },
         _ => Ok(false),
     }
 }

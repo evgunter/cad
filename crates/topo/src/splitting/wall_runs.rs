@@ -241,8 +241,7 @@ pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
             .filter(|&f| {
                 on_walls.contains_key(f)
                     || !super::classify::reach_clears(
-                        crate::census::face_reach_toward(body, f, band, plane.normal),
-                        plane,
+                        crate::census::face_reach_toward(body, f, plane.origin, plane.normal, band),
                         band,
                     )
             })
