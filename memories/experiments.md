@@ -26,9 +26,9 @@ Both leave `docs/` when the experiment concludes.
   What the Opus and Fable designers (and, on a drawn third of forks,
   a second Opus) recommended, and what Ev then decided; every
   design fork put to Ev is a row.
-- **Reviewer comparison** — `docs/REVIEWER-COMPARE-PROTOCOL.md`
+- **Opus-first dual review** — `docs/OPUS-FIRST-PROTOCOL.md`
   (**read it before dispatching a dual-tier review**) and
-  `docs/REVIEWER-COMPARE-LOG.md`. What the second reviewer of a
+  `docs/OPUS-FIRST-LOG.md`. What the second reviewer of a
   dual-tier unit buys beside an Opus one, and whether it matters that
   it is a Fable or another Opus: the first reviewer is always Opus, a
   draw picks the second (a concurrent pair at H or L; at M or S the
@@ -40,7 +40,7 @@ Both leave `docs/` when the experiment concludes.
 **Paused** (read only if Ev resumes it): **dual Opus review
 concordance** — `docs/DUAL-REVIEW-PROTOCOL.md` and
 `docs/DUAL-REVIEW-LOG.md`, paused 2026-11-10 in favour of the model
-comparison; its instrument runs the reviewer comparison's
+comparison; its instrument runs the Opus-first experiment's
 concurrent pairs.
 
 **What binds under any experiment:**

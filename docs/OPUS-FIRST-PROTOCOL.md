@@ -1,10 +1,11 @@
-# Reviewer comparison — protocol
+# Opus-first dual review — protocol
 
-Opened by Ev, in-chat, 2026-12-22. This file holds ONLY the protocol
-in force now; it is edited in place when the protocol changes and
-carries no history — git does. The dated entries, model releases among
-them, live in `docs/REVIEWER-COMPARE-LOG.md`, the rows one file each in
-`docs/reviewer-compare-log/rows/`.
+Opened by Ev, in-chat, 2026-12-24, when the reviewer comparison
+concluded (`docs/doc-ledger/reviewer-compare-experiment-concludes.md`).
+This file holds ONLY the protocol in force now; it is edited in place
+when the protocol changes and carries no history — git does. The dated
+entries, model releases among them, live in `docs/OPUS-FIRST-LOG.md`,
+the rows one file each in `docs/opus-first-log/rows/`.
 
 **The question: on a dual-tier unit whose first reviewer is the current
 Opus, what does the SECOND reviewer buy, in findings, TIME and TOKEN
@@ -25,20 +26,20 @@ in the log, and draws go on.
 - A review served by a version other than its era's is recorded in full
   and excluded from the counts.
 - No row of an earlier experiment (the model A/B, the model
-  comparison, the second-reviewer experiment) enters any of them, even
-  where a version matches: the population and the other arm differ.
-- The rows drawn before this question replaced the last one (Opus
-  against Fable as reviewers; the log dates the change) stay in
-  `docs/reviewer-compare-log/rows/` and out of the counts. Their fair
-  concurrent pairs are one Opus and one Fable on one head, as in OF,
-  so a readout may show them beside the arms, labelled, as supporting
-  evidence.
+  comparison, the second-reviewer experiment, the reviewer
+  comparison) enters any of them, even where a version matches: the
+  population or the draw differs.
+- The Opus and Fable pairs of the reviewer comparison
+  (`docs/doc-ledger/reviewer-compare-experiment-concludes.md`) are not
+  counted either: which arm a unit got was not drawn. They are the same
+  kind of pair as OF, so a readout may show them beside the arms,
+  labelled, as supporting evidence.
 
 **Changing the protocol** is Ev's call, and is a commit that edits
 this file. Every row names the protocol its unit was drawn under by
 COMMIT HASH: the last commit on main that touched this file when the
 draw is taken (`git log -1 --format=%h origin/main --
-docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
+docs/OPUS-FIRST-PROTOCOL.md`, after a fetch).
 
 ## Rules
 
@@ -79,7 +80,7 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
      the second ran, and what it raised that the first did not.
 
    Each byte, its arm and the date are committed at once to a branch
-   under `analysis/reviewer-compare/`, never to the unit's branch.
+   under `analysis/opus-first/`, never to the unit's branch.
    Changing the ratio is a protocol change.
 3. **What an arm covers.** The arm is the second reviewer; a re-review
    by it after the fix pass is the same arm. If a reviewer's agent is
@@ -121,7 +122,7 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
      falsify, the same pointer to
      `docs/prompts/reviewer-style-lane.md`, the same rubric.
 6. **What a row records.** One file,
-   `docs/reviewer-compare-log/rows/PR-<n>.md`, named by the unit's PR,
+   `docs/opus-first-log/rows/PR-<n>.md`, named by the unit's PR,
    with:
    - **protocol** hash; **unit** (program, item, PR); **letter**, **tier**
      and its one-line reason; the draw's **byte** and **arm** (OO or
@@ -165,7 +166,7 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
 
    Because a reviewer's own severity label is part of what is measured,
    both attribution-stripped reports (`A.md`, `B.md`) and the blind
-   coding are committed to the unit's `analysis/reviewer-compare/`
+   coding are committed to the unit's `analysis/opus-first/`
    branch, beside its bytes, when the coding is done.
 8. **Fair rows.** A change to one reviewer's method — a narrowed
    scope, a lifted battery, a permitted substitution, a re-dispatch on
@@ -187,15 +188,15 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
 10. **Later escapes.** When a defect is later traced to a unit in this
     log (an issue, a red row, a fix PR), append a line to its row
     naming it, the arm, and whether any review raised it. When it is
-    traced to a SINGLE-reviewed unit with no row, reviewed since
-    single reviews moved to Opus, add a dated line to
-    `docs/REVIEWER-COMPARE-LOG.md` under "Later escapes, single
+    traced to a SINGLE-reviewed unit, reviewed since this protocol
+    opened, add a dated line to
+    `docs/OPUS-FIRST-LOG.md` under "Later escapes, single
     reviews": the defect, the unit's PR, and whether its review raised
     it. That is the check on running single reviews on the
     implementer's own model.
 11. **Readouts are off-file**, on the standing A/B rule: a directional
     result creates expectancy effects on triage, adjudication and
-    dispatch. They live on a branch under `analysis/reviewer-compare/`;
+    dispatch. They live on a branch under `analysis/opus-first/`;
     an orchestrator with a dispatch in flight should not read them,
     nor an earlier experiment's. A full readout runs when Ev asks for
     one.
@@ -211,6 +212,6 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
     the outage, in either arm, and **no row is recorded for any unit
     with a review dispatched, or cut off, during it**: such rows would
     all be OO, with no OF row to match them. A draw already taken stays
-    on the `analysis/reviewer-compare/` branch, with a note there
+    on the `analysis/opus-first/` branch, with a note there
     naming each unit that records no row and why. Draws resume with the
     first dispatch after the reset.

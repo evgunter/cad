@@ -92,7 +92,7 @@ names the tier and gives one line of reason.
 |---|---|---|
 | your own read | a mechanical change, where neither correctness nor style is really at risk | you. It merges once it is verified |
 | single | the default | one reviewer, on the current Opus. No draw, and no row |
-| dual | logic that is especially tricky, or a decision with a broad effect or one that is hard to change later | one Opus, and a second reviewer that `docs/REVIEWER-COMPARE-PROTOCOL.md` draws (another Opus, or a Fable), run as that protocol says |
+| dual | logic that is especially tricky, or a decision with a broad effect or one that is hard to change later | one Opus, and a second reviewer that `docs/OPUS-FIRST-PROTOCOL.md` draws (another Opus, or a Fable), run as that protocol says |
 
 - A single review is of *style* where the change can be read and
   believed. It is *full*, with claims to falsify as well, where
