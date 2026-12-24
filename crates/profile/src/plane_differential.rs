@@ -182,7 +182,8 @@ fn legs(rng: &mut fuzz::Rng, eps: f64) -> (Shape, Shape) {
 
 /// **How deep `leg` passes through `host`**, by the lesser side, and how far
 /// from the vertex `v` it does so at the most: read off four thousand of its
-/// points, nearer together near `v`, over each stretch of it beside `host`.
+/// points, nearer together near `v`, over each stretch of it beside `host`, and
+/// halved down to where it crosses.
 fn passes_through([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
     let along = |w: f64| match leg {
         Shape::Line { a, b } => (a.0 + (b.0 - a.0) * w, a.1 + (b.1 - a.1) * w),
@@ -201,18 +202,28 @@ fn passes_through([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
         }
     };
     let mut worst = (0.0, 0.0);
-    let (mut lo, mut hi, mut last, mut place) = (0f64, 0f64, 0f64, 0f64);
+    let (mut lo, mut hi, mut last, mut place, mut was) = (0f64, 0f64, 0f64, 0f64, 0f64);
     for k in 0..=4000 {
-        let p = along((f64::from(k) / 4000.0).powi(3));
-        let Some(h) = height(p) else {
+        let w = (f64::from(k) / 4000.0).powi(3);
+        let Some(h) = height(along(w)) else {
             (lo, hi, last, place) = (0.0, 0.0, 0.0, 0.0);
             continue;
         };
         if last * h < 0.0 {
+            let (mut before, mut after) = (was, w);
+            for _ in 0..50 {
+                let middle = (before + after) / 2.0;
+                if height(along(middle)).is_some_and(|m| m * h > 0.0) {
+                    after = middle;
+                } else {
+                    before = middle;
+                }
+            }
+            let p = along(after);
             place = place.max((p.0 - v.0).hypot(p.1 - v.1));
         }
         if h != 0.0 {
-            last = h;
+            (last, was) = (h, w);
         }
         (lo, hi) = (lo.min(h), hi.max(h));
         if hi.min(-lo) > worst.0 {
