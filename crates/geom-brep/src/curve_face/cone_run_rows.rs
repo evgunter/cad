@@ -8,7 +8,7 @@
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
-use super::carrier_distance::{Between, Run, RunReading, between, run_on, run_reading};
+use super::carrier_distance::{Between, EndRunRead, Run, RunReading, between, run_on, run_reading};
 use super::pose::{PoseRefusal, PoseRung};
 use super::{CrossWhy, OnSpan, Pose, cross, ends_agree};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
@@ -77,20 +77,29 @@ fn rises_to(surface: &Surface<f64>, c: &Curve3<f64>, (from, way): (f64, f64), of
 /// inside the span where neither end is**: touches at 0.1, 1 and 10 m of
 /// slant on both nappes of cones of 0.2, 0.7 and 1.3 rad, at slopes of
 /// `1e-2` to `0.7` off the ruling, each end `0.3ε`, `0.9ε`, `30ε` or
-/// `1000ε` off. A touch whose own curvature is in the band refuses on a
-/// rung of its pose, and fewer than a quarter do at any ε.
+/// `1000ε` off. An end in the band's gap (`1.1ε` or `9ε` off) owns no
+/// meeting (C5): the touch's place turns on its run there, and it refuses.
+/// A touch whose own curvature is in the band refuses on a rung of its
+/// pose, and fewer than a quarter do at any ε.
 ///
 /// Mutant: a line's run on a cone unread, red (`Inside` at every end).
 #[test]
 fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
     let eps = band().zero();
-    let (mut joined, mut inside, mut open) = (0, 0, 0);
+    let (mut joined, mut inside, mut open, mut gapped) = (0, 0, 0, 0);
     for half_angle in HALF_ANGLES {
         let surface = cone(half_angle);
         for (way, slant) in [(1.0, 0.1), (-1.0, 1.0), (1.0, 10.0)] {
             for s in [1e-2, 1.75e-2, 0.1, 0.7] {
                 let c = beside(half_angle, way, slant, (0.0, s));
-                for (near, far) in [(0.3, 30.0), (0.9, 1e3), (30.0, 30.0)] {
+                for (near, far) in [
+                    (0.3, 30.0),
+                    (0.9, 1e3),
+                    (30.0, 30.0),
+                    (1.1, 30.0),
+                    (9.0, 30.0),
+                ] {
+                    let in_gap = near > 1.0 && near * eps <= band().escalate();
                     for flip in [1.0, -1.0] {
                         let a = rises_to(&surface, &c, (0.0, -flip), near * eps);
                         let b = rises_to(&surface, &c, (0.0, flip), far * eps);
@@ -111,11 +120,23 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
                                         })
                                     )
                                 });
-                                assert!(in_band, "{label}: {refused:?}");
-                                open += 1;
+                                let on_the_run = refused.iter().all(|w| {
+                                    matches!(
+                                        w.why,
+                                        CrossWhy::Pose(PoseRefusal::InBand { diag, .. })
+                                            if diag.predicate == Some(EndRunRead::Off.erased())
+                                    )
+                                });
+                                if in_gap && on_the_run {
+                                    gapped += 1;
+                                } else {
+                                    assert!(in_band, "{label}: {refused:?}");
+                                    open += 1;
+                                }
                                 continue;
                             }
                         };
+                        assert!(!in_gap, "{label}: an end in the gap: {found:?}");
                         assert!(matches!(found.pose, Pose::Tangent(_)), "{label}: {found:?}");
                         let [meeting] = found.meetings.as_slice() else {
                             panic!("{label}: one meeting, got {:?}", found.meetings);
@@ -135,11 +156,11 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
             }
         }
     }
-    let all = joined + inside + open;
+    let all = joined + inside + open + gapped;
     assert!(4 * open < all, "{open} of {all} touches refused");
     assert!(
-        joined > all / 3 && inside > all / 5,
-        "{joined} joined, {inside} inside of {all}"
+        joined > all / 5 && inside > all / 8 && gapped > all / 5,
+        "{joined} joined, {inside} inside, {gapped} refused at a gap end of {all}"
     );
 }
 
@@ -654,7 +675,7 @@ fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
                     assert!(rho.is_finite(), "{label}: {rho}");
                     for k in 0..=20 {
                         let q = c.eval(lo + (hi - lo) * f64::from(k) / 20.0);
-                        let (dist, at, unit) = foot(&surface, q).expect("a cone has a foot");
+                        let (dist, at, unit) = foot(&surface, q).unwrap();
                         assert!(
                             crate::implicit_residual(&surface, at).abs() < 1e-15,
                             "{label}"
@@ -793,6 +814,91 @@ fn a_line_not_told_from_a_ruling_is_read_by_its_falls() {
                 matches!(got, Between::Undecided(Some(_))),
                 "{half_angle} rad, {run}: {got:?}"
             );
+        }
+    }
+}
+
+/// **A run on a cone with an end in the band's gap joins neither way, on
+/// every line that has a run there** (C5), and quotes that end: from a
+/// point on the cone, or from the end back to it, `1.1ε`, `5ε` or `9ε` off
+/// it at the end, at `f64` and at `Interval`:
+///
+/// - along a ruling moved off, on one nappe and through the apex's plane;
+/// - along a line a hundredth off a ruling's steepness, either way;
+/// - along a touch at a slope of a hundredth and of 0.7;
+/// - along a level line touching the cone a metre up;
+/// - along a line in the apex's plane, from the apex.
+///
+/// Mutants: a line's end not carried into its closed form, red (on); an
+/// uncertified run with such an end read as off, red.
+#[test]
+fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
+    let eps = band().zero();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let apex = Point3::origin();
+    let (n, u, v) = (Vec3::unit_z(), Vec3::unit_x(), Vec3::unit_y());
+    for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
+        let surface = Surface::Cone {
+            frame: Frame::new(apex, n, u),
+            half_angle: geom::HalfAngle::fixture(half_angle),
+        };
+        let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
+        let (sin, cos) = half_angle.sin_cos();
+        let (ruling, normal) = (n * cos + u * sin, u * cos - n * sin);
+        for off in [1.1, 5.0, 9.0].map(|off| off * eps) {
+            // From a point of the cone, `off` over or under it at `end`.
+            let to_the_end = |c: Curve3<f64>| {
+                let mut end = 1e-9;
+                let away = |t: f64| crate::implicit_residual(&surface, c.eval(t)).abs();
+                while away(end) < off {
+                    end *= 2.0;
+                }
+                let mut lo = 0.0;
+                for _ in 0..200 {
+                    let mid = 0.5 * (lo + end);
+                    if away(mid) < off { lo = mid } else { end = mid }
+                }
+                (c, 0.0, end)
+            };
+            let from = |at: Point3<f64>, dir: Vec3<f64>| {
+                to_the_end(Curve3::line(at, UnitVec3::squared(dir)))
+            };
+            let moved = Curve3::line(apex + normal * off, UnitVec3::squared(ruling));
+            let slope = |s: f64| v * s + ruling * (1.0 - s * s).sqrt();
+            let lines = [
+                (moved.clone(), 1.0, 2.0),
+                (moved, -1.0, 1.0),
+                from(apex + ruling, ruling + normal * 0.01),
+                from(apex + ruling, ruling - normal * 0.01),
+                from(apex + ruling, slope(0.01)),
+                from(apex + ruling, slope(0.7)),
+                from(apex + ruling, v),
+                from(apex, u),
+            ];
+            for (i, (c, root, end)) in lines.into_iter().enumerate() {
+                let label = format!("{half_angle} rad, line {i}, {off:e} off");
+                let lifted = c.fixture_at(geom_core::lift::Stated(&point));
+                for (root, end) in [(root, end), (end, root)] {
+                    assert!(!run_on(&surface, &c, Run { root, end }, band()), "{label}");
+                    // A root is held on the cone, so an end alone is read.
+                    if crate::implicit_residual(&surface, c.eval(end)).abs() < 0.5 * eps {
+                        continue;
+                    }
+                    let exact = run_reading(&surface, &c, Run { root, end }, band());
+                    let run = Run {
+                        root: point(root),
+                        end: point(end),
+                    };
+                    let over = run_reading(&boxed, &lifted, run, band());
+                    for read in [exact, over] {
+                        assert!(
+                            matches!(read, RunReading::Uncertified(Some(diag))
+                                if diag.predicate == Some(EndRunRead::Off.erased())),
+                            "{label}: {read:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 }
