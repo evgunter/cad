@@ -445,6 +445,40 @@ fn the_bar_on_the_meridian_plane_at_f64() {
     embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), |_, _| None);
 }
 
+/// **A cut a rounding past a reflex corner costs no depth.** The bar's
+/// `T ∪ P` turned about a generic axis, asked at the band of 1e-12 whatever
+/// ε it is built at. The torus's seam is a line of it stored one rounding
+/// wide, so a cell past the end of that line's edge, beside the reflex
+/// corner, starts a rounding inside the line at every depth.
+///
+/// *Breaks if* that cell is taken out to the line: it then stands past the
+/// corner by the same rounding however small it is, and its pair with the
+/// plane across the corner is halved until the band refuses it.
+#[test]
+fn a_cut_a_rounding_past_a_reflex_corner_costs_no_depth() {
+    let body = bar_ops::<f64>()
+        .into_iter()
+        .find_map(|(op, b)| (op == "T ∪ P").then_some(b))
+        .expect("the union");
+    let (_, body) = poses(&body)
+        .into_iter()
+        .find(|(pose, _)| pose.starts_with("turned"))
+        .expect("the turned pose");
+    let of = topo::geometric(&body, tol()).expect("tier 3 passes it");
+    let report = topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear_at(tol(), 1e-12).unwrap(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: BUDGET,
+        },
+    );
+    assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
+    // 1,065 splits when written.
+    assert!(report.receipt.splits < 1_200, "{:?}", report.receipt);
+}
+
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: every op is
 /// embedded in the five poses but, at 1e-12, the mirrored `T ∪ P` and
 /// `T − P`, which refuse on a plane and a torus across the meridian they

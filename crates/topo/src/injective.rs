@@ -30006,14 +30006,62 @@ mod presentation_rows {
         assert_eq!(read((1.0 - t, 1.5), (0.5 - t, 0.9)), Read::Vacuous);
         let above = read((0.7, 1.0 - t), (0.5 + t, 0.9));
         assert!(
-            matches!(above, Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo <= 0.5),
-            "above the corner, over the strip: {above:?}"
+            matches!(above, Read::Of((_, hi), (lo, _)) if hi == 1.0 && lo == 0.5),
+            "above the corner, over the strip, and to the line's end: {above:?}"
         );
         assert_eq!(
             read((0.7, 1.0 - t), (0.2, 0.5 + t)),
             Read::Of((0.7, 1.0 - t), (0.2, 0.5 + t)),
             "below it, the cell as cut"
         );
+    }
+
+    /// **A face that lies over the corner's square alone is certified apart
+    /// by the cell across it, and not by the cell along the line.** The four
+    /// cells of
+    /// [`a_strip_beside_a_reflex_corner_is_read_by_the_cell_along_its_line`],
+    /// and a face of the same cylinder over the square `u ∈ (1 − kt, 1)`,
+    /// `v ∈ (1/2, 1/2 + kt)`, `t` the strip the cuts leave: over what the
+    /// cell across drops, and three times as wide. A pair of the two faces is
+    /// certified only where every one of its cells is.
+    ///
+    /// *Breaks if* no cell holds the square.
+    #[test]
+    fn a_face_over_a_reflex_corners_square_is_not_certified_apart() {
+        let class = |b: Boundary, n| b.with_class(edge(n), crate::EdgeClass::Seam);
+        let x = (cylinder(), class(l_shape(), 1));
+        let t = 1.5e-15;
+        for k in [1.0, 3.0] {
+            let over = ((1.0 - k * t, 1.0), (0.5, 0.5 + k * t));
+            let y = (cylinder(), class(chart_rect(over.0, over.1), 11));
+            let certified = |u, v| {
+                let local = |edges: &[usize]| Local {
+                    edges: edges.to_vec(),
+                    vertices: vec![vertex(5)],
+                };
+                let (lx, ly) = (local(&[2, 3]), local(&[0, 1, 2, 3]));
+                let near = Near {
+                    edges: Vec::new(),
+                    vertices: vec![vertex(5)],
+                };
+                let (p, q) = (
+                    cell_keyed(1, &x, &lx, u, v),
+                    cell_keyed(2, &y, &ly, over.0, over.1),
+                );
+                matches!(
+                    certify_pair(&p, &q, &near, band()),
+                    Outcome::Certified { .. }
+                )
+            };
+            assert!(
+                certified((1.0 - t, 1.5), (0.5 - t, 0.9)),
+                "{k} strips: across the line, vacuous"
+            );
+            assert!(
+                !certified((0.7, 1.0 - t), (0.5 + t, 0.9)),
+                "{k} strips: along the line"
+            );
+        }
     }
 
     /// **A cell that a farther line's strip touches is clipped by its own**, and
