@@ -806,3 +806,13 @@ The re-valuing defect is off main. Two `revalue` rows stay red on a pinned
 count of checks that main moves: `boss_union` and, since the last merge,
 `plate_param`. Both belong on GREEN's
 `boss-unions-checks-pair-to-another-count-at-each-eps`.
+
+## 2026-12-24 — the P0 at the read door is off main (PR 10688)
+
+A `Sym` says which real its number is a reading of: its node's; another
+that is zero with the node (the margin as `free_identity` returned it); or
+unrelated (anything computed from one), which no identity settles. So an
+identity has to be minted on the margin that is decided, and not on one
+that is levered afterwards: wide-touch did the latter and is changing.
+Order now: wide-touch, then crease-ends; corner-arms and seam-ulp when
+ready.
