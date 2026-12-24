@@ -2391,7 +2391,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         if self.clamped(w) != w {
             return None;
         }
-        self.jet_carried(w, order)
+        self.jet_of_cells(w, cell, order)
     }
 
     /// **The jet of the wall carried past its sides**, over any closed
@@ -2404,6 +2404,18 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     pub(crate) fn jet_carried(
         &self,
         w: UvWindow,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
+        self.jet_of_cells(w, None, order)
+    }
+
+    /// The jet over `w` of every cell that it meets, or of those alone
+    /// that `cell` meets in more than their ends: what [`Self::jet`],
+    /// [`Self::jet_within`] and [`Self::jet_carried`] each read.
+    fn jet_of_cells(
+        &self,
+        w: UvWindow,
+        cell: Option<UvWindow>,
         order: JetOrder,
     ) -> Option<geom::SurfaceJet<Interval>> {
         let (ku, kv) = self.cell_knots();
