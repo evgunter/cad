@@ -10947,6 +10947,40 @@ mod tests {
         assert_eq!(session.whole_waits(), None);
     }
 
+    /// **A draft that no frame changes is staged once**: to ask what it
+    /// reads is to apply its bundle to the whole document, and the panel
+    /// asks every frame, while a name is typed as well. Red if
+    /// [`DocSession::draft_reads`] stages it again for the same draft and
+    /// document, or keeps the answer past either.
+    #[test]
+    fn what_a_draft_reads_is_kept_while_nothing_changes() {
+        use crate::placement::PlacementEditor;
+        use editor_core::test_support::derivations;
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("draft-kept", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let space = session
+            .committed_doc()
+            .node_space(block)
+            .expect("in a space");
+        let made = session.perform(super::SessionOp::AddDatum { space, seat: None });
+        session.pump();
+        let seated = made.made.expect("a datum");
+        let mut tool = PlacementEditor::edit(session.committed_doc(), seated).expect("opens");
+        let staged = |session: &DocSession, tool: &PlacementEditor| {
+            derivations(|| assert!(session.run_for_draft(tool).is_ok())) > 0
+        };
+        assert!(staged(&session, &tool), "the premise");
+        assert!(!staged(&session, &tool), "asked again");
+        tool.add_mate(pncad::document::VarKind::Plane);
+        assert!(staged(&session, &tool), "the draft changed");
+        assert!(!staged(&session, &tool), "asked again");
+        let made = session.perform(super::SessionOp::AddDatum { space, seat: None });
+        assert!(made.refusal.is_none());
+        session.pump();
+        assert!(staged(&session, &tool), "the document changed");
+    }
+
     /// A session on `doc` whose first run has come to `node`, and goes no
     /// further until the evaluator lets it.
     fn held_at(
