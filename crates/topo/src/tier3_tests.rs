@@ -920,7 +920,7 @@ fn check_1_names_a_face_charts_crease() {
 ///
 /// The read is asked of the carrier directly: tier 3 calls it on every
 /// certified edge carrier (check 1's carrier loop in `validate.rs`), and
-/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_refuses` reads
+/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_is_cut_there` reads
 /// the finding through `finish` on a whole body.
 #[test]
 fn check_1_names_an_edge_carriers_crease() {
@@ -1568,6 +1568,40 @@ fn a_stored_arc_past_a_turn_restated_is_a_kernel_bug() {
             geom_brep::EdgeDescriptionSpec::chart(chart),
             tol,
         );
+    });
+}
+
+/// **A re-chart certifies an edge it keeps as the kernel's, and one it
+/// gives a curve as the caller's** (`[failure]`): through the public
+/// door, the stored arc past a full turn panics where its listing keeps
+/// it, and is refused typed where its listing brings the same arc.
+#[test]
+fn a_rechart_reads_a_kept_arc_past_a_turn_as_the_kernels() {
+    use crate::construction::Redescription;
+    let tol = Tol::witness();
+    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
+    let chart = body.get_face(split.face).unwrap().surface;
+    let on_chart = geom_brep::EdgeDescriptionSpec::chart(chart);
+    let brought = body
+        .proven_edge(split.edge)
+        .certified()
+        .unwrap()
+        .restated_as(on_chart.clone());
+    let taken = [(split.edge, Redescription::TakesCurve(brought))];
+    let got = body.set_face_surfaces_describing(Vec::new(), &taken, tol);
+    assert!(
+        matches!(
+            got,
+            Err(crate::EulerOpError::DescriptionUncertified {
+                error: geom_brep::CertifyError::StatedInterval { .. },
+                ..
+            })
+        ),
+        "a curve the caller brings is the caller's: {got:?}"
+    );
+    let kept = [(split.edge, Redescription::KeepsCurve(on_chart))];
+    panics_as_a_kernel_bug_at(KernelSite::RechartKept, || {
+        let _ = body.set_face_surfaces_describing(Vec::new(), &kept, tol);
     });
 }
 

@@ -2,11 +2,11 @@
 id: two-curves-in-one-plane-meet-by-the-in-plane-arms
 kind: unit
 title: C5's plane instance: two spans in one plane meet by the table's in-plane arms, coplanarity given by a type, ends as their holder has them
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P0
 cost: H
-branch: ovoid/plane-instance
 ---
 
 
@@ -141,3 +141,13 @@ line × conic arm that every reader of `meet` runs.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
 - 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/planar/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+
+## Closed (2026-12-24, PR 10462)
+
+`geom_brep::curve_pair::InOnePlane` is the reader: `on_record` for two
+edges of one plane record, `in_sketch` for two sketch segments. Nothing
+reads it yet. What it leaves has rows of its own:
+
+- `the-plane-instance-refuses-plain-crossings-at-interval-and-a-fine-band`;
+- `two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric`;
+- `a-sketch-segment-is-lowered-to-a-carrier-in-two-places`.
