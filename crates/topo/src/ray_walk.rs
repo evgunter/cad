@@ -2144,7 +2144,7 @@ mod tests {
                         |h: &Option<geom_core::Indeterminate>| -i32::from(h.is_none()),
                         |_, ()| Ok(Some(mark())),
                         |_, _| Ok(()),
-                        |hits| RayFault::InBand(Aside(hits[0].expect("the mark"))),
+                        |hits| RayFault::InBand(Aside(hits[0].unwrap())),
                     )
                     .map(|side| Strict::of_inside(side == Some(Sign::Positive)))
                 },
