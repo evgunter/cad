@@ -65,8 +65,11 @@ fn post(at: (f64, f64, f64)) -> Body<f64> {
     crate::tier3_tests::half_disc(0.3, 0.5, at, false, Tol::witness())
 }
 
+/// A sheet of [`walls`], as [`wall`] takes it.
+type Sheet = (f64, (f64, f64), f64, (f64, f64));
+
 /// Two wall sheets of one body, filed under one solid where the row says.
-fn walls(sheets: [(f64, (f64, f64), f64, (f64, f64)); 2], one_solid: bool) -> Body<f64> {
+fn walls(sheets: [Sheet; 2], one_solid: bool) -> Body<f64> {
     let mut body = Body::new();
     for (x, on, u, v) in sheets {
         wall(&mut body, x, on, u, v);

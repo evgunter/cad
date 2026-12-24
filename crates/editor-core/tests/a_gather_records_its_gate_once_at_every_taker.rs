@@ -375,11 +375,14 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
     }
 }
 
+/// An outline, its thickness and its place.
+type Part = (Vec<(f64, f64)>, f64, [f64; 3]);
+
 /// `parts`, each an outline extruded by its thickness and stood at its
 /// place, and the last of them slid along `axis` by the variable `slide`
 /// (`at`, uniform over `at + span`), gathered and taken by a union.
 fn slid(
-    parts: &[(Vec<(f64, f64)>, f64, [f64; 3])],
+    parts: &[Part],
     axis: TargetAxis,
     at: f64,
     (lo, hi): (f64, f64),
