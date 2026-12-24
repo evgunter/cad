@@ -208,6 +208,8 @@ mod a_pins_gate_decides_over_a_box;
 mod a_pits_apex_in_the_cut;
 #[path = "a_plane_across_a_one_face_wall.rs"]
 mod a_plane_across_a_one_face_wall;
+#[path = "a_plane_across_a_spline_wall_is_read_along_their_edge.rs"]
+mod a_plane_across_a_spline_wall_is_read_along_their_edge;
 #[path = "a_plane_along_an_elliptic_cut.rs"]
 mod a_plane_along_an_elliptic_cut;
 #[path = "a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling.rs"]

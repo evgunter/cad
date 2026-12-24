@@ -15,23 +15,23 @@ use super::super::{
 use super::{Beside, JetFrame, Quadric, SplineRect, parted};
 
 /// `f`'s coefficients: `f = Σ c[i][j]·xⁱ·yʲ`.
-type Height = [[f64; 4]; 4];
+pub(in crate::injective) type Height = [[f64; 4]; 4];
 
 /// `κ·x²/2`, a wall of curvature `κ` across the edge.
-fn bent(kappa: f64) -> Height {
+pub(in crate::injective) fn bent(kappa: f64) -> Height {
     let mut c = [[0.0; 4]; 4];
     c[2][0] = kappa / 2.0;
     c
 }
 
 /// `c` with `value` added to the coefficient of `xⁱ·yʲ`.
-fn with(mut c: Height, (i, j): (usize, usize), value: f64) -> Height {
+pub(in crate::injective) fn with(mut c: Height, (i, j): (usize, usize), value: f64) -> Height {
     c[i][j] += value;
     c
 }
 
 /// The pose every wall is read in: as written, and turned and moved.
-fn poses() -> [Affine3<f64>; 2] {
+pub(in crate::injective) fn poses() -> [Affine3<f64>; 2] {
     let axis = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
     [
         Affine3::identity(),
@@ -46,7 +46,7 @@ fn knots(values: Vec<f64>, degree: usize) -> Knots<Interval> {
 /// **The graph of `c` over the unit square as a bicubic patch**, exact but
 /// for the control points' rounding: a power's Bernstein coefficients of
 /// degree 3 are `C(k, i)/C(3, i)`.
-fn wall(c: &Height, pose: &Affine3<f64>) -> Surface<Interval> {
+pub(in crate::injective) fn wall(c: &Height, pose: &Affine3<f64>) -> Surface<Interval> {
     wall_within(c, pose, 0.0)
 }
 
@@ -57,7 +57,13 @@ fn wall_within(c: &Height, pose: &Affine3<f64>, loose: f64) -> Surface<Interval>
 
 /// [`wall_within`] over `x ∈ [0, speed]`, its chart running across the edge
 /// at `speed` metres a unit, and the edge on its side `edge`.
-fn patch(c: &Height, speed: f64, edge: Side, pose: &Affine3<f64>, loose: f64) -> Surface<Interval> {
+pub(in crate::injective) fn patch(
+    c: &Height,
+    speed: f64,
+    edge: Side,
+    pose: &Affine3<f64>,
+    loose: f64,
+) -> Surface<Interval> {
     let bernstein = |i: usize, k: usize| -> f64 {
         const CHOOSE: [[f64; 4]; 4] = [
             [1.0, 0.0, 0.0, 0.0],
@@ -95,7 +101,11 @@ fn patch(c: &Height, speed: f64, edge: Side, pose: &Affine3<f64>, loose: f64) ->
 }
 
 /// A spline surface of `u` knots `u`, bicubic in `v` over `[0, 1]`.
-fn net(u: Vec<f64>, degree: usize, points: Vec<Point3<Interval>>) -> Surface<Interval> {
+pub(in crate::injective) fn net(
+    u: Vec<f64>,
+    degree: usize,
+    points: Vec<Point3<Interval>>,
+) -> Surface<Interval> {
     let weights = vec![at(1.0); points.len()];
     let v = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
     Surface::Nurbs(std::sync::Arc::new(

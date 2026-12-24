@@ -401,4 +401,4 @@ pub(super) fn parted(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod rows;
+pub(super) mod rows;
