@@ -2,11 +2,17 @@
 //! read through its point and first derivative at a parameter (a point's
 //! foot on one carrier is [`geom::Curve3::foot`]), and **the lower bound
 //! on the gap** the polished pair gives (`pose`'s module docs, "The gap's
-//! lower bound"). A polished parameter is a place to read, never a
-//! decision: every pair it yields is read by the reader that polished it
-//! as a pair (the walk's stop, `Found::read_pair`; the pose's closest
-//! pair, `Found::read_posed`), and what the window around it holds
-//! is read off [`bound`], never off whether the polish converged.
+//! lower bound"). A polished parameter is a place to read: every pair it
+//! yields is read by the reader that polished it as a pair (the walk's
+//! stop, `Found::read_pair`; the pose's closest pair,
+//! `Found::read_posed`), and what the window around it holds is read off
+//! [`bound`], never off whether the polish converged. **One reader takes
+//! the place as it is**: a pair whose point lies in the ring of a meeting
+//! already found is taken for that meeting, and neither its gap nor its
+//! window is read (`Found::read_with`). A polish that ran from another
+//! meeting into that ring would lose the other, and what stops it is how
+//! far a step may move the pair (`walk`'s `step_taken`), not a reading
+//! (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 //!
 //! **At an enclosing scalar the search is `f64` structure**
 //! (`geom::projection_policy`'s "f64 structure + T payload"): a step
@@ -64,10 +70,14 @@ pub(super) type Hold<T> = Option<(T, T)>;
 /// along the tangents** ([`least_norm`]), held to the same `keep`: at a
 /// joint whose curves run on into each other the tangents' angle is a
 /// rounding's or a few, and the step such a system gives is a gap over
-/// that angle, metres long. Neither step moves the pair where neither has
-/// a finite bracket `keep` accepts, and the search ends where it stands:
-/// the next would be the same. A closed-form
-/// pose's polish (`Polish::closest`) reaches a singular system only at an
+/// that angle, metres long. From the start the walk's `keep` cannot refuse
+/// the least-norm step: tangents that close to parallel make it about the
+/// gap, or a few gaps where a run's end holds one side, and the bound is
+/// sixteen times a slack no less than the gap. A kept Gauss–Newton step
+/// may leave a wider gap, where the bound is read again. Neither step
+/// moves the pair where neither has a finite bracket `keep` accepts, and
+/// the search ends where it stands: the next would be the same. A
+/// closed-form pose's polish (`Polish::closest`) reaches a singular system only at an
 /// enclosing scalar, where `nn` straddles zero at rounding: it starts at
 /// a crossing of the other carrier's plane, where a line is never
 /// parallel to an in-plane tangent, and two conics' tangents are parallel
@@ -197,9 +207,9 @@ fn outside<T: Decide>(x: T, hold: Hold<T>) -> bool {
 /// ones: the step
 /// `(ds, dt)` of least length with `da·ds − db·dt = û(û·w)`, `û` along
 /// `da`, which is Gauss–Newton's where its normal system is singular.
-/// It moves the pair along the common tangent to close the gap's part
-/// along it, `(da·û, −db·û)·(û·w)/((da·û)² + (db·û)²)`. A place to
-/// read like every step, never a decision.
+/// It closes the gap's part along `da`, reading `db` by its part along
+/// `da`: `(da·û, −db·û)·(û·w)/((da·û)² + (db·û)²)`. Where the tangents are
+/// parallel that is along both. A place to read, like every step.
 fn least_norm<T: Decide>(w: Vec3<T>, da: Vec3<T>, db: Vec3<T>) -> (T, T) {
     let u = da.normalize();
     let (ka, kb) = (da.dot(u), db.dot(u));

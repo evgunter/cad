@@ -420,13 +420,17 @@ fn surely<N: geom_core::decision::Names, T: Decide>(
 /// while it moves less than `16·slack`, sixteen times the most the
 /// polished point can lie from where it started, so a step that runs off
 /// along the carrier is dropped, and the polish tries its other step
-/// (`polish::pair_held`). A polished parameter is read, never
-/// trusted, so the bound can lose a meeting's foot but never invent one.
+/// (`polish::pair_held`). The pair it ends at is read there, so a place
+/// far from a meeting invents none. **It can lose one where it lands in
+/// the ring of another already found**, which takes it unread
+/// (`Found::read_with`), and there this bound is what holds the place near
+/// the pieces it was polished from
+/// (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 ///
 /// A heuristic's choice ([`geom_core::k_stats::choose`], ledger row F35),
 /// not a `<`, because an enclosure that straddles it is neither taken nor
-/// dropped by a `<`. **At a tie the step is dropped**: sound for the
-/// reason above. A point both steps are dropped at is left where it
+/// dropped by a `<`. **At a tie the step is dropped**, which moves the
+/// place no further. A point both steps are dropped at is left where it
 /// stands, and the window read at it (module docs) prunes only where its
 /// premise is proved, so an unproved premise escalates the Off rather than
 /// losing a meeting.

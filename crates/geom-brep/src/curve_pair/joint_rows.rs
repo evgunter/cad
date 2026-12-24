@@ -8,9 +8,12 @@
 //!
 //! Beside them, the same curves where the joint is no meeting (they pass
 //! beside each other, or cross short of it at a small angle), and every
-//! pose read again from polished places drawn at random: **a polished place
-//! proposes and never decides**, so a wild one leaves a refusal, or the
-//! meetings the pair has.
+//! pose read again from polished places drawn at random: a pair is read at
+//! its place, by its gap and its window, so **with one meeting or none to
+//! find** a wild place leaves a refusal, or the meetings the pair has.
+//! With two it may lose one: a place in the ring of a meeting already found
+//! is taken for that meeting, unread
+//! (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -169,12 +172,16 @@ fn a_crossing_at_a_small_angle_near_an_end_is_never_the_ends() {
     assert!(answered > 0, "every pose refused");
 }
 
-/// **A polished place proposes and never decides**: with every held polish
-/// answering a place drawn at random from its runs, their ends among them,
-/// each pose of this file reads the meetings it has or refuses. A place is
-/// where the pair is read (`super::walk::read_polished`): its window, its
-/// gap and each end's are read there again, so what a bad one costs is an
-/// answer.
+/// **With at most one meeting to find, a bad polished place costs an
+/// answer and makes no wrong one**: with every held polish answering a
+/// place drawn at random from its runs, their ends among them, each pose of
+/// this file reads the meetings it has or refuses. A pair in the band is
+/// read by its own gap and places, and one off it by its window
+/// (`super::walk::read_polished`).
+///
+/// Each pose has one meeting or none, and the claim is no wider: a place in
+/// a found meeting's ring is taken for that meeting with nothing read, which
+/// is right where there is no other to lose (the module docs).
 #[test]
 fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
     let mut poses: Vec<(String, Curve3<f64>, Curve3<f64>)> = Vec::new();
@@ -197,9 +204,13 @@ fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
         let (a, b) = crossing_short_of_the_end(off);
         poses.push((format!("a crossing {off:e} off at the end"), a, b));
     }
-    let (mut answered, mut refused) = (0, 0);
+    let (mut answered, mut refused, mut unread) = (0, 0, 0);
     for (k, (label, a, b)) in poses.iter().enumerate() {
-        let Ok(own) = read(a, b) else { continue };
+        let Ok(own) = read(a, b) else {
+            unread += 1;
+            continue;
+        };
+        assert!(own.points.len() <= 1, "{label}: {own:?}");
         for draw in 0..8 {
             let seed = (8 * k as u64 + draw + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
             let Ok(met) = polish::wild::during(seed, || read(a, b)) else {
@@ -216,6 +227,8 @@ fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
             assert!(same, "{label}, draw {draw}: {met:?} against {own:?}");
         }
     }
+    let own = poses.len() - unread;
+    assert!(own >= 70, "{own} of {} poses read undisturbed", poses.len());
     assert!(
         refused > 0 && answered > 0,
         "the draws reach both: {answered} answered, {refused} refused"
