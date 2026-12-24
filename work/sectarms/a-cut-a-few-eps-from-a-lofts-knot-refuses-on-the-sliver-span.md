@@ -2,10 +2,11 @@
 id: a-cut-a-few-eps-from-a-lofts-knot-refuses-on-the-sliver-span
 kind: issue
 title: A cut a few eps from a loft's knot refuses: the sliver of a knot span it leaves is read as a length in band
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: E
+closed: 2026-12-24
 ---
 
 The loft is a square barrel: half-widths 1, 1.4, 1.4, 1 at z = 0, 1, 2, 3,
@@ -32,3 +33,9 @@ and the same goes for the part of a span outside the edge. To be checked
 against the reason the escalation was put there.
 
 Rows owed: with [the edge that starts in a sliver](an-edge-that-starts-in-a-sliver-of-a-knot-span-refuses-floor.md).
+
+**Closed.** The reader decides that the edge runs past the band along the
+row, and chooses which stretches at its ends to read (`contact.rs`, `kept`;
+flag F63). A cut 3 to 9 ε from this barrel's knot still refuses, at a later
+stage that has nothing to do with the knot: it is the barrel's widest place
+(`a-divider-the-star-picks-itself-refuses-where-it-lies-a-few-eps-off-the-plane`).

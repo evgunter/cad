@@ -350,11 +350,29 @@ fn knotted() -> AtRestBody<f64> {
     finished("the loft", body, tol())
 }
 
-/// The volume of [`knotted`] between its middle and `y` above it: the
-/// quadratic spline through its stations is the one parabola
-/// `1.45 − 0.2·y²`, and a section's area four times its square.
-fn knotted_from_the_middle(y: f64) -> f64 {
-    4.0 * (2.1025 * y - 0.58 * y.powi(3) / 3.0 + 0.04 * y.powi(5) / 5.0)
+/// The volume of [`knotted`] below its middle, and that between its middle
+/// and `d` above it.
+///
+/// The loft's stations stand at the chord lengths of its corner edges,
+/// `√1.32`, 1 and `√1.32`, so its half-width and its height are the
+/// quadratic splines through them with one knot at the middle. Below it
+/// each is one quadratic of the share `x` of the way there: with
+/// `v = 1 − x`, the half-width is `c − (c − 1)·v²` and the height has the
+/// Bézier heights 0, `h`, 3/2, where the station at `z = 1` fixes `c` and
+/// `h`. A section's area is four times the half-width squared.
+fn knotted_volumes(d: f64) -> (f64, f64) {
+    let chord = 1.32_f64.sqrt();
+    let x = 2.0 * chord / (2.0 * chord + 1.0);
+    let v = 1.0 - x;
+    let c = (1.4 - v * v) / (1.0 - v * v);
+    let h = (1.0 - 1.5 * x * x) / (2.0 * x * v);
+    let b = c - 1.0;
+    // The half-width squared, and it times `v`, over the stretch.
+    let square = c * c - 2.0 * c * b / 3.0 + b * b / 5.0;
+    let moment = c * c / 2.0 - c * b / 2.0 + b * b / 6.0;
+    let below = 4.0 * ((3.0 - 2.0 * h) * square + 2.0 * (2.0 * h - 1.5) * moment);
+    // The half-width is level at the middle, so over `d` it is `c` to `d²`.
+    (below, 4.0 * c * c * d)
 }
 
 /// A plane level at `d` past the knot of [`knotted`].
@@ -373,7 +391,6 @@ fn a_barrel_cut_beside_its_knot_is_two_halves() {
     let loft = knotted();
     let e = tol().eps();
     let step = 1.5_f64.next_up() - 1.5;
-    let half = knotted_from_the_middle(1.5);
     for d in [
         0.0,
         step,
@@ -398,7 +415,7 @@ fn a_barrel_cut_beside_its_knot_is_two_halves() {
         let got = split(&loft, past_the_knot(d))
             .unwrap_or_else(|e| panic!("{d:e} past the knot, the plane: {e:?}"));
         let side = |part: &topo::splitting::SplitPart<f64>| part.body().expect("a half").clone();
-        let past = knotted_from_the_middle(d);
+        let (half, past) = knotted_volumes(d);
         for (name, part, want) in [
             ("above, split", side(&got.above), half - past),
             ("below, split", side(&got.below), half + past),

@@ -49,16 +49,17 @@
 //! it, joined to that end ([`Closing::Joined`]).
 //!
 //! **A span end within the band** is read once, here, on the monotone
-//! piece that holds it ([`near_end`]), by `f`'s sign there proved
+//! stretch that holds it ([`near_end`]), by `f`'s sign there proved
 //! against the piece's far side:
 //!
 //! - **opposite**: the crossing between is located, a crossing like any
 //!   other, or the end's meeting where the end reads ON and the crossing
 //!   is bracketed within the band's zero of it along the carrier. Where
 //!   the residual, which closes the bracket, reads the far side's sign at
-//!   the end too, it has no change on the piece and `f`'s parts from it
-//!   by rounding alone: the end's point read ON is the end's meeting,
-//!   read off no meeting, and in the gap a window over the end's run;
+//!   the end too, or no proved sign there, it shows no change on the
+//!   piece, and `f`'s parts from it by rounding alone: the end's point
+//!   read ON is the end's meeting, read off no meeting, and in the gap a
+//!   window over the end's run;
 //! - **zero**: the end is `f`'s root and the meeting, standing for its
 //!   run inward;
 //! - **the same side**: the piece holds no crossing, so a meeting is
@@ -76,7 +77,18 @@
 //!   window otherwise (a tangency past the band, a meeting in band
 //!   within its gap).
 //!
-//! **The end's run** ([`end_run`]) is the end's monotone piece from the
+//! **An end's run passes knots** ([`EndRun`]). A piece within the band at
+//! both ends says nothing alone, and one that starts or stops the span at
+//! a knot's side can be a float step long. Where such pieces follow one
+//! another from the end to one that leaves the band, and each goes the way
+//! that one does ([`way`]), `f` is monotone over all of them and the end is
+//! read on them as on one piece. The same holds at a knot inside the span,
+//! between the piece that comes into the band and the one that leaves it.
+//! Each piece's way is proved on its own rows, or, where an end of the span
+//! cut it, on its whole knot span's; none is joined for being short, so a
+//! carrier that turns back past the knot is a window as before.
+//!
+//! **The end's run** ([`end_run`]) is the end's monotone stretch from the
 //! end to where `f` is decided past the band: every meeting an end's
 //! reading stands for or refuses lies on it, the meeting the form's
 //! rounding moves across the end among them, so it is the window of

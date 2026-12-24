@@ -2,10 +2,11 @@
 id: an-edge-that-starts-in-a-sliver-of-a-knot-span-refuses-floor
 kind: issue
 title: A box whose face stands at a loft's knot refuses the loft: an edge that starts in a sliver of a knot span is not read against a plane
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: M
+closed: 2026-12-24
 ---
 
 The loft is a square barrel: half-widths 1, 1.4, 1.4, 1 at z = 0, 1, 2, 3,
@@ -34,3 +35,8 @@ plane a little under ε from the knot leaves a sliver as well.
 Rows owed: planes at the knot, and at ±0.3 ε, ±3 ε and ±30 ε from it, both
 sides, at three ε, with volumes. Past the knot this waits on [the sliver
 span's length](a-cut-a-few-eps-from-a-lofts-knot-refuses-on-the-sliver-span.md) too.
+
+**Closed.** The composite walk joins the pieces that lie within the band
+whole to the run at the span's end, or at the knot, that they carry on the
+same way (`curve_face/composite/walk.rs`, `EndRun`). Rows:
+`composite::knot_run_rows`, `a_barrel_cut_beside_its_knot_is_two_halves`.
