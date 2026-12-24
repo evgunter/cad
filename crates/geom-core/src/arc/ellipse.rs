@@ -159,13 +159,37 @@ impl<T: Real> Ellipse2<T> {
         self.point_from(a, T::one())
     }
 
+    /// **`p` stands at least this far off the carrier**, in metres: the
+    /// greater of two readings that are each never over its distance.
+    ///
+    /// - `n·(n − 1)/‖∇n‖`, `n` the length of [`Self::unstretched`]: how far
+    ///   `p` is past the line that bounds the ellipse square to `∇n`. The
+    ///   ellipse is all on the line's other side. It is the distance to
+    ///   first order, and negative inside, where it says nothing.
+    /// - `semi_min·|n − 1|`, inside and out: unstretching makes a vector
+    ///   at most `1/semi_min` times as long, and the lengths of `p` and of
+    ///   any carrier point, unstretched, differ by at least `|n − 1|`.
+    ///
+    /// [`Self::off_carrier`] is the reading from above. The two part at a
+    /// tip about as sharp as the offset is long. Zero, as a form, at a
+    /// point built at a phase, and poison at the centre.
+    #[must_use]
+    pub fn off_carrier_at_least(self, p: Point2<T>) -> T {
+        let v = self.unstretched(p);
+        let level = v.radius_gap(T::one());
+        let steepness = Vec2::new(v.x / self.semi_u, v.y / self.semi_v).norm();
+        (self.semi_min() * level.abs()).max(level * (v.norm() / steepness))
+    }
+
     /// **How far `p` stands from its foot on the carrier**, in metres:
     /// the length of `p − foot`, the foot the carrier point at
     /// [`Self::phase_at`]. The foot is on the carrier, so this is never
     /// under `p`'s distance from it. It is that distance to second order
-    /// in the offset over the radius of curvature, and over it where the
-    /// two compare, at a tip about as sharp as the offset is long. Zero,
-    /// as a form, at a point built at a phase.
+    /// in the offset over the radius of curvature, and over it, many
+    /// times over at a needle's tip, where the radius is the shorter.
+    /// So a small one says that `p` is on the carrier, and a great one
+    /// does not say that it is off ([`Self::off_carrier_at_least`] does).
+    /// Zero, as a form, at a point built at a phase.
     ///
     /// Poison at the centre, which has no foot.
     #[must_use]
@@ -363,6 +387,13 @@ mod tests {
                     let p = e.on_phase(phase) + Vec2::new(normal.y, -normal.x) * d;
                     let off = e.off_carrier(p);
                     assert!((off - 1e-8).abs() < 1e-10, "{semi_v}, {k}, {d}: {off}");
+                    let least = e.off_carrier_at_least(p);
+                    assert!(least < 1.01e-8, "{semi_v}, {k}, {d}: {least} over");
+                    if d > 0.0 {
+                        assert!(least > 0.99e-8, "{semi_v}, {k}: {least} is loose outside");
+                    } else {
+                        assert!(least > 0.99e-8 * semi_v, "{semi_v}, {k}: {least} inside");
+                    }
                     let slip = e.on_phase(e.phase_at(p)).distance(e.on_phase(phase));
                     assert!(slip < 1e-10, "{semi_v}, {k}, {d}: the foot slips {slip}");
                 }
@@ -378,11 +409,10 @@ mod tests {
         assert!((round.off_carrier(p) - circle.off_carrier(p).abs()).abs() < 1e-12);
     }
 
-    /// **The offset is never under the distance**, past a tip sharper
-    /// than the offset too, where the first step alone reads a point 300
-    /// nanometres off as within one.
+    /// **The two readings hold the distance between them**, past a tip
+    /// sharper than the offset too, where neither is it.
     #[test]
-    fn the_offset_is_never_under_the_distance_past_a_sharp_tip() {
+    fn the_two_readings_hold_the_distance_past_a_sharp_tip() {
         for semi_v in [1e-3, 1e-5, 1e-6, 1e-7] {
             let e = along_x(1.0, semi_v);
             for past in [1e-9, 3e-8, 3e-7, 3e-5] {
@@ -392,6 +422,11 @@ mod tests {
                     assert!(
                         off >= far * (1.0 - 1e-6) - 1e-15,
                         "{semi_v}, {past}, {side}: {off:e} against {far:e}"
+                    );
+                    let least = e.off_carrier_at_least(p);
+                    assert!(
+                        (0.0..=far * (1.0 + 1e-6) + 1e-15).contains(&least),
+                        "{semi_v}, {past}, {side}: {least:e} over {far:e}"
                     );
                 }
             }

@@ -130,7 +130,8 @@
 //! | `Gate::ArcSweepRange` | the gap r·(2π − \|Δθ\|) to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | radius |
 //! | `Gate::EllipseSemiAxis` | each of a table ellipse's stored semi-axes, definitely positive | direct |
 //! | `Gate::EllipseSemiAxesApart` | the two semi-axes' difference, definitely nonzero | direct |
-//! | `Gate::EllipseEndsOnCarrier` | the farther of a and b from its foot on the ellipse ([`Ellipse2::off_carrier`]) | direct |
+//! | `Gate::EllipseEndsOnCarrier` | how far the farther of a and b is off the ellipse, from below ([`Ellipse2::off_carrier_at_least`]) and from above ([`Ellipse2::off_carrier`]) | direct |
+//! | `Gate::EllipseEndsStraddle` | that distance, nothing from below and something from above | direct |
 //! | `Gate::EllipseLanding` | the greater of ‖a carried by ΔE along the ellipse − b‖ and ‖b carried by −ΔE − a‖ | direct |
 //! | `Gate::EllipseSweepLength` | min(semi-axes)·ΔE, definitely nonzero | lesser semi-axis |
 //! | `Gate::EllipseSweepRange` | the gap 2π − \|ΔE\| to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | the semi-axes, as the speed's bounds |
@@ -386,7 +387,7 @@ impl fmt::Display for EllipseCheck {
         f.write_str(match self {
             Self::SemiAxis => "a semi-axis is not positive",
             Self::OnCarrier => "a vertex is off its carrier ellipse",
-            Self::Landing => "its sweep does not carry its start vertex onto its end vertex",
+            Self::Landing => "its sweep does not carry one vertex onto the other",
             Self::SweepRange => {
                 "its sweep is not between zero and a full turn, or not a full turn where it is \
                  the loop's one segment"

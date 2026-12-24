@@ -265,6 +265,19 @@ fn stretched_quarter(along: Vec2<f64>, (a, b): (f64, f64), end: Point2<f64>) -> 
     ))
 }
 
+/// A needle, its vertex within ε of its tip and beside it.
+fn beside_a_needles_tip(eps0: f64) -> Door {
+    let ellipse = Ellipse2 {
+        centre: Point2::new(0.0, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u: 1.0,
+        semi_v: 0.03 * eps0.sqrt(),
+        sweep: TAU,
+    };
+    let vertex = Point2::new(1.0, 0.5 * eps0);
+    door(RawLoop::new([(vertex, Segment::Ellipse(ellipse))]))
+}
+
 /// One gate driven in band at a door.
 struct Driven {
     /// What the row drives.
@@ -505,6 +518,13 @@ const DRIVEN: &[Driven] = &[
         lever: "give a factor nearer 1",
         offers: true,
         run: |e| stretched_quarter(Vec2::new(1.0, 0.0), (1.0, 3.0 * e), Point2::new(-1.0, 0.0)),
+    },
+    Driven {
+        id: "a vertex beside a needle's tip",
+        gate: Gate::EllipseEndsStraddle,
+        lever: MOVE,
+        offers: false,
+        run: beside_a_needles_tip,
     },
     Driven {
         id: "a guided replay's fillet gate",
