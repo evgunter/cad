@@ -62,6 +62,28 @@ binder yields, so its members have no keys and cannot be picked. DESIGN
 unit refuses it by kind, with the recourse of a placement of each member
 inside the family's binder, or files it as a row of its own.
 
+*Built (the implementer):* the doors refuse it already. A placement's
+source seat admits one body, and a family read whole there is refused by
+kind. What is left is a dead arm in the port's kind, on a row of its own:
+`work/doctail/a-placements-output-can-never-be-a-list-of-bodies.md`.
+
+## How it is spelled
+
+- **Rust**: `Spell::less(family, keys)`, and `Spell::all(family)` for none
+  left out. `Bodies` and `Spell` are generic over the slot form, not the
+  read, so that an entry can hold keys.
+- **Python**: `xs.less(k)`, one entry of a list seat. `xs.less()` leaves
+  none out, which is also the first way to write a family beside a body.
+- **Files**: `{"All": …, "less": [[…]]}`. A splice that leaves none out is
+  written as before, so no file changes.
+- **Slots**: `SlotId::LeftOut { seat, key, k }`, a structural count like a
+  member read's index.
+
+**A key named twice** is refused at the doors by what is written: one
+variable twice, or two equal literals. Two variables that only come to one
+value are refused at evaluation (`MemberLeftOutTwice`), since no door
+reads a value.
+
 **Done when** one member of a pattern in the product is combined, filleted
 or shelled from the window; the picture draws the result once and every
 other member where it stood; the count goes up and down with the right
