@@ -57,3 +57,5 @@ the same decisions, so they are not that PR's. To run them, in a minute or
 three once built:
 
 `RUST_MIN_STACK=8388608 cargo nextest run --profile ci -p editor-core --no-fail-fast --ignore-default-filter -E 'test(revalue)'`
+
+**Narrowed (ONECOPY, 2026-12-24).** At `8dc1c6c98e`, the first parent of PR 10178's merge, `revalue_measured_web` and the two `_apart_to_its_parting` rows pass at the default ε. With main at `d2f6c0e86f` merged into PR 10358's branch, they fail. PR 10178's merge itself was not run, so PRs merged between it and `d2f6c0e86f` are not ruled out.
