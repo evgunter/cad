@@ -1,0 +1,22 @@
+Review evgunter/cad PR 10640 (a Rust B-rep CAD kernel), frozen head 9e08830618dddb5fa80012953affc187fc08559f (`git fetch origin refs/pull/10640/head`), stacked on PR 10518: `git diff 5296bcd1ffef82fc3b46363035866bdd90c34ece...9e08830618dddb5fa80012953affc187fc08559f`. Check out that exact commit. Don't read the commit log. You are one of two independent full reviewers. PR 10518 below it has its own reviews: take it as given, but for how this PR uses it.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10640 --jq .body`); `crates/topo/README.md` ("The embedding question"); then in `crates/topo/src/injective.rs` `halves_part`, `cut_corner`, `present_cut_corner`, `ray_between`, `quadrant`, `present_curved_as` (`As::Over`), `Curved::past`, `tangent_at`, `held_to_facts`, `OnCarrier`, `pieces_parted`, and the call in `first_order`.
+
+Background. The question asks whether two faces of a solid meet anywhere but on what they share. Here they share one vertex alone, and the plane face's rim runs through it as two arcs of one circle. The face is cut along a chart column through the vertex, and each half is parted from the other face either by its own arc's tie (a tier 3 fact on how two edges leave a vertex) or by a plane through the vertex. Certifying two faces that cross or touch elsewhere is the worst fault; refusing valid ones is the second.
+
+Falsify:
+1. **The halves hold the face.** Every point of the face's part of the cell stands over one foot of the rim, and so is in one half: on both axes, a rim that nears the axis's own direction, an arc shorter than the cell, a face with more boundary in the cell, a hole, either sense of the face.
+2. **A half parted by the curve, held to its own edge's fact only.** Is a point of that half truly parted by its foot's own bend, whatever the other edge does? Two edges on one circle within ε but not equal; a vertex off both; the other face curving under the first half's far end.
+3. **A half parted by a plane.** `cut_corner` with the ray given: does `present_cut_corner`'s cover argument ask of the ray only what is said? A ray all but along an edge; the ray rounded to a number; the strip that the quadrant concedes.
+4. **What is conceded in all** is one ε for a point: the curve's depth, the plane's moved corner, the vertex's own error.
+5. **The tie's side and sense**: either face first, reversed faces, a tie whose parting is decided the other way, ties of other faces at the same vertex, a tie within the band.
+6. **Must refuse:** build pairs with an oracle of your own (sampled distance between the parts, away from the vertex) and look for one certified that comes within the band elsewhere: the other face under both halves, leaning towards the far arc, a round face curling back.
+7. **Order in `first_order`:** can this answer before an arm that used to refuse for a reason?
+8. **The rows** go red without what they guard; the body lists its mutants. Is anything a row says it shows not shown?
+9. Docs, tracker rows and body say what is true. `halves_part`'s doc is long: is it readable for one who hasn't seen the PR?
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the base before you count it: the base has many known ones.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10640-*`. Put all scratch tests in one build and switch mutants at run time. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10640". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
