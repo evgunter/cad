@@ -4477,7 +4477,7 @@ impl Zero {
     /// ([`departure`]), by [`sign_on`] with no partner or by
     /// [`wall_row::departs`]. Neither reads a side or curve run on past the
     /// shared cell, or a side through a vertex ([`past_read`],
-    /// [`through_read`], [`wall_row::WallRow::of`]), so a `Past`, a `Through`
+    /// [`through_read`], [`wall_row`]), so a `Past`, a `Through`
     /// and a past [`Curved`] never arrive here and no turn is checked on
     /// one: the first two answer `false` with the zeros that lie along
     /// nothing, and a curve answers by its edges whether it is read past
