@@ -642,3 +642,14 @@ their MAJOR, so one of them has been asked to break the argument before
 the merge. BOXFINISH's disc rule and merge of main (`d8df2f974d`) are
 taken: without the rule a disc's run read 0 and the two-hole plate lost
 every certified leaf.
+
+**The argument for the face's run fell; the gap is split off
+(2026-12-24).** A reviewer broke it: lowering the wall by one ε slides
+the edge off the strip, and the README's principle names that move as
+well as the tilt. So l2 is no crease. The right run looks like "the
+farthest from the edge's line at which both faces are still there at one
+place along it". PR 10099 does not wait for it: main has the same gap, no
+wrong answer was found from it, and BOXFINISH's PR 10036 waits. 10099
+marks the gap as "Not yet" beside the README's clause, with a P1 row
+(`a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end`),
+and that row is the meter lane's next unit.
