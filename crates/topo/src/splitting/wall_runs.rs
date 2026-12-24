@@ -94,17 +94,29 @@ impl WallSectionFault {
     ) -> core::fmt::Result {
         use core::fmt::Display as _;
         const SUBJECT: &str = "the split plane's section of a spline face could not be cut along";
+        let undecided =
+            |diag: &geom_core::Indeterminate, f: &mut core::fmt::Formatter<'_>, what| {
+                diag.undecided(what, diag.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE))
+                    .fmt(f)
+            };
         let what = match self {
+            Self::Section(geom_brep::SectionError::Escalated(diag))
+            | Self::Carry(geom_brep::CarryError::Escalated(diag)) => {
+                return undecided(
+                    diag,
+                    f,
+                    "how the split plane's section of a spline face runs",
+                );
+            }
             Self::Section(e) => return write!(f, "{SUBJECT}: {}", read_at(e, at)),
             Self::Carry(e) => return write!(f, "{SUBJECT}: {}", read_at(e, at)),
             Self::Undecided(diag) => {
-                return diag
-                    .undecided(
-                        "the order of two places where the split plane crosses the edges of a \
-                         spline face",
-                        diag.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),
-                    )
-                    .fmt(f);
+                return undecided(
+                    diag,
+                    f,
+                    "the order of two places where the split plane crosses the edges of a \
+                     spline face",
+                );
             }
             Self::Node => "the split plane touches the face at a point where it also cuts it",
             Self::NoNormal => {
@@ -503,4 +515,78 @@ fn nodes_clear<T: geom_brep::ScalarLanes>(
     nodes.iter().try_for_each(|node| {
         clear_of(body, face, Some(node.point), band).map_err(|_| WallSectionFault::Node)
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod pairing_rows {
+    use super::*;
+    use geom_core::Tol;
+
+    /// **A face's crossings pair in their order along the section, and only
+    /// where they alternate.** Each arc runs from a half that leaves forward
+    /// to the next one, which leaves backward from its null edge's other
+    /// end; at one point the arc arriving goes before the arc leaving.
+    #[test]
+    fn crossings_pair_along_the_section_where_they_alternate() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(1.0)));
+        let component = CarriedComponent::closed_loop(&circle, [false; 2]).unwrap();
+        let mut keys = slotmap::SlotMap::<HalfEdgeKey, ()>::with_key();
+        let halves: Vec<_> = (0..4).map(|_| keys.insert(())).collect();
+        let pairs = |rows: [(f64, bool, bool); 4]| {
+            let feet: Vec<_> = rows
+                .into_iter()
+                .zip(&halves)
+                .map(|((t, up, down), &half)| Foot {
+                    half,
+                    down,
+                    component: 0,
+                    t,
+                    up,
+                })
+                .collect();
+            pair_along(&component, &feet.iter().collect::<Vec<_>>(), band)
+        };
+        let [a, b, c, d] = halves[..] else {
+            unreachable!("four halves")
+        };
+        // Out of order, two of them at one point.
+        assert_eq!(
+            pairs([
+                (0.5, true, true),
+                (0.5, false, false),
+                (0.1, true, true),
+                (0.9, false, false),
+            ])
+            .unwrap(),
+            [[c, b], [a, d]]
+        );
+        for (what, rows) in [
+            (
+                "two leave forward in a row",
+                [
+                    (0.1, true, true),
+                    (0.3, true, false),
+                    (0.5, false, true),
+                    (0.7, false, false),
+                ],
+            ),
+            (
+                "an arc's halves start at one end of their null edges",
+                [
+                    (0.1, true, true),
+                    (0.3, false, true),
+                    (0.5, true, true),
+                    (0.7, false, false),
+                ],
+            ),
+        ] {
+            assert!(
+                matches!(pairs(rows), Err(WallSectionFault::Unpaired)),
+                "{what}"
+            );
+        }
+    }
 }

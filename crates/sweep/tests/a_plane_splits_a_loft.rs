@@ -19,8 +19,9 @@ use sweep::test_support::{brick, finished, stacked_at};
 use topo::splitting::WallSectionFault;
 use topo::{AtRestBody, SplitError, SplitReduceError, SplitResult};
 
-/// The three stations' radii, at `z = 0, 1, 2`.
-const R: [f64; 3] = [1.0, 1.4, 1.0];
+/// Three stations' radii, at `z = 0, 1, 2`: a belly, and a waist.
+const BELLY: [f64; 3] = [1.0, 1.4, 1.0];
+const WAIST: [f64; 3] = [1.4, 1.0, 1.4];
 
 fn tol() -> Tol {
     Tol::witness()
@@ -37,10 +38,11 @@ enum Shape {
     Hollow,
 }
 
-/// A loft of `shape` through [`R`]: smooth at degree 2, two frusta at 1.
+/// A loft of `shape` through `radii`: smooth at degree 2, two frusta at 1.
 #[derive(Clone, Copy, Debug)]
 struct Loft {
     shape: Shape,
+    radii: [f64; 3],
     degree: usize,
 }
 
@@ -70,7 +72,7 @@ impl Loft {
             }
             loops
         };
-        let sections: Vec<Section> = R.iter().enumerate().map(station).collect();
+        let sections: Vec<Section> = self.radii.iter().enumerate().map(station).collect();
         let body =
             sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), self.degree, tol())
                 .expect("the loft builds")
@@ -95,15 +97,15 @@ impl Loft {
     /// The area of the section at `z` on the side `a·x + b·y ≥ c`.
     fn area(self, z: f64, (a, b, c): (f64, f64, f64)) -> f64 {
         let w = self.weights(z);
-        let radius: f64 = w.iter().zip(R).map(|(w, r)| w * r).sum();
+        let radius: f64 = w.iter().zip(self.radii).map(|(w, r)| w * r).sum();
         let square = |half: f64, turn: f64| {
             let corner = |x: f64, y: f64| {
                 let mut p = (0.0, 0.0);
                 for (i, w) in w.iter().enumerate() {
                     #[allow(clippy::cast_precision_loss)]
                     let (s, co) = (turn * i as f64).sin_cos();
-                    p.0 += w * R[i] * half * (co * x - s * y);
-                    p.1 += w * R[i] * half * (s * x + co * y);
+                    p.0 += w * self.radii[i] * half * (co * x - s * y);
+                    p.1 += w * self.radii[i] * half * (s * x + co * y);
                 }
                 p
             };
@@ -228,22 +230,31 @@ fn halves(loft: Loft, plane: Plane) -> [AtRestBody<f64>; 2] {
 
 const BARREL: Loft = Loft {
     shape: Shape::Square(0.0),
+    radii: BELLY,
     degree: 2,
 };
 const FRUSTA: Loft = Loft {
     shape: Shape::Square(0.0),
+    radii: BELLY,
     degree: 1,
+};
+const PINCHED: Loft = Loft {
+    radii: WAIST,
+    ..FRUSTA
 };
 const ROUND: Loft = Loft {
     shape: Shape::Round,
+    radii: BELLY,
     degree: 2,
 };
 const HOLLOW: Loft = Loft {
     shape: Shape::Hollow,
+    radii: BELLY,
     degree: 2,
 };
 const TWISTED: Loft = Loft {
     shape: Shape::Square(0.3),
+    radii: BELLY,
     degree: 2,
 };
 
@@ -340,6 +351,18 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
     for half in halves(FRUSTA, AT_THE_RING) {
         assert_eq!(half.faces().count(), 6, "a frustum");
     }
+}
+
+/// **A plane that holds an edge between two walls** cuts there where the
+/// walls leave it to one side with the material round them (a waist's ring
+/// edge) and cuts nothing where they fold away from it (a belly's). The two
+/// walls' dihedral is read on their own charts.
+#[test]
+fn a_plane_holding_a_ring_edge_cuts_the_waist_and_only_touches_the_belly() {
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    halves(PINCHED, (Point3::new(1.0, 0.0, 0.0), x));
+    let touched = split(&FRUSTA.body(), (Point3::new(1.4, 0.0, 0.0), x)).unwrap();
+    assert!(touched.above.body().is_none() && touched.below.body().is_some());
 }
 
 /// A plane through a corner cuts the two walls that meet there and touches

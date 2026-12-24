@@ -8723,41 +8723,48 @@ mod run_edge_carrier_rows {
     use crate::test_support_fixtures::{bezier_arc_sheet, spiric_cap};
     use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
+    /// **A curved edge between two ON vertices is the section only where the
+    /// whole of it is on the plane.** Off the plane by its middle it is not
+    /// the section, and one whose middle alone is on refuses, naming the
+    /// face and the edge. A spline in the plane is the section.
     #[test]
-    fn a_curved_run_edge_refuses_naming_itself() {
+    fn a_curved_run_edge_is_read_by_its_middle_and_its_reach() {
         let band = Band::linear(Tol::witness()).unwrap();
+        let (y, z) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let half_turn = core::f64::consts::FRAC_PI_2;
         let cuts = [
-            (
-                "spline",
-                bezier_arc_sheet(1.0, 1.0, Tol::witness()),
-                Vec3::new(0.0, 1.0, 0.0),
-            ),
+            ("spline", bezier_arc_sheet(1.0, 1.0, Tol::witness())),
             (
                 "spiric",
-                spiric_cap(
-                    2.0,
-                    1.0,
-                    0.5,
-                    (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
-                    Tol::witness(),
-                ),
-                Vec3::new(0.0, 1.0, 0.0),
+                spiric_cap(2.0, 1.0, 0.5, (-half_turn, half_turn), Tol::witness()),
             ),
         ];
-        for (name, (body, edge), normal) in cuts {
+        for (name, (body, edge)) in cuts {
             let he = body.get_edge(edge).unwrap().he_plus;
             let face = body.face_of_linked(he);
-            let origin = body.half_edge_start_point(he).unwrap();
-            let ctx = SectionCtx {
-                origin: Point3::new(origin.x, origin.y, origin.z),
-                normal: UnitVec3::new(normal, "run_edge_rows", band).unwrap(),
-                plane_key: None,
+            let start = body.half_edge_start_point(he).unwrap();
+            let middle = body.stored_curve(edge).unwrap().mid_point();
+            let read = |origin: Point3<f64>, normal: Vec3<f64>| {
+                let ctx = SectionCtx {
+                    origin,
+                    normal: UnitVec3::new(normal, "run_edge_rows", band).unwrap(),
+                    plane_key: None,
+                };
+                between_edge_is_section(&body, &ctx, he, band)
             };
-            match between_edge_is_section(&body, &ctx, he, band) {
+            assert_eq!(
+                read(start, y).unwrap(),
+                Some(false),
+                "{name}: off by its middle"
+            );
+            match read(middle, y) {
                 Err(JoinError::RunEdgeCarrierUnsupported { face: f, edge: e }) => {
                     assert_eq!((f, e), (face, edge), "{name}: the face and the edge");
                 }
                 other => panic!("{name}: expected the run-edge refusal, got {other:?}"),
+            }
+            if name == "spline" {
+                assert_eq!(read(start, z).unwrap(), Some(true), "{name}: in the plane");
             }
         }
     }
