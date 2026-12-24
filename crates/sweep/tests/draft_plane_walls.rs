@@ -923,7 +923,7 @@ fn a_wall_that_passes_its_neighbours_plane_drafts_from_a_level_plane_alone() {
         ..from_level(0.0, 3.0 * DEG)
     };
     let out = draft_faces(&operand, &[lower], tilted(0.0), tol()).unwrap();
-    volume_is(&out.body, 3.0 * (8.0 - lean / 2.0 + turn / 2.0));
+    volume_is::<f64>(&out.body, 3.0 * (8.0 - lean / 2.0 + turn / 2.0));
     for by in [1e-3, 0.02, 0.1] {
         let got = draft_faces(&operand, &[lower], tilted(by), tol());
         assert!(
