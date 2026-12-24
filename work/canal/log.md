@@ -162,3 +162,11 @@ to its concurrent pair. Its supports are planes, cylinders and spheres.
 Cones and tori are the row `a-blend-against-a-cone-or-a-torus-is-not-fitted`
 on that branch (P1). A single crate's rows fit in the build slot's express
 lane (500 s), where shared jobs waited up to 28 minutes today.
+
+PR 10443 (a fitted face's volume): one reading went from 35 s to 3 s, and
+the cause was the reader of the net, not the fitted face. A real fillet
+band gains 10 to 20% only and still costs 7 to 10 s a reading at 1e-9, so
+its measure is a unit of its own, given to the same lane:
+`a-fitted-fillets-volume-costs-seconds-a-reading`, difficulty M, review
+tier **single, full** (an enclosure is a claim to falsify).
+Its session's machine also hosts the reviews of PRs 10442 and 10443.
