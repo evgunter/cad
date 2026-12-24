@@ -2,62 +2,98 @@
 //! ([`editor_core::coincide::KeptProofs`]): it is the answer the door
 //! would give now, and an edit asks again the rows that read what it
 //! changed and no others.
+//!
+//! Each row here proves a document, makes one edit, and says which rows
+//! are asked again and that the answers are those of a door with nothing
+//! kept. `random_edits_…` does so over sequences of edits.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use editor_core::coincide::{self, KeptProofs, NamedCoincidence, Proof};
-use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, RecipeNodeId, Stop};
-use geom_core::Tol;
+use std::num::NonZeroU32;
+
+use crate::blocks::block;
+use crate::fixture::resolver::{PartStore, with_resolver};
+use crate::fixture::{self, fname, insert, len, step};
+
+use editor_core::coincide::{self, KeptProofs, NamedCoincidence, Proof, Recourse, Unreplayed};
+use editor_core::{
+    Bodies, CancelToken, CapEnd, Coord, Dimension, DocEdit, DocRef, EvalOptions, Evaluation,
+    Formula, FreeValue, FreeVar, Node, Operand, PartResolver, ProfileDoc, RecipeNodeId,
+    ResolveFailure, ResolveFault, RoleSeg, SlotId, Stop, TargetAxis, VarDecl, VarName,
+    witness::WitnessDatum,
+};
+use geom_core::{Tol, WorkAllowance};
 
 /// A document's rows, each deciding node's in decision order, and those
 /// at rest under their first copy's.
 type Rows = Vec<(RecipeNodeId, Vec<NamedCoincidence>)>;
 
+fn evaluated(doc: &ProfileDoc, opts: &EvalOptions) -> Evaluation<f64> {
+    editor_core::evaluate(doc, None, &CancelToken::new(), opts, Tol::witness())
+}
+
 /// The rows of `doc`, evaluated.
 fn rows(doc: &ProfileDoc, opts: &EvalOptions) -> Rows {
-    let ev: Evaluation<f64> =
-        editor_core::evaluate(doc, None, &CancelToken::new(), opts, Tol::witness());
-    let mut rows: Rows = ev
+    let ev = evaluated(doc, opts);
+    let decided = ev
         .order
         .iter()
         .filter_map(|&node| Some((node, ev.value(node)?.coincidences.to_vec())))
-        .filter(|(_, rows)| !rows.is_empty())
-        .collect();
-    for (node, row) in crate::coincidence_door::at_rest_rows(doc, &ev) {
-        match rows.last_mut() {
-            Some((last, rows)) if *last == node && rows[0].site == row.site => rows.push(row),
-            _ => rows.push((node, vec![row])),
-        }
-    }
-    rows
-}
-
-fn lent(rows: &Rows) -> Vec<(RecipeNodeId, &[NamedCoincidence])> {
-    rows.iter().map(|(node, rows)| (*node, &rows[..])).collect()
+        .filter(|(_, rows)| !rows.is_empty());
+    let at_rest = crate::coincidence_door::at_rest_rows(doc, &ev)
+        .into_iter()
+        .map(|(node, row)| (node, vec![row]));
+    decided.chain(at_rest).collect()
 }
 
 /// One document's rows, and what the door is asked them with.
 struct Asked<'a> {
     doc: &'a ProfileDoc,
     rows: Rows,
-    opts: &'a EvalOptions,
+    opts: EvalOptions,
     stop: Stop,
 }
 
 impl<'a> Asked<'a> {
-    fn of(doc: &'a ProfileDoc, opts: &'a EvalOptions) -> Self {
+    fn of(doc: &'a ProfileDoc) -> Self {
+        Self::with(doc, &EvalOptions::default())
+    }
+
+    fn with(doc: &'a ProfileDoc, opts: &EvalOptions) -> Self {
+        Self::rows(doc, rows(doc, opts), opts)
+    }
+
+    fn rows(doc: &'a ProfileDoc, rows: Rows, opts: &EvalOptions) -> Self {
         Self {
             doc,
-            rows: rows(doc, opts),
-            opts,
+            rows,
+            opts: opts.clone(),
             stop: Stop::default(),
         }
+    }
+
+    /// The first row alone of each of `nodes`.
+    fn firsts(doc: &'a ProfileDoc, nodes: &[RecipeNodeId], opts: &EvalOptions) -> Self {
+        let mut rows = rows(doc, opts);
+        rows.retain(|(node, _)| nodes.contains(node));
+        for (_, rows) in &mut rows {
+            rows.truncate(1);
+        }
+        assert_eq!(rows.len(), nodes.len(), "each node decides a row");
+        Self::rows(doc, rows, opts)
+    }
+
+    fn lent(&self) -> Vec<(RecipeNodeId, &[NamedCoincidence])> {
+        self.rows
+            .iter()
+            .map(|(node, rows)| (*node, &rows[..]))
+            .collect()
     }
 
     fn proved(&self, kept: &KeptProofs) -> Vec<Vec<Proof>> {
         coincide::prove_keeping(
             self.doc,
-            &lent(&self.rows),
+            &self.lent(),
             self.opts.resolver.as_ref(),
             Tol::witness(),
             &self.stop,
@@ -66,65 +102,805 @@ impl<'a> Asked<'a> {
         .expect("an uncanceled door")
     }
 
-    /// The rows that nothing kept answers, each with its node's place.
-    fn asked_again(&self, kept: &KeptProofs) -> Vec<(usize, NamedCoincidence)> {
+    /// The places of the rows that nothing kept answers.
+    fn unkept(&self, kept: &KeptProofs) -> Vec<(usize, usize)> {
         coincide::proved_already(
             self.doc,
-            &lent(&self.rows),
+            &self.lent(),
             self.opts.resolver.as_ref(),
             Tol::witness(),
             &self.stop,
             kept,
         )
-        .into_iter()
-        .zip(&self.rows)
+        .iter()
         .enumerate()
-        .flat_map(|(n, (proofs, (_, rows)))| {
-            (proofs.into_iter().zip(rows))
-                .filter(|(proof, _)| proof.is_none())
-                .map(move |(_, row)| (n, row.clone()))
+        .flat_map(|(n, proofs)| {
+            (proofs.iter().enumerate())
+                .filter(|(_, proof)| proof.is_none())
+                .map(move |(k, _)| (n, k))
         })
         .collect()
     }
+
+    /// Every row's place.
+    fn all(&self) -> Vec<(usize, usize)> {
+        (0..self.rows.len())
+            .flat_map(|n| (0..self.rows[n].1.len()).map(move |k| (n, k)))
+            .collect()
+    }
 }
 
+/// **The rows of `after` that `before`'s proofs do not answer**, each
+/// then proved: what the door says of `after` is what it says with
+/// nothing kept, and `before` asked again, as by an undo, asks nothing
+/// and is answered as it was.
+fn asked_after(before: &Asked<'_>, after: &Asked<'_>) -> Vec<(usize, usize)> {
+    let kept = KeptProofs::default();
+    let first = before.proved(&kept);
+    assert_eq!(before.unkept(&kept), vec![], "every answer is kept");
+    let again = after.unkept(&kept);
+    let fresh = after.proved(&KeptProofs::default());
+    assert_eq!(
+        after.proved(&kept),
+        fresh,
+        "a kept answer is the answer now"
+    );
+    assert_eq!(before.unkept(&kept), vec![], "an undo proves nothing");
+    assert_eq!(before.proved(&kept), first);
+    again
+}
+
+fn name(name: &'static str) -> VarName {
+    VarName::from_static(name)
+}
+
+fn named(var: &'static str) -> Formula {
+    Formula::named(name(var), Dimension::Length)
+}
+
+fn edited(doc: &ProfileDoc, edit: DocEdit<editor_core::ProfileProgram>) -> ProfileDoc {
+    step(doc.clone(), edit).0
+}
+
+fn set(doc: &ProfileDoc, var: &'static str, value: f64) -> ProfileDoc {
+    edited(
+        doc,
+        DocEdit::SetVarValue {
+            var: name(var).into(),
+            value: FreeValue::Continuous(value),
+        },
+    )
+}
+
+/// `node`'s length at `slot` written `to`.
+fn write(doc: &ProfileDoc, node: RecipeNodeId, slot: SlotId, to: Formula) -> ProfileDoc {
+    edited(
+        doc,
+        DocEdit::SetParam {
+            node,
+            slot,
+            value: to.into(),
+            fresh: Vec::new(),
+        },
+    )
+}
+
+/// A copy of `body` in `of`'s space at `by` along its axes, by values
+/// alone.
+fn by_values(
+    doc: ProfileDoc,
+    body: RecipeNodeId,
+    of: RecipeNodeId,
+    by: [Formula; 3],
+) -> (ProfileDoc, RecipeNodeId) {
+    let values = [
+        Coord::slide(TargetAxis::X),
+        Coord::slide(TargetAxis::Y),
+        Coord::slide(TargetAxis::Z),
+    ];
+    let placed = editor_core::Placed::of(&doc, Vec::new(), values.into_iter().zip(by).collect());
+    let source = fixture::body_read(&doc, body.into());
+    let target = Operand::Var(fixture::space(&doc, of));
+    insert(
+        doc,
+        Node::place(
+            editor_core::BodyRead::plain(source),
+            target,
+            placed.bundle(),
+        ),
+    )
+}
+
+/// The cap at `end` of the block `extrude`, read in `body`, a copy of it
+/// or itself.
+fn cap(body: RecipeNodeId, extrude: RecipeNodeId, end: CapEnd) -> Operand {
+    Operand::select(body, vec![fname(extrude, RoleSeg::Cap(end))])
+}
+
+/// A copy of the block `body` resting by one mate on the top of `on`, a
+/// copy of a block or the block itself, slid `x` along it.
+fn resting(
+    doc: ProfileDoc,
+    body: RecipeNodeId,
+    (on, extrude): (RecipeNodeId, RecipeNodeId),
+    x: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let source = editor_core::BodyRead::plain(fixture::body_read(&doc, body.into()));
+    let (doc, placed) = insert(doc, fixture::stood(source));
+    let mate = fixture::rest(
+        cap(body, body, CapEnd::Start),
+        cap(on, extrude, CapEnd::End),
+    );
+    let values = [
+        (Coord::slide(TargetAxis::X), len(x)),
+        (
+            Coord::slide(TargetAxis::Y),
+            Formula::zero(Dimension::Length),
+        ),
+        (Coord::SPIN, Formula::zero(Dimension::Angle)),
+    ];
+    let (doc, _) = fixture::constrain_with(doc, mate, &values);
+    (doc, placed)
+}
+
+/// The union of `members`.
+fn united(doc: ProfileDoc, members: &[RecipeNodeId]) -> (ProfileDoc, RecipeNodeId) {
+    let members = members.iter().map(|&m| m.into()).collect();
+    insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(members),
+        },
+    )
+}
+
+/// A block standing on another by its values, and their union.
+#[derive(Clone, Copy)]
+struct Stack {
+    base: RecipeNodeId,
+    upper: RecipeNodeId,
+    placed: RecipeNodeId,
+    union: RecipeNodeId,
+}
+
+fn stack(doc: ProfileDoc, depth: Formula, by: [Formula; 3]) -> (ProfileDoc, Stack) {
+    let (doc, base) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let doc = write(&doc, base, SlotId::Distance, depth);
+    let (doc, upper) = block(doc, (0.25, 0.75), (0.25, 0.75), 0.5);
+    let (doc, placed) = by_values(doc, upper, base, by);
+    let (doc, union) = united(doc, &[base, placed]);
+    let stack = Stack {
+        base,
+        upper,
+        placed,
+        union,
+    };
+    (doc, stack)
+}
+
+/// `doc` with the free length `var` at `value`.
+fn declared(doc: &ProfileDoc, var: &'static str, value: f64) -> ProfileDoc {
+    edited(
+        doc,
+        DocEdit::DeclareVar {
+            name: name(var),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, value)),
+        },
+    )
+}
+
+/// **Two stacks, each at a variable of its own**: `h` and `k` are how
+/// deep each lower block is and how high its upper one stands, so each
+/// rests whatever they are.
+fn stacks() -> (ProfileDoc, Stack, Stack) {
+    let doc = ProfileDoc::empty_derived("kept-two-stacks", Tol::witness());
+    let doc = declared(&declared(&doc, "h", 1.0), "k", 1.0);
+    let doc = declared(&doc, "off", 0.0);
+    let (doc, one) = stack(doc, named("h"), [named("off"), len(0.0), named("h")]);
+    let (doc, two) = stack(doc, named("k"), [len(0.0), len(0.0), named("k")]);
+    (doc, one, two)
+}
+
+/// The variable the depth of the block `extrude` is.
+fn depth(doc: &ProfileDoc, extrude: RecipeNodeId) -> editor_core::VarId {
+    match doc.node(extrude) {
+        Some(Node::Extrude { distance, .. }) => *distance,
+        other => panic!("a block is an extrude, not {other:?}"),
+    }
+}
+
+/// The first row asked.
+const ONE: (usize, usize) = (0, 0);
+
+/// **An edit asks again the rows that read what it changed, and no
+/// others**: the variable one stack stands at, and nothing where the edit
+/// is beside them both.
 #[test]
-#[ignore = "explore"]
-fn explore() {
-    use crate::corpus as c;
+fn an_edit_asks_again_the_rows_that_read_it_and_no_others() {
     let opts = EvalOptions::default();
-    for cd in [
-        c::blocks_on_one_floor::document(),
-        c::boss_tangent_by_value::document(),
-        c::revolves_on_one_axis::document(),
-        c::shaft_and_bearing::document(),
-        c::shaft_and_bearing::one_radius(),
-        c::shaft_and_bearing::collar_by_values(),
-        c::pin_in_bore::document(),
-        c::heatsink::document(),
-        c::table::document(),
-        c::die::document(),
-    ] {
-        let t = std::time::Instant::now();
-        let asked = Asked::of(&cd.doc, &opts);
-        let ev = t.elapsed();
-        let kept = KeptProofs::default();
-        let t = std::time::Instant::now();
-        let fresh = asked.proved(&kept);
-        let first = t.elapsed();
-        let t = std::time::Instant::now();
-        let again = asked.asked_again(&kept).len();
-        eprintln!(
-            "XX {} rows {} ev {ev:?} door {first:?} already {:?} again {again} held {} {:?}",
-            cd.name,
-            fresh.iter().map(Vec::len).sum::<usize>(),
-            t.elapsed(),
-            kept.held(),
-            fresh
-                .iter()
-                .flatten()
-                .map(crate::coincidence_door::proof_words)
-                .collect::<Vec<_>>()
+    let (doc, one, two) = stacks();
+    let (doc, lone) = block(doc, (5.0, 6.0), (0.0, 1.0), 1.0);
+    let both = [one.union, two.union];
+    let before = Asked::firsts(&doc, &both, &opts);
+
+    let read = set(&doc, "h", 2.0);
+    let after = Asked::firsts(&read, &both, &opts);
+    assert_eq!(
+        asked_after(&before, &after),
+        vec![ONE],
+        "what one stack reads"
+    );
+
+    let mut beside = write(&doc, lone, SlotId::Distance, len(3.0));
+    beside = edited(
+        &beside,
+        DocEdit::RenameVar {
+            var: name("h").into(),
+            name: Some(name("height")),
+        },
+    );
+    beside = edited(
+        &beside,
+        DocEdit::SetLabel {
+            node: one.base,
+            label: Some(editor_core::Label::new("base").expect("a label")),
+        },
+    );
+    beside = edited(
+        &beside,
+        DocEdit::SetVarUnit {
+            var: name("height").into(),
+            unit: crate::edit_refusal_recourse::mm(),
+        },
+    );
+    beside = place(beside, lone);
+    let after = Asked::firsts(&beside, &both, &opts);
+    assert_eq!(asked_after(&before, &after), vec![], "beside them both");
+}
+
+fn place(doc: ProfileDoc, body: RecipeNodeId) -> ProfileDoc {
+    fixture::place(doc, body).0
+}
+
+/// **A number is compared by its bits**: `0.0` and `-0.0` are equal and
+/// are two numbers.
+#[test]
+fn a_number_is_compared_by_its_bits() {
+    let opts = EvalOptions::default();
+    let (doc, one, _) = stacks();
+    let negative = set(&doc, "off", -0.0);
+    assert_eq!(doc, negative, "the premise: the two are equal as values");
+    let (before, after) = (
+        Asked::firsts(&doc, &[one.union], &opts),
+        Asked::firsts(&negative, &[one.union], &opts),
+    );
+    assert_eq!(asked_after(&before, &after), vec![ONE]);
+}
+
+/// **A sketch's witness is among what a proof reads**, the row's own
+/// profile's and no other's.
+#[test]
+fn a_witness_is_what_the_row_that_holds_it_reads() {
+    let opts = EvalOptions::default();
+    let (doc, one, _) = stacks();
+    let (doc, lone) = block(doc, (5.0, 6.0), (0.0, 1.0), 1.0);
+    let profile = |of: RecipeNodeId| match doc.node(of) {
+        Some(Node::Extrude { profile, .. }) => {
+            doc.var(*profile)
+                .and_then(|var| var.def().output())
+                .expect("a profile's output")
+                .0
+        }
+        other => panic!("a block is an extrude, not {other:?}"),
+    };
+    let witnessed = |of| {
+        edited(
+            &doc,
+            DocEdit::ReWitness {
+                node: profile(of),
+                witness: WitnessDatum {
+                    schema: 1,
+                    bytes: vec![7],
+                },
+            },
+        )
+    };
+    let before = Asked::firsts(&doc, &[one.union], &opts);
+    for (of, again) in [(one.base, vec![ONE]), (lone, vec![])] {
+        let doc = witnessed(of);
+        let after = Asked::rows(&doc, before.rows.clone(), &opts);
+        assert_eq!(asked_after(&before, &after), again);
+    }
+}
+
+/// **The tolerance a document records is among what a proof reads.**
+#[test]
+fn a_documents_tolerance_is_what_every_row_reads() {
+    let (doc, one, _) = stacks();
+    let opts = EvalOptions::default();
+    let before = Asked::firsts(&doc, &[one.union], &opts);
+    let other = edited(
+        &doc,
+        DocEdit::SetTolerance {
+            eps: doc.epsilon() * 2.0,
+        },
+    );
+    let after = Asked::rows(&other, before.rows.clone(), &opts);
+    assert_eq!(asked_after(&before, &after), vec![ONE]);
+}
+
+/// **What a proof may spend is among what it is handed**: the member
+/// budget and the work allowance. One that ran out under a small budget
+/// says nothing of a larger.
+#[test]
+fn a_proof_under_other_limits_is_another() {
+    let (doc, one, _) = stacks();
+    let opts = EvalOptions::default();
+    let before = Asked::firsts(&doc, &[one.union], &opts);
+    let with = |stop| Asked {
+        stop,
+        ..Asked::rows(&doc, before.rows.clone(), &opts)
+    };
+    let none = with(Stop {
+        member_budget: 0,
+        ..Stop::default()
+    });
+    assert_eq!(asked_after(&none, &before), vec![ONE]);
+    let twice = with(Stop {
+        allowance: WorkAllowance::times(NonZeroU32::new(2).expect("two")),
+        ..Stop::default()
+    });
+    assert_eq!(asked_after(&before, &twice), vec![ONE]);
+}
+
+/// **A canceled proof is not kept**, and one that was answered before
+/// the cancel is.
+#[test]
+fn a_canceled_proof_is_not_kept() {
+    let (doc, one, _) = stacks();
+    let opts = EvalOptions::default();
+    let mut asked = Asked::firsts(&doc, &[one.union], &opts);
+    let kept = KeptProofs::default();
+    asked.stop.cancel.cancel();
+    let stopped = coincide::prove_keeping(
+        asked.doc,
+        &asked.lent(),
+        None,
+        Tol::witness(),
+        &asked.stop,
+        &kept,
+    );
+    assert!(stopped.is_err(), "the premise: the door was canceled");
+    asked.stop = Stop::default();
+    assert_eq!(asked.unkept(&kept), vec![ONE]);
+}
+
+/// **Whether a variable has a name is read by the edit a finding offers**
+/// ([`Recourse::OneVariable`]'s `to_named`), and by nothing else: the name
+/// itself is said from the document of now.
+#[test]
+fn a_name_is_read_where_an_edit_is_offered() {
+    let opts = EvalOptions::default();
+    let (doc, [a, _, _], union) = flush();
+    let offered = |asked: &Asked<'_>| match &asked.proved(&KeptProofs::default())[0][0] {
+        Proof::Unproven {
+            recourse: Recourse::OneVariable { to, to_named, .. },
+            ..
+        } => (*to, *to_named),
+        other => panic!("the flush tops ask for one variable: {other:?}"),
+    };
+    let before = Asked::firsts(&doc, &[union], &opts);
+    assert!(!offered(&before).1, "neither depth has a name");
+    let calls = |called| {
+        edited(
+            &doc,
+            DocEdit::RenameVar {
+                var: depth(&doc, a).into(),
+                name: Some(name(called)),
+            },
+        )
+    };
+    let (depth_named, renamed) = (calls("depth"), calls("height"));
+    let named = Asked::firsts(&depth_named, &[union], &opts);
+    assert_eq!(offered(&named), (depth(&doc, a), true));
+    assert_eq!(asked_after(&before, &named), vec![ONE]);
+    let renamed = Asked::firsts(&renamed, &[union], &opts);
+    assert_eq!(asked_after(&named, &renamed), vec![], "another name");
+}
+
+/// **Two blocks of one height standing on a floor by a mate each, side by
+/// side, and their union**, whose first row is their two tops: one plane
+/// by two equal numbers. The two blocks' and the floor's extrudes, and
+/// the union.
+fn flush() -> (ProfileDoc, [RecipeNodeId; 3], RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived("kept-flush-tops", Tol::witness());
+    let (doc, floor) = block(doc, (-1.0, 3.0), (-1.0, 2.0), 0.5);
+    let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, on_a) = resting(doc, a, (floor, floor), 0.0);
+    let (doc, on_b) = resting(doc, b, (floor, floor), 1.0);
+    let (doc, union) = united(doc, &[on_a, on_b]);
+    (doc, [a, b, floor], union)
+}
+
+/// **Which slot reads a variable is asked of the whole document**: the
+/// edit offered moves the one slot that reads it, so a second reader
+/// anywhere, which no cell of the row reads, asks the row again.
+#[test]
+fn a_second_reader_of_a_variable_asks_again_the_row_that_offers_it() {
+    let opts = EvalOptions::default();
+    let (doc, [a, b, _], union) = flush();
+    let mut doc = block(doc, (8.0, 9.0), (0.0, 1.0), 3.0).0;
+    let lone = fixture::newest(&doc);
+    for (of, called) in [(a, "a"), (b, "b")] {
+        let rename = DocEdit::RenameVar {
+            var: depth(&doc, of).into(),
+            name: Some(name(called)),
+        };
+        doc = edited(&doc, rename);
+    }
+    let before = Asked::firsts(&doc, &[union], &opts);
+    let reads = write(&doc, lone, SlotId::Distance, named("b"));
+    let after = Asked::firsts(&reads, &[union], &opts);
+    assert_eq!(asked_after(&before, &after), vec![ONE]);
+}
+
+/// **What rests on a copy is asked of the whole document**: a mate is not
+/// tried on a copy that a proven row reads, though the proven row is
+/// another union's.
+#[test]
+fn a_row_proven_on_a_copy_asks_again_the_row_that_would_mate_it() {
+    let opts = EvalOptions::default();
+    let doc = ProfileDoc::empty_derived("kept-a-stack-at-numbers", Tol::witness());
+    let (doc, at_numbers) = stack(doc, len(1.0), [len(0.0), len(0.0), len(1.0)]);
+    let (doc, third) = block(doc, (0.25, 0.75), (0.25, 0.75), 0.5);
+    let before = Asked::firsts(&doc, &[at_numbers.union], &opts);
+    let (doc, on_top) = resting(
+        doc.clone(),
+        third,
+        (at_numbers.placed, at_numbers.upper),
+        0.0,
+    );
+    let (doc, union) = united(doc, &[at_numbers.placed, on_top]);
+    let after = Asked::firsts(&doc, &[at_numbers.union, union], &opts);
+    assert_eq!(asked_after(&before, &after), vec![(0, 0), (1, 0)]);
+}
+
+/// **What the mates state is asked of the whole document**: a third block
+/// mated onto the face a corner lies on joins that face's class, though
+/// the row reads neither the block nor its mate.
+#[test]
+fn a_mate_elsewhere_asks_again_the_row_it_states_a_pose_of() {
+    let opts = EvalOptions::default();
+    let (doc, one, _) = stacks();
+    let corner = |doc| {
+        let mut asked = Asked::firsts(doc, &[one.union], &opts);
+        let ev = evaluated(doc, &opts);
+        let rows = &ev.value(one.union).expect("the union").coincidences;
+        asked.rows[0].1 = vec![
+            rows.iter()
+                .find(|row| row.relation == topo::Relation::OnCarrier)
+                .expect("a corner on the top")
+                .clone(),
+        ];
+        asked
+    };
+    let (doc, third) = block(doc, (0.25, 0.75), (0.25, 0.75), 0.5);
+    let before = corner(&doc);
+    let (doc, _) = resting(doc.clone(), third, (one.base, one.base), 5.0);
+    assert_eq!(asked_after(&before, &corner(&doc)), vec![ONE]);
+}
+
+/// A resolver that answers every reference alike, whatever it pins: a
+/// store that broke its word, which a kept answer does not take.
+#[derive(Debug)]
+struct Lends(Result<ProfileDoc, (ResolveFault, &'static str)>);
+
+impl PartResolver for Lends {
+    fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
+        self.0
+            .clone()
+            .map_err(|(fault, said)| ResolveFailure::new(fault, said))
+    }
+}
+
+/// The part: one block, `depth` deep, in its world.
+fn part(depth: f64) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived("kept-part", Tol::witness());
+    let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), depth);
+    fixture::assemble_world_copies(place(doc, body))
+}
+
+/// **A part is compared as the document that was read**, and not as the
+/// reference that names it; and a refusal by the rule that failed and by
+/// what the resolver said.
+#[test]
+fn a_part_is_compared_as_the_document_that_was_read() {
+    let mut store = PartStore::new();
+    let part_ref = store.insert(part(1.0), Tol::witness());
+    let doc = ProfileDoc::empty_derived("kept-host", Tol::witness());
+    let (doc, _) = insert(doc, fixture::mated_instance(part_ref));
+    let (doc, upper) = insert(doc, fixture::mated_instance(part_ref));
+    let opts = with_resolver(store);
+    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let doc = fixture::pin(doc, upper, &up, &opts);
+    let doc = fixture::assemble_world_copies(doc);
+    let rest = rows(&doc, &opts)
+        .into_iter()
+        .find(|(_, rows)| rows[0].relation == topo::Relation::SameOpposite)
+        .expect("the two copies touch");
+    let rests = || vec![rest.clone()];
+    let before = Asked::rows(&doc, rests(), &opts);
+    let by = |answer| EvalOptions {
+        resolver: Some(std::sync::Arc::new(Lends(answer))),
+        ..EvalOptions::default()
+    };
+    let asked = |opts: &EvalOptions| Asked::rows(&doc, rests(), opts);
+    let same = by(Ok(part(1.0)));
+    assert_eq!(
+        asked_after(&before, &asked(&same)),
+        vec![],
+        "the same document"
+    );
+    let deeper = by(Ok(part(2.0)));
+    assert_eq!(asked_after(&before, &asked(&deeper)), vec![ONE], "another");
+    let none = EvalOptions::default();
+    assert_eq!(
+        asked_after(&before, &asked(&none)),
+        vec![ONE],
+        "no resolver"
+    );
+    let (gone, moved, renamed) = (
+        by(Err((ResolveFault::NotHeld, "gone"))),
+        by(Err((ResolveFault::EpsilonSeam, "gone"))),
+        by(Err((ResolveFault::NotHeld, "lost"))),
+    );
+    assert_eq!(asked_after(&before, &asked(&gone)), vec![ONE], "a refusal");
+    assert_eq!(asked_after(&asked(&gone), &asked(&gone)), vec![]);
+    assert_eq!(asked_after(&asked(&gone), &asked(&moved)), vec![ONE]);
+    assert_eq!(asked_after(&asked(&gone), &asked(&renamed)), vec![ONE]);
+}
+
+/// **Whether the node that decided a row stands on a part is asked of the
+/// whole document**: its cells are on none, and a third member is.
+#[test]
+fn a_member_on_a_part_asks_again_the_rows_of_its_union() {
+    let mut store = PartStore::new();
+    let part_ref = store.insert(part(1.0), Tol::witness());
+    let opts = with_resolver(store);
+    let (doc, one, _) = stacks();
+    let before = Asked::firsts(&doc, &[one.union], &opts);
+    let target = Operand::Var(fixture::space(&doc, one.base));
+    let (doc, instance) = insert(
+        doc.clone(),
+        Node::instantiate_part(part_ref, target, editor_core::stand().bundle()),
+    );
+    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let doc = fixture::pin(doc, instance, &far, &opts);
+    let doc = edited(
+        &doc,
+        DocEdit::SetMembers {
+            node: one.union,
+            members: Bodies::spelled(vec![one.base.into(), one.placed.into(), instance.into()]),
+        },
+    );
+    let after = Asked::rows(&doc, before.rows.clone(), &opts);
+    assert_eq!(asked_after(&before, &after), vec![ONE]);
+    assert!(matches!(
+        &after.proved(&KeptProofs::default())[0][0],
+        Proof::Unproven { residual, .. } if residual.replay == Unreplayed::ThroughAPart
+    ));
+}
+
+/// A small deterministic generator (xorshift64*).
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        let next = self.0.wrapping_mul(0x2545_F491_4F6C_DD1D);
+        usize::try_from(next % (n as u64)).expect("below n")
+    }
+
+    fn pick<'a, X>(&mut self, of: &'a [X]) -> &'a X {
+        &of[self.below(of.len())]
+    }
+}
+
+/// **What the random edits are made to**: a stack at a variable, one at
+/// two numbers, two blocks flush on a floor, and two instances of a part
+/// resting on each other in the world, with a block that nothing reads.
+struct Scene {
+    doc: ProfileDoc,
+    /// Every block's extrude.
+    blocks: Vec<RecipeNodeId>,
+    /// Every profile.
+    profiles: Vec<RecipeNodeId>,
+    stacks: [Stack; 2],
+    instance: RecipeNodeId,
+}
+
+fn scene(part: DocRef) -> Scene {
+    let doc = ProfileDoc::empty_derived("kept-random-edits", Tol::witness());
+    let doc = declared(&declared(&doc, "h", 1.0), "off", 0.0);
+    let (doc, one) = stack(doc, named("h"), [named("off"), len(0.0), named("h")]);
+    let (doc, two) = stack(doc, len(1.0), [len(0.0), len(0.0), len(1.0)]);
+    let (doc, floor) = block(doc, (-1.0, 3.0), (-1.0, 2.0), 0.5);
+    let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, on_a) = resting(doc, a, (floor, floor), 0.0);
+    let (doc, on_b) = resting(doc, b, (floor, floor), 1.0);
+    let (doc, _) = united(doc, &[on_a, on_b]);
+    let (doc, lone) = block(doc, (0.25, 0.75), (0.25, 0.75), 0.5);
+    let (doc, _) = insert(doc, fixture::mated_instance(part));
+    let (doc, upper) = insert(doc, fixture::mated_instance(part));
+    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let doc = fixture::pin(doc, upper, &up, &EvalOptions::default());
+    let doc = fixture::assemble_world_copies(doc);
+    // An instance in the first stack's space, for its union to take in.
+    let target = Operand::Var(fixture::space(&doc, one.base));
+    let (doc, instance) = insert(
+        doc,
+        Node::instantiate_part(part, target, editor_core::stand().bundle()),
+    );
+    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let doc = fixture::pin(doc, instance, &far, &EvalOptions::default());
+    let profiles = doc
+        .ids()
+        .into_iter()
+        .filter(|&id| matches!(doc.node(id), Some(Node::Profile(_))))
+        .collect();
+    Scene {
+        blocks: vec![one.base, two.base, a, b, floor, lone],
+        stacks: [one, two],
+        profiles,
+        instance,
+        doc,
+    }
+}
+
+/// `doc` after one random edit, or as it was where the edit door refuses
+/// it.
+fn randomly(rng: &mut Rng, scene: &Scene, doc: &ProfileDoc, history: &[ProfileDoc]) -> ProfileDoc {
+    let depth = |rng: &mut Rng| match doc.node(*rng.pick(&scene.blocks)) {
+        Some(Node::Extrude { distance, .. }) => *distance,
+        other => panic!("a block is an extrude, not {other:?}"),
+    };
+    let edit = match rng.below(12) {
+        0 | 1 => DocEdit::SetVarValue {
+            var: name(rng.pick(&["h", "off"])).into(),
+            value: FreeValue::Continuous(*rng.pick(&[0.0, -0.0, 0.125, 1.0, 1.5])),
+        },
+        2 | 3 => DocEdit::SetParam {
+            node: *rng.pick(&scene.blocks),
+            slot: SlotId::Distance,
+            value: rng.pick(&[len(1.0), len(0.5), named("h")]).clone().into(),
+            fresh: Vec::new(),
+        },
+        4 | 5 => DocEdit::RenameVar {
+            var: depth(rng).into(),
+            name: rng.pick(&[None, Some(name("p")), Some(name("q"))]).clone(),
+        },
+        6 => {
+            let stack = rng.pick(&scene.stacks);
+            let mut members = vec![stack.base.into(), stack.placed.into()];
+            if rng.below(2) == 0 {
+                members.push(scene.instance.into());
+            }
+            if rng.below(3) == 0 {
+                members.swap(0, 1);
+            }
+            DocEdit::SetMembers {
+                node: stack.union,
+                members: Bodies::spelled(members),
+            }
+        }
+        7 => DocEdit::ReWitness {
+            node: *rng.pick(&scene.profiles),
+            witness: WitnessDatum {
+                schema: 1,
+                bytes: vec![*rng.pick(&[1, 2])],
+            },
+        },
+        // A third block resting on a stack, by a mate of its own.
+        8 if doc.ids().len() < scene.doc.ids().len() + 4 => {
+            let lone = *scene.blocks.last().expect("a block");
+            let on = *rng.pick(&scene.stacks);
+            let on = *rng.pick(&[(on.base, on.base), (on.placed, on.upper)]);
+            return resting(doc.clone(), lone, on, *rng.pick(&[0.0, 5.0])).0;
+        }
+        9 => DocEdit::SetLabel {
+            node: *rng.pick(&scene.blocks),
+            label: Some(editor_core::Label::new("a block").expect("a label")),
+        },
+        // An earlier document: an undo, of one edit or of many.
+        _ => return rng.pick(history).clone(),
+    };
+    doc.apply(&edit, Tol::witness())
+        .map_or_else(|_| doc.clone(), |applied| applied.doc)
+}
+
+/// **`steps` random edits from `seed`, the door keeping its answers
+/// against a door with nothing kept**: alike at every step, over the rows
+/// `keep` leaves of each document, under a resolver and a budget that
+/// change too.
+fn sequence(seed: u64, steps: usize, keep: impl Fn(&mut Rows)) {
+    let mut store = PartStore::new();
+    let part_ref = store.insert(part(1.0), Tol::witness());
+    let held = with_resolver(store);
+    let lent = |answer| EvalOptions {
+        resolver: Some(std::sync::Arc::new(Lends(answer))),
+        ..EvalOptions::default()
+    };
+    let lent = [
+        held.clone(),
+        held.clone(),
+        lent(Ok(part(2.0))),
+        lent(Err((ResolveFault::NotHeld, "gone"))),
+    ];
+    let scene = scene(part_ref);
+    let mut rng = Rng(seed | 1);
+    let mut doc = scene.doc.clone();
+    let mut history = vec![doc.clone()];
+    let kept = KeptProofs::default();
+    let (mut asked, mut again) = (0, 0);
+    for step in 0..steps {
+        let mut rows = rows(&doc, &held);
+        keep(&mut rows);
+        let opts = rng.pick(&lent);
+        let mut now = Asked::rows(&doc, rows, opts);
+        now.stop.member_budget = *rng.pick(&[1, 65_536, 65_536, 65_536]);
+        asked += now.all().len();
+        again += now.unkept(&kept).len();
+        assert_eq!(
+            now.proved(&kept),
+            now.proved(&KeptProofs::default()),
+            "seed {seed:#x}, step {step}: a kept answer is not the answer now"
         );
+        assert_eq!(now.unkept(&kept), vec![], "seed {seed:#x}, step {step}");
+        doc = randomly(&mut rng, &scene, &doc, &history);
+        history.push(doc.clone());
+    }
+    assert!(
+        0 < again && again < asked,
+        "seed {seed:#x}: {again} of {asked} rows were asked again"
+    );
+}
+
+/// The short one: the rests alone, for a few steps.
+#[test]
+fn random_edits_keep_only_the_answer_the_door_would_give() {
+    sequence(0x5EED, 6, |rows| {
+        rows.retain_mut(|(_, rows)| {
+            rows.retain(|row| row.relation == topo::Relation::SameOpposite);
+            !rows.is_empty()
+        });
+        rows.truncate(1);
+    });
+}
+
+/// The long one: every row, over several sequences.
+#[test]
+#[ignore = "minutes: every row of the scene proved from nothing at every step"]
+fn long_random_edits_keep_only_the_answer_the_door_would_give() {
+    for seed in [0x11, 0xC0FF_EE00, 0x1234_5678_9ABC, 0xDEAD_BEEF_0001] {
+        sequence(seed, 30, |_| {});
+    }
+}
+
+/// **Every corpus document's own edit**, asked of a door that keeps the
+/// answers of the document before it, and the undo.
+#[test]
+#[ignore = "minutes: every coincidence of the corpus proved from nothing twice"]
+fn every_corpus_documents_edit_keeps_only_the_answer_the_door_would_give() {
+    for cd in crate::corpus::documents() {
+        let Ok(after) = cd.doc.apply(&cd.bump, Tol::witness()) else {
+            continue;
+        };
+        let (before, after) = (Asked::of(&cd.doc), Asked::of(&after.doc));
+        let again = asked_after(&before, &after).len();
+        println!("{}: {again} of {} asked again", cd.name, after.all().len());
     }
 }

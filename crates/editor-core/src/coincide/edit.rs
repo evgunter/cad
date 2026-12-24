@@ -877,7 +877,7 @@ mod tests {
             ("both", one(&one(&doc, foot), top), true),
         ];
         let row = Decided::of(row);
-        let answers = replay::in_session(&doc, tol, &stop, |session| {
+        let answers = replay::in_session(&doc, core::iter::empty(), tol, &stop, |session| {
             edited.each_ref().map(|(what, edited, _)| {
                 let cells = replay::cells_of(edited, &row);
                 let replay = session

@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::cut::{Cut, Parts, Resolved, Seeds};
-use super::kept::{Answer, Inputs, KeptProofs, Kind, Run};
+use super::kept::{Answer, Inputs, KeptProofs, Kind, Limits, Run};
 use super::replay::{self, FromCells, Left, Session};
 use super::whole::{Asking, Rows, Whole};
 use super::{
@@ -43,7 +43,7 @@ pub(super) struct Door<'a> {
     whole: Whole<'a>,
     resolver: Option<&'a Arc<dyn crate::part::PartResolver>>,
     tol: geom_core::Tol,
-    budget: u64,
+    limits: Limits,
     run: Run,
     /// Each cut made so far, by what it was made for.
     cuts: RefCell<BTreeMap<Seeds, Arc<Cut>>>,
@@ -64,7 +64,7 @@ impl<'a> Door<'a> {
     pub(super) fn new(
         (doc, rows): (&'a ProfileDoc, &'a Rows),
         resolver: Option<&'a Arc<dyn crate::part::PartResolver>>,
-        (tol, budget): (geom_core::Tol, u64),
+        (tol, limits): (geom_core::Tol, Limits),
         kept: &KeptProofs,
     ) -> Self {
         Self {
@@ -73,7 +73,7 @@ impl<'a> Door<'a> {
             whole: Whole::of(doc, rows, tol),
             resolver,
             tol,
-            budget,
+            limits,
             run: kept.run(),
             cuts: RefCell::default(),
             parts: RefCell::default(),
@@ -86,7 +86,13 @@ impl<'a> Door<'a> {
         let settled = if kept.iter().flatten().all(Option::is_some) {
             kept
         } else {
-            replay::in_session(self.doc, self.tol, stop, |session| {
+            // Every part a replay reads: `already` asked each row's first
+            // question, and only that one replays a part.
+            let parts = self.parts.borrow().clone();
+            let parts = parts
+                .iter()
+                .filter_map(|(part, resolved)| Some((part, resolved.doc()?)));
+            replay::in_session(self.doc, parts, self.tol, stop, |session| {
                 self.settle(Some(&Asker { session, stop }))
             })?
         };
@@ -262,7 +268,7 @@ impl<'a> Door<'a> {
                 kind,
                 node: *node,
                 ordinal: None,
-                budget: self.budget,
+                limits: self.limits,
                 cells: None,
                 left: None,
                 named: Vec::new(),

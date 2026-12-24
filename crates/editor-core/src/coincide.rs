@@ -1280,7 +1280,7 @@ pub fn prove_keeping<P: crate::program::ProfilePayload>(
     let rows = decided(nodes);
     match P::evaluable(doc) {
         Some(doc) => {
-            ask::Door::new((doc, &rows), resolver, (tol, stop.member_budget), kept).prove(stop)
+            ask::Door::new((doc, &rows), resolver, (tol, kept::Limits::of(stop)), kept).prove(stop)
         }
         None => Ok(by_the_recipe(doc, &rows, tol)),
     }
@@ -1288,7 +1288,7 @@ pub fn prove_keeping<P: crate::program::ProfilePayload>(
 
 /// **The answers [`prove_keeping`] would give without proving anything**:
 /// each row's, `None` for one it would have to prove. `stop` is the one
-/// they would be proved under, for its member budget alone.
+/// they would be proved under, for its budgets alone.
 ///
 /// # Panics
 ///
@@ -1305,7 +1305,7 @@ pub fn proved_already<P: crate::program::ProfilePayload>(
     let rows = decided(nodes);
     match P::evaluable(doc) {
         Some(doc) => {
-            ask::Door::new((doc, &rows), resolver, (tol, stop.member_budget), kept).already()
+            ask::Door::new((doc, &rows), resolver, (tol, kept::Limits::of(stop)), kept).already()
         }
         None => by_the_recipe(doc, &rows, tol)
             .into_iter()

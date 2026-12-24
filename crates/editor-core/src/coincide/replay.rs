@@ -242,14 +242,17 @@ struct Last {
 pub(super) struct Replay(ReadEvaluation<Lane>);
 
 /// **`then` run with the door's session open** ([`with_replay_session`]),
-/// for cuts of `doc`, each held to `stop`'s member budget.
+/// for cuts of `doc`, each held to `stop`'s budgets.
 ///
-/// Every variable of `doc` is made a symbol first. A symbol the session
+/// Every variable of `doc`, and of each of `parts`, is made a symbol
+/// first and in the order of its ids, so the order two of them stand in
+/// is the same whichever rows are asked. A symbol the session
 /// has not seen makes it forget the forms it has built, so a cut that
 /// brought the first of one would have every form of the cuts before it
 /// built again. No proof reads one that its cut does not hold.
-pub(super) fn in_session<R>(
+pub(super) fn in_session<'p, R>(
     doc: &crate::ProfileDoc,
+    parts: impl Iterator<Item = (&'p crate::DocRef, &'p crate::ProfileDoc)>,
     tol: Tol,
     stop: &crate::Stop,
     then: impl FnOnce(&Session<'_>) -> R,
@@ -259,12 +262,21 @@ pub(super) fn in_session<R>(
         ..EvalOptions::default()
     });
     with_replay_session(symbols, |opts| {
-        let scope = crate::analysis::symbol_scope(doc.id(), None);
-        for (var, free) in doc.free_vars() {
-            if let crate::FreeVar::Continuous { .. } = free {
-                // Refused only by a lane that carries no axis, which this
-                // one does, and each cut's own replay would say so.
-                let _ = <Lane as crate::analysis::AxisScalar>::axis_of_in(scope, var, 0.0, 0.0);
+        let own = core::iter::once((crate::analysis::symbol_scope(doc.id(), None), doc));
+        let parts = parts.map(|(part, doc)| {
+            (
+                crate::analysis::symbol_scope(doc.id(), Some(&part.pin)),
+                doc,
+            )
+        });
+        for (scope, doc) in own.chain(parts) {
+            for (var, free) in doc.free_vars() {
+                if let crate::FreeVar::Continuous { .. } = free {
+                    // Refused only by a lane that carries no axis, which
+                    // this one does, and each cut's own replay would say
+                    // so.
+                    let _ = <Lane as crate::analysis::AxisScalar>::axis_of_in(scope, var, 0.0, 0.0);
+                }
             }
         }
         then(&Session {

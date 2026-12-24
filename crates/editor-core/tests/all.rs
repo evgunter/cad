@@ -1131,6 +1131,8 @@ mod vessel_cavity_interval;
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+#[path = "kept_proofs.rs"]
+mod kept_proofs;
 #[path = "range_over_a_boolean_stack.rs"]
 mod range_over_a_boolean_stack;
 #[path = "review_10254_unread.rs"]
@@ -1143,8 +1145,6 @@ mod review_binders_delta;
 mod review_delta_dump;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
-#[path = "kept_proofs.rs"]
-mod kept_proofs;
 
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;

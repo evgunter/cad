@@ -154,6 +154,13 @@ impl Resolved {
     }
 }
 
+impl Resolved {
+    /// The part, where the resolver answered one.
+    pub(super) fn doc(&self) -> Option<&ProfileDoc> {
+        self.0.as_ref().ok()
+    }
+}
+
 impl PartialEq for Resolved {
     /// The document as it is written, every number by its bits; a refusal
     /// by which rule failed and what the resolver said.

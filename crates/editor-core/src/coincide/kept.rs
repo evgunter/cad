@@ -8,9 +8,9 @@
 //! document now is written alike, the inputs are equal, and every
 //! question it asked is answered alike now. All of these are compared as
 //! they are, and none by a hash. A canceled question answers nothing and
-//! is not kept. One that ran out of its member budget did so for its cut
-//! and that budget, which is among its inputs, so it is kept like any
-//! other.
+//! is not kept. One that ran out of a budget did so for its cut and under
+//! the limits it was given, which are among its inputs, so it is kept
+//! like any other.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -53,8 +53,8 @@ pub(super) struct Inputs {
     /// The row's place among its node's rows at its site, where the
     /// question reads it.
     pub(super) ordinal: Option<usize>,
-    /// The member budget its evaluations are held to.
-    pub(super) budget: u64,
+    /// What its evaluations are held to.
+    pub(super) limits: Limits,
     /// What its cells left, for [`Kind::Node`].
     pub(super) cells: Option<FromCells>,
     /// What the row was left with, for [`Kind::Edit`].
@@ -63,6 +63,29 @@ pub(super) struct Inputs {
     pub(super) named: Vec<VarId>,
     /// The parts it reads: `None` where it is handed no resolver.
     pub(super) parts: Option<Parts>,
+}
+
+/// **What a proof's evaluations may spend**: all a [`crate::Stop`] holds
+/// but its token, since a canceled proof is no answer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Limits {
+    member_budget: u64,
+    allowance: geom_core::WorkAllowance,
+}
+
+impl Limits {
+    pub(super) fn of(stop: &crate::Stop) -> Self {
+        // Every field by name, so one added to a stop is said here.
+        let &crate::Stop {
+            cancel: _,
+            member_budget,
+            allowance,
+        } = stop;
+        Self {
+            member_budget,
+            allowance,
+        }
+    }
 }
 
 /// An answer to a question.
