@@ -254,7 +254,7 @@ fn a_touch_within_the_band_of_an_end_declines() {
 /// it; and round a ring's tube and about its axis. The two faces hold every one of them.
 #[test]
 fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
-    let whole = (0.0, TAU);
+    let round = (0.0, TAU);
     let frame = |o: [f64; 3], axis: Vec3<f64>, u: Vec3<f64>| {
         Frame::new(Point3::new(o[0], o[1], o[2]), axis, u)
     };
@@ -264,23 +264,23 @@ fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
             frame,
             radius: radius(r),
         };
-        face(surface, whole, (-half, half))
+        face(surface, round, (-half, half))
     };
     let ball = |frame, r: f64| {
         let surface = Surface::Sphere {
             frame,
             radius: radius(r),
         };
-        face(surface, whole, (-r, r))
+        face(surface, round, (-r, r))
     };
     let cone = |along| {
         let surface = Surface::Cone {
             frame: upright(),
             half_angle: HalfAngle::new(0.5).unwrap(),
         };
-        face(surface, whole, along)
+        face(surface, round, along)
     };
-    let ring = face(torus(upright(), 1.0, 0.3), whole, whole);
+    let ring = face(torus(upright(), 1.0, 0.3), round, round);
     for (what, a, b) in [
         (
             "a post along a ball's axis",
@@ -349,10 +349,10 @@ fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
 /// bands of one cylinder with a gap between them, and two that overlap.
 #[test]
 fn two_faces_of_one_surface_clear_only_apart() {
-    let [(_, whole), ..] = bulges();
+    let [(_, wall), ..] = bulges();
     let band_of = |along| Face {
         along,
-        ..whole.clone()
+        ..wall.clone()
     };
     let low = band_of((-0.4, -0.1));
     assert!(cleared(&low, &band_of((0.0, 0.4))));
@@ -366,14 +366,14 @@ fn two_faces_of_one_surface_clear_only_apart() {
 #[test]
 fn two_walls_tangent_along_their_rim_decline() {
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
-    let whole = (0.0, TAU);
+    let round = (0.0, TAU);
     let pipe = Surface::Cylinder {
         frame: Frame::new(Point3::new(1.2, 0.0, 0.0), y, x),
         radius: radius(0.275),
     };
     let bend = Frame::new(Point3::new(0.0, 0.0, 0.0), z, x);
-    let pipe = |end| face(pipe.clone(), whole, (-1.0, end));
-    let bend = face(torus(bend, 1.2, 0.275), (0.0, 0.5 * PI), whole);
+    let pipe = |end| face(pipe.clone(), round, (-1.0, end));
+    let bend = face(torus(bend, 1.2, 0.275), (0.0, 0.5 * PI), round);
     assert!(!cleared(&pipe(0.0), &bend) && !cleared(&bend, &pipe(0.0)));
     // Ended short of the bend, the pipe is apart from it.
     assert!(cleared(&pipe(-0.01), &bend) && cleared(&bend, &pipe(-0.01)));
