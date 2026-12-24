@@ -656,7 +656,7 @@ pub enum ReplaceFaceError<T: Real> {
     /// ends at a moved vertex, and the re-anchored end reaches or passes
     /// the edge's other end — an inward move as deep as the wall beside it
     /// is tall, say; or a moved edge's own two ends do so along the spline
-    /// section it moves onto ([`turned_over`]). On the first, the attach door's span check
+    /// section it moves onto (`turned_over`). On the first, the attach door's span check
     /// decides it on a line or a spline
     /// ([`geom_brep::CertifyError::StatedInterval`], or
     /// [`geom_brep::CertifyError::IntervalNotForward`] on a span in band),
@@ -3894,6 +3894,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     };
     let read = |k: usize| {
         if k == 0 {
+            // question-mark: premise — a pose no arm serves has no section to read.
             posed(&region)?;
         }
         let read_over = match moved_region(
@@ -3910,6 +3911,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
             Err(cause) => return Err(ReplaceFaceError::MovedEdgeOffRegion { edge, cause }),
         };
         if let (1.., Some(ball)) = (k, read_over) {
+            // question-mark: premise — a pose no arm serves has no section to read.
             posed(&geom_brep::Reach::Ball(ball))?;
         }
         let section = crate::offset_derive::section_of(

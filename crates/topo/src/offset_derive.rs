@@ -1153,7 +1153,7 @@ const SPAN_STEPS: u32 = 8;
 /// candidate where it runs **with** the old edge once the two are turned
 /// alike about the surfaces: the section is oriented by the cross product
 /// of the two surfaces' normals, which an offset keeps, and the crossings
-/// either side of one run the other way ([`Passing::turned`]). Of the
+/// either side of one run the other way ([`Passing::back`]). Of the
 /// candidates the nearest is taken, two left in contention refusing as
 /// [`nearest`]'s do, and it must stand within [`SLIDE_REACH`] of the
 /// first-order slide that carries the old point onto the moved surfaces
