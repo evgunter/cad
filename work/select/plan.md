@@ -21,8 +21,8 @@ Nothing dispatched.
 | P3 | `a-smooth-chart-describe-edges-keeps-reads-under-determined-only-at-its-extent` | M | open | describe_edges keeps a smooth chart image the rule reads under-determined at its extent; a longer edge can read it determinate |
 | P3 | `an-iso-arc-certificate-never-checks-the-edge-span-lies-in-its-arc` | — | closed | The IsoArc certificate never checks that the edge's span lies in the image's arc |
 | P3 | `onpair-has-no-incidence-lane-on-two-spline-charts` | M | open | OnPair cannot meter incidence between two spline charts: the plane × spline lane's incidence has no NURBS × NURBS twin |
-| P3 | `onpair-has-no-rung-3-lane-for-a-spline-carrier` | M | open | OnPair refuses a spline carrier (Unimplemented): no between-sample bound like Intersection's rung-3 lane |
-| P3 | `onpair-on-two-analytic-surfaces-refuses-a-spline-carrier` | M | open | OnPair on two analytic surfaces refuses a spline carrier, though incidence_limbs over two analytic operands bounds one |
+| P3 | `onpair-has-no-rung-3-lane-for-a-spline-carrier` | M | closed | OnPair refuses a spline carrier (Unimplemented): no between-sample bound like Intersection's rung-3 lane |
+| P3 | `onpair-on-two-analytic-surfaces-refuses-a-spline-carrier` | M | closed | OnPair on two analytic surfaces refuses a spline carrier, though incidence_limbs over two analytic operands bounds one |
 | P3 | `the-onpair-re-ask-doors-have-no-under-determined-fixture` | M | open | The OnPair re-ask doors (join, offset, split piece) have no fixture that reaches them under-determined since U-lever |
 
 ## Order

@@ -1203,10 +1203,11 @@ impl core::fmt::Display for CertifyError {
             Self::Unimplemented => write!(
                 f,
                 "a Nurbs described surface, or a Nurbs carrier whose \
-                 description names no surface, cannot be certified in this build — rung-3 \
-                 carriers certify as the Intersection of two analytic surfaces, or of \
+                 description names no surface, cannot be certified in this build — a Nurbs \
+                 carrier certifies on the chart of an analytic surface, on a pair of analytic \
+                 surfaces, or as the Intersection of two analytic surfaces, of \
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
-                 two spline charts, through the declare-and-check lane"
+                 two spline charts"
             ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
@@ -2697,7 +2698,9 @@ pub struct Certificate<T: Real> {
     /// lanes (the residual × NURBS and NURBS × NURBS limbs' on-locus
     /// maximum and sup bound), with the envelopes of the pcurve
     /// certificates the edge read (a stated chart image's, a shared
-    /// row's two), in meters; zero where none ran. The split from
+    /// row's two) and a spline carrier's bound from the analytic surface
+    /// its description names (a derived chart image's chart, an `OnPair`'s
+    /// two), in meters; zero where none ran. The split from
     /// [`Self::max_residual`] is a limb's numbers, held as `f64`s,
     /// against what the schedule decided at `T`, and not a bound against
     /// a measurement: limb 1's on-locus maximum is a sampled one. At
@@ -5644,7 +5647,7 @@ fn resolve_spec<T: Decide>(
     // A spline carrier certifies under every description that names a
     // surface, since each has a bound of the carrier over the whole
     // span: a pair's limb 2 against each operand, and a chart's image
-    // against its carrier ([`StatedChart`]), stated or derived. A
+    // against its carrier ([`ImageBound`]), stated or derived. A
     // description that names none (the scaffolding door's) states no
     // residual a spline could be bounded by, so it refuses.
     if matches!(spec.carrier, Curve3::Nurbs(_))
@@ -6041,7 +6044,7 @@ fn canonical_of<T: Decide>(
                 // which is what makes description and cache the same
                 // object.
                 // Whether the carrier lies on the chart is read by the
-                // door that holds this (`StatedChart`).
+                // door that holds this (`ImageBound`).
                 // A fit is the lane's proposal, which no description
                 // states (DL5.3): the door refuses it.
                 #[cfg(any(test, feature = "test-support"))]
@@ -6073,54 +6076,60 @@ fn canonical_of<T: Decide>(
     })
 }
 
-/// **Where a description states its chart image**, decided once
-/// ([`StatedDoor`], by structure): bounded over the span by the door its
-/// class names ([`stated_bound`]); or not at all (a derived image, or any
-/// other description). A spline carrier's derived image is bounded as a
-/// stated one: it is the chart's projection of the carrier, which says
-/// nothing of a carrier off the surface between samples. On an analytic
-/// chart the certificate reads the carrier after the pins
-/// ([`stated_analytic_bound`]: the incidence read, or a spline net bounded
-/// over the span).
-enum StatedChart<'a, T: Real> {
-    Bounded {
+/// **What bounds a chart image over the span**, decided once by
+/// structure: an image that the description states, by the door its class
+/// names ([`StatedDoor`], [`stated_bound`]); one that the certificate
+/// derived from a spline carrier, by the carrier's own distance from the
+/// chart ([`analytic_chart_bound`]); any other, by nothing past the
+/// schedule's samples (a derived image of a line or a conic) or by no
+/// image at all (every other description). On an analytic chart a stated
+/// image's carrier is read before the image, after the pins.
+enum ImageBound<'a, T: Real> {
+    Stated {
         surface: &'a Surface<T>,
         door: StatedDoor<'a, T>,
     },
-    None,
+    /// The image is the carrier's projection on the chart, point by point,
+    /// so its distance from the carrier is the carrier's from the chart:
+    /// that bound over the span is the image's, and it has no other to
+    /// meet. The samples still meter it, as they do every derived image.
+    Derived {
+        surface: &'a Surface<T>,
+    },
+    Sampled,
 }
 
-impl<'a, T: Real> StatedChart<'a, T> {
-    fn of(
-        resolved: &'a Resolved<T>,
-        carrier: &Curve3<T>,
-        canonical: &'a EdgeDescription<T>,
-    ) -> Self {
+impl<'a, T: Real> ImageBound<'a, T> {
+    fn of(resolved: &'a Resolved<T>, carrier: &Curve3<T>) -> Self {
         let Resolved::Chart { surface, image, .. } = resolved else {
-            return Self::None;
+            return Self::Sampled;
         };
-        let image = match (image, canonical.chart()) {
-            (Some(image), _) => image,
-            (None, Some(chart)) if carrier.kind() == geom::CurveKind::Nurbs => &chart.pcurve,
-            _ => return Self::None,
+        let Some(image) = image else {
+            return match carrier {
+                Curve3::Nurbs(_) | Curve3::Periodic(_) => Self::Derived { surface },
+                Curve3::Line(_)
+                | Curve3::Circle(_)
+                | Curve3::Ellipse(_)
+                | Curve3::Spiric { .. } => Self::Sampled,
+            };
         };
         #[cfg(test)]
         if surface.spline_chart().is_some() && crate::pcurve_cache::mutants::stated_image_sampled()
         {
-            return Self::None;
+            return Self::Sampled;
         }
-        Self::Bounded {
+        Self::Stated {
             surface,
             door: StatedDoor::of(surface, image),
         }
     }
 
-    /// The analytic chart a stated image names, whose carrier is read
-    /// before the image.
+    /// The analytic chart whose carrier is read over the span.
     fn analytic(&self) -> Option<&'a Surface<T>> {
         match *self {
-            Self::Bounded { surface, .. } if surface.spline_chart().is_none() => Some(surface),
-            Self::Bounded { .. } | Self::None => None,
+            Self::Stated { surface, .. } if surface.spline_chart().is_none() => Some(surface),
+            Self::Derived { surface } => Some(surface),
+            Self::Stated { .. } | Self::Sampled => None,
         }
     }
 }
@@ -6309,14 +6318,18 @@ fn stated_analytic_read<T: geom_core::Certifies>(
     .map_err(|e| mint_refusal(e, surface, &spec.carrier))
 }
 
-/// **A stated chart image's read on an analytic chart, at the
-/// certificate** (D3): [`stated_analytic_read`], save that a spline net
-/// is read bounded over the span ([`crate::pcurve_cache::read_net_bound`]),
-/// since the schedule's residual meters the image at its samples only.
+/// **A carrier's read against an analytic surface, at the certificate**
+/// (D3): [`stated_analytic_read`], save that a spline net is read bounded
+/// over the span ([`crate::pcurve_cache::read_net_bound`]), since the
+/// schedule's residual meters it at its samples only. Answers that bound,
+/// in metres; `None` for a carrier of any other class, whose read has none.
+///
+/// The surface is the chart of an image, or an operand of an `OnPair`: one
+/// question, and one refusal for it ([`CertifyError::Incidence`]).
 ///
 /// `offset` is limb 2's reader at the certifying scalar
 /// ([`crate::pcurve_cache::limb2_offset_sup`]), handed in by the engine.
-fn stated_analytic_bound<T: geom_core::Certifies>(
+fn analytic_chart_bound<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
@@ -6326,18 +6339,21 @@ fn stated_analytic_bound<T: geom_core::Certifies>(
         &Surface<T>,
         Band,
     ) -> Result<crate::pcurve_cache::projected::OffsetRead, PcurveCertifyError>,
-) -> Result<(), CertifyError> {
-    if spec.carrier.kind() != geom::CurveKind::Nurbs {
-        return stated_analytic_read(spec, surface, band);
+) -> Result<Option<f64>, CertifyError> {
+    match spec.carrier {
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => crate::pcurve_cache::read_net_bound(
+            &spec.carrier,
+            (spec.param_start, spec.param_end),
+            surface,
+            band,
+            offset,
+        )
+        .map(Some)
+        .map_err(|e| mint_refusal(e, surface, &spec.carrier)),
+        Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+            stated_analytic_read(spec, surface, band).map(|()| None)
+        }
     }
-    crate::pcurve_cache::read_net_bound(
-        &spec.carrier,
-        (spec.param_start, spec.param_end),
-        surface,
-        band,
-        offset,
-    )
-    .map_err(|e| mint_refusal(e, surface, &spec.carrier))
 }
 
 /// **A chart image's refusal, as the edge certificate's**: an incidence
@@ -6584,26 +6600,34 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?,
     ];
 
-    // A stated image's bound over the span, the description's sampled
+    // A chart image's bound over the span, the description's sampled
     // checks and C2's limbs.
-    let chart_stated = StatedChart::of(resolved, &spec.carrier, canonical);
-    if let Some(surface) = chart_stated.analytic() {
-        stated_analytic_bound(spec, surface, band, |c, w, s, b| {
+    let image = ImageBound::of(resolved, &spec.carrier);
+    let on_analytic = |surface: &Surface<T>| {
+        analytic_chart_bound(spec, surface, band, |c, w, s, b| {
             crate::pcurve_cache::limb2_offset_sup(c, w, s, crate::pcurve_cache::Limb2Locus::Face, b)
-        })?;
+        })
+    };
+    if let Some(surface) = image.analytic() {
+        let bound = on_analytic(surface)?;
+        // A stated image's door records its own envelope below.
+        if let (ImageBound::Derived { .. }, Some(bound)) = (&image, bound) {
+            record_limb(bound);
+        }
     }
     // An `OnPair`'s samples read a line or a conic on an analytic surface;
     // a spline may leave it between them, so its distance from each
     // operand is bounded over the span.
-    if let Resolved::OnPair { surfs, .. } = resolved
-        && spec.carrier.kind() == geom::CurveKind::Nurbs
+    if let (Resolved::OnPair { surfs, .. }, Curve3::Nurbs(_) | Curve3::Periodic(_)) =
+        (resolved, &spec.carrier)
     {
         for (_, operand) in surfs {
-            lane.tangent_witness(&spec.carrier, (t0, t1), operand, band)
-                .map_err(CertifyError::AnalyticRung3)?;
+            if let Some(bound) = on_analytic(operand)? {
+                record_limb(bound);
+            }
         }
     }
-    if let StatedChart::Bounded { surface, door } = chart_stated {
+    if let ImageBound::Stated { surface, door } = image {
         let outer = crate::carrier_net::outer_ends((t0, t1));
         let certificate = stated_bound(
             spec,
@@ -6885,7 +6909,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 // A stated image is bounded over the span above
                 // (`stated_bound`); a derived one is the mint's, metered
                 // here.
-                if let StatedChart::None = chart_stated {
+                if !matches!(image, ImageBound::Stated { .. }) {
                     let q = chart.pcurve.eval(t);
                     check_residual(
                         EnvelopeRead::MapResidual,
@@ -9733,6 +9757,44 @@ mod tests {
             .unwrap_err(),
             CertifyError::WrapOnNonPeriodic
         );
+    }
+
+    /// **A derived image of either spline kind is bounded over the span,
+    /// and a line's is sampled** ([`ImageBound`]): a stored periodic cubic
+    /// never falls to the samples alone. The certificate reads one through
+    /// its clamped view, a spline, so no edge reaches the arm with it today.
+    #[test]
+    fn a_periodic_carriers_derived_image_is_bounded_as_a_splines_is() {
+        let (keys, _) = table(vec![Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        }]);
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let resolved = Resolved::Chart {
+            surface,
+            key: keys[0],
+            image: None,
+            wrap: false,
+            declared: None,
+        };
+        let (p0, p1) = (Point3::origin(), Point3::new(1.0, 0.0, 0.0));
+        let quarter = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
+        let loop_ = geom::PeriodicNurbs3::new(
+            vec![0.0, 0.25, 0.5, 0.75],
+            quarter.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+            1.0,
+        )
+        .unwrap();
+        let derived = |carrier: Curve3<f64>| {
+            matches!(
+                ImageBound::of(&resolved, &carrier),
+                ImageBound::Derived { .. }
+            )
+        };
+        assert!(derived(Curve3::Periodic(std::sync::Arc::new(loop_))));
+        assert!(derived(geom::test_support::nurbs_segment(p0, p1)));
+        assert!(!derived(line_spec(p0, p1).carrier));
     }
 
     /// **`OnPair` meters incidence on both surfaces, and nothing about
