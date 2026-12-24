@@ -686,11 +686,7 @@ fn decided<T: Decide>(
     band: Band,
 ) -> Result<Struts<T>, MatchError> {
     let loops = sections.first().map_or(0, |s| s.len());
-    if let Some((section, s)) = sections
-        .iter()
-        .enumerate()
-        .find(|(_, s)| s.len() != loops)
-    {
+    if let Some((section, s)) = sections.iter().enumerate().find(|(_, s)| s.len() != loops) {
         return Err(MatchError::LoopCounts {
             section,
             first: loops,
@@ -907,10 +903,7 @@ fn rounds<T: Real>(
 /// it is where the struts are at its two vertices and cut at their
 /// points otherwise ([`crate::swept::cut_at`]). Two stretches that meet
 /// within a side hold one point there.
-pub(crate) fn cut_sections<T: Real>(
-    sections: &[Sides<T>],
-    struts: &Struts<T>,
-) -> Vec<Sides<T>> {
+pub(crate) fn cut_sections<T: Real>(sections: &[Sides<T>], struts: &Struts<T>) -> Vec<Sides<T>> {
     sections
         .iter()
         .enumerate()
