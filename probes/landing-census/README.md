@@ -5,7 +5,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 
 - `reds.tsv`: every red found at `9053a00a6d`, one line each. Class: `a` also
   red on main, `b` blocks landing, `t` gives no verdict in its cap where main
-  passes, `c` needs a re-pin, `d` unclear. The
+  passes, `c` needs a re-pin, `d` unclear, `h` a test that passes while a valid
+  body in it is refused: also a blocker. The
   `cause` here is the first grouping, by face kinds or by the test's subject.
 - `causes.tsv`: the `b` rows regrouped by the exit each body leaves at,
   wherever a refusal was logged. "Traced" means logged on the old gate. The
