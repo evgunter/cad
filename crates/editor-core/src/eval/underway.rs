@@ -97,6 +97,14 @@ impl NotStanding {
             Self::Settled(standing) => standing.node(),
         }
     }
+
+    /// This, with `doc`'s nodes spoken in their labels.
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::Doc<P>,
+    ) -> crate::Sentence {
+        crate::spoken::spoken_by(self, doc)
+    }
 }
 
 impl crate::spoken::Say for NotStanding {
@@ -206,6 +214,19 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             return None;
         }
         Some(Owed::Stopped)
+    }
+
+    /// The first node that is owed, in the document's order, and why.
+    ///
+    /// # Panics
+    ///
+    /// Never: a run that owes nothing is an [`Evaluation`].
+    #[must_use]
+    pub fn first_owed(&self) -> (RecipeNodeId, Owed) {
+        (self.order().iter())
+            .filter(|id| self.0.of.upstream.contains_key(id))
+            .find_map(|&id| Some((id, self.owed(id)?)))
+            .unwrap_or_else(|| unreachable!("a run that owes nothing is an evaluation"))
     }
 
     /// Whether the run was asked for `id`; `false` for an id the document
@@ -332,6 +353,21 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         self.0.reused
     }
 
+    /// How many referenced documents the run evaluated
+    /// ([`Evaluation::part_evaluations`]).
+    #[must_use]
+    pub fn part_evaluations(&self) -> usize {
+        self.0.part_evaluations
+    }
+
+    /// **What stands for each node that settled**, by id
+    /// ([`Evaluation::stands`]).
+    pub fn stands(
+        &self,
+    ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
+        super::stands_of(&self.0.nodes)
+    }
+
     /// The results settled so far.
     pub(super) fn settled(&self) -> &Settled<T> {
         &self.0.nodes
@@ -379,7 +415,8 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     }
 
     /// The run at its end: whole, `order`'s appearance and unfinished
-    /// outlines told by `whole`, or `halted`, over what `prior` left.
+    /// outlines told by `whole`, or `halted`, over what `prior` left. A
+    /// run stopped once nothing was owed any more is whole.
     pub(super) fn ends(
         mut self,
         halted: Option<Halted>,
@@ -389,9 +426,11 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             &Settled<T>,
         ) -> (AppearanceResolution, BTreeSet<RecipeNodeId>),
     ) -> Ran<T> {
-        if halted.is_some() {
+        let run = &*self.0;
+        let owes = (run.of.upstream.keys()).any(|id| !run.nodes.contains_key(id));
+        if let Some(halted) = halted.filter(|_| owes) {
             let run = self.progress();
-            run.halted = halted;
+            run.halted = Some(halted);
             run.unreached = prior
                 .and_then(|prior| prior.unreached_by(&run.nodes, &run.parts))
                 .map(Arc::new);

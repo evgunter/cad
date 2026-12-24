@@ -15,10 +15,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, DocEdit, DocRef, DocumentId, EvalOptions, EvalOutcome, Evaluation, Frame,
-    MateFault, Node, ProductError, ProfileDoc, RecipeNodeId, evaluate, product, product_named,
-    product_recorded,
+    CancelToken, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Frame, MateFault, Node,
+    ProductError, ProfileDoc, RecipeNodeId, product, product_named, product_recorded,
 };
 use fixture::resolver::{PartStore, with_resolver};
 use fixture::{insert, len, on_frame, solve, square};
@@ -165,7 +165,6 @@ fn an_all_nodes_refusal_carries_its_document_too() {
         "the eps conflict refuses every node"
     );
     assert_eq!(ev.document, retol.id(), "a refusal is still OF a document");
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     assert_eq!(ev.prior_refused, None);
 }
 

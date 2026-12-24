@@ -10,28 +10,38 @@
 use crate::blocks::block;
 use crate::corpus;
 use crate::fixture::{self, len};
+use editor_core::test_support::evaluate_to_a_stop;
 use editor_core::{
-    Advisory, CancelToken, ChecksConfig, Coord, DocEdit, EvalOptions, EvalOutcome, Evaluation,
-    Formula, Node, Operand, ProfileDoc, RecipeNodeId, Severity, SlotId, Subject, TargetAxis, VarId,
-    evaluate, product_recorded, run_checks_at_rest_on,
+    Advisory, CancelToken, ChecksConfig, Coord, DocEdit, EvalOptions, Evaluation, Formula, Halted,
+    Node, Operand, Owed, PriorRun, ProfileDoc, RecipeNodeId, Severity, SlotId, Subject, TargetAxis,
+    Underway, VarId, evaluate, product_recorded, run_checks_at_rest_on,
 };
 use geom_core::Tol;
 use geom_core::k_stats::Bracket;
 
-fn run(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    budgeted(doc, prior, EvalOptions::default().member_budget)
+fn run(doc: &ProfileDoc, prior: Option<&dyn PriorRun<f64>>) -> Evaluation<f64> {
+    evaluate::<f64>(
+        doc,
+        prior,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+    .expect("nothing stops the run")
 }
 
-fn budgeted(
-    doc: &ProfileDoc,
-    prior: Option<&Evaluation<f64>>,
-    member_budget: u64,
-) -> Evaluation<f64> {
+/// A run over `prior`, stopped by a budget of one listing step.
+fn out_of_budget(doc: &ProfileDoc, prior: &dyn PriorRun<f64>) -> Underway<f64> {
     let opts = EvalOptions {
-        member_budget,
+        member_budget: 1,
         ..EvalOptions::default()
     };
-    evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
+    let stopped = evaluate_to_a_stop(doc, Some(prior), &CancelToken::new(), &opts, Tol::witness());
+    assert!(matches!(
+        stopped.halted(),
+        Some(Halted::Exhausted { budget: 1, .. })
+    ));
+    stopped
 }
 
 /// Everything a landing says of `doc`: its product, or why it has none,
@@ -145,7 +155,8 @@ fn a_completed_run_lets_go_of_what_stopped_ones_left() {
         let along = Formula::mul(fixture::scalar_of(i), len(1.0)).unwrap();
         fixture::family_of(doc, plate, vec![(Coord::slide(TargetAxis::X), along)]).0
     };
-    let mut prior = run(&row(doc.clone()), None);
+    let first = run(&row(doc.clone()), None);
+    let mut prior: Option<Underway<f64>> = None;
     let mut held = Vec::new();
     for k in 0..4 {
         let (with, body) = block(
@@ -154,19 +165,18 @@ fn a_completed_run_lets_go_of_what_stopped_ones_left() {
             (2.0, 3.0),
             0.5 + 0.125 * f64::from(k),
         );
-        let ev = budgeted(&row(with), Some(&prior), 1);
-        assert!(matches!(ev.outcome, EvalOutcome::Exhausted { .. }));
-        held.push(std::sync::Arc::downgrade(
-            &ev.value(body).expect("it was built").verdicts,
-        ));
-        prior = ev;
+        let before = prior.as_ref().map(|run| run as &dyn PriorRun<f64>);
+        let stopped = out_of_budget(&row(with), before.unwrap_or(&first));
+        held.push(std::sync::Arc::downgrade(built(&stopped, body)));
+        prior = Some(stopped);
     }
     let alive = || held.iter().filter(|w| w.strong_count() > 0).count();
     assert_eq!(alive(), held.len());
+    let prior = prior.expect("four runs stopped");
     let done = run(&row(doc), Some(&prior));
     drop(prior);
-    assert_eq!(done.outcome, EvalOutcome::Completed);
     assert_eq!(alive(), 0);
+    drop(done);
 }
 
 /// **A cylinder split in two, both halves placed in the product, lands
@@ -261,13 +271,18 @@ fn row() -> Row {
     }
 }
 
-/// Whether the two runs hold one value at `id`: the served one is the
-/// prior's, by its log.
-fn shares(a: &Evaluation<f64>, b: &Evaluation<f64>, id: RecipeNodeId) -> bool {
-    let held = |ev: &Evaluation<f64>| {
-        std::sync::Arc::as_ptr(&ev.value(id).expect("it evaluated").verdicts).cast::<()>()
-    };
-    held(a) == held(b)
+/// The log of the value `run` built at `id`, or was served.
+type Log = std::sync::Arc<Vec<geom_core::k_stats::Verdict>>;
+
+fn built(run: &Underway<f64>, id: RecipeNodeId) -> &Log {
+    let stand = run.stand(id).expect("it settled");
+    &stand.value().expect("it is one value").verdicts
+}
+
+/// Whether `ev` holds at `id` the value that `log` is of: the served one
+/// is the prior's.
+fn shares(ev: &Evaluation<f64>, log: &Log, id: RecipeNodeId) -> bool {
+    std::sync::Arc::ptr_eq(&ev.value(id).expect("it evaluated").verdicts, log)
 }
 
 /// **A stopped run's work is the next run's to reuse, and so is what
@@ -287,46 +302,62 @@ fn a_stopped_run_primes_the_next_beside_the_one_before_it() {
     } = row();
     let first = run(&doc, None);
     let deeper = deepened(&doc, before, 0.75);
-    let stopped = budgeted(&deeper, Some(&first), 1);
+    let stopped = out_of_budget(&deeper, &first);
     assert!(
-        matches!(stopped.outcome, EvalOutcome::Exhausted { at, .. } if at == row),
+        matches!(stopped.halted(), Some(Halted::Exhausted { at, .. }) if at == row),
         "the row passes one step"
     );
-    assert!(stopped.value(before).is_some() && stopped.value(after).is_none());
+    assert!(stopped.stand(before).is_ok());
+    assert_eq!(stopped.owed(after), Some(Owed::Stopped));
+    let at_first = |id| &first.value(id).expect("it evaluated").verdicts;
 
     let next = run(&deeper, Some(&stopped));
-    assert!(shares(&next, &stopped, before), "what it finished");
-    assert!(shares(&next, &first, after), "what stood before it");
+    assert!(
+        shares(&next, built(&stopped, before), before),
+        "what it finished"
+    );
+    assert!(
+        shares(&next, at_first(after), after),
+        "what stood before it"
+    );
 
     let undone = run(&doc, Some(&stopped));
-    assert!(shares(&undone, &first, before), "the edit undone");
+    assert!(shares(&undone, at_first(before), before), "the edit undone");
     assert_eq!(undone.recomputed, 0, "nothing is built again");
 
     // Another run stopped over the first: all three are still held.
     let deepest = deepened(&doc, before, 0.875);
-    let again = budgeted(&deepest, Some(&stopped), 1);
-    assert!(shares(&run(&deepest, Some(&again)), &again, before));
-    assert!(shares(&run(&doc, Some(&again)), &first, before));
-    assert!(shares(&run(&doc, Some(&again)), &first, after));
+    let again = out_of_budget(&deepest, &stopped);
+    assert!(shares(
+        &run(&deepest, Some(&again)),
+        built(&again, before),
+        before
+    ));
+    assert!(shares(&run(&doc, Some(&again)), at_first(before), before));
+    assert!(shares(&run(&doc, Some(&again)), at_first(after), after));
 
     // And one stopped before it reached anything: what the run before it
     // finished is still held.
     let at_once = cancelled(&deeper, &stopped);
-    assert!(shares(&run(&deeper, Some(&at_once)), &stopped, before));
+    assert!(shares(
+        &run(&deeper, Some(&at_once)),
+        built(&stopped, before),
+        before
+    ));
 }
 
 /// A run over `prior`, cancelled before its first node.
-fn cancelled(doc: &ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
+fn cancelled(doc: &ProfileDoc, prior: &dyn PriorRun<f64>) -> Underway<f64> {
     let cancel = CancelToken::new();
     cancel.cancel();
-    let stopped = evaluate::<f64>(
+    let stopped = evaluate_to_a_stop(
         doc,
         Some(prior),
         &cancel,
         &EvalOptions::default(),
         Tol::witness(),
     );
-    assert_eq!(stopped.outcome, EvalOutcome::Canceled);
+    assert_eq!(stopped.halted(), Some(Halted::Canceled));
     assert!(stopped.stands().next().is_none(), "it reached no node");
     stopped
 }
@@ -377,7 +408,6 @@ fn a_run_cancelled_at_once_hands_its_prior_on() {
     let first = run(&doc, None);
     let stopped = cancelled(&doc, &first);
     let next = run(&doc, Some(&stopped));
-    assert_eq!(next.outcome, EvalOutcome::Completed);
     assert_eq!(next.recomputed, 0);
 }
 
@@ -390,10 +420,10 @@ fn a_refused_prior_is_not_handed_on() {
     let other = ProfileDoc::empty_derived("rerun-another", Tol::witness());
     let (other, _) = block(other, (0.0, 0.5), (0.0, 0.5), 0.5);
     let foreign = run(&other, None);
-    let stopped = budgeted(&doc, Some(&foreign), 1);
-    assert!(stopped.prior_refused.is_some());
+    let stopped = out_of_budget(&doc, &foreign);
+    assert!(stopped.prior_refused().is_some());
     let next = run(&doc, Some(&stopped));
     assert!(next.prior_refused.is_none(), "it is of this document");
-    assert!(shares(&next, &stopped, before));
-    assert_eq!(next.reused, stopped.recomputed, "what it finished alone");
+    assert!(shares(&next, built(&stopped, before), before));
+    assert_eq!(next.reused, stopped.recomputed(), "what it finished alone");
 }

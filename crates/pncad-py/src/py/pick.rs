@@ -503,7 +503,7 @@ impl NodePick {
         chordal: &Length,
     ) -> PyResult<Self> {
         let tol = pncad::tolerance::Tol::witness();
-        s::NodePick::build(&evaluation.inner, node.0, body, chordal.0.meters(), tol)
+        s::NodePick::build(evaluation.whole(py)?, node.0, body, chordal.0.meters(), tol)
             .map(Self::wrap)
             .map_err(|err| node_pick_err(py, &err, evaluation.doc()))
     }
@@ -538,7 +538,7 @@ impl NodePick {
         chordal: &Length,
     ) -> PyResult<Vec<Self>> {
         let tol = pncad::tolerance::Tol::witness();
-        s::NodePick::build_all(&evaluation.inner, node.0, chordal.0.meters(), tol)
+        s::NodePick::build_all(evaluation.whole(py)?, node.0, chordal.0.meters(), tol)
             .map(|built| built.into_iter().map(Self::wrap).collect())
             .map_err(|err| node_pick_err(py, &err, evaluation.doc()))
     }
@@ -596,7 +596,7 @@ impl NodePick {
     /// evaluation of the same document is fine.
     fn patch_names(&self, py: Python<'_>, evaluation: &Evaluation) -> PyResult<Vec<Py<PyAny>>> {
         self.inner
-            .patch_names(&evaluation.inner)
+            .patch_names(evaluation.whole(py)?)
             .map_err(|err| name_lookup_err(py, &err, evaluation.doc()))?
             .iter()
             .map(|slot| slot_name(py, slot, evaluation.doc()))
@@ -616,7 +616,7 @@ impl NodePick {
     /// another document.
     fn boundary_names(&self, py: Python<'_>, evaluation: &Evaluation) -> PyResult<Vec<Py<PyAny>>> {
         self.inner
-            .boundary_names(&evaluation.inner)
+            .boundary_names(evaluation.whole(py)?)
             .map_err(|err| name_lookup_err(py, &err, evaluation.doc()))?
             .iter()
             .map(|slot| slot_name(py, slot, evaluation.doc()))
@@ -675,11 +675,11 @@ pub(crate) fn pick_face(
     ray: &Ray,
 ) -> PyResult<Option<PickHit>> {
     let borrowed: Vec<s::PickTarget<'_>> = targets.iter().map(|t| t.inner.target()).collect();
-    match s::pick_face(&evaluation.inner, &borrowed, &ray.0) {
+    match s::pick_face(evaluation.whole(py)?, &borrowed, &ray.0) {
         Ok(None) => Ok(None),
         Ok(Some(hit)) => Ok(Some(projected(py, &hit)?)),
         Err(err) => {
-            let said = err.spoken(evaluation.doc(), &evaluation.inner);
+            let said = err.spoken(evaluation.doc(), evaluation.whole(py)?);
             Err(hit_test_err(py, &err, said.to_string()))
         }
     }

@@ -19,7 +19,8 @@
 use crate::common;
 use pncad::document::Bodies;
 
-use pncad::document::{CancelToken, EvalOptions, evaluate};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, EvalOptions};
 use pncad::geom_core::Tol;
 use viewer::frame::Tone;
 use viewer::nodes::{self, RowStatus};

@@ -316,7 +316,11 @@ pub use editor_core::{Distribution, DistributionFault, DistributionField};
 pub use editor_core::DocParamField;
 
 // Evaluation: the service, its options, its results, and the payloads
-// a result can carry. `Stand`/`NodeValue`/`EvalOutcome` complete
+// a result can carry. A run that a cancel or its member budget stopped
+// is no `Evaluation`: it is `Underway`, in which a node has its result or
+// is `Owed` it, and `Halted` says what stopped it. `PriorRun` is what
+// `evaluate` takes results over from: either of the two.
+// `Stand`/`NodeValue` complete
 // the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
 // poisoned nodes are typed data, not a collapsed `None`. The
@@ -378,11 +382,12 @@ pub use editor_core::DocParamField;
 // levers resolved to what they edit, told in the units its author wrote.
 pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
-    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
+    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
+    FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
     Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
-    PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
-    ValuePayload, WrittenUnits, evaluate, failure_notation,
+    NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, PriorRun, SplitSide,
+    Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenUnits, evaluate,
+    failure_notation,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).

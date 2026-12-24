@@ -121,7 +121,7 @@ use pncad::document::{
     AtRestEvidence, AttrKind, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
     Distribution, DistributionFault, DistributionField, EditError, EvalError, FlattenError,
     InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
-    MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, ParseError,
+    MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, Owed, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
     ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
     StepHandleRefusal, StepIdFault, TargetAxis, Unlocalized, UpdateError,
@@ -2609,9 +2609,7 @@ pub fn export_error_tag(err: &pncad::export::ExportError) -> &'static str {
     use pncad::export::ExportError as E;
     match err {
         E::Standing(standing) => match standing {
-            NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
-                "unknown_node"
-            }
+            NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Failed { .. } => "node_failed",
             NodeStanding::Poisoned { .. } => "poisoned",
             // A family of anything but bodies exports no body.
@@ -3035,10 +3033,11 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
         EvalReason::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Poisoned { .. } => "poisoned",
-            NodeStanding::NotEvaluated { .. }
-            | NodeStanding::Members { .. }
-            | NodeStanding::Failed { .. } => node_standing_tag(&standing),
+            NodeStanding::Members { .. } | NodeStanding::Failed { .. } => {
+                node_standing_tag(&standing)
+            }
         },
+        EvalReason::Owed(Owed::Stopped) => "node_not_evaluated",
     }
 }
 
@@ -3090,15 +3089,12 @@ pub fn hit_test_error_tag(err: &HitTestError) -> &'static str {
 /// standing onto them; the evaluation door reads this map except for
 /// its own `unknown_node` and `poisoned` ([`eval_reason_tag`]).
 ///
-/// `node_not_evaluated` covers both of the ladder's absent arms, the
-/// run stopping before the node and an id not in the document: these
-/// doors answered that one word for both before the standing split
-/// them.
+/// `node_not_evaluated` is an id not in the document here. A run that
+/// stopped before the node is refused before any of these doors, by the
+/// evaluation door and under the same word ([`eval_reason_tag`]).
 pub fn node_standing_tag(standing: &NodeStanding) -> &'static str {
     match standing {
-        NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
-            "node_not_evaluated"
-        }
+        NodeStanding::NotInDocument { .. } => "node_not_evaluated",
         NodeStanding::Members { .. } => "node_members",
         NodeStanding::Failed { .. } => "node_failed",
         NodeStanding::Poisoned { .. } => "node_poisoned",
@@ -3247,16 +3243,22 @@ pub fn resolve_refusal_tag(err: &pncad::select::ResolveRefusal) -> &'static str 
 /// at. `target_failed`: the minting node failed on its own account.
 /// `target_poisoned`: it was poisoned by an upstream failure, so the
 /// repair is further up than the node that mints the name.
-/// `target_not_evaluated`: a canceled run never reached it, and
-/// re-evaluating is the whole of the recourse.
+/// `target_not_evaluated`: the evaluated document does not hold it.
+/// [`resolve_owed_tag`] answers the same word for a stopped run.
 pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
     match cause.standing {
         NodeStanding::Failed { .. } => "target_failed",
         NodeStanding::Poisoned { .. } => "target_poisoned",
         NodeStanding::Members { .. } => "target_members",
-        NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
-            "target_not_evaluated"
-        }
+        NodeStanding::NotInDocument { .. } => "target_not_evaluated",
+    }
+}
+
+/// The stable tag for a name asked of a run that stopped: the run never
+/// reached the node, and re-evaluating is the whole of the recourse.
+pub fn resolve_owed_tag(owed: Owed) -> &'static str {
+    match owed {
+        Owed::Stopped => "target_not_evaluated",
     }
 }
 

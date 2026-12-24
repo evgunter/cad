@@ -24,10 +24,11 @@ use crate::fixture;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
     FreeValue, FreeVar, LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId,
-    VarName, evaluate,
+    VarName,
 };
 use fixture::resolver::{PartStore, with_resolver};
 use fixture::{insert, len, on_frame, run, square, step};
@@ -241,8 +242,14 @@ fn a_cancelled_run_leaves_the_next_runs_logs_and_the_frame_stack_intact() {
         };
         let token = CancelToken::new();
         token.cancel();
-        let canceled = evaluate::<f64>(&doc, None, &token, &opts, Tol::witness());
-        assert_eq!(canceled.outcome, editor_core::EvalOutcome::Canceled);
+        let canceled = editor_core::test_support::evaluate_to_a_stop::<f64>(
+            &doc,
+            None,
+            &token,
+            &opts,
+            Tol::witness(),
+        );
+        assert_eq!(canceled.halted(), Some(editor_core::Halted::Canceled));
         // What the next run's out-of-bracket decisions land in is a
         // fresh outer frame: a leaked frame would sit beneath it and
         // change nothing here, so the direct read is the node logs.

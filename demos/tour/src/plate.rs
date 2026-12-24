@@ -261,7 +261,7 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
     // flush on the blank's: the cut glues those continuations on their
     // decided zero (D10).
     let eval_here = |doc: &ProfileDoc| -> Evaluation<f64> {
-        evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+        evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stops the run")
     };
     let subtract = |doc: &mut ProfileDoc, a: RecipeNodeId, b: RecipeNodeId| {
         insert(

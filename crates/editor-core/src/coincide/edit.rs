@@ -859,7 +859,7 @@ mod tests {
         let tol = Tol::witness();
         let (doc, union) = bore_and_shaft();
         let stop = crate::Stop::default();
-        let ev: Evaluation<f64> = crate::evaluate(
+        let ev: Evaluation<f64> = crate::test_support::evaluate(
             &doc,
             None,
             &stop.cancel,

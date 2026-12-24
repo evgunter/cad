@@ -43,11 +43,11 @@ use editor_core::stackup::{
     BindingViolation, Chamber, DivergedAt, LiftRefusal, RecordReading, Rss, Sensitivity,
     SensitivityOutcome, SensitivityRefusal, StackupRefusal, Unavailable, sensitivities, stackup,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, Dimension, Distribution, DocEdit,
     EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node,
     ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, ValuePayload, VarId, VarName,
-    evaluate,
 };
 use geom_core::Tol;
 

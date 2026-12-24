@@ -542,14 +542,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     pub fn stands(
         &self,
     ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
-        self.nodes.iter().map(|(&id, result)| {
-            (
-                id,
-                stand_in(Some(&**result), id, || {
-                    unreachable!("a held entry is never absent")
-                }),
-            )
-        })
+        stands_of(&self.nodes)
     }
 
     /// Every node of the document has its result, so an id without one is
@@ -5887,6 +5880,14 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.stand(id)
     }
 
+    /// **What stands for each node the run evaluated**, by id
+    /// ([`Evaluation::stands`]): those asked for and what they read.
+    pub fn stands(
+        &self,
+    ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
+        self.0.stands()
+    }
+
     /// The run of the nodes asked for, for the name tables a speaker
     /// reads: no door may take it for a whole document's.
     pub(crate) fn evaluated(&self) -> &Evaluation<T> {
@@ -5923,12 +5924,6 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         if let Some((at, _)) = self.0.read_port(var) {
             self.asked(at);
         }
-    }
-
-    /// [`Evaluation::usable`], of a node asked for ([`Self::asked`]).
-    pub(crate) fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
-        self.asked(id);
-        self.0.usable(id)
     }
 
     /// [`Stand::coincidences`], of a node asked for
@@ -6536,6 +6531,20 @@ where
             .filter(|&id| doc.read_by(id).is_empty())
             .collect();
         (resolve_appearance(doc, order, nodes), unfinished)
+    })
+}
+
+/// What stands for each of `nodes`, by id.
+fn stands_of<T: topo::AtRestPolicy + Decide>(
+    nodes: &results::Settled<T>,
+) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
+    nodes.iter().map(|(&id, result)| {
+        (
+            id,
+            stand_in(Some(&**result), id, || {
+                unreachable!("a held entry is never absent")
+            }),
+        )
     })
 }
 
@@ -11007,6 +11016,7 @@ pub mod testing {
                 &crate::EvalOptions::default(),
                 tol,
             )
+            .unwrap_or_else(|run| crate::test_support::stopped(&run))
         }
 
         /// The results held.
@@ -11103,7 +11113,7 @@ pub mod testing {
                     opts: &crate::EvalOptions,
                     tol: geom_core::Tol,
                 ) -> crate::Evaluation<Self> {
-                    crate::evaluate(doc, prior, cancel, opts, tol)
+                    crate::test_support::evaluate(doc, prior, cancel, opts, tol)
                 }
             }
         )*};
@@ -11124,7 +11134,7 @@ pub mod testing {
             opts: &crate::EvalOptions,
             tol: geom_core::Tol,
         ) -> crate::Evaluation<Self> {
-            crate::evaluate(doc, prior, cancel, opts, tol)
+            crate::test_support::evaluate(doc, prior, cancel, opts, tol)
         }
     }
 

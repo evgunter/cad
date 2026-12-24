@@ -570,8 +570,8 @@ pub(crate) struct Checked {
 }
 
 impl Checked {
-    fn of(report: &d::ChecksReport, evaluation: &Evaluation) -> Self {
-        let said = d::held_within(report, evaluation.doc(), &evaluation.inner);
+    fn of(report: &d::ChecksReport, evaluation: &Evaluation, ev: &d::Evaluation<f64>) -> Self {
+        let said = d::held_within(report, evaluation.doc(), ev);
         Self {
             doc: evaluation.doc_shared(),
             said: Arc::new(said),
@@ -1247,12 +1247,18 @@ pub(crate) fn run_checks(
     evaluation
         .paired_with(doc)
         .map_err(|m| mispaired_checks(py, m))?;
+    // The registry's own word for a canceled run; one that ran out of
+    // its budget is refused as every whole-document door refuses it.
+    if evaluation.canceled_run() {
+        return Err(checks_err(py, &d::ChecksError::Canceled(d::Canceled)));
+    }
+    let ev = evaluation.whole(py)?;
     evaluation
-        .gathered(|memo, doc, ev| {
+        .gathered(py, |memo, doc, ev| {
             crate::product_memo::checks_report(memo, doc, ev, cfg, evaluation.stop(), tol)
-        })
+        })?
         .map(|report| ChecksReport {
-            doc: Checked::of(&report, evaluation),
+            doc: Checked::of(&report, evaluation, ev),
             report,
         })
         .map_err(|err| checks_err_saying(py, &err, err.spoken(evaluation.doc()).to_string()))
@@ -1345,13 +1351,18 @@ pub(crate) fn subject_body(
     let Some(node) = doc.operation_of(body.0) else {
         return Ok(None);
     };
-    d::subject_body(doc, &evaluation.inner, body.0, &member.unwrap_or_default())
-        .map(|(body, _)| {
-            pncad::export::body_in_space(&body, Tol::witness())
-                .map(|body| Body::plain(Body::host(body)))
-                .map_err(|err| crate::py::value::compose_err(py, NodeId(node), &err))
-        })
-        .transpose()
+    d::subject_body(
+        doc,
+        evaluation.whole(py)?,
+        body.0,
+        &member.unwrap_or_default(),
+    )
+    .map(|(body, _)| {
+        pncad::export::body_in_space(&body, Tol::witness())
+            .map(|body| Body::plain(Body::host(body)))
+            .map_err(|err| crate::py::value::compose_err(py, NodeId(node), &err))
+    })
+    .transpose()
 }
 
 /// Register the advisory-check registry on the module.

@@ -162,7 +162,7 @@ fn through_the_document(tol: Tol) -> Body<f64> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    ).expect("nothing stops the run");
     let payload = &ev.value(revolved).expect("the revolve evaluated").payload;
     match payload.one_body() {
         Some(Some(b)) => pncad::topo::Body::clone(&crate::world::in_its_space(b, tol)),

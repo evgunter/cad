@@ -543,7 +543,7 @@ fn interference(base: &Chain, samples: &[Sample], tol: Tol) {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    ).expect("nothing stops the run");
     let at_nominal = census(base, &base.doc, &ev, tol);
     assert!(
         at_nominal.overlapping.is_empty(),

@@ -26,9 +26,10 @@ use std::sync::Arc;
 use crate::fixture;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, Node, NodeErrorKind,
-    NodeStanding, ProfileDoc, RecipeNodeId, SlotId, VarName, evaluate,
+    NodeStanding, ProfileDoc, RecipeNodeId, SlotId, VarName,
 };
 use geom_core::Tol;
 
@@ -154,9 +155,9 @@ mod over_a_box_of_no_width {
     use std::sync::Arc;
 
     use editor_core::analysis::ParamBox;
+    use editor_core::test_support::evaluate;
     use editor_core::{
         CancelToken, DocEdit, Evaluation, FreeValue, ProfileDoc, ValuePayload, eval::ContentKey,
-        evaluate,
     };
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Tol};

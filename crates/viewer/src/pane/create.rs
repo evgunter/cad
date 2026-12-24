@@ -4540,7 +4540,7 @@ mod tests {
             tol,
         );
         let (doc, copy) = crate::test_support::placed(&doc, extrude, tol);
-        let evaluation = pncad::document::evaluate(
+        let evaluation = editor_core::test_support::evaluate(
             &doc,
             None,
             &pncad::document::CancelToken::new(),

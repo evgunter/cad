@@ -228,7 +228,7 @@ struct Die {
 }
 
 fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stops the run")
 }
 
 /// A document being authored.
@@ -554,7 +554,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    ).expect("nothing stops the run");
 
     // The two geometric selections ARE the composed stop's claim, so
     // they are pinned as counts: twelve lines, and 21 rims, each one

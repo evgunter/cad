@@ -1,9 +1,8 @@
 //! **A run holds a member budget** (DESIGN.md Band 1, Cancelation): the
 //! listing steps every family of an evaluation may take together,
 //! charged at admission in the schedule's order before anything is
-//! built. Running out is [`EvalOutcome::Exhausted`], the completed
-//! prefix kept, the crossing family and everything after it holding no
-//! result.
+//! built. Running out is [`Halted::Exhausted`], the completed prefix
+//! kept, the crossing family and everything after it holding no result.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -11,13 +10,20 @@ use crate::blocks::block;
 use crate::fixture;
 use crate::g_index_families::ring;
 use editor_core::{
-    CancelToken, Coord, DEFAULT_MEMBER_BUDGET, Dimension, EvalOptions, EvalOutcome, Evaluation,
-    Formula, Node, ProfileDoc, RecipeNodeId, TargetAxis, evaluate,
+    CancelToken, Coord, DEFAULT_MEMBER_BUDGET, Dimension, EvalOptions, Evaluation, Formula, Halted,
+    Node, Owed, PriorRun, ProfileDoc, RecipeNodeId, TargetAxis, Underway,
 };
 use geom_core::Tol;
 
-fn run(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>, opts: &EvalOptions) -> Evaluation<f64> {
-    evaluate::<f64>(doc, prior, &CancelToken::new(), opts, Tol::witness())
+type Ran = Result<Evaluation<f64>, Underway<f64>>;
+
+fn run(doc: &ProfileDoc, prior: Option<&dyn PriorRun<f64>>, opts: &EvalOptions) -> Ran {
+    editor_core::evaluate::<f64>(doc, prior, &CancelToken::new(), opts, Tol::witness())
+}
+
+/// Where a run stopped, and for what.
+fn halted(ran: Ran) -> Option<Halted> {
+    ran.err().and_then(|run| run.halted())
 }
 
 fn budget(member_budget: u64, parallel: bool) -> EvalOptions {
@@ -47,26 +53,28 @@ fn two_families() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// `b`'s 5 passing the 3 left.
 const OUT_AT_B: u64 = 6;
 
-/// `ev` ran out at `b` after `a`, holding `a` and not `b`.
-fn out_at_b(ev: &Evaluation<f64>, a: RecipeNodeId, b: RecipeNodeId, what: &str) {
+/// `ran` ran out at `b` after `a`, holding `a` and not `b`.
+fn out_at_b(ran: Ran, a: RecipeNodeId, b: RecipeNodeId, what: &str) -> Underway<f64> {
+    let run = ran.expect_err(what);
     assert_eq!(
-        ev.outcome,
-        EvalOutcome::Exhausted {
+        run.halted(),
+        Some(Halted::Exhausted {
             at: b,
             held: 3,
             budget: OUT_AT_B
-        },
+        }),
         "{what}: the run runs out at the second family, the first's 3 steps held"
     );
     assert!(
-        ev.built(a).is_ok(),
+        run.stand(a).is_ok(),
         "{what}: the first family is in the prefix"
     );
-    assert!(
-        ev.usable(b)
-            .is_err_and(|s| matches!(s, editor_core::NodeStanding::NotEvaluated { .. })),
+    assert_eq!(
+        run.owed(b),
+        Some(Owed::Stopped),
         "{what}: the crossing family holds no result"
     );
+    run
 }
 
 /// **A ring of `u32::MAX` copies, evaluated headless with no cancel,
@@ -78,23 +86,24 @@ fn out_at_b(ev: &Evaluation<f64>, a: RecipeNodeId, b: RecipeNodeId, what: &str) 
 fn a_huge_ring_nobody_cancels_runs_out_before_it_builds() {
     let (doc, the_block, ring) = ring(i64::from(u32::MAX));
     for parallel in [false, true] {
-        let ev = run(&doc, None, &budget(DEFAULT_MEMBER_BUDGET, parallel));
+        let run = run(&doc, None, &budget(DEFAULT_MEMBER_BUDGET, parallel))
+            .expect_err("the ring is past the default budget");
         assert_eq!(
-            ev.outcome,
-            EvalOutcome::Exhausted {
+            run.halted(),
+            Some(Halted::Exhausted {
                 at: ring,
                 held: 0,
                 budget: DEFAULT_MEMBER_BUDGET
-            },
+            }),
             "parallel {parallel}: the ring runs out of the default budget"
         );
-        assert!(
-            ev.usable(ring)
-                .is_err_and(|s| matches!(s, editor_core::NodeStanding::NotEvaluated { .. })),
+        assert_eq!(
+            run.owed(ring),
+            Some(Owed::Stopped),
             "parallel {parallel}: the ring holds no result"
         );
         assert!(
-            ev.value(the_block).is_some(),
+            run.stand(the_block).is_ok(),
             "parallel {parallel}: the block before it is in the prefix"
         );
     }
@@ -109,7 +118,7 @@ fn both_schedules_run_out_at_the_same_family() {
     let (doc, a, b) = two_families();
     for parallel in [false, true] {
         let ev = run(&doc, None, &budget(OUT_AT_B, parallel));
-        out_at_b(&ev, a, b, &format!("parallel {parallel}"));
+        out_at_b(ev, a, b, &format!("parallel {parallel}"));
     }
 }
 
@@ -152,7 +161,7 @@ fn a_family_a_level_down_and_later_in_order_crosses_after() {
         },
     );
     let doc = fixture::yielded(doc, c);
-    let ev = run(&doc, None, &EvalOptions::default());
+    let ev = run(&doc, None, &EvalOptions::default()).expect("the default admits both");
     let at = |id| ev.order.iter().position(|&n| n == id).unwrap();
     assert!(
         at(p) < at(c),
@@ -160,7 +169,7 @@ fn a_family_a_level_down_and_later_in_order_crosses_after() {
     );
     for parallel in [false, true] {
         let ev = run(&doc, None, &budget(OUT_AT_B, parallel));
-        out_at_b(&ev, p, c, &format!("parallel {parallel}"));
+        out_at_b(ev, p, c, &format!("parallel {parallel}"));
     }
 }
 
@@ -171,27 +180,17 @@ fn a_family_a_level_down_and_later_in_order_crosses_after() {
 #[test]
 fn a_warm_memo_and_a_cold_load_run_out_alike() {
     let (doc, a, b) = two_families();
-    let full = run(&doc, None, &EvalOptions::default());
-    assert_eq!(
-        full.outcome,
-        EvalOutcome::Completed,
-        "the default admits both"
-    );
-    out_at_b(&run(&doc, None, &budget(OUT_AT_B, false)), a, b, "cold");
+    let full = run(&doc, None, &EvalOptions::default()).expect("the default admits both");
+    out_at_b(run(&doc, None, &budget(OUT_AT_B, false)), a, b, "cold");
     let warm = run(&doc, Some(&full), &budget(OUT_AT_B, false));
-    out_at_b(&warm, a, b, "warm");
+    let warm = out_at_b(warm, a, b, "warm");
     assert!(
-        warm.reused > 0,
+        warm.reused() > 0,
         "the warm run served its prefix from the memo"
     );
     let text = editor_core::save(&doc, Tol::witness()).expect("saves");
     let loaded = editor_core::load(&text, Tol::witness()).expect("loads");
-    out_at_b(
-        &run(&loaded, None, &budget(OUT_AT_B, false)),
-        a,
-        b,
-        "loaded",
-    );
+    out_at_b(run(&loaded, None, &budget(OUT_AT_B, false)), a, b, "loaded");
 }
 
 /// **Raising the budget on the same prior evaluates the family**: the
@@ -202,9 +201,8 @@ fn a_warm_memo_and_a_cold_load_run_out_alike() {
 fn raising_the_budget_over_the_run_that_ran_out_evaluates_it() {
     let (doc, a, b) = two_families();
     let out = run(&doc, None, &budget(OUT_AT_B, false));
-    out_at_b(&out, a, b, "the prior");
-    let raised = run(&doc, Some(&out), &budget(8, false));
-    assert_eq!(raised.outcome, EvalOutcome::Completed, "8 admits 3 + 5");
+    let out = out_at_b(out, a, b, "the prior");
+    let raised = run(&doc, Some(&out), &budget(8, false)).expect("8 admits 3 + 5");
     let members = raised
         .stand(b)
         .ok()
@@ -233,14 +231,14 @@ fn outer_values_over_empty_inner_indices_run_out() {
             (Coord::slide(TargetAxis::Y), slide(j)),
         ],
     );
-    let ev = run(&doc, None, &budget(1_000, false));
+    let ev = run(&doc, None, &budget(1_000, false)).expect_err("the budget is a thousand");
     assert_eq!(
-        ev.outcome,
-        EvalOutcome::Exhausted {
+        ev.halted(),
+        Some(Halted::Exhausted {
             at: grid,
             held: 0,
             budget: 1_000
-        },
+        }),
         "a million outer values are a million listing steps"
     );
 }
@@ -273,9 +271,9 @@ fn instances_of(name: &str, parts: &[editor_core::DocRef]) -> (ProfileDoc, Vec<R
 fn through(
     doc: &ProfileDoc,
     store: &fixture::resolver::PartStore,
-    prior: Option<&Evaluation<f64>>,
+    prior: Option<&dyn PriorRun<f64>>,
     member_budget: u64,
-) -> Evaluation<f64> {
+) -> Ran {
     run(
         doc,
         prior,
@@ -306,19 +304,14 @@ fn a_carried_part_is_charged_as_an_evaluated_one() {
     let mut store = fixture::resolver::PartStore::new();
     let part = row_part_in(&mut store, "budget-part-five", 5);
     let (doc, instances) = instances_of("budget-carried", &[part]);
-    let out = EvalOutcome::Exhausted {
+    let out = Some(Halted::Exhausted {
         at: instances[0],
         held: 0,
         budget: 3,
-    };
-    assert_eq!(through(&doc, &store, None, 3).outcome, out, "cold");
-    let full = through(&doc, &store, None, DEFAULT_MEMBER_BUDGET);
-    assert_eq!(
-        full.outcome,
-        EvalOutcome::Completed,
-        "the default admits it"
-    );
-    assert_eq!(through(&doc, &store, Some(&full), 3).outcome, out, "warm");
+    });
+    assert_eq!(halted(through(&doc, &store, None, 3)), out, "cold");
+    let full = through(&doc, &store, None, DEFAULT_MEMBER_BUDGET).expect("the default admits it");
+    assert_eq!(halted(through(&doc, &store, Some(&full), 3)), out, "warm");
 }
 
 /// **Parts share the run's one budget**: parts of 4 and 6 steps each
@@ -340,20 +333,18 @@ fn two_parts_that_each_fit_together_run_out() {
                 parallel,
                 ..fixture::resolver::with_resolver(store.clone())
             },
-        );
+        )
+        .expect_err("the two cross");
         assert_eq!(
-            ev.outcome,
-            EvalOutcome::Exhausted {
+            ev.halted(),
+            Some(Halted::Exhausted {
                 at: instances[1],
                 held: 4,
                 budget: 8
-            },
+            }),
             "parallel {parallel}: the second instance crosses"
         );
-        assert!(
-            ev.value(instances[0]).is_some(),
-            "the first is in the prefix"
-        );
+        assert!(ev.stand(instances[0]).is_ok(), "the first is in the prefix");
     }
 }
 
@@ -368,19 +359,18 @@ fn nested_parts_run_out_before_any_is_built() {
     let q2 = row_part_in(&mut store, "budget-q-two", 3);
     let p = store.insert(instances_of("budget-p", &[q1, q2]).0, Tol::witness());
     let (doc, instances) = instances_of("budget-nested", &[p]);
-    let out = through(&doc, &store, None, 11);
+    let out = through(&doc, &store, None, 11).expect_err("11 is one short");
     assert_eq!(
-        out.outcome,
-        EvalOutcome::Exhausted {
+        out.halted(),
+        Some(Halted::Exhausted {
             at: instances[0],
             held: 0,
             budget: 11
-        },
+        }),
         "the instance runs out"
     );
-    assert_eq!(out.part_evaluations, 0, "and no part was built");
-    let fits = through(&doc, &store, None, 12);
-    assert_eq!(fits.outcome, EvalOutcome::Completed, "12 admits it");
+    assert_eq!(out.part_evaluations(), 0, "and no part was built");
+    let fits = through(&doc, &store, None, 12).expect("12 admits it");
     assert_eq!(fits.part_evaluations, 3, "and every part is built");
 }
 
@@ -394,18 +384,23 @@ fn faulting_parts_are_charged_what_they_list() {
     let five = store.insert(row_part("budget-fault-five", 5).0, Tol::witness());
     let six = store.insert(row_part("budget-fault-six", 6).0, Tol::witness());
     let (doc, instances) = instances_of("budget-faulting", &[five, six]);
-    let ev = through(&doc, &store, None, 10);
+    let ev = through(&doc, &store, None, 10).expect_err("10 is one short");
     assert_eq!(
-        ev.outcome,
-        EvalOutcome::Exhausted {
+        ev.halted(),
+        Some(Halted::Exhausted {
             at: instances[1],
             held: 5,
             budget: 10
-        },
+        }),
         "the second instance crosses"
     );
     assert!(
-        ev.node_error(instances[0]).is_some(),
+        matches!(
+            ev.stand(instances[0]),
+            Err(editor_core::NotStanding::Settled(
+                editor_core::NodeStanding::Failed { .. }
+            ))
+        ),
         "the first, admitted, refuses its faulted part"
     );
 }
@@ -418,16 +413,15 @@ fn a_part_instanced_twice_at_the_top_is_charged_once() {
     let mut store = fixture::resolver::PartStore::new();
     let part = row_part_in(&mut store, "budget-twice", 3);
     let (doc, instances) = instances_of("budget-twice-top", &[part, part]);
-    let fits = through(&doc, &store, None, 6);
-    assert_eq!(fits.outcome, EvalOutcome::Completed, "charged once, 6 fits");
+    let fits = through(&doc, &store, None, 6).expect("charged once, 6 fits");
     assert_eq!(fits.part_evaluations, 1, "and built once");
     assert_eq!(
-        through(&doc, &store, None, 5).outcome,
-        EvalOutcome::Exhausted {
+        halted(through(&doc, &store, None, 5)),
+        Some(Halted::Exhausted {
             at: instances[0],
             held: 0,
             budget: 5
-        },
+        }),
         "and 5 does not, at the first instance"
     );
 }
@@ -444,20 +438,15 @@ fn a_diamond_is_charged_the_builds_it_makes() {
     let a = store.insert(instances_of("budget-diamond-a", &[c]).0, Tol::witness());
     let b = store.insert(instances_of("budget-diamond-b", &[c]).0, Tol::witness());
     let (doc, instances) = instances_of("budget-diamond", &[a, b]);
-    let fits = through(&doc, &store, None, 12);
-    assert_eq!(
-        fits.outcome,
-        EvalOutcome::Completed,
-        "12 admits the diamond"
-    );
+    let fits = through(&doc, &store, None, 12).expect("12 admits the diamond");
     assert_eq!(fits.part_evaluations, 4, "a, b and c twice");
     assert_eq!(
-        through(&doc, &store, None, 11).outcome,
-        EvalOutcome::Exhausted {
+        halted(through(&doc, &store, None, 11)),
+        Some(Halted::Exhausted {
             at: instances[1],
             held: 6,
             budget: 11
-        },
+        }),
         "11 runs out at b"
     );
 }
@@ -473,16 +462,15 @@ fn a_part_at_the_top_and_below_it_is_charged_at_both() {
     let q = row_part_in(&mut store, "budget-both-q", 3);
     let p = store.insert(instances_of("budget-both-p", &[q]).0, Tol::witness());
     let (doc, instances) = instances_of("budget-both", &[p, q]);
-    let fits = through(&doc, &store, None, 12);
-    assert_eq!(fits.outcome, EvalOutcome::Completed, "12 admits both");
+    let fits = through(&doc, &store, None, 12).expect("12 admits both");
     assert_eq!(fits.part_evaluations, 3, "p, and q twice");
     assert_eq!(
-        through(&doc, &store, None, 11).outcome,
-        EvalOutcome::Exhausted {
+        halted(through(&doc, &store, None, 11)),
+        Some(Halted::Exhausted {
             at: instances[1],
             held: 6,
             budget: 11
-        },
+        }),
         "11 runs out at q's instance"
     );
 }
@@ -515,22 +503,17 @@ fn a_lattice_is_charged_its_builds() {
         ];
     }
     let (doc, instances) = instances_of("budget-lattice", &level);
-    let fits = through(&doc, &store, None, 32);
-    assert_eq!(
-        fits.outcome,
-        EvalOutcome::Completed,
-        "32 admits the lattice"
-    );
+    let fits = through(&doc, &store, None, 32).expect("32 admits the lattice");
     assert_eq!(fits.part_evaluations, 62, "every build the charge counted");
-    let out = through(&doc, &store, None, 31);
+    let out = through(&doc, &store, None, 31).expect_err("31 is one short");
     assert_eq!(
-        out.outcome,
-        EvalOutcome::Exhausted {
+        out.halted(),
+        Some(Halted::Exhausted {
             at: instances[1],
             held: 16,
             budget: 31
-        },
+        }),
         "31 runs out at the second instance"
     );
-    assert_eq!(out.part_evaluations, 31, "having built the first alone");
+    assert_eq!(out.part_evaluations(), 31, "having built the first alone");
 }

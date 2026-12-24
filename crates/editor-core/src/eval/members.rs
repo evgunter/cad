@@ -849,7 +849,7 @@ mod tests {
                     panic!("member {member} reads {id:?}");
                 };
                 assert!(
-                    std::ptr::eq(read, base),
+                    std::ptr::eq(read, &**base),
                     "member {member} reads {id:?} as the base's own entry"
                 );
             }

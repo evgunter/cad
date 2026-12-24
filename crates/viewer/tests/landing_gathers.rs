@@ -60,7 +60,7 @@ fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
     assert_eq!(
         session.land(EvalDone {
             generation,
-            evaluation,
+            ran: Ok(evaluation),
         }),
         Landing::Landed,
         "the re-land is a landing"

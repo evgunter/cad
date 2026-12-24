@@ -3049,7 +3049,7 @@ mod tests {
         let analyzed =
             crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
         let opts = witness_options(&analyzed, &crate::Stop::default());
-        let mut built: Evaluation<f64> = evaluate(
+        let mut built: Evaluation<f64> = crate::test_support::evaluate(
             &slab.doc,
             None,
             &crate::CancelToken::new(),
@@ -3973,7 +3973,7 @@ mod tests {
             Tol::witness(),
         );
         let run = |parallel: bool| {
-            let ev: Evaluation<f64> = evaluate(
+            let ev: Evaluation<f64> = crate::test_support::evaluate(
                 &slab.doc,
                 None,
                 &crate::CancelToken::new(),

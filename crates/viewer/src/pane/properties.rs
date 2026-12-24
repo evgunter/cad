@@ -4834,7 +4834,7 @@ mod verdict_tests {
             },
             tol,
         );
-        let landed = pncad::document::evaluate(
+        let landed = editor_core::test_support::evaluate(
             &doc,
             None,
             &pncad::document::CancelToken::new(),

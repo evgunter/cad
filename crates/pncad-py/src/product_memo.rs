@@ -54,23 +54,20 @@ struct Gathered {
 
 impl ProductMemo {
     /// **The DI3 pairing gate, asked before the memo is consulted**:
-    /// `asked` must be the document `evaluation` is of.
+    /// `asked` must be `of`, the document the run is of.
     ///
     /// The gather checks this for itself, which is enough while every
     /// door gathers; a door that answers from a memo instead reaches
     /// no gather, so the check is stated here and each caller wraps
     /// [`d::Mispaired`] in its own typed refusal — the same one the
     /// gather would have raised, under the same tag.
-    pub fn paired(
-        evaluation: &d::Evaluation<f64>,
-        asked: d::DocumentId,
-    ) -> Result<(), d::Mispaired> {
-        if asked == evaluation.document {
+    pub fn paired(of: d::DocumentId, asked: d::DocumentId) -> Result<(), d::Mispaired> {
+        if asked == of {
             return Ok(());
         }
         Err(d::Mispaired {
             expected: asked,
-            found: evaluation.document,
+            found: of,
         })
     }
 

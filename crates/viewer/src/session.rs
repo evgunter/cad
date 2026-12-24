@@ -59,9 +59,10 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksConfig, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc,
     DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
-    PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
-    Subject, VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
+    FreeVar, Halted, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand,
+    OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    SlotId, StepId, Subject, VarId, VarName, apply, parse_formula, product_recorded,
+    run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -1456,21 +1457,21 @@ pub enum Landing {
     Landed,
     /// It answered an older request and was discarded.
     Stale,
-    /// It answered the current request but was CANCELED, so it carries
-    /// the completed prefix of a run nobody asked to see half of. The
+    /// It answered the current request but was CANCELED, so it is no
+    /// evaluation of the document, only as far as the run got. The
     /// last good evaluation stays on screen and the session goes on
     /// owing an answer.
     Canceled,
     /// It answered the current request but ran out of its member budget
-    /// ([`pncad::document::EvalOutcome::Exhausted`]), so it carries a
-    /// prefix as a canceled one does, and the last good evaluation stays.
+    /// ([`pncad::document::Halted::Exhausted`]), so it stopped short as a
+    /// canceled one does, and the last good evaluation stays.
     /// Unlike a cancel, evaluating the same document again runs out at
     /// the same node: the recourse is a smaller count.
     Exhausted(OutOfBudget),
 }
 
 /// **Where a run ran out of its member budget**
-/// ([`pncad::document::EvalOutcome::Exhausted`]'s fields).
+/// ([`pncad::document::Halted::Exhausted`]'s fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutOfBudget {
     /// The node whose charge crossed the budget: a family, or an
@@ -2900,30 +2901,30 @@ impl DocSession {
     /// **Two filters, and both are refusals to show a wrong picture.**
     /// A result for a superseded request is [`Landing::Stale`]. A
     /// result for the CURRENT request that did not complete is
-    /// [`Landing::Canceled`]: a canceled run answers with the prefix it
-    /// finished before the token was seen, and that prefix is not the
-    /// document — rendered, it is a graph of `Unevaluated` boxes
-    /// and a product that gathers to nothing. The last good evaluation
+    /// [`Landing::Canceled`]: a canceled run answers with what it
+    /// finished before the token was seen, which is no evaluation of the
+    /// document. The last good evaluation
     /// therefore stays, and [`DocSession::busy`] goes on reporting that
     /// the picture is older than the document, which it is.
     pub fn land(&mut self, done: crate::evalseam::EvalDone) -> Landing {
         if done.generation != self.generation {
             return Landing::Stale;
         }
-        if let pncad::document::EvalOutcome::Exhausted { at, held, budget } =
-            done.evaluation.outcome
-        {
-            let out = OutOfBudget { at, held, budget };
-            self.exhausted = Some(out);
-            return Landing::Exhausted(out);
-        }
-        if !done.completed() {
-            return Landing::Canceled;
-        }
+        let evaluation = match done.ran {
+            Ok(evaluation) => evaluation,
+            Err(run) => {
+                let Some(Halted::Exhausted { at, held, budget }) = run.halted() else {
+                    return Landing::Canceled;
+                };
+                let out = OutOfBudget { at, held, budget };
+                self.exhausted = Some(out);
+                return Landing::Exhausted(out);
+            }
+        };
         // The run resolved against the folder as it is now, which may be
         // later than the read: where it contradicts the read, the read is
         // stale, and is taken again before anything is read off it.
-        if contradicts_the_read(&self.store, &self.requested_doc, &done.evaluation) {
+        if contradicts_the_read(&self.store, &self.requested_doc, &evaluation) {
             self.reread_store(None);
         }
         // **ONE gather, feeding all four of the landing's consumers.**
@@ -2938,7 +2939,7 @@ impl DocSession {
         // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
         // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
         // its standing
-        let (gather, checks) = match product_recorded(doc, &done.evaluation, self.tol) {
+        let (gather, checks) = match product_recorded(doc, &evaluation, self.tol) {
             Ok(product) => {
                 // The advisory registry. It REPORTS — a document with
                 // findings still draws, which is the whole point of
@@ -2952,7 +2953,7 @@ impl DocSession {
                 // drawn
                 let checks = run_checks_at_rest_on(
                     doc,
-                    &done.evaluation,
+                    &evaluation,
                     Subject::Product(&product),
                     &cfg,
                     self.tol,
@@ -2986,13 +2987,7 @@ impl DocSession {
                 let checks = fault.kind().means_no_body().then(|| {
                     // standing-read: admitted — the no-body subject's registry run; dropped the
                     // same way
-                    run_checks_at_rest_on(
-                        doc,
-                        &done.evaluation,
-                        Subject::EmptyProduct,
-                        &cfg,
-                        self.tol,
-                    )
+                    run_checks_at_rest_on(doc, &evaluation, Subject::EmptyProduct, &cfg, self.tol)
                 });
                 (Err(fault), checks)
             }
@@ -3029,11 +3024,11 @@ impl DocSession {
         if !states_a_clearance(&self.requested_doc) {
             self.certifier.forget();
         }
-        let clearances = if holds_a_clearance(&done.evaluation) {
+        let clearances = if holds_a_clearance(&evaluation) {
             self.certifier.submit(CertifyRequest {
                 generation: done.generation,
                 doc: Arc::clone(&self.requested_doc),
-                resolver: done.evaluation.parts_as_read(),
+                resolver: evaluation.parts_as_read(),
                 tol: self.tol,
             });
             Clearances::Certifying
@@ -3042,15 +3037,15 @@ impl DocSession {
         };
         let kept = match (&clearances, &self.derived.landed) {
             (Clearances::Certifying, Some(before)) => {
-                before.answers_kept(&self.requested_doc, &done.evaluation)
+                before.answers_kept(&self.requested_doc, &evaluation)
             }
             _ => Vec::new(),
         };
         // The landed pair and its verdicts become the session's as ONE
         // value, which is the same value `Derived::none` clears.
         self.derived.landed = Some(LandedRun {
-            standing: crate::world::RunStanding::of(&done.evaluation),
-            evaluation: done.evaluation,
+            standing: crate::world::RunStanding::of(&evaluation),
+            evaluation,
             doc: Arc::clone(&self.requested_doc),
             generation: done.generation,
             gather,
@@ -5224,7 +5219,8 @@ impl DocSession {
                     &pncad::document::CancelToken::new(),
                     &self.eval_options(),
                     self.tol,
-                );
+                )
+                .ok()?;
                 let plane = sketch::drawn_plane(scratch, Some(&ev), node)?;
                 Some((plane, sketch::edited_frame(scratch, node)))
             });
@@ -5497,17 +5493,11 @@ impl DocSession {
         seat: &DatumSeat,
     ) -> Option<Vec<pncad::document::Constraint<Formula>>> {
         let run_over = |doc: &Doc<ProfileProgram>, memo: Option<&Evaluation<f64>>| {
-            pncad::document::evaluate(
-                doc,
-                memo,
-                &pncad::document::CancelToken::new(),
-                &self.eval_options(),
-                self.tol,
-            )
+            self.scratch_run(doc, memo).ok()
         };
         let mut run = Recording::start(self.committed_doc(), self.tol);
         let datum = run.insert(datum_in(space)).ok()?;
-        let standing = run_over(run.doc(), self.evaluation());
+        let standing = run_over(run.doc(), self.evaluation())?;
         let mut tool = crate::placement::PlacementEditor::edit(run.doc(), datum).ok()?;
         tool.add_mate(seat.kind);
         // What a pick does not fill is left out of the bundle, which then
@@ -5519,7 +5509,7 @@ impl DocSession {
         }
         let target = PlaceTarget::Space(space);
         bundle_run(&mut run, datum, &target, bundle.clone()).ok()?;
-        let seated = run_over(run.doc(), Some(&standing));
+        let seated = run_over(run.doc(), Some(&standing))?;
         let solved = pncad::document::SolvedPoses::of(run.doc(), &seated);
         (solved.fault(datum).is_none() && solved.relative(datum).is_some()).then_some(bundle)
     }
@@ -6057,7 +6047,8 @@ impl DocSession {
                     &pncad::document::CancelToken::new(),
                     &crate::evalseam::options(&resolver),
                     self.tol,
-                );
+                )
+                .map_err(|run| Refusal::Stopped(run.into()))?;
                 &evaluated
             }
         };
@@ -7125,13 +7116,7 @@ impl DocSession {
     /// derived against the committed document and its evaluation.
     fn drafted(&self, tool: &crate::placement::PlacementEditor) -> Result<SessionOp, Refusal> {
         let doc = self.committed_doc();
-        let ev: Evaluation<f64> = pncad::document::evaluate(
-            doc,
-            None,
-            &pncad::document::CancelToken::new(),
-            &self.eval_options(),
-            self.tol,
-        );
+        let ev = self.scratch_run(doc, None).map_err(Refusal::Stopped)?;
         tool.proposal(doc, &ev, self.tol)
             .map(|proposal| proposal.op())
             .map_err(|error| Refusal::Draft(Box::new(error)))
@@ -7519,7 +7504,9 @@ impl DocSession {
             let copy = place_in(&mut run, &body.read, into)
                 .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;
             let placed = run.doc().clone();
-            let stood = self.scratch_run(&placed, Some(ev));
+            let stood = self
+                .scratch_run(&placed, Some(ev))
+                .map_err(Refusal::Stopped)?;
             let seated = tool
                 .clone()
                 .seated_on_copy((&placed, &stood), body.node, copy);
@@ -7632,18 +7619,23 @@ impl DocSession {
 
     /// **A scratch document evaluated**, only what differs from the
     /// document `prior` answers run again; all of it with none.
+    ///
+    /// # Errors
+    ///
+    /// The run's own stop: it holds no cancel, so its member budget.
     fn scratch_run(
         &self,
         doc: &Doc<ProfileProgram>,
         prior: Option<&Evaluation<f64>>,
-    ) -> Evaluation<f64> {
+    ) -> Result<Evaluation<f64>, pncad::document::Stopped> {
         pncad::document::evaluate(
             doc,
-            prior,
+            prior.map(|ev| ev as _),
             &pncad::document::CancelToken::new(),
             &self.eval_options(),
             self.tol,
         )
+        .map_err(Into::into)
     }
 
     /// A [`SessionOp::PlaceAndSetBundle`] judged as a `SetBundle` is, and
@@ -7740,8 +7732,7 @@ impl DocSession {
             prior,
             (&self.eval_options(), &pncad::document::CancelToken::new()),
             self.tol,
-        )
-        .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))?;
+        )?;
         let solved = pncad::document::SolvedPoses::of(doc, &evaluation);
         match (solved.fault(placement), solved.relative(placement)) {
             (Some(fault), _) => Err(BundleRefusal::Fails {
@@ -9265,15 +9256,18 @@ pub(crate) fn retarget(
 ///
 /// # Errors
 ///
-/// The history's refusal, where it cannot hold `doc`.
+/// The history's refusal, where it cannot hold `doc`, and the run's own
+/// stop.
 fn run_as_committed(
     doc: &Doc<ProfileProgram>,
     prior: Option<&Evaluation<f64>>,
     (options, cancel): (&EvalOptions, &pncad::document::CancelToken),
     tol: Tol,
-) -> Result<Evaluation<f64>, pncad::workspace::WorkspaceError> {
-    pncad::workspace::history::Version::of(doc, tol)?;
-    Ok(pncad::document::evaluate(doc, prior, cancel, options, tol))
+) -> Result<Evaluation<f64>, BundleRefusal> {
+    pncad::workspace::history::Version::of(doc, tol)
+        .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))?;
+    pncad::document::evaluate(doc, prior.map(|ev| ev as _), cancel, options, tol)
+        .map_err(|run| BundleRefusal::Stopped(run.into()))
 }
 
 /// **One placement of what `read` reads into `into`, by the identity
@@ -10228,7 +10222,7 @@ mod tests {
                 .collect(),
             rest: versions[0].clone(),
         };
-        let evaluation = pncad::document::evaluate::<f64>(
+        let evaluation = editor_core::test_support::evaluate::<f64>(
             &asm,
             None,
             &pncad::document::CancelToken::new(),

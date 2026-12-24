@@ -1434,6 +1434,15 @@ pub(crate) type OwnSteps<'o> =
 /// its own families' and every build below it ([`PartStore::charge`]).
 type Costs = BTreeMap<(DocRef, u64), u64>;
 
+impl<T: topo::AtRestPolicy + Decide> Clone for Carried<T> {
+    fn clone(&self) -> Self {
+        Self {
+            rows: self.rows.clone(),
+            costs: self.costs.clone(),
+        }
+    }
+}
+
 impl<T: topo::AtRestPolicy + Decide> Carried<T> {
     /// No row carried: a nested evaluation, or one that entered none.
     pub(crate) fn none() -> Self {

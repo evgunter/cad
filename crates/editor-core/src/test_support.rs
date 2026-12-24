@@ -1751,14 +1751,13 @@ pub fn saying(
 /// to a record as a production one is (DUAL-DESIGN DL3).
 pub fn evaluate_bound<T: crate::eval::BoundToRecord>(
     doc: &crate::Doc<crate::ProfileProgram>,
-    prior: Option<&dyn crate::PriorRun<T>>,
+    prior: Option<&crate::Evaluation<T>>,
     cancel: &crate::CancelToken,
     opts: &crate::EvalOptions,
     tol: geom_core::Tol,
 ) -> crate::Evaluation<T> {
     let record = evaluate::<T::Record>(doc, None, cancel, &opts.of_record(), tol);
-    let ran = crate::eval::evaluate_recorded(doc, prior, &record, cancel, opts, tol);
-    ran.unwrap_or_else(|run| stopped(&run))
+    evaluate_recorded(doc, prior, &record, cancel, opts, tol)
 }
 
 /// **[`crate::evaluate`], of a run nothing stops**: the door a test that
@@ -1769,15 +1768,53 @@ pub fn evaluate_bound<T: crate::eval::BoundToRecord>(
 /// Where the run stopped, saying how.
 pub fn evaluate<T: crate::eval::OwnRecord>(
     doc: &crate::Doc<crate::ProfileProgram>,
-    prior: Option<&dyn crate::PriorRun<T>>,
+    prior: Option<&crate::Evaluation<T>>,
     cancel: &crate::CancelToken,
     opts: &crate::EvalOptions,
     tol: geom_core::Tol,
 ) -> crate::Evaluation<T> {
+    let prior = prior.map(|ev| ev as &dyn crate::PriorRun<T>);
     crate::evaluate(doc, prior, cancel, opts, tol).unwrap_or_else(|run| stopped(&run))
 }
 
-fn stopped<T: topo::AtRestPolicy + geom_core::Decide>(run: &crate::Underway<T>) -> ! {
+/// **[`crate::evaluate`], of a run that stops**: the run as far as it got.
+///
+/// # Panics
+///
+/// Where nothing stopped the run.
+pub fn evaluate_to_a_stop<T: crate::eval::OwnRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    prior: Option<&dyn crate::PriorRun<T>>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Underway<T> {
+    match crate::evaluate(doc, prior, cancel, opts, tol) {
+        Err(run) => run,
+        Ok(_) => panic!("nothing stopped the run"),
+    }
+}
+
+/// **[`crate::evaluate_recorded`], of a run nothing stops**, as
+/// [`evaluate`] is.
+///
+/// # Panics
+///
+/// As [`evaluate`].
+pub fn evaluate_recorded<T: crate::eval::BoundToRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    prior: Option<&crate::Evaluation<T>>,
+    record: &crate::Evaluation<T::Record>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Evaluation<T> {
+    let prior = prior.map(|ev| ev as &dyn crate::PriorRun<T>);
+    crate::eval::evaluate_recorded(doc, prior, record, cancel, opts, tol)
+        .unwrap_or_else(|run| stopped(&run))
+}
+
+pub(crate) fn stopped<T: topo::AtRestPolicy + geom_core::Decide>(run: &crate::Underway<T>) -> ! {
     panic!("the run stopped: {:?}", run.halted())
 }
 

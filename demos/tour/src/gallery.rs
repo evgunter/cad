@@ -128,7 +128,7 @@ fn write_one(dir: &Path, name: &str, doc: &ProfileDoc, tol: Tol) {
 /// whose spout the pot cannot join there, and the chain, whose joints
 /// no mate declares — are no reason to refuse their files.
 fn advisory(doc: &ProfileDoc, tol: Tol) -> String {
-    let evaluation = evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+    let evaluation = evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stops the run");
     match run_checks(
         doc,
         &evaluation,

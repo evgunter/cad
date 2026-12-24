@@ -161,7 +161,9 @@ pub(crate) fn product(py: Python<'_>, doc: &Doc, evaluation: &Evaluation) -> PyR
         .paired_with(doc)
         .map_err(|m| mispaired_product(py, m, evaluation))?;
     evaluation
-        .gathered(|memo, doc, ev| crate::product_memo::body(memo, doc, ev, tol))
+        .gathered(py, |memo, doc, ev| {
+            crate::product_memo::body(memo, doc, ev, tol)
+        })?
         .map(|body| Body::plain(Arc::new(body)))
         .map_err(|err| product_err(py, &err, evaluation.doc()))
 }
@@ -200,7 +202,9 @@ pub(crate) fn product_named(
         .paired_with(doc)
         .map_err(|m| mispaired_product(py, m, evaluation))?;
     let (body, names) = evaluation
-        .gathered(|memo, doc, ev| crate::product_memo::body_and_names(memo, doc, ev, tol))
+        .gathered(py, |memo, doc, ev| {
+            crate::product_memo::body_and_names(memo, doc, ev, tol)
+        })?
         .map_err(|err| product_err(py, &err, evaluation.doc()))?;
     let names = names
         .iter()

@@ -44,7 +44,7 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        );
+        ).expect("nothing stops the run");
         let nominal = match ev.value(p.assertion).map(|v| &v.payload) {
             Some(ValuePayload::Assertion(v)) => {
                 format!("{} {:?}", v.label(), v.clone().map(f64::to_bits))
@@ -183,7 +183,7 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
             dials.retry,
             || {
                 let ev: Evaluation<Sym<Interval>> =
-                    evaluate(&p.doc, None, &CancelToken::new(), &opts, tol);
+                    evaluate(&p.doc, None, &CancelToken::new(), &opts, tol).expect("nothing stops the run");
                 let refused: Vec<String> = ev
                     .order
                     .iter()

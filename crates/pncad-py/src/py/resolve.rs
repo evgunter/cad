@@ -210,6 +210,30 @@ pub(crate) fn resolution(
     }
 }
 
+/// **A name asked of a run that stopped**: indeterminate whatever its
+/// read holds, since the run is of a part of the document. `detail` is
+/// said of `read`'s node where the run owes it, and otherwise of the
+/// first node that it owes.
+pub(crate) fn unreached(
+    doc: &pncad::document::ProfileDoc,
+    run: &pncad::document::Underway<f64>,
+    read: pncad::document::VarId,
+) -> Resolution {
+    let (node, owed) = (doc.operation_of(read))
+        .and_then(|node| Some((node, run.owed(node)?)))
+        .unwrap_or_else(|| run.first_owed());
+    let refusal = pncad::document::NotStanding::Owed { node, owed };
+    Resolution {
+        status: "indeterminate",
+        variant: Some(crate::tags::resolve_owed_tag(owed)),
+        node: None,
+        body: None,
+        kind: None,
+        detail: Some(refusal.spoken(doc).to_string()),
+        offers: None,
+    }
+}
+
 /// Register the resolution vocabulary on the module.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Resolution>()?;

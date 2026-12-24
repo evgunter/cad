@@ -119,7 +119,7 @@ fn boolean_doc(
 }
 
 fn evaluated(doc: &ProfileDoc, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stops the run")
 }
 
 /// This scene's recipe, as a document the GUI can open: the two-cube

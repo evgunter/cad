@@ -15,10 +15,11 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
-    names::FragmentGroups, names::Qualifier, resolve::Diagnosis, resolve::GroupCutters,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, names::Entry, names::FragmentGroups,
+    names::Qualifier, resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, minted};
 use geom_core::k_stats::{Mark, MarkItem, QuerySite, Role, Site, TestSite, Verdict};

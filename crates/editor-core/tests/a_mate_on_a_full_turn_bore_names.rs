@@ -13,9 +13,10 @@
 //! (`On`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, evaluate,
+    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload,
 };
 use geom_core::Tol;
 use std::f64::consts::{FRAC_PI_2, TAU};

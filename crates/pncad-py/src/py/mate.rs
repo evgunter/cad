@@ -1117,21 +1117,23 @@ impl SolvedPoses {
 #[pyfunction]
 #[pyo3(signature = (doc, *, resolver=None))]
 pub(crate) fn solve_document(
+    py: Python<'_>,
     doc: &super::doc::Doc,
     resolver: Option<&super::store::Workspace>,
-) -> SolvedPoses {
+) -> PyResult<SolvedPoses> {
     let tol = Tol::witness();
     let opts = d::EvalOptions {
         resolver: super::doc::seam(resolver),
         ..d::EvalOptions::default()
     };
     let evaluation: d::Evaluation<f64> =
-        d::evaluate(&doc.inner, None, &d::CancelToken::new(), &opts, tol);
-    SolvedPoses(
+        d::evaluate(&doc.inner, None, &d::CancelToken::new(), &opts, tol)
+            .map_err(|run| super::value::stopped_err(py, &doc.inner, &run))?;
+    Ok(SolvedPoses(
         d::SolvedPoses::of(&doc.inner, &evaluation),
         Arc::new(doc.inner.clone()),
         Arc::new(evaluation),
-    )
+    ))
 }
 
 /// The **relative-freedom partition**: the recipe's components over its

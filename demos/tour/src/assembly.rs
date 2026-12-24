@@ -388,7 +388,7 @@ fn store(ws: &Workspace) -> Arc<dyn PartResolver> {
 }
 
 fn run(doc: &ProfileDoc, opts: &EvalOptions, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), opts, tol)
+    evaluate::<f64>(doc, None, &CancelToken::new(), opts, tol).expect("nothing stops the run")
 }
 
 /// The structural census the A4 acceptance identity compares: shells,
@@ -1262,7 +1262,7 @@ fn poses(
             &CancelToken::new(),
             &with_store(ws),
             tol,
-        );
+        ).expect("nothing stops the run");
         let counters = format!(
             "swing -> {degrees} deg: recomputed {} node(s), reused {}",
             ev.recomputed, ev.reused

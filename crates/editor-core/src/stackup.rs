@@ -282,7 +282,7 @@ pub enum BindingViolation {
     /// canceled prefix validates nothing.
     Incomplete,
     /// The `f64` evaluation (or a pass) ran out of its member budget
-    /// ([`EvalOutcome::Exhausted`]): a prefix validates nothing.
+    /// ([`crate::Halted::Exhausted`]): a prefix validates nothing.
     Exhausted {
         /// The budget it ran out of.
         budget: u64,
@@ -2149,8 +2149,9 @@ mod tests {
         BindingViolation, BuildIdentity, Chamber, Drift, RSS_BLOCKER_LEAD, Record, RecordReading,
         Rss, SensitivityOutcome, Unavailable, Unread, pass_opts, render_rss, stamped,
     };
-    use crate::eval::{CancelToken, Evaluation, evaluate};
+    use crate::eval::{CancelToken, Evaluation};
     use crate::program::ProfileDoc;
+    use crate::test_support::evaluate;
     use crate::{VarId, VarName};
     use geom_core::{Dual64, Tol};
 

@@ -1068,6 +1068,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::ValueNotRemoved { .. }
         | Refusal::Draft(_)
         | Refusal::PlacementFails { .. }
+        | Refusal::Stopped(_)
         | Refusal::StrandedPick { .. }
         | Refusal::InTheProduct { .. }
         | Refusal::NotInTheProduct { .. }
