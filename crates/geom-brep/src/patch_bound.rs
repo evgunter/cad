@@ -1349,7 +1349,8 @@ fn nearest_to_zero(vectors: &[[Interval; 3]]) -> Option<[f64; 3]> {
         let to: [f64; 3] = core::array::from_fn(|c| back[c] - x[c]);
         let (gain, length) = (-dot(x, to), dot(to, to));
         // Within a hundredth of the squared distance no vector lies back.
-        if !(gain > 0.01 * dot(x, x)) || !(length > 0.0) {
+        let lies_back = gain > 0.01 * dot(x, x) && length > 0.0;
+        if !lies_back {
             break;
         }
         let step = (gain / length).min(1.0);
