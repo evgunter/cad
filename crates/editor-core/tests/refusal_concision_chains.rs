@@ -3861,8 +3861,8 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 side: 3,
             },
         ),
-        tried("Match(twice)", M::StrutTwice { struts: [1, 2] }),
-        tried("Match(walls)", M::WallsUndecided { loop_index: 0 }),
+        tried("Match/StrutTwice", M::StrutTwice { struts: [1, 2] }),
+        tried("Match/WallsUndecided", M::WallsUndecided { loop_index: 0 }),
         tried(
             "Match(cross)",
             M::StrutsCross {

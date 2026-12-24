@@ -296,16 +296,17 @@ fn struts_that_share_a_point_build_the_convex_hull() {
     // scaled by 1 - t and the circle scaled by t: area A(1-t)^2 +
     // P r t(1-t) + pi r^2 t^2.
     let holds = |doc: &ProfileDoc, radius: f64| {
+        let ev = run(doc, &EvalOptions::default());
         let want = 6.0
             * (200.0 / 3.0 + 60.0 * radius / 6.0 + std::f64::consts::PI * radius * radius / 3.0);
-        let (volume, pad) = volume(doc, loft);
+        let (volume, pad) = volume(&ev, loft);
         assert!(
             (volume - want).abs() <= pad + 1e-9 * want,
             "radius {radius}: volume {volume} ± {pad} against {want}"
         );
+        names_in(&ev, loft)
     };
-    holds(&doc, 4.0);
-    let before = names(&doc, loft);
+    let before = holds(&doc, 4.0);
     let walls: Vec<[&LoftRim; 2]> = before
         .iter()
         .filter(|n| n.kind == editor_core::EntityKind::Face)
@@ -337,8 +338,7 @@ fn struts_that_share_a_point_build_the_convex_hull() {
         },
     )
     .0;
-    holds(&smaller, 3.0);
-    assert_eq!(names(&smaller, loft), before, "the edit renames nothing");
+    assert_eq!(holds(&smaller, 3.0), before, "the edit renames nothing");
 }
 
 /// A box of two squares of side 2, one over the other, joined corner to
