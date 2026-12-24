@@ -1376,7 +1376,7 @@ pub enum SplitFinishError {
     /// ([`super::section_cones`]), escalated. No input is known to reach
     /// it: two sides of different cones within the band of one line at
     /// the pinch refuse earlier, in the boolean that made the pinch
-    /// (`ReduceRead::VertexFaceSide`, `geom_brep::EntersRead::Enters`) or in the reduction
+    /// (`VertexFaceRead::Plane`, `geom_brep::EntersRead::Enters`) or in the reduction
     /// ([`super::SplitReduceError::SectionGermsEscalated`]), or read
     /// decided. Guarded by
     /// `split_through_a_union_pinch::no_tilt_in_the_band_reaches_the_cone_corner_escalation`,
@@ -1866,7 +1866,7 @@ impl SplitFinishError {
                 "which side of a cut face is material cannot be read: its outline has \
                  an edge whose winding the kernel does not read (spiric edges pinched \
                  near a torus's inner equator, or a spline edge whose area it cannot \
-                 enclose), or is a lone vertex. Recourse: {}",
+                 enclose), or is a single point or not drawn yet. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::NestingContradiction { hole } => {
