@@ -201,7 +201,7 @@ impl ViewerBehavior<'_> {
                 ui.weak("select a feature");
             }
             Selection::Node(_) | Selection::Body(_) => {
-                if let Some(node) = selection.seat_node() {
+                if let Some(node) = selection.node(self.session.doc()) {
                     // `live()`: a deleted node has no surface because it
                     // has no node, and the header has already said which.
                     if standing.live() {
