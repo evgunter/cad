@@ -1388,7 +1388,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             } else {
                 Vec::new()
             };
-            iso_schedule(PcurveMintRead::SharedRow.key(), stated)
+            iso_schedule(PcurveMintRead::SharedRow, stated)
         }
         // **The boundary-iso arms: an INTERSECTION seam, and any other
         // carrier but a circle in every form but a tangency — a LINE rim,
