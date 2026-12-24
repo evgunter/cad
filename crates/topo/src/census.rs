@@ -1056,7 +1056,7 @@ fn marked(list: &[bool], arrival: Option<u32>) -> bool {
 /// inside one arrival, so neither another copy nor another pass reads
 /// them differently. No gate of the part has read them: a body's finish
 /// confirms the records it is handed and searches for no other meeting
-/// ([`confirm_only`]), so this is the one search.
+/// ([`confirm_only`](fn@confirm_only)), so this is the one search.
 ///
 /// An arrival is **clean** where each of its part's pairs is decided clear
 /// ([`read_candidate`]): none stands or is left unread, and no decision on
@@ -1074,7 +1074,7 @@ fn marked(list: &[bool], arrival: Option<u32>) -> bool {
 /// The search is off the log (ledger row F69), because how many arrivals it
 /// reads is the scalar's ([`crate::finish::Parts`]): each pair's decisions
 /// by [`PairReads::pair`], and the candidates the box queries mark by
-/// [`k_stats::unlogged`](geom_core::k_stats::unlogged) around them all. What
+/// [`geom_core::k_stats::unlogged`] around them all. What
 /// is held off is what [`read_candidate`] leaves off the log at every pair,
 /// a clear pair's; whatever stands, is unread or escalated is logged where
 /// it is read in place.
@@ -15665,8 +15665,8 @@ fn edges_meet<T: geom::StoresFoot>(
         None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            // The run is listed first, by each point read inside both, and
-            // what lies beside it after.
+            // The run is listed first, by its witness, and what lies
+            // beside it after.
             Some(m) if m.overlap => {
                 let alone = settled && all.iter().all(|m| m.overlap);
                 read(EdgesMeeting::Along {

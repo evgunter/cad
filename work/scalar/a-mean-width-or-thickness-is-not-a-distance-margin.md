@@ -336,7 +336,7 @@ A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says n
 
 ## The reader on a plane, measured (2026-12-23)
 
-`crates/topo/src/loop_winding/turn.rs` reads the turn behind `loop_winding`'s planar doors, for the ring runs, `loop_holds_outer`, `merged_outline_ring`, the splitter's `loop_sense`, check 6 on a plane and the fate cut. Of unit 3, `certify_section_area`, the sweep's `loop_turn` and `contact`, and check 6's silence where a turn is not read still stand.
+`crates/topo/src/loop_winding/turn.rs` reads the turn behind `loop_winding`'s planar doors, for the ring runs, `loop_holds_outer`, `merged_outline_ring`, the splitter's `loop_sense`, check 6 on a plane and the fate cut. The rest of unit 3 followed: its two sections are below.
 
 Counted once, at `ed2ecfdbd8f`, by an instrument that is not in the tree: every loop that the fast suites of `topo` and `profile` read at ε 1e-9, by the old mean width and by the new reader. Of 53,245 readings 178 refused, none was read the other way, and 157 were read that the mean width held in band. Of the 178, 170 have no point ε off every edge, 5 cross themselves, and 3 are seen edge-on, on a face planted across its loop. The area alone reads every loop that the reader reads there. The point is for thin tails and wedges, which the suites' own bodies do not hold.
 
@@ -344,9 +344,39 @@ An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edg
 
 What is refused beyond the rule is a loop whose point the search misses (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
 
+## Unit 3, first half: the section and the contact cap ask the reader (2026-12-24)
+
+**Built**, PR 10664. `certify_section_area` and the contact
+cap's `loop_turn` are gone. The splitter's join decides nothing by a
+section's turn, so it asks topology alone what a section bounds, and its
+later stages ask the reader, as they did. The cap asks the reader through
+`Construct::planar_loop_winding`. Unit 3's other half is
+the section below. **What stands** after both is units 4 to 6, which
+neither touches.
+
+A section that is a strip `w` wide, at `f64`, alike at ε 1e-6, 1e-9 and
+1.37e-12 but where said. The corner is a brick's between two roofs (three
+segments), the edge a cylinder's sharp one under one roof (a segment and an
+arc), and the wall a thin one with a round side:
+
+| strip | before: the section and the split | the section | the split |
+|---|---|---|---|
+| corner, 1.5ε | a kernel defect, `DegenerateSection` | which way the loop turns is undecided | the same |
+| corner, 2.5ε, 5ε | refused, mean width | measured | refused: two faces of the thin piece on one plane |
+| corner, 9ε, 12ε | refused, mean width | measured | cut, both pieces valid at rest |
+| edge, 1.5ε | refused, mean width | which way the loop turns is undecided | the same |
+| edge, 2.5ε to 9ε | refused, mean width | measured | refused: two edges of a piece that meet at a vertex |
+| edge, 12ε | refused, mean width | measured | refused: the sign of a volume of 1e-17 m³, and move the plane; cut at ε 1e-6 |
+| wall, 12ε | refused, mean width | measured | cut, both pieces valid at rest |
+
+So the reader's 2ε is what a section query is refused by, and what the split
+refuses past it is a thing asked of the thin *body* that it makes. The
+Booleans of the cut pieces keep the operands' volume wherever they build, and
+none ends as a defect.
+
 ## What check 6 passed unread, measured (2026-12-24)
 
-Check 6 on a plane now refuses a turn that it does not read (`ValidationError::LoopTurnUndecided`). It is unit 3's last site but the copies of the sum.
+Check 6 on a plane now refuses a turn that it does not read (`ValidationError::LoopTurnUndecided`). It is unit 3's other half.
 
 Counted before it was built, by an instrument that is not in the tree, on main at `5bda9cfde`: every loop of a planar face that the arm read in the fast suites of `topo`, `sweep`, `verbs`, `editor-core`, `step-import` and `step-export` (13,464 tests, about 260,000 loops), at ε 1e-6, 1e-9 and 1.37e-12, the least that is admitted. The three runs have the same bodies.
 
