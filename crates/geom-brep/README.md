@@ -614,28 +614,42 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
+- A tangency that is stated and joins the faces smoothly is smooth
+  whatever is known of its bend. Where the faces fold back on each other
+  the bend tells a slit from a cusp, and one that is not decided leaves
+  the class undecided.
 - The edge keeps no record of it.
 - An operation that changes the named surface restates the description and
   certifies the fit again, or refuses.
 
 The edge says only which support of which band it runs along
 (`BandRow`), and `DescribedContact` is the one test of whether the face
-across still lies there: the same stored numbers, whatever holds them, an
-approximating support by its fit. The stations still read which way the
-two materials lie, and can refute a chamfer's crossing. *Not yet*: a
-scalar that cannot say that two stored numbers are the same (a dual, the
-symbolic one) reads every such edge as any other; and no operation makes
-such an edge
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+across still lies there: the same stored numbers, whatever holds them
+(`geom::Surface::same_values`). So the same plane in another frame, or with
+`−0.0` for `0.0`, is another surface to it, and the edge is measured. The
+stations still read which way the two materials lie, and can refute a
+chamfer's crossing. A glue that moves a support to another record restates
+the band on it, and one that a band does not follow refuses
+(`BandUnrestated`). An offset of a support refuses (`BlendSupport`).
+*Not yet*:
+
+- a support that is no plane, cylinder or sphere refuses at the edge's
+  certificate (`UnservedSupport`;
+  `work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`);
+- a scalar that cannot say that two stored numbers are the same (a dual,
+  the symbolic one) reads every such edge as any other;
+- no operation makes such an edge
+  (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
 curve (`Tangent`), a conventional description of it is refused,
 `TangentNotIntrinsic`. This is asked only of the kinds that the
 certificate can prove (`tangent_certificate_lane`), and not beside a
-spline face. Where the surfaces agree to a higher order and leave the
-curve undetermined (`SmoothUnderdetermined`), nothing better can be
-asked for. The normal and the curvature are read from each face's chart
+spline face. Where the surfaces leave the curve undetermined
+(`SmoothUnderdetermined`), nothing better can be asked for: they agree to
+a higher order, or, along a blend's band, no bound on how they part is
+known. The normal and the curvature are read from each face's chart
 at the edge's pcurve point, so a spline face is classed and marked as an
 analytic one is.
 

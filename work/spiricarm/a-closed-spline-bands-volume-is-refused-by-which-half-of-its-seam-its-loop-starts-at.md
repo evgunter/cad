@@ -22,9 +22,14 @@ at the loop's first half-edge, so where the rim that follows it runs against
 rectangle away, and the trimmed lane refuses. The same face with its seam
 named at the column `u = 1` lifts to `[0, 1]` and is measured.
 
-`crates/sweep/tests/a_bands_edges_read_as_its_description_says.rs`'s
-`drilled_and_blended` names the seam at `u = 1` for this reason. With `0.0` in
-its place the ball's body reproduces the refusal at the run's default ε.
+**A body.** A rod of radius 0.010 about `x` with a blind hole of radius
+0.003 about `y`, its mouth blended by a ball of 0.0005 whose band the kernel fits
+(`OffsetFitLane::fit_blend_spec`, a closed stretch), assembled by hand with
+the band's seam a chart line of the fit. With the seam named at the column
+`u = 0` the final checks refuse as above at ε 1e-9; at `u = 1` they pass. The
+builder is `drilled_and_blended` in
+`crates/sweep/tests/a_bands_edges_read_as_its_description_says.rs` at commit
+`fb7a1875347`.
 
 What is needed: the lane reads a closed loop's lift moved by the period that
 puts it on the net's domain, where one does.
