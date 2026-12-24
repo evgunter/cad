@@ -2557,3 +2557,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 19:51Z **PR 10803 (part C, thin tubes) is frozen** at `a3ee83e051` on `5ab24b01fe`: letter H, because it lets a certificate read pairs that were refused; full tier, two reviewers at once. The byte is drawn next.
 
 2026-12-24 19:51Z **PR 10803 is out to its two reviewers** (draws branch). Its lane takes the two bodies of the viewer's random edits that the gate refuses. **The merge lane checked the reds filed as main's:** seven also fail on the gate for a reason of its own, 21 pass now, seven rows are new; the text is `probes/landing-notes/reds-table-check.md` on `embedgate/review-briefs`, for the census lane.
+
+2026-12-24 19:53Z **`rounded_outlines…` is not a missing direction** (cones lane; 65,386 splits under every search schedule): the deep pairs all hold a cell off its cone face, because a cone face's window is its whole turn. If a trial frees the body the lane takes EMBEDWALK's row `a-cone-faces-walk-window-is-its-whole-turn` in place of the direction PR: off main, M, one review.
