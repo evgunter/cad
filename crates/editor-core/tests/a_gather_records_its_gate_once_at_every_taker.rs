@@ -145,6 +145,7 @@ fn census_question(verdict: &str) -> bool {
     [
         "topo::CensusRead::",
         "topo::CensusSpeedRead::",
+        "topo::LineWedgeRead::",
         "topo::PointTouchRead::",
     ]
     .iter()
