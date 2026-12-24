@@ -32,7 +32,8 @@ a fit does not bound either.
 
 ## What reads the pair afterwards
 
-- **On main, nothing that does not repeat the mistake.** A corner's sector
+- **On main, nothing independent reads such a pair, which is why this is P1.**
+  A corner's sector
   readings (check 9's corner arm and `loop_crossing.rs`) ask the same `tied` of
   the same slopes (`validate.rs` `ray_pair`, line 11322) and answer two rays. The
   certificate's kept ties (`injective.rs`, line 1446) hold none for the pair.
@@ -45,6 +46,13 @@ a fit does not bound either.
   evidence: with none kept it must part the two faces itself, or refuse. So a
   hidden tie should end there as a refusal, `Uncertified`. That is read from the
   code and not run.
+
+## First, a body
+
+This is from reading the code, so the first step is a body that passes and should
+not. The pockets in `crates/topo/src/census/fitted_slope_rows.rs`, which land with
+the self-touch fix, carry a spline edge whose slope is set by hand and are the
+place to start.
 
 ## What a fix takes
 
