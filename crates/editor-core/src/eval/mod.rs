@@ -7469,6 +7469,18 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
 /// no index, once per member of the indices it reaches otherwise
 /// ([`members::eval_family`]), and refused where it reaches two
 /// indices neither of which is within the other.
+///
+/// **It runs beside other nodes, on any thread, in any order the reads
+/// allow** ([`crew`]), so its answer is made of its arguments alone:
+///
+/// - another node's result only through `slots`, which refuses one that
+///   this node does not declare that it reads;
+/// - nothing that the calling thread holds, unless
+///   [`geom_core::k_stats::Spawner`] carries it: a thread-local set around
+///   the run is not set here;
+/// - nothing recorded past the run's `aside`, and no count or order shared
+///   between nodes: what must follow the document's order is joined where
+///   the run ends.
 #[allow(clippy::too_many_arguments)] // eval_node's inputs, and the chains
 fn eval_any<T>(
     doc: &Doc<ProfileProgram>,
