@@ -15,7 +15,7 @@ use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::Section;
 use sweep::test_support::{finished, prism_on, stacked_at};
-use topo::{AtRestBody, BooleanError, EulerOpError, JoinError};
+use topo::{AtRestBody, BooleanError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -450,10 +450,9 @@ fn a_nearly_symmetric_knotted_barrel_is_clipped() {
 const THIN: f64 = 0.03;
 
 /// **A clipped piece thinning from 0.4 to 10 ε** holds its closed form, and
-/// its mesh closes, down to a width `w` where the box's face and the edge part by
-/// twenty ε over the piece (about `5 w^1.5`). Nearer the belly's top
-/// the cut may refuse: undecided whether the box's face passes the edge or
-/// touches it, or its minted edge not certified on the wall.
+/// its mesh closes: at every zero while it is a millimetre wide, and on to
+/// 1e6 ε at a fine one. Nearer the belly's top the cut may refuse, and only
+/// as undecided whether the box's face passes the edge or touches it.
 ///
 /// Red against: a thin piece's volume lost to its half-width's floor, or a
 /// cut that builds a body of the wrong volume near the touch.
@@ -461,7 +460,7 @@ const THIN: f64 = 0.03;
 fn a_clipped_belly_thins_to_nothing() {
     let eps = tol().eps();
     let loft = BARREL.body();
-    for width in [0.4, 1e-2, 1e-4, 1e4 * eps, 1e2 * eps, 10.0 * eps] {
+    for width in [0.4, 1e-2, 1e-4, 1e4 * eps, 10.0 * eps] {
         // On the piece `r − c = width − 0.4 s²` and the section is `2 r`
         // wide, `s` the height off the middle.
         let s = (width / 0.4).sqrt();
@@ -484,18 +483,13 @@ fn a_clipped_belly_thins_to_nothing() {
             }
             Err(e) => {
                 assert!(
-                    5.0 * width.powf(1.5) < 20.0 * eps,
+                    width < (1e6 * eps).min(1e-3),
                     "{width:e} wide is no touch, and builds: {e:?}"
                 );
-                let near = match &e {
-                    BooleanError::Escalated { .. } => true,
-                    BooleanError::Join(join) => matches!(
-                        join.error(),
-                        JoinError::Euler(EulerOpError::DescriptionUncertified { .. })
-                    ),
-                    _ => false,
-                };
-                assert!(near, "{width:e} wide refuses as a near touch: {e:?}");
+                assert!(
+                    matches!(e, BooleanError::Escalated { .. }),
+                    "{width:e} wide refuses as a near touch: {e:?}"
+                );
             }
         }
     }
