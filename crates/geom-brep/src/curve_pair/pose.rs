@@ -687,9 +687,9 @@
 //! `EdgePairPose::Bend`), and by the lesser where both are. The first asks
 //! nothing of the bend and holds at any tip, the line in the conic's plane among
 //! them. **A root is dropped only where every end of either span is proved**
-//! (`EdgePairPose::PastEnd`) **either within `e` of the other curve or farther
-//! than that bound from it.** One farther is not `E`. One within `e` does not
-//! read clear, so where it is `E` it is on the list or held, and a held end
+//! (`EdgePairPose::PastEnd`) **either near the other curve or farther than that
+//! bound from it**, near being within `e`, or within
+//! `n = (√(e² − z²) − σz)/√(1 + σ²)` where 5 alone holds. One farther is not `E`. One near does not read clear of the other's carrier, so where it is `E` it is on the list or held, and a held end
 //! refuses the pair unless a found meeting's ring holds it. Otherwise the root is
 //! read through its window, as one on the spans is.
 //!
@@ -717,20 +717,20 @@
 //!   The walk from `P` then goes on to `N`, by 1 to 5 with it for `ρ`: at most
 //!   `√(e² + z²) + t` where `E` is met.
 //!
-//! **What the walk passes over.** On it the two can pass `e`, by `√(e² + z²) − e`
-//! and `s` or `t`, so where `P` is within that of `e` itself. Where `E` is met or
-//! held, `P` is read as `E`'s. Where `E` is near the conic's carrier and off its
-//! arc, it reads clear, and `P` is passed over. That takes by 2 a `P` from about
-//! `e − s` to `e`, and by 5 an arc that stops between `N` and `Q`. (Where `E` is
-//! held by the ring of a meeting across the extreme, only `E`'s own gap stands for
-//! `z` in the walk to it.)
+//! **A meeting is never passed over, where `e ≥ √5·z`.** Let `P` be within the zero.
 //!
-//! **The band is a premise:** `e ≥ √5·z`. By 1 and 2 a `P` within the zero has
-//! `|R| ≤ z` and `|H| ≤ 2z` at `Q`, so `E` is within `e` of the arc there, and is on
-//! the list or held: by 2 a near miss alone is passed over, and never a meeting.
-//! By 5 `|R| ≤ z` too, and `N` is within `e`, so `Q` is within `√(e² + z²)` or so of
-//! `E`. A meeting is passed over only where the arc stops between `N` and `Q` with
-//! the two in that last part of `e`; no pose is known that does.
+//! - By 1 and 2 `|R| ≤ z` and `|H| ≤ 2z` at `Q`. So `E` is within `e` of the arc
+//!   there, and is on the list or held.
+//! - By 5 too `|R| ≤ z` at `Q`. `N` is `h ≤ n` off `E`, `δ` of it in the plane, and
+//!   `H` moves by `σ` for each metre along. So `|H| ≤ √(h² − δ²) + σ(δ + z) ≤
+//!   h√(1 + σ²) + σz ≤ √(e² − z²)` at `Q`. So `Q` is within `e` of `E`, which is on
+//!   the list or held again, wherever the arc stops.
+//!
+//! **What is passed over is a near miss** within `√(e² + z²) − e` and `s` or `t` of
+//! `e` itself, which the walk takes past `e`. Where `E` is met or held, it is read as
+//! `E`'s. Where `E` is near the conic's carrier and off its arc, `E` reads clear and
+//! says nothing of it. (Where `E` is held by the ring of a meeting across the
+//! extreme, only `E`'s own gap stands for `z` in the walk to it.)
 //!
 //! # A found meeting need not be a root
 //!
@@ -1972,8 +1972,8 @@ fn line_conic<T: geom::StoresFoot>(
     let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
         if past(a, line.param(point)) || past(b, theta) {
-            let farthest = level.way_out(&k, den, level.gap(theta));
-            if farthest.is_some_and(|farthest| an_end_answers((a, b), farthest, band)) {
+            let way = level.way_out(&k, den, level.gap(theta));
+            if way.is_some_and(|way| an_end_answers((a, b), &way, band)) {
                 return Ok(None);
             }
         }
@@ -2073,24 +2073,32 @@ fn first_road<R: PartialEq>(
     answers
 }
 
+/// How a root past a span's end is walked out to ([`Slant::way_out`]; module
+/// docs, "A root past a span's end").
+struct WayOut<T> {
+    /// The most that the two are apart on the way.
+    farthest: T,
+    /// How near the other curve an end is that answers for what it cuts off.
+    near: T,
+}
+
 /// **Whether a root past an end of either span leaves what the spans hold of
 /// its stretch to that end** (`EdgePairPose::PastEnd`, a proof's inequalities;
-/// module docs, "A root past a span's end"): every end of either is proved
-/// within the escalation of the other curve, or past `farthest`, the most that
-/// the way out to the root parts the two ([`Slant::way_out`]).
+/// module docs, "A root past a span's end"): every end of either is proved as
+/// near the other curve as answers for the root, or farther than the way out to
+/// it takes the two.
 fn an_end_answers<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
-    farthest: T,
+    way: &WayOut<T>,
     band: Band,
 ) -> bool {
-    let e = band.escalate_width().at::<T>();
     let settled = |s: &Span<'_, T>, other: &Span<'_, T>| {
         s.ends().all(|(_, end)| {
             let near = other.carrier().eval(foot(other, end, band));
             proved(
                 EdgePairPose::PastEnd,
-                clearance(other.carrier(), end) - farthest,
-            ) || proved(EdgePairPose::PastEnd, e - (near - end).norm())
+                clearance(other.carrier(), end) - way.farthest,
+            ) || proved(EdgePairPose::PastEnd, way.near - (near - end).norm())
         })
     };
     settled(a, b) && settled(b, a)
@@ -2196,13 +2204,13 @@ impl<T: Decide> Slant<T> {
         })
     }
 
-    /// **The most that the two are apart on the way out** from a pair within the
-    /// escalation, along the conic `k` to a root `gap` off, the lesser of the two
-    /// bounds where both are proved (`EdgePairPose::Bend` and
-    /// `EdgePairPose::Turn`, proofs' inequalities; module docs, "A root past a
-    /// span's end"): `None` where neither is, the line leaning over a tip tighter
-    /// than the band. `den` is the line's cosine with the conic's axis.
-    fn way_out(&self, k: &dyn Conic<T>, den: T, gap: T) -> Option<T> {
+    /// **The way out** from a pair within the escalation, along the conic `k` to a
+    /// root `gap` off, by the lean and by the bend (`EdgePairPose::Turn` and
+    /// `EdgePairPose::Bend`, proofs' inequalities; module docs, "A root past a
+    /// span's end"): the better of the two where both are proved, and `None` where
+    /// neither is, the line leaning over a tip tighter than the band. `den` is the
+    /// line's cosine with the conic's axis.
+    fn way_out(&self, k: &dyn Conic<T>, den: T, gap: T) -> Option<WayOut<T>> {
         let held = |turn: T| proved(EdgePairPose::Turn, self.zero - turn);
         let apart = |off: T| (self.e.powi(2) + off.powi(2)).sqrt();
         let (bend, across) = (k.curvature_hi(), self.e + gap + self.zero);
@@ -2210,10 +2218,17 @@ impl<T: Decide> Slant<T> {
         let by_bend = (proved(EdgePairPose::Bend, T::one() / bend - across) && held(turn))
             .then(|| apart(gap) + turn);
         let whole = self.lean() + self.lean();
-        let by_swing = held(whole).then(|| apart(self.zero) + whole);
-        match (by_bend, by_swing) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
+        let by_lean = held(whole).then(|| apart(self.zero) + whole);
+        let sine = den.abs();
+        let near = ((self.e.powi(2) - self.zero.powi(2)).sqrt() - sine * self.zero)
+            / (T::one() + sine.powi(2)).sqrt();
+        match (by_bend, by_lean) {
+            (Some(farthest), None) => Some(WayOut { farthest, near }),
+            (by_bend, Some(farthest)) => Some(WayOut {
+                farthest: by_bend.map_or(farthest, |by_bend| by_bend.min(farthest)),
+                near: self.e,
+            }),
+            (None, None) => None,
         }
     }
 
