@@ -14,9 +14,9 @@ use geom::{Surface, SurfaceKind};
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 use topo::query::{LeanRun, face_lean};
 
-type Doc = ProfileDoc;
+pub type Doc = ProfileDoc;
 type Loops = Vec<LoopProgram<Formula>>;
-type Build = Box<dyn Fn() -> (Doc, RecipeNodeId)>;
+pub type Build = Box<dyn Fn() -> (Doc, RecipeNodeId)>;
 
 fn doc() -> Doc {
     ProfileDoc::empty_derived("leanprobe", Tol::witness())
@@ -240,7 +240,7 @@ pub fn sample_faces(body: &topo::AtRestBody<f64>, chordal: f64, n: u32) -> Vec<F
 }
 
 pub fn unit(v: Vec3<f64>, band: Band) -> UnitVec3<f64> {
-    UnitVec3::new(v * (1.0 / v.norm()), "probe_pull", band).unwrap()
+    UnitVec3::new(v * (1.0 / v.norm()), topo::PoseQueryRead::UnitNorm, band).unwrap()
 }
 
 pub fn global_pulls(count: u32) -> Vec<Vec3<f64>> {
@@ -343,7 +343,7 @@ pub fn full() -> Formula {
     Formula::turn_over(1).unwrap()
 }
 
-fn zoo() -> Vec<(&'static str, Build)> {
+pub fn zoo() -> Vec<(&'static str, Build)> {
     let sq = || polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
     let mut z: Vec<(&'static str, Build)> = Vec::new();
     z.push(("box", Box::new(move || extruded(vec![sq()], 1.0))));
@@ -589,6 +589,197 @@ fn zoo() -> Vec<(&'static str, Build)> {
             revolved(
                 vec![polygon(&[(0.0, 0.0), (1.0, 2.0), (0.0, 2.0)])],
                 ang(0.5),
+            )
+        }),
+    ));
+
+    let cut =
+        |solid: fn() -> (Doc, RecipeNodeId), xs: (f64, f64), ys: (f64, f64), z0: f64, dz: f64| {
+            move || {
+                let (doc, solid) = solid();
+                let (doc, tool) = block_on(doc, solid, xs, ys, z0, dz);
+                insert(
+                    doc,
+                    Node::Subtract {
+                        from: BodyRead::plain(Operand::output(solid, 0)),
+                        tool: Bodies::spelled(vec![tool.into()]),
+                    },
+                )
+            }
+        };
+    fn rod3() -> (Doc, RecipeNodeId) {
+        extruded(vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap()], 3.0)
+    }
+    fn frustum() -> (Doc, RecipeNodeId) {
+        revolved(
+            vec![polygon(&[(0.3, 0.0), (1.5, 0.0), (0.6, 2.0), (0.3, 2.0)])],
+            full(),
+        )
+    }
+    fn ball2() -> (Doc, RecipeNodeId) {
+        revolved(
+            vec![LoopProgram::Chain(vec![
+                ProgramStep::At(pt(0.0, -1.0)),
+                arc((0.0, 0.0), (0.0, 1.0), true),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            full(),
+        )
+    }
+    fn torus2() -> (Doc, RecipeNodeId) {
+        revolved(vec![LoopProgram::circle(2.0, 0.0, 0.5).unwrap()], full())
+    }
+    z.push((
+        "rod-window",
+        Box::new(cut(rod3, (0.5, 1.5), (-0.3, 0.3), 1.0, 1.0)),
+    ));
+    z.push((
+        "rod-slot",
+        Box::new(cut(rod3, (-1.5, 1.5), (-0.3, 0.3), 1.0, 1.0)),
+    ));
+    z.push((
+        "rod-flat",
+        Box::new(cut(rod3, (0.8, 1.5), (-1.5, 1.5), 0.5, 2.0)),
+    ));
+    z.push((
+        "frustum-window",
+        Box::new(cut(frustum, (0.5, 2.0), (0.8, 1.2), -0.2, 0.4)),
+    ));
+    z.push((
+        "ball-window",
+        Box::new(cut(ball2, (0.5, 1.5), (-0.2, 0.2), -0.2, 0.4)),
+    ));
+    z.push((
+        "torus-window",
+        Box::new(cut(torus2, (2.2, 3.0), (-0.2, 0.2), -0.2, 0.4)),
+    ));
+    z.push((
+        "wedge-thin",
+        Box::new(|| extruded(vec![polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1e-4)])], 1.0)),
+    ));
+    z.push((
+        "wedge-thinner",
+        Box::new(|| extruded(vec![polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 3e-8)])], 1e-3)),
+    ));
+    z.push((
+        "sliver-plate",
+        Box::new(|| {
+            extruded(
+                vec![polygon(&[(0.0, 0.0), (2.0, 0.0), (2.0, 2e-6), (0.0, 1e-6)])],
+                1.0,
+            )
+        }),
+    ));
+    z.push((
+        "comb",
+        Box::new(|| {
+            extruded(
+                vec![polygon(&[
+                    (0.0, 0.0),
+                    (3.0, 0.0),
+                    (3.2, 1.0),
+                    (2.4, 1.0),
+                    (2.3, 0.2),
+                    (1.7, 0.2),
+                    (1.5, 1.0),
+                    (0.9, 1.0),
+                    (0.8, 0.2),
+                    (0.4, 0.3),
+                    (0.3, 1.0),
+                    (-0.2, 1.0),
+                ])],
+                0.5,
+            )
+        }),
+    ));
+    z.push((
+        "slotted-plate",
+        Box::new(|| {
+            extruded(
+                vec![
+                    polygon(&[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)]),
+                    polygon(&[(0.5, 0.5), (0.5, 1.5), (1.5, 1.5), (1.5, 0.5)]),
+                    polygon(&[(2.0, 0.9), (2.0, 1.1), (3.5, 1.1), (3.5, 0.9)]),
+                ],
+                0.3,
+            )
+        }),
+    ));
+    z.push((
+        "cyl-sector-thin",
+        Box::new(|| {
+            revolved(
+                vec![polygon(&[(1.0, 0.0), (1.2, 0.0), (1.2, 1.0), (1.0, 1.0)])],
+                ang(0.3),
+            )
+        }),
+    ));
+    z.push((
+        "cone-sliver",
+        Box::new(|| {
+            revolved(
+                vec![polygon(&[(1.0, 0.0), (1.5, 0.0), (1.2, 1.5), (1.0, 1.5)])],
+                ang(0.05),
+            )
+        }),
+    ));
+    z.push((
+        "torus-sliver",
+        Box::new(|| revolved(vec![LoopProgram::circle(2.0, 0.0, 0.5).unwrap()], ang(0.05))),
+    ));
+    z.push((
+        "cone-steep",
+        Box::new(|| revolved(vec![polygon(&[(0.0, 0.0), (2.0, 0.2), (0.0, 0.2)])], full())),
+    ));
+    z.push((
+        "cone-needle",
+        Box::new(|| {
+            revolved(
+                vec![polygon(&[(0.0, 0.0), (0.1, 2.0), (0.0, 2.0)])],
+                ang(4.0),
+            )
+        }),
+    ));
+    z.push((
+        "torus-hole-strip",
+        Box::new(|| {
+            revolved(
+                vec![LoopProgram::Chain(vec![
+                    ProgramStep::At(pt(0.13946950299855743, 0.19470917115432526)),
+                    arc(
+                        (0.6, 0.0),
+                        (0.13946950299855743, -0.19470917115432526),
+                        true,
+                    ),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])],
+                ang(2.0),
+            )
+        }),
+    ));
+    z.push((
+        "torus-hole-half",
+        Box::new(|| {
+            revolved(
+                vec![LoopProgram::Chain(vec![
+                    ProgramStep::At(pt(0.6, 0.5)),
+                    arc((0.6, 0.0), (0.6, -0.5), true),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])],
+                ang(2.0),
+            )
+        }),
+    ));
+    z.push((
+        "torus-hole-half-wide",
+        Box::new(|| {
+            revolved(
+                vec![LoopProgram::Chain(vec![
+                    ProgramStep::At(pt(1.0, 0.5)),
+                    arc((1.0, 0.0), (1.0, -0.5), true),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])],
+                ang(1.0),
             )
         }),
     ));
@@ -1088,7 +1279,7 @@ fn the_bounds_against_a_marched_run() {
     );
 }
 
-fn eval_boxed(doc: &Doc) -> Evaluation<geom_core::Interval> {
+pub fn eval_boxed(doc: &Doc) -> Evaluation<geom_core::Interval> {
     editor_core::evaluate::<geom_core::Interval>(
         doc,
         None,
@@ -1178,7 +1369,7 @@ fn the_atom_at_both_scalars_against_samples() {
             for lean in WAYS {
                 let rule = [GeomPred::FaceLean {
                     pull: pull.clone(),
-                    lean,
+                    leans: editor_core::LeanSet::just(lean),
                 }];
                 let got = select_where(
                     &ev,
@@ -1358,7 +1549,7 @@ fn turned_copies_answer_alike() {
                         &selector,
                         &[GeomPred::FaceLean {
                             pull: pull.clone(),
-                            lean,
+                            leans: editor_core::LeanSet::just(lean),
                         }],
                         &doc.var_env::<f64>(),
                         Tol::witness(),
@@ -1485,7 +1676,7 @@ fn one_reading_boxed() {
                 <Interval as geom_core::Real>::from_f64(v.y),
                 <Interval as geom_core::Real>::from_f64(v.z),
             ),
-            "probe_pull",
+            topo::PoseQueryRead::UnitNorm,
             band,
         )
         .unwrap();

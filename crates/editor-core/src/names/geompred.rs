@@ -693,12 +693,15 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
     let read = match query::face_lean(body, face, pull, band) {
         Ok(read) => read,
         Err(error) => {
-            return leans
-                .holds([None, None])
-                .ok_or_else(|| SelectRefusal::LeanUnread {
-                    name: Box::new(name.clone()),
-                    error,
-                });
+            return (if mutant() == 31 {
+                Some(false)
+            } else {
+                leans.holds([None, None])
+            })
+            .ok_or_else(|| SelectRefusal::LeanUnread {
+                name: Box::new(name.clone()),
+                error,
+            });
         }
     };
     let decided = [read.with, read.against].map(|run| {
@@ -715,6 +718,13 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
             .ok()
             .map(|decided| decided.sign == Sign::Positive)
     });
+    let known = if mutant() == 32 {
+        [known[0], None]
+    } else if mutant() == 33 {
+        [known[0].or(Some(false)), known[1].or(Some(false))]
+    } else {
+        known
+    };
     match (leans.holds(known), decided) {
         (Some(held), _) => Ok(held),
         (None, [Err(source), _] | [Ok(_), Err(source)]) => Err(SelectRefusal::InBand {
@@ -1011,4 +1021,15 @@ mod census {
             panic!("{report}");
         }
     }
+}
+
+/// REVIEW PROBE: which mutant runs, 0 for none.
+fn mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("LEAN_MUTANT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    })
 }

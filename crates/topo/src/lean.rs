@@ -137,7 +137,7 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
     // The readings below take the normal the face's sense is told
     // against, which on a cone points off its axis on either nappe, so the
     // pull is turned where the material is on that normal's side.
-    let with = if view.sense().same_sense() {
+    let with = if view.sense().same_sense() || mutant() == 18 {
         pull.get()
     } else {
         -pull.get()
@@ -320,7 +320,12 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                     normal,
                     ruling: None,
                     // Its tube, or the inside of its hole.
-                    bends: T::one() / minor.min(*major - *minor),
+                    bends: T::one()
+                        / (if mutant() == 15 {
+                            *minor
+                        } else {
+                            minor.min(*major - *minor)
+                        }),
                 }
             }
         })
@@ -364,7 +369,11 @@ impl<T: geom_brep::ScalarLanes> Ruled<T> {
     fn slant_leaning(&self, e: Vec3<T>, spot: &Spot<T>, ruling: Vec3<T>) -> Slant<T> {
         let round = off_axis(self.axis, e).norm();
         let up = e.dot(self.axis);
-        let least = (-spot.normal.dot(self.axis) * up / self.cos).max(-round);
+        let least = if mutant() == 8 {
+            -round
+        } else {
+            (-spot.normal.dot(self.axis) * up / self.cos).max(-round)
+        };
         let climb = |out: T| out * self.sin + ruling.dot(self.axis) * up;
         let climb = climb(least).max(-climb(round)).max(T::zero());
         let aside = (round.powi(2) - least.max(T::zero()).powi(2)).max(T::zero());
@@ -378,7 +387,15 @@ impl<T: geom_brep::ScalarLanes> Ruled<T> {
     /// A line `long` from a point `off` the axis, and the most the surface
     /// bends over it: no nearer the axis than straight along the ruling.
     fn whole(&self, off: T, long: T) -> Option<(T, T)> {
-        quotient(self.cos, off - self.sin * long).map(|bends| (long, bends))
+        quotient(
+            self.cos,
+            if mutant() == 19 {
+                off
+            } else {
+                off - self.sin * long
+            },
+        )
+        .map(|bends| (long, bends))
     }
 
     /// As [`Self::whole`], with the line cut so short that it keeps off an
@@ -499,7 +516,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             .enumerate()
             .filter(|(edge, _)| *edge != rim.edge)
             .map(|(_, cover)| cover.distance_range(&Site::Point(rim.spot.at)).0)
-            .fold(size, T::min)
+            .fold(size, |a, b| if mutant() == 16 { a } else { a.min(b) })
     }
 
     /// **Where points inside the face are sought for the lean along `e`**:
@@ -550,7 +567,9 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         let spot = self.shape.under(y)?;
         // cover-reader: refuses — a point that is not decided inside is no
         // site, and a bound from below with fewer sites is lower.
-        (is_finite(spot.at) && inside_face(self.body, self.face, spot.at, self.band)).then(|| {
+        (is_finite(spot.at)
+            && (mutant() == 12 || inside_face(self.body, self.face, spot.at, self.band)))
+        .then(|| {
             let clear = self.clearance(spot.at);
             (spot, clear)
         })
@@ -563,6 +582,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             .map(|cover| cover.distance_range(&Site::Point(x)).0)
             .reduce(T::min)
             .map_or(T::zero(), claimed)
+            * T::from_f64(if mutant() == 2 { 2.0 } else { 1.0 })
     }
 
     /// **How far the face runs leaning along `e`, from below**, where it
@@ -611,7 +631,11 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
                         // `round/climb` a metre of it, and as the rulings
                         // part so do the two.
                         let part = T::one() + ruled.sin * quotient(advanced, off)?;
-                        quotient(climb, climb + round * part)
+                        if mutant() == 9 {
+                            Some(T::one())
+                        } else {
+                            quotient(climb, climb + round * part)
+                        }
                     })
                 };
                 let ways = [reach(ruling), reach(-ruling)];
@@ -683,7 +707,11 @@ fn both_ways<T: geom_brep::ScalarLanes>(sine: T, [a, b]: [(T, T); 2]) -> T {
         quotient(long * s * level, s * level + bends * long * (s + level))
             .map_or(T::zero(), |m| run(m, bends))
     };
-    (on(a) + ending(b)).min(ending(a) + on(b))
+    if mutant() == 7 {
+        on(a) + on(b)
+    } else {
+        (on(a) + ending(b)).min(ending(a) + on(b))
+    }
 }
 
 /// **How far the face runs leaning along `e`, from above.**
@@ -721,7 +749,13 @@ fn run_above<T: geom_brep::ScalarLanes>(
             // line's own, and square to each edge, which is how a strip is
             // narrow.
             let ways = core::iter::once(steepest).chain(rim.iter().map(|rim| rim.inward));
-            let crossed = ways.map(|way| quotient(sine * wide(way), steepest.dot(way).abs()));
+            let crossed = ways.map(|way| {
+                if mutant() == 3 {
+                    Some(sine * wide(way))
+                } else {
+                    quotient(sine * wide(way), steepest.dot(way).abs())
+                }
+            });
             least(most, crossed)
         }
         Shape::Ruled(ruled) => {
@@ -732,23 +766,42 @@ fn run_above<T: geom_brep::ScalarLanes>(
             let (_, off) = ruled.off_between((lo - base, hi - base));
             // A steepest line turns back along the rulings at most once,
             // and goes round the axis toward `e` alone.
-            let always = sine * (T::from_f64(2.0) * rulings + T::pi() * off);
+            let always = if mutant() == 4 {
+                sine * T::from_f64(2.0) * rulings
+            } else {
+                sine * (T::from_f64(2.0) * rulings + T::pi() * off)
+            };
             // Where it never turns back it is `1/√(1 − turning)` as long
             // as the rulings it passes.
-            let climbed = (T::one() - turning).max(T::zero()).sqrt();
+            let climbed = if mutant() == 13 {
+                T::one()
+            } else {
+                (T::one() - turning).max(T::zero()).sqrt()
+            };
             let climbed = quotient(sine * rulings, climbed);
             // `ds/dl` is at least `cos γ·(sin β sin φ)² / (off·√(1 − s²))`,
             // and `sin β cos φ = (s ± cos β sin γ)/cos γ` over the sines
             // from zero to the greatest.
             let tilt = e.dot(ruled.axis) * ruled.sin;
             let facing = tilt.abs().max((sine + tilt).abs()).max((sine - tilt).abs()) / ruled.cos;
-            let turned = (round.powi(2) - facing.powi(2)).max(T::zero());
+            let turned = if mutant() == 5 {
+                round.powi(2)
+            } else {
+                (round.powi(2) - facing.powi(2)).max(T::zero())
+            };
             let bent = quotient(half * sine.powi(2) * off, ruled.cos * turned);
             least(always, [climbed, bent])
         }
         // No farther than a great circle does from the sine's zero to its
         // greatest.
-        Shape::Sphere { radius, .. } => *radius * sine.powi(2) / (T::one() + level),
+        Shape::Sphere { radius, .. } => {
+            *radius * sine.powi(2)
+                / (if mutant() == 6 {
+                    T::from_f64(2.0)
+                } else {
+                    T::one() + level
+                })
+        }
         Shape::Ring {
             frame,
             major,
@@ -756,7 +809,10 @@ fn run_above<T: geom_brep::ScalarLanes>(
         } => {
             // A steepest line goes round the axis toward `e` alone, and
             // turns back round the tube at most once.
-            let always = sine * T::pi() * (*major + *minor * T::from_f64(5.0));
+            let always = sine
+                * T::pi()
+                * (*major + *minor * T::from_f64(5.0))
+                * T::from_f64(if mutant() == 14 { 0.1 } else { 1.0 });
             // It runs round the axis by at most this square, `sin²` of the
             // pull's angle off it over `1 − s²`. The normal turns by one
             // over the tube's radius along the tube, and round the axis by
@@ -766,8 +822,15 @@ fn run_above<T: geom_brep::ScalarLanes>(
             // without the hole's part: it is this argument that keeps it.
             let bent = quotient(off_axis(frame.axis(), e).norm_squared(), level.powi(2));
             let bent = bent.and_then(|round| {
-                let bend = (T::one() - round) / *minor - round / (*major - *minor);
-                quotient(half * sine.powi(2), bend.max(T::zero()) * level)
+                let bend = if mutant() == 1 {
+                    (T::one() - round) / *minor
+                } else {
+                    (T::one() - round) / *minor - round / (*major - *minor)
+                };
+                quotient(
+                    half * sine.powi(2),
+                    bend.max(T::zero()) * (if mutant() == 20 { T::one() } else { level }),
+                )
             });
             least(always, [bent])
         }
@@ -846,7 +909,7 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
             let x = curve.carrier().eval(at(1, 2));
             let height = (x - ruled.base).dot(ruled.axis);
             let (_, off) = ruled.off_between((height, height));
-            if !holds(quotient((x - ruled.base).dot(scaled), off)?) {
+            if mutant() != 10 && !holds(quotient((x - ruled.base).dot(scaled), off)?) {
                 return None;
             }
             continue;
@@ -859,7 +922,8 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
             // The sine at a point is this over the point's distance from
             // the axis, which is no less than the nearest one's, and what
             // leans nowhere counts as zero.
-            let (near, _) = ruled.off_between((lo - base, hi - base));
+            let (near, far) = ruled.off_between((lo - base, hi - base));
+            let near = if mutant() == 17 { far } else { near };
             let most = (piece.support(scaled) - from(scaled)).max(T::zero());
             if !holds(quotient(most, near)?) {
                 return None;
@@ -867,6 +931,17 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
         }
     }
     most
+}
+
+/// REVIEW PROBE: which mutant runs, 0 for none.
+pub(crate) fn mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("LEAN_MUTANT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    })
 }
 
 #[cfg(test)]
