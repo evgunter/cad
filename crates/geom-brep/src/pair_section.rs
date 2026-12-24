@@ -23,7 +23,12 @@
 //!   margin ([`ZeroVerdict`]): a coincidence (the sphere's centre on the
 //!   cylinder's axis) is a record its consumer keeps (D10), and a
 //!   tangency is classification data that refuses toward C7 wherever a
-//!   carrier is wanted;
+//!   carrier is wanted. An arm that lists its tangent locus over the
+//!   region (a tangent ruling, a touch point, a cone pair's touch on its
+//!   rulings) keeps the tangency only where the region reaches that
+//!   locus, by the one test that lists it (`where_reached`): one the
+//!   region is decided clear of lies past every face the operation
+//!   holds, so the pair cannot meet there;
 //! - **its components, where a closed form counts them**
 //!   ([`Components::Counted`]): each a loop, a point, or a curve or region
 //!   that reaches a surface's chart boundary ([`ComponentShape`]),
@@ -105,6 +110,7 @@
 pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
+use geom_core::scalar_map::MapScalar as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -540,14 +546,15 @@ impl<T: Decide> CylinderSpherePose<T> {
 // The section value
 // ---------------------------------------------------------------------
 
-/// What a `Zero` verdict that chose the arm means.
+/// What a `Zero` verdict among the section's ([`PairSection::decided`])
+/// means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZeroKind {
     /// The surfaces stand in a coincident pose (D10): the consumer keeps
     /// it as a record.
     Coincidence,
-    /// The surfaces are tangent along a component or at a point (C7):
-    /// classification data, no carrier.
+    /// The surfaces are tangent along a component or at a point (C7),
+    /// where the region reaches it: classification data, no carrier.
     Tangency,
 }
 
@@ -630,13 +637,24 @@ impl SectionDecision {
     }
 }
 
-/// One `Zero` verdict that chose the section's arm.
+/// One `Zero` verdict that chose the section's arm: every coincidence,
+/// and a tangency where the region reaches its locus
+/// ([`PairSection::decided`]).
 #[derive(Clone, Copy, Debug)]
 pub struct ZeroVerdict {
     /// The decision, and what it means.
     pub decision: SectionDecision,
     /// Its margin.
     pub margin: MarginDiag,
+}
+
+/// **An arm's tangency, where the region reaches its locus** (module
+/// docs, [`PairSection::decided`]): `listed` is whether the arm's own
+/// listing over the region holds that locus, so the verdict follows the
+/// one test that lists it, and a locus the region is decided clear of,
+/// past every face the operation holds, leaves no tangency behind.
+pub(crate) fn where_reached(tangency: Option<ZeroVerdict>, listed: bool) -> Option<ZeroVerdict> {
+    tangency.filter(|_| listed)
 }
 
 /// Whether a component is a closed curve, one point, or a curve with
@@ -2267,13 +2285,132 @@ impl From<geom::CarrierRefusal> for SiteRefusal {
     }
 }
 
+impl PairSection<f64> {
+    /// **A section read about `grid`, written back to `world`**
+    /// (`ssi::pose`, the write-back rule), the pose it was asked of: every
+    /// point it holds (each component's witness, cut ends, carrier, cell
+    /// and run boxes, each node's point) put on the world's grid about the
+    /// anchor before it was certified, and moved back here exactly, and
+    /// the carried witnesses read on the world carriers. Its directions,
+    /// distances, chart data, verdicts and counts a translation leaves
+    /// alone; its lever is the world pose's. A spline × implicit pose's
+    /// pass is carried on `world`, its key the re-posed reading's, which
+    /// the whole reading runs on again. A carried component's proof moves
+    /// with its carrier ([`LocusCertificate::chart_proof_moved`]), between
+    /// `pair`, the pair that was proved as it stands in the world, in the
+    /// search's order.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of a carried component whose proof does not move exactly
+    /// ([`crate::ssi::pose::PROOF_NOT_MOVED`]), mapped as the whole
+    /// reading's ([`whole_reading_refused`]).
+    pub(super) fn written_back(
+        self,
+        world: PairPose<f64>,
+        pair: &[Surface<f64>; 2],
+        grid: crate::ssi::pose::Anchor,
+    ) -> Result<Self, SectionError> {
+        let world = match (world, &self.pose) {
+            (PairPose::SplineImplicit(mut w), PairPose::SplineImplicit(posed)) => {
+                w.pass = posed.pass.clone();
+                PairPose::SplineImplicit(w)
+            }
+            (w @ PairPose::SplinePair(_), PairPose::SplinePair(_)) => w,
+            _ => unreachable!("a spline pose is written back to its own kind"),
+        };
+        let point = |p: Point3<f64>| grid.written_back(p);
+        let corner = |c: [f64; 3]| point(Point3::from_array(c)).to_array();
+        let carried = |c: CarriedComponent<f64>| -> Result<_, SectionError> {
+            let locus = c
+                .certificate
+                .as_ref()
+                .and_then(|held| held.chart_proof_moved(grid, pair.clone()))
+                .ok_or(SsiError::UnsupportedCertificate {
+                    what: crate::ssi::pose::PROOF_NOT_MOVED,
+                })
+                .map_err(whole_reading_refused)?;
+            let carrier = locus.carrier().clone();
+            let witness = carrier.mid_point(c.span.0, c.span.1);
+            Ok(CarriedComponent {
+                carrier,
+                witness,
+                certificate: Some(locus),
+                boxes: c
+                    .boxes
+                    .into_iter()
+                    .map(|b| PadBox {
+                        lo: corner(b.lo),
+                        hi: corner(b.hi),
+                        ..b
+                    })
+                    .collect(),
+                runs: c
+                    .runs
+                    .into_iter()
+                    .map(|r| TubeRun {
+                        lo: corner(r.lo),
+                        hi: corner(r.hi),
+                        ..r
+                    })
+                    .collect(),
+                ..c
+            })
+        };
+        let component = |c: SectionComponent<f64>| -> Result<_, SectionError> {
+            Ok(SectionComponent {
+                witness: c.witness.map(point),
+                cut_ends: c.cut_ends.map(|e| e.map(point)),
+                carrier: match c.carrier {
+                    ClassCarrier::Fitted(f) => ClassCarrier::Fitted(Box::new(match *f {
+                        Ok(c) => Ok(carried(c)?),
+                        Err(unminted) => Err(unminted),
+                    })),
+                    c @ (ClassCarrier::General | ClassCarrier::Unminted(_)) => c,
+                    ClassCarrier::Closed(_)
+                    | ClassCarrier::Span { .. }
+                    | ClassCarrier::Tangent(_) => {
+                        unreachable!("a spline × implicit section lists no closed form")
+                    }
+                },
+                ..c
+            })
+        };
+        let components = match self.components {
+            Components::Counted(listed) => Components::Counted(
+                listed
+                    .into_iter()
+                    .map(component)
+                    .collect::<Result<_, _>>()?,
+            ),
+            c @ (Components::Marched | Components::Reaching(_)) => c,
+        };
+        Ok(Self {
+            lever: world.ball().lever(),
+            pose: world,
+            components,
+            nodes: self
+                .nodes
+                .into_iter()
+                .map(|n| SectionNode {
+                    point: point(n.point),
+                    ..n
+                })
+                .collect(),
+            ..self
+        })
+    }
+}
+
 impl<T: Decide> PairSection<T> {
     /// The pose the arm decided.
     pub fn pose(&self) -> &PairPose<T> {
         &self.pose
     }
 
-    /// Every `Zero` verdict that chose the arm.
+    /// Every `Zero` verdict that chose the arm, less a tangency whose
+    /// locus the arm lists over the region and the region is decided
+    /// clear of (module docs).
     pub fn decided(&self) -> &[ZeroVerdict] {
         &self.decided
     }
@@ -2341,7 +2478,8 @@ impl<T: Decide> PairSection<T> {
         })
     }
 
-    /// The tangency among [`Self::decided`], where the arm stands on one.
+    /// The tangency among [`Self::decided`], where the arm stands on one
+    /// and the region reaches its locus.
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         self.decided
             .iter()
@@ -3998,6 +4136,9 @@ pub enum LoopTubeRefusal {
     /// A box or carrier point is not certified (its decoration below
     /// `Def`).
     Uncertified,
+    /// A box lies outside the reach of the anchor its door read the pair
+    /// about (`ssi::pose`), so it cannot be put on the world's grid.
+    OffAnchor,
 }
 
 impl LoopTubeRefusal {
@@ -4008,6 +4149,9 @@ impl LoopTubeRefusal {
             Self::Empty => "its box chain is empty",
             Self::NotFinite => "a box or carrier point of it is not finite",
             Self::Uncertified => "a box or carrier point of it is not certified",
+            Self::OffAnchor => {
+                "a box of it lies outside the reach of the point its door read the pair about"
+            }
         }
     }
 
@@ -4024,6 +4168,11 @@ impl LoopTubeRefusal {
             // positive weights; no path to an uncertified one is known, and
             // no row reaches it.
             Self::Uncertified => geom_core::KERNEL_DEFECT_ENDING,
+            // The wall lies in its net's hull, which the anchor holds
+            // with half its distance to spare (`ssi::pose`); a cell's
+            // enclosure past that is no reading of the wall, and no row
+            // reaches it.
+            Self::OffAnchor => geom_core::KERNEL_DEFECT_ENDING,
         }
     }
 
@@ -5324,6 +5473,27 @@ impl<T: Decide> CarriedSection<T> {
             t,
             tangent: on.carrier.ders1(t).1,
         }))
+    }
+
+    /// **Which way `dir`, a direction the section leaves the site of
+    /// `foot` in, runs along its component**: the sign of its cosine
+    /// against the carrier's tangent there, levered at the section's own
+    /// scale ([`Self::lever`]), as the caller's decision `read`. `Zero`
+    /// is a direction across the component, not along it.
+    ///
+    /// # Errors
+    ///
+    /// The decision's escalation.
+    pub fn heading<N: geom_core::decision::Names>(
+        &self,
+        read: N,
+        foot: &SiteFoot<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<Sign, N::Escalation> {
+        let tangent = foot.tangent.map(Real::without_tangent);
+        let cos = dir.dot(tangent) / tangent.norm();
+        geom_core::k_stats::decide(read, Margin::levered(cos, self.lever.projected()), band)
     }
 
     /// **Component `k`'s end at the node `n`** ([`ArcPlace::AtEnd`]),
