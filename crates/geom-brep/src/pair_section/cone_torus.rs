@@ -50,7 +50,7 @@ use geom_core::{
 
 use super::gap::Spine;
 use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, lever};
-use super::{Components, PairPose, PairSection, ZeroVerdict, square_part};
+use super::{Components, PairPose, PairSection, ZeroVerdict};
 use crate::ExtentBall;
 use crate::intersect::SectionError;
 
@@ -106,10 +106,8 @@ pub enum Unmarched {
 }
 
 /// The apex-on-torus row, read across its rounding.
-const APEX_ON_TORUS: [&str; 2] = [
-    ConeTorusRead::ApexOnTorus.key(),
-    ConeTorusRead::ApexOnTorusFloor.key(),
-];
+const APEX_ON_TORUS: [ConeTorusRead; 2] =
+    [ConeTorusRead::ApexOnTorus, ConeTorusRead::ApexOnTorusFloor];
 
 /// **Which question of a cone × torus pose was left undecided.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -384,20 +382,20 @@ fn aperture<T: Decide>(
 ) -> Result<(), ConeTorusRefusal> {
     for (name, margin, at_edge, outside) in [
         (
-            ConeTorusRead::ApertureSin.key(),
+            ConeTorusRead::ApertureSin,
             sin,
             "the cone's half-angle is zero within the tolerance",
             "the cone's half-angle is negative, outside its convention 0 < α < π/2",
         ),
         (
-            ConeTorusRead::ApertureCos.key(),
+            ConeTorusRead::ApertureCos,
             cos,
             "the cone's half-angle is a right angle within the tolerance",
             "the cone's half-angle is past a right angle, outside its convention 0 < α < π/2",
         ),
     ] {
         match decide(name, Margin::levered(margin, lever(apex, ball)), band)
-            .map_err(|diag| undecided(KtQuestion::Aperture, diag))?
+            .map_err(|diag| undecided(KtQuestion::Aperture, diag.erased()))?
         {
             Sign::Positive => {}
             Sign::Zero => {
@@ -417,6 +415,15 @@ fn aperture<T: Decide>(
     Ok(())
 }
 
+/// **A point's stand off a torus's tube** ([`ConeTorusRead::ApexOnTorus`]): its
+/// meridian distance from the core circle, `‖(ρ − R, h)‖`, less `r`, for
+/// a point `ρ` off the axis and `h` along it
+/// ([`super::torus::off_the_core`]). The admission floor's family rows
+/// read it at `f64` and at `Interval`.
+pub(crate) fn off_the_tube<T: Real>(big_r: T, r: T, (rho, h): (T, T)) -> T {
+    Vec2::new(rho - big_r, h).norm() - r
+}
+
 /// **The apex against the torus** (module docs, reading 3): `None` where
 /// it is clear of it, with its distance from the torus.
 fn apex_on_torus<T: Decide>(
@@ -428,9 +435,8 @@ fn apex_on_torus<T: Decide>(
 ) -> Result<(Option<ApexContact>, T), ConeTorusRefusal> {
     let [big_r, r] = ring.radii();
     let q = apex - ring.center();
-    let (perp, s) = square_part(q, ring.axis());
-    let h = q.dot(ring.axis());
-    let off = Vec2::new(s - big_r, h).norm() - r;
+    let (perp, s, h) = super::torus::off_the_core(apex, ring.center(), ring.axis());
+    let off = off_the_tube(big_r, r, (s, h));
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (sign, _) = decide_across_reported(
         APEX_ON_TORUS,
@@ -438,7 +444,7 @@ fn apex_on_torus<T: Decide>(
         rounding_charge(ring.size() + q.norm()),
         band,
     )
-    .map_err(|diag| undecided(KtQuestion::Apex, diag))?;
+    .map_err(|diag| undecided(KtQuestion::Apex, diag.erased()))?;
     if sign != Sign::Zero {
         return Ok((None, off.abs()));
     }

@@ -181,9 +181,9 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::k_stats::{Replayable, decide, run_replayable};
 use geom_core::predicate::{Band, BandError};
-use geom_core::spline::compose::CanonicalSurface;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
     CertifiedEnclosure, Decide, Decided, Indeterminate, InfSpeed, Margin, Point2, Point3, Real,
@@ -195,7 +195,7 @@ pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
-use crate::locus_certificate::{Certified, Got};
+use crate::locus_certificate::Certified;
 #[cfg(test)]
 use crate::recourse::Reading;
 use crate::recourse::{
@@ -1265,7 +1265,13 @@ impl WallTorus {
 /// The chart parameter `g(t) ∈ [0, 1]` of an [`Pcurve::IsoArc`]
 /// (variant docs for the derivation). Total: a malformed `breaks`
 /// answers poison rather than panicking (D4).
-fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[T]) -> T {
+pub(crate) fn iso_arc_g<T: SpanLocate>(
+    t: T,
+    t0: T,
+    angle: T,
+    breaks: &KnotVector,
+    ends: &[T],
+) -> T {
     let spans = iso_arc_spans(breaks);
     if spans == 0 || !(ends.is_empty() || ends.len() == spans + 1) {
         return T::from_f64(f64::NAN);
@@ -4548,38 +4554,9 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     let Some(meters) = projected::Meters::of(twin, locus, cross) else {
         return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
     };
-    let form = match *twin {
-        Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
-            radius: cross(radius.get()),
-        },
-        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
-            radius: cross(radius.get()),
-        },
-        // The form's coefficients are the conversion's own sine and
-        // cosine, crossed once.
-        Surface::Cone { .. } => {
-            let projected::Meters::Cone { sin, cos, .. } = meters else {
-                unreachable!("a cone's conversion is the cone's")
-            };
-            CanonicalSurface::Cone {
-                cos2: cos.powi(2),
-                sin2: sin.powi(2),
-            }
-        }
-        // A sheet's form is its whole torus's: the conversion reads the
-        // sheet's factor of it (`projected::Meters::over`).
-        Surface::Torus { .. } | Surface::Spindle { .. } => {
-            let (major_radius, minor_radius) = twin.revolved_radii();
-            CanonicalSurface::Torus {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            }
-        }
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
-        }
-    };
+    // A sheet's form is its whole torus's: the conversion reads the
+    // sheet's factor of it (`projected::Meters::over`).
+    let form = meters.form();
     // The parts read the controls through their brackets, as the
     // composite does (`certified_coords`), and the knots and weights on
     // their value channel. The net is at `Interval`, where the bracket
@@ -4784,8 +4761,8 @@ mod span_memo {
     use crate::memo::Words;
     use geom::NurbsCurve3;
     use geom_core::Interval;
+    use geom_core::canonical_form::CanonicalSurface;
     use geom_core::spline::KnotVector;
-    use geom_core::spline::compose::CanonicalSurface;
 
     pub(super) type Spans = Result<Vec<projected::SpanHull>, PcurveCertifyError>;
 
@@ -5130,8 +5107,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// own data before anything is combined, so each control rounds at its
 /// distance from the operand's origin and never at its distance from the
 /// world's. The twin's canonical composite along the net is converted to
-/// metres per part (the cone's and the torus's lever per part, the cone's
-/// and the sheet's apex reading where its lever is not positive) and halved under limb 2's
+/// metres per part (`Meters::certified`: the least of the readings the
+/// chart has, a lever's among them where it is positive) and halved under limb 2's
 /// budget ([`projected::offset_rounds`]): a spline's rounds insert their
 /// breaks into its own net exactly, and a closed form's re-enclose the
 /// spans they cut, over [`closed_form_grid`]'s first breaks. No round
@@ -5727,7 +5704,7 @@ mod limb2_quick {
 
 /// **Breaks graded toward a sheet's apexes**: at `2⁻ᵏ` of `[lo, hi]`
 /// from each end `at_apex` marks. Only the part at an apex reads its
-/// distance from the apex ([`projected::Meters::apex_root`]), which falls
+/// distance from the apex ([`projected::Meters::certified`]), which falls
 /// only as that part shrinks; with these breaks the first round holds it
 /// at `f64`'s spacing there, where the rounds' halving would take one
 /// round per level. A schedule of cuts, not a decision: any cuts give a
@@ -7480,11 +7457,15 @@ impl<T: Decide> PcurveCache<T> {
         };
         crate::locus_certificate::read_or_derive(
             Certified::Row,
-            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some())),
+            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some()))
+                .map(|(held, recorded)| crate::locus_certificate::Held::own(held, recorded)),
             derive,
-            PcurveCertificate::same_as,
+            |held| match derive() {
+                Ok(again) if held.same_as(&again) => None,
+                Ok(_) => Some("another certificate".to_owned()),
+                Err(_) => Some("a refusal".to_owned()),
+            },
         )
-        .map(Got::certificate)
     }
 }
 
@@ -8093,14 +8074,14 @@ fn param_rate<T: SpanLocate>(carrier: &Curve3<T>) -> InfSpeed<T> {
 
 /// The rate check 2 meters the span `t0..t1` at: a circle's or an
 /// ellipse's speed floor over the span itself
-/// ([`geom::carrier_speed::speed_between`], never below the carrier's
+/// ([`geom::carrier_speed::speed_inf_between`], never below the carrier's
 /// global floor), so a short arc on a steep ellipse's flank is metered
 /// at its own speed, not the minor semi-axis; every other carrier's
 /// [`param_rate`].
 fn span_rate<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> InfSpeed<T> {
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
-            geom::carrier_speed::speed_between(carrier, t0, t1).0
+            geom::carrier_speed::speed_inf_between(carrier, t0, t1)
         }
         _ => param_rate(carrier),
     }
@@ -10239,15 +10220,15 @@ pub(super) fn spiric_copies<T: Decide>(
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
     for (name, diff) in [
-        (SpiricImageRead::Major.key(), major - c_major),
-        (SpiricImageRead::Minor.key(), minor - c_minor),
-        (SpiricImageRead::Offset.key(), offset - c_offset),
+        (SpiricImageRead::Major, major - c_major),
+        (SpiricImageRead::Minor, minor - c_minor),
+        (SpiricImageRead::Offset, offset - c_offset),
     ] {
         match decide(name, Margin::of(diff), band).map_err(|cause| {
             PcurveCertifyError::Escalated {
                 check: PcurveCheck::ImageIdentity,
                 sample: 0,
-                cause,
+                cause: cause.erased(),
             }
         })? {
             Sign::Zero => {}
@@ -10449,19 +10430,10 @@ fn run_spiric_checks_as<T: Decide>(
             let sin_tilt = s_axis.cross(a_c).norm();
             let d_center = s_center - torus_center(torus);
             let gates = [
-                (SpiricImageRead::ChartCenter.key(), Margin::norm3(d_center)),
-                (
-                    SpiricImageRead::ChartMajor.key(),
-                    Margin::of(s_major - r_major),
-                ),
-                (
-                    SpiricImageRead::ChartMinor.key(),
-                    Margin::of(s_minor - r_minor),
-                ),
-                (
-                    SpiricImageRead::ChartTilt.key(),
-                    Margin::levered(sin_tilt, arm),
-                ),
+                (SpiricImageRead::ChartCenter, Margin::norm3(d_center)),
+                (SpiricImageRead::ChartMajor, Margin::of(s_major - r_major)),
+                (SpiricImageRead::ChartMinor, Margin::of(s_minor - r_minor)),
+                (SpiricImageRead::ChartTilt, Margin::levered(sin_tilt, arm)),
             ];
             // Read as an identity ladder (`geom_core::ladder`): a gate
             // decided apart answers past an earlier in-band one.
@@ -10492,7 +10464,7 @@ fn run_spiric_checks_as<T: Decide>(
                     let data = gates
                         .into_iter()
                         .skip(1)
-                        .chain([(SpiricImageRead::ChartOther.key(), Margin::norm3(d_other))]);
+                        .chain([(SpiricImageRead::ChartOther, Margin::norm3(d_other))]);
                     return Err(match read_identity(data, band) {
                         IdentityLadder::Zero(_) => PcurveCertifyError::ImageMismatch {
                             image: PcurveKind::Spiric,
@@ -10774,11 +10746,11 @@ pub fn spline_net_closes<T: Decide>(
     let control = payload.control();
     let (name, pairs): (_, Vec<(usize, usize)>) = match channel {
         crate::ChartAxis::U if nu >= 2 && nv > 0 => (
-            ChartClosure::UClosed.key(),
+            ChartClosure::UClosed,
             (0..nv).map(|iv| (iv, (nu - 1) * nv + iv)).collect(),
         ),
         crate::ChartAxis::V if nv >= 2 && nu > 0 => (
-            ChartClosure::VClosed.key(),
+            ChartClosure::VClosed,
             (0..nu).map(|iu| (iu * nv, iu * nv + nv - 1)).collect(),
         ),
         crate::ChartAxis::U | crate::ChartAxis::V => return false,
@@ -13503,7 +13475,8 @@ fn net_sampled_incidence<T: Decide>(
 /// engine, which holds the scalar's bracket bound; it is read over
 /// `window` only where the sampled read showed no miss.
 ///
-/// - The bound within the band: on.
+/// - The bound within the band: on, and the bound is the answer, in
+///   metres.
 /// - A measured miss past the band at a break: off
 ///   ([`IncidenceRead::Off`]).
 /// - Anything else (a floor or a bound in the band, an enclosure that
@@ -13525,7 +13498,7 @@ pub(crate) fn read_net_bound<T: Decide>(
         &Surface<T>,
         Band,
     ) -> Result<projected::OffsetRead, PcurveCertifyError>,
-) -> Result<(), PcurveCertifyError> {
+) -> Result<f64, PcurveCertifyError> {
     debug_assert!(
         surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs,
         "read_net_bound reads a spline net on an analytic chart"
@@ -13533,7 +13506,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     let sampled = read_incidence(carrier, window.0, window.1, surface, band);
     #[cfg(test)]
     if mutants::net_bound_sampled() {
-        return sampled;
+        return sampled.map(|()| 0.0);
     }
     if let Err(sampled) = sampled
         && !matches!(&sampled, PcurveCertifyError::Incidence(r) if !r.read().is_definite())
@@ -13541,8 +13514,9 @@ pub(crate) fn read_net_bound<T: Decide>(
         return Err(sampled);
     }
     let read = offset(carrier, window, surface, band);
+    let bound = read.as_ref().map_or(f64::NAN, projected::OffsetRead::upper);
     crate::edge_nurbs::limb2(carrier, window, surface, read, None, band)
-        .map(drop)
+        .map(|_| bound)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }
 
@@ -15504,14 +15478,14 @@ fn torus_oblique_circle<T: Decide>(
     }
     .offset(c);
     let gates = [
-        (VillarceauRead::Offset.key(), Margin::of(w_r.norm() - r)),
-        (VillarceauRead::Equator.key(), Margin::of(w.dot(axis.get()))),
-        (VillarceauRead::Plane.key(), Margin::of(n.dot(w))),
+        (VillarceauRead::Offset, Margin::of(w_r.norm() - r)),
+        (VillarceauRead::Equator, Margin::of(w.dot(axis.get()))),
+        (VillarceauRead::Plane, Margin::of(n.dot(w))),
         (
-            VillarceauRead::Tilt.key(),
+            VillarceauRead::Tilt,
             Margin::levered(n.cross(axis.get()).norm() - r / big, arm),
         ),
-        (VillarceauRead::Radius.key(), Margin::of(radius - big)),
+        (VillarceauRead::Radius, Margin::of(radius - big)),
     ];
     // Read as an identity ladder (`geom_core::ladder`), the spiric chart's
     // rule: a gate decided apart answers past an earlier in-band one.
@@ -16130,8 +16104,8 @@ mod incidence {
         // whatever the carrier ([`super::spline_incidence`]).
         if let Some(chart) = surface.spline_chart() {
             let name = match surface {
-                Surface::Approx(_) => crate::pcurve_cache::ChartIncidence::Approx.key(),
-                _ => crate::pcurve_cache::ChartIncidence::Nurbs.key(),
+                Surface::Approx(_) => crate::pcurve_cache::ChartIncidence::Approx,
+                _ => crate::pcurve_cache::ChartIncidence::Nurbs,
             };
             return match super::spline_incidence::spline_incidence_as(
                 name, chart, carrier, place.span, band,
@@ -16169,24 +16143,23 @@ mod incidence {
                     .map(Some);
             }
             (_, Surface::Sphere { .. }) => (
-                crate::pcurve_cache::ChartIncidence::Sphere.key(),
+                crate::pcurve_cache::ChartIncidence::Sphere,
                 "the carrier's points are not at the sphere's radius from its centre",
             ),
-            (_, Surface::Torus { .. }) => (
-                crate::pcurve_cache::ChartIncidence::Torus.key(),
-                super::TORUS_OFF,
-            ),
+            (_, Surface::Torus { .. }) => {
+                (crate::pcurve_cache::ChartIncidence::Torus, super::TORUS_OFF)
+            }
             (_, Surface::Spindle { .. }) => (
-                crate::pcurve_cache::ChartIncidence::Spindle.key(),
+                crate::pcurve_cache::ChartIncidence::Spindle,
                 "the carrier's points are not on the spindle sheet's revolved circle (their \
                  distance from it at a sample is past the band)",
             ),
             (_, Surface::Cylinder { .. }) => (
-                crate::pcurve_cache::ChartIncidence::Cylinder.key(),
+                crate::pcurve_cache::ChartIncidence::Cylinder,
                 "the carrier's points are not at the cylinder's radius from its axis",
             ),
             (_, Surface::Plane { .. }) => (
-                crate::pcurve_cache::ChartIncidence::Plane.key(),
+                crate::pcurve_cache::ChartIncidence::Plane,
                 "the carrier's points are not on the plane",
             ),
             _ => unreachable!(
@@ -16969,7 +16942,7 @@ mod tests {
             matches!(
                 interval,
                 Err(PcurveCertifyError::Escalated { check, ref cause, .. })
-                    if check == azimuth && cause.predicate == Some(EnvelopeRead::FidelityTwin.key())
+                    if check == azimuth && cause.predicate == Some(EnvelopeRead::FidelityTwin.erased())
             ),
             "in band, Interval: {interval:?}"
         );
@@ -17134,7 +17107,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(ProjectedRead::AzimuthPeriod.key()),
+            predicate: Some(ProjectedRead::AzimuthPeriod.erased()),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -17171,14 +17144,15 @@ mod tests {
         use crate::ssi::{SsiDecision, TraceDecision};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cause = geom_core::k_stats::gate_rejection(
-            "pcurve_test_gate",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Decided {
                 sign: geom_core::Sign::Negative,
                 margin: geom_core::MarginDiag::value(-5e-8),
             },
             band,
             geom_core::SizedPass::Positive,
-        );
+        )
+        .erased();
         let told = "margin -5e-8 lies past the ambiguity band (1e-9, 1e-8) — a decided sign this \
                     decision cannot use. ";
         let escalated = PcurveCertifyError::Incidence(crate::IncidenceRefusal::undecided(0, cause))
@@ -18354,7 +18328,7 @@ mod tests {
                 Indeterminate {
                     margin,
                     band: Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(ChartIncidence::Torus.key()),
+                    predicate: Some(ChartIncidence::Torus.erased()),
                     terminal_sliver: false,
                 },
             ))
@@ -18430,7 +18404,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(ChartIncidence::Cone.key()),
+            predicate: Some(ChartIncidence::Cone.erased()),
             terminal_sliver: false,
         };
         let m = MarginDiag::value(4e-10);
@@ -18543,7 +18517,7 @@ mod tests {
         let cause = param_rate_gate(&carrier, band())
             .expect_err("a poison meter cannot license a metered span");
         assert!(cause.margin.is_invalid());
-        assert_eq!(cause.predicate, Some(PcurveInterval::Meter.key()));
+        assert_eq!(cause.predicate, Some(PcurveInterval::Meter.erased()));
         // A HEALTHY net of the same shape licenses its span, so the
         // refusal above is the meter's, not the lane's.
         let ok_knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
@@ -18570,7 +18544,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ProjectedRead::AzimuthPeriod.key()),
+                predicate: Some(ProjectedRead::AzimuthPeriod.erased()),
                 terminal_sliver: false,
             },
         };
@@ -18591,7 +18565,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(crate::SectionLimbRead::HullSupChart.key()),
+            predicate: Some(crate::SectionLimbRead::HullSupChart.erased()),
             terminal_sliver: false,
         };
         for margin in [cause.margin, geom_core::MarginDiag::INVALID] {
@@ -19143,15 +19117,22 @@ mod escape_tests {
     fn only_the_positive_part_of_a_gap_is_decided() {
         for gap in [-3.0645639348403364e-6, -1.0, 0.0] {
             let m = Margin::metered_sup(escape(gap), SupSpeed::new(1.0));
-            assert_eq!(decide("escape", m, band()), Ok(Sign::Zero), "gap {gap}");
+            assert_eq!(
+                decide(geom_core::test_support::StandIn::Reading, m, band()),
+                Ok(Sign::Zero),
+                "gap {gap}"
+            );
         }
         let m = Margin::metered_sup(escape(3e-6), SupSpeed::new(1.0));
         assert!(
-            decide("escape", m, band()).is_err(),
+            decide(geom_core::test_support::StandIn::Reading, m, band()).is_err(),
             "an in-band escape escalates"
         );
         let m = Margin::metered_sup(escape(1.0), SupSpeed::new(1.0));
-        assert_eq!(decide("escape", m, band()), Ok(Sign::Positive));
+        assert_eq!(
+            decide(geom_core::test_support::StandIn::Reading, m, band()),
+            Ok(Sign::Positive)
+        );
         assert!(escape(f64::NAN).is_nan(), "poison propagates");
     }
 
@@ -19165,10 +19146,16 @@ mod escape_tests {
         for gap in [-1.0, 0.0] {
             let m = Margin::metered_sup(escape(gap), arm);
             assert!(m.value().is_nan(), "gap {gap}");
-            assert!(decide("escape", m, band()).is_err(), "gap {gap}");
+            assert!(
+                decide(geom_core::test_support::StandIn::Reading, m, band()).is_err(),
+                "gap {gap}"
+            );
         }
         let m = Margin::metered_sup(escape(1.0), arm);
-        assert_eq!(decide("escape", m, band()), Ok(Sign::Positive));
+        assert_eq!(
+            decide(geom_core::test_support::StandIn::Reading, m, band()),
+            Ok(Sign::Positive)
+        );
     }
 }
 
@@ -19303,7 +19290,7 @@ mod iso_family {
         let refusal = IsoFamilyRefusal::Undecided(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-8),
             band: Band::new(1e-9, 1e-6).expect("a band"),
-            predicate: Some(crate::pcurve_cache::ChartClass::RadialMoving.key()),
+            predicate: Some(crate::pcurve_cache::ChartClass::RadialMoving.erased()),
             terminal_sliver: false,
         });
         assert_eq!(
@@ -19526,7 +19513,7 @@ mod check_4_class_rows {
         let cause = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(crate::pcurve_cache::ChartClass::TorusAxial.key()),
+            predicate: Some(crate::pcurve_cache::ChartClass::TorusAxial.erased()),
             terminal_sliver: false,
         };
         let undecided = PcurveCertifyError::Escalated {
@@ -19652,8 +19639,8 @@ mod limb2_memo_rows {
         use geom::NurbsCurve3;
         use geom_core::CertifiedEnclosure as _;
         use geom_core::Interval;
+        use geom_core::canonical_form::CanonicalSurface;
         use geom_core::spline::KnotVector;
-        use geom_core::spline::compose::CanonicalSurface;
         let band = Band::new(1e-9, 1e-8).unwrap();
         let (c, s) = rim(1.25);
         let round = || {
@@ -20114,7 +20101,9 @@ mod limb2_memo_rows {
         let apart = (0..400).any(|i| {
             let a = f64::from(i);
             let axis = Vec3::new((a * 0.7).sin(), (a * 1.3).cos(), (a * 0.37).sin() + 0.2);
-            let axis = geom_core::UnitVec3::new(axis, "row", band).unwrap();
+            let axis =
+                geom_core::UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band)
+                    .unwrap();
             let turned =
                 base.moved(&geom_core::RigidMotion::rotation(axis, 0.1 + a * 0.0137).unwrap());
             let stated = geom::Frame::new(turned.origin(), turned.axis(), turned.u_ref());

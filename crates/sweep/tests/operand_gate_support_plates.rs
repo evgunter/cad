@@ -239,7 +239,7 @@ fn plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op() 
     // as limb 2's kernel limit on its cone, bound 1.76e-12.
     test_utils::kernel_limit::pinned_row(
         eps,
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the support plates",
         plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op_row,
     );

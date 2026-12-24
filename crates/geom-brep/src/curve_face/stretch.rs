@@ -147,7 +147,7 @@ fn reach_toward<T: Decide>(
     let delta = to - from;
     // The run in metres at the span's greatest speed, and how far along it
     // the next doubling stands.
-    let run = span.speeds().1.get() * delta.abs();
+    let run = span.speed_sup().get() * delta.abs();
     let mut reach = band.escalate_width().at::<T>() * T::from_f64(STEP);
     let at = |f: T| from + delta * f;
     let off_at = |f: T| off(carrier.eval(at(f)));
@@ -321,7 +321,7 @@ mod rows {
     fn asked<T: geom::StoresFoot>(
         (sin, cos): (f64, f64),
         to: f64,
-    ) -> (Vec<Verdict>, Vec<Option<&'static str>>) {
+    ) -> (Vec<Verdict>, Vec<Option<geom_core::Predicate>>) {
         let line = |dir| {
             Curve3::line(Point3::origin(), geom::stated_direction(dir))
                 .fixture_at::<T>(geom_core::lift::Embed)
@@ -362,7 +362,7 @@ mod rows {
                     plain
                         .0
                         .iter()
-                        .any(|v| v.predicate == StretchRead::Chord.key()),
+                        .any(|v| v.predicate == StretchRead::Chord.erased()),
                     "slope {slope:?} to {to:e}: a probe reads the chord"
                 );
                 assert_eq!(
@@ -398,7 +398,7 @@ mod rows {
         assert!(
             undecided
                 .iter()
-                .any(|e| e.source.predicate == Some(StretchRead::Chord.key())),
+                .any(|e| e.source.predicate == Some(StretchRead::Chord.erased())),
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }

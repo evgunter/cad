@@ -345,8 +345,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
         };
         let (spans, lone) = (boundary.spans(), boundary.lone_points());
         let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
-        let speed = span.speeds().1.get();
-        if let Some(u) = located.undecided_over(window, speed, band) {
+        if let Some(u) = located.undecided_over(span, window, band) {
             return match u.why {
                 BoundaryRefusal::Met(MeetKind::Fault { what }) => {
                     Err(BooleanError::ClassificationInvariant { what })
@@ -461,7 +460,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
 /// middles placed by the face's placement, the longest piece first, `In`
 /// or `Out`; a foot read on the trim or in band moves to the next piece.
 /// Where none places, the run is `Unplaced` by the refusal that
-/// [`Evidence`] ranks first of all its pieces': a limit, else a margin in
+/// [`Evidence`] ranks first of all its pieces': a reached cap, else a limit, else a margin in
 /// band, else an unsettled reading, a foot read on the trim among them.
 ///
 /// # Errors
@@ -502,9 +501,10 @@ fn run_side<T: geom_brep::ScalarLanes>(
             Ok(Refusal::Limit) => MeetFault::Unsupported {
                 pose: "a run whose foot the face's placement has no reading for",
             },
-            // A `MeetFault` has no kind in band without a margin: such a
-            // refusal is ranked in band and said as unsettled.
-            Ok(Refusal::InBand | Refusal::Unsettled) | Err(_) => {
+            // A `MeetFault` has no kind in band without a margin, and none
+            // for a reached cap: such a refusal is ranked as it stands and
+            // said as unsettled, which claims no lever it does not have.
+            Ok(Refusal::InBand | Refusal::Unsettled | Refusal::Capped(_)) | Err(_) => {
                 MeetFault::Unsettled(Unsettled::Reach)
             }
         };
@@ -672,13 +672,13 @@ fn proved_order<I, T: Decide>(v: Vec<I>, key: impl Fn(&I) -> T) -> Vec<I> {
 
 /// Whether `s` is proved before `t`.
 fn before<T: Decide>(s: T, t: T) -> bool {
-    compare(StretchReadingRead::Order.key(), s, t) == Some(Sign::Negative)
+    compare(StretchReadingRead::Order, s, t) == Some(Sign::Negative)
 }
 
 /// Whether `s` is proved at or before `t`.
 fn not_after<T: Decide>(s: T, t: T) -> bool {
     matches!(
-        compare(StretchReadingRead::Order.key(), s, t),
+        compare(StretchReadingRead::Order, s, t),
         Some(Sign::Negative | Sign::Zero)
     )
 }

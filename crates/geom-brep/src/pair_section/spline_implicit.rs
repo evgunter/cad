@@ -66,7 +66,8 @@
 //! band's edge: where the origin is stored can decide a pose there
 //! (`work/sectarms/a-plane-at-the-bands-edge-reads-by-where-its-origin-is-stored.md`). Each piece of the section is a component:
 //!
-//! - a closed branch is a [`ComponentShape::Loop`], with its witness;
+//! - a closed branch, which meets no side of the wall's rectangle, is a
+//!   [`ComponentShape::Loop`], with its witness;
 //! - an open branch, which runs between two crossings of the wall's
 //!   rectangle, and a `Side` or `Corner` region, where the section runs
 //!   along a side or leaves at a corner within the band, are
@@ -89,13 +90,16 @@
 //! segment's own box, so the pad shrinks with the band. A branch no
 //! bracket fits carries no witness.
 //!
-//! **An open branch is carried as the reading fitted it**
+//! **A branch is carried as the reading fitted it**
 //! ([`super::ClassCarrier::Fitted`]): its certified carrier, its
 //! certificate, and its cells ([`cells`]): the windows of its chart
 //! tube, cut to the knot rectangle, less the cells the partner's form
 //! clears of the band, imaged on the wall, and refined until the
 //! section's arcs read apart. A site is read on the arc in those cells,
-//! and the arc's pad and reach are read off them in metres. An arc to a
+//! and the arc's pad and reach are read off them in metres. A closed
+//! branch's carrier is periodic (C11) and has no end: its certificate is
+//! the base opening's, whose windows close round, and its winding about
+//! the partner is read off its cells. An arc to a
 //! node is carried on to it (C5's node end): its carrier runs to the
 //! node's point, its tube is graded toward the node and ends in the
 //! node's own box, kept whole among its cells, and the ray it names is
@@ -107,9 +111,8 @@
 //! is ([`Whole`]): a row within ε of the plane on either side of it, the
 //! wall meeting the plane beside it within ε of it or nowhere. A row
 //! whose certificate refuses carries that refusal
-//! ([`super::CarryRefusal::SideRow`]). A `Corner` region ([`super::NoCarrier::WallRegion`])
-//! and a loop on the chart ([`super::NoCarrier::ChartLoop`]) are listed
-//! with no carrier.
+//! ([`super::CarryRefusal::SideRow`]). A `Corner` region
+//! ([`super::NoCarrier::WallRegion`]) is listed with no carrier.
 //!
 //! A refusal maps by name: a tangency the reading reports (the march's
 //! transversality, a graze of a side, a side held tangent) is a pinch
@@ -187,6 +190,8 @@ mod curved;
 mod node_rows;
 #[cfg(test)]
 mod rest_rows;
+#[cfg(test)]
+mod rim_rows;
 #[cfg(test)]
 mod side_rows;
 mod sides;
@@ -635,11 +640,11 @@ fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
             ..
         },
         Some(pcurve),
-    ) = (b.certificate.tube, b.pcurve_b.as_ref())
+    ) = (b.certificate().tube, b.pcurve_b.as_ref())
     else {
         return None;
     };
-    let mid = geom::mid_param(b.params.0, b.params.1);
+    let mid = geom::mid_param(b.params().0, b.params().1);
     // A node's box is no window of the arc's own: limb 3 holds the arc
     // one there by the node's reading alone.
     let window = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)?
@@ -982,7 +987,7 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
         // classification's pinch did before the points were listed.
         crate::ssi::SsiError::CellBudget { .. }
         | crate::ssi::SsiError::ExhaustivenessInconclusive(_) => SectionError::Pinched {
-            predicate: NurbsSectionRead::CriticalUnread.key(),
+            predicate: NurbsSectionRead::CriticalUnread.erased(),
         },
         // An arc's tube enclosure beside a decided point is decided a
         // sliver, or left undecided across the band: the decided point
@@ -993,7 +998,7 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
             || e.tube_enclosure_undecided() =>
         {
             SectionError::Pinched {
-                predicate: SectionLimbRead::TubeTransversality.key(),
+                predicate: SectionLimbRead::TubeTransversality.erased(),
             }
         }
         other => super::whole_reading_refused(other),
@@ -1066,7 +1071,7 @@ pub(super) fn loop_free(
             cut_ends: None,
         });
         verdicts.push(super::ZeroVerdict {
-            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.key()),
+            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.erased()),
             margin: c.margin,
         });
     }
@@ -1176,11 +1181,10 @@ impl Whole {
 /// - each point a tangency decided Zero, and the arcs sharing nodes one
 ///   node-joined set ([`NodeSet`]).
 ///
-/// - each open branch carried as the reading fitted it, on its cells
-///   ([`cells`]), an arc to a node carried on to it; a loop with no
-///   carrier;
+/// - each branch carried as the reading fitted it, on its cells
+///   ([`cells`]), an arc to a node carried on to it;
 /// - each `Side` region's certified row an open arc along its side,
-///   carried as an open branch is ([`Whole`]); a region whose row
+///   carried as a branch is ([`Whole`]); a region whose row
 ///   refused carries that refusal ([`super::CarryRefusal::SideRow`]),
 ///   and a `Corner` region no carrier.
 ///
@@ -1213,7 +1217,7 @@ fn listed(
         .any(|f| f.width.is_nan() || f.width > band.zero())
     {
         return Err(SectionError::Pinched {
-            predicate: NurbsSectionRead::NodeBox.key(),
+            predicate: NurbsSectionRead::NodeBox.erased(),
         });
     }
     let nodes: Vec<SectionNode<f64>> = frames
@@ -1239,7 +1243,7 @@ fn listed(
     let extent = pose.ball().certified_diameter();
     for b in out.branches {
         let (shape, minted) = match b.end {
-            BranchEnd::Closed => (ComponentShape::Loop, Err(super::NoCarrier::ChartLoop)),
+            BranchEnd::Closed => (ComponentShape::Loop, Ok([None, None])),
             BranchEnd::Rim { from, to } => (
                 open(ChartReach::side(from.side).or(ChartReach::side(to.side))),
                 Ok([None, None]),
@@ -1255,7 +1259,7 @@ fn listed(
                             .get(n)
                             .zip(at_node.get_mut(n))
                             .ok_or(SectionError::Pinched {
-                                predicate: NurbsSectionRead::NodeRay.key(),
+                                predicate: NurbsSectionRead::NodeRay.erased(),
                             })?;
                     let ray = ray_at(&b, pose.net(), (e, node), extent, band)?;
                     list.push((read.len(), e == 0, ray));
@@ -1291,7 +1295,7 @@ fn listed(
         for &(k, start, ray) in ends {
             if claimed[ray] {
                 return Err(SectionError::Pinched {
-                    predicate: NurbsSectionRead::NodeRay.key(),
+                    predicate: NurbsSectionRead::NodeRay.erased(),
                 });
             }
             claimed[ray] = true;
@@ -1311,7 +1315,7 @@ fn listed(
         }
         if claimed != [true; 4] {
             return Err(SectionError::Pinched {
-                predicate: NurbsSectionRead::NodeRay.key(),
+                predicate: NurbsSectionRead::NodeRay.erased(),
             });
         }
     }
@@ -1335,13 +1339,20 @@ fn listed(
             (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
                 ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(refusal))))
             }
-            (cells::Listed::Arc(arc), _) => {
-                ClassCarrier::Fitted(Box::new(arc.and_then(|cells| cells.carried(b, *shape))))
-            }
+            (cells::Listed::Arc(arc), _) => ClassCarrier::Fitted(Box::new(
+                arc.and_then(|cells| cells.carried(b, *shape, pose.partner_first)),
+            )),
+        };
+        let winds = match &carrier {
+            ClassCarrier::Fitted(carried) => carried
+                .as_ref()
+                .as_ref()
+                .map_or([false, false], |c| c.winds),
+            _ => [false, false],
         };
         components.push(SectionComponent {
             shape: *shape,
-            winds: [false, false],
+            winds,
             witness: witness.map(|(q, _)| q),
             pad: witness.map_or(0.0, |(_, pad)| pad),
             carrier,
@@ -1375,7 +1386,7 @@ fn listed(
     let verdicts = decided
         .iter()
         .map(|c| super::ZeroVerdict {
-            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.key()),
+            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.erased()),
             margin: c.margin,
         })
         .collect();
@@ -1412,7 +1423,7 @@ fn ray_at(
     band: Band,
 ) -> Result<usize, SectionError> {
     let pinched = || SectionError::Pinched {
-        predicate: NurbsSectionRead::NodeRay.key(),
+        predicate: NurbsSectionRead::NodeRay.erased(),
     };
     let last = before_node(b, end)?;
     // A sector is the points on one side of each of two lines, the
@@ -1430,11 +1441,11 @@ fn ray_at(
     };
     // The end tangent, leaving the node.
     let (t, sense) = if end == 0 {
-        (b.params.0, 1.0)
+        (b.params().0, 1.0)
     } else {
-        (b.params.1, -1.0)
+        (b.params().1, -1.0)
     };
-    let tangent = b.carrier.ders1(t).1 * sense;
+    let tangent = b.carrier().ders1(t).1 * sense;
     named_ray(along, tangent, node, extent, band)
 }
 
@@ -1458,7 +1469,7 @@ fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
             ..
         },
         Some(pcurve),
-    ) = (b.certificate.tube, b.pcurve_b.as_ref())
+    ) = (b.certificate().tube, b.pcurve_b.as_ref())
     else {
         return Err(unread(
             "an arc to a node holds no chart tube on the wall's pcurve",
@@ -1507,7 +1518,7 @@ pub(super) fn named_ray(
     band: Band,
 ) -> Result<usize, SectionError> {
     let pinched = || SectionError::Pinched {
-        predicate: NurbsSectionRead::NodeRay.key(),
+        predicate: NurbsSectionRead::NodeRay.erased(),
     };
     let rays = node.rays();
     let lead = |i: usize, j: usize| along(rays[i] - rays[j]);
@@ -1601,7 +1612,7 @@ mod tests {
             cause: cause(predicate),
         };
         let pinched = SectionError::Pinched {
-            predicate: crate::ssi::certify::SectionLimbRead::TubeTransversality.key(),
+            predicate: crate::ssi::certify::SectionLimbRead::TubeTransversality.erased(),
         };
         let sliver = SsiError::TubeStraddles {
             verdict: Refused::of(
@@ -1617,8 +1628,8 @@ mod tests {
         };
         assert_eq!(crossing_refused(sliver), pinched);
         for predicate in [
-            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(),
-            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
         ] {
             assert_eq!(
                 crossing_refused(escalated(predicate)),
@@ -1626,7 +1637,7 @@ mod tests {
                 "{predicate}"
             );
         }
-        let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.key();
+        let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.erased();
         assert_eq!(
             crossing_refused(escalated(in_band)),
             SectionError::Escalated(cause(in_band))

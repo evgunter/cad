@@ -270,6 +270,9 @@ pub enum Order {
 pub struct Levered<T> {
     coefficient: T,
     order: Order,
+    /// Whether the coefficient is a bound over a stretch, so that the
+    /// margin at each lever is decided as one ([`Margin::hull_bound`]).
+    over_a_stretch: bool,
 }
 
 impl<T: Real> Levered<T> {
@@ -279,6 +282,7 @@ impl<T: Real> Levered<T> {
         Self {
             coefficient,
             order: Order::First,
+            over_a_stretch: false,
         }
     }
 
@@ -288,15 +292,45 @@ impl<T: Real> Levered<T> {
         Self {
             coefficient,
             order: Order::Second,
+            over_a_stretch: false,
         }
     }
 
-    /// The margin at `lever`.
+    /// `x · l`, `x` a bound over a stretch ([`Margin::hull_bound`], whose
+    /// terms its caller owes).
     #[must_use]
-    pub fn at(self, lever: Lever<T>) -> Margin<T> {
+    pub fn first_hull_bound(coefficient: T) -> Self {
+        Self {
+            coefficient,
+            order: Order::First,
+            over_a_stretch: true,
+        }
+    }
+
+    /// The margin at `lever`, not yet marked a bound where it is one
+    /// ([`Levered::decide`] marks it).
+    fn at(self, lever: Lever<T>) -> Margin<T> {
         match self.order {
             Order::First => Margin::levered(self.coefficient, lever),
             Order::Second => Margin::sagitta(self.coefficient, lever),
+        }
+    }
+
+    /// The reading decided at `lever` under `name`.
+    fn decide<N: Names>(
+        self,
+        name: N,
+        lever: Lever<T>,
+        band: Band,
+    ) -> Result<Decided, N::Escalation>
+    where
+        T: Decide,
+    {
+        let margin = self.at(lever);
+        if self.over_a_stretch {
+            geom_core::k_stats::decide_reported(name, margin.hull_bound(), band)
+        } else {
+            geom_core::k_stats::decide_reported(name, margin, band)
         }
     }
 }
@@ -385,7 +419,7 @@ pub fn decide_at_reach<N: Names, T: Decide, A: Acts>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<A::Answer, N::Escalation> {
-    let lower = geom_core::k_stats::decide_reported(rows.name, reading.at(reach.below()), band)?;
+    let lower = reading.decide(rows.name, reach.below(), band)?;
     if lower.sign != Sign::Zero {
         return Ok(A::answer(lower));
     }
@@ -429,7 +463,7 @@ pub fn decide_past_a_zero<N: Names, T: Decide, A: Acts>(
             SizedPass::NonZero,
         ));
     };
-    let upper = geom_core::k_stats::decide_reported(rows.name, reading.at(above), band)?;
+    let upper = reading.decide(rows.name, above, band)?;
     match upper.sign {
         Sign::Zero => Ok(A::answer(lower)),
         sign if A::alike(sign) => Ok(A::answer(lower)),
@@ -669,7 +703,7 @@ mod reach_rows {
         );
         assert_eq!(
             read.unwrap_err().diag().predicate,
-            Some(crate::ENTERS_MATERIAL_ROWS.straddle.key()),
+            Some(crate::ENTERS_MATERIAL_ROWS.straddle.erased()),
             "refused on the straddle row"
         );
     }

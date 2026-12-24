@@ -186,8 +186,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
     let diag = Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band,
-        // UNDECIDED-NAME: the cause this row renders; the sentence is under test
-        predicate: Some("side_of_plane"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     };
     // An in-band margin with every digit a real one carries: the
@@ -598,61 +597,55 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         ),
         (
             "Escalated",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::Coincidence(
                     topo::Coincide::VertexOnFace,
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            },
+            ),
         ),
         // The longest escalations in band, with a point payload and with
         // an enclosure (every decision is held under this budget by
         // `topo`'s `every_escalation_renders_within_the_viewers_word_budget`).
         (
             "Escalated (PierceCurvature, in band)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::PierceCurvature,
-                diag: in_band,
-            },
+            topo::BooleanError::escalated_on(topo::BooleanDecision::PierceCurvature, in_band),
         ),
         (
             "Escalated (PierceCurvature, in-band enclosure)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::PierceCurvature,
-                diag: enclosed,
-            },
+            topo::BooleanError::escalated_on(topo::BooleanDecision::PierceCurvature, enclosed),
         ),
         (
             "Escalated (Neighbours(Parallel), in-band enclosure)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Neighbours(geom_brep::PlaneRung::Parallel),
-                diag: enclosed,
-            },
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::Neighbours(geom_brep::PlaneRung::Parallel),
+                enclosed,
+            ),
         ),
         (
             "Escalated (LeverArm(Seam), in-band enclosure)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::LeverArm(topo::LeverArm::Seam),
-                diag: enclosed,
-            },
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::LeverArm(topo::LeverArm::Seam),
+                enclosed,
+            ),
         ),
         (
             "Escalated (TangentSide, declared, in-band enclosure)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::Coincidence(
                     topo::Coincide::TangentSide,
                     topo::DeclarationRead::Spent(topo::GlueClass::Tangent),
                 ),
-                diag: enclosed,
-            },
+                enclosed,
+            ),
         ),
         (
             "Escalated (Sphere(Nested), in-band enclosure)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Sphere(topo::SphereQuestion::Nested),
-                diag: enclosed,
-            },
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::Sphere(topo::SphereQuestion::Nested),
+                enclosed,
+            ),
         ),
         (
             "SpheresMeet",
@@ -677,40 +670,40 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         ),
         (
             "Escalated (LeverArm(Seam), in band)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::LeverArm(topo::LeverArm::Seam),
-                diag: in_band,
-            },
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::LeverArm(topo::LeverArm::Seam),
+                in_band,
+            ),
         ),
         (
             "Escalated (EdgeOnPlane, no declaration read, in band)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::Coincidence(
                     topo::Coincide::EdgeOnPlane,
                     topo::DeclarationRead::Moot,
                 ),
-                diag: in_band,
-            },
+                in_band,
+            ),
         ),
         // The longest escalation of every decision in band, and the
         // longest coincidence (rendered over `every_decision` in PR
         // 3513's second fix pass: F7's in-band bend rendered 77).
         (
             "Escalated (Neighbours(Parallel), in band)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Neighbours(geom_brep::PlaneRung::Parallel),
-                diag: in_band,
-            },
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::Neighbours(geom_brep::PlaneRung::Parallel),
+                in_band,
+            ),
         ),
         (
             "Escalated (TangentSide, declared, in band)",
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(
+            topo::BooleanError::escalated_on(
+                topo::BooleanDecision::Coincidence(
                     topo::Coincide::TangentSide,
                     topo::DeclarationRead::Spent(topo::GlueClass::Tangent),
                 ),
-                diag: in_band,
-            },
+                in_band,
+            ),
         ),
         (
             "ShellWitnessExhausted",

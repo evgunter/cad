@@ -7,9 +7,9 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Margin, Sign};
 
-use crate::descent::Work;
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid};
 use crate::props::{PropsCheck, PropsError};
 
@@ -18,10 +18,6 @@ geom_core::decisions! {
     pub enum QuadRead {
         /// The face has an area.
         FaceExtent,
-        /// A trimming image stays short of its closed chart's seam.
-        ///
-        /// How far it runs past the seam, in metres.
-        TrimPastSeam,
     }
 }
 
@@ -423,7 +419,7 @@ pub fn rounds_run_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
 /// admits that round against its own budget.
 pub(in crate::props) struct Run<'c> {
     window: RoundWindow,
-    work: Work,
+    work: Counter,
     cost: &'c dyn Fn(usize) -> usize,
     /// Work spent once per call beside its rounds ([`Run::charge_entry`]).
     entry: usize,
@@ -443,7 +439,13 @@ impl<'c> Run<'c> {
     pub(in crate::props) fn enter(window: RoundWindow, cost: &'c dyn Fn(usize) -> usize) -> Self {
         Self {
             window,
-            work: Work::new(window.budget),
+            work: Counter::new(Allowed::fixed(Cap::new(
+                &Counted {
+                    name: "quadrature_work",
+                    unit: "weighted cell evaluations",
+                },
+                window.budget,
+            ))),
             cost,
             entry: 0,
             held: None,
