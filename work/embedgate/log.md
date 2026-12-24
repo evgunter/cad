@@ -2143,3 +2143,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:04Z **PR 10376's fix is ready (25e69f08b9a, pushed now):** 16 of 16 breaks red; no new red at three ε; over topo at 1e-9, 19,158 asks with the fix on and off, no verdict or split moved. Its fresh reviewer goes to the host; the merge waits for sweep's comparison and 1e-12's.
 
 2026-12-24 12:04Z **Merge 5 (e3995c3746): no red outside the known lists** at the default ε, nor at 1e-12 so far (sweep running); topo's time is unchanged (19.5 min). `flagged_census::every_shipped_site_cites_a_ledger_row_that_exists` is main's (9275293ec2, filed there).
+
+2026-12-24 12:05Z **PR 10376 pushed (25e69f08b9); I've read the fix.** A part is cut to one side of the edge only where its visit's sector is decided to lie there; the two cuts must cover the cell; one reader of the visits, for planes too. Brief `10376-fix.txt`; one fresh reviewer, first in the host's queue. Thinnest place: a visit past the edge whose own edges are curves.
