@@ -16,7 +16,8 @@
 use crate::common;
 
 use pncad::analysis::{
-    BudgetKind, CertifiedRange, RangeRefusal, RangeSeed, RefusalReason, Unproven, range::STALL_LEVELS,
+    BudgetKind, CertifiedRange, RangeRefusal, RangeSeed, RefusalReason, Unproven,
+    range::STALL_LEVELS,
 };
 use pncad::document::{
     Dimension, Distribution, Doc, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileProgram,

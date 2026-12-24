@@ -618,8 +618,7 @@ mod refusal_side {
             let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
             let (_, hi) = largest_holding_tilt(&mut body, cap, th, 60);
             let kept = body.add_surface(tilted(hi, th));
-            let refusal =
-                offered(&body, cap, kept).expect_err("the least tilt that does not hold");
+            let refusal = offered(&body, cap, kept).expect_err("the least tilt that does not hold");
             let crate::EntityId::Edge(arc) = refusal.cell else {
                 panic!("rim direction {th}: an edge is named: {refusal}");
             };
