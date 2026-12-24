@@ -364,7 +364,14 @@ fn lily_leaf(tol: Tol) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
             (Point2::new(-h, 0.0), l.2 / h),
         ])]);
         out.1.push(SketchPlane::from_frame(
-            geom_core::RigidMotion::gram_schmidt(p, uu, vv, "the leaf", band).unwrap(),
+            geom_core::RigidMotion::gram_schmidt(
+                p,
+                uu,
+                vv,
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .unwrap(),
         ));
     };
     for k in 0..8 {
@@ -389,7 +396,7 @@ fn lily_stem(tol: Tol) -> AtRestBody<f64> {
         Point3::new(-5.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
         Vec3::new(1.0, 0.0, 0.0),
-        "the stem",
+        geom_core::test_support::StandIn::Reading,
         Band::linear(tol).unwrap(),
     )
     .unwrap();

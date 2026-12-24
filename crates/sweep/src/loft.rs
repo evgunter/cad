@@ -1914,7 +1914,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 let wall_key = face_surface_key(&body, wall);
                 if before == wall {
                     // PROBE: a full turn's strut is its wall's wrap edge.
-                    let carrier = geom_brep::reversed_column(&carrier);
+                    let carrier = carrier.reversed();
                     body.set_edge_curve(
                         strut,
                         EdgeCurveSpec {
