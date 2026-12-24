@@ -12,7 +12,7 @@ use geom_core::{Point3, Tol, Vec3};
 use sweep::test_support::{
     ball_poled_z, brick, corners, extruded, finished, prism_on, sketch_from_axes,
 };
-use topo::{AtRestBody, BooleanOp};
+use topo::AtRestBody;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -74,45 +74,76 @@ fn standing(run: impl FnOnce()) -> BTreeMap<&'static str, Vec<[u32; 2]>> {
     out
 }
 
+/// The searches read here, of the many a union asks: the ones that steer
+/// what it builds.
+const SEARCHES: [&str; 7] = [
+    "bool_glue_pairs",
+    "bool_node_pairs",
+    "bool_point_touch_pairs",
+    "bool_reduce_edge_faces",
+    "bool_reduce_lying_in",
+    "bool_section_pairs",
+    "bool_settle_in_face",
+];
+
+/// **What stands in a union's searches**: a face resting on another, a
+/// ball touching a face, a block crossing one, a ridge resting in a face
+/// and running past it, two equal rods crossing, and two blocks apart or
+/// one inside the other, which leave no search a pair that stands. Red
+/// where a search that finds something answers it clear.
 #[test]
-fn print_what_stands() {
-    let base = block(UNIT, UNIT, UNIT);
+fn a_unions_searches_name_the_candidates_that_stand() {
+    let unit = || block(UNIT, UNIT, UNIT);
+    let inner = (0.25, 0.75);
     let rows = [
-        (
-            "on top",
-            &base,
-            block((0.25, 0.75), (0.25, 0.75), (1.0, 2.0)),
-        ),
-        (
-            "across",
-            &base,
-            block((-1.0, 2.0), (0.25, 0.75), (0.5, 2.0)),
-        ),
-        ("far", &base, block((5.0, 6.0), UNIT, UNIT)),
-        (
-            "inside",
-            &base,
-            block((0.25, 0.75), (0.25, 0.75), (0.25, 0.75)),
-        ),
-        ("ball on", &base, ball(0.5, (0.5, 0.5, 1.5))),
-        ("ball in", &base, ball(0.25, (0.5, 0.5, 1.0))),
-        ("tent in", &base, tent(1.0, (0.25, 0.75))),
-        ("tent over", &base, tent(1.0, (-0.25, 1.25))),
-        ("rods", &rod(true), rod(false)),
+        ("resting", unit(), block(inner, inner, (1.0, 2.0))),
+        ("touching", unit(), ball(0.5, (0.5, 0.5, 1.5))),
+        ("crossing", unit(), block((-1.0, 2.0), inner, (0.5, 2.0))),
+        ("a ridge in a face", unit(), tent(1.0, inner)),
+        ("a ridge past a face", tent(1.0, (-0.25, 1.25)), unit()),
+        ("rods", rod(true), rod(false)),
+        ("apart", unit(), block((5.0, 6.0), UNIT, UNIT)),
+        ("inside", unit(), block(inner, inner, inner)),
     ];
     for (label, a, b) in &rows {
-        for op in [BooleanOp::Union, BooleanOp::Subtract] {
-            let mut said = String::new();
-            let names = standing(|| {
-                said = match op {
-                    BooleanOp::Union => format!("{:?}", topo::union(a, b, tol()).err()),
-                    _ => format!("{:?}", topo::subtract(a, b, tol()).err()),
-                }
-            });
-            println!(
-                "== {label} {op:?} {}: {names:?}",
-                &said[..said.len().min(80)]
-            );
-        }
+        let mut names = standing(|| {
+            topo::union(a, b, tol()).unwrap_or_else(|e| panic!("{label}: {e}"));
+        });
+        names.retain(|site, _| SEARCHES.contains(site));
+        println!("== {label}: {names:?}");
     }
+}
+
+/// **A fold names the members it judged to meet**: the first two of three
+/// blocks share a wall, and the third's hull meets both and the block
+/// neither. Red where a judgement that glues is answered clear, or where
+/// one that finds two members apart is named.
+#[test]
+fn a_fold_names_the_members_that_meet() {
+    let members = [
+        block(UNIT, UNIT, UNIT),
+        block((1.0, 2.0), UNIT, UNIT),
+        ball(0.6, (2.45, 1.45, 1.45)),
+    ];
+    let members: Vec<topo::NaryMember<'_, f64>> = members
+        .iter()
+        .map(|body| topo::NaryMember { body, rank: 0 })
+        .collect();
+    let mut judged = 0;
+    let names = standing(|| {
+        let run = topo::nary_boolean(
+            topo::NaryOp::Union,
+            &members,
+            topo::SweepStrategy::Realized,
+            tol(),
+        );
+        assert!(matches!(run.end, topo::NaryEnd::Built), "the fold builds");
+        judged = run.judgements.len();
+    });
+    assert_eq!(judged, 2, "the pairs whose hulls meet are judged");
+    assert_eq!(
+        names.get("nary_judged_pairs"),
+        Some(&vec![[0, 1]]),
+        "the pair that meets, and not the one apart"
+    );
 }

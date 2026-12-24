@@ -218,11 +218,11 @@ fn a_vanished_rim_piece_whose_union_parts_at_a_pair_names_the_search() {
 /// from it, slides along x from crossing the plate's middle to eight
 /// other places: across an edge, flush with one, or clear of the plate,
 /// on either side. At each, every name the union minted and no longer holds
-/// vanishes, and the union's two runs part where its face-pair query
-/// hands on other candidates, before any choice turns, so each name is
-/// diagnosed `Parted` at the union by that query.
+/// vanishes, and the union's two runs differ first at a pair that stands
+/// in one alone, before any sign turns, so each name is diagnosed
+/// `Parted` at the union by the search that read the pair.
 #[test]
-fn a_unions_slide_sweep_names_the_query_its_runs_part_at() {
+fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
     let doc = ProfileDoc::empty_derived("bool7-sweep", Tol::witness());
     let (doc, a) = block(doc, (0.0, 3.0), (0.0, 3.0), 1.0);
     let (doc, b0) = block(doc, (1.0, 2.0), (-1.0, 4.0), 1.0);
@@ -267,9 +267,10 @@ fn a_unions_slide_sweep_names_the_query_its_runs_part_at() {
                 panic!("x {to:+}: {name:?} is diagnosed {d:?}");
             };
             assert_eq!(*node, union, "x {to:+}: the union's runs part");
-            assert_eq!(
-                site.name, "bool_glue_pairs",
-                "x {to:+}: at its face-pair query"
+            assert!(
+                ["bool_glue_pairs", "bool_reduce_edge_faces"].contains(&site.name),
+                "x {to:+}: at a face pair glued, or an edge that meets a face, in one run alone: \
+                 {site:?}"
             );
         }
     }

@@ -267,7 +267,7 @@ fn vanished(
 
 /// **What the real runs answer**, before a row reads them `silent`:
 /// every fragment `pick` selects that vanished at `node` is named where
-/// the node's runs part, at the query `site`.
+/// the node's runs part, at the search `site`.
 fn parted_on_the_real_runs(
     now: (&ProfileDoc, &Evaluation<f64>),
     prior: (&ProfileDoc, &Evaluation<f64>),
@@ -333,7 +333,7 @@ fn two_tied_parents_each_cut_in_two_are_two_groups_of_two() {
         (&doc2, &ev2),
         (&doc, &ev1),
         cut,
-        "bool_glue_pairs",
+        "bool_reduce_edge_faces",
         |_, e| matches!(e, Entry::Tied(c) if c.len() == 2),
     );
     let (ev1, ev2) = (silent(ev1), silent(ev2));
@@ -401,7 +401,7 @@ fn a_tied_parents_seam_group_counts_its_own_pieces() {
         (&doc2, &ev2),
         (&doc, &ev1),
         cut,
-        "bool_glue_pairs",
+        "bool_reduce_edge_faces",
         |n, _| n.kind == EntityKind::Edge,
     );
     let (ev1, ev2) = (silent(ev1), silent(ev2));

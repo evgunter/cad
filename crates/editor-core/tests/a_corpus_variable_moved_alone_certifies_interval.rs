@@ -60,13 +60,15 @@ fn a_pipped_dies_lost_variable() {
     certifies(&corpus::die_pips::document().doc, 7);
 }
 
-/// What each variable of each document answers: `cargo nextest run -p
-/// editor-core --run-ignored only -E 'test(what_each_variable_answers)'
-/// --no-capture`.
+/// What each variable of the document `CORPUS_DOC`, or of every one,
+/// answers: `CORPUS_DOC=die_pips cargo nextest run -p editor-core
+/// --run-ignored only -E 'test(what_each_variable_answers)' --no-capture`.
 #[test]
 #[ignore = "an instrument: prints each corpus variable's drive"]
 fn what_each_variable_answers() {
-    for d in corpus::documents() {
+    let only = std::env::var("CORPUS_DOC").ok();
+    let asked = |name: &str| only.as_ref().is_none_or(|only| only == name);
+    for d in corpus::documents().into_iter().filter(|d| asked(d.name)) {
         for nth in 0.. {
             let from = std::time::Instant::now();
             let Some(v) = moved(&d.doc, nth, 1e-3, 1) else {
