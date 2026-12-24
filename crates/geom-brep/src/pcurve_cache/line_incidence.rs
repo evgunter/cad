@@ -128,7 +128,7 @@ pub(super) fn critical_fractions<T: SpanLocate>(
             let (q, (e_u, e_v)) = (o - frame.0, (frame.1, frame.2));
             let (x, y) = (q.dot(e_u) / a, q.dot(e_v) / b);
             let (dx, dy) = (u.dot(e_u) / a, u.dot(e_v) / b);
-            Some(-(x * dx + y * dy) / (dx * dx + dy * dy))
+            Some(-(x * dx + y * dy) / (dx.powi(2) + dy.powi(2)))
                 .filter(|t| t.is_finite())
                 .into_iter()
                 .collect()

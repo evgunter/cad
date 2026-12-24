@@ -169,7 +169,7 @@ pub fn cert_elliptic_cylinder(
     let (mut widest, mut round): (f64, f64) = (0.0, 0.0);
     for i in 0..3 {
         let ([x0, y0], [x1, y1]) = (shadow[i], shadow[(i + 1) % 3]);
-        let (mx, my) = (0.5 * (x0 + x1), 0.5 * (y0 + y1));
+        let (mx, my) = (geom_core::mid_param(x0, x1), geom_core::mid_param(y0, y1));
         let half = 0.5 * (x1 - x0).hypot(y1 - y0);
         let apothem = mx.hypot(my);
         let sagitta = crate::sizing::sagitta(1.0, half, apothem);

@@ -230,6 +230,7 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
                 (lines, None)
             }
             (Sign::Zero, margin) => {
+                // copysign-mint: asked — the side of the wall a touching plane is on
                 let toward = level.unit_sign();
                 let line = ruling(
                     at(cos0 * toward, sin0 * toward),
@@ -254,6 +255,8 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
     let (aa, bb) = (semi_a.norm_squared(), semi_b.norm_squared());
     // `|θ| ≤ π/4`: the principal pair nearest the wall's own.
     let apart = aa - bb;
+    // copysign-mint: asked — the lesser of the two turns to the principal pair
+    // atan2: turn — twice the first principal direction's angle from `semi_a`
     let theta = (two * semi_a.dot(semi_b) * apart.unit_sign()).atan2(apart.abs()) / two;
     let (sin, cos) = theta.sin_cos();
     let first = semi_a * cos + semi_b * sin;

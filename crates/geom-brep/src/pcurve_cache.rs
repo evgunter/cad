@@ -8720,16 +8720,7 @@ fn periodic_envelope_shown<T: Decide>(
     let (p0, pa, pb, pl) = stated_form_of(stored.0, stored.1);
     let v_reach = harmonic_span_box(p0, pa, pb, pl, span.0, span.1).v_reach();
     terms.add(EnvelopeTerm::Frame, frame_defect(surface, v_reach));
-    match RoundWall::of(&ideal) {
-        Some(wall) => cylinder_incidence(
-            mapped_form(&wall, carrier_form),
-            &wall,
-            derivation,
-            reach,
-            &mut terms,
-        ),
-        None => incidence(carrier_form, &ideal, derivation, reach, &mut terms),
-    }
+    incidence(carrier_form, &ideal, derivation, reach, &mut terms);
     fidelity(stored, (du, dv), &ideal, span, reach, band, &mut terms)?;
     Ok(terms)
 }
@@ -9214,6 +9205,9 @@ fn incidence<T: Decide>(
     terms: &mut EnvelopeTerms<T>,
 ) {
     use EnvelopeTerm::{Centre, Drift, Line, Radius};
+    if let Some(wall) = RoundWall::of(surface) {
+        return cylinder_incidence(mapped_form(&wall, form), &wall, derivation, reach, terms);
+    }
     let Harmonic3 { c, a, b, l } = form;
     match (surface, derivation) {
         (
