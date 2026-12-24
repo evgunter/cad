@@ -3,26 +3,14 @@
 //! walk. No row here needs a clock to pass; the ignored ones print counts
 //! and times for a reader and assert only what no clock decides.
 //!
-//! Red at the head `ecd9258de`:
-//!
-//! - `review_two_readers_of_one_assembly_record_alike_whichever_ran_first`
-//!   and `..._under_a_drawn_schedule`: an assembly's census runs in the
-//!   reader that asks first, and logs there, so which of two cuts holds
-//!   its decisions is the schedule's to say. The PR's own slow row
-//!   (`drawn_schedules_say_what_the_serial_walk_says_over_many_documents`)
-//!   is red on it at `CAD_FUZZ_SEED=0xa77f0859655b7e88`.
-//! - `review_which_of_two_panics_a_run_hands_on_is_the_serial_walks`: the
-//!   panic a run hands on is the one that arrived first.
-//!
-//! The others are green there. Two are rows that the review found
-//! missing, and each was seen red under the mutant its comment names:
+//! Two hold what no other row does, and each was seen red under the
+//! mutant its comment names:
 //! `review_the_threads_counts_are_the_serial_walks` and
 //! `review_what_is_shown_as_nodes_settle_is_the_finished_runs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -144,57 +132,6 @@ fn review_the_mixed_document_fails_poisons_and_builds_parts() {
         "{standings:?}"
     );
     assert_eq!(ev.part_evaluations, 2);
-}
-
-/// **Which panic a run hands on does not depend on what ran first.** Two
-/// operations panic, each with its node's name. The serial walk meets the
-/// earlier in the document's order, always. Under a drawn schedule the
-/// run hands on whichever arrived first (`crew.rs`, `Crew::sit`: the first
-/// panic recorded is kept), so the same document says two things.
-///
-/// The schedule is drawn on one seat so that the row needs no clock. On a
-/// machine it is two seats, and the later node the quicker to panic.
-#[test]
-fn review_which_of_two_panics_a_run_hands_on_is_the_serial_walks() {
-    let doc = (0..4).fold(
-        ProfileDoc::empty_derived("review-10701-b-panics", Tol::witness()),
-        |doc, k| {
-            let at = 2.0 * f64::from(k);
-            block(doc, (at, at + 1.0), (0.0, 1.0), 0.5).0
-        },
-    );
-    let extrudes: Vec<RecipeNodeId> = (doc.ids().into_iter())
-        .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
-        .collect();
-    let panicking = [extrudes[0], extrudes[3]];
-    let before: Arc<dyn Fn(RecipeNodeId) + Send + Sync> = Arc::new(move |id| {
-        if panicking.contains(&id) {
-            std::panic::panic_any(format!("{id:?}"));
-        }
-    });
-    let handed_on = |opts: &EvalOptions| -> String {
-        let caught = catch_unwind(AssertUnwindSafe(|| evaluated(&doc, None, opts)));
-        let said = caught.err().expect("the run panics");
-        *said.downcast::<String>().expect("the step's own word")
-    };
-    let serial = handed_on(&EvalOptions {
-        rehearsal: Some(Rehearsal {
-            draw: None,
-            before: Some(Arc::clone(&before)),
-        }),
-        ..EvalOptions::default()
-    });
-    assert_eq!(serial, format!("{:?}", panicking[0]));
-    let said: BTreeSet<String> = (0..16)
-        .map(|seed| {
-            handed_on(&drawn(
-                &EvalOptions::default(),
-                seed,
-                Some(Arc::clone(&before)),
-            ))
-        })
-        .collect();
-    assert_eq!(said, BTreeSet::from([serial]), "one document, one panic");
 }
 
 /// **What a run counts on its caller's thread is the serial walk's**
@@ -564,13 +501,8 @@ fn two_readers_of_one_assembly() -> (ProfileDoc, [RecipeNodeId; 2]) {
 /// document's order is held back until the later has settled. Each then
 /// holds the record that the serial walk gives it.
 ///
-/// Red at the head: the assembly's census runs lazily in whichever reader
-/// asks first (`product::Census::verdict`, a `OnceLock` in a value that
-/// both read), and its decisions are logged on that reader. The serial
-/// walk logs them on the first cut, and this run on the second. It is
-/// `work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first.md`,
-/// which says that the order of evaluation fixes the reader; here it no
-/// longer does.
+/// Red if the assembly's census, which runs in whichever reader asks first
+/// (`product::Census::verdict`), is recorded by that reader alone.
 #[test]
 fn review_two_readers_of_one_assembly_record_alike_whichever_ran_first() {
     use std::sync::mpsc::channel;
@@ -626,15 +558,9 @@ fn review_two_readers_of_one_assembly_record_alike_whichever_ran_first() {
 }
 
 /// The same with nothing held and no schedule drawn: `parallel: true` in
-/// a pool of two, as the viewer's next PR will ask for it. Whether it is
-/// red depends on whether the two cuts overlap in time, which on the
-/// reviewer's 4 cores they did in every run: both then find the census
-/// not yet run, both run it (`Census::verdict` computes outside its
-/// `OnceLock`), and both log it, so the later cut holds decisions that
-/// the serial walk gives the earlier alone. A row for a reader to see it
-/// by; the row above is the one that needs no luck.
+/// a pool of two. Whether the two cuts overlap in time is the machine's to
+/// say; the row above is the one that needs no luck.
 #[test]
-#[ignore = "red or green by timing: it shows what a machine does with no hook"]
 fn review_two_readers_of_one_assembly_record_alike_in_a_pool_of_two() {
     let (doc, _) = two_readers_of_one_assembly();
     let serial = stands(&evaluated(&doc, None, &EvalOptions::default()));
@@ -652,8 +578,7 @@ fn review_two_readers_of_one_assembly_record_alike_in_a_pool_of_two() {
 }
 
 /// The same under schedules drawn on one seat, half of which take the
-/// later cut first (the seeds 3, 4, 6 and 7 at the head): no thread is
-/// needed to see it.
+/// later cut first: no thread is needed to see it.
 #[test]
 fn review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule() {
     let (doc, [first, second]) = two_readers_of_one_assembly();

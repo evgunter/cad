@@ -4,16 +4,8 @@
 //! `--ignored --nocapture --test-threads 1 review_10701_b_time`. It asserts
 //! nothing about a clock.
 //!
-//! What it showed on 4 cores, every crate at opt-level 1, medians of 21
-//! runs: a plate with 66 posts (201 nodes) takes 37 to 39 ms on main and 68
-//! to 80 ms at the head in a pool of four, and 114 to 119 ms against 141 to
-//! 152 ms serially; 200 blocks that read nothing take 47 to 48 ms against
-//! 56 to 57 ms. The crew is not where the time goes: `evaluate_at_descent`
-//! asks `Doc::read_by` of every node before the first one starts (the
-//! `unread` it hands `Underway::start`), and that answers one question by
-//! walking the whole document, so the pass is quadratic: 5 ms at 200
-//! blocks, 28 ms at the plate, 55 ms at 301 nodes of stacked posts. With
-//! the pass made in one sweep the head is main's in every row.
+//! What it stands beside counts, and needs no clock:
+//! [`a_run_reads_each_nodes_seats_once`].
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -125,5 +117,28 @@ fn review_10701_b_time_of_cheap_documents() {
                 }
             }
         }
+    }
+}
+
+/// **A run reads each node's seats once before it starts**
+/// (`EvalCounters::seats_read`), on documents whose nodes read many others.
+/// Red if it walks the document again for each node, which made a plate
+/// with 66 posts take twice as long.
+#[cfg(debug_assertions)]
+#[test]
+fn a_run_reads_each_nodes_seats_once() {
+    use editor_core::eval::EvalCounters;
+    for doc in [plate_with_posts(6), stacks(2, 8), wide(10)] {
+        // Loaded, so that nothing is held of what its edits read.
+        let text = editor_core::persist::save(&doc, Tol::witness()).unwrap();
+        let doc = editor_core::persist::load(&text, Tol::witness()).unwrap();
+        let before = EvalCounters::on_this_thread();
+        let opts = EvalOptions::default();
+        let ran =
+            editor_core::evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+        assert!(ran.is_ok());
+        let read = EvalCounters::on_this_thread().since(before).seats_read;
+        let nodes = doc.ids().len() as u64;
+        assert!(read <= nodes, "{read} reads of {nodes} nodes' seats");
     }
 }

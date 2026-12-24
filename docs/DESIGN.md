@@ -2382,9 +2382,7 @@ otherwise.
   or refusal depends on what finished first. Today a node starts once
   everything it reads has its result, and is handed out as it settles
   (`evaluate_seen`); what each recorded is put together in the document's
-  order (`crates/editor-core/README.md`, "The schedule"). *Not yet:* one
-  decision of a `⊔`'s census is recorded by whichever reader asks first
-  (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first.md`).
+  order (`crates/editor-core/README.md`, "The schedule").
 - **Picking**: tessellation carries source-`Face` and source-`Edge`
   keys, and one service turns a ray into a `StableName`
   (`editor_core::resolve::pick::pick_face`). Each target is read under

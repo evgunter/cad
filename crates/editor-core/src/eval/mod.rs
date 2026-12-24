@@ -22,7 +22,7 @@
 mod anchor;
 mod carry;
 pub(crate) mod class;
-mod counters;
+pub(crate) mod counters;
 mod crew;
 mod failure;
 mod framed;
@@ -548,6 +548,14 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         &self,
     ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
         stands_of(&self.nodes)
+    }
+
+    /// The standing of the first node of the document that this run was not
+    /// asked for, for a door that answers for a whole document.
+    pub(crate) fn partial(&self) -> Option<NodeStanding> {
+        (self.order.iter())
+            .find(|id| !self.nodes.contains_key(id))
+            .map(|&id| self.absent(id))
     }
 
     /// Why an id has no result here: it is no node of the document, or
@@ -4289,12 +4297,9 @@ impl Epoch {
     }
 }
 
-/// The cooperative cancel token (spec D5): checked BETWEEN nodes on
-/// the serial walk, between levels on the level schedule, and before
-/// each member of a family; tokens are never threaded into kernel ops.
-/// A `parallel` request that runs as the serial walk (a symbolic
-/// session or shape report installed, [`EvalOptions::parallel`]) is
-/// checked between nodes.
+/// The cooperative cancel token (spec D5): checked before each node
+/// starts and before each member of a family; tokens are never threaded
+/// into kernel ops, so a node that has started finishes.
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken(Arc<AtomicBool>);
 
@@ -6193,9 +6198,10 @@ where
 
 /// **[`evaluate`], its results handed out as they settle**: `seen` is
 /// shown the run each time a node starts and each time one settles, one
-/// call at a time, from whichever thread it happened on. The run goes no
-/// further while `seen` holds it, so it takes what it wants (a clone
-/// copies no result) and returns.
+/// call at a time, from whichever thread it happened on and in the pool
+/// that the node ran in, so parallel work of its own runs there. The run
+/// goes no further while `seen` holds it, so it takes what it wants (a
+/// clone copies no result) and returns.
 ///
 /// A run refused before any node ([`Evaluation::refused_whole`]) shows
 /// nothing.
@@ -6584,6 +6590,7 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
 
     fn stopped(&mut self) {
         self.underway.halts(Halted::Canceled);
+        self.show();
     }
 }
 
@@ -6930,6 +6937,8 @@ where
         }
     }));
 
+    // One walk of the document answers for every node.
+    let readers = doc.read_index();
     let mut underway = Underway::start(
         underway::Of {
             epoch: opts.epoch,
@@ -6947,7 +6956,7 @@ where
                 (why, past)
             }),
             unread: (order.iter().copied())
-                .filter(|&id| doc.read_by(id).is_empty())
+                .filter(|&id| readers.read_by(id).is_empty())
                 .collect(),
             order,
             env: env.clone(),
@@ -7494,9 +7503,8 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
     appearance::resolve(doc.appearance(), order, &states, &reads)
 }
 
-/// One node's evaluation step: the result plus whether it was a memo
-/// reuse (for the D4 counters).
-/// **One node of the schedule, evaluated**: as itself where it reaches
+/// **One node of the schedule, evaluated**, and whether it was a memo reuse
+/// (for the D4 counters): as itself where it reaches
 /// no index, once per member of the indices it reaches otherwise
 /// ([`members::eval_family`]), and refused where it reaches two
 /// indices neither of which is within the other.
@@ -7509,9 +7517,14 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
 /// - nothing that the calling thread holds, unless
 ///   [`geom_core::k_stats::Spawner`] carries it: a thread-local set around
 ///   the run is not set here;
+/// - nothing written into a value that another node reads: what a value
+///   works out late, for whoever asks first, says the same and is recorded
+///   the same to every reader (`product::Census`);
 /// - nothing recorded past the run's `aside`, and no count or order shared
 ///   between nodes: what must follow the document's order is joined where
-///   the run ends.
+///   the run ends. A count that a thread keeps of its own and that `aside`
+///   does not hold (`topo::finishes_on_this_thread`) misses what ran on
+///   another.
 #[allow(clippy::too_many_arguments)] // eval_node's inputs, and the chains
 fn eval_any<T>(
     doc: &Doc<ProfileProgram>,

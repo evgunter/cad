@@ -3320,6 +3320,7 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
+        crate::eval::counters::seats_read();
         let Some(held) = self.nodes.get(&node) else {
             return Vec::new();
         };
