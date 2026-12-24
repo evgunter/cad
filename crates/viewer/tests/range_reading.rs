@@ -338,7 +338,7 @@ fn a_settled_side_says_more_time_will_not_help() {
             ..
         }) => (
             "the search halved this side as finely as it may (".to_owned(),
-            " halvings)",
+            " halvings), and Extrude does not settle",
         ),
         Unproven::Stalled { .. } => (
             format!("{STALL_LEVELS} halvings past a width of "),

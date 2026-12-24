@@ -2,8 +2,9 @@
 id: holed-sphere-side-consults-no-pole-where-a-pole-would-decide-it
 kind: issue
 title: A holed sphere face's side is read by Gauss-Bonnet alone, consulting no pole, though a pole off its loops now decides it
-status: open
+status: closed
 opened: 2026-10-29
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -17,3 +18,7 @@ Filed by RESTCURVE's `validity-refuses-an-interior-chart-singularity` (branch `r
 ## What a fix owes
 
 Decide whether the holed path should read a pole where one lies off every loop (and keep the area reading where none does), or say why the area reading alone is the one to keep. Not a soundness defect: the area reading is correct on every valid body; this is the spec's "arm reachable only through an invalid body" class, filed for the owner's call.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sphere-side-reader-keeps-an-unencoded-arm-for-a-pole-off-the-loop-on-each-side`
+
+Both ask what the sphere side readers should read now that tier 3 refuses a pole inside a face, in the same three functions.

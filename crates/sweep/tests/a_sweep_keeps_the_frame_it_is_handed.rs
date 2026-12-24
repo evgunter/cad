@@ -1243,7 +1243,7 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_refuse
         .expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.key())),
+                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())),
             "{refused:?}"
         );
     });
@@ -1410,10 +1410,14 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// mints twelve (its profile's four lines, their four swept copies and
 /// four latitudes) and restates eight (the latitudes and the wraps'
 /// meridians), 570 → 590; the partial certifies 24 times, 872 → 896.
+/// Whether a line lies on a plane is then asked at the line's two ends,
+/// each a theorem, where limb 2 asked once at a free parameter: 24
+/// decisions for 12 on the partial washer, 497 → 509, and the full asks
+/// none.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 291, 590), "the full washer");
-    assert_eq!(washer_counts(false), (true, 497, 896), "the partial washer");
+    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
