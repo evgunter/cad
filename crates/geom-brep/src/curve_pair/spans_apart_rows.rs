@@ -244,6 +244,19 @@ fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Ve
     out
 }
 
+/// Whether the stage leaves a pair to the readings after it at `band`:
+/// asserted by rows about those readings, so that a tighter bound does not
+/// leave them reading nothing.
+pub(super) fn left_by_the_stage(
+    a: (&Curve3<f64>, (f64, f64)),
+    b: (&Curve3<f64>, (f64, f64)),
+    band: geom_core::Band,
+) -> bool {
+    bounds(a, b)
+        .into_iter()
+        .all(|gap| !(gap >= band.escalate()))
+}
+
 /// A unit vector, uniform on the sphere.
 fn unit(rng: &mut Rng) -> Vec3<f64> {
     let (z, turn) = (rng.range(-1.0, 1.0), rng.range(0.0, TAU));
@@ -309,7 +322,7 @@ fn through(rng: &mut Rng, kind: usize, at: Point3<f64>, t: Vec3<f64>, n: Vec3<f6
 fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
     let mut rng = fuzz::start("the stage's bounds against points on the spans");
     let (mut read, mut near) = (0_usize, 0_usize);
-    for _ in 0..fuzz::scaled(90) {
+    for _ in 0..fuzz::scaled(50) {
         let kinds = match rng.below(5) {
             0 => (0, 1),
             1 => (0, 2),

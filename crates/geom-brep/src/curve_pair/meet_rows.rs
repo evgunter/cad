@@ -2835,10 +2835,11 @@ fn a_line_leaving_an_arcs_end_along_its_tangent_meets_there_by_the_one_sided_win
     );
 }
 
-/// **A crossing off an arc's span reads no window.** A unit circle's arc
-/// over `(0.2, 0.8)` rad, and a segment square to the circle's plane
-/// through the circle at `1.4` rad, `0.6` rad past the arc's end, about
-/// `0.59` m from it. The ball of `ℓ + e = 2·10⁻⁸` m about the crossing is
+/// **A crossing off an arc's span reads no window.** The arc of a thin
+/// ellipse, `(1, 0.2)`, from `2.0` rad round to `0.8`, and a segment
+/// through the ellipse at `1.4` rad, `0.6` rad past either end of the arc,
+/// about `0.5` m from it, leaned `0.3` rad off the plane's normal, so that
+/// neither span's cover parts the two. The ball of `ℓ + e = 2·10⁻⁸` m about the crossing is
 /// clear of the arc by its walk (`Span::clear_by`), so the
 /// window, the region on the spans, holds no pair, and the pose reads
 /// none (`geom::CarrierRead::PieceClearBy`): no meeting. Read
@@ -2847,10 +2848,17 @@ fn a_line_leaving_an_arcs_end_along_its_tangent_meets_there_by_the_one_sided_win
 /// turn over that run, is not proved, and the pose refuses.
 #[test]
 fn a_crossing_off_an_arcs_span_reads_no_window() {
-    let arc = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let arc = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 1.0, 0.2);
     let through = arc.eval(1.4);
-    let square = line(through.to_array(), [0.0, 0.0, 1.0]);
-    let (a, b) = (Span::new(&arc, (0.2, 0.8)), Span::new(&square, (-1.0, 1.0)));
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let leaned = line(through.to_array(), [through.x * sin, through.y * sin, cos]);
+    let (on, across) = ((2.0, TAU + 0.8), (-1.0, 1.0));
+    assert!(super::spans_apart_rows::left_by_the_stage(
+        (&arc, on),
+        (&leaned, across),
+        band()
+    ));
+    let (a, b) = (Span::new(&arc, on), Span::new(&leaned, across));
     for (a, b) in [(&a, &b), (&b, &a)] {
         let m = meet(a, b, band()).unwrap();
         assert!(m.points.is_empty(), "no meeting: {m:?}");
