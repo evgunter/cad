@@ -5353,3 +5353,61 @@ mod verdict_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod negated_text_tests {
+    #![allow(clippy::expect_used)]
+
+    use pncad::document::{Pose2Def, SketchAxis, SlotId};
+    use pncad::geom_core::Tol;
+
+    use crate::props::negated_text;
+    use crate::session::{DocSession, SessionOp};
+    use crate::test_support::{ang, len, square_profile};
+
+    /// **An angle negated reads as a person would write it, and negated
+    /// again as it was**, whatever it was written as.
+    ///
+    /// *Red if* the minus binds to the first term of a sum, or a second
+    /// one is put before the first.
+    #[test]
+    fn an_angle_is_negated_and_back_whatever_it_is_written_as() {
+        let tol = Tol::witness();
+        let doc = pncad::document::Doc::empty_derived("negated", tol);
+        let (doc, profile) = square_profile(&doc, 0.02, tol);
+        let mut session = DocSession::inline(doc, tol);
+        let revolve = session
+            .perform(SessionOp::AddRevolve {
+                profile,
+                axis: Pose2Def::moved(SketchAxis::X, [len(0.0), len(0.05)], ang(0.0)),
+                angle: ang(1.0),
+            })
+            .made
+            .expect("a revolve");
+        let slot = SlotId::RevolveAngle;
+        let set = |session: &mut DocSession, text: &str| {
+            let outcome = session.perform(SessionOp::SetSlotExpression {
+                node: revolve,
+                slot,
+                text: text.to_owned(),
+            });
+            assert!(outcome.refusal.is_none(), "{text}: {:?}", outcome.refusal);
+        };
+        for (written, want) in [
+            ("90 deg", "-90 deg"),
+            ("turn", "-turn"),
+            ("turn + 5 deg", "-(turn + 5 deg)"),
+            ("-(turn) + 5 deg", "-(-turn + 5 deg)"),
+        ] {
+            set(&mut session, written);
+            let was = session.committed_doc().slot_expansion(revolve, slot);
+            let negated = negated_text(session.committed_doc(), revolve, slot).expect("a slot");
+            assert_eq!(negated, want, "{written}");
+            set(&mut session, &negated);
+            let back = negated_text(session.committed_doc(), revolve, slot).expect("a slot");
+            set(&mut session, &back);
+            let is = session.committed_doc().slot_expansion(revolve, slot);
+            assert_eq!(is, was, "{written} and back by {negated} and {back}");
+        }
+    }
+}

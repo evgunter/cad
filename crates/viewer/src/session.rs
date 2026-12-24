@@ -532,6 +532,10 @@ fn program_index(i: usize) -> u32 {
     narrowed
 }
 
+/// The lines of one profile, each with the kernel's verdict on it
+/// ([`DocSession::axis_lines`]).
+pub type AxisLines = Arc<Vec<crate::axispick::Candidate>>;
+
 /// The whole of what the document panels operate on.
 pub struct DocSession {
     history: History,
@@ -720,8 +724,7 @@ pub struct DocSession {
     into_world: RunMemo<(), Result<String, String>>,
     /// **The lines a profile can turn about** ([`DocSession::axis_lines`]),
     /// per moment, for a new revolve of it or the one named.
-    axis_lines:
-        RunMemo<(RecipeNodeId, Option<RecipeNodeId>), Option<Arc<Vec<crate::axispick::Candidate>>>>,
+    axis_lines: RunMemo<(RecipeNodeId, Option<RecipeNodeId>), Option<AxisLines>>,
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
@@ -2280,7 +2283,7 @@ impl DocSession {
         &self,
         profile: RecipeNodeId,
         revolve: Option<RecipeNodeId>,
-    ) -> Option<Arc<Vec<crate::axispick::Candidate>>> {
+    ) -> Option<AxisLines> {
         let (doc, evaluation) = self.landed_pair()?;
         self.axis_lines
             .get_or(self.moment(), &(profile, revolve), || {

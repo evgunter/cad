@@ -200,10 +200,11 @@ pub fn candidates(
     };
     // The evaluator's own rule for a full turn (`turns_off`): within the
     // tolerance of one, either way round.
+    // period: angle — a slot's angle against a whole turn at f64, where
+    // Period::angle() would read the same τ
+    let whole = core::f64::consts::TAU;
     let turn = match angle {
-        Some(angle) if (angle.abs() - core::f64::consts::TAU).abs() > tol.eps() => {
-            Revolution::Partial(angle)
-        }
+        Some(angle) if (angle.abs() - whole).abs() > tol.eps() => Revolution::Partial(angle),
         _ => Revolution::Full,
     };
     let refusal = |origin: Point2<f64>, dir: Vec2<f64>| {
@@ -495,6 +496,8 @@ impl Say for AxisEvent {
 
 impl core::fmt::Display for AxisEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display`: its spelling with no document, which no
+        // pane paints
         crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
