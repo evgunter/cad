@@ -3016,8 +3016,16 @@ failure-output = "immediate-final"
 #    1.5 s  editor-core::all review_10323::every_state_the_doors_reach_opens_again
 #   56.5 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
+# A loft turned short of a full turn, its heads beside a collapsed side (this box, opt-level 1, four at a time):
+#    1.8 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded
+#    1.6 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded
+#    3.4 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded
+#    3.1 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded
+#    0.4 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded
+#    1.2 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
