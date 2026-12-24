@@ -44,6 +44,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   2026-12-23: `0df9d83fea` (merge-main-2) with PRs 9967, 10091, 10055, 10028 and
   10076, default ε. One row a test: its cause, who holds it, what it reads, the
   first refusal, and what freed it where that is plain. `raw/trialtab.py` writes it.
+- **A reading holds for its head alone.** `reds.tsv` and `rest.tsv` give the head
+  of each row's reading and the latest reading with its own head. A green older
+  than merge 3 is marked "to be asked again" (`raw/heads.py`).
 - `rest.tsv`: the census's other tests on the same trial merge: each red or
   undecided one, each passing one with a refused body inside, and each that was
   red or undecided before and passes there. Its last column is the same test on
