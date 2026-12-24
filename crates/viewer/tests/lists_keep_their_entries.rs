@@ -7,6 +7,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+test_utils::gated_to!["crates/viewer/src/lists.rs", "crates/viewer/src/session.rs"];
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::common::{self, drawn, len, near, session_insert};
@@ -1362,4 +1364,131 @@ fn a_half_of_one_member_taken_leaves_the_other_halves() {
             assert_eq!(reads(&viewer::lists::product(doc)), rest);
         },
     );
+}
+
+/// **No combine over random lists loses a body that it does not name**:
+/// boxes in the world, lists of them and of each other, copies of those and
+/// features on them, and a product of any. Every box that the press does
+/// not name is in the product as often as before, and one that is named
+/// goes from it only for the result. Red if a list
+/// that something else reads gives a body up, or if the result goes where
+/// the product does not look.
+#[test]
+fn random_combines_lose_no_body_they_do_not_name() {
+    let mut rng = test_utils::fuzz::start("lists-combines");
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("random", tol), tol);
+    let boxes = [0.0, 0.1, 0.2, 0.3].map(|up| {
+        let made = common::xy_box_in(&mut session, D);
+        let (doc, copy) = common::world_copy(session.committed_doc(), made, tol);
+        let doc = drawn::pinned(doc, copy, &drawn::translated([0.0, up, 0.0]));
+        session = common::inline_without_door(doc, tol);
+        copy
+    });
+    let base = session.committed_doc().clone();
+    let (mut landed, mut refused) = (0, 0);
+    for round in 0..test_utils::fuzz::scaled(24) {
+        // Two lists of boxes, then lists, features and copies of any of
+        // these, each mostly of what came last, so that chains form.
+        let (mut doc, mut bodies) = (base.clone(), boxes.to_vec());
+        for step in 0..2 + 1 + rng.below(4) {
+            let mut some = BTreeSet::from([bodies[bodies.len() - 1 - rng.below(2)]]);
+            while some.len() < 2 {
+                some.insert(bodies[rng.below(bodies.len())]);
+            }
+            let members = Bodies::Spelled(some.into_iter().map(one).collect());
+            let node = match rng.below(4) {
+                0 if step > 1 => Node::Union { members },
+                1 if step > 1 => common::world_place(bodies[bodies.len() - 1].into()),
+                _ => Node::Assemble { members },
+            };
+            let (next, made) = common::inserted(&doc, node, tol);
+            (doc, bodies) = (next, bodies.into_iter().chain([made]).collect());
+        }
+        let last = bodies.len() - 1;
+        let mut session = making_unread(&doc, bodies[last - rng.below(2)].into());
+        let lists = |&at: &RecipeNodeId| matches!(doc.node(at), Some(Node::Assemble { .. }));
+        let lists: Vec<RecipeNodeId> = bodies.iter().copied().filter(lists).collect();
+        let list = lists[rng.below(lists.len())];
+        // One of the boxes it holds, or any body.
+        let within: Vec<usize> = boxes_of(&doc, list, &boxes).into_iter().collect();
+        let other = if rng.below(4) == 0 {
+            bodies[rng.below(bodies.len())]
+        } else {
+            boxes[within[rng.below(within.len())]]
+        };
+        let (first, second) = if rng.below(2) == 0 {
+            (list, other)
+        } else {
+            (other, list)
+        };
+        let cuts = rng.below(2) == 0;
+        let spec = if cuts {
+            cut(first, second)
+        } else {
+            joined(&[first, second])
+        };
+        let what = format!("round {round}: {spec:?} ({})", test_utils::fuzz::replay());
+        let Ok(op) = session.combine_offer(&spec).op else {
+            refused += 1;
+            continue;
+        };
+        landed += 1;
+        let before = held_boxes(session.committed_doc(), &boxes);
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
+        let after = held_boxes(session.committed_doc(), &boxes);
+        let named = |node| boxes_of(&doc, node, &boxes);
+        let (first, second) = (named(first), named(second));
+        let made = outcome.made.expect("a result");
+        let doc = session.committed_doc();
+        let result = common::times_in_the_product(doc, |_| true).contains_key(&(made, 0));
+        for at in 0..boxes.len() {
+            let (was, now) = (before[at], after[at]);
+            if !first.contains(&at) && !second.contains(&at) {
+                assert_eq!(now, was, "{what}: box {at} is not named");
+            }
+            // What is cut may be cut away, and a tool is in no result.
+            assert!(now >= was || result, "{what}: box {at} went for no result");
+            assert!(cuts || now > 0 || was == 0, "{what}: box {at} is gone");
+        }
+    }
+    eprintln!("{landed} landed, {refused} refused");
+}
+
+/// [`making`], for a product that need not gather.
+fn making_unread(doc: &Doc<ProfileProgram>, product: Operand) -> DocSession {
+    let edit = DocEdit::SetProduct {
+        product: Some(product),
+    };
+    let doc = pncad::document::apply(doc, &edit, Tol::witness()).expect("the slot");
+    let mut session = common::inline_without_door(doc.doc, Tol::witness());
+    session.pump();
+    session
+}
+
+/// How often the product holds each of `boxes`.
+fn held_boxes(doc: &Doc<ProfileProgram>, boxes: &[RecipeNodeId]) -> Vec<usize> {
+    let times = common::times_in_the_product(doc, |_| true);
+    let of = |node: &RecipeNodeId| times.get(&(*node, 0)).copied().unwrap_or_default();
+    boxes.iter().map(of).collect()
+}
+
+/// Which of `boxes` the body of `node` is made of.
+fn boxes_of(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    boxes: &[RecipeNodeId],
+) -> BTreeSet<usize> {
+    let mut found = BTreeSet::new();
+    let mut next = vec![node];
+    while let Some(at) = next.pop() {
+        found.extend(boxes.iter().position(|&of| of == at));
+        next.extend(
+            viewer::world::made_of(doc, at)
+                .into_iter()
+                .map(|read| read.node),
+        );
+    }
+    found
 }

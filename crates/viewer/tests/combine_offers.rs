@@ -181,11 +181,22 @@ fn as_the_door_answers(
 ) -> bool {
     match offered {
         Ok(op) => {
+            let every = |session: &DocSession| {
+                common::times_in_the_product(session.committed_doc(), |_| true)
+            };
+            let before = every(session);
             let out = session.perform(op);
             assert!(
                 out.refusal.is_none(),
                 "{what} is offered and refused: {}",
                 out.refusal.expect("refused")
+            );
+            let after = every(session);
+            let lost = before.keys().any(|body| !after.contains_key(body));
+            let made = out.made.is_some_and(|made| after.contains_key(&(made, 0)));
+            assert!(
+                !lost || made,
+                "{what}: the product loses a body for no result"
             );
             assert!(session.perform(SessionOp::Undo).refusal.is_none());
             true
@@ -207,7 +218,8 @@ fn as_the_door_answers(
 /// *Breaks if* a combine of operands in one space is offered unjudged: a
 /// family cut by a member of itself is several cuts, and a body cut by a
 /// `⊔` that holds it is nothing; or if a `⊔` cannot be united with a body
-/// it lists, picked in either order.
+/// it lists, picked in either order; or if it can where something reads the
+/// `⊔` beside the product, and would lose the body.
 #[test]
 fn every_combine_offered_lands() {
     let Zoo {
@@ -215,6 +227,22 @@ fn every_combine_offered_lands() {
         bodies,
         ..
     } = zoo(Tol::witness());
+    // Whether something reads the product's `⊔` beside the slot, and what.
+    let reader = test_utils::fuzz::start("combine-offers").below(4);
+    let shown = common::product_assemble(&session);
+    let of_it = || pncad::document::Bodies::spelled(vec![pncad::document::BodyRead::plain(shown)]);
+    let reader = match reader {
+        0 => None,
+        1 => Some(common::world_place(shown.into())),
+        2 => Some(pncad::document::Node::Assemble { members: of_it() }),
+        _ => Some(pncad::document::Node::Union { members: of_it() }),
+    };
+    let read = reader.is_some();
+    if let Some(reader) = reader {
+        let (doc, _) = common::inserted(session.committed_doc(), reader, Tol::witness());
+        session = common::inline_without_door(doc, Tol::witness());
+        session.pump();
+    }
     let mut withheld = Vec::new();
     // An intersect takes what a union does.
     for op in [BooleanOp::Union, BooleanOp::Subtract] {
@@ -241,13 +269,20 @@ fn every_combine_offered_lands() {
         }
     }
     withheld.sort();
+    let mut want = vec![
+        "Subtract family with family",
+        "Subtract family with member",
+        "Subtract in the product with the product's \u{2294}",
+    ];
+    if read {
+        want.extend([
+            "Subtract the product's \u{2294} with in the product",
+            "Union in the product with the product's \u{2294}",
+            "Union the product's \u{2294} with in the product",
+        ]);
+    }
     assert_eq!(
-        withheld,
-        [
-            "Subtract family with family",
-            "Subtract family with member",
-            "Subtract in the product with the product's \u{2294}",
-        ],
+        withheld, want,
         "the combines in one space that no press can make"
     );
 }
