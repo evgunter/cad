@@ -1,3 +1,35 @@
+## Run the whole set
+
+Build the Python module of both commits, each in a worktree and a target
+directory of its own, and put each `pncad.so` in a directory (a *stage*):
+
+```sh
+CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_OPT_LEVEL=1 \
+  CARGO_TARGET_DIR=<target> cargo build --release -j2 -p pncad-py --features extension-module
+mkdir -p <stage> && cp <target>/release/libpncad_py.so <stage>/pncad.so
+```
+
+Then, from this directory:
+
+```sh
+python3 all.py <head-stage> <base-stage> --out <dir>        # every scene, on both builds
+python3 all.py <head-stage> <base-stage> n5 n7 n8 s6        # some modules
+```
+
+It exits 0 only where nothing that the base builds is lost: refused, crashed,
+timed out, invalid, not watertight, of another volume, or (`n1`) built in fewer
+member orders. It prints each loss, what timed out on the base and so was not
+compared, and the scenes whose names turn on member order.
+The set is 1328 scenes, each run on both builds. The ring scenes take up to
+about 20 s each, so expect well over ten minutes on four cores.
+
+It does not hold: any ε but 1e-9 (set `CAD_TOLERANCE_EPS` and `EPS` alike, at
+1e-6; 1e-12 refuses at the default session size), ties that only the head has
+(compare `ties` in the two files of `--out`), the order tables of `n6.py`, the
+mug's fillet, pick and edit (`mug3.py`), and the two Rust probes.
+
+## The first look, at `3bf48c4536`
+
 Probes of the review of PR 10527 at `3bf48c4536`, against its merge base `ce89b235a3`.
 
 - `run.py head|base <module> [filter]` runs one process a scene against a

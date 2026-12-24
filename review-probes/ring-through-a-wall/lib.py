@@ -1,5 +1,5 @@
 import sys,os,math,re,time,json,signal,resource
-sys.path[:0]=[os.environ['STAGE'],'/home/user/cad/crates/pncad-py/tests']
+sys.path[:0]=[os.environ['STAGE'],os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../crates/pncad-py/tests')]
 from pncad import *
 import pncad
 from placing import axes_at,slid,placed
