@@ -686,12 +686,18 @@ In this branch's container, unoptimized builds, on heads that hold main to
 | the session box's rows and the halved cones, slow rows included, at the three ε | `2e1984c8c7` | 49 of 49 at each |
 | the viewer's suites with `app` | `2e1984c8c7` | 2,436 of 2,442; the six reds each ask for a graphics adapter, which this container has none of |
 | the tour, ε = 1e-9 (it walks the least ε as well) | `2e1984c8c7` | 104 of 104 |
+| the tour, ε = 1.37e-12 | `2e1984c8c7` | 103 of 104; the red, `the_impellers_product_is_the_hand_written_rings_bit_for_bit`, reads the same digest on main there (its pin covers 1e-9 alone) |
+| the wild corpus, ε = 1e-9 and 1.37e-12 | `2e1984c8c7` | both complete |
+| slow rows of geom-brep, topo, sweep and step-import named for a cone, a frustum, a taper or an apex, ε = 1e-9 | `2e1984c8c7` | 215 of 221; the six reds are main's, each filed with the message read here |
 | `revalue_corpus`, `m10_bulge`, `m10_8` | `6430329364` | 14 of 22; main fails the same eight at the same assertions |
-| clippy: the workspace, the viewer, pncad-py, the tour, the wild corpus | `6ac29640c0` | clean |
-| clippy `--lib`, each crate this PR edits | `6ac29640c0` | clean but for two dead-code errors in `topo/src/props.rs`, main's, which stop topo and the crates over it |
+| clippy: the workspace, the viewer, pncad-py, the tour, the wild corpus | `2e1984c8c7` | clean |
+| every gate of `run-gates.sh`, ruff, `work.py lint`, rustfmt | `2e1984c8c7` | green |
+| clippy `--lib`, each crate this PR edits | `2e1984c8c7` | clean but for two dead-code errors in `topo/src/props.rs`, main's, which stop topo and the crates over it |
 
 Between `58ac4f3263` and `2e1984c8c7` the kernel's one change is how the
 refusal's sentence rounds the ε it names.
 
-**Not run:** the slow sets on this tree. They are held for the head that
-goes up.
+**Not run:** the slow sets whole. They are held for the head that goes up,
+and with them eight of the cone rows, which take 1,700 to 3,200 s each
+optimized: the seven of `a_rod_crossing_a_cones_side_at_a_tangency` and
+`a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`.
