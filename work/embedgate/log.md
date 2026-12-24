@@ -2555,3 +2555,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 19:50Z **PR 10210 pushed** (`5dba79c655`, main in to `0e1ca4527b`); its merge part read and accepted. It waits for its hosted run and for the slow sets at 1.37e-12.
 
 2026-12-24 19:51Z **PR 10803 (part C, thin tubes) is frozen** at `a3ee83e051` on `5ab24b01fe`: letter H, because it lets a certificate read pairs that were refused; full tier, two reviewers at once. The byte is drawn next.
+
+2026-12-24 19:51Z **PR 10803 is out to its two reviewers** (draws branch). Its lane takes the two bodies of the viewer's random edits that the gate refuses. **The merge lane checked the reds filed as main's:** seven also fail on the gate for a reason of its own, 21 pass now, seven rows are new; the text is `probes/landing-notes/reds-table-check.md` on `embedgate/review-briefs`, for the census lane.
