@@ -1352,3 +1352,37 @@ fn an_undecided_witness_refuses_no_run_that_another_finds() {
         assert!(left > 0, "the first is on the log");
     });
 }
+
+/// PROBE: a half rim against a half rim a quarter turn on, boxed about the
+/// quarter turn and beside it, and the row above's arcs in both orders: what
+/// each order leaves open.
+#[test]
+fn probe_open_at_the_nominal_by_order() {
+    let k = Boxed::from_f64;
+    let cases: [(&str, f64, f64, f64, Option<f64>); 4] = [
+        ("halves a quarter turn on", FRAC_PI_2, PI, 1e-6, None),
+        ("halves, beside it", FRAC_PI_2 + 1e-4, PI, 1e-6, None),
+        (
+            "half and quarter at its middle",
+            FRAC_PI_2,
+            PI,
+            1e-6,
+            Some(FRAC_PI_2),
+        ),
+        ("the PR's arcs", 0.5, 1.0, 1e-6, Some(0.4)),
+    ];
+    for (label, at, long, h, len) in cases {
+        over_a_box(at, h, |s| {
+            let c = circle(k(0.0), k(0.0), k(1.0));
+            let a = Span::new(&c, (k(0.0), k(long)));
+            let b = Span::new(&c, (s, s + k(len.unwrap_or(PI))));
+            for (order, (met, open)) in ["ab", "ba"].iter().zip(both(&a, &b)) {
+                let run = met
+                    .as_ref()
+                    .map(Meetings::shares_a_run)
+                    .map_err(|r| r.fault);
+                println!("PROBE {label} {order}: run {run:?}, open {open:?}");
+            }
+        });
+    }
+}

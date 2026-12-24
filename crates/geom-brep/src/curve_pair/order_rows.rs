@@ -1551,3 +1551,45 @@ fn two_circles_overlapping_by_a_lens_read_it_by_its_depth() {
     }
     assert!(bad.is_empty(), "{} lenses:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// PROBE: `agree` handed one order that reads a run and one that reads none,
+/// with as many points; and one whose witness is on the carrier and past both
+/// spans.
+#[test]
+fn probe_agree_on_a_run_against_no_run() {
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let run = read((&c, (0.0, 1.0)), (&c, (0.4, 0.8)), band());
+    let mut none = run.clone().unwrap();
+    for m in &mut none.points {
+        if matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })) {
+            m.on_a = Hit::End(super::SpanEnd::Start);
+        }
+    }
+    let mut back = read((&c, (0.4, 0.8)), (&c, (0.0, 1.0)), band()).unwrap();
+    println!(
+        "PROBE same: {:?}",
+        agree("same", (&c, &c), &run, &Ok(back.clone()), band())
+    );
+    for m in &mut back.points {
+        if matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })) {
+            m.on_a = Hit::End(super::SpanEnd::Start);
+        }
+    }
+    assert!(!back.shares_a_run());
+    println!(
+        "PROBE run/none: {:?}",
+        agree("run/none", (&c, &c), &run, &Ok(back), band())
+    );
+    let mut past = read((&c, (0.4, 0.8)), (&c, (0.0, 1.0)), band()).unwrap();
+    for m in &mut past.points {
+        if let (Hit::On { margin, .. }, Hit::On { .. }) = (m.on_a, m.on_b) {
+            m.point = c.eval(3.0);
+            m.on_a = Hit::On { t: 3.0, margin };
+            m.on_b = Hit::On { t: 3.0, margin };
+        }
+    }
+    println!(
+        "PROBE past: {:?}",
+        agree("past", (&c, &c), &run, &Ok(past), band())
+    );
+}
