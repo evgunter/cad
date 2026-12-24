@@ -9,11 +9,11 @@
 
 use crate::common;
 use eframe::egui;
-use pncad::document::{Dimension, FreeVar, RecipeNodeId, SlotId, VarName};
+use pncad::document::{Dimension, Formula, FreeVar, RecipeNodeId, SlotId, VarName};
 use pncad::geom_core::Tol;
+use pncad::prelude::MM;
 use viewer::app::drive::Driver;
 use viewer::session::{DocSession, SessionOp};
-use viewer::test_support::len;
 
 /// An 80 × 50 × 6 mm plate with two vertical edges of one 50 mm side
 /// filleted at 40 mm. The radius is the variable `r` where
@@ -42,15 +42,21 @@ fn filleted(label: &str, by_variable: bool) -> (DocSession, RecipeNodeId) {
         &mut session,
         SessionOp::AddFillet {
             target: plate,
-            radius: len(0.04),
+            radius: Formula::length_in(40.0, MM).expect("finite"),
             selection: vec![laterals[1].clone(), laterals[2].clone()],
         },
     );
     if by_variable {
+        let declared = session.perform(SessionOp::DeclareVar {
+            name: VarName::new("r").expect("a name"),
+            value: FreeVar::continuous(Dimension::Length, 0.04),
+        });
+        assert!(declared.refusal.is_none(), "{:?}", declared.refusal);
+        let var = (session.committed_doc().var_named("r")).expect("r is declared");
         for op in [
-            SessionOp::DeclareVar {
-                name: VarName::new("r").expect("a name"),
-                value: FreeVar::continuous(Dimension::Length, 0.04),
+            SessionOp::SetVariableText {
+                var,
+                text: "40 mm".to_owned(),
             },
             SessionOp::SetSlotExpression {
                 node: fillet,
