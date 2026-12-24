@@ -15,9 +15,10 @@
 //!    reads it elsewhere; a parallel axis and every tilted one are the
 //!    general pose, whose components the march lists.
 //! 3. **The apex on the torus** (C5's node clause): the apex's distance
-//!    from the core circle against `r` (`ConeTorusRead::ApexOnTorus`). Where that is `Zero` the cone is singular on the torus,
-//!    and the section there is read from the cone's own quadratic form on
-//!    the torus's tangent plane `T` at the apex. With `n` the torus's
+//!    from the core circle against `r` (`ConeTorusRead::ApexOnTorus`).
+//!    Where that is `Zero` the cone is singular on the torus, and the
+//!    section there is read from the cone's own quadratic form on the
+//!    torus's tangent plane `T` at the apex. With `n` the torus's
 //!    normal there and `d` the cone's axis, that form is
 //!    `cos²α·|v|² − (v·d)²` on `T`, whose determinant has the sign of
 //!    `(d·n)² − sin²α`: `|d·n| − sin α` (`ConeTorusRead::ApexForm`, levered from the
