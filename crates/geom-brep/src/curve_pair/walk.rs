@@ -134,6 +134,8 @@ geom_core::decisions! {
         Basin,
         /// The least point stays where the span holds it.
         BasinHeld,
+        /// Two curves leave the band before they could turn parallel.
+        Crosses,
         /// Which of a span's ends is nearer.
         NearerEnd,
         /// A meeting is at a span's end.
@@ -590,6 +592,39 @@ pub(super) fn angle_past_turning<T: Decide>(
     da.normalize().cross(db.normalize()).norm() - T::from_f64(2.0) * curvature * e
 }
 
+/// **Whether two curves cross at the in-band pair `(s, t)`**, for a pair
+/// whose reading decided no angle (`super::kind`): they stand at an angle
+/// all the way out of the band.
+///
+/// With `g` the sine at the pair, `σ` the gap's part along the two tangents
+/// and `e` the band's escalation, take `r = 4(σ + e)/g`, and `K` the
+/// carriers' summed curvature over the arcs within `r` of the pair. The
+/// reading is `g > 2K·r` (`PairWalkRead::Crosses`, a proof's inequality).
+/// It is the basin of `super::polish::bound` over `r`, and there it carries
+/// the move too: with `s = g − K·r > g/2`, `2K·(σ + e) = K·r·g/2 < g²/4 <
+/// s²`, and the reach is `m₋ ≤ 2(σ + e)/s ≤ r`. So every pair in the
+/// band on this stretch lies within `r`, where the sine stays past `s`:
+/// the curves are never parallel in the band, and pass each other once.
+///
+/// **No point of a touch's arc reads so.** The curves are parallel at its
+/// extremum, within the band and on the same stretch, which is the one
+/// thing the inequality rules out. A sine merely past the turn within `e`
+/// ([`angle_past_turning`]) does not: at an arc's end it is about `√(2zκ)`.
+pub(super) fn crosses<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    (s, t): (T, T),
+    band: Band,
+) -> bool {
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    let along = super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t));
+    let e = band.escalate_width().at::<T>();
+    let r = T::from_f64(4.0) * along.excess(e) / along.sine();
+    let curvature = ra.curvature_near(s, r, Arcs::Around) + rb.curvature_near(t, r, Arcs::Around);
+    let clear = along.sine() - T::from_f64(2.0) * curvature * r;
+    geom_core::k_stats::prove(PairWalkRead::Crosses, Margin::of(clear)) == Ok(Sign::Positive)
+}
+
 /// **A polished parameter at its span's end is that end**: where the
 /// carrier's point at `u` is within the band of an end's point
 /// ([`Span::place_param`]), `u` is that end's own parameter, so the pair
@@ -964,15 +999,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         let (points, refused) = beside_the_run(own, other, over, band);
         fault = fault.or(refused);
         for m in points {
-            let m = if first {
-                m
-            } else {
-                Meeting {
-                    point: m.point,
-                    on_a: m.on_b,
-                    on_b: m.on_a,
-                }
-            };
+            let m = if first { m } else { m.swapped() };
             match super::ring(super::points_of(&beside), m.point, band) {
                 super::Ring::In => {}
                 super::Ring::Out => beside.push(m),
@@ -1197,6 +1224,7 @@ fn return_in<T: geom::StoresFoot>(
                 point,
                 on_a: kept,
                 on_b,
+                kind: super::MeetingKind::AtEnd,
             });
         }
     }
@@ -1219,6 +1247,7 @@ fn return_in<T: geom::StoresFoot>(
                     point: carrier.eval(t),
                     on_a: super::Hit::On { t, margin },
                     on_b,
+                    kind: super::MeetingKind::AtEnd,
                 })
             }
             OnCarrier::On { .. } | OnCarrier::Off => Err(MeetFault::Unsettled(Unsettled::Meter {

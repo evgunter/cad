@@ -452,6 +452,7 @@ fn found_at_the_origin() -> Found<Boxed> {
         point: Point3::origin(),
         on_a: on,
         on_b: on,
+        kind: super::MeetingKind::Undecided,
     });
     found
 }

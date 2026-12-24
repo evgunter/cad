@@ -186,6 +186,17 @@ pub(super) struct Along<T> {
 }
 
 impl<T: Decide> Along<T> {
+    /// The sine the along term reads.
+    pub(super) fn sine(&self) -> T {
+        self.g
+    }
+
+    /// The slack and the escalation `e` together: the most the along term
+    /// may read at a pair in the band.
+    pub(super) fn excess(&self, e: T) -> T {
+        self.slack + e
+    }
+
     /// **The two-sided reading** at `p` with tangent `da` and `q` with
     /// `db`: `g = sin φ` between the tangents, `n̂ = da×db/|da×db|`, the
     /// slack `σ_w = |w − n̂(n̂·w)|` and the height `|w·n̂|`.
@@ -263,7 +274,7 @@ pub(super) fn bound<T: Decide>(
     if prove(row, basin) != Ok(Sign::Positive) {
         return None;
     }
-    let excess = along.slack + e;
+    let excess = along.excess(e);
     let two = T::from_f64(2.0);
     let disc = sine.powi(2) - two * curvature * excess;
     if prove(PolishRead::Move, Margin::of(disc)) != Ok(Sign::Positive) {

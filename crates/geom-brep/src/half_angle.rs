@@ -284,6 +284,11 @@ pub struct Touch<T> {
     pub at: T,
     /// How far in metres the reported point can lie from the extremum's.
     pub spread: T,
+    /// The parameters either side of the touch where the residual reads
+    /// twice the band's escalation, on the copy of the turn `at` is on: the
+    /// ends of the convex piece where it does not reach that. The piece
+    /// holds no other touch or root.
+    pub arc: (T, T),
 }
 
 /// `F·(1 + t²)²` in `t = tan((θ − anchor)/2)`, low coefficient first:
@@ -1191,9 +1196,28 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                         + slope_hi.powi(2) / (two * curve);
                     match decide(touch.stretch(), Margin::of(fall / f_per_metre), band) {
                         Ok(Sign::Zero) => {
+                            let level = T::from_f64(2.0 * band.escalate());
+                            let past = |t: T, start: Sign| {
+                                let r = residual(t);
+                                let r = if sl == Sign::Positive { r } else { -r };
+                                Side::of(
+                                    geom_core::k_stats::prove(
+                                        HalfAngleRead::BisectedSide,
+                                        Margin::sign_of(r - level),
+                                    )
+                                    .map_err(Escalation::erased),
+                                    start,
+                                )
+                            };
+                            // The outer end of each bracket, where the
+                            // residual is still past the level.
+                            let (from, _) = sign_change(&|t| past(t, Sign::Positive), (l, at));
+                            let (_, to) = sign_change(&|t| past(t, Sign::Negative), (at, r));
+                            let turn = reported(at) - at;
                             touches.push(Touch {
                                 at: reported(at),
                                 spread: speed_hi * slope_hi / curve,
+                                arc: (from + turn, to + turn),
                             });
                             return Step::Settled;
                         }
