@@ -299,8 +299,8 @@ classifications, and refuses there what validation would refuse later:
 table giving each decision its name, its subject, its lever, and whether
 a smaller ε decides its margin. An escalation is minted from a gate, so
 its sentence follows by an exhaustive match, and
-`tests/recourse_roster.rs` holds that no decision is named anywhere
-else.
+a decision is a `Gate` at every site that decides one, so none is named
+anywhere else.
 
 - **A fillet's sentence never offers "declare the coincidence"**, since
   the fillet asked for constructs its joints.
