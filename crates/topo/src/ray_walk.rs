@@ -1853,6 +1853,7 @@ mod tests {
     /// in order, the count turns at the first and the ray answers before
     /// the mark. So the reading the ray stopped for want of is on the
     /// record, and the ray is no claim that it reads nothing at any member.
+    /// The same where the mark waits, read once the count reaches it.
     #[test]
     fn a_ray_set_aside_past_a_cluster_it_summed_leaves_that_clusters_order() {
         use geom_core::Interval;
@@ -1860,32 +1861,38 @@ mod tests {
         // The gap between the first two: in band at some members of the
         // box, and past it at others.
         let gap = Interval::from_bounds(0.5 * (zero + escalate), 4.0 * escalate);
-        fn ray<T: Decide>(at: [T; 3]) -> Result<Option<Sign>, RayFault<()>> {
+        fn ray<T: Decide>(at: [T; 3], waits: bool) -> Result<Option<Sign>, RayFault<()>> {
             let mut c = Crossings::new();
-            for (at, count, sideless) in [(at[0], 1, false), (at[1], -1, false), (at[2], 0, true)] {
-                c.push_reaching(at, None, count, sideless);
+            c.push_reaching(at[0], None, 1, false);
+            c.push_reaching(at[1], None, -1, false);
+            if waits {
+                c.push_waiting(at[2], 0);
+            } else {
+                c.push_reaching(at[2], None, 0, true);
             }
             c.first_count_as(
                 geom_core::test_support::StandIn::Reading,
                 band(),
                 |h| *h,
-                |place: &core::convert::Infallible| match *place {},
+                |&mark| Ok(Some(mark)),
                 |_, _| Ok(()),
                 |_| RayFault::Graze,
             )
         }
         let one = Interval::from_bounds(1.0, 1.0);
         let three = Interval::from_bounds(3.0, 3.0);
-        let bracket = geom_core::k_stats::Bracket::open();
-        let over = ray([one, one + gap, three]);
-        let left = bracket.finish();
-        let member = ray([1.0, 1.0 + 3.0 * escalate, 3.0]);
-        assert!(matches!(member, Ok(Some(Sign::Positive))), "{member:?}");
-        assert!(matches!(over, Err(RayFault::Graze)), "{over:?}");
-        assert!(
-            !left.escalations.is_empty(),
-            "a member answers, and the box's graze says that nothing was undecided"
-        );
+        for waits in [false, true] {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let over = ray([one, one + gap, three], waits);
+            let left = bracket.finish();
+            let member = ray([1.0, 1.0 + 3.0 * escalate, 3.0], waits);
+            assert!(matches!(member, Ok(Some(Sign::Positive))), "{member:?}");
+            assert!(matches!(over, Err(RayFault::Graze)), "{over:?}");
+            assert!(
+                !left.escalations.is_empty(),
+                "a member answers, and the box's graze says that nothing was undecided"
+            );
+        }
     }
 
     /// The same where the pair's own reading leaves nothing, as a met
