@@ -35,3 +35,9 @@ fix is either to read the read's band against the closure's (a joint
 whose ends were decided to meet cannot be decided apart at the same
 lever), or to require `K ≥ π/2` where `Band` is minted for the loop
 walk.
+
+- 2026-12-24 — (ONECOPY) A run's K is now strictly above 2
+  (`ks-admitted-floor-rises-above-2`), past the `π/2` this case needs, so
+  no run reaches it: only a caller's own `Band` does. The fixture the row
+  cites, `pcurves::room_fence_tests`, stands at K = 2.1. For PCERT to
+  judge whether the row closes.

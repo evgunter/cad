@@ -129,9 +129,7 @@ fn cert4r1_the_enclosure_width_scales_with_the_profile() {
                     let sweep = match s {
                         profile::Segment::Arc(arc) => arc.sweep,
                         profile::Segment::Line => v.x,
-                        &profile::Segment::Ellipse(_) => {
-                            panic!("no fixture here holds an ellipse arc")
-                        }
+                        &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
                     };
                     for enc in [v.x, v.y, sweep] {
                         widest = widest.max(enc.hi() - enc.lo());

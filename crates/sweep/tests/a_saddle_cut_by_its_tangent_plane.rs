@@ -12,9 +12,7 @@
 //! pairs the chord ends at the node
 //! (`work/sectarms/a-saddle-cut-by-its-tangent-plane-leaves-its-nodes-four-chord-ends-unpaired.md`).
 //! Its closed forms (the block `8`, its part above the plane `1/2`) are
-//! the row
-//! `work/splice/a-saddle-cut-by-its-tangent-plane-builds-at-its-closed-form.md`
-//! asks for.
+//! what that row asks for.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};

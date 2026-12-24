@@ -32,11 +32,43 @@ fn validated<T: Decide>(lp: ProfileLoop<T>) -> ValidatedProfile<T> {
         .expect("a whole ellipse is a valid profile")
 }
 
-/// Every refusal says what is unbuilt and blames nothing in the input.
+/// Every refusal says that the kernel does not make this yet, and says
+/// nothing against the profile.
 fn honest(refused: &dyn core::fmt::Display) {
     let said = refused.to_string();
     assert!(said.contains("ellipse arc"), "{said}");
+    assert!(said.contains("yet"), "it is unbuilt, and says so: {said}");
     assert!(said.contains("Recourse:"), "{said}");
+    for blame in ["invalid", "inconsistent", "disagree", "degenerate", "wrong"] {
+        assert!(
+            !said.contains(blame),
+            "{blame:?} blames the profile: {said}"
+        );
+    }
+}
+
+/// An arc too flat to bow, on an ellipse a hundred metres from its
+/// vertices, is refused as a profile and so never reaches a sweep.
+#[test]
+fn a_flat_arc_off_its_vertices_never_reaches_a_sweep() {
+    let elsewhere = Ellipse2 {
+        centre: Point2::new(100.0, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u: 1.0,
+        semi_v: 0.5,
+        sweep: Tol::witness().eps().sqrt(),
+    };
+    let table = RawLoop::new([
+        (Point2::new(1.0, 0.0), Segment::Ellipse(elsewhere)),
+        (Point2::new(0.0, 5.0), Segment::Line),
+        (Point2::new(-5.0, 0.0), Segment::Line),
+    ]);
+    let got = Profile::new(SketchPlane::xy(), vec![table]).validate(Tol::witness());
+    assert!(
+        matches!(got, Err(profile::ProfileError::InconsistentEllipse { .. })),
+        "{:?}",
+        got.map(|_| ())
+    );
 }
 
 #[test]

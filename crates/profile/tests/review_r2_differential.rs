@@ -28,7 +28,7 @@ fn record(out: &mut String, key: &str, lp: &Result<ConstructedLoop<f64>, PathErr
                 let b = match s {
                     profile::Segment::Line => 0.0,
                     profile::Segment::Arc(arc) => arc.sweep,
-                    &profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
+                    &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
                 };
                 let _ = write!(
                     out,

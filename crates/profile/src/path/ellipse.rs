@@ -3,24 +3,23 @@
 //!
 //! The leg is [`Center`](super::Center)'s, drawn in the plane with the
 //! stretch undone. Pulling the tip back by `1/factor` along `along` about
-//! `c` puts it on a circle about `c`, whose arc from the tip to the
-//! pulled-back end turns by [`super::center_sweep`]; the stretch carries
-//! that circle to the ellipse and keeps the winding, so the same sweep is
-//! the ellipse arc's, in its eccentric anomaly.
+//! `c` puts it on a circle about `c`. The stretch carries that circle to
+//! the ellipse and keeps the winding, so the circle's sweep from the tip
+//! to the end is the ellipse arc's, in its eccentric anomaly.
 //!
 //! The authored data is redundant by one number, as `Center`'s is: `p`
 //! must lie on that ellipse. It is checked and never repaired. So is a
 //! direction bound at the tip, against the ellipse's own start tangent.
 
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{decide, prove};
 use geom_core::{ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Real, Sign, Tol, Vec2};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::verbs::gate_positive;
 use super::{
-    ArcVerbLeg, ArrivesTangent, Drawn, Flavor, HasPos, NoAng, PartialPath, PathError, SeamArrival,
-    Start, Stretched, UnitVec2, WithIncoming, authored_ratio, center_sweep, length, linear_band,
-    order, sealed,
+    ArcVerbLeg, ArrivesTangent, Curve, Drawn, Flavor, HasPos, NoAng, PartialPath, PathError,
+    SeamArrival, Start, Stretched, UnitVec2, WithIncoming, authored_ratio, center_sweep, length,
+    linear_band, order, sealed,
 };
 use crate::gate::Gate;
 use crate::{BuiltEllipse, seg};
@@ -105,7 +104,7 @@ fn close<T: Decide, F: Flavor, A, Tgt>(
 ) -> Result<ClosedLoop<T>, PathError<T>> {
     let departs = path.departs()?;
     path.self_aiming_leg_may_leave(order::site::ELLIPSE_TO)?;
-    let p = path.ellipse_start_target()?;
+    let p = path.core.start_target(order::Closer::Ellipse)?;
     let leg = ellipse_leg(departs.at(), spec.ending(p), tol)?;
     path.leaving_as_bound(departs, &leg, tol)?
         .curved_leg_to_start(p, leg, seam, tol)
@@ -147,7 +146,7 @@ fn ellipse_leg<T: Decide>(
 fn stored<T: Decide>(built: BuiltEllipse<T>, band: Band) -> Result<Drawn<T>, PathError<T>> {
     let difference = built.ellipse.semi_u - built.ellipse.semi_v;
     match decide(Gate::PathStretchRound, Margin::of(difference), band) {
-        Ok(Sign::Positive | Sign::Negative) => Ok(Drawn::Ellipse(built)),
+        Ok(Sign::Positive | Sign::Negative) => Ok(Drawn::Curve(Curve::Ellipse(built))),
         Ok(Sign::Zero) => Err(PathError::StretchNearCircle {
             difference: length(difference),
         }),
@@ -157,8 +156,14 @@ fn stored<T: Decide>(built: BuiltEllipse<T>, band: Band) -> Result<Drawn<T>, Pat
 
 /// **The ellipse arc `spec` names from `at`**, each datum checked before
 /// anything is divided or metered by it: the centre clear of both ends,
-/// `along` a unit vector, the factor positive, the pulled-back circle's
-/// radius positive, and the end on the ellipse.
+/// `along` a unit vector, the factor positive, both semi-axes positive,
+/// and the end on the ellipse.
+///
+/// **The factor is asked for its sign alone**, exactly
+/// ([`geom_core::k_stats::prove`]): it is a ratio, and how small a ratio
+/// may be is a fact about the ellipse that it gives. That is read off the
+/// two semi-axes, in metres, so an ellipse draws or refuses the same from
+/// each of its points, and named along either of its axes.
 ///
 /// `along` is read as a direction only once its length is decided one, so
 /// the unit the ellipse stores is its own ratio, exact where the
@@ -183,8 +188,8 @@ fn stretched_arc<T: Decide>(
             }
         })?;
     }
-    // `along` and the factor are read as what each does to that distance:
-    // the tip's own, scaled by it, is a length.
+    // How far `along` is off unit length, over the tip's distance from
+    // the centre, is a length.
     // `powi(2)`: a component may straddle zero ([`super::unit_from_components`]).
     let norm = (along.x.powi(2) + along.y.powi(2)).sqrt();
     match decide(
@@ -197,13 +202,13 @@ fn stretched_arc<T: Decide>(
             return Err(PathError::StretchAlongNotUnit {
                 dx: authored_ratio(along.x),
                 dy: authored_ratio(along.y),
-                norm: super::ratio(norm),
+                excess: super::ratio(norm - T::one()),
             });
         }
         Err(source) => return Err(PathError::escalated(source)),
     }
     let principal = UnitVec2::normalized(along);
-    match decide(Gate::PathStretchFactor, Margin::of(reach * factor), band) {
+    match prove(Gate::PathStretchFactor, Margin::of(factor)) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => {
             return Err(PathError::NonpositiveStretchFactor {
@@ -212,71 +217,70 @@ fn stretched_arc<T: Decide>(
         }
         Err(source) => return Err(PathError::escalated(source)),
     }
-    // A point's offset from the centre in the principal frame, and with
-    // the stretch undone: the plane the circle is drawn in.
+    // The distance from the centre with the stretch undone: the radius of
+    // the circle that is stretched, at a point of the ellipse.
     let pulled_back = |p: Point2<T>| {
         let w = p - c;
-        Point2::new(
+        Vec2::new(
             w.dot(principal.get()) / factor,
             w.dot(principal.quarter_turn().get()),
         )
+        .norm()
     };
-    let origin = Point2::new(T::zero(), T::zero());
-    let (a, b) = (pulled_back(at), pulled_back(end));
-    let radius = (a - origin).norm();
-    gate_positive(Gate::PathStretchSemiAxis, radius, band, |radius| {
-        PathError::DegenerateStretch {
-            factor: authored_ratio(factor),
-            semi_axis: length(radius),
-        }
-    })?;
-    let end_radius = (b - origin).norm();
-    let off = off_ellipse(b, end_radius, radius, factor);
+    let radius = pulled_back(at);
+    let carrier = Ellipse2 {
+        centre: c,
+        principal,
+        semi_u: radius * factor,
+        semi_v: radius,
+        sweep: T::zero(),
+    };
+    for (side, semi) in [("along", carrier.semi_u), ("across", carrier.semi_v)] {
+        gate_positive(Gate::PathStretchSemiAxis, semi, band, |semi| {
+            PathError::DegenerateStretch {
+                factor: authored_ratio(factor),
+                side,
+                semi_axis: length(semi),
+            }
+        })?;
+    }
+    let off = carrier.off_carrier(end);
     match decide(Gate::PathStretchEnd, Margin::of(off), band) {
         Ok(Sign::Zero) => {}
         Ok(Sign::Positive | Sign::Negative) => {
             return Err(PathError::StretchEndOffEllipse {
                 tip_radius: length(radius),
-                end_radius: length(end_radius),
+                end_radius: length(pulled_back(end)),
                 off: length(off),
             });
         }
         Err(source) => return Err(PathError::escalated(source)),
     }
-    Ok(built(c, principal, factor, radius, winding, (a, b)))
-}
-
-/// **How far the end stands off the ellipse**, metres, from its
-/// pulled-back point `b` at `end_radius` from the centre: the circle's
-/// difference `end_radius − radius`, times the metres the stretch makes
-/// of it there. That is [`Ellipse2::off_carrier`] with its nested
-/// quotients cleared, first order in itself: the level set through `b`
-/// has gradient `(b.x/factor, b.y)/end_radius` over the principal frame.
-fn off_ellipse<T: Real>(b: Point2<T>, end_radius: T, radius: T, factor: T) -> T {
-    (end_radius - radius) * (end_radius / Vec2::new(b.x / factor, b.y).norm())
-}
-
-/// The arc from the pulled-back ends `a` to `b`, on the circle of
-/// `radius` stretched by `factor` along `principal` about `c`: the
-/// `Center` lowering's sweep on that circle, and its carrier pushed
-/// forward.
-fn built<T: Real>(
-    c: Point2<T>,
-    principal: UnitVec2<T>,
-    factor: T,
-    radius: T,
-    winding: ArcSweep,
-    (a, b): (Point2<T>, Point2<T>),
-) -> BuiltEllipse<T> {
-    let origin = Point2::new(T::zero(), T::zero());
-    BuiltEllipse {
+    Ok(BuiltEllipse {
         ellipse: Ellipse2 {
-            centre: c,
-            principal,
-            semi_u: radius * factor,
-            semi_v: radius,
-            sweep: center_sweep(a, b, origin, radius, winding),
+            sweep: anomaly_swept(carrier, at, end, winding),
+            ..carrier
         },
         turn: winding,
-    }
+    })
+}
+
+/// **The eccentric anomaly swept from `a` to `b`**, in the `winding`
+/// sense: [`center_sweep`] on the unit circle, between the two phases
+/// ([`Ellipse2::phase_at`]).
+///
+/// `b` is on the ellipse only to a decision, and its phase is its foot's,
+/// so the arc lands within `b`'s own distance of it. The phase of the
+/// ellipse's point on `b`'s ray from the centre would not do: on a slender
+/// ellipse that point is as many times farther along as the ellipse is
+/// longer than it is wide.
+fn anomaly_swept<T: Real>(
+    carrier: Ellipse2<T>,
+    a: Point2<T>,
+    b: Point2<T>,
+    winding: ArcSweep,
+) -> T {
+    let origin = Point2::new(T::zero(), T::zero());
+    let phase = |p| origin + carrier.phase_at(p).get();
+    center_sweep(phase(a), phase(b), origin, T::one(), winding)
 }

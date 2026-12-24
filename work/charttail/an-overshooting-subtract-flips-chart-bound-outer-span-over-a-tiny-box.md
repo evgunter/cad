@@ -1,7 +1,7 @@
 ---
 id: an-overshooting-subtract-flips-chart-bound-outer-span-over-a-tiny-box
 kind: issue
-title: A subtract whose tools overshoot the target refuses a 1e-9 whole box FlipCrossing, chart_bound_outer_span diverging 0 → 2 on both boolean nodes
+title: A subtract whose tools overshoot the target refused a 1e-9 whole box FlipCrossing; unmeasured since the predicate it named was deleted
 status: open
 opened: 2026-10-03
 priority: P2
@@ -37,3 +37,7 @@ same mechanism as `chart-bound-outer-span-decides-a-poisoned-margin.md`
 names no longer exists. Whether the box still refuses `FlipCrossing` on
 another row is unmeasured.
 
+## Clean-up (2026-12-24)
+
+Retitled, since the predicate is gone. Run the pose again first, and close
+the row if it drives.

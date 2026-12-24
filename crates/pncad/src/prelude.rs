@@ -54,8 +54,8 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 //
 // Every kernel verb derives its band from `Band::linear(tol)` at its
 // own entry (the paragraph above), which is `Band::new(ε, K·ε)`.
-// `Tol`'s invariant is ε finite and at least `EPS_MIN` and K finite
-// and greater than one, so `Band::new`'s `zero` check cannot fire —
+// `Tol`'s invariant is `geom_core::tolerance::admissible`: ε finite and
+// positive, K finite, so `Band::new`'s `zero` check cannot fire —
 // the only `InvalidValue` reachable from a prelude door is
 // `field: Escalate`, the K·ε overflow residue that `Band::linear`'s
 // own docs call unreachable for any physically meaningful tolerance.
@@ -274,6 +274,9 @@ pub use ::profile::{
 //   and cosine and the length it was levered by. `TurnLever` is its
 //   lever kind — the shorter leg's arm or the anchors' separation — and
 //   so which length the caller moves.
+// - `DirectionBoundBy` is `PathError::DepartureOffDirection`'s: what
+//   bound the direction that the leg leaves otherwise than along, and
+//   so which step the way out changes.
 //
 // **`Step` is NOT here, and that is measured — the `MappedCurve`
 // argument in group 4 read on a value rather than on a refusal.** It
@@ -300,8 +303,8 @@ pub use ::profile::{
 // first. Stated so the next curation pass re-measures rather than
 // re-derives.
 pub use ::profile::{
-    ArcCheck, ArcRead, ContactKind, EscalatedAt, EscalationSite, FilletLeg, FilletLegCarrier, Gate,
-    LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
+    ArcCheck, ArcRead, ContactKind, DirectionBoundBy, EscalatedAt, EscalationSite, FilletLeg,
+    FilletLegCarrier, Gate, LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
 };
 
 // --- 3. The four body operations ------------------------------
@@ -598,7 +601,7 @@ pub use topo::{
 // spellable from this list, save `ContactContradicted`'s verdict and
 // `MaterialOnBothSides`'s ruling (`topo::ContactVerdict`,
 // `topo::TangentRuling`, filed:
-// `work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md`).
+// `work/bind/payload-rungs-behind-struct-payloads.md`).
 //
 // All four cross to Python as well, and this list is what made that
 // spellable. `ValidationError.findings` carries one word per failure —

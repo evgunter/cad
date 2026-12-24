@@ -703,21 +703,27 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     // Each vertex with its leaving segment's stored fields: a line
     // stores none, an arc its centre, radius and sweep, an ellipse arc
     // its carrier's numbers and sweep. Two loops whose
-    // segments differ in kind do not correspond.
+    // segments differ in kind do not correspond. Each value goes with
+    // how far the lift may move it: nothing, but for an ellipse arc's
+    // size and sweep ([`ellipse_slack`]).
     let rows = |vertices: &[Point2<f64>], segments: &mut dyn Iterator<Item = Segment<f64>>| {
         vertices
             .iter()
+            .zip(vertices.iter().cycle().skip(1))
             .zip(segments)
-            .map(|(p, segment)| match segment {
-                Segment::Line => vec![p.x, p.y],
-                Segment::Arc(arc) => {
-                    vec![p.x, p.y, arc.centre.x, arc.centre.y, arc.radius, arc.sweep]
-                }
+            .map(|((p, next), segment)| match segment {
+                Segment::Line => [p.x, p.y].map(|x| (x, 0.0)).to_vec(),
+                Segment::Arc(arc) => [p.x, p.y, arc.centre.x, arc.centre.y, arc.radius, arc.sweep]
+                    .map(|x| (x, 0.0))
+                    .to_vec(),
                 Segment::Ellipse(e) => {
                     let u = e.principal.get();
-                    vec![
-                        p.x, p.y, e.centre.x, e.centre.y, u.x, u.y, e.semi_u, e.semi_v, e.sweep,
-                    ]
+                    let (size, turn) = ellipse_slack(*p, *next, e);
+                    let mut row = [p.x, p.y, e.centre.x, e.centre.y, u.x, u.y]
+                        .map(|x| (x, 0.0))
+                        .to_vec();
+                    row.extend([(e.semi_u, size), (e.semi_v, size), (e.sweep, turn)]);
+                    row
                 }
             })
             .collect::<Vec<_>>()
@@ -740,7 +746,7 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
         return Verdict::incomparable();
     }
     for (w, g) in want_rows.into_iter().zip(got_rows) {
-        for (x, y) in w.into_iter().zip(g) {
+        for ((x, slack), (y, _)) in w.into_iter().zip(g) {
             if x.to_bits() != y.to_bits() {
                 verdict.bit_identical = false;
             }
@@ -750,13 +756,42 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
             if abs > verdict.worst_abs {
                 verdict.worst_abs = abs;
             }
-            if gap > VALUE_EQUAL_ULPS && abs > VALUE_EQUAL_ABS {
+            if gap > VALUE_EQUAL_ULPS && abs > VALUE_EQUAL_ABS.max(slack) {
                 verdict.equal = false;
             }
         }
     }
     verdict
 }
+
+/// **How far writing an ellipse arc back moves its semi-axes, in
+/// metres, and its sweep, in radians**, at most, from its ends `a` and
+/// `b`.
+///
+/// `ellipse_to` states a ratio and no size, so the replay reads the size
+/// off the start, whose offset from the centre is rounded at the greatest
+/// coordinate. Undoing a stretch by `factor` divides that rounding by it,
+/// so a semi-axis moves by the rounding times the ellipse's aspect ratio.
+/// Each end's foot moves along the ellipse by no more than the ellipse
+/// moved, which is an angle at the ellipse's speed there. The loop holds
+/// its own size no better than its vertices do, so a difference inside
+/// this is no defect of the lift.
+fn ellipse_slack(a: Point2<f64>, b: Point2<f64>, e: geom_core::Ellipse2<f64>) -> (f64, f64) {
+    let far = [a, b, e.centre]
+        .into_iter()
+        .flat_map(|p| [p.x, p.y])
+        .chain([e.semi_u, e.semi_v])
+        .fold(0.0, |far: f64, x| far.max(x.abs()));
+    let size = ELLIPSE_SLACK_ULPS * f64::EPSILON * far * (e.semi_max() / e.semi_min());
+    let slowness = |p| 1.0 / e.conjugate(e.phase_at(p)).norm();
+    (size, size * (slowness(a) + slowness(b)))
+}
+
+/// The rounding of an ellipse arc's start and end read about its centre,
+/// in ulps of the greatest coordinate: the offset's two components, the
+/// products and sum that turn each into the principal frame, the quotient
+/// by the factor and the length, each half an ulp, at both ends.
+const ELLIPSE_SLACK_ULPS: f64 = 16.0;
 
 /// Distance in representable doubles, via the standard monotone
 /// total-order key (no casts, no overflow).

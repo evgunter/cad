@@ -121,11 +121,23 @@ pub fn prefix(state: TipState) -> Vec<Step<f64>> {
     [lead, way_in(state).unwrap_or_default()].concat()
 }
 
-/// **Every scalar a validated profile stores but its directions**, in one
+/// The ellipse arm of a match whose fixtures hold none.
+///
+/// # Panics
+///
+/// Always: a fixture that reaches it holds a kind its row does not read.
+#[track_caller]
+#[allow(clippy::panic)] // a fixture helper: a test fails by it
+pub fn no_ellipse_arc() -> ! {
+    panic!("no fixture here holds an ellipse arc")
+}
+
+/// **Every scalar a validated profile stores but its minted directions**, in one
 /// fixed order: the plane's twelve placement components, then per loop
-/// each vertex, each segment's ends, and an arc's centre, radius and
-/// sweep. The walk the rows that hold one canonical form against another
-/// read bits off. The directions a kind holds are left out: a lift
+/// each vertex, each segment's ends, and its carrier's own numbers: an
+/// arc's centre, radius and sweep, or an ellipse arc's centre, principal
+/// direction, semi-axes and sweep. The walk the rows that hold one canonical form against another
+/// read bits off. The directions a kind mints at its vertices are left out: a lift
 /// carries the `f64` mint's directions as points, where validating at an
 /// interval scalar mints them with the scalar's own width, so the two
 /// forms differ there by construction (`validated_map`'s lift row).
@@ -145,7 +157,9 @@ pub fn stored_scalars<T: Real>(vp: &crate::ValidatedProfile<T>) -> Vec<T> {
                     out.extend([arc.centre.x, arc.centre.y, arc.radius, arc.sweep]);
                 }
                 crate::SegmentKind::Ellipse { ellipse: e, .. } => {
-                    out.extend([e.centre.x, e.centre.y, e.semi_u, e.semi_v, e.sweep]);
+                    let u = e.principal.get();
+                    out.extend([e.centre.x, e.centre.y, u.x, u.y]);
+                    out.extend([e.semi_u, e.semi_v, e.sweep]);
                 }
             }
         }

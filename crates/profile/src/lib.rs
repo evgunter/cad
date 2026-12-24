@@ -190,14 +190,14 @@ pub use path::program::{
     replay_guided, replay_open, replay_open_guided, replay_open_recording, replay_recording,
 };
 pub use path::{
-    ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
-    ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EllipseLeg, EscalatedAt,
-    FormLowered, FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn,
-    LineTarget, OntoTarget, Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind,
-    PathLever, PathNoCornerReason, PlanarChain, PointLeg, Radius, Recourse, Schedule, Scheduled,
-    Settles, ShapeFault, ShapeFaultKind, Start, StepForm, Stretched, Sweep, TangentArcTarget,
-    TurnLever, Via, chain_shape, chain_so_far, chain_states, circle, circle_split, path_shape,
-    rectangle,
+    ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape, Closer,
+    ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, DirectionBoundBy,
+    EllipseLeg, EscalatedAt, FormLowered, FormTarget, HalfTurnRadius, Joint, JointKind, Leg,
+    LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath, OrderFault, PartialPath,
+    PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, PointLeg, Radius,
+    Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm, Stretched,
+    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_so_far, chain_states, circle,
+    circle_split, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude

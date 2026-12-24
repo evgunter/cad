@@ -49,5 +49,7 @@ Either the two rows return to the fast set at their main cost, or this
 row says why the cost is the price of the asks' order (ruling B, PR
 8452) and is left. A pair that meets only at a vertex, or opens only at
 a tip, could perhaps place fewer stations: the near run there narrows to
-a point. Related:
-`the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`.
+a point. The part
+reading has since gained a stop for a bracket that no longer narrows
+(`the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`,
+closed); the costs here were not measured again.
