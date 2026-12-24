@@ -239,6 +239,12 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
 ///
 /// It is the memo's alone: no reader of the evaluation sees it, whose
 /// nodes are the ones it reached.
+///
+/// **It holds the results of nodes deleted since**, until a run
+/// completes: undoing the deletion before then finds them. So it is
+/// bounded by the distinct nodes of the documents run since the last
+/// completed one, and not by how many runs stopped, each node holding
+/// its newest result and the completed run's.
 #[derive(Debug)]
 struct Unreached<T: topo::AtRestPolicy + Decide> {
     /// The newest result of each node the run did not reach, of the runs
@@ -5887,9 +5893,10 @@ pub(crate) fn evaluate_served<T: OwnRecord>(
 /// canceled run returns the completed prefix with
 /// [`EvalOutcome::Canceled`], a family canceled part-way holding no
 /// result. Handed on as a prior, a run that stopped short serves what it
-/// finished and what the runs before it left, each at its own keys. A `parallel` request runs as the serial
-/// walk, and is checked between nodes, while a symbolic session or
-/// shape report is installed ([`EvalOptions::parallel`]).
+/// finished and what the runs before it left, each at its own keys. A
+/// `parallel` request runs as the serial walk, and is checked between
+/// nodes, while a symbolic session or shape report is installed
+/// ([`EvalOptions::parallel`]).
 ///
 /// A scalar that is not its own build of record, a dual, evaluates
 /// through [`evaluate_recorded`] instead (DUAL-DESIGN DL3): `T` is

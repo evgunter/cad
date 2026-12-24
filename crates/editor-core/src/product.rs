@@ -1809,18 +1809,21 @@ impl<T: Decide + AtRestPolicy> KeptGather<T> {
         }
         // Every write is one whole gather, so a lock a panic poisoned
         // holds a gather or none.
-        let mut kept = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(held) = kept
+        let kept = || {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some(held) = kept()
             .as_ref()
             .filter(|held| held.is_from(document, &sources, read))
         {
             return Ok(held.product.fresh());
         }
+        // Gathered outside the lock, as [`Census::verdict`] is decided:
+        // two readers at once may both gather, to one answer.
         let product = gather_sources(document, tol, (sources.clone(), read), None)?;
-        *kept = Some(GatheredFrom {
+        *kept() = Some(GatheredFrom {
             document,
             sources,
             read: Arc::clone(read),
@@ -2129,18 +2132,24 @@ struct Source<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Source<T> {
-    /// **Whether the two are one source**: the same place read, holding
-    /// the same body, names and findings, each by its `Arc`.
+    /// **Whether two sources read off one value are one**: the same
+    /// place read, with the same names and findings, each by its `Arc`.
+    ///
+    /// Two fields follow from the rest, and are not compared. `body` is
+    /// the one the value holds at that place: a value is never written
+    /// again, and a variable's output or pick never re-pointed. `cited`
+    /// is the read, or the part's pinned reference, which is in the
+    /// content key an instance's value is served at.
     fn same(&self, other: &Self) -> bool {
         // Destructured, so a field added to `Source` is compared here or
         // does not compile.
         let Self {
             node,
             var,
-            cited,
+            cited: _,
             through,
             ix,
-            body,
+            body: _,
             table,
             rows,
             censused,
@@ -2153,8 +2162,6 @@ impl<T: topo::AtRestPolicy + Decide> Source<T> {
                 other.ix,
                 other.censused,
             )
-            && *cited == other.cited
-            && body.same(&other.body)
             && Arc::ptr_eq(table, &other.table)
             && Arc::ptr_eq(rows, &other.rows)
     }
