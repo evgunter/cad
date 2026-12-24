@@ -2690,10 +2690,11 @@ mod tests {
                 };
                 let bound =
                     |e: &LoopEdge<f64>| length_bound(&super::super::certified_edge(e)).unwrap();
-                let (cuts, bounds) = geom::test_support::certified_speed_cuts_by(|| {
+                let (cuts, bounds) = geom::test_support::speed_cuts_by(|| {
                     [&edge, &partner, &edge, &partner].map(bound)
                 });
-                assert_eq!((cuts.spans, cuts.again), (spans, 0), "{kind:?}: {bounds:?}");
+                let certified = geom::test_support::SpanCuts { spans, again: 0 };
+                assert_eq!(cuts.certified, certified, "{kind:?}: {bounds:?}");
                 assert!(bounds.iter().all(|&b| b == bounds[0]));
             }
         }

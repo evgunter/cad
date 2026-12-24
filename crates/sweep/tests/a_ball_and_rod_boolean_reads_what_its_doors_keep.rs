@@ -70,25 +70,34 @@ fn counted(op: impl FnOnce()) -> ((u64, u64), (u64, u64)) {
 /// seen, and the derivations at none. Red where the join drops the
 /// component's certificate, and where a door drops the parent edge's.
 ///
-/// **Nor does it bound a certified curve's speed again**: the result's
-/// faces read each of its four spline edges at `Interval` as the one
-/// curve the edge holds, so this thread cuts each knot span of the four
-/// at a scalar that proves at most once: the gate's side readings fill
-/// what the volume then reads. Red where a face reads a certified curve
-/// of its own (`geom::test_support::certified_speed_cuts_by`). A cut on a
-/// worker thread is not counted, nor one at `f64`.
+/// **Nor does it bound a certified curve's speed again**: the gate reads
+/// each of the result's spline edges at `Interval` as the one curve the
+/// edge holds, so no knot span is cut twice at a scalar that proves,
+/// whichever curve holds it. Red where a face reads a certified curve of
+/// its own.
+///
+/// **And at `f64` it cuts few spans again**, under half as many as it cuts
+/// first: each reader of an edge reads a view of its loop, and a view
+/// reads the loop's cells on the spans it does not cut. Red where a cell
+/// is not held, or a view shares none. The rest are cut again because the
+/// loop's whole opening and its two-turn one hold cells of their own, and
+/// each view cuts the windows at its own two ends
+/// (`work/sect/a-spline-built-again-cuts-its-speeds-again.md`).
+///
+/// Both by `geom::test_support::speed_cuts_by`; a cut on a worker thread
+/// is not counted.
 /// Its components are loops: an open one's chord is held by
 /// `chord_join::wall_ring_rows`.
 #[test]
 fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
     let tol = Tol::witness();
     let (ball, rod) = (unit_ball(tol), rod(tol));
-    let (cuts, (locus, row)) = geom::test_support::certified_speed_cuts_by(|| {
+    let (cuts, (locus, row)) = geom::test_support::speed_cuts_by(|| {
         counted(|| {
             topo::boolean::union(&ball, &rod, tol).expect("the union");
         })
     });
-    assert!(cuts.spans > 0 && cuts.again == 0, "{cuts:?}");
+    assert_cut_once(cuts);
     assert!(
         locus.0 >= 52 && locus.1 == 0,
         "locus (reads, derivations): {locus:?}"
@@ -96,17 +105,29 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
     assert!(row.0 >= 8, "the gate's row reads: {row:?}");
 }
 
-/// **Nor does the unit ball ∖ the stub bound a certified curve's speed
-/// again**: each knot span of its spline edges cut at most once, counted
-/// as above.
+/// No span cut twice at a scalar that proves, and at `f64` under half as
+/// many again as first.
+fn assert_cut_once(
+    geom::test_support::SpeedCuts { certified, read }: geom::test_support::SpeedCuts,
+) {
+    assert!(
+        certified.spans > 0 && certified.again == 0,
+        "certified: {certified:?}"
+    );
+    let first = read.spans - read.again;
+    assert!(first > 0 && 2 * read.again < first, "read at f64: {read:?}");
+}
+
+/// **Nor does the unit ball ∖ the stub bound a curve's speed again**,
+/// counted as above.
 #[test]
 fn the_unit_ball_less_the_stub_bounds_each_certified_curve_once() {
     let tol = Tol::witness();
     let (ball, stub) = (unit_ball(tol), stub(tol));
-    let (cuts, _) = geom::test_support::certified_speed_cuts_by(|| {
+    let (cuts, _) = geom::test_support::speed_cuts_by(|| {
         topo::boolean::subtract(&ball, &stub, tol).expect("the difference");
     });
-    assert!(cuts.spans > 0 && cuts.again == 0, "{cuts:?}");
+    assert_cut_once(cuts);
 }
 
 /// **A chord along an edge reads that edge's proof**: two half-round rods

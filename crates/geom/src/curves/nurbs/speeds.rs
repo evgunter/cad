@@ -52,25 +52,33 @@ pub(crate) mod speed_cuts {
     use std::cell::{Cell, RefCell};
     use std::collections::HashSet;
 
-    /// What a cut reads, value for value: the arm, then each knot, weight
-    /// and control coordinate of the span's window as its bracket's bits.
-    type Window = (bool, Vec<Option<[u64; 2]>>);
+    /// What a cut reads, value for value: the scalar, the arm, then each
+    /// knot, weight and control coordinate of the span's window as its
+    /// bracket's bits.
+    type Window = (&'static str, bool, Vec<Option<[u64; 2]>>);
 
-    /// The cuts one run took at a scalar that proves
-    /// ([`geom_core::Witness::Exact`]).
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub struct SpeedCuts {
-        /// The knot spans cut.
+    /// The knot spans one run cut.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct SpanCuts {
+        /// How many.
         pub spans: u64,
         /// How many of them the run had cut before: a span with the same
         /// knots, weights and control points, on whatever curve.
         pub again: u64,
     }
 
+    /// The knot spans one run cut into their speed pieces.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct SpeedCuts {
+        /// At a scalar that proves ([`geom_core::Witness::Exact`]).
+        pub certified: SpanCuts,
+        /// At any other.
+        pub read: SpanCuts,
+    }
+
     thread_local! {
         static TAKEN: Cell<u64> = const { Cell::new(0) };
-        static CERTIFIED: RefCell<Option<(SpeedCuts, HashSet<Window>)>> =
-            const { RefCell::new(None) };
+        static RUN: RefCell<Option<(SpeedCuts, HashSet<Window>)>> = const { RefCell::new(None) };
     }
 
     /// One span cut, which reads `values` on the arm `rational`.
@@ -79,33 +87,38 @@ pub(crate) mod speed_cuts {
         values: impl Iterator<Item = T>,
     ) {
         TAKEN.with(|n| n.set(n.get() + 1));
-        if T::WITNESS != geom_core::Witness::Exact {
-            return;
-        }
-        CERTIFIED.with_borrow_mut(|run| {
+        RUN.with_borrow_mut(|run| {
             if let Some((cuts, seen)) = run {
+                let lane = match T::WITNESS {
+                    geom_core::Witness::Exact => &mut cuts.certified,
+                    geom_core::Witness::Inexact => &mut cuts.read,
+                };
                 let bits = |x: T| {
                     x.structure_ends()
                         .map(|e| [e.lo().to_bits(), e.hi().to_bits()])
                 };
-                cuts.spans += 1;
-                cuts.again += u64::from(!seen.insert((rational, values.map(bits).collect())));
+                let window = (
+                    std::any::type_name::<T>(),
+                    rational,
+                    values.map(bits).collect(),
+                );
+                lane.spans += 1;
+                lane.again += u64::from(!seen.insert(window));
             }
         });
     }
 
-    /// The cuts `f` takes on this thread at a scalar that proves, and its
-    /// answer. A run inside another counts for itself alone.
+    /// The cuts `f` takes on this thread, and its answer. A run inside
+    /// another counts for itself alone.
     #[cfg(feature = "test-support")]
-    pub(crate) fn certified_by<R>(f: impl FnOnce() -> R) -> (SpeedCuts, R) {
-        let none = SpeedCuts { spans: 0, again: 0 };
-        let outer = CERTIFIED.replace(Some((none, HashSet::new())));
+    pub(crate) fn told_apart_by<R>(f: impl FnOnce() -> R) -> (SpeedCuts, R) {
+        let outer = RUN.replace(Some(Default::default()));
         let out = f();
-        let run = CERTIFIED.replace(outer);
-        (run.map_or(none, |(cuts, _)| cuts), out)
+        let run = RUN.replace(outer);
+        (run.map_or_else(SpeedCuts::default, |(cuts, _)| cuts), out)
     }
 
-    /// The cuts `f` takes on this thread, and its answer.
+    /// How many cuts `f` takes on this thread, and its answer.
     #[cfg(test)]
     pub(in crate::curves) fn taken_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
         let before = TAKEN.with(Cell::get);

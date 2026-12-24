@@ -185,8 +185,29 @@ pub struct PeriodicNurbs3<T: Real> {
     /// Whether the carrier's parameter is the data's negated: the same
     /// loop run back.
     flipped: bool,
+    /// The two openings the other way round. They are the data's, whichever
+    /// way the loop runs, so shared by its clones and by the loop run back.
+    turned: Arc<Turned<T>>,
     /// Shared by the loop's clones, and empty in every other loop.
     memo: Arc<Memo<T>>,
+}
+
+/// **A loop's openings run back** ([`NurbsCurve3::reversed`]), each made on
+/// its first read outside a symbolic session
+/// ([`crate::memo::session_memo`]), so what one remembers of itself lasts
+/// as long as the data.
+struct Turned<T: Real> {
+    base: OnceLock<NurbsCurve3<T>>,
+    two_turns: OnceLock<NurbsCurve3<T>>,
+}
+
+impl<T: Real> Default for Turned<T> {
+    fn default() -> Self {
+        Self {
+            base: OnceLock::new(),
+            two_turns: OnceLock::new(),
+        }
+    }
 }
 
 /// **What a loop remembers of itself**, each a function of the fields
@@ -194,10 +215,6 @@ pub struct PeriodicNurbs3<T: Real> {
 /// symbolic session ([`crate::memo::session_memo`]). Its speed and
 /// acceleration bounds are its base opening's.
 struct Memo<T: Real> {
-    /// [`PeriodicNurbs3::base_opening`] of a loop run back.
-    base_back: OnceLock<NurbsCurve3<T>>,
-    /// [`PeriodicNurbs3::run_opening`] of a loop run back.
-    run_back: OnceLock<NurbsCurve3<T>>,
     /// [`PeriodicNurbs3::held_scale`].
     scale: OnceLock<f64>,
     /// [`PeriodicNurbs3::held_projection`].
@@ -209,8 +226,6 @@ struct Memo<T: Real> {
 impl<T: Real> Default for Memo<T> {
     fn default() -> Self {
         Self {
-            base_back: OnceLock::new(),
-            run_back: OnceLock::new(),
             scale: OnceLock::new(),
             projection: OnceLock::new(),
             brackets: OnceLock::new(),
@@ -227,6 +242,7 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             base: _,
             two_turns: _,
             flipped,
+            turned: _,
             memo: _,
         } = self;
         f.debug_struct("PeriodicNurbs3")
@@ -337,6 +353,7 @@ impl PeriodicNurbs3<f64> {
             control,
             period,
             flipped: false,
+            turned: Arc::default(),
             memo: Arc::default(),
         })
     }
@@ -494,6 +511,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.clone(),
             two_turns: self.two_turns.clone(),
             flipped: !self.flipped,
+            turned: self.turned.clone(),
             memo: Arc::default(),
         }
     }
@@ -519,6 +537,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.walk_by(walk),
             two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
+            turned: Arc::default(),
             memo: Arc::default(),
         }
     }
@@ -536,6 +555,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.map_points(&f),
             two_turns: self.two_turns.map_points(&f),
             flipped: self.flipped,
+            turned: Arc::default(),
             memo: Arc::default(),
         }
     }
@@ -638,12 +658,11 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// view and the next over the same knot spans both read
     /// ([`NurbsCurve3::sharing_speeds`]).
     fn run_opening(&self) -> NurbsCurve3<T> {
-        self.held_oriented(&self.two_turns, &self.memo.run_back)
+        self.held_oriented(&self.two_turns, &self.turned.two_turns)
     }
 
     /// `opening` in the carrier's sense: its clone, and on a loop run back
-    /// the reversed one held in `back`, so what either remembers of itself
-    /// lasts as long as the loop.
+    /// the reversed one held in `back` ([`Turned`]).
     fn held_oriented(
         &self,
         opening: &NurbsCurve3<T>,
@@ -736,7 +755,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// once, and held with it in either sense.
     #[must_use]
     pub fn base_opening(&self) -> NurbsCurve3<T> {
-        self.held_oriented(&self.base, &self.memo.base_back)
+        self.held_oriented(&self.base, &self.turned.base)
     }
 
     /// **Whether `[a, b]` is a span a clamped view stands over**: forward,
@@ -1354,8 +1373,8 @@ mod tests {
     /// Past the two turns a view's knots are restated and its speeds are
     /// its own. A view of a whole turn is the opening the loop holds, so the
     /// second ask cuts nothing. Red where a view shares no cell, where a
-    /// loop run back turns its opening anew for each ask, and where one is shared
-    /// with a span that reads another window.
+    /// loop run back turns its opening anew for each ask, and where one is
+    /// shared with a span that reads another window.
     #[test]
     fn a_view_reads_the_loops_speeds_on_the_spans_it_does_not_cut() {
         use crate::curves::nurbs::speed_cuts;
@@ -1414,25 +1433,30 @@ mod tests {
         }
     }
 
+    /// Each opening a loop holds run back, by name, and whether it is made.
+    fn turned<T: Real>(c: &PeriodicNurbs3<T>) -> [(&'static str, bool); 2] {
+        let Turned { base, two_turns } = &*c.turned;
+        [
+            ("base", base.get().is_some()),
+            ("two_turns", two_turns.get().is_some()),
+        ]
+    }
+
     /// Each cell of a loop's memo by name, and whether it is filled.
-    fn filled<T: Real>(c: &PeriodicNurbs3<T>) -> [(&'static str, bool); 5] {
+    fn filled<T: Real>(c: &PeriodicNurbs3<T>) -> [(&'static str, bool); 3] {
         let Memo {
-            base_back,
-            run_back,
             scale,
             projection,
             brackets,
         } = &*c.memo;
         [
-            ("base_back", base_back.get().is_some()),
-            ("run_back", run_back.get().is_some()),
             ("scale", scale.get().is_some()),
             ("projection", projection.get().is_some()),
             ("brackets", brackets.get().is_some()),
         ]
     }
 
-    /// Reads every cell of the memo of a loop run back.
+    /// Reads every cell a loop run back holds.
     fn read_all<T: SpanLocate + geom_core::CertifiedEnclosure>(c: &PeriodicNurbs3<T>) {
         assert!(
             c.flipped,
@@ -1445,7 +1469,8 @@ mod tests {
     /// **A loop's memo is its clones' and no other loop's**: a clone taken
     /// before the first read shares every cell, and a loop built from it
     /// (run back, or its points mapped) starts with none, so its brackets
-    /// are its own. Red where `reversed` or a map carries a cell over, and
+    /// are its own. The openings run back are shared by the loop run back
+    /// too, and not by the mapped one. Red where `reversed` or a map carries a cell over, and
     /// under a memo held by value.
     #[test]
     fn a_loop_made_of_another_holds_nothing_of_its_memo() {
@@ -1456,11 +1481,14 @@ mod tests {
             .reversed();
         let early = c.clone();
         read_all(&c);
-        for (cell, filled) in filled(&early) {
+        for (cell, filled) in filled(&early).into_iter().chain(turned(&early)) {
             assert!(filled, "a clone does not share {cell}");
         }
         let moved = c.map_points(|p| Point3::new(p.x + 1.0, p.y, p.z));
-        for (made, of) in [("run back", c.reversed()), ("moved", moved)] {
+        for (made, of, shares) in [("run back", c.reversed(), true), ("moved", moved, false)] {
+            for (opening, held) in turned(&of) {
+                assert_eq!(held, shares, "a loop {made}, the {opening} opening");
+            }
             for (cell, filled) in filled(&of) {
                 assert!(!filled, "a loop {made} holds the first one's {cell}");
             }
@@ -1484,11 +1512,11 @@ mod tests {
             max_degree: 8,
         };
         geom_core::sym::with_session(budget, || read_all(&c));
-        for (cell, filled) in filled(&c) {
+        for (cell, filled) in filled(&c).into_iter().chain(turned(&c)) {
             assert!(!filled, "a session's read filled {cell}");
         }
         read_all(&c);
-        for (cell, filled) in filled(&c) {
+        for (cell, filled) in filled(&c).into_iter().chain(turned(&c)) {
             assert!(filled, "a read outside a session left {cell} empty");
         }
     }
