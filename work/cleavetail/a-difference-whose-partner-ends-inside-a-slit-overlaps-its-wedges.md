@@ -139,3 +139,15 @@ their volumes. Pinned as the refusal it is by
 `union_flush_onto_edge_contact::two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op`.
 
 Priced H on 2026-12-24, when the two rows above were merged in: one re-pairing in the join has to build all three families of witnesses.
+
+### A witness with a cylinder's two walls (2026-12-24)
+
+The plate `[0, 3] × [0, 2] × [0, 1]` less the union of a rod (radius 0.4 about
+`x = 1.5, y = 1`, `z` from 0.5 to 2) and a square prism outside it (`z` from 0.44 to
+1.81) whose edge lies on the rod's ruling, where that ruling is one of the rod's two
+seams, at bearing 0 or π. It refuses `LineWedges { fault: Overlap }` on the ruling, from
+`z` 0.5 to 1. The union itself builds. Four sheets meet on the line: the rod's two walls
+and two of the prism's sides. At a bearing off the seams the rod's wall runs through the
+ruling and the same difference gets past that gate. Those are the bodies of
+`a_pierce_held_in_a_curved_face.rs`, whose bearings are chosen off the seams. Default ε;
+the rest not run.
