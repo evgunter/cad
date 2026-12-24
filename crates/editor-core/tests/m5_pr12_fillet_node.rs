@@ -23,7 +23,8 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{body_of, cone, die_fillet, eval, failures};
-use editor_core::{CancelToken, EvalOptions, EvalOutcome, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions};
 use geom_core::Tol;
 
 /// A rounded box of side `L` at radius `r`: core + 6 slabs + 12
@@ -50,7 +51,6 @@ fn die_fillet_evaluates_green_and_meters_the_closed_form() {
     let ev = eval::<f64>(&d.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "die_fillet:\n{}", bad.join("\n"));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     assert_eq!(ev.order.len(), d.len());
 
     let body = topo::test_support::finished(

@@ -2,8 +2,9 @@
 id: main-red-the-inside-touch-rows-read-a-faces-surface-through-the-public-door
 kind: issue
 title: main red: the inside-touch rows read a face's surface through the public door
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 ---
 
 
@@ -17,3 +18,5 @@ readers holds the door itself alone.
 Seen on a merge of main `acb3f60b5c`, 2026-12-24, in PR 10267, which touches
 neither file. The test reads source text only, and both files are main's, so
 main fails it too (read, not run on main).
+
+2026-12-24: closed. The test passes with main `c48ad44fc1` merged in.

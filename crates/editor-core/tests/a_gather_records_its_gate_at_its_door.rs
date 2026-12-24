@@ -1,7 +1,7 @@
 //! **A `⊔`'s gate runs at its door and is logged there, once, at every
 //! lane.**
 //!
-//! The document: a union of two blocks, copied twice into the world,
+//! The document: two blocks as one body, copied twice into the world,
 //! once turned about `z` by a driven angle (`theta`) a few centimetres
 //! off the axis and once at rest, gathered (`⊔`), and the gather read by
 //! unions of it alone, as it stands or mirrored first. The gather's own
@@ -15,10 +15,10 @@
 use crate::fixture::{self, Recorder, len, square};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
-    evaluate,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -35,11 +35,53 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     })
 }
 
-/// The gathered copies, `theta` uniform over `±half` about 0, and
+/// Two blocks united, holding no contact record.
+fn united(r: &mut Recorder) -> RecipeNodeId {
+    let a = block(r, 0.0);
+    let b = block(r, 0.004);
+    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![a.into(), b.into()]),
+    })
+}
+
+/// Two blocks assembled and a corner of the first cut away, the second
+/// diagonally past the first and slid along it: they touch along part of
+/// an edge of each, which the body records. A `⊔` of copies of it confirms each copy's
+/// records at its gate, so that gate's record holds census verdicts
+/// however far apart the copies stand; copies of a body holding no record
+/// leave it none.
+fn touching(r: &mut Recorder) -> RecipeNodeId {
+    let a = block(r, 0.0);
+    let b = block(r, 0.0);
+    let b = r.against(a, b, &editor_core::Frame::translation([0.01, 0.002, 0.01]));
+    let touching = r.insert(Node::Assemble {
+        members: Bodies::spelled(vec![a.into(), b.into()]),
+    });
+    let corner = block(r, 0.0);
+    let corner = r.against(
+        a,
+        corner,
+        &editor_core::Frame::translation([-0.008, -0.008, 0.002]),
+    );
+    r.insert(Node::Subtract {
+        from: touching.into(),
+        tool: Bodies::spelled(vec![corner.into()]),
+    })
+}
+
+/// What makes the body that is copied.
+type Member = fn(&mut Recorder) -> RecipeNodeId;
+
+/// The gathered copies of `member`, `theta` uniform over `±half` about 0, and
 /// `takers` unions each of the gather alone. Returns the document, the
 /// gather and the takers.
-fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
-    let (mut r, gather) = gather(half);
+fn gathered(
+    member: Member,
+    half: f64,
+    takers: usize,
+) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
+    let (mut r, gather) = gather(member, half);
     let takers = (0..takers)
         .map(|_| {
             r.insert(Node::Union {
@@ -53,8 +95,8 @@ fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNo
 /// The gather, mirrored across a plane clear of it, and a union of the
 /// image alone. Returns the document, the gather, the mirror and the
 /// union.
-fn mirrored(half: f64) -> (ProfileDoc, [RecipeNodeId; 3]) {
-    let (r, gather) = gather(half);
+fn mirrored(member: Member, half: f64) -> (ProfileDoc, [RecipeNodeId; 3]) {
+    let (r, gather) = gather(member, half);
     let plane = fixture::plane_on(&r.doc, gather, [0.1, 0.0, 0.0], [-1.0, 0.0, 0.0]);
     let (doc, mirror) = fixture::insert(
         r.doc,
@@ -73,7 +115,7 @@ fn mirrored(half: f64) -> (ProfileDoc, [RecipeNodeId; 3]) {
 }
 
 /// The gather alone, in its recorder.
-fn gather(half: f64) -> (Recorder, RecipeNodeId) {
+fn gather(member: Member, half: f64) -> (Recorder, RecipeNodeId) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("theta"),
@@ -87,12 +129,7 @@ fn gather(half: f64) -> (Recorder, RecipeNodeId) {
             }),
         }),
     });
-    let a = block(&mut r, 0.0);
-    let b = block(&mut r, 0.004);
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
-    let member = r.insert(Node::Union {
-        members: Bodies::spelled(vec![a.into(), b.into()]),
-    });
+    let member = member(&mut r);
     r.in_world_by(
         member,
         fixture::turned_to(
@@ -129,6 +166,20 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
     verdicts.chain(names.map(|m| format!("{m:?}"))).collect()
 }
 
+/// Whether a logged verdict is a census pass's. The containment
+/// backstop's two readings are no pass's.
+fn census_question(verdict: &str) -> bool {
+    [
+        "topo::CensusRead::",
+        "topo::CensusSpeedRead::",
+        "topo::LineWedgeRead::",
+        "topo::PointTouchRead::",
+    ]
+    .iter()
+    .any(|family| verdict.contains(family))
+        && !verdict.contains("::Backstop")
+}
+
 /// **The row's document, range-driven, certifies its leaves**: one leaf
 /// over `±0.01` rad; over `±0.1` two in the shipped drive, whose read
 /// door is open, and four with it shut; over `±0.3` eight either way.
@@ -145,7 +196,7 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
         (false, 0.1, 4),
         (false, 0.3, 8),
     ] {
-        let (doc, _, _) = gathered(half, 1);
+        let (doc, _, _) = gathered(united, half, 1);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let mut config = DriveConfig {
             max_leaves: 16,
@@ -173,7 +224,7 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
 #[test]
 fn a_mirrored_gather_under_a_union_driven_certifies_in_one_leaf() {
     let tol = Tol::witness();
-    let (doc, _) = mirrored(0.01);
+    let (doc, _) = mirrored(united, 0.01);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let verdict = drive(
         &doc,
@@ -216,8 +267,8 @@ fn a_gathers_record_is_its_doors_at_every_lane_and_no_reader_repeats_it() {
     let tol = Tol::witness();
     let nominal = EvalOptions::default();
     let budget = DriveConfig::default().symbolic.budget();
-    let (plain, gather, takers) = gathered(0.01, 2);
-    let (moved, [moved_gather, mirror, taker]) = mirrored(0.01);
+    let (plain, gather, takers) = gathered(touching, 0.01, 2);
+    let (moved, [moved_gather, mirror, taker]) = mirrored(touching, 0.01);
     for (doc, gather, readers) in [
         (plain, gather, takers),
         (moved, moved_gather, vec![mirror, taker]),
@@ -253,7 +304,7 @@ fn a_gathers_record_is_its_doors_at_every_lane_and_no_reader_repeats_it() {
 #[test]
 fn a_census_verdict_read_of_a_gather_logs_none_of_its_gate() {
     let tol = Tol::witness();
-    let (doc, _, _) = gathered(0.01, 0);
+    let (doc, _, _) = gathered(touching, 0.01, 0);
     let nominal = EvalOptions::default();
     macro_rules! read {
         ($t:ty) => {{
@@ -286,7 +337,7 @@ fn a_census_verdict_read_of_a_gather_logs_none_of_its_gate() {
 fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
     use editor_core::analysis::{BoxAxis, ParamBox};
     let tol = Tol::witness();
-    let (doc, gather, _) = gathered(0.4, 1);
+    let (doc, gather, _) = gathered(united, 0.4, 1);
     let theta = doc.var_named("theta").expect("theta");
     let witness: Evaluation<f64> = evaluate(
         &doc,

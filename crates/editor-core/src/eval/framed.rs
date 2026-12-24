@@ -392,12 +392,24 @@ impl GraftIn {
             topo::CarryRefusal::Unmapped {
                 cell: Cell::Vertex(_),
                 ..
+            }
+            | topo::CarryRefusal::DivisionUnread {
+                cell: Cell::Vertex(_),
+                ..
             } => "vertex",
             topo::CarryRefusal::Unmapped {
                 cell: Cell::Edge(_),
                 ..
+            }
+            | topo::CarryRefusal::DivisionUnread {
+                cell: Cell::Edge(_),
+                ..
             } => "edge",
             topo::CarryRefusal::Unmapped {
+                cell: Cell::Face(_),
+                ..
+            }
+            | topo::CarryRefusal::DivisionUnread {
                 cell: Cell::Face(_),
                 ..
             } => "face",

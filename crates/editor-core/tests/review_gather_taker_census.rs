@@ -14,10 +14,10 @@
 
 use crate::fixture::{self, Recorder, len, square};
 use editor_core::drive::DriveConfig;
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
-    evaluate,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -34,7 +34,32 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     })
 }
 
-/// Two copies of a union of two blocks, one turned about `z` by
+/// Two blocks assembled and a corner of the first cut away, the second
+/// diagonally past the first and slid along it: they touch along part of
+/// an edge of each, which the body records. A `⊔` of copies of it confirms each copy's
+/// records at its gate, so that gate's record holds census verdicts
+/// however far apart the copies stand; copies of a body holding no record
+/// leave it none.
+fn touching(r: &mut Recorder) -> RecipeNodeId {
+    let a = block(r, 0.0);
+    let b = block(r, 0.0);
+    let b = r.against(a, b, &editor_core::Frame::translation([0.01, 0.002, 0.01]));
+    let touching = r.insert(Node::Assemble {
+        members: Bodies::spelled(vec![a.into(), b.into()]),
+    });
+    let corner = block(r, 0.0);
+    let corner = r.against(
+        a,
+        corner,
+        &editor_core::Frame::translation([-0.008, -0.008, 0.002]),
+    );
+    r.insert(Node::Subtract {
+        from: touching.into(),
+        tool: Bodies::spelled(vec![corner.into()]),
+    })
+}
+
+/// Two copies of two touching blocks, one turned about `z` by
 /// `theta` (uniform over `±half`), gathered by an `Assemble` of the two;
 /// and a block placed clear of them. Returns the recorder, the gather
 /// and the block.
@@ -52,12 +77,7 @@ fn base(half: f64) -> (Recorder, RecipeNodeId, RecipeNodeId) {
             }),
         }),
     });
-    let a = block(&mut r, 0.0);
-    let b = block(&mut r, 0.004);
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
-    let member = r.insert(Node::Union {
-        members: Bodies::spelled(vec![a.into(), b.into()]),
-    });
+    let member = touching(&mut r);
     let turned = r.in_world_by(
         member,
         fixture::turned_to(
@@ -92,7 +112,8 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
 }
 
 /// Each of `nodes` holds at `Interval` and at `Sym<Interval>` the
-/// record it holds at `f64`.
+/// record it holds at `f64`, and the first, the gather, holds verdicts of
+/// the `⊔`'s census there.
 fn each_holds_the_witness(shape: &str, doc: &ProfileDoc, nodes: &[RecipeNodeId]) {
     let tol = Tol::witness();
     let o = EvalOptions::default();
@@ -105,6 +126,12 @@ fn each_holds_the_witness(shape: &str, doc: &ProfileDoc, nodes: &[RecipeNodeId])
     });
     for (k, &node) in nodes.iter().enumerate() {
         let expected = record(&witness, node);
+        if k == 0 {
+            assert!(
+                expected.iter().any(|v| v.contains("topo::CensusRead::")),
+                "{shape}: the gather holds its census: {expected:?}"
+            );
+        }
         assert_eq!(
             record(&interval, node),
             expected,
