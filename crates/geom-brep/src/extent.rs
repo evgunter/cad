@@ -2124,23 +2124,13 @@ impl<T: SpanLocate> Reach<T> {
     }
 }
 
-/// **A cover's range along `dir`, read from `pivot`**: bounds on
-/// `(x − pivot)·dir` over the region the cover holds
-/// ([`Cover::range_along`]), exact on a segment and a conic arc.
-#[must_use]
-pub fn cover_range_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
-    let base = (pivot - Point3::origin()).dot(dir);
-    let (lo, hi) = cover.range_along(dir);
-    (lo - base, hi - base)
-}
-
 /// **How far the region `cover` holds runs from `pivot` along `dir`**,
 /// `dir` unit, from above: the far end of its range there
-/// ([`cover_range_from`]). The lever of a reading that tilts along `dir`
+/// ([`Cover::range_along`]). The lever of a reading that tilts along `dir`
 /// about `pivot`.
 #[must_use]
 pub fn cover_run_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> Lever<T> {
-    Lever::of_consumed_extent(cover_range_from(cover, pivot, dir).1)
+    Lever::of_consumed_extent(cover.range_along(pivot, dir).1)
 }
 
 /// **A face's window along `dir`, read from the point it was measured
@@ -2224,7 +2214,7 @@ impl<T: Real> Reach<T> {
                 let (lo, hi) = face_window(*axis, (*below, *above), *across, dir);
                 (at(*from) + lo, at(*from) + hi)
             }
-            Self::Region(cover) => cover_range_from(cover, pivot, dir),
+            Self::Region(cover) => cover.range_along(pivot, dir),
         }
     }
 

@@ -1569,7 +1569,7 @@ fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     for (body, face) in [(body_a, face_a), (body_b, face_b)] {
         let cover = pair_cover(body, face, band)?;
         for (o, n) in [(o_a, n_a), (o_b, n_b)] {
-            let (lo, hi) = geom_brep::extent::cover_range_from(&cover, o, n);
+            let (lo, hi) = cover.range_along(o, n);
             worst = worst.max(lo.abs()).max(hi.abs());
         }
     }

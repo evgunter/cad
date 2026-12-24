@@ -913,9 +913,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         .map(covered)
         .reduce(geom::cover::Cover::hull)
         .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"));
-    let (low, high) = cover.range_along(m);
-    let level = (o - Point3::origin()).dot(m);
-    let (low, high) = (low - level, high - level);
+    let (low, high) = cover.range_along(o, m);
     match decide(DraftRead::WallRise, Margin::of(high - low), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(DraftError::ParallelToNeutral { wall }),

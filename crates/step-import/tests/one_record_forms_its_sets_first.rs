@@ -368,9 +368,9 @@ fn a_set_no_record_holds_imports_by_either_way_out_its_refusal_names() {
 
 /// **Two records link only where each one's faces read Zero on the
 /// other, on a whole file.** One post's top is stated on a plane that
-/// leans 0.4ε a metre along the posts: its own face still reads Zero on the
-/// far post's level plane, and the far post's face, in the band, not on
-/// the leaning one. Neither joins the other, whichever is stated first.
+/// leans 0.44ε a metre along the posts: its own face still reads Zero on the
+/// far post's level plane, and the far post's face, whose far side stands
+/// 1.1ε off it, not on the leaning one. Neither joins the other, whichever is stated first.
 #[test]
 fn a_top_leaning_off_a_far_one_stays_a_record_of_its_own() {
     let (text, tops) = stated(&[0.0, 0.0]);
@@ -389,7 +389,7 @@ fn a_top_leaning_off_a_far_one_stays_a_record_of_its_own() {
     let normal = format!("#{},", of(placed, 3));
     let leaning = format!(
         "#90000 = DIRECTION('',({:e},0.,1.));\n{}",
-        0.4 * Tol::witness().eps(),
+        0.44 * Tol::witness().eps(),
         placed.replace(&normal, "#90000,")
     );
     let text = text.replace(placed, &leaning);

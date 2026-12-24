@@ -279,24 +279,28 @@ pub(crate) fn apart_by<T: Decide>(
     band: Band,
     covers: (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
 ) -> bool {
-    let between = match (anchor(x, xi), anchor(y, yi)) {
+    let anchors = (anchor(x, xi), anchor(y, yi));
+    // Both items are read from one point beside them.
+    let from = anchors.0.or(anchors.1).unwrap_or_else(Point3::origin);
+    let between = match anchors {
         (Some(p), Some(q)) => UnitVec3::new(q - p, SeparatingRead::Axis, band).ok(),
         _ => None,
     };
     between
         .iter()
         .chain(axes)
-        .any(|&dir| apart_along(covers, dir, pad, band))
+        .any(|&dir| apart_along(covers, from, dir, pad, band))
 }
 
-/// [`apart_by`] along one direction.
+/// [`apart_by`] along one direction, each item read from `from`.
 fn apart_along<T: Decide>(
     (x, y): (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
+    from: Point3<T>,
     dir: UnitVec3<T>,
     pad: f64,
     band: Band,
 ) -> bool {
-    let along = |cover: &CoverAlong<'_, T>| Some(cover(dir)?.range_along(dir.get()));
+    let along = |cover: &CoverAlong<'_, T>| Some(cover(dir)?.range_along(from, dir.get()));
     let (Some((xl, xh)), Some((yl, yh))) = (along(x), along(y)) else {
         return false;
     };
@@ -309,19 +313,20 @@ fn apart_along<T: Decide>(
     )
 }
 
-/// The span of `items` along `dir`: the least and greatest support any
-/// of their covers has there. `None` where an item has no cover, or
-/// there is no item.
+/// The span of `items` along `dir`, read from `from`: the ends of their
+/// covers' ranges there ([`Cover::range_along`]). `None` where an item has no
+/// cover, or there is no item.
 pub(crate) fn support_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     items: impl IntoIterator<Item = Item<T>>,
+    from: Point3<T>,
     dir: UnitVec3<T>,
     band: Band,
 ) -> Option<(T, T)> {
     let d = dir.get();
     let mut span: Option<(T, T)> = None;
     for item in items {
-        let (lo, hi) = cover(body, item, band)?.range_along(d);
+        let (lo, hi) = cover(body, item, band)?.range_along(from, d);
         span = Some(span.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
     }
     span
