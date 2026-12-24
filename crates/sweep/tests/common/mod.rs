@@ -412,13 +412,13 @@ pub fn arc_spine_places(curl: f64, stations: usize) -> Vec<SketchPlane<f64>> {
 /// fixture bug, so this unwraps with the refusal in the message.
 pub fn start_frame(point: Point3<f64>, tangent: Vec3<f64>) -> RigidMotion<f64> {
     let band = Band::linear(Tol::witness()).unwrap();
-    let tangent = UnitVec3::new(tangent, "test_start_tangent", band)
+    let tangent = UnitVec3::new(tangent, geom_core::test_support::StandIn::Reading, band)
         .unwrap_or_else(|e| panic!("the start tangent must have a direction: {e:?}"));
     RigidMotion::axes_xy(point)
         .turned_onto(
             tangent,
             geom_core::Lever::session_box(),
-            "test_start_turn",
+            geom_core::test_support::StandIn::Reading,
             band,
             Tol::witness(),
         )
@@ -868,14 +868,14 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
 pub fn channels(r: &geom_core::k_stats::Recorded) -> String {
     let mut v = Vec::new();
     for verdict in &r.verdicts {
-        v.extend_from_slice(verdict.predicate.as_bytes());
+        v.extend_from_slice(verdict.predicate.name().as_bytes());
         v.push(1);
         v.extend_from_slice(format!("{:?}", verdict.sign).as_bytes());
         v.push(0);
     }
     let mut e = Vec::new();
     for esc in &r.escalations {
-        e.extend_from_slice(esc.predicate().as_bytes());
+        e.extend_from_slice(esc.predicate().name().as_bytes());
         e.push(0);
     }
     format!(
@@ -996,6 +996,21 @@ pub fn refused_by_the_session_box<T, E: geom_brep::recourse::Ended + core::fmt::
         e.ended(geom_brep::recourse::Reading::Build.into()),
         format!("{e:?}"),
     );
+    // A body past the session box whose carrier's stored extent also
+    // passes the box the door asks it against (at the least ε, the session
+    // box itself) may be refused by that ask first, at an edge the box
+    // holds: the same door's other refusal, a limit of the kernel.
+    let tol = geom_core::Tol::witness();
+    if debug.contains("PastRoundingReach")
+        && reach > geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k())
+    {
+        assert!(
+            said.contains(geom_brep::session_box::STORED_REACH_RECOURSE)
+                || said.contains(geom_brep::session_box::STORED_POINT_RECOURSE),
+            "{what}: refused by its carrier's stored extent, the recourse names it: {said}"
+        );
+        return;
+    }
     // The finished body's finding names the faces of the box it reaches
     // past; an edge's certification, one margin.
     let margin = farthest_margin(&debug, "OutsideSessionBox")

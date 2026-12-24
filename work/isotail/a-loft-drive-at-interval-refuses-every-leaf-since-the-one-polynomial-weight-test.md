@@ -4,11 +4,11 @@ kind: issue
 title: e6: a point-polygon loft and a rotated-frame loft no longer certify under the interval drive; they refuse all 256 leaves on budget and take 960 s instead of 8, since PR 5635
 status: closed
 opened: 2026-10-24
-closed: 2026-12-24
 priority: P2
 cost: M
 refs: [5635]
 design: true
+closed: 2026-12-24
 ---
 
 ## Found (INTENT nightly triage, 2026-10-24)
@@ -67,13 +67,10 @@ nothing goes red when the fix lands, and closing this row owes removing
 the two `ignore`s. Run them with the reproduce
 command above plus `--run-ignored all`.
 
-## 2026-12-24 — closed (SECTARMS)
+## Closed
 
-Both rows certify in one leaf again, in about a second each, and their
-`ignore`s are gone. A polygon loft's flat walls are planes now
-(`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`), so these
-rows' lofts hold no net. A loft that does hold two twisted nets certifies
-as well
-(`a_twisted_polygon_loft_certifies_under_a_box_elsewhere`), so
-nets under a drive no longer refuse by themselves. Whether these two rows
-passed on main before the planes was not run.
+Both rows certify in one leaf again, at ε 1e-6, 1e-9 and 1e-12, in under
+0.1 s each (run on PR 10275's branch at `4b7075ecea`). Their assertions are as
+they were. PR 10275 takes the two `ignore`s off, and takes the two out of the
+slow set. Which merge cured them was not bisected, and the design question
+above was not ruled here: nothing in these rows needs it now.

@@ -2,10 +2,11 @@
 id: does-profile-edges-of-keep-a-consumer
 kind: issue
 title: profile_edges_of (DM8) has no consumer left that needs it, now names spell step ids
-status: open
+status: closed
 opened: 2026-11-25
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -30,3 +31,7 @@ the door has no consumer; if it wants canonical segment indices, it does.
 The question for this slate: retire the door (and with it the reason for
 `work/doctail/section-of-re-derives-the-whole-f64-precompute-the-profile-node-already-made.md`'s
 carry), or keep it for that use.
+
+## Closed (2026-12-24, tracker clean-up): merged into `section-of-re-derives-the-whole-f64-precompute-the-profile-node-already-made`
+
+One lane does both in one change, and `section-of-re-derives-the-whole-f64-precompute-the-profile-node-already-made` now carries what is left of this row.

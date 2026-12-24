@@ -117,7 +117,7 @@ struct Line<T: Decide> {
 
 impl<T: Decide> Line<T> {
     fn of(piece: &SectionPiece<'_, T>) -> Option<Self> {
-        let profile::SegmentKind::Line { stride } = piece.seg.kind.get() else {
+        let crate::swept::SweptKind::Line { stride } = piece.seg.kind.get() else {
             return None;
         };
         Some(Self {

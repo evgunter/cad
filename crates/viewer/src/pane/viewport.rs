@@ -53,6 +53,20 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
+/// **What an open axis tool draws and says for one frame**
+/// (`ViewerBehavior::axis_pick`), its lanes two positions per segment.
+#[derive(Debug, Default)]
+pub(crate) struct AxisLines {
+    /// The lines a click takes, the one the pointer is on left out.
+    offered: Vec<[f32; 3]>,
+    /// The axes the profile cannot turn about, or is still to be asked of.
+    refused: Vec<[f32; 3]>,
+    /// The line the pointer is on, where a click takes it.
+    lit: Vec<[f32; 3]>,
+    /// What the pointer's hover says: the line, or why it is refused.
+    said: Option<String>,
+}
+
 /// **A label of the edited profile's drawing**: the step numbers `said`
 /// at one place of a loop of `steps` steps. `first_of` names the loop, on
 /// the first label of each loop of a profile that has several.
@@ -156,6 +170,21 @@ fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64
     }
 }
 
+/// **A straight line, dashed**: a refused axis, which is no part of the
+/// outline it is drawn in the colour of.
+fn push_dashes(lane: &mut marks::LegLane, line: &[pncad::geom_core::Point3<f64>]) {
+    const DASHES: u32 = 24;
+    let &[from, to] = line else {
+        return;
+    };
+    // A dash and a gap as long, ending on a dash.
+    let step = (to - from) * (1.0 / f64::from(2 * DASHES - 1));
+    for dash in 0..DASHES {
+        let at = from + step * f64::from(2 * dash);
+        lane.leg(at, at + step);
+    }
+}
+
 /// **The world box around what the viewport hands the GPU as
 /// geometry** ([`crate::narrowing::drawn_box`]): the scene's drawn
 /// corners, and the loops of the committed profiles and the previews.
@@ -191,7 +220,8 @@ pub(crate) type LitPoint = (pncad::profile::SketchPlane<f64>, [f64; 2], [f64; 2]
 /// names.
 #[derive(Debug, Default)]
 pub(crate) struct CommittedLanes {
-    /// The validated profiles' loops, and the datums' origins.
+    /// The validated and the unfinished profiles' loops, and the datums'
+    /// origins.
     pub(crate) profiles: marks::LegLane,
     /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
     pub(crate) stand_ins: marks::LegLane,
@@ -202,6 +232,9 @@ pub(crate) struct CommittedLanes {
     /// on the plane it is drawn on: marked by a cross once the camera is
     /// settled, at [`sketch::TIP_MARK_PX`] on screen ([`LitPoint`]).
     pub(crate) lit_points: Vec<LitPoint>,
+    /// Where the loops of the profiles that are only unfinished stop,
+    /// marked as [`Self::lit_points`] are, in the profiles' lane.
+    pub(crate) tips: Vec<LitPoint>,
 }
 
 /// What a frame's camera half takes: the camera it starts from, what
@@ -316,7 +349,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     let mut steps = marks::LegLane::default();
     // A refused tip a failed profile's lit point already marks is marked
     // once, by the lit cross: the preview's gives way to it.
-    let lit: Vec<_> = (profiles.lit_points.iter())
+    let lit: Vec<_> = (profiles.lit_points.iter().chain(&profiles.tips))
         .map(|(plane, at, _)| plane.to_world(pncad::geom_core::Point2::from_array(*at)))
         .collect();
     push_previews_marks(&mut steps, previews, view, &lit);
@@ -327,6 +360,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     push_constructions(&mut construction, constructions, view);
     push_datums(&mut profiles.profiles, datums, view);
     push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
+    push_lit_points(&mut profiles.profiles, &profiles.tips, view);
     FramedCamera {
         fit,
         start,
@@ -471,7 +505,9 @@ pub(crate) fn push_committed(
                 continue;
             }
             sketch::OutlineDrawing::Profile => None,
-            sketch::OutlineDrawing::StandIn(mark) => Some(mark),
+            sketch::OutlineDrawing::StandIn(mark) | sketch::OutlineDrawing::Unfinished(mark) => {
+                Some(mark)
+            }
         };
         let polylines: Vec<_> = profile
             .loops
@@ -488,6 +524,9 @@ pub(crate) fn push_committed(
                     profile.plane,
                     display.outline_map(profile.frame, profile.copy),
                 );
+                // An outline only unfinished is drawn as any profile is,
+                // and where it stops is marked as no failure.
+                let failed = matches!(profile.kind, sketch::OutlineDrawing::StandIn(_));
                 for polyline in &mark.lit {
                     match polyline[..] {
                         // A place with no leg is marked once the
@@ -495,9 +534,12 @@ pub(crate) fn push_committed(
                         [at] => {
                             // A point the fit frames now; its cross is
                             // sized once the camera is settled.
-                            lanes
-                                .stand_ins
-                                .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
+                            (if failed {
+                                &mut lanes.stand_ins
+                            } else {
+                                &mut lanes.profiles
+                            })
+                            .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
                             // Turned to the chain's heading at the tip it
                             // marks, as the preview's cross there is.
                             let heading = (profile.loops.iter())
@@ -507,7 +549,12 @@ pub(crate) fn push_committed(
                                         .then(|| heading(&lp.points, tip, lp.end.closes()))?
                                 })
                                 .unwrap_or([1.0, 0.0]);
-                            lanes.lit_points.push((plane, at, heading));
+                            let points = if failed {
+                                &mut lanes.lit_points
+                            } else {
+                                &mut lanes.tips
+                            };
+                            points.push((plane, at, heading));
                         }
                         _ => {
                             let world: Vec<_> = (polyline.iter())
@@ -517,7 +564,11 @@ pub(crate) fn push_committed(
                         }
                     }
                 }
-                &mut lanes.stand_ins
+                if failed {
+                    &mut lanes.stand_ins
+                } else {
+                    &mut lanes.profiles
+                }
             }
             None => &mut lanes.profiles,
         };
@@ -1718,6 +1769,23 @@ mod composed {
             self
         }
 
+        /// Add the lines an axis pick offers, over the lanes
+        /// ([`Self::with_lanes`]): those a click takes as an offer, the
+        /// axes it does not in the profile's own colour, as the pieces it
+        /// does not take are, and the one the pointer is on lit, shown
+        /// through whatever is in front of it since a click there takes it
+        /// all the same.
+        pub(crate) fn with_axis(mut self, axis: Option<&super::AxisLines>) -> Self {
+            if let Some(axis) = axis {
+                let first = marks::PairRole::First as usize;
+                self.edges.offered[first].extend(&axis.offered);
+                self.edges.profiles.extend(&axis.refused);
+                self.edges.given[first].extend(&axis.lit);
+                self.edges.hovered.extend(&axis.lit);
+            }
+            self
+        }
+
         /// Add the lanes a pick implies nothing about — the committed
         /// profiles, the preview and its construction — which the pane
         /// composes itself.
@@ -1830,9 +1898,16 @@ mod composed {
             pairs: &pairs,
             candidates,
         };
+        // The axis tool's lines run along the outline of the profile that is
+        // selected, and are what is asked about: nothing is marked under
+        // them.
+        let selection = match tools.axis() {
+            Some(_) => &crate::session::Selection::None,
+            None => session.selection(),
+        };
         let (mut highlight, mut edges) =
-            marks::compose(index, display, session.selection(), session.hover(), &held);
-        let selected = match session.selection() {
+            marks::compose(index, display, selection, session.hover(), &held);
+        let selected = match selection {
             crate::session::Selection::Node(node) => Some(*node),
             _ => None,
         };
@@ -2445,7 +2520,7 @@ impl ViewerBehavior<'_> {
             // This closes that arm and NOT the one where the pane is
             // not drawn at all, which needs a "the viewport did not
             // draw this frame" latch and is
-            // `work/view/projection-fault-has-no-sweeper.md`.
+            // `work/vseam/projection-fault-has-no-sweeper.md`.
             *self.projection_fault = None;
             return;
         };
@@ -2561,7 +2636,14 @@ impl ViewerBehavior<'_> {
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
         let ray_asked = cursor_px.is_some_and(|cursor| ray_asked_at(&actions, step, cursor));
-        if let (Some(index), Some((doc, eval))) = (on_screen, self.session.landed_pair()) {
+        let axis = self.axis_pick(&actions, cursor_px, viewport, &display);
+        if axis.is_some() {
+            // The axis tool measures its own lines, and nothing else on
+            // screen is a pick while it is open.
+            if self.session.hover().is_some() {
+                self.ops.push(SessionOp::Hover(None));
+            }
+        } else if let (Some(index), Some((doc, eval))) = (on_screen, self.session.landed_pair()) {
             for action in actions {
                 if skips_the_ray(action, step) {
                     continue;
@@ -2649,6 +2731,9 @@ impl ViewerBehavior<'_> {
                 .map(|index| self.site.segments(index, &display))
                 .unwrap_or_default(),
         );
+        if let Some(said) = axis.as_ref().and_then(|axis| axis.said.as_ref()) {
+            response.clone().on_hover_text_at_pointer(said);
+        }
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
         // A hover on a stand-in names the node it stands in for, and one
         // on a lit site entity the failure that names it.
@@ -2706,7 +2791,8 @@ impl ViewerBehavior<'_> {
         construction.extend(self.revolve_axes_lane(&display));
         let marks = composed
             .with_lanes(framed.profiles, framed.preview, construction)
-            .with_stand_ins(framed.stand_ins, framed.lit);
+            .with_stand_ins(framed.stand_ins, framed.lit)
+            .with_axis(axis.as_ref());
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -3297,13 +3383,99 @@ impl ViewerBehavior<'_> {
         }
     }
 
+    /// **The open axis tool's lines, picked and drawn**: the line under the
+    /// pointer, what it says, and the click's commit
+    /// ([`Self::axis_clicked`]) or why there is none. `None` with no axis
+    /// tool open.
+    fn axis_pick(
+        &mut self,
+        actions: &[input::PickAction],
+        cursor: Option<[f64; 2]>,
+        viewport: ViewportSize,
+        display: &DisplayView,
+    ) -> Option<AxisLines> {
+        let tool = self.tools.axis()?.clone();
+        let profile = tool.profile();
+        let lines = self.session.axis_lines(profile, tool.revolve());
+        let Some((doc, evaluation)) = self.session.landed_pair() else {
+            return Some(AxisLines::default());
+        };
+        let places = sketch::profile_lines(doc, evaluation, profile, display, self.delta.get());
+        let under = |at| crate::axispick::under(&places, self.camera, viewport, at);
+        let hovered = cursor.and_then(under);
+        let clicked = actions.iter().find_map(|action| match action {
+            input::PickAction::Select(at) => Some(under(*at)),
+            input::PickAction::Hover(_) | input::PickAction::ClearHover => None,
+        });
+        let mut offered = marks::LegLane::default();
+        let mut refused = marks::LegLane::default();
+        let mut lit = marks::LegLane::default();
+        for drawn in &places {
+            for (at, polyline) in drawn.iter().enumerate() {
+                // With no answer about it, no line is on offer.
+                let taken = (lines.as_ref())
+                    .is_ok_and(|lines| lines.get(at).is_some_and(|line| line.refused.is_none()));
+                match (taken, crate::axispick::is_axis(at, drawn.len())) {
+                    (true, _) if hovered == Some(at) => push_points(&mut lit, polyline),
+                    (true, _) => push_points(&mut offered, polyline),
+                    // A piece is drawn as the profile's outline already.
+                    (false, true) => push_dashes(&mut refused, polyline),
+                    (false, false) => {}
+                }
+            }
+        }
+        let line = |at: usize| lines.as_ref().ok()?.get(at);
+        let waits = match &lines {
+            Err(crate::session::NoLines::Waits(waits)) => Some(*waits),
+            Ok(_)
+            | Err(crate::session::NoLines::NoValue | crate::session::NoLines::Unfinished(_)) => {
+                None
+            }
+        };
+        let said = hovered.and_then(|at| match waits {
+            Some(waits) => Some(waits.words().to_owned()),
+            None => line(at).map(|line| line.said(doc, profile)),
+        });
+        let missed = clicked.and_then(|under| match (waits, under.and_then(line)) {
+            (Some(waits), _) => Some(crate::axispick::AxisEvent::Waits(waits)),
+            (None, None) => Some(tool.missed()),
+            (None, Some(line)) => line
+                .refused
+                .is_some()
+                .then(|| crate::axispick::AxisEvent::Refused(line.said(doc, profile))),
+        });
+        if let Some(missed) = missed {
+            self.notices.push(frame::tool_notice(
+                &crate::tools::ToolNotice::Axis(missed),
+                Some((doc, evaluation)),
+            ));
+        } else if let Some(line) = clicked.flatten().and_then(line) {
+            self.axis_clicked(&line.line);
+        }
+        Some(AxisLines {
+            offered: offered.into_segments(),
+            refused: refused.into_segments(),
+            lit: lit.into_segments(),
+            said,
+        })
+    }
+
     /// **The selected revolve's axis, or the axes of the revolves that
     /// read the selected profile** ([`sketch::revolve_axes`]), drawn in
     /// the construction lane as `display` is seen
     /// ([`DisplayView::screen`]): a display aid sized on screen, so
     /// outside every fit.
+    ///
+    /// While an axis is picked, that of the revolve it is picked for, or
+    /// none for a new one: the profile's lines are on offer then, and
+    /// another revolve's axis would read as one of them.
     fn revolve_axes_lane(&self, display: &DisplayView) -> Vec<[f32; 3]> {
-        let crate::session::Selection::Node(selected) = self.session.selection() else {
+        let selected = match (self.tools.axis(), self.session.selection()) {
+            (Some(tool), _) => tool.revolve(),
+            (None, crate::session::Selection::Node(node)) => Some(*node),
+            (None, _) => None,
+        };
+        let Some(selected) = selected else {
             return Vec::new();
         };
         let Some((doc, evaluation)) = self.session.landed_pair() else {
@@ -3313,7 +3485,7 @@ impl ViewerBehavior<'_> {
         let axes = sketch::revolve_axes(
             doc,
             evaluation,
-            *selected,
+            selected,
             display,
             self.delta.get(),
             self.session.tol(),
@@ -4761,7 +4933,7 @@ mod tests {
     /// viewer binds, by construction: a hand-written
     /// `[Primary, Secondary, Middle]` here would be a complete list of
     /// [`input::PointerButton`] that nothing forces — the shape
-    /// `work/view/viewer-suites-hold-hand-written-complete-variant-lists.md`
+    /// `work/chrome/viewer-suites-hold-hand-written-complete-variant-lists.md`
     /// catalogues, and one `viewer-vocab-declared-once.sh` names as a
     /// blind spot it cannot see. Derived, the row also widens itself
     /// on the day a side button gains a binding.
@@ -6082,10 +6254,11 @@ mod tests {
         let said = crate::pane::headless::painted_text(|ui| {
             crate::pane::profile::preview_verdict(
                 ui,
-                crate::theme::Theme::DEFAULT,
-                crate::props::Notation::DEFAULT,
-                Some(&preview),
-                &|_| false,
+                (
+                    crate::theme::Theme::DEFAULT,
+                    crate::props::Notation::DEFAULT,
+                ),
+                &preview,
             );
         });
         assert!(

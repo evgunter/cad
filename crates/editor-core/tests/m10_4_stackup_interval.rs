@@ -1818,7 +1818,7 @@ fn a_loft_section_seed_rides_through_spline_walls_to_the_measure() {
     // (`work/embedsmooth/a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a loft section's seed rides to the measure and its box certifies",
         &[
             "a boxed section certifies at Interval",

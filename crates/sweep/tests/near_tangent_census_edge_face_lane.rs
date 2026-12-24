@@ -26,17 +26,19 @@ use topo::ValidationError;
 
 use crate::common::differential::{nt_cube, nt_prisms};
 
-/// `(ε, prism, edge, sixteenths, tilt)`: the census's `"{prism} nt
+/// `(row, prism, edge, sixteenths, tilt)`: the census's `"{prism} nt
 /// e{edge} a{sixteenths} d{tilt}"` poses whose bodies escalated the
-/// edge-face lane at that ε row.
-const POSES: [(f64, &str, usize, f64, f64); 7] = [
-    (1e-9, "Ltop", 2, 8.0, 1e-9),
-    (1e-9, "vee300", 0, 0.0, 1e-8),
-    (1e-9, "vee300", 0, 0.0, -1e-8),
-    (1e-12, "vee300", 0, 0.0, 1e-11),
-    (1e-12, "vee300", 0, 0.0, -1e-11),
-    (1e-6, "Lbot", 0, 0.0, -1e-6),
-    (1e-6, "vee300", 0, 0.0, 1e-5),
+/// edge-face lane at that ε row ([`test_utils::eps_row`]). The least
+/// row's are the census's 1e-12 poses (`d ±1e-11`, ten ε) carried to the
+/// least ε at the same ten ε.
+const POSES: [(&str, &str, usize, f64, f64); 7] = [
+    ("1e-9", "Ltop", 2, 8.0, 1e-9),
+    ("1e-9", "vee300", 0, 0.0, 1e-8),
+    ("1e-9", "vee300", 0, 0.0, -1e-8),
+    ("least", "vee300", 0, 0.0, 1.37e-11),
+    ("least", "vee300", 0, 0.0, -1.37e-11),
+    ("1e-6", "Lbot", 0, 0.0, -1e-6),
+    ("1e-6", "vee300", 0, 0.0, 1e-5),
 ];
 
 /// Whether `e` is an escalation of the edge-face or vertex-face lane:
@@ -47,7 +49,7 @@ fn edge_face_lane(e: &ValidationError) -> bool {
     matches!(e, ValidationError::CensusEscalated { cause }
     if cause.decided::<geom::CarrierRead>().is_some() || cause.predicate.is_some_and(|p| {
         matches!(
-            <topo::CensusRead as geom_core::decision::Decision>::of_key(p),
+            <topo::CensusRead as geom_core::decision::Decision>::of(p),
             Some(topo::CensusRead::VertexFace | topo::CensusRead::EdgeFace | topo::CensusRead::EdgeFaceSide | topo::CensusRead::PierceLever | topo::CensusRead::PierceLeverStraddle | topo::CensusRead::PierceSpan | topo::CensusRead::PierceSpanStraddle | topo::CensusRead::PiercePlace | topo::CensusRead::PierceStraddle | topo::CensusRead::PierceHeight | topo::CensusRead::PierceHeightStraddle | topo::CensusRead::PierceCurveClear | topo::CensusRead::CrossChord | topo::CensusRead::CrossArcSpan | topo::CensusRead::CrossArcStraddle | topo::CensusRead::CurvedResidual | topo::CensusRead::WallSide)
         )
             || geom_brep::curve_pair::decided_by_curve_pair(p)
@@ -60,8 +62,10 @@ fn the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses() {
     let prisms = nt_prisms();
     let mut wrong = Vec::new();
     let mut built = 0;
-    for &(eps, name, edge, a, d) in &POSES {
-        if (tol.eps() - eps).abs() > eps * 1e-9 {
+    let eps = tol.eps();
+    let row = test_utils::eps_row(eps);
+    for &(at, name, edge, a, d) in &POSES {
+        if at != row {
             continue;
         }
         let pr = prisms.iter().find(|p| p.name == name).unwrap();
@@ -88,7 +92,7 @@ fn the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses() {
             }
         }
     }
-    assert!(built > 0, "no pose built at ε = {:e}", tol.eps());
+    assert!(built > 0, "no pose built at ε = {eps:e}");
     assert!(
         wrong.is_empty(),
         "{} runs escalate the edge-face lane:\n{}",

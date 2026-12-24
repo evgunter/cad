@@ -98,7 +98,7 @@ use pncad::document::{
 };
 use pncad::geom_core::{Affine3, Point3, Real, Tol, Vec3};
 use pncad::prelude::{ProfileEdgeRef, RoleSeg, StableName, attribute};
-use pncad::select::Spelled;
+use pncad::select::Whose;
 
 use crate::display::DisplayView;
 use crate::narrowing::Narrow;
@@ -250,11 +250,12 @@ pub fn site(
     use pncad::document::{NodeStanding, SiteName, SiteOn};
     let mut mark = SiteMark::default();
     for failed in doc.ids() {
-        let own = matches!(
-            run.usable(failed)
-                .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
-            Err(NodeStanding::Failed { node }) if node == failed
-        );
+        let own = !run.unfinished(failed)
+            && matches!(
+                run.usable(failed)
+                    .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
+                Err(NodeStanding::Failed { node }) if node == failed
+            );
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
         // writes why an entry lights nothing into the row the status draws; neither says the words
         let Some(error) = run.node_error(failed).filter(|_| own) else {
@@ -2263,7 +2264,7 @@ fn spelled_here(
     mut level: &StableName,
 ) -> BTreeSet<RecipeNodeId> {
     let mut nodes = BTreeSet::new();
-    while doc.spelled_at(site, level.node) == Some(Spelled::Here) {
+    while doc.read_at(site).whose(level) == Whose::Here {
         nodes.insert(level.node);
         let Some((Some(next), inner)) = carried_level(doc, level) else {
             break;
@@ -2475,7 +2476,7 @@ enum Swept {
 /// (`Doc::read_operation`, which takes a selection to its body's), any other carry's at
 /// the node that spelled the level carrying it. A level whose site
 /// reaches an instance before the node that spelled it is the part's,
-/// spelled in the part's ids (`Doc::spelled_at`), and is no wall of this
+/// spelled in the part's ids (`ReadIn::whose`), and is no wall of this
 /// document's step whatever its ids say: a mint chain starts empty in
 /// every document, so a part and a host whose first edits are alike
 /// mint the same ids, and the ids alone cannot tell a part's wall from
@@ -2487,8 +2488,10 @@ fn swept_by(
     step: StepId,
 ) -> Option<Swept> {
     loop {
-        if matches!(doc.spelled_at(site, level.node)?, Spelled::Part(_)) {
-            return Some(Swept::No);
+        match doc.read_at(site).whose(level) {
+            Whose::Here => {}
+            Whose::Part(_) => return Some(Swept::No),
+            Whose::Unknown => return None,
         }
         let Some((next, inner)) = carried_level(doc, level) else {
             break;
@@ -2610,10 +2613,10 @@ pub fn panel_focus(
 /// is not driven, its bound slots included: it moves no geometry, and
 /// neither does a payload expression (a measured value).
 fn drives(doc: &Doc<ProfileProgram>, node: RecipeNodeId, var: VarId) -> bool {
-    let Some(recipe_node) = doc.node(node).filter(|n| !matches!(n, Node::Assertion(_))) else {
+    if matches!(doc.node(node), Some(Node::Assertion(_))) {
         return false;
-    };
-    recipe_node.slots().into_iter().any(|slot| {
+    }
+    doc.slots(node).into_iter().any(|slot| {
         doc.slot_expansion(node, slot)
             .is_some_and(|expr| expr.reads(var))
     })

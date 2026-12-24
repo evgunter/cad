@@ -5,6 +5,7 @@ title: step-import: a relation the file band reads Zero and the run reads apart 
 status: open
 opened: 2026-11-19
 priority: P3
+cost: H
 ---
 
 
@@ -23,8 +24,10 @@ exact by no construction:
   (`build.rs`: `analytic_pair`, `served_pair`, `tangent`, `spline_pair`,
   each naming `crate::snap::UNCATALOGUED_LANE`) still meet the rest: a
   tangency of two cylinders, of a plane and a sphere, cone or torus, of
-  two spheres, a coaxial tangency the run does not read coaxial, a
-  spline wall's section.
+  two spheres, a coaxial tangency the run does not read coaxial, two
+  walls of a pipe that share a section circle at the file's band and not
+  at the run's (`geom_brep::shared_section_circle`), a spline wall's
+  section.
 - **a class the catalogue does not solve** (`snap.rs`, `solve` and
   `tangent`): a cylinder tangent to three or more planes; one tangent
   to two parallel planes its axis does not lie between; a cylinder

@@ -2,7 +2,8 @@
 id: an-expression-refusal-spells-its-variables-as-text
 kind: issue
 title: kernel: an expression's evaluation refusal has no Say, so the variables it names reach a cause as text
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-11-23
 priority: P3
 cost: E
@@ -19,3 +20,8 @@ Found by the review of `some-spoken-causes-and-reports-are-still-text` (PR #7576
 The viewer's `Refusal::ConstantRefused` carries the same `EvalError` (listed in `viewer-pane-lines-spell-their-nodes-as-text`).
 
 **The fix.** Give `EvalError` a `Say` that mentions each variable through `Speaker::var` (as `Speaker::formula` already does for a formula's readers). Then say it as a piece in both readers.
+
+## Closed
+
+`Evaluation::reading_spoken` says the expression refusal through the
+speaker, so each variable is a mention.
