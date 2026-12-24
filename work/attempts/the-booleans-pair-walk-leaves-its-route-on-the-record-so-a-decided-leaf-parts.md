@@ -55,3 +55,13 @@ records each that does not part it.
 **Letter H, dual.** It decides which readings a certificate may leave
 out, at the searches that choose what is built: a wrong one is a wrong
 certificate.
+
+- 2026-12-24 — **BOXFINISH measured the same defect** in
+  `a-booleans-own-searches-ask-pairs-over-a-box-that-the-nominal-prunes-so-the-leaf-is-refused`,
+  claimed here: 14 of 1,600 drawn models. It adds a search this row did
+  not list, `edge_clear_of_ball`'s box test
+  (`boolean/carrier_touch.rs`), which writes no mark. Its three draws
+  (1 #246, 3 #147, 1 #131) join the acceptance. It names a second cure,
+  that the drive divides a leaf that parts at a search's candidates. That
+  one hides a parting where E6 calls it a kernel defect, so it is taken
+  only if the first is shown not to hold at some site.
