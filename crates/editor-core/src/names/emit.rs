@@ -2169,7 +2169,7 @@ mod display_tests {
         let (face0, face1) = (pair.0.to_string(), pair.1.to_string());
         let edges = two_edges();
         let (edge0, edge1) = (edges.0.to_string(), edges.1.to_string());
-        let rows: Vec<(NamingError, Vec<geom_core::Predicate>)> = vec![
+        let rows: Vec<(NamingError, Vec<&str>)> = vec![
             (
                 NamingError::Duplicate {
                     name: Box::new(name.clone()),

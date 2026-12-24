@@ -456,9 +456,7 @@ fn refusal_of<V: core::fmt::Debug>(read: &Result<V, topo::MassPropsError>) -> (S
         .into_iter()
         .find(|kind| text.contains(kind))
         .unwrap_or("other");
-    let named = text
-        .split('"')
-        .find(|part| geom_brep::props::decided_by_props(part));
+    let named = text.split('"').find(|part| part.starts_with("geom_brep::"));
     (kind.into(), named.unwrap_or("none").into())
 }
 
@@ -601,7 +599,7 @@ fn a_rim_that_fits_only_at_the_nominal_is_not_accepted_over_a_box() {
         };
         let text = format!("{refusal:?}");
         assert!(
-            text.contains("Escalated") && text.contains(geom_brep::RimRead::Fit.erased()),
+            text.contains("Escalated") && text.contains(geom_brep::RimRead::Fit.key()),
             "refused, but not as an open geom_brep::RimRead::Fit: {text}"
         );
     });

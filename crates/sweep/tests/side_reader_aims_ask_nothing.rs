@@ -23,19 +23,19 @@ use topo::{AtRestBody, ContactRecords};
 /// Whether an aimed ray at these bodies may not take the decision named
 /// `p`: a cap's in-face walk, a wall's region walk, a curved aim's
 /// on-chart certificate.
-fn walks(p: &str) -> bool {
+fn walks(p: geom_core::Predicate) -> bool {
     topo::LoopRead::of(p).is_some() || topo::RuledRegionRead::of(p).is_some() || on_chart(p)
 }
 
 /// Whether `p` is a curved aim's on-chart certificate.
-fn on_chart(p: &str) -> bool {
+fn on_chart(p: geom_core::Predicate) -> bool {
     use topo::FaceNormalRead as R;
     matches!(R::of(p), Some(R::OnChart | R::OnCone | R::OnSpline))
 }
 
 /// Every face's aimed ray's reading of `body`, and the predicates they
 /// decided.
-fn aims(body: &AtRestBody<f64>, band: Band) -> (Vec<String>, Vec<&'static str>) {
+fn aims(body: &AtRestBody<f64>, band: Band) -> (Vec<String>, Vec<geom_core::Predicate>) {
     let bracket = Bracket::open();
     let read = topo::test_support::each_aim(body, band);
     let log = bracket.finish();

@@ -358,7 +358,7 @@ fn the_planar_dumbbell_refuses_at_the_planar_gate() {
 /// engine's cell readings: its five distance compares and its cells'
 /// region readings.
 fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
-    let engine = |p: &str| {
+    let engine = |p: geom_core::Predicate| {
         [
             topo::ClearanceRead::SelfGap.erased(),
             topo::ClearanceRead::SupportGap.erased(),

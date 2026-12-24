@@ -19,7 +19,7 @@
 //! suite subtracts and so keeps.
 
 /// The families the Boolean and its containment walk decide whole.
-const FAMILIES: &[fn(&str) -> bool] = &[
+const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<geom::SpiricSite>,
     of::<topo::ContainRead>,
     of::<topo::RuledRegionRead>,

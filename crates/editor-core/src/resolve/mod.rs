@@ -690,9 +690,9 @@ pub enum UpstreamCause {
 /// reads as the margin's, not as the decision's. The predicate's name
 /// is routing and rides `Debug`; a predicate with no words reads as
 /// `geom_core::UNNAMED_DECISION`.
-struct FlipSubject<'a>(&'a str);
+struct FlipSubject(geom_core::Predicate);
 
-impl core::fmt::Display for FlipSubject<'_> {
+impl core::fmt::Display for FlipSubject {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match crate::decision::words(self.0) {
             Some(words) => write!(f, "the margin deciding {words}"),

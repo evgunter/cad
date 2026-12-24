@@ -3574,7 +3574,7 @@ impl Indeterminate {
     /// name would erase which decision actually went indeterminate.
     pub fn with_predicate(self, name: crate::Predicate) -> Self {
         Self {
-            predicate: Some(name.into()),
+            predicate: Some(name),
             ..self
         }
     }
