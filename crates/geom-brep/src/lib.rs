@@ -56,6 +56,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #[cfg(test)]
 mod admission_family_rows;
+mod aperture;
 pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
@@ -184,7 +185,7 @@ pub use certify::{
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
     StraightEdge, WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row,
-    line_through, sample_param, schedule_param,
+    line_through, sample_param, schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};

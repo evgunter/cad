@@ -654,7 +654,7 @@ cap otherwise: the test is what more work could change (`geom-core`'s
 | `chart_singularity.rs` | a span no longer than half the band's zero, or `SAMPLED_DEPTH`, below every carrier's resolution | the bisections (`sampled_carrier_cuts`) | `Unread::Carrier` holds a `CarrierUnread`: `Spent` wherever bisections were wanted past the cap, since a sample not read can stand on the point, else `Floor`, or `NoSpeedBound`. STEP import tells a spent one as `BuildSpent` |
 | `edge_wedge.rs` | a span that its ends' own stored sines would not carry with nothing turned: no cut carries it. Asked only of a span that already stopped at a cap | `SPAN_HALVINGS` and `SPAN_STATIONS` | `WedgeRung::Span` as before, and `WedgeEscalation::ran_out` gives the cap where a cut could still carry the span. At the floor it is undecided at its margin and names no cap. A turn that was never bounded stays unread: no cut is known to bound it |
 | `whole_reading_refused` | the cell's own, asked first in each cell | `SsiError::CellBudget` | `SectionError::Spent`, with `section_search_cells`. `SectionError::refusal` aborted on it before (`Unaccounted`) |
-| a carried section (`CarryRefusal`'s `March` and `SideRow`) | | the same `CellBudget`, and `wall_side_stretches` for a wall's sides | `SsiError::ran_out` is the one home of both: `Section::Spent` in the certificate, `GermSectionUnbuilt` unsettled, `BuildSpent` in STEP import, ending on the kernel's limit. It was `Section::Unmarched` |
+| a carried section (`CarryRefusal`'s `March` and `SideRow`) | | the same `CellBudget`, `wall_side_stretches` for a wall's sides, and `pair_boundary_pieces` for the boundary pass of two spline walls (`PairBoundaryCause::Budget`) | `SsiError::ran_out` is the one home of both: `Section::Spent` in the certificate, `GermSectionUnbuilt` unsettled, `BuildSpent` in STEP import, ending on the kernel's limit. It was `Section::Unmarched` |
 | `composite/walk.rs`, `spline_face.rs` | | `ring_pieces`, `span_chart_boxes` | `Unsettled::Spent`, no longer `Exhausted` |
 
 - **The bodies that end there.** The gap: nearly coaxial tori at a tight ε (the
@@ -689,5 +689,8 @@ cap otherwise: the test is what more work could change (`geom-core`'s
 - **Found beside these, in `geom-brep`, and not done:** `chart_singularity.rs`'s
   loop walk (`WALK_DEPTH` and `WALK_BUDGET`, both an unread loop, standing
   `Limit`); `pair_section/ruling.rs`'s `coverage` (`COVERAGE_DEPTH` and its
-  cells, both the uncovered cell); and `pcurve_cache/spline_incidence.rs`
+  cells, both the uncovered cell); two spline walls' boundary pass
+  (`PAIR_BOUNDARY_DEPTH`, told as the section touching a side, and
+  `COVER_ROW_DEPTH` at the narrowest width, told as a row read neither crossing
+  nor apart, both on a lever); and `pcurve_cache/spline_incidence.rs`
   (`CELL_VISITS` and a cell at its floor, both unsettled).

@@ -53,6 +53,7 @@ use super::gap::Spine;
 use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, lever};
 use super::{Components, PairPose, PairSection, ZeroVerdict};
 use crate::ExtentBall;
+use crate::aperture::{ApertureRefusal, decided_open};
 use crate::intersect::SectionError;
 
 geom_core::decisions! {
@@ -123,11 +124,9 @@ pub enum KtQuestion {
 /// **Why a cone × torus pose is not decided.**
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConeTorusRefusal {
-    /// The cone's half-angle decided at (`at_band`) or past an end of its
-    /// convention `0 < α < π/2`.
+    /// The cone's half-angle decided at an end of its convention
+    /// `0 < α < π/2`.
     Aperture {
-        /// Decided `Zero`, rather than past the end.
-        at_band: bool,
         /// Which end, in words.
         what: &'static str,
     },
@@ -150,17 +149,19 @@ pub enum ConeTorusRefusal {
     Spent(RanOut),
 }
 
+impl From<ApertureRefusal<ConeTorusRead>> for ConeTorusRefusal {
+    fn from(refusal: ApertureRefusal<ConeTorusRead>) -> Self {
+        match refusal {
+            ApertureRefusal::AtTheBand { what } => Self::Aperture { what },
+            ApertureRefusal::Undecided(why) => undecided(KtQuestion::Aperture, why.erased()),
+        }
+    }
+}
+
 impl From<ConeTorusRefusal> for SectionError {
     fn from(refusal: ConeTorusRefusal) -> Self {
         match refusal {
-            ConeTorusRefusal::Aperture {
-                at_band: true,
-                what,
-            } => Self::ConeAtTheBand { what },
-            ConeTorusRefusal::Aperture {
-                at_band: false,
-                what,
-            } => Self::DegenerateOperand { what },
+            ConeTorusRefusal::Aperture { what } => Self::ConeAtTheBand { what },
             ConeTorusRefusal::ApexRuling { .. } => Self::RoutesToGeneralRung {
                 pair: "cone×torus",
                 why: APEX_RULING,
@@ -228,8 +229,12 @@ impl<T: Decide> ConeTorusPose<T> {
         Some((|| {
             let apex = cone_axis.origin;
             let ball = ring.ball();
-            let (sin, cos) = half_angle.sin_cos();
-            aperture(apex, (sin, cos), ball, band)?;
+            let (sin, cos) = decided_open(
+                [ConeTorusRead::ApertureSin, ConeTorusRead::ApertureCos],
+                half_angle,
+                lever(apex, ball),
+                band,
+            )?;
             let stance = match axis_pose(
                 ring.frame().axis_line(),
                 cone_axis,
@@ -375,49 +380,6 @@ impl<T: Decide> ConeTorusPose<T> {
 
 fn undecided(question: KtQuestion, diag: Indeterminate) -> ConeTorusRefusal {
     ConeTorusRefusal::Undecided { question, diag }
-}
-
-/// The cone's convention `0 < α < π/2`, its sine and cosine each levered
-/// from the apex over `ball`.
-fn aperture<T: Decide>(
-    apex: Point3<T>,
-    (sin, cos): (T, T),
-    ball: ExtentBall<T>,
-    band: Band,
-) -> Result<(), ConeTorusRefusal> {
-    for (name, margin, at_edge, outside) in [
-        (
-            ConeTorusRead::ApertureSin,
-            sin,
-            "the cone's half-angle is zero within the tolerance",
-            "the cone's half-angle is negative, outside its convention 0 < α < π/2",
-        ),
-        (
-            ConeTorusRead::ApertureCos,
-            cos,
-            "the cone's half-angle is a right angle within the tolerance",
-            "the cone's half-angle is past a right angle, outside its convention 0 < α < π/2",
-        ),
-    ] {
-        match decide(name, Margin::levered(margin, lever(apex, ball)), band)
-            .map_err(|diag| undecided(KtQuestion::Aperture, diag.erased()))?
-        {
-            Sign::Positive => {}
-            Sign::Zero => {
-                return Err(ConeTorusRefusal::Aperture {
-                    at_band: true,
-                    what: at_edge,
-                });
-            }
-            Sign::Negative => {
-                return Err(ConeTorusRefusal::Aperture {
-                    at_band: false,
-                    what: outside,
-                });
-            }
-        }
-    }
-    Ok(())
 }
 
 /// **A point's stand off a torus's tube** ([`ConeTorusRead::ApexOnTorus`]): its
