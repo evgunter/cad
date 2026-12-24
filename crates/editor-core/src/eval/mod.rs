@@ -8158,16 +8158,6 @@ where
             })
             .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
-        // A reader of a door's census is built in every leaf
-        // (`store::bars_the_store`).
-        NodePrior::Store(..)
-            if store::bars_the_store(stands.values().map(|stand| match stand {
-                Stand::Value(v) => &v.carry,
-                Stand::Family(family) => &family.carry,
-            })) =>
-        {
-            None
-        }
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
             store::Taken::Held(result) => Some(result),
             store::Taken::Pending(pending) => {

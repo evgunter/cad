@@ -1365,12 +1365,12 @@ impl<T: AtRestPolicy> Replay<T> {
     /// scalar's lanes (`CertifiedLanes::held`, a function of the scalar),
     /// the run's tolerance ([`Tol`] has one inhabitant in a process, so no
     /// reader can ask at another), and at `Sym<T>` the symbolic session
-    /// installed on the thread (its budget, rules and registrations). A
-    /// `⊔`'s replay stays inside one session: a drive replays each leaf in
-    /// a session of its own, and its node store serves no value that
-    /// carries a census (`editor_core`'s `eval/store.rs`, "What is not
-    /// served"), so no two leaves, and no two sessions, read one replay's
-    /// run.
+    /// installed on the thread: its budget and rules, which are one drive's,
+    /// and its door's registrations. A drive's node store serves one
+    /// replay to several leaves, each in a session of its own on the
+    /// drive's table (`editor_core`'s `eval/store.rs`); it does so only
+    /// where their boxes agree on every parameter that the door reads, so
+    /// whichever leaf runs the gate leaves the run that each would.
     ///
     /// `gate` nests no parallel work. A reader that arrives while another
     /// is running it waits on this `OnceLock`, so `gate` must not wait on

@@ -538,7 +538,13 @@ fn a_served_refusal_is_the_refusal_a_run_records() {
 /// reads the door's census (`Carry::kept`), and the door reads no
 /// variable. `h`'s tolerance is a tenth of the run's ε, so the tool's
 /// edges certify over the box at every ε row.
-fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
+fn a_door_and_its_reader(
+    tol: Tol,
+) -> (
+    ProfileDoc,
+    editor_core::RecipeNodeId,
+    editor_core::RecipeNodeId,
+) {
     use editor_core::{
         Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, Node, UnitSym, VarName,
     };
@@ -591,27 +597,22 @@ fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
             tool: tool.into(),
         },
     );
-    let _ = door;
-    (doc, cut)
+    (doc, door, cut)
 }
 
-/// **A door's census is run by a reader in every leaf**: two leaves on
-/// one store, the root box and its half along `h`, the second's
-/// subtract (a new key: it reads `h`) logging what a leaf with no store
-/// logs, and leaving the symbolic record it leaves. Every reader logs
-/// what a door's census decided (`product::Census`), and its symbolic
-/// record is still its first reader's alone, which is why the store
-/// keeps such a door out
-/// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+/// **A door is served with its census, and its readers hold it**: two
+/// leaves on one store, the root box and its half along `h`. The second
+/// is served the door, whose census the first leaf's subtract asked for.
+/// The second's subtract (a new key: it reads `h`) logs what a leaf with
+/// no store logs, and leaves the symbolic record that one leaves.
 ///
-/// Mutant: the store serving and publishing a value that carries a
-/// census, and a node that reads one (`Carry::touches_census` taken out
-/// of `eval_node_in` and `eval_node`), leaves the second leaf's subtract
-/// a record without what the census counted.
+/// Red where a census is counted in its first reader alone
+/// (`product::Census::verdict` without `sym::rest_on`): the second leaf's
+/// subtract then leaves a record without what the census counted.
 #[test]
-fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
+fn a_served_doors_readers_hold_its_census() {
     let tol = Tol::witness();
-    let (doc, cut) = a_door_and_its_reader(tol);
+    let (doc, door, cut) = a_door_and_its_reader(tol);
     let (root, half, _) = root_and_half(&doc);
     let shared = table();
     let in_session = |on: &Arc<DriveMemo>, run: &dyn Fn() -> Evaluation<Sym<Interval>>| {
@@ -650,9 +651,13 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
     let fresh = in_session(&shared, &|| {
         evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
     });
+    let census = |ev: &Evaluation<Sym<Interval>>| {
+        let door = ev.value(door).expect("the door builds");
+        door.carry.census.clone().expect("the door is censused")
+    };
     assert!(
-        second.reused > 0,
-        "the second leaf was served what reads no h"
+        Arc::ptr_eq(&census(&first), &census(&second)),
+        "the second leaf was served the door, its census with it"
     );
     assert_eq!(
         log(&second),
