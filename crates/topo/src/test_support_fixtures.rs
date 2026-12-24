@@ -1192,6 +1192,7 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
 // pcurve-posture: Completes — `set_edge_curve` per transverse edge, on that entry's terms
 // tier1: survives — a test-support fixture builder: rewrites each transverse edge's description
 // through `set_edge_curve` (asserting)
+#[allow(clippy::panic)] // a fixture whose wedge reads neither class is a wrong fixture
 pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     tol: Tol,
