@@ -170,7 +170,7 @@ fn shell_runs_no_intersection_machinery() {
         .iter()
         .map(|v| v.predicate)
         .filter(|&p| {
-            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(p)
+            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(&p)
         })
         .collect();
     assert!(
@@ -1336,7 +1336,7 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
         .iter()
         .map(|v| v.predicate)
         .filter(|&p| {
-            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(p)
+            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(&p)
         })
         .collect();
     assert!(

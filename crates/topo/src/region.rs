@@ -1177,13 +1177,19 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         // alone first because the door would call this case a straddle.
         if let (true, Some(image)) = (end.open, image)
             && matches!(
-                decide(end.row, Margin::of(end.place - s + image), band),
+                decide(
+                    geom_core::Handed(end.row),
+                    Margin::of(end.place - s + image),
+                    band
+                ),
                 Ok(Sign::Zero | Sign::Negative)
             )
         {
             return Ok(false);
         }
-        match decide_reaching_signed(end.row, end.place - s, image, band).map_err(reached)? {
+        match decide_reaching_signed(geom_core::Handed(end.row), end.place - s, image, band)
+            .map_err(reached)?
+        {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero if end.open => Ok(false),
@@ -2237,7 +2243,7 @@ mod tests {
             course,
             end: end.map(|place| End {
                 place,
-                row: "test_region_end",
+                row: geom_core::test_support::StandIn::Reading.erased(),
                 open: false,
             }),
         }
@@ -2515,7 +2521,7 @@ mod tests {
                 course: x_line(),
                 end: Some(End {
                     place: 1.0,
-                    row: "test_region_end",
+                    row: geom_core::test_support::StandIn::Reading.erased(),
                     open,
                 }),
             }

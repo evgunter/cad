@@ -7498,7 +7498,7 @@ mod lane_rows {
         }
         let nominal = flush(1.0 + 1e-3);
         assert_eq!(nominal.0, Ok(ChartOverlap::PositiveArea));
-        assert_eq!(nominal.2, Vec::<Option<&str>>::new());
+        assert_eq!(nominal.2, []);
         let zero = Band::linear(Tol::witness()).unwrap().zero();
         assert_eq!(nominal, flush(1.0 + 3.0 * zero), "f64, in band");
         for (lo, hi) in [(5e-4, 1.5e-3), (0.0, 2e-3), (5e-9, 2e-3)] {
@@ -7531,7 +7531,7 @@ mod lane_rows {
         let (a, b) = (over((0.0, 1.0), (0.0, 1.0)), over((0.2, 0.8), (near, 0.5)));
         let (got, log, escalated) = asked_on(&a, &b, CarrierPremise::Decided);
         assert_eq!(got, Ok(ChartOverlap::PositiveArea));
-        assert_eq!(escalated, Vec::<Option<&str>>::new(), "{log:?}");
+        assert_eq!(escalated, [], "{log:?}");
     }
 
     /// **A match no reading settles is an escalation, in the log and in the
@@ -7732,7 +7732,7 @@ mod lane_rows {
             let nominal = pair(0.0_f64, starts);
             for asked in &nominal {
                 assert_eq!(asked.0, Err(ChartRegionError::TouchingBoundary));
-                assert_eq!(asked.2, Vec::<Option<&str>>::new());
+                assert_eq!(asked.2, []);
             }
             let w = 100.0 * zero;
             let leaf = symbolically(|| pair(over("lane_rows_beside", -w, w), starts));
@@ -7823,7 +7823,7 @@ mod lane_rows {
         for (a, b) in [(&square, &past), (&past, &square)] {
             let (got, log, escalated) = asked_on(a, b, CarrierPremise::Decided);
             assert_eq!(got, Ok(ChartOverlap::PositiveArea));
-            assert_eq!(escalated, Vec::<Option<&str>>::new(), "{log:?}");
+            assert_eq!(escalated, [], "{log:?}");
         }
     }
 

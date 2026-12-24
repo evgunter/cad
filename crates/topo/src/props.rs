@@ -4023,11 +4023,11 @@ mod measure_door_rows {
         let relation = |op, bound| match op {
             RelOp::Le => Settle::AtMost {
                 bound,
-                name: "measure_door_row",
+                name: geom_core::test_support::StandIn::Reading.erased(),
             },
             RelOp::Ge => Settle::AtLeast {
                 bound,
-                name: "measure_door_row",
+                name: geom_core::test_support::StandIn::Reading.erased(),
             },
         };
         // ε itself: the finest resolution offered, which a closed form
@@ -4065,7 +4065,7 @@ mod measure_door_rows {
                 Settle::Contains {
                     lo: 0.5,
                     hi: 1.5,
-                    name: "measure_door_row"
+                    name: geom_core::test_support::StandIn::Reading.erased()
                 }
             ),
             Stop::Settled(SettleVerdict::Holds(true)),
@@ -4085,7 +4085,7 @@ mod measure_door_rows {
         let settle = Settle::Contains {
             lo: 1.5,
             hi: 0.5,
-            name: "measure_door_row",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         };
         let question = settle.within(crate::test_support::pinned_budget());
         let refusal = measure_to(&cube, &faces, band, tol, question)
@@ -10306,7 +10306,7 @@ pub(crate) mod role_unread_rows {
 
     /// `off` read as a role: a read that decides none.
     pub(crate) fn unread(off: Off) -> RoleUnread {
-        let name = "role_unread_rows";
+        let name = geom_core::test_support::StandIn::Reading.erased();
         match off {
             Off::Sum(sum) => match read_sign(sum, name) {
                 RoleRead::Unread(unread) => unread,
@@ -10434,7 +10434,7 @@ pub(crate) mod role_unread_rows {
                     };
                     certificate(lo, hi).map(|(volume, _)| (volume, Some(limit)))
                 },
-                "role_unread_rows",
+                geom_core::test_support::StandIn::Reading.erased(),
             );
             (certified, asked.get())
         };
@@ -10476,7 +10476,7 @@ pub(crate) mod role_unread_rows {
                 asked.set(asked.get() + 1);
                 Err(MassPropsError::Corrupt { what: "planted" })
             },
-            "role_unread_rows",
+            geom_core::test_support::StandIn::Reading.erased(),
         );
         assert!(
             matches!(
@@ -10492,7 +10492,10 @@ pub(crate) mod role_unread_rows {
             Some(SignLimit::Quadrature),
         ] {
             let nan = Interval::from_bounds(f64::NAN, f64::NAN);
-            let read = certify_role(|_| Ok((SignReading::Exact(nan), limit)), "role_unread_rows");
+            let read = certify_role(
+                |_| Ok((SignReading::Exact(nan), limit)),
+                geom_core::test_support::StandIn::Reading.erased(),
+            );
             assert!(
                 matches!(read, Certified::Poisoned(_)),
                 "{limit:?}: {read:?}"
@@ -10506,7 +10509,10 @@ pub(crate) mod role_unread_rows {
     fn a_certificate_inside_the_sliver_range_decides_its_role() {
         let (lo, hi) = sliver();
         assert!(matches!(
-            certify_role(|_| certificate(lo, hi), "role_unread_rows"),
+            certify_role(
+                |_| certificate(lo, hi),
+                geom_core::test_support::StandIn::Reading.erased()
+            ),
             Certified::Role(super::ShellRole::Outer)
         ));
     }

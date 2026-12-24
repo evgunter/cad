@@ -172,7 +172,11 @@ fn inside_the_band_the_coaxial_reading_serves_across() {
             assert_eq!(shape(&s).0, 0, "{row}: apart");
         }
         let (s, _) = tori(0.4, 0.4, side * (k() + 0.55), band());
-        assert_eq!(tangent(&s), format!("{row}Floor"), "straddles");
+        assert_eq!(
+            tangent(&s),
+            geom_brep::TorusPairRead::TubeReachFloor.erased(),
+            "straddles"
+        );
         let (s, _) = tori(0.4, 0.4, side * 0.3, band());
         assert_eq!(tangent(&s), row, "tangent");
     }
@@ -218,7 +222,11 @@ fn parallel_rows(past: f64) -> [(geom_core::Predicate, Section<f64>); 1] {
 #[test]
 fn parallel_rows_serve_a_side_on_the_floor() {
     for (row, s) in parallel_rows(0.35) {
-        assert_eq!(tangent(&s), format!("{row}Floor"), "{row}: straddles");
+        assert_eq!(
+            tangent(&s),
+            geom_brep::TorusArmRead::WallNearOuterFloor.erased(),
+            "{row}: straddles"
+        );
     }
     for (row, s) in parallel_rows(0.9) {
         match (row, &s) {

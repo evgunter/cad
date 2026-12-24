@@ -85,13 +85,7 @@ fn near(label: &[Option<usize>], big_r: f64, w: Point3<f64>) -> Vec<usize> {
 
 /// `(R, r)`, `(R₂, r₂)`, `(e, h)`, the traced count written down, and
 /// what the row is.
-type Row = (
-    (f64, f64),
-    (f64, f64),
-    (f64, f64),
-    usize,
-    geom_core::Predicate,
-);
+type Row = ((f64, f64), (f64, f64), (f64, f64), usize, &'static str);
 
 /// **Every class the pose takes, against the trace.** The first torus
 /// about `z` at the origin, the partner about `z` through `(e, 0, h)`.
@@ -514,6 +508,15 @@ fn a_tilt_within_the_band_routes_parallel_and_the_gap_reads_the_operands() {
         ),
         ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
     };
+    let gap_rows = [
+        geom_brep::TorusPairRead::ToriGap,
+        geom_brep::TorusPairRead::ToriGapClear,
+        geom_brep::TorusPairRead::ToriGapSmooth,
+        geom_brep::TorusPairRead::ToriGapFloor,
+        geom_brep::TorusPairRead::ToriGapStraddle,
+        geom_brep::TorusPairRead::ToriGapBudget,
+    ]
+    .map(|r| r.erased());
     for t in [0.0, eps / 100.0] {
         assert_eq!(
             parts(&classify(&f, &partner(30.0, t))).0.len(),
@@ -521,8 +524,7 @@ fn a_tilt_within_the_band_routes_parallel_and_the_gap_reads_the_operands() {
             "tilted by {t}: one loop"
         );
         assert!(
-            tangent(&classify(&f, &partner(3.0, t)))
-                .starts_with(geom_brep::TorusPairRead::ToriGap.key()),
+            gap_rows.contains(&tangent(&classify(&f, &partner(3.0, t)))),
             "tilted by {t}: the gap in the band"
         );
     }

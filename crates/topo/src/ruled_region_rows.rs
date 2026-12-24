@@ -1592,7 +1592,7 @@ fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
                     .expect("the leg builds");
                 leg.end = end.map(|place| crate::region::End {
                     place,
-                    row: RuledFaceRegion::<f64>::AT.key(),
+                    row: RuledFaceRegion::<f64>::AT.erased(),
                     open: false,
                 });
                 crate::region::landings(&region, &spline, &leg, b())
@@ -1646,7 +1646,7 @@ fn a_touch_read_in_band_is_none_where_it_stands_off_the_leg() {
             .expect("the leg builds");
         leg.end = end.map(|place| crate::region::End {
             place,
-            row: RuledFaceRegion::<f64>::AT.key(),
+            row: RuledFaceRegion::<f64>::AT.erased(),
             open: false,
         });
         crate::region::landings(&region, &spline, &leg, b())
@@ -1683,11 +1683,11 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
     for (spline, row) in [
         (
             straight_spline(7, 0.0, 3e-7, 1e-3),
-            RuledFaceRegion::<f64>::COMPONENT.key(),
+            RuledFaceRegion::<f64>::COMPONENT.erased(),
         ),
         (
             touching_parabola(7),
-            geom_brep::CompositeRead::PastTheBand.key(),
+            geom_brep::CompositeRead::PastTheBand.erased(),
         ),
     ] {
         let reads = |rims: &[(f64, bool)], z: f64| {

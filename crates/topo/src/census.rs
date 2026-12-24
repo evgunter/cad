@@ -19497,7 +19497,7 @@ mod tests {
         let found = pair_reads([0.3, 0.5, 1.0 + 4e-9], [0.7, 0.5, 1.0 - 4e-9], true);
         let lever = found
             .iter()
-            .filter(|p| **p == CensusRead::PierceLever.key())
+            .filter(|p| **p == CensusRead::PierceLever.erased())
             .count();
         assert_eq!(lever, 1, "{found:?}");
     }
@@ -19751,7 +19751,7 @@ mod tests {
             predicates.insert(cause.predicate.expect("a named predicate"));
         }
         assert!(
-            !predicates.iter().any(|p| matches!(
+            !predicates.iter().any(|&p| matches!(
                 <CensusRead as geom_core::decision::Decision>::of(p),
                 Some(
                     CensusRead::EdgesParallel

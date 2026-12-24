@@ -2272,7 +2272,7 @@ mod corner_bounds_rows {
         assert!(matches!(at(LeverBounds::Exact(above)), Ok(Holds::In)));
         assert!(matches!(at(LeverBounds::Exact(below)), Ok(Holds::Along)));
         // Read at both, the corner refuses with the straddle.
-        straddles(at(arm), crate::rows::FateRead::WedgeStraddle.key());
+        straddles(at(arm), crate::rows::FateRead::WedgeStraddle.erased());
     }
 
     /// **A kept edge tangent to a bound is read one order down at both
@@ -2312,7 +2312,7 @@ mod corner_bounds_rows {
                 below: fixture_lever(1.0),
                 above: fixture_lever(5.0),
             }),
-            crate::rows::FateRead::WedgeBendStraddle.key(),
+            crate::rows::FateRead::WedgeBendStraddle.erased(),
         );
     }
 

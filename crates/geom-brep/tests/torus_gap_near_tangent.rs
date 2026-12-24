@@ -30,7 +30,6 @@ use geom_brep::{
     ConeTorusPose, ConeTorusRead, ConeTorusRefusal, CylinderTorusPose, KtStance, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose,
 };
-use geom_core::decision::Decision as _;
 use geom_core::{Band, Point3, Tol, Vec3};
 use test_utils::fuzz;
 
