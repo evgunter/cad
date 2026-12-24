@@ -2818,7 +2818,7 @@ Flagged, NOT fixed here (dispositions):
     parts one.
   - Candidates tie by construction (the points that bear a foot, a flat
     piece's quarters), so each choice asks for a gain of more than a share
-    of the size it is read against (`GAIN`, `GOOD`), never for the sign of a
+    of the size it is read against (`GAIN`, `LESS`), never for the sign of a
     difference that is zero but for rounding. Row:
     `one_net::rows::no_choice_reads_a_tie_by_its_rounding`.
   - The clearance itself is decided on the log

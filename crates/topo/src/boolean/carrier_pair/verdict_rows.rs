@@ -671,8 +671,8 @@ fn two_spline_faces_on_one_boundary_are_parted_inside() {
     }
 }
 
-/// **A spline cap closed by a flat spline stands**: tier 3 and the merge each pass it
-/// as two faces. Red where any refuses the pair whose
+/// **A spline cap closed by a flat spline stands**: tier 3, the boolean's gate
+/// and the merge each pass it as two faces. Red where any refuses the pair whose
 /// boundary lies on both patches.
 #[test]
 fn a_spline_cap_on_a_flat_spline_is_no_merge() {
@@ -680,6 +680,9 @@ fn a_spline_cap_on_a_flat_spline_is_no_merge() {
     let (mut body, _) = two_patches(&cap(0.1), &over_the_square(1, |_, _| 0.0), [(0.0, 1.0); 2]);
     let found = crate::validate::mergeable_at_rest_errors(&body, b, tol());
     assert_eq!(found, [], "tier 3");
+    let operand = crate::boolean::Operand::A;
+    let gate = crate::boolean::reduce::gate_maximal_faces(&body, operand, b, tol());
+    assert!(gate.is_ok(), "the gate: {gate:?}");
     let merged = body.merge_coplanar_faces(tol());
     assert!(
         matches!(&merged, Ok(out) if out.groups.is_empty()),
