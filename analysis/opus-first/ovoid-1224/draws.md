@@ -32,3 +32,7 @@ PR 10340: m2 never got a machine for the new head (refused at 07:44Z, 07:47Z, 07
 PR 10462: R1 = h3 and R2 = t8, by order of dispatch. t8 reported at 2026-12-24 08:13Z, started 07:51Z (22 min), report bbc4d7b4db on `ovoid/review-plane-instance-t8` (it corrects the commit before it). Served claude-opus-5-6; output 74,501 tokens, cache read 6,803,024, cache write 407,223, cost $6.12. Its findings are held until h3 has reported.
 
 PR 10462: at 08:17Z the author reported a new head, 4c0b7f1925, which mends a defect that the author found in the lowering (a short arc's image off its own vertices). A message of mine had reached the lane late. Both reviewers stay on 57bf59f0a1, so the pair is on one head, and neither is told. The author's own find counts as the author's, whoever else raises it.
+
+PR 10462: h3 reported at 2026-12-24 08:20Z, started 07:51Z (29 min), report b3a9ac96ca on `ovoid/review-plane-instance-h3`. Blind coding byte 235, odd: A = R2 (t8), B = R1 (h3). Fix pass sent 08:23Z.
+
+Pre-note (orchestrator, unblinded). Bilateral, each MAJOR to one and MINOR to the other: the short arc's image (h3 MAJOR, t8 MINOR; the author found it too, before either report); the gap that compares a point with itself (t8 MAJOR, h3 MINOR). Bilateral: no row for the holder's ends; "no caller asserts it"; an edge off its face. Only h3: refusals at `Interval` and ε 1e-12; an arc's two sources for its vertex. Only t8: the reachable assertion. Tally candidates: none. Both MAJORs upheld, all findings TAKEN but two that are filed.
