@@ -23,7 +23,11 @@ places where an undecided reading becomes that `None`:
 - `rim_wedge::rim_edges_convex` answers `false`: it returns a `bool`, and its doc
   lists "one in band" beside "concave". An undecided `same_circle` is `false` too.
 
-`nested_rim` does the same with `false`, but only renames a refusal.
+`nested_rim` answers `false` for undecided too, and its readings ARE detached and
+superseded. It is safe all the same: it is asked only where the tangency table is in
+band, and both answers refuse. `true` is `RimOverlapArmUnbuilt`; `false` splices the
+table's own log back, its escalation live, and returns that refusal. So a box whose
+member reads `true` is refused or split, and never goes on.
 
 ## What catches it, and what does not
 
@@ -45,7 +49,7 @@ the value where the op built anyway, and its first entry splits the leaf or refu
 it as a sliver (`log_read`). `junction_of`'s readings reach that log: from
 `decided_glue` down through `distinct` and `verify_distinct` to the routing, `touch`
 and the edges' folds, nothing detaches or supersedes them. (`verify_distinct`
-detaches the table and `nested_rim`, and neither is this.)
+detaches the table and `nested_rim`, and neither is this: see above for the second.)
 
 So it holds by the record alone. **A change that lets a reader here drop what its
 attempts left undecided opens it**: then a box is glued without the junction its
