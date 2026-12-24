@@ -4,7 +4,7 @@ kind: issue
 title: The product's button and pane answer for a whole family where the product lists only some of its members
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 

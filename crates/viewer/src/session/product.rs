@@ -451,7 +451,7 @@ impl Bench {
             if product == was {
                 return Ok(());
             }
-            write_product(run, product)
+            product_written(run, product)
         })?;
         Ok(staged.map(|staged| Staged {
             moved,
@@ -596,14 +596,7 @@ impl Bench {
                     }
                 }
                 for Rewrite { list, entries } in rewrites {
-                    let members = Bodies::Spelled(entries);
-                    apply(
-                        run,
-                        DocEdit::SetMembers {
-                            node: list,
-                            members,
-                        },
-                    )?;
+                    lists::set_list(run, list, entries).map_err(refused)?;
                 }
                 node
             }
@@ -1302,7 +1295,7 @@ fn listed(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<lists::Written> 
 }
 
 /// `list` written as the product's.
-fn write_product(
+fn product_written(
     run: &mut Recording<'_, ProfileProgram>,
     list: impl IntoIterator<Item = Entry>,
 ) -> Result<(), Refusal> {
@@ -1334,14 +1327,14 @@ fn taken_out(
         let mut product = lists::product(doc);
         let listed_apart = product.iter().all(|entry| !entry.is_whole(read));
         let Some(member) = body.filter(|_| listed_apart) else {
-            return write_product(run, without(read));
+            return product_written(run, without(read));
         };
         let held = product.len();
         product.retain(|entry| !(entry.var() == read && entry.shows_only(doc, member)));
         if product.len() == held {
             return Err(not_there());
         }
-        return write_product(run, product);
+        return product_written(run, product);
     }
     // A `⊔` left with nothing goes out of the one that lists it.
     let mut out = var;
@@ -1360,7 +1353,7 @@ fn taken_out(
         }
         match doc.output(list, 0) {
             Some(whole) if group::listed_in_product(doc, whole).is_some() => out = whole,
-            _ => return write_product(run, without(copy)),
+            _ => return product_written(run, without(copy)),
         }
     };
     let body = group::drawn_as(doc, var);
@@ -1370,13 +1363,7 @@ fn taken_out(
             pick: doc.spoken_var(pick),
         });
     }
-    apply(
-        run,
-        DocEdit::SetMembers {
-            node: list,
-            members: Bodies::Spelled(left),
-        },
-    )
+    lists::set_list(run, list, left).map_err(refused)
 }
 
 /// The pick or selection that names a piece one of the `⊔`s `lists` holds

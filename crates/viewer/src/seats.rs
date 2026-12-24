@@ -733,12 +733,10 @@ impl Port {
     /// for a family nothing reads along a seen path
     /// ([`crate::world::is_seen`]) from the member drawn where a viewport
     /// pick hit (`body`, [`crate::world::seat_member`]).
-    /// A family something copies, a `⊔` reads or the product reads is
-    /// read whole: those readers read it whole, and a member read leaves
-    /// them drawing the family beside the result — what a member read
-    /// does to them is
-    /// `work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`'s
-    /// ruling.
+    /// A family something copies, or a list shows whole, is read whole: a
+    /// member read would leave it drawn beside the result until
+    /// `work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`
+    /// lands. One whose members a list writes out is read by the member.
     pub(crate) fn at_seat(
         doc: &Doc<ProfileProgram>,
         picked: RecipeNodeId,

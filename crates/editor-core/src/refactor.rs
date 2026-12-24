@@ -6159,12 +6159,15 @@ fn seat_write(
         _ => None,
     }
     .is_some_and(|var| doc.family_through_sources(var));
+    if matches!(doc.node(node), Some(Node::Subtract { .. })) {
+        return set(value);
+    }
     let Some(members) = crate::continuation::spelled(doc, node) else {
         return set(value);
     };
     if members
         .get(i)
-        .is_none_or(|(stored, _)| stored.is_splice() == family)
+        .is_none_or(|entry| entry.reads.is_splice() == family)
     {
         return set(value);
     }
@@ -6175,11 +6178,11 @@ fn seat_write(
             members
                 .into_iter()
                 .enumerate()
-                .map(|(at, (_, written))| {
+                .map(|(at, held)| {
                     if at == i {
                         crate::Spell::of(entry.clone(), family)
                     } else {
-                        written
+                        held.kept
                     }
                 })
                 .collect(),

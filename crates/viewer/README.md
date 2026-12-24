@@ -1497,10 +1497,19 @@ when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
   lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, and a family of which one
-  member was read stays, less that member, beside the result. *Not yet*
+  bodies were all read gives way to the result, however it spells them,
+  and a family of which one member was read stays, less that member,
+  beside the result. Every other entry stays as it was written. *Not yet*
   for one member of a family that a list shows whole
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
+  the list stays as it is, and no member that was not read is dropped.
+  - **One result stands in for one body**, in every list that shows that
+    one: the body cut, or of several united the first that the product
+    shows. The entries of the others go, since their material is in the
+    result or is only the tool, so the result is in the product once.
+  - **An operation on each member** puts each result in the place of its
+    own member, and brings in none that the list did not show. A mirror's
+    images are bodies beside the family's, and take no place.
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
@@ -1508,15 +1517,6 @@ when it goes, nothing is said, unless a person has moved the part since.
   each source that copies the old one at it. The offer stands as long as
   it is true. Not pressing it is declining it. A source for which it
   would refuse is not offered.
-- **An operation takes its place in every list that shows what it
-  reads**: a `⊔`'s operands, and the product. It takes every entry whose
-  bodies it reads, however the entry spells them: the body, a family
-  spliced in, a member by its index, a source, a piece of a copy. Every
-  other entry stays as it was written, and so does one that shows more
-  than the operation reads, so no member that was not read is dropped.
-- **An operation written once per member takes the family's place** where
-  its results are the members changed, as a cut's and a split's are. A
-  mirror's images are bodies beside the family's.
 - **A split takes over by `above ⊔ below`**, so its halves stand where
   the body stood. In a `⊔`'s own list each half is an entry, as each new
   body is, so no gesture writes a `⊔` inside a `⊔`.

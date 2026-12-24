@@ -759,6 +759,19 @@ impl<R> Bodies<R> {
         }
     }
 
+    /// **The entries of the list this is**: a family read whole is the one
+    /// splice of it.
+    #[must_use]
+    pub fn entries(&self) -> Vec<Spell<R>>
+    where
+        R: Clone,
+    {
+        match self {
+            Self::Family(read) => vec![Spell::All(read.clone())],
+            Self::Spelled(entries) => entries.clone(),
+        }
+    }
+
     /// The reads, in list order.
     pub fn reads(&self) -> impl Iterator<Item = &R> {
         let (family, spelled) = match self {
