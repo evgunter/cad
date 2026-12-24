@@ -1634,7 +1634,24 @@ fn a_result_does_not_cut_what_it_is_made_of() {
         let (doc, copy) = placed(&doc, top, [0.0; 3]);
         let session = making(&doc, copy.into());
         for spec in [joined(&[a, c]), joined(&[c, a]), cut(c, a)] {
-            held(&session, spec, what, |why| *why == Listed::CutsItself);
+            held(
+                &session,
+                spec,
+                what,
+                |why| matches!(why, Listed::ShapesItself(cut) if cut.id() == x),
+            );
+        }
+        // The drill cut by the plate, which the product lists itself or
+        // holds in the cut alone: the result goes in the drill's place.
+        let (doc, beside) = listing(&doc, Bodies::Spelled(vec![one(x), one(a)]));
+        for shown in [x, beside] {
+            let (doc, copy) = placed(&doc, shown, [0.0; 3]);
+            held(
+                &making(&doc, copy.into()),
+                cut(b, a),
+                what,
+                |why| matches!(why, Listed::ShapesItself(cut) if cut.id() == x),
+            );
         }
         // Two drills are one drill.
         assert!(session.combine_offer(&joined(&[b, c])).op.is_ok(), "{what}");

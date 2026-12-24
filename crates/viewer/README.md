@@ -1582,11 +1582,14 @@ when it goes, nothing is said, unless a person has moved the part since.
       well; what an intersection shares, or a cut takes away again, it does
       not hold.
     - In a list that shapes a cut of the product, the result goes on cutting
-      with all that it is made of. The press is refused where it would cut a
-      body that it is made of.
+      with all that it is made of. The press is refused where the cut is one
+      of a body that the result is made of.
 
-    So no press takes a body out of the product without showing the result
-    there.
+    So a press that takes a body out of the product shows the result in it.
+    *Not yet* in each place that the body goes from: of two bodies that the
+    product shows in copies only, one can go from a copy that the result
+    does not stand in
+    (`work/doors/a-union-of-bodies-in-two-lists-turns-on-the-pick-order.md`).
   - **A list that shapes the product keeps its bodies**: one that a cut's
     tool or an operand of an intersection reads, at any depth, a piece of a
     copy included. The cut or the intersection would change where the body

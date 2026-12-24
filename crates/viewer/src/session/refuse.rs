@@ -467,9 +467,9 @@ pub enum Listed {
     /// The list shapes this cut or intersection, which would change without
     /// the operand.
     Shapes(Box<SpokenNode>),
-    /// The result would stand in the list, and cut this operand, which it is
-    /// made of.
-    CutsItself,
+    /// The result would stand in the list, and so shape this cut or
+    /// intersection of the operand, which it is made of.
+    ShapesItself(Box<SpokenNode>),
     /// `reader` reads the list too, and would lose the body with it.
     ReadBy {
         /// What reads it.
@@ -1032,12 +1032,14 @@ impl Refusal {
                 why: match why {
                     Listed::Built(built) => Listed::Built(Box::new(again(*built))),
                     Listed::Shapes(cut) => Listed::Shapes(Box::new(again(*cut))),
+                    Listed::ShapesItself(cut) => {
+                        Listed::ShapesItself(Box::new(again(*cut)))
+                    }
                     Listed::ReadBy { reader, out } => Listed::ReadBy {
                         reader: Box::new(again(*reader)),
                         out,
                     },
                     why @ (Listed::Cuts
-                    | Listed::CutsItself
                     | Listed::ReadByTheProduct
                     | Listed::Emptied
                     | Listed::CutAway) => why,
@@ -1945,11 +1947,13 @@ impl Refusal {
                     node(cut),
                     ", which would change without it"
                 ),
-                Listed::CutsItself => say!(
+                Listed::ShapesItself(cut) => say!(
                     out,
                     "The result would stand in ",
                     node(list),
-                    ", and cut ",
+                    ", which shapes ",
+                    node(cut),
+                    ", and so shape ",
                     node(held),
                     ", which it is made of"
                 ),

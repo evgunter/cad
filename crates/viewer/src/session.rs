@@ -6533,7 +6533,7 @@ impl DocSession {
                     Why::Built(built) => refuse::Listed::Built(spoken(built)),
                     Why::Cuts => refuse::Listed::Cuts,
                     Why::Shapes(cut) => refuse::Listed::Shapes(spoken(cut)),
-                    Why::CutsItself => refuse::Listed::CutsItself,
+                    Why::ShapesItself(cut) => refuse::Listed::ShapesItself(spoken(cut)),
                     Why::ReadBy(reader) => refuse::Listed::ReadBy {
                         reader: spoken(reader),
                         out,
