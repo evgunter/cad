@@ -42,6 +42,9 @@
 //! **What is not answered keeps no side and refuses nothing**; the embedding
 //! question, finding none, refuses there and names the vertex:
 //! - a reading in band, of the tangency, of a ray's place or of a curvature;
+//! - one that answers differently over the two lengths it is read at, as
+//!   along an open rim beside a far shorter edge
+//!   (`work/embedcorner/an-open-rim-beside-a-far-shorter-edge-at-its-corner-keeps-no-side.md`);
 //! - a shared crease that closes at order two, that check 4 read apart up to
 //!   the vertex, or whose ends it did not read;
 //! - a shared edge that is a cusp or a seam, whose class is the side

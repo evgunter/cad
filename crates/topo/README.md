@@ -795,10 +795,10 @@ it.
   is zero, and its class gives the side beside it. Tier 3 refuses only
   what it reads as wrong: a form of two signs, one that reads zero along an
   edge that is no such crease, over that edge's length, and one that reads
-  zero inside a sector no such crease bounds. A
-  reading that does not answer keeps no side, and tier 3 says so. Two
-  corners between the same two edges that share no sector have none to
-  keep: the tangency is the proof's.
+  zero inside a sector no such crease bounds. A reading that does not
+  answer keeps no side, and tier 3 says so. Two corners between the same
+  two edges that share no sector have none to keep: the tangency is the
+  proof's.
   The question proves a side of its own and holds it to the one kept;
   another is a contradiction. *Not yet*: a corner of a spline face, and one
   with an edge far shorter than the others, which keep no fact
