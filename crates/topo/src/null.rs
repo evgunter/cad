@@ -248,12 +248,14 @@ pub(crate) enum Scaffolding {
     Refused,
 }
 
-/// **Whether `edge` is a placeholder**: null scaffolding
-/// ([`CurveGeom::NoCarrier`]) whose two ends sit on one point. The
-/// one predicate every boundary reader that skips one reads (the region
-/// gather, `region::boundary`, always; the loop lift under
-/// [`Scaffolding::Skipped`]); a null edge whose ends have parted is a
-/// gap in the boundary, not a placeholder.
+/// **Whether `edge` is a placeholder**: a null edge or a null joint
+/// ([`NoCarrier`]) whose two ends sit on one point. The one predicate
+/// every boundary reader that skips one reads (the region gather,
+/// `region::boundary`, always; the loop lift under
+/// [`Scaffolding::Skipped`]). A null edge whose ends have parted is a gap
+/// in the boundary, and a self-loop whose curve has not arrived a part of
+/// it not drawn yet; neither is a placeholder. A loop of placeholders
+/// alone is a point loop ([`crate::live`]).
 ///
 /// # Panics
 ///
@@ -263,7 +265,10 @@ pub(crate) enum Scaffolding {
 #[track_caller]
 pub(crate) fn is_placeholder<T: Real>(body: &Body<T>, edge: crate::entity::EdgeKey) -> bool {
     let view = body.proven_edge(edge);
-    if !view.curve().has_no_carrier() {
+    if !matches!(
+        view.curve(),
+        CurveGeom::NoCarrier(NoCarrier::Null(_) | NoCarrier::Joint)
+    ) {
         return false;
     }
     let point = |he| {

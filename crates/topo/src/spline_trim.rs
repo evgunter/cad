@@ -19,9 +19,9 @@
 //! ([`crate::pcurves::Lift::read_past_placeholders`]: mid-boolean, the
 //! sweep's null edges at the crossing vertices), each half-edge's image
 //! taken over its edge's span and in its walk's direction, and the
-//! chart-space gap at a joint closed by a segment. A ring that lifts to
-//! no row (a lone vertex, or placeholders alone) is a point, bounds no
-//! area and is left out; an outer loop that lifts to none is not read. A
+//! chart-space gap at a joint closed by a segment. The loops
+//! are the face's that bound area ([`crate::FaceView::area_loops`]): a
+//! point ring is left out, and a face with no outline is not read. A
 //! loop that winds a closed channel bounds no chart polygon and the trim
 //! is not read; check 6 reads such a face's side by the strip form
 //! instead ([`chart_side`]). Each loop's
@@ -2043,8 +2043,9 @@ fn chart_winding_by<S: Decide<Value = S>>(
 
 impl<S: Decide<Value = S>> Trim<S> {
     /// The trim of `face` on `chart` (`cells` its Bézier decomposition),
-    /// a ring that lifts to no row left out; `None` where a loop's
-    /// chain is not read past its placeholders
+    /// read from the loops that bound area
+    /// ([`crate::FaceView::area_loops`]); `None` where the face has no
+    /// outline, a loop's chain is not read past its placeholders
     /// ([`TrimChart::chain`]), the chart states no period or another one
     /// on a channel it is decided closed in, or a ring's place in the
     /// outer loop's cover is not decided.
@@ -2059,13 +2060,8 @@ impl<S: Decide<Value = S>> Trim<S> {
         let view = body.proven_face(face);
         let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
         let mut chains = Vec::new();
-        for (lk, _, role) in view.loops() {
-            let lift = Lift::read_past_placeholders(body, lk).ok()?;
-            // A ring with no row is a point and bounds no area. An outer
-            // loop with none bounds nothing to read, and `chain` refuses it.
-            if lift.is_empty() && !role.is_outer() {
-                continue;
-            }
+        for (lp, _) in view.area_loops().ok()?.cycles() {
+            let lift = Lift::read_past_placeholders(body, lp.key()).ok()?;
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();

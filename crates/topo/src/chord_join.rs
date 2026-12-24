@@ -6029,8 +6029,10 @@ impl ChordJoiner {
             }
         };
         let outer = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?.outer;
-        // The promoted loop is the null edge alone, which winds no area to
-        // disagree with the sense set on it, and the seam zip reads each
+        // Until the chords land the promoted face holds nothing: its one
+        // loop is the null edge, a point loop, so it has no outline
+        // (`crate::live::NoOutline`) and no area reader answers for it.
+        // The loop winds no area to disagree with the sense set on it, and the seam zip reads each
         // wall-off face's conic against its partner's
         // (`boolean::zip::one_vertex_sense`).
         self.promote_ring(body, oldf, ring, tol)?;

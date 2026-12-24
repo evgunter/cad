@@ -488,7 +488,7 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
         // cover-reader: refuses — a face's region bounded by its carrier and boundary alone, read first at every finish, move and placement: where it reaches past the box the face's own cover is read, so looseness here costs that read and never a verdict
         Ok(crate::cover::face_cover_unproven(
             surface,
-            // cover-reader: examines — whether a face's outer loop is a cycle, read only to pass to face_cover_unproven as face_cover reads it, so the stage-1 bound and the face's own cover read one boundary rule; it bounds nothing itself
+            // cover-reader: examines — whether a face has an outline, read only to pass to face_cover_unproven as face_cover reads it, so the stage-1 bound and the face's own cover read one boundary rule; it bounds nothing itself
             crate::cover::outer_bounds(f),
             geom::cover::Apex::MayHold,
             || {

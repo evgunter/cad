@@ -182,7 +182,7 @@ impl OverlapUnread {
                  put both on"
             }
             Self::RegionUnread => "the curved face's region reading has no verdict for the point",
-            Self::LoneVertex => "a face holding a lone vertex",
+            Self::LoneVertex => "a face with a loop that is a single point or not drawn yet",
             Self::UncertifiedEdge => "a boundary edge with no certified curve",
             Self::UncertifiedBound => "a corner bound with no certified curve",
             Self::UnplacedParameter => "a boundary edge whose carrier places no parameter",
@@ -422,7 +422,7 @@ fn place<T: geom_brep::ScalarLanes>(
 type Corner<T> = (Leaving<T>, Leaving<T>);
 
 /// Each loop of `face`, as its edge half-edges in walk order. A face
-/// with no outline, or one holding a lone ring (a boundary point no
+/// with no outline, or one holding a point ring (a boundary point no
 /// corner reading here places), is unread.
 fn loops<T: Decide>(
     (body, face): (&Body<T>, FaceKey),
@@ -430,10 +430,13 @@ fn loops<T: Decide>(
     let lone = OverlapRefusal::Unread(OverlapUnread::LoneVertex);
     let f = body.face(face).ok_or(OverlapRefusal::StaleFace { face })?;
     let area = f.area_loops().map_err(|_| lone.clone())?;
-    if !area.lone_rings().is_empty() {
+    if !area.point_rings().is_empty() {
         return Err(lone);
     }
-    Ok(area.cycles().map(|(lp, _)| lp.cycle()).collect())
+    Ok(area
+        .cycles()
+        .map(|(lp, _)| lp.cycle_loop().cycle())
+        .collect())
 }
 
 /// The certified carrier and span of half-edge `he`'s edge.

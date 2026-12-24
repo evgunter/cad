@@ -7152,6 +7152,7 @@ mod folded_run_rows {
             .area_loops()
             .unwrap()
             .outer()
+            .cycle_loop()
             .first();
         let (p, ring) = body.ring_vertex(anchor, at(1.0, 1.0), tol).unwrap();
         let null = body
@@ -7237,6 +7238,7 @@ mod folded_run_rows {
             .area_loops()
             .unwrap()
             .outer()
+            .cycle_loop()
             .first();
         let (mut from, ring) = body
             .ring_vertex(anchor, at(points[0].0, points[0].1), tol)
@@ -7466,6 +7468,7 @@ mod folded_run_rows {
             .area_loops()
             .unwrap()
             .outer()
+            .cycle_loop()
             .first();
         let (p, ring) = body.ring_vertex(anchor, at(2.0, 1.0), tol).unwrap();
         let first = body
@@ -7828,6 +7831,7 @@ mod folded_run_rows {
             .area_loops()
             .unwrap()
             .outer()
+            .cycle_loop()
             .first();
         let (p, ring) = body.ring_vertex(anchor, on_ruling(from), tol).unwrap();
         let null = body
@@ -7943,6 +7947,7 @@ mod folded_run_rows {
                 .area_loops()
                 .unwrap()
                 .outer()
+                .cycle_loop()
                 .first();
             let (p, ring) = body.ring_vertex(anchor, on_ruling(0.3), tol).unwrap();
             let first = body

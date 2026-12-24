@@ -20,8 +20,10 @@ null edge whose ends are one point (`null::is_placeholder`), or a lone
 vertex, contributes:
 
 - `region::boundary` leaves every placeholder out of every loop, the outer
-  one included. A face whose loops are all placeholders reads as
-  boundaryless ("none for a face that covers its surface").
+  one included. A face whose loops are all cycles of placeholders reads as
+  boundaryless ("none for a face that covers its surface"). A lone outer
+  vertex it refuses (`FaceView::area_loops`, `NoOutline`): the claim holds
+  for placeholder cycles only.
 - `sphere_region::sphere_face_region` calls `region::boundary` and
   restates the rule in its doc.
 - `cover::boundary_cover` hulls a placeholder's one point into the cover,

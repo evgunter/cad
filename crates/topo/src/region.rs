@@ -852,7 +852,9 @@ fn traversal<T: Decide>(carrier: &geom::Curve3<T>, forward: bool, t: T) -> Vec3<
 /// carrier's kind of any edge of its loops is not one of `admits`, or
 /// where such an edge has no certified curve and is no placeholder
 /// ([`crate::null::is_placeholder`]): that is a gap in the boundary no
-/// reading may step over. A placeholder bounds nothing and is left out.
+/// reading may step over. A placeholder in a loop with extent is left
+/// out; a loop of them alone is a point loop
+/// ([`crate::FaceView::area_loops`]).
 ///
 /// # Errors
 ///
@@ -875,7 +877,7 @@ pub(crate) fn boundary<T: Decide>(
     let area = f.area_loops().map_err(crate::solid_contain::no_outline)?;
     let mut null = Vec::new();
     for (lp, _) in area.cycles() {
-        for crate::live::EdgeMember { edge, .. } in lp.edges() {
+        for crate::live::EdgeMember { edge, .. } in lp.cycle_loop().edges() {
             let edge_key = edge.key();
             let Some(curve) = edge.certified() else {
                 if crate::null::is_placeholder(body, edge_key) {

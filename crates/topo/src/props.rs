@@ -257,8 +257,8 @@ pub enum MassPropsError {
         /// What failed to resolve (static description).
         what: &'static str,
     },
-    /// A face's outer loop is a lone vertex: the face has no outline,
-    /// so no region to measure ([`crate::NoOutline`]).
+    /// A face's outer loop is one point, or a loop of it is not drawn
+    /// yet: the face has no outline, so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// The body's copy at its base scalar, which a dual reads a volume's
     /// sign on, is refused ([`AtRestPolicy::roles_at_base`]): at a dual no
@@ -399,8 +399,8 @@ impl MassPropsError {
             }
             Self::NoOutline(_) => write!(
                 f,
-                "a face's outline is a single vertex, so the face bounds no region to \
-                 measure. {}",
+                "a face's outline is a single point or not drawn yet, so the face \
+                 bounds no region to measure. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::NoCarrierEdge { .. } => write!(
@@ -5291,7 +5291,7 @@ pub(crate) type FlatLoop<T> = (Vec<LoopEdge<T>>, Vec<HalfEdgeKey>);
 fn flat_loops<T: Decide>(face: FaceView<'_, T>) -> Result<Vec<FlatLoop<T>>, MassPropsError> {
     let mut loops = Vec::new();
     for (lp, _) in area_of(face)?.cycles() {
-        let image = chart_image_edges(lp)?;
+        let image = chart_image_edges(lp.cycle_loop())?;
         if geom_brep::chart_image::bounds_area(&image.0) {
             loops.push(image);
         }
@@ -6189,7 +6189,7 @@ pub(crate) fn seam_region<T: Decide>(
     while let Some(&f) = members.get(i) {
         let view = body.face(f).ok_or(unresolved)?;
         let first = loops.len();
-        // A face with no outline leaves the region unread; a lone ring
+        // A face with no outline leaves the region unread; a point ring
         // bounds no area and holds no edge a seam crosses.
         let area = match view.area_loops_unchecked() {
             Ok(area) => area,
@@ -6199,7 +6199,7 @@ pub(crate) fn seam_region<T: Decide>(
             }
         };
         for (lp, _) in area.cycles() {
-            let hes = lp.cycle();
+            let hes = lp.cycle_loop().cycle();
             let Ok(edges) = run_edges(body, &hes) else {
                 return Ok(None);
             };
@@ -6853,7 +6853,7 @@ fn lifted_exits<T: Decide>(
 
 /// The stored points of the tips of every loop of `face`
 /// ([`crate::surface_boundary::tips`]), each cycle's as
-/// [`image_with_tips`] reads them, and each lone ring's vertex: the
+/// [`image_with_tips`] reads them, and each point ring's point: the
 /// points the face holds that its chart image drops.
 ///
 /// # Errors
@@ -6867,13 +6867,14 @@ pub(crate) fn face_tips<T: Decide>(
     let area = area_of(face)?;
     let mut held = Vec::new();
     for (lp, _) in area.cycles() {
-        let tips =
-            crate::surface_boundary::tips(body, &lp.cycle()).ok_or(LoopEdgesError::Corrupt {
+        let tips = crate::surface_boundary::tips(body, &lp.cycle_loop().cycle()).ok_or(
+            LoopEdgesError::Corrupt {
                 what: "half-edge mate does not resolve",
-            })?;
+            },
+        )?;
         held.extend(tip_points(body, &tips)?);
     }
-    held.extend(area.lone_rings().iter().map(|lone| lone.point));
+    held.extend(area.point_rings().iter().map(|ring| ring.point));
     Ok(held)
 }
 

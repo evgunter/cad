@@ -4895,7 +4895,8 @@ fn arc_end_clear_of_corners(
 
 const UNWALKABLE: &str = "its boundary could not be walked";
 
-const LONE_LOOP: &str = "a loop of its boundary is a lone vertex, which bounds no region";
+const LONE_LOOP: &str =
+    "a loop of its boundary is a single point or not drawn yet, so it bounds no region";
 
 /// No ray parity cast settled — each grazed or gave nothing to read —
 /// for a point a pre-pass had already placed off the boundary.
@@ -8892,7 +8893,7 @@ pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
 fn flatten_area<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<FlatLoops<T>, ()> {
     let area = body.proven_face(face).area_loops().map_err(|_| ())?;
     area.cycles()
-        .map(|(lp, _)| crate::props::loop_edges(lp).map_err(|_| ()))
+        .map(|(lp, _)| crate::props::loop_edges(lp.cycle_loop()).map_err(|_| ()))
         .collect()
 }
 
@@ -18760,7 +18761,7 @@ mod tests {
             let rp = vertex_point(&body, body.get_half_edge(first).unwrap().start).unwrap();
             assert_eq!(
                 crate::containment::point_in_vertex_polygon(
-                    body.cycle_loop(outer_loop).expect("a cycle"),
+                    body.area_cycle(outer_loop).expect("a cycle"),
                     normal,
                     rp,
                     band

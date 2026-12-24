@@ -8620,16 +8620,16 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             split: Option<(EdgeKey, T, bool, T)>,
         }
         let mut hits: Vec<Hit<T>> = Vec::new();
-        // A lone vertex on the meridian would be a hit no arc reads.
-        let lone = || refuse("the sphere face carries a lone-vertex loop");
-        let area = view.area_loops().map_err(|_| lone())?;
-        if !area.lone_rings().is_empty() {
-            return Err(lone());
+        // A point loop on the meridian would be a hit no arc reads.
+        let point = || refuse("the sphere face carries a loop with no extent");
+        let area = view.area_loops().map_err(|_| point())?;
+        if !area.point_rings().is_empty() {
+            return Err(point());
         }
         for (lp, _) in area.cycles() {
             for crate::live::EdgeMember {
                 half: hd, edge: ed, ..
-            } in lp.edges()
+            } in lp.cycle_loop().edges()
             {
                 let edge = ed.key();
                 let Some(curve) = ed.certified() else {

@@ -245,9 +245,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 
 /// `face`'s region on its own sphere, or `None` when an edge of it is
 /// neither a circle nor a spline — a line, an ellipse or a spiric, none
-/// of which lies on a sphere — or has no certified carrier and is no
-/// placeholder ([`crate::null::is_placeholder`]). A placeholder bounds
-/// nothing and is left out ([`region::boundary`]). A spline is read on
+/// of which lies on a sphere — or is a gap in the boundary
+/// ([`region::boundary`]). A spline is read on
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed by the curve × face table's ring
@@ -256,7 +255,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// # Errors
 ///
 /// [`PointInSolidError::CorruptFace`] for a key that does not resolve, a
-/// surface that is not a sphere, or an outer loop with no cycle.
+/// surface that is not a sphere; a face with no outline as
+/// [`region::boundary`] refuses it.
 ///
 /// # Panics
 ///

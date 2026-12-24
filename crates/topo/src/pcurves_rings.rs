@@ -436,7 +436,7 @@ pub(crate) fn face_lift<T: Decide>(
     face: FaceKey,
     band: Band,
 ) -> Result<FaceLift<T>, RingPlacementError> {
-    // A lone ring bounds no area, so it has no lift and no place; a
+    // A point ring bounds no area, so it has no lift and no place; a
     // face with no outline has no region to lift.
     let area = body
         .proven_face(face)
