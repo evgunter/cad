@@ -1178,15 +1178,16 @@ impl<T: geom::StoresFoot> Station<'_, T> {
 ///
 /// # Errors
 ///
-/// The order's escalation, or its straddle where some candidates stand past
-/// and others short.
+/// The order's escalation, or, of a searched foot, one that stands at `at`
+/// within the band, or whose candidates stand past it and short of it.
 fn past<T: Decide>(
     carrier: &geom::Curve3<T>,
     station: StationOn<T>,
     at: T,
     up: bool,
+    band: Band,
 ) -> Result<bool, Indeterminate> {
-    use geom_core::k_stats::{decide_reported, param_order, straddle};
+    use geom_core::k_stats::{decide_reported, gate_rejection, param_order, straddle};
     let beyond = if up { station.t - at } else { at - station.t };
     let row = EdgeJoinRead::OneCarrierPast;
     let Some(reach) = station.reach else {
@@ -1195,17 +1196,18 @@ fn past<T: Decide>(
     };
     let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
     let arc = || Margin::metered(beyond, least);
-    // A sign and no length: read as a proof is.
-    let band = Band::least();
     let nearest = decide_reported(row, arc().less(reach), band).map_err(Escalation::erased)?;
     if nearest.sign == Sign::Positive {
         return Ok(true);
     }
     let farthest = decide_reported(row, arc().less(-reach), band).map_err(Escalation::erased)?;
-    if farthest.sign == nearest.sign {
-        return Ok(false);
-    }
-    Err(straddle(row, nearest, farthest, band).erased())
+    Err(match (nearest.sign, farthest.sign) {
+        (_, Sign::Negative) => return Ok(false),
+        (Sign::Zero, Sign::Zero) => {
+            gate_rejection(row, farthest, band, geom_core::SizedPass::NonZero).erased()
+        }
+        _ => straddle(row, nearest, farthest, band).erased(),
+    })
 }
 
 /// Whether two edges are one carrier through their shared vertex
@@ -1303,7 +1305,7 @@ fn runs_on<T: geom::StoresFoot>(
         };
     }
     if let Some(last) = last {
-        match past(onto.carrier(), last, onto.at_w, !onto.starts_at_w) {
+        match past(onto.carrier(), last, onto.at_w, !onto.starts_at_w, band) {
             Ok(true) => {}
             Ok(false) => return Ok(None),
             Err(why) => {
@@ -2416,6 +2418,7 @@ mod carry {
     #[test]
     fn a_station_is_past_a_parameter_at_every_candidate() {
         let zero = geom_core::MarginDiag::value(0.0);
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         for (kind, c, _) in carriers() {
             if c.period().is_none() {
                 continue;
@@ -2425,7 +2428,7 @@ mod carry {
                 let t = if up == beyond { 0.4 + step } else { 0.4 - step };
                 let past = |reach| {
                     let station = super::StationOn { t, reach, zero };
-                    super::past(&c, station, 0.4, up)
+                    super::past(&c, station, 0.4, up, band)
                 };
                 let label = format!("{kind}, up {up}, past {beyond}");
                 assert_eq!(past(None), Ok(beyond), "{label}");
