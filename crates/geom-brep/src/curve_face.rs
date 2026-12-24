@@ -443,20 +443,32 @@ impl<T: Decide> Located<T> {
     }
 
     /// **The first window the run `(a, b)` can reach into**
-    /// ([`undecided_over`]).
+    /// ([`undecided_over`]), of `span`, the one the pass read. A run
+    /// stands past a window it overlaps only where the overlap is no
+    /// longer than the zero band, so the gaps are metred at the span's
+    /// greatest speed: the speed at one parameter may be zero, and would
+    /// read every overlap as none.
     #[must_use]
-    pub fn undecided_over(&self, run: (T, T), speed: T, band: Band) -> Option<&Undecided<T>> {
-        undecided_over(&self.undecided, run, speed, band)
+    pub fn undecided_over(
+        &self,
+        span: &Span<'_, T>,
+        run: (T, T),
+        band: Band,
+    ) -> Option<&Undecided<T>> {
+        if self.undecided.is_empty() {
+            return None;
+        }
+        undecided_over(&self.undecided, run, span.speeds().1.get(), band)
     }
 }
 
 /// **The first window the run `(a, b)` can reach into**: one it does not
 /// definitely end at or before, or start at or after
-/// (`WindowRead::Gap`, the parameters metred at `speed`, the span
-/// carrier's). A window is the escalation wider than where its meetings
+/// (`WindowRead::Gap`, the parameters metred at `speed`, a bound on the
+/// span's). A window is the escalation wider than where its meetings
 /// can lie, so a run past it by a zero gap misses them.
 #[must_use]
-pub fn undecided_over<T: Decide, W>(
+pub(crate) fn undecided_over<T: Decide, W>(
     windows: &[Undecided<T, W>],
     (a, b): (T, T),
     speed: T,

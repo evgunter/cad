@@ -709,8 +709,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
             // The ends sorted with the cuts, so a window's end at one is
             // one cut there.
             let mut cuts = [t0, t1].into_iter().chain(located.cuts()).collect();
-            let speed = geom::carrier_speed::speed_at_any(carrier, geom::mid_param(t0, t1));
-            if let Err(r) = sort_params(&mut cuts, speed, band) {
+            if let Err(r) = sort_params(&mut cuts, &span, band) {
                 keep(r)?;
                 continue;
             }
@@ -719,7 +718,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
                 // A piece a member's window reaches is a witness only
                 // strictly inside `y`: its corner reading needs no cut of
                 // `y`'s boundary reaching it.
-                if let Some(u) = located.undecided_over((w[0], w[1]), speed, band) {
+                if let Some(u) = located.undecided_over(&span, (w[0], w[1]), band) {
                     match place(y, q, band) {
                         Ok(FaceContainment::In) => return Ok(true),
                         Ok(_) => keep(OverlapRefusal::Meeting(u.why))?,
@@ -738,16 +737,25 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
     Ok(false)
 }
 
-/// `params` in ascending order, by decided differences metred at the
-/// carrier's `speed`: the scalars carry no order of their own. Two that
-/// read equal are one cut.
-fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(), OverlapRefusal> {
+/// `params` of `span` in ascending order, by decided differences: the
+/// scalars carry no order of their own. Two that read equal are one cut,
+/// so the differences are metred at the span's greatest speed, and the
+/// arc between the two is no longer than the zero band.
+fn sort_params<T: Decide>(
+    params: &mut Vec<T>,
+    span: &Span<'_, T>,
+    band: Band,
+) -> Result<(), OverlapRefusal> {
+    let speed = span.speeds().1;
     let mut out: Vec<T> = Vec::with_capacity(params.len());
     'next: for &p in params.iter() {
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
-            match crate::validate::decide(OverlapRead::CutOrder, Margin::of((p - q) * speed), band)
-            {
+            match crate::validate::decide(
+                OverlapRead::CutOrder,
+                Margin::metered_sup(p - q, speed),
+                band,
+            ) {
                 Ok(Sign::Negative) => {
                     at = i;
                     break;
@@ -862,5 +870,91 @@ mod piece_ranking {
             ),
             "with no corner meeting the piece, the corner in band refuses"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod slow_middle {
+    use geom::{Curve3, NurbsCurve3};
+    use geom_core::ladder::Evidence;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol};
+
+    use super::edge_witness;
+    use crate::test_support::{brick, face_facing};
+
+    /// **Two cuts of an edge are two wherever the edge is slow**: a
+    /// brick's straight top edge carried by `x = s³ + 0.005 s`, all but
+    /// stopped at its middle parameter, is crossed by a strip `100 ε`
+    /// wide where it runs a hundred times as fast. The edge's piece
+    /// inside the strip is a witness. Red where the cuts are metred at the
+    /// middle's speed, which reads the two as one and the piece as none.
+    #[test]
+    fn a_strip_across_an_edge_slow_at_its_middle_is_witnessed() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let end = 1.005;
+        let mut body = brick::<f64>((-end, end), (0.0, 1.0), (-1.0, 0.0), tol);
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                [a, b].iter().all(|&v| {
+                    let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    p.y.abs() < 0.5 && p.z.abs() < 0.5
+                })
+            })
+            .unwrap();
+        let start = {
+            let v = body
+                .get_vertex(body.edge_vertices(edge).unwrap().0)
+                .unwrap();
+            body.get_point(v.point).unwrap().x.signum()
+        };
+        // `s³` is (-1, 1, -1, 1) and `s` (-1, -1/3, 1/3, 1) on the net.
+        let third = 0.005 / 3.0;
+        let net = [-end, 1.0 - third, -1.0 + third, end]
+            .map(|x| Point3::new(-start * x, 0.0, 0.0))
+            .to_vec();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let slow = NurbsCurve3::new(knots, net, vec![1.0; 4]).unwrap();
+        let slow = Curve3::Nurbs(std::sync::Arc::new(slow));
+        let curve = body.get_edge(edge).unwrap().curve;
+        let geom_brep::EdgeDescription::Intersection { pair, .. } = *body
+            .get_curve_geom(curve)
+            .unwrap()
+            .certified()
+            .unwrap()
+            .description()
+        else {
+            panic!("a brick's edge is its faces' intersection")
+        };
+        body.set_edge_curve(
+            edge,
+            crate::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::Intersection {
+                    pair,
+                    selector: geom_brep::CurveSelector::Witness(slow.eval(0.5)),
+                },
+                carrier: slow,
+                param_start: 0.0,
+                param_end: 1.0,
+            },
+            tol,
+        )
+        .unwrap();
+        let strip = brick::<f64>(
+            (0.125, 0.125 + 100.0 * tol.eps()),
+            (-0.5, 0.5),
+            (-1.0, 0.0),
+            tol,
+        );
+        let x = face_facing(&body, 1.0);
+        let y = face_facing(&strip, 1.0);
+        let mut kept = Evidence::default();
+        let read = edge_witness(((&body, x), false), ((&strip, y), false), band, &mut kept);
+        assert!(matches!(read, Ok(true)), "{read:?}, {:?}", kept.refusal());
     }
 }
