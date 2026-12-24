@@ -39552,10 +39552,10 @@ mod presentation_rows {
     /// ([`held_to_facts`], [`Tangent::toward`]): a face in `y = 0` whose edges
     /// 2 and 3 leave vertex 1 opposite ways along the floor, 3 tied above it
     /// and 2 with no fact. The part on 3's way is held and the part on 2's is
-    /// not, and neither is the part that runs through the vertex. A way that
-    /// may be square to an edge, or not against it, leaves the edge asked. Red
-    /// if the edge behind is asked, if the edge ahead is not, or if a way not
-    /// decided drops an edge.
+    /// not, and neither is the part that runs through the vertex. A way
+    /// not decided against an edge leaves the edge asked. Red if the edge
+    /// behind is asked, if the edge ahead is not, or if a way not decided drops
+    /// an edge.
     #[test]
     fn a_corners_part_is_held_to_the_edges_on_its_own_way() {
         let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
@@ -39585,12 +39585,126 @@ mod presentation_rows {
         assert!(held(Some(ray_of(3))), "the tied edge's way");
         assert!(!held(Some(ray_of(2))), "the way of the one with no fact");
         assert!(!held(None), "through the vertex");
-        let unread = Vec3::new(Interval::from_bounds(-1.0, 1.0), iv0(0.0), iv0(0.0));
-        assert!(!held(Some(unread)), "a way not decided");
-        assert!(
-            !held(Some(Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)))),
-            "square to both"
+        // Edge 3 tied, edge 6 across it in the floor with no fact, on a way
+        // decided along 3 and not decided against 6.
+        let across = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [6, 3]);
+        let across = tied_at_1(across, &[tie(1.0)]);
+        let of = about_vertex_1(&wall, &across, &local, 0.5);
+        for (y, held, what) in [
+            (Interval::from_bounds(-1.0, -0.5), true, "against edge 6"),
+            (Interval::from_bounds(-1.0, 1.0), false, "not decided"),
+            (Interval::from_bounds(0.5, 1.0), false, "along edge 6"),
+        ] {
+            let way = Some(Vec3::new(iv0(1.0), y, iv0(0.0)));
+            let got = held_to_facts(&of, &on, at, (Sign::Positive, way), (extent, band()));
+            assert_eq!(got, held, "a way {what}");
+        }
+    }
+
+    /// **A ledge is parted from the round wall whose rim lies in its plane
+    /// only on tier 3's tie** ([`first_order`]): the plane `z = 0` over
+    /// `y < 0`, its straight edge two edges that meet at vertex 1, and a wall
+    /// hanging from its rim, the unit cylinder about `(0, 1)`, in `x > 0`
+    /// alone. The ledge's edge toward `+x` and the rim leave the vertex along
+    /// one tangent, the other edge leaves outside the wall's corner, and no
+    /// plane parts the pair. With the tie of the first two that parts them the
+    /// pair is certified, either face first. With none, with one that parts
+    /// them the other way, or with one between the rim and the ledge's far
+    /// edge, it is not. Red if a piece is set aside off the wall's cylinder
+    /// with no fact asked, or if every piece of the ledge has to be read off
+    /// the cylinder.
+    #[test]
+    fn a_ledge_over_a_wall_hung_from_its_plane_is_parted_on_the_tie_alone() {
+        let (ledge_plane, ledge) = sector_at_vertex_1(PZ, MX, PX, (2, 3));
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let axis = Point3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let round = Surface::Cylinder {
+            frame: geom::Frame::new(axis, v3(0.0, 0.0, 1.0), v3(0.0, -1.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let hung = |key: u64, arc, plus, held, to: (f64, f64)| Rim {
+            stated: None,
+            key: edge(key),
+            arc: Some(arc),
+            ends: [vertex(1), vertex(key + 100)],
+            uses: vec![Use {
+                plus,
+                image: Some([p2((0.0, 0.0)), p2(to)]),
+                iso: Some(Iso {
+                    held,
+                    at: iv0(0.0),
+                    full: false,
+                }),
+                curve: None,
+            }],
+            ..Rim::bare()
+        };
+        let rim = Curve3::circle(
+            axis,
+            v3(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(iv0(1.0)),
+            v3(0.0, -1.0, 0.0),
         );
+        let wall = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![
+                hung(5, (rim, (iv0(0.0), iv0(1.0))), false, Axis::V, (1.0, 0.0)),
+                hung(
+                    4,
+                    chord_segment(origin(), Point3::new(iv0(0.0), iv0(0.0), iv0(-1.0))),
+                    true,
+                    Axis::U,
+                    (0.0, -1.0),
+                ),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), origin()),
+                (vertex(104), Point3::new(iv0(0.0), iv0(0.0), iv0(-1.0))),
+            ]),
+            extent: Some([(0.0, 1.0), (-1.0, 0.0)]),
+            walk: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)]);
+        // From `from`, an edge of the ledge, to the rim: the rim bends by one
+        // a metre toward `+y`, away from the ledge.
+        let tie = |from: u64, bend: f64| Tie {
+            edges: [edge(from), edge(5)],
+            parting: v3(0.0, bend, 0.0),
+            parting_dir: v3(0.0, bend, 0.0),
+            ..tie_up([3, 5], 1.0)
+        };
+        let local = both_rims_and_vertex_1();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let parted = |ties: &[Tie]| {
+            let f = (ledge_plane.clone(), tied_at_1(ledge.clone(), ties));
+            let g = (round.clone(), tied_at_1(wall.clone(), ties));
+            let (x, y) = (
+                cell_keyed(1, &f, &local, (-0.25, 0.25), (0.0, 0.25)),
+                cell_keyed(2, &g, &local, (0.0, 0.25), (-0.25, 0.0)),
+            );
+            [
+                certify_pair(&x, &y, &near, band()),
+                certify_pair(&y, &x, &near, band()),
+            ]
+            .map(|o| matches!(o, Outcome::Certified { .. }))
+        };
+        assert_eq!(parted(&[tie(3, 1.0)]), [true; 2], "on its tie");
+        for (what, ties) in [
+            ("no tie", vec![]),
+            ("a tie the other way", vec![tie(3, -1.0)]),
+            ("the far edge's", vec![tie(2, 1.0)]),
+        ] {
+            assert_eq!(parted(&ties), [false; 2], "{what}");
+        }
     }
 
     /// **A sheet proved from its apex alone is held to a tie of every edge
