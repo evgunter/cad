@@ -10,3 +10,5 @@
 - Review A delivered 21:32:31Z, on Opus 5.6 (last_served_model). APPROVE-WITH-FIXES: MAJOR 3 (all DEMONSTRATED), MINOR 5, NOTE 3; rubric 4/3/3. Executed (oracles, bodies on both heads, planted faults, slow rows). Probes: `lever/corner-side-2-review-a` fef0ffe7. Wall clock 3 h 48 min from dispatch. Tokens to be read when its turn closes.
 - Neither review raises the two classes that the implementer's slow run found lost; A's M3 names the cause of one of them (an ellipse has no second wall).
 - Blind coder's byte 51: X = review B, Y = review A.
+- Blind coding done (`reports/PR-10741-coding.md`): bilateral 6; unilateral A 24 (3 MAJOR), B 13 (0 MAJOR); tally candidates A 3 (range 2 to 3), B 0. The coder is an Opus subagent, blind to the arm and to the unit's repository.
+- Fix list sent 21:35Z (`briefs/fixes-PR-10741.md` on lever/briefs): everything TAKEN but B-m3, ARGUED DOWN (a draft's gate runs nothing by design in busy mode). Unblinded. The implementer's two lost classes ride the same pass.
