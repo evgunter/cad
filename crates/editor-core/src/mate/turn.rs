@@ -7,13 +7,11 @@
 //! turns by a half turn and then a second least turn ([`turn_onto`]),
 //! an arithmetic of its own.
 
+use super::MateRead;
 use geom_core::linalg::{Point3, Vec3};
 use geom_core::{Band, Lever, RigidMotion, Tol, Turns, UnitVec3};
 
 use super::{SlideAxes, SolveScalar, TargetAxis};
-
-/// The decision name of the snap's least turn ([`turn_onto`]).
-pub const SNAP_TURN: &str = "mate_snap_turn";
 
 /// **A turn carrying the unit `from` onto the unit `to`**: the least
 /// turn ([`RigidMotion::least_turn`], over the session box's lever: a
@@ -43,7 +41,7 @@ pub fn turn_onto(from: Vec3<f64>, to: Vec3<f64>, band: Band, tol: Tol) -> Option
     if let Some(turn) = least_turn_onto(from, to, band, tol)? {
         return Some(turn);
     }
-    let across = UnitVec3::new(across(from), SNAP_TURN, band).ok()?;
+    let across = UnitVec3::new(across(from), MateRead::SnapTurn, band).ok()?;
     let half = RigidMotion::turned(Point3::origin(), across, Turns::new(1, 2)?);
     let rest = least_turn_onto(half.transform_vec(from), to, band, tol)??;
     rest.compose(half).ok()
@@ -61,7 +59,7 @@ pub fn least_turn_onto(
     band: Band,
     tol: Tol,
 ) -> Option<Option<RigidMotion<f64>>> {
-    let unit = |v: Vec3<f64>| UnitVec3::new(v, SNAP_TURN, band).ok();
+    let unit = |v: Vec3<f64>| UnitVec3::new(v, MateRead::SnapTurn, band).ok();
     let (f, t) = unit(from).zip(unit(to))?;
     Some(
         RigidMotion::least_turn(
@@ -69,7 +67,7 @@ pub fn least_turn_onto(
             t,
             Point3::origin(),
             Lever::session_box(),
-            SNAP_TURN,
+            MateRead::SnapTurn,
             band,
             tol,
         )
@@ -160,7 +158,7 @@ pub fn across<T: SolveScalar>(n: Vec3<T>) -> Vec3<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::{RigidMotion, turn_onto};
+    use super::{MateRead, RigidMotion, turn_onto};
     use geom_core::linalg::{Point3, Vec3};
     use geom_core::tolerance::SESSION_BOX_EXTENT;
     use geom_core::{Band, Lever, Tol, UnitVec3};
@@ -205,14 +203,14 @@ mod tests {
         for frac in [0.5, 0.1, 1e-3] {
             let tau = (edge * frac).min(1.0);
             let from = -to * tau.cos() + w.cross(-to) * tau.sin();
-            let unit = |v| UnitVec3::new(v, super::SNAP_TURN, band).unwrap();
+            let unit = |v| UnitVec3::new(v, MateRead::SnapTurn, band).unwrap();
             assert!(
                 RigidMotion::least_turn(
                     unit(from),
                     unit(to),
                     Point3::origin(),
                     Lever::session_box(),
-                    super::SNAP_TURN,
+                    MateRead::SnapTurn,
                     band,
                     Tol::witness(),
                 )

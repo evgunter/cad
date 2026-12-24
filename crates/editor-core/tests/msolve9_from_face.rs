@@ -485,7 +485,7 @@ fn a_tied_face_refuses_where_its_reader_evaluates() {
 /// an analysis lane.
 #[test]
 fn a_face_read_under_an_analysis_evaluation_resolves() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let s = seat("msolve9-dual", 1.0);
     let at_f64 = run(&s.doc, &s.opts);
     assert!(at_f64.node_error(s.mate.placement).is_none());

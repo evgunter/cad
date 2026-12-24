@@ -763,7 +763,8 @@ mod real_bodies {
         outer: &SitedRef,
         inner: &SitedRef,
     ) -> Result<(f64, f64), String> {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let (doc, m) = crate::fixture::measure_node(
             doc,
             MeasurePrimitive::Gap { outer: 0, inner: 1 },

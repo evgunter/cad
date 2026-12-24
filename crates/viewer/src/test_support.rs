@@ -1308,3 +1308,44 @@ pub fn mate_line(
         (role, held)
     }))
 }
+
+/// The ends of a drawn plane's circle, and the foot and the tip of its
+/// normal.
+pub type DrawnPlane = (
+    Vec<pncad::geom_core::Point3<f64>>,
+    [pncad::geom_core::Point3<f64>; 2],
+);
+
+/// **A plane as it is drawn**: the ends of its circle's sides, and the foot
+/// and the tip of its normal, whose arrowhead's four legs run back from the
+/// tip. Of several planes, the last. `None` where `legs` is empty.
+///
+/// # Panics
+///
+/// Where the legs are not a plane's.
+pub fn drawn_plane(legs: &[[f32; 3]]) -> Option<DrawnPlane> {
+    let ends = |of: &[[f32; 3]]| -> Vec<_> {
+        of.iter()
+            .map(|&[x, y, z]| pncad::geom_core::Point3::new(x.into(), y.into(), z.into()))
+            .collect()
+    };
+    let [rest @ .., _, _, _, _, _, _, _, _, _, _] = legs else {
+        assert!(legs.is_empty(), "no plane: {legs:?}");
+        return None;
+    };
+    let (head, normal) = legs[rest.len()..].split_at(8);
+    assert!(
+        head.chunks(2).all(|leg| leg[0] == normal[1]),
+        "an arrowhead at the normal's tip: {normal:?} {head:?}"
+    );
+    // The circle's sides, each from the end of the one before.
+    let sides = rest.chunks(2).rev();
+    let joined = sides
+        .clone()
+        .zip(sides.skip(1))
+        .take_while(|(side, before)| side[0] == before[1])
+        .count();
+    let circle = ends(&rest[rest.len().saturating_sub(2 * (joined + 1))..]);
+    let normal = ends(normal);
+    Some((circle, [normal[0], normal[1]]))
+}

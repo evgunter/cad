@@ -117,7 +117,9 @@ pub(super) fn refutes(id: SymId) -> bool {
             if sess.budget.max_terms == 0 || plain_is_zero(sess, id) {
                 return false;
             }
-            reading(sess, id).is_some_and(|x| Bounds::lo(x) > 0.0 || Bounds::hi(x) < 0.0)
+            reading(sess, id)
+                .and_then(Bounds::ends)
+                .is_some_and(|x| x.lo() > 0.0 || x.hi() < 0.0)
         })
     })
 }
@@ -242,12 +244,12 @@ pub(super) fn evaluate<T: Real>(
 /// The child slots of a `select` its decision's enclosure `d` takes:
 /// `when_le` where `d ≤ 0` holds over all of `d`, `when_gt` where
 /// `d > 0` does, both where it straddles, and none where the decision
-/// has no value. One rule for the walk and the evaluation.
+/// has no value or does not certify. One rule for the walk and the evaluation.
 pub(super) fn select_arms(d: Option<Interval>) -> &'static [usize] {
-    match d {
+    match d.and_then(Bounds::ends) {
         None => &[],
-        Some(d) if Bounds::hi(d) <= 0.0 => &[1],
-        Some(d) if Bounds::lo(d) > 0.0 => &[2],
+        Some(d) if d.hi() <= 0.0 => &[1],
+        Some(d) if d.lo() > 0.0 => &[2],
         Some(_) => &[1, 2],
     }
 }
@@ -691,8 +693,8 @@ mod tests {
             ("harmonic_belly", r::harmonic_belly, r::harmonic_belly),
             ("quartic_disc", r::quartic_disc, r::quartic_disc),
             ("quartic_depth", r::quartic_depth, r::quartic_depth),
-            ("nearest_rotation", r::nearest_rotation, r::nearest_rotation),
-            ("nearest_unit", r::nearest_unit, r::nearest_unit),
+            ("nearest_rotation", r::read_rotation, r::read_rotation),
+            ("nearest_unit", r::read_unit, r::read_unit),
             ("lit", |_, _| lit(0.3), |_, _| Interval::from_f64(0.3)),
             ("pi", |_, _| S::pi(), |_, _| Interval::pi()),
             ("add", |x, y| x + y, |x, y| x + y),
@@ -738,8 +740,12 @@ mod tests {
             let want = op(px, py);
             assert!(
                 read.is_some_and(|r| {
-                    Bounds::lo(r).total_cmp(&Bounds::lo(want)).is_eq()
-                        && Bounds::hi(r).total_cmp(&Bounds::hi(want)).is_eq()
+                    crate::test_support::RawEnds::lo(r)
+                        .total_cmp(&crate::test_support::RawEnds::lo(want))
+                        .is_eq()
+                        && crate::test_support::RawEnds::hi(r)
+                            .total_cmp(&crate::test_support::RawEnds::hi(want))
+                            .is_eq()
                 }),
                 "{what}: {read:?} against {want:?}"
             );

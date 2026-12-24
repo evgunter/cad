@@ -1737,7 +1737,7 @@ mod review_probes {
         let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
         assert_eq!(
             rows,
-            ["surface_radius_positive"],
+            [geom::RadiusMint::Convention.key()],
             "a stated radius is one decision, the mint's"
         );
         match recognize(&scaled(apart), file) {

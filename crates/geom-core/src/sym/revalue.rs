@@ -218,10 +218,10 @@ mod tests {
             ("quartic_depth", r::quartic_depth, Some(r::plain_depth)),
             (
                 "nearest_rotation",
-                r::nearest_rotation,
+                r::read_rotation,
                 Some(r::plain_rotation),
             ),
-            ("nearest_unit", r::nearest_unit, Some(r::plain_unit)),
+            ("nearest_unit", r::read_unit, Some(r::plain_unit)),
         ];
         let samples = [
             (0.3, 0.7),

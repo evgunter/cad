@@ -739,7 +739,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     );
     assert_eq!(
         blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
-            predicate: "fillet3_size",
+            predicate: BlendDecision::Size.key(),
             reading: MarginDiag::value(1e-12),
             band,
             sign: Sign::Zero,
@@ -749,7 +749,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         pair_miss_and_knife_refusal_are_matchable(
             PairMiss::NotCoaxial(ClassifiedMargin {
-                predicate: "fillet3_support_coaxiality",
+                predicate: BlendDecision::SupportCoaxiality.key(),
                 reading: MarginDiag::value(1e-3),
                 band,
                 sign: Sign::Positive,
@@ -5930,13 +5930,16 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         DocEdit, Evaluation, LoopProgram, Node, NodeErrorKind, NodeStanding, PartFault,
         ProfileProgram, ResolveFault,
     };
-    const RADIUS_ROWS: &[&str] = &pncad::geom::rows::RADIUS_ROWS;
     // The radius mints a node's own decision log holds.
     let mints = |ev: &Evaluation<f64>, node| match ev.usable(node) {
         Ok(value) => value
             .verdicts
             .iter()
-            .filter(|v| RADIUS_ROWS.contains(&v.predicate))
+            .filter(|v| {
+                pncad::geom::RadiusMint::ALL
+                    .iter()
+                    .any(|m| m.key() == v.predicate)
+            })
             .count(),
         Err(_) => 0,
     };
@@ -6133,7 +6136,7 @@ fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
         *message, failure.message,
         "the fault carries the store's sentence"
     );
-    let said = e.kind_spoken(&asm);
+    let said = e.kind_spoken(&asm, &ev);
     assert!(
         mentions_the_body(&said),
         "the instance's failure keeps the part's extrude as a mention: {said:?}"
@@ -8359,7 +8362,6 @@ fn distributions_author_save_reload_and_analyze_through_the_facade() {
 mod unit_vector_witness_through_the_facade {
     use pncad::document::PoseValue;
     use pncad::geom_core::{Band, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
-    use pncad::topo::POSE_UNIT_NORM;
 
     fn bits(v: Vec3<f64>) -> [u64; 3] {
         [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
@@ -8374,9 +8376,19 @@ mod unit_vector_witness_through_the_facade {
         use pncad::geom_core::linalg::frame::{mirror_across_plane, point_at};
         let band = Band::linear(Tol::witness()).unwrap();
         let origin = Point3::new(1.0, 2.0, 3.0);
-        let normal = UnitVec3::new(Vec3::new(0.0, 0.0, 2.5), POSE_UNIT_NORM, band).unwrap();
+        let normal = UnitVec3::new(
+            Vec3::new(0.0, 0.0, 2.5),
+            pncad::topo::PoseQueryRead::UnitNorm.key(),
+            band,
+        )
+        .unwrap();
         let ao = Point3::origin();
-        let dir = UnitVec3::new(Vec3::new(3.0, 4.0, 0.0), POSE_UNIT_NORM, band).unwrap();
+        let dir = UnitVec3::new(
+            Vec3::new(3.0, 4.0, 0.0),
+            pncad::topo::PoseQueryRead::UnitNorm.key(),
+            band,
+        )
+        .unwrap();
         assert_eq!(bits(normal.get()), bits(Vec3::new(0.0, 0.0, 1.0)));
         assert_eq!(bits(dir.get()), bits(Vec3::new(0.6, 0.8, 0.0)));
 
@@ -8417,7 +8429,7 @@ mod unit_vector_witness_through_the_facade {
 
     /// The funnel-site name is the caller's: a direction minted under
     /// ANY name builds a `PoseValue`, so "a pose's direction is
-    /// decided under `pose_unit_norm`" is `editor-core`'s convention
+    /// decided under `topo::PoseQueryRead::UnitNorm`" is `editor-core`'s convention
     /// at its `pose_unit` door, not a property of the type. The
     /// refusals under that name are the constructor's typed ones.
     #[test]
@@ -8438,7 +8450,12 @@ mod unit_vector_witness_through_the_facade {
         };
         assert_eq!(bits(normal.get()), bits(Vec3::new(0.0, 0.0, 1.0)));
         assert_eq!(
-            UnitVec3::new(Vec3::new(0.0, 0.0, 0.0), POSE_UNIT_NORM, band).err(),
+            UnitVec3::new(
+                Vec3::new(0.0, 0.0, 0.0),
+                pncad::topo::PoseQueryRead::UnitNorm.key(),
+                band
+            )
+            .err(),
             Some(UnitVec3Error::Degenerate)
         );
     }
@@ -8612,10 +8629,10 @@ mod the_hollowed_box_through_the_facade {
 
 /// The three consistency checks D1 puts on a stored arc.
 const CONSISTENCY: [&str; 4] = [
-    "arc_radius",
-    "arc_start_on_carrier",
-    "arc_landing",
-    "arc_sweep_range",
+    Gate::ArcRadius.key(),
+    Gate::ArcStartOnCarrier.key(),
+    Gate::ArcLanding.key(),
+    Gate::ArcSweepRange.key(),
 ];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
@@ -8689,7 +8706,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
     if 0.25 * landing_reach(tol) < d_shape_reach() {
         match d_shape(1.0, tol).map_err(|e| e.refusal().clone()) {
             Err(PathError::ArcMissBelowSceneResolution { read, .. }) => {
-                assert_eq!(read.gate().predicate(), "path_arc_landing");
+                assert_eq!(read.gate(), Gate::PathArcLanding);
             }
             other => panic!("the 40 km D past the scene's resolution: {other:?}"),
         }
@@ -8719,7 +8736,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
         let _ = Profile::new(SketchPlane::xy(), vec![far_d_shape(tol).into()]).validate(tol);
     });
     assert!(
-        asked.contains(&"arc_start_on_carrier"),
+        asked.contains(&Gate::ArcStartOnCarrier.key()),
         "the table decides the checks: {asked:?}"
     );
 }
@@ -8761,7 +8778,7 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
         pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
     });
     assert!(
-        asked.contains(&"arc_start_on_carrier"),
+        asked.contains(&Gate::ArcStartOnCarrier.key()),
         "the tables decide the checks: {asked:?}"
     );
 }

@@ -9,16 +9,18 @@
 //! Each family is drawn by the session-box door's own predicate
 //! ([`crate::session_box::admits_stored`]) at the run's tolerance: at
 //! the corners of the box the door admits, and anywhere in it with radii
-//! up to a kilometre; both are held. A door that admits more widens the
+//! up to its half-extent, each point with its own carrier's radii; both
+//! are held. A door that admits more widens the
 //! draw.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
+use geom_core::test_support::RawEnds;
 use geom_core::tolerance::{
     ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, rounding_reach, stored_extent_bound,
 };
-use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, UNIT_ROUNDOFF, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Point3, Real, Tol, UNIT_ROUNDOFF, UnitVec3, Vec3};
 use test_utils::admission::{
     Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, one, ring, up_to_the_box,
 };
@@ -78,11 +80,17 @@ fn both(
     }
 }
 
+/// What a family's two carriers keep about their stored points, of the
+/// draw's lengths: `p`'s radii summed, then `q`'s.
+type Radii = fn([f64; 3]) -> [f64; 2];
+
 /// A family held at the corners of the box the door admits, and on
-/// stored extents anywhere in it.
+/// stored extents anywhere in it, its two points' carriers keeping
+/// `radii` of the draw's lengths about them.
 fn read(
     label: &str,
     lengths: impl Fn(&mut test_utils::fuzz::Rng) -> [f64; 3],
+    radii: Radii,
     reads: impl Fn(&Draw) -> Vec<Reading>,
 ) {
     let f = floor();
@@ -91,15 +99,15 @@ fn read(
         label,
         Held::ToTheBudget,
         &lengths,
-        |rng, l| at_corners(&f, &admits, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
         &reads,
     );
     family(
         &f,
         &format!("{label} in the box"),
         Held::ToTheBudget,
-        up_to_the_box(&f, &lengths),
-        |rng, l| in_the_box(&f, &admits, rng, l),
+        up_to_the_box(&lengths),
+        |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
         &reads,
     );
 }
@@ -108,6 +116,7 @@ fn read(
 fn print(
     label: &str,
     lengths: impl Fn(&mut test_utils::fuzz::Rng) -> [f64; 3],
+    radii: Radii,
     reads: impl Fn(&Draw) -> Vec<Reading>,
 ) {
     let f = floor();
@@ -116,7 +125,7 @@ fn print(
         label,
         Held::Printed,
         &lengths,
-        |rng, l| at_corners(&f, &admits, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
         &reads,
     );
 }
@@ -222,8 +231,9 @@ fn ruled_cylinders(d: &Draw) -> Vec<Reading> {
         a.fixture_at(geom_core::lift::Stated(iv)),
         b.fixture_at(geom_core::lift::Stated(iv)),
     );
-    let region = crate::ExtentBall::fixture(Point3::origin(), SESSION_BOX_DIAGONAL);
-    let region_i = crate::ExtentBall::fixture(Point3::origin(), iv(SESSION_BOX_DIAGONAL));
+    let whole = floor().diagonal;
+    let region = crate::ExtentBall::fixture(Point3::origin(), whole);
+    let region_i = crate::ExtentBall::fixture(Point3::origin(), iv(whole));
     let ruled = crate::pair_section::CylinderCylinderPose::decide(
         &a,
         &b,
@@ -285,21 +295,25 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     read(
         "sphere_torus_gap",
         ring,
+        |[big, small, ball]| [big + small, ball],
         both(sphere_torus::<f64>, sphere_torus::<Interval>),
     );
     read(
         "coaxial_tube",
         ring,
+        |[big, small, ball]| [big + small, ball],
         both(coaxial_tube::<f64>, coaxial_tube::<Interval>),
     );
     read(
         "cone_apex_torus",
         ring,
+        |[big, small, _]| [big + small, 0.0],
         both(cone_apex_torus::<f64>, cone_apex_torus::<Interval>),
     );
     read(
         "cone_sphere",
         |rng| [tilt(rng), 0.0, 0.0],
+        |[ball, _, _]| [0.0, ball],
         both(cone_sphere::<f64>, cone_sphere::<Interval>),
     );
     let meridian = both(
@@ -314,13 +328,14 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         let big = tilt(rng);
         [big, big * rng.range(0.05, 0.95), 0.0]
     };
-    read("circle_torus_meridian", radii, |d| {
+    let kept: Radii = |[big, small, _]| [big + small, small];
+    read("circle_torus_meridian", radii, kept, |d| {
         meridian(d).into_iter().take(3).collect()
     });
     // The deviation itself is printed, not held: it is outside the rule's
     // form (its tilt term divides by `R − r`), and its site keeps its
     // charge (`meridian`, `bare-rounding: re-pose`).
-    print("circle_torus_meridian deviation", radii, |d| {
+    print("circle_torus_meridian deviation", radii, kept, |d| {
         meridian(d).into_iter().skip(3).collect()
     });
     // The ruled pose's gap, discriminant and slope are printed, not
@@ -329,6 +344,7 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     print(
         "ruled_cylinders",
         |rng| [tilt(rng), tilt(rng), 0.0],
+        |[one, other, _]| [one, other],
         ruled_cylinders,
     );
 }
@@ -341,7 +357,10 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
 /// these pin the formula. *Breaks if* a site's formula moves (r1's
 /// `h · 1.000001` and r2's `near + ρ·1e-9` in
 /// [`crate::pair_section::torus::critical_gaps`], r2's `off + |q|·1e-9`
-/// in [`crate::pair_section::cone_torus::off_the_tube`]).
+/// in [`crate::pair_section::cone_torus::off_the_tube`]; an offset off by
+/// a part in 1e9 in [`crate::curve_face::circle_torus::axes`], the tilt
+/// term's in `meridian_deviation`, or `r − |x|`'s in
+/// `discriminant_reading`).
 #[test]
 fn each_site_reads_its_exact_pose() {
     use crate::pair_section::cone_torus::off_the_tube;
@@ -352,7 +371,7 @@ fn each_site_reads_its_exact_pose() {
     }
     // sole-bounds: payload — a test's read of an exact pose's enclosure,
     // asserted equal to the closed form at both scalars, never a decision.
-    fn exact<T: Bounds>(what: &str, got: T, want: f64) {
+    fn exact<T: RawEnds>(what: &str, got: T, want: f64) {
         assert!(
             got.lo() == want && got.hi() == want,
             "{what}: reads [{:e}, {:e}], the closed form {want:e}",
@@ -362,7 +381,7 @@ fn each_site_reads_its_exact_pose() {
     }
     // sole-bounds: payload — the lane's exact poses, handed to `exact`
     // alone, which reads their ends for an assertion.
-    fn lane<T: Bounds>() {
+    fn lane<T: RawEnds>() {
         // A torus R = 10, r = 2 against a sphere of radius 1: the levels
         // 3 and 1. A centre at ρ = 13, h = 4 stands 5 from the near core
         // point (2 from the level 3); at ρ = 2, h = 5, 13 from the far one
@@ -401,7 +420,74 @@ fn each_site_reads_its_exact_pose() {
         exact("off_the_cone_axis rho", rho, 13.0);
         let s = generator_stand_off((at::<T>(3.0), at(4.0)), (at(0.5), at(0.75)), at(1.0));
         exact("generator_stand_off", s, 0.25);
+        // Two walls: the ruled one of radius 5, the partner of radius 6 a
+        // gap of 1 off. At the direction (0.5, 0.75), `x = 5·0.5 − 1 = 1.5`:
+        // the discriminant's `6 − 1.5` and the slope's `1.5·0.75`.
+        let ruled = crate::pair_section::ruling::RuledCylinders {
+            frame: geom::Frame::new(o, z, Vec3::new(at(1.0), at(0.0), at(0.0))),
+            rho: at::<T>(5.0),
+            r: at(6.0),
+            gap: at(1.0),
+            cos: at(0.0),
+            beta: at(1.0),
+            lever: geom_core::Lever::<T>::session_box(),
+        };
+        let (disc, slope) = ruled.discriminant_reading(&Cell {
+            lo: 0.0,
+            hi: 0.0,
+            cos: Iv::point(at(0.5)),
+            sin: Iv::point(at(0.75)),
+        });
+        for (what, v, want) in [("discriminant", disc, 4.5), ("its slope", slope, 1.125)] {
+            exact(what, v.lo, want);
+            exact(what, v.hi, want);
+        }
+        // A circle of radius 3 about `y`, centred 14 off a torus's axis and
+        // 3 up it: `R = 10`, `r = 2`. Its centre stands 5 from the core
+        // circle and its radius 1 over the tube's; it lies in the meridian
+        // plane, so its tilt term is zero. About `x`, square to that plane,
+        // `σ = 1`: `η = 4/16`, `x = 4 + 1 + 1/16`, the term `x/2`.
+        let x = Vec3::new(at::<T>(1.0), at(0.0), at(0.0));
+        let y = Vec3::new(at::<T>(0.0), at(1.0), at(0.0));
+        let w = x * at(14.0);
+        for (what, axis, want) in [
+            ("meridian_deviation in its plane", y, 6.0),
+            ("meridian_deviation across its plane", x, 8.53125),
+        ] {
+            let got = crate::curve_face::circle_torus::meridian_deviation(
+                axis,
+                at(3.0),
+                w,
+                at(14.0),
+                at(3.0),
+                z,
+                at(10.0),
+                at(2.0),
+            );
+            exact(what, got, want);
+        }
     }
     lane::<f64>();
     lane::<Interval>();
+    // A circle of radius 2 about `x` at (5, 12, 4) against the axis `z`
+    // through the origin: square to it (the tilt its radius), 4 up, 13 off.
+    let circle = geom::Circle::new(
+        geom::Frame::new(Point3::new(5.0, 12.0, 4.0), Vec3::unit_x(), Vec3::unit_y()),
+        geom_core::Size::fixture(2.0),
+    );
+    let lifted = circle.fixture_at(|f| f.fixture_at(iv), &geom_core::lift::Stated(iv));
+    let z = UnitVec3::exact_z();
+    let a = crate::curve_face::circle_torus::axes(&circle, (Point3::origin(), z));
+    let b = crate::curve_face::circle_torus::axes(
+        &lifted,
+        (Point3::origin(), UnitVec3::<Interval>::exact_z()),
+    );
+    for (what, got, enclosed, want) in [
+        ("axes tilt", a.tilt, b.tilt, 2.0),
+        ("axes h0", a.h0, b.h0, 4.0),
+        ("axes offset", a.offset, b.offset, 13.0),
+    ] {
+        exact(what, got, want);
+        exact(what, enclosed, want);
+    }
 }

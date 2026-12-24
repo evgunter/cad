@@ -533,7 +533,7 @@ pub(crate) fn lower_arc<T: Real>(
 /// How a construction holds a point it put on a carrier: by its own
 /// algebra at every value of its inputs, or only to an ε-decision the
 /// path door made inline (a `Center` arc's
-/// `path_arc_center_equidistant`, a fillet's decided offset tangency or
+/// `Gate::PathArcCenterEquidistant`, a fillet's decided offset tangency or
 /// exact fit). What an arc's ends are held by decides its [`Facts`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Held {
@@ -752,7 +752,7 @@ impl<T: Real> BuiltArc<T> {
 /// bulge input form ([`geom_core::is_exact_zero`]). A poisoned bulge is
 /// not a line; it lowers to an arc whose carrier is poison, which
 /// validation refuses typed. Whether a nonzero bulge is too shallow to
-/// be an arc is validation's `segment_straightness` question, asked of
+/// be an arc is validation's `Gate::SegmentStraightness` question, asked of
 /// the bulge itself.
 fn is_exact_zero<T: Real>(b: T) -> bool {
     geom_core::is_exact_zero(b)
@@ -1215,8 +1215,8 @@ impl<T: Real> Profile<T> {
 #[allow(clippy::panic)]
 mod lowering_tests {
     use super::*;
-    use geom_core::Bounds;
     use geom_core::interval::certification::Certification;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Dual, Dual64, DualInterval, Interval};
 
     /// The kind `b` lowers to on a unit chord.

@@ -71,3 +71,15 @@ unit, PR 9112, 2026-12-13). In M13's build-record measurement
 51 of the 2,311 parting builds out of 8,673 part at `ssi_hull_sup`
 against `pcurve_projected_lever`. That predates PR 9112's repairs and
 was not measured again.
+
+## The lever rounds are off the log, 2026-12-23
+
+From SCALAR's `projected-hull-bounds-are-operands-of-t-arithmetic`. Limb 2
+reads each part's bound off its hull, which certifies the lever in
+certification arithmetic, and takes no `pcurve_projected_lever` decision
+at either scalar kind. What parted the three documents above was the count
+of those. `editor-core`'s `a_cones_premises_are_on_both_vectors_as_often`
+now holds the whole vectors of a cone beside a block equal. The three
+documents were not run again, and check 4 still decides its levers. The
+`Miss` arm's two decisions against one are untouched, and are what is left
+of this row.

@@ -603,7 +603,7 @@ fn selecting_twice_keeps_exactly_one_selection() {
     // Single-select: the second pick REPLACES the first. There is no
     // set here and nothing accumulates.
     assert_eq!(*session.selection(), Selection::Face(wall));
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
 }
 
 // --- one selection value, two panels -------------------------------
@@ -621,7 +621,7 @@ fn a_face_pick_selects_the_owning_node_in_the_tree() {
 
     // What the recipe graph highlights, and what the property panel
     // shows rows for, are both this one inversion.
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
     assert!(
         session.node_rows().iter().any(|row| row.id == extrude),
         "the owning node is a row in the graph"
@@ -637,7 +637,7 @@ fn a_tree_selection_needs_no_viewport_pick() {
     let tol = Tol::witness();
     let (mut session, extrude) = plate_session(tol);
     session.perform(SessionOp::Select(Selection::Node(extrude)));
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
     assert_eq!(session.selection().face(), None, "no face is implied");
     assert!(!session.slot_rows().is_empty());
     assert!(session.standing().live());

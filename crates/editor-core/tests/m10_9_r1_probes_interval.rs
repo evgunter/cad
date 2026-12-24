@@ -401,11 +401,11 @@ fn r1_the_door_moves_no_bit_on_r1s_document() {
 /// ceiling, door open and shut, beside the single predicate the drive
 /// reports as its first refusal. The two disagree, and that is the
 /// finding: at 1× exactly one predicate is over the band
-/// (`carrier_matches_mapped_source`); at 2× a second joins it, and
+/// (`geom_brep::CertifyRead::MappedSource`); at 2× a second joins it, and
 /// which of them a drive names is evaluation ORDER — validation runs
 /// before certification — not which one bounds the document. M10-9's
-/// first cut read the refusal at 2× and reported `line_span` as the
-/// pad's bound; it is not, and neither is `carrier_line_circle`
+/// first cut read the refusal at 2× and reported `profile::Gate::LineSpan` as the
+/// pad's bound; it is not, and neither is `profile::Gate::CarrierLineCircle`
 /// (`work/blend/fillet-tangency-is-not-the-constructors-node` measures
 /// that one directly, by passing it).
 #[test]

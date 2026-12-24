@@ -1,7 +1,8 @@
 //! **Composed frames against the admission floor**: a point placed
-//! through two stored frames, read at `f64` and at `Interval` a diagonal apart, holds its placement
-//! within the admission floor of both ends of the enclosure (the
-//! geom-core README, "Float rounding"). The read-back through both
+//! through two stored frames, read at `f64` and at `Interval` a diagonal
+//! apart, holds its placement within the admission floor of both ends of
+//! the enclosure (the geom-core README, "Float rounding"). The read-back
+//! through both
 //! transposes is printed beside it, not held.
 //!
 //! The chain is written here, step for step as PR 9031's composition
@@ -17,8 +18,9 @@ test_utils::gated_to![
     "crates/geom-core/src/interval.rs"
 ];
 
+use geom_core::test_support::RawEnds;
 use geom_core::tolerance::{ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, SESSION_BOX_EXTENT};
-use geom_core::{Bounds, Interval, Real, UNIT_ROUNDOFF};
+use geom_core::{Interval, Real, UNIT_ROUNDOFF};
 use test_utils::fuzz::{self, Rng};
 
 type V<T> = [T; 3];
@@ -143,8 +145,9 @@ fn stored_frame(rng: &mut Rng) -> [V<f64>; 3] {
 /// **Composed frames hold their reading within the floor at the
 /// diagonal; their own term is measured beside it.** The chart frame
 /// stands at a box corner and the point's world image at the opposite
-/// one, so the lever is about `D`; both frames are stored ones. The placement's rounding (the world point's
-/// `f64` spread from its enclosure) is held to the floor. The read-back
+/// one, so the lever is about `D`; both frames are as a mint stores
+/// them. The placement's rounding (the world point's `f64` spread from its
+/// enclosure) is held to the floor. The read-back
 /// through both transposes is two such chains, so its rounding is
 /// printed beside it, not held, and so is the frames' own term (the
 /// read-back's exact distance from the stored point), which is no

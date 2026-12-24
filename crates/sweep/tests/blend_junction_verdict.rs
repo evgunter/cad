@@ -214,7 +214,7 @@ fn a_rim_on_one_support_pair_across_its_period_cuts_carves_whole() {
 
 /// **Predicate 4 reads no bands across a period cut.** Its tangency
 /// reading and its band reading decide under one name,
-/// `fillet3_chain_g1`, so the battery's samples under that name count
+/// `sweep::blend::BlendDecision::ChainG1`, so the battery's samples under that name count
 /// one per junction plus one per junction whose bands it reads. The
 /// three-arc cylinder's top rim crosses its three period cuts on one
 /// support pair: three junctions, three samples. (The band reading on
@@ -255,7 +255,7 @@ fn predicate_four_reads_no_bands_across_a_period_cut() {
         let verdict = run_battery_for(&req, band, kind).expect("the battery passes");
         let samples = k_stats::take_samples()
             .iter()
-            .filter(|s| s.predicate == "fillet3_chain_g1")
+            .filter(|s| s.predicate == sweep::blend::BlendDecision::ChainG1.key())
             .count();
         let junctions: usize = verdict.chains.iter().map(|c| c.junctions.len()).sum();
         assert_eq!(junctions, 3, "{kind:?}: the rim crosses three cuts");

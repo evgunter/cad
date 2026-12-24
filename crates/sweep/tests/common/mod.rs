@@ -999,7 +999,8 @@ pub fn refused_by_the_session_box<T, E: geom_brep::recourse::Ended + core::fmt::
         && reach > geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k())
     {
         assert!(
-            said.contains(geom_brep::session_box::STORED_REACH_RECOURSE),
+            said.contains(geom_brep::session_box::STORED_REACH_RECOURSE)
+                || said.contains(geom_brep::session_box::STORED_POINT_RECOURSE),
             "{what}: refused by its carrier's stored extent, the recourse names it: {said}"
         );
         return;

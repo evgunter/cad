@@ -9,7 +9,7 @@
 //! ellipse below lies in its own plane to 1e-16 m over the span, and
 //! every cone section lies on its cone to 1.3e-16 m over the edge's span.
 //! So a refusal on the own plane or the own cone, or
-//! `props_cone_ellipse_on_cone` read off or in band, is a false refusal;
+//! `geom_brep::ConeFaceRead::EllipseOnCone` read off or in band, is a false refusal;
 //! a certificate `30 ε` off would be a wrong one.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -209,9 +209,8 @@ fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
                 matches!(
                     against_moved_cone(delta, k),
                     Some(Err(PropsError::OffSurface {
-                        what: "props_cone_ellipse_on_cone"
-                    }))
-                ),
+                        what
+                    })) if what == geom_brep::ConeFaceRead::EllipseOnCone.key()),
                 "δ = {delta:e}: {k} ε off is not off the cone: {:?}",
                 against_moved_cone(delta, k)
             );
@@ -303,7 +302,7 @@ fn each_term_of_the_plane_envelope_holds_its_own_miss() {
                 got.is_ok(),
                 certifies,
                 "{kind} moved to {k} ε over the span, at Interval: {:?}",
-                got.map(|c| geom_core::Bounds::hi(c.certificate().envelope))
+                got.map(|c| geom_core::test_support::RawEnds::hi(c.certificate().envelope))
             );
         }
     }
@@ -328,7 +327,7 @@ fn envelope_at_interval(
         &plane.fixture_at(embed),
         band(),
     )
-    .map(|c| geom_core::Bounds::hi(c.certificate().envelope))
+    .map(|c| geom_core::test_support::RawEnds::hi(c.certificate().envelope))
 }
 
 /// **The plane envelope holds the carrier's distance off the plane**:
@@ -467,8 +466,8 @@ fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, 
         .collect();
     let (arc_lo, arc_hi) = arc.iter().fold((0.0_f64, 0.0_f64), |(lo, hi), &d| {
         (
-            lo.max(geom_core::Bounds::lo(d)),
-            hi.max(geom_core::Bounds::hi(d)),
+            lo.max(geom_core::test_support::RawEnds::lo(d)),
+            hi.max(geom_core::test_support::RawEnds::hi(d)),
         )
     });
     let (image_lo, image_hi) = match geom_brep::chart_pcurve(section, cone, band()) {

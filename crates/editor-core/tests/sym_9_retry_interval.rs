@@ -621,7 +621,10 @@ fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
 }
 
 /// What the rule-G attempt closes on the pad's leaf at [`LADDER_TERMS`].
-const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [("arc_span", 1), ("carrier_matches_mapped_source", 4)];
+const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [
+    (profile::Gate::ArcSpan.key(), 1),
+    (geom_brep::CertifyRead::MappedSource.key(), 4),
+];
 
 /// **The bracket's leaf needs no rung.** R2's filleted bracket at
 /// `1e1·ε`, its whole-box leaf replayed with no ladder, with each rung

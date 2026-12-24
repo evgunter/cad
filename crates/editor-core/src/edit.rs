@@ -19,7 +19,8 @@ use crate::formula::{Formula, FreshFault, LowerFault, NameFault, SlotRoot};
 use crate::meta::{MetaValue, MetaVersionError};
 use crate::names::{EntityKind, ProfileEdgeRef};
 use crate::node::{
-    AssertionBoundFault, Node, RecipeNodeId, SlotDimensionFault, SlotId, StableName, StepId,
+    AssertionBoundFault, Node, RecipeNodeId, SlotDimension, SlotDimensionFault, SlotId, StableName,
+    StepId,
 };
 use crate::say;
 use crate::sentence;
@@ -892,7 +893,7 @@ impl<P: crate::program::ProfilePayload> DocEdit<P> {
 
 /// **Where an expression an edit carries sits**, as the refusal of a
 /// read in it names the address: a slot, or the node's payload (the
-/// expressions no slot addresses).
+/// expression no slot addresses).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExprSite {
     /// A slot expression.
@@ -1069,7 +1070,7 @@ impl Lowering {
             }
             let var = mint_anonymous(new, def)?;
             if let Some(name) = name {
-                new.var_names.insert(var, name.clone());
+                new.var_names_mut().insert(var, name.clone());
             }
             minted.fresh.push((var, dim));
         }
@@ -1200,7 +1201,7 @@ fn mint_anonymous<P>(new: &mut Doc<P>, def: WrittenDef) -> Result<VarId, EditErr
         &def,
     )?;
     let id = new.mint.declare_anonymous(&def);
-    new.vars.insert(id, Var::written(def));
+    new.vars_mut().insert(id, Var::written(def));
     Ok(id)
 }
 
@@ -1278,9 +1279,8 @@ fn lower_node<P: crate::program::ProfilePayload>(
         .into_iter()
         .map(|(slot, formula)| (ExprSite::Slot(slot), formula))
         .chain(
-            crate::node::payload_exprs(node)
+            crate::node::payload_expr(node)
                 .into_iter()
-                .flatten()
                 .map(|formula| (ExprSite::Payload, formula)),
         )
         .collect();
@@ -1313,14 +1313,21 @@ fn zero_at_its_slots<P: Clone + crate::program::SlotPayload<Formula>>(
 ) -> Node<P, Formula> {
     let mut node = node.clone();
     for (slot, formula) in node.rows_mut() {
-        zero_at(slot, formula);
+        zero_at(slot.dimension(), formula);
+    }
+    // A value claim's bound stands at its value's dimension.
+    if let Node::Assertion(crate::Claim::Value { value, bound, .. }) = &mut node {
+        zero_at(Some(value.dim()), bound);
     }
     node
 }
 
 /// **Whether `slot` admits `formula`** — D6's slot rule, refused as
 /// the edit door refuses it: a formula whose dimension is not the one
-/// the slot's address fixes, a lone `0` excepted (VR6). Every door that
+/// the slot's address fixes, a lone `0` excepted (VR6). At a
+/// [`SlotId::Bound`] the address fixes none, so every formula passes
+/// here, and what the bound takes is asked of the document
+/// ([`Doc::slot_dimension`]). Every door that
 /// writes one formula at one slot asks this; a caller holding a formula
 /// it has not written yet (a GUI's draft) asks it ahead of the write,
 /// in the door's own words.
@@ -1343,9 +1350,9 @@ pub fn slot_admits(slot: SlotId, formula: &Formula) -> Result<(), EditError> {
     }
 }
 
-/// A lone `0` at `slot`, read at the slot's dimension (VR6).
-fn zero_at(slot: SlotId, formula: &mut Formula) {
-    if let Some(dim) = slot.dimension()
+/// A lone `0` at a slot, read at the slot's dimension (VR6).
+fn zero_at(slot: Option<Dimension>, formula: &mut Formula) {
+    if let Some(dim) = slot
         && formula.is_zero()
     {
         *formula = Formula::zero(dim);
@@ -2198,7 +2205,7 @@ pub fn selection_into<P>(
         },
     );
     let id = doc.mint.declare_anonymous(&def);
-    doc.vars.insert(id, Var::written(def));
+    doc.vars_mut().insert(id, Var::written(def));
     id
 }
 
@@ -2208,7 +2215,7 @@ pub fn selection_into<P>(
 pub fn source_into<P>(doc: &mut Doc<P>, body: crate::BodyRead<VarId>) -> VarId {
     let def = WrittenDef::Source(body);
     let id = doc.mint.declare_anonymous(&def);
-    doc.vars.insert(id, Var::written(def));
+    doc.vars_mut().insert(id, Var::written(def));
     id
 }
 
@@ -2221,7 +2228,7 @@ pub fn pick_into<P>(doc: &mut Doc<P>, placement: VarId, of: &[VarId]) -> VarId {
         of: of.to_vec(),
     });
     let id = doc.mint.declare_anonymous(&def);
-    doc.vars.insert(id, Var::written(def));
+    doc.vars_mut().insert(id, Var::written(def));
     id
 }
 
@@ -2254,7 +2261,7 @@ pub fn pose_into<P>(doc: &mut Doc<P>, def: crate::pose::PoseDef) -> VarId {
     };
     let def = WrittenDef::Pose(kind, def);
     let id = doc.mint.declare_anonymous(&def);
-    doc.vars.insert(id, Var::written(def));
+    doc.vars_mut().insert(id, Var::written(def));
     id
 }
 
@@ -2475,7 +2482,7 @@ fn lower_loops<P>(
         let mut lp = lp.clone();
         for ((step, arg), formula) in lp.rows_mut() {
             let loop_ = crate::program::program_index(li);
-            zero_at(SlotId::Profile { loop_, step, arg }, formula);
+            zero_at(SlotId::Profile { loop_, step, arg }.dimension(), formula);
         }
         let lp = &lp;
         let rows: Vec<(SlotId, &Formula)> = lp
@@ -2664,11 +2671,11 @@ impl crate::Say for DefinitionCycleSentence<'_> {
         )?;
         for (i, held) in self.through.iter().enumerate() {
             if i > 0 {
-                f.write_str(" → ")?;
+                f.write_str(", then ")?;
             }
             say!(f, by.var(held))?;
         }
-        say!(f, " → ", by.var(var))
+        say!(f, ", then ", by.var(var))
     }
 }
 
@@ -2772,9 +2779,8 @@ impl LoftFault {
 /// expression's variable leaves, and the edit door refuses THREE facts
 /// about a leaf it writes — a name no variable holds, a kind the
 /// variable does not have, a variable the document does not hold — at
-/// TWO addresses: a slot expression and a payload expression (a
-/// measured expression's value leaf, an assertion's bound — the
-/// expressions no slot addresses). Those six meanings are named as the
+/// TWO addresses: a slot expression and a payload expression (an
+/// assertion's value, which no slot addresses). Those six meanings are named as the
 /// product `{Slot,Payload}` x `{UnknownVarName,VarKind,UnresolvedVar}`:
 /// the ADDRESS leads, the FACT trails. The load door's kind facts
 /// ([`crate::SnapshotError::SlotVarKind`],
@@ -2866,6 +2872,20 @@ pub enum EditError {
         /// What it reads, as written, boxed: an operand is the widest
         /// payload a refusal carries.
         read: Box<crate::Operand>,
+    },
+    /// A placement inserted over a source whose own body is gone: the
+    /// source is live, and what it reads down its definitions
+    /// ([`Doc::unresolved_read`]) is not, so the copy would have no kind.
+    /// A delete leaves such a source to its readers (VR7). A node whose
+    /// outputs' kinds are its own (a union) is accepted over one, and
+    /// evaluation refuses it.
+    SourceBodyGone {
+        /// The reading node.
+        node: SpokenNode,
+        /// The slot.
+        slot: SlotId,
+        /// The source it reads.
+        source: Box<SpokenVar>,
     },
     /// A read names a node by itself, and the node defines several
     /// outputs (a revolve's body and axis, a split's two halves): the
@@ -3134,8 +3154,8 @@ pub enum EditError {
         /// The reading slot.
         slot: SlotId,
     },
-    /// A PAYLOAD expression — a measured expression's value leaf, an
-    /// assertion's bound, the expressions no slot addresses — reads a
+    /// A PAYLOAD expression — an assertion's value, which no slot
+    /// addresses — reads a
     /// name the document does not hold. The address is the NODE rather
     /// than a slot, so the arm says so instead of borrowing a slot name
     /// from a node that has one.
@@ -4298,6 +4318,14 @@ impl EditError {
                 slot: _,
                 read: _,
             } => *node = node.respoken(doc),
+            Self::SourceBodyGone {
+                node,
+                slot: _,
+                source,
+            } => {
+                *node = node.respoken(doc);
+                **source = source.respoken(doc);
+            }
             Self::AmbiguousOutput {
                 input,
                 slot: _,
@@ -4673,6 +4701,20 @@ impl EditError {
                     format_args!("read an output of {HELD_NODE}, by its node or its port"),
                 )
             }
+            Self::SourceBodyGone { node, slot, source } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!("'s {slot} reads "),
+                    by.var(source),
+                    ", a source whose body is no longer in this document"
+                )?;
+                tail.recourse(
+                    f,
+                    "define the source as a read of a body the document holds, or read such a \
+                     body there",
+                )
+            }
             Self::AmbiguousOutput { input, slot, ports } => {
                 say!(
                     f,
@@ -4738,7 +4780,11 @@ impl EditError {
                 tail.recourse(f, format_args!("set it with a structural edit"))
             }
             Self::NotStructuralSlot { slot } => {
-                write!(f, "slot {} is continuous, not structural", slot.label())?;
+                match slot {
+                    // A bound may be a count, and still shapes nothing.
+                    SlotId::Bound => write!(f, "slot {} is not a structural count", slot.label()),
+                    _ => write!(f, "slot {} is continuous, not structural", slot.label()),
+                }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
             Self::PayloadUnknownVarName { name, node } => {
@@ -4788,15 +4834,14 @@ impl EditError {
                     f,
                     by.mention(node),
                     format_args!(
-                        " bounds {} {measured} value with {} {bound} expression — an assertion \
-                     compares like with like or not at all",
+                        " bounds {} {measured} with {} {bound}",
                         measured.article(),
                         bound.article()
                     )
                 )?;
                 tail.recourse(
                     f,
-                    format_args!("bound it with {} {measured} expression", measured.article()),
+                    format_args!("bound it with {} {measured}", measured.article()),
                 )
             }
             Self::ConstructionReadsObserved { node, slot, var } => {
@@ -7133,6 +7178,9 @@ pub struct Recording<'a, P: crate::program::ProfilePayload> {
     minted: Vec<Option<RecipeNodeId>>,
     maintenance: MaintenanceNet,
     tol: Tol,
+    /// An evaluation of the start's nodes, whose results a gesture's own
+    /// evaluations are served ([`Self::served_from`]).
+    served: Option<&'a crate::Evaluation<f64>>,
 }
 
 impl<'a, P: Clone + crate::program::ProfilePayload> Recording<'a, P> {
@@ -7147,6 +7195,18 @@ impl<'a, P: Clone + crate::program::ProfilePayload> Recording<'a, P> {
             minted: Vec::new(),
             maintenance: MaintenanceNet::new(),
             tol,
+            served: None,
+        }
+    }
+
+    /// The action, each evaluation a gesture of it runs served what `ev`,
+    /// an evaluation of the document it starts from, already holds
+    /// ([`crate::evaluate`]'s prior). It decides nothing: a gesture reads
+    /// the same with none.
+    pub(crate) fn served_from(self, ev: &'a crate::Evaluation<f64>) -> Self {
+        Self {
+            served: Some(ev),
+            ..self
         }
     }
 
@@ -7561,7 +7621,7 @@ fn write_free<P>(
     let def = WrittenDef::Free(value);
     check_var_def(var, &def)?;
     let structural = def.kind() == VarKind::Count;
-    new.vars.insert(id, Var::written(def));
+    new.vars_mut().insert(id, Var::written(def));
     Ok(EditRecord {
         minted: None,
         minted_constraints: Vec::new(),
@@ -7699,7 +7759,7 @@ pub(crate) fn check_source_readers<P: crate::program::ProfilePayload>(
     id: VarId,
 ) -> Result<(), EditError> {
     let reaches = |read: VarId| new.source_steps(read).iter().any(|&(at, _)| at == id);
-    for (&node_id, node) in &new.nodes {
+    for (&node_id, node) in new.nodes.iter() {
         let mut reads = false;
         for (seat, var) in node.operand_rows() {
             let selects = seat_selections(new, var).into_iter().any(|selection| {
@@ -7770,8 +7830,8 @@ fn check_node_slots<P: crate::program::ProfilePayload>(
     // dimension its address fixes (VR4): a variable of another kind is
     // the read's kind fault. The formulas' own dimensions are the
     // lowering's question, asked before it.
-    for (slot, &var) in node.rows() {
-        let reader = Expr::var(var, slot.expr_dimension());
+    for (slot, var, dim) in node.slot_reads(doc) {
+        let reader = Expr::var(var, dim);
         check_reads(
             doc,
             &written(before, id, node),
@@ -7779,9 +7839,8 @@ fn check_node_slots<P: crate::program::ProfilePayload>(
             &reader,
         )?;
     }
-    // The variables the expressions no slot addresses read (E3/E10),
-    // each at the dimension its leaf, or its bound's measure, reads it.
-    for (var, dim) in node.payload_reads(doc).into_iter().flatten() {
+    // The variable the expression no slot addresses reads (E3/E10).
+    if let Some((var, dim)) = node.payload_read(doc) {
         let reader = Expr::var(var, dim);
         check_reads(doc, &written(before, id, node), ExprSite::Payload, &reader)?;
     }
@@ -8073,7 +8132,7 @@ fn write_reads<P: crate::program::ProfilePayload>(
     rewritten: Node<P>,
 ) -> Result<EditRecord, EditError> {
     check_written_node(doc, new, id, &rewritten, Writes::Reads)?;
-    new.nodes.insert(id, rewritten);
+    new.nodes_mut().insert(id, rewritten);
     check_acyclic(new, Some(id))?;
     reported.extend(stranded_by_repoint(doc, new, id));
     Ok(EditRecord {
@@ -8126,7 +8185,7 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
     let stranded = taken_out_of_reach;
     let mut selections: Vec<VarId> = Vec::new();
     let mut rows = Vec::new();
-    for (&carrier, node) in &new.nodes {
+    for (&carrier, node) in new.nodes.iter() {
         let names = node.payload_names();
         if names.is_empty() {
             continue;
@@ -8157,7 +8216,7 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
             selections.push(var);
         }
     }
-    for (&reader, node) in &new.nodes {
+    for (&reader, node) in new.nodes.iter() {
         if reader != id && !crate::doc::strict_ancestors(new, reader).contains(&id) {
             continue;
         }
@@ -8514,7 +8573,7 @@ impl Recording<'_, crate::ProfileProgram> {
             pin::chart_mate(self.doc(), held_mates.iter().map(|(_, m)| m)).map(|k| held_mates[k].0);
         // The copy where it stands now, read once and only where the seat
         // is asked.
-        let mut ev: Option<crate::Evaluation<f64>> = None;
+        let read = std::cell::OnceCell::new();
         let added = match added {
             Some(mating) => {
                 let candidate = mating.clone().oriented(crate::Orientation::IDENTITY);
@@ -8527,8 +8586,7 @@ impl Recording<'_, crate::ProfileProgram> {
                         .map(|(_, m)| m.clone())
                         .chain([candidate])
                         .collect();
-                    let ev: &crate::Evaluation<f64> =
-                        ev.get_or_insert_with(|| self.evaluated(opts, cancel));
+                    let ev = self.standing(&read, (opts, cancel));
                     let seated = seat::seat(self.doc(), ev, placement, &mates, self.tol);
                     let Some(orient) = seated.and_then(|s| s.orient) else {
                         let raw = DocEdit::AddConstraint {
@@ -8559,9 +8617,8 @@ impl Recording<'_, crate::ProfileProgram> {
         };
         let tried = apply_spaced(self.doc(), &raw, None);
         let tried = tried.map_err(|e| self.end(e))?;
-        let along = match crate::mate::solve_document(&tried.doc, opts, cancel, self.tol)
-            .fault(placement)
-        {
+        let solved = crate::evaluate(&tried.doc, self.served, cancel, opts, self.tol);
+        let along = match crate::SolvedPoses::of(&tried.doc, &solved).fault(placement) {
             Some(crate::MateFault::NoChart {
                 why: crate::NoChartWhy::SlidesDoNotSpan { write, .. },
                 ..
@@ -8595,8 +8652,7 @@ impl Recording<'_, crate::ProfileProgram> {
             })
             .collect();
         let (moved, remeasured) = if reread.contains(&true) {
-            let ev: &crate::Evaluation<f64> =
-                ev.get_or_insert_with(|| self.evaluated(opts, cancel));
+            let ev = self.standing(&read, (opts, cancel));
             let read = Reread {
                 held: &held,
                 reread: &reread,
@@ -8631,13 +8687,44 @@ impl Recording<'_, crate::ProfileProgram> {
         Ok(minted)
     }
 
+    /// The document as it stands now, evaluated: what it is served from
+    /// ([`Self::served_from`]) while no edit is made and it holds every
+    /// node of the document, and otherwise its own evaluation
+    /// ([`Self::evaluated`]), run once into `read`.
+    fn standing<'r>(
+        &'r self,
+        read: &'r std::cell::OnceCell<crate::Evaluation<f64>>,
+        (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
+    ) -> &'r crate::Evaluation<f64> {
+        use crate::NodeStanding::{NotEvaluated, NotInDocument};
+        let held = |ev: &crate::Evaluation<f64>, id| {
+            !matches!(
+                ev.stand(id),
+                Err(NotEvaluated { .. } | NotInDocument { .. })
+            )
+        };
+        match self.served {
+            Some(ev)
+                if self.is_empty()
+                    && self
+                        .doc()
+                        .nodes
+                        .iter()
+                        .all(|(&id, node)| node.is_space() || held(ev, id)) =>
+            {
+                ev
+            }
+            _ => read.get_or_init(|| self.evaluated(opts, cancel)),
+        }
+    }
+
     /// The document as it stands now, evaluated under `opts`.
     fn evaluated(
         &self,
         opts: &crate::EvalOptions,
         cancel: &crate::CancelToken,
     ) -> crate::Evaluation<f64> {
-        crate::evaluate(self.doc(), None, cancel, opts, self.tol)
+        crate::evaluate(self.doc(), self.served, cancel, opts, self.tol)
     }
 }
 
@@ -9070,7 +9157,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
     // VR7, on EVERY arm: an anonymous variable goes with its reader, so
     // the edit that detached it removes it. The mint log keeps its id.
     for var in new.unread_anonymous_vars() {
-        new.vars.remove(&var);
+        new.vars_mut().remove(&var);
         reported.push(Maintenance::AnonymousVarRemoved {
             var: doc.spoken_var(var),
             distribution: doc.free(var).and_then(FreeVar::distribution).copied(),
@@ -9102,7 +9189,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             }
             yields.retain(|y| new.vars.contains_key(y));
         }
-        new.vars
+        new.vars_mut()
             .insert(id, Var::written(crate::WrittenDef::Index(index)));
     }
     // D10 `[repetition]`, on EVERY arm: the yield rules' one home.
@@ -9200,7 +9287,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
     // On every arm, a profile's blocks (`Doc::block_fault`): a slot set
     // or a variable redefined can make a read outside a block's braces
     // reach its index, which the insert door alone would not see.
-    for (&id, node) in &new.nodes {
+    for (&id, node) in new.nodes.iter() {
         if let Node::Profile(program) = node
             && let Some(refusal) = new.block_fault(program)
         {
@@ -9353,17 +9440,30 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         node.set_loft_section_ids(mint.sections_of_insert(ids.len()));
     }
     // D10: the node defines one variable per port of its signature,
-    // minted after its steps. Its inputs are live (above), so every
-    // port's kind resolves.
+    // minted after its steps. Its inputs are live, but a source's body
+    // may be gone. Only a node that takes its kind from that body is
+    // refused here: elsewhere the read is evaluation's to refuse, since a
+    // delete can leave the same node standing.
     let Some(signature) = new.signature_of(&node) else {
-        unreachable!("a node whose inputs are live has a signature")
+        let gone = node
+            .operand_rows()
+            .into_iter()
+            .find(|&(_, read)| new.unresolved_read(read).is_some());
+        let Some((slot, source)) = gone else {
+            unreachable!("a node whose reads resolve has a signature")
+        };
+        return Err(EditError::SourceBodyGone {
+            node: entering,
+            slot: SlotId::Operand(slot),
+            source: Box::new(new.spoken_var(source)),
+        });
     };
     let ports = u8::try_from(signature.len())
         .unwrap_or_else(|_| unreachable!("a signature is a handful of ports"));
     let outputs = mint.outputs_of_insert(ports);
     new.mint = mint;
     for ((port, (_, kind)), &var) in (0u8..).zip(&signature).zip(&outputs) {
-        new.vars.insert(var, Var::output(*kind, id, port));
+        new.vars_mut().insert(var, Var::output(*kind, id, port));
     }
     // A placement's constraints are minted after its outputs, each
     // with its own id, in bundle order: the ids the authored bundle
@@ -9372,7 +9472,7 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
     let minted = bundle_of_mut(&mut node)
         .map(|bundle| mint_bundle(&mut new.mint, id, bundle, &[]))
         .unwrap_or_default();
-    new.nodes.insert(id, node);
+    new.nodes_mut().insert(id, node);
     let fresh = lowering.finish(new)?;
     // Each constraint's own admission speaks before the cycle check,
     // as `add_constraint`'s does.
@@ -9806,7 +9906,7 @@ fn add_constraints<P: Clone + crate::program::ProfilePayload>(
         Vec::new()
     };
     let ids = mint_bundle(&mut new.mint, placement, &mut constraints, &held);
-    let Some(bundle) = new.nodes.get_mut(&placement).and_then(bundle_of_mut) else {
+    let Some(bundle) = new.nodes_mut().get_mut(&placement).and_then(bundle_of_mut) else {
         unreachable!("the placement was checked above")
     };
     if replace {
@@ -10155,7 +10255,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 refusal: Box::new(refusal),
             })?;
             let reshaped = reshaped(doc, *node, payload, rewritten, &dropped)?;
-            new.nodes.insert(*node, probe);
+            new.nodes_mut().insert(*node, probe);
             new.mint = mint;
             let fresh = lowering.finish(new)?;
             *reported = stranded_steps(doc, new, &dropped, reshaped.as_ref());
@@ -10232,12 +10332,19 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 // is.
                 (_, SlotValue::Read(read)) => {
                     let spoken = || doc.spoken(*node);
+                    held_slot(new, doc, *node, *slot)?;
+                    // At a bound any number is read here, and
+                    // `set_slot` holds its dimension to the claim's, in
+                    // the words a formula's is refused in.
                     let var = lower_operand(new, &spoken, *slot, read, slot.kind())?;
-                    std::borrow::Cow::Owned(Formula::var(
-                        var,
-                        slot.dimension()
-                            .unwrap_or_else(|| unreachable!("an operand slot is answered above")),
-                    ))
+                    let Some(dim) = new.vars.get(&var).and_then(|v| v.kind().dimension()) else {
+                        return Err(EditError::SlotUnresolvedVar {
+                            var: doc.spoken_var(var),
+                            node: spoken(),
+                            slot: *slot,
+                        });
+                    };
+                    std::borrow::Cow::Owned(Formula::var(var, dim))
                 }
             };
             let fresh = set_slot(new, doc, *node, *slot, &formula, fresh)?;
@@ -10291,14 +10398,15 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 .vars
                 .get(&var)
                 .and_then(|v| v.kind().dimension())
-                .unwrap_or_else(|| path.slot.expr_dimension());
+                .or_else(|| new.slot_dimension(path.node, path.slot).read_at());
             let off_tree = || EditError::PathOffTree {
                 node: doc.spoken(path.node),
                 slot: path.slot,
                 path: path.path.clone(),
             };
-            let root = new
-                .expansion_along(&Expr::var(var, dim), &path.path)
+            // An operand's read is no expression, and has no tree.
+            let root = dim
+                .and_then(|dim| new.expansion_along(&Expr::var(var, dim), &path.path))
                 .ok_or_else(off_tree)?;
             let rebuilt = Formula::from(&root)
                 .with_replaced(&path.path, expr.clone())
@@ -10335,8 +10443,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             // written quantities after it (`mint_quantities` says why
             // the slot door's order is the other way round).
             let def = lower_decl(new, &Lowering::none(), &spoken, def)?;
-            new.vars.insert(id, Var::written(def.clone()));
-            new.var_names.insert(id, name.clone());
+            new.vars_mut().insert(id, Var::written(def.clone()));
+            new.var_names_mut().insert(id, name.clone());
             check_definition(new, id)?;
             EditRecord {
                 minted: None,
@@ -10388,7 +10496,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         }
                         _ => Vec::new(),
                     };
-                    new.vars.insert(id, Var::written(def));
+                    new.vars_mut().insert(id, Var::written(def));
                     if !carried.is_empty()
                         && let Some(binder) = new.binder_of(id)
                         && let Some(VarDef::Index(index)) = new.var(binder).map(Var::def)
@@ -10401,7 +10509,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                                 }
                             }
                         }
-                        new.vars
+                        new.vars_mut()
                             .insert(binder, Var::written(WrittenDef::Index(index)));
                     }
                     check_definition(new, id)?;
@@ -10494,10 +10602,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                             holder: doc.spoken_var(holder),
                         });
                     }
-                    new.var_names.insert(id, name.clone());
+                    new.var_names_mut().insert(id, name.clone());
                 }
                 None => {
-                    new.var_names.remove(&id);
+                    new.var_names_mut().remove(&id);
                     if new.unread_anonymous_vars().contains(&id) {
                         return Err(EditError::AnonymousVarUnread {
                             var: doc.spoken_var(id),
@@ -10528,8 +10636,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     var: doc.spoken_var(id),
                 });
             }
-            new.vars.remove(&id);
-            new.var_names.remove(&id);
+            new.vars_mut().remove(&id);
+            new.var_names_mut().remove(&id);
             // The readers stay, unresolved: each now refuses at
             // evaluation, which is structural; a variable nothing read
             // moves nothing evaluated.
@@ -10594,7 +10702,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 name_sites += new
                     .rewrite_selection_names(*body, &mut |name| (name == from).then(|| to.clone()));
             } else {
-                for node in new.nodes.values_mut() {
+                for node in new.nodes_mut().values_mut() {
                     name_sites += node.rebind_payload_names(from, to);
                 }
                 // Appearance keys are rebind sites (the attribute rides
@@ -10943,7 +11051,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 count: index.count.clone(),
                 seat: crate::IndexSeat::Binder { yields: written },
             };
-            new.vars
+            new.vars_mut()
                 .insert(first, Var::written(crate::WrittenDef::Index(index)));
             EditRecord {
                 minted: None,
@@ -10993,7 +11101,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             // Three refusals, each naming its own subject — an unknown
             // id and a live-but-wrong-kind node are different mistakes
             // and must not collapse into one message.
-            let Some(target) = new.nodes.get_mut(node) else {
+            let Some(target) = new.nodes_mut().get_mut(node) else {
                 return Err(EditError::UnknownNode {
                     id: SpokenNode::absent(*node),
                 });
@@ -11042,7 +11150,7 @@ fn remove_node<P: crate::program::ProfilePayload>(
     id: RecipeNodeId,
 ) -> Vec<Maintenance> {
     let outputs = new.outputs(id);
-    if new.nodes.remove(&id).is_none() {
+    if new.nodes_mut().remove(&id).is_none() {
         unreachable!("node {} is removed only while live", id)
     }
     let mut reported = stranded_reads(before, new, &outputs);
@@ -11050,8 +11158,8 @@ fn remove_node<P: crate::program::ProfilePayload>(
     new.witnesses.remove(&id);
     new.labels.remove(&id);
     for var in outputs {
-        new.vars.remove(&var);
-        new.var_names.remove(&var);
+        new.vars_mut().remove(&var);
+        new.var_names_mut().remove(&var);
     }
     reported
 }
@@ -11187,7 +11295,7 @@ fn lower_index<P>(
     formula: &Formula,
 ) -> Result<VarId, EditError> {
     let mut formula = formula.clone();
-    zero_at(slot, &mut formula);
+    zero_at(slot.dimension(), &mut formula);
     let formula = &formula;
     slot_admits(slot, formula)?;
     let var = Lowering::none()
@@ -11202,6 +11310,33 @@ fn lower_index<P>(
     Ok(var)
 }
 
+/// **What dimension a held slot takes** ([`Doc::slot_dimension`]),
+/// refused where the document holds no such node, or the node no such
+/// slot.
+fn held_slot<P: crate::program::ProfilePayload>(
+    new: &Doc<P>,
+    before: &Doc<P>,
+    id: RecipeNodeId,
+    slot: SlotId,
+) -> Result<SlotDimension, EditError> {
+    if !new.nodes.contains_key(&id) {
+        return Err(EditError::UnknownNode {
+            id: SpokenNode::absent(id),
+        });
+    }
+    // Whether the node HAS the slot is this door's own question: the
+    // subject is an address a caller named, and `SetParam` aimed at a
+    // radius on an extrude is a reachable mistake rather than the
+    // node-layer invariant `Node::formula_dimension_fault` asserts.
+    match new.slot_dimension(id, slot) {
+        SlotDimension::Absent => Err(EditError::UnknownSlot {
+            id: before.spoken(id),
+            slot,
+        }),
+        held => Ok(held),
+    }
+}
+
 /// Shared slot-write path: node exists, slot exists, dimension
 /// matches, the formula lowers and its reads hold — then the slot
 /// stores the variable it lowers to (VR4), its fresh table minted
@@ -11214,37 +11349,34 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
     formula: &Formula,
     fresh: &[FreshEntry],
 ) -> Result<Vec<VarId>, EditError> {
-    let Some(node) = new.nodes.get(&id) else {
-        return Err(EditError::UnknownNode {
-            id: SpokenNode::absent(id),
-        });
-    };
+    let takes = held_slot(new, before, id, slot)?.dimension();
     let spoken = before.spoken(id);
-    // Whether the node HAS the slot is this door's own question: the
-    // subject is an address a caller named, and `SetParam` aimed at a
-    // radius on an extrude is a reachable mistake rather than the
-    // node-layer invariant `Node::formula_dimension_fault` asserts.
-    let holds = match slot {
-        SlotId::Operand(operand) => node.operand_rows().iter().any(|(at, _)| *at == operand),
-        _ => node.expr(slot).is_some(),
-    };
-    if !holds {
-        return Err(EditError::UnknownSlot { id: spoken, slot });
-    }
     let mut formula = formula.clone();
-    zero_at(slot, &mut formula);
+    zero_at(takes, &mut formula);
     let formula = &formula;
     // D6's comparison, from its one home ([`slot_admits`]) — the same
     // rule the node-wide walk asks, of a formula the node does not
-    // hold yet.
+    // hold yet. A value claim's bound is held to its value instead
+    // (E10), in the words the insert refuses it with.
     slot_admits(slot, formula)?;
+    // Where nothing says what the slot takes, the formula does.
+    let dim = takes.unwrap_or(formula.dim());
+    if let Some(AssertionBoundFault { measured, bound }) =
+        AssertionBoundFault::against(dim, formula.dim())
+    {
+        return Err(EditError::AssertionDimension {
+            node: spoken,
+            measured,
+            bound,
+        });
+    }
     let lowering = Lowering::start(new, fresh)?;
     let var = lowering
         .slot(new, formula)
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
-    let reader = Expr::var(var, slot.expr_dimension());
+    let reader = Expr::var(var, dim);
     check_reads(new, &spoken, ExprSite::Slot(slot), &reader)?;
-    let Some(target) = new.nodes.get_mut(&id).and_then(|n| n.expr_mut(slot)) else {
+    let Some(target) = new.nodes_mut().get_mut(&id).and_then(|n| n.expr_mut(slot)) else {
         return Err(EditError::UnknownSlot { id: spoken, slot });
     };
     *target = var;
@@ -11271,7 +11403,7 @@ fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
         node: spoken.clone(),
         fault,
     };
-    let Some(held) = new.nodes.get_mut(&id) else {
+    let Some(held) = new.nodes_mut().get_mut(&id) else {
         return Err(EditError::UnknownNode {
             id: SpokenNode::absent(id),
         });
@@ -11343,7 +11475,7 @@ fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
         })
     });
     let Some(Node::Assertion(crate::measure::Claim::Clearance { bounds: held, .. })) =
-        new.nodes.get_mut(&id)
+        new.nodes_mut().get_mut(&id)
     else {
         unreachable!("the clearance read above is still the node's claim");
     };

@@ -5,7 +5,7 @@
 //! encloses each hole. Neutral results: each consumer states a fault in
 //! its own vocabulary.
 //!
-//! # The section normal of each side (derived from `enters_material`, F3)
+//! # The section normal of each side (derived from `geom_brep::EntersRead::Enters`, F3)
 //!
 //! A face's outward normal `m` points OUT of material: direction `d`
 //! enters material iff `d·m < 0`. The above body's section face has
@@ -13,6 +13,7 @@
 //! `n_SP·m < 0` ⇒ **m = −n_SP**; symmetrically the below body's
 //! section face carries **m = +n_SP** ([`section_normal`]).
 
+use crate::loop_winding::LoopWindingRead;
 use geom_brep::curve_pair::Span;
 use geom_core::{Decide, Indeterminate, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
@@ -178,11 +179,12 @@ pub(super) fn loop_sense<T: crate::props::AtRestPolicy>(
             geom_core::Sign::Negative => Ok(false),
             geom_core::Sign::Zero => Err(SenseFault::Undecided(Some(
                 geom_core::k_stats::gate_rejection(
-                    crate::loop_winding::WINDING_PREDICATE,
+                    LoopWindingRead::RingRun,
                     decided,
                     band,
                     geom_core::SizedPass::NonZero,
-                ),
+                )
+                .erased(),
             ))),
         },
         LoopWinding::Wound(Err(diag)) => Err(SenseFault::Undecided(Some(diag))),
@@ -361,15 +363,15 @@ impl<K> UnplacedHole<K> {
 /// Whether two loops in the section plane, with `normal`, are DECIDED
 /// disjoint: `true` only where every pair of their edges is.
 ///
-/// - **Line and circle edges**: tier 3's check 9 contact reading
+/// - **Line, circle and ellipse edges**: tier 3's check 9 contact reading
 ///   ([`ring_outer_contact_about_as`]), which on loops in one plane that
 ///   carry only these kinds decides every shared point — at a vertex of
 ///   either loop, along an arc, or where two edges cross.
-/// - **A pair with an ellipse edge**, which check 9's edge arms skip:
-///   the curve-pair meeting reader over the two edges' spans
-///   ([`edges_clear`]).
-/// - **A spiric or NURBS edge, or an edge with no certified curve**:
-///   nothing decides it, so `false`.
+/// - **A pair with an ellipse edge**, once more
+///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
+///   reader over the two edges' spans ([`edges_clear`]).
+/// - **A spiric, spline or periodic edge, or an edge with no certified
+///   curve**: nothing decides it, so `false`.
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.

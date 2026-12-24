@@ -524,6 +524,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::StationSpin { .. } => "station_spin",
         SlotId::ClearanceBound(BoundEnd::Low) => "clearance_low",
         SlotId::ClearanceBound(BoundEnd::High) => "clearance_high",
+        SlotId::Bound => "bound",
     }
 }
 
@@ -620,6 +621,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         // named alone that defines two or nothing. A read of a kind its
         // slot does not admit is `slot_var_kind`, at any slot.
         EditError::OperandUnresolved { .. } => "operand_unresolved",
+        EditError::SourceBodyGone { .. } => "source_body_gone",
         EditError::AmbiguousOutput { .. } => "ambiguous_output",
         EditError::DefinesNothing { .. } => "defines_nothing",
         EditError::PickPath { .. } => "pick_path",
@@ -815,7 +817,7 @@ pub fn range_refusal_tag(refusal: &RangeRefusal) -> &'static str {
         RangeRefusal::NotAContinuousParam { .. } => "not_a_continuous_param",
         RangeRefusal::UnknownNode { .. } => "unknown_node",
         RangeRefusal::UnknownSlot { .. } => "unknown_slot",
-        RangeRefusal::StructuralSlot { .. } => "structural_slot",
+        RangeRefusal::CountSlot { .. } => "count_slot",
         RangeRefusal::SlotIsDefined { .. } => "slot_is_defined",
         RangeRefusal::Derivation(_) => "derivation",
         RangeRefusal::SeedIsNotTheAnalyzedAxis { .. } => "seed_is_not_the_analyzed_axis",
@@ -1276,6 +1278,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
         EditError::SectionIdsRefused { fault, .. } => Some(section_id_fault_tag(fault)),
         EditError::OperandUnresolved { .. } => None,
+        EditError::SourceBodyGone { .. } => None,
         EditError::AmbiguousOutput { .. } => None,
         EditError::DefinesNothing { .. } => None,
         EditError::PickPath { .. } => None,
@@ -1750,6 +1753,9 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
         TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
         TransformError::Unrestated { .. } => "unrestated",
+        TransformError::Band(_) => "band",
+        TransformError::Unplaced { .. } => "unplaced",
+        TransformError::PlacedOffItsRow { .. } => "placed_off_its_row",
     }
 }
 
@@ -2632,6 +2638,7 @@ pub fn expr_dimension_error_tag(err: &DimensionError) -> &'static str {
         DimensionError::LiteralCountIsInteger => "count_is_integer",
         DimensionError::NonFiniteLiteral => "non_finite",
         DimensionError::CountOutOfRange => "count_out_of_range",
+        DimensionError::CountNotWhole => "count_not_whole",
         DimensionError::DisplayUnitMismatch { .. } => "display_unit_mismatch",
         DimensionError::UnknownDisplayUnit { .. } => "unknown_display_unit",
         DimensionError::NestedTooDeep { .. } => "nested_too_deep",
@@ -3439,9 +3446,11 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::Pcurve { .. } => "pcurve",
         ValidationError::RingMeetsOuter { .. } => "ring_meets_outer",
         ValidationError::RingContactEscalated { .. } => "ring_contact_escalated",
+        ValidationError::RingContactUnread { .. } => "ring_contact_unread",
         ValidationError::RingOutsideOuter { .. } => "ring_outside_outer",
         ValidationError::RingMeetsRing { .. } => "ring_meets_ring",
         ValidationError::RingPairContactEscalated { .. } => "ring_pair_contact_escalated",
+        ValidationError::RingPairContactUnread { .. } => "ring_pair_contact_unread",
         ValidationError::RingInsideRing { .. } => "ring_inside_ring",
         ValidationError::RingPairNestingUndecided { .. } => "ring_pair_nesting_undecided",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",

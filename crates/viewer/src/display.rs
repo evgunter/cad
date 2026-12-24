@@ -1403,6 +1403,42 @@ pub struct DisplayView {
     pub screen: Option<crate::screen::View>,
 }
 
+/// The part of a [`DisplayView`] that bodies are drawn by
+/// ([`DisplayView::of_bodies`]), its fields as they are there.
+#[derive(Debug, Clone)]
+pub struct BodiesView {
+    moved: BTreeMap<FrameKey, pncad::geom_core::RigidMotion<f64>>,
+    moved_nodes: BTreeMap<RecipeNodeId, pncad::geom_core::RigidMotion<f64>>,
+    hidden_drawn: Vec<crate::world::Drawn>,
+    shown_drawn: Vec<crate::world::Drawn>,
+    previewed_placement: Option<PreviewedPlacement>,
+}
+
+/// Two are one where they draw the same bodies, each moved by the same
+/// frame bit for bit.
+impl PartialEq for BodiesView {
+    fn eq(&self, other: &Self) -> bool {
+        fn alike<K: PartialEq>(
+            a: &BTreeMap<K, pncad::geom_core::RigidMotion<f64>>,
+            b: &BTreeMap<K, pncad::geom_core::RigidMotion<f64>>,
+        ) -> bool {
+            a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.0 == q.0 && p.1.bit_eq(q.1))
+        }
+        let Self {
+            moved,
+            moved_nodes,
+            hidden_drawn,
+            shown_drawn,
+            previewed_placement,
+        } = self;
+        alike(moved, &other.moved)
+            && alike(moved_nodes, &other.moved_nodes)
+            && *hidden_drawn == other.hidden_drawn
+            && *shown_drawn == other.shown_drawn
+            && *previewed_placement == other.previewed_placement
+    }
+}
+
 /// **The copies drawn where the placement editor's draft stands them**,
 /// in place of where the drawn evaluation stands them: every copy the
 /// draft's scratch solve stands elsewhere, the one it edits, every
@@ -1618,6 +1654,19 @@ impl DisplayView {
             None => self.moved.get(&key),
         };
         crate::scene::composed(frame.copied(), previewed.map(PreviewedCopy::carry))
+    }
+
+    /// **What of the view says where a body is drawn, and whether it is**:
+    /// what a mark measured off drawn bodies stands for
+    /// ([`DisplayView::display_map`], [`DisplayView::hides`]).
+    pub fn of_bodies(&self) -> BodiesView {
+        BodiesView {
+            moved: self.moved.clone(),
+            moved_nodes: self.moved_nodes.clone(),
+            hidden_drawn: self.hidden_drawn.clone(),
+            shown_drawn: self.shown_drawn.clone(),
+            previewed_placement: self.previewed_placement.clone(),
+        }
     }
 
     /// Whether the picture drops body `body` of `node`: a hidden

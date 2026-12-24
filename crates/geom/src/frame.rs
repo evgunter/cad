@@ -401,8 +401,8 @@ mod tests {
     /// widened box: a wider box still holds the rotation, so widening is
     /// a question of width, not of soundness, and not this check's.
     fn can_hold_a_rotation(f: &Frame<geom_core::Interval>) -> bool {
-        use geom_core::Bounds;
         use geom_core::exact::Expansion;
+        use geom_core::test_support::RawEnds as _;
         let ends = |x: geom_core::Interval| (x.lo(), x.hi());
         let value = |e: &Expansion| e.components().iter().sum::<f64>();
         // The exact least and greatest of `x·y` over the two brackets.

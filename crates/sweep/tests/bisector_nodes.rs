@@ -1213,7 +1213,7 @@ fn arc_tangent(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Option<top
 
 /// Whether `r` is the join's refusal to mint a chord whose faces' angle
 /// is metered across an arm read in band: its certification's arm gate,
-/// quoted at the wedge it meters (`dihedral_arm_wedge`). Its cell, `A's
+/// quoted at the wedge it meters (`geom_brep::WedgeRead::ArmWedge`). Its cell, `A's
 /// cap δ = 1e-8, direct (B, A), ∪`, comes after the cell the row's pin
 /// stops at (`… direct (A, B), ∪`), so while the pin holds no run reaches
 /// this reading.
@@ -1230,7 +1230,7 @@ fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool
                 ..
             },
             ..
-        }) if cause.predicate == Some("dihedral_arm_wedge")
+        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.key())
     )
 }
 
@@ -2219,7 +2219,7 @@ fn a_tilted_pin_in_a_bore_keeps_its_own_route() {
 ///   (`work/tang/a-glued-rod-answers-differently-by-order-off-the-pinned-angles.md`).
 ///
 /// At `1e-12` every pose but the rod along `y` at `1e-9°` escalates
-/// `Coincidence(Section, Moot)` on `curve_carrier_straddle`, its margin
+/// `Coincidence(Section, Moot)` on `geom::CarrierRead::Straddle`, its margin
 /// an enclosure, in both operations and both orders, the enclosures
 /// differing by order.
 #[test]
@@ -2233,7 +2233,7 @@ fn a_rod_glued_in_its_bore_answers_alike_in_either_order() {
         "the glued rod",
         &[
             "Coincidence(Section, Moot)",
-            "curve_carrier_straddle",
+            geom::CarrierRead::Straddle.key(),
             "Enclosure",
         ],
         a_rod_glued_in_its_bore_answers_alike_in_either_order_row,
@@ -2423,7 +2423,7 @@ fn a_seam_builds_from_twice_root_band_off_a_node() {
 /// [`a_rod_glued_in_its_bore_answers_alike_in_either_order`]'s 1e-12 pin,
 /// which stops at its row's first cell: the rod along `y` at `1e-8°`, ∩
 /// and ∪, escalates `Coincidence(Section, Moot)` on
-/// `curve_carrier_straddle` in both operand orders, its margin an
+/// `geom::CarrierRead::Straddle` in both operand orders, its margin an
 /// enclosure. Pinned red at what main produces, waiting on
 /// `work/sectarms/a-glued-rod-escalates-a-section-straddle-at-1e-12-since-the-cylinder-node-listing`:
 /// red when it moves, which is the day that row owes a re-measure.
@@ -2469,7 +2469,7 @@ fn at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders() {
             let text = format!("{:?}", r.map(|_| ()));
             assert!(
                 text.contains("Coincidence(Section, Moot)")
-                    && text.contains("curve_carrier_straddle")
+                    && text.contains(geom::CarrierRead::Straddle.key())
                     && text.contains("Enclosure"),
                 "along y, 1e-8°, {op} ({order}): escalates its section straddle on an enclosure, got {text}"
             );
@@ -2734,7 +2734,8 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                     let unmeasured = zero < 1e-11
                         && r.as_ref().is_err_and(|e| {
                             matches!(e, topo::BooleanError::ResultInvalid { .. })
-                                && format!("{e:?}").contains("props_chart_junction_closed")
+                                && format!("{e:?}")
+                                    .contains(geom_brep::ChartLoopRead::JunctionClosed.key())
                         });
                     if unmeasured {
                         continue;

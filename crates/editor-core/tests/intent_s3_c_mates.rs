@@ -35,7 +35,7 @@ fn band() -> Band {
 }
 
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
-    UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band()).expect("a direction")
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band()).expect("a direction")
 }
 
 /// A deterministic stream of numbers in `[-1, 1)`, so a row's failure
@@ -1352,7 +1352,7 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
     for corner in [low, high] {
         for (column, want) in boxed_entries.iter().zip(entries(&corner)) {
             for (e, w) in column.iter().zip(want) {
-                use geom_core::Bounds;
+                use geom_core::test_support::RawEnds as _;
                 assert!(
                     e.lo() <= w && w <= e.hi(),
                     "the box encloses each corner: {e:?} against {w}"

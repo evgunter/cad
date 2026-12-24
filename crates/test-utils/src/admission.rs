@@ -12,16 +12,22 @@
 //! box it reads at the run's tolerance, so widening the door widens the
 //! draw.
 //!
-//! Two draws, each point the door's:
+//! Two draws. Each stored point is one the door admits with the radii
+//! its own carrier keeps about it, which the family states
+//! (`radii`: a torus's `R + r`, a sphere's radius, none for a cone's
+//! apex or a segment's end), and with no other length of the draw:
 //!
 //! - [`at_corners`]: the two points at opposite corners of the box the
-//!   door admits, each as far out along its corner as the door admits it
-//!   with the draw's lengths as its radii, so every reading carries the
-//!   diagonal as its longest length.
+//!   door admits, each as far out along its corner as the door admits it,
+//!   so every reading carries the diagonal as its longest length.
 //! - [`in_the_box`]: two stored points anywhere the door admits them,
 //!   half of them pushed out to its faces, edges and corners, the
-//!   lengths five times the corner rows' (radii up to a kilometre,
-//!   [`up_to_the_box`]).
+//!   lengths five times the corner rows' ([`up_to_the_box`]).
+//!
+//! A family states its lengths for a box of a kilometre, and [`family`]
+//! scales them to the box the door reads at the run's tolerance
+//! ([`Floor::scale`]): at the default ε the box is 731 km, and the radii
+//! reach as far into it as they do into the session box at the least ε.
 //!
 //! The rows hold both to the budget.
 
@@ -37,8 +43,8 @@ pub type Admits<'a> = &'a dyn Fn(V, f64) -> bool;
 
 /// **The farthest the door admits a stored point along `dir`, with
 /// `radii`**: the largest multiple `t ≤ 1` of `dir` the door admits, read
-/// by bisection to a part in a million of `dir`, and zero where it admits
-/// `None` where it refuses the box's centre with these radii. The door's
+/// by bisection to a part in a million of `dir`; `None` where the door
+/// refuses the box's centre with these radii. The door's
 /// region is star-shaped about the box's centre (a box scaled about it),
 /// so the admitted multiples are an interval from zero.
 fn farthest(admits: Admits<'_>, dir: V, radii: f64) -> Option<f64> {
@@ -49,16 +55,14 @@ fn farthest(admits: Admits<'_>, dir: V, radii: f64) -> Option<f64> {
     if admits(dir, radii) {
         return Some(1.0);
     }
-    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-    while hi - lo > 1e-6 {
-        let mid = 0.5 * (lo + hi);
-        if admits(at(mid), radii) {
-            lo = mid;
-        } else {
-            hi = mid;
+    let (mut t, mut step) = (0.0_f64, 0.5_f64);
+    while step > 5e-7 {
+        if admits(at(t + step), radii) {
+            t += step;
         }
+        step *= 0.5;
     }
-    Some(lo)
+    Some(t)
 }
 
 /// **The box and the floor a family is read against**: the half-extent
@@ -81,6 +85,13 @@ pub struct Floor {
 }
 
 impl Floor {
+    /// **The box's size against the kilometre a family states its lengths
+    /// for**: about 1 at the least ε, 731 at the default.
+    #[must_use]
+    pub fn scale(&self) -> f64 {
+        self.extent / 1e3
+    }
+
     /// The unit a spread is read in, `u·D`.
     #[must_use]
     pub fn unit(&self) -> f64 {
@@ -173,8 +184,8 @@ fn about(rng: &mut Rng, (p, q): (V, V), lengths: [f64; 3]) -> Draw {
 }
 
 /// **Two points a diagonal apart**: along a corner of the box and the
-/// corner opposite, each as far out as the door admits it with the sum
-/// of the draw's lengths as its radii, then pulled in along every axis by
+/// corner opposite, each as far out as the door admits it with its own
+/// carrier's radii (`radii`, one sum a point), then pulled in along every axis by
 /// up to a millionth of the reach. The search runs out to the reach
 /// along each axis, past any box whose diagonal is the reach, so a door
 /// that admits more is drawn further out. `None` where the door admits
@@ -184,19 +195,19 @@ pub fn at_corners(
     admits: Admits<'_>,
     rng: &mut Rng,
     lengths: [f64; 3],
+    radii: [f64; 2],
 ) -> Option<Draw> {
-    let radii = lengths.iter().sum::<f64>();
     let mut sign = || if rng.below(2) == 0 { -1.0 } else { 1.0 };
     let s = [sign(), sign(), sign()];
-    let mut corner = |s: V| {
+    let mut corner = |s: V, radii: f64| {
         let dir = s.map(|x| x * floor.diagonal);
         let t = farthest(admits, dir, radii)?;
         let p = dir.map(|x| x * t - x.signum() * floor.diagonal * 1e-6 * rng.range(0.0, 1.0));
         assert!(admits(p, radii), "the door admits its own corner {p:?}");
         Some(p)
     };
-    let p = corner(s)?;
-    let q = corner(s.map(|x| -x))?;
+    let p = corner(s, radii[0])?;
+    let q = corner(s.map(|x| -x), radii[1])?;
     Some(about(rng, (p, q), lengths))
 }
 
@@ -204,9 +215,9 @@ pub fn at_corners(
 /// direction uniform in the cube out to the reach along each axis, on
 /// half the draws with each coordinate pushed, with even odds, to the
 /// cube's face, so the door's faces, edges and corners are read; then as
-/// far out along it as the door admits the point with the sum of the
-/// draw's lengths as its radii, and on draws not pushed, a uniform part
-/// of that. With each centre at least its own radii inside the box, the
+/// far out along it as the door admits the point with its own carrier's
+/// radii (`radii`, one sum a point), and on draws not pushed, a uniform
+/// part of that. With each centre at least its own radii inside the box, the
 /// centres' distance plus both radii never passes D (the box's diagonal,
 /// [`Floor::diagonal`]), which is what lets the rows hold this draw to
 /// the budget. `None` where the door admits no point with these radii,
@@ -216,10 +227,10 @@ pub fn in_the_box(
     admits: Admits<'_>,
     rng: &mut Rng,
     lengths: [f64; 3],
+    radii: [f64; 2],
 ) -> Option<Draw> {
-    let radii = lengths.iter().sum::<f64>();
     let pushed = rng.below(2) == 0;
-    let mut point = || {
+    let mut point = |radii: f64| {
         let mut coordinate = || {
             if pushed && rng.below(2) == 0 {
                 if rng.below(2) == 0 { -1.0 } else { 1.0 }
@@ -234,28 +245,19 @@ pub fn in_the_box(
         assert!(admits(p, radii), "the door admits its own draw {p:?}");
         Some(p)
     };
-    let p = point()?;
-    let q = point()?;
+    let p = point(radii[0])?;
+    let q = point(radii[1])?;
     Some(about(rng, (p, q), lengths))
 }
 
-/// **A family's lengths five times over**, redrawn until their sum is a
-/// metre inside the box's half-extent: the corner rows' radii up to 200 m
-/// become radii up to a kilometre, for [`in_the_box`].
-pub fn up_to_the_box(
-    floor: &Floor,
-    lengths: impl Fn(&mut Rng) -> [f64; 3],
-) -> impl Fn(&mut Rng) -> [f64; 3] {
-    let extent = floor.extent;
-    move |rng: &mut Rng| loop {
-        let l = lengths(rng).map(|x| 5.0 * x);
-        if l.iter().sum::<f64>() < extent - 1.0 {
-            return l;
-        }
-    }
+/// **A family's lengths five times over**, for [`in_the_box`]: radii up
+/// to a fifth of the box become radii up to the whole of it, and the draw
+/// drops the ones the door admits at no point.
+pub fn up_to_the_box(lengths: impl Fn(&mut Rng) -> [f64; 3]) -> impl Fn(&mut Rng) -> [f64; 3] {
+    move |rng: &mut Rng| lengths(rng).map(|x| 5.0 * x)
 }
 
-/// A torus's two radii and a sphere's, up to 200 m.
+/// A torus's two radii and a sphere's, up to 200 m of a kilometre's box.
 pub fn ring(rng: &mut Rng) -> [f64; 3] {
     let big = rng.log_uniform(1e-2, 2e2);
     let small = big * rng.range(0.05, 0.95);
@@ -279,7 +281,8 @@ pub enum Held {
 
 /// **A family's sweep**: `reads` on each draw, every value finite and,
 /// where `held` says, within the floor of both ends of its enclosure.
-/// Lengths the draw finds no point for are drawn again. Returns the
+/// `lengths` are stated for a kilometre's box and scaled to the run's
+/// ([`Floor::scale`]); those the draw finds no point for are drawn again. Returns the
 /// worst spread read, in `u·D`, and prints it.
 ///
 /// # Panics
@@ -300,7 +303,7 @@ pub fn family(
     for i in 0..fuzz::scaled(4_000) {
         let mut tries = 0;
         let d = loop {
-            let l = lengths(&mut rng);
+            let l = lengths(&mut rng).map(|x| x * floor.scale());
             if let Some(d) = draw(&mut rng, l) {
                 break d;
             }

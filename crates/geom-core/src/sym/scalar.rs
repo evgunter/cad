@@ -86,26 +86,27 @@ pub(super) enum Posed {
 }
 
 impl Posed {
+    /// Every reading, in the order of their payloads.
+    const ALL: [Self; 7] = [
+        Self::DifferenceDot,
+        Self::HarmonicBelly,
+        Self::QuarticDisc,
+        Self::QuarticDepth,
+        Self::SinOfATwelfth,
+        Self::NearestUnit,
+        Self::NearestRotation,
+    ];
+
     /// The reading `payload` names, and which of its entries.
     pub(super) fn of(payload: u64) -> Option<(Self, usize)> {
-        [
-            Self::DifferenceDot,
-            Self::HarmonicBelly,
-            Self::QuarticDisc,
-            Self::QuarticDepth,
-            Self::SinOfATwelfth,
-            Self::NearestUnit,
-            Self::NearestRotation,
-        ]
-        .into_iter()
-        .find_map(|p| {
+        Self::ALL.into_iter().find_map(|p| {
             let entry = payload.checked_sub(p as u64)?;
             (entry < p.entries()).then_some((p, entry as usize))
         })
     }
 
     /// How many payloads the reading takes, one an entry.
-    fn entries(self) -> u64 {
+    const fn entries(self) -> u64 {
         match self {
             Self::NearestUnit => 3,
             Self::NearestRotation => 9,
@@ -117,6 +118,17 @@ impl Posed {
         }
     }
 }
+
+/// No two readings share a payload: each one's range ends before the next
+/// one's first.
+const _: () = {
+    let mut k = 1;
+    while k < Posed::ALL.len() {
+        let before = Posed::ALL[k - 1];
+        assert!(before as u64 + before.entries() <= Posed::ALL[k] as u64);
+        k += 1;
+    }
+};
 
 /// **The entries that make two numbers at once**, each output its own
 /// node.
@@ -838,7 +850,7 @@ pub(super) mod readings {
             .fold(T::zero(), |sum, (e, k)| sum + e * c(f64::from(k * k)))
     }
 
-    pub(in crate::sym) fn nearest_rotation<T: Real>(x: T, y: T) -> T {
+    pub(in crate::sym) fn read_rotation<T: Real>(x: T, y: T) -> T {
         told(T::nearest_rotation(turn(x, y)))
     }
 
@@ -846,7 +858,7 @@ pub(super) mod readings {
         told(turn(x, y))
     }
 
-    pub(in crate::sym) fn nearest_unit<T: Real>(x: T, y: T) -> T {
+    pub(in crate::sym) fn read_unit<T: Real>(x: T, y: T) -> T {
         let [a, b, d] = T::nearest_unit([x, y, x * y]);
         a + b * c(4.0) + d * c(9.0)
     }

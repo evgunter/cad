@@ -203,7 +203,7 @@ impl ResolveError {
     ) -> core::fmt::Result {
         let lead = |f: &mut crate::Sentence, name: &StableName| match reference {
             Some(reference) => write!(f, "{reference}"),
-            None => say!(f, by.name(name)),
+            None => say!(f, by.here().name(name)),
         };
         match self {
             Self::Vanished {
@@ -584,14 +584,14 @@ impl crate::spoken::Say for GroupCutters {
             by: Speaker<'_>,
         ) -> core::fmt::Result {
             match names {
-                [one] => say!(f, by.name(one)),
+                [one] => say!(f, by.here().name(one)),
                 many => {
                     write!(f, "{} cutters (", many.len())?;
                     for (i, n) in many.iter().enumerate() {
                         if i > 0 {
                             write!(f, "; ")?;
                         }
-                        say!(f, by.name(n))?;
+                        say!(f, by.here().name(n))?;
                     }
                     write!(f, ")")
                 }
@@ -935,13 +935,13 @@ impl crate::Say for Walls<'_> {
     fn say(&self, f: &mut crate::Sentence, _: crate::Speaker<'_>) -> core::fmt::Result {
         match self.0 {
             [] => write!(f, "no wall"),
-            [one] => say!(f, self.1.name(one)),
+            [one] => say!(f, self.1.here().name(one)),
             many => {
                 for (i, w) in many.iter().enumerate() {
                     match i {
-                        0 => say!(f, self.1.name(w))?,
-                        _ if i + 1 == many.len() => say!(f, " and ", self.1.name(w))?,
-                        _ => say!(f, ", ", self.1.name(w))?,
+                        0 => say!(f, self.1.here().name(w))?,
+                        _ if i + 1 == many.len() => say!(f, " and ", self.1.here().name(w))?,
+                        _ => say!(f, ", ", self.1.here().name(w))?,
                     }
                 }
                 Ok(())
@@ -1541,7 +1541,7 @@ impl<U: Decide + topo::AtRestPolicy> Prior<'_, U> {
     /// is the node set and the arm the evidence is wrapped in, and
     /// the path scope's extra rungs ahead of it (the name's own
     /// qualifier vocabulary), which this table deliberately does not
-    /// know about: a `name_frag_*` flip at an upstream node
+    /// know about: a discriminator's flip at an upstream node
     /// re-qualified some OTHER name.
     fn lanes<T: topo::AtRestPolicy + Decide>(
         &self,
@@ -1593,7 +1593,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
     /// `StructuralParam` or `RecipeEdit`, with the name's own
     /// qualifier vocabulary ahead of it:
     ///
-    /// 1. **A recorded `name_frag_*` flip on the path wins** — those
+    /// 1. **A recorded discriminator's flip on the path wins** — those
     ///    predicates are the name's OWN qualifier vocabulary, so a
     ///    discriminator flip is definitionally the flip that
     ///    re-qualified the fragment.
@@ -1609,7 +1609,10 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
         let flips = diff_verdicts(self.ctx.eval, new.eval);
         let family = in_id_order(flips.flips_on_nodes(path))
             .into_iter()
-            .find(|(_, f)| f.predicate.starts_with(crate::names::FAMILY));
+            .find(|(_, f)| {
+                <crate::names::NameRead as geom_core::decision::Decision>::of_key(f.predicate)
+                    .is_some_and(crate::names::NameRead::discriminates)
+            });
         let flip = |f: VerdictFlip| Diagnosis::PredicateFlip {
             predicate: f.predicate,
             from: f.from,
