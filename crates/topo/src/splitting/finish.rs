@@ -3338,9 +3338,15 @@ mod smooth_arm_rows {
     /// once its surface curves to `+z` there (a π seam, not a knife
     /// edge).
     fn section_edge() -> SectionEdge {
+        section_edge_at(0.5)
+    }
+
+    /// [`section_edge`] with the split at `height`: how high the wall below
+    /// it stands.
+    fn section_edge_at(height: f64) -> SectionEdge {
         let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol()).body;
         let plane = crate::test_support_fixtures::split_plane(
-            Point3::new(0.0, 0.0, 0.5),
+            Point3::new(0.0, 0.0, height),
             Vec3::unit_z(),
             tol(),
         );
@@ -3355,7 +3361,7 @@ mod smooth_arm_rows {
                 matches!(
                     body.get_surface(f.surface),
                     Ok(Surface::Plane { frame, .. })
-                        if (frame.origin().z - 0.5).abs() < 1e-12 && frame.axis().z.abs() == 1.0
+                        if (frame.origin().z - height).abs() < 1e-3 * height && frame.axis().z.abs() == 1.0
                 )
             })
             .map(|(k, _)| k)
@@ -3526,14 +3532,16 @@ mod smooth_arm_rows {
         }
     }
 
-    /// **A neighbour just off tangent beside its own tight bend refuses as
-    /// a sliver.** A cylinder of radius `r = 1e6·ε` along the edge, leaned
-    /// `1e-4` off the section plane: the two part by `sin²θ·r/2 = ε/200`,
-    /// no crease, and their normals are not parallel, so the edge has no
-    /// tangency's description either. The refusal is typed, in the wedge's
-    /// own rung.
+    /// **A smooth join whose tangency has no description refuses as a
+    /// sliver.** The wall below the split is `1000·ε` high and flat along
+    /// the split's plane, and the section face bends off it at `1e-4`, on
+    /// a radius of one. Over the wall's run the two part by `ε/10`, a
+    /// tangency at the stations and to the contact reader. Their normals
+    /// are not parallel, though, so no intrinsic tangency holds, which the
+    /// bend demands. The split refuses the edge, typed, at the wedge's own
+    /// rung.
     #[test]
-    fn a_neighbour_just_off_tangent_on_a_small_radius_refuses_as_a_sliver() {
+    fn a_smooth_join_with_no_description_refuses_as_a_sliver() {
         let SectionEdge {
             mut body,
             face,
@@ -3542,15 +3550,26 @@ mod smooth_arm_rows {
             mid,
             along,
             ..
-        } = section_edge();
-        let r = 1e6 * tol().eps();
+        } = section_edge_at(1e3 * tol().eps());
         let (sin, cos) = 1e-4_f64.sin_cos();
         let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
-        *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
-            frame: geom::Frame::new(mid - lean * r, along, lean),
-            radius: geom::Radius::fixture(r, tol()),
+        let s_self = body.get_face(face).unwrap().surface;
+        let flat = body.get_surface(s_self).unwrap().clone();
+        *body.surface_mut(s_other).unwrap() = flat;
+        *body.surface_mut(s_self).unwrap() = Surface::Cylinder {
+            frame: geom::Frame::new(mid - lean, along, lean),
+            radius: geom::Radius::fixture(1.0, tol()),
         };
         let band = Band::linear(tol()).unwrap();
+        let (class, demanded) = crate::edge_wedge::edge_wedge_read(&body, edge, band).unwrap();
+        assert!(
+            matches!(
+                class,
+                geom_brep::WedgeClass::Seam { .. } | geom_brep::WedgeClass::End { .. }
+            ),
+            "the stations settle a tangency, got {class:?}"
+        );
+        assert!(demanded.is_err(), "and it has no description: {demanded:?}");
         match super::describe_section_boundary(&mut body, face, band, tol()) {
             Err(SplitFinishError::WedgeEscalated {
                 edge: refused,
