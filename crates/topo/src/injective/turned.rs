@@ -46,7 +46,7 @@
 use geom_core::{Band, Interval, Real as _, Vec3};
 
 use super::{
-    Boundary, Cache, End, Local, Map, Piece, Presentation, Presented, Rim, Sheet, Surface,
+    Boundary, Cache, End, Local, Map, Piece, Presentation, Presented, Rim, Sheet, Stuck, Surface,
     Unpresented, Use, at, chart_ball, curved_walls, in_reach, unit, vmid,
 };
 use crate::entity::VertexKey;
@@ -157,23 +157,46 @@ fn plane_frame(surface: &Surface<Interval>) -> Option<&geom::Frame<Interval>> {
 }
 
 /// **`piece`'s part of a plane face, read over a turned axis** (the module
-/// docs), where its stored chart reads none of it: the cell holds one vertex,
-/// two of its `walls` end there, and one of the two is curved. `None` where
-/// the turned chart reads nothing either, and the stored chart's answer
-/// stands.
+/// docs), where its stored chart reads none of it, for `unread`: the cell holds
+/// one vertex, and two of its `walls` end there.
+///
+/// Where the turned chart reads nothing either, the stored chart's answer
+/// stands, unless it is that the part is stuck at a vertex. That says that no
+/// cell holding the vertex is read, at any depth, and it is said of the stored
+/// axes. It stands where the vertex has no turn, or this cell holds it alone
+/// and the turned chart says the same. Else a smaller cell may be read over the
+/// turned axis, and this one is only not read here.
 pub(super) fn present<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
+    unread: Unpresented,
     band: Band,
-) -> Option<Presentation<'a>> {
-    let frame = plane_frame(piece.surface)?;
-    let [v] = piece.local.vertices.as_slice() else {
-        return None;
+) -> Result<Presentation<'a>, Unpresented> {
+    let turns =
+        |v| plane_frame(piece.surface).and_then(|frame| turn(frame, piece.boundary, walls, v));
+    let mut stuck_at = None;
+    if let [v] = piece.local.vertices.as_slice()
+        && let Some(turn) = turns(*v)
+    {
+        match over(piece, (*v, turn), near_edges, near_vertices, band) {
+            Ok(read) => return Ok(read),
+            Err(Unpresented::Structural(_)) => stuck_at = Some(*v),
+            Err(_) => {}
+        }
+    }
+    let Unpresented::Structural(Stuck::Vertices(vs)) = &unread else {
+        return Err(unread);
     };
-    let turn = turn(frame, piece.boundary, walls, *v)?;
-    over(piece, (*v, turn), near_edges, near_vertices, band)
+    let stands = vs
+        .iter()
+        .all(|&v| stuck_at == Some(v) || turns(v).is_none());
+    Err(if stands {
+        unread
+    } else {
+        Unpresented::Local(None)
+    })
 }
 
 /// [`present`], over the axis `turn` for the corner at `v`, whatever the axis.
@@ -183,8 +206,11 @@ fn over<'a>(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
-) -> Option<Presentation<'a>> {
-    let frame = plane_frame(piece.surface)?;
+) -> Result<Presentation<'a>, Unpresented> {
+    let not_here = Unpresented::Local(None);
+    let Some(frame) = plane_frame(piece.surface) else {
+        return Err(not_here);
+    };
     let axis = frame.u_ref() * turn.c + frame.v_ref() * turn.s;
     let surface = Surface::Plane {
         frame: geom::Frame::new(frame.origin(), frame.axis(), axis),
@@ -199,7 +225,7 @@ fn over<'a>(
     .map(|(u, v)| turn.onto([at(u), at(v)]));
     let [x, y] = super::reach_of(corners.into_iter());
     if ![x.0, x.1, y.0, y.1].iter().all(|x| x.is_finite()) {
-        return None;
+        return Err(not_here);
     }
     let boundary = unread_in_chart(piece.boundary, v);
     let ball = chart_ball(&surface, x, y);
@@ -216,23 +242,23 @@ fn over<'a>(
         ball,
     };
     let walls = in_reach(&turned);
-    let read: Result<Presentation<'_>, Unpresented> = curved_walls(
+    let read = curved_walls(
         &turned,
         &walls,
         [Sheet::Free; 2],
         near_edges,
         near_vertices,
         band,
-    )?;
+    );
     let mut parts = read
-        .ok()?
+        .unwrap_or(Err(not_here.clone()))?
         .into_pieces()
         .into_iter()
         .map(|p| stored(p, piece.surface, turn));
     match (parts.next(), parts.next(), parts.next()) {
-        (Some(p), None, _) => Some(Presentation::Of(Box::new(p))),
-        (Some(p), Some(q), None) => Some(Presentation::Pair(Box::new(p), Box::new(q))),
-        _ => None,
+        (Some(p), None, _) => Ok(Presentation::Of(Box::new(p))),
+        (Some(p), Some(q), None) => Ok(Presentation::Pair(Box::new(p), Box::new(q))),
+        _ => Err(not_here),
     }
 }
 
@@ -262,4 +288,4 @@ fn stored<'a>(p: Presented<'_>, surface: &'a Surface<Interval>, turn: Turn) -> P
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod rows;
+pub(super) mod rows;

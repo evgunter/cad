@@ -10388,7 +10388,7 @@ fn present_plane<'a>(
         // Neither axis of the chart reads the corner: a turned one may
         // ([`turned`]).
         return read.or_else(|unread| {
-            turned::present(piece, &edges, near_edges, near_vertices, band).ok_or(unread)
+            turned::present(piece, &edges, near_edges, near_vertices, unread, band)
         });
     }
     if edges.is_empty() {
@@ -65949,6 +65949,8 @@ mod presentation_rows {
     mod shared_run_rows;
     #[cfg(test)]
     mod sphere_run_rows;
+    #[cfg(test)]
+    mod turned_corner_rows;
 }
 
 #[cfg(test)]

@@ -1,0 +1,240 @@
+//! **The plane corners that neither axis of the chart reads, against the
+//! face's own points**: each corner that a row beside this one reads over a
+//! turned axis, drawn. What is presented there is the face's part of the cell,
+//! whole, and nothing else in the rectangle
+//! ([`turned::rows::holds_the_faces_points`]): no reading's word is taken for
+//! it.
+
+use super::super::turned::rows::holds_the_faces_points;
+use super::*;
+
+/// Whether `q` is to the right of the line from `a` toward `b`, `None` on it.
+fn right_of(a: [f64; 2], b: [f64; 2], q: [f64; 2]) -> Option<bool> {
+    let cross = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+    (cross.abs() > 1e-9).then_some(cross < 0.0)
+}
+
+/// Whether `q` is outside the unit circle, `None` on it.
+fn outside([x, y]: [f64; 2]) -> Option<bool> {
+    let off = x.hypot(y) - 1.0;
+    (off.abs() > 1e-9).then_some(off > 0.0)
+}
+
+/// The face of a reflex corner: all but what is right of both its edges.
+fn reflex(first: Option<bool>, second: Option<bool>) -> Option<bool> {
+    match (first, second) {
+        (Some(false), _) | (_, Some(false)) => Some(true),
+        (Some(true), Some(true)) => Some(false),
+        _ => None,
+    }
+}
+
+/// [`present_plane`] of `b` in the cell `u × v`, its edge `shared` and vertex 1
+/// shared, handed to `read`.
+fn at_corner<R>(
+    b: &Boundary,
+    (u, v): ((f64, f64), (f64, f64)),
+    shared: usize,
+    read: impl FnOnce(Result<Presentation<'_>, Unpresented>) -> R,
+) -> R {
+    let s = floor();
+    let ball = chart_ball(&s, u, v);
+    let local = Local::of(b, ball, band());
+    let piece = Piece {
+        toward: None,
+        face: FaceKey::default(),
+        surface: &s,
+        whole: false,
+        boundary: b,
+        u,
+        v,
+        local: &local,
+        ball,
+    };
+    read(present_plane(&piece, &[shared], &[vertex(1)], band()))
+}
+
+/// Why `b`'s corner is not presented in a cell, `None` where it is.
+fn unread(b: &Boundary, cell: ((f64, f64), (f64, f64))) -> Option<Unpresented> {
+    at_corner(b, cell, 0, |read| read.err())
+}
+
+/// `b`'s corner at vertex 1 in the cell `u × v`, its edge `shared` shared:
+/// whether it is read over a turned axis, held there to the face's points.
+fn drawn(
+    b: &Boundary,
+    cell: ((f64, f64), (f64, f64)),
+    shared: usize,
+    on_face: impl Fn([f64; 2]) -> Option<bool>,
+    what: &str,
+) -> bool {
+    at_corner(b, cell, shared, |read| match read {
+        Ok(Presentation::Of(p)) if matches!(p.map, Map::Affine { .. }) => {
+            holds_the_faces_points(&p, cell, |q| q, on_face, what);
+            true
+        }
+        Ok(Presentation::Of(_)) | Err(_) => false,
+        Ok(_) => panic!("{what}: one piece"),
+    })
+}
+
+/// The cell `h` to each side of `(x, y)`.
+fn about((x, y): (f64, f64), h: f64) -> ((f64, f64), (f64, f64)) {
+    ((x - h, x + h), (y - h, y + h))
+}
+
+/// **An arc tangent to its column and a line square to it**, the line
+/// reaching `(1, 0)` from `(2, 0)`: read by its arc and by its line.
+#[test]
+fn a_reflex_corner_of_an_arc_and_a_line_square_to_it_is_read_whole() {
+    let b = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
+    let face = |q| reflex(outside(q), right_of([2.0, 0.0], [1.0, 0.0], q));
+    for shared in [0, 1] {
+        for h in [0.02, 0.002] {
+            let what = format!("edge {shared} shared, a cell {h}");
+            assert!(
+                drawn(&b, about((1.0, 0.0), h), shared, face, &what),
+                "{what}"
+            );
+        }
+    }
+}
+
+/// **Its mirror**: the arc from `(0, −1)` up to `(1, 0)`, and the line on to
+/// `(2, 0)`.
+#[test]
+fn the_mirrored_reflex_corner_is_read_whole() {
+    let mut b = quarter(segment(20, [1, 3], (1.0, 0.0), (2.0, 0.0)), Vec::new());
+    b.edges[0].arc = Some(RunEdge::new(
+        Curve3::circle(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            geom_core::Size::fixture(iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        ),
+        (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)),
+    ));
+    b.edges[0].uses[0].plus = false;
+    b.vertices
+        .insert(vertex(2), Point3::new(iv0(0.0), iv0(-1.0), iv0(0.0)));
+    let face = |q| reflex(outside(q), right_of([1.0, 0.0], [2.0, 0.0], q));
+    assert!(drawn(&b, about((1.0, 0.0), 0.02), 0, face, "the mirror"));
+}
+
+/// **A hairpin**: the line runs back over the arc's own columns, `30°` from
+/// it, so the two are two points to a column over either axis of the chart. Over
+/// the axis square to the spike between them each runs on the way the other
+/// came, one point to a column, and the face is all but the spike.
+#[test]
+fn a_hairpin_is_one_point_to_a_column_across_its_spike() {
+    let b = quarter(segment(20, [3, 1], (1.3, 0.5), (1.0, 0.0)), Vec::new());
+    let face = |q| reflex(outside(q), right_of([1.3, 0.5], [1.0, 0.0], q));
+    for h in [0.02, 0.002] {
+        assert!(
+            drawn(&b, about((1.0, 0.0), h), 0, face, "the hairpin"),
+            "{h}"
+        );
+    }
+}
+
+/// **A corner out over both axes of the chart**: the circle's arc from 45°,
+/// and a line reaching its start from 0.8 away at 100°. Red if a wide cell types
+/// the corner stuck.
+#[test]
+fn a_corner_out_over_both_axes_is_read_whole() {
+    use core::f64::consts::{FRAC_PI_4, PI};
+    let (c, sn) = (FRAC_PI_4.cos(), FRAC_PI_4.sin());
+    let phi = 100.0 * PI / 180.0;
+    let from = (c + 0.8 * phi.cos(), sn + 0.8 * phi.sin());
+    let mut b = quarter(segment(20, [3, 1], from, (c, sn)), Vec::new());
+    b.edges[0].arc = Some(RunEdge::new(
+        Curve3::circle(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            geom_core::Size::fixture(iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        ),
+        (iv0(FRAC_PI_4), iv0(3.0 * FRAC_PI_4)),
+    ));
+    b.vertices
+        .insert(vertex(1), Point3::new(iv0(c), iv0(sn), iv0(0.0)));
+    b.vertices
+        .insert(vertex(2), Point3::new(iv0(-c), iv0(sn), iv0(0.0)));
+    let b = b.with_runs();
+    let face = |q| reflex(outside(q), right_of([from.0, from.1], [c, sn], q));
+    assert!(drawn(&b, about((c, sn), 0.01), 0, face, "out over both"));
+    // A cell too wide for the turned axis too says so of itself, and not of the
+    // corner, which a smaller one reads.
+    let wide = unread(&b, about((c, sn), 0.1));
+    assert_eq!(wide, Some(Unpresented::Local(None)), "a wide cell");
+}
+
+/// **A spline edge with no form past its vertex, and a line turning back
+/// beside it**: [`SPLINE`]'s corner with the line from `(0.9, 1)`.
+#[test]
+fn a_spline_edges_reflex_corner_turning_back_is_read_whole() {
+    let b = spline_corner(
+        &SPLINE,
+        segment(20, [3, 1], (0.9, 1.0), (1.0, 0.0)),
+        Vec::new(),
+    );
+    let at = |t: f64| {
+        let w = [(1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t];
+        let sum = |f: fn((f64, f64)) -> f64| (0..3).map(|i| w[i] * f(SPLINE[i])).sum::<f64>();
+        [sum(|p| p.0), sum(|p| p.1)]
+    };
+    // Right of the curve: of the chord nearest `q`, the first of them on
+    // back past the vertex.
+    let right_of_curve = |q: [f64; 2]| {
+        let step = 1.0 / 4096.0;
+        let off = |t: f64| (at(t)[0] - q[0]).hypot(at(t)[1] - q[1]);
+        let k = (0..1024)
+            .map(|k| f64::from(k) * step)
+            .min_by(|s, t| off(*s).total_cmp(&off(*t)))
+            .unwrap();
+        let (a, b) = (at(k), at(k + step));
+        let cross = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+        // The curve stands off its chord by less than this.
+        (cross.abs() > 1e-6 * step).then_some(cross < 0.0)
+    };
+    let face = |q| reflex(right_of_curve(q), right_of([0.9, 1.0], [1.0, 0.0], q));
+    for h in [0.02, 0.002] {
+        assert!(
+            drawn(&b, about((1.0, 0.0), h), 0, face, "the spline"),
+            "{h}"
+        );
+    }
+}
+
+/// **A wall across the line past the vertex is never in what is read**: the
+/// arc's corner with a line on to `(1.5, −0.05)`, crossed at `x = w`, `w` from
+/// a thousandth to a twentieth past the vertex, in cells from a thousandth to a
+/// twentieth. What is read holds no point past the wall, and a cell the wall
+/// comes into is not read. Red if the edges in the turned rectangle's reach are
+/// not asked.
+#[test]
+fn a_wall_across_the_run_is_never_in_what_is_read() {
+    let (mut read, mut refused) = (0, 0);
+    for w in [0.001, 0.003, 0.01, 0.05] {
+        let across = segment(21, [5, 6], (1.0 + w, -0.05), (1.0 + w, 0.05));
+        let b = quarter(segment(20, [3, 1], (1.5, -0.05), (1.0, 0.0)), vec![across]);
+        let corner = |q| reflex(outside(q), right_of([1.5, -0.05], [1.0, 0.0], q));
+        let face = |q: [f64; 2]| {
+            if q[0] > 1.0 + w && q[1].abs() < 0.05 {
+                Some(false)
+            } else {
+                corner(q)
+            }
+        };
+        for h in [0.001, 0.002, 0.005, 0.02, 0.05] {
+            let what = format!("a wall {w} past the vertex, a cell {h}");
+            if drawn(&b, about((1.0, 0.0), h), 0, face, &what) {
+                assert!(h < w, "{what}: read with the wall in the cell");
+                read += 1;
+            } else {
+                refused += 1;
+            }
+        }
+    }
+    assert!(read > 3 && refused > 3, "{read} read, {refused} not");
+}
