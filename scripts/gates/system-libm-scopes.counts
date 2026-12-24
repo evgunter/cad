@@ -18,7 +18,7 @@ crates/geom-brep/src/curve_pair.rs 2
 crates/geom-brep/src/curve_pair/on_surface.rs 1
 crates/geom-brep/src/curve_pair/pose.rs 2
 crates/geom-brep/src/curve_pair/span.rs 4
-crates/geom-brep/src/edge_nurbs.rs 2
+crates/geom-brep/src/edge_nurbs.rs 1
 crates/geom-brep/src/edge_wedge.rs 1
 crates/geom-brep/src/extent/near_run.rs 6
 crates/geom-brep/src/implicit.rs 1
@@ -40,7 +40,7 @@ crates/geom-brep/src/props/curved.rs 11
 crates/geom-brep/src/reach.rs 1
 crates/geom-brep/src/ssi/certify.rs 4
 crates/geom-brep/src/tangent.rs 1
-crates/geom-brep/src/within_band.rs 1
+crates/geom-brep/src/within_band.rs 2
 crates/geom-core/src/bit_identity.rs 1
 crates/geom-core/src/dual.rs 1
 crates/geom-core/src/interval.rs 1

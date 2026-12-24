@@ -35,8 +35,8 @@
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
-    Interval, Margin, MarginDiag, Point3, Real, Sign, SpanLocate, Vec3,
+    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Ends, Indeterminate, Interval,
+    Margin, MarginDiag, Point3, Real, Sign, SpanLocate, Vec3,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -339,7 +339,7 @@ fn closed_form_lies<T: Decide>(
 ///
 /// - *within* where both ends are, by the further one;
 /// - *off* where either is, whatever the other reads, by the larger miss;
-/// - otherwise the refusal of the end that ranks first ([`End`]).
+/// - otherwise the refusal of the end that ranks first ([`rank`]).
 ///
 /// Returned with the recording of the one end it rests on, which is what a
 /// refusal leaves on the log ([`read`]).
@@ -375,37 +375,28 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
         })
     });
     let [(first, one), (last, other)] = ends;
-    let recorded = if last.rank() > first.rank() {
-        other
-    } else {
-        one
+    let later = rank(&last) > rank(&first);
+    let recorded = if later { other } else { one };
+    let refuse = |end: OpenEnd| {
+        if end.floor > 0.0 {
+            return BandRefusal::Gap(end.cause);
+        }
+        let extent = Interval::from_certified(t1 - t0).ends();
+        BandRefusal::Limit(crate::edge_nurbs::end_undecided::<T>(
+            geom::SurfaceKind::Plane,
+            end.cause,
+            (end.reach, end.width),
+            extent.map_or(f64::NAN, Ends::mag),
+        ))
     };
-    let operand = geom::SurfaceKind::Plane;
     let answer = match (first, last) {
-        (End::Within(a), End::Within(b)) => Ok(BandReading::Within { margin: a.worst(b) }),
-        (End::Off(a), End::Off(b)) => Ok(BandReading::Off {
+        (Ok(End::Within(a)), Ok(End::Within(b))) => Ok(BandReading::Within { margin: a.worst(b) }),
+        (Ok(End::Off(a)), Ok(End::Off(b))) => Ok(BandReading::Off {
             margin: a.larger(b),
         }),
-        (End::Off(margin), _) | (_, End::Off(margin)) => Ok(BandReading::Off { margin }),
-        (a, b) => Err(match if b.rank() > a.rank() { b } else { a } {
-            End::Open { cause, floor, .. } if floor > 0.0 => BandRefusal::Gap(cause),
-            End::Open {
-                cause,
-                reach,
-                width,
-                ..
-            } => BandRefusal::Limit(crate::edge_nurbs::end_undecided::<T>(
-                operand,
-                cause,
-                (reach, width),
-                Interval::from_certified(t1 - t0)
-                    .ends()
-                    .map_or(f64::NAN, Ends::mag),
-            )),
-            End::Within(_) | End::Off(_) => {
-                unreachable!("two ends with none off and not both within hold an undecided one")
-            }
-        }),
+        (Ok(End::Off(margin)), _) | (_, Ok(End::Off(margin))) => Ok(BandReading::Off { margin }),
+        (Err(a), Err(b)) => Err(refuse(if later { b } else { a })),
+        (Err(open), Ok(End::Within(_))) | (Ok(End::Within(_)), Err(open)) => Err(refuse(open)),
     };
     (answer, recorded)
 }
@@ -417,52 +408,50 @@ enum End {
     Within(MarginDiag),
     /// Past the band, by this distance.
     Off(MarginDiag),
-    /// Not decided. The distance is enclosed by `[floor, reach]`, and the
-    /// height is this wide.
-    Open {
-        cause: Indeterminate,
-        floor: f64,
-        reach: f64,
-        width: f64,
-    },
+}
+
+/// An end of a line not decided against a plane ([`End::read`]): its
+/// distance is enclosed by `[floor, reach]`, and its height is `width` wide.
+#[derive(Clone, Copy, Debug)]
+struct OpenEnd {
+    cause: Indeterminate,
+    floor: f64,
+    reach: f64,
+    width: f64,
 }
 
 impl End {
-    /// The end at the signed `height` over the plane.
+    /// The end at the signed `height` over the plane, by its distance.
     // bounds: within-band — PR 7898 (2026-11-30), the within-band reader: the floor of an end's
     // distance, by which an undecided one is a measured gap or an upper bound
-    fn read<T: Decide + CertifiedBounds>(height: T, band: Band) -> Self {
-        let height_in = Interval::from_certified(height);
-        let distance = height_in.abs().ends();
-        let (floor, reach) = distance.map_or((0.0, f64::NAN), |d| (d.lo(), d.hi()));
-        let width = height_in.ends().map_or(f64::NAN, Ends::width);
-        match decide_reported(WithinBandRead::LineEnd, Margin::of(height), band) {
-            Ok(Decided {
-                sign: Sign::Zero,
-                margin,
-            }) => Self::Within(margin),
-            Ok(_) => Self::Off(MarginDiag::enclosure(floor, reach)),
-            Err(e) => Self::Open {
+    fn read<T: Decide + CertifiedBounds>(height: T, band: Band) -> Result<Self, OpenEnd> {
+        let distance = height.abs();
+        let ends = |x: T| Interval::from_certified(x).ends();
+        let decided = decide_reported(WithinBandRead::LineEnd, Margin::of(distance), band)
+            .map_err(|e| OpenEnd {
                 cause: e.erased(),
-                floor,
-                reach,
-                width,
-            },
-        }
+                floor: ends(distance).map_or(0.0, |d| d.lo()),
+                reach: ends(distance).map_or(f64::NAN, |d| d.hi()),
+                width: ends(height).map_or(f64::NAN, Ends::width),
+            })?;
+        Ok(match decided.sign {
+            Sign::Zero => Self::Within(decided.margin),
+            Sign::Positive | Sign::Negative => Self::Off(decided.margin),
+        })
     }
+}
 
-    /// **Which end a refusal names**, the higher first: one off; then one
-    /// no smaller box can decide, its distance wholly in the band's gap;
-    /// then one measured past zero; then one whose enclosure reaches zero,
-    /// which says nothing of the line. By place where two rank alike.
-    fn rank(self) -> u8 {
-        match self {
-            Self::Off(_) => 4,
-            Self::Open { cause, .. } if cause.terminal_sliver => 3,
-            Self::Open { floor, .. } if floor > 0.0 => 2,
-            Self::Open { .. } => 1,
-            Self::Within(_) => 0,
-        }
+/// **Which end the answer rests on**, the higher first: one off; then one
+/// no smaller box can decide, its distance wholly in the band's gap; then
+/// one measured past zero; then one whose enclosure reaches zero, which
+/// says nothing of the line. By place where two rank alike.
+fn rank(end: &Result<End, OpenEnd>) -> u8 {
+    match end {
+        Ok(End::Off(_)) => 4,
+        Err(open) if open.cause.terminal_sliver => 3,
+        Err(open) if open.floor > 0.0 => 2,
+        Err(_) => 1,
+        Ok(End::Within(_)) => 0,
     }
 }
 
