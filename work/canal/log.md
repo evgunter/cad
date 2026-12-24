@@ -156,3 +156,9 @@ The carve is dispatched on `canal/carve`, stacked on the contact and
 merging the reach, before its bases are reviewed: every type that it needs
 is pushed, and it begins with a design. Difficulty H, review tier
 **dual**: it is where the parts meet, and its bodies are what users get.
+
+PR 10442 (the band's fit and its certificate) is out of its lane and goes
+to its concurrent pair. Its supports are planes, cylinders and spheres.
+Cones and tori are the row `a-blend-against-a-cone-or-a-torus-is-not-fitted`
+on that branch (P1). A single crate's rows fit in the build slot's express
+lane (500 s), where shared jobs waited up to 28 minutes today.
