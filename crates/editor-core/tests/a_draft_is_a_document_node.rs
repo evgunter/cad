@@ -16,7 +16,7 @@ use crate::fixture::{self, ang, fname, len};
 use editor_core::names::{EntityKey, EntityRef};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
-    AuthoredNode, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node,
+    AuthoredNode, BodyRead, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node,
     NodeErrorKind, Operand, OperandSlot, ProfileDoc, RecipeNodeId, RoleSeg, SiteName, SlotId,
     SlotKind, StableName, VarKind, apply, load, save,
 };
@@ -354,6 +354,45 @@ fn a_drafted_edge_fillets_and_a_deleted_draft_hands_its_readers_the_box() {
     volume_is(body(&ev, fillet), 24.0 - quarter);
 }
 
+/// **A name read in a draft goes on when what it was drafted from is
+/// deleted**: a copy of a chamfered block, drafted, and chamfered again
+/// at the opposite edge, by the first chamfer's name for it. Deleting the
+/// first chamfer drafts a copy of the block, and the edge returns to the
+/// block's name.
+#[test]
+fn a_name_carried_through_a_draft_returns_when_its_minter_is_deleted() {
+    let (doc, block) = block();
+    let struts = fixture::prism_edges(&doc, block, 4);
+    let (near, far) = (struts[2].clone(), struts[8].clone());
+    let read = |node| Operand::output(node, 0);
+    let (doc, first) = fixture::insert(doc, Node::chamfer(read(block), len(0.5), vec![near]));
+    let (doc, copy) = fixture::insert(doc, fixture::stood(read(first)));
+    // The block's own four walls, and not the one the chamfer made.
+    let own = |wall| fixture::member_name(&doc, first, block, wall);
+    let walls = sides(&doc, block).into_iter().map(own).collect();
+    let carried = own(far);
+    let base = own(caps(block)[0].clone());
+    let at = |name| Operand::select(read(copy), vec![name]);
+    let node = Node::draft(
+        read(copy),
+        walls,
+        fixture::plane(at(base)),
+        fixture::axis(at(carried.clone())),
+        ang(TWO),
+    );
+    let (doc, draft) = fixture::insert(doc, node);
+    let (doc, last) = fixture::insert(doc, Node::chamfer(read(draft), len(0.25), vec![carried]));
+    assert_eq!(body(&eval::<f64>(&doc), last).faces().count(), 8);
+
+    let splice = editor_core::continuation::splice(&doc, first)
+        .expect("the delete splices")
+        .expect("the chamfer is live");
+    let mut run = editor_core::Recording::start(&doc, Tol::witness());
+    splice.apply(&mut run).expect("the splice applies");
+    let doc = run.finish().expect("the action finishes").doc;
+    assert_eq!(body(&eval::<f64>(&doc), last).faces().count(), 7);
+}
+
 /// **The draft computes in its part's frame**: a copy of the block placed
 /// turned and moved, drafted along its own axis read off it, is the same
 /// frustum.
@@ -506,6 +545,29 @@ fn an_empty_and_a_stale_selection_refuse() {
     ));
 }
 
+/// **A slot whose name is a plural takes a plural verb**: a draft and a
+/// shell whose body was deleted say what their walls and their open faces
+/// read.
+#[test]
+fn a_deleted_body_leaves_its_walls_and_open_faces_reading_nothing() {
+    let (doc, block) = block();
+    let [_, top] = caps(block);
+    let (doc, draft) = fixture::insert(
+        doc.clone(),
+        from_level(&doc, block, sides(&doc, block), 1.0, TWO),
+    );
+    let (doc, shell) = fixture::insert(
+        doc,
+        Node::shell(Operand::output(block, 0), len(0.2), vec![top]),
+    );
+    let gone = apply(&doc, &DocEdit::DeleteNode { id: block }, Tol::witness());
+    let doc = gone.expect("the kernel's delete strands").doc;
+    for (node, slot) in [(draft, "its walls read "), (shell, "its open faces read ")] {
+        let text = refusal(&doc, node).to_string();
+        assert!(text.starts_with(slot), "{text}");
+    }
+}
+
 /// **A refusal says its walls by their document names**: the pocket's
 /// wall that runs into the block's names both, as the document does, and
 /// no kernel key. The angle that fits builds.
@@ -528,11 +590,47 @@ fn a_refusal_names_its_walls_as_the_document_does() {
         text,
         format!(
             "the draft op refused: at the draft angle {inside} runs into {outside}. Recourse: \
-             use a smaller angle, or move the neutral plane closer to where the walls come \
-             together"
+             use an angle nearer to zero, or move the neutral plane closer to where the walls \
+             come together"
         )
     );
     body(&eval::<f64>(&at_angle(&doc, draft, meets - 1e-3)), draft);
+}
+
+/// **A feature passed by several walls at once is refused of the draft,
+/// not of one wall**: an open box with walls 0.2 thick, drafted inside
+/// and out from half its height. By the rim each side has moved
+/// `tan 8° = 0.14` into the wall between them, so the mouth has outgrown
+/// the outline, and which wall did it is not known.
+#[test]
+fn a_box_too_thin_for_the_angle_refuses_of_no_one_wall() {
+    let (doc, block) = block();
+    let open = caps(block)[1].clone();
+    let (doc, part) = fixture::insert(
+        doc,
+        Node::shell(Operand::output(block, 0), len(0.2), vec![open]),
+    );
+    let walls = upright(&eval::<f64>(&doc), part);
+    assert_eq!(walls.len(), 8);
+    let node = from_level(&doc, part, walls, 1.0, 8.0 * DEG);
+    let (doc, draft) = fixture::insert(doc, node);
+    let (error, cited) = draft_refusal(&doc, draft);
+    assert!(
+        matches!(error, DraftError::Passes { wall: None, .. }),
+        "{error:?}"
+    );
+    // What was passed is said by its name, and no wall is.
+    let [feature] = cited.as_slice() else {
+        panic!("the feature alone is cited, got {cited:?}")
+    };
+    let said = format!(
+        "the draft op refused: at the draft angle some of the selected walls have moved past the \
+         whole feature bounded by {feature}. Recourse: use an angle nearer to zero, or "
+    );
+    let text = refusal(&doc, draft).to_string();
+    assert!(text.starts_with(&said), "{text}");
+    // 5° leaves 0.025 between them.
+    body(&eval::<f64>(&at_angle(&doc, draft, 5.0 * DEG)), draft);
 }
 
 /// The refusals of one wall: the plane that misses it, a cap parallel to
@@ -602,6 +700,364 @@ fn a_face_the_draft_left_alone_is_the_boxs_own() {
         assert_eq!(is.origin, was.origin);
         assert_eq!((was.maps, is.maps), (vec![], vec![Map::Drafted(draft)]));
     }
+}
+
+/// A body a draft reads, and what the draft is of: the walls it selects,
+/// a neutral plane and a pull read in that body.
+struct Scene {
+    what: &'static str,
+    doc: ProfileDoc,
+    read: BodyRead<editor_core::Formula>,
+    walls: Vec<StableName>,
+    neutral: RoleRead<Operand>,
+    pull: RoleRead<Operand>,
+}
+
+impl Scene {
+    /// The walls `walls` of `read`, drafted along the outward normal of
+    /// its face `top` from the plane of its face `level`.
+    fn new(
+        what: &'static str,
+        doc: ProfileDoc,
+        read: BodyRead<editor_core::Formula>,
+        walls: Vec<StableName>,
+        [level, top]: [StableName; 2],
+    ) -> Self {
+        let plane = |name| fixture::plane(Operand::select(read.clone(), vec![name]));
+        Self {
+            what,
+            neutral: plane(level).into(),
+            pull: RoleRead::through(plane(top), PoseRole::Normal),
+            doc,
+            read,
+            walls,
+        }
+    }
+
+    /// The draft at `angle`, in `doc`.
+    fn drafted(&self, doc: ProfileDoc, angle: f64) -> (ProfileDoc, RecipeNodeId) {
+        fixture::insert(
+            doc,
+            Node::draft(
+                self.read.clone(),
+                self.walls.clone(),
+                self.neutral.clone(),
+                self.pull.clone(),
+                ang(angle),
+            ),
+        )
+    }
+}
+
+/// The two caps of the extrude `solid`, start first.
+fn caps(solid: RecipeNodeId) -> [StableName; 2] {
+    [CapEnd::Start, CapEnd::End].map(|end| fname(solid, RoleSeg::Cap(end)))
+}
+
+/// Two blocks of the outline `[0,4] × [0,3]`, 2 and 2.5 tall, one per
+/// member of an index, yielded.
+fn blocks() -> (ProfileDoc, RecipeNodeId) {
+    let (doc, k) = fixture::index(empty("drafted_members"), "k", 2);
+    let (doc, family) = blocks_over(doc, k);
+    (fixture::yielded(doc, family), family)
+}
+
+/// The blocks of [`blocks`] over the index `k`, in its binder alone.
+fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, profile) = fixture::insert(
+        doc,
+        Node::Profile(fixture::desc(vec![rect((0.0, 4.0), (0.0, 3.0))])),
+    );
+    let taller = editor_core::Formula::mul(fixture::scalar_of(k), len(0.5)).expect("a length");
+    fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: editor_core::Formula::add(len(2.0), taller).expect("a length"),
+        },
+    )
+}
+
+/// The block, copied and turned a quarter about `x`.
+fn turned_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, block) = block();
+    let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
+    let at = editor_core::Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        translation: [7.0, -2.0, 5.0],
+    };
+    let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
+    (doc, block, copy)
+}
+
+/// A draft of each kind of body a draft can read, two walls of it turned
+/// and two left.
+fn scenes() -> Vec<Scene> {
+    let two = |doc: &ProfileDoc, solid| {
+        let walls = sides(doc, solid);
+        vec![walls[1].clone(), walls[2].clone()]
+    };
+    let mut out = Vec::new();
+
+    let (doc, solid) = block();
+    let walls = two(&doc, solid);
+    let read = BodyRead::plain(Operand::output(solid, 0));
+    out.push(Scene::new("a plain box", doc, read, walls, caps(solid)));
+
+    let (doc, family) = blocks();
+    let walls = two(&doc, family);
+    let read = BodyRead::member(family, &[1]);
+    out.push(Scene::new(
+        "a family's member",
+        doc,
+        read,
+        walls,
+        caps(family),
+    ));
+
+    let (doc, solid) = block();
+    let (doc, other) = slab(doc, vec![rect((10.0, 12.0), (0.0, 1.0))], 1.0);
+    let (doc, here) = fixture::insert(doc, fixture::stood(Operand::output(solid, 0)));
+    let (doc, there) = fixture::insert(doc, fixture::stood(Operand::output(other, 0)));
+    let one = |id| editor_core::Spell::One(BodyRead::plain(Operand::output(id, 0)));
+    let (doc, pair) = fixture::insert(
+        doc,
+        Node::Assemble {
+            members: editor_core::Bodies::Spelled(vec![one(here), one(there)]),
+        },
+    );
+    let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(pair, 0)));
+    let piece = doc.output(here, 0).expect("a copy's body");
+    // The walls are named as the piece names them, and the plane's face
+    // as the whole copy does.
+    let walls = two(&doc, solid);
+    let of_pair = |name| fixture::member_name(&doc, pair, here, name);
+    let caps_of = caps(solid).map(of_pair);
+    let read = BodyRead::plain(Operand::pick(Operand::Node(copy), vec![piece]));
+    out.push(Scene::new("a pick", doc.clone(), read, walls, caps_of));
+
+    let (doc, solid, copy) = turned_copy();
+    let walls = two(&doc, solid);
+    let read = BodyRead::plain(Operand::output(copy, 0));
+    out.push(Scene::new("a turned copy", doc, read, walls, caps(solid)));
+
+    let (doc, part) = pocketed();
+    let level = facing(&doc, part, [0.0, 0.0, -1.0], [0.0, 0.0, 0.0]);
+    let top = facing(&doc, part, [0.0, 0.0, 1.0], [0.0, 0.0, 2.0]);
+    let walls = vec![
+        facing(&doc, part, [1.0, 0.0, 0.0], [4.0, 1.5, 1.0]),
+        facing(&doc, part, [0.0, -1.0, 0.0], [2.0, 0.0, 1.0]),
+    ];
+    let read = BodyRead::plain(Operand::output(part, 0));
+    out.push(Scene::new(
+        "a boolean's result",
+        doc,
+        read,
+        walls,
+        [level, top],
+    ));
+    out
+}
+
+/// `node`'s faces by name, each with its plane.
+fn planes(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<(StableName, [f64; 4])> {
+    let ev = eval::<f64>(doc);
+    let solid = body(&ev, node);
+    let table = ev.table_at(node).expect("a table");
+    let named = solid.faces().map(|(face, _)| {
+        let p = topo::face_normal::face_plane(solid, face).expect("a plane face");
+        let [x, y, z] = p.normal.to_array();
+        let off = (p.origin - geom_core::Point3::origin()).dot(p.normal);
+        let key = EntityKey::Face(face);
+        let name = table.name_of(&EntityRef { body: 0, key });
+        (name.expect("every face is named").clone(), [x, y, z, off])
+    });
+    named.collect()
+}
+
+/// **The faces the coincidence walk says are the source's own are exactly
+/// those whose surface the draft left as it was**, whatever the draft
+/// reads: a plain box, a family's member, a pick, a turned copy, and a
+/// boolean's result. What the draft left is read off the body, against a
+/// copy of what it read, and not off the selection.
+#[test]
+fn the_faces_the_walk_calls_the_sources_are_those_the_draft_left() {
+    use editor_core::coincide::{Map, construction};
+    for scene in scenes() {
+        let what = scene.what;
+        let (doc, source) = fixture::insert(scene.doc.clone(), fixture::stood(scene.read.clone()));
+        let (doc, draft) = scene.drafted(doc, TWO);
+        let was = planes(&doc, source);
+        let read = doc.output(draft, 0).expect("a body");
+        let mut turned = 0;
+        for (name, is) in planes(&doc, draft) {
+            let (_, before) = was
+                .iter()
+                .find(|(held, _)| *held == name)
+                .unwrap_or_else(|| panic!("{what}: {name} is no face of what the draft read"));
+            let left = before.iter().zip(is).all(|(a, b)| (a - b).abs() < 1e-9);
+            let walk = |read| {
+                construction(&doc, read, &name, Tol::witness())
+                    .unwrap_or_else(|e| panic!("{what}: {name} walks: {e}"))
+            };
+            let walked = walk(read);
+            let copied = walk(doc.output(source, 0).expect("a body"));
+            assert_eq!(walked.origin, copied.origin, "{what}: {name}");
+            assert_eq!(
+                walked.maps.contains(&Map::Drafted(draft)),
+                !left,
+                "{what}: {name}: {walked:?}"
+            );
+            turned += usize::from(!left);
+        }
+        assert_eq!(turned, 2, "{what}: the two walls turned, and nothing else");
+    }
+}
+
+/// **A family of drafts turns each member's own walls**: one draft per
+/// member of an index, of the block of that member, read as the member's
+/// own body or as `blocks[j]` of another family. The walls it selects are
+/// named in one spelling and each member's faces in another, and what
+/// each member's draft left is still told from what it turned.
+#[test]
+fn a_family_of_drafts_turns_each_members_own_walls() {
+    use editor_core::coincide::{Map, construction};
+    let count = |k| editor_core::Formula::var(k, editor_core::Dimension::Count);
+    for own in [true, false] {
+        let (doc, k) = fixture::index(empty("a_family_of_drafts"), "k", 2);
+        let (doc, blocks) = blocks_over(doc, k);
+        let (doc, read) = if own {
+            (doc, BodyRead::plain(Operand::output(blocks, 0)))
+        } else {
+            let doc = fixture::yielded(doc, blocks);
+            let (doc, j) = fixture::index(doc, "j", 2);
+            (
+                doc,
+                BodyRead::indexed(Operand::output(blocks, 0), vec![count(j)]),
+            )
+        };
+        let walls = sides(&doc, blocks)[1..3].to_vec();
+        let scene = Scene::new("a family", doc, read, walls.clone(), caps(blocks));
+        let (doc, drafts) = scene.drafted(scene.doc.clone(), TWO);
+        let doc = fixture::yielded(doc, drafts);
+        for i in 0..2 {
+            let (doc, one) =
+                fixture::insert(doc.clone(), fixture::stood(BodyRead::member(drafts, &[i])));
+            let read = doc.output(one, 0).expect("a body");
+            let faces = planes(&doc, one);
+            let turned = |name: &StableName| {
+                let walked = construction(&doc, read, name, Tol::witness())
+                    .unwrap_or_else(|e| panic!("own {own}, {name} walks: {e}"));
+                walked.maps.contains(&Map::Drafted(drafts))
+            };
+            // A cap is level, a wall that was left is square to an axis.
+            let leans = |n: &[f64; 4]| n[..3].iter().all(|c| c.abs() < 1.0 - 1e-6);
+            assert_eq!(faces.iter().filter(|(_, n)| leans(n)).count(), 2);
+            for (name, plane) in &faces {
+                assert_eq!(
+                    turned(name),
+                    leans(plane),
+                    "own {own}, member {i}: {name:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Two drafts of one member are two walls and one cap**: at different
+/// angles, a wall both turned is no one construction with the other's,
+/// and a cap both left is one.
+#[test]
+fn two_drafts_of_one_member_share_what_both_left_alone() {
+    use editor_core::coincide::{Map, construction};
+    let (doc, family) = blocks();
+    let walls = sides(&doc, family);
+    let read = BodyRead::member(family, &[0]);
+    let scene = Scene::new("a member", doc, read, walls.clone(), caps(family));
+    let (doc, a) = scene.drafted(scene.doc.clone(), TWO);
+    let (doc, b) = scene.drafted(doc, 5.0 * DEG);
+    let names: Vec<_> = planes(&doc, a).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names.len(), 6);
+    let of = |node, name: &StableName| {
+        let read = doc.output(node, 0).expect("a body");
+        construction(&doc, read, name, Tol::witness()).expect("the cell walks")
+    };
+    for name in &names {
+        let RoleSeg::Member { of: bare, .. } = &name.path[0] else {
+            panic!("a member's face is named in its family, got {name}")
+        };
+        let turned = walls.contains(bare);
+        assert_eq!(of(a, name) == of(b, name), !turned, "{name}");
+        assert_eq!(
+            of(a, name).maps.contains(&Map::Drafted(a)),
+            turned,
+            "{name}"
+        );
+    }
+}
+
+// ---- What the evaluation hands the kernel. ----
+
+/// **A turned copy drafts as its source does**: its base's plane and its
+/// axis are read where the copy stands, a quarter turn from where the
+/// block's own are, and the draft reads both into the frame it computes
+/// in.
+#[test]
+fn a_turned_copy_drafts_as_its_source_does() {
+    let (doc, block, copy) = turned_copy();
+    let read = BodyRead::plain(Operand::output(copy, 0));
+    let walls = sides(&doc, block);
+    let scene = Scene::new("a turned copy", doc, read, walls, caps(block));
+    let (doc, draft) = scene.drafted(scene.doc.clone(), TWO);
+    volume_is(body(&eval::<f64>(&doc), draft), block_volume(0.0, TWO));
+}
+
+/// **A neutral plane that is not square to the pull turns a wall about a
+/// line that climbs**: the wall `x = 4` drafted by `α` up `z` from
+/// `z = 1.5 + s·(y − 1.5)` stands at `x = 4 − a·(z − 1.5 − s·(y − 1.5))`,
+/// where its normal `(1, −a·s, a)` makes `sin α` with the pull, so
+/// `a = sin α / √(cos² α − s²·sin² α)`. Over the wall's `3 × 2` the block
+/// gains `a · 6 · 0.5`.
+#[test]
+fn a_sloping_neutral_plane_turns_the_wall_about_its_own_line() {
+    let (doc, block) = block();
+    let wall = facing(&doc, block, [1.0, 0.0, 0.0], [4.0, 1.5, 1.0]);
+    let read = Operand::output(block, 0);
+    let (slope, angle) = (0.5, 20.0 * DEG);
+    let neutral = fixture::plane_on_frame(&doc, read.clone(), [4.0, 1.5, 1.5], [0.0, -slope, 1.0]);
+    let up = fixture::axis_on(&doc, read.clone(), [0.0; 3], [0.0, 0.0, 1.0]);
+    let (doc, draft) = fixture::insert(doc, Node::draft(read, vec![wall], neutral, up, ang(angle)));
+    let (sin, cos) = angle.sin_cos();
+    let a = sin / (cos * cos - slope * slope * sin * sin).sqrt();
+    volume_is(body(&eval::<f64>(&doc), draft), 24.0 + 3.0 * a);
+}
+
+/// **An edit of the walls replays as a fresh build**: which walls are
+/// drafted is part of what the node's stored result is keyed by.
+#[test]
+fn an_edit_of_the_walls_replays_as_a_fresh_build() {
+    let (doc, draft) = drafted_block();
+    let block = doc.selected_names_body(draft);
+    let walls = sides(&doc, block);
+    let fewer = apply(
+        &doc,
+        &DocEdit::SetParam {
+            node: draft,
+            slot: SlotId::Operand(OperandSlot::Walls),
+            value: Operand::select(Operand::output(block, 0), vec![walls[1].clone()]).into(),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect("the walls are written over")
+    .doc;
+    let (before, fresh) = (eval::<f64>(&doc), eval::<f64>(&fewer));
+    let over = fixture::run_with_prior(&fewer, &before);
+    let key = |ev: &Evaluation<f64>| ev.value(draft).expect("a value").content_key;
+    assert_ne!(key(&before), key(&fresh), "one key is one body");
+    let bits = |ev| fixture::built_bits(ev, draft);
+    assert_ne!(bits(&before), bits(&fresh));
+    assert_eq!(bits(&over), bits(&fresh));
 }
 
 /// The body a draft's walls are selected in, by its operation.

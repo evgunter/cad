@@ -217,7 +217,7 @@ class TestDraft(unittest.TestCase):
         # key is.
         self.assertEqual(str(refusal).count("side wall"), 2)
         self.assertNotRegex(str(refusal), r"Key|\d+v\d+")
-        self.assertIn("Recourse: use a smaller angle", str(refusal))
+        self.assertIn("Recourse: use an angle nearer to zero", str(refusal))
         doc.apply(
             DocEdit.set_param(node, "draft_angle", Formula.angle_in(meets - 0.1, deg))
         )

@@ -1903,7 +1903,7 @@ mod tests {
             ),
             (
                 WedgeRung::End,
-                Some(WedgeRead::CuspSide.key()),
+                Some(WedgeRead::CuspSide.erased()),
                 Some(Sign::Zero),
                 false
             )
@@ -2010,7 +2010,7 @@ mod tests {
         match edge_wedge_over(&walk, reach, band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Span);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Span.key()));
+                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Span.erased()));
                 assert!(stop.diag().margin.is_invalid(), "unread: {stop:?}");
             }
             other => panic!("a spline face's crease certified unbounded: {other:?}"),
@@ -2111,7 +2111,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Image);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Image.key()));
+                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Image.erased()));
                 assert_eq!(stop.station(), Some(1));
             }
             other => panic!("no image: {other:?}"),
@@ -2151,7 +2151,7 @@ mod tests {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
                 assert_eq!(
                     stop.diag().predicate,
-                    Some(WedgeChartRead::Conditioning.key())
+                    Some(WedgeChartRead::Conditioning.erased())
                 );
             }
             other => panic!("sheared: {other:?}"),
@@ -2184,7 +2184,10 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(stop.diag().predicate, Some(crate::SideRead::Regular.key()));
+                assert_eq!(
+                    stop.diag().predicate,
+                    Some(crate::SideRead::Regular.erased())
+                );
             }
             other => panic!("irregular: {other:?}"),
         }
@@ -3392,7 +3395,7 @@ mod tests {
                 lazy,
                 WedgeVerdict::InBand(e)
                     if e.rung() == WedgeRung::Span
-                        && e.diag().predicate == Some(ContactRead::TouchStraddle.key())
+                        && e.diag().predicate == Some(ContactRead::TouchStraddle.erased())
             ),
             "{lazy:?}"
         );

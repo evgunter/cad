@@ -241,17 +241,19 @@ impl DraftQuestion {
             Self::FacesPull => {
                 "leave that wall out, or change the pull direction or the neutral plane"
             }
-            Self::Reach => "use a smaller angle, or a neutral plane closer to square with the pull",
+            Self::Reach => {
+                "use an angle nearer to zero, or a neutral plane closer to square with the pull"
+            }
             Self::ClearOfNeutral => {
-                "use a smaller angle, or a neutral plane closer to square with the pull"
+                "use an angle nearer to zero, or a neutral plane closer to square with the pull"
             }
             Self::Corner => {
                 "draft every wall at that corner or none of them, or put the neutral plane \
                  through it"
             }
             Self::Sweep | Self::Interference => {
-                "use a smaller angle, or move the neutral plane closer to where the walls come \
-                 together"
+                "use an angle nearer to zero, or move the neutral plane closer to where the walls \
+                 come together"
             }
         }
     }
@@ -382,7 +384,8 @@ pub enum DraftError<T: Real> {
     /// another solid) without crossing it, or has carried its own solid
     /// or feature past another.
     Passes {
-        /// The drafted wall, where one wall is known to have done it.
+        /// The drafted wall, where one wall is known to have done it: where
+        /// several moved at once, none is.
         wall: Option<FaceKey>,
         /// A face of what it passed.
         feature: FaceKey,
@@ -636,10 +639,13 @@ impl<T: Real> DraftError<T> {
             Self::Passes { wall, feature } => {
                 f.write_str("at the draft angle ")?;
                 match wall {
-                    Some(wall) => f.cell(Face(*wall))?,
-                    None => f.write_str("a drafted wall")?,
+                    Some(wall) => {
+                        f.cell(Face(*wall))?;
+                        f.write_str(" has")?;
+                    }
+                    None => f.write_str("some of the selected walls have")?,
                 }
-                f.write_str(" has moved past the whole feature bounded by ")?;
+                f.write_str(" moved past the whole feature bounded by ")?;
                 f.cell(Face(*feature))?;
                 write!(f, ". Recourse: {}", Q::Interference.lever())
             }
@@ -748,6 +754,10 @@ impl<T: Real> DraftError<T> {
     /// it is about first: a wall before the face or the edge beside it,
     /// a corner's vertex before the walls at it. A draft has one operand
     /// and keeps every key, so each is the operand's.
+    ///
+    /// A feature passed by no one wall that is known ([`Self::Passes`])
+    /// is cited alone: the refusal is about the draft, and no entity of
+    /// its operand is that.
     ///
     /// Empty where the refusal names no entity: a refusal of the angle or
     /// of the empty selection, and the arms that carry another layer's
@@ -1113,6 +1123,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         .flat_map(|&face| vertices_of(body, face))
         .map(|vertex| {
             let at = point_at(body, vertex);
+            // cover-reader: two-sided — the distance of a corner from the pivot line, read off the two points and no cover, levers sines that act on either definite sign
             crate::cover::point_reach(at, line.foot(at))
         })
         .reduce(Lever::max)
@@ -1744,44 +1755,49 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         band: Band,
     ) -> Option<FaceKey> {
         use crate::containment::{LoopContainment, point_in_loop};
-        geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
-            let sign = |length: T| decide(DraftRead::FeatureSide, Margin::of(length), band).ok();
-            let from = x - self.pivot;
-            let along = from.dot(self.along);
-            let off = from - self.along * along;
-            let sides = (sign(off.dot(self.was))?, sign(off.dot(self.outward.get()))?);
-            if !matches!(
-                sides,
-                (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
-            ) {
-                return None;
+        let sign = |length: T| decide(DraftRead::FeatureSide, Margin::of(length), band);
+        let from = x - self.pivot;
+        let along = from.dot(self.along);
+        let off = from - self.along * along;
+        // Each plane's direction square to the pivot line, both on one side
+        // of it.
+        let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
+        let signs = geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
+            Ok::<_, geom_core::decision::Escalation<DraftRead>>((
+                sign(off.dot(self.was))?,
+                sign(off.dot(self.outward.get()))?,
+                sign(off.dot(out[0] + out[1]))?,
+            ))
+        });
+        // How far out along them `x` is.
+        let reach = match signs {
+            Ok((Sign::Positive, Sign::Negative, side) | (Sign::Negative, Sign::Positive, side)) => {
+                match side {
+                    Sign::Positive => off.norm(),
+                    Sign::Negative => -off.norm(),
+                    Sign::Zero => return None,
+                }
             }
-            // Each plane's direction square to the pivot line, both on one
-            // side of it, and how far out along it `x` is.
-            let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
-            let reach = match sign(off.dot(out[0] + out[1]))? {
-                Sign::Positive => off.norm(),
-                Sign::Negative => -off.norm(),
-                Sign::Zero => return None,
-            };
-            let holds = |body: &Body<T>, face: FaceKey, at: Point3<T>| {
-                let view = body.proven_face(face);
-                let outer = view.outer().0;
-                view.loops().all(|(lp, ..)| {
-                    let want = if lp == outer {
-                        LoopContainment::In
-                    } else {
-                        LoopContainment::Out
-                    };
-                    point_in_loop(body, lp, plane_frame(body, face), at, band)
-                        .is_ok_and(|stands| stands == want)
-                })
-            };
-            let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
-            self.faces
-                .iter()
-                .copied()
-                .find(|&face| holds(before, face, at(out[0])) || holds(after, face, at(out[1])))
+            _ => return None,
+        };
+        let holds = |body: &Body<T>, face: FaceKey, at: Point3<T>| {
+            let view = body.proven_face(face);
+            let outer = view.outer().0;
+            view.loops().all(|(lp, ..)| {
+                let want = if lp == outer {
+                    LoopContainment::In
+                } else {
+                    LoopContainment::Out
+                };
+                point_in_loop(body, lp, plane_frame(body, face), at, band)
+                    .is_ok_and(|stands| stands == want)
+            })
+        };
+        let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
+        geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
+            let turned =
+                |&face: &FaceKey| holds(before, face, at(out[0])) || holds(after, face, at(out[1]));
+            self.faces.iter().copied().find(turned)
         })
     }
 }

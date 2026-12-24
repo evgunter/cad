@@ -898,20 +898,20 @@ pub fn frame_on_in(
         )
         .then_some(())?;
         let line = topo::readback::edge_pose(solid, edge).ok()?;
-        let dir = UnitVec3::new(line.axis, topo::PoseQueryRead::UnitNorm.key(), band).ok()?;
+        let dir = UnitVec3::new(line.axis, topo::PoseQueryRead::UnitNorm, band).ok()?;
         let edge_name = name(EntityKey::Edge(edge))?;
         solid.vertices().find_map(|(vertex, _)| {
             let point = topo::readback::vertex_point(solid, vertex).ok()?;
             let off = point - line.origin;
             let across = off - dir.get() * off.dot(dir.get());
-            UnitVec3::new(across, "frame_vertex_off_the_line", band).ok()?;
+            UnitVec3::new(across, geom_core::test_support::StandIn::Reading, band).ok()?;
             let vertex_name = name(EntityKey::Vertex(vertex))?;
             let foot = line.origin + dir.get() * off.dot(dir.get());
             let frame = geom_core::RigidMotion::from_aim_and_reference(
                 foot,
                 dir,
                 off,
-                topo::PoseQueryRead::UnitNorm.key(),
+                topo::PoseQueryRead::UnitNorm,
                 band,
             )
             .ok()?;
@@ -1135,9 +1135,9 @@ pub enum VerbatimKind {
 /// (`tests/names_verbatim_edge_evaluator.rs`). The match has no
 /// wildcard, so an edge kind added to `VerbatimEdge` does not compile
 /// until it is mirrored here.
-pub fn verbatim_kind<P>(node: &Node<P>) -> Option<VerbatimKind> {
+pub fn verbatim_kind<P>(doc: &crate::doc::Doc<P>, node: &Node<P>) -> Option<VerbatimKind> {
     use crate::names::VerbatimEdge;
-    Some(match crate::names::verbatim_edge(node)? {
+    Some(match crate::names::verbatim_edge(doc, node)? {
         VerbatimEdge::Intact { .. } => VerbatimKind::Intact,
         VerbatimEdge::Reflected { .. } => VerbatimKind::Reflected,
         VerbatimEdge::Drafted { .. } => VerbatimKind::Drafted,

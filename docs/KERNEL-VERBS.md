@@ -19,7 +19,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Asymmetric chamfer** | `chamfer_edges` takes one distance, and would take two | |
 | **Draft of a curved wall**, or of a plane wall beside a curved face | the cone that a drafted cylinder becomes, and its sections with tilted planes (`docs/DRAFT-DESIGN.md` has the table) | `topo::draft_faces`, and a document's draft, on plane walls among plane neighbours |
 | **Hole features**: counterbore, countersink, tapped hole | the vocabulary only, since each is booleans and patterns | subtract a placed cutter |
-| **Exact helix, thread** | no helix among the curve kinds, and no door | sweep along an interpolated helix, of any number of turns |
+| **Exact helix, thread** | no helix among the curve kinds, and no door. Designed (`crates/sweep/README.md` `[sweep.screw]`) | sweep along an interpolated helix, of any number of turns |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
 | **Spheroid** | the surface kind is ruled and being built (`work/ovoid/`) | |

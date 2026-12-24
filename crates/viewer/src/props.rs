@@ -1390,13 +1390,7 @@ fn reading(
     expr: &ExprTree<impl LeafSet>,
     dimension: Dimension,
 ) -> Result<Reading, SlotFault> {
-    let at = |env: &VarEnv<f64>| {
-        if dimension == Dimension::Count {
-            eval_count(expr, env).map(SlotValue::Count)
-        } else {
-            eval::<f64>(expr, env).map(SlotValue::Continuous)
-        }
-    };
+    let at = |env: &VarEnv<f64>| evaluated(expr, dimension, env);
     let chain = match doc.expr_reach(expr) {
         Reached::Chain(chain) if chain.is_empty() => {
             return at(doc.nominal_env())
@@ -2392,10 +2386,20 @@ pub fn variable_value(doc: &Doc<ProfileProgram>, var: VarId) -> Option<SlotValue
 fn value_in(doc: &Doc<ProfileProgram>, env: &VarEnv<f64>, var: VarId) -> Option<SlotValue> {
     let dimension = doc.var(var)?.kind().dimension()?;
     let expr = Expr::var(var, dimension);
+    evaluated(&expr, dimension, env).ok()
+}
+
+/// **What `expr`, of `dimension`, holds in `env`**: a count is evaluated
+/// exactly, as an integer, and anything else as a continuous value.
+pub(crate) fn evaluated(
+    expr: &ExprTree<impl LeafSet>,
+    dimension: Dimension,
+    env: &VarEnv<f64>,
+) -> Result<SlotValue, EvalError> {
     if dimension == Dimension::Count {
-        eval_count(&expr, env).ok().map(SlotValue::Count)
+        eval_count(expr, env).map(SlotValue::Count)
     } else {
-        eval(&expr, env).ok().map(SlotValue::Continuous)
+        eval(expr, env).map(SlotValue::Continuous)
     }
 }
 
@@ -2710,8 +2714,12 @@ pub fn slot_unit_edit(
     unit: UnitDef,
 ) -> Result<DocEdit<ProfileProgram>, SlotUnitFault> {
     let value = slot_literal(doc, node, slot)?;
-    let expr = Formula::literal_with_unit(value, slot_dimension(doc, node, slot), unit)
-        .map_err(|source| SlotUnitFault::Dimension { slot, source })?;
+    let expr = Formula::literal_with_unit(value, slot_dimension(doc, node, slot), unit).map_err(
+        |source| SlotUnitFault::Dimension {
+            called: slot_called(doc, node, slot),
+            source,
+        },
+    )?;
     // The slot's own written value is re-noted in place, keeping the
     // variable (Q6); the check above has refused anything else.
     if let Some(var) = doc.slot(node, slot)
@@ -2758,8 +2766,14 @@ pub fn slot_literal(
     expr.literal_or_zero()
         .ok_or_else(|| SlotUnitFault::NotALiteral {
             node: crate::nodes::Named::of(doc, node),
-            slot,
+            called: slot_called(doc, node, slot),
         })
+}
+
+/// What `node`'s row of `slot` is called ([`Node::slot_label`]).
+fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
+    doc.node(node)
+        .map_or_else(|| slot.label(), |held| held.slot_label(slot))
 }
 
 /// Why a display-unit change was refused.
@@ -2777,13 +2791,13 @@ pub enum SlotUnitFault {
     NotALiteral {
         /// The node, as the document held it.
         node: crate::nodes::Named,
-        /// The slot.
-        slot: SlotId,
+        /// What its row calls the slot.
+        called: String,
     },
     /// The unit does not measure the slot's dimension.
     Dimension {
-        /// The slot.
-        slot: SlotId,
+        /// What its row calls the slot.
+        called: String,
         /// The expression layer's own refusal, unaltered.
         source: pncad::document::DimensionError,
     },
@@ -2799,17 +2813,15 @@ impl core::fmt::Display for SlotUnitFault {
                     slot.label()
                 )
             }
-            Self::NotALiteral { node, slot } => write!(
+            Self::NotALiteral { node, called } => write!(
                 f,
-                "the {} slot on {node} is computed, so it has no written unit to change — set \
-                 an expression to change what it says",
-                slot.label()
+                "the {called} slot on {node} is computed, so it has no written unit to change — \
+                 set an expression to change what it says"
             ),
-            Self::Dimension { slot, source } => {
+            Self::Dimension { called, source } => {
                 write!(
                     f,
-                    "the {} slot cannot be written in that unit: {source}",
-                    slot.label()
+                    "the {called} slot cannot be written in that unit: {source}"
                 )
             }
         }
@@ -2829,9 +2841,9 @@ impl SlotUnitFault {
                 node: node.respoken(doc),
                 slot,
             },
-            Self::NotALiteral { node, slot } => Self::NotALiteral {
+            Self::NotALiteral { node, called } => Self::NotALiteral {
                 node: node.respoken(doc),
-                slot,
+                called,
             },
             unspoken @ Self::Dimension { .. } => unspoken,
         }

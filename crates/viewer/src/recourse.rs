@@ -898,7 +898,9 @@ fn lever_offer(
     written: pncad::document::WrittenUnits,
 ) -> Offer {
     match lever {
-        FailureLever::Slot { node, slot, builds } => Offer::Lead(Lead::Slot {
+        FailureLever::Slot {
+            node, slot, builds, ..
+        } => Offer::Lead(Lead::Slot {
             written,
             label: format!("{}…", lever.words()),
             node: *node,

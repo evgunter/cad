@@ -5307,7 +5307,7 @@ impl DocEdit {
     ///
     /// THE name repair, and the only one. A selection is stored as a
     /// stable name — a fillet's edges, a chamfer's, a shell's open
-    /// faces — and a recipe edit upstream can
+    /// faces, a draft's walls — and a recipe edit upstream can
     /// leave one denoting something else or nothing at all. This edit
     /// says what it now denotes, once: no alias table persists and
     /// nothing follows automatically afterwards, so a second name
@@ -5393,7 +5393,11 @@ impl DocEdit {
     /// for a node holding no program, and then everything an insert
     /// refuses of a profile: `slot_unknown_var_name` and its siblings
     /// over every argument, `profile_program_refused` for a program
-    /// that does not close, replay or validate.
+    /// that is no path's on a path node, a block that is not one, a
+    /// `circle_split` of fewer than two arcs, and a trace the profile
+    /// does not hold. The order of a chain's steps is not the door's: a
+    /// program that does not follow, close, replay or validate is held,
+    /// and refuses at `evaluate`.
     #[staticmethod]
     fn set_program(
         py: Python<'_>,

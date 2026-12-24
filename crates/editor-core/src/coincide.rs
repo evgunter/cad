@@ -45,8 +45,8 @@
 //! the construction its bundle states (`[placement.placement]`), so no
 //! replay reads the fold: the door reads what the mates state, and
 //! replays where they state nothing; the replay reads two cylinders'
-//! axes as the mates state them, and their radii (each wall's rims its
-//! own radius, and the two radii one) and senses off its carriers.
+//! axes as the mates state them, and their radii and senses off its
+//! carriers.
 //! Only a bundle the doors admit states anything
 //! ([`crate::mate::solve::admits`]). A standoff equates no face's plane with another's, and a
 //! copy another bundle moves holds the face where the mate does not
@@ -288,14 +288,15 @@ pub enum Rung {
     SameConstruction,
     /// The kernel's carrier-pair verdict, run on the two cells'
     /// carriers in the replay at `Sym`, decided them one carrier, every
-    /// Zero it stands on proven by the symbolic tier; for two planes
-    /// whose verdict over their faces did not discharge, their verdict
+    /// Zero it stands on proven by the symbolic tier, the ones the
+    /// carriers' forms were chosen on among them; for two planes whose verdict over their faces did not discharge, their verdict
     /// over the ball enclosing them did.
     CarrierVerdict,
     /// A margin read in the replay at `Sym` is proven zero by the
     /// symbolic tier: the deciding margin, or a traced sweep's heading
     /// off the traced face's axis, the one component of the trace
-    /// statement the first rung left ([`traced`]).
+    /// statement the first rung left ([`traced`]). Every Zero a form it
+    /// reads was chosen on is proven too.
     MarginIdentity,
 }
 
@@ -580,7 +581,7 @@ pub enum Component {
     /// The two axes are not shown one.
     Axis,
     /// The axes are one; the radii are equal only at the current values,
-    /// or a wall's two ends are.
+    /// or a wall is a cylinder only at them (its two ends' radii).
     Radius,
     /// The axes are one; the replay did not read the radii (it did not
     /// run on the row, or took other decisions there).
@@ -2030,8 +2031,8 @@ fn walk<P: crate::program::ProfilePayload>(
             at = operation(doc, at, read)?;
             continue;
         }
-        while at != name.node {
-            read = match crate::names::verbatim_edge(node(at)?) {
+        if at != name.node {
+            read = match crate::names::verbatim_edge(doc, node(at)?) {
                 // A copy carries its source's names verbatim.
                 Some(VerbatimEdge::Copied {
                     source: Some(source),
@@ -2063,17 +2064,20 @@ fn walk<P: crate::program::ProfilePayload>(
                         maps,
                     });
                 }
-                // A face the draft did not select holds its surface.
-                Some(VerbatimEdge::Drafted { walls }) => {
-                    let select = doc.selection(walls).ok_or(Unwalked::Unread(walls))?;
-                    if name.kind != crate::names::EntityKind::Face || select.names.contains(&name) {
+                Some(VerbatimEdge::Drafted { body, walls }) => {
+                    let member = match maps.last() {
+                        Some(Map::Member(family, values)) if *family == at => values.as_slice(),
+                        _ => &[],
+                    };
+                    if !left_alone(doc, walls, &name, member) {
                         maps.push(Map::Drafted(at));
                     }
-                    walls
+                    body.ok_or(Unwalked::Unread(walls))?
                 }
                 None => return Err(Unwalked::Through(at)),
             };
             at = operation(doc, at, read)?;
+            continue;
         }
         let seg = name.path.first().ok_or(Unwalked::Unclassified(at))?;
         let of = match origin(seg) {
@@ -2121,6 +2125,32 @@ fn walk<P: crate::program::ProfilePayload>(
         at = operation(doc, at, read)?;
         name = of;
     }
+}
+
+/// **Whether a draft is shown to have left the entity `name` alone**: a
+/// face that is none of the `walls` it selects, which holds its surface.
+///
+/// `name` is spelled as the drafted body's table spells it, and `walls`
+/// as the table evaluation resolves them in does, which for one member of
+/// a family is the member's own. So each wall is compared in the body's
+/// spelling ([`crate::mate::member::spelled_in_member`]), `member` the
+/// member of the draft's own family the walk reads. A wall with no such
+/// spelling, a selection that is no more, an edge and a vertex show
+/// nothing.
+fn left_alone<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    walls: crate::VarId,
+    name: &StableName,
+    member: &[(crate::VarId, u32)],
+) -> bool {
+    name.kind == crate::names::EntityKind::Face
+        && doc.selection(walls).is_some_and(|select| {
+            let body = doc.selected_body(select);
+            select.names.iter().all(|wall| {
+                crate::mate::member::spelled_in_member(doc, &body, wall, member)
+                    .is_some_and(|wall| wall != *name)
+            })
+        })
 }
 
 /// **The half of a split the read `read` reads**: the split's output

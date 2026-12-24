@@ -2,10 +2,11 @@
 id: main-red-a-nearest-tie-in-band-on-a-bar-across-the-hole-no-longer-escalates-at-1e-6
 kind: issue
 title: Main red at eps 1e-6: since PR 6752, the plane-torus bar across the hole whose germ ends tie in band no longer escalates bool_join_nearest
-status: open
+status: dispatched
 opened: 2026-11-11
 priority: P1
 cost: M
+branch: onecopy/nearest-tie
 ---
 
 Found by PCERT's nightly-reds lane (`pcert/nightly-slowset-reds`), in nightly 42965378060 (main `b2916558d9`). Red at ε 1e-6 only, where the row's tie lies in band. It was green in the nightly before (42761779270, `50cfcf499d`).
