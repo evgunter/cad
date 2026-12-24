@@ -16,7 +16,7 @@ use geom_core::Tol;
 /// volume. A degree-1 loft is ruled between consecutive sections, so a
 /// middle section's station shows in the volume, not in a vertex.
 fn measured(doc: &ProfileDoc, node: RecipeNodeId) -> ([f64; 2], f64) {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),
@@ -335,7 +335,7 @@ fn evaluation_refusal(
     loft: RecipeNodeId,
     refused: &dyn Fn(&editor_core::NodeErrorKind) -> bool,
 ) -> (bool, String) {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),
@@ -545,7 +545,7 @@ fn set_members_on_a_loft_names_set_loft_sections() {
 /// The loft's evaluation, which is the skin's refusal of a degenerate
 /// stacking.
 fn assert_degenerate_stacking(doc: &ProfileDoc, loft: RecipeNodeId) {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),

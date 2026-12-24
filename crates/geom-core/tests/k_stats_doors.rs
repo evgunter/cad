@@ -32,8 +32,9 @@
 use geom_core::NonzeroSign;
 use geom_core::Tol;
 use geom_core::k_stats::{
-    Bracket, Escalation, Magnitude, Role, Verdict, decide, decide_flagged, decide_magnitude,
-    decide_negative, decide_nonzero, decide_positive, decide_reported, gate_measured,
+    Bracket, Escalation, Magnitude, OneSided, Recorded, Role, Verdict, Wanting, checking, decide,
+    decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
+    decide_reported, gate_measured, one_sided, prove_one_sided, proved, step,
 };
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
@@ -42,6 +43,7 @@ use geom_core::{
 geom_core::decisions! {
     /// What this file's rows decide.
     enum Asked {
+        OneSided,
         Swing,
         SwingFloor,
         ReportedBound,
@@ -89,6 +91,188 @@ geom_core::decisions! {
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
+}
+
+/// **A one-sided test leaves nothing, shown or not, until its reader says
+/// the outcome rests on it**: then its verdict, or its escalation, goes
+/// where the reader is, in the role it was read in.
+#[test]
+fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let read = |m: f64| one_sided(Asked::OneSided, Margin::of(m), b, "a row's own");
+    let bracket = Bracket::open();
+    assert_eq!(read(1.0).shows(), Some(Sign::Positive));
+    assert_eq!(read(-1.0).shows(), Some(Sign::Negative));
+    assert_eq!(read(0.0).shows(), Some(Sign::Zero));
+    assert_eq!(read(mid).shows(), None);
+    assert_eq!(
+        [1.0, -1.0, 0.0, mid].map(|m| read(m).shows_positive()),
+        [true, false, false, false]
+    );
+    assert!(read(mid).undecided().is_some());
+    // The band's gap is past the least band: proved, and still not logged.
+    let exact = |m: f64| prove_one_sided(Asked::OneSided, Margin::of(m), "a row's own").shows();
+    assert_eq!(exact(mid), Some(Sign::Positive));
+    assert_eq!(exact(-mid), Some(Sign::Negative));
+    assert_eq!(bracket.finish(), Recorded::default());
+
+    let bracket = Bracket::open();
+    let held = checking(|| read(-1.0));
+    assert_eq!(held.rests().map(|d| d.sign), Ok(Sign::Negative));
+    let source = read(mid).rests().unwrap_err();
+    let recorded = bracket.finish();
+    assert_eq!(
+        recorded.verdicts,
+        [Verdict {
+            predicate: Asked::OneSided.erased(),
+            sign: Sign::Negative,
+            role: Role::Check,
+        }]
+    );
+    assert_eq!(recorded.escalations, [Escalation { source }]);
+    assert_eq!(source.predicate, Some(Asked::OneSided.erased()));
+}
+
+/// **What [`geom_core::k_stats::OneSided::rests`] leaves is what
+/// `decide_reported` leaves in its place**: the reading handed back, both
+/// channels, the order among the decisions beside it, and the role.
+#[test]
+fn a_reading_that_rests_leaves_what_the_logged_door_leaves() {
+    fn row<T: geom_core::Decide>(margins: &[T]) {
+        let b = band();
+        for as_check in [false, true] {
+            for &m in margins {
+                let run = |read: &dyn Fn() -> Result<Decided, Indeterminate>| {
+                    let bracket = Bracket::open();
+                    let _ = decide(Asked::DoorA, Margin::of(1.0), b);
+                    let got = if as_check { checking(read) } else { read() };
+                    let _ = decide(Asked::DoorB, Margin::of(-1.0), b);
+                    (got, bracket.finish())
+                };
+                let logged = run(&|| {
+                    decide_reported(Asked::OneSided, Margin::of(m), b)
+                        .map_err(geom_core::Escalation::erased)
+                });
+                let rested =
+                    run(&|| one_sided(Asked::OneSided, Margin::of(m), b, "a row's own").rests());
+                assert_eq!(rested, logged, "as a check: {as_check}");
+                let left = logged.1.verdicts.len() + logged.1.escalations.len();
+                assert_eq!(left, 3, "the reading is on the record");
+            }
+        }
+    }
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    row(&[1.0, -1.0, 0.0, mid]);
+    row(&[
+        Interval::from_bounds(1.0, 2.0),
+        Interval::from_bounds(-1.0, 1.0),
+        Interval::from_bounds(mid, mid),
+    ]);
+}
+
+/// **What a search went without leaves one escalation, the first read, and
+/// claims no more than all of them do**: final only where every one is a
+/// sliver, so a sliver read first does not end a question that a narrower
+/// box may settle. A decided test adds nothing.
+#[test]
+fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let read = |lo: f64, hi: f64| {
+        let m = Margin::of(Interval::from_bounds(lo, hi));
+        one_sided(Asked::OneSided, m, b, "a row's own")
+    };
+    let sliver = || read(mid, mid);
+    let straddle = || read(-1.0, 1.0);
+    let run = |reads: &[OneSided]| {
+        let mut wanting = Wanting::default();
+        reads.iter().for_each(|r| wanting.note(r));
+        let bracket = Bracket::open();
+        let (may, _) = (wanting.may_settle(), wanting.rests());
+        let recorded = bracket.finish();
+        assert!(recorded.verdicts.is_empty());
+        let left: Vec<_> = recorded.escalations.iter().map(|e| e.source).collect();
+        (may, left)
+    };
+    assert_eq!(run(&[read(1.0, 2.0)]), (false, Vec::new()));
+    // Alone, or among its like, a reading is left as it was read.
+    let alone = |r: OneSided| r.undecided().unwrap();
+    assert_eq!(run(&[sliver(), sliver()]), (false, vec![alone(sliver())]));
+    assert_eq!(run(&[straddle()]), (true, vec![alone(straddle())]));
+    let (may, left) = run(&[read(1.0, 2.0), sliver(), straddle()]);
+    let [first] = left[..] else {
+        panic!("one escalation: {left:?}")
+    };
+    assert!(may && alone(sliver()).terminal_sliver && !first.terminal_sliver);
+    assert_eq!(first, alone(sliver()).beside_unsettled(), "the first read");
+    // A test of several readings holds what they left undecided.
+    let bracket = Bracket::open();
+    let (sign, held) = Wanting::reading("a row's own", || {
+        let _ = decide(Asked::DoorA, Margin::of(mid), b);
+        decide(Asked::DoorB, Margin::of(1.0), b)
+    });
+    assert_eq!(
+        (sign, bracket.finish()),
+        (Ok(Sign::Positive), Recorded::default())
+    );
+    assert_eq!(
+        held.undecided().unwrap().predicate,
+        Some(Asked::DoorA.erased())
+    );
+    // A point is no sliver, and no box narrows it.
+    let mut point = Wanting::default();
+    point.note(&one_sided(
+        Asked::OneSided,
+        Margin::of(mid),
+        b,
+        "a row's own",
+    ));
+    assert!(point.undecided().is_some() && !point.may_settle());
+}
+
+/// **A question asked one way and then the other leaves the signs it was
+/// shown**, and no escalation where neither way is.
+#[test]
+fn a_question_of_two_ways_leaves_the_signs_shown() {
+    let run = |lo: f64, hi: f64| {
+        let bracket = Bracket::open();
+        let m = Margin::of(Interval::from_bounds(lo, hi));
+        let shown = proved(Asked::OneSided, m, "the other way is asked");
+        let left = bracket.finish();
+        assert!(left.escalations.is_empty());
+        (
+            shown,
+            left.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(run(1.0, 2.0), (true, vec![Sign::Positive]));
+    assert_eq!(run(-2.0, -1.0), (false, vec![Sign::Negative]));
+    assert_eq!(run(-1.0, 1.0), (false, Vec::new()));
+}
+
+/// **A step the answer does not rest on leaves neither channel**; one it
+/// does rest on leaves both.
+#[test]
+fn a_settled_step_leaves_nothing_and_an_unsettled_one_its_whole_record() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let run = |settled| {
+        let bracket = Bracket::open();
+        step(
+            "a row's own",
+            || {
+                let _ = decide(Asked::DoorA, Margin::of(1.0), b);
+                let _ = decide(Asked::DoorB, Margin::of(mid), b);
+            },
+            |()| settled,
+        );
+        bracket.finish()
+    };
+    assert_eq!(run(true), Recorded::default());
+    let kept = run(false);
+    assert_eq!((kept.verdicts.len(), kept.escalations.len()), (1, 1));
 }
 
 /// The fixture interleaves the doors deliberately — a run that grouped
