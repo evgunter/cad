@@ -2,12 +2,12 @@
 id: a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early
 kind: issue
 title: Unions over a stepped plate publish Borders that depend on member order where a corner meets a seam an earlier fold step joined (they refused by member order until PR 6381)
-status: open
+status: dispatched
 opened: 2026-10-19
 priority: P1
 cost: M
-design: true
 refs: [a-held-edge-wholly-inside-a-dropped-face-is-recorded-nowhere, borders-records-a-join-twice-and-reads-lineage-three-ways, a-direct-operands-own-split-lineage-climbs-to-a-live-sibling-seam]
+branch: borders/lost-regions-by-extent
 ---
 
 
@@ -241,3 +241,4 @@ no joined edge in it.)
   decided, both 5-member shapes are the fixtures to pin in every
   order. They take 120 orders each, so they belong in the slow set.
 
+**Rides `borders-records-a-join-twice-and-reads-lineage-three-ways`** (its "Decided, and the unit"), 2026-12-24.
