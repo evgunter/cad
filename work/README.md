@@ -283,15 +283,30 @@ one as a blocker is not checked, and neither is a number in
 for a blocker on another program; the answer is to fix the blocker's
 band, not to soften the check.
 
-**A program's place on the board is computed from its rows.**
-`STATUS.md` orders the Programs table by each track's dispatchable
-rows (`open` or `spec`), compared band by band from P0 down: one
-dispatchable P0 outranks any number of P1s, and between two tracks
-whose best rows share a band, the one with more of them ranks first.
-Rows in flight, parked or deferred only break ties, because nobody can
-pick them up next. The `top` column is the best dispatchable band.
-When a program's last P0 closes it drops down the board, and filing a
-P0 on a quiet track raises it. To move a program, re-band its rows.
+**A program's place on the board is computed from its rows and from
+what they unblock**, so that work which opens up other work comes ahead
+of work which opens up nothing. `STATUS.md` counts each track's
+dispatchable rows (`open` or `spec`) together with every live row, in
+any program, that waits on one of them, directly or through a chain of
+`blocked_on`. Each row counts once per track. The counts are compared
+band by band from P0 down: one P0 outranks any number of P1s, and
+between two tracks whose best rows share a band, the one with more of
+them ranks first.
+
+- **A row with several blockers counts in full for each of them**,
+  since none of them can be skipped.
+- **A row that is not dispatchable lends its track nothing**, neither
+  itself nor what waits on it: nobody can pick it up next. A track's own
+  live rows only break ties.
+- **Only what `blocked_on` records is counted**, and only where it names
+  a row: a program or a number there credits nobody. A dependency that
+  is only in a row's prose does not move the board.
+
+The `top` column is the best dispatchable band, and `unblocks` counts
+the waiting rows by band, for the track and for each of its rows. Within
+a band, a program's section lists the rows that unblock most first. None
+of this changes a row's own band. To move a program, re-band its rows,
+or record what waits on them.
 
 ## Track size
 
@@ -501,7 +516,7 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
 - **No plan or log outside `work/`.** `docs/*-PLAN.md` and
   `docs/*-LOG.md` are lint errors. The exemptions are the experiment
   logs `docs/DUAL-REVIEW-LOG.md`, `docs/DESIGN-FORK-LOG.md` and
-  `docs/REVIEWER-COMPARE-LOG.md`
+  `docs/OPUS-FIRST-LOG.md`
   (`memories/experiments.md`); each leaves
   `docs/` when its experiment concludes.
 - **A spec lives only as long as its unit.** `docs/<ID>-SPEC.md` binds
@@ -543,12 +558,14 @@ each check-in and before bringing main into its branch.
 `work/STATUS.md`, top to bottom:
 
 - **Programs** — one row per program, in board order (Priority). The
-  band columns count live rows; `load` is the weight of the track's
-  P0, P1 and unbanded rows that are dispatchable, or that its own work
-  will unblock, against its budget, bold when over (Track size); the
-  status columns count rows per item status; `status` is the program's
+  band columns count live rows; `unblocks` counts the rows that wait on
+  the program's dispatchable ones (Priority); `load` is the weight of
+  the track's P0, P1 and unbanded rows that are dispatchable, or that
+  its own work will unblock, against its budget, bold when over (Track
+  size); the status columns count rows per item status; `status` is the program's
   own.
-- **One section per program** — its live rows, by band.
+- **One section per program** — its live rows, by band, and within a band
+  by what they unblock.
 - **Blocked** — every live row with a `blocked_on`, and what it
   waits on.
 - **Untouched for 14+ days** — live rows whose file has not changed in

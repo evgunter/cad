@@ -2,8 +2,9 @@
 id: escalation-discards-misses-an-arm-that-returns
 kind: issue
 title: "escalation-discards.sh misses an arm that returns on an escalation: `Err(_) => return …`"
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -13,7 +14,7 @@ Found by PR 6949's review: the gate did not see an escalation dropped unread in 
 
 **The blind spot.** `scripts/gates/escalation-discards.sh` counts an arm on one line whose pattern holds `Err(_)` only when its body is `continue`, `break`, `{}` or `()`, the arms a search moves on by. Its header lists its other blind spots:
 - `Err(_e)`, `_ =>` and multi-line arms;
-- the value discard (`=> None`, `=> false`), which goes to `work/onecopy/value-discards-read-a-refusal-as-nothing-found.md`.
+- the value discard (`=> None`, `=> false`), which goes to `work/standing/value-discards-read-a-refusal-as-nothing-found.md`.
 
 It does not name an arm whose body RETURNS: `Err(_) => return Ok(false)` or `=> return None`. That arm leaves the function on the refusal, unread, just as a search's `continue` moves past it.
 
@@ -50,3 +51,9 @@ Owed beside the above: widen the pattern to these shapes, or name them
 under "WHAT IT CANNOT SEE", then re-sweep.
 - 2026-11-22 — **Re-banded P2 → P3 by CIW triage.** A gate blind spot (an `Err(_) => return …` arm). One instance, PR 6949 (2026-11-14), caught in review. Not about latency.
 Widening a grep pattern costs nothing measurable.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-search-that-answers-by-mutation-and-ok-unit-hides-its-question-mark`
+
+The sibling gate over the same rule (`geom_core::ladder::climb`), read
+by the same view and the same markers. The shapes it misses are carried
+there.

@@ -343,7 +343,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
     use topo::pcurves::{ChainSideStop, ChainSideUnread, RingPlacementError as R, SplineTrimGap};
     let (face, ring) = (topo::FaceKey::default(), topo::LoopKey::default());
     let cause = geom_core::k_stats::decide_positive(
-        "ring_place_clear",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of(0.0),
         geom_core::Band::linear(Tol::witness()).unwrap(),
     )
@@ -379,7 +379,11 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
             "ring_empty",
             "a ring of it is one vertex",
         ),
-        (R::OuterEmpty, "outer_empty", "its outer loop is one vertex"),
+        (
+            R::OuterEmpty,
+            "outer_empty",
+            "its outer loop is a single point",
+        ),
         (R::NoShift { ring }, "no_shift", "no whole number"),
         (R::Shifts { ring }, "shifts", "more than one whole number"),
         (
@@ -390,7 +394,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         (
             R::Undecided {
                 ring,
-                cause: ChainSideUnread::InBand(cause),
+                cause: ChainSideUnread::InBand(cause.erased()),
             },
             "undecided",
             "within the tolerance band",

@@ -1,0 +1,53 @@
+---
+id: the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread
+kind: issue
+title: The skinned scene's twisted loft has unread creases: its walls' cells bound no arm near the top rim
+status: dispatched
+opened: 2026-12-20
+priority: P1
+cost: M
+branch: embedsmooth/corner-arms
+---
+
+
+**What breaks.** The tour's skinned scene builds its twisted loft (the
+prism's square, trapezoid and square with the top authored from its
+second corner, a quarter turn, v-degree 2) with `.expect("the twisted
+loft builds")` at `demos/tour/src/skinned.rs`. With an unread edge
+refused at rest, the loft refuses: `NotFinished` with
+`SliverDihedral { check: Span }` on its struts and top rims
+(`contact_crossing`, margin `Invalid`), at the default ε and at 1e-12.
+The tour walk panics there, and
+`eps_regression::tour_runs_green_at_eps_1e_12` fails on the same panic.
+With the scene caught and skipped by a local, uncommitted edit, the walk
+runs every later scene to the end with no other panic (census of
+`an-unread-edge-is-left-unmarked-not-refused-at-rest`, run at
+`8dc300c08c`), so this is the one demo the refusal breaks.
+
+**Why.** The contact reader reaches these edges (the struts as a row of
+both walls' charts, the top rims by the plane cover) and
+decides every piece's sine off zero (least sine 0.99 at depth 9), but
+the crossing arm is unread: `chart_arm_over`
+(`crates/geom-brep/src/curvature_arm.rs`) reads the walls' cells, and
+near the top rim some cell bounds no curvature (`ChartArmRefusal::Unbounded`)
+or a curvature so large the arm reads 1e-8 to 1e-5. The single span cell
+reads arm 0; the 256 cells cut finer read arm 0 on the top edges; a
+trial cutting the edge into 16 pieces still read 0 on the piece nearest
+the top.
+At the bottom the same walls read arms 0.4–0.46. The wall's normal does
+not vanish on the top row by a hand computation at uniform parameters,
+so the bound looks loose rather than the curvature large; this was not
+confirmed at the skin's own (chord-average) parameters.
+
+**Probe.** Branch `embedsmooth/unread-refusal-dbg2`, test
+`ur_twisted_prism_probe` (the scene's sections rebuilt in
+`crates/sweep/tests/pinned_corners_at_the_loft_door.rs`), hosted probe
+runs 50691684534 and 50692856466 at ε 1e-12, with `UR arm_within` prints
+in `chart_arm_over` and `ChartArmCells::arm_within`.
+
+**Why P1.** The refusal waits on this row (PR 9707 landed the readings
+without it), so no demo breaks today; the row is a prerequisite of the
+refusal.
+
+**Done when** the twisted loft builds at rest and the tour walks past
+the skinned scene.

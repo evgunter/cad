@@ -2,10 +2,11 @@
 id: a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import
 kind: issue
 title: A turned part with a fillet beside a cone, or two arcs in a row, refuses to re-import: coaxial_tangent has no cone × torus or torus × torus arm
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: E
+branch: importgate/coaxial-blends
 ---
 
 Found by the lane that put the Klein bottle's loop on `path_sweep` (PR 10224).
@@ -36,7 +37,7 @@ A fillet against a torus wall is the second too (PR 10369): a half-round
 groove of tube 0.3 in a flat, its rim filleted at 0.05, refuses on the edge
 where the band leaves the groove's wall. Its chamfer comes back.
 `crates/step-import/tests/verbs_chamfer_roundtrip.rs`
-(`blends_round_a_shared_axis_round_trip_through_step`) holds both, and its
+(`a_grooves_chamfer_round_trips_through_step`) holds both, and its
 fillet turns to a round trip when the arm is built.
 
 ## Why

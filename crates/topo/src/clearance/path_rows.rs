@@ -17,7 +17,7 @@ use super::{
 use crate::cell_region::{
     BoundaryStop, FacePath, NearPiece, StopError, lift_boundary, path_on_face,
 };
-use crate::spline_region::rows::{rect, ruled, sheet, square_tube, twisted};
+use crate::spline_region::rows::{rect, ruled, sheet, sheet_round_a_point, square_tube, twisted};
 use crate::test_support_fixtures::exact_segment;
 
 fn band() -> Band {
@@ -290,7 +290,7 @@ fn a_foot_beside_a_seam_is_found_from_either_side_of_it() {
     let feet = |from: [f64; 2], to: [f64; 2], from_end: bool| {
         let (line, (_, length)) = exact_segment([1.5, from[0], from[1]], [1.5, to[0], to[1]]);
         let t = (0.0, super::place_mid(length));
-        Feet::on(&line, &surface, level).of_piece(Way::along(t, from_end))
+        Feet::on(&line, (&surface, &[]), level).of_piece(Way::along(t, from_end))
     };
     for (y, z) in [
         (1.0, 1.0),
@@ -352,16 +352,12 @@ fn leaves_at(off: impl Fn(f64) -> f64, far: f64) -> f64 {
 /// **A head leaving a spline face from its corner ends at its leave**: a
 /// wall that turns along its rulings (`z = 0.6·x·y`, the shape a twisted
 /// loft's wall has at its corner), from each of two corners into the face,
-/// at sines from `1e-4` to 0.8: the wall's leave, by its own form. A trim
-/// of a spline face carries no error and is cleared at the band, so where
-/// the path is still within the band of a side when the side's own stratum
-/// lets the edge go, the head stops there, short of its leave.
+/// at sines from `1e-4` to 0.8: the wall's leave, by its own form.
 ///
-/// Red where a spline face is not read: the head of the sine `0.04` stops
-/// a ninth of the way, where the corner's sides leave the level. Red
-/// too where a path close beside the trim is not led on to its station:
-/// the far corner's chart runs unevenly, and its shallowest heads stop at
-/// the sides.
+/// Red where a spline face's stop is cleared at the band: the steep heads
+/// stop at the sides' leaves. Red where such a face is not read: the head
+/// of the sine `0.04` stops a ninth of the way, where the corner's sides
+/// leave the level.
 #[test]
 fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
     let c = 0.6;
@@ -372,7 +368,6 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
     let off = |p: Point3<f64>| {
         (p.z - c * p.x * p.y).abs() / (1.0 + (c * p.x).powi(2) + (c * p.y).powi(2)).sqrt()
     };
-    let mut reached = 0;
     for (corner, turn) in [((0.1, 0.1), 1.0), ((0.9, 0.9), -1.0)] {
         for (a, b) in [(1.0, 1.0), (0.4, 1.0)] {
             for sine in [1e-4, 1e-2, 0.04, 0.1, 0.5, 0.8] {
@@ -389,36 +384,168 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
                 }
                 let want = leaves_at(|s| off(p + d * s), far);
                 let got = head(&chart, &rect((0.1, 0.9), (0.1, 0.9)), p, d, 0.05);
-                // Where the nearer side's stratum lets go, the edge a level
-                // off that side: how far the path stands from it.
-                let turned = a.min(b) * j.du.cross(j.dv).norm()
-                    / ((j.du * a + j.dv * b).norm()
-                        * if a < b { j.dv.norm() } else { j.du.norm() });
-                let flat = (1.0f64 - sine * sine).sqrt() * turned;
-                let clear = level * flat / flat.hypot(sine);
-                let reaches = clear > 1.02 * band().escalate();
-                reached += usize::from(reaches);
-                let least = if reaches {
-                    head_least(band())
-                } else {
-                    level * sine
-                };
                 assert!(
-                    off(p + d * got) >= 0.999 * least && got <= 1.000_01 * want,
+                    off(p + d * got) >= 0.999 * head_least(band()) && got <= 1.000_01 * want,
                     "from {corner:?} along ({a}, {b}) at sine {sine}: {got:e} of {want:e}"
                 );
             }
         }
     }
-    assert!(reached >= 16, "heads held to their leave: {reached}");
 }
 
-/// **A path is led on as far as a slanted chart asks**: a wall whose two
-/// chart directions stand a thirtieth of a radian apart, from each of its
-/// two sharp corners, where the point door's margin is short of the trim's
-/// distance by about that slant: each head reaches its leave. Red where a
-/// path is led on fewer than four times (`cell_region::LEADS`): the heads
-/// stop at 0.03 of it.
+/// **A head from a corner where the chart's side is a point ends at its
+/// leave**: two flat triangles that meet in a crease, their chart the fan of
+/// rays from their shared corner, so that every place of one side is that
+/// corner. A straight edge leaves the corner with a foot on each triangle, the
+/// nearer one the second's; it is nearer to both than to any of their sides.
+/// Its distance grows as it goes, by the least over the fan's rays.
+///
+/// Red where a search held at the corner does not go on from the nearest ray:
+/// it finds the first triangle's foot, and the head ends as at a leave inside
+/// the band. Red where a path beside the corner is led on only eight times:
+/// none is placed, and the head stops short. Red in time, ten minutes for a
+/// second, where a foot's side is read by its point in space.
+#[test]
+fn a_head_from_a_side_that_is_a_point_ends_at_its_leave() {
+    let o = Point3::new(0.1, 0.2, -0.1);
+    // Rays at a slope to the edge's direction `x`, turned about it.
+    let ray = |slope: f64, turn: f64| Vec3::new(1.0, slope * turn.cos(), slope * turn.sin());
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let pose = |v: Vec3<f64>| Vec3::new(cos * v.x - sin * v.y, sin * v.x + cos * v.y, v.z);
+    for slope in [0.2, 1.0, 1.5] {
+        let rays = [0.0, 1.5, 3.8].map(|turn| pose(ray(slope, turn)));
+        let fan = NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            vec![o, o, o, o + rays[0], o + rays[1], o + rays[2]],
+            vec![1.0; 6],
+        )
+        .unwrap();
+        let turn = [(0.0, 0.0), (0.9, 0.0), (0.9, 0.5), (0.9, 1.0), (0.0, 1.0)];
+        let (body, face) = sheet_round_a_point(&fan, &turn);
+        let d = pose(Vec3::unit_x());
+        // The least sine to a ray, each a place on a triangle's far side.
+        let sine = (0..=4000)
+            .map(|k| {
+                let at = fan.eval(1.0, f64::from(k) / 4000.0) - o;
+                at.cross(d).norm() / at.norm()
+            })
+            .fold(f64::INFINITY, f64::min);
+        let q = o + d * 0.05;
+        let (line, (_, length)) = exact_segment([o.x, o.y, o.z], [q.x, q.y, q.z]);
+        let span = (0.0, super::place_mid(length));
+        let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
+        let off = head.reached * sine;
+        assert!(
+            off >= 0.999 * head_least(band())
+                && off <= 1.000_01 * head_level(band())
+                && head.stop == Some(HeadStop::Leave),
+            "rays at a slope of {slope}, the least sine {sine}: {off:e} off, {head:?}"
+        );
+    }
+}
+
+/// **Such a head ends at its leave whichever cell of the chart it is
+/// nearest**: a fan of three flat triangles, creased along two rays, and one
+/// smooth over three cells, which bulges either way between the corner and a
+/// straight far side. The edge stands beside each of five rays, to either
+/// side of the fan. Its distance grows by the least sine to a ray that the fan
+/// leaves the corner by.
+///
+/// Red where one search is started for the whole fan, and stays in the cell it
+/// starts in, and where a cell's nearest ray is taken from the seeds' alone and
+/// not closed in on: the head ends short of its leave. Red where a path of one
+/// place is not led on: where the edge passes from one flat triangle to the
+/// next no piece has both its feet on one, and the head stops at the crease.
+#[test]
+fn a_head_from_a_point_side_ends_at_its_leave_beside_any_cell() {
+    let o = Point3::new(0.1, 0.2, -0.1);
+    let third = 1.0 / 3.0;
+    let knots = |ends: usize| {
+        let (start, end) = (vec![0.0; ends], vec![1.0; ends]);
+        KnotVector::clamped([start, vec![third, 2.0 * third], end].concat(), ends - 1).unwrap()
+    };
+    let creased = {
+        let rays = [
+            (1.0, 0.0, 0.5),
+            (0.7, 0.8, -0.4),
+            (0.3, 1.0, 0.5),
+            (-0.4, 0.8, -0.3),
+        ];
+        let far = rays.map(|(x, y, z)| o + Vec3::new(x, y, z));
+        let one = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        NurbsSurface::new(one, knots(2), [[o; 4], far].concat(), vec![1.0; 8]).unwrap()
+    };
+    let smooth = {
+        // `o + u·l + u·(0.9 − u)·b`: `l` runs straight across, and `b` is
+        // nothing on either side.
+        let l = [0.0, 0.5 * third, 0.5, 1.0 - 0.5 * third, 1.0]
+            .map(|v| Vec3::new(1.0 - 1.4 * v, 0.2 + 0.8 * v, 0.0));
+        let b = [0.0, 0.9, -0.9, 0.9, 0.0].map(|z| Vec3::new(0.0, 0.0, z));
+        let row = |on: f64, bulge: f64| {
+            let at = l.iter().zip(b);
+            at.map(move |(&l, b)| o + l * on + b * bulge)
+                .collect::<Vec<_>>()
+        };
+        let two = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let control = [row(0.0, 0.0), row(0.5, 0.45), row(1.0, -0.1)].concat();
+        NurbsSurface::new(two, knots(3), control, vec![1.0; 15]).unwrap()
+    };
+    let turn = [
+        (0.0, 0.0),
+        (0.9, 0.0),
+        (0.9, third),
+        (0.9, 2.0 * third),
+        (0.9, 1.0),
+        (0.0, 1.0),
+    ];
+    // The smooth fan leaves its rays by its own bend, which a head beside one
+    // at a sine of a thousandth is long enough to meet.
+    for (what, fan, tilts) in [
+        ("creased", creased, &[1e-3, 0.03, 0.3][..]),
+        ("smooth", smooth, &[0.03, 0.3]),
+    ] {
+        let (body, face) = sheet_round_a_point(&fan, &turn);
+        let ray = |v: f64| fan.ders(0.0, v).du.normalize();
+        for k in 1..=5 {
+            let v = f64::from(k) / 6.0;
+            let normal = ray(v).cross(ray(v + 1e-3)).normalize();
+            for tilt in tilts.iter().flat_map(|&tilt| [-tilt, tilt]) {
+                let d = (ray(v) + normal * tilt).normalize();
+                // On a grid, and then closer about the least.
+                let (mut sine, mut at) = (1.0, 0.5);
+                for wide in [0.5, 1e-3, 1e-5] {
+                    let about: f64 = at;
+                    for k in -500..=500 {
+                        let v = (about + wide * f64::from(k) / 500.0).clamp(0.0, 1.0);
+                        let (cos, across) = (ray(v).dot(d), ray(v).cross(d).norm());
+                        if cos > 0.0 && across < sine {
+                            (sine, at) = (across, v);
+                        }
+                    }
+                }
+                let q = o + d * 0.2;
+                let (line, (_, length)) = exact_segment([o.x, o.y, o.z], [q.x, q.y, q.z]);
+                let span = (0.0, super::place_mid(length));
+                let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
+                let off = head.reached * sine;
+                assert!(
+                    off >= 0.999 * head_least(band())
+                        && off <= 1.01 * head_level(band())
+                        && head.stop == Some(HeadStop::Leave),
+                    "{what}, beside ray {k} of 6 by {tilt}, the least sine {sine}: {off:e} off, \
+                     {head:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A head from a slanted chart's sharp corner ends at its leave**: a wall
+/// whose two chart directions stand a thirtieth of a radian apart, from each
+/// of its two sharp corners, where a margin metered by the chart falls short
+/// of the trim's distance by about that slant. Red where the path's station
+/// is placed at the band and not led on (`cell_region::path_on_face`).
 #[test]
 fn a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave() {
     let slant = 0.03;
@@ -498,24 +625,19 @@ fn a_chord_of_loose_ends_reads_no_farther_than_twice_its_length() {
 ///   off that side;
 /// - over a crease, the floor of a roof whose other half rises at half a
 ///   right angle: to the level off the rising half;
-/// - across a closed chart's seam, on it and three tenths of the level off
-///   it: to the level past the face's far side;
-/// - eight tenths of the level off it: **to 8 to 10 `ε` before the far
-///   side**, inside the band and short of its leave, six and a half `ε`
-///   past it. A spline's trim carries no error, so the path is cleared of
-///   the side at the band; the reading about a piece's middle goes 2.2 `ε`
-///   on; and the side's own stratum takes the edge up only from
-///   `√(1 − 0.8²)` of the level. (From about 0.45 of the level the two meet
-///   or not by where the halving falls.) The tracker's
-///   `a-spline-faces-trim-gives-no-error-so-its-stops-are-read-at-the-whole-band`
-///   is this; with it mended the head ends as the others do;
+/// - across a closed chart's seam, on it, three tenths and eight tenths of
+///   the level off it: to the level past the face's far side. From eight
+///   tenths the far side's own stratum takes the edge up only six and a half
+///   `ε` past that side, so the path has to be cleared of the side to within
+///   the reading about a piece's middle, 2.2 `ε`, and not at the band;
 /// - from a vertex on the seam and from a side beside it, into the face on
 ///   either hand: to the edge's leave.
 ///
 /// Red where a path may leave the domain, where one is read across a crease
-/// by one side's partials, where a seam stops a head, where a search held at
-/// the seam does not go on from its other side, and where the place an edge
-/// runs off the face at is halved to and not guessed.
+/// by one side's partials, where a seam stops a head, where a spline face's
+/// stop is cleared at the band, where a search held at the seam does not go
+/// on from its other side, and where the place an edge runs off the face at
+/// is halved to and not guessed.
 #[test]
 fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
     let level = head_level(band());
@@ -566,10 +688,7 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
         (1.0, 0.8),
         (0.9, 0.8),
     ];
-    // Off it by less than `√(1 − (K/(K + 1))²)` of the level, so that the far
-    // side's own stratum takes the head up a band before it, where the path
-    // stops being cleared.
-    for lift in [0.0, 0.3] {
+    for lift in [0.0, 0.3, 0.8] {
         let start = Point3::new(1.0 + lift * level, -0.37, 0.5);
         let got = head(&tube, &across, start, Vec3::unit_y(), 1.5);
         let past = level * (1.0f64 - lift * lift).sqrt();
@@ -580,13 +699,6 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
             past,
         );
     }
-    let start = Point3::new(1.0 + 0.8 * level, -0.37, 0.5);
-    let got = head(&tube, &across, start, Vec3::unit_y(), 1.5);
-    let before = (1.17 - got) / band().zero();
-    assert!(
-        (7.8 - 1e-3..=10.0 + 1e-3).contains(&before),
-        "a seam, eight tenths of the level off it: {before} ε before the far side"
-    );
     let least = head_least(band()) / level;
     for y in [0.0, -0.051, 1e-6] {
         for (hand, sine) in [1.0, -1.0]
@@ -608,17 +720,16 @@ fn a_head_ends_where_a_spline_face_does_and_not_at_a_seam() {
     }
 }
 
-/// **A head off a spline face's side names its stop by the face**, where the
-/// foot beside the trim is placed on neither side:
-/// - along the wall over its side, it ends at its leave outside;
-/// - rising steeply along the side it stops short, over the face and inside
-///   the band, where the path is no longer clear of the side and the side is
-///   past the level ([`a_head_ends_where_a_spline_face_does_and_not_at_a_seam`]
-///   says why).
+/// **A head off a spline face's side ends at its leave, and names it so**,
+/// where the foot beside the trim is placed on neither side: along the wall
+/// over its side, and rising steeply along the side, where the path has to be
+/// cleared of the side to nearer than the band.
 ///
-/// Red where such a foot is read as the face's, or as off it, alone.
+/// Red where such a foot is read as the face's, or as off it, alone, and
+/// where a spline face's stop is cleared at the band: the steep head then
+/// stops short, inside the band.
 #[test]
-fn a_head_off_a_spline_faces_side_names_its_stop_by_the_face() {
+fn a_head_off_a_spline_faces_side_ends_at_its_leave() {
     let wall = twisted(0.6);
     let (body, face) = sheet(&wall, &rect((0.1, 0.9), (0.1, 0.9)));
     let (p, j) = (wall.eval(0.5, 0.9), wall.ders(0.5, 0.9));
@@ -626,16 +737,13 @@ fn a_head_off_a_spline_faces_side_names_its_stop_by_the_face() {
     let (sin, cos) = 1.2_f64.sin_cos();
     let out = n.cross(along);
     let from = p - out * (20.0 * band().zero());
-    for (sine, want) in [
-        (0.0_f64, HeadStop::Leave),
-        (0.3, HeadStop::Inside(RunStop::Floor)),
-    ] {
+    for sine in [0.0_f64, 0.3] {
         let d = (out * cos + along * sin) * (1.0 - sine * sine).sqrt() + n * sine;
         let q = from + d * 0.05;
         let (line, (_, length)) = exact_segment([from.x, from.y, from.z], [q.x, q.y, q.z]);
         let span = (0.0, super::place_mid(length));
         let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
-        assert_eq!(head.stop, Some(want), "sine {sine}: {head:?}");
+        assert_eq!(head.stop, Some(HeadStop::Leave), "sine {sine}: {head:?}");
     }
 }
 
@@ -655,7 +763,7 @@ fn a_path_over_another_sheet_than_the_faces_is_not_in_the_face() {
     let within = |z: f64| {
         let (line, (_, length)) = exact_segment([-3.0 / 7.0, 4.0 / 7.0, z], [0.0, 0.6, z]);
         on_body(&body, face, None, band(), |w, boundary, regions| {
-            let mut feet = Feet::on(&line, w.surface, level);
+            let mut feet = Feet::on(&line, (w.surface, w.singular), level);
             let t = (0.0, super::place_mid(length));
             piece_within(&mut feet, Way::along(t, false), w, boundary, regions)
         })
@@ -729,7 +837,7 @@ fn a_head_ends_at_its_first_leave_whatever_is_guessed() {
     let read = |curve: &Curve3<Interval>, from_end: bool, guess: Option<Option<f64>>| {
         on_body(&body, face, None, band(), |w, boundary, regions| {
             let span = (0.05, 0.95);
-            let mut feet = Feet::on(curve, w.surface, level);
+            let mut feet = Feet::on(curve, (w.surface, w.singular), level);
             match guess {
                 None => within_band_from(curve, span, from_end, w, boundary, regions, band()),
                 Some(goal) => {
@@ -800,7 +908,7 @@ fn a_head_gives_up_no_piece_that_could_bring_it_past_the_band_or_to_its_leave() 
     let (line, _) = exact_segment([0.5, 0.5, 1.0], [0.5, 0.5, 2.0]);
     let (top, eps) = (band().escalate(), band().zero());
     on_body(&body, face, None, band(), |w, boundary, regions| {
-        let mut feet = Feet::on(&line, w.surface, head_level(band()));
+        let mut feet = Feet::on(&line, (w.surface, w.singular), head_level(band()));
         for (from_top, length, want) in [
             (0.02, 0.1, true),
             (0.02, 0.2, false),
@@ -821,6 +929,39 @@ fn a_head_gives_up_no_piece_that_could_bring_it_past_the_band_or_to_its_leave() 
                 got, want,
                 "{from_top} of the slack from the top, {length:e} long"
             );
+        }
+    });
+}
+
+/// **Which side of the trim a foot is on is asked only where the answer hangs
+/// on it** (`super::Feet::off_face`), on the line straight up from the
+/// middle of the described cube's top face, whose sides are far off: past the
+/// least of a leave the end is one whichever side the foot is on, and under it
+/// only where the foot is off the face. Red where the side is asked either way.
+#[test]
+fn a_foots_side_is_asked_only_where_the_answer_hangs_on_it() {
+    let (body, face) = cube_top(Tol::witness());
+    let (line, _) = exact_segment([0.5, 0.5, 1.0], [0.5, 0.5, 2.0]);
+    let window = Window::of(band());
+    on_body(&body, face, None, band(), |w, boundary, regions| {
+        for (share, left, asks) in [(1.0, true, 0), (0.5, false, 1)] {
+            let mut sides = 0;
+            let mut counted = |of: &super::super::FaceRead<'_>, ask| {
+                sides += u32::from(matches!(ask, super::super::RegionAsk::Side(_)));
+                (regions.read)(of, ask)
+            };
+            let mut feet = Feet::on(&line, (w.surface, w.singular), head_level(band()));
+            let on = Way {
+                from: share * 0.5 * (window.least + window.level),
+                to: 1.0,
+            };
+            let got = feet.off_face(
+                (w, boundary),
+                &mut super::super::Regions { read: &mut counted },
+                on,
+                |[off, _]| off >= window.least,
+            );
+            assert_eq!((got, sides), (left, asks), "at {share} of a leave");
         }
     });
 }
@@ -846,5 +987,72 @@ fn a_heads_stop_says_whether_it_ended_past_the_band() {
         }
         let got = window.ended([0.0, top + 0.9 * eps], by);
         assert_eq!(got, HeadStop::Past(by), "a foot of neither side");
+    }
+}
+
+/// **A rest that starts just past a spline face's side clears**
+/// (`super::read_to_face`): straight edges off two sides of the wall
+/// `z = 0.6·x·y`, from the side or 20 `ε` inside it, square off it in the
+/// wall's tangent plane or rising from that, whose heads end within a level
+/// of the side. Red where a spline face's stop is cleared at the band: the
+/// cells beside the side stay undecided within a band past it, where the
+/// rest starts, and the reading stalls there.
+///
+/// **At `ε = 1e-12` only the steep ones clear**: the others stop at the
+/// cutter's floor, their low end about 0.95 of the band, since the rest
+/// starts a tenth of the band past it, less than the enclosures there tell
+/// apart. A refusal, and never a rest read in the band
+/// (`a-rest-that-starts-beside-a-spline-faces-side-does-not-clear`). At
+/// `3e-12` all clear.
+#[test]
+fn a_rest_that_starts_beside_a_spline_faces_side_clears() {
+    use super::{Read, STALL_CUTS, read_to_face};
+    use crate::injective::near_run::PartAt;
+    use geom_brep::RunEdge;
+    let wall = twisted(0.6);
+    let (body, face) = sheet(&wall, &rect((0.1, 0.9), (0.1, 0.9)));
+    for (u, v) in [(0.5, 0.9), (0.9, 0.3)] {
+        let (p, j) = (wall.eval(u, v), wall.ders(u, v));
+        let n = j.du.cross(j.dv).normalize();
+        let out = if v == 0.9 {
+            n.cross(j.du.normalize())
+        } else {
+            j.dv.normalize().cross(n)
+        };
+        for (inside, sine) in [
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (0.0, 1e-3),
+            (20.0, 0.3),
+            (0.0, 0.3_f64),
+        ] {
+            let from = p - out * (inside * band().zero());
+            let q = from + (out * (1.0 - sine * sine).sqrt() + n * sine) * 0.05;
+            let (line, (_, length)) = exact_segment([from.x, from.y, from.z], [q.x, q.y, q.z]);
+            let span = (0.0, super::place_mid(length));
+            let (head, rest) = on_body(&body, face, None, band(), |w, boundary, regions| {
+                let head = within_band_from(&line, span, false, w, boundary, regions, band());
+                let rest = RunEdge::new(line.clone(), (at(head.reached), at(span.1)));
+                let read = read_to_face(
+                    &PartAt::Edge(&rest),
+                    w,
+                    boundary,
+                    regions,
+                    band(),
+                    STALL_CUTS,
+                );
+                (head, read)
+            });
+            let floored = band().zero() < 3e-12 && (inside, sine) != (20.0, 0.3);
+            let right = match rest {
+                Read::Clear => !floored,
+                Read::Undecided(RunStop::Floor, _) => floored,
+                _ => false,
+            };
+            assert!(
+                right && head.stop == Some(HeadStop::Leave),
+                "from ({u}, {v}), {inside} ε inside, sine {sine}: {head:?}, {rest:?}"
+            );
+        }
     }
 }

@@ -288,7 +288,7 @@ fn every_plane_cone_pose_lists_its_components() {
                 assert_eq!(
                     section.tangency().map(|z| z.decision.name()),
                     (listed == Listed::Tangent)
-                        .then_some(geom_brep::SectionPoseRead::PlaneConeApexSection.key()),
+                        .then_some(geom_brep::SectionPoseRead::PlaneConeApexSection.erased()),
                     "{what}: the decided tangency"
                 );
                 match listed {
@@ -503,9 +503,9 @@ fn each_pose_carries_as_its_components_say() {
                             // no span: a site on it a thousandth past
                             // either cut end reads its foot there.
                             for (j, c) in carried.components().iter().enumerate() {
-                                let (lo, hi) = c.span;
+                                let (lo, hi) = c.span();
                                 for t in [lo - 1e-3, hi + 1e-3] {
-                                    let got = carried.site(c.carrier.eval(t), band());
+                                    let got = carried.site(c.carrier().eval(t), band());
                                     assert!(
                                         matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),
                                         "{what}: a site past a cut end of generator {j} reads \
@@ -523,8 +523,8 @@ fn each_pose_carries_as_its_components_say() {
                             "{what}: the apex is the node"
                         );
                         for (j, c) in carried.components().iter().enumerate() {
-                            let (lo, hi) = c.span;
-                            let q = c.carrier.eval(lo + (hi - lo) / 3.0);
+                            let (lo, hi) = c.span();
+                            let q = c.carrier().eval(lo + (hi - lo) / 3.0);
                             let got = carried.site(q, band());
                             assert!(
                                 matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),
@@ -580,7 +580,7 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
             };
             let got = read(&turned(sliver));
             assert!(
-                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeType.key())),
+                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeType.erased())),
                 "in band, plane first {plane_first}: the conic type escalates, got {got:?}"
             );
             let got = read(&turned(4.0 * b.escalate()));

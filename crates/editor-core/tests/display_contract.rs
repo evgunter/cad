@@ -34,8 +34,7 @@ use topo::construction::Construct;
 /// Written ONCE for the binary rather than once per suite:
 /// `m4_pr4_hit`'s hit-test row goes through the same roster, and the
 /// divergence between its old one and this one is what a second
-/// spelling cost
-/// (`work/view/f6-display-predicate-is-spelled-three-times-with-no-home`).
+/// spelling cost.
 ///
 /// **That scope is why the roster is two tokens and not twenty-odd.**
 /// It is binary-wide, so a token may be banned only if NO rendering
@@ -504,7 +503,7 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
 
 /// An in-band margin with a named predicate — the shape a selection
 /// refusal carries out of the funnel.
-fn in_band(predicate: &'static str) -> geom_core::Indeterminate {
+fn in_band(predicate: geom_core::Predicate) -> geom_core::Indeterminate {
     geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
@@ -525,7 +524,7 @@ fn select_refusal_display_names_its_content_not_its_struct() {
             SelectRefusal::InBand {
                 name: Box::new(face_name()),
                 read: editor_core::SelectionRead::PlaneDistance,
-                source: in_band(editor_core::SelectionRead::PlaneDistance.key()),
+                source: in_band(editor_core::SelectionRead::PlaneDistance.erased()),
             },
             vec![
                 "the end cap",
@@ -1011,6 +1010,8 @@ test_utils::f6_variants! {
         SelectionShape,
         SelectionBody,
         PoseShape,
+        LineShape,
+        AxisLine,
         ReadCycle,
         WitnessSite,
         WitnessOnMissingNode,
@@ -1185,6 +1186,27 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 fault: editor_core::pose::PoseFault::DoubleFlip,
             },
             vec!["is not a pose a door writes", "flips a flip"],
+        ),
+        (
+            SnapshotError::LineShape {
+                var: editor_core::SpokenVar::new(editor_core::VarId::new(0, 7), None),
+                fault: editor_core::LineFault::Unminted {
+                    step: editor_core::StepId::new(0, 8),
+                },
+            },
+            vec!["is not a line of a profile a door writes", "mint log"],
+        ),
+        (
+            SnapshotError::AxisLine {
+                node: held(5, "Revolve"),
+                fault: editor_core::LineFault::OtherCoordinates {
+                    of: editor_core::RecipeNodeId::new(0, 6),
+                },
+            },
+            vec![
+                "Revolve 000000000005 cannot turn about its line",
+                "not in the coordinates of the profile being turned",
+            ],
         ),
         (
             SnapshotError::ReadCycle { at: absent(9) },
@@ -1455,7 +1477,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 value: 0.0,
                 k: geom_core::tolerance::DEFAULT_K,
             },
-            vec!["recorded ε", "is not admissible", "at least 1.97e-13 m"],
+            vec!["recorded ε", "is not admissible", "at least 1.37e-12 m"],
         ),
         (
             SnapshotError::ConstraintNotMinted {
@@ -1797,7 +1819,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     let sign_words = as_strs(&sign_debug);
     assert_f6(
         &Diagnosis::PredicateFlip {
-            predicate: editor_core::names::NameRead::OnMemberEdge.key(),
+            predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
             from: geom_core::predicate::Sign::Positive,
             to: geom_core::predicate::Sign::Negative,
         },
@@ -1819,7 +1841,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     // it, never by its name: tier 3's check 7, wordless on purpose
     // (`edit_refusal_recourse::WORDLESS` says why).
     let unnamed = Diagnosis::PredicateFlip {
-        predicate: topo::AtRestRead::VolumeExact.key(),
+        predicate: topo::AtRestRead::VolumeExact.erased(),
         from: geom_core::predicate::Sign::Zero,
         to: geom_core::predicate::Sign::Positive,
     }
@@ -2067,7 +2089,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let path = [
         (
             Diagnosis::PredicateFlip {
-                predicate: topo::SolidPointRead::OnPlane.key(),
+                predicate: topo::SolidPointRead::OnPlane.erased(),
                 from: Sign::Negative,
                 to: Sign::Positive,
             },
@@ -2080,9 +2102,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(9)),
                 param: SlotId::VDegree,
             },
-            format!(
-                "a structural parameter changed on the derivation path: slot {count} of node 000000000009"
-            ),
+            format!("a count changed on the derivation path: slot {count} of node 000000000009"),
         ),
         (
             Diagnosis::IndexCount {
@@ -2113,7 +2133,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
-                predicate: topo::SolidPointRead::OnPlane.key(),
+                predicate: topo::SolidPointRead::OnPlane.erased(),
                 at: RecipeNodeId::new(0, tagged(10)),
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -2128,7 +2148,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(10)),
                 param: SlotId::VDegree,
             }),
-            format!("a structural parameter changed: slot {count} of node 00000000000a{tail}"),
+            format!("a count changed: slot {count} of node 00000000000a{tail}"),
         ),
         (
             upstream(UpstreamCause::IndexCount {
@@ -2751,7 +2771,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.key()),
+                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.erased()),
                     terminal_sliver: false,
                 },
             },
@@ -2787,7 +2807,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
         arg: StepArg::CenterX,
     };
     let scalar_slot = SlotId::Radius;
-    let component_slot = SlotId::Origin(editor_core::Axis3::X);
+    let component_slot = SlotId::AxisLine(editor_core::LineMove::SlideX);
     let banned = [
         test_utils::f6::variant_identifier(&profile_slot),
         test_utils::f6::variant_identifier(&StepArg::CenterX),
@@ -2814,7 +2834,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
         (
             component_slot,
             Dimension::Scalar,
-            &["slot origin x", "got a scalar"][..],
+            &["slot axis slide x", "got a scalar"][..],
         ),
     ] {
         assert_f6(
@@ -2831,19 +2851,14 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
 
 /// **A step order wrong at every value states where it fails**, as
 /// the edit and load doors both carry it (`ProgramRefusal`, which
-/// `PersistError::ProfileProgram` carries unchanged): the lattice's
-/// coordinate, an order the replay refuses at every value, and a pen
+/// `PersistError::ProfileProgram` carries unchanged): an order the
+/// lattice has no row for, one the replay refuses at every value, and a pen
 /// step that is no run. A step argument's KIND is not here: a program
 /// slot is a slot like any other, refused by the document-wide slot
 /// read walk ([`SnapshotError::SlotVarKind`]).
 ///
-/// **What it deliberately does not ban.** The `Transition` arm renders
-/// its tip state and verb through `Debug`: the pair is the transition
-/// table's own coordinate, which `profile`'s `ReplayError` and this
-/// arm's comment both say, and `Verb`'s `Display` — the authoring
-/// spelling — is a different sentence from the coordinate. Banning
-/// those identifiers here would be this suite deciding a question
-/// settled the other way beside the code.
+/// None of them says the transition table's own names, a tip state's or a
+/// verb's: `profile`'s `ReplayError` does, for its own reader.
 #[test]
 fn a_program_fault_states_where_its_step_order_fails() {
     let order = profile::OrderFault::FarEndAnchorWithoutFillet;
@@ -2855,11 +2870,7 @@ fn a_program_fault_states_where_its_step_order_fails() {
                 state: profile::TipState::Entry,
                 verb: None,
             },
-            vec![
-                "at loop 0 step 2",
-                "tip state Entry",
-                "without closing the loop",
-            ],
+            vec!["loop 0", "it stops after step 1"],
         ),
         (
             ProgramRefusal::Order {
@@ -2881,7 +2892,7 @@ fn a_program_fault_states_where_its_step_order_fails() {
         ),
     ];
     for (refusal, words) in &cases {
-        assert_f6(refusal, words, &[]);
+        assert_f6(refusal, words, &["Entry", "tip state"]);
     }
 }
 
@@ -2892,6 +2903,7 @@ test_utils::f6_variants! {
         StrandedSelection,
         StrandedAppearance,
         StrandedRead,
+        StrandedAxis,
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
@@ -2988,6 +3000,22 @@ fn maintenance_display_says_what_the_edit_did() {
                 "Fillet 000000000005's target reads #0:0000000000070000",
                 "this edit deleted with its operation",
                 "until the target reads a live value",
+            ],
+        ),
+        (
+            Maintenance::StrandedAxis {
+                node: held(5, "Revolve"),
+                of: held(7, "Profile"),
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+            },
+            vec![
+                "Revolve 000000000005's axis runs along a leg that this edit took from \
+                 Profile 000000000007",
+                "refuses until its axis is another line",
             ],
         ),
         (
@@ -3548,6 +3576,13 @@ fn a_parameter_name_renders_unquoted_at_the_interval_only_doors() {
             .to_string(),
         ),
         (
+            "RangeRefusal::ParamIsDefined",
+            RangeRefusal::ParamIsDefined {
+                param: spoken.clone(),
+            }
+            .to_string(),
+        ),
+        (
             "Unavailable::TangentDegraded",
             Unavailable::TangentDegraded {
                 var: spoken.clone(),
@@ -3709,6 +3744,24 @@ fn the_swept_rows_say_one_recourse_marked() {
             editor_core::ParseError::RatioPartNotInteger {
                 pos: 3,
                 text: "1.5/2".to_owned(),
+            }
+            .to_string(),
+        ),
+        (
+            "RangeRefusal::CountSlot",
+            editor_core::RangeRefusal::CountSlot {
+                node: held(5, "Extrude"),
+                slot: editor_core::SlotId::Distance,
+            }
+            .to_string(),
+        ),
+        (
+            "RangeRefusal::ParamIsDefined",
+            editor_core::RangeRefusal::ParamIsDefined {
+                param: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, 7),
+                    Some(VarName::from_static("width")),
+                ),
             }
             .to_string(),
         ),

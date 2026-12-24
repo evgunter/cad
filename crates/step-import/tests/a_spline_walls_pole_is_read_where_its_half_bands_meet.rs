@@ -93,7 +93,12 @@ fn a_spline_dome_turned_off_its_quadrants_parts_at_its_pole() {
 fn a_moved_spline_dome_parts_at_its_pole() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("a band");
-    let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "the dome's turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, -2.0, 0.5),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = RigidMotion::rotation(axis, 0.7)
         .unwrap()
         .translated(Vec3::new(3.0, -1.25, 0.5))
@@ -106,7 +111,7 @@ fn a_moved_spline_dome_parts_at_its_pole() {
 /// alone and the four that share a meridian.
 fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
     let tol = Tol::witness();
-    let imported = import_step(&fixture(path), &ImportOptions::default(), tol)
+    let imported = import_step(fixture(path), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("{path} imports: {e_at}", e_at = e.render()));
     let StepImport::Solid { body, .. } = imported else {
         panic!("{path} is a solid");
@@ -182,7 +187,7 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
 fn a_spline_dome_is_embedded_whole() {
     let tol = Tol::witness();
     for path in ["spline-pole/dome.step", "spline-pole/dome30.step"] {
-        let imported = import_step(&fixture(path), &ImportOptions::default(), tol)
+        let imported = import_step(fixture(path), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{path} imports: {}", e.render()));
         let StepImport::Solid { body, .. } = imported else {
             panic!("{path} is a solid");

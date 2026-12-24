@@ -81,7 +81,8 @@ keys all read, and a test holds this copy to it.
 - **Text typed in a field and not in the document goes with what the
   field was of**, and the status line says so: by an Undo or a Redo, by
   the button or by the key, by a Delete, and, in the profile editor, by
-  selecting something else.
+  selecting something else. Text refused in a step's field is that
+  step's: a change to the other rows leaves it there.
 - **A page has only the keys that a browser gives it.** Ctrl+N is the
   browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
   them.
@@ -147,13 +148,16 @@ its state on the row (`= t`, `5..20 mm`).
   the number it was, to the last digit.
 - **Text that is refused stays in the field**, a variable's row and the
   placement editor's fields included, with the reason under it,
-  until something else lands or Escape puts back the document's value.
+  until the field takes another entry or Escape puts back the document's
+  value. Each field keeps its own, whatever another refuses.
   If the document comes to accept it, the line under the field says that
   it is not entered yet, and Enter enters it.
 - **A count is a whole number.** One typed with a fraction is refused, and
-  never cut to the whole number under it. `2.0` is `2`. *Not yet* in a
-  form's own count, as which copy of a pattern to read
-  ([its row](../../work/ux/a-count-in-a-form-cuts-its-fraction.md)).
+  never cut to the whole number under it. `2.0` is `2`. A form's own
+  count, as which copy of a pattern to read, is the same: it reads `1 + 1`
+  as `2`, holds a number and so reads no variable, and refuses a number
+  past its ends as well. A form is not committed over a count whose field
+  shows text that it refused.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -210,21 +214,51 @@ number that would cover a label is left out, but the lit step's never is.
   reordering that has to get worse before it gets better is greyed:
   remove the step, and insert it where it goes. A move past a step that
   is already refused cannot be judged, so it is offered.
+- **A choice that the document could not hold is greyed, with why**: a
+  circle or a rectangle on a row of a loop that has other steps, since
+  each is a whole loop; and another verb, another arc form or the start
+  as the end, where the step would no longer have an argument that an
+  expression drives. A number written over the expression first frees
+  the choice.
 - Some steps are shown as written, because they run against a trace or a
   written coordinate. The editor cannot test such a step by itself. So a
-  move of it, or of a row after it, is let through, and the draft is
-  refused if the move is wrong. A move before it is greyed only where
+  move of it, or of a row after it, is let through, and the profile fails
+  at that step if the move is wrong. A move before it is greyed only where
   the path is certain to build less. One that is let through can still
   break the path: at the written step or after it, where a later step
   decides, where the path had already stopped, or at the last row before
   the written one. Such a profile is drawn by its evaluation, so it has
   no step numbers, and clicking its segments opens no row.
 
-**Extrude** and **Revolve** insert their node at default values and
-select it, so its values are edited in its rows. A revolve's axis starts
-one profile's width clear of the profile, so that every profile makes a
-ring. It reads the profile as evaluated, so **Revolve** waits for that
-evaluation.
+**Extrude** inserts its node at a default depth and selects it, so its
+values are edited in its rows.
+
+**Revolve…** asks for the line that the profile turns about, since no
+default is one that a person would keep. The picture offers the
+profile's straight sides and its x and y axes, dashed. The one under the
+pointer is lit and named, and the click on it makes the revolve, a whole
+turn, as one undo step. Escape leaves nothing behind. A line that the
+profile cannot turn about keeps the profile's colour, and its hover says
+why: an arc is no line, and a line with the profile on both sides of it
+would turn it through itself. That verdict is the kernel's own, asked
+without building (`sweep::revolve_admits`). Where a side runs along an
+axis, a click on the side takes the side, so the revolve follows it.
+Until a change of the profile has been evaluated its lines have no
+verdict, so none is on offer and a hover says that. An outline that has
+not closed has none either, and the panel says what it still needs.
+
+**New axis line**, a button of the same panel, is for a turn that none of
+the profile's lines will do, such as a ring from a circle about the
+origin, and needs no pointer. It turns the profile about its y axis moved
+clear of it by at least the profile's width. That place is only a start,
+so the line's slides and its spin are rows, and the keyboard is in the
+first.
+
+**A revolve's axis is a row of its Properties**: the line in the same
+words, **Re-pick…**, which is the same pick, and **Flip**, which negates
+the angle as it stands when it is pressed, one just typed included. An
+axis moved off the profile's x or y axis has its slides and
+its spin as rows under it.
 
 **An instance wears `↻`** where its part's file holds another version
 than the one that it pins. **Accept updated version** moves every
@@ -498,6 +532,7 @@ changes the rule above.
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
+| `app::drawn` | what is drawn, as one value: the index, the run it is of, and what that run's checks said |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
@@ -673,10 +708,55 @@ compile until its empty value is written there.
 
 `LandedRun` is the same rule for one run: the evaluation, the document
 that it answers, and all that was gathered from the pair. As one value
-they cannot come from two runs. What is certified later settles into it
+they cannot come from two runs. What is answered later settles into it
 by its generation, and an answer for a run since replaced is dropped. It
 keeps the gathered body, so that the display fit need not gather it
 again.
+
+**The picture lands when it is worked out, and its checks follow it.** A
+picture reads the evaluation and nothing of the checks, so a run lands
+and is drawn, and its product is gathered and checked at rest by a worker
+of its own (`evalseam::CheckService`), beside the run that comes next.
+The next landing stops that job. While landings come faster than their
+checks, as in a drag beside an overlap, no checks are finished, and the
+last landing's are. Until they are in, the report reads every check
+pending, as it reads the coincidence door that follows them, and a reader
+of the product says nothing of it (`DocSession::checking`) or, where it
+cannot do without, gathers for itself.
+
+**A worker takes the newest request the moment it is free**
+(`evalseam`'s `Coalescing`). The window puts requests and never starts
+one, so a move that comes while a run is busy costs that run and none
+after it.
+
+**What is drawn is one value** (`app::drawn::Drawn`): the index that the
+picture is made of, the run that it is of, and what that run's checks
+said. The picture, its marks, the placement preview, the badges and the
+words of the Checks window all read it, so they are of one run however
+far the landed one is ahead. What acts and what is picked reads the
+landed run, and only while that is the run drawn. It keeps one earlier
+evaluation alive while its picture is up, and those whose index is still
+being built, at most two.
+
+- An index that a newer run overtakes is drawn where it is newer than the
+  picture, so a drag whose runs land faster than their indexes are built
+  draws at the pace of the index. It answers no pick: the cache holds an
+  index only of the landed run.
+- An undo, a redo or a gesture given up goes back to a document there
+  was. An index of a run asked for before that is no step on the way
+  (`DocSession::forward_from`), and is not drawn.
+- What the checks said of the run before stands until the new run's are
+  in: the badges, and the Checks window's rows, whose acts stand in their
+  place and cannot be pressed, with a line that says they are of the
+  picture before.
+- The checks badge counts what the window lists, so the two are taken
+  together, as soon as the checks are in. Where the coincidence door is
+  still out by then, the badge says that more is pending only once that
+  has taken long; it says so at once where nothing is found and it
+  counted something before.
+- **A mark of work under way comes once the work has taken long**, today
+  a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
+  "pending" from then on, and no sooner.
 
 Three things are not in it, since each is about something else:
 
@@ -692,7 +772,9 @@ Three things are not in it, since each is about something else:
 The panes ask their questions again on every frame, so **a question of
 one node is one the document answers without walking itself**: it keeps
 the table (`editor-core`'s `src/kept.rs`), and no pane keeps one of its
-own to be cleared. `tests/frame_steps.rs` holds that a frame of a
+own to be cleared. That holds for what a thing is called too:
+`spaces::name_of` reads `Doc::space_index`, and `props::variable_label`
+`Doc::first_reader`. `tests/frame_steps.rs` holds that a frame of a
 document already drawn builds none of those tables and binds no
 environment of the variables. It does not see a plain loop over the
 nodes or the variables for each row.
@@ -783,8 +865,8 @@ state is a strong sign, and does not decide it. `frame`'s header has the
 hard cases.
 
 **Each carries its `Subject`**: the stream of events whose next event
-makes it the wrong answer, as the camera, the cursor, the document or
-the picture. The subject never decides the channel. A message is stored,
+makes it the wrong answer, as the camera, the cursor, the document, the
+picture or a drag's moves. The subject never decides the channel. A message is stored,
 so the chrome retires it: on the next event of its subject, or, whole,
 on the next act that the document accepts. A badge goes when what it
 reads does.
@@ -844,10 +926,22 @@ fix it, which `recourse` turns into offers.
   names the node. Callouts leave most of the picture free, and those
   left out are counted in one corner. Which are tried does not depend on
   the camera, and one that loses its point does not push another.
-- **The status section** in the Properties pane says all of it, and is
-  the only place that does.
+- **The Properties pane** says all of it, once, and is the only place
+  that does: in the node's status section, or, for a refusal of a
+  profile's steps, in the profile editor under it.
 - **The graph's box** has a glyph in its tone, and no words. **The
   toolbar** names each failed node as a link.
+- **An unfinished outline is no failure** ("A create gesture commits the
+  node"). Its box has a quiet glyph of its own, the profile editor says
+  what it still needs, the picture draws it as it draws any profile, and
+  no callout and no toolbar link names it.
+- **What is said of a profile's steps stands where the person writes
+  them**, since the rows scroll and what stands over them can be out of
+  sight. A refused step is said under its row, what a loop needs to close
+  under that loop's rows, beside **Add step**, and what is wrong with the
+  loops together under all of them. The status section over the editor
+  names the state, with a link that brings those words into view ("failed
+  at step 31 of loop 1"), and says the whole where the editor is not open.
 - **A broken requirement is no failure, and is drawn where one is.**
   Its node evaluated, and its answer is that the part is not what was
   asked for. `nodes::Requirement` is that one value: broken, undecided,
@@ -1084,11 +1178,13 @@ What follows:
   until something reads the profile, and then as that node's failure. A
   step that cannot follow the one before it is a failure, said at that
   step. A row with no verb yet has nothing to write, and is the
-  editor's. *Not yet*: an outline is held as a draft until it closes
-  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
-- **A change that the document's door refuses** is held as a draft with
-  its reason, and is committed whole with the first later change that
-  makes it pass. Undo takes back a held change first (`src/offer.rs`).
+  editor's: an undo takes it back while adding it was the last change,
+  and steps the history otherwise. It then stays, unless what is undone
+  is the step that it stands beside.
+- **A change to a placement that the document's door refuses** is held as
+  a draft with its reason, and is committed whole with the first later
+  change that makes it pass. Undo takes back a held change first
+  (`src/offer.rs`).
 - **No label is proposed.** The node is "Kind N" until someone renames
   it. An added part already has a name, its file's, and is called by it:
   `pin 1`.
@@ -1113,8 +1209,7 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
 - **Each choice in a tool says on hover what a person would use it for**,
-  in one sentence. *Not yet* in the profile editor's arc menus
-  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
+  in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
@@ -1211,8 +1306,7 @@ member's frame.
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
 family's own binder. *Not yet*: a combine cannot read one member of a
-family that something copies, because what that does to the copy is not
-decided
+family that a list shows whole or that something copies
 (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
 
 ## The picture
@@ -1299,7 +1393,8 @@ the two sides of a plane are named by the way that it points.
 
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
-is selected, and cannot be picked.
+is selected, and cannot be picked. While a line is picked for a new
+revolve, no other revolve's axis is drawn among the lines on offer.
 
 **The viewport carries its bearings.** The picture is fitted to what is
 drawn, so a small part and a large one look alike. So a triad shows the
@@ -1446,6 +1541,12 @@ world on someone's behalf. An inserted part gets a new space of its own.
 It is drawn clear of the rest by a display frame, which is nobody's work:
 when it goes, nothing is said, unless a person has moved the part since.
 
+- **A feature takes the place of exactly the bodies it reads, in the
+  lists that show them.** A list is a `⊔` or the product. An entry whose
+  bodies were all read gives way to the result, and a family of which one
+  member was read stays, less that member, beside the result. *Not yet*
+  for one member of a family that a list shows whole
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
@@ -1461,8 +1562,15 @@ when it goes, nothing is said, unless a person has moved the part since.
 it** (Ev, PRs 6269 and 6600). A tool writes no placement, and changes no
 target, that its button does not say. So where a combine's operands are
 in two spaces, its button says what it will place or move, and is
-offered only where that lands with nothing left broken and nothing drawn
-moves. Otherwise the panel says what is in the way.
+live only where that lands with nothing left broken and nothing drawn
+moves. Otherwise it is greyed, and the panel says what is in the way.
+
+**A tool of the Combine menu greys its commit where the press would be
+refused, and says why under it**, as other controls that cannot be used
+do. The press is tried on a scratch copy of the document at each pick. A
+missing pick, a count not entered and a run not landed yet grey the
+commit in the same way. *Not yet*: the other tools' commits are not tried
+(`work/ux/a-tool-outside-the-combine-menu-offers-a-commit-the-door-refuses.md`).
 
 **A delete splices.** Each reader of the deleted node is handed the body
 that the node continued (a fillet's input), and a node that continued

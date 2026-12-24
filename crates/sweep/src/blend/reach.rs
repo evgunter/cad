@@ -30,11 +30,9 @@
 //! through the edge point (a chamfer's: the supports and the strip's
 //! plane). Over plane supports these bounds ARE the cross-section; over
 //! a curved support they enclose it. A chamfer between coaxial supports
-//! adds the chord from the edge to its foot on each circle the band lies
-//! outside of, which cuts off what lies past the foot; and where its
-//! generator leaves a circle it is inside of behind the edge, that
-//! support bounds the region by the circle or the line across it at the
-//! edge, whichever a point is inside.
+//! adds, ahead of the edge alone, the chord from the edge to its foot on
+//! each circle the band lies outside of, which cuts off what lies past
+//! the foot.
 //!
 //! - A straight link runs over the edge's window, closed at each end by
 //!   the plane of the face it runs into, and the window widens by the
@@ -57,6 +55,68 @@
 //! - A mixed corner's patch: the torus's section between `E` and the
 //!   odd band over the wedge between the pair's rests, or the mitred
 //!   strip's prism between its mitres ([`mixed_corner_reach`]).
+//!
+//! # Why no bound cuts the band
+//!
+//! A bound that left out a point of the band would hide what stands
+//! there, and the carve would build through it. Each holds at every size
+//! the room admits. The cross-section `K` is what the two supports' traces
+//! from the edge `P` to the feet, and the blend's own trace between the
+//! feet, enclose; each support's stretch turns less than a half turn, and
+//! in polar form about `P` the wedge between the traces is `θ ∈ [0, π)`. A
+//! set with no hole in it holds `K` where it holds `K`'s boundary.
+//!
+//! *A fillet* (ball centre `C`), at a rim or along a ruling:
+//! - **A support's side.** The ball lies on that side of the whole line or
+//!   circle, so the other support's foot does. The other stretch starts at
+//!   `P` into that side, and a circle or line meets the trace once more at
+//!   most: it would end on the far side if it had crossed.
+//! - **The sector.** Between the contacts, facing `P`, the ball turns less
+//!   than a half turn: a half turn is where the two offset traces touch,
+//!   and the room ends there. Each stretch, less than a half turn of a
+//!   circle whose centre is on its own ray's line, stays on its side of
+//!   both rays.
+//! - **Outside the ball.** The supports touch the ball and do not enter it.
+//! - **The disk through `P`.** On each stretch the distance from `C` grows
+//!   all the way from the foot to `P`.
+//!
+//! *A chamfer* of setback `d`, on two coaxial traces. The chords from `P`
+//! to the feet are both `d` long and stand `Δ ∈ (0, π)` apart
+//! ([`super::arms::setback_room`]); `K` is their triangle, with a cap added
+//! where the band is inside a circle and one taken off where it is outside.
+//! - **The generator.** The triangle's angle at a foot is below a right
+//!   angle, and so is the angle a cap adds there.
+//! - **A line's side.** A cap turns no farther from the line than the other
+//!   trace's tangent, `θ < π`.
+//! - **Outside a circle.** The room has the generator leave its foot off
+//!   the circle, and a line that leaves a disk does not return; the other
+//!   stretch then ends outside, so it has not crossed.
+//! - **Inside a circle**, where the other foot is in it: the triangle is,
+//!   and the other stretch ends inside, so it has not crossed.
+//! - **Inside a circle or behind the line across it at `P`**, where the
+//!   other foot is not. Ahead of that line and beyond its own foot's
+//!   direction, `K` reaches at most `d` from `P`, and the circle more.
+//! - **The chord on a circle the band is outside of, or behind `P`.** The
+//!   triangle is on its side. The other support's cap passes the chord's
+//!   line only at more than a half turn from the chord and, `Δ` and the
+//!   cap's own angle being below `π` and `π/2`, at less than three quarters
+//!   of one: behind `P`.
+//!
+//! *Everywhere:*
+//! - **A cone's side** is its own nappe's line, on which `P` and the foot
+//!   lie. Its distance is zero on both nappes, and past the apex the band
+//!   may reach into the other, which is no part of the support.
+//! - **A plane support's side** holds a straight link's cross-section, a
+//!   wedge's corner between two planes.
+//! - **An end plane** (a cap, a mitre, a section, a mixed cut) is where the
+//!   band stops, with the edge's other end on the band's side of it.
+//! - **The window along a straight spine** is widened by the
+//!   cross-section's whole run along each end plane.
+//! - **An arc's wedge** holds a piece under a half turn, its middle inside.
+//! - **The box** holds everything within `K`'s reach of its spine point:
+//!   a fillet's disk, and a chamfer's `d`.
+//! - **A corner patch's bounds** hold its extreme points, where each is
+//!   built ([`corner_reach`], [`mixed_corner_reach`]).
 //!
 //! # The meter
 //!
@@ -277,17 +337,52 @@ enum SheetFn<T: Real> {
     /// `σ·(ρ·cos − |z − q|·sin)`, `|σ| = 1`: a cone about the axis with
     /// its apex at `z = q`, on both nappes.
     Cone { q: T, cos: T, sin: T, sigma: T },
-    /// `σ·min(|(ρ, z) − (p, q)| − r, α·ρ + β·z + γ)`, with `α² + β² = 1`
-    /// and `|σ| = 1`: inside a circle, or behind a line.
-    CircleOrBehind {
-        p: T,
-        q: T,
-        r: T,
+    /// `σ·min(f(ρ, z), α·ρ + β·z + γ)`, with `α² + β² = 1` and
+    /// `|σ| = 1`: where `f` holds, or behind a line.
+    OrBehind {
+        of: Ahead<T>,
         alpha: T,
         beta: T,
         gamma: T,
         sigma: T,
     },
+}
+
+/// What a [`SheetFn::OrBehind`] reads ahead of its line.
+#[derive(Clone, Copy, Debug)]
+enum Ahead<T: Real> {
+    /// `|(ρ, z) − (p, q)| − r`.
+    Circle { p: T, q: T, r: T },
+    /// `α·ρ + β·z + γ`, with `α² + β² = 1`.
+    Line { alpha: T, beta: T, gamma: T },
+}
+
+impl<T: Real> Ahead<T> {
+    fn sheet(self) -> SheetFn<T> {
+        match self {
+            Self::Circle { p, q, r } => SheetFn::Circle {
+                p,
+                q,
+                r,
+                sigma: T::one(),
+            },
+            Self::Line { alpha, beta, gamma } => SheetFn::Line { alpha, beta, gamma },
+        }
+    }
+
+    /// This, or behind the line through `at` square to `toward`, a
+    /// vector of the sheet that points ahead.
+    fn or_behind(self, at: (T, T), toward: (T, T)) -> SheetFn<T> {
+        let len = (toward.0.powi(2) + toward.1.powi(2)).sqrt();
+        let (alpha, beta) = (toward.0 / len, toward.1 / len);
+        SheetFn::OrBehind {
+            of: self,
+            alpha,
+            beta,
+            gamma: -(alpha * at.0 + beta * at.1),
+            sigma: T::one(),
+        }
+    }
 }
 
 impl<T: Real> SheetFn<T> {
@@ -298,18 +393,13 @@ impl<T: Real> SheetFn<T> {
                 sigma * (((rho - p).powi(2) + (z - q).powi(2)).sqrt() - r)
             }
             Self::Cone { q, cos, sin, sigma } => sigma * (rho * cos - (z - q).abs() * sin),
-            Self::CircleOrBehind {
-                p,
-                q,
-                r,
+            Self::OrBehind {
+                of,
                 alpha,
                 beta,
                 gamma,
                 sigma,
-            } => {
-                let circle = ((rho - p).powi(2) + (z - q).powi(2)).sqrt() - r;
-                sigma * circle.min(alpha * rho + beta * z + gamma)
-            }
+            } => sigma * of.sheet().at(rho, z).min(alpha * rho + beta * z + gamma),
         }
     }
 
@@ -344,19 +434,17 @@ impl<T: Real> SheetFn<T> {
                 let z_far = a.abs().max(b.abs());
                 signed(sigma, r0 * cos - z_far * sin, r1 * cos - z_near * sin)
             }
-            Self::CircleOrBehind {
-                p,
-                q,
-                r,
+            Self::OrBehind {
+                of,
                 alpha,
                 beta,
                 gamma,
                 sigma,
             } => {
                 let rect = [r0, r1, z0, z1];
-                let (near, far) = rect_distance(rect, p, q);
+                let (near, far) = of.sheet().range(rect);
                 let (lo, hi) = Self::Line { alpha, beta, gamma }.range(rect);
-                signed(sigma, (near - r).min(lo), (far - r).min(hi))
+                signed(sigma, near.min(lo), far.min(hi))
             }
         }
     }
@@ -381,18 +469,14 @@ impl<T: Real> SheetFn<T> {
                 sin,
                 sigma: sigma * w,
             },
-            Self::CircleOrBehind {
-                p,
-                q,
-                r,
+            Self::OrBehind {
+                of,
                 alpha,
                 beta,
                 gamma,
                 sigma,
-            } => Self::CircleOrBehind {
-                p,
-                q,
-                r,
+            } => Self::OrBehind {
+                of,
                 alpha,
                 beta,
                 gamma,
@@ -1160,16 +1244,6 @@ struct Station<T: Real> {
     c: Option<(Point3<T>, T)>,
 }
 
-impl<T: Real> Station<T> {
-    /// The mean of the edge point and the two feet: inside every
-    /// half-space the three lie in, and so what orients a plane the band
-    /// ends at. It is not inside a curved support's side
-    /// ([`support_side`]).
-    fn middle(&self) -> Point3<T> {
-        centroid(&[self.p, self.fa, self.fb])
-    }
-}
-
 fn station<T: Decide, S: LinkSite>(
     link: &Link<T, EdgeBlend<T>, S>,
     p: Point3<T>,
@@ -1247,7 +1321,6 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     };
     let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
     let tau = UnitVec3::squared(end - start);
-    let q = st.middle();
     let mut cross = Vec::new();
     let mut sides = Vec::new();
     let mut exact = true;
@@ -1312,6 +1385,11 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     let mut skip = Vec::new();
     for (idx, here) in ends_at.iter().enumerate() {
         let pv = point(here)?;
+        // The band's side of every plane it ends in here: the edge's
+        // other end, since the whole edge lies on one side of each. No
+        // mean of the cross-section will do: a plane that leans over a
+        // short edge has the feet of its middle station behind it.
+        let q = [end, start][idx];
         let vertex = match *here {
             WindowEnd::Vertex { v, edge } => Some((v, edge)),
             WindowEnd::Contact { .. } => None,
@@ -1676,15 +1754,14 @@ fn circular_reach<T: Decide + Bounds>(
         slack,
     };
     let mut bounds = Vec::new();
-    // The supports, read about the band's axis. A chamfer's generator may
-    // leave the circle of a support it is inside of behind the edge, where
-    // the support does not go on ([`super::arms::setback_room`]). There
-    // the band lies in the circle or behind the line across it at the
-    // edge, and a face on the support's surface is metered like any other,
-    // since it may stand in the band.
+    // The supports, read about the band's axis. Why each holds the whole
+    // band is in "Why no bound cuts the band" above.
     let ps = sheet(st.p);
     let mut exact = link.start() == link.end();
     let mut sides = Vec::new();
+    // The feet on the circles the band lies outside of, each with the
+    // other foot: a chamfer's chords, below.
+    let mut chords = Vec::new();
     for (f, foot, other) in [(link.face_a, st.fa, st.fb), (link.face_b, st.fb, st.fa)] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
@@ -1693,28 +1770,46 @@ fn circular_reach<T: Decide + Bounds>(
         };
         let on = support_side(body, link.convexity, f)?;
         let mut bound = g.scaled(sided(on, T::one()));
-        let past = {
-            let (r, z) = sheet(other);
-            ball.is_none() && certified_hi(bound.at(r, z)) >= 0.0
-        };
+        let (foot, other) = (sheet(foot), sheet(other));
+        let outer = on == geom_brep::SurfaceSide::Outer;
+        if outer && matches!(bound, SheetFn::Circle { .. }) {
+            chords.push((foot, other));
+        }
+        // Whether a face on the support's surface lies on the bound's zero
+        // set, so that it is not metered.
+        let mut on_zero = true;
+        let past = ball.is_none() && certified_hi(bound.at(other.0, other.1)) >= 0.0;
         match bound {
-            SheetFn::Circle { p, q, r, .. } if past && on == geom_brep::SurfaceSide::Inner => {
+            // Side of a circle the band leaves behind the edge.
+            SheetFn::Circle { p, q, r, .. } if past && !outer => {
                 // The circle's tangent at the edge, toward the foot.
-                let foot = sheet(foot);
-                let (dr, dz) = ((q - ps.1) / r, (ps.0 - p) / r);
+                let (dr, dz) = (q - ps.1, ps.0 - p);
                 let ahead = sign(dr * (foot.0 - ps.0) + dz * (foot.1 - ps.1));
-                let (alpha, beta) = (dr * ahead, dz * ahead);
-                bound = SheetFn::CircleOrBehind {
-                    p,
-                    q,
-                    r,
-                    alpha,
-                    beta,
-                    gamma: -(alpha * ps.0 + beta * ps.1),
-                    sigma: T::one(),
+                bound = if certified_lo(ahead.abs()) > 0.0 {
+                    Ahead::Circle { p, q, r }.or_behind(ps, (dr * ahead, dz * ahead))
+                } else {
+                    bound.scaled(T::zero())
                 };
+                on_zero = false;
             }
-            _ => sides.push(surface_key(body, f)?),
+            // Side of a cone: of the edge's own nappe, whose trace is a
+            // line. The other nappe is no part of the support, and where
+            // the band is outside the cone it may stand in the band.
+            SheetFn::Cone { q, cos, sin, .. } => {
+                let nappe = sign(ps.1 - q);
+                bound = SheetFn::Line {
+                    alpha: cos,
+                    beta: -sin * nappe,
+                    gamma: q * sin * nappe,
+                }
+                .scaled(sided(on, nappe.abs()));
+                let level = sheet(center).1;
+                on_zero = !outer || certified_lo((level - q) * nappe - reach) > 0.0;
+            }
+            _ => {}
+        }
+        if on_zero {
+            sides.push(surface_key(body, f)?);
         }
         bounds.push((Role::Side(f), in_sheet(bound, slack)));
     }
@@ -1758,31 +1853,28 @@ fn circular_reach<T: Decide + Bounds>(
         // A chamfer's cross-section lies between the supports above and the
         // generator, on P's side of it. A support that curves away from
         // the band (its ball side outside a circle) bulges into the
-        // triangle of the rim and the two feet, so the chord from the rim
-        // to its foot bounds the cross-section too: past the foot the
-        // support turns off and bounds nothing.
+        // triangle of the rim and the two feet and turns off past its
+        // foot, so ahead of the edge the chord from the rim to the foot
+        // bounds the cross-section too.
         None => {
             let (pa, pb) = (sheet(st.fa), sheet(st.fb));
+            // The line through `p` and `q`, negative on the side of `on`.
             let half = |p: (T, T), q: (T, T), on: (T, T)| {
                 let (dr, dz) = (q.0 - p.0, q.1 - p.1);
                 let len = (dr.powi(2) + dz.powi(2)).sqrt();
-                let line = SheetFn::Line {
-                    alpha: -dz / len,
-                    beta: dr / len,
-                    gamma: (dz * p.0 - dr * p.1) / len,
-                };
-                in_sheet(line.scaled(-sign(line.at(on.0, on.1))), T::zero())
+                let (alpha, beta) = (-dz / len, dr / len);
+                let gamma = (dz * p.0 - dr * p.1) / len;
+                let w = -sign(alpha * on.0 + beta * on.1 + gamma);
+                (alpha * w, beta * w, gamma * w)
             };
-            bounds.push((Role::Band, half(pa, pb, ps)));
-            for (f, foot, other) in [(link.face_a, pa, pb), (link.face_b, pb, pa)] {
-                let round = matches!(
-                    surface_of(body, f)?,
-                    Surface::Sphere { .. } | Surface::Torus { .. }
-                );
-                if round && support_side(body, link.convexity, f)? == geom_brep::SurfaceSide::Outer
-                {
-                    bounds.push((Role::Other, half(ps, foot, other)));
-                }
+            let (alpha, beta, gamma) = half(pa, pb, ps);
+            let strip = SheetFn::Line { alpha, beta, gamma };
+            bounds.push((Role::Band, in_sheet(strip, T::zero())));
+            for (foot, other) in chords {
+                let (alpha, beta, gamma) = half(ps, foot, other);
+                let toward = (foot.0 - ps.0, foot.1 - ps.1);
+                let cut = Ahead::Line { alpha, beta, gamma }.or_behind(ps, toward);
+                bounds.push((Role::Other, in_sheet(cut, T::zero())));
             }
         }
     }
@@ -1838,9 +1930,8 @@ fn circular_reach<T: Decide + Bounds>(
         }
         // Over line traces (a plane, a cylinder) a whole closed rim's
         // bounds are its band's own cross-section revolved, and
-        // `at_strict` takes the slack the other way; a cone is read on
-        // both nappes and a sphere's or a torus's trace is a circle, so
-        // those stay bounds.
+        // `at_strict` takes the slack the other way; over a cone's, a
+        // sphere's or a torus's they are read as bounds alone.
         stretches.push(Stretch {
             core: if exact {
                 bounds.iter().map(|(_, b)| b.clone()).collect()
@@ -2549,7 +2640,7 @@ fn sheet_clip<T: geom_brep::ScalarLanes>(
     let (z0, z1) = cover.range_along(a.get());
     // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let near = topo::face_nearest(body, face, &cover, &axis, band);
-    let (_, far) = cover.distance_range(&axis);
+    let far = cover.farthest_from(&axis);
     Some([near, far, z0 - base, z1 - base])
 }
 
@@ -3029,17 +3120,34 @@ fn edge_in_core<T: Decide>(
 /// of every one; a tie on the margin's upper end names the least entity
 /// ([`entity_order`]), so the refusal is the same in every read order.
 ///
+/// A request asked only whether it builds ([`Ask::Whether`]) is not
+/// metered past its first bound: that settles it as every bound does.
+///
 /// An inside reading the carve consumes is a cycle on a straight band's
 /// cap or support strip ([`TakenRing`]), a face of the prism over such rings
 /// ([`prism_inside`]) or a face inside a straight band's exact core:
 /// only when every inside reading is one does the request build
 /// ([`Consumed`]); otherwise it refuses `WhollyInside`.
 pub(crate) struct Unclear<T> {
+    ask: Ask,
     bound: Option<(T, BlendError)>,
     inside: Option<(T, BlendError)>,
     rings: Vec<TakenRing<T>>,
     faces: Vec<(FaceKey, EdgeKey)>,
     unconsumed: bool,
+}
+
+/// **What a request is asked**: the refusal it owes, or only whether it
+/// builds. The two agree on whether it does, over every request; they
+/// differ in what a refusal costs, since naming the worst reading takes
+/// every one, each up to [`CELL_BUDGET`] cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ask {
+    /// The refusal, naming the worst of what it read: a blend door's.
+    Refusal,
+    /// Whether it builds: a try's (`build::answered`), whose refusal
+    /// may name any reading that is not clear.
+    Whether,
 }
 
 /// **A cycle a straight band takes, read wholly inside the face it lies
@@ -3144,12 +3252,25 @@ impl<T: Bounds> Unclear<T> {
     /// Nothing read yet.
     pub(crate) const fn new() -> Self {
         Self {
+            ask: Ask::Refusal,
             bound: None,
             inside: None,
             rings: Vec::new(),
             faces: Vec::new(),
             unconsumed: false,
         }
+    }
+
+    /// These readings, for a request asked `ask`.
+    pub(crate) fn asked(mut self, ask: Ask) -> Self {
+        self.ask = ask;
+        self
+    }
+
+    /// Whether what is read already is all that is asked: a bound
+    /// refuses whatever else is read.
+    fn settled(&self) -> bool {
+        self.ask == Ask::Whether && self.bound.is_some()
     }
 
     /// A reading certified neither clear, nor inside, nor crossing, its
@@ -3400,6 +3521,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     let decision = BlendDecision::FaceClearance;
     let classify_bound = |bound: T| classify(BlendSite::Chain, decision, Margin::of(bound), band);
     for reach in &reaches {
+        if unclear.settled() {
+            break;
+        }
         let rlo = reach.lo.to_array().map(certified_lo);
         let rhi = reach.hi.to_array().map(certified_hi);
         // A box clipped to the reach's: what of it lies in the reach lies
@@ -3413,6 +3537,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             (lo, hi)
         };
         for (face, fbox) in boxes.meeting(STRIP_FACES, rlo, rhi) {
+            if unclear.settled() {
+                break;
+            }
             if reach.skip.binary_search(&face).is_ok()
                 || reach.sides.contains(&surface_key(body, face)?)
             {
@@ -3492,6 +3619,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
                     continue;
                 };
+                // question-mark: not-a-search — every face must read clear, and the loop ends
+                // early only on a request already refused.
                 if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
                     return Err(BlendError::FaceClearance {
                         at: EntityId::Face(face),
@@ -3537,7 +3666,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // exact triangle certifies it for its cap.
                 let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
-                    let speed = geom::carrier_speed::speed_range(c).1.get();
+                    let speed = geom::carrier_speed::speed_sup(c).get();
                     curve_in_core(speed, &|t| c.eval(t), span, core, band)
                 };
                 let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);
@@ -3657,6 +3786,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             .iter()
             .filter(|r| apart(r) && !(removes && convexity_of(r.chain) == Convexity::Concave))
         {
+            if unclear.settled() {
+                break;
+            }
             let olo = other.lo.to_array().map(certified_lo);
             let ohi = other.hi.to_array().map(certified_hi);
             if (0..3).any(|k| ohi[k] < rlo[k] || rhi[k] < olo[k]) {

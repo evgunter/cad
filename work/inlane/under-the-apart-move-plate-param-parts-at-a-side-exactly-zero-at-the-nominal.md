@@ -2,8 +2,9 @@
 id: under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal
 kind: issue
 title: Under the apart move, plate_param parts at an enters_material whose margin is exactly zero at the nominal
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop]
@@ -20,3 +21,7 @@ Not traced: which vertex and bound the zero is read at. An authored tie
 that a move of every length breaks is a real turn, and then the row
 stays as it is and `revalue_plate_param` stays in step. (BOXFINISH
 solid-rays lane, 2026-12-23)
+
+## Closed (2026-12-24, tracker clean-up): merged into `under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane`
+
+The same question about the same instrument: whether a margin that is exactly zero at the nominal is an authored tie or a decision that should not reach a sign.

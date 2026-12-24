@@ -644,12 +644,12 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
 /// where the arm offers a tolerance to decide both; its own name where
 /// that tolerance, half ε over K, lies at or below `EPS_MIN` and is
 /// withheld (D4 ¶4), as at CI's 1e-12 row.
-fn sub_eps_arm_quotes() -> &'static str {
+fn sub_eps_arm_quotes() -> geom_core::Predicate {
     let b = band();
     if b.offer_deciding(0.5 * eps()).is_some() {
-        geom_brep::WedgeRead::ArmWedge.key()
+        geom_brep::WedgeRead::ArmWedge.erased()
     } else {
-        geom_brep::WedgeRead::Arm.key()
+        geom_brep::WedgeRead::Arm.erased()
     }
 }
 
@@ -699,7 +699,7 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
         (err.rung(), err.diag().predicate),
         (
             geom_brep::WedgeRung::Arm,
-            Some(geom_brep::WedgeRead::Arm.key())
+            Some(geom_brep::WedgeRead::Arm.erased())
         ),
         "zero extent"
     );

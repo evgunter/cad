@@ -194,7 +194,7 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
-/// The cover's ([`Cover::distance_range`]) holds on every face. On a
+/// The cover's ([`Cover::nearest_from`]) holds on every face. On a
 /// plane face the reading proves one more constraint: the distance from
 /// a point or a line, restricted to a plane, is strictly convex with its
 /// least at one point (the point's foot, the line's pierce), so where
@@ -212,7 +212,7 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> T {
-    let near = cover.distance_range(site).0;
+    let near = cover.nearest_from(site);
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
         return near;
@@ -239,7 +239,7 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         })
         .is_some();
     match boundary_cover(body, f) {
-        Ok(boundary) if out => near.max(boundary.distance_range(site).0),
+        Ok(boundary) if out => near.max(boundary.nearest_from(site)),
         _ => near,
     }
 }
@@ -564,8 +564,8 @@ fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> 
 }
 
 /// **Whether `f` has an outline** ([`FaceView::area_loops`]): a face
-/// with none (a lone-vertex outer loop) bounds no region, so no hull of
-/// its boundary holds it.
+/// with none ([`crate::NoOutline`]) may be all of its surface, so no hull
+/// of its boundary holds it.
 pub(crate) fn outer_bounds<T: Real>(f: FaceView<'_, T>) -> bool {
     f.area_loops().is_ok()
 }
@@ -577,9 +577,9 @@ pub(crate) fn outer_bounds<T: Real>(f: FaceView<'_, T>) -> bool {
 /// its carrier's region where that is bounded; where it is not (a plane,
 /// a cylinder, a cone), in the region its boundary bounds on that carrier
 /// ([`Surface::face_region`]: the boundary's convex hull, with a cone's
-/// apex unless `apex` is [`Apex::Off`]). `outer_cycle` is whether its
-/// outer loop is a cycle ([`outer_bounds`]); a lone-vertex loop bounds
-/// no hull. It reads no decision; the session box's first stage reads it
+/// apex unless `apex` is [`Apex::Off`]). `outlined` is whether it
+/// has an outline ([`outer_bounds`]); one with none is in no hull of its
+/// boundary. It reads no decision; the session box's first stage reads it
 /// with [`Apex::MayHold`].
 ///
 /// # Errors
@@ -588,12 +588,12 @@ pub(crate) fn outer_bounds<T: Real>(f: FaceView<'_, T>) -> bool {
 /// region, with the boundary's.
 pub(crate) fn face_cover_unproven<T: Decide>(
     surface: &Surface<T>,
-    outer_cycle: bool,
+    outlined: bool,
     apex: Apex,
     boundary: impl FnOnce() -> BoundaryCovered<T>,
 ) -> FaceCovered<T> {
     let carrier = surface.cover().map_err(FaceUncovered::of_carrier);
-    if !outer_cycle {
+    if !outlined {
         return carrier;
     }
     carrier.or_else(|mut why| match boundary() {
@@ -834,9 +834,8 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
 /// net), so the bound can stand past the face, which a reader that
 /// proves a support from it reads as a support not proven.
 ///
-/// `None` where it is not read: a face with no outline (a lone-vertex
-/// loop bounds no region, and the face can reach past its one point
-/// without bound), crests not read (a spline), a placeholder
+/// `None` where it is not read: a face with no outline
+/// ([`crate::NoOutline`]: it can reach past its boundary without bound), crests not read (a spline), a placeholder
 /// surface, a boundary edge with no cover, or a bound that is no finite
 /// number.
 pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
@@ -889,7 +888,7 @@ pub(crate) fn boundary_support_below<T: Decide>(
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance
-/// ([`face_cover`], [`Cover::distance_range`]), as a lever. It holds what
+/// ([`face_cover`], [`Cover::farthest_from`]), as a lever. It holds what
 /// bulges past the boundary (a sphere's far side, a cone's apex), and
 /// reads no null scaffolding as a bound.
 ///
@@ -906,7 +905,7 @@ pub(crate) fn face_reach_from<T: geom_brep::ScalarLanes>(
 }
 
 /// **The ball about `at` holding `face`**: out to its cover's far
-/// distance from `at` ([`face_cover`], [`Cover::distance_range`]), the
+/// distance from `at` ([`face_cover`], [`Cover::farthest_from`]), the
 /// region [`face_reach_from`] levers at.
 ///
 /// # Errors
@@ -1026,9 +1025,10 @@ fn reach_below<T: Decide>(
 }
 
 /// **How far a point of a face stands from `pivot`**: a lone vertex, or a
-/// closed carrier's farthest point ([`face_reach_below`]); the one place
+/// closed carrier's farthest point ([`face_reach_below`]), or a corner's
+/// from the line its wall turns about (`crate::draft`); the one place
 /// a face's reach from below is read off a point.
-fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
+pub(crate) fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
     // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
     // point door, now a point of the face read as the point it is).
     geom_brep::ExtentBall::point(point).lever_from(pivot)
@@ -2653,7 +2653,7 @@ pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Opt
 }
 
 /// **How near the edge comes to `q`, from below, for a reader that asks it
-/// of many points**: the near end of its cover's distance range, off the
+/// of many points**: its cover's nearest from the point, off the
 /// cover the edge keeps ([`run_edge_cover`]), or, on a spline, off the one
 /// its carrier keeps where it keeps what it reads
 /// ([`geom::Curve3::with_span_memo`]), in the form whose nearest reads the
@@ -2666,7 +2666,7 @@ pub(crate) fn run_edge_nearest(
     if matches!(carrier, geom::Curve3::Nurbs(_)) {
         return carrier.nearest_over(ParamWindow::new(t0, t1), q);
     }
-    Some(run_edge_cover(edge)?.distance_range(&Site::Point(q)).0)
+    Some(run_edge_cover(edge)?.nearest_from(&Site::Point(q)))
 }
 
 /// **How far `e` reaches from `pivot`, bounded from both sides**
@@ -3701,7 +3701,9 @@ pub(crate) mod face_support_rows {
     /// may stand past a face cut short of the apex.
     #[test]
     fn every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it() {
-        let unit = |v| geom_core::UnitVec3::new(v, "a row's axis", band()).unwrap();
+        let unit = |v| {
+            geom_core::UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).unwrap()
+        };
         let pose = |axis: Vec3<f64>, angle: f64, by: Vec3<f64>| {
             geom_core::RigidMotion::translation(by)
                 .unwrap()
