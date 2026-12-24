@@ -202,14 +202,14 @@ fn fused_incoming(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathE
 enum Outcome {
     /// The door refused typed for the stored form: the predicate and
     /// margin it names.
-    DoorStoredForm(&'static str, f64),
+    DoorStoredForm(geom_core::Predicate, f64),
     /// The door escalated (in band), naming the predicate.
     DoorEscalated(String),
     /// The door refused for some other reason.
     DoorOther(String),
     /// The door refused it because the scene cannot resolve the stored
     /// arc's carrier — the OTHER loss, whose levers run the other way.
-    DoorSceneResolution(&'static str, f64),
+    DoorSceneResolution(geom_core::Predicate, f64),
     /// Built, and validation accepted it.
     Validates,
     /// Built, and validation refused it FOR ITS DECLARATION — the one
@@ -222,14 +222,17 @@ enum Outcome {
 fn outcome(built: Result<ConstructedLoop<f64>, PathError<f64>>) -> Outcome {
     match built.map_err(|e| e.refusal().clone()) {
         Err(PathError::FilletArcFlattenedInStorage { gate, margin, .. }) => {
-            Outcome::DoorStoredForm(gate.key(), crate::common::told(&margin))
+            Outcome::DoorStoredForm(gate.erased(), crate::common::told(&margin))
         }
         Err(PathError::FilletCarrierBelowSceneResolution { gate, margin, .. }) => {
-            Outcome::DoorSceneResolution(gate.key(), crate::common::told(&margin))
+            Outcome::DoorSceneResolution(gate.erased(), crate::common::told(&margin))
         }
-        Err(PathError::Escalated { source, .. }) => {
-            Outcome::DoorEscalated(source.predicate.unwrap_or("?").to_string())
-        }
+        Err(PathError::Escalated { source, .. }) => Outcome::DoorEscalated(
+            source
+                .predicate
+                .unwrap_or(geom_core::UNNAMED_PREDICATE)
+                .to_string(),
+        ),
         Err(e) => Outcome::DoorOther(e.to_string().chars().take(90).collect()),
         Ok(lp) => match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
             Ok(_) => Outcome::Validates,
@@ -515,7 +518,8 @@ fn r2_k_count_per_fillet() {
             let bracket = Bracket::open();
             let out = build(theta, R);
             let rec = bracket.finish();
-            let mut hist: std::collections::BTreeMap<&'static str, usize> = Default::default();
+            let mut hist: std::collections::BTreeMap<geom_core::Predicate, usize> =
+                Default::default();
             for v in &rec.verdicts {
                 *hist.entry(v.predicate).or_default() += 1;
             }
