@@ -31,9 +31,8 @@
 //!
 //! The SSI's boundary pass calls this on the four sides of a wall's
 //! knot rectangle (`super::boundary`). Limb 3's side arm reads any
-//! stretch of a side through [`SectionReader`]: the same pieces cut to
-//! the stretch ([`Stretch`]), its distance and its refined sign read as
-//! the whole side's are.
+//! stretch of a side through [`SectionReader`]: the same pieces, each cut
+//! to the stretch, and its distance read over them.
 
 use crate::ssi::boundary::BoundaryRead;
 use geom::NurbsCurve3;

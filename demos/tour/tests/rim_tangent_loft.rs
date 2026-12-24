@@ -54,7 +54,7 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
     );
 }
 
-/// Where the bulb ∪ the loft stops. At 1e-6 and 1e-9 it is joined and
+/// Where the bulb ∪ the loft stops, at every ε. It is joined and
 /// described, and stops at the guard that no section loop went unseen: the
 /// section of the neck's outer cylinder and a spline wall of the loft is
 /// not listed, since a side of the wall touches the cylinder past the
