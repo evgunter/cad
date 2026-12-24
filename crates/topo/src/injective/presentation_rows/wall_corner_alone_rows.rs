@@ -160,21 +160,27 @@ impl Corner {
     }
 
     /// Whether the chart point is on [`Self::face`], within the two edges'
-    /// reach of the vertex: the segment to it from a point of the face close to
-    /// the vertex, on the middle of the corner's angle, crosses the two edges an
-    /// even number of times. So a wall that comes back past the line's
-    /// continuation is read as it lies.
-    fn holds(self, (u, v): (f64, f64)) -> bool {
+    /// reach of the vertex, as seen from two points of it: rounding decides a
+    /// segment that grazes the vertex, and no far point grazes it from both.
+    fn holds(self, p: (f64, f64)) -> bool {
+        self.sees(1.0 / 3.0, p) && self.sees(2.0 / 3.0, p)
+    }
+
+    /// Whether the segment to the chart point from a point of the face close to
+    /// the vertex, `part` of the corner's angle round from the line, crosses the
+    /// two edges an even number of times. So a wall that comes back past the
+    /// line's continuation is read as it lies.
+    fn sees(self, part: f64, (u, v): (f64, f64)) -> bool {
         let at = self.at();
         let (su, sv) = (2.0 + 0.5 * self.t.cos(), 0.5);
-        let half = 0.5 * self.turns();
+        let turns = self.turns();
         let from = {
             let line = match self.kept {
                 Kept::Parallel => (self.line, 0.0),
                 Kept::Meridian => (0.0, self.line),
             };
-            let (sin, cos) = half.sin_cos();
-            let by = 1e-5 * self.runs.0.min(self.runs.1) * sin;
+            let (sin, cos) = (part * turns).sin_cos();
+            let by = 1e-5 * self.runs.0.min(self.runs.1) * (0.5 * turns).sin();
             (
                 at.0 + by * (line.0 * cos - line.1 * sin) / su,
                 at.1 + by * (line.1 * cos + line.0 * sin) / sv,
