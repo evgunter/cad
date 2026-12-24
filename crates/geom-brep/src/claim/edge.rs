@@ -762,7 +762,7 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
     ) -> Result<bool, Unread> {
         // A foot has moved at most twice as far as its point.
         let two = V::integer(2);
-        let run = two * two * half_length(&self.part.carrier, ascending(run));
+        let run = V::integer(4) * half_length(&self.part.carrier, ascending(run));
         let gap = (q - foot.at).norm();
         let within = |radius: Option<V>, gap| radius.is_none_or(|radius| at_least(radius, gap));
         // At the middle itself: no halving mends it.
