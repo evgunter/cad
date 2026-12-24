@@ -52,10 +52,13 @@ linear part's.
 
 ## Built (2026-12-24, `scalar/the-easy-owed-re-entries`)
 
-`pcurve_cache::coefficient_span` reads the swing of a channel whose `a` and
-`b` are both zero in value as `|a| + |b|`: the same zero, with no root taken.
-The choice is on the value alone (DL5.3), so a parameter that moves another
-slot changes nothing. No `f64` or `Interval` value moves.
+`pcurve_cache::coefficient_span` reads a channel whose `a` and `b` are both
+zero in value as the hull of its two end values, with no root taken. The
+choice is on the value alone (DL5.3), so a parameter that moves another slot
+changes nothing, and one that swings the channel reads a slope between the
+box's two sides
+(`rate_rows::a_swung_straight_channels_box_reads_a_slope_between_its_sides`).
+No `f64` or `Interval` value moves.
 
 `crates/sweep/tests/a_torus_walls_boxes_move_with_the_model.rs` differences
 every side's box on an elbow whose ends and radii move, and

@@ -18,11 +18,20 @@ Found by `a-place-is-an-f64-argument-answered-on-the-value-channel`, which the u
 `restated` and `reduced` take the count of turns (`periodic_nurbs::whole_turns`)
 and form the shift as `Period::times(turns)` of the period held at `T`. The
 returned piece's interior knots are the loop's own plus that shift. Its two
-ends are the asked span's numbers, each with the motion of the loop's end
-and of the shift added (zero in value, a tangent at a dual).
+ends are the asked span's numbers, entered opaque as before, each with the
+motion of the loop's end and of the shift added (zero in value, a tangent at
+a dual; the row below is red without either). Where no `i32` holds the
+count, `reduced` answers poison, as the view refuses.
 
 At `f64` the shift is the count times the period, once rounded, where it was
 a difference of two roundings: equal bits on a period of 1, which every loop
 the kernel makes has (`PeriodicNurbs3::interpolate`), and up to an ulp apart
 on another. `at_a_dual_a_whole_turns_shift_moves_with_the_period` differences
-a loop of period 0.7 that stretches. Nothing is left here.
+a loop of period 0.7 that stretches. At `Interval` such a period costs more
+(114 views of 400 that build became 100, and the widest evaluation went from
+1.1e-13 to 7.5e-13); at period 1 nothing moves.
+
+Nothing is left here. The two asked ends are a caller's `f64`s that can have
+been read off a value that moves, which is
+`an-edges-parameter-ends-enter-a-carrier-piece-as-constants`, and their one
+mark names it.

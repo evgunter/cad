@@ -4,6 +4,8 @@ kind: issue
 title: A torus's support along its axis, and a circle's extent along its axis, root the swing at zero, so a dual's cover has no tangent there
 status: open
 opened: 2026-12-24
+priority: P3
+cost: M
 ---
 
 
@@ -34,10 +36,20 @@ The same root, read off the code and not observed:
 
 No verdict moves with it: a dual decides on the value.
 
+Followed and clear (2026-12-24): `geom-brep`'s `harmonic_sup_scalar`, the
+same root over two zeros, and `harmonic_sup`, whose inner root is zero for
+every circle (`crates/geom-brep/src/harmonic.rs`). Every reader makes them a
+term of a certificate's bound or the margin of a class gate, which a dual
+decides on the value; the readers of a stored bound ask
+`CertifiedEnclosure` or `Certifies`, which no dual implements. So no dual
+that needs the tangent is known to reach either.
+
 ## What would close it
 
-At a zero read on the value, the swing is `|p| + |q|`: the same zero, with
-a tangent (`pcurve_cache.rs` `coefficient_span` says why). The covers are
+At a zero read on the value, form the end from the parts and take no root,
+as `pcurve_cache.rs` `coefficient_span` does. `|p| + |q|` is the same zero
+too, but where it then passes several ties of `min` and `max` it can read a
+slope that neither side has. The covers are
 bounded on `Real`, which has no value read, so either the bound rises to
 `SpanLocate` or the reading is one step of `geom-core` that every such
 root calls. The row above then reads all three axes.
