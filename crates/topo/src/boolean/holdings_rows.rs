@@ -766,14 +766,15 @@ fn a_corner_bounded_by_slow_edges_is_an_overlap() {
     assert!(matches!(got, Ok(true)), "{got:?}");
 }
 
-/// **A union whose spline edges lie in a member's face refuses**: a tile
+/// **A union past a corner that slow spline edges bound refuses**: a tile
 /// lies flush in a block's top, its two top edges to one corner splines,
 /// and a bar set on the block covers it but for that corner, its foot a
-/// spline there. The judgement of the block with the tile stops at the
-/// first spline edge in the block's plane. The branch
-/// `sectarms/a-fitted-edge-lies-on-its-glued-face` reads such an edge:
-/// there this union builds, its bare top holds the block's and the tile's,
-/// and this row pins that and the solid's volume, 19.2.
+/// spline there. The judgement of the block with the bar stops at the
+/// bar's foot, since no join is read along a spline edge
+/// (`EdgeCarrierSite::GermFrame`). Where one is, this union builds, its
+/// bare top holds the block's and the tile's
+/// ([`a_corner_bounded_by_slow_edges_is_an_overlap`]), and this row pins
+/// that and the solid's volume, 19.2.
 #[test]
 fn a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge() {
     use crate::boolean::nary::{NaryEnd, NaryMember, NaryOp, NaryRefusal, nary_boolean};
@@ -804,13 +805,16 @@ fn a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge() {
         crate::boolean::SweepStrategy::Realized,
         t,
     );
-    let NaryEnd::Refused(NaryRefusal::Judgement { a: 0, b: 1, error }) = &run.end else {
+    let NaryEnd::Refused(NaryRefusal::Judgement { a: 0, b: 2, error }) = &run.end else {
         panic!("{:?}", run.end)
     };
     assert!(
         matches!(
             **error,
-            crate::boolean::BooleanError::SplineCrossingUnsettled { .. }
+            crate::boolean::BooleanError::EdgeCarrierUnsupported {
+                site: crate::boolean::EdgeCarrierSite::GermFrame,
+                ..
+            }
         ),
         "{error:?}"
     );

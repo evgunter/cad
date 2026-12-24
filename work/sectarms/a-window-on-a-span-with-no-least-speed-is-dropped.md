@@ -78,10 +78,10 @@ its middle.
   of that member face" and leave the face out of the record.
 - **A union finishes with such a record: P0.** See below. Its edges are
   ellipses, each slowest at a tip that is its middle parameter.
-- A union whose edge in another body's face plane is a spline is refused,
-  typed, at the pair's judgement (`SplineCrossingUnsettled`, `Tangency`),
-  at ordinary speed as at slow. The branch
-  `sectarms/a-fitted-edge-lies-on-its-glued-face` lifts that.
+- The same union with spline edges is refused, typed, at the pair whose
+  join would run along a spline edge (`EdgeCarrierUnsupported`,
+  `EdgeCarrierSite::GermFrame`), at ordinary speed as at slow. Where such
+  a join is read, this fault would reach it too.
 - `line_runs.rs` had the same metre, and its callers hand it lines only.
 
 ### The union that finishes wrong

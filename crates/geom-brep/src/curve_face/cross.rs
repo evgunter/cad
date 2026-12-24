@@ -1179,7 +1179,7 @@ impl CrossRefusal<f64> {
     /// **Whether a window over `t` escalated on the band's reading
     /// `predicate`** (the door's method, [`MeetFault::Escalated`]): the
     /// rows' one reading of a refusal over a parameter.
-    pub(crate) fn escalated_over(&self, t: f64, predicate: &str) -> bool {
+    pub(crate) fn escalated_over(&self, t: f64, predicate: geom_core::Predicate) -> bool {
         self.windows.iter().any(|w| {
             w.window.0 <= t
                 && t <= w.window.1

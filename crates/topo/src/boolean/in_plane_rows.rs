@@ -79,7 +79,7 @@ fn sweep(
         Tol::witness(),
     )
     .expect("the sweep runs");
-    let (records, pending) = acc.finish();
+    let (records, pending) = acc.finish().unwrap();
     ([x, y], records, pending)
 }
 
@@ -286,7 +286,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
         face: top,
     });
     settle_in_face([&lid, &u], &mut acc, band()).expect("the settle reads no midpoint");
-    let (records, _) = acc.finish();
+    let (records, _) = acc.finish().unwrap();
     assert_eq!(
         records
             .lying_in(Operand::A)
