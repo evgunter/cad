@@ -54,8 +54,9 @@
 //! where that text is kept; [`entered`], which reads the Enter that left
 //! a one-line field; `under`, which answers the widget at a point of the
 //! last frame; `begins_at`, which reads a frame's time before it
-//! begins; and `drops_driven`, which says why a choice that would drop an
-//! expression is greyed.
+//! begins; `drops_driven`, which says why a choice that would drop an
+//! expression is greyed; and `closes_a_path`, which says why a choice
+//! that would close a path is.
 //! Every read of Escape is [`escape`]'s, the one record of the field with
 //! the keyboard is [`typing`]'s, and where the keyboard goes on from a
 //! field it left is [`tabbing`]'s.
@@ -3927,6 +3928,7 @@ mod roster_tests {
             "under",
             "begins_at",
             "drops_driven",
+            "closes_a_path",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
