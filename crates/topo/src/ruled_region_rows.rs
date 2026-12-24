@@ -2763,7 +2763,7 @@ fn a_point_joined_to_a_placed_one_reads_its_own_side() {
         heights.iter().flat_map(row).collect::<Vec<_>>()
     };
     let past = [0.4, 1.01, 1.49, 1.9];
-    let mirrored = [past.as_slice(), &[-1.2]].concat();
+    let mirrored = [past.as_slice(), &[-1.95]].concat();
     for band in bands() {
         for (what, region, points) in [
             ("wall", cylinder(pierced.clone()), points(&past, wall)),
