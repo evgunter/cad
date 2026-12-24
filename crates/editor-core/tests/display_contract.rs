@@ -34,8 +34,7 @@ use topo::construction::Construct;
 /// Written ONCE for the binary rather than once per suite:
 /// `m4_pr4_hit`'s hit-test row goes through the same roster, and the
 /// divergence between its old one and this one is what a second
-/// spelling cost
-/// (`work/view/f6-display-predicate-is-spelled-three-times-with-no-home`).
+/// spelling cost.
 ///
 /// **That scope is why the roster is two tokens and not twenty-odd.**
 /// It is binary-wide, so a token may be banned only if NO rendering
@@ -504,7 +503,7 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
 
 /// An in-band margin with a named predicate — the shape a selection
 /// refusal carries out of the funnel.
-fn in_band(predicate: &'static str) -> geom_core::Indeterminate {
+fn in_band(predicate: geom_core::Predicate) -> geom_core::Indeterminate {
     geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
@@ -525,7 +524,7 @@ fn select_refusal_display_names_its_content_not_its_struct() {
             SelectRefusal::InBand {
                 name: Box::new(face_name()),
                 read: editor_core::SelectionRead::PlaneDistance,
-                source: in_band(editor_core::SelectionRead::PlaneDistance.key()),
+                source: in_band(editor_core::SelectionRead::PlaneDistance.erased()),
             },
             vec![
                 "the end cap",
@@ -1797,7 +1796,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     let sign_words = as_strs(&sign_debug);
     assert_f6(
         &Diagnosis::PredicateFlip {
-            predicate: editor_core::names::NameRead::OnMemberEdge.key(),
+            predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
             from: geom_core::predicate::Sign::Positive,
             to: geom_core::predicate::Sign::Negative,
         },
@@ -1819,7 +1818,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     // it, never by its name: tier 3's check 7, wordless on purpose
     // (`edit_refusal_recourse::WORDLESS` says why).
     let unnamed = Diagnosis::PredicateFlip {
-        predicate: topo::AtRestRead::VolumeExact.key(),
+        predicate: topo::AtRestRead::VolumeExact.erased(),
         from: geom_core::predicate::Sign::Zero,
         to: geom_core::predicate::Sign::Positive,
     }
@@ -2067,7 +2066,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let path = [
         (
             Diagnosis::PredicateFlip {
-                predicate: topo::SolidPointRead::OnPlane.key(),
+                predicate: topo::SolidPointRead::OnPlane.erased(),
                 from: Sign::Negative,
                 to: Sign::Positive,
             },
@@ -2080,9 +2079,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(9)),
                 param: SlotId::VDegree,
             },
-            format!(
-                "a structural parameter changed on the derivation path: slot {count} of node 000000000009"
-            ),
+            format!("a count changed on the derivation path: slot {count} of node 000000000009"),
         ),
         (
             Diagnosis::IndexCount {
@@ -2113,7 +2110,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
-                predicate: topo::SolidPointRead::OnPlane.key(),
+                predicate: topo::SolidPointRead::OnPlane.erased(),
                 at: RecipeNodeId::new(0, tagged(10)),
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -2128,7 +2125,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
                 node: RecipeNodeId::new(0, tagged(10)),
                 param: SlotId::VDegree,
             }),
-            format!("a structural parameter changed: slot {count} of node 00000000000a{tail}"),
+            format!("a count changed: slot {count} of node 00000000000a{tail}"),
         ),
         (
             upstream(UpstreamCause::IndexCount {
@@ -2751,7 +2748,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.key()),
+                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.erased()),
                     terminal_sliver: false,
                 },
             },
@@ -3548,6 +3545,13 @@ fn a_parameter_name_renders_unquoted_at_the_interval_only_doors() {
             .to_string(),
         ),
         (
+            "RangeRefusal::ParamIsDefined",
+            RangeRefusal::ParamIsDefined {
+                param: spoken.clone(),
+            }
+            .to_string(),
+        ),
+        (
             "Unavailable::TangentDegraded",
             Unavailable::TangentDegraded {
                 var: spoken.clone(),
@@ -3709,6 +3713,24 @@ fn the_swept_rows_say_one_recourse_marked() {
             editor_core::ParseError::RatioPartNotInteger {
                 pos: 3,
                 text: "1.5/2".to_owned(),
+            }
+            .to_string(),
+        ),
+        (
+            "RangeRefusal::CountSlot",
+            editor_core::RangeRefusal::CountSlot {
+                node: held(5, "Extrude"),
+                slot: editor_core::SlotId::Distance,
+            }
+            .to_string(),
+        ),
+        (
+            "RangeRefusal::ParamIsDefined",
+            editor_core::RangeRefusal::ParamIsDefined {
+                param: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, 7),
+                    Some(VarName::from_static("width")),
+                ),
             }
             .to_string(),
         ),

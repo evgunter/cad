@@ -234,12 +234,13 @@ pub(super) fn face_alignment<T: Decide>(
     let outward = reach.normal;
     let at = |arm| {
         geom_brep::normal_alignment(
-            SplitFaceRead::Coplanar.key(),
+            SplitFaceRead::Coplanar,
             plane_normal.get(),
             outward,
             arm,
             band,
         )
+        .map_err(geom_core::Escalation::erased)
     };
     let upper = match at(reach.above)? {
         NormalAlignment::Parallel(normal) => {

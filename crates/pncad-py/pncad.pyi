@@ -1202,7 +1202,9 @@ class RangeRefusal(PncadError):
     Decided before any geometry runs: the seed does not bracket the
     field's current value (`seed_not_a_bracket`, the offsets asked for
     as `lo` and `hi`, in the kernel's units); the document declares no
-    such continuous parameter (`not_a_continuous_param`, `param`); it
+    such continuous parameter (`not_a_continuous_param`, `param`), or
+    defines it by a formula, so it has no interval of its own
+    (`param_is_defined`, `param`); it
     has no such node (`unknown_node`, `node`), or the node carries no
     such slot (`unknown_slot`, `node` and `slot`); the slot holds a
     count, which has no interval (`count_slot`); or the slot reads a
@@ -5741,21 +5743,24 @@ class Settle:
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
         `"void"` (negative). Recorded under
-        `py_measure_sign_exact`."""
+        `pncad_py::PyMeasureRead::Sign`."""
     @staticmethod
     def at_most(bound: float) -> Settle:
         """The volume at most `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_most`."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::AtMost`."""
     @staticmethod
     def at_least(bound: float) -> Settle:
         """The volume at least `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_least`."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::AtLeast`."""
     @staticmethod
     def contains(lo: float, hi: float) -> Settle:
         """The volume within `[lo, hi]` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_contains`. A `lo` definitely
-        above `hi` names no volume and raises (`measure_refusal ==
-        "empty_contains"`)."""
+        holds. Recorded under
+        `pncad_py::PyMeasureRead::Contains`. A `lo`
+        definitely above `hi` names no volume and raises
+        (`measure_refusal == "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
         """The measured surface refined until its enclosure spans at
@@ -6604,6 +6609,10 @@ class Evaluation:
         the strings `Node.fillet` selects with. A MATERIALIZER: store
         what it answers, because a recipe holds no live selection.
 
+        A node with no value (one that failed, say) answers an empty
+        list and raises nothing, as every materializer does. `value`
+        raises that node's refusal.
+
         Each string is an OPAQUE identifier. Its internal structure is
         not API — it may change without notice — so the supported
         operations are equality, ordering, storage, and handing it back
@@ -6612,9 +6621,18 @@ class Evaluation:
         alphabet.
         """
 
-    def all_faces(self, node: NodeId | Var) -> list[str]: ...
-    def all_vertices(self, node: NodeId | Var) -> list[str]: ...
-    def all_bodies(self, node: NodeId | Var) -> list[str]: ...
+    def all_faces(self, node: NodeId | Var) -> list[str]:
+        """Every face name of `node`'s output, on `all_edges`' contract:
+        empty, and nothing raised, for a node with no value."""
+
+    def all_vertices(self, node: NodeId | Var) -> list[str]:
+        """Every vertex name of `node`'s output, on `all_edges`'
+        contract: empty, and nothing raised, for a node with no value."""
+
+    def all_bodies(self, node: NodeId | Var) -> list[str]:
+        """Every body name `node`'s evaluation carries, on `all_edges`'
+        contract: empty, and nothing raised, for a node with no value."""
+
     def select(self, node: NodeId | Var | IndexedRead, selector: Selector) -> list[str]:
         """Every name of `node`'s output matching `selector`'s
         role-path shape, as of THIS evaluation — a materializer with
