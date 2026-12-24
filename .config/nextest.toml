@@ -3040,7 +3040,7 @@ failure-output = "immediate-final"
 # Fitted bands put into a tee and a cross-drilled shaft, finished, measured
 # and meshed (this box, opt-level 2, ε 1e-6, beside others):
 #    8.7 s  sweep::all a_fillet_along_two_crossing_cylinders_is_carved::a_shafts_cross_hole_is_filleted_at_both_rims
-#   the tee's beside it, longer
+#     18 s  sweep::all a_fillet_along_two_crossing_cylinders_is_carved::a_tee_is_filleted_all_over
 # A revolve about each form of a line of its profile, at every scalar (this box,
 # dev, alone):
 #    2.6 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::each_form_of_the_axis_builds_at_every_scalar

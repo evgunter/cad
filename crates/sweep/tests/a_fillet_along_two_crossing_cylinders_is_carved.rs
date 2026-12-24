@@ -336,9 +336,10 @@ fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Rolled], volume: f64) {
         read.volume,
         read.volume_pad
     );
-    // Under a quarter of the least band here, 4e-9 m³, so that one left out
-    // or turned over is caught at every ε. A band off by a few ε moves the
-    // volume by less than its pad, and `assert_rolled` is what catches it.
+    // What this limit catches is a band left out, doubled or turned over,
+    // at every ε: it is under a quarter of the least band here, 4e-9 m³. It
+    // cannot catch a band that is off by a few ε, which moves the volume by
+    // less than the pad; `assert_rolled` does.
     assert!(read.volume_pad < 1e-9, "{what}: ± {}", read.volume_pad);
 }
 
