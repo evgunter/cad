@@ -5,6 +5,7 @@ title: Answering::Any admits a witness-shaped answer: make the climb's mode a ty
 status: open
 opened: 2026-11-09
 priority: P2
+cost: M
 ---
 
 
@@ -60,3 +61,5 @@ is on main. The orchestrator will say when it has landed.
   - `topo::census::wedges_overlap`
   - `topo::census::probe_vertices`
   These take `Diagnostic<…>`.
+
+The ladder is on main in `geom_core::ladder`, so nothing is left to wait for. Priced M on 2026-12-24.
