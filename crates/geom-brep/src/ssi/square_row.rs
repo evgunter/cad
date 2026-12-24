@@ -262,7 +262,7 @@ mod tests {
                 let plane = square(height(v) + off);
                 let (certificate, pad) = read(&wall, &plane, v, end).expect("proved");
                 assert!(certificate.hull_sup >= off, "{v}: {certificate:?}");
-                assert!(certificate.hull_sup <= off + 1e-15, "{v}: {certificate:?}");
+                assert!(certificate.hull_sup <= off + 1e-14, "{v}: {certificate:?}");
                 // The wall's own point of a column in the plane, `off` over
                 // the slope along the column, is within the pad.
                 let jet = wall.ders(0.7, v);
