@@ -1758,6 +1758,8 @@ mod a_rod_through_a_lofted_wall;
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
+#[path = "review_10389.rs"]
+mod review_10389;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "band_mixed_chain_across_a_cut.rs"]
