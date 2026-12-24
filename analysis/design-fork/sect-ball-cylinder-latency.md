@@ -7,3 +7,5 @@ Draw: first byte 85 -> 3 designers; second byte 227, mod 3 = 2 -> Fable is C.
 - B: Opus 5.6
 - C: Fable 5.2
 (Versions as the harness lists them at dispatch; checked against each report.)
+
+Tokens as the harness reports them: C 271,371 (first report).
