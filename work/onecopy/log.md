@@ -523,3 +523,8 @@ Both new programs are `ready`, with nobody on them.
   - **Across planes:** plane touches only, and only if that arm can carry a spread past the zero at all. If it provably cannot, the bound is written down and tested, and no guard is added.
   - **Alternatives, and why not:** escalating proved crossings that are reported off their root (up to 2 zeros by the walk, 8.8 at `Interval` across planes) refuses what a better-posed root would answer, so that is a row of its own. Solving for the walk's touch is SCALAR's `a-touch-the-pair-walk-finds-has-no-tangent`.
   - It stacks on OVOID's `ovoid/meeting-kind` (PR 10332).
+- 2026-12-24 — **`census-line-pairs`: the two readings disagree, and the table's line arm is fixed first.** The lane's differential found that the table gives a run along a short span to its end, silently, and escalates on some valid poses that the census answers. Both are rows here (`the-curve-pair-line-arm-…`, on the lane's branch until it lands).
+  - **Ruled:** two stacked PRs, both in this lane. PR 1 fixes the arm: lines within the zero over the whole of a definitely positive overlap are a run, and where there is no such overlap the ends answer. PR 2 moves the census's three callers.
+  - **No fork.** The geom-brep README already says that a meeting is a point or a longer run. A reader that needs one curve over both whole spans must be able to ask for that by type.
+  - **Tier:** PR 1 is H and dual, since every reader of `meet` rests on it. PR 2 is single FULL. Set before any draw.
+  - **Alternatives, and why not:** keeping the census's overlap arm leaves two rules, and moving first loses the run silently.
