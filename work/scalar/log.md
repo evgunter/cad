@@ -2384,3 +2384,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Those eight are main's.** Main at `94615570618` fails the same eight on the same decision, the contact reader's `Crossing`. EMBEDSMOOTH had a row on one of them, and it now lists all eight (the edit lands with PR 10173).
 - **PR 10176** then landed beside our change in `clearance/part_distance.rs`: no conflict, and none of the decisions that PR 10173 changes. The merge is under test before it lands.
 - **Sweep's slow injectivity rows** (an hour and a half) run after PR 10173 lands, not before; a red there is mended first of all.
+
+## 2026-12-24 07:18Z: PR 10173 is on main
+
+- **PR 10173 merged** (`a10af2512ff`, 07:18Z): a claim on a length or a clearance holds where its value sits just inside its limit. Its row is closed. On the landing head's last merge but one: the fast sets of `topo`, `geom-core` and `geom-brep` 11,206 of 11,206, and the slow claim and clearance rows 269 of 269. On the landing head: clippy over the workspace, and the gates.
+- **Running on the merged main**: the fast sets of those crates and `editor-core`, and then `sweep`'s slow injectivity rows. A red there is mended before anything else is dispatched.
+- It took the comparison's two late rows out of `docs/reviewer-compare-log/`: ours (PR 10159's), and COINCIDE's of PR 10015.
