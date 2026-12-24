@@ -2,8 +2,10 @@
 id: a-partner-crossing-the-other-piece-is-vacuous-at-a-straight-corner
 kind: issue
 title: a_partner_on_one_edge_crossing_the_other_piece_is_never_parted asserts nothing at its straight case: the sector fixture's run is zero there, so no pair is ever parted
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-23
+pr: 8634
 priority: P3
 cost: C
 ---
@@ -22,3 +24,11 @@ Found by `embedchart/collinear-chain` while pinning its crossing negative.
 ## 2026-12-15: PR 9408
 
 PR 9408 keeps the straight arm, so the evidence above about `past_read`'s guard stands. Its new vertex rule reaches this row: with a tagged piece certified unread (mutant M7), the row goes red. Which of its `end` legs goes red was not checked, so whether the 180° case still asserts nothing is open.
+
+## 2026-12-23: closed with PR 8634
+
+No run gates a pair's certificate, so the 180° case is no longer
+undecided for want of one. The row now pins it as parted, both ways up,
+with the reason, and the half-plane along that edge has its body row:
+`near_run_bodies`' `an_edge_along_the_other_faces_edge_is_refused_by_the_asks_by_name`.
+The fixtures' `with_runs` is `with_tier_3_read` since the same change.
