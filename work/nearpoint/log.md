@@ -47,7 +47,7 @@
   - The pair raised one f64 regression, now fixed. A small rim far from the origin read its azimuth at the world origin's distance: 4.0e-8 placed, against main's 4.6e-13.
   - It also raised two unpinned mechanisms, `(q − p)·A⃗` and topo's routing. Both are pinned now.
   - Next: `nearpoint/cylinder-axis` (PR 10382) folds its cylinder door into the torus's `curved_face_about`.
-- 2026-12-24 — **Design fork: a curved face whose stored boundary stands off its surface** (`[ev]` PR PRNUM). The reviews of PRs 10179, 10189 and 10193 found that on such a face the arms read different reals:
+- 2026-12-24 — **Design fork: a curved face whose stored boundary stands off its surface** (`[ev]` PR 10638). The reviews of PRs 10179, 10189 and 10193 found that on such a face the arms read different reals:
   - **Sphere:** the small-face and wide forms part by up to about (R/h)·δ·Area on a cap of height h, and about 2δ·Area once that part is gone. A face growing across the threshold steps by about 15·δ·Area. One form's enclosure excluded the other's real, and on a thin cap it excluded the volume the stored surfaces bound.
   - **Cone:** the slant read by height and by radius are two reals once an ellipse stands about 1e-13 off. The merged enclosure holds both.
   - **Torus:** the point a loop is read about moves the flux by 4e-10 of the area on loops ±2e-10 off, with disjoint enclosures.
