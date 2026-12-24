@@ -2140,7 +2140,7 @@ fn line_conic<T: geom::StoresFoot>(
 /// frames the log alone, as `k_stats::trial` does not.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether what is found, or a span's end, answers for a root: spliced where it does, dropped where the pose offers the root instead"
+    reason = "reader door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record: whether what is found, or a span's end, answers for a root: spliced where it does, dropped where the pose offers the root instead"
 )]
 fn first_road<R: PartialEq>(
     answer: R,

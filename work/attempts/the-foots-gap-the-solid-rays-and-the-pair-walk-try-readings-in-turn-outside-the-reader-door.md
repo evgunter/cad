@@ -462,3 +462,24 @@ To check before it is built:
   member, which was all of the counts above that a later read decided. Still
   this row's: `first_road`, `containment`'s arc runs, F24, F25 and the
   census's region callers.
+- 2026-12-24 — **The rest is behind the door, and `first_road` is cut out**
+  (pose-router lane):
+  - **`containment`'s arc turn** asks whether the arc winds past a whole turn
+    (`LoopRead::ConicWound` and its like), one answer for short, whole and
+    short by the sup alone.
+  - **F25** is a choice between two sound ways to read one question, so it is
+    the question that went behind the door: `collinear_overlap` asks
+    `CensusRead::EdgesShareRun`, and the charged names leave the record.
+  - **F24** is no reader of this kind. `read_back_arc` returns at once at an
+    exact scalar, so no box has a record to part from. Its site says so.
+  - **The census's region callers**: `pair_verified` asks
+    `CensusRead::RestsOverArea`; `same_side_overlap` and `aligned_area` ask
+    `CensusRead::SharesInterior` in one body, and so does `one_record_overlap`,
+    which the note of 2026-12-22 does not name.
+  - **`first_road`** is
+    `a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record`.
+  - **Still marked with this row's id**, and other units' to cure: the
+    readings measured inside the side reader's attempts (`solid_contain`,
+    `curved_edges`, `on_carrier`, `line_patch`, `spline_face`), `one_foot`'s
+    three held runs, and `span`'s `place_root` and `clear_by`. This row
+    closes when they go or are given rows of their own.
