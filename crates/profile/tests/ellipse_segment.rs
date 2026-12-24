@@ -419,7 +419,7 @@ fn a_flat_arc_is_held_to_its_vertices_before_it_is_a_line() {
         let got = validate(vec![along_x_at(&table, Interval::from_f64)]).err();
         assert_eq!(got, want, "{name}, Interval");
         in_session(|| {
-            let got = validate(vec![along_x_at(&table, |x| Lane::from_f64(x))]).err();
+            let got = validate(vec![along_x_at(&table, Lane::from_f64)]).err();
             assert_eq!(got, want, "{name}, Sym<Interval>");
         });
     }
