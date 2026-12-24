@@ -3,3 +3,4 @@ Drawn 2026-12-24 from /dev/urandom: 26 49.
 Versions as the harness reports them are added here when each report is in.
 B: Fable 5.2, as its environment names it. First report in 2026-12-24.
 B: 175,491 tokens, first report.
+A: Opus 5.6, as its environment names it. First report in 2026-12-24.
