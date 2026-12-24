@@ -1242,6 +1242,30 @@ fn a_line_from_a_thin_ellipses_tip_in_its_plane_is_one_meeting() {
     }
 }
 
+/// **Leaning, the same line asks its whole turn**: its height over the plane
+/// swings `0.45` or `0.6` zeros either way round the ellipse. At `0.45` the whole
+/// turn is `0.9` zeros, and the pair is one meeting. At `0.6` it is `1.2`, no bound
+/// holds at that tip, and the pair refuses
+/// (`work/cpair/a-line-leaning-over-a-tip-tighter-than-the-band-refuses-for-a-root-past-an-end.md`).
+/// Red where the turn is not asked against the zero, and where one swing is taken
+/// for the whole of it.
+#[test]
+fn a_line_leaning_from_a_thin_ellipses_tip_asks_its_whole_turn() {
+    let (a, b) = (2.645e-4, 1.4674e-6);
+    let c = ellipse(a, b);
+    let arc = Span::new(&c, (-0.0455, 0.047));
+    let turn = 0.233_f64;
+    let read = |swing: f64, long: f64| {
+        let dir = [-turn.cos(), turn.sin(), swing * Z / a];
+        let l = line(Point3::new(a, 0.0, 0.0), dir);
+        counts(&arc, &Span::new(&l, (0.0, long)))
+    };
+    for long in [35e-9, 37.5e-9, 40e-9] {
+        assert_eq!(read(0.45, long), [Some(1); 2], "{long:e} long");
+        assert_eq!(read(0.6, long), [None; 2], "{long:e} long");
+    }
+}
+
 /// **Nor is a near miss short of an arc's end passed over**, the mirror of
 /// `a_near_miss_short_of_a_lines_end_is_not_passed_over`: the line runs on, and
 /// the arc stops `2.37 ε` off. Red where the line's ends alone are asked how
