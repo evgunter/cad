@@ -40,7 +40,7 @@
 //!
 //! - **The winding** is counted in the chart, on the chains: the signed
 //!   crossings of a ray from `q`, each piece halved until its box is off
-//!   `q` or off the ray ([`Sheet::winds`]). On a channel the chart is
+//!   `q` or off the ray ([`Sheet::winds_round`]). On a channel the chart is
 //!   closed in, over every copy of `q` a period apart. Where loops wind a
 //!   closed channel the ray runs across it, and the count is a winding
 //!   round `q` since their windings sum to zero ([`super::strip_channel`]).
@@ -113,6 +113,10 @@ const PIECES: Cap = Cap::new(
 /// How often a piece of a chain is halved before a point beside it is
 /// given up: the bits of its coordinates.
 const HALVED: usize = 60;
+
+/// The most periods that a point is moved by: a chart that takes more has
+/// no bits left for a place in it.
+const MOST_PERIODS: f64 = 1e12;
 
 /// The chords that the search reads a curved edge as.
 const CHORDS: usize = 16;
@@ -257,6 +261,13 @@ struct Spot<S: Real> {
 
 fn mid_point<S: Decide>(p: Point3<S>) -> Point3<f64> {
     p.map(middle)
+}
+
+/// A coordinate that the search chose, entered at the scalar to read the
+/// chart at and never held.
+fn at_place<S: Decide<Value = S>>(x: f64) -> S {
+    // from_computed: found — side::at_place: a point the search chose, read at and never held
+    S::from_computed(x)
 }
 
 fn mid_vec<S: Decide>(v: Vec3<S>) -> Vec3<f64> {
@@ -442,7 +453,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             before: self.edges.len().wrapping_sub(1),
         };
         let (t0, t1) = edge.map_or((0.0, 1.0), |e| (middle(e.span.0), middle(e.span.1)));
-        let straight = edge.is_some_and(|e| matches!(e.carrier, Curve3::Line(_)));
+        let straight = edge.is_some_and(|e| e.carrier.as_line().is_some());
         let n = if straight { 1 } else { CHORDS };
         #[allow(clippy::cast_precision_loss)] // twice the chords
         let t = |i: usize, of: usize| t0 + (t1 - t0) * (i as f64 / of as f64);
@@ -515,9 +526,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     }
 
     fn jet(&self, at: [f64; 2]) -> geom::SurfaceJet<S> {
-        // from_computed: found — side::Sheet::jet: a point the search chose, read at and
-        //   never held
-        let [u, v] = at.map(|x| S::from_computed(x));
+        let [u, v] = at.map(at_place);
         self.chart.ders(u, v)
     }
 
@@ -599,16 +608,15 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let mut copies: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
         let reach = [self.reach.u, self.reach.v];
         for k in 0..2 {
-            // from_computed: found — side::Sheet::winds_round: the point the clearance is
-            //   read at, as `jet` steps it
-            let x = S::from_computed(at[k]) - self.start[k];
+            let x = at_place::<S>(at[k]) - self.start[k];
             held[k] = x.structure_ends()?.pair();
             match self.periods[k] {
                 None => copies[k].push(held[k]),
                 Some(p) => {
                     for n in periods_onto(held[k], reach[k], middle(p)) {
-                        // from_f64: concrete — a whole number of periods
-                        let moved = x + p * S::from_f64(n);
+                        #[allow(clippy::cast_possible_truncation)] // whole, and told small
+                        let n = (n.abs() < MOST_PERIODS).then_some(n as i64)?;
+                        let moved = x + p * S::integer(n);
                         copies[k].push(moved.structure_ends()?.pair());
                     }
                 }
@@ -648,11 +656,10 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 let on = knots.runs().any(|(k, _)| k.value_channel() == x);
                 on
             });
-        let across = jet.du.cross(jet.dv);
-        let length = across.norm();
+        let (normal, length) = jet.du.cross(jet.dv).direction_and_length();
         Spot {
             point: jet.point,
-            normal: (!creased && length.structure_positive()).then(|| across / length),
+            normal: (!creased && length.structure_positive()).then_some(normal),
         }
     }
 
@@ -674,7 +681,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let finest: S = band.zero_width().times(FINEST_PIECE).at();
         let two = S::lit(lit!(2.0));
         let half = S::lit(lit!(0.5));
-        let mut least: Option<S> = None;
+        let mut clearances: Vec<S> = Vec::new();
         let positive =
             |x: S| choose(SplineSideRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive;
         let past = |sideways: Option<S>, plain: S| {
@@ -698,12 +705,11 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             let sideways = spot.normal.map(|n| from(n.cross(a), n.cross(b)));
             past(sideways, from(a, b))
         };
-        let mut nearer = |d: S| least = Some(least.map_or(d, |l: S| l.min(d)));
         for run in &self.edges {
             let Some(edge) = run.edge else {
                 for piece in run.pieces {
                     match self.closing_off(piece, spot, eps, finest, spent)? {
-                        Some(d) => nearer(d),
+                        Some(d) => clearances.push(d),
                         None => return Ok(false),
                     }
                 }
@@ -717,9 +723,9 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 if !positive(d - eps) {
                     return Ok(false);
                 }
-                nearer(d);
+                clearances.push(d);
             }
-            let straight = matches!(edge.carrier, Curve3::Line(_));
+            let straight = edge.carrier.as_line().is_some();
             let at = |i: u64, n: u64| S::station(t0, t1, i, n);
             let mut pieces = vec![((0_u64, 1_u64), first, last)];
             while let Some(((i, n), a, b)) = pieces.pop() {
@@ -734,7 +740,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                     (length, off(a, b, length))
                 };
                 if positive(d - eps) {
-                    nearer(d);
+                    clearances.push(d);
                     continue;
                 }
                 let m = edge.carrier.eval(at(2 * i + 1, 2 * n));
@@ -751,19 +757,26 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         }
         for piece in &self.closing {
             match self.closing_off(piece, spot, eps, finest, spent)? {
-                Some(d) => nearer(d),
+                Some(d) => clearances.push(d),
                 None => return Ok(false),
             }
         }
-        let Some(least) = least else {
+        // A point not clear is passed over, not refused, so whether one is
+        // held to it is a choice.
+        let Some(least) = clearances
+            .into_iter()
+            .reduce(S::min)
+            .filter(|&d| positive(d - eps))
+        else {
             return Ok(false);
         };
-        // An escalation here is a point not shown clear.
-        Ok(decide(
+        let stands_off = decide(
             SplineSideRead::Clearance,
             Margin::sign_of(least - eps),
             Band::enclosure_sign(),
-        ) == Ok(Sign::Positive))
+        )
+        .map_err(|e| SideUnread::Thin(e.erased()))?;
+        Ok(stands_off == Sign::Positive)
     }
 
     /// **How far a piece that no carrier stands for is off `spot`**, a lower
@@ -846,18 +859,21 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 return Ok(Vec::new());
             };
             let (lo, hi) = ends[k];
-            // What a coordinate may round by, moved by a period.
-            let by = 4.0 * f64::EPSILON * (lo.abs() + hi.abs());
-            let at = Interval::from_bounds(side.0, side.1)
-                + Interval::from_bounds(start.0, start.1)
-                + Interval::from_bounds(-by, by);
-            let at = (certified_lo(at), certified_hi(at));
+            let at =
+                Interval::from_bounds(side.0, side.1) + Interval::from_bounds(start.0, start.1);
+            let ends = |x: Interval| (certified_lo(x), certified_hi(x));
             match self.periods[k] {
-                None => boxes[k].push((at.0.clamp(lo, hi), at.1.clamp(lo, hi))),
+                None => {
+                    let at = ends(at);
+                    boxes[k].push((at.0.clamp(lo, hi), at.1.clamp(lo, hi)));
+                }
                 Some(p) => {
-                    let p = middle(p);
-                    for n in periods_onto(at, (lo, hi), p) {
-                        let moved = (at.0 + n * p, at.1 + n * p);
+                    let Some((p0, p1)) = p.structure_ends().map(geom_core::Ends::pair) else {
+                        return Ok(Vec::new());
+                    };
+                    for n in periods_onto(ends(at), (lo, hi), middle(p)) {
+                        let by = Interval::from_bounds(p0, p1) * Interval::from_bounds(n, n);
+                        let moved = ends(at + by);
                         if moved.1 >= lo && moved.0 <= hi {
                             boxes[k].push((moved.0.max(lo), moved.1.min(hi)));
                         }
@@ -1089,7 +1105,7 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
         // The step in the chart that goes a metre along `way`.
         let (e, f, g) = (du.dot(du), du.dot(dv), dv.dot(dv));
         let (x, y) = (way.dot(du), way.dot(dv));
-        let det = e * g - f * f;
+        let det = e * g - f.powi(2);
         let step = [(g * x - f * y) / det, (e * y - f * x) / det];
         (step[0].is_finite() && step[1].is_finite()).then_some(Grown {
             chart: at,
