@@ -27,5 +27,6 @@ This is the refusal of
 which says that the test's hexagon radius, 0.7, avoids it. At this commit it
 does not. The new wording speaks of a stretch between two readings where the
 old one named samples, so the edge may now be read at more places than before.
-That is an inference: the commit that turned the test red was not looked for,
-and commits after `1e9c60aa1` were not tried.
+That is an inference: the commit that turned the test red was not looked for.
+It is still red at `179116d2c9`, where the first order to refuse is `circle`,
+`rect`, `path`.
