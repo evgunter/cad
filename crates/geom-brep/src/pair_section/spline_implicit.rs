@@ -194,6 +194,8 @@ mod node_rows;
 #[cfg(test)]
 mod rest_rows;
 #[cfg(test)]
+mod rim_off_rows;
+#[cfg(test)]
 mod rim_rows;
 #[cfg(test)]
 mod side_rows;
