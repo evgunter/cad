@@ -10048,7 +10048,9 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
             margin: None,
         }),
         TangentVerdict::Ruled(ruling) => errors.extend(sides_defect(a, b, at, ruling)),
-        TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
+        TangentVerdict::InBand(why) => {
+            errors.push(ValidationError::CensusEscalated { cause: why.diag() })
+        }
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
             b,
@@ -14828,7 +14830,9 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
                 _ => contradicted(ContactVerdict::Tangent(ruling)),
             })
         }
-        TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
+        TangentVerdict::InBand(why) => {
+            errors.push(ValidationError::CensusEscalated { cause: why.diag() })
+        }
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
             b,

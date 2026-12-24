@@ -172,6 +172,7 @@ coincidence, so it names none.
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
 | `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
 | `ContainRead::Vertex` at a short piece's midpoint (now `ReduceUnraisedRead::PieceMidpointAtEnd`) | the piece is read where it leaves a corner |
+| `ContactVerifyRead::BendSign`, `SecondOrderAt` (now `ContactVerifyUnraisedRead`) | a station of no evidence; the table's own reading stands |
 | `RimWedgeRead::CoverPiece` (now `RimWedgeUnraisedRead`, as the next) | the stretch has no length and is passed over |
 | `RimWedgeRead::CoverCrossing` | a candidate more, which must still decide on the locus and inside the edge |
 
@@ -195,17 +196,16 @@ escalation of the family that decided it.
   `Span::place_root`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal.
-- topo's root: `TangentVerdict::InBand`,
+- topo's root:
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
   `link::Unread`,
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   and `DescribeRefusal::OffFace`.
 
-Two of these sites choose the question by comparing the key today:
-`join.rs` (`CcDecision::Parallel` raises `CylinderAxes`) and
-`mod.rs`'s tangent verdict (`WedgeRead::AlignmentLever` raises
-`LeverArm::TangentLocus`). `ops::collinear_escalated` is a third
+Three sites choose by comparing the key today: `join.rs`
+(`CcDecision::Parallel` raises `CylinderAxes`, and `SITE_GAP` a stood-in
+circle's own refusal) and `ops::collinear_escalated`
 (`census::is_span_precision`).
 
 **3a. A door that answers one thing from readings of several families**
@@ -236,6 +236,11 @@ a split.
   face's normal, the wedge's shape or a run's end on a span. The first two
   say which decision they branched on (`NormalDecision`, `SectorRung`), and
   the third stays erased.
+- `contact::TangentVerdict::InBand` is done. It holds a `TangentInBand`:
+  `Read` the table's own reading, `NoLength` the alignment's lever, which
+  the Boolean asks another question of, and `Lower` the margin of the
+  faces' run or of the witness between samples. Two sites that compared a
+  key to tell these apart match the variant.
 - `SectionError` last. Its variant is built in many modules of geom-brep, so
   its constructor is `pub(crate)` there and not one module's. The Boolean
   asks two questions of it (`join.rs`: `CcDecision::Parallel` is
@@ -278,9 +283,8 @@ Under way: steps 1 to 3.
 4. *Group 3, one error type a PR*, producer and its readers together. The
    narrow ones first: `VertexRefusal` (done but for its `Side`),
    `link::Unread`, `WedgeRefusal` (done), `DescribeRefusal`. `BoundSideFault` and
-   `ReadFault` are done but for what they hold of geom-brep's: `Bend`
-   (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a
-   `LeverEscalation`, which has its map. Then the ones read
+   `ReadFault` are done: `Bend` holds the bend's own escalation, and
+   `Departure` and `Parting` a `LeverEscalation`, which has its map. Then the ones read
    in ten files or more: `TangentLocusError`, `JoinError`,
    `MeetKind`, `PoseRefusal`, and `SectionError` last (40
    files name it, tests included, so its tests move in a PR before it).
