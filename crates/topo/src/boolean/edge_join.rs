@@ -967,6 +967,12 @@ fn joinable<T: crate::props::AtRestPolicy>(
 /// described by at their middles. Transverse only where both edges read
 /// it so.
 ///
+/// The chart's point there is the vertex by two certificates the edge
+/// holds: its image is within ε of its carrier over the whole edge, ends
+/// included (geom-brep's README, C4), and its carrier's ends are pinned
+/// within ε of its vertices (tier 3's check 2). So the wall's normal is
+/// read within 2 ε of `p`, as at an edge's middle it is within ε.
+///
 /// `None` where the vertex lies on an interior crease run of a spline
 /// face's chart: each edge has the face's normal on its own side of the
 /// run and the pair has no one class there, so the vertex is one the knot
