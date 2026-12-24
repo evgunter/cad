@@ -1911,6 +1911,7 @@ pub fn loft_fault_tag(fault: &LoftFault) -> &'static str {
         LoftFault::EmptyStation { .. } => "empty_station",
         LoftFault::StrutEnds { .. } => "strut_ends",
         LoftFault::StrutPiece { .. } => "strut_piece",
+        LoftFault::StrutUndrawn { .. } => "strut_undrawn",
     }
 }
 

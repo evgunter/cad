@@ -2812,6 +2812,18 @@ pub enum LoftFault {
         /// The section, in skin order.
         section: usize,
     },
+    /// A strut ends on a piece that its section's profile does not draw.
+    /// Only the edit that writes the end is refused: an edit of the
+    /// profile can leave a loft so, which it reports
+    /// ([`Maintenance::StrandedStrut`]), so a file may hold one.
+    StrutUndrawn {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The section, in skin order.
+        section: usize,
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
 }
 
 impl LoftFault {
@@ -2847,6 +2859,23 @@ impl LoftFault {
                     if *ends == 1 { "end" } else { "ends" }
                 )
             ),
+            Self::StrutUndrawn {
+                strut,
+                section,
+                piece,
+            } => say!(
+                f,
+                format_args!(
+                    "on section {}, strut {} of ",
+                    geom_core::ordinal(*section),
+                    geom_core::ordinal(*strut)
+                ),
+                node,
+                format_args!(
+                    " ends at {}, which that section's profile does not draw",
+                    crate::names::words::role_np(piece.role)
+                )
+            ),
             Self::StrutPiece { strut, section } => say!(
                 f,
                 format_args!(
@@ -2872,6 +2901,7 @@ impl LoftFault {
                 "write the sections and the match together, each strut's end on a piece of the \
                  profile its section reads"
             }
+            Self::StrutUndrawn { .. } => "end the strut on a piece that the profile draws",
         }
     }
 }
@@ -6288,8 +6318,8 @@ pub enum Maintenance {
     },
     /// **A loft this edit left with a strut that ends nowhere on one of
     /// its sections**: `node`'s match ends the strut at `piece`, and the
-    /// edit dropped the piece's step or deleted the profile holding it.
-    /// The end is never pointed at another piece: evaluation refuses
+    /// edit dropped the piece's step, deleted the profile holding it, or
+    /// kept the step and left it drawing no such piece. The end is never pointed at another piece: evaluation refuses
     /// `node` as [`crate::NodeErrorKind::LoftStrut`] until an edit writes
     /// the match again ([`DocEdit::SetLoftSections`]).
     StrandedStrut {
@@ -6299,8 +6329,8 @@ pub enum Maintenance {
         strut: usize,
         /// The section it ends on, in skin order.
         section: usize,
-        /// The profile that held the piece's step, spoken from the
-        /// document the edit entered.
+        /// The profile that drew the piece, spoken from the document the
+        /// edit entered.
         of: SpokenNode,
         /// The piece.
         piece: crate::DrawnPiece,
@@ -6687,8 +6717,8 @@ impl crate::Say for Maintenance {
                 f,
                 by.mention(node),
                 format_args!(
-                    "'s axis runs along a {} that this edit took from ",
-                    piece.role
+                    "'s axis runs along {}, which this edit took from ",
+                    crate::names::words::role_np(piece.role)
                 ),
                 by.mention(of),
                 ", so ",
@@ -6705,10 +6735,10 @@ impl crate::Say for Maintenance {
                 f,
                 by.mention(node),
                 format_args!(
-                    "'s strut {} ends on section {} at a {} that this edit took from ",
+                    "'s strut {} ends on section {} at {}, which this edit took from ",
                     geom_core::ordinal(*strut),
                     geom_core::ordinal(*section),
-                    piece.role
+                    crate::names::words::role_np(piece.role)
                 ),
                 by.mention(of),
                 ", so ",
@@ -7369,11 +7399,10 @@ pub struct Applied<P> {
 ///   again takes the strand back, and a name that denoted something
 ///   only between two edits of the action strands nothing.
 /// - A [`Maintenance::StrandedAxis`] survives when its revolve is live
-///   at the end, still turns about the piece, and no profile holds the
-///   piece's step.
+///   at the end, still turns about the piece, and no profile draws it.
 /// - A [`Maintenance::StrandedStrut`] survives when its loft is live at
 ///   the end, its match still ends a strut on that section at the piece,
-///   and no profile holds the piece's step.
+///   and no profile draws it.
 /// - A [`Maintenance::StrandedRead`] survives when its reader is live at
 ///   the end and its operand still reads the removed output: a later
 ///   edit that deleted the reader or re-pointed the operand took it
@@ -7426,7 +7455,7 @@ impl MaintenanceNet {
                     end.appearance_of(body.id(), name.name()).is_some()
                 }
                 Maintenance::StrandedAxis { node, piece, .. } => {
-                    end.profile_of_step(piece.step).is_none()
+                    end.profile_drawing(piece).is_none()
                         && end
                             .node(node.id())
                             .and_then(|reader| end.axis_line(reader))
@@ -7438,7 +7467,7 @@ impl MaintenanceNet {
                     piece,
                     ..
                 } => {
-                    end.profile_of_step(piece.step).is_none()
+                    end.profile_drawing(piece).is_none()
                         && end
                             .node(node.id())
                             .and_then(Node::loft_match)
@@ -8342,10 +8371,11 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
 /// **A loft's shape as written**: fewer than two sections
 /// ([`LoftFault::TooFewSections`]), a section after the first with no
 /// station ([`LoftFault::EmptyStation`]), a strut without one end a
-/// section ([`LoftFault::StrutEnds`]), or one that ends on a piece no
-/// edit of its section's profile gives it ([`LoftFault::StrutPiece`]). A
-/// piece whose step a reshaping dropped, or that a kept step no longer
-/// draws, is evaluation's ([`crate::StrutFault::NotDrawn`]). No value moves
+/// section ([`LoftFault::StrutEnds`]), or one that ends on a piece of
+/// another profile than its section's ([`LoftFault::StrutPiece`]). A
+/// piece whose step a reshaping dropped, or that its step does not draw,
+/// is evaluation's ([`crate::StrutFault::NotDrawn`]), and the edit that
+/// writes the second is refused ([`undrawn_strut`]). No value moves
 /// it, so the load door asks it of a snapshot
 /// (`SnapshotError::LoftShape`) as the edit doors ask it of what they
 /// write; a station or degree a value makes degenerate is evaluation's
@@ -8418,7 +8448,8 @@ enum Writes {
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
 /// - DM5 and the list floor ([`check_node_inputs`]);
-/// - a loft's sections ([`loft_structure_fault`]);
+/// - a loft's sections ([`loft_structure_fault`]) and the pieces its
+///   struts end on ([`undrawn_strut`]);
 /// - the world, which no edit writes;
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
@@ -8446,7 +8477,9 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     // Asked of the written document: a read this edit minted (a source
     // or a selection written in place) is held there.
     check_node_inputs(new, id, node)?;
-    if let Some(fault) = loft_structure_fault(new, node) {
+    if let Some(fault) =
+        loft_structure_fault(new, node).or_else(|| undrawn_strut(new, node, doc.nodes.get(&id)))
+    {
         return Err(EditError::LoftShape {
             node: spoken(),
             fault,
@@ -8563,9 +8596,25 @@ fn check_lines<P: crate::program::ProfilePayload>(
     })
 }
 
-/// **Every revolve the edit left turning about a piece no profile holds**
-/// ([`Maintenance::StrandedAxis`]), in document order: its step was
-/// dropped, or the profile holding it deleted.
+/// **The profile an edit took `piece` from**: the one that drew it
+/// before, where none draws it now. The edit dropped the piece's step,
+/// deleted the profile, or kept the step and left it drawing no such
+/// piece.
+fn taken_from<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+    piece: &crate::DrawnPiece,
+) -> Option<SpokenNode> {
+    if new.profile_drawing(piece).is_some() {
+        return None;
+    }
+    before.profile_drawing(piece).map(|was| before.spoken(was))
+}
+
+/// **Every revolve the edit left turning about a piece no profile draws**
+/// ([`Maintenance::StrandedAxis`]), in document order. An edit that keeps
+/// the piece's step and stops drawing the piece is refused
+/// ([`check_lines`]) and so reports none.
 fn stranded_axes<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
@@ -8574,51 +8623,75 @@ fn stranded_axes<P: crate::program::ProfilePayload>(
         .iter()
         .filter_map(|(&id, node)| {
             let piece = new.axis_line(node)?.1.piece()?;
-            let was = before.profile_of_step(piece.step)?;
-            new.profile_of_step(piece.step)
-                .is_none()
-                .then(|| Maintenance::StrandedAxis {
-                    node: before.spoken(id),
-                    of: before.spoken(was),
-                    piece: piece.clone(),
-                })
+            Some(Maintenance::StrandedAxis {
+                node: before.spoken(id),
+                of: taken_from(before, new, piece)?,
+                piece: piece.clone(),
+            })
         })
         .collect()
 }
 
-/// **Every strut end the edit left on a piece no profile holds**
-/// ([`Maintenance::StrandedStrut`]), in document order, as
-/// [`stranded_axes`].
+/// **Every strut end the edit left on a piece no profile draws**
+/// ([`Maintenance::StrandedStrut`]), in document order.
 fn stranded_struts<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
 ) -> Vec<Maintenance> {
     let mut out = Vec::new();
     for (&id, node) in new.nodes.iter() {
-        for (strut, listed) in node
-            .loft_match()
-            .iter()
-            .flat_map(|m| m.struts())
-            .enumerate()
-        {
-            for (section, end) in listed.ends.iter().enumerate() {
-                let piece = end.piece();
-                let Some(was) = before.profile_of_step(piece.step) else {
-                    continue;
-                };
-                if new.profile_of_step(piece.step).is_none() {
-                    out.push(Maintenance::StrandedStrut {
-                        node: before.spoken(id),
-                        strut,
-                        section,
-                        of: before.spoken(was),
-                        piece: piece.clone(),
-                    });
-                }
+        for (strut, section, end) in strut_ends(node) {
+            let piece = end.piece();
+            if let Some(of) = taken_from(before, new, piece) {
+                out.push(Maintenance::StrandedStrut {
+                    node: before.spoken(id),
+                    strut,
+                    section,
+                    of,
+                    piece: piece.clone(),
+                });
             }
         }
     }
     out
+}
+
+/// Every strut end of a loft's match, with its strut's place in the list
+/// and its section; none for any other node.
+fn strut_ends<P>(
+    node: &Node<P>,
+) -> impl Iterator<Item = (usize, usize, &crate::LoftStrutEnd<VarId>)> {
+    let struts = node.loft_match().map_or(&[][..], crate::LoftMatch::struts);
+    struts.iter().enumerate().flat_map(|(strut, listed)| {
+        let ends = listed.ends.iter().enumerate();
+        ends.map(move |(section, end)| (strut, section, end))
+    })
+}
+
+/// **A strut end that `node` writes on a piece its profile does not
+/// draw** ([`LoftFault::StrutUndrawn`]), `held` being the node as it
+/// stood: an end on a piece that the loft already ended a strut on was not
+/// written here, so a loft that an edit of a profile stranded takes every
+/// other edit still.
+fn undrawn_strut<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: &Node<P>,
+    held: Option<&Node<P>>,
+) -> Option<LoftFault> {
+    strut_ends(node).find_map(|(strut, section, end)| {
+        let piece = end.piece();
+        let astray = doc.profile_of_step(piece.step).is_some()
+            && doc.profile_drawing(piece).is_none()
+            && !held
+                .into_iter()
+                .flat_map(strut_ends)
+                .any(|(_, _, was)| was.piece() == piece);
+        astray.then(|| LoftFault::StrutUndrawn {
+            strut,
+            section,
+            piece: piece.clone(),
+        })
+    })
 }
 
 /// **The slot door's common half on an operand** (DM6: no edit infers

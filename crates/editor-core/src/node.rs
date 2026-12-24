@@ -1152,7 +1152,9 @@ pub struct LoftStrut<S = crate::VarId> {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum LoftStrutEnd<S = crate::VarId> {
-    /// The vertex, or the station, where `piece` starts.
+    /// The vertex, or the station, where `piece` starts. An edit that puts
+    /// a corner inside the piece leaves the end where the piece that keeps
+    /// the name starts.
     Vertex {
         /// The piece.
         piece: DrawnPiece,

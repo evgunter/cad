@@ -709,7 +709,7 @@ test_utils::f6_variants! {
     /// census rows are checked against, so an arm with no row reds and
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
-        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, LoftStrut, Split, ContactCarry, Blend,
+        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
@@ -3981,6 +3981,8 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             M::EndUndecided {
                 strut: 1,
                 section: 2,
+                loop_index: 0,
+                side: 3,
                 source: diag(),
             },
         ),
@@ -3989,6 +3991,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             M::EndsUndecided {
                 struts: [1, 2],
                 section: 2,
+                loop_index: 0,
                 source: diag(),
             },
         ),

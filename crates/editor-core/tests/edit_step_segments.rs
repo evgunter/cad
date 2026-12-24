@@ -541,8 +541,8 @@ fn a_reversed_loop_from_any_corner_names_the_walls_its_steps_bound() {
 // 2b. A loft: every section's steps name the walls they bound
 // ------------------------------------------------------------------
 //
-// A loft publishes ONE ref per wall, and the skin pairs canonical
-// segment `k` of every section into wall `k`. The canonical form keeps
+// A loft publishes ONE ref per wall, and matched in order wall `k` lies
+// on canonical segment `k` of every section. The canonical form keeps
 // each loop's authored start and hole order, so wall `k` is every
 // section's own canonical segment `k`, and the ordinary door — asked
 // with each section's OWN naming anchor — answers any section. The rows

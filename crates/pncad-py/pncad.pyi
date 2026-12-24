@@ -1950,7 +1950,9 @@ def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedL
     among its arguments it is drawn when the document evaluates it, at
     the values its variables hold then, so a radius that reads a
     parameter follows every edit of it; `Node.profile` checks each
-    argument against its slot."""
+    argument against its slot. It is drawn as two half turns
+    counterclockwise: `Role.piece(0)` from `(r, 0)` off the centre over
+    the top to `(-r, 0)`, and `Role.piece(1)` back under it."""
 def circle_split(
     centre: tuple[_LengthArg, _LengthArg],
     radius: _LengthArg,
@@ -1958,8 +1960,10 @@ def circle_split(
     phase: _AngleArg,
 ) -> ClosedLoop:
     """The circle as `n` arcs of equal sweep, the first vertex at
-    `phase` from x. Its arguments are read as `circle`'s are; `n` is
-    structural, a plain integer."""
+    `phase` from x: `Role.piece(0)` starts there and runs
+    counterclockwise, and each piece after it starts where the last
+    ended. Its arguments are read as `circle`'s are; `n` is structural, a
+    plain integer."""
 def ellipse(
     centre: tuple[_LengthArg, _LengthArg],
     along: tuple[_ScalarArg, _ScalarArg],
@@ -4220,7 +4224,8 @@ class DocEdit:
         same kernel checks: `slot_var_kind` for a section that is not a
         profile, `slot_dimension_mismatch` for a station move of the
         wrong dimension, `loft_shape` (`fault`: `too_few_sections`,
-        `empty_station`, `strut_ends`, `strut_piece`). A station or degree its values make degenerate
+        `empty_station`, `strut_ends`, `strut_piece`,
+        `strut_undrawn`). A station or degree its values make degenerate
         is admitted and refused at evaluation. A node that is not a
         loft refuses `set_loft_sections_on_non_loft`.
 
@@ -7759,6 +7764,13 @@ class Maintenance:
     evaluation until `DocEdit.set_param(node, "axis_line", ...)` writes
     another line.
 
+    A `stranded_strut` names, on `node`, a loft whose match ends a strut
+    on a piece the edit took: it dropped the piece's step, deleted its
+    profile, or kept the step and left it drawing no such piece. There is
+    one for each strut end. The end is never pointed at another piece, and
+    the node refuses `loft_strut` at evaluation until
+    `DocEdit.set_loft_sections` writes the match again.
+
     A `stranded_space` names, on `node`, a node an edit left reading
     two spaces — a re-target of a placement that moved a body it reads
     into another space. The edit is legal, and the node refuses
@@ -7787,7 +7799,7 @@ class Maintenance:
 
     @property
     def variant(self) -> str:
-        """`strand`, `stranded_read`, `stranded_axis`,
+        """`strand`, `stranded_read`, `stranded_axis`, `stranded_strut`,
         `stranded_selection`, `stranded_space`, `product_outside_world`, `stranded_appearance`,
         `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
         `yield_removed` or `bound_dropped`."""

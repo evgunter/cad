@@ -13,7 +13,7 @@ use core::fmt;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
-use crate::skin::{ProfileRefusal, Sides, SkinError};
+use crate::skin::{ProfileRefusal, Sides, SkinError, counted};
 use crate::swept::{SweptKind, SweptSeg, decide};
 
 /// **Which point of one section joins which point of the next**, as the
@@ -321,6 +321,10 @@ pub enum MatchError {
         strut: usize,
         /// The section.
         section: usize,
+        /// The loop, in canonical order.
+        loop_index: usize,
+        /// The side.
+        side: usize,
         /// The reading.
         source: Indeterminate,
     },
@@ -341,6 +345,8 @@ pub enum MatchError {
         struts: [usize; 2],
         /// The section.
         section: usize,
+        /// The loop, in canonical order.
+        loop_index: usize,
         /// The reading.
         source: Indeterminate,
     },
@@ -357,7 +363,8 @@ pub enum MatchError {
 }
 
 /// **A part of a section that a [`MatchError`] names**, for a caller that
-/// knows it by another name than its number.
+/// knows it by another name than its number. Its own text counts from
+/// one, as every number in the refusal does ([`geom_core::ordinal`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MatchSite {
     /// A whole section.
@@ -394,15 +401,12 @@ pub enum MatchSite {
 
 impl fmt::Display for MatchSite {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let on = |section, loop_index| {
-            format!(
-                "section {}'s loop {loop_index}",
-                geom_core::ordinal(section)
-            )
-        };
+        let nth = geom_core::ordinal;
+        let on =
+            |section, loop_index| format!("section {}'s loop {}", nth(section), nth(loop_index));
         match *self {
             Self::Section { section } => {
-                write!(f, "section {}", geom_core::ordinal(section))
+                write!(f, "section {}", nth(section))
             }
             Self::Loop {
                 section,
@@ -412,12 +416,12 @@ impl fmt::Display for MatchSite {
                 section,
                 loop_index,
                 vertex,
-            } => write!(f, "vertex {vertex} of {}", on(section, loop_index)),
+            } => write!(f, "vertex {} of {}", nth(vertex), on(section, loop_index)),
             Self::Side {
                 section,
                 loop_index,
                 side,
-            } => write!(f, "side {side} of {}", on(section, loop_index)),
+            } => write!(f, "side {} of {}", nth(side), on(section, loop_index)),
         }
     }
 }
@@ -427,6 +431,9 @@ impl MatchError {
     /// section it speaks of. The kernel's own `Display` numbers them
     /// ([`MatchSite`]'s) and a document names what its author drew, so
     /// both say one thing. Each ends in a match that would build.
+    ///
+    /// What is counted is counted from one. A recourse that has the reader
+    /// type an index says the values it may have, as the field takes them.
     ///
     /// # Errors
     ///
@@ -445,11 +452,7 @@ impl MatchError {
             } => {
                 out.write_str("a loft joins its sections loop by loop, but ")?;
                 name(out, MatchSite::Section { section: 0 })?;
-                write!(
-                    out,
-                    " has {first} {} and ",
-                    if first == 1 { "loop" } else { "loops" }
-                )?;
+                write!(out, " has {} and ", counted(first, "loop", "loops"))?;
                 name(out, MatchSite::Section { section })?;
                 write!(
                     out,
@@ -467,11 +470,7 @@ impl MatchError {
                      but ",
                 )?;
                 name(out, at(a))?;
-                write!(
-                    out,
-                    " has {of_a} {} and ",
-                    if of_a == 1 { "vertex" } else { "vertices" }
-                )?;
+                write!(out, " has {} and ", counted(of_a, "vertex", "vertices"))?;
                 name(out, at(b))?;
                 write!(
                     out,
@@ -504,10 +503,10 @@ impl MatchError {
                 sections,
             } => write!(
                 out,
-                "strut {} has {ends} {} for {sections} sections. Recourse: give it one end on \
-                 each section",
+                "strut {} has {} for {sections} sections. Recourse: give it one end on each \
+                 section",
                 strut(s),
-                if ends == 1 { "end" } else { "ends" }
+                counted(ends, "end", "ends")
             ),
             Self::NoSuchLoop {
                 strut: s,
@@ -515,9 +514,11 @@ impl MatchError {
                 loops,
             } => write!(
                 out,
-                "strut {} is of loop {loop_index}, and the sections have {loops}. Recourse: \
-                 count its loop from 0, the outer one",
-                strut(s)
+                "strut {} is of loop {}, and the sections have {}. Recourse: give it a \
+                 `loop_index` below {loops}, 0 being the outer loop",
+                strut(s),
+                strut(loop_index),
+                counted(loops, "loop", "loops")
             ),
             Self::NoSuchEnd {
                 strut: s,
@@ -526,7 +527,12 @@ impl MatchError {
                 named,
                 sides,
             } => {
-                write!(out, "strut {} ends at vertex or side {named} of ", strut(s))?;
+                write!(
+                    out,
+                    "strut {} ends at vertex or side {} of ",
+                    strut(s),
+                    strut(named)
+                )?;
                 name(
                     out,
                     MatchSite::Loop {
@@ -536,8 +542,8 @@ impl MatchError {
                 )?;
                 write!(
                     out,
-                    ", which has {sides} of each. Recourse: count them from 0, where the loop \
-                     starts"
+                    ", which has {sides} of each. Recourse: give an index below {sides}, 0 being \
+                     where the loop starts"
                 )
             }
             Self::EndNotWithin {
@@ -557,25 +563,31 @@ impl MatchError {
                 )?;
                 out.write_str(
                     ", or past it, and not part way along. Recourse: give a fraction between 0 \
-                     and 1, or end the strut at the vertex",
+                     and 1, or end the strut at the vertex if no other strut ends there",
                 )
             }
             Self::EndUndecided {
                 strut: s,
                 section,
+                loop_index,
+                side,
                 source,
-            } => write!(
-                out,
-                "{}",
-                source.undecided(
-                    format_args!(
-                        "whether strut {}'s end on section {} is apart from its side's vertices",
-                        strut(s),
-                        geom_core::ordinal(section)
-                    ),
-                    source.ending(geom_core::COINCIDENCE_RECOURSE),
-                )
-            ),
+            } => {
+                write!(
+                    out,
+                    "whether strut {} ends apart from the vertices of ",
+                    strut(s)
+                )?;
+                name(
+                    out,
+                    MatchSite::Side {
+                        section,
+                        loop_index,
+                        side,
+                    },
+                )?;
+                undecided(out, &source)
+            }
             Self::EndsShared {
                 struts: [a, b],
                 section,
@@ -602,20 +614,24 @@ impl MatchError {
             Self::EndsUndecided {
                 struts: [a, b],
                 section,
+                loop_index,
                 source,
-            } => write!(
-                out,
-                "{}",
-                source.undecided(
-                    format_args!(
-                        "whether struts {} and {} end apart on section {}",
-                        strut(a),
-                        strut(b),
-                        geom_core::ordinal(section)
-                    ),
-                    source.ending(geom_core::COINCIDENCE_RECOURSE),
-                )
-            ),
+            } => {
+                write!(
+                    out,
+                    "whether struts {} and {} end apart on ",
+                    strut(a),
+                    strut(b)
+                )?;
+                name(
+                    out,
+                    MatchSite::Loop {
+                        section,
+                        loop_index,
+                    },
+                )?;
+                undecided(out, &source)
+            }
             Self::StrutsCross {
                 struts: [a, b],
                 section,
@@ -644,6 +660,13 @@ impl MatchError {
             }
         }
     }
+}
+
+/// What follows an undecided question's subject, which holds a name and so
+/// is already written.
+fn undecided(out: &mut impl fmt::Write, source: &Indeterminate) -> fmt::Result {
+    let ending = source.ending(geom_core::COINCIDENCE_RECOURSE);
+    write!(out, "{}", source.undecided("", ending))
 }
 
 impl fmt::Display for MatchError {
@@ -799,6 +822,8 @@ fn walk<T: Decide>(
                         return Err(MatchError::EndUndecided {
                             strut,
                             section,
+                            loop_index,
+                            side,
                             source,
                         });
                     }
@@ -812,6 +837,7 @@ fn walk<T: Decide>(
             match place(lp, before, end, band).map_err(|source| MatchError::EndsUndecided {
                 struts,
                 section,
+                loop_index,
                 source,
             })? {
                 Ordering::Less => break,

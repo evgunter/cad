@@ -82,7 +82,7 @@ use crate::appearance::{self, AppearanceResolution};
 use crate::doc::Doc;
 use crate::expr::EvalError;
 use crate::ident::Mispaired;
-use crate::names::{NameTable, NamingError, PieceRole, ProfileEdgeRef, SegTag};
+use crate::names::{NameTable, NamingError, ProfileEdgeRef, SegTag};
 use crate::node::{RecipeNodeId, SlotId, StableName};
 use crate::program::ProfileProgram;
 use geom_core::Tol;
@@ -2406,9 +2406,9 @@ pub struct SkinSection {
 /// read on** ([`NodeErrorKind::LoftStrut`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StrutFault {
-    /// It ends on a piece its section's profile does not draw: an edit
-    /// dropped the piece's step, or the step no longer draws the piece.
-    /// The end is never pointed at another.
+    /// It ends on a piece its section's profile does not draw, as an edit
+    /// that dropped the piece's step, or that kept the step and dropped the
+    /// piece, leaves it. The end is never pointed at another.
     NotDrawn {
         /// The section, in skin order.
         section: usize,
@@ -2443,27 +2443,17 @@ fn say_match_site(
             loop_index,
         } => {
             let SkinSection { profile, pieces } = &sections[section];
-            let drawn = &pieces.edges[loop_index];
+            let written = pieces.edges[loop_index][0]
+                .step()
+                .and_then(|step| by.step(step));
             if pieces.edges.len() > 1 {
-                let written = drawn[0]
-                    .step()
-                    .and_then(|step| by.step(step))
-                    .map_or(loop_index, crate::spoken::StepAt::loop_);
-                write!(f, "loop {written} of ")?;
+                let number = written.map_or(loop_index, crate::spoken::StepAt::loop_);
+                write!(f, "loop {number} of ")?;
             }
             f.node(by.node(*profile))?;
             // The document's word for it is one curve, and the count said
             // of it is of the arcs it is read as.
-            if matches!(
-                drawn.as_slice(),
-                [
-                    ProfileEdgeRef::Piece {
-                        role: PieceRole::Piece(_),
-                        ..
-                    },
-                    _
-                ]
-            ) {
+            if written.is_some_and(crate::spoken::StepAt::whole_circle) {
                 f.write_str(" (a circle, read as two arcs)")?;
             }
             Ok(())
@@ -3539,13 +3529,13 @@ impl crate::spoken::Say for NodeErrorKind {
                     say!(
                         f,
                         format_args!(
-                            "strut {} of its match ends on section {} at a {} that ",
+                            "strut {} of its match ends on section {} at {}, which ",
                             geom_core::ordinal(*strut),
                             geom_core::ordinal(*section),
-                            piece.role
+                            crate::names::words::role_np(piece.role)
                         ),
                         by.node(*profile),
-                        " no longer draws. ",
+                        " does not draw. ",
                     )?;
                     write!(
                         f,

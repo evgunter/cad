@@ -2,13 +2,13 @@
 //! banked as M5 PR 9c item 6).
 //!
 //! The topology is EXTRUDE'S with different geometry (item 6(i)):
-//! bottom cap from section 0, top cap from section k−1, one NURBS wall
-//! from each strut to the next ([`crate::strut`], which the loft's match
-//! gives; [`crate::skin::body_walls`]) cut at every C⁰
-//! knot its `u` carries, the sections' sub-arc joints
-//! ([`fn@sub_arc_walls`], [`fn@segment_pieces`]), wall–wall seams as the
-//! walls' `u ∈ {0, 1}` boundary iso-curves, struts swept per strut
-//! and per joint. At v-degree 1 through `k ≥ 3` sections that wall is one
+//! bottom cap from section 0, top cap from section k−1, and one NURBS
+//! wall from each strut to the next ([`crate::skin::body_walls`]), the
+//! struts being the ones the loft's match gives ([`crate::strut`]). A
+//! wall is cut at every C⁰ knot its `u` carries, which are the sections'
+//! sub-arc joints ([`fn@sub_arc_walls`], [`fn@segment_pieces`]). An edge
+//! is swept from each strut and each joint, and the wall–wall seams are
+//! the walls' `u ∈ {0, 1}` boundary iso-curves. At v-degree 1 through `k ≥ 3` sections that wall is one
 //! per slab, built from its two sections' rows: the body is `k − 1` such laminae swept
 //! one on the next, each interior section a ring of rims between two
 //! slabs' walls, each in the row `v = 1` of the wall below it and
@@ -563,7 +563,8 @@ pub enum LoftError {
 /// A corner is where a strut meets the sections and a segment what one
 /// wall has on them ([`Struts`]), both counted from the first section's
 /// vertex `0`. Matched in order they are the sections' own vertices and
-/// segments.
+/// segments. The text says walls, since a [`LoopSegment`]'s says segments
+/// and means one section's own.
 ///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its disposition
@@ -593,10 +594,10 @@ pub enum PinnedSite {
 impl fmt::Display for PinnedSite {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Corner(j) => write!(f, "corner {j}"),
-            Self::Segment(j) => write!(f, "segment {j} (both its corners)"),
+            Self::Corner(j) => write!(f, "the strut that starts wall {j}"),
+            Self::Segment(j) => write!(f, "both struts of wall {j}"),
             Self::Joint { segment, joint } => {
-                write!(f, "sub-arc joint {joint} of segment {segment}")
+                write!(f, "sub-arc joint {joint} of wall {segment}")
             }
         }
     }
@@ -739,7 +740,8 @@ impl LoftError {
                 "{}",
                 source.undecided(
                     format_args!(
-                        "whether loft {} hold corner {corner} of loop {loop_index} at one point",
+                        "whether loft {} hold the strut that starts wall {corner} of loop \
+                         {loop_index} at one point",
                         SlabPair(*slab)
                     ),
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
@@ -756,7 +758,7 @@ impl LoftError {
                 "{}",
                 source.undecided(
                     format_args!(
-                        "whether loft {} hold sub-arc joint {joint} of segment {segment} of loop \
+                        "whether loft {} hold sub-arc joint {joint} of wall {segment} of loop \
                          {loop_index} at one point",
                         SlabPair(*slab)
                     ),
@@ -2280,7 +2282,7 @@ mod undecided_tests {
     fn a_corner_or_clearance_escalation_ends_in_its_lengths_tolerance() {
         use crate::swept::undecided_fixtures::{SIZED, expected, readings};
         let corner = expected(
-            "whether loft sections 2 and 3 hold corner 3 of loop 0 at one point",
+            "whether loft sections 2 and 3 hold the strut that starts wall 3 of loop 0 at one point",
             SIZED,
         );
         let apart = expected(

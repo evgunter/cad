@@ -200,6 +200,8 @@ mod a_long_bound_beside_a_short_arm;
 mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
 #[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
 mod a_lune_on_a_cap_reads_at_its_width;
+#[path = "a_matched_wall_follows_its_sections.rs"]
+mod a_matched_wall_follows_its_sections;
 #[path = "a_minted_vertex_on_a_curved_face.rs"]
 mod a_minted_vertex_on_a_curved_face;
 #[path = "a_mirrored_loft_placement_is_no_sketch_plane.rs"]
@@ -594,14 +596,10 @@ mod review_approx_through_a_motion;
 mod review_arm_vs_reach_probes;
 #[path = "review_copy_out_1.rs"]
 mod review_copy_out_1;
-#[path = "review_loft_match_probes.rs"]
-mod review_loft_match_probes;
 #[path = "review_r2_vv_probes.rs"]
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]
 mod review_sixx_r2_probes;
-#[path = "review_10667_match_fuzz.rs"]
-mod review_10667_match_fuzz;
 #[path = "review_volume_tolerance.rs"]
 mod review_volume_tolerance;
 #[path = "rim_star_nodes.rs"]

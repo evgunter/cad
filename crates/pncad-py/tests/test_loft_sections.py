@@ -299,6 +299,22 @@ class TestLoftMatch(unittest.TestCase):
         self.assertEqual(caught.exception.variant, "loft_shape")
         self.assertEqual(caught.exception.inner_variant, "strut_ends")
         self.assertEqual((caught.exception.index, caught.exception.count), (0, 1))
+        # A rectangle draws no piece 7.
+        undrawn = [*self.struts()[:5], [LoftStrutEnd.along(self.side(self.base, 7), 0.5), self.struts()[5][1]]]
+        with self.assertRaises(EditError) as caught:
+            self.doc.insert(self.loft(LoftMatch.struts([(s, None) for s in undrawn])))
+        self.assertEqual(caught.exception.inner_variant, "strut_undrawn")
+        self.assertEqual(caught.exception.index, 5)
+
+    def test_a_piece_an_edit_takes_strands_its_strut(self):
+        # Broken by a report that looks only for a step that is gone: a
+        # rectangle drawn again as a circle keeps its step and draws
+        # pieces 0 and 1 alone.
+        loft = self.doc.insert(self.loft(LoftMatch.struts([(s, None) for s in self.struts()])))
+        ids = [list(row) for row in self.doc.step_ids(self.base)]
+        self.doc.apply(DocEdit.set_program(self.base, [circle((0 * m, 0 * m), 9 * m)], ids))
+        rows = [r.node for r in self.doc.last_maintenance if r.variant == "stranded_strut"]
+        self.assertEqual(rows, [loft] * 3, "the struts on pieces 2, 3 and 3")
 
 
 if __name__ == "__main__":

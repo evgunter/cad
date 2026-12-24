@@ -637,7 +637,8 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 count: Some(*ends),
                 ..none
             },
-            pncad::document::LoftFault::StrutPiece { strut, .. } => EditPayload {
+            pncad::document::LoftFault::StrutPiece { strut, .. }
+            | pncad::document::LoftFault::StrutUndrawn { strut, .. } => EditPayload {
                 node: Some(node.id()),
                 index: Some(*strut),
                 ..none

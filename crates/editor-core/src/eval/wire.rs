@@ -6820,10 +6820,14 @@ fn kernel_match<T: Decide>(
                     }
                 });
             }
-            Ok(sweep::Strut {
-                loop_index: on.unwrap_or_default(),
-                ends,
-            })
+            let Some(loop_index) = on else {
+                unreachable!(
+                    "a strut reached evaluation with no ends: every door that writes a loft \
+                     and the load door hold it to one a section \
+                     (`edit::loft_structure_fault`)"
+                )
+            };
+            Ok(sweep::Strut { loop_index, ends })
         })
         .collect::<Result<_, _>>()?;
     Ok(sweep::LoftMatch::Struts(struts))

@@ -267,8 +267,10 @@ could; and `crates/profile` has no word for an authored step.
   only the direction, so a segment keeps its number or is reflected (`s
   ↦ n − 1 − s`).
 - **A canonical segment is a position, not a name**, and the same anchor
-  pairs each with the piece whose name it has. A loft pairs position `k`
-  of every section into one wall, named by the pieces it joined.
+  pairs each with the piece whose name it has. A loft's match says which
+  point of each section a strut joins; `in_order` takes vertex `k` of
+  every section, which is a position. A wall is named by the pieces it
+  lies on.
 - **The anchor is checked** against canonicalization's own record of the
   reversal. A disagreement is the evaluation contradicting itself, and
   asserts. A record that is absent or misshapen refuses.

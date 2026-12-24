@@ -22,3 +22,11 @@ pull request's checks do not run. What moved them was not looked for.
 The third is the refusal that
 `work/loftmatch/a-loft-whose-wall-seam-turns-from-convex-to-concave-refuses.md`
 held, which is closed.
+
+**The third row is gone with its test** (PR 10667). A loft whose sections
+differ in vertex count no longer advises a redrawing: its refusal asks for
+a match, so there is no advice to follow and no row that follows it. What
+the row then met is a refusal at rest that the loft still gives, for a seam
+convex at one end and concave at the other, and
+`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`
+holds it. The other two rows stand as they were.

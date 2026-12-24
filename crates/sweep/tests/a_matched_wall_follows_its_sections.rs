@@ -1,6 +1,5 @@
-//! Review probe of PR 10667: random sections matched by struts the test
-//! places itself, and every wall's rims read against the sections' own
-//! carriers.
+//! Random sections matched by struts that the test places itself, and
+//! every wall's rims read against the sections' own carriers.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
@@ -87,7 +86,7 @@ fn outline(r: &mut fuzz::Rng, radius: f64) -> ProfileLoop<f64> {
 #[test]
 fn a_matched_wall_runs_between_the_points_its_struts_name() {
     let tol = Tol::witness();
-    let mut r = fuzz::start("review-10667-match");
+    let mut r = fuzz::start("a-matched-wall-follows-its-sections");
     for case in 0..fuzz::scaled(24) {
         let what = format!("case {case}; {}", fuzz::replay());
         let k = 2 + r.below(2);

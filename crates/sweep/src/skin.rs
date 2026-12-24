@@ -466,7 +466,7 @@ pub enum SkinError {
 }
 
 /// `n` and its noun, `1 loop`, `4 vertices`.
-fn counted(n: usize, one: &str, many: &str) -> String {
+pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
@@ -725,7 +725,7 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 ///   and the stride's far end ([`geom_brep::SketchLine::eval`] at 1), gated on the
 ///   stride's length, with the segment's own affine parameter. A
 ///   profile's own walls take the side's two vertices instead
-///   ([`side_curve`]): the stride's far end is a box at `Interval`
+///   ([`stretch_curve`]): the stride's far end is a box at `Interval`
 ///   wherever its director is a chord's quotient, and a wall's net is
 ///   points where the profile's vertices are.
 /// - **Arc** → the standard rational-quadratic circular representation
@@ -1383,13 +1383,12 @@ fn skin_with<T: SpanLocate>(
 /// sit at.
 ///
 /// The **struts are the u-direction's structure**: wall `[l][j]` runs
-/// from loop `l`'s strut `j` to its next across every section, and every
+/// across every section from loop `l`'s strut `j` to the next. Every
 /// vertex lies on a strut, so a profile corner is a wall–wall seam by
-/// construction and every
-/// cap–wall and wall–wall edge is an ISO-PARAMETER curve of the wall
-/// it bounds — `v = 0` / `v = 1` for the caps, `u = 0` / `u = 1` for
-/// the seams. That is the definitional payoff: those edges' pcurves are
-/// exact straight lines in UV, no fit anywhere.
+/// construction, and every edge is an iso-parameter curve of the walls it
+/// bounds: `v = 0` and `v = 1` for the caps, `u = 0` and `u = 1` for the
+/// seams. Those edges' pcurves are therefore exact straight lines in UV,
+/// with no fit.
 #[derive(Clone, Debug)]
 pub struct LoftGeometry<T: Real = f64> {
     /// Skinned walls, per loop (outer first, then holes in canonical
@@ -1800,7 +1799,8 @@ pub(crate) type CurveGrid<T> = Vec<Vec<Vec<NurbsCurve3<T>>>>;
 pub(crate) type WallGrid<T> = Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>;
 
 /// **A line's degree-1 net from `a` to `b`**, gated on the stride's
-/// `length`: the one spelling [`segment_curve`] and [`side_curve`] share.
+/// `length`: the one spelling [`segment_curve`] and [`stretch_curve`]
+/// share.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn line_net<T: SpanLocate>(
     a: Point2<T>,
