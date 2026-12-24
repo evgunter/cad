@@ -52,7 +52,7 @@ They pull apart, and each has its history:
 
 ## Where to look
 
-`crates/topo/src/boolean/` (the carrier ladder is `crates/topo/src/carrier_eq.rs`,
+`crates/topo/src/boolean/` (the carrier ladder is `crates/geom-brep/src/carrier_eq.rs`,
 `plane_eq.rs`; `reduce.rs`, `vtxfac.rs`, `join.rs`),
 `crates/topo/src/splitting/`, tier 3 in `crates/topo/src/validate.rs`,
 `crates/geom-brep/src/curve_pair/`, `crates/geom-brep/src/ssi/`,
