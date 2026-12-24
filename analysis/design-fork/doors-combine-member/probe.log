@@ -1,0 +1,331 @@
+with-build-slot: waiting for a slot (0s; holding: slot-1: pid 5475 since 09:07:33 (@1798103253): shared, budget 7200s [held 7m43s of a 120m budget])
+with-build-slot: waiting for a slot (60s; holding: slot-1: pid 4110 since 09:15:34 (@1798103734): shared, budget 7200s [held 0m43s of a 120m budget])
+with-build-slot: waiting for a slot (120s; holding: slot-1: pid 4110 since 09:15:34 (@1798103734): shared, budget 7200s [held 1m43s of a 120m budget])
+with-build-slot: waiting for a slot (180s; holding: slot-1: pid 4110 since 09:15:34 (@1798103734): shared, budget 7200s [held 2m43s of a 120m budget])
+with-build-slot: waiting for a slot (240s; holding: slot-1: pid 4110 since 09:15:34 (@1798103734): shared, budget 7200s [held 3m43s of a 120m budget])
+with-build-slot: waiting for a slot (300s; holding: slot-1: pid 4110 since 09:15:34 (@1798103734): shared, budget 7200s [held 4m43s of a 120m budget])
+with-build-slot: waiting for a slot (360s; holding: slot-1: pid 4110 since 09:15:34 (@1798103734): shared, budget 7200s [held 5m43s of a 120m budget])
+with-build-slot: waiting for a slot (420s; holding: slot-1: pid 4110 since 09:15:34 (@1798103734): shared, budget 7200s [held 6m43s of a 120m budget])
+with-build-slot: waiting for a slot (480s; holding: slot-1: pid 4110 since 09:15:34 (@1798103734): shared, budget 7200s [held 7m43s of a 120m budget])
+warning: function `boolean_op_meaning` is never used
+    --> crates/viewer/src/combine.rs:3786:15
+     |
+3786 | pub(crate) fn boolean_op_meaning(op: BooleanOp) -> &'static str {
+     |               ^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `corners_in_spaces` is never used
+    --> crates/viewer/src/pickindex.rs:3593:19
+     |
+3590 | impl PickIndex {
+     | -------------- method in this implementation
+...
+3593 |     pub(crate) fn corners_in_spaces(
+     |                   ^^^^^^^^^^^^^^^^^
+
+warning: function `sense_does` is never used
+   --> crates/viewer/src/placement.rs:826:15
+    |
+826 | pub(crate) fn sense_does(kind: VarKind, turned: bool) -> &'static str {
+    |               ^^^^^^^^^^
+
+warning: function `constant_zero` is never used
+    --> crates/viewer/src/placement.rs:3756:15
+     |
+3756 | pub(crate) fn constant_zero(doc: &Doc<ProfileProgram>, by: &Formula) -> bool {
+     |               ^^^^^^^^^^^^^
+
+warning: methods `live_row`, `landed_as`, and `editing` are never used
+    --> crates/viewer/src/placement.rs:4332:19
+     |
+3913 | impl PlacementEditor {
+     | -------------------- methods in this implementation
+...
+4332 |     pub(crate) fn live_row(&self, key: RowKey) -> Option<usize> {
+     |                   ^^^^^^^^
+...
+5167 |     pub(crate) fn landed_as(&self) -> &[(RowKey, RowKey)] {
+     |                   ^^^^^^^^^
+...
+5174 |     pub(crate) fn editing(&self) -> Option<(&PlaceDoor, &Named)> {
+     |                   ^^^^^^^
+
+warning: function `formula_reading` is never used
+    --> crates/viewer/src/props.rs:1417:15
+     |
+1417 | pub(crate) fn formula_reading(
+     |               ^^^^^^^^^^^^^^^
+
+warning: method `way` is never used
+   --> crates/viewer/src/recourse.rs:118:19
+    |
+115 | impl Lead {
+    | --------- method in this implementation
+...
+118 |     pub(crate) fn way(&self) -> crate::tools::Way {
+    |                   ^^^
+
+warning: methods `variable_text_refusal` and `declares_into` are never used
+    --> crates/viewer/src/session.rs:4126:19
+     |
+1538 | impl DocSession {
+     | --------------- methods in this implementation
+...
+4126 |     pub(crate) fn variable_text_refusal(&self, var: VarId, text: &str) -> Option<Refusal> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+4295 |     pub(crate) fn declares_into(
+     |                   ^^^^^^^^^^^^^
+
+warning: method `row_entry` is never used
+    --> crates/viewer/src/session/op.rs:1705:19
+     |
+1687 | impl SessionOp {
+     | -------------- method in this implementation
+...
+1705 |     pub(crate) fn row_entry(&self) -> Option<VarId> {
+     |                   ^^^^^^^^^
+
+warning: method `is_of_no_drag` is never used
+    --> crates/viewer/src/session/refuse.rs:1316:19
+     |
+ 939 | impl Refusal {
+     | ------------ method in this implementation
+...
+1316 |     pub(crate) fn is_of_no_drag(&self) -> bool {
+     |                   ^^^^^^^^^^^^^
+
+warning: function `step_args` is never used
+   --> crates/viewer/src/sketch.rs:140:15
+    |
+140 | pub(crate) fn step_args(step: &Step<f64>) -> Vec<StepArg> {
+    |               ^^^^^^^^^
+
+warning: function `arc_args` is never used
+   --> crates/viewer/src/sketch.rs:148:15
+    |
+148 | pub(crate) fn arc_args(spec: &ArcData<f64>, second: bool) -> Vec<StepArg> {
+    |               ^^^^^^^^
+
+warning: methods `take_let_go`, `waiting`, and `take_answered` are never used
+    --> crates/viewer/src/tools.rs:1228:19
+     |
+1099 | impl Tools {
+     | ---------- methods in this implementation
+...
+1228 |     pub(crate) fn take_let_go(&mut self) -> Vec<Selection> {
+     |                   ^^^^^^^^^^^
+...
+1340 |     pub(crate) fn waiting(&self) -> Option<&BooleanTool> {
+     |                   ^^^^^^^
+...
+2071 |     pub(crate) fn take_answered(&mut self) -> Vec<Selection> {
+     |                   ^^^^^^^^^^^^^
+
+warning: `viewer` (lib) generated 13 warnings
+   Compiling viewer v0.0.0 (/root/.local/share/cad-work/dz-combine-1/crates/viewer)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 58.10s
+     Running tests/all.rs (/root/.local/share/cad-work/dz-combine-1-target/debug/deps/all-eac54eb2fa3f6fc7)
+
+running 5 tests
+test zz_probe::zz_copied ... add None made None
+==== pattern added to the product
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  88e01cb5990f: Place { source: VarId(MintId { ordinal: 13, digest: 898742933361755959 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(Mi
+  DRAWN 88e01cb5990f AllBut({}) within []
+  PRODUCT 88e01cb5990f AllBut({}) within []
+  slot Some(VarId(MintId { ordinal: 22, digest: 44235425798842170 }))
+seen true copies []
+==== member of the original: refusal None
+==== member of the original
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  88e01cb5990f: Place { source: VarId(MintId { ordinal: 13, digest: 898742933361755959 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(Mi
+  a4fd23fd2092: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 29, digest: 8426920822109396543 }), VarId(MintId { ordinal: 30, digest: 13240558105266834151
+  155d4579a3f2: Extrude { profile: VarId(MintId { ordinal: 35, digest: 5420463559699091927 }), distance: VarId(MintId { ordinal: 36, digest: 16069054077918250924 }) }
+  139db8802c5a: Place { source: VarId(MintId { ordinal: 40, digest: 6229921143052164690 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  3b81ad226b8e: Union { members: Spelled([BodyRead { read: VarId(MintId { ordinal: 22, digest: 44235425798842170 }), at: [VarId(MintId { ordinal: 55, digest: 1708648691026394753 })] }, V
+  DRAWN 88e01cb5990f AllBut({0}) within []
+  DRAWN 3b81ad226b8e AllBut({}) within []
+  DRAWN 88e01cb5990f AllBut({}) within []
+  PRODUCT 88e01cb5990f AllBut({}) within []
+  slot Some(VarId(MintId { ordinal: 22, digest: 44235425798842170 }))
+ok
+test zz_probe::zz_fillet ... edges 36: Some(StableName { kind: Edge, node: RecipeNodeId(MintId { ordinal: 36, digest: 11221403132754385243 }), path: [Member { at: [(VarId(MintId { ordinal: 27, digest: 17799573928475891049 }), 0)], of: StableName { kind: Edge, node: RecipeNodeId(MintId { ordinal: 9, digest: 14531377711181642694 }), path: [RimEdge(End, Piece { step: StepId(MintId { ordinal: 6, digest: 4359703367232498656 }), role: Piece(0) })] } }] })
+fillet two=false refusal None
+==== fillet of one member
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  9bba6eb21947: Place { source: VarId(MintId { ordinal: 28, digest: 4464307756234552207 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  c024ae74217e: Assemble { members: Family(VarId(MintId { ordinal: 37, digest: 9358510805141783300 })) }
+  eb761a3ceab7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 46, digest: 18145990211839142555 }), VarId(MintId { ordinal: 47, digest: 1557791390082504259
+  71f409c05c8f: Extrude { profile: VarId(MintId { ordinal: 52, digest: 3055183860190150403 }), distance: VarId(MintId { ordinal: 53, digest: 3184943606181233784 }) }
+  e6fc999a6411: Fillet { radius: VarId(MintId { ordinal: 59, digest: 10174190091942061356 }), selection: VarId(MintId { ordinal: 58, digest: 8495987626379403272 }) }
+  DRAWN 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  DRAWN 71f409c05c8f AllBut({}) within []
+  DRAWN e6fc999a6411 AllBut({}) within []
+  PRODUCT 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  slot Some(VarId(MintId { ordinal: 45, digest: 706203100763969951 }))
+edges 36: Some(StableName { kind: Edge, node: RecipeNodeId(MintId { ordinal: 64, digest: 15949410451320758641 }), path: [Member { at: [(VarId(MintId { ordinal: 55, digest: 7433973520811173404 }), 0)], of: StableName { kind: Edge, node: RecipeNodeId(MintId { ordinal: 9, digest: 14531377711181642694 }), path: [RimEdge(End, Piece { step: StepId(MintId { ordinal: 6, digest: 4359703367232498656 }), role: Piece(0) })] } }] })
+fillet two=true refusal None
+==== fillet of one member
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  8d52f99b6684: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 27, digest: 6160206852646049559 }), VarId(MintId { ordinal: 28, digest: 16732656163236465613
+  d4a6f1b1a9eb: Extrude { profile: VarId(MintId { ordinal: 33, digest: 1678134083574509748 }), distance: VarId(MintId { ordinal: 34, digest: 250374744334021130 }) }
+  1dee45af69fa: Place { source: VarId(MintId { ordinal: 38, digest: 10166755721210099804 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  0fce3352d5f2: Assemble { members: Spelled([…VarId(MintId { ordinal: 65, digest: 3431779718117026568 }), VarId(MintId { ordinal: 46, digest: 15332650062558399234 })]) }
+  dd57b04d47e0: Place { source: VarId(MintId { ordinal: 56, digest: 16015613057851932729 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  c4f9c27c9e27: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 72, digest: 6311514301106021533 }), VarId(MintId { ordinal: 73, digest: 7695438884959372003 
+  43445a005a23: Extrude { profile: VarId(MintId { ordinal: 78, digest: 3537099449259504490 }), distance: VarId(MintId { ordinal: 79, digest: 18389944846347117653 }) }
+  da1e1976232a: Fillet { radius: VarId(MintId { ordinal: 85, digest: 9815278624421835862 }), selection: VarId(MintId { ordinal: 84, digest: 9087095989815273047 }) }
+  DRAWN dd57b04d47e0 AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  DRAWN 1dee45af69fa AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  DRAWN 43445a005a23 AllBut({}) within []
+  DRAWN da1e1976232a AllBut({}) within []
+  PRODUCT dd57b04d47e0 AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  PRODUCT 1dee45af69fa AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  slot Some(VarId(MintId { ordinal: 54, digest: 6836276138243080887 }))
+ok
+test zz_probe::zz_member ... ==== member two=false: refusal None
+==== member two=false
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  9bba6eb21947: Place { source: VarId(MintId { ordinal: 28, digest: 4464307756234552207 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  c024ae74217e: Assemble { members: Family(VarId(MintId { ordinal: 37, digest: 9358510805141783300 })) }
+  eb761a3ceab7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 46, digest: 18145990211839142555 }), VarId(MintId { ordinal: 47, digest: 1557791390082504259
+  71f409c05c8f: Extrude { profile: VarId(MintId { ordinal: 52, digest: 3055183860190150403 }), distance: VarId(MintId { ordinal: 53, digest: 3184943606181233784 }) }
+  46a794fbc80e: Place { source: VarId(MintId { ordinal: 57, digest: 15842971926834907281 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  87e1e68f20c6: Union { members: Spelled([BodyRead { read: VarId(MintId { ordinal: 37, digest: 9358510805141783300 }), at: [VarId(MintId { ordinal: 72, digest: 1006694772938592278 })] },
+  DRAWN 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  DRAWN 87e1e68f20c6 AllBut({}) within []
+  PRODUCT 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  slot Some(VarId(MintId { ordinal: 45, digest: 706203100763969951 }))
+==== member two=true: refusal None
+==== member two=true
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  8d52f99b6684: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 27, digest: 6160206852646049559 }), VarId(MintId { ordinal: 28, digest: 16732656163236465613
+  d4a6f1b1a9eb: Extrude { profile: VarId(MintId { ordinal: 33, digest: 1678134083574509748 }), distance: VarId(MintId { ordinal: 34, digest: 250374744334021130 }) }
+  1dee45af69fa: Place { source: VarId(MintId { ordinal: 38, digest: 10166755721210099804 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  0fce3352d5f2: Assemble { members: Spelled([…VarId(MintId { ordinal: 65, digest: 3431779718117026568 }), VarId(MintId { ordinal: 46, digest: 15332650062558399234 })]) }
+  dd57b04d47e0: Place { source: VarId(MintId { ordinal: 56, digest: 16015613057851932729 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  c4f9c27c9e27: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 72, digest: 6311514301106021533 }), VarId(MintId { ordinal: 73, digest: 7695438884959372003 
+  43445a005a23: Extrude { profile: VarId(MintId { ordinal: 78, digest: 3537099449259504490 }), distance: VarId(MintId { ordinal: 79, digest: 18389944846347117653 }) }
+  b056222686db: Place { source: VarId(MintId { ordinal: 83, digest: 18323185709440189622 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  92b58e83c9b2: Union { members: Spelled([BodyRead { read: VarId(MintId { ordinal: 65, digest: 3431779718117026568 }), at: [VarId(MintId { ordinal: 98, digest: 10924793031972245354 })] }
+  DRAWN dd57b04d47e0 AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  DRAWN 1dee45af69fa AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  DRAWN 92b58e83c9b2 AllBut({}) within []
+  PRODUCT dd57b04d47e0 AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  PRODUCT 1dee45af69fa AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  slot Some(VarId(MintId { ordinal: 54, digest: 6836276138243080887 }))
+ok
+test zz_probe::zz_whole ... ==== before
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  9bba6eb21947: Place { source: VarId(MintId { ordinal: 28, digest: 4464307756234552207 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  c024ae74217e: Assemble { members: Family(VarId(MintId { ordinal: 37, digest: 9358510805141783300 })) }
+  eb761a3ceab7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 46, digest: 18145990211839142555 }), VarId(MintId { ordinal: 47, digest: 1557791390082504259
+  71f409c05c8f: Extrude { profile: VarId(MintId { ordinal: 52, digest: 3055183860190150403 }), distance: VarId(MintId { ordinal: 53, digest: 3184943606181233784 }) }
+  DRAWN 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  DRAWN 71f409c05c8f AllBut({}) within []
+  PRODUCT 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  slot Some(VarId(MintId { ordinal: 45, digest: 706203100763969951 }))
+==== whole two=false: refusal None
+==== whole two=false
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  9bba6eb21947: Place { source: VarId(MintId { ordinal: 28, digest: 4464307756234552207 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  c024ae74217e: Assemble { members: Family(VarId(MintId { ordinal: 37, digest: 9358510805141783300 })) }
+  eb761a3ceab7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 46, digest: 18145990211839142555 }), VarId(MintId { ordinal: 47, digest: 1557791390082504259
+  71f409c05c8f: Extrude { profile: VarId(MintId { ordinal: 52, digest: 3055183860190150403 }), distance: VarId(MintId { ordinal: 53, digest: 3184943606181233784 }) }
+  46a794fbc80e: Place { source: VarId(MintId { ordinal: 57, digest: 15842971926834907281 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  2af3a316793d: Union { members: Spelled([…VarId(MintId { ordinal: 37, digest: 9358510805141783300 }), VarId(MintId { ordinal: 65, digest: 6258586563837214624 })]) }
+  DRAWN 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  DRAWN 2af3a316793d AllBut({}) within []
+  PRODUCT 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  slot Some(VarId(MintId { ordinal: 45, digest: 706203100763969951 }))
+==== before
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  8d52f99b6684: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 27, digest: 6160206852646049559 }), VarId(MintId { ordinal: 28, digest: 16732656163236465613
+  d4a6f1b1a9eb: Extrude { profile: VarId(MintId { ordinal: 33, digest: 1678134083574509748 }), distance: VarId(MintId { ordinal: 34, digest: 250374744334021130 }) }
+  1dee45af69fa: Place { source: VarId(MintId { ordinal: 38, digest: 10166755721210099804 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  0fce3352d5f2: Assemble { members: Spelled([…VarId(MintId { ordinal: 65, digest: 3431779718117026568 }), VarId(MintId { ordinal: 46, digest: 15332650062558399234 })]) }
+  dd57b04d47e0: Place { source: VarId(MintId { ordinal: 56, digest: 16015613057851932729 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  c4f9c27c9e27: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 72, digest: 6311514301106021533 }), VarId(MintId { ordinal: 73, digest: 7695438884959372003 
+  43445a005a23: Extrude { profile: VarId(MintId { ordinal: 78, digest: 3537099449259504490 }), distance: VarId(MintId { ordinal: 79, digest: 18389944846347117653 }) }
+  DRAWN dd57b04d47e0 AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  DRAWN 1dee45af69fa AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  DRAWN 43445a005a23 AllBut({}) within []
+  PRODUCT dd57b04d47e0 AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  PRODUCT 1dee45af69fa AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  slot Some(VarId(MintId { ordinal: 54, digest: 6836276138243080887 }))
+==== whole two=true: refusal None
+==== whole two=true
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  8d52f99b6684: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 27, digest: 6160206852646049559 }), VarId(MintId { ordinal: 28, digest: 16732656163236465613
+  d4a6f1b1a9eb: Extrude { profile: VarId(MintId { ordinal: 33, digest: 1678134083574509748 }), distance: VarId(MintId { ordinal: 34, digest: 250374744334021130 }) }
+  1dee45af69fa: Place { source: VarId(MintId { ordinal: 38, digest: 10166755721210099804 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  0fce3352d5f2: Assemble { members: Spelled([…VarId(MintId { ordinal: 65, digest: 3431779718117026568 }), VarId(MintId { ordinal: 46, digest: 15332650062558399234 })]) }
+  dd57b04d47e0: Place { source: VarId(MintId { ordinal: 56, digest: 16015613057851932729 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  c4f9c27c9e27: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 72, digest: 6311514301106021533 }), VarId(MintId { ordinal: 73, digest: 7695438884959372003 
+  43445a005a23: Extrude { profile: VarId(MintId { ordinal: 78, digest: 3537099449259504490 }), distance: VarId(MintId { ordinal: 79, digest: 18389944846347117653 }) }
+  b056222686db: Place { source: VarId(MintId { ordinal: 83, digest: 18323185709440189622 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(
+  073855f3f49b: Union { members: Spelled([…VarId(MintId { ordinal: 65, digest: 3431779718117026568 }), VarId(MintId { ordinal: 91, digest: 15674425289879979364 })]) }
+  DRAWN dd57b04d47e0 AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  DRAWN 1dee45af69fa AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  DRAWN 073855f3f49b AllBut({}) within []
+  PRODUCT dd57b04d47e0 AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  PRODUCT 1dee45af69fa AllBut({}) within [RecipeNodeId(MintId { ordinal: 53, digest: 1138904186641119254 })]
+  slot Some(VarId(MintId { ordinal: 54, digest: 6836276138243080887 }))
+ok
+test zz_probe::zz_written_out_then_add ... ==== product lists members 1 and 2
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  9bba6eb21947: Place { source: VarId(MintId { ordinal: 28, digest: 4464307756234552207 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  c024ae74217e: Assemble { members: Family(VarId(MintId { ordinal: 37, digest: 9358510805141783300 })) }
+  eb761a3ceab7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 46, digest: 18145990211839142555 }), VarId(MintId { ordinal: 47, digest: 1557791390082504259
+  71f409c05c8f: Extrude { profile: VarId(MintId { ordinal: 52, digest: 3055183860190150403 }), distance: VarId(MintId { ordinal: 53, digest: 3184943606181233784 }) }
+  88a8968ff9ab: Assemble { members: Spelled([BodyRead { read: VarId(MintId { ordinal: 37, digest: 9358510805141783300 }), at: [VarId(MintId { ordinal: 57, digest: 2198892403114968906 })]
+  DRAWN 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  DRAWN 71f409c05c8f AllBut({}) within []
+  DRAWN 9bba6eb21947 Only({1}) within [RecipeNodeId(MintId { ordinal: 59, digest: 9847286130358852559 })]
+  DRAWN 9bba6eb21947 Only({2}) within [RecipeNodeId(MintId { ordinal: 59, digest: 9847286130358852559 })]
+  PRODUCT 9bba6eb21947 Only({1}) within [RecipeNodeId(MintId { ordinal: 59, digest: 9847286130358852559 })]
+  PRODUCT 9bba6eb21947 Only({2}) within [RecipeNodeId(MintId { ordinal: 59, digest: 9847286130358852559 })]
+  slot Some(VarId(MintId { ordinal: 60, digest: 7748145904826957474 }))
+add None
+==== another body added
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  280e815e2a1a: Place { source: VarId(MintId { ordinal: 12, digest: 8382370435621250251 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  9bba6eb21947: Place { source: VarId(MintId { ordinal: 28, digest: 4464307756234552207 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  c024ae74217e: Assemble { members: Family(VarId(MintId { ordinal: 37, digest: 9358510805141783300 })) }
+  eb761a3ceab7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 46, digest: 18145990211839142555 }), VarId(MintId { ordinal: 47, digest: 1557791390082504259
+  71f409c05c8f: Extrude { profile: VarId(MintId { ordinal: 52, digest: 3055183860190150403 }), distance: VarId(MintId { ordinal: 53, digest: 3184943606181233784 }) }
+  8584d3260054: Place { source: VarId(MintId { ordinal: 61, digest: 9084593629178837592 }), target: VarId(MintId { ordinal: 0, digest: 0 }), constraints: [Constraint { id: ConstraintId(M
+  46579616fa04: Assemble { members: Spelled([…VarId(MintId { ordinal: 37, digest: 9358510805141783300 }), VarId(MintId { ordinal: 69, digest: 5365944250957995078 })]) }
+  DRAWN 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 44, digest: 13845382968245094227 })]
+  DRAWN 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 76, digest: 5068684931056858007 })]
+  DRAWN 8584d3260054 AllBut({}) within [RecipeNodeId(MintId { ordinal: 76, digest: 5068684931056858007 })]
+  PRODUCT 9bba6eb21947 AllBut({}) within [RecipeNodeId(MintId { ordinal: 76, digest: 5068684931056858007 })]
+  PRODUCT 8584d3260054 AllBut({}) within [RecipeNodeId(MintId { ordinal: 76, digest: 5068684931056858007 })]
+  slot Some(VarId(MintId { ordinal: 77, digest: 15046754675723300868 }))
+ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1620 filtered out; finished in 6.71s
+

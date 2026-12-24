@@ -1,0 +1,163 @@
+warning: function `boolean_op_meaning` is never used
+    --> crates/viewer/src/combine.rs:3786:15
+     |
+3786 | pub(crate) fn boolean_op_meaning(op: BooleanOp) -> &'static str {
+     |               ^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `corners_in_spaces` is never used
+    --> crates/viewer/src/pickindex.rs:3593:19
+     |
+3590 | impl PickIndex {
+     | -------------- method in this implementation
+...
+3593 |     pub(crate) fn corners_in_spaces(
+     |                   ^^^^^^^^^^^^^^^^^
+
+warning: function `sense_does` is never used
+   --> crates/viewer/src/placement.rs:826:15
+    |
+826 | pub(crate) fn sense_does(kind: VarKind, turned: bool) -> &'static str {
+    |               ^^^^^^^^^^
+
+warning: function `constant_zero` is never used
+    --> crates/viewer/src/placement.rs:3756:15
+     |
+3756 | pub(crate) fn constant_zero(doc: &Doc<ProfileProgram>, by: &Formula) -> bool {
+     |               ^^^^^^^^^^^^^
+
+warning: methods `live_row`, `landed_as`, and `editing` are never used
+    --> crates/viewer/src/placement.rs:4332:19
+     |
+3913 | impl PlacementEditor {
+     | -------------------- methods in this implementation
+...
+4332 |     pub(crate) fn live_row(&self, key: RowKey) -> Option<usize> {
+     |                   ^^^^^^^^
+...
+5167 |     pub(crate) fn landed_as(&self) -> &[(RowKey, RowKey)] {
+     |                   ^^^^^^^^^
+...
+5174 |     pub(crate) fn editing(&self) -> Option<(&PlaceDoor, &Named)> {
+     |                   ^^^^^^^
+
+warning: function `formula_reading` is never used
+    --> crates/viewer/src/props.rs:1417:15
+     |
+1417 | pub(crate) fn formula_reading(
+     |               ^^^^^^^^^^^^^^^
+
+warning: method `way` is never used
+   --> crates/viewer/src/recourse.rs:118:19
+    |
+115 | impl Lead {
+    | --------- method in this implementation
+...
+118 |     pub(crate) fn way(&self) -> crate::tools::Way {
+    |                   ^^^
+
+warning: methods `variable_text_refusal` and `declares_into` are never used
+    --> crates/viewer/src/session.rs:4126:19
+     |
+1538 | impl DocSession {
+     | --------------- methods in this implementation
+...
+4126 |     pub(crate) fn variable_text_refusal(&self, var: VarId, text: &str) -> Option<Refusal> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+4295 |     pub(crate) fn declares_into(
+     |                   ^^^^^^^^^^^^^
+
+warning: method `row_entry` is never used
+    --> crates/viewer/src/session/op.rs:1705:19
+     |
+1687 | impl SessionOp {
+     | -------------- method in this implementation
+...
+1705 |     pub(crate) fn row_entry(&self) -> Option<VarId> {
+     |                   ^^^^^^^^^
+
+warning: method `is_of_no_drag` is never used
+    --> crates/viewer/src/session/refuse.rs:1316:19
+     |
+ 939 | impl Refusal {
+     | ------------ method in this implementation
+...
+1316 |     pub(crate) fn is_of_no_drag(&self) -> bool {
+     |                   ^^^^^^^^^^^^^
+
+warning: function `step_args` is never used
+   --> crates/viewer/src/sketch.rs:140:15
+    |
+140 | pub(crate) fn step_args(step: &Step<f64>) -> Vec<StepArg> {
+    |               ^^^^^^^^^
+
+warning: function `arc_args` is never used
+   --> crates/viewer/src/sketch.rs:148:15
+    |
+148 | pub(crate) fn arc_args(spec: &ArcData<f64>, second: bool) -> Vec<StepArg> {
+    |               ^^^^^^^^
+
+warning: methods `take_let_go`, `waiting`, and `take_answered` are never used
+    --> crates/viewer/src/tools.rs:1228:19
+     |
+1099 | impl Tools {
+     | ---------- methods in this implementation
+...
+1228 |     pub(crate) fn take_let_go(&mut self) -> Vec<Selection> {
+     |                   ^^^^^^^^^^^
+...
+1340 |     pub(crate) fn waiting(&self) -> Option<&BooleanTool> {
+     |                   ^^^^^^^
+...
+2071 |     pub(crate) fn take_answered(&mut self) -> Vec<Selection> {
+     |                   ^^^^^^^^^^^^^
+
+warning: `viewer` (lib) generated 13 warnings
+   Compiling viewer v0.0.0 (/root/.local/share/cad-work/dz-combine-1/crates/viewer)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.15s
+     Running tests/all.rs (/root/.local/share/cad-work/dz-combine-1-target/debug/deps/all-eac54eb2fa3f6fc7)
+
+running 1 test
+test zz_probe::zz_family_copied ... F=88e01cb5990f Q=2858f50125de seen(F)=true seen(Q)=false
+==== before
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  88e01cb5990f: Place { source: VarId(MintId { ordinal: 13, digest: 898742933361755959 }), target: VarId(MintId { ordinal: 11, digest: 8963959731897007520 }), constraints: [Constraint { 
+  2858f50125de: Place { source: BodyRead { read: VarId(MintId { ordinal: 29, digest: 9365903076564014338 }), at: [VarId(MintId { ordinal: 12, digest: 17684720889720591647 })] }, target: 
+  9fc75afd61d7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 44, digest: 16583238240514304958 }), VarId(MintId { ordinal: 45, digest: 8997890118393904109
+  2d1b65837908: Extrude { profile: VarId(MintId { ordinal: 50, digest: 17897370426447484951 }), distance: VarId(MintId { ordinal: 51, digest: 15601313186292961804 }) }
+  DRAWN 2858f50125de AllBut({}) within []
+  DRAWN 2d1b65837908 AllBut({}) within []
+  slot None
+==== member of the copy: refusal None
+==== member of the copy
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  88e01cb5990f: Place { source: VarId(MintId { ordinal: 13, digest: 898742933361755959 }), target: VarId(MintId { ordinal: 11, digest: 8963959731897007520 }), constraints: [Constraint { 
+  2858f50125de: Place { source: BodyRead { read: VarId(MintId { ordinal: 29, digest: 9365903076564014338 }), at: [VarId(MintId { ordinal: 12, digest: 17684720889720591647 })] }, target: 
+  9fc75afd61d7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 44, digest: 16583238240514304958 }), VarId(MintId { ordinal: 45, digest: 8997890118393904109
+  2d1b65837908: Extrude { profile: VarId(MintId { ordinal: 50, digest: 17897370426447484951 }), distance: VarId(MintId { ordinal: 51, digest: 15601313186292961804 }) }
+  93372ef6dc5a: Place { source: VarId(MintId { ordinal: 55, digest: 13342705032229947538 }), target: VarId(MintId { ordinal: 11, digest: 8963959731897007520 }), constraints: [Constraint 
+  4e166dfb56aa: Union { members: Spelled([BodyRead { read: VarId(MintId { ordinal: 37, digest: 10384801806975669821 }), at: [VarId(MintId { ordinal: 70, digest: 13395864574470342809 })] 
+  DRAWN 2858f50125de AllBut({0}) within []
+  DRAWN 4e166dfb56aa AllBut({}) within []
+  slot None
+==== member of the original: refusal None
+==== member of the original
+  f7a430d61d83: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 1, digest: 13130763978277447718 }), VarId(MintId { ordinal: 2, digest: 8408112078831007610 }
+  c9a9d309ac02: Extrude { profile: VarId(MintId { ordinal: 7, digest: 18046321307131975129 }), distance: VarId(MintId { ordinal: 8, digest: 339871263900448340 }) }
+  88e01cb5990f: Place { source: VarId(MintId { ordinal: 13, digest: 898742933361755959 }), target: VarId(MintId { ordinal: 11, digest: 8963959731897007520 }), constraints: [Constraint { 
+  2858f50125de: Place { source: BodyRead { read: VarId(MintId { ordinal: 29, digest: 9365903076564014338 }), at: [VarId(MintId { ordinal: 12, digest: 17684720889720591647 })] }, target: 
+  9fc75afd61d7: Profile(ProfileProgram { loops: [Rectangle { centre: [VarId(MintId { ordinal: 44, digest: 16583238240514304958 }), VarId(MintId { ordinal: 45, digest: 8997890118393904109
+  2d1b65837908: Extrude { profile: VarId(MintId { ordinal: 50, digest: 17897370426447484951 }), distance: VarId(MintId { ordinal: 51, digest: 15601313186292961804 }) }
+  93372ef6dc5a: Place { source: VarId(MintId { ordinal: 55, digest: 13342705032229947538 }), target: VarId(MintId { ordinal: 11, digest: 8963959731897007520 }), constraints: [Constraint 
+  11454be93ba8: Union { members: Spelled([BodyRead { read: VarId(MintId { ordinal: 22, digest: 44235425798842170 }), at: [VarId(MintId { ordinal: 70, digest: 13395864574470342809 })] }, 
+  DRAWN 2858f50125de AllBut({}) within []
+  DRAWN 11454be93ba8 AllBut({}) within []
+  slot None
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1625 filtered out; finished in 0.73s
+
