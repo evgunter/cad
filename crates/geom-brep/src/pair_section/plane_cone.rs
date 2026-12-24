@@ -301,7 +301,7 @@ pub(super) fn plane_cone<T: Decide>(
 /// The tangency `SectionPoseRead::PlaneConeApexSection` decided `Zero`.
 fn tangency(margin: MarginDiag) -> ZeroVerdict {
     ZeroVerdict {
-        decision: SectionDecision::Tangency(SectionPoseRead::PlaneConeApexSection.key()),
+        decision: SectionDecision::Tangency(SectionPoseRead::PlaneConeApexSection.erased()),
         margin,
     }
 }
