@@ -2287,7 +2287,7 @@ failure-output = "immediate-final"
 #    3.2 s   topo record_ties::a_drum_and_a_wedge_tangent_to_its_rim_finish_as_one_solid
 #    3.8 s   topo record_ties::a_drum_and_a_wedge_tangent_to_its_rim_finish_at_interval
 #    1.9 s   topo record_ties::a_tangent_tie_moves_with_its_body (two poses, each turned and mirrored)
-#    2.2 s   topo record_ties::two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question (three pairs of radii)
+#    2.2 s   topo record_ties::two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other (three pairs of radii; two more that overlap, 9.5 s in all at opt 0)
 # The same, a part cornered inside the drum's wall (this box, ci profile,
 # alone, 2026-12-24):
 #    2.9 s  topo record_ties::a_vertex_resting_on_a_drums_wall_is_shared_and_only_there
@@ -2619,6 +2619,10 @@ failure-output = "immediate-final"
 #   48.8 s   topo tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie
 #   22.8 s   topo tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded
 #    4.8 s   topo tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band
+# The disc a boss leaves over the hole it stands on, inside its rim, wider
+# and outside, on the gate's budgets (local, in a run beside another):
+#    7.6 s at opt 1, 58.4 s at opt 0
+#            topo tied_vertex::across_rows::a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else
 # The quieting rule held on sphere pairs, a ball on a plate and a
 # chamfered press fit, every candidate pair authored and run, and the
 # loud sphere and aligned-seam rows (a 4-core box another build was
@@ -2984,7 +2988,7 @@ not (
   (binary_id(sweep::all) & test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
-  (binary_id(topo) & (test(=tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded) | test(=tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band))) |
+  (binary_id(topo) & (test(=tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded) | test(=tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band) | test(=tied_vertex::across_rows::a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else))) |
   (binary_id(topo) & (test(=record_ties::a_recorded_slit_is_shared_and_only_there) | test(=record_ties::a_recorded_span_is_shared_and_only_there) | test(=record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else) | test(=record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only))) |
   (binary_id(sweep::all) & test(=shell_cavity_embedded::the_curved_dumbbell_refuses_its_neck_at_f64)) |
   (binary_id(topo) & test(=rest_rows::oracle::no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level)) |
@@ -3159,7 +3163,7 @@ not (
   (binary_id(topo) & test(=record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex)) |
   (binary_id(topo) & test(=record_ties::a_vertex_resting_on_a_drums_rim_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim)) |
-  (binary_id(topo) & (test(=record_ties::a_tangent_on_a_drums_rim_is_shared_by_its_parting) | test(=record_ties::a_drum_and_a_wedge_tangent_to_its_rim_finish_as_one_solid) | test(=record_ties::a_drum_and_a_wedge_tangent_to_its_rim_finish_at_interval) | test(=record_ties::a_tangent_tie_moves_with_its_body) | test(=record_ties::two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question))) |
+  (binary_id(topo) & (test(=record_ties::a_tangent_on_a_drums_rim_is_shared_by_its_parting) | test(=record_ties::a_drum_and_a_wedge_tangent_to_its_rim_finish_as_one_solid) | test(=record_ties::a_drum_and_a_wedge_tangent_to_its_rim_finish_at_interval) | test(=record_ties::a_tangent_tie_moves_with_its_body) | test(=record_ties::two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other))) |
   (binary_id(topo) & (test(=record_ties::a_vertex_resting_on_a_drums_wall_is_shared_and_only_there) | test(=record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_corner_tied_to_it) | test(=record_ties::a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides) | test(=record_ties::an_edge_along_a_drums_ruling_is_not_read_by_its_corners_tie))) |
   (binary_id(mesh) & test(=cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it)) |
   (binary_id(sweep::all) & (test(=review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined) | test(=review_3701_probes::joined_bands_build_across_link_counts_and_by_corners) | test(=blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face) | test(=blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole) | test(=blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve) | test(=review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=blend_bore_two_rims::the_one_call_bore_is_the_sequential_composition_in_both_orders) | test(=blend2_r2_probes::r2_p4_four_rims_in_a_sharing_cycle_compose_in_one_call) | test(=blend2_r2_probes::r2_p1_zone_pair_equality_off_the_fixture_radius) | test(=band_concave_bar::a_tilted_bar_inside_the_chamfers_fill_is_absorbed) | test(=blend_bore_two_rims::both_rims_of_a_bore_fillet_in_one_call_and_remove_two_corner_tori) | test(=band_one_cycle_members::a_leaning_blind_bore_goes_where_its_lean_is_paid) | test(=band_ruled_cap_ring::a_hole_whose_edge_leaves_the_slivers_enclosure_by_two_faces_carves_at_interval) | test(=band_concave_bar::a_bump_on_a_bar_inside_the_fill_is_absorbed_with_it) | test(=band_concave_bar::two_bars_inside_a_concave_bands_fill_are_both_absorbed) | test(=band_planar_consume::a_bore_a_hair_across_the_chord_at_an_oblique_cap_crosses_and_one_inside_goes))) |

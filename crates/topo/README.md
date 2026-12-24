@@ -764,10 +764,10 @@ of both faces:
   - The tie says which side one edge goes to at the point, and nothing of
     the faces. That their materials lie on opposite sides is the gate's
     reading, and that they stay apart is the question's.
-  - *Two rims of one plane* that are tangent tie too. The question then
-    refuses them, though the body is valid: no separator that it tries
-    parts two faces of one plane that touch at a point
-    (`work/embedgate/two-faces-tangent-to-a-plane-through-their-vertex-have-no-separator.md`).
+  - *Two rims of one plane* that are tangent tie too. No surface of either
+    face parts the two faces there. The cylinder that one circular rim
+    sweeps along its axis does, held to the ties, where the faces lie on
+    its two sides.
 
 A record or a key names each end of a shared span, and never where it
 lies. Edges tied in pairs are one edge only where every pair has a record

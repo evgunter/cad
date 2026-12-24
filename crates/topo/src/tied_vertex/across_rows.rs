@@ -438,7 +438,7 @@ fn a_tie_across_a_record_moves_with_the_body() {
     let mirror =
         crate::Reflection::across(Point3::new(0.1, 0.2, 0.3), Vec3::new(2.0, -1.0, 0.5), tol())
             .unwrap();
-    let mirrored = crate::mirror_body(&body, &mirror, geom_core::Tol::witness()).unwrap();
+    let mirrored = crate::mirror_body(&body, &mirror, tol()).unwrap();
     let reads = [
         ("turned", placed(&body, &turn), held.turned(&turn)),
         (
@@ -582,10 +582,10 @@ fn on_its_side(r: f64, off: [f64; 3]) -> (Body<f64>, [VertexKey; 2]) {
 /// **The question reads a tie across a record as one at a vertex**: a drum
 /// touching the unit drum's rim at a recorded pair, on its side
 /// ([`on_its_side`]) or standing inside or outside the unit circle
-/// ([`drums`]). Each pair of faces named here is tangent at the touch, so
-/// only order two parts it, and that is held to the tie: tied across, each
-/// is embedded on the gate's budgets; with no tie across, none is in ten times
-/// the cells. Red if a reader of ties
+/// ([`drums`]). Each pair of faces named here is tangent at the touch, or in
+/// one plane with rims that are, so only order two parts it, and that is
+/// held to the tie: tied across, each is embedded on the gate's budgets;
+/// with no tie across, none is in ten times the cells. Red if a reader of ties
 /// passes over one across a record.
 #[test]
 fn faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie() {
@@ -603,6 +603,7 @@ fn faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie() {
         ("outside: wall and floor", &outside, (round, flat)),
         ("outside: wall and wall", &outside, (round, round)),
         ("outside: top and wall", &outside, (flat, round)),
+        ("outside: top and floor", &outside, (flat, flat)),
     ] {
         let faces = pair.map(|v| beside(body, v));
         let pair_of = (faces[0][which.0], faces[1][which.1]);
@@ -665,6 +666,109 @@ fn faces_that_overlap_at_a_recorded_pair_are_not_embedded() {
         let got = asked(&body, &[pair], true, (top, floor));
         assert!(
             !matches!(got, crate::clearance::Embedding::Embedded),
+            "{what}: {got:?}"
+        );
+    }
+}
+
+/// **A block with the circle of radius 1 about `(0, 0, 0)` imprinted on its
+/// top `z = 0`, and a drum of radius `boss` standing on that plane, the two
+/// rims touching at `(1, 0, 0)`**: inside, on the circle's side of it, or
+/// `outside`. The body, the pair of vertices there, the block's top outside
+/// the circle and the drum's floor: two faces of one plane, clear of each
+/// other only where the drum is the narrower and inside. The disc the
+/// imprint cuts lies under the floor, so only the two are asked.
+fn boss_over_a_rim(
+    boss: f64,
+    outside: bool,
+    map: Option<&Affine3<f64>>,
+) -> (Body<f64>, [VertexKey; 2], (FaceKey, FaceKey)) {
+    let mut block =
+        crate::test_support_fixtures::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-1.0, 0.0), tol());
+    // The block's top, by its plane's height, and a half-edge of its loop.
+    let flat = |f| match block.face_surface(f) {
+        Ok(geom::Surface::Plane { frame }) => {
+            frame.axis().z.abs() == 1.0 && frame.origin().z == 0.0
+        }
+        _ => false,
+    };
+    let (he, top) = block
+        .half_edges
+        .keys()
+        .filter_map(|he| Some((he, block.face_of_half_edge(he)?)))
+        .find(|&(_, f)| flat(f))
+        .unwrap();
+    // The circle runs clockwise from above, so the block's top lies outside
+    // it and the disc the last operator mints inside.
+    let strut = block
+        .mev_line(
+            crate::euler::MevSite::Fan { he1: he, he2: he },
+            Point3::new(1.0, 0.0, 0.0),
+            tol(),
+        )
+        .unwrap();
+    let kill = block.kemr(strut.he_plus, strut.he_minus).unwrap();
+    let circle = Curve3::circle(
+        Point3::origin(),
+        -Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let host = block.get_face(top).unwrap().clone();
+    let surface = block.get_surface(host.surface).unwrap().clone();
+    block
+        .mef(
+            crate::euler::MefSite::Lone { r#loop: kill.ring },
+            crate::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU).unwrap(),
+            crate::euler::FaceSurface::New {
+                surface,
+                sense: host.sense,
+            },
+            tol(),
+        )
+        .unwrap();
+    let part = seamless_drum::<f64>(boss, 1.0, tol());
+    let turn = if outside { core::f64::consts::PI } else { 0.0 };
+    let turned = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), turn);
+    let x = if outside { 1.0 + boss } else { 1.0 - boss };
+    let to = Affine3::translation(Vec3::new(x, 0.0, 0.0));
+    let body = joined(block, &placed(&placed(&part, &turned), &to));
+    let pair = at_touch(&body, [1.0, 0.0, 0.0]);
+    let [floor, _] = beside(&body, pair[1]);
+    let body = map.map_or_else(|| body.clone(), |map| placed(&body, map));
+    (body, pair, (top, floor))
+}
+
+/// **A disc in the plane of a rim it touches from inside is embedded, and
+/// one that overlaps the plane outside the rim is not** ([`boss_over_a_rim`]):
+/// narrower than the rim, at rest and turned, against a quarter wider, a
+/// thousandth wider, a hair wider or narrower that the band does not tell
+/// from it, and a disc outside the rim. In one plane an overlap crosses no
+/// surface of either face, so only the sides of the rims tell them apart, at
+/// each ε a row is run at. Red if the two faces' sides of a rim's cylinder
+/// are not asked to be opposite, or either is taken and not read.
+#[test]
+fn a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else() {
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.5),
+        Vec3::new(1.0, 2.0, 3.0).normalize(),
+        0.7,
+    );
+    let hair = 0.5 * band().escalate() / (arm(1.0).powi(2) / 2.0);
+    for (what, boss, outside, map, want) in [
+        ("narrower", 0.5, false, None, true),
+        ("narrower, turned", 0.5, false, Some(&turn), true),
+        ("a quarter wider", 1.25, false, None, false),
+        ("a thousandth wider", 1.001, false, None, false),
+        ("a hair wider", 1.0 + hair, false, None, false),
+        ("a hair narrower", 1.0 - hair, false, None, false),
+        ("outside", 0.8, true, None, false),
+    ] {
+        let (body, pair, faces) = boss_over_a_rim(boss, outside, map);
+        let got = asked(&body, &[pair], true, faces);
+        assert_eq!(
+            matches!(got, crate::clearance::Embedding::Embedded),
+            want,
             "{what}: {got:?}"
         );
     }
