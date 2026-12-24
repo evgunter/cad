@@ -353,6 +353,21 @@ fn upright(host: &ProfileDoc, opts: &EvalOptions, copy: RecipeNodeId) -> StableN
         .unwrap()
 }
 
+/// An edge up a corner of `on`'s body, which its feature carried in.
+fn carried_upright(doc: &ProfileDoc, opts: &EvalOptions, on: RecipeNodeId) -> StableName {
+    fixture::run(doc, opts)
+        .table_at(on)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            name.kind == EntityKind::Edge
+                && matches!(name.path.as_slice(), [RoleSeg::From { of, .. }]
+                    if matches!(of.path.as_slice(), [RoleSeg::LateralEdge(_)]))
+        })
+        .unwrap()
+}
+
 /// `doc` with the edges `names` of `on`'s body rounded, and the fillet.
 fn rounded(
     doc: ProfileDoc,
@@ -508,13 +523,18 @@ fn each_paint_is_stranded_by_the_delete_of_what_it_is_on() {
 }
 
 /// **A reshaped sketch of the host's strands no edge of a copy's**, whose
-/// steps have the same ids, and does strand the host's own. Red if a
-/// dropped step is matched against the steps a part's name spells.
+/// steps have the same ids, at whatever depth a name holds it, and does
+/// strand the host's own. Red if a dropped step is matched against the
+/// steps a part's name spells.
 #[test]
 fn a_dropped_step_of_the_hosts_strands_no_edge_of_a_copys() {
     let (host, plate, copy, opts) = colliding();
     let edge = upright(&host, &opts, copy);
     let (doc, on_copy) = rounded(host, copy, vec![edge.clone()]);
+    // A name that carries the part's inside the host's own.
+    let carried = carried_upright(&doc, &opts, on_copy);
+    let (doc, over) = rounded(doc, on_copy, vec![carried]);
+    assert_eq!(failure(&doc, &opts, over), None, "the premise");
     let (doc, on_plate) = rounded(doc, plate, vec![edge]);
     let profile = doc
         .ids()
@@ -543,7 +563,9 @@ fn a_dropped_step_of_the_hosts_strands_no_edge_of_a_copys() {
         })
         .collect();
     assert_eq!(readers, [(on_plate, Took::Step)]);
-    assert_eq!(failure(&doc, &opts, on_copy), None);
+    for fillet in [on_copy, over] {
+        assert_eq!(failure(&doc, &opts, fillet), None);
+    }
 }
 
 /// **A feature of the host's deleted in place leaves a copy's names as
@@ -577,18 +599,7 @@ fn a_feature_deleted_in_place_moves_no_name_of_a_copys() {
     let (host, fillet) = block("in-place-host");
     let (host, copy) = with_copy(host, part, "pin 1");
     let opts = with_resolver(store);
-    // An edge up another corner, which the fillet carried in.
-    let carried = fixture::run(&host, &opts)
-        .table_at(copy)
-        .unwrap()
-        .iter()
-        .map(|(name, _)| name.clone())
-        .find(|name| {
-            name.kind == EntityKind::Edge
-                && matches!(name.path.as_slice(), [RoleSeg::From { of, .. }]
-                    if matches!(of.path.as_slice(), [RoleSeg::LateralEdge(_)]))
-        })
-        .unwrap();
+    let carried = carried_upright(&host, &opts, copy);
     assert_eq!(carried.node, fillet, "the premise: the ids collide");
     let (doc, again) = rounded(host, copy, vec![carried]);
     assert_eq!(failure(&doc, &opts, again), None, "the premise");
