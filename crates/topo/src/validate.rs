@@ -15592,62 +15592,9 @@ mod tests {
     /// with no sample there is not seen.
     #[test]
     fn at_the_import_door_no_finding_blames_the_kernel() {
-        let eps_in = "the file's declared coincidence distance ε_in";
-        // The last resort's note says what the refusal may be, and blames
-        // no one; the file's program is the one party told of a defect.
-        let blames = |text: &str| {
-            let told = [
-                "; this may indicate a kernel bug worth reporting",
-                "; this refusal may indicate a kernel bug worth reporting",
-                geom_core::DAMAGED_FILE_ENDING,
-                geom_core::to_the_files_writer!(),
-            ]
-            .iter()
-            .fold(text.to_owned(), |told, own| told.replace(own, ""));
-            [
-                "kernel defect",
-                "kernel bug",
-                "kernel fault",
-                "internal:",
-                "report it",
-                "report this",
-                "kernel invariant",
-                "report the op",
-            ]
-            .into_iter()
-            .find(|word| told.contains(word))
-        };
-        let mut named = 0;
-        let mut problems = Vec::new();
-        for crate::test_support_samples::doors::DoorTexts {
-            label,
-            plain,
-            rest,
-            file,
-        } in crate::test_support_samples::doors::door_texts()
-        {
-            if let Some(word) = blames(&file) {
-                problems.push(format!("{label}: says {word:?}: {file}"));
-            }
-            if let Some(word) = blames(&plain) {
-                problems.push(format!("{label}: at no door says {word:?}: {plain}"));
-            }
-            for text in [&plain, &rest, &file] {
-                if text.contains(". .") || text.contains("..") {
-                    problems.push(format!("{label}: a joint is doubled: {text}"));
-                }
-            }
-            if plain.contains(geom_core::DAMAGED_FILE_ENDING) {
-                problems.push(format!("{label}: at no door names the file: {plain}"));
-            }
-            let defect_at_rest =
-                rest.ends_with(DEFECT) || rest.ends_with(geom_core::KERNEL_DEFECT_ENDING);
-            if file.ends_with(geom_core::DAMAGED_FILE_ENDING) {
-                named += 1;
-            } else if defect_at_rest && !file.contains(eps_in) {
-                problems.push(format!("{label}: a defect at rest names no file: {file}"));
-            }
-        }
+        let texts = crate::test_support_samples::doors::door_texts();
+        let problems: Vec<_> = texts.iter().flat_map(|read| read.problems()).collect();
+        let named = texts.iter().filter(|read| read.names_the_file()).count();
         assert!(
             problems.is_empty(),
             "{}\n{}",

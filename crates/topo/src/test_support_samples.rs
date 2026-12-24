@@ -2837,6 +2837,7 @@ fn session_box_uncovered_causes() -> Vec<(
 #[cfg(test)]
 pub(crate) mod doors {
     use super::*;
+    use geom_brep::recourse::{Ended, ReadAt, Reading};
 
     /// One refusal's words at each door it can be read at, and at none.
     pub(crate) struct DoorTexts {
@@ -2850,28 +2851,97 @@ pub(crate) mod doors {
         pub(crate) file: String,
     }
 
+    impl DoorTexts {
+        /// What is wrong with these texts: the kernel blamed at the import
+        /// door or at none, a culprit named at none, a joint doubled, or a
+        /// defect at rest that says nothing of the file on import.
+        pub(crate) fn problems(&self) -> Vec<String> {
+            let Self {
+                label,
+                plain,
+                rest,
+                file,
+            } = self;
+            let mut problems = Vec::new();
+            if let Some(word) = blames(file) {
+                problems.push(format!("{label}: says {word:?}: {file}"));
+            }
+            if let Some(word) = blames(plain) {
+                problems.push(format!("{label}: at no door says {word:?}: {plain}"));
+            }
+            for text in [plain, rest, file] {
+                if text.contains(". .") || text.contains("..") {
+                    problems.push(format!("{label}: a joint is doubled: {text}"));
+                }
+            }
+            if plain.contains(geom_core::DAMAGED_FILE_ENDING) {
+                problems.push(format!("{label}: at no door names the file: {plain}"));
+            }
+            let defect_at_rest = rest.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                || rest.ends_with(geom_core::KERNEL_DEFECT_ENDING);
+            if defect_at_rest
+                && !self.names_the_file()
+                && !file.contains("the file's declared coincidence distance ε_in")
+            {
+                problems.push(format!("{label}: a defect at rest names no file: {file}"));
+            }
+            problems
+        }
+
+        /// Whether the import door ends it as the file's defect.
+        pub(crate) fn names_the_file(&self) -> bool {
+            self.file.ends_with(geom_core::DAMAGED_FILE_ENDING)
+        }
+    }
+
+    /// The words of `text` that blame the kernel, or ask for a report to
+    /// anyone but the file's writer. The last resort's note says what the
+    /// refusal may be, and blames no one.
+    fn blames(text: &str) -> Option<&'static str> {
+        let told = [
+            "; this may indicate a kernel bug worth reporting",
+            "; this refusal may indicate a kernel bug worth reporting",
+            geom_core::DAMAGED_FILE_ENDING,
+            geom_core::to_the_files_writer!(),
+        ]
+        .iter()
+        .fold(text.to_owned(), |told, own| told.replace(own, ""));
+        [
+            "kernel defect",
+            "kernel bug",
+            "kernel fault",
+            "internal:",
+            "report it",
+            "report this",
+            "kernel invariant",
+            "report the op",
+        ]
+        .into_iter()
+        .find(|word| told.contains(word))
+    }
+
+    /// Reads each of `all` at every door, labelled by its `family`.
+    pub(crate) fn read<R: Ended + core::fmt::Debug + core::fmt::Display>(
+        family: &str,
+        all: impl IntoIterator<Item = R>,
+        out: &mut Vec<DoorTexts>,
+    ) {
+        out.extend(all.into_iter().map(|e| DoorTexts {
+            label: format!("{family}/{e:?}"),
+            plain: e.to_string(),
+            rest: e.ended(ReadAt::Run(Reading::AtRest)),
+            file: e.ended(ReadAt::File(geom_core::FileCoincidence::new(1e-6))),
+        }));
+    }
+
     /// **Every refusal the at-rest gate can hold, at each door**: the
     /// findings, the refusals they print whole, each held by the finding that
     /// prints it, and each family by itself, so that a refusal nested deeper
-    /// than a finding's sample holds is still read.
+    /// than a finding's sample holds is still read. The Boolean's own arms are
+    /// read beside the Boolean, in its `standing_rows`.
     pub(crate) fn door_texts() -> Vec<DoorTexts> {
-        use crate::boolean::BooleanError as B;
         use crate::euler::EulerOpError as E;
         use crate::merge_faces::MergeCoplanarError as M;
-        use geom_brep::recourse::{Ended, ReadAt, Reading};
-
-        fn read<R: Ended + core::fmt::Debug + core::fmt::Display>(
-            family: &str,
-            all: impl IntoIterator<Item = R>,
-            out: &mut Vec<DoorTexts>,
-        ) {
-            out.extend(all.into_iter().map(|e| DoorTexts {
-                label: format!("{family}/{e:?}"),
-                plain: e.to_string(),
-                rest: e.ended(ReadAt::Run(Reading::AtRest)),
-                file: e.ended(ReadAt::File(geom_core::FileCoincidence::new(1e-6))),
-            }));
-        }
 
         let edge = EdgeKey::default();
         let face = FaceKey::default();
@@ -2971,19 +3041,6 @@ pub(crate) mod doors {
         read("solid", point_in_solid_errors(), &mut out);
         read("euler", euler, &mut out);
         read("merge", merge, &mut out);
-        read(
-            "boolean",
-            [
-                B::JoinDesync { what: "w" },
-                B::EdgeUndescribed {
-                    edge,
-                    failure: crate::merge_faces::EdgeDescribeFailure::Intersection,
-                    cause: None,
-                    fitted: false,
-                },
-            ],
-            &mut out,
-        );
         out
     }
 }
