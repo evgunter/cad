@@ -2,11 +2,12 @@
 id: a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in
 kind: unit
 title: A nearly round ellipse leg is stored as an arc of a circle where one stands in for it, and refuses nowhere
-status: dispatched
+status: closed
 branch: ovoid/nearly-round-leg
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 Ev, PR 10422 (2026-12-24): a sketch's ellipse arc may be stretched by any
@@ -44,3 +45,23 @@ no longer reads the wedge again.
 ## Review
 
 Single (FULL), difficulty M.
+
+## Closed (2026-12-24)
+
+The choice is on `crates/profile/README.md` ("Where an arc's consistency is
+decided") and is `round_leg::circle_for`, which validation calls for tables
+and constructed loops alike. It departs from this row in one way: the verb
+does not call it. The joint at a leg's end depends on the next leg, so
+`ellipse_to` and `ellipse` store the ellipse always and validation chooses.
+
+Checked first: tier 3 accepts no such edge. A joint stored smooth over a
+0.1 m leg whose wedge read in band on a 1 m radius refused
+`RestJoinUndecided`, so `t` stays, over the arc's radius.
+
+What it leaves, each on its own row:
+
+- a leg beside others, stored as an ellipse arc, refuses until its pairs are
+  read: `profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`;
+- `a-slider-built-where-a-leg-is-a-circle-cannot-check-its-whole-range`;
+- a path swept along refuses an ellipse leg at every factor, 1 included:
+  `a-path-sweep-refuses-an-ellipse-arc-leg`.

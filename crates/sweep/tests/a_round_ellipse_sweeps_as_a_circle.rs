@@ -1,0 +1,123 @@
+//! **A nearly round ellipse arc sweeps the walls of a circle's arc**:
+//! validation stores it as one where one stands in for it to within ε, so
+//! every sweep that refuses an ellipse arc as unbuilt builds this one, and
+//! the body passes tier 3, its smooth joints included.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+
+use geom_core::{Ellipse2, Point2, Point3, Tol, UnitVec2, Vec2};
+use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
+use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis};
+
+/// Distances of the stretch from 1, in ε, that a circle stands in for.
+const ROUND: [f64; 3] = [-0.4, 0.0, 0.4];
+
+/// The unit ellipse about `(x, 0)`, `step` ε longer along x.
+fn oval(x: f64, step: f64, sweep: f64) -> Ellipse2<f64> {
+    Ellipse2 {
+        centre: Point2::new(x, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u: 1.0 + step * Tol::witness().eps(),
+        semi_v: 1.0,
+        sweep,
+    }
+}
+
+fn whole(x: f64, step: f64) -> ProfileLoop<f64> {
+    let arc = oval(x, step, TAU);
+    RawLoop::new([(Point2::new(x + arc.semi_u, 0.0), Segment::Ellipse(arc))])
+}
+
+fn validated(lp: ProfileLoop<f64>) -> ValidatedProfile<f64> {
+    Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(Tol::witness())
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn sound(body: &topo::Body<f64>, what: &str) {
+    let got = topo::validate_geometric(body, Tol::witness());
+    assert!(got.is_ok(), "{what}: {got:?}");
+}
+
+fn extruded(lp: ProfileLoop<f64>, what: &str) {
+    let pull = Extrusion::Distance {
+        depth: 1.0,
+        side: ExtrudeSide::Along,
+    };
+    let built = sweep::extrude(&validated(lp), pull, Tol::witness())
+        .unwrap_or_else(|e| panic!("{what}: {e}"));
+    sound(&built.body, what);
+}
+
+#[test]
+fn a_round_whole_ellipse_builds_by_every_sweep() {
+    let tol = Tol::witness();
+    for step in ROUND {
+        let what = |door: &str| format!("{door} at {step}");
+        extruded(whole(0.0, step), &what("extrude"));
+        let axis = RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        };
+        let ring = sweep::revolve(&validated(whole(3.0, step)), axis, Revolution::Full, tol)
+            .unwrap_or_else(|e| panic!("{}: {e}", what("revolve")));
+        sound(&ring.body, &what("revolve"));
+        let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
+        let sections = [vec![whole(0.0, step)], vec![whole(0.0, 0.0)]];
+        let lofted = sweep::loft_body(&sections, &places, 1, tol)
+            .unwrap_or_else(|e| panic!("{}: {e}", what("loft")));
+        sound(&lofted.body, &what("loft"));
+    }
+}
+
+/// A quarter arc between walls, entered and left smooth: exactly, and
+/// with a turn at its far joint that the tolerance still reads as none.
+/// The wedge over that joint's edge reads as the joint does.
+#[test]
+fn a_round_leg_between_walls_builds_smooth() {
+    let eps = Tol::witness().eps();
+    for (step, turn) in ROUND
+        .map(|s| (s, 0.0))
+        .into_iter()
+        .chain([(0.05, 0.8), (-0.05, -0.8)])
+    {
+        let arc = oval(0.0, step, FRAC_PI_2);
+        let (from, to) = (Point2::new(arc.semi_u, 0.0), Point2::new(0.0, 1.0));
+        let (s, c) = (turn * eps).sin_cos();
+        let far = to + Vec2::new(-c, -s) * 3.0;
+        let lp: ProfileLoop<f64> = RawLoop::new([
+            (Point2::new(arc.semi_u, -2.0), Segment::Line),
+            (from, Segment::Ellipse(arc)),
+            (to, Segment::Line),
+            (far, Segment::Line),
+        ]);
+        let what = format!("{step} from a circle, turned {turn}");
+        assert_eq!(
+            validated(lp.clone()).loops()[0].tangent_joints(),
+            [1, 2],
+            "{what}"
+        );
+        extruded(lp, &what);
+    }
+}
+
+/// A round half against the axis revolves to a ball.
+#[test]
+fn a_round_half_revolves_to_a_ball() {
+    for step in ROUND {
+        let arc = oval(0.0, step, PI);
+        let lp = RawLoop::new([
+            (Point2::new(arc.semi_u, 0.0), Segment::Ellipse(arc)),
+            (Point2::new(-arc.semi_u, 0.0), Segment::Line),
+        ]);
+        let axis = RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(1.0, 0.0),
+        };
+        let ball = sweep::revolve(&validated(lp), axis, Revolution::Full, Tol::witness())
+            .unwrap_or_else(|e| panic!("at {step}: {e}"));
+        sound(&ball.body, &format!("the ball at {step}"));
+    }
+}

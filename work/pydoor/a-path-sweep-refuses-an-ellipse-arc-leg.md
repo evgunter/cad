@@ -28,3 +28,9 @@ form in general.
 So what the exact solid is to be stored as comes first, and is a design
 question. `work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`
 is another matter: there the ellipse is in the section and not the path.
+
+A leg stretched by a factor of 1, or within ε of it, refuses here too. A
+closed profile stores such a leg as a circle's arc, chosen in its validation
+(`round_leg::circle_for`, `crates/profile/src/round_leg.rs`), and an open path
+is not validated as one. A sweep along it is a revolve, so that part needs no
+design: the same choice at this door would build it.
