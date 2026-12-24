@@ -2528,3 +2528,7 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - `EngineRefusal::OpensWithinBand` and `injective::opens_within_band` (PR 9512) are gone. The refusal said that no cell below the pair could certify it, and step 5 of that argument was the departure's lever at the faces' runs. PR 8452 takes the lever out of the certificate, so the step is false, and PR 9735 admits a refusal at once only where no split could show the pair certified.
 - Measured: with the refusal left in and the lever out, the control tongue's `A`, `F` was refused at `Interval` and certified at `f64`. Without it the tongue is `Embedded`, whole and pair by pair, at both scalars at ε 1e-6 and 1e-9.
 - Two rows close with it: `the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge` and `the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row`.
+
+## 2026-12-24: a wall's cell a rounding past its rim is read (EMBED, `embed/plane-and-wall-at-a-node`)
+
+- `a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval` closes. A chart cell that stands apart from a line it is outside of is grown to the line and read there, where it was `Local` at every depth. It concedes nothing new: the claim is of a larger cell, read as any other.

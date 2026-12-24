@@ -6081,12 +6081,12 @@ fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo
 /// asked of no pencil: it then refuses `Departure` across the shared arc,
 /// at the walk's depth floor.
 ///
-/// At `Interval` the bodies of [`ACROSS_THE_PLANES_EDGE`] refuse across the
-/// edge of their plane face and the wall beside it, a pair this reading is
-/// not asked of. Red when any of them holds, or another refuses so.
+/// Red too where a wall's cell a rounding past its rim is read by nothing
+/// ([`a_half_cut_rods_floor_holds_wherever_its_wall_is_cut`]): at
+/// `Interval` the rod less the foot then refuses across its plane face's
+/// edge, as built and turned.
 #[test]
 fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
-    let mut refused = Vec::new();
     for (grid, r, theta, solids) in [
         (
             "at a right angle",
@@ -6117,46 +6117,97 @@ fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
             for (what, float, twin) in poses {
                 assert_eq!(float.solids().count(), solids, "{what}: its solids");
                 each_solid_holds(&what, &float);
-                if refuses_across_a_planes_edge(&twin) {
-                    refused.push(what);
-                } else {
-                    each_solid_holds(&format!("{what} at Interval"), &twin);
-                }
+                each_solid_holds(&format!("{what} at Interval"), &twin);
             }
         }
     }
-    assert_eq!(
-        refused, ACROSS_THE_PLANES_EDGE,
-        "the bodies that refuse across the plane's edge at Interval"
-    );
 }
 
-/// The bodies of [`one_arc_node_bodies`] that refuse at `Interval` across
-/// the edge of their plane face and the wall beside it
-/// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`).
-const ACROSS_THE_PLANES_EDGE: &[&str] = &[
-    "at a right angle, the rod less the foot, as built",
-    "at a right angle, the rod less the foot, turned about a generic axis",
-];
+/// **A rod with half of its top cut away**: a unit rod about `z`, its
+/// seams `0.4` off the cut's plane through the axis, standing to four times
+/// the height `1` it is cut down to, and `past` of that more. Placed by `m`
+/// before the cut, so the rim's height in the wall's chart is computed there.
+fn half_cut_rod<T: Scalar>(past: f64, m: Option<&geom_core::Affine3<f64>>) -> Body<T> {
+    use sweep::test_support::{brick, finished, prism_at};
+    let at = T::from_f64;
+    let (c, s) = (0.4_f64.cos(), 0.4_f64.sin());
+    let rod = prism_at(
+        vec![
+            (Point2::new(at(c), at(s)), T::one()),
+            (Point2::new(at(-c), at(-s)), T::one()),
+        ],
+        T::zero(),
+        at(4.0 * (1.0 + past)),
+        tol(),
+    );
+    let cut = brick::<T>((-3.0, 3.0), (0.0, 3.0), (1.0, 6.0), tol());
+    let placed = |what: &str, b: Body<T>| {
+        let b = finished(what, b, tol());
+        match m {
+            Some(m) => moved(&b, m),
+            None => b,
+        }
+    };
+    built(topo::subtract(
+        &placed("the rod", rod),
+        &placed("the cut", cut),
+        tol(),
+    ))
+    .into_body()
+}
 
-/// Whether some solid of `body` refuses `Departure` across an edge of a
-/// plane face and a cylinder wall, asked alone.
-fn refuses_across_a_planes_edge<T: Scalar>(body: &Body<T>) -> bool {
-    body.solids().any(|(solid, _)| {
-        let faces = body.faces_of_solid(solid).unwrap();
-        matches!(
-            injective(body, Some(faces), BUDGET).verdict,
-            BoundVerdict::Refused(EngineRefusal::Uncertified {
-                a,
-                b,
-                shared: SharedCell::Edge(_),
-                arm: CertificateArm::Departure,
-            }) if [(a, b), (b, a)].iter().any(|&(p, w)| {
-                matches!(surface(body, p), Surface::Plane { .. })
-                    && matches!(surface(body, w), Surface::Cylinder { .. })
-            })
-        )
-    })
+/// The pairs of a plane face and a wall of `body` that touch, each asked
+/// alone, that do not hold.
+fn planes_and_walls_not_held<T: Scalar>(body: &Body<T>) -> Vec<String> {
+    let plane = |f| matches!(surface(body, f), Surface::Plane { .. });
+    let pairs: Vec<_> = touching_pairs(body)
+        .into_iter()
+        .filter(|&(a, b)| plane(a) != plane(b))
+        .collect();
+    assert!(!pairs.is_empty(), "the rod has walls and floors");
+    pairs
+        .into_iter()
+        .filter_map(|(a, b)| {
+            let verdict = injective(body, Some(vec![a, b]), BUDGET).verdict;
+            (!matches!(verdict, BoundVerdict::Holds))
+                .then(|| format!("{a:?} against {b:?}: {verdict:?}"))
+        })
+        .collect()
+}
+
+/// **A half-cut rod's floors hold against its walls wherever the walk cuts
+/// them**: the quarter of the wall's height, where the walk halves it, on
+/// the rim and from a rounding to a thousandth past it, at both scalars, as
+/// built, turned about a generic axis, a hundred units off and turned a
+/// right angle about `x`, each before the cut. Red at `Interval` turned
+/// either way if a wall's cell past its rim is read off the face only where
+/// it touches the rim.
+#[test]
+fn a_half_cut_rods_floor_holds_wherever_its_wall_is_cut() {
+    use geom_core::{Affine3, Vec3};
+    let right_angle = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::unit_x(),
+        core::f64::consts::FRAC_PI_2,
+    );
+    let poses = turned_and_far()
+        .into_iter()
+        .chain([("a right angle about x", Some(right_angle))]);
+    let mut lost = Vec::new();
+    for (pose, m) in poses {
+        for past in [0.0, 1e-14, 1e-12, 1e-10, 1e-3] {
+            let float = planes_and_walls_not_held(&half_cut_rod::<f64>(past, m.as_ref()));
+            let twin = planes_and_walls_not_held(&half_cut_rod::<Interval>(past, m.as_ref()));
+            for (scalar, pairs) in [("f64", float), ("Interval", twin)] {
+                lost.extend(
+                    pairs
+                        .into_iter()
+                        .map(|pair| format!("{pose}, {past:e} past, {scalar}: {pair}")),
+                );
+            }
+        }
+    }
+    assert!(lost.is_empty(), "these do not hold: {lost:#?}");
 }
 
 /// Each solid of `body` holds, asked alone, and every pair of its faces

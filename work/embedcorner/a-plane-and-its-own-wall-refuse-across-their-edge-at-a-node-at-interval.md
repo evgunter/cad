@@ -2,10 +2,13 @@
 id: a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval
 kind: issue
 title: At Interval, a plane face through a rods' node and the wall beside it refuse Uncertified across their edge, in one of two mirror solids
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: M
+branch: embed/plane-and-wall-at-a-node
+refs: [a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth]
 ---
 
 
@@ -66,3 +69,43 @@ through the world's origin, so what it changes here is rounding. **Read off
 that, not traced:** the pair already stands at the edge of what is decided at
 `Interval`, and rounding settles which pose falls. Why a plane face and its
 own wall come so near it is this row's question.
+
+## Closed (2026-12-24): the wall's cell stood a rounding past its rim, and nothing read it
+
+Printed on main `d89e1b5780`, the pair alone. In both poses it is the pair
+above.
+
+**The refusing cell**, as built: the wall over `v ∈ [1.0000000000000129,
+1.0000000074505935]`, beside its rim `v = 1`, where the wall lies at `v ≤ 1`.
+The cell holds none of the face, and was presented by nothing
+(`Unpresented::Local`). The plane is presented by the circle both its edges
+at the node lie on, read on through the node, which the wall's carrier does
+not sign. The plane's carrier had no presented wall to sign, and no other
+separator is offered an unpresented face.
+
+**Why nothing read it.** `vacuous` reads a cell as off the face only where a
+line touches it, to `few_ulps`. The walk cuts a cell on a reflex corner's own
+line (`corner_cut`), but only where the line is enclosed within that touch.
+- At `f64` the rim's line is a point, so the cut is `v = 1` and the cell
+  touches.
+- At `Interval` the line is `6.9e-15` wide, so the walk halves the cell
+  instead. The rim is at a quarter of this wall's height, so the halving lands
+  beside it: `1.3e-14` past as built, `1.15e-14` turned. Every smaller cell on
+  that cut stands there too, down to the floor.
+
+A hundred units off, the pair held. PR 10538 moved the wall's window by a
+rounding, and the cut with it.
+
+**What reads it now.** A cell apart from a line it is outside of is grown to
+the line, and its boundary is read afresh. Where the grown cell holds none of
+the face, neither does the cell (`off_the_face_to_a_line`). The gap is not
+measured, so where the cut fell does not matter. It is the line's twin of what
+PR 8032 did beside a curve.
+
+**It needed no node.** A rod with half its top cut away, turned about a
+generic axis before the cut, refused the same way at `Interval`.
+
+**Rows**: `presentation_rows::off_a_line_rows` (`topo`), and
+`a_half_cut_rods_floor_holds_wherever_its_wall_is_cut` (`sweep`, slow set). `ACROSS_THE_PLANES_EDGE` is
+gone: every body of `a_node_of_one_shared_arc_is_parted_by_its_pencil` holds
+at both scalars.

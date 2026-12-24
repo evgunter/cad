@@ -8529,7 +8529,8 @@ fn placed(
 /// TOUCHES it — the cell's points beside the line are then on its
 /// non-face side — along an edge that covers the cell's whole side, so
 /// the edge, not its end, is what the cell is beside. A line apart from
-/// the cell says nothing: the face may come back between them.
+/// the cell says nothing: the face may come back between them, which
+/// [`off_the_face_to_a_line`] asks.
 ///
 /// What is read is `rect`, the cell clipped to the face's sheet
 /// ([`sheets`]): the face's part of the cell lies in it, so a cell
@@ -9240,7 +9241,8 @@ fn whole_space() -> Vec3<Interval> {
 ///   when it misses the face's extent ([`sheets`]), or every near line
 ///   whose edges reach it ([`meets`]) puts it on its non-face side and
 ///   one of them touches it along an edge that covers its side
-///   ([`vacuous`]), or it lies on a cone's
+///   ([`vacuous`]), or it stands apart from such a line and grown to it
+///   holds none ([`off_the_face_to_a_line`]), or it lies on a cone's
 ///   other nappe: each a cell that lies off the face. A rectangle
 ///   however thin beside a shared line is presented and read.
 /// - A face whose lines or nappe contradict its extent ([`face_extent`])
@@ -10726,7 +10728,14 @@ fn present_closed_line<'a>(
     if piece.local.vertices != [v] {
         return Err(unread());
     }
-    let r = chart_without(piece, &without, near_edges, near_vertices, band, Asked::Cell)?;
+    let r = chart_without(
+        piece,
+        &without,
+        near_edges,
+        near_vertices,
+        band,
+        Asked::Cell,
+    )?;
     let [u] = b.edges.get(e).ok_or_else(unread)?.uses.as_slice() else {
         return Err(unread());
     };
@@ -67787,6 +67796,8 @@ mod presentation_rows {
     mod cut_corner_rows;
     #[cfg(test)]
     mod cylinder_notch_rows;
+    #[cfg(test)]
+    mod off_a_line_rows;
     #[cfg(test)]
     mod seam_rows;
     #[cfg(test)]
