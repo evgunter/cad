@@ -1034,7 +1034,8 @@ impl BoundaryChange {
     }
 }
 
-/// **[`BoundaryChange`] over `runs`** for a move of less than `eps`,
+/// **[`BoundaryChange`] over `runs`** for a move of less than `within`,
+/// the run's ε or a finer one that a claim is offered,
 /// every number of the stored
 /// geometry read through `lane` as its bracket: each edge once, however
 /// many of the faces it bounds, and each face's own.
@@ -1046,11 +1047,12 @@ impl BoundaryChange {
 fn boundary_change<T: geom_core::Certifies>(
     body: &Body<T>,
     band: Band,
-    eps: f64,
+    within: Length,
     lane: QuadLane<T>,
     runs: &[FaceRun<T>],
 ) -> Result<BoundaryChange, MassPropsError> {
     use geom_brep::boundary_move::{edge_change, face_excess};
+    let eps = within.meters();
     let mut rest = 0.0f64;
     let mut edges = std::collections::BTreeSet::new();
     for run in runs {
@@ -1222,7 +1224,12 @@ fn claim_walk<T: AtRestPolicy>(
         };
         return stop;
     };
-    let change = lane.boundary_change(certificate.body, band, tol.eps(), &certificate.runs)?;
+    let change = lane.boundary_change(
+        certificate.body,
+        band,
+        Length::from_meters(tol.eps()),
+        &certificate.runs,
+    )?;
     let certified = claim.read_by(|x| lane.lift(x));
     // A round's reading; `None` where its area is not certified.
     let own = |round: &Round<'_, '_, T>| {
@@ -1305,7 +1312,12 @@ fn claim_walk<T: AtRestPolicy>(
     };
     match (told.0, refusal) {
         (Some(told), _) => Err(undetermined(certified, &told, tol.eps(), band, |eps| {
-            let finer = lane.boundary_change(certificate.body, band, eps, &certificate.runs);
+            let finer = lane.boundary_change(
+                certificate.body,
+                band,
+                Length::from_meters(eps),
+                &certificate.runs,
+            );
             finer.ok()?.at(told.area).map(|(change, _)| change)
         })),
         (None, Some((_, refusal))) => Err(refusal),
@@ -9050,7 +9062,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         band: Band,
-        eps: f64,
+        within: Length,
         runs: &[FaceRun<T>],
     ) -> Result<BoundaryChange, MassPropsError>;
 
@@ -9137,10 +9149,10 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         band: Band,
-        eps: f64,
+        within: Length,
         runs: &[FaceRun<T>],
     ) -> Result<BoundaryChange, MassPropsError> {
-        boundary_change(body, band, eps, self, runs)
+        boundary_change(body, band, within, self, runs)
     }
 
     fn region_carries(
@@ -9226,7 +9238,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _band: Band,
-        _eps: f64,
+        _within: Length,
         _runs: &[FaceRun<T>],
     ) -> Result<BoundaryChange, MassPropsError> {
         match self {}
