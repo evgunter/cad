@@ -1,0 +1,17 @@
+eps 1e-12 eps_min 1.973729821555834e-13 admission floor 1.7763568394002505e-12 rows 3000
+end elevation (ConeLine::dist), m          general  worst 8.869e-14  = 0.449 eps_min = 0.050 floor  (row 2578)
+end elevation (ConeLine::dist), m          steep    worst 8.135e-14  = 0.412 eps_min = 0.046 floor  (row 1196)
+end elevation (ConeLine::dist), m          tangent  worst 8.769e-14  = 0.444 eps_min = 0.049 floor  (row 2010)
+end elevation (implicit_residual), m       general  worst 8.814e-14  = 0.447 eps_min = 0.050 floor  (row 1699)
+end elevation (implicit_residual), m       steep    worst 8.135e-14  = 0.412 eps_min = 0.046 floor  (row 1196)
+end elevation (implicit_residual), m       tangent  worst 8.769e-14  = 0.444 eps_min = 0.049 floor  (row 2010)
+free, m along the line                     general  worst 1.793e-13  = 0.908 eps_min = 0.101 floor  (row 1929)
+free, m along the line                     steep    worst 6.475e+09  = 32804571640864710852608.000 eps_min = 3644952404540523544576.000 floor  (row 1855)
+free, m along the line                     tangent  worst 1.353e+00  = 6855028426283.246 eps_min = 761669825142.583 floor  (row 1756)
+least over the run, m                      general  worst 7.392e-14  = 0.375 eps_min = 0.042 floor  (row 1079)
+least over the run, m                      steep    worst 8.135e-14  = 0.412 eps_min = 0.046 floor  (row 1196)
+least over the run, m                      tangent  worst 6.759e-14  = 0.342 eps_min = 0.038 floor  (row 1044)
+lowest (whole line), m                     general  worst 3.084e-14  = 0.156 eps_min = 0.017 floor  (row 2636)
+lowest (whole line), m                     steep    worst 1.582e-09  = 8014.921 eps_min = 890.547 floor  (row 897)
+lowest (whole line), m                     tangent  worst 2.360e-10  = 1195.824 eps_min = 132.869 floor  (row 238)
+answers against the exact extremes: 0 to look at

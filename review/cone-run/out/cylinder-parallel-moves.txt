@@ -1,0 +1,45 @@
+# base 4bfd9e8e vs head 0143235b, cylinder near-parallel transcript: moved rows by kind
+   3627 iv  Unc false Und => On false Stays
+    497 iv  Unc false Und => On true Stays
+
+# first 40 moved rows (head)
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(0e0,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(0e0,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(0e0,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(0e0,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(-0e0,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(-0e0,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(1e-17,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(1e-17,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(0e0,1e-17) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(0e0,1e-17) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(-1e-17,1e-17) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(-1e-17,1e-17) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(1e-16,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(1e-16,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(0e0,1e-16) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(0e0,1e-16) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(-1e-16,1e-16) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(-1e-16,1e-16) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(1e-15,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(1e-15,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(0e0,1e-15) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(0e0,1e-15) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(-1e-15,1e-15) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(-1e-15,1e-15) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(1e-13,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(1e-13,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(0e0,1e-13) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(0e0,1e-13) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(-1e-13,1e-13) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(-1e-13,1e-13) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(1e-12,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(1e-12,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(0e0,1e-12) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(0e0,1e-12) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(-1e-12,1e-12) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(-1e-12,1e-12) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(1e-10,0e0) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-7 wr2.5e-4 fr0 r0.01 off0 tilt(1e-10,0e0) run(-1e-3,1e-3) worst 0.000eps root 0.000eps -> On false Stays
+iv w1e-10 wr0e0 fr0 r0.01 off0 tilt(1e-10,0e0) run(-1e0,1e0) worst 0.100eps root 0.100eps -> On true Stays
+iv w1e-4 wr2.5e-7 fr0 r0.01 off0 tilt(0e0,1e-10) run(-1e-6,1e-6) worst 0.000eps root 0.000eps -> On false Stays

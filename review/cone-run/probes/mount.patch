@@ -1,0 +1,51 @@
+diff --git a/crates/geom-brep/src/curve_face.rs b/crates/geom-brep/src/curve_face.rs
+index 0699def31..596de1aec 100644
+--- a/crates/geom-brep/src/curve_face.rs
++++ b/crates/geom-brep/src/curve_face.rs
+@@ -777,6 +777,9 @@ pub mod carrier_distance;
+ pub mod circle_roots;
+ pub mod circle_torus;
+ pub mod composite;
++#[cfg(test)]
++#[path = "/home/user/cad/review/cone-run/probes/base_head_probe.rs"]
++mod review_base_head;
+ pub mod stretch;
+ // The conic rows' shared test oracles (test builds, and through
+ // `test-support` this crate's integration tests, `topo`'s and `sweep`'s).
+diff --git a/crates/geom-brep/src/curve_face/carrier_distance.rs b/crates/geom-brep/src/curve_face/carrier_distance.rs
+index f049d020f..37e7aa896 100644
+--- a/crates/geom-brep/src/curve_face/carrier_distance.rs
++++ b/crates/geom-brep/src/curve_face/carrier_distance.rs
+@@ -605,7 +605,12 @@ impl<T: Decide> ConeLine<T> {
+                 k_stats::Pick::Tie => None,
+             }
+         };
+-        if let (Some(at_root), Some(at_end)) = (nappe(run.root), nappe(run.end))
++        #[cfg(test)]
++        let forced = review_probe::FORCE_SPLIT.with(core::cell::Cell::get);
++        #[cfg(not(test))]
++        let forced = false;
++        if !forced
++            && let (Some(at_root), Some(at_end)) = (nappe(run.root), nappe(run.end))
+             && at_root == at_end
+         {
+             let side = Side {
+@@ -1482,3 +1487,7 @@ pub fn departure<T: crate::ScalarLanes>(
+     }
+     Err(DepartureRefusal::InBand(in_band))
+ }
++
++#[cfg(test)]
++#[path = "../../../../review/cone-run/probes/review_probe.rs"]
++mod review_probe;
+diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
+index 30017ed78..ee9243e0d 100644
+--- a/crates/sweep/tests/all.rs
++++ b/crates/sweep/tests/all.rs
+@@ -1712,3 +1712,6 @@ mod separation_reads_turned_directions;
+ mod the_walk_cuts_where_its_cells_read;
+ #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+ mod two_curved_rims_tangent_at_a_vertex_alone;
++
++#[path = "/home/user/cad/review/cone-run/probes/body_probe.rs"]
++mod review_cone_bodies;

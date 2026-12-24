@@ -1,0 +1,64 @@
+M1 the whole line's least never consulted (the `lowest` clause off)
+  eps 1e-9: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval | lowest-probe ['total (0, 2016, 0)'] 
+
+M2 the split's two sides climb the wrong way round
+  eps 1e-9: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (8, 2008, 0)'] 
+
+M3 `lowest` adds the height's term in place of taking it off
+  eps 1e-9: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (2016, 0, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (2016, 0, 0)'] 
+
+M4 a stretch too short to fall is not read (third tangent clause off)
+  eps 1e-9: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (8, 2008, 0)'] 
+
+M5 the tangent from the root is not read (second tangent clause off)
+  eps 1e-9: RED: cone_run_rows::a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres, cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres, cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (8, 2008, 0)'] 
+
+M6 one stretch's height at the nearest point is not turned to its nappe
+  eps 1e-9: RED: cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (1008, 1008, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (1010, 1006, 0)'] 
+
+M7 a run across the apex's plane is read as one stretch (ends on unlike nappes not split)
+  eps 1e-9: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (8, 2008, 0)'] 
+
+M8 the cone's slope leaves out the climb's part
+  eps 1e-9: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_through_the_apex_is_read_on_both_nappes | lowest-probe ['total (8, 2008, 0)'] 
+
+M9 the least point is put on the wrong side of the nearest point
+  eps 1e-9: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (1710, 306, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (1914, 102, 0)'] 
+
+M10 ends decided on opposite sides of the least point read as monotone
+  eps 1e-9: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other, end_rule_rows::a_run_is_on_the_surface_only_where_its_whole_length_is_in_band, line_run_rows::a_run_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (2016, 0, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off, cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other, end_rule_rows::a_run_is_on_the_surface_only_where_its_whole_length_is_in_band, line_run_rows::a_run_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (2016, 0, 0)'] 
+
+M11 the cylinder's slope has the wrong sign
+  eps 1e-9: SURVIVES (all rows green) | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: SURVIVES (all rows green) | lowest-probe ['total (8, 2008, 0)'] 
+
+M12 the nappe is chosen on the least band, not the session's
+  eps 1e-9: SURVIVES (all rows green) | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: SURVIVES (all rows green) | lowest-probe ['total (8, 2008, 0)'] 
+
+M13 the least point's own reading within the zero is not enough: a decided-off least reads as the ends (Leaves lost)
+  eps 1e-9: RED: cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other, line_run_rows::a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord, line_run_rows::a_run_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other, line_run_rows::a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord, line_run_rows::a_run_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (8, 2008, 0)'] 
+
+M14 the sphere's slope has the wrong sign
+  eps 1e-9: SURVIVES (all rows green) | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: SURVIVES (all rows green) | lowest-probe ['total (8, 2008, 0)'] 
+
+M15 the split's sides are not read at all (crossing alone)
+  eps 1e-9: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off | lowest-probe ['total (0, 2016, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_beside_the_apex_is_read_by_how_far_it_stands_off | lowest-probe ['total (8, 2008, 0)'] 
+
+M16 the cone's free point leaves out sin α
+  eps 1e-9: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (2016, 0, 0)'] 
+  eps 1e-12: RED: cone_run_rows::a_run_on_a_cone_answers_at_interval, cone_run_rows::a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other | lowest-probe ['total (2016, 0, 0)'] 
+

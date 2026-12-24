@@ -1,0 +1,135 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (/home/user/tgt-head/debug/deps/geom_brep-b333a7304568b25c)
+running 1 test
+       2  INCOMPLETE-in apex
+      18  INCOMPLETE-in square
+     483  apex      root_on=false truth=edge rr=Off    on=false bt=Leaves
+     596  apex      root_on=false truth=edge rr=Off    on=false bt=Und
+      46  apex      root_on=false truth=edge rr=On     on=false bt=Leaves
+      98  apex      root_on=false truth=edge rr=On     on=false bt=Stays
+       5  apex      root_on=false truth=edge rr=Unc    on=false bt=Leaves
+     109  apex      root_on=false truth=edge rr=Unc    on=false bt=Und
+      35  apex      root_on=false truth=edge rr=UncNone on=false bt=Leaves
+       8  apex      root_on=false truth=edge rr=UncNone on=false bt=UndNone
+     914  apex      root_on=false truth=gap  rr=Off    on=false bt=Und
+      88  apex      root_on=false truth=gap  rr=On     on=false bt=Stays
+      83  apex      root_on=false truth=gap  rr=Unc    on=false bt=Und
+       2  apex      root_on=false truth=gap  rr=UncNone on=false bt=UndNone
+    2386  apex      root_on=false truth=out  rr=Off    on=false bt=Leaves
+     230  apex      root_on=false truth=out  rr=On     on=false bt=Leaves
+      34  apex      root_on=false truth=out  rr=Unc    on=false bt=Leaves
+     177  apex      root_on=false truth=out  rr=UncNone on=false bt=Leaves
+      98  apex      root_on=true  truth=edge rr=Off    on=false bt=Leaves
+     186  apex      root_on=true  truth=edge rr=Off    on=false bt=Und
+     734  apex      root_on=true  truth=edge rr=On     on=true  bt=Stays
+       6  apex      root_on=true  truth=edge rr=Unc    on=false bt=Und
+     150  apex      root_on=true  truth=gap  rr=Off    on=false bt=Und
+       3  apex      root_on=true  truth=gap  rr=Unc    on=false bt=Und
+     611  apex      root_on=true  truth=in   rr=On     on=true  bt=Stays
+       2  apex      root_on=true  truth=in   rr=Unc    on=false bt=Und
+     478  apex      root_on=true  truth=out  rr=Off    on=false bt=Leaves
+    7428  axis      root_on=false truth=out  rr=Off    on=false bt=Leaves
+    1872  beside    root_on=false truth=edge rr=Off    on=false bt=Leaves
+    1829  beside    root_on=false truth=edge rr=Off    on=false bt=Und
+     141  beside    root_on=false truth=edge rr=On     on=false bt=Leaves
+     408  beside    root_on=false truth=edge rr=On     on=false bt=Stays
+       5  beside    root_on=false truth=edge rr=Unc    on=false bt=Leaves
+      10  beside    root_on=false truth=edge rr=Unc    on=false bt=Und
+    1075  beside    root_on=false truth=gap  rr=Off    on=false bt=Und
+     141  beside    root_on=false truth=gap  rr=On     on=false bt=Stays
+       6  beside    root_on=false truth=gap  rr=Unc    on=false bt=Und
+    4447  beside    root_on=false truth=out  rr=Off    on=false bt=Leaves
+     427  beside    root_on=false truth=out  rr=On     on=false bt=Leaves
+      10  beside    root_on=false truth=out  rr=Unc    on=false bt=Leaves
+     192  beside    root_on=true  truth=edge rr=Off    on=false bt=Leaves
+     395  beside    root_on=true  truth=edge rr=Off    on=false bt=Und
+    2262  beside    root_on=true  truth=edge rr=On     on=true  bt=Stays
+       1  beside    root_on=true  truth=edge rr=Unc    on=false bt=Und
+     137  beside    root_on=true  truth=gap  rr=Off    on=false bt=Und
+    1042  beside    root_on=true  truth=in   rr=On     on=true  bt=Stays
+     607  beside    root_on=true  truth=out  rr=Off    on=false bt=Leaves
+     484  chordapex root_on=false truth=edge rr=Off    on=false bt=Leaves
+     371  chordapex root_on=false truth=edge rr=Off    on=false bt=Und
+      54  chordapex root_on=false truth=edge rr=On     on=false bt=Leaves
+      66  chordapex root_on=false truth=edge rr=On     on=false bt=Stays
+      10  chordapex root_on=false truth=edge rr=Unc    on=false bt=Leaves
+      82  chordapex root_on=false truth=edge rr=Unc    on=false bt=Und
+      13  chordapex root_on=false truth=edge rr=UncNone on=false bt=Leaves
+     660  chordapex root_on=false truth=gap  rr=Off    on=false bt=Und
+      67  chordapex root_on=false truth=gap  rr=On     on=false bt=Stays
+      96  chordapex root_on=false truth=gap  rr=Unc    on=false bt=Und
+    3747  chordapex root_on=false truth=out  rr=Off    on=false bt=Leaves
+     199  chordapex root_on=false truth=out  rr=On     on=false bt=Leaves
+      43  chordapex root_on=false truth=out  rr=Unc    on=false bt=Leaves
+      48  chordapex root_on=false truth=out  rr=UncNone on=false bt=Leaves
+      92  chordapex root_on=true  truth=edge rr=Off    on=false bt=Leaves
+     160  chordapex root_on=true  truth=edge rr=Off    on=false bt=Und
+     328  chordapex root_on=true  truth=edge rr=On     on=true  bt=Stays
+       1  chordapex root_on=true  truth=edge rr=Unc    on=false bt=Und
+     172  chordapex root_on=true  truth=gap  rr=Off    on=false bt=Und
+       4  chordapex root_on=true  truth=gap  rr=Unc    on=false bt=Und
+     333  chordapex root_on=true  truth=in   rr=On     on=true  bt=Stays
+     453  chordapex root_on=true  truth=out  rr=Off    on=false bt=Leaves
+     258  random    root_on=false truth=edge rr=Off    on=false bt=Leaves
+     124  random    root_on=false truth=edge rr=Off    on=false bt=Und
+     133  random    root_on=false truth=edge rr=On     on=false bt=Leaves
+     338  random    root_on=false truth=edge rr=On     on=false bt=Stays
+     144  random    root_on=false truth=gap  rr=Off    on=false bt=Und
+     299  random    root_on=false truth=gap  rr=On     on=false bt=Stays
+    2018  random    root_on=false truth=out  rr=Off    on=false bt=Leaves
+     620  random    root_on=false truth=out  rr=On     on=false bt=Leaves
+       4  random    root_on=false truth=out  rr=Unc    on=false bt=Leaves
+     200  random    root_on=true  truth=edge rr=Off    on=false bt=Leaves
+     329  random    root_on=true  truth=edge rr=Off    on=false bt=Und
+     874  random    root_on=true  truth=edge rr=On     on=true  bt=Stays
+     292  random    root_on=true  truth=gap  rr=Off    on=false bt=Und
+     886  random    root_on=true  truth=in   rr=On     on=true  bt=Stays
+     983  random    root_on=true  truth=out  rr=Off    on=false bt=Leaves
+     170  square    root_on=false truth=edge rr=Off    on=false bt=Leaves
+     136  square    root_on=false truth=edge rr=Off    on=false bt=Und
+      22  square    root_on=false truth=edge rr=On     on=false bt=Leaves
+      25  square    root_on=false truth=edge rr=On     on=false bt=Stays
+      25  square    root_on=false truth=edge rr=Unc    on=false bt=Und
+     255  square    root_on=false truth=gap  rr=Off    on=false bt=Und
+      37  square    root_on=false truth=gap  rr=On     on=false bt=Stays
+      28  square    root_on=false truth=gap  rr=Unc    on=false bt=Und
+    5917  square    root_on=false truth=out  rr=Off    on=false bt=Leaves
+     109  square    root_on=false truth=out  rr=On     on=false bt=Leaves
+      13  square    root_on=false truth=out  rr=Unc    on=false bt=Leaves
+      31  square    root_on=true  truth=edge rr=Off    on=false bt=Leaves
+      72  square    root_on=true  truth=edge rr=Off    on=false bt=Und
+     161  square    root_on=true  truth=edge rr=On     on=true  bt=Stays
+      65  square    root_on=true  truth=gap  rr=Off    on=false bt=Und
+     182  square    root_on=true  truth=in   rr=On     on=true  bt=Stays
+      18  square    root_on=true  truth=in   rr=Unc    on=false bt=Und
+     205  square    root_on=true  truth=out  rr=Off    on=false bt=Leaves
+     795  steep     root_on=false truth=edge rr=Off    on=false bt=Leaves
+     803  steep     root_on=false truth=edge rr=Off    on=false bt=Und
+      44  steep     root_on=false truth=edge rr=On     on=false bt=Leaves
+     116  steep     root_on=false truth=edge rr=On     on=false bt=Stays
+       2  steep     root_on=false truth=edge rr=Unc    on=false bt=Und
+       2  steep     root_on=false truth=edge rr=UncNone on=false bt=Leaves
+       4  steep     root_on=false truth=edge rr=UncNone on=false bt=UndNone
+     598  steep     root_on=false truth=gap  rr=Off    on=false bt=Und
+      47  steep     root_on=false truth=gap  rr=On     on=false bt=Stays
+       1  steep     root_on=false truth=gap  rr=Unc    on=false bt=Und
+    3129  steep     root_on=false truth=out  rr=Off    on=false bt=Leaves
+      76  steep     root_on=false truth=out  rr=On     on=false bt=Leaves
+       1  steep     root_on=false truth=out  rr=Unc    on=false bt=Leaves
+      54  steep     root_on=true  truth=edge rr=Off    on=false bt=Leaves
+     122  steep     root_on=true  truth=edge rr=Off    on=false bt=Und
+    1039  steep     root_on=true  truth=edge rr=On     on=true  bt=Stays
+      14  steep     root_on=true  truth=edge rr=Unc    on=false bt=Und
+      43  steep     root_on=true  truth=gap  rr=Off    on=false bt=Und
+     473  steep     root_on=true  truth=in   rr=On     on=true  bt=Stays
+     184  steep     root_on=true  truth=out  rr=Off    on=false bt=Leaves
+convexity excess cases: 0
+default-vs-forced-split differences: 5
+  DIFF beside truth edge worst 0.966eps: default (On, true, Stays) forced (Unc, false, Und) | Case { class: "beside", fi: 2, a: 0.7, origin: Point3 { x: 1057.3934691633378, y: -2877.324165754586, z: 29.904161156951435 }, dir: Vec3 { x: 0.05598197741343353, y: -0.8805028867834835, z: -0.4707235755417759 }, root: -0.021261640268116437, end: 3e-12 }
+  DIFF beside truth edge worst 1.000eps: default (On, true, Stays) forced (Unc, false, Und) | Case { class: "beside", fi: 0, a: 1.5697963267948967, origin: Point3 { x: 404.62069597115476, y: -806.1791323724422, z: 272.12197036068153 }, dir: Vec3 { x: 0.4249400266957919, y: -0.8586785533972658, z: 0.2865259423636163 }, root: -0.0006712321480086183, end: 1.5685804766417607e-12 }
+  DIFF beside truth edge worst 0.995eps: default (On, true, Stays) forced (Unc, false, Und) | Case { class: "beside", fi: 0, a: 0.2, origin: Point3 { x: -45.40790007575658, y: -148.6374867678142, z: -189.57412466338926 }, dir: Vec3 { x: -0.19734389613325481, y: -0.5911373080571308, z: -0.7820563085110407 }, root: 0.0, end: -0.003976167359975544 }
+  DIFF beside truth edge worst 0.995eps: default (On, true, Stays) forced (Unc, false, Und) | Case { class: "beside", fi: 0, a: 0.7, origin: Point3 { x: 20.18272225048915, y: -264.65736648364907, z: -135.73946648812105 }, dir: Vec3 { x: 0.056369904192180395, y: -0.8803742381612222, z: -0.47091786405212116 }, root: -0.0065651349980614835, end: -3e-13 }
+  DIFF beside truth edge worst 0.995eps: default (On, true, Stays) forced (Unc, false, Und) | Case { class: "beside", fi: 2, a: 0.7853981633974483, origin: Point3 { x: 1139.5703427813962, y: -2083.7422056688374, z: 723.312548450234 }, dir: Vec3 { x: 0.5049938230949864, y: -0.3021304372738673, z: 0.8085168133741012 }, root: -1.1519610579736724e-9, end: 5.914829649516329e-10 }
+violations: 20
+test curve_face::carrier_distance::review_probe::probe_fuzz_f64 ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2741 filtered out; finished in 19.06s
