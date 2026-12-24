@@ -1,0 +1,34 @@
+You are one of two reviewers of a pull request in evgunter/cad, a B-rep CAD kernel in Rust. You work alone. Write no fix to the unit's branch, and post nothing on GitHub.
+
+THE UNIT. PR 10381, "A pipe tee shells: a moved edge follows the marched section of its two walls". Branch shell/marched-moved-edge, frozen head 042c89c691ea18d56146f1c2f52b4b61aba9824f. Review exactly that head: `git fetch origin shell/marched-moved-edge`, then check out the commit. Read the PR body, its comments, the diff (`git diff f4a374069...042c89c69`, which leaves out PR 10256, merged since), and as much of the surrounding files as you need. Letter H, dual review, full: claims and style.
+
+READ FIRST, in full: CLAUDE.md, docs/prompts/reviewer-style-lane.md (the second half of this brief), docs/prompts/implementer-discipline.md (sections 2, 3 and 8 are what you hold the tests to), and the offset section (O1 to O5) of crates/geom-brep/README.md.
+
+BACKGROUND. To shell a body is to subtract its inward offset: every face moves inward by t, and each edge and corner is found again where the moved surfaces meet. Where two curved walls cross in a curve with no closed form (a pipe tee), the edge has to follow a numerically marched section of the moved pair. A wrong pick or a wrong end here is a wrong body. The branch conflicts with main in one small block of replace_face.rs and in .config/nextest.toml. That is known, and the merge is not yours to review.
+
+CLAIMS TO FALSIFY. These are the author's beliefs and mine. Correcting the framing is a finding too.
+1. `offset_derive::section_marched` picks the component that continues the old edge, or refuses. It reads three points, asks that a component run with the edge, takes the nearest, and asks that it lie within SLIDE_REACH = 2 times the first-order slide. Find an input, valid before the move, where it picks the wrong loop or runs the right loop the wrong way: near-equal radii on both sides of equality, two loops a wall thickness apart, thick walls, a loop that vanishes or splits in the move, an old edge that is only a short piece of a loop. Is 2 right, or only enough for the rows? When does it refuse a body that it should build?
+2. The wider region (`region_width`, up to three times) cannot let in a component or a piece that the finished edge then follows outside of what was certified. "The finished edge is checked to lie inside it": where, against which ball, and does it hold for the whole edge and not only at samples?
+3. `replace_face::place_on_pair` puts a corner that lies on two surfaces alone at its foot on the moved section, or at a node where the walls are tangent. Is that where the corner belongs, for every way such a vertex can arise (a seam that ends on the edge, a split edge, a vertex with nothing else on it)? Does the seam that ends there agree with it, and stay on its own surface? What of two such corners on one edge that change order?
+4. The strut (a swept point's seam) is re-ended rightly for a pipe that is extruded, revolved, turned about, or moved after it was built, in both directions, and after an earlier Boolean has split it.
+5. A closed marched loop is periodic. Every reader that the changed code reaches treats a periodic spline rightly, at the wrap and at its joint. The body lists two that were wrong and fixed, with no row that tells the fix from the code before it. Build such rows, or show that no input reaches them, and look for a third.
+6. The volumes in the table are right, and hold at poses that the author did not try: other angles than a right angle, branches of 1:2 to 1:20, thin walls and walls near the branch's radius, metre and 0.1 mm scale, far from the origin, turned to a generic pose. Open the pipe ends too, one, two and three of them. Each builds a right body or refuses with a true sentence that says what to do.
+7. Results do not depend on the order of operands, of faces or of edges, or on which of the two walls moves first.
+8. The two existing rows that changed were wrong before and are right now. The mitre row used to pin a refusal and now asserts the gap's closed form: check the formula by hand. `verbs_offd`'s pair now offsets: check the result.
+9. The author made no fail-before mutants. Mutate each part (the turn test, the slide bound, the disagreement and tie refusals, the wider region, the foot, the node, the strut's re-end) and report which rows go red. A part that no row holds is a finding.
+10. The two refusals with no known cause or no row (two equal half rods at a mitre, 0.846 m; scalars other than f64) are safe refusals, and do not point at a defect that also bites silently elsewhere.
+
+METHOD. Execute: write probes and mutants, and measure. Check volumes against references that do not come from the code under review. Use your own CARGO_TARGET_DIR outside the checkout, and build only the crates that you need. Do not repeat the whole battery that the body lists: spend the time on what it did not try. Put probes on a branch of your own, which your prompt names, and push it. Your commits carry no Co-Authored-By trailer. About two to three hours is a normal length. Send what you have by then, and say what you did not reach.
+
+ISOLATION. Another reviewer reads the same head at the same time. Until you have sent your report, do not fetch, open or read any other `shell/review-*` branch, anything under `analysis/`, `docs/opus-first-log/`, `docs/dual-review-log/` or `docs/OPUS-FIRST-LOG.md`, or another session's transcript. If you glimpse any of it, say so in the report. Do not name your own model anywhere, and do not speculate about who or what wrote the code.
+
+THE REPORT, at most 250 lines, sent as one message with the claude-code-remote `send_message` tool to session session_01VyvYnLKk5qkbVKjPSsczhp (load it with ToolSearch if needed), and also committed to your branch as REPORT.md:
+- Verdict: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS or REJECT.
+- MAJOR, MINOR and NOTE findings, each with file and function, the failing input or the argument, DEMONSTRATED (say what you ran and what it gave) or BY-INSPECTION, and a confidence (sure, likely, unsure). A MAJOR is a defect that should block the merge.
+- For each claim above: held, fell or not settled, and by what.
+- Deviations from what the PR and its tracker rows say: reported or silent.
+- The rubric, each 1 to 5 with one line of evidence: idiom and structure; test quality (do the tests pin the real contract?); doc and comment honesty.
+- A `## Style` section, as the style brief asks, naming the questions you exercised and the few findings that matter most.
+- What you executed, what you did not, start and end time in UTC, and your token totals (input, output, cache write, cache read) summed from your own session transcript under ~/.claude/projects, counting each message id once. Write "missing" if you cannot read them.
+
+Your branch is the one your prompt names.
