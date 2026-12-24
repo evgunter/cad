@@ -85,13 +85,13 @@ fn settle(
             [uv, (bend * jet.dv).dot(jet.dv) + n.dot(jet.dvv)],
         ];
         // `(HᵀH + μ)·step = −Hᵀg`.
-        let size = h[0][0] * h[0][0] + 2.0 * uv * uv + h[1][1] * h[1][1];
+        let size = h[0][0].powi(2) + 2.0 * uv.powi(2) + h[1][1].powi(2);
         let mu = DAMP * size;
-        let a = h[0][0] * h[0][0] + uv * uv + mu;
+        let a = h[0][0].powi(2) + uv.powi(2) + mu;
         let b = uv * (h[0][0] + h[1][1]);
-        let d = h[1][1] * h[1][1] + uv * uv + mu;
+        let d = h[1][1].powi(2) + uv.powi(2) + mu;
         let r = [h[0][0] * g[0] + uv * g[1], uv * g[0] + h[1][1] * g[1]];
-        let det = a * d - b * b;
+        let det = a * d - b.powi(2);
         let step = (-(d * r[0] - b * r[1]) / det, -(a * r[1] - b * r[0]) / det);
         if !(step.0.is_finite() && step.1.is_finite()) {
             break;
