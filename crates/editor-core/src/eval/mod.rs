@@ -41,8 +41,6 @@ pub(crate) mod slots;
 pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
-#[cfg(test)]
-mod wrapped_rows;
 pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
@@ -10698,6 +10696,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
     }
 }
+
+#[cfg(test)]
+mod wrapped_rows;
 
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]
