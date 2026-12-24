@@ -12,7 +12,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Decide, Dual, Point2, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::{
+    Decide, Dual, Point2, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3, WorkAllowance,
+};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, ValidatedProfile};
 use sweep::test_support::brick;
 use sweep::{ExtrudeError, Extruded, Extrusion, ExtrusionRead, SideWall, extrude};
@@ -275,7 +277,8 @@ fn a_leaning_box_shells_to_its_closed_form() {
             tol(),
         )
         .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-        let hollow = topo::shell(&built.body, wall, tol()).expect("the box hollows");
+        let hollow =
+            topo::shell(&built.body, wall, tol(), WorkAllowance::ONE).expect("the box hollows");
         let height: f64 = rise.abs();
         let apart = |lean: f64| side * height / f64::hypot(lean, height);
         let inner = [apart(a), apart(b), height]
