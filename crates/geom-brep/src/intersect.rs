@@ -113,6 +113,7 @@
 //! PR 9 builds those; consumers here must refuse to construct from
 //! them (the split/boolean lanes do, typed).
 
+use crate::pair_section::SectionChoice;
 use crate::pair_section::cylinders::CcDecision;
 pub use conic_arc::ConicArcRead;
 use geom::Surface;
@@ -123,7 +124,7 @@ use geom_core::{
     UnitVec3, Vec3,
 };
 
-use geom_core::k_stats::decide_across_reported;
+use geom_core::k_stats::{Pick, decide_across_reported};
 use geom_core::scalar_map::resting_on;
 
 use crate::ExtentBall;
@@ -3385,7 +3386,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 ///    charged `u` and its seam a tilt `τ = 6u`, the value `Frame::square`
 ///    charged on the frame it re-squared. It bounds neither reading now:
 ///    read as its rotation the stored seam is square (tilt 0), read as
-///    stored it stands up to `16u` off (the mint invariant, 8 u per
+///    stored it stands up to `8u` off (the mint invariant, 4 u per
 ///    column); the difference is uncharged rounding of the stored frame,
 ///    as at every reader. Owed a re-posing with this step's charge.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
@@ -4587,14 +4588,7 @@ pub fn cone_cylinder_section<T: Decide>(
     let spans = cot * band.zero_width().at::<T>();
     let clear = |s: T| {
         let reached = (hi - s).min(s - lo) + spans;
-        matches!(
-            // NO-DECISION: which circles to list; one kept past the region is on both surfaces.
-            reached.sign_within(band),
-            Ok(Decided {
-                sign: Sign::Negative,
-                ..
-            })
-        )
+        SectionChoice::CircleReach.by_length(reached, band) == Pick::Negative
     };
     let listed: Vec<T> = [station, T::zero() - station]
         .into_iter()
