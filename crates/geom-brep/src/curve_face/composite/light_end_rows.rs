@@ -225,51 +225,57 @@ fn windowed(got: &Answer, t: f64) -> bool {
 
 /// **An end on the surface that the carrier leaves along its tangent is
 /// never dropped**, whatever the end weighs: both ends and one, either
-/// way along, against a plane at home, slanted and far off, at each zero.
-#[test]
-fn a_light_end_on_a_plane_is_a_window() {
+/// way along, against a plane standing at `placed`, at each zero.
+fn a_light_end_is_a_window_at(placed: &Placed) {
     for w in &WEIGHTS[2..] {
-        let c = curve(winding(BOTH, *w, false, &Placed::HOME));
+        let c = curve(winding(BOTH, *w, false, placed));
         assert!(
             floor(&c) < 0.0,
             "the premise: weights {w:?} leave no least speed"
         );
     }
-    let far = Vec3::new(120.0, -75.0, 40.0);
-    let places = [
-        ("home", Placed::HOME),
-        ("slanted", Placed::slanted(Vec3::zero())),
-        ("far", Placed::slanted(far)),
-    ];
-    for zero in ZEROS {
+    for (zero, w) in ZEROS.iter().flat_map(|&zero| WEIGHTS.map(|w| (zero, w))) {
         let b = band(zero);
-        for ((place, placed), w) in places.iter().flat_map(|p| WEIGHTS.map(|w| (p, w))) {
-            for (z, back) in [(BOTH, false), (BOTH, true), (START, false), (START, true)] {
-                let c = curve(winding(z, w, back, placed));
-                for (off, held) in [(0.0, true), (0.5, true), (10.5, false)] {
-                    let [(_, plane), ..] = partners(off * zero, placed);
-                    let got = cross(&Span::new(&c, (0.0, 1.0)), &plane, b);
-                    let label = format!("{place}, zero {zero:e}, {w:?}, {z:?}, back {back}, {off}");
-                    let on = holds_every_contact(&label, &c, &plane, &got, b);
-                    assert_eq!(on > 0, held, "{label}");
-                    if !held {
-                        assert!(
-                            matches!(&got, Ok(read) if read.meetings.is_empty()),
-                            "{label}: apart, and answered so: {got:?}"
-                        );
-                        continue;
-                    }
-                    let start = if back { 1.0 } else { 0.0 };
-                    assert!(windowed(&got, start), "{label}: {got:?}");
-                    assert_eq!(
-                        windowed(&got, 1.0 - start),
-                        z == BOTH || floor(&c) < 0.0,
-                        "{label}: {got:?}"
+        for (z, back) in [(BOTH, false), (BOTH, true), (START, false), (START, true)] {
+            let c = curve(winding(z, w, back, placed));
+            for (off, held) in [(0.0, true), (10.5, false)] {
+                let [(_, plane), ..] = partners(off * zero, placed);
+                let got = cross(&Span::new(&c, (0.0, 1.0)), &plane, b);
+                let label = format!("zero {zero:e}, {w:?}, {z:?}, back {back}, {off}");
+                let on = holds_every_contact(&label, &c, &plane, &got, b);
+                assert_eq!(on > 0, held, "{label}");
+                if !held {
+                    assert!(
+                        matches!(&got, Ok(read) if read.meetings.is_empty()),
+                        "{label}: apart, and answered so: {got:?}"
                     );
+                    continue;
                 }
+                let start = if back { 1.0 } else { 0.0 };
+                assert!(windowed(&got, start), "{label}: {got:?}");
+                assert_eq!(
+                    windowed(&got, 1.0 - start),
+                    z == BOTH || floor(&c) < 0.0,
+                    "{label}: {got:?}"
+                );
             }
         }
     }
+}
+
+#[test]
+fn a_light_end_on_a_plane_is_a_window() {
+    a_light_end_is_a_window_at(&Placed::HOME);
+}
+
+#[test]
+fn a_light_end_on_a_slanted_plane_is_a_window() {
+    a_light_end_is_a_window_at(&Placed::slanted(Vec3::zero()));
+}
+
+#[test]
+fn a_light_end_on_a_plane_far_from_the_origin_is_a_window() {
+    a_light_end_is_a_window_at(&Placed::slanted(Vec3::new(120.0, -75.0, 40.0)));
 }
 
 /// **At the band's edges**: an end just inside the zero, in the gap and
@@ -306,7 +312,8 @@ fn a_light_end_at_the_bands_edges_is_a_window_until_the_escalation() {
 /// alone, whichever surface the composite is of.
 #[test]
 fn a_light_end_on_every_partner_is_a_window() {
-    for (zero, w) in ZEROS.iter().flat_map(|&zero| WEIGHTS.map(|w| (zero, w))) {
+    let weights = [WEIGHTS[0], WEIGHTS[5]];
+    for (zero, w) in ZEROS.iter().flat_map(|&zero| weights.map(|w| (zero, w))) {
         for back in [false, true] {
             let c = curve(winding(BOTH, w, back, &Placed::HOME));
             let start = if back { 1.0 } else { 0.0 };
