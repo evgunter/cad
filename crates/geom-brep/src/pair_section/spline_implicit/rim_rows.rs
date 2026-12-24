@@ -14,7 +14,6 @@ use geom_core::{Interval, RigidMotion, Vec3};
 
 use super::carry_rows::{band, pt};
 use super::rest_rows::at_rest;
-use crate::PlaneNurbsRefusal;
 use crate::certify::{CertCheck, CertifyError};
 use crate::ssi::residual::ImplicitForm;
 

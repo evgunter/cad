@@ -130,9 +130,7 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
     JoinStop {
         scene: "bottle",
         wall: 3,
-        rows: &[
-            "a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section",
-        ],
+        rows: &["a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section"],
     },
     JoinStop {
         scene: "bottle",
