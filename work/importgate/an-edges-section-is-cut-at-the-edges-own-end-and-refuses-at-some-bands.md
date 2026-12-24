@@ -36,7 +36,7 @@ here):
 
 Since PR 10536 the shaft is refused at the 1e-8 m it declares, for how far its
 printed edges stand off its surfaces, so its row above was taken before that.
-At an ε_in of 1.8e-7 and 2e-7 m it imports, and from 2.5e-7 m on it refuses at
+At an ε_in from 1.8e-7 to 2.2e-7 m it imports, and from 2.3e-7 m on it refuses at
 `ruling_cut` (`#33`): this row leaves the file a window that narrow.
 
 At 1.2e-9 the shaft's hole is over 80,000 ε across. The two files' pins at

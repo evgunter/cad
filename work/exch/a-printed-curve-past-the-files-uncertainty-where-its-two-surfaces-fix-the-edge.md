@@ -28,7 +28,7 @@ within ε_in refuses. Changing that is a ratification.
   1e-14 m or less at both ends and the middle. Measured on the file's digits apart
   from our reader. It imported while an edge with no closed form was read at
   those three points, and has been refused since PR 10536. Its refusal names
-  the ε_in that reads it, 2e-7 m, and from 2.5e-7 m on another reading
+  the ε_in that reads it, 2e-7 m, and from 2.3e-7 m on another reading
   refuses it (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
 - The foot structure of the same project, not committed: 8.2e-8 m off where
   the file declares 1e-8 m
