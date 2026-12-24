@@ -2215,7 +2215,10 @@ mod tests {
     fn a_ray_started_before_its_origin_is_read_from_its_start() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let (origin, dir) = (Point3::new(1.0, 2.0, 3.0), Vec3::new(0.0, 0.0, 1.0));
-        let ahead = |ray: Ray<f64>, at: f64| ray.ahead(at, "ray_start_row", band).unwrap();
+        let ahead = |ray: Ray<f64>, at: f64| {
+            ray.ahead(at, geom_core::test_support::StandIn::Reading, band)
+                .unwrap()
+        };
         let started = Ray::starting(origin, crate::stated_direction(dir), -2.0);
         assert_eq!(started.start(), -2.0);
         assert_eq!(ahead(started, -1.0), Sign::Positive);
@@ -3158,10 +3161,10 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(EllipseFrame::Basis.key()));
+                assert_eq!(diag.predicate, Some(EllipseFrame::Basis.erased()));
                 assert_eq!(
                     refused.escalation().map(|d| d.predicate),
-                    Some(Some(EllipseFrame::Basis.key()))
+                    Some(Some(EllipseFrame::Basis.erased()))
                 );
                 assert_ne!(
                     EllipseInvalid::escalated_subject(&diag),
@@ -3185,7 +3188,7 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(SpiricFrame::Basis.key()));
+                assert_eq!(diag.predicate, Some(SpiricFrame::Basis.erased()));
                 assert!(refused.escalation().is_some());
             }
             other => panic!("an in-band axis escalates the spiric's frame: {other:?}"),
@@ -3393,14 +3396,18 @@ mod tests {
             "past the equator by more than the swing"
         );
         let in_band = at(0.5 + 0.5 * band().zero()).expect_err("floor in band");
-        assert_eq!(in_band.predicate, Some(floor.key()), "{in_band:?}");
+        assert_eq!(in_band.predicate, Some(floor.erased()), "{in_band:?}");
         assert_eq!(
             spiric_regime(ring, 1e-12, 0.5, sites, band()),
             Ok(SpiricRegime::ThroughAxis),
             "an offset in the zero band"
         );
         let poison = spiric_regime(ring, f64::NAN, 0.0, sites, band()).expect_err("poison");
-        assert_eq!(poison.predicate, Some(sites.off_axis().key()), "{poison:?}");
+        assert_eq!(
+            poison.predicate,
+            Some(sites.off_axis().erased()),
+            "{poison:?}"
+        );
     }
 
     fn spiric_fields(c: &Curve3<f64>) -> (Point3<f64>, Vec3<f64>, Vec3<f64>, f64, f64, f64) {
