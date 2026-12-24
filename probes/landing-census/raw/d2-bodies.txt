@@ -1,0 +1,102 @@
+the bodies refused in sweep::all review_d2_adv_probes, before each test met its cap of 900 CPU s; embedgate/gate-with-smooth-corners 04b48b49c0, default eps
+
+body 7ab711c4f99853df | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic d2_reached_variants
+   ((1v1), (9v11)) Plane/Sphere Vertex 10v1 Departure
+   ((1v1), (15v1)) Plane/Cylinder Budget/Pairs
+   ((2v1), (13v1)) Plane/Cylinder Budget/Pairs
+   ((3v1), (15v1)) Plane/Cylinder Budget/Pairs
+   ((4v1), (8v3)) Plane/Sphere Vertex 23v1 Departure
+   ((4v1), (13v1)) Plane/Cylinder Budget/Pairs
+   ((5v1), (28v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (10v3)) Plane/Sphere Vertex 32v1 Departure
+   ((6v1), (22v3)) Plane/Sphere Vertex 31v1 Departure
+   ((6v1), (28v1)) Plane/Cylinder Budget/Pairs
+
+body a083cf35eb25adf1 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((1v1), (7v7)) Plane/Sphere Vertex 13v1 Departure
+   ((1v1), (13v1)) Plane/Cylinder Budget/Pairs
+   ((3v1), (13v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (22v3)) Plane/Sphere Vertex 27v1 Departure
+
+body 5d852b7153bd9de4 | radius 1e-06 | planes turned | d2_reached_variants
+   ((5v1), (10v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (10v1)) Plane/Cylinder Budget/Pairs
+
+body 2ebdf3f99bcc3ce1 | radius 1e-06 | planes turned | d2_reached_variants
+   ((1v1), (8v5)) Plane/Sphere Vertex 16v1 Departure
+   ((4v1), (9v3)) Plane/Sphere Vertex 22v1 Departure
+   ((5v1), (24v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (24v1)) Plane/Cylinder Budget/Pairs
+
+body 570d785559d52f17 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((1v1), (10v3)) Plane/Sphere Vertex 19v1 Departure
+   ((1v1), (15v1)) Plane/Cylinder Budget/Pairs
+   ((3v1), (15v1)) Plane/Cylinder Budget/Pairs
+
+body 1d81d195fb67d73e | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((1v1), (10v5)) Plane/Sphere Vertex 17v1 Departure
+   ((6v1), (11v3)) Plane/Sphere Vertex 26v1 Departure
+
+body d8fb09531e93e8 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((4v1), (16v3)) Plane/Sphere Vertex 22v1 Departure
+
+body 3968e7fd9c7f4a1c | radius 1e-06 | planes turned | d2_reached_variants
+   ((1v1), (17v1)) Plane/Cylinder Budget/Pairs
+   ((2v1), (16v1)) Plane/Cylinder Budget/Pairs
+   ((3v1), (17v1)) Plane/Cylinder Budget/Pairs
+   ((4v1), (16v1)) Plane/Cylinder Budget/Pairs
+
+body e1e04932c87e6d31 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((1v1), (10v3)) Plane/Sphere Vertex 18v1 Departure
+
+body d71d7533f84a530 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((1v1), (9v3)) Plane/Sphere Vertex 18v1 Departure
+   ((1v1), (15v1)) Plane/Cylinder Budget/Pairs
+   ((3v1), (15v1)) Plane/Cylinder Budget/Pairs
+
+body 4f4d83142ee595a1 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((4v1), (10v3)) Plane/Sphere Vertex 24v1 Departure
+
+body 9b533c0a4ba1c7fd | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((2v1), (14v1)) Plane/Cylinder Budget/Pairs
+   ((4v1), (14v1)) Plane/Cylinder Budget/Pairs
+
+body 5d32c8e208075307 | radius 1e-06 | planes turned | d2_reached_variants
+   ((1v1), (16v1)) Plane/Cylinder Budget/Pairs
+   ((3v1), (16v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (19v3)) Plane/Sphere Vertex 23v1 Departure
+
+body 12dd1e3e49864b30 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((1v1), (12v3)) Plane/Sphere Vertex 22v1 Departure
+
+body f67911fd472b86a3 | radius 1e-06 | planes turned | d2_reached_variants
+   ((5v1), (19v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (19v1)) Plane/Cylinder Budget/Pairs
+
+body 403aa43d1af6c041 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((1v1), (13v1)) Plane/Cylinder Budget/Pairs
+   ((3v1), (13v1)) Plane/Cylinder Budget/Pairs
+
+body a64a87bcc8f74257 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((2v1), (14v1)) Plane/Cylinder Budget/Pairs
+   ((4v1), (14v1)) Plane/Cylinder Budget/Pairs
+   ((4v1), (21v3)) Plane/Sphere Vertex 24v1 Departure
+
+body f79e9e0e2acb60e3 | radius 1e-06 | planes turned | d2_reached_variants
+   ((5v1), (23v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (10v3)) Plane/Sphere Vertex 26v1 Departure
+   ((6v1), (23v1)) Plane/Cylinder Budget/Pairs
+
+body b2a8caebc94f0501 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((5v1), (20v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (19v3)) Plane/Sphere Vertex 24v1 Departure
+   ((6v1), (20v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (21v3)) Plane/Sphere Vertex 23v1 Departure
+
+body e39e95e0747a3b14 | radius 1e-06 | planes turned | d2_reached_variants
+   ((4v1), (20v3)) Plane/Sphere Vertex 24v1 Departure
+   ((5v1), (23v1)) Plane/Cylinder Budget/Pairs
+   ((6v1), (23v1)) Plane/Cylinder Budget/Pairs
+
+body 93cd2b1f9f399683 | radius 1e-06 | planes turned | d2_no_input_reaches_a_panic
+   ((1v1), (8v3)) Plane/Sphere Vertex 18v1 Departure
