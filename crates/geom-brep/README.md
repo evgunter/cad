@@ -1030,7 +1030,8 @@ and an offset that slides one wall's seam past the other's
 fit is their section, on the branch through the old edge's middle (C3).
 Where the fit's own boundary moves with its neighbour, the edge is that
 row of the new fit. A section that leaves the fit's window refuses. *Not
-yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`),
+yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`,
+`work/shell/a-spline-wall-beside-a-curved-analytic-wall-does-not-offset.md`),
 two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
