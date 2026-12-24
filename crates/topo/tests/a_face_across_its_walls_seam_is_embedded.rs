@@ -104,6 +104,23 @@ fn each_face_of_a_closed_wall_is_embedded_beside_the_caps() {
     }
 }
 
+/// **A face nearly a whole turn wide is embedded**: its lap's two ends lie in
+/// what is left of the turn, half a thousandth of it from the face.
+///
+/// *Breaks if* the lap is laid off the face's middle.
+#[test]
+fn a_face_nearly_a_whole_turn_wide_is_embedded() {
+    for axis in AXES {
+        let body = solid(&barrel(1.0, 0.0), axis, (0.3, 0.301));
+        let ([_, across], _) = walls(&body);
+        assert_eq!(
+            asked("wide", &body, vec![across]),
+            Embedding::Embedded,
+            "{axis:?}"
+        );
+    }
+}
+
 /// **A face whose rims are cut on the seam is embedded**, no image of it
 /// leaving the knot domain while its loop, lifted to the cover, does.
 #[test]
