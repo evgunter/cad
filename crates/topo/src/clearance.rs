@@ -4436,7 +4436,7 @@ where
     }
 
     fn fine(&self) -> Option<Fine> {
-        Fine::of(&self.sweep, self.injective)
+        Fine::of(self.sweep, self.injective)
     }
 
     /// **A level that does not fit refuses the verdict and is counted

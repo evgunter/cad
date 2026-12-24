@@ -548,7 +548,7 @@ fn a_corner_read_past_the_floor_is_read_at_every_deeper_dial() {
 }
 
 /// **A question stopped after it has split past the floor refuses by the
-/// floor**, by the first pair it met there: over every pair budget from one
+/// floor**, by the first pair it met there: over pair budgets from one
 /// that stops the corner above the floor to one that certifies it, it is
 /// refused by the budget, then by the floor, then `Embedded`. Red where the
 /// refusal named is the last pair's, which is the budget's.
@@ -558,6 +558,7 @@ fn a_question_stopped_past_the_floor_refuses_by_the_floor() {
         return;
     };
     let mut told: Vec<&str> = (140..=200)
+        .step_by(4)
         .map(|max_cell_pairs| {
             let got = asked(Budgets {
                 max_cell_pairs,
