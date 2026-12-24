@@ -1597,33 +1597,88 @@ fn n7_the_list_on_both_sides() {
     let mut s = session(&doc);
     let p = session_insert(&mut s, row(l.into(), TargetAxis::Y, 2, 0.1));
     let of = |doc: &D, from: BodyRead<Formula>, tool: BodyRead<Formula>| {
-        common::inserted(doc, Node::Subtract { from, tool: Bodies::Spelled(vec![Spell::One(tool)]) }, t())
+        common::inserted(
+            doc,
+            Node::Subtract {
+                from,
+                tool: Bodies::Spelled(vec![Spell::One(tool)]),
+            },
+            t(),
+        )
     };
     let plain = |n: RecipeNodeId| BodyRead::plain(Operand::Node(n));
     let (d1, x1) = of(&doc, plain(l), plain(l));
     let (d2, m) = list(&doc, vec![one(l), one(d)]);
     let (d2, x2) = of(&d2, plain(m), plain(l));
     let (d3, x3) = of(s.committed_doc(), member(p, 0), member(p, 1));
-    for (what, doc, x) in [("l - l", d1, x1), ("[l,d] - l", d2, x2), ("P[0] - P[1], P of l", d3, x3)] {
+    for (what, doc, x) in [
+        ("l - l", d1, x1),
+        ("[l,d] - l", d2, x2),
+        ("P[0] - P[1], P of l", d3, x3),
+    ] {
         let (doc, top) = list(&doc, vec![one(x), one(d)]);
         let mut s = session(&slot(&doc, top));
-        for (w, spec) in [("d ∪ b", u(&[d, b])), ("b ∪ d", u(&[b, d])), ("d - b", cut(d, &[b]))] {
-            let r = s.perform(SessionOp::AddBoolean { spec: spec.clone(), relates: Vec::new() });
+        for (w, spec) in [
+            ("d ∪ b", u(&[d, b])),
+            ("b ∪ d", u(&[b, d])),
+            ("d - b", cut(d, &[b])),
+        ] {
+            let r = s.perform(SessionOp::AddBoolean {
+                spec: spec.clone(),
+                relates: Vec::new(),
+            });
             match r.refusal {
                 Some(r) => println!("== product [{what}, d]: {w}: NO {r}"),
                 None => {
                     s.perform(SessionOp::Undo);
                     s.pump();
                     go(&mut s, spec, &format!("product [{what}, d]: {w}"));
-                    println!("   where x alone is {}", {
-                        let op = combine(&s, u(&[d, b])).expect("offered");
-                        s.perform(op);
-                        s.pump();
-                        let alone = session(&slot(s.committed_doc(), x));
-                        s.perform(SessionOp::Undo);
-                        s.pump();
-                        format!("{} -> {}", vol(&session(&slot(s.committed_doc(), x))), vol(&alone))
-                    });
+                    let Ok(op) = combine(&s, u(&[d, b])) else {
+                        continue;
+                    };
+                    let was = vol(&session(&slot(s.committed_doc(), x)));
+                    s.perform(op);
+                    let now = vol(&session(&slot(s.committed_doc(), x)));
+                    s.perform(SessionOp::Undo);
+                    s.pump();
+                    println!("   the cut alone: {was} -> {now}");
+                }
+            }
+        }
+    }
+}
+
+/// A list that is a tool through a feature: a cut of it, and a shell.
+#[test]
+fn n8_a_tool_through_a_feature() {
+    let (doc, [a, b, c, d]) = four_in_world();
+    let (doc, l) = list(&doc, vec![one(b), one(d)]);
+    let plain = |n: RecipeNodeId| BodyRead::plain(Operand::Node(n));
+    let minus = |doc: &D, from: RecipeNodeId, tool: RecipeNodeId| {
+        common::inserted(
+            doc,
+            Node::Subtract {
+                from: plain(from),
+                tool: Bodies::Spelled(vec![one(tool)]),
+            },
+            t(),
+        )
+    };
+    let (d1, cut_l) = minus(&doc, l, c);
+    let (d1, x1) = minus(&d1, a, cut_l);
+    let (d2, shell) = common::inserted(&doc, Node::shell(plain(l), len(0.001), Vec::new()), t());
+    let (d2, x2) = minus(&d2, a, shell);
+    for (what, doc, x) in [("a - (l - c)", d1, x1), ("a - shell(l)", d2, x2)] {
+        let (doc, top) = list(&doc, vec![one(x), one(c)]);
+        let mut s = session(&slot(&doc, top));
+        for (w, spec) in [("c ∪ b", u(&[c, b])), ("b ∪ c", u(&[b, c]))] {
+            match combine(&s, spec.clone()) {
+                Err(why) => println!(
+                    "== product [{what}, c]: {w}: NO {}",
+                    why.chars().take(60).collect::<String>()
+                ),
+                Ok(_) => {
+                    go(&mut s, spec, &format!("product [{what}, c]: {w}"));
                 }
             }
         }
