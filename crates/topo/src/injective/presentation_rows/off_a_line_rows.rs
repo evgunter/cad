@@ -232,6 +232,12 @@ impl Pose {
     }
 }
 
+/// The bound a line at `at` has, enclosed `wide` each way ([`enclosed`]), on
+/// the side its value grows to.
+fn far(at: f64, wide: f64) -> f64 {
+    certified_hi(iv0(at) + Interval::from_bounds(-wide, wide))
+}
+
 /// `wall` with each line and corner of its loop enclosed `wide` each way.
 fn enclosed(mut wall: Boundary, wide: f64) -> Boundary {
     let by = Interval::from_bounds(-wide, wide);
@@ -299,7 +305,7 @@ fn a_cell_a_gap_past_a_line_holds_none_of_the_face() {
         for wide in WIDTHS {
             let wall = enclosed(pose.stepped(), wide);
             for gap in GAPS {
-                let past = |line: f64| (line + wide + gap, line + wide + gap + 0.01);
+                let past = |line: f64| (far(line, wide) + gap, far(line, wide) + gap + 0.01);
                 for (side, cell) in [
                     ("the rim", ((PI - 0.03, PI - 0.02), past(1.0))),
                     ("the rim at V", ((PI - 0.01, PI), past(1.0))),
@@ -329,7 +335,7 @@ fn a_face_that_comes_back_in_the_gap_is_not_read_vacuous() {
             for wide in WIDTHS {
                 let wall = enclosed(pose.slit(slit), wide);
                 for gap in GAPS {
-                    let v = 1.0 + slit + wide + gap;
+                    let v = far(1.0 + slit, wide) + gap;
                     let cell = ((PI - 0.03, PI - 0.02), (v, v + 0.01));
                     let past = format!("{what}: {gap:e} past a slit {slit:e} wide");
                     assert_ne!(
@@ -380,7 +386,7 @@ fn a_wall_is_parted_from_the_floor_in_its_rim_wherever_it_is_cut() {
             let wall = enclosed(pose.stepped(), wide);
             for gap in GAPS {
                 assert!(
-                    against_the_floor(pose, &wall, 1.0 + wide + gap),
+                    against_the_floor(pose, &wall, far(1.0, wide) + gap),
                     "{what}: cut {gap:e} past the rim, enclosed {wide:e} each way"
                 );
             }
@@ -388,7 +394,7 @@ fn a_wall_is_parted_from_the_floor_in_its_rim_wherever_it_is_cut() {
             let back = enclosed(pose.slit(slit), wide);
             for gap in [0.0, 1e-15, 1e-14] {
                 assert!(
-                    !against_the_floor(pose, &back, 1.0 + slit + wide + gap),
+                    !against_the_floor(pose, &back, far(1.0 + slit, wide) + gap),
                     "{what}: {gap:e} past a slit in the band, enclosed {wide:e} each way"
                 );
             }

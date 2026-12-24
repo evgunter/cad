@@ -109,3 +109,19 @@ generic axis before the cut, refused the same way at `Interval`.
 `a_half_cut_rods_floor_holds_wherever_its_wall_is_cut` (`sweep`, slow set). `ACROSS_THE_PLANES_EDGE` is
 gone: every body of `a_node_of_one_shared_arc_is_parted_by_its_pencil` holds
 at both scalars.
+
+**Beside the rule of PR 9588** (ONEROUND, "What an enclosure lets a reader
+claim"). Its code, read at `1f3cb68e80` without this mend, holds every body of
+the node's row at ε 1e-9 and the half-cut rod at 1e-9 and `1.37e-12`: it cuts
+a cell on a line's bound however wide the line is, so these gaps do not arise.
+The cell itself, a gap past a line, is still read by nothing there, and the
+mend reads it there too: the unit rows pass on that code with it, and two of
+the three fail without it.
+
+**Beside PR 10463** (EMBEDGATE, a notch at a cone's apex): it widens a cell
+to a line in the same way, only where the cell holds a vertex its chart
+collapses to. One reading can serve both.
+
+**What growth costs**: nothing where it is not needed. The slow rows of
+`self_intersection_proves_injectivity` under 30 s print 880 receipts, at both
+scalars, and each is the same with growth and without: 265,246 splits in all.
