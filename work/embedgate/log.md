@@ -1540,3 +1540,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 02:00Z **CUBIC-NET ruled: filed, not built.** Two tests set a straight cubic by hand; with `edge-on-its-surfaces` in they refuse next at 3v1/7v5 `Vertex(7v1)`, because no corner reader presents a face between two straight nets. Reading a net as its line concedes a distance (a fork). P2, since files may hold such edges; the tests take the body unfinished and pin the refusal at 1e-9 and 1e-12.
 
 2026-12-24 02:01Z The touch line frees 9 of its 15 tests with the one-surface rule too, nothing compared; its must-refuse bodies refuse at the three ε. H when ready, stacked on PR 10218.
+
+2026-12-24 02:03Z **PR 10222's delta read, right at 2d7ea242a3** (one ε for the pair, creases undecided, the point read first); marked ready; merges on hosted CI and a compile. Merge 4 needs its `hull_cells` port (the gate moved `NurbsBoxes::jet`'s loop there); the lane pushes it on a branch.
