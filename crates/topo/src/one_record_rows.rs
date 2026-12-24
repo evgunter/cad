@@ -600,47 +600,59 @@ mod refusal_side {
     }
 
     /// **An edge the certificate's reader cannot decide is not read.** The
-    /// half disc, its kept plane tilted toward the rim direction π/8 just
-    /// past the largest tilt that holds: the rim stands ε off to within
-    /// rounding, where the within-band reader's enclosure reaches no
-    /// verdict on the arc. The class refuses typed, a limit naming the
-    /// arc (`ClassUnread::EdgeUnread`), as the reader refuses at that
-    /// record. Red where the class takes the reader's limit as a hold
-    /// (the gate then refuses the act with the kernel-defect wording) or
-    /// as a reading in band.
+    /// half disc, its kept plane tilted toward each of 24 rim directions
+    /// just past the largest tilt that holds: the rim stands ε off to
+    /// within rounding, where the within-band reader's enclosure reaches a
+    /// verdict on the arc or none, as the digits of ε and the direction
+    /// fall. The class refuses as the reader does at that record: typed, a
+    /// limit naming the arc (`ClassUnread::EdgeUnread`), where the reader
+    /// reaches no verdict, which some direction meets, and in band where
+    /// it reads the arc there. Red where the class takes the reader's
+    /// limit as a hold (the gate then refuses the act with the
+    /// kernel-defect wording) or as a reading in band.
     #[test]
     fn an_edge_the_certificates_reader_cannot_decide_refuses_as_a_limit() {
-        let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
-        let th = core::f64::consts::PI / 8.0;
-        let (_, hi) = largest_holding_tilt(&mut body, cap, th, 60);
-        let kept = body.add_surface(tilted(hi, th));
-        let refusal = offered(&body, cap, kept).expect_err("the least tilt that does not hold");
-        assert!(
-            matches!(
-                refusal.reading,
-                ClassReading::Unread(ClassUnread::EdgeUnread)
-            ),
-            "{refusal}"
-        );
-        assert_eq!(
-            refusal.refusal(),
-            geom_core::ladder::Refusal::Limit,
-            "{refusal}"
-        );
-        let crate::EntityId::Edge(arc) = refusal.cell else {
-            panic!("an edge is named: {refusal}");
-        };
-        let curve = body.proven_edge(arc).certified().unwrap();
-        let read = geom_brep::edge_operand(
-            curve.carrier(),
-            curve.params(),
-            body.get_surface(kept).unwrap(),
-            band(),
-        );
-        assert!(
-            matches!(read, Err(geom_brep::BandRefusal::Limit(_))),
-            "the certificate's reader reaches no verdict on the arc: {read:?}"
-        );
+        let mut limits = 0;
+        for j in 0..24 {
+            let th = core::f64::consts::PI * (f64::from(j) + 0.5) / 24.0;
+            let (mut body, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+            let (_, hi) = largest_holding_tilt(&mut body, cap, th, 60);
+            let kept = body.add_surface(tilted(hi, th));
+            let refusal =
+                offered(&body, cap, kept).expect_err("the least tilt that does not hold");
+            let crate::EntityId::Edge(arc) = refusal.cell else {
+                panic!("rim direction {th}: an edge is named: {refusal}");
+            };
+            let curve = body.proven_edge(arc).certified().unwrap();
+            let read = geom_brep::edge_operand(
+                curve.carrier(),
+                curve.params(),
+                body.get_surface(kept).unwrap(),
+                band(),
+            );
+            if matches!(read, Err(geom_brep::BandRefusal::Limit(_))) {
+                limits += 1;
+                assert!(
+                    matches!(
+                        refusal.reading,
+                        ClassReading::Unread(ClassUnread::EdgeUnread)
+                    ),
+                    "rim direction {th}: the reader reaches no verdict on the arc: {refusal}"
+                );
+                assert_eq!(
+                    refusal.refusal(),
+                    geom_core::ladder::Refusal::Limit,
+                    "rim direction {th}: {refusal}"
+                );
+            } else {
+                assert!(
+                    matches!(refusal.reading, ClassReading::InBand(_)),
+                    "rim direction {th}: the reader reads the arc, {read:?}: {refusal}"
+                );
+            }
+        }
+        println!("half disc: the reader reaches no verdict at {limits} of 24 rim directions");
+        assert!(limits > 0, "some rim direction meets the reader's limit");
     }
 
     /// A prism whose front wall is two narrow strips with every vertex

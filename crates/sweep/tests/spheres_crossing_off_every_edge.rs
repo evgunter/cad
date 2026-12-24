@@ -259,8 +259,9 @@ fn both_witnesses_build_under_every_boolean() {
 /// sphere roots' phase is the first-harmonic door's degenerate case. The
 /// phase is read within half a turn of the span's middle
 /// (`geom::Azimuth::near`), so an enclosure of it stays as narrow as its
-/// inputs and each op builds, its volume bracketing the oracle's. At
-/// ε 1e-12 every op refuses instead ([`PLAIN_ENVELOPE`]).
+/// inputs and each op builds, its volume bracketing the oracle's. Only
+/// `b ∖ a` refuses, where ε is under its crossed seam's end residual
+/// ([`SEAM_END`]).
 #[test]
 fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
     use crate::common::interval::iv;
@@ -281,23 +282,28 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
         ("b ∖ a", topo::subtract(&b, &a, tol), vb - l),
         ("a ∩ b", topo::intersect(&a, &b, tol), l),
     ] {
-        if crate::common::frame_cost::at_the_least_band() {
+        if op == "b ∖ a" && tol.eps() < SEAM_END.1 {
             assert!(
                 matches!(
                     &out,
-                    Err(BooleanError::ResultInvalid { findings })
-                        if findings.as_slice().iter().any(|f| matches!(
-                            f,
-                            topo::ValidationError::Pcurve { finding }
-                                if crate::common::frame_cost::pcurve_escalates(
-                                    finding,
-                                    geom_brep::EnvelopeRead::Envelope.erased(),
-                                    PLAIN_ENVELOPE,
-                                )
-                        ))
+                    Err(BooleanError::CrossingInsertion {
+                        source: topo::EulerOpError::DescriptionUncertified {
+                            error: geom_brep::CertifyError::Escalated {
+                                check: geom_brep::CertCheck::EndpointEnd,
+                                cause,
+                                ..
+                            },
+                            ..
+                        },
+                        ..
+                    }) if crate::common::frame_cost::escalated(
+                        cause,
+                        geom_brep::CertifyRead::EndpointEnd.erased(),
+                        SEAM_END,
+                    )
                 ),
-                "Interval {op}: pinned to escalate the cut's pcurve envelope in {PLAIN_ENVELOPE:?} \
-                 at ε 1e-12 ({PLAIN_ENVELOPE_ROW}): {:?}",
+                "Interval {op}: pinned to escalate the crossed seam's end in {SEAM_END:?} \
+                 ({SEAM_END_ROW}): {:?}",
                 out.as_ref().map(|_| "a result")
             );
             continue;
@@ -325,18 +331,15 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
     }
 }
 
-/// Where every op of
+/// The upper end of the enclosure `b ∖ a` of
 /// [`the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar`]
-/// refuses at ε 1e-12 (`crate::common::frame_cost::at_the_least_band`):
-/// the pcurve pass escalates the envelope's radius term on the meridian
-/// the cut-in mints (`EnvelopeTerm(Radius)`, `geom_brep::EnvelopeRead::Envelope`, measured
-/// 2.990e-12), before the seam jet PR 7131's frame cost stops `b ∖ a`
-/// at. Its cause is [`PLAIN_ENVELOPE_ROW`]'s to read; it is not measured
-/// under PR 7131's mutants.
-const PLAIN_ENVELOPE: (f64, f64) = (2.9e-12, 3.1e-12);
+/// reads its crossed seam's end residual in, measured 2.139e-12: where ε
+/// is under it the crossing's insertion escalates
+/// (`geom_brep::CertifyRead::EndpointEnd`).
+const SEAM_END: (f64, f64) = (2.0e-12, 2.3e-12);
 
-/// The row the plain witness's 1e-12 envelope is pinned under.
-const PLAIN_ENVELOPE_ROW: &str = "work/onehome/the-plain-sphere-witness-escalates-its-pcurve-envelope-at-1e-12-since-the-rigid-motion.md";
+/// The row [`SEAM_END`] is pinned under.
+const SEAM_END_ROW: &str = "work/onehome/the-plain-sphere-witness-escalates-its-pcurve-envelope-at-1e-12-since-the-rigid-motion.md";
 
 /// The small ball's radius, from a pebble to one larger than the unit
 /// ball, against its centre's height across the whole crossing range
