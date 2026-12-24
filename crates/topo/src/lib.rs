@@ -1902,11 +1902,11 @@ pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
 pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, CrossingsApartRead,
-    DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanRead, GermJoinRead,
-    GermJoinUnraisedRead, InsertRead, InteriorCutRead, NodeRead, NodeUnraisedRead, OverlapRead,
-    PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead, SectorPairRead, SectorUnaskedRead,
-    SplineKnownRead, StretchReadingRead, TraceRead, VertexGlueRead, VertexGlueUnraisedRead,
-    ZipRead,
+    DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanNappeRead, FanRead,
+    FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead, InteriorCutRead, NodeRead,
+    NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead,
+    SectorPairRead, SectorUnaskedRead, SplineKnownRead, StretchReadingRead, TraceRead,
+    VertexFaceRead, VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
 pub use bound_side::BoundSideRead;
 pub use carve::{CarveError, NotOneSolid};
