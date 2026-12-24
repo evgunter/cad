@@ -11622,11 +11622,7 @@ mod tests {
         let edge = EdgeKey::default();
         let error = geom_brep::CertifyError::Unimplemented;
         let faces = [FaceKey::default(); 2];
-        let limit = EulerOpError::OutlivesMerge {
-            edge,
-            faces,
-            error,
-        };
+        let limit = EulerOpError::OutlivesMerge { edge, faces, error };
         let defect = EulerOpError::DescriptionUncertified {
             edge: crate::euler::EdgeSubject::Keyed(edge),
             error,
