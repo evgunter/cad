@@ -808,13 +808,56 @@ pub struct RotationalFaceQ {
     pub loops: Vec<Vec<EdgeTermQ>>,
 }
 
-impl RotationalFaceQ {
-    /// The same loops read as another claim about them: the face on the
-    /// side `outward` names, its flux about the point `closed` and
-    /// `lever` are read about ([`ChartTermQ`]).
+/// **Where a face's chart term is taken from**: the two readings of the
+/// chart origin less the point the flux is about that [`ChartTermQ`]
+/// holds, made of one point by whoever knows it.
+#[derive(Clone, Copy, Debug)]
+pub struct ChartPlaceQ {
+    /// [`ChartTermQ::closed`].
+    pub closed: Interval,
+    /// [`ChartTermQ::lever`].
+    pub lever: RVec3,
+}
+
+/// **A face assembled for the lane, on neither side of its loops and
+/// about no point**: what is read of its edges and its chart alone. Its
+/// flux and area are read once it is [`placed`](Self::placed); the side
+/// its loops encode needs neither ([`rotational_material_sign`]).
+#[derive(Clone, Debug)]
+pub struct UnplacedFaceQ(RotationalFaceQ);
+
+impl UnplacedFaceQ {
+    /// The face of `loops` on `chart`, whose `outward` is not read, with
+    /// its chart term's carriers and ribbon ([`ChartTermQ`]).
     #[must_use]
-    pub fn placed(self, outward: bool, closed: Interval, lever: RVec3) -> Self {
-        let chart = match self.chart {
+    pub fn assembled(
+        chart: RotationalChartQ,
+        rationals: Vec<RationalEdgeQ>,
+        spirics: Vec<SpiricEdgeQ>,
+        ribbon: f64,
+        loops: Vec<Vec<EdgeTermQ>>,
+    ) -> Self {
+        lane_work::assembled();
+        let zero = Interval::zero();
+        Self(RotationalFaceQ {
+            chart,
+            chart_term: ChartTermQ {
+                closed: zero,
+                lever: [zero; 3],
+                rationals,
+                spirics,
+                ribbon,
+            },
+            loops,
+        })
+    }
+
+    /// The face on the side `outward` names, its flux about the point
+    /// `at` is read from.
+    #[must_use]
+    pub fn placed(self, outward: bool, at: ChartPlaceQ) -> RotationalFaceQ {
+        let Self(face) = self;
+        let chart = match face.chart {
             RotationalChartQ::Cylinder { radius } => RotationalChartQ::Cylinder { radius },
             RotationalChartQ::Sphere { radius, .. } => RotationalChartQ::Sphere { radius, outward },
             RotationalChartQ::Torus { major, minor, .. } => RotationalChartQ::Torus {
@@ -823,72 +866,121 @@ impl RotationalFaceQ {
                 outward,
             },
         };
-        Self {
+        let ChartPlaceQ { closed, lever } = at;
+        RotationalFaceQ {
             chart,
             chart_term: ChartTermQ {
                 closed,
                 lever,
-                ..self.chart_term
+                ..face.chart_term
             },
-            loops: self.loops,
+            loops: face.loops,
         }
     }
 }
 
 /// **A face with its edges entered** ([`edge_entry`]), which is most of
-/// what a reading of it costs: the side its loops encode
-/// ([`rotational_material_sign`]) and its flux and area
-/// ([`Self::rounds`]) are two readings of one of these. An entry reads
-/// the edge and the chart's radii alone, so it holds for the face on
-/// either side of its loops and about any point ([`Self::placed`]).
+/// what a reading of it costs, as [`rotational_material_sign`] leaves
+/// it. An entry reads the edge and the chart's radii alone, so it holds
+/// for the face on either side of its loops and about any point.
 #[derive(Clone, Debug)]
 pub struct EnteredFaceQ {
-    face: RotationalFaceQ,
+    face: UnplacedFaceQ,
     entries: Vec<Vec<EdgeEntry>>,
 }
 
 impl EnteredFaceQ {
-    /// `face` entered for the side its loops encode, holding `poles`
-    /// ([`rotational_material_sign`]). A face holding one pole is sided
-    /// by its turns, with no round read, so its entries hold no round's
-    /// terms ([`RoundZero`]).
-    ///
-    /// # Errors
-    ///
-    /// An edge the lane does not enter ([`rotational_cut_face_rounds`]).
-    pub fn for_side(face: RotationalFaceQ, poles: [bool; 2]) -> Result<Self, PropsError> {
-        let zero = if poles[0] == poles[1] {
-            round_zero_reading(&face, SIDE_ROUNDS.first)
-        } else {
-            None
-        };
-        let entries = face_entries(&face, zero)?;
-        Ok(Self { face, entries })
-    }
-
-    /// [`RotationalFaceQ::placed`], the entries kept.
-    #[must_use]
-    pub fn placed(&self, outward: bool, closed: Interval, lever: RVec3) -> Self {
-        Self {
-            face: self.face.clone().placed(outward, closed, lever),
-            entries: self.entries.clone(),
-        }
-    }
-
-    /// [`rotational_cut_face_rounds`] over the entries held.
+    /// [`rotational_cut_face_rounds`] of the face placed
+    /// ([`UnplacedFaceQ::placed`]), over the entries held.
     ///
     /// # Errors
     ///
     /// As [`rotational_cut_face_rounds`].
     pub fn rounds<T: Decide>(
         &self,
+        outward: bool,
+        at: ChartPlaceQ,
         band: Band,
         window: RoundWindow,
         accept: &mut Accept<'_>,
     ) -> Result<LaneRun, PropsError> {
-        entered_rounds::<T>(&self.face, &self.entries, band, window, accept)
+        let face = self.face.clone().placed(outward, at);
+        entered_rounds::<T>(&face, &self.entries, band, window, accept)
     }
 }
+
+impl RotationalChartQ {
+    /// What [`rotational_material_sign`] reads of the chart: its radius,
+    /// and whether it is a sphere's.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError::QuadratureUnsupported`] on the torus, whose loops
+    /// that reader does not read. A caller asks before it assembles.
+    pub fn side_radius(self) -> Result<(Interval, bool), PropsError> {
+        match self {
+            Self::Cylinder { radius } => Ok((radius, false)),
+            Self::Sphere { radius, .. } => Ok((radius, true)),
+            Self::Torus { .. } => Err(PropsError::QuadratureUnsupported {
+                what: "a torus face's side read by the rotational lane — its loops wind \
+                       a chart closed in both channels",
+            }),
+        }
+    }
+}
+
+/// **The faces the lane has assembled and the edges it has entered in
+/// this process**: test vocabulary for what a validation pays, which no
+/// decision records. Process-wide, on `run::ROUNDS_RUN`'s terms: a
+/// reading is one test's where that test has its process to itself, as
+/// nextest runs every test.
+mod lane_work {
+    #[cfg(any(test, feature = "test-support"))]
+    use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    #[cfg(any(test, feature = "test-support"))]
+    static ASSEMBLED: AtomicUsize = AtomicUsize::new(0);
+    #[cfg(any(test, feature = "test-support"))]
+    static ENTERED: AtomicUsize = AtomicUsize::new(0);
+
+    pub(super) fn assembled() {
+        #[cfg(any(test, feature = "test-support"))]
+        ASSEMBLED.fetch_add(1, Relaxed);
+    }
+
+    pub(super) fn entered() {
+        #[cfg(any(test, feature = "test-support"))]
+        ENTERED.fetch_add(1, Relaxed);
+    }
+
+    /// What [`lane_work_by`] counts.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct LaneWork {
+        /// Faces assembled ([`super::UnplacedFaceQ::assembled`]).
+        pub assembled: usize,
+        /// Edges entered.
+        pub entered: usize,
+    }
+
+    /// `run`'s answer, and the rotational lane's work in it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn lane_work_by<R>(run: impl FnOnce() -> R) -> (R, LaneWork) {
+        let now = || (ASSEMBLED.load(Relaxed), ENTERED.load(Relaxed));
+        let before = now();
+        let answer = run();
+        let after = now();
+        let work = LaneWork {
+            assembled: after.0 - before.0,
+            entered: after.1 - before.1,
+        };
+        (answer, work)
+    }
+}
+#[cfg(any(test, feature = "test-support"))]
+pub use lane_work::{LaneWork, lane_work_by};
 
 /// The rounds the side reading may run ([`rotational_material_sign`]).
 const SIDE_ROUNDS: RoundWindow = RoundWindow::schedule(KERNEL_QUESTION_WORK);
@@ -1900,7 +1992,10 @@ fn face_entries(
         .map(|edges| {
             edges
                 .iter()
-                .map(|e| edge_entry(e, face.chart, zero))
+                .map(|e| {
+                    lane_work::entered();
+                    edge_entry(e, face.chart, zero)
+                })
                 .collect()
         })
         .collect()
@@ -2000,8 +2095,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
     window: RoundWindow,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    let chart = face.chart;
-    if let RotationalChartQ::Torus { major, minor, .. } = chart {
+    if let RotationalChartQ::Torus { major, minor, .. } = face.chart {
         let unsupported = || PropsError::QuadratureUnsupported {
             what: "a torus face whose radii are refused brackets or not a ring torus's \
                    (0 < r < R)",
@@ -2216,9 +2310,10 @@ fn entered_rounds<T: Decide>(
 ///   the poles the face holds. Every pole in a face's closure is a vertex
 ///   of it (DESIGN `[topology.tiers]`), so a face none of whose loops
 ///   passes a pole holds exactly the poles at its wrap tips, `held`
-///   (`[north, south]` along the chart axis; a face a loop of which
-///   passes a pole is not read, and its caller enters none). Its area is then `s·A₀ + 2πr²·q` (module
-///   docs) for its side `s` and `q` those poles' count, in `(0, 4πr²]`:
+///   (`[north, south]` along the chart axis). A face a loop of which
+///   passes a pole is not this reader's, and `held` cannot say so: its
+///   caller asks first. Its area is then `s·A₀ + 2πr²·q` (module docs)
+///   for its side `s` and `q` those poles' count, in `(0, 4πr²]`:
 ///   holding neither pole the side is `A₀`'s sign, holding both the
 ///   opposite sign (`A₀` is less the complement's area), each metered as
 ///   that region's mean width (`FaceRead::AreaSide`); holding one, the
@@ -2228,32 +2323,52 @@ fn entered_rounds<T: Decide>(
 /// Rounds refine while a decision straddles its band and the lane can
 /// narrow it ([`super::run::refinable`]).
 ///
+/// Beside the side, `face` entered, where every edge of it was: what its
+/// flux and area are read from ([`EnteredFaceQ::rounds`]). A face
+/// holding one pole is sided by its turns, with no round read, so its
+/// entries hold no round's terms ([`RoundZero`]).
+///
 /// # Errors
 ///
-/// The lane's own refusals of a loop's windings and its anchor;
-/// [`PropsError::QuadratureUnsupported`] on the torus, whose loops this
-/// reader does not read; an escalated decision the lane could not
-/// narrow.
+/// The lane's own refusals of an edge, of a loop's windings and of its
+/// anchor; [`RotationalChartQ::side_radius`]'s, before any edge is
+/// entered; an escalated decision the lane could not narrow.
 pub fn rotational_material_sign<T: Decide>(
-    entered: &EnteredFaceQ,
+    face: UnplacedFaceQ,
+    held: [bool; 2],
+    band: Band,
+) -> (
+    Result<crate::props::MaterialSign, PropsError>,
+    Option<EnteredFaceQ>,
+) {
+    let entered = face.0.chart.side_radius().and_then(|chart| {
+        let zero = if held[0] == held[1] {
+            round_zero_reading(&face.0, SIDE_ROUNDS.first)
+        } else {
+            None
+        };
+        Ok((chart, face_entries(&face.0, zero)?))
+    });
+    match entered {
+        Ok((chart, entries)) => (
+            side_of::<T>(&face.0, &entries, chart, held, band),
+            Some(EnteredFaceQ { face, entries }),
+        ),
+        Err(refusal) => (Err(refusal), None),
+    }
+}
+
+/// [`rotational_material_sign`] once the edges are entered.
+fn side_of<T: Decide>(
+    face: &RotationalFaceQ,
+    entries: &[Vec<EdgeEntry>],
+    (radius, sphere): (Interval, bool),
     held: [bool; 2],
     band: Band,
 ) -> Result<crate::props::MaterialSign, PropsError> {
     use crate::props::MaterialSign;
     use crate::props::curved::mean_width_side;
     use geom_core::Sign;
-    let EnteredFaceQ { face, entries } = entered;
-    let chart = face.chart;
-    let (radius, sphere) = match chart {
-        RotationalChartQ::Cylinder { radius } => (radius, false),
-        RotationalChartQ::Sphere { radius, .. } => (radius, true),
-        RotationalChartQ::Torus { .. } => {
-            return Err(PropsError::QuadratureUnsupported {
-                what: "a torus face's side read by the rotational lane — its loops wind \
-                       a chart closed in both channels",
-            });
-        }
-    };
     if face.loops.is_empty() {
         // No loop bounds area on the chart: the sphere's whole surface
         // (DESIGN `[topology.tiers]`: signed by the face's sense, which

@@ -87,9 +87,12 @@ pub use net::{PatchNet, RVec3};
 pub use patch::nurbs_patch_face;
 pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
-    ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ, RotationalChartQ,
-    RotationalFaceQ, SpiricWallQ, TrimEdgeQ, rotational_cut_face_rounds, rotational_material_sign,
+    ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
+    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TrimEdgeQ, UnplacedFaceQ,
+    rotational_cut_face_rounds, rotational_material_sign,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use rotational::{LaneWork, lane_work_by};
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
