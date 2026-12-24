@@ -1,0 +1,62 @@
+diff --git a/crates/topo/src/shell.rs b/crates/topo/src/shell.rs
+index d3590767c..8b22b1ed1 100644
+--- a/crates/topo/src/shell.rs
++++ b/crates/topo/src/shell.rs
+@@ -1851,6 +1851,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
+     // ---- Decide: the walls are thick enough to hold two offsets. ----
+     wall_clearance(body, &partition, &depth_of, thickness, band)?;
+ 
++    if std::env::var("PV").is_ok() { for (f, d) in &depths { eprintln!("      depth {f:?} = {d:?}"); } }
+     // ---- Decide: the designation. ----
+     check_designation(body, &solid_charts, open_faces)?;
+ 
+@@ -4976,7 +4977,12 @@ fn wall_clearance<T: Decide>(
+             // `d_a + d_b`, so a wall of that everywhere keeps them apart. Read in either window, so a tilted pair the cosine
+             // admits is not measured as parallel.
+             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
+-            let needed = depth_of(a.face) + depth_of(b.face);
++            let needed = match std::env::var("PC").as_deref() {
++                Ok("da") => depth_of(a.face),
++                Ok("zero") => T::zero(),
++                Ok("2t") => thickness + thickness,
++                _ => depth_of(a.face) + depth_of(b.face),
++            };
+             match decide(
+                 ShellRead::WallClearance,
+                 Margin::of(gap - drift - needed),
+@@ -6022,6 +6028,7 @@ fn opening_depths<T: Decide>(
+                 continue;
+             }
+             let mut lean = T::zero();
++            let mut ends = T::zero(); let mut least = T::one(); let mut n = 0;
+             for &face in group {
+                 for he in body.proven_face(face).half_edges() {
+                     let mate =
+@@ -6035,15 +6042,25 @@ fn opening_depths<T: Decide>(
+                         continue;
+                     };
+                     let (t0, t1) = curve.params();
+-                    for at in
+-                        [t0, geom_core::mid_param(t0, t1), t1].map(|t| curve.carrier().eval(t))
++                    for (i, at) in
++                        [t0, geom_core::mid_param(t0, t1), t1].map(|t| curve.carrier().eval(t)).into_iter().enumerate()
+                     {
+                         if let (Some(wall), Some(opened)) = (outward(kept, at), outward(face, at)) {
+                             lean = lean.max(wall.dot(opened));
++                            least = least.min(wall.dot(opened)); n += 1;
++                            if i != 1 { ends = ends.max(wall.dot(opened)); }
+                         }
+                     }
+                 }
+             }
++            let lean = match std::env::var("PD").as_deref() {
++                Ok("zero") => T::zero(),
++                Ok("t") => T::one(),
++                Ok("half") => (T::one() + lean) * T::from_f64(0.5),
++                Ok("min") => { if n == 0 { T::zero() } else { least.max(T::zero()) } }
++                Ok("ends") => ends,
++                _ => lean,
++            };
+             let depth = match crate::offset_restate::chart_moves(thickness * lean, band) {
+                 Ok(true) => Some(thickness * lean),
+                 Ok(false) => None,
