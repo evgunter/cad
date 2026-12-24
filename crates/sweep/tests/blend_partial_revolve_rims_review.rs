@@ -257,6 +257,7 @@ fn a_pies_every_edge_refuses_the_request_and_not_the_body() {
 /// radius puts the wall some nanometres off the arc's axis. The refusal
 /// is the end face's, and not a kernel defect at the finish.
 #[test]
+#[allow(clippy::approx_constant)] // the typed decimals are the case.
 fn a_corner_typed_to_six_digits_is_told_of_its_end_face() {
     for (typed, scale, r) in [(0.707_107, 0.01, 0.001), (0.707_106_78, 1.0, 0.1)] {
         let bulge = (PI / 16.0).tan();
