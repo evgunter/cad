@@ -1986,7 +1986,7 @@ fn fault_class(e: &editor_core::NodeError) -> String {
 /// all (the spec's §5 (b),
 /// `work/msolve/an-identically-zero-margin-escalates-at-a-fine-eps.md`).
 /// Over this corpus, measured at ε = 1e-9, 1e-6 and 1e-12: none.
-const INTERVAL_ESCALATIONS: [(f64, &str, &str); 0] = [];
+const INTERVAL_ESCALATIONS: [(f64, &str, geom_core::Predicate); 0] = [];
 
 /// The escalation `id` fails with in `ev`, if its fault is one: the
 /// first escalation its own log carries (certifying the placed copy's

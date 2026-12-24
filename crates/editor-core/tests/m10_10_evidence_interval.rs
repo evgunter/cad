@@ -977,7 +977,7 @@ fn sym12_the_copysign_census_at_the_nominal() {
                 .map(|r| crate::m10_8_harness::head(r, 160))
         );
         let mut per: BTreeMap<geom_core::Predicate, (usize, usize, usize)> = BTreeMap::new();
-        let mut atoms: BTreeMap<geom_core::Predicate, Vec<String>> = BTreeMap::new();
+        let mut atoms: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
         for s in &shapes {
             let Some(f) = &s.early_form else { continue };
             let e = per.entry(s.predicate).or_default();
@@ -1055,7 +1055,7 @@ fn sym12_no_copysign_atom_reaches_a_decision_on_the_cheap_documents() {
             ("no_f", SymRules::without_rule_f()),
         ] {
             let (shapes, _, _) = replay(&doc, &nominal_box(&analyzed), rules, tol);
-            let mut standing: Vec<(&'static str, String)> = Vec::new();
+            let mut standing: Vec<(geom_core::Predicate, String)> = Vec::new();
             let mut rendered = 0usize;
             for s in &shapes {
                 let Some(f) = &s.early_form else { continue };

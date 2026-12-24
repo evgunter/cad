@@ -99,7 +99,7 @@ fn census_which_predicates_decide_symbolically() {
     let mut add = |name: &str, doc: &editor_core::ProfileDoc| {
         let rows = split(doc, tol);
         println!("== {name}");
-        for (pred, (sym, num)) in &rows {
+        for (&pred, (sym, num)) in &rows {
             println!("   {pred:<40} symbolic={sym:<6} numeric={num}");
             let e = total.entry(pred).or_default();
             e.0 += sym;

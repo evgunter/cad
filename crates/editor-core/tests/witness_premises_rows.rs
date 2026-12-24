@@ -168,7 +168,7 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
         let (witness, leaf) = vectors(&doc.doc);
         if doc.name == "plate_param" {
             assert!(
-                props(&witness).contains_key(geom_brep::RimRead::Fit.erased()),
+                props(&witness).contains_key(&geom_brep::RimRead::Fit.erased()),
                 "the plate's hole walls' premises are not on the vector"
             );
         }
@@ -178,7 +178,7 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
     }
     let (witness, leaf) = vectors(&round_beside_a_block(false));
     assert!(
-        props(&witness).contains_key(geom_brep::SphereFaceRead::CircleFit.erased()),
+        props(&witness).contains_key(&geom_brep::SphereFaceRead::CircleFit.erased()),
         "the ball's premises are not on the vector: {:?}",
         props(&witness)
     );
@@ -201,7 +201,7 @@ fn a_cones_premises_are_on_both_vectors_as_often() {
     let (witness, leaf) = vectors(&round_beside_a_block(true));
     let (w, l) = (props(&witness), props(&leaf));
     assert!(
-        w.contains_key(geom_brep::ConeFaceRead::Nappe.erased()),
+        w.contains_key(&geom_brep::ConeFaceRead::Nappe.erased()),
         "the cone's premises are not on the vector: {w:?}"
     );
     assert_eq!(w, l, "the two vectors count a premise differently");

@@ -2376,7 +2376,7 @@ fn revolve() -> Vec<(String, NodeErrorKind)> {
 fn tube() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
     use sweep::TubeError as E;
-    let hollow = |p: &'static str| geom_core::Indeterminate {
+    let hollow = |p: geom_core::Predicate| geom_core::Indeterminate {
         predicate: Some(p),
         ..diag()
     };
@@ -4762,7 +4762,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         CornerReason, CornerRefusal, FilletLegCarrier, LegFit, NoCornerReason, OverrunLegs,
     };
     use profile::{CornerWindow, FilletLeg, ReplayError, ReplayErrorKind, TipState};
-    let path: Vec<(geom_core::Predicate, P<f64>)> = vec![
+    let path: Vec<(&'static str, P<f64>)> = vec![
         (
             "JunctionTurnWithinTolerance",
             P::JunctionTurnWithinTolerance {

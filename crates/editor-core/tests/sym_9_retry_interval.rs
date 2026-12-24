@@ -374,7 +374,7 @@ fn sym_9_what_each_retry_recovers() {
         let held = geom_core::sym::profile::take_profile().retry_forms;
         let dt = t0.elapsed();
         let table = split(&shapes);
-        let moved: BTreeMap<&str, ([u64; 2], [u64; 2])> = table
+        let moved: BTreeMap<geom_core::Predicate, ([u64; 2], [u64; 2])> = table
             .iter()
             .filter(|(p, row)| base.get(*p).is_none_or(|b| b != *row))
             .map(|(p, row)| (*p, (*base.get(p).unwrap_or(&[0; 2]), *row)))

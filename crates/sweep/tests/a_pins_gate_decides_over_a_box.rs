@@ -135,13 +135,13 @@ fn a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided() {
     });
     let left = left.expect("the gate answers, its readings left undecided");
     for contact in [
-        topo::CensusRead::EdgeFace.key(),
-        topo::SeparatingRead::Gap.key(),
+        topo::CensusRead::EdgeFace.erased(),
+        topo::SeparatingRead::Gap.erased(),
     ] {
         assert!(left.contains(&contact), "{contact} was decided: {left:?}");
     }
     assert!(
-        !left.contains(&geom_brep::EdgePairPose::OneCurve.key()),
+        !left.contains(&geom_brep::EdgePairPose::OneCurve.erased()),
         "{left:?}"
     );
 }

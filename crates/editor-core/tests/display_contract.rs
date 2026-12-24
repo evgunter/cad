@@ -1810,7 +1810,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
             sign_words.as_slice(),
             &[
                 "PredicateFlip",
-                editor_core::names::NameRead::OnMemberEdge.erased(),
+                editor_core::names::NameRead::OnMemberEdge.key(),
             ],
         ]
         .concat(),

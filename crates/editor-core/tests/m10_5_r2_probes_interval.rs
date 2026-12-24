@@ -841,7 +841,7 @@ fn every_configuration_lands_in_one_arm_with_a_holding_receipt() {
     let (doc, minted, _placed) = comb();
     let sel = Selection::body_of(minted);
     let leaf = box_of(&doc, "place");
-    let mut seen: BTreeMap<geom_core::Predicate, usize> = BTreeMap::new();
+    let mut seen: BTreeMap<&'static str, usize> = BTreeMap::new();
     for c in [0.0, 0.05, 0.5, 0.75, 4.0] {
         for pairs in [0usize, 1, 7, 512] {
             for depth in [0u32, 1, 6] {

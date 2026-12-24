@@ -528,7 +528,7 @@ fn the_document_layers_own_payloads_render_their_own_stories() {
         node: RecipeNodeId::new(0, tagged(5)),
         path: vec![RoleSeg::OutputBody],
     };
-    let cases: Vec<(String, &[geom_core::Predicate])> = vec![
+    let cases: Vec<(String, &[&str])> = vec![
         (
             EvalError::UnresolvedVar {
                 var: editor_core::VarId::new(0, tagged(7)),
