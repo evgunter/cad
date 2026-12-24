@@ -7,7 +7,8 @@ your prompt) says what to build. This file says how.
 
 ## Read first, in full
 
-- `CLAUDE.md`, and `docs/prompts/implementer-discipline.md` (binding).
+- `CLAUDE.md`, `docs/prompts/implementer-discipline.md` (binding), and
+  `docs/prompts/ci-and-merging.md` before you verify anything.
 - Your unit's row file(s) and the ratified text your unit brief cites.
 - `memories/MEMORY.md`, following pointers as relevant
   (`memories/agent-lane-operations.md` on builds and CI).
@@ -36,12 +37,10 @@ your prompt) says what to build. This file says how.
   a design; a stop with a clear measurement is a good outcome.
 - **The PR.** Open it once the work is reviewable:
   `gh api repos/evgunter/cad/pulls -f head=<branch> -f base=main -f title='scalar: …' -F body=@<file>`.
-  Where `python3 scripts/ci-busy.py status` on a current main says busy,
-  open it as a draft (`-F draft=true`), leave it one, and verify locally
-  by `docs/prompts/implementer-discipline.md` §2. That list includes
-  `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`. A draft's
-  green `gate ok` means nothing, since its jobs are skipped. I mark it
-  ready at the merge.
+  Where `python3 scripts/ci-busy.py status` on a current main says
+  mindful or busy, open it as a draft (`-F draft=true`), leave it one, and
+  verify locally (Verification, below). A draft's green `gate ok` means
+  nothing, since its jobs are skipped. I mark it ready at the merge.
   Keep the body file outside the checkout. The body documents the
   change (CLAUDE.md, Git workflow): what changed and why; what moved
   (behaviour, refusals, goldens, rows re-baselined) and why the new
@@ -63,10 +62,16 @@ your prompt) says what to build. This file says how.
   the same time on coupled ground. Say in your PR body where your change
   meets theirs. A textual conflict with them is routine: merge, resolve,
   carry on.
-- **Verification.** Verify once, locally or on CI, whichever is faster
-  (`docs/prompts/implementer-discipline.md` §2). Six checks outside a
-  touched crate's fast set have gone red on main after a merge of this
-  program, so run each where it applies:
+- **Verification.** `docs/prompts/ci-and-merging.md`: a run is worth what
+  it tells you, one verification is enough, and what breaks on main is
+  fixed first. In this program that has meant, once, on the head that you
+  report: fmt, clippy with all features, `scripts/run-gates.sh`,
+  `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`, the fast
+  sets of the crates you touched, and the slow tests in the files you
+  edited. Another ε where you expect it to find something. If main moves
+  after that, merge it, see that it compiles, and report: do not run the
+  list again. Six checks outside a touched crate's fast set have gone red
+  on main after a merge of this program, so run each where it applies:
   - a new or moved reading of `Foot::seed`: `geom`'s slow census
     (`cargo nextest run -p geom --lib --ignore-default-filter -E 'test(a_foots_seed_is_read_only_where)'`);
   - a new or changed refusal payload: `scripts/run-gates.sh`, which holds
