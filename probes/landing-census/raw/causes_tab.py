@@ -127,9 +127,11 @@ LANE['BALL-WALL']='cost lane (decision budget, 3); diagnosis lane with SPLINE-CU
 LANE['REFLEX-CURVES']='reflex-corner lane, started 2026-12-23'; LANE['KISS-VOID']='rightly refused: the op builds two seams where one edge is owed (TANG)'
 LANE.update({'TIE-edgeface-tied':'ties lane, being built','TIE-edgeface-end':'ties lane, being built','TIE-vertex-face':'ties lane, being built','TIE-unread-sides':'pinch-sides lane','TIE-in-band':'pinch-sides lane','TIE-offplanes':'line-and-arc lane','TIE-facepoint':'line-and-arc lane','STRIP2':'plane-vertex lane','V-NEAR':'plane-vertex lane (PR 10100, depth floor)','V-ARC-CORNER':'plane-vertex lane (PR 10100, depth floor)','UNRECORDED':'meetings-no-record-states lane','UNREAD-REFUSAL':'meetings-no-record-states lane','JUNCTION':'diagnosis lane with SPLINE-CUSP'})
 LANE.update({'VT 11':'two-walls-at-a-vertex lane','VT 12':'two-walls-at-a-vertex lane','VT 4+7':'two-walls-at-a-vertex lane','VT 13':'corner-ball and pinched-wall lane','PINCHED-WALL':'corner-ball and pinched-wall lane','PIERCE-WIDE':'none: a tie, EdgeFaceAcrossRim'})
+for k,w,l in (('PINCHED-FACE','a cylinder face with two vertices on one point: a cell holding both corners is stuck, beside an edge it shares with a plane; the test is red on main too, by the mesher','pinched-walls lane, diagnosis first'),('SPLINE-WALL-CORNER','a spline wall\'s cell at its corner is unread down to the floor, against a plane; both tests are red on main too, for main\'s own reason; four more in pair-readings.tsv','spline lane, to try')):
+    SAY[k]=w; LANE[k]=l; m.ROW[k]=('',None)
 C=collections.defaultdict(list)
 for r in R:
-    if r[0] not in 'bt': continue
+    if r[0] not in 'bt' and r[1] not in('PINCHED-FACE','SPLINE-WALL-CORNER'): continue
     s=sig(r[3]); c=s or r[1]
     if s is None and r[1]=='PINNED': c='PINNED'
     if r[1]=='SINGLE' and 'a_boss_poking' in r[3]: c='V-NEAR'

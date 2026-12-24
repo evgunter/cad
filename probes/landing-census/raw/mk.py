@@ -178,6 +178,9 @@ for r in rows:
     if r[0]=='b' and r[6].startswith(('no verdict','runaway')):
         if MG.get(r[3])=='FAIL': r[6]='refused on the merged gate; '+r[6]
         else: r[0]='t'
+for r in rows:
+    if 'a_face_through_two_vertices_on_one_point' in r[3]: r[1]='PINCHED-FACE'; r[8]+='; main\'s red is the mesher\'s (Triangulation at 7v5), the gate\'s its own'
+    if 'review_cleave_nurbs_lane' in r[3] and 'm7_8_cube' in r[3]: r[1]='SPLINE-WALL-CORNER'; r[8]+='; main\'s red is its own (tier 3 takes the cube before its pcurves are minted), the gate refuses the cube besides'
 if __name__=='__main__':
     print(collections.Counter((r[2],r[0]) for r in rows),len(rows))
     C=collections.Counter(r[1] for r in rows if r[0] in 'bt')
