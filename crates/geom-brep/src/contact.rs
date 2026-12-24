@@ -3712,7 +3712,7 @@ pub(crate) fn contact_over<T: Decide>(
         if shown != was {
             panic!("ZZ-CLASS {kind} at {}: was {was}, now {new}; {:?}", T::NAME, read.as_ref().map(|r| r.as_ref().err()));
         }
-        if std::option_env!("ZZ_COUNT") == Some(kind) || cfg!(zz_never) {
+        if kind == "walls" {
             panic!("ZZ-COUNT {kind} {new}");
         }
     }
