@@ -137,7 +137,7 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> ProfileDoc {
         witnesses,
         metadata: BTreeMap::new(),
         appearance: BTreeMap::new(),
-        labels: BTreeMap::new(),
+        labels: BTreeMap::new().into(),
         product: None,
         kept: crate::kept::Kept::default(),
     }

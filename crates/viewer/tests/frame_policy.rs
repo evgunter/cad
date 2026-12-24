@@ -878,6 +878,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                 }),
                 None,
                 NO_REQUIREMENT,
+                true,
             )),
             frame::Subject::Document,
             "so do the advisory checks",
@@ -1543,7 +1544,7 @@ fn findings_never_make_the_checks_badge_loud() {
             "checks: 1 note, more pending",
         ),
     ] {
-        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT);
+        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT, true);
         assert_eq!(badge.label(), words, "{what}");
         assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
         assert_eq!(
@@ -1554,7 +1555,12 @@ fn findings_never_make_the_checks_badge_loud() {
     }
     // The registry run and refused is a refusal, said in its own words
     // on hover — not "not run", and not loud either.
-    let refused = frame::checks_badge(None, Some("the tolerance forms no band"), NO_REQUIREMENT);
+    let refused = frame::checks_badge(
+        None,
+        Some("the tolerance forms no band"),
+        NO_REQUIREMENT,
+        true,
+    );
     assert_eq!(refused.label(), "checks: refused");
     assert_eq!(refused.tone(), frame::Tone::Advisory);
     assert!(
@@ -1569,6 +1575,7 @@ fn findings_never_make_the_checks_badge_loud() {
             Some(&report(Vec::new(), Vec::new(), Vec::new())),
             Some("stale"),
             NO_REQUIREMENT,
+            true
         )
         .label(),
         "checks: clear",
@@ -1662,7 +1669,7 @@ fn the_checks_badge_counts_requirements_first_and_by_name() {
             undecided,
             pending,
         };
-        let badge = frame::checks_badge(report, refused, count);
+        let badge = frame::checks_badge(report, refused, count, true);
         assert_eq!(badge.label(), words);
         let tone = if broken > 0 {
             frame::Tone::Actionable
@@ -1938,7 +1945,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT);
+    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT, true);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
     assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
@@ -2843,6 +2850,10 @@ impl IndexService for CountingIndexer {
         self.inner.submit(request);
     }
 
+    fn builds(&self, run: viewer::generation::Generation) -> bool {
+        self.inner.builds(run)
+    }
+
     fn poll(&mut self) -> Option<IndexDone> {
         self.inner.poll()
     }
@@ -3285,8 +3296,7 @@ fn an_answer_for_a_superseded_generation_is_discarded_not_installed() {
     );
 }
 
-/// **An index overtaken by a later run is handed out once, to be drawn,
-/// and never where the picture is as new**: it answers no pick, and one
+/// **An index overtaken by a later run is handed out once, to be drawn**: it answers no pick, and one
 /// from before a document was replaced is handed out nowhere.
 #[test]
 fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
@@ -3313,22 +3323,51 @@ fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
     };
 
     let first = overtaken(&mut cache, 1.5);
-    let handed = cache.take_superseded(None).expect("nothing is drawn yet");
+    let handed = cache.take_arrived().expect("nothing is drawn yet");
     assert_eq!(handed.generation(), first);
-    assert!(cache.take_superseded(None).is_none(), "once");
-
-    let second = overtaken(&mut cache, 1.6);
-    assert!(
-        cache.take_superseded(Some(second)).is_none(),
-        "the picture is as new"
-    );
+    assert!(cache.take_arrived().is_none(), "once");
 
     overtaken(&mut cache, 1.7);
     cache.sync(None, delta);
     assert!(
-        cache.take_superseded(None).is_none(),
+        cache.take_arrived().is_none(),
         "the document it is of is gone"
     );
+}
+
+/// **The cache says that an index of a run may still come only while one
+/// may** (second look at PR 10425): what waits for one holds the run, and
+/// with it its evaluation. A δ moved away and back while its build runs is
+/// one answer to two requests.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn review_no_index_is_expected_once_the_seam_is_at_rest() {
+    let tol = Tol::witness();
+    let (session, _extrude) = plate_session(tol);
+    let run = session.landed_generation().expect("a generation");
+    let (one, other) = (
+        common::plate_delta(),
+        common::plate_delta().scaled(2.0).expect("a positive delta"),
+    );
+    // Whether the worker is still at the first build when the third request
+    // comes is a race, so it is run until it was.
+    for _ in 0..50 {
+        let seam = viewer::evalseam::ThreadIndexer::spawn().expect("the worker starts");
+        let mut cache = PickCache::new(Box::new(seam));
+        for delta in [one, other, one] {
+            cache.sync(session.index_inputs(), Some(delta));
+        }
+        let begun = std::time::Instant::now();
+        while cache.index().is_none() || cache.indexing() {
+            cache.pump();
+            assert!(begun.elapsed().as_secs() < 60, "the index comes");
+            std::thread::yield_now();
+        }
+        // Whatever else the seam still has is in by now, or is not coming.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        cache.pump();
+        assert!(!cache.builds(run), "nothing is being built");
+    }
 }
 
 /// The same refusal on the sharper half of the key: the document is

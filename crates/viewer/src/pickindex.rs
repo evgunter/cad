@@ -1049,6 +1049,15 @@ impl<K: DrawnKind> PartWindows<K> {
         self.names[flat] = Err(error);
     }
 
+    /// **A layout that disagrees with its part, planted**: the first
+    /// window is one entity short.
+    #[cfg(test)]
+    fn cut_short(&mut self) {
+        for window in self.windows.iter_mut().take(1) {
+            window.len -= 1;
+        }
+    }
+
     /// Every entity a name is drawn as, across every part.
     fn of_name(&self, name: &StableName) -> &[K::Id] {
         self.by_name.get(name).map_or(&[], Vec::as_slice)
@@ -2421,6 +2430,13 @@ impl PickIndex {
             },
         };
         self.patches.unname(node, body, patch, error);
+    }
+
+    /// **An index that no scene can be made of, planted**: a part draws a
+    /// patch that has no id.
+    #[cfg(test)]
+    pub(crate) fn cut_a_patch(&mut self) {
+        self.patches.cut_short();
     }
 
     /// The drawn edges an edge selection denotes: the edges of its own
@@ -3958,7 +3974,7 @@ fn best_segment(
 /// scaled by `ViewportSize`, which nothing bounds above. The caller
 /// admits on the answer rather than on the inputs for exactly that
 /// reason ([`best_segment`]).
-fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
+pub(crate) fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length2 = dx.powi(2) + dy.powi(2);
     // A segment whose endpoints project to one pixel is a point.

@@ -82,7 +82,7 @@ use crate::evalseam::{
     RangeRequest, RangeRun, RangeService, RangeState, TrialService,
 };
 use crate::g1;
-use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};
+use crate::generation::{Generation, KeyedMemo, Moment, RunMemo, Settled, Waits};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
@@ -542,6 +542,22 @@ fn program_index(i: usize) -> u32 {
     narrowed
 }
 
+/// The lines of one profile, each with the kernel's verdict on it
+/// ([`DocSession::axis_lines`]).
+pub type AxisLines = Arc<Vec<crate::axispick::Candidate>>;
+
+/// **Why a profile has no lines on offer now.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoLines {
+    /// Its last change is still to be evaluated.
+    Waits(Waits),
+    /// Its outline is only unfinished: what it still needs, in the words
+    /// that its row in the graph has.
+    Unfinished(String),
+    /// It has no value.
+    NoValue,
+}
+
 /// The whole of what the document panels operate on.
 pub struct DocSession {
     history: History,
@@ -751,6 +767,16 @@ pub struct DocSession {
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
+    /// **The lines a profile can turn about** ([`DocSession::axis_lines`]),
+    /// per value of the profile and turn.
+    axis_lines: KeyedMemo<
+        (
+            RecipeNodeId,
+            editor_core::eval::ContentKey,
+            crate::axispick::Turn,
+        ),
+        Option<AxisLines>,
+    >,
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
@@ -770,6 +796,12 @@ pub struct DocSession {
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
+    /// The first run asked for since the document last went back to one
+    /// there was ([`DocSession::forward_from`]).
+    forward_from: Generation,
+    /// The run whose door was asked and not stopped since
+    /// ([`DocSession::ask_the_door`]).
+    door_asked: Option<Generation>,
 }
 
 /// **A committed `SetBundle` whose run may not have landed**: the
@@ -930,7 +962,10 @@ struct Derived {
     scratch: Option<Doc<ProfileProgram>>,
     /// The last completed run and everything taken from it; `None`
     /// before anything has landed.
-    landed: Option<LandedRun>,
+    ///
+    /// Shared with whoever draws it, so an answer settling into it leaves
+    /// a reader's copy as it was.
+    landed: Option<Arc<LandedRun>>,
     /// **The `range?` run**, and the field it was taken for: layer-3
     /// state, never persisted, and its one home.
     ///
@@ -1145,7 +1180,7 @@ impl<'a> Current<'a> {
     /// **The run's gather refusal, as a failure it reports**: `None`
     /// where the product gathers.
     pub fn gather_refusal(self) -> Option<crate::recourse::Ran<'a>> {
-        let fault = self.run.gather.as_ref()?.as_ref().err()?;
+        let fault = self.run.product_fault()?;
         Some(crate::recourse::Ran::gather_refusal(self, fault))
     }
 
@@ -1182,7 +1217,8 @@ impl<'a> Current<'a> {
 /// The gather's outcome is one `Result`: a refusal carries nothing
 /// the gather would have produced, so no at-rest badge and no body can
 /// sit beside a gather refusal. That is all the shape rules out.
-struct LandedRun {
+#[derive(Clone)]
+pub struct LandedRun {
     evaluation: Arc<Evaluation<f64>>,
     /// Which nodes [`LandedRun::evaluation`] leaves without a value,
     /// taken once at landing: what the picture reads
@@ -1205,7 +1241,7 @@ struct LandedRun {
     /// What the gather left this pair ([`Gathered`]), or its refusal
     /// ([`DocSession::product_fault`]); `None` while the check seam is
     /// reading it ([`DocSession::checking`]).
-    gather: Option<Result<Gathered, ProductError>>,
+    gather: Option<Arc<Result<Gathered, ProductError>>>,
     /// The advisory-check report for this pair
     /// ([`DocSession::checks`]), every check pending in it while the check
     /// seam runs them ([`owed_report`]); `None` when the registry itself
@@ -1217,7 +1253,14 @@ struct LandedRun {
     /// ([`DocSession::checks_refusal`]): `None` beside a report, and
     /// where the registry did not run because the product has no
     /// subject to give it.
-    checks_refused: Option<ChecksError>,
+    checks_refused: Option<Arc<ChecksError>>,
+    /// **The coincidence door's rows, from the checks until its findings
+    /// are in**: what [`DocSession::ask_the_door`] asks, again after a
+    /// request that stopped it and then landed nothing.
+    door: Option<pncad::document::DoorJob>,
+    /// How many answers have settled into this run: with its generation,
+    /// which state of it a reader read.
+    settled: u32,
     /// **Whether this pair instantiates a part**, so names one: its
     /// instances and their carried lines are named from the session's
     /// current read ([`DocSession::part_files`]). A document that
@@ -1234,6 +1277,48 @@ struct LandedRun {
 }
 
 impl LandedRun {
+    /// The document this run answers, and the run.
+    pub fn pair(&self) -> (&Doc<ProfileProgram>, &Evaluation<f64>) {
+        (&self.doc, &self.evaluation)
+    }
+
+    /// The generation this run answered.
+    pub fn generation(&self) -> Generation {
+        self.generation
+    }
+
+    /// This run in the state it is in: its generation, and how many
+    /// answers have settled into it.
+    pub fn state(&self) -> (Generation, u32) {
+        (self.generation, self.settled)
+    }
+
+    /// Whether its product and its checks are in.
+    pub fn checked(&self) -> bool {
+        self.gather.is_some()
+    }
+
+    /// [`DocSession::checks`], of this run.
+    pub fn checks(&self) -> Option<&ChecksReport> {
+        self.checks.as_ref()
+    }
+
+    /// [`DocSession::checks_refusal`], of this run.
+    pub fn checks_refusal(&self) -> Option<&ChecksError> {
+        self.checks_refused.as_deref()
+    }
+
+    /// [`DocSession::product_fault`], of this run.
+    pub fn product_fault(&self) -> Option<&ProductError> {
+        self.gather.as_deref()?.as_ref().err()
+    }
+
+    /// [`DocSession::at_rest`], of this run.
+    pub fn at_rest(&self) -> Option<&AtRestBadge> {
+        let gathered = self.gather.as_deref()?.as_ref().ok()?;
+        gathered.at_rest.as_ref()
+    }
+
     /// **What this landing says of the clearance requirement
     /// `assertion`**: the certifying scalar's answer; while it is owed,
     /// or its job was stopped, the answer the landing before had to the
@@ -1296,7 +1381,7 @@ impl LandedRun {
 /// A landing whose `f64` run holds a clearance requirement owes an
 /// answer only the certifying scalar can give, so it is taken at rest
 /// beside the landing rather than in it, and lands into it later.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum Clearances {
     /// The document holds no clearance requirement.
     None,
@@ -1357,10 +1442,12 @@ impl core::fmt::Debug for LandedRun {
             names_parts,
             clearances,
             kept,
+            door,
+            settled,
         } = self;
         let mut out = f.debug_struct("LandedRun");
         out.field("generation", generation);
-        match gather {
+        match gather.as_deref() {
             None => out.field("gather", &format_args!("<owed>")),
             Some(Ok(Gathered { at_rest, body: _ })) => out
                 .field("at_rest", at_rest)
@@ -1370,6 +1457,9 @@ impl core::fmt::Debug for LandedRun {
         out.field("names_parts", names_parts);
         out.field("clearances", clearances);
         out.field("kept", kept);
+        // The door's rows are carried as the fact that they are owed.
+        out.field("door", &door.as_ref().map(|_| format_args!("<DoorJob>")));
+        out.field("settled", settled);
         match checks {
             Some(report) => out.field(
                 "checks",
@@ -1611,10 +1701,13 @@ impl DocSession {
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
             into_world: RunMemo::default(),
+            axis_lines: KeyedMemo::default(),
             asked: RunMemo::default(),
             ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
             landing: None,
+            forward_from: Generation::FIRST,
+            door_asked: None,
         };
         session.request_eval();
         session
@@ -2120,13 +2213,7 @@ impl DocSession {
     /// yet ([`DocSession::landed_pair`]) and while it is being gathered
     /// ([`DocSession::checking`]).
     pub fn product_fault(&self) -> Option<&ProductError> {
-        self.derived
-            .landed
-            .as_ref()?
-            .gather
-            .as_ref()?
-            .as_ref()
-            .err()
+        self.derived.landed.as_ref()?.product_fault()
     }
 
     /// **Whether the landed run's product is still being gathered and
@@ -2138,22 +2225,14 @@ impl DocSession {
         self.derived
             .landed
             .as_ref()
-            .is_some_and(|run| run.gather.is_none())
+            .is_some_and(|run| !run.checked())
     }
 
     /// The at-rest badge for the landed pair ([`AtRestBadge`]),
     /// when [`AtRestBadge`] says one is taken. `None` otherwise, before
     /// anything lands, and while it is being checked.
     pub fn at_rest(&self) -> Option<&AtRestBadge> {
-        self.derived
-            .landed
-            .as_ref()?
-            .gather
-            .as_ref()?
-            .as_ref()
-            .ok()?
-            .at_rest
-            .as_ref()
+        self.derived.landed.as_ref()?.at_rest()
     }
 
     /// **The `range?` reading**: the field, and what the run has proven
@@ -2210,7 +2289,7 @@ impl DocSession {
     /// ([`DocSession::checking`]), or the gather REFUSED, so no product
     /// exists ([`DocSession::product_fault`] says so).
     pub fn landed_body(&self) -> Option<&AtRestBody<f64>> {
-        let gather = self.derived.landed.as_ref()?.gather.as_ref()?;
+        let gather = self.derived.landed.as_ref()?.gather.as_deref()?;
         Some(&gather.as_ref().ok()?.body)
     }
 
@@ -2231,7 +2310,7 @@ impl DocSession {
     /// because the checks could not run, not because nothing has landed
     /// or the product has no subject to give them.
     pub fn checks_refusal(&self) -> Option<&ChecksError> {
-        self.derived.landed.as_ref()?.checks_refused.as_ref()
+        self.derived.landed.as_ref()?.checks_refusal()
     }
 
     /// The file this session is backed by, if any.
@@ -2327,6 +2406,19 @@ impl DocSession {
         })
     }
 
+    /// **The landed run**, for what draws it to hold while it is drawn.
+    pub fn landed_run(&self) -> Option<&Arc<LandedRun>> {
+        self.derived.landed.as_ref()
+    }
+
+    /// **The first run on the way to the document shown.** An undo, a redo
+    /// and a gesture given up go back to a document there was: a run asked
+    /// for before one of them is of a document the person has left, so its
+    /// picture is no step towards the one they wait for.
+    pub fn forward_from(&self) -> Generation {
+        self.forward_from
+    }
+
     /// The generation the session is waiting for a result on.
     pub fn generation(&self) -> Generation {
         self.generation
@@ -2370,6 +2462,69 @@ impl DocSession {
             answer: last.unwrap_or_else(|| memo.get_or(self.moment(), key, ask)),
             waits: (!settled).then_some(Waits::Run),
         }
+    }
+
+    /// **The lines of `profile` a revolve can turn about, and what is
+    /// wrong with the others** ([`crate::axispick::candidates`]): for a
+    /// new revolve's whole turn, or for `revolve`'s own angle where one is
+    /// re-pointed. Asked once for a value of the profile and a turn.
+    ///
+    /// # Errors
+    ///
+    /// [`NoLines`]: the run landed has the profile otherwise than the
+    /// document does, or has no value of it.
+    pub fn axis_lines(
+        &self,
+        profile: RecipeNodeId,
+        revolve: Option<RecipeNodeId>,
+    ) -> Result<AxisLines, NoLines> {
+        use crate::axispick::Turn;
+        let turn = match revolve {
+            None => Turn::Whole,
+            Some(it) => crate::sketch::revolve_angle(self.committed_doc(), it)
+                .map_or(Turn::Unvalued, Turn::By),
+        };
+        let value = self.profile_as_it_stands(profile)?;
+        self.axis_lines
+            .get_or((profile, value.content_key, turn), || {
+                crate::axispick::candidates(value, turn, self.tol).map(Arc::new)
+            })
+            .ok_or(NoLines::NoValue)
+    }
+
+    /// **`profile`'s value in the run landed**, while that run has it as
+    /// the committed document does.
+    ///
+    /// # Errors
+    ///
+    /// [`NoLines`]: it has it otherwise, or has no value of it.
+    pub(crate) fn profile_as_it_stands(
+        &self,
+        profile: RecipeNodeId,
+    ) -> Result<&pncad::document::NodeValue<f64>, NoLines> {
+        let waits = Err(NoLines::Waits(Waits::Run));
+        let Some((doc, evaluation)) = self.landed_pair() else {
+            return waits;
+        };
+        if !crate::axispick::same_drawing(doc, self.committed_doc(), profile) {
+            return waits;
+        }
+        evaluation.value(profile).ok_or_else(|| {
+            // Not `Evaluation::unfinished`, which is false once a revolve
+            // reads the outline.
+            // failure-read: admitted — only whether the profile's outline is unfinished, and
+            // its words for that; any other failure is left to its row
+            let error = evaluation.node_error(profile);
+            match error.filter(|error| error.kind.is_unfinished()) {
+                Some(error) => NoLines::Unfinished(
+                    error
+                        .failure(doc, pncad::document::Speaker::of(doc))
+                        .headline
+                        .to_string(),
+                ),
+                None => NoLines::NoValue,
+            }
+        })
     }
 
     /// **What moves with `profile` put on another frame or taken off
@@ -2592,9 +2747,14 @@ impl DocSession {
     /// `checks:` badge counts, the Checks window lists and the picture
     /// marks. Empty before a run lands.
     pub fn requirement_rows(&self) -> Vec<(RecipeNodeId, NodeRow)> {
-        let Some(run) = &self.derived.landed else {
-            return Vec::new();
-        };
+        (self.derived.landed.as_ref())
+            .map(|run| self.requirement_rows_of(run))
+            .unwrap_or_default()
+    }
+
+    /// [`Self::requirement_rows`], of `run`, which may be one the landed
+    /// run replaced: such a row has no acts.
+    pub fn requirement_rows_of(&self, run: &LandedRun) -> Vec<(RecipeNodeId, NodeRow)> {
         let mut held = run
             .doc
             .ids()
@@ -2631,10 +2791,17 @@ impl DocSession {
     /// whole bodies whose answer names no face, as a count of solids,
     /// names the body.
     pub fn broken_sites(&self, rows: &[(RecipeNodeId, NodeRow)]) -> Vec<crate::marks::BrokenSite> {
+        (self.derived.landed.as_ref())
+            .map(|run| Self::broken_sites_of(run, rows))
+            .unwrap_or_default()
+    }
+
+    /// [`Self::broken_sites`], of `run`, whose the rows are.
+    pub fn broken_sites_of(
+        run: &LandedRun,
+        rows: &[(RecipeNodeId, NodeRow)],
+    ) -> Vec<crate::marks::BrokenSite> {
         use crate::marks::{BrokenSite, SiteEntity};
-        let Some(run) = &self.derived.landed else {
-            return Vec::new();
-        };
         let eval = &*run.evaluation;
         let named = |(at, key)| {
             let (read, _, name) = face_named(eval, at, key)?;
@@ -2742,7 +2909,7 @@ impl DocSession {
         // A reference's standing is the same: it says what the
         // read holds against the run's document, read off any
         // run, and what it offers is read only off a current one.
-        let current = self.current();
+        let current = (self.current()).filter(|_| self.landed_generation() == Some(run.generation));
         for row in &mut rows {
             // Off the failure value the row already holds: one build of it
             // per row per frame.
@@ -2883,6 +3050,7 @@ impl DocSession {
         while let Some(done) = self.door.poll() {
             self.settle(Owed::Door(done));
         }
+        self.ask_the_door();
         while let Some(done) = self.certifier.poll() {
             self.settle(Owed::Certify(done));
         }
@@ -2910,9 +3078,11 @@ impl DocSession {
             .landed
             .as_mut()
             .filter(|run| run.generation == generation)
+            .map(Arc::make_mut)
         else {
             return;
         };
+        run.settled += 1;
         match owed {
             Owed::Checks(done) => {
                 let Some(ProductRead { body, checks }) = done.read.filter(|_| run.gather.is_none())
@@ -2930,31 +3100,23 @@ impl DocSession {
                 };
                 let (report, door) =
                     ran.map_or((None, None), |(report, door)| (Some(report), door));
-                run.gather = Some(body.map(|body| Gathered {
+                run.gather = Some(Arc::new(body.map(|body| Gathered {
                     at_rest: report.as_ref().map(AtRestBadge::of),
                     body,
-                }));
+                })));
                 run.checks = report;
-                run.checks_refused = refused;
+                run.checks_refused = refused.map(Arc::new);
                 // **The door runs at rest**: the report reads it pending
-                // until its job settles. A newer request has canceled
-                // this landing's door already ([`Self::request_eval`]).
-                if let Some(job) = door
-                    && generation == self.generation
-                {
-                    self.door.submit(DoorRequest {
-                        generation,
-                        doc: Arc::clone(&run.doc),
-                        job,
-                        kept: self.kept_proofs.clone(),
-                    });
-                }
+                // until its job settles.
+                run.door = door;
+                self.ask_the_door();
             }
             Owed::Door(done) => {
                 if let (Some(report), Ok(findings)) = (run.checks.as_mut(), done.findings)
                     && report.pending.contains(&CheckId::UnprovenCoincidence)
                 {
                     report.settle(findings);
+                    run.door = None;
                 }
             }
             Owed::Certify(done) => {
@@ -2975,6 +3137,32 @@ impl DocSession {
                 }
             }
         }
+    }
+
+    /// **Asks the coincidence door for the landed run's rows**, where the
+    /// run owes them and no job of the seam is at them.
+    ///
+    /// Not while a newer run is on its way, which would replace the
+    /// answer: a request stops the door ([`Self::request_eval`]), and is
+    /// itself cancelled, or runs out of its budget, with the landed run
+    /// still on screen and its door still owed.
+    fn ask_the_door(&mut self) {
+        let Some(run) = self.derived.landed.as_ref() else {
+            return;
+        };
+        if self.running() || self.door_asked == Some(run.generation) {
+            return;
+        }
+        let Some(job) = run.door.clone() else {
+            return;
+        };
+        self.door_asked = Some(run.generation);
+        self.door.submit(DoorRequest {
+            generation: run.generation,
+            doc: Arc::clone(&run.doc),
+            job,
+            kept: self.kept_proofs.clone(),
+        });
     }
 
     /// Whether the landing's clearance requirements are still being
@@ -3064,7 +3252,7 @@ impl DocSession {
         };
         // The landed pair and its verdicts become the session's as ONE
         // value, which is the same value `Derived::none` clears.
-        self.derived.landed = Some(LandedRun {
+        self.derived.landed = Some(Arc::new(LandedRun {
             standing: crate::world::RunStanding::of(&done.evaluation),
             evaluation: done.evaluation,
             doc: Arc::clone(&self.requested_doc),
@@ -3075,7 +3263,9 @@ impl DocSession {
             names_parts,
             clearances,
             kept,
-        });
+            door: None,
+            settled: 0,
+        }));
         // **The second prune** (DI5): whether a free-move gesture's copy
         // still evaluates is asked here, of the evaluation and the
         // document it answers, rather than when the edit committed. A
@@ -3284,6 +3474,11 @@ impl DocSession {
             SessionOp::SetSlotExpression { node, slot, text } => {
                 self.set_slot_expression(node, slot, &text)
             }
+            SessionOp::NegateSlot { node, slot } => {
+                // A node without the slot takes any text to its refusal.
+                let text = props::negated_text(self.committed_doc(), node, slot);
+                self.set_slot_expression(node, slot, text.as_deref().unwrap_or("0"))
+            }
             SessionOp::SetSlotVariable {
                 node,
                 slot,
@@ -3339,7 +3534,7 @@ impl DocSession {
                          are written by one preview and must end together"
                     );
                     if previewed {
-                        self.request_eval();
+                        self.request_eval_back();
                     }
                     OpOutcome::default()
                 }
@@ -3730,7 +3925,7 @@ impl DocSession {
         requested: crate::scene::DisplayTolerance,
     ) -> Option<crate::evalseam::FitRequest> {
         let run = self.derived.landed.as_ref()?;
-        let subject = match &run.gather {
+        let subject = match run.gather.as_deref() {
             Some(Err(_)) => return None,
             Some(Ok(Gathered { body, .. })) => {
                 crate::evalseam::FitSubject::Landed(Arc::clone(body))
@@ -4311,7 +4506,7 @@ impl DocSession {
             } => {
                 self.bundle_fresh(*placement, base)?;
                 bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
-                self.stood(run.doc(), *placement, self.landed_run())?;
+                self.stood(run.doc(), *placement, self.landed_evaluation())?;
             }
         }
         run.finish().map_err(refused)
@@ -4500,7 +4695,7 @@ impl DocSession {
         // to say so.
         let Some((gesture, value)) = landed else {
             if previewed {
-                self.request_eval();
+                self.request_eval_back();
             }
             return OpOutcome::default();
         };
@@ -4508,7 +4703,7 @@ impl DocSession {
             // Back where it began: the scratch document goes, and what
             // the picture showed before it is asked for again.
             Ok(edit) if self.writes_nothing(&edit) => {
-                self.request_eval();
+                self.request_eval_back();
                 OpOutcome::default()
             }
             Ok(edit) => self.commit(edit),
@@ -4569,7 +4764,7 @@ impl DocSession {
         let pruned = self
             .display
             .prune(self.history.doc(), &self.run_standing(), None);
-        self.request_eval();
+        self.request_eval_back();
         OpOutcome {
             selects: self.selection_stepped(direction, left),
             ..OpOutcome::from_prune(pruned)
@@ -5695,6 +5890,7 @@ impl DocSession {
                 )))
             }
             Repicked::Frame(var) => plain(Ok(Operand::Var(var))),
+            Repicked::Line(line) => plain(Ok(Operand::Pose2(Box::new(line)))),
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
                 plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
             }
@@ -7426,19 +7622,17 @@ impl DocSession {
     }
 
     /// **Where the last `SetBundle` committed stands every copy, until
-    /// its run lands**: while no run of its generation or a later one has
-    /// landed, and the document still holds the bundle it wrote (an undo
+    /// its run is drawn**: while the picture, `drawn`, is of a run before
+    /// its generation, and the document still holds the bundle it wrote (an undo
     /// takes it out, a redo puts it back; any other change leaves it).
     /// It is the committed document's pose, so it holds whatever the
     /// editor does — closed, or on another placement — and a canceled
-    /// run keeps it until the next landing.
-    pub fn bundle_landing(&self) -> Option<Arc<Stood>> {
+    /// run keeps it until the next picture.
+    pub fn bundle_landing(&self, drawn: Option<Generation>) -> Option<Arc<Stood>> {
         let landing = self.landing.as_ref()?;
-        let unlanded = self
-            .landed_generation()
-            .is_none_or(|landed| landed < landing.made);
+        let undrawn = drawn.is_none_or(|drawn| drawn < landing.made);
         let held = held_placement(self.committed_doc(), landing.placement) == landing.holds;
-        (unlanded && held).then(|| Arc::clone(&landing.stood))
+        (undrawn && held).then(|| Arc::clone(&landing.stood))
     }
 
     /// **What would relate the bodies of the draft `tool` holds between
@@ -7645,10 +7839,10 @@ impl DocSession {
             return crate::placement::Raised::default();
         };
         let was = match &landed.gather {
-            Some(gather) => product::Faults::landed(
+            Some(_) => product::Faults::landed(
                 &landed.doc,
                 &landed.evaluation,
-                gather.as_ref().err().map(ProductError::kind),
+                landed.product_fault().map(ProductError::kind),
             ),
             // Its own gather is not in yet, so it is made here.
             None => product::Faults::of(&landed.doc, &landed.evaluation, self.tol),
@@ -7657,7 +7851,7 @@ impl DocSession {
     }
 
     /// The landed evaluation, what a scratch run starts from.
-    fn landed_run(&self) -> Option<&Evaluation<f64>> {
+    fn landed_evaluation(&self) -> Option<&Evaluation<f64>> {
         self.landed_pair().map(|(_, ev)| ev)
     }
 
@@ -7732,7 +7926,7 @@ impl DocSession {
         }
         bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
         let staged = run.finish().map_err(refused)?;
-        let stood = self.stood(&staged.doc, *placement, self.landed_run())?;
+        let stood = self.stood(&staged.doc, *placement, self.landed_evaluation())?;
         Ok((staged, stood))
     }
 
@@ -7753,7 +7947,7 @@ impl DocSession {
         let mut run = Recording::start(doc, self.tol);
         bundle_run(&mut run, placement, target, constraints.to_vec())
             .map_err(|error| BundleRefusal::Edit(Box::new(error.respoken(doc))))?;
-        self.stood(run.doc(), placement, self.landed_run())
+        self.stood(run.doc(), placement, self.landed_evaluation())
             .map(Some)
     }
 
@@ -7924,6 +8118,13 @@ impl DocSession {
         self.request_eval_from(None);
     }
 
+    /// [`Self::request_eval`], of a document there was
+    /// ([`Self::forward_from`]).
+    fn request_eval_back(&mut self) {
+        self.request_eval();
+        self.forward_from = self.generation;
+    }
+
     /// [`Self::request_eval`], the run starting from `seed` where one is
     /// given ([`EvalRequest::seed`]).
     fn request_eval_from(&mut self, seed: Option<crate::evalseam::Seed>) {
@@ -7985,12 +8186,15 @@ impl DocSession {
         // which stays true if this request is cancelled in turn.
         // An act tried on the document this one replaces answers nothing.
         self.door.cancel();
+        self.door_asked = None;
         self.certifier.cancel();
         self.trials.cancel();
         if let Some(run) = self.derived.landed.as_mut()
             && matches!(run.clearances, Clearances::Certifying)
         {
+            let run = Arc::make_mut(run);
             run.clearances = Clearances::Stopped;
+            run.settled += 1;
         }
         self.eval.submit(EvalRequest {
             generation: self.generation,
@@ -9874,10 +10078,13 @@ impl core::fmt::Debug for DocSession {
             product_acts: _,
             own_spaces: _,
             into_world: _,
+            axis_lines: _,
             asked: _,
             ways_out: _,
             relating: _,
             landing: _,
+            forward_from: _,
+            door_asked: _,
         } = self;
         f.debug_struct("DocSession")
             .field("range_runs", range_runs)

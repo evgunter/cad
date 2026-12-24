@@ -135,7 +135,7 @@ fn a_landing_reads_every_check_pending_until_its_own_answer_settles() {
         assert_eq!(report.pending, CheckId::ALL, "{why}: {report}");
         assert!(report.findings.is_empty(), "{why}: {report}");
         assert!(pending_line(report).is_some(), "{why}");
-        let badge = checks_badge(Some(report), None, RequirementCount::default());
+        let badge = checks_badge(Some(report), None, RequirementCount::default(), true);
         assert_eq!(badge.label(), CHECKS_PENDING, "{why}");
         assert!(session.product_fault().is_none(), "{why}");
         assert_eq!(session.at_rest(), None, "{why}");
@@ -246,7 +246,82 @@ fn the_coincidence_door_starts_when_the_checks_are_in() {
     assert_eq!(door.kept().requests.len(), 1, "no door for a document left");
 }
 
-/// **The threaded seam answers the newest landing**, whole, and one
+/// **An edit cancelled while the landed run's checks were on their way
+/// leaves none of them pending** (review of PR 10425): nothing is running
+/// and nothing is owed, so a badge that says a check still runs says what
+/// is not so. The door is asked for the run that stays landed.
+#[test]
+fn review_checks_settle_after_the_edit_that_overtook_them_is_cancelled() {
+    let tol = Tol::witness();
+    let doc = crate::corpus::boss_tangent_by_value::document().doc;
+    let checks = HeldChecks::new();
+    let mut session =
+        DocSession::new(doc, tol, Box::new(InlineEvaluator::new())).with_checker(checks.shared());
+    session.pump();
+    let landed = session.landed_generation();
+    let outcome = session.perform(SessionOp::Reevaluate);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let outcome = session.perform(SessionOp::CancelEvaluation);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let first = checks.kept().requests.pop().expect("the landing's");
+    checks.kept().answers.push(checked(first));
+    for _ in 0..4 {
+        session.pump();
+    }
+    assert_eq!(
+        session.landed_generation(),
+        landed,
+        "the premise: cancelled"
+    );
+    assert!(!session.checking() && !session.proving(), "nothing runs");
+    let report = session.checks().expect("the registry ran");
+    assert!(
+        report.pending.is_empty(),
+        "and nothing is pending: {:?}",
+        report.pending
+    );
+}
+
+/// **A door that a request stopped is asked again when the request lands
+/// nothing**: the landed run is still the one on screen, and its report
+/// still waits for that door.
+#[test]
+fn a_door_stopped_by_a_request_that_is_cancelled_is_asked_again() {
+    let tol = Tol::witness();
+    let doc = crate::corpus::boss_tangent_by_value::document().doc;
+    let door = HeldDoor::new();
+    let mut session =
+        DocSession::new(doc, tol, Box::new(InlineEvaluator::new())).with_door(door.shared());
+    session.pump();
+    session.pump();
+    let landed = session.landed_generation();
+    let asked = |door: &HeldDoor| -> Vec<_> {
+        door.kept()
+            .requests
+            .iter()
+            .map(|at| at.generation)
+            .collect()
+    };
+    assert_eq!(asked(&door), [landed.expect("it landed")]);
+    session.pump();
+    assert_eq!(asked(&door).len(), 1, "once");
+
+    for op in [SessionOp::Reevaluate, SessionOp::CancelEvaluation] {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    }
+    session.pump();
+    session.pump();
+    assert_eq!(session.landed_generation(), landed, "nothing landed since");
+    assert_eq!(
+        asked(&door),
+        [landed.expect("it landed"); 2],
+        "asked again, once"
+    );
+}
+
+/// **The threaded seam answers the newest landing**, whole, and wakes the
+/// window that looks for it; and one
 /// dropped mid-job is not waited for.
 #[cfg(not(target_family = "wasm"))]
 #[test]
@@ -258,19 +333,22 @@ fn the_threaded_check_seam_answers_the_newest_landing() {
     session.pump();
     let requests = std::mem::take(&mut held.kept().requests);
     let newest = requests.last().expect("two landings").generation;
-    let mut seam = viewer::evalseam::ThreadChecker::spawn().expect("the worker starts");
+    let (woke, wakes) = std::sync::mpsc::channel();
+    let mut seam = viewer::evalseam::ThreadChecker::spawn(std::sync::Arc::new(move || {
+        let _ = woke.send(());
+    }))
+    .expect("the worker starts");
     for request in requests {
         seam.submit(request);
     }
+    // Looked at only when it wakes the window, as a window at rest does.
     let mut answers = Vec::new();
-    for _ in 0..60_000 {
+    while seam.busy() {
+        wakes
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("an answer wakes the window");
         answers.extend(seam.poll());
-        if !seam.busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    assert!(!seam.busy(), "the seam answered within a minute");
     let [done] = &answers[..] else {
         panic!("one answer, the newest landing's: {answers:?}")
     };
