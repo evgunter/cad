@@ -3526,6 +3526,43 @@ mod smooth_arm_rows {
         }
     }
 
+    /// **A neighbour just off tangent beside its own tight bend refuses as
+    /// a sliver.** A cylinder of radius `r = 1e6·ε` along the edge, leaned
+    /// `1e-4` off the section plane: the two part by `sin²θ·r/2 = ε/200`,
+    /// no crease, and their normals are not parallel, so the edge has no
+    /// tangency's description either. The refusal is typed, in the wedge's
+    /// own rung.
+    #[test]
+    fn a_neighbour_just_off_tangent_on_a_small_radius_refuses_as_a_sliver() {
+        let SectionEdge {
+            mut body,
+            face,
+            edge,
+            s_other,
+            mid,
+            along,
+            ..
+        } = section_edge();
+        let r = 1e6 * tol().eps();
+        let (sin, cos) = 1e-4_f64.sin_cos();
+        let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
+        *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
+            frame: geom::Frame::new(mid - lean * r, along, lean),
+            radius: geom::Radius::fixture(r, tol()),
+        };
+        let band = Band::linear(tol()).unwrap();
+        match super::describe_section_boundary(&mut body, face, band, tol()) {
+            Err(SplitFinishError::WedgeEscalated {
+                edge: refused,
+                escalation,
+            }) => {
+                assert_eq!(refused, edge, "the refusal names the edge");
+                assert_eq!(escalation.rung(), geom_brep::WedgeRung::Wedge);
+            }
+            other => panic!("a sliver refuses, got {other:?}"),
+        }
+    }
+
     /// **A refused material pairing ends as the pairing, offering a
     /// tolerance that decides the pairing**, and not every question after
     /// it. The neighbour is a unit cylinder

@@ -333,7 +333,19 @@ fn a_joint_just_off_tangent_on_a_small_radius_refuses_at_every_description() {
     for width in [1.0, 100.0 * tol.eps()] {
         let (body, edge) = rounded(width, tol);
         let verdict = topo::validate_geometric(&body, tol);
-        assert!(parts_in_band(&verdict, edge), "{width:e}: {verdict:?}");
+        // Over the narrow flat the faces are shown to part by no more than
+        // the band, a tangency, which this edge does not state.
+        let unstated = |findings: &Vec<ValidationError>| {
+            findings.contains(&ValidationError::TangentNotIntrinsic { edge })
+        };
+        assert!(
+            if width < 1.0 {
+                verdict.as_ref().is_err_and(unstated)
+            } else {
+                parts_in_band(&verdict, edge)
+            },
+            "{width:e}: {verdict:?}"
+        );
         let stated = body
             .get_curve_geom(body.get_edge(edge).unwrap().curve)
             .unwrap()

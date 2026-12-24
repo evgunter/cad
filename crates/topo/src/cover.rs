@@ -1303,7 +1303,10 @@ pub(crate) fn face_run_above<T: geom_brep::ScalarLanes>(
                 axis,
                 radius,
             }));
-            (d - radius).select_le_zero(d, T::integer(2) * radius + d)
+            // A disc's cover stands exactly the radius off, at the centre,
+            // and its section crosses: so a rounding under it counts as it.
+            let short = radius * (T::one() - T::from_f64(1.0 / (1_u64 << 40) as f64));
+            (short - d).select_le_zero(T::integer(2) * radius + d, d)
         }
         _ => {
             let at = carrier.mid_point(t0, t1);
