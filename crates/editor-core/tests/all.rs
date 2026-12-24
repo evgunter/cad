@@ -109,6 +109,8 @@ mod a_node_failure_carries_its_site;
 mod a_path_node;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
+#[path = "a_readers_log_follows_from_what_it_reads.rs"]
+mod a_readers_log_follows_from_what_it_reads;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
 mod a_rerun_asks_again_only_what_changed;
 #[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
