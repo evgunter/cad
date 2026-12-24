@@ -64,6 +64,56 @@ pub(crate) fn sheet(chart: &NurbsSurface<f64>, uv: &[(f64, f64)]) -> (Body<f64>,
     holed_sheet(chart, uv, &[])
 }
 
+/// A body of one vertex at `at` of `chart`, its face's surface that chart,
+/// and its loop.
+pub(crate) fn seeded<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
+    chart: NurbsSurface<T>,
+    at: (f64, f64),
+) -> (Body<T>, FaceKey, crate::LoopKey) {
+    let mut body = Body::<T>::new();
+    let from = chart.eval_at(at.0, at.1);
+    let seed = body.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
+    let surface = FaceSurface::New {
+        surface: Surface::Nurbs(std::sync::Arc::new(chart)),
+        sense: geom_brep::FaceSense::ALONG,
+    };
+    body.set_face_surface(seed.face, surface).unwrap();
+    (body, seed.face, seed.r#loop)
+}
+
+/// The sides of `turn`, grown in `face` from its first point at `site`
+/// round to its last, the same point of space, and closed into a new face
+/// on their right, `face` keeping their left: the new face, and what each
+/// side but the last made. `side` is a side's far end and its edge.
+pub(crate) fn round<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    turn: &[(f64, f64)],
+    mut site: MevSite,
+    side: impl Fn(&Body<T>, FaceKey, (f64, f64), (f64, f64)) -> (Point3<T>, EdgeCurveSpec<T>),
+) -> (FaceKey, Vec<crate::euler::MevCreated>) {
+    let (last, open) = turn.split_last().unwrap();
+    let mut made: Vec<crate::euler::MevCreated> = Vec::new();
+    for pair in open.windows(2) {
+        let (to, spec) = side(body, face, pair[0], pair[1]);
+        let grown = body.mev(site, to, spec, Tol::witness()).unwrap();
+        let he = grown.he_minus;
+        site = MevSite::Fan { he1: he, he2: he };
+        made.push(grown);
+    }
+    let ends = MefSite::Chords {
+        he1: made[made.len() - 1].he_minus,
+        he2: made[0].he_plus,
+    };
+    let (_, spec) = side(body, face, open[open.len() - 1], *last);
+    let shared = FaceSurface::Shared {
+        key: body.get_face(face).unwrap().surface,
+        sense: geom_brep::FaceSense::ALONG,
+    };
+    let closed = body.mef(ends, spec, shared, Tol::witness()).unwrap();
+    (closed.face, made)
+}
+
 /// [`sheet`] with holes, the chart polygons `rings`, each planted through
 /// a strut from the outer polygon's third corner to the ring's first and
 /// killed (`kemr`), then closed round with its own sides (`mef`).
@@ -74,18 +124,12 @@ fn holed_sheet(
 ) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let (u_lo, u_hi) = chart.knot_values_u().domain();
-    let at = |(u, v): (f64, f64)| chart.eval(u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
-    let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(uv[0]), geom_brep::FaceSense::ALONG).unwrap();
-    let key = body
-        .set_face_surface(
-            seed.face,
-            FaceSurface::New {
-                surface: Surface::Nurbs(std::sync::Arc::new(chart.clone())),
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .unwrap();
+    let within = |(u, v): (f64, f64)| (u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
+    let at = |p: (f64, f64)| {
+        let (u, v) = within(p);
+        chart.eval(u, v)
+    };
+    let (mut body, seed, lone) = seeded(chart.clone(), within(uv[0]));
     // The iso lane's line limb reads the whole row or column, so a side
     // along a creased one, or off both iso directions, states its image
     // as a general degree-1 curve, which certifies over its own span.
@@ -94,8 +138,9 @@ fn holed_sheet(
         creased(chart.knot_values_u()),
         creased(chart.knot_values_v()),
     );
-    let side = |a: (f64, f64), b: (f64, f64)| {
+    let side = |body: &Body<f64>, face, a: (f64, f64), b: (f64, f64)| {
         let line = EdgeCurveSpec::line_between(at(a), at(b));
+        let to = at(b);
         let (a, b) = if a.0.min(b.0) >= u_hi {
             let p = u_hi - u_lo;
             ((a.0 - p, a.1), (b.0 - p, b.1))
@@ -118,78 +163,27 @@ fn holed_sheet(
                 .unwrap(),
             ))
         };
-        EdgeCurveSpec {
+        let key = body.get_face(face).unwrap().surface;
+        let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart_image(key, image),
             ..line
-        }
+        };
+        (to, spec)
     };
-    // A polygon round the empty loop `lp` at `poly[0]`, closed into a
-    // new face by its last side: the vertices in order.
-    let polygon = |body: &mut Body<f64>, lp, poly: &[(f64, f64)]| {
-        let first = body
-            .mev(
-                MevSite::Lone { r#loop: lp },
-                at(poly[1]),
-                side(poly[0], poly[1]),
-                tol,
-            )
-            .unwrap();
-        let mut made = vec![first];
-        for k in 2..poly.len() {
-            let last = made[made.len() - 1];
-            made.push(
-                body.mev(
-                    MevSite::Fan {
-                        he1: last.he_minus,
-                        he2: last.he_minus,
-                    },
-                    at(poly[k]),
-                    side(poly[k - 1], poly[k]),
-                    tol,
-                )
-                .unwrap(),
-            );
-        }
-        let (last, before) = (made[made.len() - 1], made[made.len() - 2]);
-        let owner = body.get_loop(lp).unwrap().face;
-        let he = body
-            .find_half_edge(owner, last.vertex, before.vertex)
-            .unwrap();
-        let face = body
-            .mef(
-                MefSite::Chords {
-                    he1: he,
-                    he2: first.he_plus,
-                },
-                side(poly[poly.len() - 1], poly[0]),
-                FaceSurface::Shared {
-                    key,
-                    sense: geom_brep::FaceSense::ALONG,
-                },
-                tol,
-            )
-            .unwrap()
-            .face;
-        (face, made.iter().map(|m| m.vertex).collect::<Vec<_>>())
-    };
-    let (face, corners) = polygon(&mut body, seed.r#loop, uv);
+    let turn = |poly: &[(f64, f64)]| [poly, &poly[..1]].concat();
+    let site = MevSite::Lone { r#loop: lone };
+    let (face, made) = round(&mut body, seed, &turn(uv), site, side);
     for ring in rings {
-        // `corners[k]` is `uv[k + 1]`: the strut leaves `uv[2]`.
-        let from = corners[1];
-        let he = [corners[2], corners[0]]
-            .into_iter()
-            .find_map(|to| body.find_half_edge(face, from, to))
-            .unwrap();
+        // `made[k]` ends at `uv[k + 1]`: the strut leaves `uv[2]`, on the
+        // new face's half back to `uv[1]`.
+        let he = made[1].he_minus;
+        let (to, spec) = side(&body, face, uv[2], ring[0]);
         let strut = body
-            .mev(
-                MevSite::Fan { he1: he, he2: he },
-                at(ring[0]),
-                side(uv[2], ring[0]),
-                tol,
-            )
+            .mev(MevSite::Fan { he1: he, he2: he }, to, spec, tol)
             .unwrap();
         let kill = body.kemr(strut.he_plus, strut.he_minus).unwrap();
-        polygon(&mut body, kill.ring, ring);
+        let site = MevSite::Lone { r#loop: kill.ring };
+        round(&mut body, face, &turn(ring), site, side);
     }
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, face)
@@ -258,7 +252,7 @@ fn a_point_of_a_spline_face_is_placed_in_or_out_by_its_trim() {
     };
     assert_eq!(
         diag.predicate,
-        Some(SplineRegionRead::Carrier.key()),
+        Some(SplineRegionRead::Carrier.erased()),
         "{diag:?}"
     );
 }
@@ -289,7 +283,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.key())),
+            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -891,7 +885,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.key())),
+        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
         "the way out of the window is in the band: {near:?}"
     );
 }
@@ -967,7 +961,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
         let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
         (side, held, raised)
     };
-    let name = SplineTrimRead::Side.key();
+    let name = SplineTrimRead::Side.erased();
     let (side, held, raised) = read(0.45, 0.37);
     assert!(matches!(side, Side::In), "{side:?}");
     assert_eq!((held, raised), (vec![(name, Sign::Negative)], vec![]));
@@ -1249,10 +1243,14 @@ fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {
 #[test]
 fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
     use super::spline_chart_placement;
+    let whole = |band| crate::spline_trim::ChartBands {
+        chart: band,
+        clear: None,
+    };
     let b = band();
     let chart = twisted(0.6);
     let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
-    let at = |uv| spline_chart_placement(&body, face, uv, b);
+    let at = |uv| spline_chart_placement(&body, face, uv, whole(b));
     assert!(
         matches!(at((0.5, 0.5)), Ok(Some(FaceContainment::In))),
         "inside the trim"
@@ -1275,12 +1273,12 @@ fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
         CurvedPlacement::Trim(Some(FaceContainment::In)),
         "the upper-half point, in space, reads in through the lower sheet"
     );
-    let upper = spline_chart_placement(&body, face, (0.5, 0.8), b);
+    let upper = spline_chart_placement(&body, face, (0.5, 0.8), whole(b));
     assert!(
         matches!(upper, Ok(Some(FaceContainment::Out))),
         "the upper-half meeting is out of the lower-half face: {upper:?}"
     );
-    let lower = spline_chart_placement(&body, face, (0.5, 0.2), b);
+    let lower = spline_chart_placement(&body, face, (0.5, 0.2), whole(b));
     assert!(
         matches!(lower, Ok(Some(FaceContainment::In))),
         "the lower-half meeting under it is in: {lower:?}"
@@ -2453,7 +2451,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         assert!(placed.is_none(), "{what}");
         assert_eq!(
             raised,
-            [Some(crate::pcurves::RingPlaceRead::Unread.key())],
+            [Some(crate::pcurves::RingPlaceRead::Unread.erased())],
             "{what}"
         );
     }

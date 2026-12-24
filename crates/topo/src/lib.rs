@@ -328,6 +328,7 @@ pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
 pub(crate) mod spline_arc;
 pub(crate) mod spline_region;
+mod spline_stops;
 pub(crate) mod spline_trim;
 pub mod split;
 pub mod splitting;
@@ -383,6 +384,15 @@ mod test_support_meeting;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 mod test_support_holdings;
+// The solid whose spline wall runs across its seam, shared with the
+// mesher's rows over the same bodies.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
+mod test_support_closed_wall;
 // One `ValidationError` of every arm, for the rows that render them —
 // this crate's Display-coverage row and a downstream refusal-budget
 // row — so it sits behind the same door, on the same gate.
@@ -765,6 +775,9 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    pub use crate::test_support_closed_wall::{
+        barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+    };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::{
@@ -1987,3 +2000,5 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+#[cfg(test)]
+mod stand_rows;

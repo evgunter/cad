@@ -83,7 +83,7 @@ fn rims(body: &topo::Body<f64>) -> Rims {
         match c.description() {
             geom_brep::EdgeDescription::Chart(chart)
                 if matches!(surfaces.get(&chart.surface), Some(geom::Surface::Nurbs(_)))
-                    && matches!(chart.pcurve, geom_brep::Pcurve::IsoLine { .. }) =>
+                    && matches!(*chart.pcurve, geom_brep::Pcurve::IsoLine { .. }) =>
             {
                 rims.isos += 1;
             }

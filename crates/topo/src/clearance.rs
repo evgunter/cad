@@ -254,7 +254,7 @@ pub(crate) mod ask_stand_in {
         if ON.with(Cell::get) {
             let separation = (0.0, f64::INFINITY);
             Some(EngineRefusal::BracketBudget {
-                predicate: super::ClearanceRead::SelfGap.key(),
+                predicate: super::ClearanceRead::SelfGap.erased(),
                 a,
                 b,
                 max_bracket_pairs: crate::injective::near_run::RUN_CUTS as usize,
@@ -1082,7 +1082,7 @@ impl Bar {
                 Ok(Sign::Positive | Sign::Zero)
             )
         } else {
-            definitely_positive(site.key(), margin, band)
+            definitely_positive(site, margin, band)
         }
     }
 }
@@ -1360,7 +1360,7 @@ pub enum EngineRefusal {
     /// the band and refinement cannot move it out ([`sliver`]).
     Sliver {
         /// The funnel site that could not decide.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
@@ -1391,7 +1391,7 @@ pub enum EngineRefusal {
     ///   the part's.
     BandGap {
         /// The funnel site the bracket was read at.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
@@ -1426,7 +1426,7 @@ pub enum EngineRefusal {
     /// enclosure.
     BracketBudget {
         /// The funnel site the bracket was read at.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
         /// The pair's face on the first side.
         a: FaceKey,
         /// Its face on the second side.
@@ -2087,9 +2087,10 @@ pub enum CertificateArm {
     /// plane, parted at second order: across a wedge-0/2π edge (tier 3's
     /// `EdgeClass::End`), and at a vertex two faces share alone with an
     /// edge of each tied there. A pair it does not decide splits, or
-    /// refuses naming it where no depth decides it: no analytic carrier,
-    /// no run, a stuck face, or the vertex of a lens its pencil does not
-    /// read.
+    /// refuses naming it where no smaller cell would decide it: no run, a
+    /// stuck face, two faces with no analytic carrier that the quadric
+    /// between them does not part or read, or the vertex of a lens its
+    /// pencil does not read.
     SecondOrder,
     /// Within one spline face, at a side its chart collapses to a
     /// vertex: the blow-up `S − x = t·D`, a plane through the side's point
@@ -2268,7 +2269,7 @@ pub enum CellBudget {
 /// One home for both subdivisions: the sweep here refuses by it, and
 /// so does the parameter-box driver that hands the engine its leaves,
 /// so the two cannot drift apart on what a sliver is.
-pub fn sliver(source: &geom_core::Indeterminate) -> Option<&'static str> {
+pub fn sliver(source: &geom_core::Indeterminate) -> Option<geom_core::Predicate> {
     source
         .terminal_sliver
         .then(|| source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
@@ -4193,14 +4194,14 @@ where
                 ) {
                     Least::Parted => None,
                     Least::AtBand(separation) => Some(EngineRefusal::BandGap {
-                        predicate: bound.predicate().key(),
+                        predicate: bound.predicate().erased(),
                         a: x.face,
                         b: y.face,
                         separation,
                         near: None,
                     }),
                     Least::Undecided(separation) => Some(EngineRefusal::BracketBudget {
-                        predicate: bound.predicate().key(),
+                        predicate: bound.predicate().erased(),
                         a: x.face,
                         b: y.face,
                         max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
@@ -13457,7 +13458,12 @@ mod depth_rows {
                     .unwrap()
                     .compose(
                         RigidMotion::rotation(
-                            UnitVec3::new(axis(1.0, -2.0, 0.5), "a skew axis", band()).unwrap(),
+                            UnitVec3::new(
+                                axis(1.0, -2.0, 0.5),
+                                geom_core::test_support::StandIn::Reading,
+                                band(),
+                            )
+                            .unwrap(),
                             at(0.9),
                         )
                         .unwrap(),
@@ -13467,8 +13473,12 @@ mod depth_rows {
                     .unwrap()
                     .compose(
                         RigidMotion::rotation(
-                            UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band())
-                                .unwrap(),
+                            UnitVec3::new(
+                                Vec3::new(1.0, -2.0, 0.5),
+                                geom_core::test_support::StandIn::Reading,
+                                band(),
+                            )
+                            .unwrap(),
                             0.9,
                         )
                         .unwrap(),
@@ -13587,7 +13597,12 @@ mod depth_rows {
     #[test]
     fn nested_tori_read_through_a_motion_hold_at_their_root_as_built_in_place() {
         let band = band();
-        let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band).unwrap();
+        let axis = UnitVec3::new(
+            Vec3::new(1.0, -2.0, 0.5),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let m = RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
             .unwrap()
             .compose(RigidMotion::rotation(axis, 0.9).unwrap())
@@ -13731,7 +13746,12 @@ mod depth_rows {
     /// core depths then read 0.025 apart, a spurious part.
     #[test]
     fn crossing_tori_read_through_a_motion_are_not_parted() {
-        let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band()).unwrap();
+        let axis = UnitVec3::new(
+            Vec3::new(1.0, -2.0, 0.5),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap();
         let m = RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
             .unwrap()
             .compose(RigidMotion::rotation(axis, 0.9).unwrap())
@@ -14222,7 +14242,12 @@ mod seated_windows {
     fn a_trimmed_face_read_across_a_turn_sweeps_as_the_placed_face() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band).unwrap();
+        let axis = UnitVec3::new(
+            Vec3::new(1.0, -2.0, 0.5),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let m = RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
             .unwrap()
             .compose(RigidMotion::rotation(axis, 0.9).unwrap())

@@ -136,7 +136,12 @@ fn cut_ball() -> Body<f64> {
 }
 
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
-    UnitVec3::new(v, "a row's axis", Band::linear(Tol::witness()).unwrap()).unwrap()
+    UnitVec3::new(
+        v,
+        geom_core::test_support::StandIn::Reading,
+        Band::linear(Tol::witness()).unwrap(),
+    )
+    .unwrap()
 }
 
 /// The pose every row reads its bodies in: a turn about an axis off
