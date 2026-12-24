@@ -1916,3 +1916,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 08:45Z **PR 10475 not frozen after all:** one gate red on its head (two hand-written plane matches), fixed locally; it pushes once more, then freezes for its two reviews. **PR 10210** pushes after both fast sets at three ε and sweep's slow set at 1e-12.
 
 2026-12-24 08:47Z **PR 10436 merged into main** (its kernel job green on the head it merged).
+
+2026-12-24 08:49Z **The notch at 1e-12 is not built:** its argument holds, but the test has at least four refused pairs and it frees one. Row to P2 with the argument; two P2 rows for the others (the groove's end wall and its mirror; a pair at a vertex alone). The shared-edge lane takes `cell_region` on the rectangle instead (from the reflex-curves lane), into main, H, dual. **The `newell_plane` swap:** topo at 1e-12 and the 113 named sweep rows at 1e-6 show nothing newly red; its PR opens when sweep's default run is in, then the tip once and a rerun.
