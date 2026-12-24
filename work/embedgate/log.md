@@ -2475,3 +2475,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:56Z **Correction on the crossed cones:** main builds both unions; only the embedding question, asked directly, refuses them, and no building door asks it on main. It would reach users with the gate. The EMBED row (PR 10751) says so.
 
 2026-12-24 18:01Z **The two thin-fillet refusals at a vertex (requests 18 and 27) come with merge 6:** the gate stops at the depth floor (a cell 0.95 µm wide on a 1 m face) and main's PR 10274 cuts past it. With that change alone put on the gate both bodies build, measured at 1e-9. No new reader.
+
+2026-12-24 18:02Z **Main's lint is red for every PR since 17:44Z:** `system-libm-calls`, `crates/topo/src/census.rs` pinned at 2 scopes and holding 3 (PR 10591). GREEN's PR 10750 mends it and is green, not yet merged. PR 10751 (tracker only) is stopped by it alone; it takes main again once 10750 is in.
