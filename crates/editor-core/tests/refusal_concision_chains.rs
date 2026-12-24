@@ -186,7 +186,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "ProfileReplay/Path/ArcLegOnOpenFillet",
     "ProfileReplay/Path/ArcViaCollinear",
     "ProfileReplay/Path/CircleSplitCount",
-    "ProfileReplay/Path/DegenerateArcCenter",
     "ProfileReplay/Path/DegenerateArcSpec",
     "ProfileReplay/Path/ArcSweepNotShortOfFullTurn",
     "ProfileReplay/Path/NoCornerForFillet",
@@ -4856,6 +4855,30 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "JunctionCusp(tangent)",
+            P::JunctionCusp {
+                margin: l(1e-12),
+                arm: l(1.0),
+                bound: Some(profile::DirectionBoundBy::Tangent),
+            },
+        ),
+        (
+            "JunctionCusp(cusp)",
+            P::JunctionCusp {
+                margin: l(1e-12),
+                arm: l(1.0),
+                bound: Some(profile::DirectionBoundBy::Cusp),
+            },
+        ),
+        (
+            "JunctionCusp(written)",
+            P::JunctionCusp {
+                margin: l(1e-12),
+                arm: l(1.0),
+                bound: Some(profile::DirectionBoundBy::Author),
+            },
+        ),
+        (
             "CuspDoublesBackOverLeg",
             P::CuspDoublesBackOverLeg {
                 at: Point2::new(2.0, 0.0),
@@ -4889,6 +4912,22 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 margin: l(0.1),
                 arm: l(1.0),
                 by: profile::DirectionBoundBy::Tangent,
+            },
+        ),
+        (
+            "DepartureOffDirection(cusp)",
+            P::DepartureOffDirection {
+                margin: l(0.1),
+                arm: l(1.0),
+                by: profile::DirectionBoundBy::Cusp,
+            },
+        ),
+        (
+            "DepartureOffDirection(written)",
+            P::DepartureOffDirection {
+                margin: l(0.1),
+                arm: l(1.0),
+                by: profile::DirectionBoundBy::Author,
             },
         ),
         (

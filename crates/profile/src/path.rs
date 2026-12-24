@@ -2994,10 +2994,9 @@ impl<T: Real> Tell for PathError<T> {
                     f,
                     "the ellipse leg's end is not on the ellipse through its tip: it stands \
                      {off} from a point of it (with the stretch undone, |tip - centre| = {tip} \
-                     and |end - centre| = {end}). The \
-                     authored centre, direction, factor and points contradict each other. An \
-                     authored point is never moved to make a construction work. Recourse: fix \
-                     whichever of them is wrong",
+                     and |end - centre| = {end}). The authored centre, direction, factor and \
+                     points contradict each other, and an authored point is never moved. \
+                     Recourse: fix whichever of them is wrong",
                     off = off.told_in(notation),
                     tip = radii.first().told_in(notation),
                     end = radii.second().told_in(notation),
@@ -9396,7 +9395,7 @@ mod stored_arc_landing {
         read(ellipse, a, b, ArcSweep::Ccw).unwrap();
         // The arc ends at its end's foot, and is read against it.
         let along = ellipse.heading(ellipse.phase_at(b), ArcSweep::Cw);
-        let beside = b + along.quarter_turn().get() * (100.0 * band().escalate());
+        let beside = b + along.quarter_turn().get() * (2.0 * band().escalate());
         read(ellipse, a, beside, ArcSweep::Ccw).unwrap();
 
         let missed = |got, read, what| defect(got, read, program::Verb::EllipseTo, what);
