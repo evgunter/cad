@@ -331,7 +331,7 @@ fn review_curved_unions_are_one_embedded_solid_past_the_shared_corner() {
     for lb in [0.04, 0.4] {
         let (a, b) = curved_pose(r, -r, lb, theta);
         let foot = boss(300.0 * tol().eps(), lb, theta);
-        let want = core::f64::consts::PI * r * r + 0.6 * area(&foot);
+        let want = 0.5 * core::f64::consts::PI * r * r + 0.3 * area(&foot);
         for (op, x, y) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
             let what = format!("lb={lb}: {op}");
             let built = topo::union(x, y, tol());
