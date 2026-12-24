@@ -925,7 +925,7 @@ impl fmt::Display for ProfileError {
             ),
             Self::EllipsePairUnbuilt { first, second } => write!(
                 f,
-                "{first} and {second}: one is an ellipse arc, and the kernel does not yet read \
+                "one of {first} and {second} is an ellipse arc, and the kernel does not yet read \
                  where an ellipse arc meets another segment, so a valid profile refuses here \
                  too. Recourse: use an ellipse only as a whole loop, alone in its profile"
             ),

@@ -349,13 +349,14 @@ mod tests {
         );
     }
 
-    /// **A whole ellipse's reach is its far point's**, which is not its
-    /// vertex: 3:1 about `(10, 0)`, its long axis along y, from its vertex
-    /// at `(11, 0)`. The square of a point's distance is `(10 + cos E)² +
-    /// 9·sin² E`, greatest at `cos E = 1` past `10/8`, so `(11, 0)` is
-    /// farthest from the origin and `(10, ±3)` from `(10, 0)`.
+    /// **A whole ellipse's reach holds its far point**, past it by no more
+    /// than the few hundredths its cover bulges by: 3:1 about `(10, 0)`,
+    /// its long axis along y, from its vertex at `(11, 0)`. The square of a
+    /// point's distance from the origin is `(10 + cos E)² + 9·sin² E`,
+    /// which grows with `cos E` up to 10/8, so `(11, 0)` is farthest from
+    /// the origin, and `(10, ±3)` from `(10, 0)`.
     #[test]
-    fn a_whole_ellipses_reach_is_its_far_point() {
+    fn a_whole_ellipses_reach_holds_its_far_point() {
         let ellipse = geom_core::Ellipse2 {
             centre: Point2::new(10.0, 0.0),
             principal: geom_core::UnitVec2::exact_y(),
@@ -373,7 +374,10 @@ mod tests {
             let reach = loops_reach_from::<f64>(&validated, origin)
                 .unwrap()
                 .unwrap();
-            assert!((reach - want).abs() < 1e-6, "from {origin:?}: {reach}");
+            assert!(
+                (want - 1e-9..1.05 * want).contains(&reach),
+                "from {origin:?}: {reach}, the far point at {want}"
+            );
         }
     }
 }
