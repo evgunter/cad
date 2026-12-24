@@ -2,13 +2,14 @@
 id: a-chain-of-cuts-re-checks-the-whole-body-at-every-cut
 kind: issue
 title: cutting holes one after another costs far more than the holes: every cut re-checks the whole body
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: X
 points: 20
 design: true
 refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs, a-unions-fold-of-a-family-grows-faster-than-its-members, naming-a-boolean-chain-is-theta-names-per-step]
+branch: perf/cut-quadratics
 ---
 
 Measured on main `312541cf0e` through the Python door, release build, ε 1e-9. Four
@@ -26,8 +27,9 @@ A 110 × 110 × 3 mm plate and N through-holes of radius 2 mm on a grid.
 | the N holes as loops of one profile | | | | 0.69 s |
 
 So the time for each cut grows with the holes already there: doubling
-from 50 to 100 costs about six times as much. Editing is fine: with a
-prior evaluation, one more hole on the 50-hole plate takes 0.39 s.
+from 50 to 100 costs about six times as much. With a prior evaluation,
+one more hole at the end of the 50-hole chain takes 0.39 s. An edit to an
+earlier hole runs every later cut again, each on the whole body.
 `a-unions-fold-of-a-family-grows-faster-than-its-members` (DOCTAIL)
 measures the same shape on a union of blocks that never touch.
 
@@ -40,6 +42,50 @@ Most fell in the check each operation runs on its whole result:
 faces, for ones that should be one), and `finish_output` →
 `carrier_pair::face_ball`. The rest were in the join. None were in
 assertion-only code.
+
+## Profile
+
+One more cut on the plate, counted in instructions (callgrind) on main
+`51a5f73960`, one thread, assertions off:
+
+| holes already there | before | each face's ball read once a sweep |
+|---|---:|---:|
+| 24 | 985M | 558M |
+| 99 | 8,928M | 2,638M |
+
+Before, 58% of the 99-hole cut was the at-rest gate (`structural_via` →
+`tier3_local_checks_marked`) and 30% `finish_output`. 47% in all was
+`carrier_pair_decided`, in the merge scan and in check 12: every pair of
+faces across an edge read both faces' balls and boundary pieces again,
+and the plate's two caps stand in a pair with every hole. The merge
+scan, check 12 and the census's carrier sweeps now read each face's ball
+once. Every caller of the face-pair door reads boundary pieces only for
+two planes that the ladder has read as one, and after it. So the log of
+decisions changes, and no verdict does: those sweeps log a ball's
+decisions once, a pair that is not two such planes logs none of its
+pieces', and a glue pair of one plane logs its pieces' after the
+ladder's.
+
+Not converted, though each reads one face against many: the glue door's
+`own` and `uncut` (`boolean/glue.rs`, per edge) and its scan of cross
+pairs, `parents_distinct_from` (`boolean/reduce.rs`, per edge and face),
+and `apart_in_plane` (`census/in_plane.rs`, per face pair).
+
+What the 99-hole cut costs after that, callees included, so the lines
+overlap:
+
+- the at-rest gate 47%, `tier3_local_checks_marked` 990M of it, and
+  `finish_output` 23%;
+- the join: its contact reads (`contact_over`) grow from 138M at 24
+  holes to 513M, and `bool_connect` from 135M to 461M;
+- `merge_coplanar_faces_staged`, over its two callers (the merge scan
+  and check 12's trial merge), from 40M to 427M: 292M is a copy of the
+  whole body for each group of curved faces it tries to merge;
+- `BoundaryStations::run_from` about 330M: each edge's wedge lever walks
+  every station of both its faces, so a cap's are walked once an edge.
+
+The last two still grow with the square of the holes. The rest is what
+the carry and the grouping below are for.
 
 ## Two answers, which compose
 
@@ -63,8 +109,8 @@ same operation, when one fails.
 
 ## Do first
 
-Profile N = 100 properly and split it between the checks, the join and
-the naming (`naming-a-boolean-chain-is-theta-names-per-step`).
+Price the naming (`naming-a-boolean-chain-is-theta-names-per-step`)
+beside the checks and the join, which the profile splits.
 
 ## Done when
 

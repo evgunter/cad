@@ -1869,6 +1869,11 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
+        ValidationError::LoopCrossesItself {
+            face,
+            r#loop: loop_,
+            parts: [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)],
+        },
         ValidationError::CensusLaneUnsupported { subject: pair },
         ValidationError::InstanceInterference {
             outer: solid,
@@ -2036,6 +2041,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     face,
                     vertex,
                     source: cause,
+                },
+            ),
+            (
+                "LoopSelfMeetingUndecided",
+                ValidationError::LoopSelfMeetingUndecided {
+                    face,
+                    r#loop: loop_,
+                    parts: [crate::Cell::Edge(edge); 2],
+                    why: crate::SelfMeetingUnread::Escalated(cause),
                 },
             ),
             (
@@ -2247,7 +2261,25 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 cause,
             },
         ));
+        s.push((
+            format!("LoopSelfMeetingUndecided/Tied/{name}"),
+            ValidationError::LoopSelfMeetingUndecided {
+                face,
+                r#loop: crate::LoopKey::default(),
+                parts: [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)],
+                why: crate::SelfMeetingUnread::Tied(cause),
+            },
+        ));
     }
+    s.push((
+        "LoopSelfMeetingUndecided/Unsided".to_string(),
+        ValidationError::LoopSelfMeetingUndecided {
+            face,
+            r#loop: crate::LoopKey::default(),
+            parts: [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)],
+            why: crate::SelfMeetingUnread::Unsided,
+        },
+    ));
     let reading = crate::OrientationUnread::Pair(aimed_pair());
     s.push((
         label("OrientationUndecided", &reading),
@@ -2421,6 +2453,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         causes.push((
             format!("CensusUnsupported/Meeting/{why:?}"),
             CensusUnsupportedCause::Meeting(why),
+        ));
+        s.push((
+            format!("LoopSelfMeetingUndecided/{why:?}"),
+            ValidationError::LoopSelfMeetingUndecided {
+                face,
+                r#loop: crate::LoopKey::default(),
+                parts: [crate::Cell::Edge(edge); 2],
+                why: crate::SelfMeetingUnread::Unread(why),
+            },
         ));
         s.push((
             format!("RingContactUnread/{why:?}"),
