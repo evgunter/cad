@@ -8807,29 +8807,30 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
-/// **A cone cut a millionth past a graze runs out of pairs, and a
-/// hundred-thousandth past one is embedded in every pose**:
+/// **A cone cut a millionth past a graze is embedded in every pose**:
 /// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
-/// the grid, at f64, in every [`SLIVER_POSES`] pose. The sliver is about `0.003`
-/// wide in azimuth at `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's
-/// cells hold both of the plane's rulings as opposite sides, which no
-/// presentation reads (`topo::injective`'s `zero_of`); the reading names
-/// the axis between them, and the walk halves that axis
-/// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁵` every pose is
-/// `Embedded`; at `10⁻⁶` every pose refuses `Budget(Pairs)` between the
-/// cone and the plane, the walk spending the whole pair budget (65,530
-/// splits). The depth floor is each cell's own
-/// (`topo::clearance`'s `at_floor`), so a pair beside the apex that
-/// no halving signs is split until the pair budget stops it rather than
-/// refused `Uncertified` on the departure arm when the two cells'
-/// halvings together reach forty, as they did in 1,404 to 1,840 splits;
-/// typing such a pair early is
-/// `work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`'s.
-/// At `Interval` the split refuses ([`the_apex_window`]). Red if an exit
-/// moves: re-pin it.
+/// the grid, `δ` of `10⁻⁶` and `10⁻⁵`, at f64, `Embedded` in every
+/// [`SLIVER_POSES`] pose, each in under a thousand splits (measured: 379
+/// at most).
+///
+/// The body is valid. A ruling at azimuth `t` from the sliver's middle
+/// stands off the plane by `r·sin φ·cos t − h·cos φ` at the rim (`φ` the
+/// plane's tilt) and in proportion nearer the apex, so the two faces meet
+/// on two rulings and nowhere else. At `δ = 10⁻⁶` the wall stands
+/// `1.1·10⁻⁶` or more off the plane at the middle of the rim.
+///
+/// The sliver is about `0.004` wide in azimuth at `δ = 10⁻⁶` and `0.013`
+/// at `10⁻⁵`, so the cone's cells hold both of the plane's rulings as
+/// opposite sides, which no one presentation reads (`topo::injective`'s
+/// `zero_of`). Such a pair is parted at one ruling at a time
+/// (`topo::injective`'s `parted_at_one_edge`); red, `Budget(Pairs)` after
+/// 65,530 splits in every `10⁻⁶` pose, without it. At `Interval` the
+/// split refuses ([`the_apex_window`]).
 #[test]
-fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded() {
+fn a_cone_cut_a_millionth_past_a_graze_is_embedded_in_every_pose() {
     use topo::clearance::Embedding;
+    /// The most splits a pose may spend.
+    const SPLITS: usize = 1_000;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
         for delta in [1e-6, 1e-5] {
@@ -8842,21 +8843,7 @@ fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandt
                     "[apex planes] {what}: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                let read = match report.verdict {
-                    Embedding::Embedded => delta == 1e-5,
-                    Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Pairs { .. },
-                        a,
-                        b,
-                    }) => {
-                        let kinds = [a, b].map(|f| surface(&float, f));
-                        delta == 1e-6
-                            && kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
-                            && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
-                    }
-                    _ => false,
-                };
-                if !read {
+                if report.verdict != Embedding::Embedded || report.receipt.splits >= SPLITS {
                     failed.push(format!("{what}: {:?} {:?}", report.verdict, report.receipt));
                 }
                 if !try_split_cone::<Interval>(cut, pose).is_err_and(|e| the_apex_window(&e)) {

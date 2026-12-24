@@ -33,7 +33,7 @@ crossing no deeper than the band), and what no reading presents:
 
 | row | verdict | time (gate profile, ε 1e-9) |
 |---|---|---|
-| sweep `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded` (a valid sliver beside an apex) | `Budget{Pairs}` at 10⁻⁶, every pose | 1,817 s (main 2,568 s) |
+| sweep `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_is_embedded_in_every_pose` (a valid sliver beside an apex; was `…_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`) | `Embedded` at 10⁻⁶ in every pose, in 379 splits at most, since a pair sharing two edges is parted at one of them (PR 10264, 2026-12-24) | 20 s for all twenty bodies (was 1,817 s) |
 | topo `tongue_rows::…::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded` (a corner within the band) | refused | 424 / 427 s |
 | topo `tongue_rows::…::the_control_tongue_is_never_told_it_crosses` (valid, uncertified) | refused | 76 to 78 s |
 | sweep `self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose` (valid; was `…_is_never_told_it_crosses`) | holds in every pose since `embed/flat-cone-routed` (2026-12-20): the root certifies once the rate is read in the carrier's frame, so the routed cells are never made; at 100ε since main's contact reader refuses the 25ε revolve turned at Interval | 0.95 s at 100ε (1.2 s at 25ε; was 80 s) |
