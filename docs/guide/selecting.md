@@ -36,6 +36,7 @@ after the body moves. *Not yet:* asking for the convex edges
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // v4: the profile payload is its PROGRAM.
@@ -149,6 +150,7 @@ The rim of an extruded square's top face, with no coordinate written:
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // A unit box, authored through the document layer (v4: the
@@ -318,6 +320,7 @@ count and not a list.
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // v4: the profile payload is its PROGRAM — a chain
@@ -394,7 +397,7 @@ A pair too close to call refuses (`docs/guide/fail-loud.md`, section 3).
 
 ```
 use pncad::prelude::*;
-use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis};
+use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis, straight};
 
 let tol = Tol::witness();
 let mut insert = |doc: &Doc<ProfileProgram>, node| {

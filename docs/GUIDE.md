@@ -1707,6 +1707,7 @@ A profile's geometry is part of the recipe: its coordinates are
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // Author a plate with a round hole. Both the outline and the hole
@@ -1768,6 +1769,7 @@ an index:
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 # let tol = Tol::witness();
 # let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 # let outline = LoopProgram::polygon([(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)]).expect("corners");
@@ -1829,7 +1831,7 @@ identifier.
 
 ```
 use pncad::prelude::*;
-use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis};
+use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis, straight};
 
 let tol = Tol::witness();
 let lit = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");

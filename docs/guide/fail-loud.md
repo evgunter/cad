@@ -175,7 +175,7 @@ Here an extrude is given a body where it reads a profile:
 
 ```
 use pncad::prelude::*;
-use pncad::document::EditError;
+use pncad::document::{EditError, straight};
 
 let tol = Tol::witness();
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
