@@ -25148,7 +25148,8 @@ enum RimRead {
 /// little way from the vertex, so the two may fall at one point: they are
 /// added, and the sum is decided within ε, one ε for the pair (DESIGN
 /// `[topology.tiers]`). The shared vertex's own distance off the cylinder is
-/// that point's error, and is held within ε apart from it, as in every arm.
+/// that point's error, and is held within ε apart from it
+/// (`crates/topo/README.md`, "A side is read at the order of contact").
 ///
 /// **Where a smaller cell is asked for** ([`RimRead::Smaller`]): the ties
 /// hold the other face's edges to the side opposite `x`'s, and where either
@@ -41937,13 +41938,18 @@ mod presentation_rows {
                     (s, tied_at_1(b, &ties))
                 });
                 let on = [0, 1].map(|i| (faces[i].0.clone(), tied_at_1(rims[i].clone(), &ties)));
-                let (local, about) = (both_rims_and_vertex_1(), (-half, half));
+                let about = (-half, half);
+                let local = [0, 1].map(|i: usize| Local {
+                    edges: (0..faces[i].1.edges.len()).collect(),
+                    vertices: vec![vertex(1)],
+                });
                 let none = FacePoses::default();
                 let poses = Poses::of(&none);
                 let n = (vertex(1), origin());
                 let cells =
-                    [0, 1].map(|i| cell_keyed(i as u64 + 1, &faces[i], &local, about, about));
-                let seps = [0, 1].map(|i| cell_keyed(i as u64 + 1, &on[i], &local, about, about));
+                    [0, 1].map(|i| cell_keyed(i as u64 + 1, &faces[i], &local[i], about, about));
+                let seps =
+                    [0, 1].map(|i| cell_keyed(i as u64 + 1, &on[i], &local[i], about, about));
                 let read = [0, 1].map(|i| present(&cells[i], &[], &[n.0], band(), &poses).unwrap());
                 let pieces = [0, 1].map(|i| read[i].pieces());
                 let [p, q] = [0, 1].map(|i| pieces[i][0]);
@@ -41996,15 +42002,20 @@ mod presentation_rows {
             true,
         );
         assert_ne!(short, RimRead::Parted, "an extent in the band");
-        let mut third = own[1].clone();
-        third.edges.push(line_rim(
-            30,
-            [0.0, 0.0, 0.0],
-            [-1.0, 0.0, 0.0],
-            (0.0, 1.0),
-            [1, 40],
-            true,
-        ));
+        // The hole's boundary with a third edge at the vertex: no cylinder.
+        let with_a_third = |hole: Round| {
+            let mut third = hole.face().1;
+            third.edges.push(line_rim(
+                30,
+                [0.0, 0.0, 0.0],
+                [-1.0, 0.0, 0.0],
+                (0.0, 1.0),
+                [1, 40],
+                true,
+            ));
+            third
+        };
+        let third = with_a_third(hole);
         let by = |grown: f64| {
             let rims = round(1.0 / (1.0 + grown), true, 10).face().1;
             read(disc, hole, [&rims, &third], 0.05, 1.0, true)
@@ -42015,14 +42026,25 @@ mod presentation_rows {
         // which it bends by the difference of the two curvatures. The pair is
         // so short that a side so turned is still along the ray.
         let eps = band().zero();
+        let half = 0.005_f64;
         let both = |off: f64, depth: f64| {
-            let grown = off * eps * 2.0 / 0.05_f64.powi(2);
+            let grown = off * eps / half.powi(2);
             let rims = round(1.0 / (1.0 + grown), true, 10).face().1;
+            // One closed edge: turned, two arcs' images are one curve only to
+            // rounding.
             let turned = Round {
                 turn: (2.0 * 0.2 * depth * eps).sqrt(),
+                closed: true,
                 ..hole
             };
-            read(disc, turned, [&rims, &third], 0.05, 10.0 * eps.sqrt(), true)
+            read(
+                disc,
+                turned,
+                [&rims, &with_a_third(turned)],
+                half,
+                10.0 * eps.sqrt(),
+                true,
+            )
         };
         for (off, depth, parted) in [
             (0.0, 0.0, true),
