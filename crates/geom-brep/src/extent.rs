@@ -1631,15 +1631,14 @@ impl<T: Real> Bounded for Spread<T> {
 /// is greatest (`most`, the far side's bound from below) with the
 /// positive weights' reaches from below and the negative ones' from
 /// above, least (`least`, its bound from above) the other way round.
-/// Exact where every reach is.
+/// Exact where every reach is: a fact of how the reaches are known, and
+/// not of the weights.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Spread<T> {
     most: T,
     least: T,
     exact: bool,
 }
-
-impl<T: Real> Spread<T> {}
 
 impl<T: geom_core::Decide> Spread<T> {
     /// One ray of weight 1 reaching `reach`.
@@ -1652,39 +1651,18 @@ impl<T: geom_core::Decide> Spread<T> {
         }
     }
 
-    /// **The sum weighted by `w`**: the bounds kept where `w` is
-    /// positive, swapped where it is negative, both zero where it is the
-    /// point zero. `None` where `w`'s sign is not one for every value it
-    /// stands for (an enclosure about zero): then neither bound is known.
-    /// A structure decision ([`geom_core::structure_ascends`]), not one
-    /// against the band.
+    /// **The sum weighted by `w`**, of either sign or zero: `most` is the
+    /// greater of the two bounds times `w`, `least` the lesser. Nothing is
+    /// asked of `w`'s sign, so an enclosure about zero is weighted as a
+    /// value is, each of its members' bounds held. Whether the sum it goes
+    /// into gives an extent is [`Spread::far_side`]'s.
     #[must_use]
-    pub fn weighted(self, w: T) -> Option<Self> {
-        let zero = T::zero();
-        if geom_core::structure_ascends(zero, w) {
-            Some(Self {
-                most: self.most * w,
-                least: self.least * w,
-                ..self
-            })
-        } else if geom_core::structure_ascends(w, zero) {
-            Some(Self {
-                most: self.least * w,
-                least: self.most * w,
-                ..self
-            })
-        } else if w.point_value() == Some(0.0) {
-            // A weight of exactly zero adds nothing to the sum, whatever
-            // the reach it weighs: both bounds are zero and agree, so the
-            // term is exact even where the reach was known only between
-            // two bounds.
-            Some(Self {
-                most: zero,
-                least: zero,
-                exact: true,
-            })
-        } else {
-            None
+    pub fn weighted(self, w: T) -> Self {
+        let (most, least) = (self.most * w, self.least * w);
+        Self {
+            most: most.max(least),
+            least: most.min(least),
+            ..self
         }
     }
 
@@ -1714,8 +1692,8 @@ impl<T: geom_core::Decide> Spread<T> {
     /// `None` where the least sum or `|v|` is not positive for every value
     /// it stands for (the sum can vanish or change sign, or the rays
     /// cancel): the direction then has no extent, and no lever of
-    /// non-positive length is made. A structure decision, as
-    /// [`Spread::weighted`]'s.
+    /// non-positive length is made. A structure decision
+    /// ([`geom_core::structure_ascends`]), not one against the band.
     #[must_use]
     pub fn far_side(self, norm: T) -> Option<LeverBounds<T>> {
         let zero = T::zero();
@@ -3810,6 +3788,118 @@ mod tests {
                 (far - both.center()).norm() <= both.radius(),
                 "{far:?} of the large ball is enclosed"
             );
+        }
+    }
+
+    /// The lever between two bounds at any scalar.
+    fn reach_between<T: Real>(below: f64, above: f64) -> LeverBounds<T> {
+        let lever = |x: f64| Lever::of_consumed_extent(T::from_f64(x));
+        LeverBounds::Between {
+            below: lever(below),
+            above: lever(above),
+        }
+    }
+
+    /// **A weighted sum over a box of weights holds every member's**: for
+    /// a weight boxed above zero, below it, about it and at it, beside a
+    /// second ray's, both bounds of each member's sum lie in the box's, and
+    /// so does its far side wherever the box has one. A seed that varies,
+    /// so a search for a counterexample. Red where `weighted` takes either
+    /// bound by one product alone, or drops a term whose weight may vanish.
+    #[test]
+    fn a_boxed_weights_sum_holds_every_members() {
+        use geom_core::{Interval, test_support::RawEnds as _};
+        test_utils::gated_to!["crates/geom-brep/src/extent.rs"];
+        let mut r = test_utils::fuzz::start("extent_weighted_spread");
+        let holds = |outer: Interval, x: f64| outer.lo() <= x && x <= outer.hi();
+        for i in 0..test_utils::fuzz::scaled(400) {
+            let reach = |r: &mut test_utils::fuzz::Rng| {
+                let below = r.log_uniform(1e-3, 1e3);
+                (below, below * r.range(1.0, 3.0))
+            };
+            let (a, b) = (reach(&mut r), reach(&mut r));
+            let (x, y) = (r.range(0.0, 2.0), r.range(0.0, 2.0));
+            let (lo, hi) = match i % 4 {
+                0 => (x.min(y), x.max(y)),
+                1 => (-x.max(y), -x.min(y)),
+                2 => (-x, y),
+                _ => (0.0, 0.0),
+            };
+            let norm = r.log_uniform(1e-2, 1e2);
+            let boxed = Spread::<Interval>::of_reach(reach_between(a.0, a.1))
+                .weighted(Interval::from_bounds(lo, hi));
+            let boxed_sum = boxed.plus(Spread::of_reach(reach_between(b.0, b.1)));
+            let boxed_far = boxed_sum.far_side(Interval::from_f64(norm));
+            for t in [0.0, 0.25, 0.5, r.unit(), 1.0] {
+                let w = lo + (hi - lo) * t;
+                let one = Spread::<f64>::of_reach(reach_between(a.0, a.1)).weighted(w);
+                let sum = one.plus(Spread::of_reach(reach_between(b.0, b.1)));
+                assert!(
+                    one.at(LeverSide::Above) <= one.at(LeverSide::Below),
+                    "the least is past the greatest at {w}: {one:?}; {}",
+                    test_utils::fuzz::replay()
+                );
+                for side in [LeverSide::Below, LeverSide::Above] {
+                    assert!(
+                        holds(boxed.at(side), one.at(side))
+                            && holds(boxed_sum.at(side), sum.at(side)),
+                        "{side:?} at {w} of [{lo}, {hi}]: {one:?} off {boxed:?}; {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+                if let Some(far) = boxed_far {
+                    let own = sum
+                        .far_side(norm)
+                        .expect("a box with a far side has one at every member");
+                    for side in [LeverSide::Below, LeverSide::Above] {
+                        assert!(
+                            holds(far.at(side).length(), own.at(side).length()),
+                            "the far side's {side:?} at {w}: {own:?} off {far:?}; {}",
+                            test_utils::fuzz::replay()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A weight of zero is no special weight**: beside a ray of weight
+    /// one, a second ray weighted zero leaves the first's far side, known as
+    /// the reaches are, at `f64`, at the point zero and at an enclosure
+    /// about zero alike. And where the weight about zero is the whole sum
+    /// there is no far side in any of the three. Red where one lane
+    /// refuses the weight, or calls its term exact where its reach is not.
+    #[test]
+    fn a_weight_of_zero_reads_alike_as_a_value_and_as_an_enclosure() {
+        use geom_core::{Interval, test_support::RawEnds as _};
+        fn far<T: geom_core::Decide>(w: T, one: T) -> (Option<LeverBounds<T>>, bool) {
+            let zero = Spread::of_reach(reach_between::<T>(1.0, 2.0)).weighted(w);
+            let other = Spread::of_reach(LeverBounds::Exact(Lever::of_consumed_extent(
+                T::from_f64(4.0),
+            )));
+            (other.plus(zero).far_side(one), zero.far_side(one).is_some())
+        }
+        let (point, alone) = far(0.0_f64, 1.0);
+        let point = point.expect("the other ray's far side");
+        assert!(
+            !point.is_exact(),
+            "a reach known between two bounds: {point:?}"
+        );
+        assert_eq!((point.below().length(), point.above().length()), (4.0, 4.0));
+        assert!(!alone, "a sum of zero has no far side");
+        for w in [
+            Interval::zero(),
+            Interval::from_bounds(-1e-16, 1e-16),
+            Interval::from_bounds(-1e-3, 2e-3),
+        ] {
+            let (boxed, alone) = far(w, Interval::one());
+            let boxed = boxed.expect("the other ray's far side");
+            assert!(!boxed.is_exact(), "known as at the value: {boxed:?}");
+            for side in [LeverSide::Below, LeverSide::Above] {
+                let l = boxed.at(side).length();
+                assert!(l.lo() <= 4.0 && 4.0 <= l.hi(), "{w:?}, {side:?}: {l:?}");
+            }
+            assert!(!alone, "a sum about zero has no far side: {w:?}");
         }
     }
 

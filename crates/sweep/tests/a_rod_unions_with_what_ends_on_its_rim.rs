@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use geom_core::{Point2, Tol};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{AtRestBody, BooleanResult};
+use topo::{AtRestBody, BooleanResult, FinishedBody as _};
 
 /// The rod: radius 1, `y ∈ [−2, 0]`, about the sketch `y` axis.
 fn rod() -> AtRestBody<f64> {
@@ -88,6 +88,24 @@ fn unions_at(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, want: f64) {
 #[test]
 fn a_rod_unions_with_a_half_ball_on_its_cap() {
     unions_at("half ball", &rod(), &half_ball(), 2.0 * PI + 2.0 / 3.0 * PI);
+}
+
+/// **The two bodies moved off the origin union alike.** The rim is one
+/// closed edge, both its ends at one vertex. Centred at the origin, its
+/// carrier's point a whole turn on is `2.4e-16` off the vertex, `sin 2π` as
+/// it rounds; centred 5 off it, that rounds away and the two ends are one
+/// point to the bit. Red where which end the junction is at is read off the
+/// two ends' distances from it, which tie here.
+#[test]
+fn a_rod_unions_with_a_half_ball_on_its_cap_off_the_origin() {
+    let off = geom_core::RigidMotion::translation(geom_core::Vec3::new(5.0, 0.0, 5.0)).unwrap();
+    let moved = |body: AtRestBody<f64>| body.moved(&off, Tol::witness()).unwrap();
+    unions_at(
+        "half ball off the origin",
+        &moved(rod()),
+        &moved(half_ball()),
+        2.0 * PI + 2.0 / 3.0 * PI,
+    );
 }
 
 #[test]
