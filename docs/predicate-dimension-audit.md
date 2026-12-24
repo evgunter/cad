@@ -808,7 +808,7 @@ which is what actually moves the number.
 | ring_path.rs (`misses_in_plane`) | split_ring_path_same_circle | the larger of the piece's and the conic's centres' distance and each of the piece's radius's differences from `a` and `b`: decided zero, the piece runs on the arc's own circle, and the arcs' ends are read against each other's spans (`split_ring_path_in_span`, the angle levered at the radius, each reading charged the reading's resolution (its points' spread about its own first point; `ring_path::resolution`)) | m | OK (GERM) |
 | ring_path.rs (`path_parity`) | split_ring_path_line_across | `m̂·d̂` (the cosine between a circle piece's plane normal and a loop ruling), levered at the piece's radius | m | OK (TANG) |
 | ring_path.rs (`path_parity`) | split_ring_path_rulings_apart | `‖ê × d̂‖` (the sine between a segment's ruling and a loop ruling), levered at the segment's distance from the apex, shrunk toward zero by each direction's rounding: the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) over that distance and over the loop ruling's length (`charge`, `resolution`) | m | OK (TANG) |
-| ring_path.rs (`path_parity`) | split_ring_path_in_span | a crossing's distance to a span end (a circle's parameter levered at its radius, a conic's at its minor semi-axis, a line's length) times the slope `\|n̂·τ̂\|` the piece crosses the other's plane at: the carrier displacement that moves the root past the end, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`: `slack / arm` in the parameter); a crossing any of whose readings is decided out of span is passed over, even where another escalates | m | OK (TANG) |
+| ring_path.rs (`path_parity`) | split_ring_path_in_span | a crossing's distance inside a span, from its nearer end (a circle's parameter levered at its radius, a conic's at its minor semi-axis, a line's length) times the slope `\|n̂·τ̂\|` the piece crosses the other's plane at: the carrier displacement that moves the root past the end, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`: `slack / arm` in the parameter); a crossing any of whose readings is decided out of span is passed over, even where another escalates | m | OK (TANG) |
 | chord_join.rs (`chart_ring_side`, retired) | split_ring_chart_window, split_ring_chart_ray_azimuth, split_ring_chart_ray_height (retired: a cylinder face re-homes its rings by a path, `path_ring_side`, read by the `split_ring_path_*` rows) | — | — | retired |
 | chord_join.rs (`run_azimuth_images`' ring re-homing) | split_chart_azimuth_frame (retired: the read goes through `geom_brep::Azimuth::principal`, decided as `pcurve_chart_cut_side`) | — | — | retired |
 | pcurves/decision.rs (`singular_turn`) | pcurve_singular_turn | (azimuth gap ± τ/2, against its whole-period marks) × the faces' extent, the shorter of the two edges' wedge reaches (`topo::wedge_reach`, `JointSides::lever`) | m | OK |
@@ -1638,6 +1638,11 @@ Flagged, NOT fixed here (dispositions):
     half-turn test) form an extent off it at `f64`, where the side is a
     float difference's sign and is exact; an enclosure caller would need
     the side logged at its own band, as above.
+  - `geom_core::Period::start_is_nearer` (`period_nearer_end`, a
+    `k_stats::choose` under this row): which end of a span a parameter in
+    its gap is nearer, for `curve_pair::Span::past_side` to quote that
+    end's chord in a straddle's refusal. The answer is a refusal either
+    way. A tie takes the stop: the two distances are then one.
   - `geom::Azimuth::near` (`azimuth_near_cut_side`): which of the angle
     window's two `atan2` formulas, equal modulo a turn, reads the
     direction, before `Period::near` renames the read. A harmonic's
@@ -1671,11 +1676,22 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::EndRun`) is the arc from the root to an end that passes
   no other end, the same arc on either copy. Its readers take a joined
   root's extent from that run (`curve_face::cross::place`,
-  `topo`'s `face_reading`). `Span::witness_params` keeps the naming
+  `topo`'s `face_reading`).
+
+  **A parameter or a foot read against a span's ends** (`Span::place_param`,
+  `Span::read`, `place_nearest`) is named on the same turn, and its copy
+  steers no answer. In the gap the stop's side alone is past, at either
+  lane. At the start, where the window ties, a parameter is a point of the
+  carrier, so the start's chord answers or refuses before a side is read; a
+  foot's side refuses, on either copy. `topo`'s `ring_path::span_reading`
+  names its parameter about the span's middle and reads one distance, the
+  lesser of the two ends' (`Period::inside_by`), which is one number on
+  both copies.
+
+  *Not yet:* `Span::witness_params` keeps the naming
   about the span's middle (`Span::branch`): its witnesses are sample
-  points, not an extent an answer rests on, and that naming's one tie is
-  a foot at the middle's antipode, past the span on either copy, where
-  the two lanes can still read other witnesses
+  points, not an extent an answer rests on, but that naming ties at the
+  middle's antipode, where the two lanes can read other witnesses
   (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
   A naming cut at the ends would move that tie onto the ends, where a
   shared vertex's feet land.
@@ -2644,29 +2660,32 @@ Flagged, NOT fixed here (dispositions):
   an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
-- **F60** (added by EMBED's crest-leg unit) `OnSurfaceRead::SquareArm`:
+- **F60** (added by EMBED's square-surface units) `OnSurfaceRead::SquareArm`:
   `geom-brep/src/curve_pair/on_surface.rs` `SurfaceCurve::square`, a
-  `k_stats::choose`: whether a torus's parallel leg stands nearer an
-  equator than a crest, on `|cos v| − |sin v|` at its tube angle `v`. A
-  difference of two ratios, no length, read on its sign alone, so
-  `Margin::sign_of` fits it. What keeps it off the logged doors is that
-  **no outcome is a reading, only which surface an edge is read across**:
-  - Past the tie each side takes a surface square to the torus along the
-    leg, the cone of its normals or the sphere through it. Beside the
-    tie both are, so either answer reads the edge's foot against the leg
-    at the same place, and the crossing is decided on the log by the
-    crossing reading's own rows.
-  - A tie takes the sphere. An enclosure that straddles holds `|sin v|`
-    near `|cos v|`, so far from zero, where the sphere's radius is under
-    twice the parallel's or so.
-  - The second question under the same name, whether the cone's nappes
-    stand apart, is proved on the log and refuses where it is not
-    (`MeetRefusal::NoSquare`): there one candidate alone is sound.
+  `k_stats::choose`: which surface along a parallel an edge is read
+  across, the sphere about the axis that is square to the face there, or
+  the parallel's own plane where the face's normals climb out of it by
+  less than one in `LEVEL` of their run. A difference of two sines, no
+  length, read on its sign alone, so `Margin::sign_of` fits it. What
+  keeps it off the logged doors is that **no outcome is a reading, only
+  which surface an edge is read across**:
+  - The sphere touches the normals all along the parallel at every slope
+    but zero, and leaves an edge `m` off the face by `m²/2P`, `P` its
+    radius. The plane leaves `m/LEVEL` at most, which the meeting's reach
+    holds. **The plane is sound on a premise**: that `m/LEVEL` is under
+    the band's top, so that it misses no edge whose foot meets the
+    parallel, where no meeting would carry the reach. A body at rest
+    holds it (`LEVEL`'s docs say by what).
+  - The crossing on either is decided on the log by the crossing reading's
+    own rows, and its section on the caller's.
+  - A tie takes the sphere. An enclosure that straddles holds the climb
+    near a `LEVEL`th of the run, so far from zero, where the sphere's
+    radius is within about `LEVEL` of the parallel's.
 
-  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo`
-  `torus_region::crest_leg_rows::at_each_border_between_the_surfaces_no_station_is_lost`,
-  at the tie and either side of it, `f64` and `Interval`.
+  `torus_region::crest_leg_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`
+  and `ruled_region::cone_stand_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`.
 
 - **F60** (added by SCALAR's one-meeting unit)
   `geom-brep/src/curve_face/store.rs` `Stored::part_about`, under the
