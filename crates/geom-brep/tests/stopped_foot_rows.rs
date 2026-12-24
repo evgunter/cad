@@ -51,7 +51,7 @@ fn the_parabolas_two_cycle_refuses() {
     let run = c.project_from_seed(Point3::new(-1.0, 2.0, 0.0), 0.0);
     assert_eq!(run.stop, ProjectionStop::Repeat, "{run:?}");
     assert!(
-        foot(run, band(), "stopped_foot_rows").is_err(),
+        foot(run, band(), geom_core::test_support::StandIn::Reading).is_err(),
         "a 2-cycle is read as a foot: {run:?}"
     );
 }
@@ -81,7 +81,7 @@ fn a_point_a_micron_off_a_surface_300_m_out_ends_at_its_foot() {
     let p = jet.point + o + n * (1e-6 / n.norm());
     let run = wall.project(p);
     assert!(run.stop != ProjectionStop::Budget, "{run:?}");
-    let f = foot(run, band(), "stopped_foot_rows").expect("a foot");
+    let f = foot(run, band(), geom_core::test_support::StandIn::Reading).expect("a foot");
     let f = f.iterate();
     assert!((f.distance - 1e-6).abs() < 1e-12, "{f:?}");
     assert!(
@@ -109,7 +109,7 @@ fn the_saddles_edge_foot_is_stationary_along_the_edge() {
     ];
     let saddle = NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap();
     let run = saddle.project(Point3::new(1.2, 0.5, 0.5));
-    let f = foot(run, band(), "stopped_foot_rows").expect("an edge foot");
+    let f = foot(run, band(), geom_core::test_support::StandIn::Reading).expect("an edge foot");
     let f = f.iterate();
     assert!(f.u == 1.0, "{f:?}");
     assert!((f.v - 0.8 / 1.36).abs() < 1e-9, "{f:?}");
@@ -134,7 +134,7 @@ fn an_arcs_centre_answers_its_radius() {
         let o = far(shift);
         let arc = arc.map_points(|q| q + o);
         let run = arc.project(Point3::origin() + o);
-        let f = foot(run, band(), "stopped_foot_rows")
+        let f = foot(run, band(), geom_core::test_support::StandIn::Reading)
             .unwrap_or_else(|run| panic!("{shift} m: the centre reads no foot: {run:?}"));
         assert!(
             (f.iterate().distance - 1.0).abs() < 1e-9,
@@ -158,9 +158,12 @@ fn a_curve_end_where_the_distance_falls_inward_is_no_foot() {
     let run = c.project_from_seed(p, 0.0);
     assert_eq!(run.stop, ProjectionStop::Zero, "{run:?}");
     assert!(run.best.is_some_and(|b| b.t == 0.0), "{run:?}");
-    assert!(foot(run, band(), "stopped_foot_rows").is_err(), "{run:?}");
     assert!(
-        foot_on(run, band(), "stopped_foot_rows").is_err(),
+        foot(run, band(), geom_core::test_support::StandIn::Reading).is_err(),
+        "{run:?}"
+    );
+    assert!(
+        foot_on(run, band(), geom_core::test_support::StandIn::Reading).is_err(),
         "{run:?}"
     );
 }
