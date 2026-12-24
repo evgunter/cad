@@ -50,7 +50,8 @@ use geom_brep::recourse::{Classified, RefusedArm, RefusedSide, SizedDecision, Si
 use geom_core::interval::{self, Interval, certified_hi, certified_lo};
 use geom_core::k_stats::Detached;
 use geom_core::{
-    Band, BandError, Bounds, Decide, Decided, Ends, Indeterminate, Margin, Point3, Real, Sign, Tol,
+    Band, BandError, Bounds, Decide, Decided, Ends, Indeterminate, Margin, MarginDiag, Point3,
+    Real, Sign, Tol,
 };
 use quantity::Length;
 use slotmap::Key;
@@ -108,8 +109,8 @@ pub struct MassProperties<T: Real> {
 }
 
 impl<T: Real> MassProperties<T> {
-    /// This certificate's volume BRACKET, and the surface area a bound's
-    /// margin is metered over ([`VolumeEnclosure`]).
+    /// This certificate's volume BRACKET, and the surface area beside it
+    /// ([`VolumeEnclosure`]).
     ///
     /// # The ends are RECONSTRUCTED, and what that costs
     ///
@@ -166,10 +167,11 @@ impl<T: Real> MassProperties<T> {
 /// There is no `volume` here, deliberately (D9 row 0): a quadrature
 /// stopped early has an enclosure and no number, and a type that
 /// offered one would be offering an arbitrary point of it. The two
-/// ends are what a decision on the volume reads. A comparison with a
-/// bound ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`])
-/// meters its margin over `surface_area`; the volume's sign is read off
-/// its enclosure alone (D10), metered over nothing.
+/// ends are what a decision on the volume reads, for their sign alone:
+/// the volume's own (D10), and its comparison with a bound
+/// ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`]), which
+/// widens them by what a move of the boundary's points by less than ε
+/// changes. Neither meters a margin over `surface_area`.
 #[derive(Clone, Copy, Debug)]
 pub struct VolumeEnclosure<T: Real> {
     /// The volume enclosure's lower end — definitely positive means
@@ -180,7 +182,7 @@ pub struct VolumeEnclosure<T: Real> {
     /// the body's volume is definitely negative, at this round and at
     /// every finer one.
     pub volume_hi: T,
-    /// The surface-area enclosure's midpoint: a bound's lever.
+    /// The surface-area enclosure's midpoint.
     pub surface_area: T,
 }
 
@@ -297,15 +299,41 @@ pub enum MassPropsError {
         /// The multiple of the reading asked for.
         readings: f64,
     },
-    /// The caller's [`Settle::Contains`] has its least volume definitely
-    /// above its greatest: the claim names no volume, so there is
-    /// nothing to decide.
+    /// The caller's [`Settle::Contains`] has its least volume above its
+    /// greatest: the claim names no volume, so there is nothing to decide.
     EmptyContains,
+    /// The caller's [`Settle::AtMost`] or [`Settle::AtLeast`] states a
+    /// tolerance that is not certainly zero or more: how far past its
+    /// bound a volume may be is no less than no way past it.
+    NegativeTolerance {
+        /// The tolerance stated, as its sign was read.
+        tolerance: MarginDiag,
+    },
     /// A deciding predicate's margin was poisoned: no enclosure decides
     /// it.
     Poisoned {
         /// The poisoned decision.
         cause: Indeterminate,
+    },
+    /// **The model does not determine the answer** (`[tolerance.measure]`):
+    /// of the bodies that a move of this one's boundary points by less than
+    /// ε would make, the claim holds of some and fails of others, and no
+    /// narrower enclosure of this one's volume would change that. What
+    /// would is a coarser claim, a finer ε or another part.
+    Undetermined {
+        /// The volume's outward bracket `(lo, hi)` (m³) where the walk
+        /// stopped.
+        volume: (f64, f64),
+        /// The most that a move of the boundary's points by less than ε
+        /// changes the volume by (m³), from above.
+        change: f64,
+        /// What the claim would hold at: its least tolerance, or its
+        /// narrowest range.
+        holds_at: HoldsAt,
+        /// An ε (m) that decides the claim as it is stated, whichever way,
+        /// where one a run admits is known to: the volume then lies off the
+        /// claim's bound by more than a move of that size changes.
+        eps: Option<f64>,
     },
     /// **A deciding predicate still undecided where the question can
     /// refine no further** (`[tolerance.measure]`: the one quadrature
@@ -341,7 +369,7 @@ impl MassPropsError {
                 f,
                 "a face's share of the volume and surface area cannot be computed: {}",
                 // reads-at: at_rest — a face's share of mass properties is read at rest at every
-                // door
+                // run door
                 geom_brep::recourse::read_at(source, geom_brep::recourse::at_rest(at))
             ),
             Self::RingOnCurvedFace { .. } => write!(
@@ -354,8 +382,11 @@ impl MassPropsError {
             ),
             Self::Corrupt { what } => write!(
                 f,
-                "the body's structure is incomplete ({what}). {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                "the body's structure is incomplete ({what}){}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: at_rest — a stored body is at rest at every run door
+                    geom_brep::recourse::at_rest(at)
+                )
             ),
             Self::BaseUncopied { source } => {
                 use crate::copy_out::CopyOutError as E;
@@ -382,8 +413,11 @@ impl MassPropsError {
                     E::Band(error) => write!(f, "{head}: {error}"),
                     E::OrphanCurve { .. } => write!(
                         f,
-                        "{head}: a curve no edge names. {}",
-                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                        "{head}: a curve no edge names{}",
+                        geom_brep::recourse::defect_after(
+                            // reads-at: at_rest — a stored body is at rest at every run door
+                            geom_brep::recourse::at_rest(at)
+                        )
                     ),
                     E::RowCarrier { error, .. } => write!(
                         f,
@@ -400,14 +434,20 @@ impl MassPropsError {
             Self::NoOutline(_) => write!(
                 f,
                 "a face's outline is a single vertex, so the face bounds no region to \
-                 measure. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                 measure{}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: at_rest — a stored body is at rest at every run door
+                    geom_brep::recourse::at_rest(at)
+                )
             ),
             Self::NoCarrierEdge { .. } => write!(
                 f,
                 "an edge is a placeholder a construction leaves while it is under way, which a \
-                 body at rest never carries. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                 body at rest never carries{}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: at_rest — a stored body is at rest at every run door
+                    geom_brep::recourse::at_rest(at)
+                )
             ),
             Self::PendingFace { face } => write!(
                 f,
@@ -432,6 +472,26 @@ impl MassPropsError {
                  greatest value, and the least is above the greatest, so no volume could. \
                  Recourse: give the least value first"
             ),
+            Self::NegativeTolerance { tolerance } => write!(
+                f,
+                "a claim on a volume was given a tolerance of {tolerance:e} m³, which is not \
+                 certainly zero or more. Recourse: give a tolerance of zero or more"
+            ),
+            Self::Undetermined {
+                volume: (lo, hi),
+                change,
+                holds_at,
+                eps,
+            } => {
+                write!(
+                    f,
+                    "whether the claim on the volume holds is not determined by the model: the \
+                     volume lies in [{lo:e}, {hi:e}] m³, and moving the boundary's points by \
+                     less than the model's tolerance could change it by {} m³. {}",
+                    rounded_up(*change),
+                    undetermined_recourse(*holds_at, *eps),
+                )
+            }
             Self::Poisoned { cause } => {
                 write!(
                     f,
@@ -458,6 +518,72 @@ impl MassPropsError {
 }
 
 geom_brep::ended_by_write!(MassPropsError);
+
+/// `x` to three significant figures, rounded up: a number offered where
+/// every value not below it works.
+fn rounded_up(x: f64) -> String {
+    three_figures(x, |told| told >= x)
+}
+
+/// `x` to three significant figures, rounded down.
+fn rounded_down(x: f64) -> String {
+    three_figures(x, |told| told <= x)
+}
+
+/// `x` at three significant figures, on the side of it that `sided` asks
+/// for: the nearest such number, or the next one along.
+fn three_figures(x: f64, sided: impl Fn(f64) -> bool) -> String {
+    let told = |x: f64| -> (String, f64) {
+        let text = format!("{x:.2e}");
+        let read = text.parse().unwrap_or(x);
+        (text, read)
+    };
+    let (nearest, read) = told(x);
+    if sided(read) || !x.is_finite() {
+        return nearest;
+    }
+    // Half a last figure to either side rounds to the neighbour there.
+    [
+        x * (1.0 + 5e-3),
+        x * (1.0 - 5e-3),
+        x * (1.0 + 1e-2),
+        x * (1.0 - 1e-2),
+    ]
+    .into_iter()
+    .map(told)
+    .find(|&(_, read)| sided(read))
+    .map_or_else(|| format!("{x:e}"), |(text, _)| text)
+}
+
+/// **What an undetermined claim's caller can change**
+/// ([`MassPropsError::Undetermined`], `[tolerance.recourse]`): the part or
+/// the bound, always; the claim's own room, at the least it would hold
+/// with; and the run's ε, where a smaller one a run admits decides the
+/// claim as it stands.
+pub(crate) fn undetermined_recourse(holds_at: HoldsAt, eps: Option<f64>) -> String {
+    let room = match holds_at {
+        HoldsAt::Tolerance(tolerance) => {
+            format!(
+                "give the claim a tolerance of at least {} m³",
+                rounded_up(tolerance)
+            )
+        }
+        HoldsAt::Range { lo, hi } => format!(
+            "widen its range to [{}, {}] m³",
+            rounded_down(lo),
+            rounded_up(hi)
+        ),
+    };
+    let finer = eps.map_or_else(String::new, |eps| {
+        let eps =
+            geom_core::Told::at_most(&eps, geom_core::told::Dimension::Length).of_the_tolerance();
+        format!(
+            ", or, to tell them apart this closely, tighten the tolerance to at most {}",
+            geom_core::Tell::told_in(&eps, geom_core::Notation::CANONICAL)
+        )
+    });
+    format!("Recourse: set the part and the bound farther apart, or {room}{finer}")
+}
 
 impl std::error::Error for MassPropsError {}
 
@@ -863,7 +989,9 @@ fn round_hook<T: AtRestPolicy>(
 ///
 /// [`MassPropsError`] where a face has no enclosure at all, a
 /// predicate's margin is poisoned, a resolution is finer than ε, which
-/// the model defines no measure to, or the budget is under one reading.
+/// the model defines no measure to, a claim is one no volume could answer
+/// ([`Claim::checked`]) or one the model does not determine
+/// ([`MassPropsError::Undetermined`]), or the budget is under one reading.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     body: &'b Body<T>,
@@ -874,6 +1002,10 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
 ) -> Result<(Stop, SignCertificate<'b, T>), MassPropsError> {
     if let Settle::Resolution(len) = question.settle {
         resolution_len(len, tol)?;
+    }
+    // A claim no volume could answer is refused before one is read.
+    if let Some(claim) = Claim::of(question.settle) {
+        claim.checked()?;
     }
     let mut certificate = SignCertificate::at_round_zero(
         body,
@@ -888,75 +1020,397 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     Ok((stop, certificate))
 }
 
-/// [`SignCertificate::settle_on`]'s walk for a predicate read off the
-/// volume enclosure ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`]): the
-/// question's faces refined widest first ([`walk_set`]), until `step`
-/// settles or stops in the band, or the question can refine no further.
-///
-/// **A settlement is read as the scalar reads a volume's sign**
-/// ([`volume_sign`]). Where the scalar's sums are
-/// enclosures, the walk's own settlement stands. Where they round, it is
-/// confirmed on the round re-derived in interval arithmetic
-/// ([`rederive`], through the scalar's own lane), whatever lane the
-/// walk was measured through, as a sign is ([`Round::certify`]): `step`
-/// reads the re-derived enclosure again, its ends carried into the
-/// scalar as computed values and metered over the area's upper end. A
-/// settlement the re-derivation does not confirm refines on, and a
-/// re-derivation that does not certify confirms nothing. At a dual,
-/// whose lane holds no values, the walk's own enclosure is read again.
+/// **What a move of the boundary's points by less than ε changes the
+/// volume of a walk's faces by** (`geom_brep::boundary_move`):
+/// `ε·A + rest`, the area read at a round and the rest once, off the
+/// faces and edges as they are stored. Read over the faces walked, whose
+/// boundary is the measured solid's.
+#[derive(Clone, Copy, Debug)]
+struct BoundaryChange {
+    eps: f64,
+    /// Every edge's, and what each face adds past `ε·A`.
+    rest: f64,
+}
+
+impl BoundaryChange {
+    /// The bound at a round that measured the area as `area`, from above:
+    /// at the area's upper end, and at its lower end, which no later round
+    /// goes under. `None` for an area that is not certified, whose ends
+    /// bound nothing.
+    fn at(self, area: Interval) -> Option<(f64, f64)> {
+        // from_f64: concrete — an f64 bound, as its point
+        let at = Interval::from_f64;
+        let of = |area: f64| certified_hi(at(self.eps) * at(area) + at(self.rest));
+        area.is_certified()
+            .then(|| (of(certified_hi(area)), of(certified_lo(area).max(0.0))))
+    }
+}
+
+/// **[`BoundaryChange`] over `runs`** for a move of less than `within`,
+/// the run's ε or a finer one that a claim is offered,
+/// every number of the stored
+/// geometry read through `lane` as its bracket: each edge once, however
+/// many of the faces it bounds, and each face's own.
 ///
 /// # Errors
 ///
-/// [`MassPropsError`] where the re-derivation refuses a face, the
-/// predicate's margin is poisoned, or the walk runs out undecided on a
-/// face a later round refused outright.
-fn deciding_walk<T: AtRestPolicy>(
-    certificate: &mut SignCertificate<'_, T>,
-    step: impl Fn(VolumeEnclosure<T>) -> settle::Step,
-) -> Result<Stop, MassPropsError> {
-    let walked = walk_set(&mut [&mut *certificate], |rounds| {
-        let round = &rounds[0];
-        let read = match step(round.props().enclosure()) {
-            settled @ settle::Step::Settled(_) => match volume_sign::<T>() {
-                VolumeSignRead::OwnSum => settled,
-                VolumeSignRead::AtBase => step(round.props().enclosure()),
-                VolumeSignRead::Rederived(lane) => {
-                    match lane.rederive(round.body, round.band, round.tol, round.runs, true) {
-                        Ok(Rederived { volume, area, .. }) => {
-                            match volume.ends().zip(area.ends()) {
-                                Some((volume, area)) => step(VolumeEnclosure {
-                                    // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
-                                    //   a bracket end held as a T field
-                                    volume_lo: T::from_computed(volume.lo()),
-                                    volume_hi: T::from_computed(volume.hi()),
-                                    surface_area: T::from_computed(area.hi()),
-                                }),
-                                None => settle::Step::Refine,
-                            }
-                        }
-                        Err(source) => return Ask::Decided(Err(source)),
-                    }
-                }
-            },
-            read => read,
+/// The refusal of a face whose kind no bound is read for, or whose closed
+/// form does not hold at the interval scalar ([`rederive`]).
+fn boundary_change<T: geom_core::Certifies>(
+    body: &Body<T>,
+    band: Band,
+    within: Length,
+    lane: QuadLane<T>,
+    runs: &[FaceRun<T>],
+) -> Result<BoundaryChange, MassPropsError> {
+    use geom_brep::boundary_move::{edge_change, face_excess};
+    let eps = within.meters();
+    let mut rest = 0.0f64;
+    let mut edges = std::collections::BTreeSet::new();
+    for run in runs {
+        let refused = |source| MassPropsError::Face {
+            face: run.face,
+            source,
         };
-        match read {
-            settle::Step::Settled(holds) => {
-                Ask::Decided(Ok(Stop::Settled(SettleVerdict::Holds(holds))))
+        let face = body.proven_face(run.face);
+        let surface = face.expect_described();
+        let loops = flat_loops(face)?;
+        let lifted: Vec<Vec<LoopEdge<Interval>>> = loops
+            .iter()
+            .map(|(edges, _)| edges.iter().map(|e| lane.lift_edge(e)).collect())
+            .collect();
+        for (at, (_, halves)) in lifted.iter().zip(&loops) {
+            for (e, half) in at.iter().zip(halves) {
+                if edges.insert(
+                    crate::live::proven(&body.half_edges, *half, crate::entity::EntityId::HalfEdge)
+                        .edge,
+                ) {
+                    rest = interval::add_up(rest, edge_change(e, eps).map_err(refused)?);
+                }
             }
-            settle::Step::Band => Ask::Decided(Ok(Stop::Band)),
-            settle::Step::Poisoned(cause) => Ask::Decided(Err(MassPropsError::Poisoned { cause })),
-            settle::Step::Empty => Ask::Decided(Err(MassPropsError::EmptyContains)),
-            settle::Step::Refine => Ask::Refine(vec![true]),
+        }
+        // A plane adds nothing past its area.
+        if matches!(surface, Surface::Plane { .. }) {
+            continue;
+        }
+        let area = match run.contribution.enclosure {
+            Some((_, area)) => area,
+            None => lifted_closed_form(body, band, lane, run)?.0.1,
+        };
+        let excess = face_excess(&lane.lift_surface(surface), &lifted, area, eps);
+        rest = interval::add_up(rest, excess.map_err(refused)?);
+    }
+    Ok(BoundaryChange { eps, rest })
+}
+
+/// The share of the change that a bracket may be wide by when an
+/// undetermined claim is told what it would hold at ([`claim_walk`]): the
+/// number told is over the least by no more than it. A means, that sets
+/// how close the number is and how far a walk goes on for it.
+const TOLD_WITHIN: f64 = 1.0 / 8.0;
+
+/// **A claim read at one round** ([`claim_walk`]).
+#[derive(Debug)]
+struct ClaimRound {
+    step: settle::Step,
+    /// What a refusal is told off: the volume and the area as they were
+    /// enclosed, and the change at that area.
+    volume: Interval,
+    area: Interval,
+    change: f64,
+    /// The change at the area's lower end ([`BoundaryChange::at`]).
+    least_change: f64,
+}
+
+impl ClaimRound {
+    /// How far what a refusal is told may stand over the least.
+    fn width(&self) -> f64 {
+        // from_f64: concrete — an f64 bound, as its point
+        let at = Interval::from_f64;
+        let volume = at(certified_hi(self.volume)) - at(certified_lo(self.volume));
+        certified_hi(volume + (at(self.change) - at(self.least_change)))
+    }
+
+    /// Narrow enough to tell a refusal off ([`TOLD_WITHIN`]).
+    fn tells(&self) -> bool {
+        self.width() <= TOLD_WITHIN * self.change
+    }
+}
+
+/// **The narrowest round read since no narrower one could decide the
+/// claim**, that round among them: what its refusal is told off, whatever
+/// a later round meets. `None` while one could.
+#[derive(Debug, Default)]
+struct Told(Option<ClaimRound>);
+
+impl Told {
+    /// Takes the walk's next round: the walk's answer where the round has
+    /// one, and `None` where it has not. A round that refuses is no answer
+    /// once the claim is undetermined.
+    fn take(
+        &mut self,
+        read: Result<Option<ClaimRound>, MassPropsError>,
+    ) -> Option<Result<Stop, MassPropsError>> {
+        let refused = |refusal| self.0.is_none().then_some(Err(refusal));
+        let read = match read {
+            Ok(read) => read?,
+            Err(refusal) => return refused(refusal),
+        };
+        match read.step {
+            settle::Step::Settled(holds) => {
+                return Some(Ok(Stop::Settled(SettleVerdict::Holds(holds))));
+            }
+            settle::Step::Poisoned(cause) => {
+                return refused(MassPropsError::Poisoned { cause });
+            }
+            settle::Step::Open(open) => {
+                let narrower = match &self.0 {
+                    Some(held) => read.width() < held.width(),
+                    None => !open.could(),
+                };
+                if narrower {
+                    self.0 = Some(read);
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether `read`, off sums that round, is worth deriving again.
+    fn looks_at(&self, read: &ClaimRound) -> bool {
+        match read.step {
+            settle::Step::Open(_) if self.0.is_some() => read.tells(),
+            settle::Step::Open(open) => !open.could(),
+            _ => true,
+        }
+    }
+}
+
+/// **[`SignCertificate::settle_on`]'s walk for a claim on the volume**
+/// ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`]): the
+/// question's faces refined widest first ([`walk_set`]), until the claim
+/// ([`Claim::step`]) is decided, until no narrower enclosure could decide
+/// it, or until the question can refine no further.
+///
+/// **A claim that no narrower enclosure could decide is undetermined from
+/// that round on**, and what it would hold at is read off the bracket. So
+/// the walk goes on refining, for that number alone, until the bracket is
+/// narrow beside the change ([`TOLD_WITHIN`]), and tells it off the
+/// narrowest bracket it reached: that one where the budget ends first, or
+/// nothing is left to refine. A later round that decides the claim after
+/// all, by rounding, is a proof, and it stands.
+///
+/// **A claim is read as the scalar reads a volume's sign**
+/// ([`volume_sign`]). Where the scalar's sums are enclosures, the walk's
+/// own sum is read at the scalar. Where they round, the walk's sum says
+/// when to look, and what it says is confirmed, or not, on the round
+/// re-derived in interval arithmetic ([`rederive`], through the scalar's
+/// own lane), the claim's own numbers read as their points; a reading the
+/// re-derivation does not confirm refines on, and where nothing is left to
+/// refine the re-derivation is read once more, since it may decide what
+/// the rounded sum did not. At a dual, whose lane holds no values, the
+/// claim is its base's ([`AtRestPolicy::claim_at_base`]).
+///
+/// # Errors
+///
+/// [`MassPropsError::Undetermined`] where no narrower enclosure could
+/// decide the claim, and otherwise where the re-derivation refuses a face,
+/// a margin is poisoned, a face has no [`BoundaryChange`], or the walk
+/// runs out undecided on a face a later round refused outright.
+fn claim_walk<T: AtRestPolicy>(
+    certificate: &mut SignCertificate<'_, T>,
+    claim: Claim<T>,
+) -> Result<Stop, MassPropsError> {
+    let (band, tol) = (certificate.band, certificate.tol);
+    let Some(lane) = T::quad_lane() else {
+        let faces: Vec<FaceKey> = certificate.runs.iter().map(|run| run.face).collect();
+        let Some(crate::lane_seal::BaseClaim(stop)) = T::claim_at_base(
+            crate::lane_seal::Token(()),
+            certificate.body,
+            &faces,
+            band,
+            tol,
+            crate::lane_seal::BaseClaimed(claim),
+        ) else {
+            unreachable!("a scalar with no quadrature lane reads a claim at its base")
+        };
+        return stop;
+    };
+    let change = lane.boundary_change(
+        certificate.body,
+        band,
+        Length::from_meters(tol.eps()),
+        &certificate.runs,
+    )?;
+    let certified = claim.read_by(|x| lane.lift(x));
+    // A round's reading; `None` where its area is not certified.
+    let own = |round: &Round<'_, '_, T>| {
+        let props = round.props();
+        let e = props.enclosure();
+        let pad = Interval::from_bounds(-props.area_pad, props.area_pad);
+        let area = lane.lift(props.surface_area) + pad;
+        let (change, least_change) = change.at(area)?;
+        Some(ClaimRound {
+            step: claim.step(ClaimReading {
+                lo: e.volume_lo,
+                hi: e.volume_hi,
+                change,
+                least_change,
+            }),
+            volume: Interval::from_bounds(
+                certified_lo(lane.lift(e.volume_lo)),
+                certified_hi(lane.lift(e.volume_hi)),
+            ),
+            area,
+            change,
+            least_change,
+        })
+    };
+    let rederived = |round: &Round<'_, '_, T>| {
+        let Rederived { volume, area, .. } =
+            lane.rederive(round.body, round.band, round.tol, round.runs, true)?;
+        Ok(change
+            .at(area)
+            .filter(|_| volume.is_certified())
+            .map(|(change, least_change)| ClaimRound {
+                step: certified.step(ClaimReading {
+                    // from_f64: concrete — an f64 bound, as its point
+                    lo: Interval::from_f64(certified_lo(volume)),
+                    // from_f64: concrete — an f64 bound, as its point
+                    hi: Interval::from_f64(certified_hi(volume)),
+                    change,
+                    least_change,
+                }),
+                volume,
+                area,
+                change,
+                least_change,
+            }))
+    };
+    let rounds_here = matches!(volume_sign::<T>(), VolumeSignRead::Rederived(_));
+    let mut told = Told::default();
+    let walked = walk_set(&mut [&mut *certificate], |rounds| {
+        let read = match own(&rounds[0]) {
+            Some(read) if rounds_here => {
+                if !told.looks_at(&read) {
+                    return Ask::Refine(vec![true]);
+                }
+                rederived(&rounds[0])
+            }
+            read => Ok(read),
+        };
+        match told.take(read) {
+            Some(answer) => Ask::Decided(Some(answer)),
+            None if told.0.as_ref().is_some_and(ClaimRound::tells) => Ask::Decided(None),
+            None => Ask::Refine(vec![true]),
         }
     });
-    match walked {
-        Walked::Decided(stop) => stop,
-        Walked::Exhausted { refused } => match refused.into_iter().next() {
-            Some((_, refusal)) => Err(refusal),
-            None => Ok(certificate.ran_out()),
-        },
+    let refusal = match walked {
+        Walked::Decided(Some(answer)) => return answer,
+        Walked::Decided(None) => None,
+        Walked::Exhausted { refused } => {
+            if rounds_here
+                && let Some(answer) = told.take(rederived(&Round {
+                    body: certificate.body,
+                    band,
+                    tol,
+                    runs: &certificate.runs,
+                }))
+            {
+                return answer;
+            }
+            refused.into_iter().next()
+        }
+    };
+    match (told.0, refusal) {
+        (Some(told), _) => Err(undetermined(certified, &told, tol.eps(), band, |eps| {
+            let finer = lane.boundary_change(
+                certificate.body,
+                band,
+                Length::from_meters(eps),
+                &certificate.runs,
+            );
+            finer.ok()?.at(told.area).map(|(change, _)| change)
+        })),
+        (None, Some((_, refusal))) => Err(refusal),
+        (None, None) => Ok(certificate.ran_out()),
     }
+}
+
+/// **The refusal of a claim no narrower enclosure could decide**, told off
+/// the round `at`: what it would hold at ([`Claim::holds_at`]), and an ε
+/// that decides it as it stands, where one is found. The volume has to be
+/// clear of the claim's bound ([`Claim::clearance`]) by more than a move
+/// of that ε changes it, which `change_at` reads off the same body.
+///
+/// The first ε read is the run's own, scaled by the clearance over the
+/// change. That is nearly it, the change being nearly linear in ε; a
+/// second is scaled again by what the first was short, and there is no
+/// third.
+fn undetermined(
+    claim: Claim<Interval>,
+    at: &ClaimRound,
+    eps: f64,
+    band: Band,
+    change_at: impl Fn(f64) -> Option<f64>,
+) -> MassPropsError {
+    let volume = (certified_lo(at.volume), certified_hi(at.volume));
+    let finer = claim.clearance(volume).and_then(|clear| {
+        // from_f64: concrete — an f64 bound, as its point
+        let point = Interval::from_f64;
+        let (mut finer, mut change) = (eps, at.change);
+        for _ in 0..2 {
+            finer = certified_lo(point(finer) * point(clear) / point(change));
+            if !(finer < eps && finer > geom_core::tolerance::eps_min(band.k())) {
+                return None;
+            }
+            change = change_at(finer)?;
+            if change < clear {
+                return Some(finer);
+            }
+        }
+        None
+    });
+    MassPropsError::Undetermined {
+        volume,
+        change: at.change,
+        holds_at: claim.holds_at(volume, at.change),
+        eps: finer,
+    }
+}
+
+/// **A claim on the volume read at the base of a dual** (the dual arm of
+/// [`AtRestPolicy::claim_at_base`]): `body` copied out, `faces` read there
+/// from round 0 under the kernel's budget, and the claim walked over them
+/// as the base walks one, its numbers at their base values. A dual's own
+/// walk reads closed forms alone, so its base has nothing the budget could
+/// run out on. Where the base refuses the copy, so is the claim
+/// ([`MassPropsError::BaseUncopied`]).
+fn base_claim<T>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    band: Band,
+    tol: Tol,
+    claim: Claim<T>,
+) -> Result<Stop, MassPropsError>
+where
+    T: AtRestPolicy,
+    T::Value: AtRestPolicy,
+{
+    let base =
+        crate::copy_out::copied_out(body, tol).map_err(|source| MassPropsError::BaseUncopied {
+            source: Box::new(source),
+        })?;
+    let mut certificate = SignCertificate::at_round_zero(
+        &base,
+        faces,
+        band,
+        tol,
+        <T::Value as AtRestPolicy>::quad_lane(),
+        FaceWalk::Mapped,
+        Budget::KERNEL,
+    )?;
+    claim_walk(&mut certificate, claim.read_by(T::without_tangent))
 }
 
 /// **What a set walk's question answers at a round** ([`walk_set`]).
@@ -1515,23 +1969,25 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// **A deciding predicate over this certificate's faces**, walked on
     /// from where they stand: refined widest first within the question's
     /// budget ([`walk_set`]), until the predicate settles
-    /// ([`Stop::Settled`]) or the enclosure lies wholly in its band
-    /// ([`Stop::Band`]), or the question can refine no further
-    /// ([`Stop::Wall`] where its budget ran out, [`Stop::Floor`] where no
-    /// face or cell could refine). [`Settle::Sign`]
-    /// is [`role_walk_set`]'s, certified through the scalar's own lane.
+    /// ([`Stop::Settled`]), or no narrower enclosure could settle it, or
+    /// the question can refine no further ([`Stop::Wall`] where its budget
+    /// ran out, [`Stop::Floor`] where no face or cell could refine).
+    /// [`Settle::Sign`] is [`role_walk_set`]'s, certified through the
+    /// scalar's own lane, and stops at [`Stop::Band`] where no narrower
+    /// enclosure helps; a claim on the volume is [`claim_walk`]'s, and
+    /// refuses there.
     ///
     /// # Errors
     ///
-    /// [`MassPropsError`] where a predicate's margin is poisoned, or a
-    /// face the decision needs refused.
+    /// [`MassPropsError`] where a predicate's margin is poisoned, a face
+    /// the decision needs refused, or the model does not determine a claim
+    /// ([`MassPropsError::Undetermined`]).
     ///
     /// # Panics
     ///
     /// On [`Settle::Resolution`], which decides nothing and is no walk's
     /// question: its callers size the faces instead.
     pub(crate) fn settle_on(&mut self, settle: Settle<T>) -> Result<Stop, MassPropsError> {
-        let band = self.band;
         match settle {
             Settle::Resolution(len) => {
                 unreachable!("a resolution of {len:?} sizes faces; it is no walk's question")
@@ -1553,14 +2009,11 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
                     Err(RoleWalkRefusal::Unread { .. }) => Ok(self.ran_out()),
                 }
             }
-            Settle::AtMost { bound, name } => deciding_walk(self, |e| {
-                settle::relation_step(e, RelOp::Le, bound, name, band)
-            }),
-            Settle::AtLeast { bound, name } => deciding_walk(self, |e| {
-                settle::relation_step(e, RelOp::Ge, bound, name, band)
-            }),
-            Settle::Contains { lo, hi, name } => {
-                deciding_walk(self, |e| settle::contains_step(e, lo, hi, name, band))
+            Settle::AtMost { .. } | Settle::AtLeast { .. } | Settle::Contains { .. } => {
+                let Some(claim) = Claim::of(settle) else {
+                    unreachable!("each of these is a claim on the volume")
+                };
+                claim_walk(self, claim)
             }
         }
     }
@@ -2685,9 +3138,13 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     ///
     /// [`MassPropsError`], as [`crate::mass_properties`]: a deciding
     /// predicate still undecided where the question can refine no further
-    /// is [`MassPropsError::Undecided`].
+    /// is [`MassPropsError::Undecided`], and a claim the model does not
+    /// determine [`MassPropsError::Undetermined`].
     pub fn measure(mut self, question: Question<T>) -> Result<MassMeasurement<T>, MassPropsError> {
         let deciding = !matches!(question.settle, Settle::Resolution(_));
+        if let Some(claim) = Claim::of(question.settle) {
+            claim.checked()?;
+        }
         self.ask(question.budget)?;
         let stop = self.settle_to(question.settle)?;
         self.answer(deciding, stop)
@@ -4007,29 +4464,41 @@ mod measure_door_rows {
         )
     }
 
-    fn stop(body: &Body<f64>, settle: Settle<f64>) -> Stop {
+    fn at_most<T: Real>(bound: T, tolerance: T) -> Settle<T> {
+        Settle::AtMost {
+            bound,
+            tolerance,
+            name: geom_core::test_support::StandIn::Reading.erased(),
+        }
+    }
+
+    fn at_least<T: Real>(bound: T, tolerance: T) -> Settle<T> {
+        Settle::AtLeast {
+            bound,
+            tolerance,
+            name: geom_core::test_support::StandIn::Reading.erased(),
+        }
+    }
+
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: `measure_to`'s own bound, in its rows
+    fn asked<T: AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        faces: &[FaceKey],
+        settle: Settle<T>,
+    ) -> Result<Stop, MassPropsError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band builds");
-        let faces = crate::query::all_faces(body);
         let question = settle.within(crate::test_support::pinned_budget());
-        measure_to(body, &faces, band, tol, question)
-            .expect("the cube measures")
-            .0
+        measure_to(body, faces, band, tol, question).map(|(stop, _)| stop)
+    }
+
+    fn stop(body: &Body<f64>, settle: Settle<f64>) -> Stop {
+        asked(body, &crate::query::all_faces(body), settle).expect("the cube measures")
     }
 
     #[test]
     fn each_predicate_reads_the_cube_as_its_closed_form_says() {
         let cube = unit_cube();
-        let relation = |op, bound| match op {
-            RelOp::Le => Settle::AtMost {
-                bound,
-                name: geom_core::test_support::StandIn::Reading.erased(),
-            },
-            RelOp::Ge => Settle::AtLeast {
-                bound,
-                name: geom_core::test_support::StandIn::Reading.erased(),
-            },
-        };
         // ε itself: the finest resolution offered, which a closed form
         // meets.
         let len = Length::from_meters(Tol::witness().eps());
@@ -4049,16 +4518,15 @@ mod measure_door_rows {
             "sign"
         );
         assert_eq!(
-            stop(&cube, relation(RelOp::Le, 2.0)),
+            stop(&cube, at_most(2.0, 0.0)),
             Stop::Settled(SettleVerdict::Holds(true)),
             "V ≤ 2"
         );
         assert_eq!(
-            stop(&cube, relation(RelOp::Ge, 2.0)),
+            stop(&cube, at_least(2.0, 0.0)),
             Stop::Settled(SettleVerdict::Holds(false)),
             "V ≥ 2"
         );
-        assert_eq!(stop(&cube, relation(RelOp::Le, 1.0)), Stop::Band, "V ≤ 1");
         assert_eq!(
             stop(
                 &cube,
@@ -4073,9 +4541,330 @@ mod measure_door_rows {
         );
     }
 
+    /// The [`MassPropsError::Undetermined`] an ask answers with: the
+    /// change and what the claim would hold at.
+    fn undetermined(
+        what: &str,
+        answer: &Result<Stop, MassPropsError>,
+    ) -> (f64, HoldsAt, Option<f64>) {
+        match *answer {
+            Err(MassPropsError::Undetermined {
+                change,
+                holds_at,
+                eps,
+                ..
+            }) => (change, holds_at, eps),
+            _ => panic!("{what}: the model does not determine it: {answer:?}"),
+        }
+    }
+
+    const HOLDS: Result<Stop, MassPropsError> = Ok(Stop::Settled(SettleVerdict::Holds(true)));
+    const FAILS: Result<Stop, MassPropsError> = Ok(Stop::Settled(SettleVerdict::Holds(false)));
+
+    /// **A claim at the volume itself is undetermined, and holds at the
+    /// tolerance it is told**: a move of the unit cube's faces by less
+    /// than ε changes its volume by six faces of ε and a little round its
+    /// edges, so the claim says so, and typed back with that it holds.
+    ///
+    /// Red where a claim is held against a band as a mean thickness, where
+    /// the change is left out, and where the tolerance told is short.
+    #[test]
+    fn a_claim_at_the_volume_itself_is_told_what_it_would_hold_at() {
+        // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: `measure_to`'s own bound, in its rows
+        fn row<T: AtRestPolicy + geom_core::Bounds>() {
+            let c = T::from_f64;
+            let cube = crate::test_support_fixtures::brick::<T>(
+                (0.0, 1.0),
+                (0.0, 1.0),
+                (0.0, 1.0),
+                Tol::witness(),
+            );
+            let faces = crate::query::all_faces(&cube);
+            let eps = Tol::witness().eps();
+            let ask = |settle| asked(&cube, &faces, settle);
+            for claim in [at_most::<T>, at_least::<T>] {
+                let (change, holds_at, finer) =
+                    undetermined("V against V", &ask(claim(c(1.0), T::zero())));
+                assert!(
+                    change >= 6.0 * eps && change <= 6.0 * eps * (1.0 + 10.0 * eps),
+                    "{change:e} is six faces' and their edges'"
+                );
+                let HoldsAt::Tolerance(least) = holds_at else {
+                    panic!("a relation is told a tolerance")
+                };
+                assert!((change..=change * 1.001).contains(&least), "{least:e}");
+                assert_eq!(finer, None, "no ε decides a volume at its own bound");
+                assert_eq!(ask(claim(c(1.0), c(least))), HOLDS, "at what it was told");
+                undetermined("short of it", &ask(claim(c(1.0), c(0.99 * least))));
+            }
+            // Half of the change from its bound, the claim is told the ε
+            // that decides it too: half the run's, and the little more that
+            // the edges' share leaves, being less than halved.
+            let (_, _, finer) =
+                undetermined("near V", &ask(at_most(c(1.0 + 3.0 * eps), T::zero())));
+            let finer = finer.expect("a finer ε decides it");
+            assert!((0.499..0.501).contains(&(finer / eps)), "{finer:e}");
+        }
+        row::<f64>();
+        row::<Interval>();
+        // A dual's claim is its base's.
+        row::<geom_core::Dual64>();
+    }
+
+    /// **An ε is offered where the change at it clears the bound, and only
+    /// there**: a claim clear of its bound by a quarter of the change is
+    /// offered a quarter of ε where the change is linear in it, less where
+    /// the first read falls short, and none where the second does too, or
+    /// where the change has no bound there.
+    ///
+    /// Red where the ε scaled off the run's is offered unread.
+    #[test]
+    fn an_eps_is_offered_only_where_the_change_at_it_clears() {
+        let claim = super::Claim::of(at_most(1.0, 0.0)).expect("a claim");
+        let eps = Tol::witness().eps();
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let change = 8.0 * eps;
+        let read = super::ClaimRound {
+            step: super::settle::Step::Settled(false),
+            volume: Interval::from_f64(1.0 + 2.0 * eps),
+            area: Interval::from_f64(8.0),
+            change,
+            least_change: change,
+        };
+        let offered = |change_at: &dyn Fn(f64) -> Option<f64>| {
+            let claim = claim.read_by(Interval::from_f64);
+            match super::undetermined(claim, &read, eps, band, change_at) {
+                MassPropsError::Undetermined { eps: finer, .. } => finer.map(|e| e / eps),
+                other => panic!("{other:?}"),
+            }
+        };
+        let linear = offered(&|e| Some(7.99 * e)).expect("linear");
+        assert!((0.24..0.26).contains(&linear), "{linear}");
+        // A tenth over linear below ε, whatever ε is.
+        let short = offered(&|e| Some(8.79 * e)).expect("the second read clears");
+        assert!((0.22..0.24).contains(&short), "{short}");
+        assert_eq!(offered(&|_| Some(change)), None, "it never shrinks");
+        assert_eq!(offered(&|_| None), None, "no bound there");
+    }
+
+    /// **The area a move sweeps is read at its upper end**, and the least
+    /// a later round could read at its lower one; an area that is not
+    /// certified bounds nothing.
+    ///
+    /// Red where either is read at the other's end.
+    #[test]
+    fn a_moves_change_is_read_at_both_ends_of_the_area() {
+        let change = super::BoundaryChange {
+            eps: 0.5,
+            rest: 1.0,
+        };
+        let near = |read: f64, of: f64| read >= of && read <= of * (1.0 + 1e-12);
+        let (at, least) = change
+            .at(Interval::from_bounds(2.0, 4.0))
+            .expect("certified");
+        assert!(near(at, 3.0) && near(least, 2.0), "{at} and {least}");
+        assert_eq!(change.at(Interval::from_f64(f64::NAN)), None);
+    }
+
+    /// **A plate held to a volume, within a tolerance and with none**: a
+    /// plate 100 × 100 × 10 mm against its own 100 cm³ (all in the run's
+    /// ε, whose default makes the tolerance 0.1 cm³ and the two
+    /// oversizes 1 µm and 20 µm). As drawn it is held to its limit exactly
+    /// only within the 0.024 mm³ its faces are known to.
+    ///
+    /// Red where the tolerance is not read, and where the enclosure is not
+    /// widened by what a move of the faces changes.
+    #[test]
+    fn a_plate_is_held_to_its_volume_within_the_tolerance_claimed() {
+        // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: `measure_to`'s own bound, in its rows
+        fn row<T: AtRestPolicy + geom_core::Bounds>() {
+            let tol = Tol::witness();
+            let eps = tol.eps();
+            let c = T::from_f64;
+            let (limit, within) = (c(1e-4), c(100.0 * eps));
+            for (what, thick, loose, exact) in [
+                ("9 mm", 0.009, HOLDS, Some(HOLDS)),
+                ("as drawn", 0.01, HOLDS, None),
+                ("1 µm over", 0.01 + 1e3 * eps, HOLDS, Some(FAILS)),
+                ("20 µm over", 0.01 + 2e4 * eps, FAILS, Some(FAILS)),
+            ] {
+                let plate = crate::test_support_fixtures::brick::<T>(
+                    (0.0, 0.1),
+                    (0.0, 0.1),
+                    (0.0, thick),
+                    tol,
+                );
+                let faces = crate::query::all_faces(&plate);
+                let ask = |tolerance| asked(&plate, &faces, at_most(limit, tolerance));
+                assert_eq!(ask(within), loose, "{what}, within a tolerance");
+                let answer = ask(T::zero());
+                if let Some(exact) = exact {
+                    assert_eq!(answer, exact, "{what}, exactly");
+                    continue;
+                }
+                // `ε·A` is 0.024 m²·ε: 0.024 mm³ at the default.
+                let (_, holds_at, _) = undetermined(what, &answer);
+                let HoldsAt::Tolerance(least) = holds_at else {
+                    panic!("a relation is told a tolerance")
+                };
+                let faces_alone = 0.024 * eps;
+                assert!(
+                    least > faces_alone && least < 1.001 * faces_alone + 1e-18,
+                    "{what}: {least:e} against {faces_alone:e}"
+                );
+            }
+        }
+        row::<f64>();
+        row::<Interval>();
+    }
+
+    /// **A sheet thinner than a move is still held to what it may come
+    /// to**: a metre-square sheet 11ε thick is known to 2 m²·ε and a
+    /// little, whatever its own volume is.
+    #[test]
+    fn a_thin_sheet_is_known_to_its_two_faces() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let sheet = crate::test_support_fixtures::brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 11.0 * eps),
+            tol,
+        );
+        let faces = crate::query::all_faces(&sheet);
+        let ask = |tolerance| asked(&sheet, &faces, at_most(11.0 * eps, tolerance));
+        assert_eq!(ask(2.001 * eps), HOLDS, "within its two faces");
+        undetermined("within less", &ask(1.999 * eps));
+        assert_eq!(
+            asked(&sheet, &faces, at_most(8.0 * eps, 0.0)),
+            FAILS,
+            "past its limit by more than a move changes"
+        );
+    }
+
+    /// **A body with no faces has a volume of zero, and a claim on it is
+    /// answered**: nothing moves, so it is known exactly. Red where the
+    /// comparison divides by the area.
+    #[test]
+    fn an_empty_body_is_held_to_its_zero_volume() {
+        // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: `measure_to`'s own bound, in its rows
+        fn row<T: AtRestPolicy + geom_core::Bounds>() {
+            let empty = Body::<T>::new();
+            let zero = T::zero();
+            assert_eq!(asked(&empty, &[], at_most(zero, zero)), HOLDS, "≤ 0");
+            assert_eq!(asked(&empty, &[], at_least(zero, zero)), HOLDS, "≥ 0");
+            assert_eq!(
+                asked(&empty, &[], at_least(T::from_f64(1e-30), zero)),
+                FAILS,
+                "≥ 1e-30"
+            );
+        }
+        row::<f64>();
+        row::<Interval>();
+        row::<geom_core::Dual64>();
+    }
+
+    /// **A negative tolerance is refused, and zero is not**, before any
+    /// volume is read, and at any size: no band stands between them.
+    #[test]
+    fn a_negative_tolerance_is_refused() {
+        let cube = unit_cube();
+        let faces = crate::query::all_faces(&cube);
+        for claim in [at_most::<f64>, at_least] {
+            for tolerance in [-1.0, -1e-300] {
+                let refused = asked(&cube, &faces, claim(2.0, tolerance));
+                assert!(
+                    matches!(refused, Err(MassPropsError::NegativeTolerance { .. })),
+                    "{tolerance:e}: {refused:?}"
+                );
+            }
+            let poisoned = asked(&cube, &faces, claim(2.0, f64::NAN));
+            assert!(
+                matches!(poisoned, Err(MassPropsError::Poisoned { .. })),
+                "a tolerance that is no number: {poisoned:?}"
+            );
+        }
+        assert_eq!(asked(&cube, &faces, at_most(2.0, 0.0)), HOLDS);
+    }
+
+    /// **No multiple of ε times the area bounds what a move changes, and a
+    /// claim is not held as though one did.** Two tetrahedra the at-rest
+    /// gate keeps: a hair a few ε across, whose volume a move changes by
+    /// 2.645·ε·A, and the regular one 10ε wide, by 1.246·ε·A. The factor
+    /// `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
+    /// many ε·A is undetermined on both.
+    ///
+    /// Red where an edge adds nothing to the change.
+    #[test]
+    fn a_hair_is_not_held_within_a_multiple_of_its_area() {
+        let tol = Tol::witness();
+        let (eps, k) = (tol.eps(), tol.k());
+        let (width, third) = (k * eps, core::f64::consts::PI / 3.0);
+        // A regular tetrahedron stands √(2/3) of its edge tall, and its
+        // least width, between opposite edges, is 1/√2 of it.
+        let edge = width * 2.0f64.sqrt();
+        let (ring, tall) = (edge / 3.0f64.sqrt(), edge * (2.0f64 / 3.0).sqrt());
+        let round = [0.0, 1.0, 2.0].map(|i| {
+            let (s, c) = Real::sin_cos(2.0 * third * i);
+            [ring * c, ring * s, -tall]
+        });
+        // How far the volume does change, over ε·A.
+        for (what, base, changes) in [
+            (
+                "the hair",
+                [
+                    [
+                        -1.415_426_043_702_229_7,
+                        0.822_326_276_293_255_4,
+                        -2_376.920_498_520_087_7,
+                    ],
+                    [
+                        -1.268_187_158_447_329_7,
+                        -0.507_411_687_462_427,
+                        463.773_212_127_434_5,
+                    ],
+                    [
+                        -0.661_703_124_032_549,
+                        0.496_910_230_747_216_24,
+                        2_148.324_493_519_963,
+                    ],
+                ]
+                .map(|corner| corner.map(|x| x * eps)),
+                2.645,
+            ),
+            ("the regular one", round, 1.246),
+        ] {
+            let body = crate::test_support_meeting::apex_pyramid_kept(
+                &base,
+                &crate::test_support_meeting::Pose::turn(
+                    "as drawn",
+                    [0.0, 0.0, 1.0],
+                    0.0,
+                    [0.0; 3],
+                ),
+                tol,
+            )
+            .unwrap_or_else(|e| panic!("{what}: the gate keeps it: {e:?}"));
+            let faces = crate::query::all_faces(&body);
+            let props = crate::test_support::pinned_volume(what, &body, tol);
+            let (volume, ea) = (props.volume, eps * props.surface_area);
+            let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
+            assert!(candidate < changes, "{what}: the factor is short of it");
+            let ask = |tolerance| asked(&body, &faces, at_most(volume, tolerance));
+            let (change, ..) = undetermined(what, &ask(candidate * ea));
+            println!(
+                "{what}: a move changes {changes}, and the bound is {}",
+                change / ea
+            );
+            assert!(change >= changes * 0.999 * ea, "{what}: {}", change / ea);
+            assert_eq!(ask(1.001 * change), HOLDS, "{what}: within the bound");
+        }
+    }
+
     /// **A containment whose least volume is above its greatest names no
     /// volume**: the door refuses it, typed, before reading any volume
-    /// against it.
+    /// against it, however little apart the two are, and on a body with
+    /// no area too.
     #[test]
     fn a_containment_with_its_ends_reversed_is_refused() {
         let tol = Tol::witness();
@@ -4091,6 +4880,26 @@ mod measure_door_rows {
         let refusal = measure_to(&cube, &faces, band, tol, question)
             .expect_err("an empty containment is refused");
         assert_eq!(refusal, MassPropsError::EmptyContains);
+        let settle = |lo, hi| Settle::Contains {
+            lo,
+            hi,
+            name: geom_core::test_support::StandIn::Reading.erased(),
+        };
+        assert_eq!(
+            asked(&cube, &faces, settle(1.0 + 1e-15, 1.0)),
+            Err(MassPropsError::EmptyContains),
+            "by a few units in the last place"
+        );
+        assert_eq!(
+            asked(&Body::new(), &[], settle(1e-30, 0.0)),
+            Err(MassPropsError::EmptyContains),
+            "on a body with no area"
+        );
+        assert_eq!(
+            asked(&Body::new(), &[], settle(0.0, 0.0)),
+            HOLDS,
+            "a range of one volume is a range"
+        );
     }
 
     /// **No resolution finer than ε is offered**: the door refuses it,
@@ -8158,6 +8967,9 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// read with it — `quad_lane::certified_edge` (`wiring_rows` pins the
     /// pointer).
     lift_edge: fn(&LoopEdge<T>) -> LoopEdge<Interval>,
+    /// A surface at the walk's scalar read the same way —
+    /// `quad_lane::certified_surface` (`wiring_rows` pins the pointer).
+    lift_surface: fn(&Surface<T>) -> Surface<Interval>,
     /// A traversed carrier and its span read the same way, by one read of
     /// the pair — `quad_lane::certified_traversed` (`wiring_rows` pins the
     /// pointer).
@@ -8192,6 +9004,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             closed_form: quad_lane::closed_form::<T>,
             lift: Interval::from_certified::<T>,
             lift_edge: quad_lane::certified_edge::<T>,
+            lift_surface: quad_lane::certified_surface::<T>,
             lift_traversed: quad_lane::certified_traversed::<T>,
             material_sign: quad_lane::material_sign::<T>,
         }
@@ -8207,6 +9020,11 @@ impl<T: geom_core::Certifies> QuadLane<T> {
     /// A loop edge of the walk's scalar as the interval edge holding it.
     pub(crate) fn lift_edge(self, e: &LoopEdge<T>) -> LoopEdge<Interval> {
         (self.lift_edge)(e)
+    }
+
+    /// A surface of the walk's scalar as the interval surface holding it.
+    pub(crate) fn lift_surface(self, surface: &Surface<T>) -> Surface<Interval> {
+        (self.lift_surface)(surface)
     }
 
     /// A traversed carrier and its span of the walk's scalar as the
@@ -8272,6 +9090,15 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         runs: &[FaceRun<T>],
         tight: bool,
     ) -> Result<Rederived, MassPropsError>;
+
+    /// [`boundary_change`].
+    fn boundary_change(
+        self,
+        body: &Body<T>,
+        band: Band,
+        within: Length,
+        runs: &[FaceRun<T>],
+    ) -> Result<BoundaryChange, MassPropsError>;
 
     /// [`region_carries`].
     fn region_carries(
@@ -8352,6 +9179,16 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         rederive(body, band, tol, self, runs, tight)
     }
 
+    fn boundary_change(
+        self,
+        body: &Body<T>,
+        band: Band,
+        within: Length,
+        runs: &[FaceRun<T>],
+    ) -> Result<BoundaryChange, MassPropsError> {
+        boundary_change(body, band, within, self, runs)
+    }
+
     fn region_carries(
         self,
         body: &Body<T>,
@@ -8428,6 +9265,16 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _runs: &[FaceRun<T>],
         _tight: bool,
     ) -> Result<Rederived, MassPropsError> {
+        match self {}
+    }
+
+    fn boundary_change(
+        self,
+        _body: &Body<T>,
+        _band: Band,
+        _within: Length,
+        _runs: &[FaceRun<T>],
+    ) -> Result<BoundaryChange, MassPropsError> {
         match self {}
     }
 
@@ -8637,6 +9484,12 @@ mod wiring_rows {
             quad_lane::certified_edge::<T> as fn(_) -> _,
         ) {
             return Err("lift_edge is not `quad_lane::certified_edge`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().lift_surface,
+            quad_lane::certified_surface::<T> as fn(_) -> _,
+        ) {
+            return Err("lift_surface is not `quad_lane::certified_surface`");
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().lift_traversed,
@@ -9032,6 +9885,24 @@ pub trait AtRestPolicy:
         name: geom_core::Predicate,
     ) -> Option<crate::lane_seal::BaseRoles> {
         let _ = (seal, body, selections, band, tol, name);
+        None
+    }
+
+    /// **A claim on the volume of `faces` of `body` read at this scalar's
+    /// base**, answering why its walk stopped: `None` at a scalar that
+    /// reads its own, which is one with a quadrature lane. At a dual a claim
+    /// is a sign read, so it is the base's as a role is
+    /// ([`Self::roles_at_base`]), on the body copied out (`base_claim`).
+    #[doc(hidden)]
+    fn claim_at_base(
+        seal: crate::lane_seal::Token,
+        body: &Body<Self>,
+        faces: &[FaceKey],
+        band: Band,
+        tol: Tol,
+        claim: crate::lane_seal::BaseClaimed<Self>,
+    ) -> Option<crate::lane_seal::BaseClaim> {
+        let _ = (seal, body, faces, band, tol, claim);
         None
     }
 
@@ -10173,6 +11044,19 @@ where
         )))
     }
 
+    fn claim_at_base(
+        _: crate::lane_seal::Token,
+        body: &Body<Self>,
+        faces: &[FaceKey],
+        band: Band,
+        tol: Tol,
+        crate::lane_seal::BaseClaimed(claim): crate::lane_seal::BaseClaimed<Self>,
+    ) -> Option<crate::lane_seal::BaseClaim> {
+        Some(crate::lane_seal::BaseClaim(base_claim(
+            body, faces, band, tol, claim,
+        )))
+    }
+
     type RegionLane = geom_core::NoLane;
 
     fn region_lane() -> Option<Self::RegionLane> {
@@ -10718,8 +11602,8 @@ mod at_rest_policy_tests {
 /// module owns everything that needs half-edges and vertex points.
 mod quad_lane;
 pub(crate) mod settle;
-pub(crate) use settle::RelOp;
-pub use settle::{Budget, MassMeasurement, Question, Settle, SettleVerdict, Stop, Unmet};
+pub use settle::{Budget, HoldsAt, MassMeasurement, Question, Settle, SettleVerdict, Stop, Unmet};
+use settle::{Claim, ClaimReading};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

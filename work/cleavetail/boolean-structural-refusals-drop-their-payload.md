@@ -2,8 +2,9 @@
 id: boolean-structural-refusals-drop-their-payload
 kind: issue
 title: The Boolean's carve, single-solid and re-cut refusals drop the error they map into a desync
-status: open
+status: closed
 opened: 2026-10-11
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -47,3 +48,7 @@ Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merg
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`, PR 7602)
 
 The `apply_recuts` site listed above is gone. That PR retires the rotation re-chart and with it `apply_recuts` and `CarveStep::Recut`, so the sphere re-cut's `single_solid`/carve/graft refusals no longer exist. The other sites are unchanged.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`BooleanError::Carve { step, error }` carries the carve's error whole, with the step that raised it, at every site in `boolean/finish.rs` and `boolean/ops.rs`. `apply_recuts` is gone (PR 7602), and `along_edge_conic`'s refusal maps to `SplitLineage`.

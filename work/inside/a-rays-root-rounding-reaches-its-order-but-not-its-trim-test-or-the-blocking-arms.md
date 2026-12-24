@@ -4,6 +4,8 @@ kind: issue
 title: A ray's root rounding reaches its order decision but not its trim test, the partial arms' reach, or the torus quartic's roots
 status: open
 opened: 2026-10-31
+priority: P3
+cost: M
 ---
 
 
@@ -63,3 +65,5 @@ the readers this row names still take a cone root as exact; the torus
 roots' slack (`rounding_charge(|t|)`, deleted by `oneround/pads-deleted`);
 and `curved_edges`' `hi − lo` premise at `Interval`, which is not a
 rounding charge.
+
+- 2026-12-24 — P3, cost M, where it had no band: latent, about a nanometre at a grazing root, and no wrong answer is known. DESIGN `[simple.conditioned]` rules out adding a charge, so the fix is to re-pose each reading, not to carry the slack further.
