@@ -36,7 +36,8 @@ The rest refuse on both, some at another reading. The run of the rim
 battery on main lost 4 of its 1,280 lines to interleaved output.
 
 - The one lost is `s0.2 0.01/-0.3 -0.5 1 3 B-A`: the seam stands at the
-  crossing itself, within the band, so it is on the run. Main's other three
-  operations on that pose are in the log beside it.
+  crossing itself, within the band, so it is on the run. Main refuses
+  the pose's other three operations at the same decision, with the margin
+  the same to four figures.
 - The 6 that the rim battery gives up against `past the root` have the rim
   past the crossing.
