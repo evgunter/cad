@@ -301,6 +301,13 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     #[cfg(any(test, feature = "test-support"))]
     pub twist: Option<super::ComputingTwist>,
     pub boolean_sweep: topo::SweepStrategy,
+    /// What the run lets each question spend
+    /// ([`super::EvalOptions::allowance`]).
+    pub allowance: geom_core::WorkAllowance,
+    /// What stops a refused op's search for what builds in its place;
+    /// `None` where the run asks for none
+    /// ([`super::EvalOptions::remedies`]).
+    pub remedies: Option<&'a super::CancelToken>,
     pub parts: &'a super::parts::Reached<T>,
     /// The environments profile geometry is elaborated over.
     pub lane: LaneEnv<'a, T>,
@@ -651,7 +658,7 @@ where
                 &crate::verbs::blend::fillet(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (doc, results),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -662,7 +669,7 @@ where
                 &crate::verbs::blend::chamfer(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (doc, results),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -675,6 +682,7 @@ where
                 (doc, results),
                 vals,
                 tol,
+                env.allowance,
             )
         }
         Node::Split { target, tool } => {
@@ -2839,6 +2847,25 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
     }
 }
 
+/// **The unit a size stated for `slot` of `node` is a short number in**:
+/// the length unit the refusal is told in ([`super::failure_notation`]).
+/// Where nothing was written in one (an expression, in a node with no
+/// other length) the refusal is told in the reader's working unit, which
+/// no evaluation knows: the metre then, whose three figures are three
+/// figures of the millimetre and the centimetre too.
+fn size_unit(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+) -> quantity::LengthUnit {
+    match super::failure_notation(doc, node, Some((node, slot))).length {
+        None => quantity::M,
+        Some(unit) => unit.as_length().unwrap_or_else(|| {
+            unreachable!("`failure_notation` chose {unit:?} among the length units")
+        }),
+    }
+}
+
 /// **The blend pair's ONE lowering**, driven by the verb's
 /// correspondence ([`crate::verbs::blend`]) rather than written twice.
 ///
@@ -2852,6 +2879,10 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// the op itself is [`NodeErrorKind::Blend`], carrying
 /// the kernel's error unaltered; the input body is never passed
 /// through, so a blend that did not happen reads as a failed node.
+/// Where the run asks for remedies ([`super::EvalOptions::remedies`]), it
+/// carries what builds in the request's place too
+/// ([`verbs::Blend::what_builds`]), a size being a short number of the
+/// unit the refusal is told in ([`size_unit`]).
 /// An operand record the carry onto the blended body refuses is
 /// [`NodeErrorKind::ContactCarry`].
 ///
@@ -2869,7 +2900,11 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::blend::BlendVerb<T>,
     id: RecipeNodeId,
     selection: &Selected<topo::EdgeKey>,
-    (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
+    (doc, results, remedies): (
+        &crate::doc::Doc<ProfileProgram>,
+        &View<'_, T>,
+        Option<&super::CancelToken>,
+    ),
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -2889,8 +2924,21 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // D9 order; the kernel refuses a repeated edge itself.
     let mut edges: Vec<topo::EdgeKey> = selection.ents.iter().map(|&(_, edge)| edge).collect();
     edges.sort_unstable();
-    let out = (verb.build)(edges, size)
+    let blend = (verb.build)(edges, size);
+    let out = blend
         .run(&body, tol)
+        .map_err(|refusal| match (refusal, remedies) {
+            (verbs::VerbError::Blend(refused), Some(cancel)) => {
+                verbs::VerbError::Blend(blend.what_builds(
+                    &body,
+                    size_unit(doc, id, verb.slots.size_slot),
+                    refused,
+                    tol,
+                    || cancel.is_canceled(),
+                ))
+            }
+            (refusal, _) => refusal,
+        })
         .map_err(|refusal| match refusal {
             // The kernel names its entities by key; the reader is told
             // each one's name in the operand's table, or that it has none.
@@ -2965,6 +3013,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
+    allowance: geom_core::WorkAllowance,
 ) -> OpResult<T> {
     let (target_read, target) = (open.read, open.at);
     // It computes in its operand's frame.
@@ -2986,7 +3035,9 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // rather than at an unvalidated hollow.
     let door = <T as topo::AtRestPolicy>::shell_door()
         .ok_or(NodeErrorKind::ShellLaneUnsupported { scalar: T::NAME })?;
-    let out = built.run_shell(&body, tol, door).map_err(verb_refused)?;
+    let out = built
+        .run_shell(&body, tol, allowance, door)
+        .map_err(verb_refused)?;
     let body = out.body;
     let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
@@ -3039,21 +3090,22 @@ mod ladder {
     /// so no door can read a table — and so raise a refusal ABOUT the
     /// tables — before the `NodeGone` check. Carrying the name means the
     /// table is read for the same name.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub(super) struct Live<'n>(&'n StableName);
+    pub(super) struct Live<'n, P> {
+        name: &'n StableName,
+        /// Where the name is read.
+        read: crate::doc::ReadIn<'n, P>,
+    }
 
     /// Rung 1: `NodeGone` with the deleted-vs-foreign split, taken
     /// from the one home that mints it ([`ResolveError::node_gone`]).
     pub(super) fn live<'n, P: crate::program::ProfilePayload>(
         name: &'n StableName,
-        doc: &crate::doc::Doc<P>,
+        doc: &'n crate::doc::Doc<P>,
         read: crate::VarId,
-    ) -> Result<Live<'n>, Box<ResolveError>> {
-        if ResolveError::part_name(name, read, doc) {
-            return Ok(Live(name));
-        }
-        match ResolveError::node_gone(name, doc) {
-            None => Ok(Live(name)),
+    ) -> Result<Live<'n, P>, Box<ResolveError>> {
+        let read = doc.read_in(read);
+        match ResolveError::node_gone(name, doc, read) {
+            None => Ok(Live { name, read }),
             Some(gone) => Err(Box::new(gone)),
         }
     }
@@ -3076,7 +3128,7 @@ mod ladder {
         refuse: impl Fn(Box<ResolveError>) -> super::NodeErrorKind,
     ) -> Result<(u32, K), super::NodeErrorKind> {
         let live = live(name, doc, read).map_err(&refuse)?;
-        key_in::<K>(table, live.0).map_err(|refusal| match refusal {
+        key_in::<K>(table, live.name).map_err(|refusal| match refusal {
             TableRefusal::NoSuchName => refuse(vanished(&live)),
             TableRefusal::Ambiguous { candidates } => refuse(tied(&live, candidates)),
             TableRefusal::Kind { found } => unreachable!(
@@ -3092,13 +3144,19 @@ mod ladder {
     }
 
     /// Rung 2's payload: the tie row is the name itself.
-    fn tied(live: &Live<'_>, width: usize) -> Box<ResolveError> {
-        Box::new(ResolveError::ambiguous(live.0, live.0.node, width))
+    fn tied<P: crate::program::ProfilePayload>(
+        live: &Live<'_, P>,
+        width: usize,
+    ) -> Box<ResolveError> {
+        let node = live.read.came_in(live.name);
+        Box::new(ResolveError::ambiguous(live.name, node, width))
     }
 
     /// Rung 3's payload, from the one home that mints it.
-    pub(super) fn vanished(live: &Live<'_>) -> Box<ResolveError> {
-        Box::new(ResolveError::vanished_fallback(live.0))
+    pub(super) fn vanished<P: crate::program::ProfilePayload>(
+        live: &Live<'_, P>,
+    ) -> Box<ResolveError> {
+        Box::new(ResolveError::vanished_fallback(live.name, live.read))
     }
 }
 

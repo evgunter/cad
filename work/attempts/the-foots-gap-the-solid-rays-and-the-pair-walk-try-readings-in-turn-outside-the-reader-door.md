@@ -2,10 +2,11 @@
 id: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 kind: issue
 title: Foot::on_carrier, the point-in-solid rays and the Boolean's pair walk each try readings in turn outside the reader door, so their routes are on a leaf's record
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: M
+branch: attempts/pose-router
 ---
 
 
@@ -412,3 +413,66 @@ them were not bisected. (BOXFINISH read-door lane)
   `Foot::on_carrier`, `Span::read` and `Span::place` each record their
   answer once, and `splitting::containment`'s `hit` reads the carrier no
   more. `curve_pair::span`'s `place_root` and `clear_by` stay outside.
+
+- 2026-12-24 — **Cut in two (ATTEMPTS).** The pair walk is
+  `the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`.
+  This row keeps the readers that catch an undecided reading outside the
+  door: the pose router (`curve_pair/pose.rs` `route`), the line and
+  conic pose's `first_road`, `splitting::containment`'s held arc runs in
+  `read`, `profile::seg::read_back_arc` (F24), `census::span_charge`
+  (F25), and the census's region callers (`pair_verified`,
+  `same_side_overlap` and its caller). "The door has no form for it" was
+  written before `k_stats::read_in_turn_with`, which records an answer
+  that is more than a sign. **Letter M, single and full**: each site is
+  small, but whether its answer is recorded whole takes more than reading.
+
+## A way to cure `first_road` (BOXFINISH, 2026-12-24, reasoned from the code and not run)
+
+PR 10287 adds three roads read by `first_road` (`EdgePairPose::TouchZero`,
+`RootSide`, `PastEnd`, with `Bend`), and the class with them: on one reviewer's
+harness 22 boxes in 20,000 leave a record that parts from their member's, where
+main has none, and no count of meetings differs.
+
+**A road asked by `k_stats::prove` or `param_order` is read against the least
+band, so an `f64` margin always answers it, yes or no** (but for an exact zero). Undecided there
+means a box that straddles, which a smaller box settles. So the road's three
+outcomes should leave three things: the answer, its record; a proved "no",
+nothing; undecided, its escalation. The leaf is then bisected where it is now
+refused as `Parted`. It is the answer that PR 10372 gives for the witnesses of a
+run: a reading that decides which points are read next is superseded for the
+answer and not for the record.
+
+To check before it is built:
+
+- a road read against the pair's own band (`Place::Past`, by `place_param`)
+  can be undecided at `f64` too, so handing on its escalation could refuse a
+  pair that answers;
+- a margin that is zero by structure straddles at every width and would never
+  settle (a meeting exactly at an extreme under `RootSide`);
+- what it costs, in leaves, a box whose member takes the longer road as well.
+
+- 2026-12-24 — **The pose router is behind the door** (pose-router lane,
+  PR 10567): `EdgePairPose::StandsApart` (with `EndToEnd` beside a no),
+  `RunsLevel` and `StandsOff` are each recorded once. **Its tilt does not
+  answer for its margins**, as "Another reader of this shape" above proposed:
+  a pair can stand apart and have a definite tilt too, so over a box that
+  holds both a crossing would be recorded where the witness recorded "apart",
+  and the leaf refused where it bisects today. Such a box keeps the question's
+  escalation.
+  - **No document yet shows a boxed shallow corner certifying because of
+    this.** At `f64` a rod cut on a slant and reunited drops from 24
+    escalations to none; its box build did not finish in 15 minutes. The
+    review found a document that reaches the router over a box (a rod less a
+    tool whose slanted wall pivots on a boxed length, caps flush), but every
+    tilt read there was exactly zero and nothing certified.
+  - **Two lines still part before the router's tilt, by reading and not
+    measured.** `beside` (PR 10360) decides on the offsets at the overlap's
+    ends whether the tilt is asked at all. A box that leaves such an offset
+    open goes on to a crossing by the tilt, where a member crosses by its
+    offsets, so the two records differ and nothing is undecided. `beside`
+    carries the ladders row's marker.
+  - `pose.rs`'s `put` can become `k_stats::asked` once PR 10501 has landed:
+    its readings leave their own escalations on the attempt's frame, which is
+    what `asked` reads the refusal off.
+  - Still this row's: `first_road`, `containment`'s arc runs, F24, F25 and
+    the census's region callers.

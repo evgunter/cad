@@ -38,7 +38,10 @@ use geom_core::{
     UnitVec3, Vec2, Vec3,
 };
 use profile::test_support::bulge_loop;
-use profile::{ConstructedLoop, ConstructedProfile, Profile, ProfileLoop, RawLoop, SketchPlane};
+use profile::{
+    ConstructedLoop, ConstructedProfile, Profile, ProfileLoop, RawLoop, SketchPlane,
+    ValidatedProfile,
+};
 use sweep::{
     ExtrudeError, ExtrudeSide, Extruded, Extrusion, Revolution, RevolveAxis, RevolvedKind,
     SideWall, extrude, loft_body, revolve,
@@ -934,15 +937,9 @@ const SKEW: [[(f64, f64); 4]; 2] = [
     [(0.8, 0.6), (0.9, 1.1), (1.3, 1.2), (1.4, 0.7)],
 ];
 
-/// The holed skew quad on `plane`, extruded along the plane's frame
-/// turning `local`: a vector written in sketch coordinates. `flipped`
-/// writes both loops the other way round.
-fn skew_along<T: Decide + topo::AtRestPolicy>(
-    plane: SketchPlane<T>,
-    flipped: bool,
-    local: Vec3<T>,
-) -> Result<Extruded<T>, ExtrudeError> {
-    let v = plane.frame().transform_vec(local);
+/// The holed skew quad on `plane`. `flipped` writes both loops the other
+/// way round.
+fn skew<T: Decide>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
     let loops = SKEW
         .iter()
         .map(|corners| {
@@ -953,7 +950,28 @@ fn skew_along<T: Decide + topo::AtRestPolicy>(
             bulge_loop(chain)
         })
         .collect();
-    let profile = Profile::new(plane, loops).validate(tol()).unwrap();
+    Profile::new(plane, loops).validate(tol()).unwrap()
+}
+
+/// [`skew`] extruded along the plane's frame turning `local`: a vector
+/// written in sketch coordinates.
+fn skew_along<T: Decide + topo::AtRestPolicy>(
+    plane: SketchPlane<T>,
+    flipped: bool,
+    local: Vec3<T>,
+) -> Result<Extruded<T>, ExtrudeError> {
+    let v = plane.frame().transform_vec(local);
+    extrude(&skew(plane, flipped), Extrusion::Vector(v), tol())
+}
+
+/// A disc of two arcs on `plane`, extruded as [`skew_along`]'s quad.
+fn disc_along<T: Decide + topo::AtRestPolicy>(
+    plane: SketchPlane<T>,
+    local: Vec3<T>,
+) -> Result<Extruded<T>, ExtrudeError> {
+    let v = plane.frame().transform_vec(local);
+    let disc = bulge_loop(vec![(p(-1.0, 0.0), T::one()), (p(1.0, 0.0), T::one())]);
+    let profile = Profile::new(plane, vec![disc]).validate(tol()).unwrap();
     extrude(&profile, Extrusion::Vector(v), tol())
 }
 
@@ -974,10 +992,12 @@ fn wall_and_strut<T: Real>(body: &Body<T>, wall: &SideWall) -> [Vec3<T>; 3] {
 
 /// The vectors the rows below extrude along, in sketch coordinates:
 /// the in-plane part in ε, and the rise's box. A rise of a few `Kε`
-/// under an in-plane part near ε is the steepest lean the gates admit,
-/// about `1/(2K)` here.
-fn skew_vectors() -> [(&'static str, [f64; 2], (f64, f64)); 6] {
+/// under an in-plane part near ε leans by about `1/(2K)`, where every
+/// length but the profile's is at the band; a macroscopic in-plane part
+/// leans the walls by about 40° at a rise of 1.
+fn skew_vectors() -> [(&'static str, [f64; 2], (f64, f64)); 8] {
     let low = tol().k() * tol().eps();
+    let far = [0.7 / tol().eps(), -0.45 / tol().eps()];
     [
         ("up", [0.0, 0.0], (0.95, 1.05)),
         ("down", [0.0, 0.0], (-1.05, -0.95)),
@@ -989,6 +1009,8 @@ fn skew_vectors() -> [(&'static str, [f64; 2], (f64, f64)); 6] {
             [0.55, -0.45],
             (-2.5 * low, -1.5 * low),
         ),
+        ("leaning far up", far, (0.95, 1.05)),
+        ("leaning far down", far, (-1.05, -0.95)),
     ]
 }
 
@@ -1016,6 +1038,7 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
             _ => tilted(),
         };
         for flipped in [false, true] {
+            let profile = skew(sketch(), flipped);
             for (name, [a, b], (lo, _)) in skew_vectors() {
                 let what = format!("{name} on {on}, flipped {flipped}");
                 let frame = sketch().frame();
@@ -1040,9 +1063,15 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
                             n.dot(along)
                         );
                         assert!(n.dot(u).abs() <= ACROSS, "{tag}: u_ref lies in the wall");
+                        let [c] = wall.segments[..] else {
+                            panic!("{tag}: one segment per wall, got {:?}", wall.segments)
+                        };
+                        let segment = &profile.loops()[l].segments()[c];
+                        let side = segment.end - segment.start;
+                        let side = frame.transform_vec(Vec3::new(side.x, side.y, 0.0));
                         assert!(
-                            u.dot(along).abs() <= 1.0 / tol().k(),
-                            "{tag}: u_ref runs along the segment, across the vector"
+                            u.cross(side * (1.0 / side.norm())).norm() <= ACROSS,
+                            "{tag}: u_ref runs along the wall's own segment {c}"
                         );
                         // Out of the material: away from the quad's
                         // middle, and into the hole's.
@@ -1069,18 +1098,23 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
 /// a vector normal to the sketch stores exact normals and exact strut
 /// directions; a leaning one stores normals and strut directions that
 /// hold every member's and are within [`SLACK`] of the members' spread,
-/// at the lean an ε in-plane part gives a unit rise and at the steepest
-/// the gates admit (measured: 1.77× on a normal, 1.00× on a strut, at
-/// both).
+/// at the lean an ε in-plane part gives a unit rise and at one of about
+/// `1/(2K)` (measured: 1.77× on a normal, 1.00× on a strut, at both). A
+/// macroscopic lean is within that and `FAR` of the box.
 ///
 /// Red where a strut's direction is the vector over its boxed length
 /// (the box then refuses at the strut's `geom_brep::CertifyRead::EndpointEnd`), and
 /// where a wall or a strut widens past the truth.
 #[test]
 fn a_holed_slab_along_a_boxed_vector_holds_every_members_walls_and_struts() {
+    /// What a far lean adds past [`SLACK`], per half-width of the box: a
+    /// strut's direction reads the lean and divides by its own length,
+    /// which the lean sets too (measured: 0.249 on a strut's `x`).
+    const FAR: f64 = 0.26;
     let e = tol().eps();
     for (k, (name, [a, b], (lo, hi))) in skew_vectors().into_iter().enumerate() {
         let leans = a != 0.0 || b != 0.0;
+        let far = a.hypot(b) > 1.0;
         let builds: Vec<Extruded<f64>> = members(lo, hi)
             .iter()
             .map(|&z| {
@@ -1111,8 +1145,9 @@ fn a_holed_slab_along_a_boxed_vector_holds_every_members_walls_and_struts() {
                         assert_holds(&format!("{what} u_ref"), u, m);
                     }
                     if leans {
-                        assert_encloses(&format!("{what} normal"), n, &pick(0), (0.0, 0.0));
-                        assert_encloses(&format!("{what} strut"), strut, &pick(2), (0.0, 0.0));
+                        let box_width = (0.5 * (hi - lo), if far { FAR } else { 0.0 });
+                        assert_encloses(&format!("{what} normal"), n, &pick(0), box_width);
+                        assert_encloses(&format!("{what} strut"), strut, &pick(2), box_width);
                         spread = spread.max((of[0][0] - of[4][0]).norm());
                     } else {
                         assert_exact_unit(&format!("{what} normal"), n);
@@ -1214,7 +1249,8 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
 }
 
 /// **A vector leaning across the tilted plane's turning axis, over a
-/// boxed rise, is still refused.** The row above leans along sketch `x`,
+/// boxed rise, builds from lines at the box's own width, and from an arc
+/// is refused.** The row above leans along sketch `x`,
 /// which on the [`tilted`] plane is the world axis it was turned about,
 /// so that coordinate is the lean itself and the other is proved zero.
 /// A lean along sketch `y`, `(0, ε/2, [0.95, 1.05])`, reads `v · v` as
@@ -1222,25 +1258,50 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
 /// zero, so not spelled, and its enclosure is as wide as before
 /// (measured: `[0, 3.6e-2]`; the same for a lean in both coordinates,
 /// and for either coordinate on a plane turned about a generic axis).
-/// Every member builds at `f64`. Today's truth
+/// Lines ask nothing of the lean's size, so the holed quad builds and
+/// each normal and strut holds every member's, as wide as that enclosure.
+/// A disc has to read the lean as zero, and escalates, where every member
+/// builds at `f64`. Today's truth
 /// (`work/boxfinish/a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals.md`):
-/// the row goes red when a coordinate that is not zero is read without
-/// the products that cancel, and is then re-cut to hold its members.
+/// the disc's half goes red when a coordinate that is not zero is read
+/// without the products that cancel, and is then re-cut to hold its
+/// members.
 #[test]
-fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_refuses_at_the_obliquity_gate()
- {
+fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds_from_lines_alone()
+{
+    /// The uncancelled products' width, per half-width of the box
+    /// (measured: 1.82 on a strut).
+    const UNCANCELLED: f64 = 1.9;
     let (lo, hi) = (0.95, 1.05);
     let lean = 0.5 * tol().eps();
-    for z in members(lo, hi) {
-        skew_along(tilted(), false, Vec3::new(0.0, lean, z)).expect("every member builds");
-    }
+    let builds: Vec<Extruded<f64>> = members(lo, hi)
+        .iter()
+        .map(|&z| {
+            disc_along(tilted(), Vec3::new(0.0, lean, z)).expect("every member of the disc builds");
+            skew_along(tilted(), false, Vec3::new(0.0, lean, z)).expect("every member builds")
+        })
+        .collect();
     in_session(|| {
-        let refused = skew_along(
-            tilted::<S>(),
-            false,
-            Vec3::new(lit(0.0), lit(lean), boxed(0x9f3, lo, hi)),
-        )
-        .expect_err("today the box is refused");
+        let local = || Vec3::new(lit(0.0), lit(lean), boxed(0x9f3, lo, hi));
+        let slab = skew_along(tilted::<S>(), false, local()).expect("lines take any lean");
+        for (l, walls) in slab.walls.iter().enumerate() {
+            for (i, wall) in walls.iter().enumerate() {
+                let held = wall_and_strut(&slab.body, wall);
+                for (k, name) in [(0, "normal"), (2, "strut")] {
+                    let of: Vec<Vec3<f64>> = builds
+                        .iter()
+                        .map(|m| wall_and_strut(&m.body, &m.walls[l][i])[k])
+                        .collect();
+                    assert_encloses(
+                        &format!("across loop {l} wall {i} {name}"),
+                        held[k],
+                        &of,
+                        (0.5 * (hi - lo), UNCANCELLED),
+                    );
+                }
+            }
+        }
+        let refused = disc_along(tilted::<S>(), local()).expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
                 if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())),
@@ -1401,11 +1462,23 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// edge (C7, `geom_brep::contact`), by the joint's wedge fold
 /// (`edge_wedge::fold`) and again by the certificate's crease check
 /// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872.
+/// only, the full washer 394 → 570 and the partial 640 → 872. Each
+/// certification of an edge then asks the stored extent of the edge's
+/// carrier once, after its box (`geom_brep::SessionBoxRead::StoredReach`),
+/// numeric only: a line's axis point or a circle's centre. An edge is
+/// certified where it is minted and again where it is restated, so the
+/// count is of certifications and not of edges. The full washer
+/// mints twelve (its profile's four lines, their four swept copies and
+/// four latitudes) and restates eight (the latitudes and the wraps'
+/// meridians), 570 → 590; the partial certifies 24 times, 872 → 896.
+/// Whether a line lies on a plane is then asked at the line's two ends,
+/// each a theorem, where limb 2 asked once at a free parameter: 24
+/// decisions for 12 on the partial washer, 497 → 509, and the full asks
+/// none.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
-    assert_eq!(washer_counts(false), (true, 497, 872), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 291, 590), "the full washer");
+    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1658,7 +1731,11 @@ fn wide_box() -> f64 {
 /// ([`vertex_box`]) and what it does over a wide one ([`wide_box`]): a
 /// stage and a word its refusal carries.
 const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
-    ("circle", ["finished", ""], ["finish", "VolumeUncomputable"]),
+    (
+        "circle",
+        ["finished", ""],
+        ["finish", "LoopSelfMeetingUndecided"],
+    ),
     ("split circle", ["finished", ""], ["door", "ChartResidual"]),
     ("bulge", ["finished", ""], ["validation", "gate: ArcSpan"]),
     (
@@ -1722,8 +1799,10 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// at the door until the symbolic tier kept its forms in lowest terms
 /// (PR 8960); it now decides there, and the slab finishes.
 ///
-/// Over a wide box the circle alone passes the door, and its
-/// finish stops at the volume reading's rim premise
+/// Over a wide box the circle alone passes the door, and its finish
+/// stops at tier 3's reading of its wall's loop against itself, which
+/// the box leaves undecided (`topo`'s `loop_crossing`, PR 9830).
+/// Before that reading it stopped at the volume reading's rim premise
 /// (`work/boxfinish/the-volume-readings-interval-re-derivation-re-asks-a-closed-forms-premises-on-the-value-channel.md`).
 /// The split circle's door refuses (its recorded radials are rounded
 /// sines and cosines, a unit to rounding and not through the tier): at

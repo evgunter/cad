@@ -385,6 +385,8 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             #[cfg(any(test, feature = "test-support"))]
             twist: op_env.twist,
             boolean_sweep: op_env.boolean_sweep,
+            allowance: op_env.allowance,
+            remedies: op_env.remedies,
             parts: op_env.parts,
             lane: super::wire::LaneEnv {
                 params: &member_env,
@@ -670,6 +672,8 @@ mod tests {
             #[cfg(any(test, feature = "test-support"))]
             twist: None,
             boolean_sweep: topo::SweepStrategy::Realized,
+            allowance: geom_core::WorkAllowance::ONE,
+            remedies: None,
             parts: &entry.reached,
             lane: wire::LaneEnv {
                 params: &env,

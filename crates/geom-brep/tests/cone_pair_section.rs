@@ -1059,7 +1059,7 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 matches!(
                     got,
                     Err(SectionError::Escalated(ref d))
-                        if d.predicate.is_some_and(|p| p.starts_with(predicate))
+                        if d.predicate.is_some_and(|p| p.name().starts_with(predicate.name()))
                 ),
                 "{what}: escalated on {predicate}, got {got:?}"
             );
@@ -1552,9 +1552,9 @@ fn carried_to_the_apex(
             g == w || g == [w[1], w[0]],
             "{what}: the carried arc ends at {g:?}, the listed one at {w:?}"
         );
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=64 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(
@@ -1563,18 +1563,18 @@ fn carried_to_the_apex(
                 );
             }
         }
-        let middle = c.carrier.eval(0.5 * (t0 + t1));
+        let middle = c.carrier().eval(0.5 * (t0 + t1));
         for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
             let Some(end) = end else { continue };
             ends += 1;
-            let at = c.carrier.eval(t);
+            let at = c.carrier().eval(t);
             assert!(
                 (at - apex).norm() <= 1e-9,
                 "{what}: the carrier's end {k} stands {:e} from the apex",
                 (at - apex).norm()
             );
             let sense = if k == 0 { 1.0 } else { -1.0 };
-            let tangent = c.carrier.ders1(t).1 * sense;
+            let tangent = c.carrier().ders1(t).1 * sense;
             let ray = section.nodes()[end.node].ray(end.line, end.sense);
             assert!(
                 tangent.dot(ray) / tangent.norm() > 0.99,
@@ -1583,7 +1583,7 @@ fn carried_to_the_apex(
             let Some(ssi::SsiCertificate {
                 tube: ssi::SsiTube::Spatial { nodes, .. },
                 ..
-            }) = &c.certificate
+            }) = c.certificate().and_then(|cert| cert.limbs())
             else {
                 panic!("{what}: a marched arc's spatial tube");
             };
@@ -1970,9 +1970,9 @@ fn crossings_carried(
             g == w || g == [w[1], w[0]],
             "{what}: the carried arc ends at {g:?}, the listed one at {w:?}"
         );
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=64 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(
@@ -1981,12 +1981,12 @@ fn crossings_carried(
                 );
             }
         }
-        let middle = c.carrier.eval(0.5 * (t0 + t1));
+        let middle = c.carrier().eval(0.5 * (t0 + t1));
         for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
             let Some(end) = end else { continue };
             ends += 1;
             let node = &section.nodes()[end.node];
-            let at = c.carrier.eval(t);
+            let at = c.carrier().eval(t);
             assert!(
                 (at - node.point).norm() <= 1e-6,
                 "{what}: the carrier's end {k} stands {:e} from its node's listed point",
@@ -2002,7 +2002,7 @@ fn crossings_carried(
                 ),
             }
             let sense = if k == 0 { 1.0 } else { -1.0 };
-            let tangent = c.carrier.ders1(t).1 * sense;
+            let tangent = c.carrier().ders1(t).1 * sense;
             let ray = node.ray(end.line, end.sense);
             assert!(
                 tangent.dot(ray) / tangent.norm() > 0.99,
@@ -2011,7 +2011,7 @@ fn crossings_carried(
             let Some(ssi::SsiCertificate {
                 tube: ssi::SsiTube::Spatial { nodes: cubes, .. },
                 ..
-            }) = &c.certificate
+            }) = c.certificate().and_then(|cert| cert.limbs())
             else {
                 panic!("{what}: a marched arc's spatial tube");
             };
@@ -2794,9 +2794,9 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
     );
     for (c, l) in carried.components().iter().zip(listed) {
         assert_eq!(c.shape, l.shape, "{what}: the listed shape");
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=32 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(r.abs() <= 1e-7, "{what}: {x:?} stands {r:e} off {s:?}");
@@ -2804,7 +2804,7 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
         }
         let w = l.witness.unwrap();
         let near = (0..=512)
-            .map(|k| (c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 512.0) - w).norm())
+            .map(|k| (c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 512.0) - w).norm())
             .fold(f64::INFINITY, f64::min);
         assert!(
             near < 0.02,
@@ -2862,8 +2862,8 @@ fn cut_ends_meet_their_branchs_ends(
     let ends = l
         .cut_ends
         .unwrap_or_else(|| panic!("{what}: a component listed uncut"));
-    let (t0, t1) = c.span;
-    let got = [c.carrier.eval(t0), c.carrier.eval(t1)];
+    let (t0, t1) = c.span();
+    let got = [c.carrier().eval(t0), c.carrier().eval(t1)];
     for g in got {
         assert!(
             off(g).abs() <= band().zero(),

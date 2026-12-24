@@ -2943,6 +2943,7 @@ dependencies = [
  "bvh",
  "dev-externals",
  "geom",
+ "geom-brep",
  "geom-core",
  "profile",
  "proptest",

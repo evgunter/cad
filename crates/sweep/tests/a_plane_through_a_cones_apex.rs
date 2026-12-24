@@ -174,7 +174,7 @@ fn near_tangent(deg: f64, theta: f64, eps: f64) -> Option<Option<&'static str>> 
         }
     } else if eps == 1e-9 {
         Some("SectionGermsEscalated")
-    } else if eps == 1e-12 {
+    } else if eps == test_utils::least_eps() {
         Some("ApexSection")
     } else {
         return None;

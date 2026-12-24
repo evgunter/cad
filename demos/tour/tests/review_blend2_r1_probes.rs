@@ -14,6 +14,7 @@ use pncad::geom::Surface;
 use pncad::geom_core::{Point2, Point3, Tol, Vec2};
 use pncad::prelude::{ArcSweep, BlendError, Center, ConstructedLoop, Open, SketchPlane, Start};
 use pncad::prelude::{fillet_edges, mass_properties, subtract, validate_geometric};
+use pncad::sweep::blend::{BlendRefusal, FILLET3_CLEARANCE_SPLIT_RECOURSE, what_builds};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::{AtRestBody, Body, EdgeKey, SolidContainment};
 
@@ -212,14 +213,14 @@ fn p2_one_call_and_sequential_carry_the_same_face_shapes() {
 /// **P3 — what the refusal a consumer reads at the request's boundary
 /// actually says** — FLIPPED in the fix pass from the absence pin the
 /// review filed (the reviewer measured that no refusal named the
-/// sequential recourse; the fix made a CROSS-CHAIN clearance refusal
-/// name and mean it — `FILLET3_CLEARANCE_SPLIT_RECOURSE`, executed
-/// followably in `blend_tworims`). On THIS fixture the first refusal
+/// sequential recourse; `what_builds` names it where it builds —
+/// `FILLET3_CLEARANCE_SPLIT_RECOURSE`, executed followably in
+/// `blend_tworims`). On THIS fixture the first refusal
 /// up the radius scan is the spine fold, which is not splittable and
 /// must NOT name the split — one call and the sequential composition
-/// refuse identically, and the probe pins that agreement; any
-/// cross-chain clearance refusal met on the way must carry the split
-/// sentence.
+/// refuse identically, and the probe pins that agreement; asked what
+/// builds, the refusal names the split exactly where it is cross-chain
+/// and the composition built.
 #[test]
 fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
     let (src, rims) = vase();
@@ -270,23 +271,19 @@ fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
         "the vase's first one-call refusal (r = {r}) is per-rim; sequential must \
          refuse it too, and a build here means the boundary moved — re-measure"
     );
-    match &err.error {
-        BlendError::FaceClearanceUncertified { cross_chain, .. } => {
-            let text = err.render(pncad::geom_brep::recourse::Reading::Build);
-            assert_eq!(
-                *cross_chain,
-                text.to_lowercase().contains("sequential"),
-                "a clearance refusal names the split exactly when it is cross-chain: {text}"
-            );
+    let cross_chain = matches!(
+        err.error,
+        BlendError::FaceClearanceUncertified {
+            cross_chain: true,
+            ..
         }
-        other => {
-            let text = other.render(pncad::geom_brep::recourse::Reading::Build);
-            assert!(
-                !text.to_lowercase().contains("sequential"),
-                "a non-splittable refusal must not borrow the split recourse: {text}"
-            );
-        }
-    }
+    );
+    let text = answered(&finished("src", src, tol()), &all, r, err);
+    assert_eq!(
+        text.contains(FILLET3_CLEARANCE_SPLIT_RECOURSE),
+        cross_chain && sequential_ok,
+        "the refusal names the split exactly when it is splittable: {text}"
+    );
 }
 
 /// **P4 — the mixed (ladder + annulus) support is publicly
@@ -356,13 +353,12 @@ const BELLY_RIMS: [usize; 2] = [1, 2];
 /// −2.22e-16 at r ≈ 0.5): there is NO conservative gap here. The
 /// zone's gap is therefore the clearance screen's pre-existing
 /// chord-vs-arc direction-conservatism surfacing on a SPHERE wall — a
-/// property of the fixture's geometry, not of one-call metering.
-/// FLIPPED in the fix pass from the review's absence pin: the
-/// cross-chain clearance refusal met here now names the split
-/// recourse, and this row pins the presence (the followable execution
-/// lives in `blend_tworims`, where the split really builds).
+/// property of the fixture's geometry, not of one-call metering. The
+/// refusal met here is cross-chain and no order of the two builds, so it
+/// names no split: `blend_tworims` holds the one that builds and is
+/// named.
 #[test]
-fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
+fn p5_the_spool_refuses_identically_both_ways_and_names_no_split() {
     let (src, rims) = pinched_vase();
     let both: Vec<EdgeKey> = BELLY_RIMS
         .iter()
@@ -370,7 +366,7 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
         .collect();
     assert_eq!(both.len(), 2, "the two belly rims");
     let mut gap = None;
-    let mut first_one: Option<(f64, String)> = None;
+    let mut first_one = None;
     let mut first_seq: Option<f64> = None;
     let mut r = 0.30f64;
     while r < 0.60 {
@@ -392,12 +388,7 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
             }
         }
         if one.is_err() && first_one.is_none() {
-            first_one = Some((
-                r,
-                one.as_ref()
-                    .expect_err("err")
-                    .render(pncad::geom_brep::recourse::Reading::Build),
-            ));
+            first_one = Some((r, one.clone().expect_err("err")));
         }
         if !seq_ok && first_seq.is_none() {
             first_seq = Some(r);
@@ -413,7 +404,7 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
         "the spool grew a one-call/sequential gap at {gap:?} — the screen's exactness \
          on parallel opposed features moved; re-measure the recharacterization"
     );
-    let (one_r, one_text) = first_one.expect("the scan reaches the spool's boundary");
+    let (one_r, one) = first_one.expect("the scan reaches the spool's boundary");
     let seq_r = first_seq.expect("sequential reaches the same boundary");
     assert!(
         one_r == seq_r,
@@ -421,10 +412,30 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
          {one_r} vs {seq_r}"
     );
     assert!(
-        one_text.to_lowercase().contains("sequential"),
-        "the spool's cross-chain clearance refusal names the split recourse: {one_text}"
+        matches!(
+            one.error,
+            BlendError::FaceClearanceUncertified {
+                cross_chain: true,
+                ..
+            }
+        ),
+        "the premise: two chains' setbacks refuse: {one:?}"
+    );
+    let one_text = answered(&finished("src", src, tol()), &both, one_r, one);
+    assert!(
+        !one_text.contains(FILLET3_CLEARANCE_SPLIT_RECOURSE),
+        "the spool's refusal names a split that no order builds: {one_text}"
     );
     println!("   [blend2-r1] spool boundary identical both ways at r = {one_r}: {one_text}");
+}
+
+/// `refused`, the fillet of `edges` at `r`, with what builds in its place
+/// asked: its whole text.
+fn answered(body: &AtRestBody<f64>, edges: &[EdgeKey], r: f64, refused: BlendRefusal) -> String {
+    what_builds(body, edges, (r, pncad::quantity::M), refused, tol(), || {
+        false
+    })
+    .render(pncad::geom_brep::recourse::Reading::Build)
 }
 
 /// `body` finished for a blend door, which takes finished bodies only.
