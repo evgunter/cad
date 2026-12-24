@@ -254,8 +254,8 @@ pub struct Shortened<'t> {
     pub by_line: Option<EntityRef>,
     /// How many rows lie on its line.
     pub on_line: usize,
-    /// How many edges hold a stretch of it.
-    pub stretches: usize,
+    /// The edges that hold a stretch of it.
+    pub stretches: Vec<EntityRef>,
     /// Whether one of those holds more than the stretch.
     pub in_a_longer: bool,
 }
@@ -930,7 +930,7 @@ impl NameTable {
             by_record: edge(left.one.as_ref()),
             by_line: edge(self.by_line(name)),
             on_line: self.on_line(name).len(),
-            stretches: left.stretches.len(),
+            stretches: left.stretches.keys().copied().collect(),
             in_a_longer: left.stretches.values().any(|more| *more),
         })
     }

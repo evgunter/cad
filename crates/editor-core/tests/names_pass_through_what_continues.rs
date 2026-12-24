@@ -103,8 +103,13 @@ impl Run {
 
     /// A box tool through the plate, standing in its space.
     fn bar(&mut self, x: (f64, f64), y: (f64, f64)) -> RecipeNodeId {
+        self.bar_from(x, y, -1.0)
+    }
+
+    /// A box tool from `z` up, past the plate's top.
+    fn bar_from(&mut self, x: (f64, f64), y: (f64, f64), z: f64) -> RecipeNodeId {
         let (doc, bar) = block(self.doc.clone(), x, y, 3.0);
-        let (doc, placed) = fixture::slid(doc, self.space, bar, [0.0, 0.0, -1.0]);
+        let (doc, placed) = fixture::slid(doc, self.space, bar, [0.0, 0.0, z]);
         self.doc = doc;
         placed
     }
@@ -471,9 +476,12 @@ fn left_by_both(what: &str, ev: &Evaluation<f64>, seen: &mut Compared) {
             continue;
         };
         for edge in table.shortened() {
-            let alive = edge.by_record.is_none_or(|e| table.name_of(&e).is_some());
             assert!(
-                alive,
+                edge.by_record.is_none() || !edge.in_a_longer,
+                "{what}, {node:?}: {edge:?} is part of a longer one"
+            );
+            assert!(
+                edge.stretches.iter().all(|e| table.name_of(e).is_some()),
                 "{what}, {node:?}: {edge:?} is of an edge that is gone"
             );
             match (edge.by_record, edge.by_line) {
@@ -486,7 +494,7 @@ fn left_by_both(what: &str, ev: &Evaluation<f64>, seen: &mut Compared) {
                     seen.renamed += 1;
                 }
                 (None, Some(_)) => {
-                    let unseen = edge.in_a_longer || edge.stretches > edge.on_line;
+                    let unseen = edge.in_a_longer || edge.stretches.len() > edge.on_line;
                     assert!(unseen, "{what}, {node:?}: {edge:?}");
                     seen.hidden += 1;
                 }
@@ -500,7 +508,8 @@ fn left_by_both(what: &str, ev: &Evaluation<f64>, seen: &mut Compared) {
 /// answer, and neither can stand for the other**: the line holds no row of
 /// an edge that a blend named anew, and shows one stretch of an edge in
 /// two where the other has another name. Red where a record points at an
-/// edge that a later operation removed or divided.
+/// edge that a later operation removed, or at a longer edge that holds the
+/// one named.
 #[test]
 fn the_records_and_the_lines_agree_on_a_shortened_edge() {
     let mut seen = Compared::default();
@@ -520,8 +529,23 @@ fn the_records_and_the_lines_agree_on_a_shortened_edge() {
         let far = run.tool(9.0, 0.0, 0.3);
         let near = run.tool(3.0, 0.0, 0.3);
         run.cut(&[far, near]);
+        // The front, and every stretch of its edges, comes off.
+        let front = run.bar((-1.0, L + 1.0), (-1.0, 1.0));
+        run.cut(&[front]);
         left_by_both("shortened", &eval(&run.doc), &mut seen);
     }
+    // A slot, and then the top planed down to its floor: the floor's front
+    // edge runs on past the slot at both ends.
+    let mut run = Run::plate();
+    let slot = run.bar_from((5.0, 7.0), (-1.0, 1.0), 0.25);
+    let slotted = run.cut(&[slot]);
+    let floor = On([None, Some(0.0), Some(0.25)]);
+    let edge = one_on(&eval(&run.doc), slotted, EntityKind::Edge, floor);
+    let plane = run.bar_from((-1.0, L + 1.0), (-1.0, W + 1.0), 0.25);
+    let planed = run.cut(&[plane]);
+    let ev = eval(&run.doc);
+    assert_eq!(denotes(&run, &ev, planed, &edge), None, "a longer edge holds it");
+    left_by_both("planed", &ev, &mut seen);
     assert!(
         seen.both > 0 && seen.renamed > 0 && seen.hidden > 0,
         "{seen:?}"
