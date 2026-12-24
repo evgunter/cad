@@ -76,6 +76,8 @@ mod curves_accel_upper_bound;
 mod curves_anchored_resolution;
 #[path = "curves/arc_window_adversarial.rs"]
 mod curves_arc_window_adversarial;
+#[path = "curves/belly_after_turns.rs"]
+mod curves_belly_after_turns;
 #[path = "curves/boxes.rs"]
 mod curves_boxes;
 #[path = "curves/compose.rs"]
