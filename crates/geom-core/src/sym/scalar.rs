@@ -985,12 +985,6 @@ impl<T: Decide> Sym<T> {
 /// expression's first-order enclosure, and no proof
 /// ([`Decide::hull_bound_within`]).
 ///
-/// **A margin whose number is not its node's value**
-/// ([`Decide::free_identity`]) is read by its number and then by the
-/// identity test, whose zero is proven. Its node encloses another real,
-/// so no reading of it at a point or over the box is met with the number
-/// or refutes anything.
-///
 /// **A margin whose number bounds another real than its node's**
 /// ([`NumberOf`]) is read by its number, and past that by the identity
 /// test alone, and only as [`Decide::free_identity`] returned it: a value
