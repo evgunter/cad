@@ -919,8 +919,9 @@ fn a_pocket_among_many_edges_is_found() {
 
 /// **A curved edge runs from vertex to vertex, whatever its carrier's ends
 /// are off them**: a circle of 1.25 ε cut in twelve, each arc short of its
-/// vertices by a share of ε. The arcs alone are seen under less than half
-/// a turn from the centre.
+/// vertices by a share of ε, with a narrow spike whose length keeps the
+/// area from answering. The arcs alone are seen under less than half a turn
+/// from the centre.
 #[test]
 fn a_curved_edge_is_joined_to_its_vertices() {
     for e in EPS {
@@ -932,16 +933,15 @@ fn a_curved_edge_is_joined_to_its_vertices() {
             geom_core::Size::fixture(r),
             Vec3::unit_x(),
         );
-        let shape = Loop(
-            (0..12)
-                .map(|k| {
-                    let t = f64::from(k) * step;
-                    let span = (t + 0.3 * step, t + 0.7 * step);
-                    let corner = [r * t.cos(), r * t.sin()];
-                    (corner, Some((circle.clone(), span, true)))
-                })
-                .collect(),
-        );
+        let on = |t: f64| [r * t.cos(), r * t.sin()];
+        let mut run = vec![(on(0.0), None), ([100.0 * e, 0.0], None)];
+        run.extend((0..12).map(|k| {
+            let t = f64::from(k) * step;
+            let corner = on(if k == 0 { 0.05 } else { t });
+            let span = (t + 0.3 * step, t + 0.7 * step);
+            (corner, Some((circle.clone(), span, true)))
+        }));
+        let shape = Loop(run);
         for (got, want) in answers(&shape, band(e)) {
             assert_eq!(got, LoopWinding::Wound(Ok(want)), "ε {e:e}");
         }

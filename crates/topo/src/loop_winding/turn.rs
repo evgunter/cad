@@ -800,6 +800,8 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
 
     /// **The turn, off the area** (module docs): the one whose signed area
     /// is past twice what a movement by less than ε can change it by.
+    /// A curved side's own area and length are its carrier's, as if moved
+    /// onto the side's two vertices.
     fn turn_of_area(&self, band: Band) -> Result<Option<NonzeroSign>, Indeterminate> {
         match &self.measured {
             &Measured::Closed(area, length) => {
