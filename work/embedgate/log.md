@@ -1965,3 +1965,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:24Z **PR 10175 pushed at c52228dab6, read by me:** where two corners at a node share no sector tier 3 records that, and the lens's pencil goes on its own proof there, so the tees' unions certify again; no verdict differs from main's over some 600 pairs at each ε, and tier 3 refuses nothing main accepts. The rest of the lens reading stays, held to the kept side. **One fresh reviewer on the later part**, next free place on the host; then main merged in and it lands.
 
 2026-12-24 09:24Z **The cut of 10175's lens reading is withdrawn:** its refusal of the tees is mended at the cause in c52228dab6. It merges once the fresh review is in and the 11 node tests on the gate with this head lose nothing against the old pencil (reflex-curves lane to run). `arc_pencil` with one face unpresented stays with that lane.
+
+2026-12-24 09:25Z **PR 10151 merged into main**, its hosted kernel tests green on the merged head and compiled with the day's main. Merge 5 takes it by its second small merge; 10452's part C and the torus lane's next work may start on it.
