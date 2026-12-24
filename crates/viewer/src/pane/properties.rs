@@ -5,9 +5,9 @@
 
 use eframe::egui;
 use pncad::document::{
-    Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Formula, Frame, FreeVar, HeldNodes,
-    MateRef, Node, OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker,
-    VarId, VarName,
+    BoundShape, Claim, Dimension, Doc, Evaluation, Formula, Frame, FreeVar, HeldNodes, MateRef,
+    Node, OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId,
+    VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -21,7 +21,7 @@ use crate::forms::FieldWriting;
 use crate::frame::Tone;
 use crate::generation::{Settled, Waits};
 use crate::nodes::PickedName;
-use crate::props::{self, Notation, SlotDriver, SlotGroup, SlotRow, SlotValue, VariableRow};
+use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue, VariableRow};
 use crate::session::{
     NamingEntry, NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing,
     ValueGestureName, admits,
@@ -213,7 +213,7 @@ impl ViewerBehavior<'_> {
                 }
             }
             // The surface of the feature that MADE the picked entity —
-            // the node `slot_groups` itself answered for, so the rows
+            // the node `slot_rows` itself answered for, so the rows
             // shown and the node an edit lands on are one answer. A
             // pick is a way of reaching that feature, which is what
             // G3's click-to-select is for, and an edge reaches it the
@@ -345,12 +345,12 @@ impl ViewerBehavior<'_> {
     /// and loads nothing; the editor loads its draft when it is drawn.
     fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
         let doc = self.session.committed_doc();
-        let groups = props::slot_groups(self.session.doc(), node);
+        let rows = props::slot_rows(self.session.doc(), node);
         if admits(doc, node, NodeKindWanted::Profile) {
             return match crate::sketch::held_written(doc, node) {
                 Ok(_) => EditSurface::Profile,
                 Err(refusal) => EditSurface::Slots {
-                    groups,
+                    rows,
                     unheld: Some(format!(
                         "the profile editor cannot hold this profile: {refusal}"
                     )),
@@ -359,12 +359,9 @@ impl ViewerBehavior<'_> {
         }
         let placement = doc.node(node).is_some_and(|held| held.bundle().is_some());
         let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
-        match (placement, groups.is_empty() && !claim) {
-            (true, _) => EditSurface::Placement(groups),
-            (false, false) => EditSurface::Slots {
-                groups,
-                unheld: None,
-            },
+        match (placement, rows.is_empty() && !claim) {
+            (true, _) => EditSurface::Placement(rows),
+            (false, false) => EditSurface::Slots { rows, unheld: None },
             (false, true) => EditSurface::Nothing,
         }
     }
@@ -374,15 +371,15 @@ impl ViewerBehavior<'_> {
     /// saying it carries no parameters.
     fn edit_surface_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, surface: EditSurface) {
         match surface {
-            EditSurface::Slots { groups, unheld } => {
+            EditSurface::Slots { rows, unheld } => {
                 if let Some(unheld) = unheld {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
-                self.slot_rows_ui(ui, node, &groups);
+                self.slot_rows_ui(ui, node, &rows);
             }
             EditSurface::Profile => self.edit_profile_ui(ui, node),
-            EditSurface::Placement(groups) => {
-                self.slot_rows_ui(ui, node, &groups);
+            EditSurface::Placement(rows) => {
+                self.slot_rows_ui(ui, node, &rows);
                 self.placement_editing_ui(ui);
             }
             EditSurface::Nothing => {
@@ -756,15 +753,15 @@ impl ViewerBehavior<'_> {
     }
 
     /// **A feature's slot rows**: its bound shape, for an assertion,
-    /// then one row per value ([`Self::slot_group_ui`]).
-    fn slot_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, groups: &[SlotGroup]) {
+    /// then one row per value ([`Self::slot_row_ui`]).
+    fn slot_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) {
         if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
             && let Some(shape) = bound_shape_row(ui, claim)
         {
             self.ops.push(SessionOp::SetBoundShape { node, shape });
         }
-        for group in groups {
-            self.slot_group_ui(ui, node, group);
+        for row in rows {
+            self.slot_row_ui(ui, node, row);
         }
     }
 
@@ -1537,106 +1534,48 @@ impl ViewerBehavior<'_> {
         self.ops.extend(op);
     }
 
-    /// **One row per value**: a scalar slot on its own, or a 3-vector's
-    /// three components on one line, its doors behind one `…` at the
-    /// row's right edge ([`Self::value_doors_ui`]).
-    ///
-    /// The grouping is [`crate::props::SlotGroup`]'s and the vocabulary's (see
-    /// its docs); this function only lays it out. What the two arms
-    /// share — the value field (numbers AND expressions, one widget),
-    /// the gesture mapping, the doors — is called once per COMPONENT, so
-    /// a component of a vector is edited by exactly the operations a
-    /// stand-alone slot is; a right-click on a component opens its own
-    /// doors. A used `range…` door's state is on the row, beside the
-    /// doors ([`Self::range_state_ui`]); a naming field and the doors to
-    /// the variables the components read ([`edit_doors`]) are drawn
-    /// under it.
-    pub(crate) fn slot_group_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        node: RecipeNodeId,
-        group: &SlotGroup,
-    ) {
-        match group {
-            SlotGroup::Scalar(row) => {
-                let tagged = [(row, "")];
-                let beside = crate::widgets::row(ui, |ui| {
-                    ui.label(row.label.as_str());
-                    // The field is all the row holds besides its doors
-                    // and its words, so an expression has the rest.
-                    let mut after = Vec::new();
-                    if row.structural {
-                        after.push(WHOLE_NUMBER.to_owned());
-                    }
-                    let mut room = left_after(ui, &after) - crate::widgets::doors_width(ui);
-                    // A range state's cell is budgeted while a reading
-                    // stands for the field, so the field gives it room
-                    // and the doors stay where they stand; not where that
-                    // would leave no room for a number, since the state is
-                    // then under the row.
-                    let number = crate::widgets::NumberField::room(ui, "");
-                    if self.has_range_reading(node, row) && room - range_cell_width(ui) >= number {
-                        room -= range_cell_width(ui);
-                    }
-                    let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
-                    if row.structural {
-                        ui.weak(WHOLE_NUMBER);
-                    }
-                    // At the row's right edge, so every row's doors stand
-                    // in one column and none moves as its field's text
-                    // does.
-                    crate::widgets::at_the_right_edge(ui, |ui| {
-                        self.slot_doors_ui(ui, node, row, field.as_ref(), true);
-                        self.beside_the_doors_ui(ui, node, &tagged)
-                    })
-                })
-                .inner;
-                self.edit_doors_ui(ui, [row]);
-                self.range_line_ui(ui, node, &tagged, beside.range_under);
-                self.offers_line_ui(ui, node, &tagged, beside.offers_under);
-                self.slot_notes_ui(ui, node, row);
+    /// **One row per value**: a slot, its field (numbers AND
+    /// expressions, one widget) and its doors behind one `…` at the row's
+    /// right edge ([`Self::value_doors_ui`]). A used `range…` door's
+    /// state is on the row, beside the doors ([`Self::range_state_ui`]);
+    /// a naming field and the doors to the variables the slot reads
+    /// ([`edit_doors`]) are drawn under it.
+    pub(crate) fn slot_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
+        let beside = crate::widgets::row(ui, |ui| {
+            ui.label(row.label.as_str());
+            // The field is all the row holds besides its doors
+            // and its words, so an expression has the rest.
+            let mut after = Vec::new();
+            if row.structural {
+                after.push(WHOLE_NUMBER.to_owned());
             }
-            SlotGroup::Vector { family, rows } => {
-                let tagged: Vec<(&SlotRow, &str)> = rows
-                    .iter()
-                    .zip(Axis3::ALL)
-                    .map(|(row, axis)| (row, axis.label()))
-                    .collect();
-                let beside = crate::widgets::row(ui, |ui| {
-                    ui.label(family.label());
-                    let mut fields = Vec::new();
-                    for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
-                        ui.weak(axis.label());
-                        let field = self.slot_value_ui(ui, node, row, FieldRoom::Number);
-                        // A right-click on a component opens that
-                        // component's own doors.
-                        if let Some(field) = &field {
-                            fields.push((row, field.clone()));
-                        }
-                    }
-                    // ONE doors menu for the vector: the components of a
-                    // point that are written at all are written in one
-                    // unit, and its unit door reports a disagreement or
-                    // a computed component rather than hiding it.
-                    for (row, field) in fields {
-                        self.slot_context_doors(node, row, &field);
-                    }
-                    crate::widgets::at_the_right_edge(ui, |ui| {
-                        self.value_doors_ui(ui, node, &tagged, None, true);
-                        self.beside_the_doors_ui(ui, node, &tagged)
-                    })
-                })
-                .inner;
-                self.edit_doors_ui(ui, rows.iter());
-                self.range_line_ui(ui, node, &tagged, beside.range_under);
-                self.offers_line_ui(ui, node, &tagged, beside.offers_under);
-                // The notes stay PER COMPONENT: a reading is one
-                // field's. Each names its component's slot.
-                for row in rows.iter() {
-                    self.slot_notes_ui(ui, node, row);
-                }
+            let mut room = left_after(ui, &after) - crate::widgets::doors_width(ui);
+            // A range state's cell is budgeted while a reading
+            // stands for the field, so the field gives it room
+            // and the doors stay where they stand; not where that
+            // would leave no room for a number, since the state is
+            // then under the row.
+            let number = crate::widgets::NumberField::room(ui, "");
+            if self.has_range_reading(node, row) && room - range_cell_width(ui) >= number {
+                room -= range_cell_width(ui);
             }
-        }
+            let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
+            if row.structural {
+                ui.weak(WHOLE_NUMBER);
+            }
+            // At the row's right edge, so every row's doors stand
+            // in one column and none moves as its field's text
+            // does.
+            crate::widgets::at_the_right_edge(ui, |ui| {
+                self.slot_doors_ui(ui, node, row, field.as_ref(), true);
+                self.beside_the_doors_ui(ui, node, row)
+            })
+        })
+        .inner;
+        self.edit_doors_ui(ui, [row]);
+        self.range_line_ui(ui, node, row, beside.range_under);
+        self.offers_line_ui(ui, node, &[(row, "")], beside.offers_under);
+        self.slot_notes_ui(ui, node, row);
     }
 
     /// **What stands beside a value's `…`**, right to left in what its row
@@ -1648,27 +1587,20 @@ impl ViewerBehavior<'_> {
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
-        rows: &[(&SlotRow, &str)],
+        row: &SlotRow,
     ) -> Beside {
         let mut beside = Beside {
             range_under: false,
             offers_under: false,
         };
-        if rows
-            .iter()
-            .any(|(row, _)| self.has_range_reading(node, row))
-        {
+        if self.has_range_reading(node, row) {
             if range_cell_width(ui) <= ui.available_width() {
-                ui.horizontal(|ui| {
-                    for (row, tag) in rows {
-                        self.range_state_ui(ui, node, row, tag);
-                    }
-                });
+                ui.horizontal(|ui| self.range_state_ui(ui, node, row));
             } else {
                 beside.range_under = true;
             }
         }
-        let offered = self.offers_of(node, rows);
+        let offered = self.offers_of(node, &[(row, "")]);
         if !offered.is_empty() {
             if offers_width(ui, &offered) <= ui.available_width() {
                 ui.horizontal(|ui| self.offer_doors(ui, node, offered));
@@ -1682,21 +1614,10 @@ impl ViewerBehavior<'_> {
     /// **A row's range state on a line of its own under it**, where it is
     /// `shown` there: the line it has on the row, one line high whatever
     /// the run writes, in a block of its own (`pane::hold`).
-    fn range_line_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        node: RecipeNodeId,
-        rows: &[(&SlotRow, &str)],
-        shown: bool,
-    ) {
-        let slots: Vec<SlotId> = rows.iter().map(|(row, _)| row.slot).collect();
-        super::hold::block(ui, ("range state", node, slots), |ui| {
+    fn range_line_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, shown: bool) {
+        super::hold::block(ui, ("range state", node, row.slot), |ui| {
             if shown {
-                crate::widgets::row(ui, |ui| {
-                    for (row, tag) in rows {
-                        self.range_state_ui(ui, node, row, tag);
-                    }
-                });
+                crate::widgets::row(ui, |ui| self.range_state_ui(ui, node, row));
             }
         });
     }
@@ -1718,19 +1639,6 @@ impl ViewerBehavior<'_> {
                 crate::widgets::row(ui, |ui| self.offer_doors(ui, node, offered));
             }
         });
-    }
-
-    /// **A component's right-click doors**: the doors menu of its one
-    /// slot, opened from its field alone (the vector's `…` is the whole
-    /// value's). Its doors are only read while it is opening or open.
-    fn slot_context_doors(&mut self, node: RecipeNodeId, row: &SlotRow, field: &egui::Response) {
-        if !field.secondary_clicked() && !field.context_menu_opened() {
-            return;
-        }
-        let rows = [(row, "")];
-        let (doors, writable) = self.value_doors(node, &rows, true);
-        let picked = crate::widgets::doors_context(field, &doors);
-        self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
 
     /// **The one value field: a number AND an expression.**
@@ -2085,14 +1993,14 @@ impl ViewerBehavior<'_> {
     }
 
     /// **A used `range…` door's state, on its row** or the line under it
-    /// ([`Self::range_line_ui`]), `proven 5…20 mm`: the reading's first line, `tag` ahead of it for a component, in a
+    /// ([`Self::range_line_ui`]), `proven 5…20 mm`: the reading's first line, in a
     /// cell of fixed width ([`range_cell_width`]) on one line, cut short
     /// where it is longer, the whole reading on its hover; beside it a
     /// slot of fixed width that holds the run's stop while it proves.
     /// Nothing the run writes changes the row's height or moves its
     /// doors: the cell is the same size whatever it says. Nothing while
     /// no run was taken for the field.
-    fn range_state_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, tag: &str) {
+    fn range_state_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
         let target = RangeTarget::Slot {
             node,
             slot: row.slot,
@@ -2127,11 +2035,7 @@ impl ViewerBehavior<'_> {
             let line = ui.available_size_before_wrap().x;
             (line - stop_width - ui.spacing().item_spacing.x).max(RANGE_STATE_WIDTH)
         };
-        let state = if tag.is_empty() {
-            crate::nodes::said_in(doc, first)
-        } else {
-            format!("{tag} {}", crate::nodes::said_in(doc, first))
-        };
+        let state = crate::nodes::said_in(doc, first);
         let detail: Vec<String> = lines
             .iter()
             .map(|line| crate::nodes::said_in(doc, line))
@@ -2619,7 +2523,7 @@ pub(crate) enum EditSurface {
     /// hold, under why it cannot.
     Slots {
         /// The rows.
-        groups: Vec<SlotGroup>,
+        rows: Vec<SlotRow>,
         /// Why the profile editor does not hold it, where it is a
         /// profile.
         unheld: Option<String>,
@@ -2628,7 +2532,7 @@ pub(crate) enum EditSurface {
     Profile,
     /// A placement: its slot rows, then its mates and the door to its
     /// editor.
-    Placement(Vec<SlotGroup>),
+    Placement(Vec<SlotRow>),
     /// Nothing edits it.
     Nothing,
 }
@@ -3291,11 +3195,9 @@ pub(crate) fn reading_faults(
 ///   member that refused with its refusal;
 /// * the range `reading`, when one has been taken for this field.
 ///
-/// Every one of them is drawn under the row rather than in it. The
-/// row holds the slot's fields — three, for a vector — and a sentence
-/// in it would be laid out from the last field's right-hand edge. Each
-/// note names the slot it is about, because a vector says them once per
-/// component. What drives a driven slot is its field's to say
+/// Every one of them is drawn under the row rather than in it: a
+/// sentence in the row would be laid out from the field's right-hand
+/// edge. Each note names the slot it is about. What drives a driven slot is its field's to say
 /// ([`slot_showing`]), and the doors to the variables it reads are its
 /// row's ([`edit_doors`]).
 ///

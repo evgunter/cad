@@ -4,9 +4,10 @@ kind: issue
 title: the seven vector families is an unforced prose count at two pncad-py tag sites
 status: closed
 opened: 2026-09-12
-closed: 2026-12-24
 priority: P4
 cost: E
+closed: 2026-12-24
+pr: 10323
 ---
 
 
@@ -51,6 +52,9 @@ count. Dropping the numeral costs the sentences nothing.
 DOOR's unit is one PR, one row, on `editor-core` ground; these are two
 files on LIB's.
 
-## Closed (2026-12-24, tracker clean-up): fixed
+## Moot
 
-Neither site states the count: `crates/pncad-py/src/slot_word.rs` says "The vector family" and `tags.rs` "The two vector families". No "seven" is left.
+Neither sentence is in the tree. `VectorSlot` is gone with the
+revolve's own axis fields (PR 10323), and neither `tags.rs` nor
+`slot_word.rs` counts slot families in prose. The program that owns
+this row can close it.

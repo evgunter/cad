@@ -16,7 +16,7 @@ test_utils::loud_skip_marker!(
 #[cfg(feature = "app")]
 mod driven {
     use crate::common;
-    use pncad::document::{Axis3, SlotId};
+    use pncad::document::SlotId;
     use viewer::app::drive::{DriveError, Driver};
     use viewer::session::Selection;
 
@@ -235,7 +235,10 @@ mod driven {
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
         );
-        for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
+        for (slot, typed) in [
+            (SlotId::AxisLine(pncad::document::LineMove::SlideX), "0"),
+            (SlotId::AxisLine(pncad::document::LineMove::Spin), "90deg"),
+        ] {
             // The strip has the last node made in view; all of it, then.
             driver.click("Fit", 0).expect("the graph's Fit");
             driver.settle().expect("settles");
@@ -263,7 +266,7 @@ mod driven {
                 .find(|row| row.slot == slot)
                 .expect("the revolve's row");
             // The slot's field is the run just right of its label, on
-            // the label's line (`slot_group_ui`'s scalar row).
+            // the label's line (`slot_row_ui`).
             let label = driver
                 .screen()
                 .iter()
@@ -288,7 +291,7 @@ mod driven {
                     1,
                 )
                 .expect("the slot's field");
-            driver.type_text("0").expect("typed");
+            driver.type_text(typed).expect("typed");
             driver
                 .key(egui::Key::Enter, egui::Modifiers::NONE)
                 .expect("entered");
@@ -632,6 +635,48 @@ mod inspector_surfaces {
         match d.session().selection() {
             Selection::Node(node) => *node,
             other => panic!("the revolve is selected: {other:?}"),
+        }
+    }
+
+    /// **Revolve inserts the profile's y axis slid clear of the profile**,
+    /// and Properties lists the line's numbers before the angle, as the
+    /// rows a person edits it by. A slide of nothing leaves the axis in
+    /// the profile, where the revolve refuses.
+    #[test]
+    fn revolve_turns_about_the_y_axis_slid_clear_and_lists_its_numbers() {
+        use pncad::document::{LineMove, Pose2Def, SketchAxis, SlotId};
+        let mut d = empty("inspector-revolve-axis");
+        let revolve = revolved(&mut d);
+        let doc = d.session().doc();
+        let (_, line) = doc
+            .axis_line(doc.node(revolve).expect("the revolve"))
+            .expect("a revolve reads a line");
+        assert!(
+            matches!(
+                line,
+                Pose2Def::Moved {
+                    axis: SketchAxis::Y,
+                    ..
+                }
+            ),
+            "the y axis: {line:?}"
+        );
+        let rows = viewer::props::slot_rows(doc, revolve);
+        assert_eq!(
+            rows.iter().map(|row| row.slot).collect::<Vec<_>>(),
+            [
+                SlotId::AxisLine(LineMove::SlideX),
+                SlotId::AxisLine(LineMove::SlideY),
+                SlotId::AxisLine(LineMove::Spin),
+                SlotId::RevolveAngle,
+            ]
+        );
+        assert!(
+            d.scene().stats().triangles > 0,
+            "clear of the profile, it makes a ring"
+        );
+        for word in ["axis slide x", "axis slide y", "axis spin", "revolve angle"] {
+            assert!(d.shows(word), "the {word} row is on screen");
         }
     }
 

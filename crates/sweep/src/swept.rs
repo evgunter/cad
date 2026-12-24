@@ -2628,7 +2628,7 @@ mod tests {
         // f64, under a placement that turns off every axis.
         let axis = geom_core::UnitVec3::new(
             Vec3::new(0.48, -0.6, 0.64),
-            "test_axis",
+            geom_core::test_support::StandIn::Reading,
             Band::linear(tol).expect("the witness band"),
         )
         .expect("a unit axis");
@@ -2846,7 +2846,7 @@ mod tests {
         // f64, turned off every axis: one point to rounding.
         let axis = geom_core::UnitVec3::new(
             Vec3::new(0.48, -0.6, 0.64),
-            "test_axis",
+            geom_core::test_support::StandIn::Reading,
             Band::linear(tol).expect("the witness band"),
         )
         .expect("a unit axis");
@@ -3062,7 +3062,7 @@ mod tests {
         };
         let axis = geom_core::UnitVec3::new(
             Vec3::new(0.48, -0.6, 0.64),
-            "test_axis",
+            geom_core::test_support::StandIn::Reading,
             Band::linear(tol).expect("the witness band"),
         )
         .expect("a unit axis");
@@ -3191,7 +3191,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 terminal_sliver: false,
             },
         )
@@ -3205,7 +3205,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(-0.5),
                 band: band(),
-                predicate: Some(geom_brep::WedgeChartRead::Span.key()),
+                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
                 terminal_sliver: false,
             },
         )
@@ -3227,7 +3227,7 @@ pub(crate) mod undecided_fixtures {
     /// The three readings an escalation of `name` can carry against
     /// `(1e-9, 1e-8)`: a value in the band, a straddle of the band, and
     /// a margin nobody could read.
-    pub(crate) fn readings(name: &'static str) -> [Indeterminate; 3] {
+    pub(crate) fn readings(name: geom_core::Predicate) -> [Indeterminate; 3] {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let value = Indeterminate {
             margin: MarginDiag::value(5e-9),
@@ -3236,7 +3236,7 @@ pub(crate) mod undecided_fixtures {
             terminal_sliver: false,
         };
         let straddle = geom_core::k_stats::straddle(
-            name,
+            geom_core::Handed(name),
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
