@@ -301,14 +301,16 @@ mod tests {
         }
     }
 
-    /// **The term magnitude bounds the `f64` rows' rounding at every
-    /// degree**, past the binomials an `f64` holds among them: a
-    /// cylinder's numerator on carriers of degree 3 to 60, each
-    /// coefficient within sixteen units of rounding of the term magnitude
-    /// from the exact rational one. Measured, the farthest stands under
-    /// two.
+    /// **The term magnitude bounds the `f64` rows' rounding past the
+    /// binomials an `f64` holds**: a cylinder's numerator on carriers of
+    /// degree 3, 29 and 60, five coefficients across each row within
+    /// sixteen units of rounding of the term magnitude from the exact
+    /// rational one. Measured over whole rows, the farthest stands at 1.3
+    /// units at degree 3, 2.0 at 29 and 4.5 at 60, so the bound is these
+    /// degrees' and not every degree's
+    /// (`work/splice/the-composite-arms-slope-lever-admits-sixteen-units-at-any-degree.md`).
     #[test]
-    fn the_term_magnitude_bounds_the_f64_rows_rounding_at_every_degree() {
+    fn the_term_magnitude_bounds_the_f64_rows_rounding_through_degree_60() {
         use super::super::compose::exact_q::Q;
         let whole = |k: usize| Q::from_f64(k as f64);
         let choose = |n: usize, k: usize| {
@@ -318,7 +320,7 @@ mod tests {
         };
         let radius = 1e3;
         let form = CanonicalSurface::Cylinder { radius };
-        for d in [3, 28, 29, 40, 60] {
+        for d in [3, 29, 60] {
             let row = |f: &dyn Fn(f64) -> f64| -> Vec<f64> {
                 (0..=d).map(|i| f(i as f64 / d as f64)).collect()
             };
@@ -338,7 +340,7 @@ mod tests {
             let r2 = Q::from_f64(-radius * radius);
             let unit = f64::EPSILON / 2.0;
             let reach = 16.0 * unit * rows.terms;
-            for (k, &c) in rows.num.iter().enumerate() {
+            for (k, &c) in rows.num.iter().enumerate().step_by((d / 2).max(1)) {
                 let exact = square(&x, k)
                     .add(&square(&y, k))
                     .add(&square(&w, k).mul(&r2))

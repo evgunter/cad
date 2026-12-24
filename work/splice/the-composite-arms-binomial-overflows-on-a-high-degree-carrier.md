@@ -43,7 +43,7 @@ The sweep that went with this closure filed `work/splice/the-line-patch-arms-bin
 2026-12-24, PR 10431: the products take enclosed binomials past degree 56,
 so the arm no longer refuses there, and the row that held the refusal is
 `the_composite_arm_answers_at_every_carrier_degree` (degrees 7, 8, 9 and 20
-against the same torus). The `f64` rows' rounding stays within the sixteen
-units of the term magnitude that the slope's lever admits
-(`the_term_magnitude_bounds_the_f64_rows_rounding_at_every_degree`, carrier
-degrees 3 to 60).
+against the same torus). The `f64` rows' rounding is measured to carrier
+degree 60
+(`the_term_magnitude_bounds_the_f64_rows_rounding_through_degree_60`); past
+it, see `the-composite-arms-slope-lever-admits-sixteen-units-at-any-degree`.

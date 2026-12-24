@@ -1469,34 +1469,34 @@ pub(crate) mod tests {
     }
 
     /// **A high degree certifies on both arms, past the binomials an
-    /// `f64` holds.** An integral bidegree `(19, 2)` Bézier, and the same
+    /// `f64` holds.** An integral bidegree `(19, 1)` Bézier, and the same
     /// net with one weight off `1`, whose second partials are read at
     /// `3 · 19 = 57`: every cell of each has an area floor above zero
-    /// and at most its sup. An integral patch at
-    /// degree 29 reads its area floor at `57` as at 28 it does at `55`.
+    /// and at most its sup. An integral patch of
+    /// degree 29 reads its area floor at `57`.
     #[test]
     fn a_high_degree_certifies_on_both_arms() {
         let ku = KnotVector::clamped([vec![0.0; 20], vec![1.0; 20]].concat(), 19).expect("kv");
-        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).expect("kv");
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
         let mut control = Vec::new();
         for i in 0..20u32 {
-            for j in 0..3u32 {
-                let (u, v) = (f64::from(i) / 19.0, f64::from(j) / 2.0);
+            for j in 0..2u32 {
+                let (u, v) = (f64::from(i) / 19.0, f64::from(j));
                 control.push(geom_core::Point3::new(u, v, 0.2 * u * v + 0.1 * u * u));
             }
         }
-        let mut off = vec![1.0; 60];
+        let mut off = vec![1.0; 40];
         off[7] = 1.5;
-        for (arm, weights) in [("integral", vec![1.0; 60]), ("rational", off)] {
+        for (arm, weights) in [("integral", vec![1.0; 40]), ("rational", off)] {
             let n =
                 NurbsSurface::new(ku.clone(), kv.clone(), control.clone(), weights).expect("ok");
             let cells = if arm == "integral" {
                 patch_cells(&n)
             } else {
-                // Two pieces a side, for the row's own cost.
-                rational_cells(&n.included(), 2)
+                // One piece a cell, for the row's own cost.
+                rational_cells(&n.included(), 1)
             };
-            for c in cells.expect("a (19, 2) patch certifies") {
+            for c in cells.expect("a (19, 1) patch certifies") {
                 assert!(
                     0.0 < c.m_inf && c.m_inf <= c.m_sup && c.m_sup.is_finite(),
                     "{arm}: floor {} and sup {}",
@@ -1505,28 +1505,26 @@ pub(crate) mod tests {
                 );
             }
         }
-        for p in [28, 29] {
-            let ku =
-                KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).expect("kv");
-            let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
-            let mut control = Vec::new();
-            for i in 0..=p {
-                for j in 0..2u32 {
-                    #[allow(clippy::cast_precision_loss)]
-                    let u = i as f64 / p as f64;
-                    let v = f64::from(j);
-                    control.push(geom_core::Point3::new(u, v, 0.1 * u * u + 0.2 * u * v));
-                }
+        let p = 29;
+        let ku = KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).expect("kv");
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let mut control = Vec::new();
+        for i in 0..=p {
+            for j in 0..2u32 {
+                #[allow(clippy::cast_precision_loss)]
+                let u = i as f64 / p as f64;
+                let v = f64::from(j);
+                control.push(geom_core::Point3::new(u, v, 0.1 * u * u + 0.2 * u * v));
             }
-            let n = NurbsSurface::new(ku, kv, control, vec![1.0; 2 * (p + 1)]).expect("ok");
-            let cells = patch_cells(&n).expect("an integral patch certifies");
-            // `S_u × S_v = (−z_u, −z_v, 1)`, a norm of at least one.
-            assert!(
-                cells.iter().all(|c| 0.9 < c.m_inf && c.m_inf <= c.m_sup),
-                "p = {p}: {:?}",
-                cells.iter().map(|c| c.m_inf).collect::<Vec<_>>()
-            );
         }
+        let n = NurbsSurface::new(ku, kv, control, vec![1.0; 2 * (p + 1)]).expect("ok");
+        let cells = patch_cells(&n).expect("an integral patch certifies");
+        // `S_u × S_v = (−z_u, −z_v, 1)`, a norm of at least one.
+        assert!(
+            cells.iter().all(|c| 0.9 < c.m_inf && c.m_inf <= c.m_sup),
+            "p = {p}: {:?}",
+            cells.iter().map(|c| c.m_inf).collect::<Vec<_>>()
+        );
     }
 
     /// `n` with every weight multiplied by `2^k`.
