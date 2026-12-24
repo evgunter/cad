@@ -4150,3 +4150,5 @@ Times in this entry are clock readings where given. The first three items happen
   - **Next for the lane:** those two rows, then main merged in without waiting for Ev. EMBEDGATE merged about twenty PRs into `injective.rs` since its base; a note on its log says what is coming.
   - A donut with a 2 mm fin on its crown refuses on main and on the build alike (EMBEDCHART, P2, filed on the lane's branch).
 - The standing rules were re-read in full after the compaction.
+- 2026-12-24 03:27Z — **The cone's fix pass is pushed and not frozen** (`oneround/cone-line-run-wip`). The line's least height over a cone is read from the end, so the wrong reading under needles is gone (the review's dense probe: 0 at 1e-9, 1e-11 and 1e-12). All 750 answers of the repair match volumes integrated by chords with no kernel code (worst 2.6e-8 m³); the six it still refuses are right on main, so six right answers are lost, under SPLICE's row.
+  - **Open:** a body over the cone's bottom rim answers at 1e-9 and refuses in all 32 poses at 1e-6 and 1e-12. Main is being swept for what it does there.
