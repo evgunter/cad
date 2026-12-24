@@ -2,8 +2,9 @@
 id: census-answers-no-field-read-for-a-walk-that-reads-a-field
 kind: issue
 title: the hand-written-impl census answers NoFieldRead for two shapes that do read a field, and its own doc says so
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -98,3 +99,7 @@ What is left is the question dispositions 2 and 3 answer: whether
 either shape gets a verdict of its own. The doc points at this row for
 that. Its path, and `crates/editor-core/src/names/role.rs:214`'s, were
 re-pointed from `work/tint/` to `work/fixture/` in this sweep.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+Both invisible sites were repaired before the row was filed. `Verdict::NoFieldRead` no longer claims that nothing can fall behind: its doc says that a delegation and a `self.0.<name>` land there and may read named fields, and the header lists both as blind spots. A verdict of its own would report what this text reader cannot decide.

@@ -230,11 +230,35 @@ number that would cover a label is left out, but the lit step's never is.
   the written one. Such a profile is drawn by its evaluation, so it has
   no step numbers, and clicking its segments opens no row.
 
-**Extrude** and **Revolve** insert their node at default values and
-select it, so its values are edited in its rows. A revolve's axis starts
-one profile's width clear of the profile, so that every profile makes a
-ring. It reads the profile as evaluated, so **Revolve** waits for that
-evaluation.
+**Extrude** inserts its node at a default depth and selects it, so its
+values are edited in its rows.
+
+**Revolve…** asks for the line that the profile turns about, since no
+default is one that a person would keep. The picture offers the
+profile's straight sides and its x and y axes, dashed. The one under the
+pointer is lit and named, and the click on it makes the revolve, a whole
+turn, as one undo step. Escape leaves nothing behind. A line that the
+profile cannot turn about keeps the profile's colour, and its hover says
+why: an arc is no line, and a line with the profile on both sides of it
+would turn it through itself. That verdict is the kernel's own, asked
+without building (`sweep::revolve_admits`). Where a side runs along an
+axis, a click on the side takes the side, so the revolve follows it.
+Until a change of the profile has been evaluated its lines have no
+verdict, so none is on offer and a hover says that. An outline that has
+not closed has none either, and the panel says what it still needs.
+
+**New axis line**, a button of the same panel, is for a turn that none of
+the profile's lines will do, such as a ring from a circle about the
+origin, and needs no pointer. It turns the profile about its y axis moved
+clear of it by at least the profile's width. That place is only a start,
+so the line's slides and its spin are rows, and the keyboard is in the
+first.
+
+**A revolve's axis is a row of its Properties**: the line in the same
+words, **Re-pick…**, which is the same pick, and **Flip**, which negates
+the angle as it stands when it is pressed, one just typed included. An
+axis moved off the profile's x or y axis has its slides and
+its spin as rows under it.
 
 **An instance wears `↻`** where its part's file holds another version
 than the one that it pins. **Accept updated version** moves every
@@ -1137,8 +1161,7 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
 - **Each choice in a tool says on hover what a person would use it for**,
-  in one sentence. *Not yet* in the profile editor's arc menus
-  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
+  in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
@@ -1323,7 +1346,8 @@ the two sides of a plane are named by the way that it points.
 
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
-is selected, and cannot be picked.
+is selected, and cannot be picked. While a line is picked for a new
+revolve, no other revolve's axis is drawn among the lines on offer.
 
 **The viewport carries its bearings.** The picture is fitted to what is
 drawn, so a small part and a large one look alike. So a triad shows the
@@ -1485,8 +1509,15 @@ when it goes, nothing is said, unless a person has moved the part since.
 it** (Ev, PRs 6269 and 6600). A tool writes no placement, and changes no
 target, that its button does not say. So where a combine's operands are
 in two spaces, its button says what it will place or move, and is
-offered only where that lands with nothing left broken and nothing drawn
-moves. Otherwise the panel says what is in the way.
+live only where that lands with nothing left broken and nothing drawn
+moves. Otherwise it is greyed, and the panel says what is in the way.
+
+**A tool of the Combine menu greys its commit where the press would be
+refused, and says why under it**, as other controls that cannot be used
+do. The press is tried on a scratch copy of the document at each pick. A
+missing pick, a count not entered and a run not landed yet grey the
+commit in the same way. *Not yet*: the other tools' commits are not tried
+(`work/ux/a-tool-outside-the-combine-menu-offers-a-commit-the-door-refuses.md`).
 
 **A delete splices.** Each reader of the deleted node is handed the body
 that the node continued (a fillet's input), and a node that continued

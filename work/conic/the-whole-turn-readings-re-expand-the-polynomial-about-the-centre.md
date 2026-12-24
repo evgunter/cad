@@ -5,6 +5,7 @@ title: ConicPoly's whole-turn readings re-expand the polynomial about the centre
 status: open
 opened: 2026-12-13
 priority: P2
+cost: M
 ---
 
 
