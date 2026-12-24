@@ -26,4 +26,4 @@ A line is not affected: stage 1 reads its height at its two ends as values of th
 - Stage 1 reads a spline against a plane at its control points, as it reads a line at its ends. Each height is a value of its own, and the net's hull bounds the curve's.
 - Limb 2 hands the plane residual's own magnitude over as the enclosure, a number that is its node's.
 
-BODIES
+No body in the suites reaches it: the sweep suite and the editor-core files that build over a box or drive an analysis, its loft files among them, pass alike at PR 10688.
