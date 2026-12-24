@@ -14,6 +14,8 @@ use super::{CrossWhy, OnSpan, Pose, cross, ends_agree};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
 
 const HALF_ANGLES: [f64; 3] = [0.2, 0.7, 1.3];
+/// Cones along whose rulings a line crosses the axis slowly.
+const NEEDLES: [f64; 3] = [1e-2, 1e-3, 1e-4];
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -151,10 +153,14 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
 fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
     let eps = band().zero();
     let k = band().escalate() / eps;
-    for half_angle in HALF_ANGLES {
+    for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
         let surface = cone(half_angle);
         for (way, s) in [(1.0, 1e-2), (-1.0, 0.1), (1.0, 0.7)] {
             for depth in [0.5, 0.9, 1.1, 0.9 * k, 1.1 * k, 100.0 * k] {
+                // A dip is a dip only well inside the cone's own radius.
+                if depth * eps > 0.1 * half_angle.sin() {
+                    continue;
+                }
                 let c = beside(half_angle, way, 1.0, (-depth * eps, s));
                 let at = |way: f64, off: f64| rises_to(&surface, &c, (0.0, way), off * eps);
                 let label = format!("{half_angle} rad, nappe {way}, slope {s}, {depth}ε deep");
@@ -206,7 +212,7 @@ fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
 fn a_run_through_the_apex_is_read_on_both_nappes() {
     let far = 9.0 * band().escalate();
     let apex = frame().origin();
-    for half_angle in HALF_ANGLES {
+    for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
         let surface = cone(half_angle);
         let read = |c: &Curve3<f64>, (root, end): (f64, f64)| {
             let run = Run { root, end };
@@ -288,7 +294,7 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
 #[test]
 fn a_run_near_a_rulings_steepness_reads_alike_either_way() {
     let eps = band().zero();
-    for half_angle in HALF_ANGLES {
+    for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
         let surface = cone(half_angle);
         let (ruling, normal, across) = at_ruling(half_angle, 1.0);
         for lean in [0.0, 1e-16, 1e-12, 1e-9, 1e-6, 1e-3, 0.1] {
@@ -333,7 +339,7 @@ fn a_run_on_a_cone_answers_at_interval() {
     let eps = band().zero();
     let k = band().escalate() / eps;
     let point = |x: f64| Interval::from_bounds(x, x);
-    for half_angle in HALF_ANGLES {
+    for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
         let surface = cone(half_angle);
         let lifted = surface.fixture_at(geom_core::lift::Stated(&point));
         let read = |c: &Curve3<f64>, (lo, hi): (f64, f64), end: f64| {
@@ -354,6 +360,9 @@ fn a_run_on_a_cone_answers_at_interval() {
                 "{label}: the touch"
             );
             let depth = 100.0 * k * eps;
+            if depth > 0.1 * half_angle.sin() {
+                continue;
+            }
             let dip = beside(half_angle, 1.0, 1.0, (-depth, s));
             let before = rises_to(&surface, &dip, (0.0, -1.0), 0.0);
             let crossing = rises_to(&surface, &dip, (0.0, 1.0), 0.0);
@@ -392,7 +401,7 @@ fn a_run_on_a_cone_answers_at_interval() {
 #[test]
 fn a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres() {
     let eps = band().zero();
-    for half_angle in HALF_ANGLES {
+    for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
         let surface = cone(half_angle);
         for nappe in [1.0, -1.0] {
             let (ruling, normal, across) = at_ruling(half_angle, nappe);
@@ -505,6 +514,112 @@ fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
                 );
             }
         }
+    }
+}
+
+/// **A dip in the band's gap under a needle cone, far from its apex, is
+/// neither on nor off**, over the slants and depths where the whole line's
+/// least distance, read as a quotient by the line's rate across the axis,
+/// rounds by more than the dip.
+///
+/// Mutant: that quotient read, red at ε 1e-12.
+#[test]
+fn a_dip_in_the_gap_under_a_needle_cone_is_not_on() {
+    let eps = band().zero();
+    for (half_angle, way, slant, s, depth) in [
+        (1e-3, 1.0, 600.0, 1e-3, 8.0),
+        (1e-3, -1.0, 600.0, 1e-2, 2.0),
+        (1e-4, -1.0, 100.0, 1e-3, 2.0),
+        (1e-4, -1.0, 600.0, 1e-2, 2.0),
+    ] {
+        let surface = cone(half_angle);
+        let c = beside(half_angle, way, slant, (-depth * eps, s));
+        let run = Run {
+            root: rises_to(&surface, &c, (0.0, -1.0), 0.0),
+            end: rises_to(&surface, &c, (0.0, 1.0), 0.5 * eps),
+        };
+        let read = run_reading(&surface, &c, run, band());
+        assert!(
+            matches!(read, RunReading::Uncertified(Some(_))),
+            "{half_angle} rad, slant {slant}, {depth}ε deep: {read:?}"
+        );
+    }
+}
+
+/// **A line parallel to the axis, and one level with the apex's plane, are
+/// read like any other**, on every cone:
+///
+/// - parallel to the axis from the cone, outward or into it, till `0.9ε`,
+///   `5ε` or `20ε` off: on, neither, off;
+/// - in the apex's plane through the apex, and past it `0.5ε` aside, till
+///   that far off, one way or both: on, neither, off;
+/// - level `0.5ε` over the plane, whose ends are on the cone: on.
+///
+/// Mutant: a level line split at its crossing, a quotient by nothing, red.
+#[test]
+fn a_line_square_to_the_axis_or_along_it_is_read() {
+    let eps = band().zero();
+    let (apex, axis, u) = (frame().origin(), frame().axis(), frame().u_ref());
+    let v = axis.cross(u);
+    let check = |surface: &Surface<f64>, c: &Curve3<f64>, (root, end): (f64, f64), off, label| {
+        let run = Run { root, end };
+        let read = run_reading(surface, c, run, band());
+        match off {
+            0.9 => {
+                assert_eq!(read, RunReading::On, "{label}");
+                assert!(run_on(surface, c, run, band()), "{label}");
+            }
+            5.0 => assert_ne!(read, RunReading::On, "{label}"),
+            _ => {
+                assert_eq!(read, RunReading::Off, "{label}");
+                assert_eq!(
+                    between(surface, c, (root, end), band()),
+                    Between::Leaves,
+                    "{label}"
+                );
+            }
+        }
+    };
+    for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
+        let surface = cone(half_angle);
+        let (sin, cos) = half_angle.sin_cos();
+        for off in [0.9, 5.0, 20.0] {
+            for way in [1.0, -1.0] {
+                let label = format!("{half_angle} rad, {off}ε, {way}");
+                for nappe in [1.0, -1.0] {
+                    let (ruling, ..) = at_ruling(half_angle, nappe);
+                    let along = Curve3::line(apex + ruling, UnitVec3::squared(axis));
+                    let end = way * off * eps / sin;
+                    // Past a tenth of the slant the distance is another
+                    // side's, by a line's crossing of the apex's plane.
+                    if end.abs() < 0.1 {
+                        check(&surface, &along, (0.0, end), off, format!("{label}, along"));
+                    }
+                }
+                let end = way * off * eps / cos;
+                for aside in [0.0, 0.5] {
+                    let across = Curve3::line(apex + v * (aside * eps), UnitVec3::squared(u));
+                    // Aside of the apex the line stands off by the two
+                    // offsets together.
+                    if off == 0.9 && off.hypot(aside * cos) > 1.0 {
+                        continue;
+                    }
+                    for root in [0.0, -end] {
+                        let label = format!("{label}, {aside}ε aside, from {root}");
+                        check(&surface, &across, (root, end), off, label);
+                    }
+                }
+            }
+        }
+        let level = Curve3::line(apex + axis * (0.5 * eps), UnitVec3::squared(u));
+        let end = 0.5 * eps * half_angle.tan();
+        check(
+            &surface,
+            &level,
+            (-end, end),
+            0.9,
+            format!("{half_angle} rad, level"),
+        );
     }
 }
 

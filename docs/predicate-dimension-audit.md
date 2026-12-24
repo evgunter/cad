@@ -2726,11 +2726,16 @@ Flagged, NOT fixed here (dispositions):
   its axis, in metres. It chooses how a line's run on the cone is read:
   as one stretch where both ends stand past the band to one side, and
   split where the line crosses the plane everywhere else.
-  - What keeps it off the logged doors is that **no verdict rests on the
-    choice**. The split reads any run, its crossing and each side of it,
-    and a run with both ends to one side has no crossing to miss. What
+  - What keeps it off the logged doors is that **either reading is
+    sound for every run it is taken on**, so the choice never turns on
+    against off. The split reads any run, its crossing and each side of
+    it, and a run with both ends to one side has no crossing to miss. What
     either way reads is decided on the log (`curve_face_end_run_at`,
     `curve_face_end_run_nearest`, `curve_face_end_run`).
+  - Whether a run is answered can turn on it. The split reads the root's
+    own point, which one stretch takes as held on the cone, and over an
+    enclosure of a line near level with the plane it encloses the crossing
+    widely; and rounding parts the two at the edge of a band.
   - A tie, a height in the band included, takes the split.
   - Logged, an undecided height would leave an escalation on every run
     from a cone's apex, where the split then decides the run.

@@ -396,7 +396,7 @@ impl<T: Decide> ConvexLine<T> {
                     free: near.free,
                     least: near.least - radius,
                     dist: |t| from_axis(t).norm() - radius,
-                    slope: |t| from_axis(t).normalize().dot(turned),
+                    slope: Some(|t| from_axis(t).normalize().dot(turned)),
                     lowest: || None,
                 }
                 .read(open, band)
@@ -414,7 +414,7 @@ impl<T: Decide> ConvexLine<T> {
                     free: near.free,
                     least: near.least - radius,
                     dist: |t| from(t).norm() - radius,
-                    slope: |t| from(t).normalize().dot(line.dir.get()),
+                    slope: None::<fn(T) -> T>,
                     lowest: || None,
                 }
                 .read(open, band)
@@ -447,7 +447,9 @@ struct Stretch<T, D, S, L> {
     /// The distance at the stretch's point nearest `free`.
     least: T,
     dist: D,
-    slope: S,
+    /// The distance's rate, where a line can have no `free`: about a sphere
+    /// every line has one.
+    slope: Option<S>,
     /// The whole line's least distance, where the reader has it.
     lowest: L,
 }
@@ -474,26 +476,25 @@ impl<T: Decide, D: Fn(T) -> T, S: Fn(T) -> T, L: FnOnce() -> Option<T>> Stretch<
         let Run { root, end } = self.run;
         let not_under = |read: &Result<Sign, _>| matches!(read, Ok(Sign::Zero | Sign::Positive));
         if !self.free.is_bounded() {
-            let tangent = |at: T, dist: T, to: T| {
-                let fall = ((self.slope)(at) * (to - at)).min(T::zero());
-                run_piece(dist + fall, band)
-            };
             let end_dist = (self.dist)(end);
-            let from_end = tangent(end, end_dist, root);
-            let root_dist = match self.root {
-                Root::Held => T::zero(),
-                Root::Read => (self.dist)(root),
-            };
-            let from_root = tangent(root, root_dist, end);
             let short = run_piece(end_dist - (end - root).abs(), band);
-            if [&from_end, &from_root, &short].into_iter().any(not_under) {
+            let mut bounds = vec![short];
+            if let Some(slope) = self.slope {
+                let tangent = |at: T, dist: T, to: T| {
+                    run_piece(dist + (slope(at) * (to - at)).min(T::zero()), band)
+                };
+                let root_dist = match self.root {
+                    Root::Held => T::zero(),
+                    Root::Read => (self.dist)(root),
+                };
+                bounds.extend([tangent(end, end_dist, root), tangent(root, root_dist, end)]);
+            }
+            if bounds.iter().any(not_under) {
                 return as_the_ends(open);
             }
-            // Three bounds and none settles: the first in the gap says why,
-            // and where all fall past the band, that is no point read off.
-            let why = [from_end, from_root, short]
-                .into_iter()
-                .find_map(Result::err);
+            // None settles it. Where each falls past the band, that is no
+            // point read off, and there is no diagnosis but an end's.
+            let why = bounds.into_iter().find_map(Result::err);
             return Between::Undecided(open.or(why));
         }
         let diag = match run_point(self.least, band) {
@@ -716,10 +717,10 @@ impl<T: Decide> ConeLine<T> {
             free,
             least: self.dist(free.max(lo).min(hi)),
             dist: |t| self.dist(t),
-            slope: |t| {
+            slope: Some(|t| {
                 let FromAxis { rho, turned } = self.from_axis(t);
                 turned / rho * self.cos - climb * self.sin
-            },
+            }),
             // From the end: a split side's root is the crossing, where the
             // line may meet the axis.
             lowest: || Some(self.lowest(climb, run.end)),

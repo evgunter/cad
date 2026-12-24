@@ -379,10 +379,11 @@ fn chord(lift: f64) -> Curve3<f64> {
 ///
 /// And a circle of radius 1 touching the plane `z = 0` at the run's
 /// middle, the run's ends `5ε` up: not on. Red where the bound drops the
-/// curve's own curvature. On a cone, which has no distance here, no run
-/// is.
+/// curve's own curvature. On a cone no circle's run is read, its own rim's
+/// among them.
 #[test]
 fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
+    use super::carrier_distance::{RunReading, run_reading};
     let z = eps();
     let half = |dip: f64| (2.0 * dip * z).sqrt();
     for (surface, label) in [(sphere(1.0), "sphere"), (wall(1.0), "wall")] {
@@ -459,14 +460,18 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
     );
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
-    assert!(!run_on(
-        &cone,
-        &chord(0.0),
-        Run { root: -z, end: z },
-        band()
-    ));
+    let rim = Curve3::circle(
+        Point3::new(0.0, 0.0, 1.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let run = Run { root: -z, end: z };
+    assert!(crate::implicit_residual(&cone, rim.eval(z)).abs() < 0.1 * z);
+    assert_eq!(run_reading(&cone, &rim, run, band()), RunReading::Unread);
+    assert!(!run_on(&cone, &rim, run, band()));
 }
 
 /// **Where only the 1-Lipschitz bound reads, it reads the whole reach**:
