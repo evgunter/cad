@@ -687,7 +687,7 @@ pub enum CarrierEscalation {
 }
 
 impl CarrierEscalation {
-    /// The diagnostics, either way.
+    /// The diagnostics, whichever it is.
     #[must_use]
     pub const fn diag(self) -> Indeterminate {
         match self {

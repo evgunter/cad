@@ -2313,8 +2313,10 @@ impl From<SiteRefusal> for CarryError {
     }
 }
 
-impl From<geom::CarrierRefusal> for SiteRefusal {
-    fn from(refusal: geom::CarrierRefusal) -> Self {
+impl SiteRefusal {
+    /// The refusal of a site read against its component's carrier. No
+    /// public `From`: that would let any crate fill the margin.
+    fn on_carrier(refusal: geom::CarrierRefusal) -> Self {
         use geom::{CarrierEscalation, CarrierRefusal};
         match refusal {
             CarrierRefusal::Escalated(CarrierEscalation::Gap(reading)) => {
@@ -4530,7 +4532,7 @@ impl<T: Decide> CarriedComponent<T> {
                 Ok(self.within_span(t, reach, band)?.map(|t| (t, reach)))
             }
             Ok(OnCarrier::Off) => Ok(None),
-            Err(refusal) => Err(refusal.into()),
+            Err(refusal) => Err(SiteRefusal::on_carrier(refusal)),
         }
     }
 
@@ -5572,6 +5574,23 @@ mod wiring {
             component.reads(at(1.0 + 5e-9), band),
             Ok(None),
             "5e-9 past: off the arc"
+        );
+        // And what an undecided site is about: its gap off the carrier, or
+        // its place along it.
+        let about = |p| match component.reads(p, band) {
+            Err(super::SiteRefusal::Escalated(margin)) => Some(margin.about()),
+            _ => None,
+        };
+        let off = 1.0 + 1.25e-9;
+        assert_eq!(
+            about(Point3::new(off * 0.5_f64.cos(), off * 0.5_f64.sin(), 0.0)),
+            Some(super::SiteQuestion::CarrierGap),
+            "1.25e-9 off the circle: the gap"
+        );
+        assert_eq!(
+            about(at(1.0 + 2e-9)),
+            Some(super::SiteQuestion::Place),
+            "2e-9 past the end: the place"
         );
         assert!(
             matches!(component.reads(at(1.0 - 2e-9), band), Ok(Some(_))),
