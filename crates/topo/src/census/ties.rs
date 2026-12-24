@@ -1479,57 +1479,59 @@ mod overlap_rows {
     }
 
     /// **A bound of an overlap is named by the one name that lies there.**
-    /// The unit cube and a part below its floor whose edge runs in the floor
-    /// from inside it to the corner `(1, 1, 0)`, or to 3ε short of it.
-    /// The names at that bound are the cube's corner and the part's:
+    /// The unit cube and three parts below its floor. The first's edge runs
+    /// in the floor from `start`, inside it, to the corner `(1, 1, 0)`; the
+    /// second has a corner `twin` where `start` is, and the third one 3ε
+    /// along the edge, `near`. The names at the bound `start` lies at:
     ///
-    /// - at one place, and joined by a record: one name, in either order;
-    /// - at one place, and not joined: `EdgeFace`, neither chosen;
-    /// - the cube's corner in band of the part's: joined, the end is the
-    ///   part's; not joined, the decision's own finding;
-    /// - the cube's corner alone, in band: the finding;
+    /// - `start` and `twin`, joined by a record: one name, in either order;
+    /// - the two, not joined: `EdgeFace`, neither chosen;
+    /// - `start` and `near`, in band: joined, the end is `start`; not joined,
+    ///   the decision's own finding;
+    /// - `near` alone: the finding;
     /// - a name elsewhere, first or last: left alone;
     /// - no name there: `EdgeFaceEndUnrecorded`.
     #[test]
     fn a_bound_is_named_by_the_one_name_that_lies_there() {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("a band");
-        let kind = |k: UnreadTie| Err(Some(k));
-        for off in [0.0, -3.0 * tol.eps()] {
-            let run = 0.6 + off;
-            let (body, corners, _) = crate::record_ties::cube_and_parts(&[(
+        let beside = |x: f64| {
+            let (a, b, c) = ([0.1, 0.0, -0.3], [0.0, 0.1, -0.3], [0.0, 0.0, -0.3]);
+            ([x, x, 0.0], b, a, c)
+        };
+        let along = 3.0 * tol.eps() * std::f64::consts::FRAC_1_SQRT_2;
+        let (body, corners, _) = crate::record_ties::cube_and_parts(&[
+            (
                 [0.4, 0.4, 0.0],
-                [run, run, 0.0],
+                [0.6, 0.6, 0.0],
                 [0.2, -0.2, -0.1],
                 [0.0, 0.0, -0.3],
-            )]);
-            let floor = crate::record_ties::cube_floor(&body, &corners);
-            let start = corners[0];
-            let geo = super::super::snapshot(&body);
-            let (e, end) = body
-                .edges()
-                .find_map(|(e, _)| {
-                    let (s, t) = crate::query::edge_ends(&body, e);
-                    let far = if s == start { t } else { s };
-                    let p = geo.vmap[&far];
-                    ((s == start || t == start) && p.z == 0.0 && p.x == p.y).then_some((e, far))
-                })
-                .expect("the part's edge in the floor");
-            let of_cube = |x: f64, y: f64| {
-                let mut all = body.vertex_points();
-                all.find(|&(v, p)| v != end && p.x == x && p.y == y && p.z == 0.0)
-                    .map(|(v, _)| v)
-                    .expect("a corner of the floor")
-            };
-            let (corner, elsewhere) = (of_cube(1.0, 1.0), of_cube(1.0, 0.0));
-            let read = |named: &[_], pairs: &[_]| match one_overlap(
-                &body,
-                &geo,
-                (e, floor),
-                (named, &[]),
-                pairs,
-                band,
-            ) {
+            ),
+            beside(0.4),
+            beside(0.4 + along),
+        ]);
+        let floor = crate::record_ties::cube_floor(&body, &corners);
+        let [start, twin, near] = corners[..] else {
+            panic!("a corner of each part: {corners:?}");
+        };
+        let geo = super::super::snapshot(&body);
+        let (e, end) = body
+            .edges()
+            .find_map(|(e, _)| {
+                let (s, t) = crate::query::edge_ends(&body, e);
+                let far = if s == start { t } else { s };
+                let p = geo.vmap[&far];
+                ((s == start || t == start) && p.z == 0.0 && p.x == p.y).then_some((e, far))
+            })
+            .expect("the first part's edge in the floor");
+        let elsewhere = body
+            .vertex_points()
+            .find(|(_, p)| p.x == 1.0 && p.y == 0.0 && p.z == 0.0)
+            .map(|(v, _)| v)
+            .expect("a corner of the floor");
+        let read = |named: &[_], pairs: &[_]| {
+            let read = one_overlap(&body, &geo, (e, floor), (named, &[]), pairs, band);
+            match read {
                 Ok((mut ends, _)) => {
                     ends.sort();
                     Ok(ends)
@@ -1537,35 +1539,45 @@ mod overlap_rows {
                 Err(SlitUnread::Kind(kind)) => Err(Some(kind)),
                 Err(SlitUnread::Undecided(found)) => {
                     assert!(
-                        matches!(found[..], [ValidationError::CensusEscalated { .. }]),
-                        "{found:?}"
+                        matches!(
+                            found[..],
+                            [ValidationError::CensusEscalated { cause }]
+                                if cause.predicate == Some("pm_census_span_gap")
+                        ),
+                        "the pick's own decision: {found:?}"
                     );
                     Err(None)
                 }
-            };
-            let ends = |v| {
-                let mut ends = [start, v].map(TiePoint::Vertex);
-                ends.sort();
-                Ok(ends)
-            };
-            let joined = [[corner, end]];
-            assert_eq!(read(&[start, end], &[]), ends(end), "off {off}");
-            assert_eq!(read(&[elsewhere, start, end], &[]), ends(end), "off {off}");
-            assert_eq!(read(&[start, end, elsewhere], &[]), ends(end), "off {off}");
-            assert_eq!(
-                read(&[start, elsewhere], &[]),
-                kind(UnreadTie::EdgeFaceEndUnrecorded),
-                "off {off}"
-            );
-            assert_eq!(read(&[start, end, corner], &joined), ends(end), "off {off}");
-            if off == 0.0 {
-                assert_eq!(read(&[start, corner, end], &joined), ends(corner));
-                assert_eq!(read(&[start, end, corner], &[]), kind(UnreadTie::EdgeFace));
-            } else {
-                assert_eq!(read(&[start, corner, end], &joined), ends(end));
-                assert_eq!(read(&[start, end, corner], &[]), Err(None), "in band");
-                assert_eq!(read(&[start, corner], &[]), Err(None), "in band, alone");
             }
+        };
+        let ends = |v| {
+            let mut ends = [end, v].map(TiePoint::Vertex);
+            ends.sort();
+            Ok(ends)
+        };
+        let kind = |k: UnreadTie| Err(Some(k));
+        for (named, pairs, want) in [
+            (vec![start, end], vec![], ends(start)),
+            (vec![elsewhere, start, end], vec![], ends(start)),
+            (vec![start, end, elsewhere], vec![], ends(start)),
+            (
+                vec![elsewhere, end],
+                vec![],
+                kind(UnreadTie::EdgeFaceEndUnrecorded),
+            ),
+            (vec![start, twin, end], vec![[twin, start]], ends(start)),
+            (vec![twin, start, end], vec![[twin, start]], ends(twin)),
+            (vec![start, twin, end], vec![], kind(UnreadTie::EdgeFace)),
+            (vec![start, near, end], vec![[near, start]], ends(start)),
+            (vec![near, start, end], vec![[near, start]], ends(start)),
+            (vec![start, near, end], vec![], Err(None)),
+            (vec![near, end], vec![], Err(None)),
+        ] {
+            assert_eq!(
+                read(&named, &pairs),
+                want,
+                "named {named:?}, joined {pairs:?}"
+            );
         }
     }
 }
