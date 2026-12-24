@@ -778,6 +778,55 @@ pub(crate) mod tests {
         );
     }
 
+    /// **A spindle's face has no sector**, wherever its vertex stands: its
+    /// kind is refused, so no reader of a sector meets the points where the
+    /// sheet comes to its axis.
+    ///
+    /// Red where the kind is given an arm: `boolean::sectors::recorded_on`
+    /// then needs a rule at those points, as it has at a cone's apex.
+    #[test]
+    fn a_spindles_face_is_refused_by_its_kind() {
+        let p = raw_prism(3, Tol::witness());
+        let face = p.face_side[0];
+        let mut body = p.body;
+        let he = body
+            .get_loop(body.get_face(face).unwrap().outer)
+            .and_then(|l| match l.boundary {
+                crate::entity::LoopBoundary::Cycle { first } => Some(first),
+                crate::entity::LoopBoundary::Empty { .. } => None,
+            })
+            .unwrap();
+        let orbit_he = body.mate(he).unwrap();
+        let vertex = body.get_half_edge(orbit_he).unwrap().start;
+        let at = *body
+            .get_point(body.get_vertex(vertex).unwrap().point)
+            .unwrap();
+        // A horn: its two ends on the axis are one point, its centre.
+        let sheet = geom::SpindleSheet::fixture(1.0, 1.0, geom_core::Tol::witness());
+        let z = geom_core::Vec3::unit_z();
+        for center in [at, at - geom_core::Vec3::unit_x() * 2.0] {
+            let surface = geom::Surface::Spindle {
+                frame: geom::Frame::new(center, z, geom_core::Vec3::unit_x()),
+                sheet,
+            };
+            let sense = geom_brep::FaceSense::ALONG;
+            body.set_face_surface(
+                face,
+                crate::construction::FaceSurface::New { surface, sense },
+            )
+            .unwrap();
+            let refused = resolve(&body, vertex, orbit_he, band()).map(|r| r.face);
+            assert!(
+                matches!(
+                    refused,
+                    Err(SectorFaceError::Unsupported { face: f, kind: SurfaceKind::Spindle })
+                        if f == face
+                ),
+                "{refused:?}"
+            );
+        }
+    }
+
     /// The bilinear-in-`v` chart over the unit square at `z = 1` whose
     /// `u` columns stand at `xs` on the knots `ku`, `u` running along `x`
     /// and `v` along `y`: the plane `z = 1`, chart normal `+z`.

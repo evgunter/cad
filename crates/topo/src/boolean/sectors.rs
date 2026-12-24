@@ -103,10 +103,10 @@ use crate::validate::decide;
 use geom_brep::sector_shape::SectorFault;
 
 use crate::bound_side::Descent;
-pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever, Rides};
+pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever};
 
 /// A partner vertex's face, as a bound's record names it
-/// ([`Rides`]): the operand it is in, and its key there.
+/// ([`BoundCurve::recorded`]): the operand it is in, and its key there.
 pub(super) type PartnerFace = (Operand, FaceKey);
 use crate::bound_side::{BoundSideFault, FaceDatum, FirstOrder, ReadFault, Side};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
@@ -236,7 +236,7 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
     /// ([`crate::star::Bound::support`], the sector's `seam`),
     /// which the bound-side unit retires. `partners` answers a face of this
     /// body with the partner vertex's faces glued one carrier with it,
-    /// which an edge of that face lies on ([`Rides`]); `None` where there
+    /// which an edge of that face lies on ([`BoundCurve::recorded`]); `None` where there
     /// is no partner vertex to ask of.
     pub(super) fn of_star(
         star: &Star<T>,
@@ -281,20 +281,20 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
             } else {
                 geom_brep::curve_pair::SpanEnd::Stop
             };
-            let rides = partners.map_or(Rides::Unasked, |partners| {
+            let recorded = partners.map_or_else(Vec::new, |partners| {
                 let own = [edge.record().he_plus, edge.record().he_minus];
                 let faces: std::collections::BTreeSet<FaceKey> = own
                     .into_iter()
                     .filter_map(|half| body.face_of_half_edge(half))
                     .flat_map(partners)
                     .collect();
-                Rides::On(faces.into_iter().map(|f| (operand.other(), f)).collect())
+                faces.into_iter().map(|f| (operand.other(), f)).collect()
             });
             Some(BoundCurve {
                 carrier: curve.carrier().clone(),
                 params: curve.params(),
                 from,
-                rides,
+                recorded,
             })
         };
         star.sectors
@@ -414,7 +414,7 @@ fn section_span<T: Decide>(
         carrier,
         params,
         from,
-        rides: Rides::Unasked,
+        recorded: Vec::new(),
     })
 }
 
@@ -833,8 +833,9 @@ pub(super) enum BoundTie {
     /// [`crate::bound_side::TiedBy::at_first_order`]).
     Read(OnReading),
     /// The glue's record that its edge is on the face's carrier
-    /// ([`Rides`]), with nothing measured, so no margin to quote and no
-    /// tolerance that would change it.
+    /// ([`BoundCurve::recorded`]). Nothing is measured here, so there is no
+    /// margin to quote. The glue was decided at the run's tolerance, so
+    /// another may leave the record out, but nothing read here says which.
     Recorded,
 }
 
@@ -966,7 +967,8 @@ pub(super) fn given_side_read<T: Decide>(
 pub(super) enum SheetRead<T: geom_core::Real> {
     /// Its first-order tie.
     Tie(OnReading),
-    /// The glue's record that its edge is on the face ([`Rides`]).
+    /// The glue's record that its edge is on the face
+    /// ([`BoundCurve::recorded`]).
     Recorded,
     /// The reading's refusal: it read no side.
     Fault(BoundSideFault<T>),
@@ -3428,7 +3430,7 @@ fn cut_above(codes: SidePair) -> bool {
 /// the faces are near parallel. One read `On` off the line, or a sector with both bounds
 /// `On` (it lies in `other`'s face, and names no ray), refuses as the
 /// sectors' coincidence; a ray is never named by a projection. A bound
-/// whose edge the glue's record puts on `other`'s carrier ([`rides`]) is in
+/// whose edge the glue's record puts on `other`'s carrier ([`recorded_on`]) is in
 /// both faces, so it is along the line with nothing measured, and its
 /// cosine alone is decided.
 fn cut_ray<T: Decide>(
@@ -3468,7 +3470,7 @@ fn cut_ray<T: Decide>(
     // Along the line within the band: the bound's sine off it at its reach
     // decided zero. Past the band, within the charge too: the charge
     // `L/R` less the sine, at the reach, not negative.
-    let along = rides(s, which, other)
+    let along = recorded_on(s, which, other)
         || k_stats::decide_reported(SectorPairRead::CutOnRay, Margin::levered(sine, arm), band)
             .is_ok_and(|read| read.sign == Sign::Zero);
     if !along {
@@ -3585,7 +3587,7 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 ///
 /// **An edge that bounds a face glued one carrier with `other`'s is on
 /// `other`'s carrier**, and reads [`SideCode::On`] from that record
-/// ([`rides`]): nothing measured of the edge says it again. Its direction
+/// ([`recorded_on`]): nothing measured of the edge says it again. Its direction
 /// least of all, since a fitted edge within the band of a face can leave
 /// it at an angle that its reach carries past the band.
 ///
@@ -3609,7 +3611,7 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     };
     let departure = match touch_or_departure(s, which, other, touch, band)? {
         Departed::Touch(read) => return Ok(read),
-        Departed::Rides => {
+        Departed::Recorded => {
             return Ok(BoundRead {
                 code: SideCode::On,
                 tie: Some(BoundTie::Recorded),
@@ -3624,23 +3626,22 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     match departure {
         // Where the bound goes is the departure's; whether its direction
         // lies in the face's tangent plane is the first order's, which a
-        // reader keying on the tangency reads.
+        // reader keying on the tangency reads. A sector's datum takes no
+        // curvature charge ([`BoolSector::datum`]), so no charge makes the
+        // tie ([`crate::bound_side::TiedBy::Charge`]).
         Some(code) if code != SideCode::On => {
             let tie = match other.at_vertex {
                 StarFace::Tangent(_) => {
                     measured_read(dir, reach, other.datum(), Reading::plain(band))
                         .ok()
                         .and_then(|(_, on)| on)
-                        .filter(|on| on.by.at_first_order())
                         .map(BoundTie::Read)
                 }
                 StarFace::Apex(_) => None,
             };
             return Ok(BoundRead { code, tie });
         }
-        // The tie is the first order's own: a sector's datum takes no
-        // curvature charge ([`BoolSector::datum`]), so no charge makes one
-        // here ([`crate::bound_side::TiedBy::Charge`]). It is where the
+        // The tie is the first order's own, as above. It is where the
         // departure stands, at a face with a tangent plane alone.
         Some(_) => {
             if let Ok(FirstOrder::Tied(tie)) =
@@ -3669,13 +3670,17 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
 }
 
 /// **Whether a bound of `s` is an edge on `other`'s carrier by the glue's
-/// record** ([`Rides`]): a face it bounds was decided one carrier with
+/// record** ([`BoundCurve::recorded`]): a face it bounds was decided one carrier with
 /// `other`'s face at the glue door.
 ///
 /// **Not at a cone's apex.** The carrier there is both nappes, and the
 /// side read is of the face's own ([`super::fan::face_side_code`]), so an
-/// edge on the carrier may leave along the other nappe, off the face's.
-fn rides<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>) -> bool {
+/// edge on the carrier may leave along the other nappe, off the face's. No
+/// other face reaches here at a singular point of its chart but a sphere's
+/// at its pole, where the carrier has one tangent plane: a spindle's face,
+/// and a spline's where it has no normal, are refused before they have a
+/// sector ([`crate::sector_face::resolve`]).
+fn recorded_on<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>) -> bool {
     let edge = s.carried.as_deref().and_then(|c| match which {
         Which::Start => c.start.as_ref(),
         Which::End => c.end.as_ref(),
@@ -3683,7 +3688,7 @@ fn rides<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>) -> b
     let (Some(edge), Some(face)) = (edge, other.carried.as_deref()) else {
         return false;
     };
-    other.apex().is_none() && edge.rides.holds(&face.who)
+    other.apex().is_none() && edge.recorded_on(&face.who)
 }
 
 /// **A bound's side where no departure reads it**: the bound's direction
@@ -3776,8 +3781,8 @@ pub(super) enum Departed {
     /// The glued touch's second order set it off the face
     /// ([`TouchSide::Second`]).
     Touch(BoundRead),
-    /// The glue's record puts its edge on the face's carrier ([`rides`]).
-    Rides,
+    /// The glue's record puts its edge on the face's carrier ([`recorded_on`]).
+    Recorded,
     /// Its curve's departure, where one reads.
     Curve(Option<SideCode>),
     /// The glued touch does not decide it ([`TouchSide::Abstains`]): a
@@ -3788,8 +3793,8 @@ pub(super) enum Departed {
 
 /// **A bound's reading past first order against another sector's face,
 /// the one rule** ([`side_read`] and the line cone's membership): a bound
-/// whose edge the glue's record puts on the face's carrier rides it
-/// ([`Departed::Rides`]), and nothing of it is measured. That holds across
+/// whose edge the glue's record puts on the face's carrier is on it
+/// ([`Departed::Recorded`]), and nothing of it is measured. That holds across
 /// a glued touch too: such an edge is on both of the touch's faces, so on
 /// their locus. Any other bound, across a glued touch (`touch`) and tied
 /// at first order, reads the touch's second order ([`touch_side`]); where
@@ -3808,8 +3813,8 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
     touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<Departed, BooleanError> {
-    if rides(s, which, other) {
-        return Ok(Departed::Rides);
+    if recorded_on(s, which, other) {
+        return Ok(Departed::Recorded);
     }
     let in_band = match touch {
         Some(touch) => match touch_side(s, which, other, touch, band)? {
@@ -5359,7 +5364,7 @@ mod tests {
             ),
             params: (0.0, core::f64::consts::FRAC_PI_2),
             from: geom_brep::curve_pair::SpanEnd::Start,
-            rides: Rides::Unasked,
+            recorded: Vec::new(),
         };
         let carried = |start, end| {
             Some(std::sync::Arc::new(BoundCarriers {
@@ -7233,7 +7238,7 @@ mod wall_side_rows {
     use geom_brep::curve_pair::SpanEnd;
     use geom_core::{Band, Point3, Sign, Vec3};
 
-    use super::{BoundCurve, PartnerFace, Rides, wall_side};
+    use super::{BoundCurve, PartnerFace, wall_side};
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
@@ -7252,7 +7257,7 @@ mod wall_side_rows {
             carrier,
             params: (0.0, 0.5),
             from: SpanEnd::Start,
-            rides: Rides::Unasked,
+            recorded: Vec::new(),
         }
     }
 
@@ -7268,7 +7273,7 @@ mod wall_side_rows {
             ),
             params: (0.0, 1.0),
             from: SpanEnd::Start,
-            rides: Rides::Unasked,
+            recorded: Vec::new(),
         }
     }
 
@@ -7748,13 +7753,13 @@ mod edge_on_carrier_rows {
     }
 
     /// A sector whose bound `which` leaves the origin along `carrier` over
-    /// `[0, t1]`, its edge riding `rides`; the other bound is
+    /// `[0, t1]`, its edge on `recorded` by the record; the other bound is
     /// a chord down `−z`.
     fn leaving(
         carrier: &Curve3<f64>,
         t1: f64,
         which: Which,
-        rides: Rides<PartnerFace>,
+        recorded: Vec<PartnerFace>,
     ) -> BoolSector<f64> {
         let extent = geom_brep::edge_extent_inf(carrier, 0.0, t1);
         let dir = carrier.deriv(0.0).normalize();
@@ -7779,7 +7784,7 @@ mod edge_on_carrier_rows {
             carrier: carrier.clone(),
             params: (0.0, t1),
             from: geom_brep::curve_pair::SpanEnd::Start,
-            rides,
+            recorded,
         });
         let down = -Vec3::unit_z();
         let mut s = hand_sector((down, down), Vec3::unit_y(), 1.0, 1, FaceBend::Plane);
@@ -7805,12 +7810,12 @@ mod edge_on_carrier_rows {
     }
 
     /// The record holding `B`'s face of `sector`, as [`leaving`] takes it.
-    fn riding(sector: &BoolSector<f64>) -> Rides<PartnerFace> {
-        Rides::On(vec![(Operand::B, sector.face)])
+    fn riding(sector: &BoolSector<f64>) -> Vec<PartnerFace> {
+        vec![(Operand::B, sector.face)]
     }
 
     /// The record of an edge with nothing glued.
-    const NOTHING: Rides<PartnerFace> = Rides::On(Vec::new());
+    const NOTHING: Vec<PartnerFace> = Vec::new();
 
     /// `B`'s sector of `surface` at the origin, outward `+z`.
     fn face(surface: geom::Surface<f64>, bend: FaceBend<f64>) -> BoolSector<f64> {
@@ -7881,8 +7886,8 @@ mod edge_on_carrier_rows {
         let rises: [(_, &[f64]); 2] = [(wall(), &[0.1]), (floor(), &[30.0 * z, 0.1])];
         for (face, past) in rises {
             for which in [Which::Start, Which::End] {
-                let read = |theta, rides| {
-                    let s = leaving(&spline(theta), 1.0, which, rides);
+                let read = |theta, recorded| {
+                    let s = leaving(&spline(theta), 1.0, which, recorded);
                     side_read(&s, which, &face, None, b)
                 };
                 for theta in [0.0, 3.0 * z].iter().chain(past) {
@@ -7938,8 +7943,8 @@ mod edge_on_carrier_rows {
         };
         for (nappe, on) in [(ruling, true), (-ruling, false)] {
             let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::squared(nappe));
-            let read = |rides| {
-                let s = leaving(&line, 1.0, Which::Start, rides);
+            let read = |recorded| {
+                let s = leaving(&line, 1.0, Which::Start, recorded);
                 bound_code(&s, Which::Start, &face, None, b).unwrap()
             };
             let bare = read(NOTHING);
@@ -7956,7 +7961,7 @@ mod edge_on_carrier_rows {
         let (b, wall) = (band(), wall());
         let other = FaceKey::from(slotmap::KeyData::from_ffi((1 << 32) | 9));
         for who in [(Operand::B, other), (Operand::A, wall.face)] {
-            let s = leaving(&spline(0.1), 1.0, Which::Start, Rides::On(vec![who]));
+            let s = leaving(&spline(0.1), 1.0, Which::Start, vec![who]);
             assert_eq!(
                 bound_code(&s, Which::Start, &wall, None, b).unwrap(),
                 SideCode::Out,
@@ -8036,8 +8041,8 @@ mod edge_on_carrier_rows {
             -y,
         );
         for carrier in [line, circle] {
-            for rides in [NOTHING, riding(&floor)] {
-                let s = leaving(&carrier, 1.0, Which::End, rides);
+            for recorded in [NOTHING, riding(&floor)] {
+                let s = leaving(&carrier, 1.0, Which::End, recorded);
                 let read = side_read(&s, Which::End, &floor, None, b).unwrap();
                 assert_eq!(read.code, SideCode::On, "{:?}", carrier.kind());
                 assert!(read.tie.is_some(), "tied: {:?}", carrier.kind());
@@ -8052,8 +8057,8 @@ mod edge_on_carrier_rows {
     #[test]
     fn the_record_is_read_before_a_glued_touch() {
         let (b, floor) = (band(), floor());
-        let touched = |rides| {
-            let mut s = leaving(&spline(0.0), 1.0, Which::Start, rides);
+        let touched = |recorded| {
+            let mut s = leaving(&spline(0.0), 1.0, Which::Start, recorded);
             let carried = s.carried.as_deref().unwrap();
             s.carried = Some(std::sync::Arc::new(BoundCarriers {
                 start: carried.start.clone(),
@@ -8105,8 +8110,8 @@ mod edge_on_carrier_rows {
     /// are glued to**: a brick on a brick, corner on corner. Each edge of
     /// the lower's top holds the upper's bottom and each edge of the
     /// upper's bottom the lower's top; the two uprights hold nothing, and
-    /// with nothing glued no edge does. A star read against no partner
-    /// vertex says it asked nothing.
+    /// with nothing glued no edge does, nor any of a star read against
+    /// no partner vertex.
     #[test]
     fn a_vertex_pairs_edges_hold_the_faces_their_own_are_glued_to() {
         use crate::test_support_fixtures::brick;
@@ -8157,20 +8162,20 @@ mod edge_on_carrier_rows {
                     let want = if dir.normalize().z.abs() > 0.5 {
                         NOTHING
                     } else {
-                        Rides::On(vec![partner])
+                        vec![partner]
                     };
-                    assert_eq!(edge.unwrap().rides, want, "along {dir:?}");
+                    assert_eq!(edge.unwrap().recorded, want, "along {dir:?}");
                 }
             }
         }
         for s in bare.iter().flatten() {
             for edge in bound_curves(s) {
-                assert_eq!(edge.unwrap().rides, NOTHING, "asked, and nothing glued");
+                assert_eq!(edge.unwrap().recorded, NOTHING, "asked, and nothing glued");
             }
         }
         let alone = build_sectors(&lower, Operand::A, corner(&lower), &tips, &[], band()).unwrap();
         for edge in alone.iter().flat_map(bound_curves) {
-            assert_eq!(edge.unwrap().rides, Rides::Unasked, "no partner");
+            assert_eq!(edge.unwrap().recorded, NOTHING, "no partner");
         }
     }
 
@@ -8241,8 +8246,8 @@ mod edge_on_carrier_rows {
         let codes = (SideCode::On, SideCode::Out);
         for (sign, want) in [(1.0, true), (-1.0, false)] {
             let m = Vec3::new(sign, 0.0, 0.0);
-            let read = |rides| {
-                let s = leaving(&spline(0.1), 1.0, Which::Start, rides);
+            let read = |recorded| {
+                let s = leaving(&spline(0.1), 1.0, Which::Start, recorded);
                 cut_ray(&s, &other, codes, m, true, b)
             };
             assert_eq!(read(riding(&other)).unwrap(), want);

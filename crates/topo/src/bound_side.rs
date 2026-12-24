@@ -1373,7 +1373,7 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     /// charged at; `None` for any other carrier.
     pub arm: Option<ChartLever<T, W>>,
     /// The face, by the name `W` that its arm refuses under and the
-    /// partner's edges hold it by ([`Rides`]).
+    /// partner's edges hold it by ([`BoundCurve::recorded`]).
     pub who: W,
     /// The base vertex's point.
     pub at: Point3<T>,
@@ -1487,29 +1487,17 @@ pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// The end at the vertex: `Start` where the bound's half-edge walks
     /// `t₀ → t₁`.
     pub from: geom_brep::curve_pair::SpanEnd,
-    /// The partner vertex's faces it is on by the glue's record.
-    pub rides: Rides<W>,
+    /// The partner vertex's faces it is on by the glue's record: those the
+    /// glue door decided one carrier with a face the edge bounds. Empty
+    /// where nothing is glued, where the sectors were built against no
+    /// partner vertex, and on a divider, which is no edge.
+    pub recorded: Vec<W>,
 }
 
-/// **The partner vertex's faces that a bound's edge is on by the glue's
-/// record** ([`BoundCurve::rides`]): those the glue door decided one
-/// carrier with a face the edge bounds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Rides<W> {
-    /// No record was asked: the sectors were built against no partner
-    /// vertex, or the bound is a divider and no edge.
-    Unasked,
-    /// The faces the record holds, none where nothing is glued.
-    On(Vec<W>),
-}
-
-impl<W: PartialEq> Rides<W> {
-    /// Whether the record puts the edge on `face`.
-    pub(crate) fn holds(&self, face: &W) -> bool {
-        match self {
-            Self::Unasked => false,
-            Self::On(faces) => faces.contains(face),
-        }
+impl<T: geom_core::Real, W: PartialEq> BoundCurve<T, W> {
+    /// Whether the glue's record puts the edge on `face`.
+    pub(crate) fn recorded_on(&self, face: &W) -> bool {
+        self.recorded.contains(face)
     }
 }
 

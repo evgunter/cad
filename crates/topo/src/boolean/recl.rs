@@ -1912,7 +1912,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                         own_sec, which, sheet, touch, band,
                     )? {
                         super::sectors::Departed::Touch(read) => Some(read.code),
-                        super::sectors::Departed::Rides => {
+                        super::sectors::Departed::Recorded => {
                             on[k] = Some(super::sectors::SheetRead::Recorded);
                             given.push((k, Sign::Zero));
                             continue;
