@@ -1820,3 +1820,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 07:24Z **PR 10452 unfrozen, its pair held:** its lane showed at the reader that one sentence of its argument isn't always true (a patch a few ulps wide beside a reflex corner held by neither cell; main has the same hole, 10452 opens it to more cells; no body). It takes PR 10210 in once merged, corrects the sentence, adds the row; the overshoot case stays with the pole-joints lane's P1. Draw stands.
 
 2026-12-24 07:26Z **The pierced wall, one step on:** with PRs 10376 and 10301 on fa3f7670352 its first body stops only on an edge lying along the rod's ruling (`EdgeFaceOffPlanes`). That is part (1) of the ties lane's diagnosis of 2026-12-23: its next unit after 10376, M, one review.
+
+2026-12-24 07:26Z **PR 10384 reviewed** (single; 0 MAJOR, 6 MINOR; ratings 3/4/4): no crossing rests on ~300,000 random links of valid bodies at three ε. One false rest, on a sheet winding past a whole turn, which overlaps itself: the join is to check the sum. List of 7 sent; goes ahead of 10451.
