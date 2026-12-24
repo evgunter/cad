@@ -688,3 +688,78 @@ fn a_faces_senses_are_levered_from_where_they_are_read() {
         "the senses read in band at the face's reach from its edge: {got:?}"
     );
 }
+
+/// The straight edge of `body` between the points `ends`, carried by the
+/// cubic whose place along it is `s³ + creep·s`, `s` over `(-1, 1)`: it
+/// slows to `creep` of its half length at its middle parameter, and runs
+/// three times it at its ends.
+pub(super) fn slow_edge(body: &mut Body<f64>, ends: [geom_core::Point3<f64>; 2], creep: f64) {
+    use geom_brep::{CurveSelector, EdgeDescription, EdgeDescriptionSpec};
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let near = |v, p: geom_core::Point3<f64>| (at(v) - p).norm() < 1e-3;
+    let (edge, from, to) = body
+        .edges()
+        .find_map(|(e, _)| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            let [p, q] = ends;
+            ((near(a, p) && near(b, q)) || (near(a, q) && near(b, p))).then(|| (e, at(a), at(b)))
+        })
+        .expect("an edge between the two points");
+    let mid = from + (to - from) * 0.5;
+    // On the net, `s³` is (-1, 1, -1, 1) and `s` (-1, -1/3, 1/3, 1).
+    let inner = (1.0 - creep / 3.0) / (1.0 + creep);
+    let net = [-1.0, inner, -inner, 1.0]
+        .map(|x| mid + (to - from) * (0.5 * x))
+        .to_vec();
+    let knots =
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap();
+    let slow = geom::NurbsCurve3::new(knots, net, vec![1.0; 4]).unwrap();
+    let slow = geom::Curve3::Nurbs(std::sync::Arc::new(slow));
+    let curve = body.get_edge(edge).unwrap().curve;
+    let EdgeDescription::Intersection { pair, .. } = *body
+        .get_curve_geom(curve)
+        .unwrap()
+        .certified()
+        .unwrap()
+        .description()
+    else {
+        panic!("a prism's edge is its faces' intersection")
+    };
+    let spec = crate::EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Witness(slow.eval(0.5)),
+        },
+        carrier: slow,
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol()).unwrap();
+}
+
+/// **Two faces meeting in a corner that only slow edges bound meet in
+/// area**: a tile's corner stands a twentieth of a metre wide past a bar's
+/// far edge, and that edge and the tile's two all but stop at their
+/// middles. The corner lies in the face past the bar, whose near edge is
+/// the bar's far one. Red where an edge's cuts are metred at its middle's
+/// speed: each edge's cuts read as one, no piece in the corner is read,
+/// and the door answers that the faces share no area.
+#[test]
+fn a_corner_bounded_by_slow_edges_is_an_overlap() {
+    let creep = 10.0 * tol().eps();
+    let at = |(x, y): (f64, f64)| geom_core::Point3::new(x, y, 1.0);
+    let tile = [
+        (0.125, 0.025),
+        (-0.625, -0.725),
+        (0.125, -1.475),
+        (0.875, -0.725),
+    ];
+    let (mut x, fx) = at_one(&tile, true);
+    slow_edge(&mut x, [at(tile[0]), at(tile[1])], creep);
+    slow_edge(&mut x, [at(tile[3]), at(tile[0])], creep);
+    let (mut y, fy) = at_one(&rect((-1.0, 1.0), (0.0, 1.0)), true);
+    slow_edge(&mut y, [at((-1.0, 0.0)), at((1.0, 0.0))], creep);
+    let got = overlap((&x, fx), (&y, fy), band());
+    assert!(matches!(got, Ok(true)), "{got:?}");
+}

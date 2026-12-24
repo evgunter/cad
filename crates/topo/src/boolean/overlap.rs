@@ -874,14 +874,13 @@ mod piece_ranking {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used)]
 mod slow_middle {
-    use geom::{Curve3, NurbsCurve3};
     use geom_core::ladder::Evidence;
-    use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol};
 
     use super::edge_witness;
+    use crate::boolean::holdings_rows::slow_edge;
     use crate::test_support::{brick, face_facing};
 
     /// **Two cuts of an edge are two wherever the edge is slow**: a
@@ -896,55 +895,11 @@ mod slow_middle {
         let band = Band::linear(tol).unwrap();
         let end = 1.005;
         let mut body = brick::<f64>((-end, end), (0.0, 1.0), (-1.0, 0.0), tol);
-        let edge = body
-            .edges()
-            .map(|(e, _)| e)
-            .find(|&e| {
-                let (a, b) = body.edge_vertices(e).unwrap();
-                [a, b].iter().all(|&v| {
-                    let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-                    p.y.abs() < 0.5 && p.z.abs() < 0.5
-                })
-            })
-            .unwrap();
-        let start = {
-            let v = body
-                .get_vertex(body.edge_vertices(edge).unwrap().0)
-                .unwrap();
-            body.get_point(v.point).unwrap().x.signum()
-        };
-        // `s³` is (-1, 1, -1, 1) and `s` (-1, -1/3, 1/3, 1) on the net.
-        let third = 0.005 / 3.0;
-        let net = [-end, 1.0 - third, -1.0 + third, end]
-            .map(|x| Point3::new(-start * x, 0.0, 0.0))
-            .to_vec();
-        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
-        let slow = NurbsCurve3::new(knots, net, vec![1.0; 4]).unwrap();
-        let slow = Curve3::Nurbs(std::sync::Arc::new(slow));
-        let curve = body.get_edge(edge).unwrap().curve;
-        let geom_brep::EdgeDescription::Intersection { pair, .. } = *body
-            .get_curve_geom(curve)
-            .unwrap()
-            .certified()
-            .unwrap()
-            .description()
-        else {
-            panic!("a brick's edge is its faces' intersection")
-        };
-        body.set_edge_curve(
-            edge,
-            crate::EdgeCurveSpec {
-                description: geom_brep::EdgeDescriptionSpec::Intersection {
-                    pair,
-                    selector: geom_brep::CurveSelector::Witness(slow.eval(0.5)),
-                },
-                carrier: slow,
-                param_start: 0.0,
-                param_end: 1.0,
-            },
-            tol,
-        )
-        .unwrap();
+        slow_edge(
+            &mut body,
+            [Point3::new(-end, 0.0, 0.0), Point3::new(end, 0.0, 0.0)],
+            0.005,
+        );
         let strip = brick::<f64>(
             (0.125, 0.125 + 100.0 * tol.eps()),
             (-0.5, 0.5),
