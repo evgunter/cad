@@ -403,8 +403,8 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
 /// Red where a search held at the corner does not go on from the nearest ray:
 /// it finds the first triangle's foot, and the head ends as at a leave inside
 /// the band. Red where a path beside the corner is led on only eight times:
-/// none is placed, and the head stops short. Red in time, ten minutes for a second, where a foot's side is
-/// read by its point in space.
+/// none is placed, and the head stops short. Red in time, ten minutes for a
+/// second, where a foot's side is read by its point in space.
 #[test]
 fn a_head_from_a_side_that_is_a_point_ends_at_its_leave() {
     let o = Point3::new(0.1, 0.2, -0.1);
