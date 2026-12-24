@@ -102,9 +102,9 @@ impl core::ops::Add for Vol {
     }
 }
 
-fn volume(h: &Body<f64>) -> Vol {
+fn volume(h: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> Vol {
     let m = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(h), tol()),
+        &topo::test_support::finished("the measured body", h.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -269,7 +269,7 @@ fn plane_section_across_a_revolve_seam_is_an_annulus() {
 /// maximal edges) and that half keeps a vertex on `P` only at the seam
 /// (azimuth 0), whose meridian still ends there. Where `−D/R` rounds off ±1 its `acos` lands √-scale (1e-8
 /// rad) away from `P`: `RESIDUE_OFF_P` are azimuths where a root read
-/// there escalates the split's conic first order (`enters_material`,
+/// there escalates the split's conic first order (`geom_brep::EntersRead::Enters`,
 /// 5.9e-9 at 0.3) at the default ε.
 #[test]
 fn a_section_touching_a_rim_splits_at_the_closed_form() {

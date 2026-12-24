@@ -41,3 +41,12 @@ The instances:
 On the 864-arc battery, the 13 rows that answered 0 meetings at a start on the surface now refuse, and no row answers 0 meetings there. `curve_face::slack_end_rows::a_root_beside_the_start_meets_there_or_refuses` holds R2's `near_villarceau` arcs, 1e-4 to 1e-2 m past the crossing, to a meeting or a refusal, judged by the exact oracle's distance.
 
 **The gap-band half is still open.** A run whose end the band reads in its gap is still read off, as the two-valued reading read it (the comment at that arm of `carrier_distance::run_within_reading` names this issue). So the 17 gap-band rows keep main's answer. Whether such an end is owed a meeting, a refusal or neither is the open question in "What would close it" (b).
+
+## Evidence from the near-tangent-line lane (2026-12-23): a line's crossing that hugs a wall to both ends
+
+`carrier_distance` now reads a line's run on a plane, a cylinder or a sphere in closed form, so a long run beside a wall is certified where the walk ran out of its budget. A crossing just inside one end, on a span that stays within ε of the wall to its other end, is then joined to both ends. C5's end rule gives it to neither, and `Span::place_root` places it by its chord to the near end:
+
+- **Past the escalation: `Inside`.** A line 11 ε inside a unit wall at a slope of 1e-4 to its axis, the span from just before the crossing to 0.9 ε off the wall.
+- **In the band's gap: a refusal**, on `curve_pair_span_end_side`. The same wall, a line 1 mm inside it at a slope of 0.2, the span from 3 ε before the crossing to 0.9 ε off.
+
+Both are pinned by `curve_face::line_run_rows::a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord`. Before, the near end took the meeting in such spans, because the long run was not certified. Of 15,897 spans ending at a crossing (the review's draw, ε 1e-9), 46 move from the end's meeting to `Inside` and 8 to a refusal. PR 9793 reads an end held by a meeting joined to both ends as held, and does not say what a chord in the gap is owed where both runs are on.

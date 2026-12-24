@@ -22,7 +22,7 @@ A `Pcurve::Fitted` row now carries one of two certificates:
   `statement` is `MapResidualHermite`, and `ssi` is `None`.
 
 `geom_brep::PcurveCertificate` holds the two as independent public fields
-(`statement: EnvelopeStatement`, `ssi: Option<SsiCertificate<T>>`,
+(`statement: EnvelopeStatement`, `ssi: Option<SsiCertificate>`,
 `crates/geom-brep/src/pcurve_cache.rs`). So `OnLocusHull` with `ssi: None`,
 or `MapResidualHermite` with `ssi: Some`, is representable, and a reader
 re-derives the pairing. D9 row 0 asks whether that state can be made

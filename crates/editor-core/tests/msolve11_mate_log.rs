@@ -247,15 +247,15 @@ fn mate_fault(ev: &Evaluation<f64>, placement: RecipeNodeId) -> editor_core::Mat
 /// by a rest and three values against the base.
 ///
 /// - Each placement's chart is on its own log: its unit-norm checks
-///   (`pose_unit_norm`), which the chart decides where it mints its mated
+///   (`topo::PoseQueryRead::UnitNorm`), which the chart decides where it mints its mated
 ///   and across directions (`Chart::sides`, `Chart::charted`), and its
-///   least turn's pole verdict (`mate_chart_pole`), which every turn
+///   least turn's pole verdict (`MateRead::ChartPole`), which every turn
 ///   decides, the identity included (`RigidMotion::least_turn`): a
 ///   decision the fold's chart made lands on the row of the placement
 ///   that folded, since only that placement's evaluation logs to it.
 /// - Neither placement's slides decide anything: each moves along its
 ///   chart's own axis (`value::settle`), so no line between two slides
-///   is minted (`mate_axes_parallel`) on either log.
+///   is minted (`MateRead::AxesParallel`) on either log.
 ///
 /// *Breaks if* a placement's decision lands on another node's row, or a
 /// placement re-decides what the copy it reads decided.
@@ -271,12 +271,14 @@ fn each_decision_is_on_the_log_of_the_node_that_made_it() {
     let on = |got: &[&str], p: &str| got.contains(&p);
     for (what, got) in [("cap", &cap_log), ("other block", &other_log)] {
         assert!(
-            on(got, "pose_unit_norm") && on(got, "mate_chart_pole"),
+            on(got, topo::PoseQueryRead::UnitNorm.key())
+                && on(got, editor_core::mate::MateRead::ChartPole.key()),
             "the {what} charts its values on its own log, its turn's pole verdict with them: {got:?}"
         );
     }
     assert!(
-        !on(&other_log, "mate_axes_parallel") && !on(&cap_log, "mate_axes_parallel"),
+        !on(&other_log, editor_core::mate::MateRead::AxesParallel.key())
+            && !on(&cap_log, editor_core::mate::MateRead::AxesParallel.key()),
         "no slide mints a line: {other_log:?}, cap {cap_log:?}"
     );
 }
@@ -317,7 +319,9 @@ fn a_reused_placement_carries_the_log_a_fresh_one_does() {
     );
     let fresh_log = log(&fresh, s.cap);
     assert!(
-        fresh_log.iter().any(|v| v.predicate == "pose_unit_norm"),
+        fresh_log
+            .iter()
+            .any(|v| v.predicate == topo::PoseQueryRead::UnitNorm.key()),
         "the fold charts the cap's values: {fresh_log:?}"
     );
     assert_eq!(

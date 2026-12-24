@@ -28,9 +28,7 @@ use geom_core::{Band, Point2, Point3, Tol, UnitVec3, Vec3};
 use profile::{ProfileLoop, RawLoop};
 use sweep::{Revolution, revolve};
 use topo::splitting::{SplitError, SplitFinishError, SplitPart, SplitPlane, SplitResult, split};
-use topo::{
-    Body, JoinError, POSE_UNIT_NORM, ValidationError, validate, validate_closed, validate_geometric,
-};
+use topo::{Body, JoinError, ValidationError, validate, validate_closed, validate_geometric};
 
 /// The cone's half-angle: the radius changes by 1/2 per unit height.
 fn alpha() -> f64 {
@@ -83,7 +81,7 @@ const FRUSTUM_VOLUME: f64 = 7.0 * PI / 12.0;
 /// A cut normal minted the way a caller holding a direction mints one.
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
     let band = Band::linear(Tol::witness()).expect("the witness tolerance forms a band");
-    UnitVec3::new(v, POSE_UNIT_NORM, band).expect("a cut normal has a length")
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).expect("a cut normal has a length")
 }
 
 /// The plane through `(0, qy, 0)` with normal `(sin φ, cos φ, 0)`.
@@ -94,10 +92,10 @@ fn plane(phi: f64, qy: f64) -> SplitPlane<f64> {
     }
 }
 
-fn vol(b: &Body<f64>) -> f64 {
+fn vol(b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        &topo::test_support::finished("the measured body", b.clone(), Tol::witness()),
         Tol::witness(),
     )
     .volume
@@ -327,7 +325,11 @@ fn the_parabola_and_hyperbola_refuse_naming_their_conic() {
         let SplitError::Join(JoinError::Escalated { diag, .. }) = &err else {
             panic!("{k}ε: expected the in-band escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some("pn_conic_type"), "{k}ε");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::SectionPoseRead::PlaneConeType.key()),
+            "{k}ε"
+        );
     }
 }
 

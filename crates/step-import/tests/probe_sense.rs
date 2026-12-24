@@ -21,11 +21,7 @@ fn probe(tag: &str, text: &str, base_vol: f64) {
             let t2 = topo::validate_closed(&*body);
             let t3 = topo::validate_geometric(&*body, Tol::witness());
             let v = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    body.clone().into_body(),
-                    Tol::witness(),
-                ),
+                &body,
                 Tol::witness(),
                 topo::test_support::pinned_resolution(Tol::witness()),
             )
@@ -57,16 +53,7 @@ fn flipped_sense_is_never_silent_misgeometry() {
     else {
         panic!()
     };
-    let v0 = topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            body.clone().into_body(),
-            Tol::witness(),
-        ),
-        Tol::witness(),
-    )
-    .volume;
+    let v0 = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
 
     // Box: flip one EDGE_CURVE sense only.
     let m = base.replace(
@@ -83,16 +70,7 @@ fn flipped_sense_is_never_silent_misgeometry() {
     else {
         panic!()
     };
-    let vs = topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            body.clone().into_body(),
-            Tol::witness(),
-        ),
-        Tol::witness(),
-    )
-    .volume;
+    let vs = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
     let m2 = sg1.replace(
         "#46=EDGE_CURVE('',#43,#45,#41,.F.) ;",
         "#46=EDGE_CURVE('',#43,#45,#41,.T.) ;",

@@ -290,47 +290,28 @@ fn two_rods_in_one_bore_build_their_bore_contacts_in_either_order() {
     assert!(fails.is_empty());
 }
 
-/// **Three tubes in a row, every seam on a touch**: each kiss would merge
-/// the middle tube across the other kiss's edge, and the other kiss's
-/// record on the merged face is one the census cannot read, so each
-/// refuses typed (`ContactUnbuilt::Held`) and neither builds first
-/// (`work/band/a-contact-fillet-merging-across-another-contacts-cylinder-edge-refuses.md`).
-/// With every seam off the touches both build, in turn.
+/// **Three tubes in a row**, every seam on a touch or off it: both kisses
+/// build, in either order. With the seams on, the first fillet merges the
+/// middle tube across the other kiss's edge, whose record is carried onto
+/// the merged wall and still names the second contact.
 #[test]
-fn three_tubes_in_a_row_with_every_seam_on_a_touch_refuse_held() {
-    let a = slab(vec![circle((0.0, 0.0), 1.0, 0.0)]);
-    let b = slab(vec![circle((2.0, 0.0), 1.0, 0.0)]);
-    let c = slab(vec![circle((4.0, 0.0), 1.0, 0.0)]);
-    let body = union("abc", &union("ab", &a, &b), &c);
-    let lcs = line_contacts(&body);
-    assert_eq!(lcs.len(), 2, "two kisses");
-    for c in lcs {
-        let refused = fillet_edges(&body, &[Meet::Contact(c)], 0.05, tol()).expect_err("held");
-        assert!(
-            matches!(
-                refused.error,
-                BlendError::ContactUnbuilt {
-                    why: sweep::blend::ContactUnbuilt::Held,
-                    ..
-                }
-            ),
-            "each kiss refuses Held: {:?}",
-            refused.error
-        );
-    }
+fn three_tubes_in_a_row_build_with_every_seam_on_a_touch_or_off_it() {
     let mut fails = Vec::new();
-    let a = slab(vec![circle((0.0, 0.0), 1.0, PI / 2.0)]);
-    let b = slab(vec![circle((2.0, 0.0), 1.0, PI / 2.0)]);
-    let c = slab(vec![circle((4.0, 0.0), 1.0, PI / 2.0)]);
-    let body = union("abc", &union("ab", &a, &b), &c);
-    every_step_builds(
-        &mut fails,
-        "row, every seam off",
-        &body,
-        &[0, 0],
-        0.05,
-        &|_| 2.0 * tube_horn(0.05),
-    );
+    for (what, seam) in [("on", 0.0), ("off", PI / 2.0)] {
+        let [a, b, c] = [0.0, 2.0, 4.0].map(|x| slab(vec![circle((x, 0.0), 1.0, seam)]));
+        let body = union("abc", &union("ab", &a, &b), &c);
+        assert_eq!(line_contacts(&body).len(), 2, "seams {what}: two kisses");
+        for first in [0, 1] {
+            every_step_builds(
+                &mut fails,
+                &format!("row, seams {what}, contact {first} first"),
+                &body,
+                &[first, 0],
+                0.05,
+                &|_| 2.0 * tube_horn(0.05),
+            );
+        }
+    }
     report("three tubes", &fails);
     assert!(fails.is_empty());
 }
@@ -563,7 +544,7 @@ fn kiss(what: &str, body: &AtRestBody<f64>) -> Result<(), String> {
 ///   different cap at the fusion.
 ///
 /// Each end's two caps are decided not one plane
-/// (`fillet3_contact_caps_one_plane`), and the kiss refuses
+/// (`sweep::blend::BlendDecision::ContactCapsOnePlane`), and the kiss refuses
 /// `ContactUnbuilt::Caps`. The tilted plate is unioned rod first, the
 /// order whose union builds at every ε row
 /// (`work/sect/a-plate-and-a-rod-with-caps-tilted-1e-10-unions-in-one-operand-order-only.md`),

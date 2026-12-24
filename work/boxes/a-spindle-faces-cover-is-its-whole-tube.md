@@ -2,11 +2,12 @@
 id: a-spindle-faces-cover-is-its-whole-tube
 kind: issue
 title: A spindle face's cover is its whole tube, so the session box refuses as a limit a body in the box whose tube pokes out
-status: open
+status: closed
 opened: 2026-11-21
 priority: P1
 cost: M
 parent: sphere-and-spindle-faces-read-the-one-chart-window
+closed: 2026-12-23
 ---
 
 Found by the r2 review of PR 7225 (MAJOR 1), measured by that PR's lane.
@@ -35,3 +36,12 @@ box, and refused as `Outside` by their true overshoot where they are not
 Left is the cover itself, still the whole tube, for the readers that take
 no direction: the box sweeps, the reaches, balls and axial ranges that lever
 a decision, and the pair doors' unaimed pass and depth gap.
+
+## Closed (`boxes/one-chart-window`, 2026-12-23)
+
+A spindle face's cover is its sheet met with the latitudes its chart
+window spans (`cover::window_cover`), out to an apex it holds. Its `u` is
+read as the whole turn, so a partial revolve's spindle wedge reads its
+latitudes and not its sector. The readers
+that take no direction read the sheet now
+(`a_sphere_or_spindle_cover_holds_its_face`).

@@ -108,8 +108,12 @@ mod door_at_rest;
 mod drawn_on_face;
 #[path = "drive.rs"]
 mod drive;
+#[path = "dropped_files.rs"]
+mod dropped_files;
 #[path = "each_member.rs"]
 mod each_member;
+#[path = "easy_said.rs"]
+mod easy_said;
 #[path = "edge_pick.rs"]
 mod edge_pick;
 #[path = "edit_maintenance.rs"]
@@ -124,6 +128,8 @@ mod face_offset;
 mod focus_highlight;
 #[path = "frame_policy.rs"]
 mod frame_policy;
+#[path = "frame_steps.rs"]
+mod frame_steps;
 #[path = "free_move_box.rs"]
 mod free_move_box;
 #[path = "gesture_placements.rs"]
@@ -142,6 +148,8 @@ mod index_memo;
 mod input_mapping;
 #[path = "instance_authoring.rs"]
 mod instance_authoring;
+#[path = "keyboard_fields.rs"]
+mod keyboard_fields;
 #[path = "keyboard_menu.rs"]
 mod keyboard_menu;
 #[path = "landing_gathers.rs"]
@@ -156,18 +164,34 @@ mod leaving_review;
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
+#[path = "measure_faces.rs"]
+mod measure_faces;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
 #[path = "named_press.rs"]
 mod named_press;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "narrow_window.rs"]
+mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
+#[path = "re_pick_holds_its_read.rs"]
+mod re_pick_holds_its_read;
+#[path = "review_10098.rs"]
+mod review_10098;
+#[path = "review_10098_reads.rs"]
+mod review_10098_reads;
+#[path = "review_10145.rs"]
+mod review_10145;
+#[path = "review_10194.rs"]
+mod review_10194;
+#[path = "review_10235.rs"]
+mod review_10235;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]
@@ -211,6 +235,10 @@ mod part_product;
 mod part_product_carried;
 #[path = "part_product_review.rs"]
 mod part_product_review;
+#[path = "part_version.rs"]
+mod part_version;
+#[path = "part_version_review.rs"]
+mod part_version_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "path_steps.rs"]
@@ -245,6 +273,10 @@ mod profile_edit;
 mod recipe_graph;
 #[path = "refusal_concision_edits.rs"]
 mod refusal_concision_edits;
+#[path = "requirement_broken.rs"]
+mod requirement_broken;
+#[path = "requirement_broken_review.rs"]
+mod requirement_broken_review;
 #[path = "review_10080.rs"]
 mod review_10080;
 #[path = "review_6302.rs"]
@@ -277,6 +309,8 @@ mod review_gui4_r2;
 mod review_m10_1_r1;
 #[path = "review_named_press.rs"]
 mod review_named_press;
+#[path = "review_narrow_window.rs"]
+mod review_narrow_window;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]
@@ -293,6 +327,12 @@ mod scene_build;
 mod screen_view;
 #[path = "select_pick.rs"]
 mod select_pick;
+#[cfg(feature = "app")]
+#[path = "shortcuts.rs"]
+mod shortcuts;
+#[cfg(feature = "app")]
+#[path = "shortcuts_review.rs"]
+mod shortcuts_review;
 #[path = "split_of_a_family.rs"]
 mod split_of_a_family;
 #[path = "stand_ins.rs"]
@@ -313,6 +353,8 @@ mod theme;
 mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
+#[path = "variable_offer.rs"]
+mod variable_offer;
 #[path = "view_toggles.rs"]
 mod view_toggles;
 #[path = "web_files.rs"]
@@ -323,6 +365,8 @@ mod web_files_review;
 mod whole_rim_pick;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "review_10254.rs"]
+mod review_10254;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

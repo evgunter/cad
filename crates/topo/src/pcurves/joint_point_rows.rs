@@ -12,7 +12,8 @@ use crate::joint::{Deck, Winding};
 use geom::Surface;
 use geom_brep::Pcurve;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds as _, Decide, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Interval, Point3, Real};
 
 /// A span end that is a computed length, `1.2 + 1`.
 fn length<T: Real>() -> T {

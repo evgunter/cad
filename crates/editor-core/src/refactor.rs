@@ -2239,6 +2239,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::LoftSectionsSpelled { .. }
             | EditError::LoftSectionCount { .. }
             | EditError::OperandUnresolved { .. }
+            | EditError::SourceBodyGone { .. }
             | EditError::AmbiguousOutput { .. }
             | EditError::DefinesNothing { .. }
             | EditError::UnknownSlot { .. }
@@ -2851,7 +2852,7 @@ fn remap_node(
 }
 
 /// The variables a node's slots and payload read. The expressions no
-/// slot addresses count too: a measured bound reading a variable is
+/// slot addresses count too: an assertion's value reading a variable is
 /// exactly as much a reason to carry that variable into a split part
 /// as an extrude's distance is. A pose the node reads is a variable it
 /// reads, and so is each pose and number that pose is defined over;

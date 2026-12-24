@@ -2,11 +2,12 @@
 id: the-boolean-tool-offers-a-commit-the-door-refuses
 kind: issue
 title: the Boolean tool offers Commit boolean for a pick the door will refuse, and says why only after the click
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P2
 cost: M
 refs: [subtracting-a-pattern-takes-only-the-member-clicked, a-row-of-holes-lights-the-checks]
+branch: ux/combine-offers
 ---
 
 

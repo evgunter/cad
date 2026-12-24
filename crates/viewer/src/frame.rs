@@ -21,8 +21,7 @@
 //! the types decide which, not the caller — and [`frame_status`]'s
 //! ranking over a frame's news. **The toolbar
 //! badge for the landed product** ([`product_badge`]) and the rest of
-//! the badge family beside it. **The draft a refused batch leaves
-//! behind** ([`retype_draft`]).
+//! the badge family beside it.
 //! **What a folded event stream amounts to**
 //! ([`folded_is_a_camera_event`], [`fold_status`]), **what a frame says
 //! about work outstanding** ([`progress`]), and **where a file dialog
@@ -233,7 +232,7 @@ use std::path::Path;
 use pncad::document::{
     CheckEvidence, CheckFinding, CheckId, ChecksReport, CopyRef, Doc, DocumentId, Evaluation,
     FindingSubject, Maintenance, NamedCell, Overlap, ProductError, ProductErrorKind,
-    ProfileProgram, RecipeNodeId, Run, Said, Sentence, SlotId, Speaker, VarId,
+    ProfileProgram, RecipeNodeId, Run, Said, Sentence, Speaker, VarId,
 };
 use pncad::prelude::{EntityKind, StableName};
 use pncad::quantity::LengthUnit;
@@ -244,6 +243,7 @@ use crate::camera::Folded;
 use crate::display::{PruneReport, Withdrawn};
 use crate::idpass::IdStep;
 use crate::layout::LayoutReport;
+use crate::nodes::{Judged, NodeRow};
 use crate::pickcache::{IndexSeam, NotIndexed};
 use crate::pickindex::{EdgeNamesRefused, PickError, PickIndex, PickIndexError, UndrawnBody};
 use crate::placement::PlacementEvent;
@@ -352,16 +352,24 @@ pub enum Subject {
     ///
     /// Issued by [`tool_status`], once per batch.
     Tool,
+    /// **The drag in flight and the number it was moved to** — retired by
+    /// the drag's next move, whatever that move says. A move refused for
+    /// a number its value cannot take is about that number, and the next
+    /// move is the person asking for another.
+    ///
+    /// Issued by [`drag_status`], on every batch that moves one.
+    Drag,
 }
 
-/// **Three of the six subjects are observationally identical on the
+/// **Three of the seven subjects are observationally identical on the
 /// LINE today**, and saying so is part of the vocabulary rather than a
 /// caveat on it. It is a statement about messages: a badge is retired
 /// by the state it reads changing and asks no issuer for anything.
 ///
-/// [`Subject::Camera`], [`Subject::Cursor`] and [`Subject::Tool`] have
-/// [`StatusUpdate::Expire`] issuers ([`fold_status`], [`cursor_status`]
-/// and [`tool_status`]), so a message wearing any of them is retired by
+/// [`Subject::Camera`], [`Subject::Cursor`], [`Subject::Tool`] and
+/// [`Subject::Drag`] have [`StatusUpdate::Expire`] issuers
+/// ([`fold_status`], [`cursor_status`], [`tool_status`] and
+/// [`drag_status`]), so a message wearing any of them is retired by
 /// an event and a row can see the difference. [`Subject::Document`],
 /// [`Subject::Display`] and [`Subject::Preferences`] have none, so
 /// nothing yet distinguishes them: each is swept by
@@ -377,7 +385,7 @@ pub enum Subject {
 ///
 /// **Deliberately partial, and told when [`Subject`] grows.** Nothing
 /// forces this list to be complete — completeness is what it does not
-/// claim, and the three above belong out of it. What the
+/// claim, and the three without an issuer belong out of it. What the
 /// `partial_mirror!` invocation below forces
 /// (`crates/viewer/src/vocab.rs` declares the macro) is that every
 /// subject is either offered at a seat of this list or named there as
@@ -388,12 +396,16 @@ pub enum Subject {
 /// suite's own row over this list holds a different direction — that
 /// the ones named here are the ones the policies it calls actually
 /// issue — and cannot see a policy it does not call.
-pub const SUBJECTS_WITH_AN_EXPIRY_ISSUER: [Subject; 3] =
-    [Subject::Camera, Subject::Cursor, Subject::Tool];
+pub const SUBJECTS_WITH_AN_EXPIRY_ISSUER: [Subject; 4] = [
+    Subject::Camera,
+    Subject::Cursor,
+    Subject::Tool,
+    Subject::Drag,
+];
 
 partial_mirror! {
     Subject, bare SUBJECTS_WITH_AN_EXPIRY_ISSUER,
-    offered [Camera, Cursor, Tool],
+    offered [Camera, Cursor, Tool, Drag],
     absent [
         Document => "its event is the next act the document ACCEPTS, \
                      which nothing marks yet; what sweeps it today is \
@@ -480,6 +492,12 @@ pub enum Retold {
 }
 
 impl Message {
+    /// The same words, about `subject`.
+    #[must_use]
+    fn about(self, subject: Subject) -> Self {
+        Self { subject, ..self }
+    }
+
     /// A message about `subject`, in `text`'s own words — with any
     /// [`NOTICE_MARK`] in them rewritten to the within-a-notice mark —
     /// and whether anything will say it again.
@@ -808,6 +826,12 @@ pub fn acts(op: &SessionOp) -> bool {
         // the act, and closing it after a refusal must not wipe the
         // refusal it closed on.
         SessionOp::ShowBefore { .. } => false,
+        // A move of a drag is the drag going on: what was said since it
+        // began (an undo refused because it is open) still stands, and
+        // what an earlier move was refused for goes by [`drag_status`].
+        SessionOp::PreviewGesture { .. }
+        | SessionOp::PreviewVariableGesture { .. }
+        | SessionOp::PreviewFreeMove { .. } => false,
         // select-pick: admitted — `acts` reads the op: a select is an act
         SessionOp::Select(_)
         | SessionOp::Follow(_)
@@ -825,13 +849,12 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
         | SessionOp::BeginVariableGesture { .. }
-        | SessionOp::PreviewGesture { .. }
         | SessionOp::CommitGesture { .. }
-        | SessionOp::PreviewVariableGesture { .. }
         | SessionOp::CommitVariableGesture { .. }
         | SessionOp::CancelGesture
         | SessionOp::Undo
@@ -848,7 +871,6 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
-        | SessionOp::PreviewFreeMove { .. }
         | SessionOp::CommitFreeMove { .. }
         | SessionOp::CancelFreeMove
         | SessionOp::AddMate { .. }
@@ -894,6 +916,40 @@ pub fn acts(op: &SessionOp) -> bool {
     }
 }
 
+/// **Whether `op` is one move of a drag in flight**, a value's or a free
+/// move's.
+fn moves_a_drag(op: &SessionOp) -> bool {
+    matches!(
+        op,
+        SessionOp::PreviewGesture { .. }
+            | SessionOp::PreviewVariableGesture { .. }
+            | SessionOp::PreviewFreeMove { .. }
+    )
+}
+
+/// **What a refusal of `op` is about**: the drag, where `op` is one move
+/// of it, and the document otherwise.
+#[must_use]
+pub fn refusal_subject(op: &SessionOp) -> Subject {
+    if moves_a_drag(op) {
+        Subject::Drag
+    } else {
+        Subject::Document
+    }
+}
+
+/// **What a batch that moves a drag retires**: the line's
+/// [`Subject::Drag`] message, which an earlier move was refused with. A
+/// move refused in this batch says its own after.
+#[must_use]
+pub fn drag_status(ops: &[SessionOp]) -> StatusUpdate {
+    if ops.iter().any(moves_a_drag) {
+        StatusUpdate::Expire(Subject::Drag)
+    } else {
+        StatusUpdate::Keep
+    }
+}
+
 /// The status line after a batch: the refusal worth showing, or the
 /// verdict that the line should be cleared or left alone.
 ///
@@ -909,12 +965,18 @@ pub fn acts(op: &SessionOp) -> bool {
 /// produced. Outside this module the batch's verdict is spelled
 /// `frame_status(&[], ops, refusal)`, which is the same answer and
 /// cannot be asked of a frame with news without weighing it.
-fn batch_status(ops: &[SessionOp], refusal: Option<&Refusal>, by: Speaker<'_>) -> RankedVerdict {
+fn batch_status(
+    ops: &[SessionOp],
+    refusal: Option<(&Refusal, Subject)>,
+    by: Speaker<'_>,
+) -> RankedVerdict {
     // A refusal on the line is a sentence made once; the next batch that
     // acts retires it, so its labels stay fresh only while every op that
     // changes a label answers `acts` true (`crates/viewer/README.md`).
     match (ops.iter().any(acts), refusal) {
-        (_, Some(refusal)) => RankedVerdict::Show(refusal_message(refusal, by)),
+        (_, Some((refusal, subject))) => {
+            RankedVerdict::Show(refusal_message(refusal, by).about(subject))
+        }
         (true, None) => RankedVerdict::Clear,
         (false, None) => RankedVerdict::Keep,
     }
@@ -945,7 +1007,8 @@ pub fn batch_refusal(
 ///
 /// A refusal is the document's answer to an act it was asked for, so
 /// its subject is [`Subject::Document`]: it stops being the news when
-/// the document accepts one. Most arrive as an operation's outcome
+/// the document accepts one. (A batch says a drag's move as the drag's:
+/// [`refusal_subject`].) Most arrive as an operation's outcome
 /// ([`batch_status`]); a refusal the chrome meets before any operation
 /// could carry the value — [`crate::widgets::value_field_ops`]'s typed
 /// number that [`crate::props::SlotValue::of`] refuses, the same
@@ -1108,16 +1171,17 @@ pub fn refusal_speaker<'d>(ops: &[SessionOp], doc: &'d Doc<ProfileProgram>) -> S
 /// labels, one per notice — is the better answer and is not this
 /// function's to give: it needs a value that carries several
 /// subjects, and
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`
 /// owns that fork. Until then the line is one string, and one string
 /// needs a mark.
 ///
-/// `by` says the batch's refusal ([`refusal_speaker`]), so a node it
-/// names is a link in the document on screen.
+/// `refusal` comes with what it is about, which the op that raised it
+/// decides ([`refusal_subject`]). `by` says it ([`refusal_speaker`]), so
+/// a node it names is a link in the document on screen.
 pub fn frame_status(
     notices: &[Message],
     ops: &[SessionOp],
-    refusal: Option<&Refusal>,
+    refusal: Option<(&Refusal, Subject)>,
     by: Speaker<'_>,
 ) -> RankedVerdict {
     match batch_status(ops, refusal, by) {
@@ -1144,12 +1208,13 @@ pub fn frame_status(
 
 /// [`frame_status`] with the refusal said in no document: for a frame
 /// whose refusal no document on screen raised, whose mentions, if any,
-/// link nowhere.
+/// link nowhere. It is about the document ([`Subject::Document`]).
 pub fn frame_status_untargeted(
     notices: &[Message],
     ops: &[SessionOp],
     refusal: Option<&Refusal>,
 ) -> RankedVerdict {
+    let refusal = refusal.map(|refusal| (refusal, Subject::Document));
     // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted` for a
     // refusal no document on screen raised; two maintenance notices whose mentions were spoken by
     // the document that raised them; `landed_speaker` with nothing landed, for a value built from
@@ -1191,7 +1256,7 @@ pub fn frame_status_untargeted(
 /// line is about `Document`, which has no [`StatusUpdate::Expire`]
 /// issuer ([`SUBJECTS_WITH_AN_EXPIRY_ISSUER`]), so the camera event
 /// that would have retired the camera half no longer can. That is
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
 /// which owns the fork; this function is the rule it is a consequence
 /// of, and the rule is unchanged.
 fn joined_subject(notices: &[Message]) -> Subject {
@@ -1565,6 +1630,7 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         refusal: _,
         withdrawn,
         maintenance,
+        saved,
         layout,
         history,
         unnamed,
@@ -1572,6 +1638,10 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
         .chain(maintenance_notices(maintenance))
+        .chain(
+            (saved.iter())
+                .map(|saved| Message::new(Subject::Document, saved.to_string(), Retold::Never)),
+        )
         .chain(layout_notices(layout))
         .chain(history.iter().map(|notice| {
             // Retold at every action the folder refuses, but the open's
@@ -2253,7 +2323,14 @@ impl std::fmt::Display for StartupNotice {
 
 /// **What startup had to say**, and `None` when it had nothing.
 ///
-/// [`Subject::Preferences`]. **Typed by source, not by sentence**: the
+/// [`Subject::Preferences`], for the whole line: a [`Message`] has one
+/// subject, and this line is the settings file's but for
+/// [`StartupNotice::LaunchDirUnreadable`]. That arm is no preference, and
+/// takes the line's subject because nothing in a run retires it: the
+/// launch directory is read once, at startup. Whoever makes a write of the
+/// settings file expire this subject splits that arm out first.
+///
+/// **Typed by source, not by sentence**: the
 /// door takes [`StartupNotice`]s, so every sentence through it arrives
 /// as one of startup's source types, rendered by that type's own
 /// `Display`, and gets this subject and this [`Retold`]. The arms are
@@ -2590,7 +2667,7 @@ pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
 /// **How much a check's finding asks of the person reading it** — a
 /// check's severity, in the chrome. It orders the Checks window and is
 /// what the checks badge counts by; it never colours the badge, which
-/// stays quiet whatever it counts (the badge's own doc says why).
+/// only a broken requirement does (the badge's own doc says why).
 ///
 /// Distinct from the registry's [`pncad::document::Severity`], which is
 /// a per-run knob saying whether a check runs and whether it refuses:
@@ -2646,60 +2723,241 @@ pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
     }
 }
 
-/// **What the chrome badges about the advisory checks**: always a
-/// badge, so whether any check is flagging anything can be read at a
-/// glance, and always [`Tone::Advisory`], so it is never mistaken for a
-/// failure — red is for a node that failed to evaluate
-/// ([`failed_badge`]). It counts the findings by [`CheckSeverity`],
-/// highest first: `checks: 1 warning, 2 notes`.
+/// **How many requirements stand where** ([`crate::nodes::Judged`]), of
+/// those that are not met: what [`checks_badge`] counts ahead of the
+/// findings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RequirementCount {
+    /// The part does not meet them.
+    pub broken: usize,
+    /// They were asked and have no answer.
+    pub undecided: usize,
+    /// Their answers are owed.
+    pub pending: usize,
+}
+
+impl RequirementCount {
+    /// The count over `rows` (`DocSession::requirement_rows`).
+    #[must_use]
+    pub fn of(rows: &[(RecipeNodeId, NodeRow)]) -> Self {
+        let mut count = Self::default();
+        for held in rows.iter().filter_map(|(_, row)| row.requirement()) {
+            match held.judged() {
+                Judged::Broken => count.broken += 1,
+                Judged::Undecided => count.undecided += 1,
+                Judged::Pending => count.pending += 1,
+                Judged::Holds => {}
+            }
+        }
+        count
+    }
+
+    /// The broken and the undecided, each counted by name: `1
+    /// requirement broken`, `2 requirements undecided`.
+    fn counted(self) -> impl Iterator<Item = String> {
+        [
+            (self.broken, Judged::Broken),
+            (self.undecided, Judged::Undecided),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, judged)| {
+            let plural = if count == 1 { "" } else { "s" };
+            format!("{count} requirement{plural} {}", judged.word())
+        })
+    }
+}
+
+/// **What the chrome badges about the document's requirements and the
+/// advisory checks**: always a badge, so whether anything is flagged can
+/// be read at a glance.
 ///
-/// No report reads `checks: not run` where nothing has landed or the
-/// product gave the registry no subject (the product's own badge says
-/// why), and `checks: refused` where the registry was run and refused
-/// (`refused`, its own words, which the badge's hover says); an EMPTY
-/// report reads `checks: clear`.
+/// **The requirements come first, by name**, a broken one apart from one
+/// that could not be decided, then the findings by [`CheckSeverity`],
+/// highest first: `checks: 1 requirement broken, 1 warning, 2 notes`.
+///
+/// **What each tone means.** [`Tone::Actionable`] says that a
+/// requirement is broken, the tone its box in the graph has
+/// ([`Judged::tone`]): the author asked for something and the part does
+/// not have it. The node evaluated, so it is no failure, and
+/// [`failed_badge`] does not name it. [`Tone::Advisory`] is everything
+/// else: a finding remarks on a document that works, whatever its
+/// severity, and a requirement that is undecided or pending is not
+/// known to be broken.
+///
+/// **A requirement whose own inputs failed is not counted here.** It
+/// has no answer because of a failure, which [`failed_badge`] says
+/// ([`crate::nodes::NodeRow::requirement`]).
+///
+/// With no requirement to count, no report reads `checks: not run`
+/// where nothing has landed or the product gave the registry no subject
+/// (the product's own badge says why), and `checks: refused` where the
+/// registry was run and refused (`refused`, its own words, which the
+/// badge's hover says); an EMPTY report reads `checks: clear`. Beside a
+/// requirement they read `others not run` and `others refused`.
 /// The report's SKIPPED checks do not count: "not checked" is a
 /// different answer from "checked and found something", and the window
 /// is where that distinction is drawn.
 ///
 /// It REPORTS rather than blocks: the scene below is drawn either way.
-/// It [`Affordance::Opens`] the Checks window, where the findings' own
-/// sentences, each carrying its own recourse, live — never here.
+/// It [`Affordance::Opens`] the Checks window, where each requirement
+/// and each finding is said — never here.
 ///
 /// **A check still running at rest** ([`ChecksReport::pending`]) is
-/// not a finding: alone the badge says pending, and alongside findings
-/// it says more may come.
-pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Badge {
-    let words = match report {
-        None if refused.is_some() => "checks: refused".to_owned(),
-        None => "checks: not run".to_owned(),
-        Some(report) => {
-            let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
-            for finding in &report.findings {
-                *counts
-                    .entry(core::cmp::Reverse(check_severity(finding)))
-                    .or_default() += 1;
-            }
-            let found = counts
+/// not a finding, and nor is a requirement whose answer is owed: alone
+/// the badge says pending, and alongside anything counted it says more
+/// may come.
+pub fn checks_badge(
+    report: Option<&ChecksReport>,
+    refused: Option<&str>,
+    requirements: RequirementCount,
+) -> Badge {
+    let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
+    for finding in report.iter().flat_map(|report| &report.findings) {
+        *counts
+            .entry(core::cmp::Reverse(check_severity(finding)))
+            .or_default() += 1;
+    }
+    let found = requirements
+        .counted()
+        .chain(
+            counts
                 .into_iter()
-                .map(|(core::cmp::Reverse(severity), count)| severity.counted(count))
-                .collect::<Vec<_>>()
-                .join(", ");
-            match (found.is_empty(), report.pending.is_empty()) {
-                (true, true) => "checks: clear".to_owned(),
-                (true, false) => "checks: pending".to_owned(),
-                (false, true) => format!("checks: {found}"),
-                (false, false) => format!("checks: {found}, more pending"),
-            }
-        }
+                .map(|(core::cmp::Reverse(severity), count)| severity.counted(count)),
+        )
+        .collect::<Vec<_>>()
+        .join(", ");
+    let pending =
+        requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty());
+    // What the registry did where it made no report.
+    let unmade = match (report, refused) {
+        (Some(_), _) => None,
+        (None, Some(_)) => Some("refused"),
+        (None, None) => Some("not run"),
+    };
+    let more = if pending { ", more pending" } else { "" };
+    let words = match (found.is_empty(), unmade) {
+        (true, None) if pending => "checks: pending".to_owned(),
+        (true, None) => "checks: clear".to_owned(),
+        (true, Some(unmade)) => format!("checks: {unmade}{more}"),
+        (false, None) => format!("checks: {found}{more}"),
+        (false, Some(unmade)) => format!("checks: {found}, others {unmade}{more}"),
     };
     let detail = match (report, refused) {
         (None, Some(refusal)) => format!("the checks could not run: {refusal}"),
         _ => "show what the checks found".to_owned(),
     };
-    Badge::read(Subject::Document, words, Tone::Advisory)
+    let tone = if requirements.broken > 0 {
+        Judged::Broken.tone()
+    } else {
+        Tone::Advisory
+    };
+    Badge::read(Subject::Document, words, tone)
         .opens()
         .detailed(detail)
+}
+
+/// **What the toolbar says of the parts whose file is not what the
+/// assembly draws** ([`crate::parts::PartApart`]): each part once, by its
+/// file's name and how many copies of it stand here, or by its first
+/// copy, a link to it, where it has no file. `None` while every part's
+/// file is what is drawn.
+///
+/// [`Tone::Advisory`], whatever became of the file: the pinned version is
+/// what the document asks for and what is drawn, so nothing is wrong with
+/// the document or the picture. It is said where a person looks who
+/// changed a part and opened the assembly to see it. The accept of
+/// another version is offered beside it.
+#[must_use]
+pub fn parts_badge(parts: &[crate::parts::PartApart], doc: &Doc<ProfileProgram>) -> Option<Badge> {
+    use crate::parts::Standing;
+    let by = Speaker::of(doc);
+    let one = |part: &crate::parts::PartApart| -> Option<Sentence> {
+        let copies = match part.instances.len() {
+            1 => "1 copy".to_owned(),
+            n => format!("{n} copies"),
+        };
+        let became = match part.standing {
+            Standing::Current => return None,
+            Standing::Behind if part.drawn => "holds another version than the one used here",
+            Standing::Behind => "holds another version than the one this document asks for",
+            Standing::Gone => "is gone, and the version kept of it is drawn",
+            Standing::GoneOrDamaged => {
+                "is gone or does not open, and the version kept of it is drawn"
+            }
+            Standing::Damaged => "does not open, and the version kept of it is drawn",
+        };
+        let named = match &part.file {
+            Some(file) => Sentence::from(file.as_str()),
+            None => {
+                let first = *part.instances.first()?;
+                sentence!("the file of ", by.node(first))
+            }
+        };
+        Some(sentence!(named, format_args!(" ({copies}) {became}")))
+    };
+    let said: Vec<Sentence> = parts.iter().filter_map(one).collect();
+    if said.is_empty() {
+        return None;
+    }
+    let badge = Badge::read(
+        Subject::Document,
+        sentence!("parts: ", Sentence::joined(said, "; ")),
+        Tone::Advisory,
+    );
+    let why: Vec<&str> = parts
+        .iter()
+        .filter_map(|part| part.why.as_deref())
+        .collect();
+    Some(if why.is_empty() {
+        badge
+    } else {
+        badge.detailed(why.join("\n"))
+    })
+}
+
+/// **One requirement as the Checks window lists it**: where it stands,
+/// the label of the button that selects it, what was asked and found,
+/// and why it has no answer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequirementRow {
+    /// The requirement.
+    pub node: RecipeNodeId,
+    /// Where it stands.
+    pub judged: Judged,
+    /// Its name.
+    pub button: String,
+    /// What was asked and what was found
+    /// ([`crate::nodes::Requirement::said`]).
+    pub said: String,
+    /// Why it has no answer, where it has none.
+    pub why: Option<Sentence>,
+}
+
+/// **The requirements the Checks window lists ahead of the findings**:
+/// every one of `rows` that does not hold, the broken first, then the
+/// undecided, then the pending, each kind in document order; said in
+/// `notation`.
+#[must_use]
+pub fn requirement_rows(
+    rows: &[(RecipeNodeId, NodeRow)],
+    notation: crate::props::Notation,
+) -> Vec<RequirementRow> {
+    let mut listed: Vec<RequirementRow> = rows
+        .iter()
+        .filter_map(|(node, row)| {
+            let held = row.requirement()?;
+            (held.judged() != Judged::Holds).then(|| RequirementRow {
+                node: *node,
+                judged: held.judged(),
+                button: row.name.clone(),
+                said: held.said(notation),
+                why: held.why(),
+            })
+        })
+        .collect();
+    listed.sort_by_key(|row| row.judged);
+    listed
 }
 
 /// **The document's product, as the toolbar always says it** (D10
@@ -2920,7 +3178,10 @@ fn overlap_bounds(
         .filter_map(|(site, label)| {
             let named = match part {
                 Some(instance) => (
-                    crate::nodes::said_in(landed, &pncad::document::sentence!(by.name(&site.face))),
+                    crate::nodes::said_in(
+                        landed,
+                        &pncad::document::sentence!(by.at(instance).name(&site.face)),
+                    ),
                     Selection::Node(instance),
                 ),
                 None => cell_selection(site.copy.var, &site.face, by, landed)?,
@@ -2947,7 +3208,10 @@ fn cell_selection(
     let Some(on) = on else {
         let node = landed.operation_of(input)?;
         return Some((
-            crate::nodes::said_in(landed, &pncad::document::sentence!(by.name(name))),
+            crate::nodes::said_in(
+                landed,
+                &pncad::document::sentence!(by.through(input).name(name)),
+            ),
             Selection::Node(node),
         ));
     };
@@ -2997,7 +3261,7 @@ fn coincidence_cells(
         .filter_map(|(cell, label)| {
             let named = match (cell, part) {
                 (NamedCell::Entity { name, .. }, Some(instance)) => (
-                    said(pncad::document::sentence!(by.name(name))),
+                    said(pncad::document::sentence!(by.at(instance).name(name))),
                     Selection::Node(instance),
                 ),
                 (NamedCell::Tool { .. } | NamedCell::Piece { .. }, Some(_)) => return None,
@@ -3079,8 +3343,9 @@ fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
 ///
 /// The report is the landed run's: its placements' ids are spelled in the
 /// document that run was over, which the committed one passes while a
-/// run is outstanding. `landed` must be that run's document
-/// (`DocSession::landed_pair`). [`ChecksReport::speaker`] refuses another
+/// run is outstanding. `landed` must be that run's document, with the run
+/// (`DocSession::landed_pair`): a copy's face is said in its part's words,
+/// which the run holds. [`ChecksReport::speaker`] refuses another
 /// document, but not another version of this one, since a document's id
 /// survives every edit: the landed-against-committed choice is the
 /// caller's, and `ViewerApp::checks_window` makes it.
@@ -3090,10 +3355,10 @@ fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
 /// ([`CheckFinding::headline_beside_its_assertion`]).
 pub fn check_rows(
     report: &ChecksReport,
-    landed: &Doc<ProfileProgram>,
+    (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
-    let by = report.speaker(landed);
+    let by = report.speaker(landed).within(evaluation);
     let mut keys: Vec<RowKey> = Vec::new();
     let mut rows: Vec<CheckRow> = report
         .findings
@@ -3941,27 +4206,6 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
     }
 }
 
-/// The expression draft a parse-refused batch should hand back.
-///
-/// The chrome clears the expression field the moment Set is clicked —
-/// a draft is transient state and a committed one leaves nothing
-/// behind. But a PARSE refusal means nothing was committed, and for
-/// the unknown-variable case the offer above sends the user off to
-/// create the variable first: coming back to an empty field would
-/// make acting on the offer cost the very text that raised it. So a
-/// parse-refused batch restores the draft — the slot the text was
-/// aimed at and the text itself, read from the batch's own op.
-pub fn retype_draft(
-    ops: &[SessionOp],
-    refusal: Option<&Refusal>,
-) -> Option<(RecipeNodeId, SlotId, String)> {
-    refusal.and_then(Refusal::parse_error)?;
-    ops.iter().rev().find_map(|op| match op {
-        SessionOp::SetSlotExpression { node, slot, text } => Some((*node, *slot, text.clone())),
-        _ => None,
-    })
-}
-
 /// **Whether a folded event stream is a camera event at all**: it
 /// applied a camera operation, refused one, or both — a fold stops at
 /// its first refusal and keeps what it applied before it
@@ -4020,6 +4264,17 @@ mod tests {
     use crate::display::{AdmissionFault, Held};
     use crate::nodes::RowStatus;
 
+    /// A run of `doc`.
+    fn evaluated(doc: &Doc<ProfileProgram>) -> Evaluation<f64> {
+        pncad::document::evaluate::<f64>(
+            doc,
+            None,
+            &pncad::document::CancelToken::new(),
+            &pncad::document::EvalOptions::default(),
+            pncad::geom_core::Tol::witness(),
+        )
+    }
+
     /// **One unproven coincidence between `cells`, about `subject`,
     /// reported over `doc`**: the Checks window's rows are read from
     /// this. Built by hand, the one fixture here that does: a run of the
@@ -4042,6 +4297,7 @@ mod tests {
             constructions: Vec::new(),
             replay: editor_core::coincide::Unreplayed::Refused,
             axes: None,
+            untried: Vec::new(),
         };
         ChecksReport {
             document: doc.id(),
@@ -4095,7 +4351,7 @@ mod tests {
             a: copy(0),
             b: copy(1),
         };
-        let rows = check_rows(&report, &doc, None);
+        let rows = check_rows(&report, (&doc, &evaluated(&doc)), None);
         assert_eq!(
             rows.iter()
                 .map(|row| (
@@ -4146,7 +4402,7 @@ mod tests {
             name: name.clone(),
         };
         let report = coincidence_report(&doc, split, vec![cell(0), cell(1)]);
-        let rows = check_rows(&report, &doc, None);
+        let rows = check_rows(&report, (&doc, &evaluated(&doc)), None);
         let face = |body| {
             Selection::Face(FaceSelection {
                 name: name.clone(),

@@ -85,7 +85,7 @@ fn posed(what: &str, body: &AtRestBody<f64>) -> Vec<(String, Body<f64>, Pose)> {
     let reflection = topo::Reflection::across(at, normal, tol()).unwrap();
     let mirrored = finished(
         "the mirror image",
-        topo::mirror_body(body, &reflection).unwrap(),
+        topo::mirror_body(body, &reflection, tol()).unwrap(),
         tol(),
     )
     .into_body();

@@ -66,7 +66,7 @@ const TAIL_TURBINE_BY_EPS: &str = "tier_gate's cell at this ε";
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose — or, for a file
 /// that refuses by ε, [`TAIL_TURBINE_BY_EPS`].
-const WILD_REFUSALS: [(&str, &str); 11] = [
+const WILD_REFUSALS: [(&str, &str); 14] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -146,6 +146,22 @@ const WILD_REFUSALS: [(&str, &str); 11] = [
     ),
     // `dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded`.
     ("foxtrot/abstract_pca.step", "is an unrecorded contact"),
+    // `three-assemblies-refuse-past-their-uncertainties`: Creo assemblies
+    // whose parts declare different uncertainties, each read at its own. In
+    // one part of each, ten times that reaches a real feature.
+    (
+        "framework/13_5_hinge_l_assy.stp",
+        "a circle's radius, which must be positive",
+    ),
+    (
+        "framework/ExpansionCard_SelfTapping.stp",
+        "(step_import::Reading::SnapRelation) lies in the band",
+    ),
+    // `a-surface-of-linear-extrusion-is-refused-at-import`.
+    (
+        "framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
+        "(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset",
+    ),
 ];
 
 /// Whether the wild fixture `name` refuses at the run's ε, by its
@@ -203,9 +219,9 @@ fn oracle(name: &str) -> Oracle {
     }
 }
 
-fn solid(name: &str) -> (topo::Body<f64>, f64) {
+fn solid(name: &str) -> (topo::AtRestBody<f64>, f64) {
     match import_step(&wild(name), &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, eps_in, .. }) => (body.into_body(), eps_in),
+        Ok(StepImport::Solid { body, eps_in, .. }) => (body, eps_in),
         Ok(StepImport::Wireframe { .. }) => panic!("{name}: a solid was expected"),
         Err(e) => panic!("{name}: {e_at}", e_at = e.render()),
     }
@@ -379,7 +395,7 @@ fn wild_files_import_and_agree_with_the_oracle() {
         );
 
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+            &body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -538,22 +554,8 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
         // not zero; the sharper claims still hold exactly — the
         // census above, and the byte-identical second export below.
         let (v1, v2) = (
-            topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
-                Tol::witness(),
-            )
-            .volume,
-            topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    again.clone().into_body(),
-                    Tol::witness(),
-                ),
-                Tol::witness(),
-            )
-            .volume,
+            topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume,
+            topo::test_support::pinned_volume("the measured body", &again, Tol::witness()).volume,
         );
         assert!(
             (v1 - v2).abs() <= 4.0 * f64::EPSILON * v1.abs(),
@@ -574,7 +576,7 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
             panic!("{name}: the second re-import must be a solid");
         };
         let third = step_export::step_string(
-            &crate::common::at_rest(&third_body.into_body()),
+            &crate::common::at_rest(&third_body),
             &options,
             Tol::witness(),
         )
@@ -793,17 +795,17 @@ fn the_band_re_mint_reports_its_normalizations() {
 /// be quietly dropped as the subset widens.
 /// **Two cells, because in-window the corpus is already swept.**
 ///
-/// INVARIANT: every one of the 23 committed fixtures goes through
+/// INVARIANT: every one of the 26 committed fixtures goes through
 /// `import_step` on every run, and a panic in any of them is red.
 ///
 /// * INSIDE the window, this row does nothing but pin the corpus
-///   count. All 23 are imported with an EXACT disposition by the two
+///   count. All 26 are imported with an EXACT disposition by the two
 ///   rows above — [`wild_files_import_and_agree_with_the_oracle`]
 ///   walks all 12 `WILD_IMPORTS` (census, three tiers, oracle volume)
-///   and [`wild_refusals_are_typed_and_name_their_class`] walks 10 of
-///   the 11 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
+///   and [`wild_refusals_are_typed_and_name_their_class`] walks 13 of
+///   the 14 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
 ///   `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`.
-///   A panic anywhere in those 23 imports fails a row that asserts
+///   A panic anywhere in those 26 imports fails a row that asserts
 ///   strictly more than "did not panic", so a fourth sweep of the same
 ///   corpus would buy nothing.
 /// * OUTSIDE it, those rows skip (their certifying claims do not hold
@@ -818,12 +820,12 @@ fn no_wild_file_panics() {
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
         .copied()
         .collect();
-    assert_eq!(names.len(), 23, "the whole committed wild corpus");
+    assert_eq!(names.len(), 26, "the whole committed wild corpus");
     let eps = geom_core::Tol::witness().get().eps;
     if (WILD_EPS_FLOOR..=WILD_EPS_CEILING).contains(&eps) {
         println!(
             "no_wild_file_panics: ambient ε {eps:e} m is inside [{WILD_EPS_FLOOR:e}, \
-             {WILD_EPS_CEILING:e}] — all 23 fixtures are imported with an exact \
+             {WILD_EPS_CEILING:e}] — all 26 fixtures are imported with an exact \
              disposition by the certifying rows, which a panic would fail first."
         );
         return;

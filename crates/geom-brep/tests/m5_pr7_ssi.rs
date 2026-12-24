@@ -187,7 +187,7 @@ fn threaded_cylinder() -> Surface<f64> {
 
 /// The ℝ³ arm's tube radius, in metres: the cylinder × sphere lane
 /// proves a spatial tube, and a chart tube there is a routing defect.
-fn spatial_radius(cert: &geom_brep::SsiCertificate<f64>) -> f64 {
+fn spatial_radius(cert: &geom_brep::SsiCertificate) -> f64 {
     match cert.tube {
         SsiTube::Spatial { radius, .. } => radius,
         SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
@@ -472,12 +472,12 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
                     | SsiLimb::HullValueChart,
                 ref cause,
             }) if matches!(
-                cause.predicate,
+                cause.decided::<geom_brep::SectionLimbRead>(),
                 Some(
-                    "ssi_hull_sup"
-                        | "ssi_hull_sup_chart"
-                        | "ssi_hull_value"
-                        | "ssi_hull_value_chart"
+                    geom_brep::SectionLimbRead::HullSup
+                        | geom_brep::SectionLimbRead::HullSupChart
+                        | geom_brep::SectionLimbRead::HullValue
+                        | geom_brep::SectionLimbRead::HullValueChart
                 )
             ) =>
             {
@@ -498,7 +498,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             Err(SsiError::CertificateEscalated {
                 limb: SsiLimb::OnLocus,
                 ref cause,
-            }) if cause.predicate == Some("ssi_on_locus") => {
+            }) if cause.predicate == Some(geom_brep::SectionLimbRead::OnLocus.key()) => {
                 break;
             }
             Err(e) => panic!("LIMB-2: unexpected refusal while scanning: {e}"),
@@ -925,7 +925,7 @@ fn displaced(curve: &NurbsCurve3<f64>, i: usize, d: f64) -> NurbsCurve3<f64> {
     .expect("structure unchanged")
 }
 
-fn certify_against(carrier: &NurbsCurve3<f64>) -> Result<geom_brep::SsiCertificate<f64>, SsiError> {
+fn certify_against(carrier: &NurbsCurve3<f64>) -> Result<geom_brep::SsiCertificate, SsiError> {
     let (s, c) = (sphere(), threaded_cylinder());
     ssi::certify_rung3(
         carrier,
@@ -2295,7 +2295,7 @@ fn an_infinite_chart_speed_refuses_rather_than_receipting() {
 
 #[test]
 fn a_clipped_domain_ends_the_branch_on_the_boundary() {
-    // The third closure trilean: `ssi_branch_open_end`. The slab is
+    // The third closure trilean: `geom_brep::MarchRead::BranchOpenEnd`. The slab is
     // shrunk so the loop cannot stay inside it, and the branch ends
     // open on the named domain instead of closing. Its `x` faces cut the
     // cylinder (`x` from −0.05 to 0.11) rather than touch it: a face the
@@ -2405,7 +2405,7 @@ fn ssi_transversality_trio() {
     // NEGATIVE is unreachable — the margin is `sin θ · arm`, a
     // magnitude — and the marcher folds it into the same refusal as
     // Zero rather than leaving an unhandled arm.
-    let (d, z, e) = trio("ssi_transversality");
+    let (d, z, e) = trio(geom_brep::MarchRead::Transversality.key());
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
     assert!(e, "the F6 band must escalate");
@@ -2419,12 +2419,12 @@ fn ssi_closure_return_trio() {
     // as a return: where a sample lands is the stepper's, the closure
     // tangent reads every return, and the certificate the loop it
     // closes. Only a poisoned margin escalates the march.
-    let (d, z, e) = trio("ssi_closure_return");
+    let (d, z, e) = trio(geom_brep::MarchRead::ClosureReturn.key());
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
     assert!(e, "the predicate escalates in the band");
     let neg = geom_core::k_stats::decide(
-        "ssi_closure_return",
+        geom_brep::MarchRead::ClosureReturn,
         Margin::of(-definitely_positive()),
         band(),
     )
@@ -2437,7 +2437,7 @@ fn ssi_tube_transversality_trio() {
     // Positive ⇒ the chain proves one arc; Zero ⇒ the enclosure
     // straddles, which is a genuine sliver (`TubeStraddles`, F6), not a
     // resolution to refine away; in-band ⇒ escalation.
-    let (d, z, e) = trio("ssi_tube_transversality");
+    let (d, z, e) = trio(geom_brep::SectionLimbRead::TubeTransversality.key());
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
     assert!(e);
@@ -2445,7 +2445,7 @@ fn ssi_tube_transversality_trio() {
 
 #[test]
 fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
-    // `ssi_closure_tangent`'s margin is `cos φ · arc`, and its
+    // `geom_brep::MarchRead::ClosureTangent`'s margin is `cos φ · arc`, and its
     // Zero/Negative arm is the one no end-to-end fixture reaches: from
     // the kinds this PR retires (cylinder × sphere) every closed
     // component is a smooth loop, so the trace always returns running
@@ -2453,16 +2453,23 @@ fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
     // refusal it produces is pinned by its payload and message — which
     // is what a consumer actually sees.
     let b = band();
-    let closed =
-        geom_core::k_stats::decide("ssi_closure_tangent", Margin::of(definitely_positive()), b)
-            .unwrap();
+    let closed = geom_core::k_stats::decide(
+        geom_brep::MarchRead::ClosureTangent,
+        Margin::of(definitely_positive()),
+        b,
+    )
+    .unwrap();
     assert_eq!(closed, geom_core::Sign::Positive, "a genuine closure");
     let perpendicular =
-        geom_core::k_stats::decide("ssi_closure_tangent", Margin::of(0.0), b).unwrap();
-    assert_eq!(perpendicular, geom_core::Sign::Zero, "a crossing");
-    let reversed =
-        geom_core::k_stats::decide("ssi_closure_tangent", Margin::of(-definitely_positive()), b)
+        geom_core::k_stats::decide(geom_brep::MarchRead::ClosureTangent, Margin::of(0.0), b)
             .unwrap();
+    assert_eq!(perpendicular, geom_core::Sign::Zero, "a crossing");
+    let reversed = geom_core::k_stats::decide(
+        geom_brep::MarchRead::ClosureTangent,
+        Margin::of(-definitely_positive()),
+        b,
+    )
+    .unwrap();
     assert_eq!(reversed, geom_core::Sign::Negative, "a cusp / retrace");
     // Both non-Positive arms produce this refusal, and it says so.
     let err = SsiError::SelfCrossingLocus {
@@ -2493,14 +2500,14 @@ fn the_ssi_predicates_reach_the_k_funnel() {
     let outcome = ssi::cylinder_sphere_ssi(&c, &s, d, band());
     let v = bracket.finish().verdicts;
     for name in [
-        "cs_coaxial",
-        "cs_near_reach",
-        "cs_far_reach",
-        "ssi_transversality",
-        "ssi_step_progress",
-        "ssi_on_locus",
-        "ssi_hull_sup",
-        "ssi_tube_transversality",
+        geom_brep::CsDecision::Coaxial.key(),
+        geom_brep::CsDecision::NearReach.key(),
+        geom_brep::CsDecision::FarReach.key(),
+        geom_brep::MarchRead::Transversality.key(),
+        geom_brep::MarchRead::StepProgress.key(),
+        geom_brep::SectionLimbRead::OnLocus.key(),
+        geom_brep::SectionLimbRead::HullSup.key(),
+        geom_brep::SectionLimbRead::TubeTransversality.key(),
     ] {
         assert!(
             v.iter().any(|x| x.predicate == name),

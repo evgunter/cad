@@ -2972,7 +2972,8 @@ impl Node {
     /// The node is built from the loop's RECORDED program — the same
     /// verbs, with the same authored arguments, that the chain wrote
     /// — so what Python authored and what the document replays are
-    /// one program, not two spellings of one shape.
+    /// one program, not two spellings of one shape. A complete-loop
+    /// form written with a formula is that form's program as written.
     ///
     /// `outline` is ONE loop or a LIST of them — a plate with holes is
     /// `[outer, hole, hole]`, in that order (`ProfileProgram.loops` is
@@ -2981,18 +2982,20 @@ impl Node {
     /// Nothing about the loop SET is pre-checked. Which loop is outer,
     /// whether the holes nest, whether two loops cross — all of that
     /// is `Profile::validate`'s work, and it fires as the kernel's own
-    /// typed refusal at `evaluate`. The binding's only job is that the
-    /// loops arrive in the order they were written.
+    /// typed refusal at `evaluate`. The binding's job is that the loops
+    /// arrive in the order they were written, and that each argument a
+    /// loop wrote as a formula measures its slot's dimension
+    /// (`slot_dimension_mismatch`, naming the loop by its place).
     #[staticmethod]
     fn profile(py: Python<'_>, outline: &Bound<'_, PyAny>) -> PyResult<Self> {
         let loops = loops_from_outline(py, outline)?;
-        Ok(Self {
-            inner: d::Node::Profile(d::ProfileProgram {
-                loops,
-                ids: Vec::new(),
-                on: None,
-            }),
-        })
+        let inner = d::Node::Profile(d::ProfileProgram {
+            loops,
+            ids: Vec::new(),
+            on: None,
+        });
+        Self::check_slots(py, &inner)?;
+        Ok(Self { inner })
     }
 
     /// The path an ended PATHS chain authors, drawn on its own xy: one
@@ -4865,9 +4868,10 @@ impl DocEdit {
     /// for a slot this node does not carry (naming the slot it
     /// lacks), `slot_dimension_mismatch` for an expression of the
     /// wrong dimension, or any expression at an operand (carrying the
-    /// required and offered pair), and `slot_unknown_var_name` /
-    /// `slot_var_kind` for a read the slot does not take; at an operand
-    /// also `operand_unresolved`, `ambiguous_output`,
+    /// required and offered pair), `assertion_dimension` for an
+    /// assertion's `bound` of another dimension than its value, and
+    /// `slot_unknown_var_name` / `slot_var_kind` for a read the slot
+    /// does not take; at an operand also `operand_unresolved`, `ambiguous_output`,
     /// `defines_nothing` and `would_cycle`.
     #[staticmethod]
     fn set_param(py: Python<'_>, node: &NodeId, slot: &str, value: SlotValueArg) -> PyResult<Self> {

@@ -26,8 +26,9 @@
 //!   ([`crate::edge_in_corner`]).
 //! - **A solid's recorded ties** ([`RecordTies`]): tier 3′'s, read at
 //!   the gate on the records it confirmed between two cells of one solid
-//!   (`crate::census::self_ties`), and the runs of each face at a vertex
-//!   one of them ties.
+//!   (`crate::census::self_ties`), the runs of each face at a vertex
+//!   one of them ties, and the ties between the sides at two vertices they
+//!   make one ([`RecordTies::across`]).
 //! - **A plane face's line edges on its plane**: each that check 5 read
 //!   within ε of the face's plane over its span.
 //! - **A plane face's vertices on its plane**: each that check 3 read
@@ -85,19 +86,25 @@ impl EdgeClass {
 }
 
 /// **Two sides that leave a vertex along one ray, decided apart one
-/// order down**: the vertex analogue of [`EdgeClass::End`]. The second
+/// order down**: the vertex analogue of [`EdgeClass::End`]. The two may
+/// leave two vertices that a contact record makes one, up to the band apart
+/// ([`crate::tied_vertex`], "Across a record"); [`Tier3Facts::ties`] hands
+/// out only those of one vertex. The second
 /// side stands past the first toward [`Self::across`] by
 /// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], that sagitta
 /// decided past the band at [`Self::arm`]. Where the two sides are one face's corner
 /// the face is the horn between them or everything but it
-/// ([`Self::horn`]).
+/// ([`Self::horn`]). Two edges a record ties at a point inside both, tangent
+/// there, hold one each way along their tangent, the point standing for the
+/// vertex and each side a half-edge that leaves it.
 #[derive(Clone, Copy, Debug)]
 pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) sides: [HalfEdgeKey; 2],
     pub(crate) edges: [EdgeKey; 2],
-    /// Whether each side leaves the vertex at its edge's start (it is
-    /// the edge's positive half), else at its end: which end of a closed
-    /// edge the side is.
+    /// Whether each side is its edge's positive half, and so leaves along
+    /// its edge's parameter: at a vertex, from the edge's start (which end
+    /// of a closed edge the side is), and at a point inside the edge, up the
+    /// parameter from there.
     pub(crate) from_start: [bool; 2],
     pub(crate) ray: geom_core::Vec3<T>,
     pub(crate) kappa_rel: T,
@@ -198,8 +205,12 @@ impl<T: geom_core::Real> TiedVertex<T> {
         self.edges
     }
 
-    /// Whether each of [`Self::sides`] leaves the vertex at its edge's
-    /// start, in their order.
+    /// Whether each of [`Self::sides`] leaves along its edge's parameter, in
+    /// their order. At a vertex that is the one that leaves it at its edge's
+    /// start. Where the tie is two edges' that a record ties at a point inside
+    /// both, neither starts there, and it is the side running up the
+    /// parameter from the point; of such a tie [`Self::sides`] names only
+    /// which half of each edge runs that way, and [`Self::horn`] is `None`.
     #[must_use]
     pub fn from_start(&self) -> [bool; 2] {
         self.from_start
@@ -250,6 +261,48 @@ impl<T: geom_core::Real> TiedVertex<T> {
     #[must_use]
     pub fn arm(&self) -> Lever<T> {
         self.arm
+    }
+
+    /// This tie on its body's image under a rigid motion's affine form.
+    fn turned(&mut self, map: &geom_core::Affine3<T>) {
+        self.ray = map.transform_vec(self.ray);
+        self.parting = map.transform_vec(self.parting);
+        self.parting_dir = map.transform_vec(self.parting_dir);
+        if let Some(horn) = &mut self.horn {
+            horn.across = map.transform_vec(horn.across);
+        }
+    }
+
+    /// This tie, one of `body`'s, on its image under a reflection's affine
+    /// form: the sides are its sides' mates in the other order, so the
+    /// directions from the first to the second turn over
+    /// ([`Tier3Facts::moved`]).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::TransformError::Corrupt`] where a side has no mate.
+    fn reflected(
+        &mut self,
+        body: &Body<T>,
+        map: &geom_core::Affine3<T>,
+    ) -> Result<(), crate::TransformError> {
+        self.turned(map);
+        self.parting = -self.parting;
+        self.parting_dir = -self.parting_dir;
+        if let Some(horn) = &mut self.horn {
+            horn.across = -horn.across;
+        }
+        let mate = |he| {
+            crate::validate::mate(body, he).ok_or(crate::TransformError::Corrupt {
+                found: "a kept tie's side with no mate",
+            })
+        };
+        let [a, b] = self.sides;
+        self.sides = [mate(b)?, mate(a)?];
+        self.edges = [self.edges[1], self.edges[0]];
+        // Each edge leaves the vertex at the end it did.
+        self.from_start = [self.from_start[1], self.from_start[0]];
+        Ok(())
     }
 
     /// The face whose corner the two sides are, and whether it is the
@@ -337,6 +390,12 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// [`TiePoint::Meeting`] by its place here
     /// (`clearance::PointTies::cuts`).
     pub(crate) meetings: Vec<MeetingTie<T>>,
+    /// **The sides that leave two vertices of [`Self::vertices`] along one
+    /// ray, decided apart one order down** ([`crate::tied_vertex::ties_across`]):
+    /// what [`Tier3Facts::ties`] keeps of one vertex's sides, kept under
+    /// each of the two. The two are one shared vertex to the question, so
+    /// it reads both alike.
+    pub(crate) across: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
 }
 
 /// **What one record tie reaches** ([`RecordTies::reaches`]).
@@ -368,6 +427,8 @@ impl<T: geom_core::Real> RecordTies<T> {
             spans,
             slits,
             meetings,
+            // Of the vertices `vertices` ties, whose faces it names.
+            across: _,
         } = self;
         let sides = |e: EdgeKey| {
             let sides = (body.edges.get(e)).and_then(|e| {
@@ -487,6 +548,7 @@ impl<T: geom_core::Real> Default for RecordTies<T> {
             spans: Vec::new(),
             slits: Vec::new(),
             meetings: Vec::new(),
+            across: SecondaryMap::new(),
         }
     }
 }
@@ -535,7 +597,8 @@ pub(crate) fn minted_past_the_arena(capacity: usize, offset: u64) -> Option<slot
     (held < FIRST && idx < u64::from(u32::MAX)).then(|| slotmap::KeyData::from_ffi((1 << 32) | idx))
 }
 
-/// **Two line edges a record ties at one point inside both**
+/// **Two edges a record ties at one point inside both**, each a line or a
+/// circle
 /// ([`RecordTies::meetings`]): the point as tier 3′'s confirm reads the
 /// record's cells meeting, and its parameter on each edge's carrier, the
 /// first edge's first. The question cuts each rim at its own parameter,
@@ -546,6 +609,30 @@ pub(crate) struct MeetingTie<T: geom_core::Real> {
     pub(crate) edges: [EdgeKey; 2],
     pub(crate) at: geom_core::Point3<T>,
     pub(crate) params: [T; 2],
+    pub(crate) part: MeetingPart<T>,
+}
+
+/// **How the two edges of a [`MeetingTie`] part at it**, at the first order
+/// that decides it: no meeting is a tie with that undecided.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum MeetingPart<T: geom_core::Real> {
+    /// Their tangents are decided apart: they cross at first order.
+    Crossing,
+    /// Their tangents are not, and they are decided apart one order down
+    /// each way along them ([`crate::tied_vertex::read_meeting`]). Tier 3
+    /// keeps no fact at a point that is no vertex, so the tie brings what it
+    /// keeps at one: each a [`TiedVertex`] whose sides leave the meeting,
+    /// `from_start` where along the edge's parameter.
+    Tangent([TiedVertex<T>; 2]),
+}
+
+impl<T: geom_core::Real> MeetingTie<T> {
+    fn ties_mut(&mut self) -> &mut [TiedVertex<T>] {
+        match &mut self.part {
+            MeetingPart::Crossing => &mut [],
+            MeetingPart::Tangent(ties) => ties,
+        }
+    }
 }
 
 /// A line edge a record ties along part of a planar face's interior, and
@@ -1061,33 +1148,16 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             return Ok(self.turned(map));
         }
         let mut moved = self.clone();
-        let turned = |v: geom_core::Vec3<T>| {
-            let v = map.transform_vec(v);
-            if reflected { -v } else { v }
-        };
         for meeting in &mut moved.records.meetings {
             meeting.at = map.transform_point(meeting.at);
+            for tie in meeting.ties_mut() {
+                tie.reflected(body, map)?;
+            }
         }
-        for (_, ties) in &mut moved.ties {
+        let Self { ties, records, .. } = &mut moved;
+        for (_, ties) in ties.iter_mut().chain(&mut records.across) {
             for tie in ties {
-                tie.ray = map.transform_vec(tie.ray);
-                tie.parting = turned(tie.parting);
-                tie.parting_dir = turned(tie.parting_dir);
-                if let Some(horn) = &mut tie.horn {
-                    horn.across = turned(horn.across);
-                }
-                if reflected {
-                    let [a, b] = tie.sides;
-                    let mate = |he| {
-                        crate::validate::mate(body, he).ok_or(crate::TransformError::Corrupt {
-                            found: "a kept tie's side with no mate",
-                        })
-                    };
-                    tie.sides = [mate(b)?, mate(a)?];
-                    tie.edges = [tie.edges[1], tie.edges[0]];
-                    // Each edge leaves the vertex at the end it did.
-                    tie.from_start = [tie.from_start[1], tie.from_start[0]];
-                }
+                tie.reflected(body, map)?;
             }
         }
         for (_, facts) in &mut moved.edges_along {
@@ -1111,15 +1181,14 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         let mut turned = self.clone();
         for meeting in &mut turned.records.meetings {
             meeting.at = map.transform_point(meeting.at);
+            for tie in meeting.ties_mut() {
+                tie.turned(map);
+            }
         }
-        for (_, ties) in &mut turned.ties {
+        let Self { ties, records, .. } = &mut turned;
+        for (_, ties) in ties.iter_mut().chain(&mut records.across) {
             for tie in ties {
-                tie.ray = map.transform_vec(tie.ray);
-                tie.parting = map.transform_vec(tie.parting);
-                tie.parting_dir = map.transform_vec(tie.parting_dir);
-                if let Some(horn) = &mut tie.horn {
-                    horn.across = map.transform_vec(horn.across);
-                }
+                tie.turned(map);
             }
         }
         turned
@@ -1131,8 +1200,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.edges_along.get(vertex).map_or(&[], Vec::as_slice)
     }
 
-    /// `vertex`'s ties: empty where no two of its sides leave it along
-    /// one ray.
+    /// The ties between `vertex`'s own sides: empty where no two of them
+    /// leave it along one ray. A tie between one of its sides and one at
+    /// another vertex, which a contact record makes one with it, is not among
+    /// them: the embedding question alone reads those, with these.
     #[must_use]
     pub fn ties(&self, vertex: VertexKey) -> &[TiedVertex<T>] {
         self.ties.get(vertex).map_or(&[], Vec::as_slice)
@@ -1227,6 +1298,7 @@ pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
     singular: &'a [VertexKey],
     ties: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
     edges_along: BTreeMap<VertexKey, &'a [EdgeAlongFace]>,
+    across: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
     on_plane: Option<&'a BTreeMap<EdgeKey, HeldResidual<T>>>,
     vertices_on_plane: Option<&'a BTreeMap<VertexKey, HeldResidual<T>>>,
     end_pins: BTreeMap<EdgeKey, &'a T::Carries<[geom_brep::Recorded<T>; 2]>>,
@@ -1255,13 +1327,19 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             end_pins,
             closes,
             // Read as the names of the face's own cells
-            // (`clearance::PointTies`), never as a fact of the face; the
-            // carry leaves out each face that reads one
+            // (`clearance::PointTies`), and no fact of the face but the
+            // sides it reads apart across two tied vertices; the carry
+            // leaves out each face that reads one
             // ([`RecordTies::faces_read`]).
-            records: _,
+            records: RecordTies { across, .. },
         } = kept;
         let edges: Vec<EdgeKey> = edges.into_iter().collect();
         let vertices: Vec<VertexKey> = vertices.into_iter().collect();
+        let at = |ties: &'a SecondaryMap<VertexKey, Vec<TiedVertex<T>>>| {
+            (vertices.iter())
+                .filter_map(|&v| Some((v, ties.get(v)?.as_slice())))
+                .collect()
+        };
         Self {
             classes: (edges.iter())
                 .filter_map(|&e| Some((e, *classes.get(e)?)))
@@ -1275,9 +1353,8 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             edge_runs: edge_runs.get(face),
             vertex_runs: vertex_runs.get(face),
             singular: singular.get(face).map_or(&[], Vec::as_slice),
-            ties: (vertices.iter())
-                .filter_map(|&v| Some((v, ties.get(v)?.as_slice())))
-                .collect(),
+            ties: at(ties),
+            across: at(across),
             edges_along: (vertices.iter())
                 .filter_map(|&v| Some((v, edges_along.get(v)?.as_slice())))
                 .collect(),
@@ -1306,9 +1383,34 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
         self.singular
     }
 
-    /// [`Tier3Facts::ties`]; none for a vertex the face was not made over.
-    pub(crate) fn ties(&self, vertex: VertexKey) -> &'a [TiedVertex<T>] {
-        self.ties.get(&vertex).copied().unwrap_or_default()
+    /// **Every tie the question reads at `vertex`**: those between its own
+    /// sides ([`Tier3Facts::ties`]), and those across a record
+    /// ([`RecordTies::across`]) that part this face from another, `own`
+    /// telling the face's edges. None for a vertex the face was not made
+    /// over.
+    ///
+    /// A tie across a record between two edges of this one face is left out:
+    /// it would reach only the readers of a face's lens or horn, and no row
+    /// shows what they make of one
+    /// (`work/embedgate/a-tie-across-a-record-between-one-faces-own-edges-is-not-read.md`).
+    pub(crate) fn ties(
+        &self,
+        vertex: VertexKey,
+        own: impl Fn(EdgeKey) -> bool,
+    ) -> impl Iterator<Item = &'a TiedVertex<T>> {
+        let at = |ties: &BTreeMap<VertexKey, &'a [TiedVertex<T>]>| {
+            ties.get(&vertex).copied().unwrap_or_default()
+        };
+        let across = at(&self.across).iter();
+        at(&self.ties)
+            .iter()
+            .chain(across.filter(move |t| !t.edges().into_iter().all(&own)))
+    }
+
+    /// [`Tier3Facts::edges_along`]; none for a vertex the face was not made
+    /// over.
+    pub(crate) fn edges_along(&self, vertex: VertexKey) -> &'a [EdgeAlongFace] {
+        self.edges_along.get(&vertex).copied().unwrap_or_default()
     }
 
     /// [`Tier3Facts::on_plane`] of the face.
@@ -1365,6 +1467,7 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
             singular,
             ties,
             edges_along,
+            across,
             on_plane,
             vertices_on_plane,
             end_pins,
@@ -1431,10 +1534,12 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
                         other.vertices_on_plane.and_then(|r| r.get(&b)),
                     )
             })
-            && ties.values().all(|t| t.is_empty())
-            && other.ties.values().all(|t| t.is_empty())
-            && edges_along.values().all(|f| f.is_empty())
-            && other.edges_along.values().all(|f| f.is_empty())
+            && [ties, across, &other.ties, &other.across]
+                .into_iter()
+                .all(|kept| kept.values().all(|t| t.is_empty()))
+            && [edges_along, &other.edges_along]
+                .into_iter()
+                .all(|kept| kept.values().all(|f| f.is_empty()))
     }
 }
 

@@ -165,7 +165,7 @@ fn a_gap_in_band_of_a_stood_in_circle_names_the_plane() {
     let (cyl, wall) = wall();
     let gap = || {
         escalated(
-            "curve_carrier_gap",
+            geom::CarrierRead::Gap.key(),
             MarginDiag::value(1.0000000272e-9),
             false,
         )
@@ -194,7 +194,13 @@ fn a_gap_in_band_of_a_stood_in_circle_names_the_plane() {
 #[test]
 fn a_gap_in_band_of_a_torus_concentric_circle_names_the_plane() {
     let (ring, torus) = torus();
-    let gap = || escalated("curve_carrier_gap", MarginDiag::value(1.0728716e-9), false);
+    let gap = || {
+        escalated(
+            geom::CarrierRead::Gap.key(),
+            MarginDiag::value(1.0728716e-9),
+            false,
+        )
+    };
     for (tilt, stood_in) in [(0.0, true), (core::f64::consts::FRAC_PI_2, false)] {
         let (flat, face) = plane(tilt);
         assert_ne!(face, torus, "the two faces' keys tell them apart");
@@ -227,37 +233,53 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
     for (what, refusal, typed) in [
         (
             "an enclosure straddling the band",
-            escalated("curve_carrier_gap", straddle, false),
+            escalated(geom::CarrierRead::Gap.key(), straddle, false),
             false,
         ),
         (
             "a poisoned gap",
-            escalated("curve_carrier_gap", MarginDiag::INVALID, false),
+            escalated(geom::CarrierRead::Gap.key(), MarginDiag::INVALID, false),
             false,
         ),
         (
             "the gap's bounds straddling",
-            escalated("curve_carrier_straddle", MarginDiag::value(2e-9), false),
+            escalated(
+                geom::CarrierRead::Straddle.key(),
+                MarginDiag::value(2e-9),
+                false,
+            ),
             false,
         ),
         (
             "the foot's bend",
-            escalated("section_site_foot_bend", MarginDiag::value(2e-9), false),
+            escalated(
+                geom_brep::SectionSiteRead::SiteFootBend.key(),
+                MarginDiag::value(2e-9),
+                false,
+            ),
             false,
         ),
         (
             "the foot along",
-            escalated("section_site_foot_along", MarginDiag::value(2e-9), false),
+            escalated(
+                geom_brep::SectionSiteRead::SiteFootAlong.key(),
+                MarginDiag::value(2e-9),
+                false,
+            ),
             false,
         ),
         (
             "the distance from a node",
-            escalated("section_site_at_node", MarginDiag::value(2e-9), false),
+            escalated(
+                geom_brep::SectionSiteRead::SiteAtNode.key(),
+                MarginDiag::value(2e-9),
+                false,
+            ),
             false,
         ),
         (
             "a terminal sliver",
-            escalated("curve_carrier_gap", sliver, true),
+            escalated(geom::CarrierRead::Gap.key(), sliver, true),
             true,
         ),
     ] {

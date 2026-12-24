@@ -566,7 +566,7 @@ mod driven {
     /// The keyboard on each of a selection's buttons, held blocks' and
     /// profile editor rows' among them, then another thing selected: by a
     /// click in the graph, a click in the picture, and an undo by its
-    /// button. It is on no button of what is selected then.
+    /// button and by its keys. It is on no button of what is selected then.
     #[test]
     fn review_a_new_selection_leaves_the_keyboard_on_none_of_its_buttons() {
         let mut passed = Vec::new();
@@ -581,7 +581,7 @@ mod driven {
             ("Profile 2", "Remove loop"),
             ("Profile 2", "Add circle loop"),
         ] {
-            for way in ["graph", "picture", "undo"] {
+            for way in ["graph", "picture", "undo", "undo by keys"] {
                 click(&mut d, "Fit");
                 click(&mut d, from);
                 if !tab_to(&mut d, button) {
@@ -605,14 +605,18 @@ mod driven {
                             .expect("clicked");
                         d.settle().expect("settles");
                     }
-                    _ => click(&mut d, "Undo"),
+                    "undo" => click(&mut d, "Undo"),
+                    _ => {
+                        d.key(Key::Z, Modifiers::COMMAND).expect("pressed");
+                        d.settle().expect("settles");
+                    }
                 }
                 let moved = *d.session().selection() != before;
                 let on = d.focused();
                 if moved && on.is_some() {
                     passed.push(format!("{from}, {button}, {way}: on {on:?}"));
                 }
-                if way == "undo" {
+                if way.starts_with("undo") {
                     click(&mut d, "Redo");
                 }
             }

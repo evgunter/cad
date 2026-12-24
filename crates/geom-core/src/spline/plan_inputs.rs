@@ -70,7 +70,7 @@ fn certify_parameter<T: SpanLocate>(
         if value.point_value().is_some() {
             continue;
         }
-        let Some((lo, hi)) = value.structure_bracket() else {
+        let Some((lo, hi)) = value.structure_ends().map(crate::Ends::pair) else {
             return Err(KnotAlgebraError::Structure(SplineError::KnotIsPoison {
                 index: run,
             }));
@@ -451,9 +451,10 @@ mod tests {
         split_multiplicity,
     };
     use crate::interval::Interval;
-    use crate::real::{Bounds, Real};
+    use crate::real::Real;
     use crate::spline::algebra::{self, CurvePlan, KnotAlgebraError};
     use crate::spline::{KnotVector, Knots, SpanLocate, Weights};
+    use crate::test_support::RawEnds as _;
 
     fn m(n: usize) -> NonZeroUsize {
         NonZeroUsize::new(n).unwrap()

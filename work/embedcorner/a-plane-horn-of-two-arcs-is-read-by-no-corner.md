@@ -2,10 +2,11 @@
 id: a-plane-horn-of-two-arcs-is-read-by-no-corner
 kind: issue
 title: A plane face's horn of two arcs (curves leaving a vertex along one ray, one inside the other) is refused Structural by curve_onward; tier 3's tie is not read for it
-status: open
+status: closed
 opened: 2026-12-17
 priority: P1
 cost: M
+closed: 2026-12-23
 ---
 
 
@@ -68,3 +69,9 @@ plane against plane at a vertex with both faces presented.
 
 Corners: `probes/landing-census/raw/capcorners.tsv` on
 `embedgate/landing-census`, logged on the gate with main and PR 9827 merged.
+
+**Closed 2026-12-23.** Bodies were found, and the horn is read at both of its
+places: beside a shared arc
+(`embedgate/a-horn-of-two-arcs-on-a-plane-is-read-from-neither-arc`) and at a
+vertex shared alone
+(`embedgate/a-horns-tip-at-a-vertex-two-faces-share-alone-is-read-about-its-ray`).

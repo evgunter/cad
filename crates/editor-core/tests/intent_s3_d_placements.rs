@@ -19,6 +19,7 @@ use editor_core::{
     RecipeNodeId, StationMove, TubeWindow, ValuePayload,
 };
 use geom_core::Tol;
+use geom_core::test_support::RawEnds as _;
 
 /// Every vertex of the body `node` evaluates to, sorted, at `f64`.
 fn vertices(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {

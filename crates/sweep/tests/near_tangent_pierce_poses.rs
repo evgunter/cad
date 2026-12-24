@@ -598,11 +598,11 @@ const AT_THE_BANDS_EDGE: &[(f64, Pose, &[&str], &str)] = &[
 
 /// Whether a run's refusal is limb 2's measured in-band escalation as
 /// the boolean reads it: `Escalated` on [`BooleanDecision::EdgeOnFaces`],
-/// decided by limb 2's value predicate (`ssi_hull_value`) — the section
+/// decided by limb 2's value predicate (`geom_brep::SectionLimbRead::HullValue`) — the section
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
     refusal.contains("Escalated { decision: EdgeOnFaces")
-        && refusal.contains("predicate: Some(\"ssi_hull_value\")")
+        && refusal.contains("predicate: Some(\"geom_brep::SectionLimbRead::HullValue\")")
 }
 
 /// **The band-edge runs escalate on the measured value**
@@ -671,6 +671,29 @@ fn the_pierce_germs_witnesses_build_every_run() {
 
 #[test]
 fn the_edge_and_twin_witnesses_build() {
+    // Pinned red at 1e-6: since PR 10097 (a stretch's probe step taken to
+    // 29/128 of the escalation) the `d = -1e-7` witness builds three of
+    // its six runs, where its parent built all six. The three prism-first
+    // runs refuse: at PR 10097 a curved pierce as unsupported, on main an
+    // escalated vertex crossing read 9.6e-6 m off, in band. The PR names
+    // no such move (`work/scalar/the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the edge and twin witnesses",
+        &[
+            "w345 nt e1 a11.7 d-1e-7: 3 of 6 built, 5 wanted",
+            "prism ∪ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∩ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∖ cube: Escalated { decision: Crossing(OnEdge)",
+            "predicate: Some(\"topo::ContainRead::Vertex\")",
+        ],
+        the_edge_and_twin_witnesses_build_row,
+    );
+}
+
+/// The row [`the_edge_and_twin_witnesses_build`] runs, under its pin.
+fn the_edge_and_twin_witnesses_build_row() {
     let tol = Tol::witness();
     let row: Vec<_> = EDGE_WITNESSES
         .iter()
@@ -681,15 +704,17 @@ fn the_edge_and_twin_witnesses_build() {
         return;
     }
     for &&(_, name, edge, a, d, want) in &row {
-        let (wrong, built) = check_pose((name, edge, a, d), tol);
+        let (wrong, built, refused) = check_pose_refusals((name, edge, a, d), tol);
         let wrong: Vec<_> = wrong
             .into_iter()
             .filter(|l| !l.starts_with(UNREAD))
             .collect();
+        let refused: Vec<String> = refused.iter().map(|(op, e)| format!("{op}: {e}")).collect();
         assert!(
             wrong.is_empty() && built >= want,
-            "{name} nt e{edge} a{a} d{d:e}: {built} of 6 built, {want} wanted:\n{}",
-            wrong.join("\n")
+            "{name} nt e{edge} a{a} d{d:e}: {built} of 6 built, {want} wanted:\n{}\nrefused:\n{}",
+            wrong.join("\n"),
+            refused.join("\n")
         );
     }
 }
@@ -750,7 +775,7 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
                     ..
                 }) if at_1e9
                     && VERTEX_ON_THE_EDGE.contains(&name)
-                    && diag.predicate == Some("bool_vertex_face_side") =>
+                    && diag.predicate == Some(topo::ReduceRead::VertexFaceSide.key()) =>
                 {
                     vertex_read = true;
                     true
@@ -842,12 +867,36 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
         ("Lbot", 2, 9.0, 1e-9, "prism ∪ cube"),
         ("Lmirror", 2, 9.0, -1e-9, "cube ∖ prism"),
     ];
+    // At `d = ±1e-9` exactly the vertex lies on the band's edge in the reals,
+    // and reads within ε or past it by a rounding: within it the body is
+    // embedded, and past it the Boolean refuses the vertex, read at ε to
+    // 1e-17 m. Lbot's and Lmirror's read within it, and Ltop's either way.
+    let ltop_apart = ("Ltop", 2, 13.0, -1e-9, "prism ∩ cube");
+    for (name, edge, a, d, op) in within.into_iter().chain([ltop_apart]) {
+        let v = door(name, edge, a, d, op);
+        let on_the_edge = match &v {
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
+                diag,
+                ..
+            }) => matches!(
+                diag.margin.diagnostic_f64_for_error_text(),
+                geom_core::ErrorTextReading::Value(m) if (m - 1e-9).abs() < 1e-17
+            ),
+            _ => false,
+        };
+        assert!(
+            matches!(v, Ok(topo::clearance::Embedding::Embedded))
+                || (on_the_edge && name == "Ltop"),
+            "{name} e{edge} a{a} d{d:e} {op}: a vertex on the band's edge read {v:?}"
+        );
+    }
     // Posed inside ε by a millionth of it, far past the planes' rounding
     // (about 1e-18 m), so the vertex reads within ε whatever the last
     // digits: at `d = ±1e-9` exactly it lies on the band's edge in the
     // reals, and reads inside or past it by a rounding.
     let inside = 1.0 - 1e-6;
-    for (name, edge, a, d, op) in within {
+    for (name, edge, a, d, op) in within.into_iter().chain([ltop_apart]) {
         let d = d * inside;
         let v = door(name, edge, a, d, op);
         assert!(

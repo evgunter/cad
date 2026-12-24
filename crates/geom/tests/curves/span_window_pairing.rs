@@ -13,8 +13,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::NurbsCurve3;
-use geom_core::Bounds;
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point3, Vec3};
 
 fn curve(knots: Vec<f64>, degree: usize) -> NurbsCurve3<f64> {

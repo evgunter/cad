@@ -5,10 +5,10 @@
 //! build does.
 //!
 //! It is a build and not a certificate, and only the gap's readings
-//! (`curve_carrier_gap`) are compared. Both nodes' records part from the
-//! `f64` build's at `point_in_loop_arm`, and the union leaves other
-//! questions undecided over the box (`curve_pair_meet_same`,
-//! `curve_pair_pose_parallel`).
+//! (`CarrierRead::Gap`) are compared. Both nodes' records part from the
+//! `f64` build's at `LoopRead::PolygonArm`, and the union leaves other
+//! questions undecided over the box (`MeetRead::Same`,
+//! `EdgePairPose::Parallel`).
 //!
 //! Red if a closed foot's gap is read under a bound: the gap then reads
 //! up to several of the box's widths off zero, and the node fails naming
@@ -35,7 +35,7 @@ fn gaps<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<Sign> {
     let signs: Vec<Sign> = node
         .verdicts
         .iter()
-        .filter(|v| v.predicate == "curve_carrier_gap")
+        .filter(|v| v.predicate == geom::CarrierRead::Gap.key())
         .map(|v| v.sign)
         .collect();
     assert!(!signs.is_empty(), "the node read a gap");
@@ -83,7 +83,7 @@ fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() 
         assert!(
             !escalations
                 .iter()
-                .any(|e| e.source.predicate == Some("curve_carrier_gap")),
+                .any(|e| e.source.predicate == Some(geom::CarrierRead::Gap.key())),
             "the {what}, slide ±{w:e}, leaves a gap undecided: {escalations:?}"
         );
         assert_eq!(

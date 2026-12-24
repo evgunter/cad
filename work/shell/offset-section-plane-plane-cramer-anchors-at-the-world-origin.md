@@ -2,8 +2,9 @@
 id: offset-section-plane-plane-cramer-anchors-at-the-world-origin
 kind: issue
 title: offset_derive::plane_plane solves its three-plane Cramer system from offsets to the world origin, so the section line sits about u·|d|/s off both planes (past ε at small tilts)
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-23
 ---
 
 
@@ -52,3 +53,7 @@ decides `|det|·arm` against the band (`:596-602`), which bounds the
 amplification at about `u·|d|·arm/(Kε)`, but not at `ε`. Not measured.
 
 Moved from `work/issues/` to `work/shell/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-23)
+
+Overtaken: the section moved to `geom_brep::intersect::plane_plane_section`, which solves for the offset from `at`, the old edge's middle (PR 8885). Read in the code, not re-measured.

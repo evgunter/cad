@@ -15,15 +15,18 @@
 //! the edge's length over it, and the section side is decided at both
 //! bounds of the reach ([`geom_core::solved::decide_reaching_signed`]):
 //! where they disagree the meeting is the straddle
-//! ([`MeetRefusal::Straddle`]).
+//! ([`Unreached::Straddle`]).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, NurbsCurve3};
+use geom_core::solved::Unreached;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Dual64, Interval, Point2, Point3, Sign, Vec3};
 
-use super::on_surface::{Charted, CoSurface, MeetRefusal, Met, OnEdge, OnSurface, SurfaceCurve};
+use super::on_surface::{
+    Charted, CoMeeting, CoSurface, MeetRefusal, MeetSide, Met, OnEdge, OnSurface, SurfaceCurve,
+};
 use crate::curve_face::{Door, Each, Place};
 use crate::keys::SurfaceKey;
 
@@ -31,7 +34,8 @@ pub(super) fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
 }
 
-pub(super) const ROW: &str = "test_section_side";
+/// What these rows' side readings are decided under.
+pub(super) const ROW: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
 pub(super) fn key() -> SurfaceKey {
     let mut keys = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
@@ -154,7 +158,24 @@ fn sides_on(
 
 /// Whether a reading straddled its meeting's reach.
 pub(super) fn straddled<T: geom_core::Real>(got: &Result<Met<T>, MeetRefusal<T>>) -> bool {
-    matches!(got, Err(MeetRefusal::Straddle(d)) if d.predicate == Some(ROW))
+    let Ok(Met::Meets(m)) = got else {
+        return false;
+    };
+    matches!(
+        &m[..],
+        [CoMeeting { side: MeetSide::Unread(Unreached::Straddle(d)), .. }]
+            if d.predicate == Some(ROW.erased())
+    )
+}
+
+/// Whether a kept meeting is on the generator's own half; one whose
+/// section was not read is no answer.
+fn own<T: geom_core::Real>(label: &str, m: &CoMeeting<T>) -> bool {
+    match m.side {
+        MeetSide::Own => true,
+        MeetSide::Shared => false,
+        MeetSide::Unread(why) => panic!("{label}: a side: {why:?}"),
+    }
 }
 
 /// A reading of one meeting or none, at `0.35` on the edge and at
@@ -177,7 +198,7 @@ fn kept<T: geom_core::Real<Value = f64>>(
                 (t - 0.35).abs() < 1e-15 && (one.at.into_parts().0.x - x0).abs() < 1e-15,
                 "{label}: at the candidate: {one:?}"
             );
-            Some(one.sided)
+            Some(own(label, one))
         }
         more => panic!("{label}: one meeting: {more:?}"),
     }
@@ -411,7 +432,7 @@ fn one<T: geom_core::Real>(label: &str, got: &Result<Met<T>, MeetRefusal<T>>) ->
     match got {
         Ok(Met::Meets(m)) => match &m[..] {
             [] => None,
-            [one] => Some(one.sided),
+            [one] => Some(own(label, one)),
             more => panic!("{label}: one meeting: {more:?}"),
         },
         other => panic!("{label}: a reading: {other:?}"),

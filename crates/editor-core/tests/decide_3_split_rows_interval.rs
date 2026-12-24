@@ -85,7 +85,7 @@ fn decide_3_no_predicate_loses_a_decision() {
             // longer shows (its pin, below), so no predicate is exempt from
             // the lost-a-decision check.
             //
-            // `carrier_on_surface_1`/`_2` is rule G's trade: the tangent
+            // `geom_brep::CertifyRead::OnSurface1`/`_2` is rule G's trade: the tangent
             // arc's quarter-tangent `2w / sqrt(4w²)`, which rule G
             // re-keys as a sign quotient the tier does not hold, so the
             // shipped side reaches through the door what the G-shut side
@@ -95,9 +95,9 @@ fn decide_3_no_predicate_loses_a_decision() {
             // on each. The whole measurement and its remedy record is
             // `work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`.
             //
-            // `carrier_matches_mapped_source` is the other side of the
+            // `geom_brep::CertifyRead::MappedSource` is the other side of the
             // arc's span spelled from the decided turn (`sweep`'s
-            // `arc_span`): the carrier's span meets the pushforward's
+            // `profile::Gate::ArcSpan`): the carrier's span meets the pushforward's
             // atom on the shipped side, four more decisions out of
             // `numeric`.
             //
@@ -114,22 +114,22 @@ fn decide_3_no_predicate_loses_a_decision() {
             // the orchestrator's ruling) and the copy is re-certified
             // after its transform:
             // +36 symbolic on each `carrier_on_surface_*` slot and +18 on
-            // `carrier_matches_mapped_source`, on both sides alike, so
+            // `geom_brep::CertifyRead::MappedSource`, on both sides alike, so
             // each trade is the one it was. Rule H's angle sums take
-            // eight more of `carrier_matches_mapped_source` on both
+            // eight more of `geom_brep::CertifyRead::MappedSource` on both
             // sides alike (`[170, 28] -> [178, 20]`, `[174, 24] ->
             // [182, 16]`). ONEHOME's moved copy carries its source's
             // certificates and is not re-certified after its transform
             // (`topo::FinishedBody::moved`), which takes those 36 of each
             // `carrier_on_surface_*` slot and 18 of
-            // `carrier_matches_mapped_source` back on both sides
+            // `geom_brep::CertifyRead::MappedSource` back on both sides
             // (`[132, 12] -> [96, 12]`, `[136, 8] -> [100, 8]`;
             // `[178, 20] -> [160, 20]`, `[182, 16] -> [164, 16]`).
             // Then the link's tangent arcs stored their radius as the
             // decided side's literal times the signed offset, a rational
             // function of the half width where it was an `abs` atom the
             // registered rim aliased: four of the shipped side's
-            // `carrier_matches_mapped_source` freeze at the coefficient
+            // `geom_brep::CertifyRead::MappedSource` freeze at the coefficient
             // budget and go back to `numeric` (`[164, 16] -> [160, 20]`),
             // so rule G's trade on this row no longer shows at the
             // nominal. With every arc verb's radius the literal its
@@ -144,22 +144,29 @@ fn decide_3_no_predicate_loses_a_decision() {
             let pinned: Option<([u64; 2], [u64; 2])> = match (*name, *p) {
                 // Lowest terms (`sym/lowterms`) takes the five left on
                 // each slot, on both sides (`[103, 5] -> [108, 0]`).
-                ("r2_link", "carrier_on_surface_1" | "carrier_on_surface_2") => {
+                ("r2_link", p)
+                    if p == geom_brep::CertifyRead::OnSurface1.key()
+                        || p == geom_brep::CertifyRead::OnSurface2.key() =>
+                {
                     Some(([108, 0], [108, 0]))
                 }
-                ("r2_link", "carrier_matches_mapped_source") => Some(([180, 0], [180, 0])),
+                ("r2_link", p) if p == geom_brep::CertifyRead::MappedSource.key() => {
+                    Some(([180, 0], [180, 0]))
+                }
                 // **The bracket's fillet margins**: every one of its
-                // `carrier_matches_mapped_source` and wall margins is a
+                // `geom_brep::CertifyRead::MappedSource` and wall margins is a
                 // theorem with rule G and the decision read shut and with
                 // them on, so neither side trades any: the line×line
                 // fillet records the radials its tangent points are built
                 // by, and the normal form is in lowest terms. The trade
                 // `work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`
                 // measured is not on this tree (its dated note).
-                ("r2_filleted_bracket", "carrier_matches_mapped_source") => {
+                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::MappedSource.key() => {
                     Some(([333, 0], [333, 0]))
                 }
-                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([243, 0], [243, 0])),
+                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::OnSurface1.key() => {
+                    Some(([243, 0], [243, 0]))
+                }
                 _ => None,
             };
             if let Some(expected) = pinned {
@@ -201,14 +208,16 @@ fn decide_3_which_dial_moves_the_links_split() {
     ] {
         let t = split_at_the_nominal(&doc, rules, tol);
         println!(
-            "  {name}: total {:?}, carrier_on_surface_2 {:?}",
+            "  {name}: total {:?}, geom_brep::CertifyRead::OnSurface2 {:?}",
             total(&t),
-            t.get("carrier_on_surface_2").copied().unwrap_or([0; 2])
+            t.get(geom_brep::CertifyRead::OnSurface2.key())
+                .copied()
+                .unwrap_or([0; 2])
         );
     }
 }
 
-/// Evidence: the link's `carrier_on_surface_2` residuals that stop
+/// Evidence: the link's `geom_brep::CertifyRead::OnSurface2` residuals that stop
 /// being theorems under rule G, rendered under both dial sets with the
 /// atom census of each early form — the instrument that says WHICH
 /// spelling stopped meeting which.
@@ -242,7 +251,7 @@ fn decide_3_the_links_carrier_on_surface_2_rendered() {
             crate::m10_8_arc_family_interval::replay(&doc, &nominal_box(&analyzed), rules, tol);
         let mut shown = 0;
         for s in &shapes {
-            if s.predicate != "carrier_on_surface_2"
+            if s.predicate != geom_brep::CertifyRead::OnSurface2.key()
                 || !matches!(
                     s.outcome,
                     ShapeOutcome::NumericZero | ShapeOutcome::Indeterminate

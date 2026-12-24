@@ -486,7 +486,7 @@ fn operands() -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
             .expect("the brick maps into the lens's frame"),
     };
     (
-        topo::test_support::finished("the lens", lens.body().clone(), tol),
+        lens.holding().at_f64().clone(),
         topo::test_support::finished("the brick", brick, tol),
     )
 }

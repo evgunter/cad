@@ -4,10 +4,6 @@
 //! typed, no band face wears a source face's key, and a fillet consumes
 //! its own three records and no other contact's. Lifted from the
 //! reviewers' probes; each row asserts.
-//!
-//! A seam placement whose union records no line contact (one piece's
-//! seam on the touch and the other's off it) is skipped: that is
-//! `work/heldrecords/a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact.md`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -37,8 +33,11 @@ fn kissing_tubes_build_alike_over_a_matrix_of_seams() {
             let b = slab(vec![circle((2.0, 0.0), 1.0, sb)]);
             let kiss = union("kiss", &a, &b);
             let lc = line_contacts(&kiss);
-            // The heldrecords row: no line contact recorded.
             let [c] = lc[..] else {
+                fails.push(format!(
+                    "tubes sa={sa} sb={sb:.3}: {} line contacts",
+                    lc.len()
+                ));
                 continue;
             };
             for r in [0.05, 0.3] {
@@ -106,8 +105,11 @@ fn a_rod_in_a_bore_builds_alike_over_pairs_of_seams() {
         let inner = slab(vec![circle((0.5, 0.0), 0.5, sr)]);
         let inside = union("bore", &block, &inner);
         let lc = line_contacts(&inside);
-        // The heldrecords row: no line contact recorded.
         let [c] = lc[..] else {
+            fails.push(format!(
+                "rod-in-bore sr={sr:.3} sb={sb:.3}: {} line contacts",
+                lc.len()
+            ));
             continue;
         };
         for r in [0.05, 0.2] {
@@ -159,10 +161,7 @@ fn a_seam_at_a_foot_refuses_typed_and_a_hair_off_it_builds() {
 
 /// **Three mutual touches** (two kissing rods, both on one plate). Each
 /// contact filleted first, then the others one after another: each
-/// fillet consumes exactly its own three records. A contact that refuses
-/// `ContactUnbuilt::Held` (another contact's record on an edge it would
-/// merge across) is passed over for the next; every contact builds in
-/// the end, and no other refusal is met.
+/// fillet builds, and consumes exactly its own three records.
 #[test]
 fn three_mutual_touches_each_consume_their_own_records() {
     let mut fails = Vec::new();
@@ -189,16 +188,9 @@ fn three_mutual_touches_each_consume_their_own_records() {
             let mut cur = body.clone();
             let mut step = 0;
             let mut pick = first;
-            let mut held = 0;
             loop {
                 let lcs = line_contacts(&cur);
                 if lcs.is_empty() {
-                    break;
-                }
-                if held == lcs.len() {
-                    fails.push(format!(
-                        "seam={seam:.3} first={first}: every contact left refuses Held"
-                    ));
                     break;
                 }
                 let c = lcs[pick % lcs.len()];
@@ -220,11 +212,6 @@ fn three_mutual_touches_each_consume_their_own_records() {
                         }
                         cur = *b;
                         pick = 0;
-                        held = 0;
-                    }
-                    Outcome::Refused(v) if v == "ContactUnbuilt::Held" => {
-                        pick += 1;
-                        held += 1;
                     }
                     Outcome::Refused(v) => {
                         fails.push(format!("{what}: refused {v}"));
@@ -610,9 +597,7 @@ fn a_requested_kiss_edge_is_still_an_edge_and_its_contact_still_builds() {
 /// a build consumes exactly its own three records and one line contact,
 /// and orphans no end record. With the seams on the kiss, a rod–plate
 /// fillet merges the rod's faces across the kiss's edge; the kiss's
-/// record carried onto the merged face is one the census cannot read
-/// (a cylinder's edge along another cylinder's face), and the request
-/// refuses typed (`ContactUnbuilt::Held`) rather than consume it.
+/// record is carried onto the merged face, the other rod's edge along it.
 #[test]
 fn two_kissing_rods_on_a_plate_keep_each_others_records() {
     let mut fails = Vec::new();
@@ -628,10 +613,6 @@ fn two_kissing_rods_on_a_plate_keep_each_others_records() {
         let lcs = line_contacts(&body);
         assert_eq!(lcs.len(), 3, "seam={seam}: three line contacts");
         for c in lcs {
-            let kiss = c
-                .cells()
-                .iter()
-                .all(|cell| !where_is(&body, *cell).contains("Fplane"));
             let what = format!("seam={seam:.3} {:?}", c.kind());
             let (o, bad) = fillet(&what, &body, &[Meet::Contact(c)], 0.1);
             match o {
@@ -650,7 +631,6 @@ fn two_kissing_rods_on_a_plate_keep_each_others_records() {
                         ));
                     }
                 }
-                Outcome::Refused(v) if v == "ContactUnbuilt::Held" && seam == 0.0 && !kiss => {}
                 Outcome::Refused(v) => fails.push(format!("{what}: refused {v}")),
             }
         }
@@ -804,8 +784,12 @@ fn a_rod_in_a_bore_builds_alike_over_a_grid_of_seams() {
             ]);
             let inner = slab(vec![circle((0.5, 0.0), 0.5, sr)]);
             let inside = union("bore", &block, &inner);
-            // The heldrecords row: no line contact recorded.
-            let [c] = line_contacts(&inside)[..] else {
+            let lc = line_contacts(&inside);
+            let [c] = lc[..] else {
+                fails.push(format!(
+                    "bore sr={sr:.3} sb={sb:.3}: {} line contacts",
+                    lc.len()
+                ));
                 continue;
             };
             for r in [0.05, 0.2, 0.35, 0.45] {

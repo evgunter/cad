@@ -148,7 +148,11 @@ fn in_band(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> (f64, Str
                     error_at = error.render(geom_brep::recourse::Reading::Build)
                 );
             };
-            assert_eq!(source.predicate, Some("tangent_second_order"), "{what}");
+            assert_eq!(
+                source.predicate,
+                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                "{what}"
+            );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
                 panic!("{what}: the margin is not a value: {source:?}");
             };
@@ -466,7 +470,7 @@ fn r2_the_recourse_names_the_peak_and_the_smaller_radius_past_it() {
 ///   supports: inside the sphere and on the plane through its centre
 ///   the room is `R − 2r`, decided Zero at `r = 0.5` (one ball rests on
 ///   both there, on the axis, and its path is a point) and negative
-///   past it (`fillet3_ball_room`).
+///   past it (`sweep::blend::BlendDecision::BallRoom`).
 #[test]
 fn r2_a_sphere_support_toward_osculation_never_reaches_the_rule() {
     let made = keyed::dome(1.0, tol());
@@ -538,7 +542,11 @@ fn r2_a_sphere_support_toward_osculation_never_reaches_the_rule() {
                     ..
                 }),
             ) if r >= 0.5 => {
-                assert_eq!(margin.predicate, "fillet3_ball_room", "r = {r}");
+                assert_eq!(
+                    margin.predicate,
+                    sweep::blend::BlendDecision::BallRoom.key(),
+                    "r = {r}"
+                );
                 assert!(close(*radius, r), "r = {r}: the refusal names the request");
                 let room = value(margin);
                 assert!(
@@ -561,7 +569,7 @@ fn r2_a_sphere_support_toward_osculation_never_reaches_the_rule() {
 /// **The rule is spent once per contact edge, beside the
 /// certificate's.** Filleting ONE crease of the D-rod yields two
 /// contact edges and filleting both yields four, and the
-/// `tangent_second_order` sample count is `2 × (CERT_SAMPLES − 2)` per
+/// `geom_brep::WedgeRead::SecondOrder` sample count is `2 × (CERT_SAMPLES − 2)` per
 /// contact edge either way — the rule's interior stations plus the
 /// certification door's re-ask, beside the door's finish
 /// (`finish_spend`). Counting at two edge counts is what
@@ -587,7 +595,7 @@ fn r2_the_rules_stations_scale_with_the_contact_edge_count() {
         });
         let spent = k_stats::take_samples()
             .iter()
-            .filter(|s| s.predicate == "tangent_second_order")
+            .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
             .count();
         let contact = crate::common::contact_edges::intrinsic_edges(&out.body);
         assert_eq!(
@@ -595,8 +603,11 @@ fn r2_the_rules_stations_scale_with_the_contact_edge_count() {
             2 * request.len(),
             "two contact edges per requested crease"
         );
-        let finish =
-            crate::contact_edge_must_carry::finish_spend(&out.body, "tangent_second_order", tol());
+        let finish = crate::contact_edge_must_carry::finish_spend(
+            &out.body,
+            geom_brep::WedgeRead::SecondOrder.key(),
+            tol(),
+        );
         assert_eq!(
             finish,
             contact * 2 * interior,
@@ -610,7 +621,9 @@ fn r2_the_rules_stations_scale_with_the_contact_edge_count() {
         );
         seen.push((request.len(), contact, spent));
     }
-    println!("D-rod tangent_second_order samples (creases, contact edges, samples): {seen:?}");
+    println!(
+        "D-rod geom_brep::WedgeRead::SecondOrder samples (creases, contact edges, samples): {seen:?}"
+    );
     assert_eq!(seen[1].2, 2 * seen[0].2, "the count is per contact edge");
 }
 

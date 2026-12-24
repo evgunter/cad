@@ -103,20 +103,39 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
         .expect("the node holds a record")
 }
 
+/// Whether a logged verdict is a census pass's. The containment
+/// backstop's two readings are no pass's.
+fn census_question(verdict: &str) -> bool {
+    [
+        "topo::CensusRead::",
+        "topo::CensusSpeedRead::",
+        "topo::PointTouchRead::",
+    ]
+    .iter()
+    .any(|family| verdict.contains(family))
+        && !verdict.contains("::Backstop")
+}
+
 /// **The row's document, range-driven, certifies its leaves**: one leaf
-/// over `±0.01` rad, and over `±0.3` eight with the read door open (the
-/// shipped drive) and sixteen with it shut, each holding the witness's
-/// record at the taker, none refused. Before, every leaf was refused as
-/// parted at the taker, which held the gather's census twice. Red with
-/// the read door shut in the shipped drive (sixteen leaves at `±0.3`).
+/// over `±0.01` rad; over `±0.1` two in the shipped drive, whose read
+/// door is open, and four with it shut; over `±0.3` eight either way.
+/// Each holds the witness's record at the taker, none refused. Before,
+/// every leaf was refused as parted at the taker, which held the gather's
+/// census twice. Red with the read door shut in the shipped drive (four
+/// leaves at `±0.1`), and with a span's length read between its two placed
+/// ends and not off its own line (`topo`'s `Span::extent`: a box makes that
+/// length possibly zero, so two edges at an angle read undecided, and with
+/// the door shut it takes eight leaves at `±0.1` and sixteen at `±0.3`).
 #[test]
 fn the_gather_under_a_union_driven_certifies_its_leaves() {
     let tol = Tol::witness();
     for (door, half, leaves) in [
         (true, 0.01, 1),
+        (true, 0.1, 2),
         (true, 0.3, 8),
         (false, 0.01, 1),
-        (false, 0.3, 16),
+        (false, 0.1, 4),
+        (false, 0.3, 8),
     ] {
         let (doc, _, _) = gathered(half, 1);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -124,7 +143,10 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
             max_leaves: 16,
             ..DriveConfig::default()
         };
-        config.symbolic.rules.read_door = door;
+        // The open door is the shipped one, read and not set.
+        if !door {
+            config.symbolic.rules.read_door = false;
+        }
         let verdict = drive(&doc, &analyzed, &config, &editor_core::Stop::default(), tol)
             .expect("the witness builds");
         let receipt = verdict.receipt();
@@ -152,7 +174,7 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     let tol = Tol::witness();
     let (doc, _, takers) = gathered(0.01, 2);
     let nominal = EvalOptions::default();
-    let census = |log: &[String]| log.iter().filter(|v| v.contains("pm_census")).count();
+    let census = |log: &[String]| log.iter().filter(|v| census_question(v)).count();
     let witness: Evaluation<f64> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
     let expected: Vec<_> = takers.iter().map(|&t| record(&witness, t)).collect();
     assert!(
@@ -243,7 +265,7 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
     let (read, witness, none) = read_then_take!(f64);
     runs("f64", none, 0);
     assert!(
-        !read.iter().any(|v| v.contains("pm_census")),
+        !read.iter().any(|v| census_question(v)),
         "f64: the census verdict read asks no census question: {read:?}"
     );
     assert!(

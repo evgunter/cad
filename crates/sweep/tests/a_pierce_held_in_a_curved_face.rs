@@ -39,9 +39,7 @@
 //! forms, and its volume against theirs (the lying cylinder's and the
 //! pocket's parts by quadrature, far below the tolerance). Each op also
 //! passes tier 3′ on its operands' carried records, but for what the
-//! census says, typed, it cannot yet decide of two lumps' curved faces,
-//! and the line contact an intersect or subtract of the lying-cylinder
-//! row leaves unrecorded (`a-carried-line-contact-an-op-cuts-is-dropped`);
+//! census says, typed, it cannot yet decide of two lumps' curved faces;
 //! and its tessellation passes `check_mesh` where one is made, but for
 //! the slab less the twice-pierced pair, which meets a known panic
 //! (`a-rod-less-an-inscribed-square-prism-builds-and-the-tessellator-panics`).
@@ -482,13 +480,12 @@ fn live_records(what: &str, r: &topo::BooleanBody<f64>, inputs: [&topo::Body<f64
 /// the two closed forms, `common` their common part's volume,
 /// `read_pct`% of the probes read, its naming reading each face back to
 /// a face of its operand. Each passes tier 3′ on the op's
-/// records, but for what the census cannot yet decide and the line
-/// contact an op `drops_line` names leaves unrecorded. Each that
+/// records, but for what the census cannot yet decide. Each that
 /// `meshes` names for its op and order tessellates to a mesh
 /// `check_mesh` passes, or refuses typed; the others meet a known
 /// tessellator panic. Where `decides` is given, the ops it names, and only those, carry the
 /// carry door's row: the meeting of a held record's own two cells.
-#[allow(clippy::too_many_arguments)] // the row's closed forms and its three pinned run sets
+#[allow(clippy::too_many_arguments)] // the row's closed forms and its two pinned run sets
 fn every_op(
     what: &str,
     held: &Closed,
@@ -496,7 +493,6 @@ fn every_op(
     common: f64,
     read_pct: usize,
     meshes: &dyn Fn(&str, bool) -> bool,
-    drops_line: &dyn Fn(&str, bool) -> bool,
     decides: Option<&RunSet>,
 ) {
     for (name, op, material) in OPS {
@@ -539,38 +535,15 @@ fn every_op(
             }
             // Tier 3′ reads every touch the op made, and the census may
             // say, typed, that it cannot yet decide whether two lumps'
-            // curved faces touch. An op `drops_line` names leaves the
-            // line contact unrecorded
-            // (`a-carried-line-contact-an-op-cuts-is-dropped`), pinned here
-            // so its fix shows.
+            // curved faces touch. Any unrecorded touch is red: the line
+            // contact the op cut, or a vertex–edge touch it set aside.
             let findings = topo::validate_pseudomanifold(body, r.contacts(), tol())
                 .err()
                 .unwrap_or_default();
-            let unrecorded = findings
-                .iter()
-                .filter(|e| {
-                    matches!(
-                        e,
-                        topo::ValidationError::UnrecordedContact {
-                            contact: topo::CensusContact::EdgeFaceOverlap { .. },
-                            ..
-                        }
-                    )
-                })
-                .count();
-            // Every other unrecorded kind is red: a vertex–edge touch
-            // the op set aside unrecorded among them.
             assert!(
-                findings.iter().all(|e| {
-                    matches!(e, topo::ValidationError::CensusUndecidable { .. })
-                        || matches!(
-                            e,
-                            topo::ValidationError::UnrecordedContact {
-                                contact: topo::CensusContact::EdgeFaceOverlap { .. },
-                                ..
-                            }
-                        )
-                }) && unrecorded == usize::from(drops_line(name, held_first)),
+                findings
+                    .iter()
+                    .all(|e| matches!(e, topo::ValidationError::CensusUndecidable { .. })),
                 "{what}: tier 3′: {findings:?}"
             );
             if meshes(name, held_first)
@@ -697,7 +670,6 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
                 common,
                 99,
                 &|_, _| true,
-                &|_, _| false,
                 None,
             );
         }
@@ -757,7 +729,6 @@ fn a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order(
                 common,
                 read_pct,
                 &|_, _| true,
-                &|name, held_first| name == "intersection" || (name == "subtraction" && held_first),
                 // The cut splits the held edge inside the section it
                 // mints in the face holding it.
                 Some(&|name, held_first| {
@@ -781,15 +752,12 @@ fn a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order(
 /// wall's region reads the ring with the outer loop, so the point is
 /// placed: the plate against the pocketed pair builds, either operand
 /// first, and so does pocketing last, each sound against the closed
-/// forms less the pocket's part of the rod. Each holds one record, the
-/// ruling's top end: the square's corner at `SQ_Z.1` on the rod's wall,
-/// vertex–face, which the pair recorded and the pocketing cut and the
-/// plate's union carry. Red where an op drops it. The square's edge
-/// lying in the wall along the ruling holds no record of its own: the
-/// union that joins the rod and the square records only the ruling's
-/// two ends, and the plate takes the lower one (the ringed wall's row in
-/// `work/heldrecords/`). Tier 3′ on
-/// the held record confirms it where it lies; it searches the body for
+/// forms less the pocket's part of the rod. Each holds two records, which
+/// the pair recorded and the pocketing cut and the plate's union carry:
+/// the square's edge lying in the wall along the ruling, edge–face, and
+/// its top end, the square's corner at `SQ_Z.1` on the wall, vertex–face.
+/// The plate takes the lower end's. Red where an op drops one. Tier 3′ on
+/// the held records confirms each where it lies; it searches the body for
 /// no meeting the records do not state, so it reads no dropped record.
 #[test]
 fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last() {
@@ -832,9 +800,17 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
                 && (p.z - SQ_Z.1).abs() < 1e-9
                 && body.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder
         });
+        let line = records.edge_face().any(|(e, f)| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            let on = |v| {
+                let p = topo::readback::vertex_point(body, v).unwrap();
+                (p.x - x).hypot(p.y - y) < 1e-9
+            };
+            on(a) && on(b) && body.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder
+        });
         assert!(
-            records.len() == 1 && top,
-            "{what}: the ruling's top end on the rod's wall, alone: {records:?}"
+            records.len() == 2 && top && line,
+            "{what}: the ruling in the rod's wall and its top end there: {records:?}"
         );
         assert_eq!(
             topo::validate_pseudomanifold(body, records, tol()),
@@ -921,7 +897,6 @@ fn a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order() {
                 // holds: a ruling segment the lumps share, both its ends
                 // held pierces.
                 &|name, held_first| !(name == "subtraction" && !held_first),
-                &|_, _| false,
                 None,
             );
         }
@@ -1010,10 +985,9 @@ enum Grazed {
 }
 
 /// Tier 3′'s findings on a built body: what the census cannot yet
-/// decide of two lumps' curved faces, the line contacts an intersection
-/// or a subtraction leaves unrecorded
-/// (`a-carried-line-contact-an-op-cuts-is-dropped`), and the census
-/// readings that escalate in band. Nothing else.
+/// decide of two lumps' curved faces, the line contacts it finds
+/// unrecorded, and the census readings that escalate in band. Nothing
+/// else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Findings {
     undecidable: usize,
@@ -1068,7 +1042,7 @@ fn grazed_at(eps: f64) -> Option<Outcomes> {
         escalated: 0,
     };
     let clear = Built(f(0, 0));
-    let first = [[clear; 2], [Decided(f(4, 1)); 2], [Decided(f(4, 1)), clear]];
+    let first = [[clear; 2], [Decided(f(4, 0)); 2], [Decided(f(4, 0)), clear]];
     let all = |g| [[g; 2]; 3];
     if eps == geom_core::tolerance::DEFAULT_EPS {
         Some([
@@ -1088,7 +1062,7 @@ fn grazed_at(eps: f64) -> Option<Outcomes> {
     } else if eps == 1e-12 {
         // The 0.14° pose builds every op; its census reads the wall's
         // pose against the grazed face in band where the result keeps
-        // both (`curve_pair_pose_one_curve`).
+        // both (`geom_brep::EdgePairPose::OneCurve`).
         let escalating = |undecidable, escalated| Findings {
             undecidable,
             dropped_lines: 0,

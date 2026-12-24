@@ -2,9 +2,11 @@
 id: a-combine-nothing-can-hold-runs-once-for-each-operands-space
 kind: issue
 title: a combine whose operands are all held where they are stages the whole run once for each operand's space, so four held copies on the die take 0.2 to 0.3 s to answer
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
+branch: ux/combine-offers
+cost: M
 ---
 
 ## Finding

@@ -9,11 +9,13 @@
 //! height off a plane is its support along the normal
 //! ([`Cover::range_along`](crate::cover::Cover::range_along)). What is
 //! left lives here, in the cover's home (`[one-way.readings]`): the
-//! cone's two lines, and an arc read jointly in `(ρ, h)` off a cone or a
-//! ring torus. Each bounds the distance to the WHOLE carrier from below,
-//! so a distance to any face on it from below.
+//! distance to a surface of revolution in its meridian half-plane
+//! ([`Meridian`]), the cone's two lines with their gradients, and an arc's
+//! signed distances read jointly in `(ρ, h)`. Each encloses a distance to
+//! the WHOLE carrier, whose low end is a distance to any face on it from
+//! below.
 
-use geom_core::{CertifiedEnclosure, Interval, Point3, Real as _, Vec3};
+use geom_core::{CertifiedEnclosure, Interval, Point3, Real, Vec3};
 
 use crate::Surface;
 
@@ -31,21 +33,24 @@ use crate::Surface;
 /// of a point), the clamp says only that the enclosure's overestimate
 /// crossed a domain's edge, and the defined values still bracket the
 /// true one: a reader of such a value may read the clamped bracket's
-/// ends (`structure_bracket`), saying so where it does. A bracket of a
+/// ends (`unasked_ends`), saying so where it does. A bracket of a
 /// place (a parameter, a point to read at), where any point serves, is
-/// read off `structure_bracket` too.
+/// read off `unasked_ends` too.
 pub(crate) fn low_end<T: CertifiedEnclosure>(x: T) -> f64 {
-    x.certified_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
+    x.certified_bracket()
+        .map_or(f64::NEG_INFINITY, geom_core::Ends::lo)
 }
 
 /// **The high end of `x`, where its enclosure certifies** ([`low_end`]):
 /// `+∞` where it does not, a high end that decides nothing.
 pub(crate) fn high_end<T: CertifiedEnclosure>(x: T) -> f64 {
-    x.certified_bracket().map_or(f64::INFINITY, |(_, h)| h)
+    x.certified_bracket()
+        .map_or(f64::INFINITY, geom_core::Ends::hi)
 }
 
 /// **The least magnitude of `x`, from below** ([`low_end`],
-/// [`high_end`]): zero where it straddles zero or does not certify.
+/// [`high_end`]): zero where it straddles zero or does not certify, and
+/// always finite, since an enclosure's low end is rounded down.
 pub fn least_magnitude<T: CertifiedEnclosure>(x: T) -> f64 {
     let (l, h) = (low_end(x), high_end(x));
     if l > 0.0 {
@@ -57,25 +62,113 @@ pub fn least_magnitude<T: CertifiedEnclosure>(x: T) -> f64 {
     }
 }
 
-/// **A cone's two signed forms at `p`, with their gradients**: in the
-/// meridian plane through `p` the double cone is two whole lines through
-/// the apex, `ρ cos α ∓ h sin α` (`ρ` the distance from the axis, `h`
-/// along it from the apex), each a signed distance to its line; a cone
-/// face's nappe is part of them, so the lesser magnitude is a distance to
-/// the face's carrier from below. `None` for any other carrier.
+/// **The curve in the half-plane of `ρ` and `h` that a surface of
+/// revolution's meridian is part of**: `ρ` the distance from the
+/// surface's axis, `h` the height along it from its frame's origin. A
+/// point's distance to the surface is a function of the two alone, and is
+/// at least the distance ([`Self::signed`]) to the whole of this curve.
+/// The one home of that distance's closed forms.
+#[derive(Clone, Copy, Debug)]
+pub enum Meridian<T> {
+    /// A circle of radius `minor` about `(major, 0)`: a ring torus's
+    /// meridian, and a spindle sheet's with `major` signed. A sheet's is
+    /// the part in `ρ ≥ 0`, and where the circle's nearest point is not on
+    /// that part the sheet stands farther than the circle.
+    Circle {
+        /// The centre's distance from the axis, negative for a lemon.
+        major: T,
+        /// The circle's radius.
+        minor: T,
+    },
+    /// The line `ρ = radius`: a cylinder's.
+    Wall {
+        /// The cylinder's radius.
+        radius: T,
+    },
+    /// The two lines `ρ cos = ±h sin` through the apex: a cone's, one for
+    /// each nappe.
+    Lines {
+        /// The half-angle's sine.
+        sin: T,
+        /// The half-angle's cosine.
+        cos: T,
+    },
+}
+
+impl<T: Real> Meridian<T> {
+    /// `surface`'s; `None` for a carrier that is not a surface of
+    /// revolution, and for a sphere, whose distance is a function of the
+    /// distance from its centre and is read there, about no axis
+    /// ([`Surface::level_over`]).
+    #[must_use]
+    pub fn of(surface: &Surface<T>) -> Option<Self> {
+        match surface {
+            Surface::Torus { ring, .. } => Some(Self::Circle {
+                major: ring.major_radius(),
+                minor: ring.minor_radius(),
+            }),
+            Surface::Spindle { sheet, .. } => Some(Self::Circle {
+                major: sheet.major_radius(),
+                minor: sheet.minor_radius(),
+            }),
+            Surface::Cylinder { radius, .. } => Some(Self::Wall {
+                radius: radius.get(),
+            }),
+            Surface::Cone { half_angle, .. } => {
+                let (sin, cos) = half_angle.sin_cos();
+                Some(Self::Lines { sin, cos })
+            }
+            Surface::Sphere { .. }
+            | Surface::Plane { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
+        }
+    }
+
+    /// The signed distance from `(rho, h)` to the curve, positive on the
+    /// side away from a circle's centre or the axis; for a cone the
+    /// distances to its two lines, whose lesser magnitude is the distance.
+    #[must_use]
+    pub fn signed(self, rho: T, h: T) -> (T, Option<T>) {
+        match self {
+            Self::Circle { major, minor } => {
+                (((rho - major).powi(2) + h.powi(2)).sqrt() - minor, None)
+            }
+            Self::Wall { radius } => (rho - radius, None),
+            Self::Lines { sin, cos } => (rho * cos - h * sin, Some(rho * cos + h * sin)),
+        }
+    }
+}
+
+impl Meridian<Interval> {
+    /// The distance from every point of `(rho, h)` to the curve, from
+    /// below.
+    #[must_use]
+    pub fn off(self, rho: Interval, h: Interval) -> f64 {
+        let (one, other) = self.signed(rho, h);
+        let one = least_magnitude(one);
+        other.map_or(one, |other| one.min(least_magnitude(other)))
+    }
+}
+
+/// **A cone's two signed forms at `p`, with their gradients**
+/// ([`Meridian::Lines`]): a cone face's nappe is part of the two lines, so
+/// the lesser magnitude is a distance to the face's carrier from below.
+/// `None` for any other carrier.
 ///
 /// **Read from the apex.** `h` and the across vector `w − a·h` are each
 /// first order in `|p − o|`'s rounding, so a cone whose apex stands far
 /// off (half-angle `1e-7`, apex `1e7` away) reads within a few `1e-9` at
 /// a point (measured 2026-12-22 at the vertices of
 /// `sweep a_thin_frustum_wedge_revolves`, every one cleared at once); no
-/// squared term cancels here, as one did in [`circle_off_round`]'s apex
+/// squared term cancels here, as one did in [`arc_forms`]' apex
 /// form.
 pub fn cone_lines(
     surface: &Surface<Interval>,
     p: &Point3<Interval>,
 ) -> Option<[(Interval, Vec3<Interval>); 2]> {
-    let Surface::Cone { frame, half_angle } = surface else {
+    let (frame, meridian) = (surface.frame()?, Meridian::of(surface)?);
+    let Meridian::Lines { sin, cos } = meridian else {
         return None;
     };
     let (o, a) = (frame.origin(), frame.axis_unit().get());
@@ -84,73 +177,77 @@ pub fn cone_lines(
     let across = w - a * h;
     let rho = across.norm();
     let out = across * (Interval::from_f64(1.0) / rho);
-    let (sin, cos) = half_angle.sin_cos();
-    Some([
-        (rho * cos - h * sin, out * cos - a * sin),
-        (rho * cos + h * sin, out * cos + a * sin),
-    ])
+    let (one, other) = meridian.signed(rho, h);
+    Some([(one, out * cos - a * sin), (other?, out * cos + a * sin)])
 }
 
-/// **An arc's distance off a cone or a ring torus, from below**, read
-/// jointly in `(ρ, h)` along the circle: zero for any other carrier or
-/// piece ([`circle_off_round`]).
+/// **An arc's signed distances to a carrier, enclosed over its span**,
+/// read along the circle: a plane's or a sphere's one, and off any other
+/// surface of revolution its [`Meridian`]'s, a cone's two in
+/// [`cone_lines`]' order. A spindle sheet's is to its whole circle, no
+/// farther than the sheet: a distance to the sheet from below, and none
+/// from above. `None` for any other carrier or curve.
+///
+/// With `o` and `a` the surface's frame origin and axis, the arc's height
+/// `h = a·(c − o)` and its squared offset `|c − o|²` are each
+/// `A + B cos θ + C sin θ` exactly in the circle's angle, read over the span
+/// with the coefficients dotted first; `ρ² = |c − o|² − h²`, and each
+/// distance is the carrier's own in `(ρ, h)`. A circle about the surface's
+/// own axis so reads its distances to rounding however long the arc is, in
+/// any pose, where its box, as thick as it is long, reads neither end. The
+/// coefficients are read off the circle at `θ = 0`: its centre is the point
+/// there plus its second derivative, `r·u` the second derivative negated,
+/// `r·v` the first derivative.
+///
+/// **A cone's two are also read from the axis point level with the circle's
+/// centre** ([`rebased`]), and each is what the two readings share
+/// ([`meet`]). Only a cone's: a torus's frame origin is its centre, which a
+/// circle near it stands within its radii of, so its `ρ²` cancels nothing
+/// large.
 #[must_use]
-pub fn arc_off_cone_or_torus(
+pub fn arc_forms(
     surface: &Surface<Interval>,
     carrier: &crate::Curve3<Interval>,
-    span: (f64, f64),
-) -> f64 {
-    match carrier {
-        crate::Curve3::Circle(circle) => circle_off_round(surface, circle, span),
-        _ => 0.0,
+    (t0, t1): (f64, f64),
+) -> Option<Vec<Interval>> {
+    let (crate::Curve3::Circle(circle), Some(frame)) = (carrier, surface.frame()) else {
+        return None;
+    };
+    let (arc, mo) = Arc::about(&frame, circle, (t0, t1));
+    match surface {
+        Surface::Plane { .. } => Some(vec![arc.height(mo)]),
+        Surface::Sphere { radius, .. } => {
+            let zero = Interval::from_f64(0.0);
+            Some(vec![arc.square(mo).max(zero).sqrt() - radius.get()])
+        }
+        _ => {
+            let meridian = Meridian::of(surface)?;
+            let signed = |(rho, h)| meridian.signed(rho, h);
+            let (one, other) = signed(arc.read(mo));
+            Some(match other {
+                Some(other) => {
+                    let level = signed(rebased(&arc, mo));
+                    vec![meet(one, level.0), meet(other, level.1?)]
+                }
+                None => vec![one],
+            })
+        }
     }
 }
 
-/// **An arc of a circle's distance off a cone or a ring torus, from
-/// below, read along the circle**: with `o` and `a` the
-/// surface's frame origin and axis, the arc's height `h = a·(c − o)` and
-/// its squared offset `|c − o|²` are each `A + B cos θ + C sin θ` exactly
-/// in the circle's angle, read over the span with the coefficients dotted
-/// first; `ρ² = |c − o|² − h²`, and the distance is the carrier's own in
-/// `(ρ, h)` (the lesser of `|ρ cos α ∓ h sin α|`, or
-/// `|√((ρ − R)² + h²) − r|`): main's arc range about a torus's core reads
-/// it through the axis line and the support apart, which a posed arc
-/// over the tube does not clear. A circle about the
-/// surface's own axis reads its distance however long the arc is, in any
-/// pose, where a box of it reads none. The coefficients are read off the
-/// circle at `θ = 0`: its centre is the point there plus its second
-/// derivative, `r·u` the second derivative negated, `r·v` the first
-/// derivative. Zero for any other carrier.
-///
-/// **A cone is also read from the axis point level with the circle's
-/// centre** ([`rebased`]), and the greater of the two floors kept: each is
-/// a distance from below, so the greater is one. Only a cone: a torus's
-/// frame origin is its centre, which a circle near it stands within its
-/// radii of, so its `ρ²` cancels nothing large.
-fn circle_off_round(
-    surface: &Surface<Interval>,
-    circle: &crate::Circle<Interval>,
-    (t0, t1): (f64, f64),
-) -> f64 {
-    let frame = match surface {
-        Surface::Cone { frame, .. } | Surface::Torus { frame, .. } => frame,
-        _ => return 0.0,
-    };
-    let (arc, mo) = Arc::about(frame, circle, (t0, t1));
-    let (rho, h) = arc.read(mo);
-    let d = match surface {
-        Surface::Cone { half_angle, .. } => {
-            return off_cone(half_angle, (rho, h)).max(off_cone(half_angle, rebased(&arc, mo)));
-        }
-        Surface::Torus { ring, .. } => {
-            ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius()
-        }
-        _ => return 0.0,
-    };
-    least_magnitude(d)
+/// What two readings of one distance share; the one that certifies where the
+/// other does not.
+fn meet(a: Interval, b: Interval) -> Interval {
+    if a.is_certified() && b.is_certified() {
+        geom_core::Real::meet_readings(a, || b)
+    } else if b.is_certified() {
+        b
+    } else {
+        a
+    }
 }
 
-/// **A circle's arc about an axis** ([`circle_off_round`]): its `r·u`,
+/// **A circle's arc about an axis** ([`arc_forms`]): its `r·u`,
 /// `r·v`, the axis `a`, and its angle's cosine and sine over the span.
 struct Arc {
     ru: Vec3<Interval>,
@@ -158,14 +255,6 @@ struct Arc {
     a: Vec3<Interval>,
     cos: Interval,
     sin: Interval,
-}
-
-/// The cone's distance at `(ρ, h)` from below, the lesser of
-/// `|ρ cos α ∓ h sin α|`: [`cone_lines`]' two line forms, read in `(ρ, h)`
-/// rather than at a point.
-fn off_cone(half_angle: &crate::HalfAngle<Interval>, (rho, h): (Interval, Interval)) -> f64 {
-    let (s, c) = half_angle.sin_cos();
-    least_magnitude(rho * c - h * s).min(least_magnitude(rho * c + h * s))
 }
 
 impl Arc {
@@ -200,12 +289,21 @@ impl Arc {
     /// `√(|c − q|² − h²)`, each `A + B cos θ + C sin θ` in the angle.
     fn read(&self, base: Vec3<Interval>) -> (Interval, Interval) {
         let zero = Interval::from_f64(0.0);
-        let h = self.a.dot(base) + self.a.dot(self.ru) * self.cos + self.a.dot(self.rv) * self.sin;
-        let w2 = base.dot(base)
+        let h = self.height(base);
+        ((self.square(base) - h.powi(2)).max(zero).sqrt(), h)
+    }
+
+    /// The arc's height along `a` above `q` ([`Self::read`]).
+    fn height(&self, base: Vec3<Interval>) -> Interval {
+        self.a.dot(base) + self.a.dot(self.ru) * self.cos + self.a.dot(self.rv) * self.sin
+    }
+
+    /// The arc's squared distance from `q` ([`Self::read`]).
+    fn square(&self, base: Vec3<Interval>) -> Interval {
+        base.dot(base)
             + self.ru.dot(self.ru)
             + Interval::from_f64(2.0)
-                * (base.dot(self.ru) * self.cos + base.dot(self.rv) * self.sin);
-        ((w2 - h.powi(2)).max(zero).sqrt(), h)
+                * (base.dot(self.ru) * self.cos + base.dot(self.rv) * self.sin)
     }
 }
 
@@ -244,11 +342,12 @@ fn rebased(arc: &Arc, mo: Vec3<Interval>) -> (Interval, Interval) {
 }
 
 #[cfg(test)]
-#[allow(clippy::panic)]
+#[allow(clippy::panic, clippy::expect_used)]
 mod rows {
-    use geom_core::{Bounds as _, Interval, Point3, Real as _, Size, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real as _, Size, Vec3};
 
-    use super::{Arc, arc_off_cone_or_torus, off_cone, rebased};
+    use super::{Arc, Meridian, arc_forms, least_magnitude, rebased};
     use crate::{Curve3, Frame, HalfAngle, Surface};
 
     fn iv(x: f64) -> Interval {
@@ -321,24 +420,36 @@ mod rows {
         Curve3::circle(centre, axis, Size::fixture(iv(radius)), v(0.0, 0.0, 1.0))
     }
 
+    /// The cone's two line forms at `(ρ, h)`, [`Meridian::signed`]'s.
+    fn both_lines(
+        half_angle: &HalfAngle<Interval>,
+        (rho, h): (Interval, Interval),
+    ) -> [Interval; 2] {
+        let (sin, cos) = half_angle.sin_cos();
+        let (p, q) = Meridian::Lines { sin, cos }.signed(rho, h);
+        [p, q.expect("a cone's second line")]
+    }
+
     const SPAN: (f64, f64) = (0.0, 0.3);
 
-    /// The floor [`arc_off_cone_or_torus`] reads over [`SPAN`], and the
+    /// The floor [`arc_forms`] gives over [`SPAN`], and the
     /// apex form's and the re-based form's each alone.
     fn floors(surface: &Surface<Interval>, curve: &Curve3<Interval>) -> [f64; 3] {
         let (Surface::Cone { frame, half_angle }, Curve3::Circle(c)) = (surface, curve) else {
             panic!("a cone and a circle");
         };
         let (arc, mo) = Arc::about(frame, c, SPAN);
+        let forms = arc_forms(surface, curve, SPAN).expect("a cone and a circle");
         [
-            arc_off_cone_or_torus(surface, curve, SPAN),
-            off_cone(half_angle, arc.read(mo)),
-            off_cone(half_angle, rebased(&arc, mo)),
+            forms.try_into().expect("a cone's two forms"),
+            both_lines(half_angle, arc.read(mo)),
+            both_lines(half_angle, rebased(&arc, mo)),
         ]
+        .map(|[p, q]: [Interval; 2]| least_magnitude(p).min(least_magnitude(q)))
     }
 
     /// **The least of the cone's two line forms over the arc, sampled**
-    /// (the forms [`off_cone`] and [`super::cone_lines`] read), at the
+    /// (the forms [`Meridian::signed`] and [`super::cone_lines`] read), at the
     /// member `(o, a, α)`: what the floor bounds from below, read in `f64`
     /// at 201 points of the span off the circle's enclosures' midpoints.
     fn least_at(curve: &Curve3<Interval>, (o, a, alpha): ([f64; 3], [f64; 3], f64)) -> f64 {
@@ -446,6 +557,22 @@ mod rows {
                     );
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::least_magnitude;
+    use geom_core::{Interval, Real as _};
+
+    /// **A least magnitude is finite**, on either side of zero, where the
+    /// quantity overflows and where it is no number.
+    #[test]
+    fn a_least_magnitude_is_finite() {
+        let big = Interval::from_f64(f64::MAX);
+        for x in [big * big, -(big * big), Interval::from_f64(f64::INFINITY)] {
+            assert!(least_magnitude(x).is_finite(), "{x:?}");
         }
     }
 }

@@ -3,6 +3,7 @@
 //! cone, apex at the origin and its nappe below. Each point is a vertex
 //! with its own tag, the apex's `0`.
 
+use crate::props::curved::ConeFaceRead;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::Curve3;
@@ -155,7 +156,7 @@ fn a_whole_turn_less_a_notch_measures_from_every_start() {
 }
 
 /// **Two vertices at the apex point are no pinch of one face**
-/// (`props_cone_apex_vertices`): the same loop with its second pass at
+/// (`ConeFaceRead::ApexVertices`): the same loop with its second pass at
 /// the apex at a vertex of its own, as two cones of material meeting
 /// there leave it, refuses from every start.
 #[test]
@@ -169,7 +170,7 @@ fn two_vertices_at_the_apex_refuse_from_every_start() {
             .collect();
         assert_eq!(
             measured(&turned),
-            refused("props_cone_apex_vertices"),
+            refused(ConeFaceRead::ApexVertices.key()),
             "start {start}"
         );
     }
@@ -202,11 +203,11 @@ fn sectors_side_by_side_measure_their_sum_either_way_round() {
 }
 
 fn covers_other_than_once(edges: &[LoopEdge<f64>]) {
-    assert_eq!(measured(edges), refused("props_cone_apex_lobes"));
+    assert_eq!(measured(edges), refused(ConeFaceRead::ApexLobes.key()));
 }
 
 /// **Sectors whose wedges overlap cover the apex twice, and refuse**
-/// (`props_cone_apex_lobes`).
+/// (`ConeFaceRead::ApexLobes`).
 #[test]
 fn overlapping_sectors_refuse() {
     covers_other_than_once(&chain(
@@ -216,7 +217,7 @@ fn overlapping_sectors_refuse() {
 }
 
 /// **A sector beside a notch wound against it refuses**
-/// (`props_cone_apex_lobes`): it covers the apex once on one side and
+/// (`ConeFaceRead::ApexLobes`): it covers the apex once on one side and
 /// once against the face's side on the other.
 #[test]
 fn a_sector_beside_a_notch_wound_against_it_refuses() {
@@ -227,7 +228,7 @@ fn a_sector_beside_a_notch_wound_against_it_refuses() {
 }
 
 /// **Two whole turns wound against each other cover the apex nowhere,
-/// and refuse** (`props_cone_apex_lobes`): the band between their rims
+/// and refuse** (`ConeFaceRead::ApexLobes`): the band between their rims
 /// is a region, but its loop's rulings to the apex bound no face there.
 #[test]
 fn two_whole_turns_wound_against_each_other_refuse() {
@@ -243,7 +244,7 @@ fn two_whole_turns_wound_against_each_other_refuse() {
     covers_other_than_once(&chain(seam(1.0, true, 1), seam(0.5, false, 2)));
 }
 
-/// **A lobe sweeping past a turn refuses** (`props_cone_apex_loop_sweep`)
+/// **A lobe sweeping past a turn refuses** (`ConeFaceRead::ApexLoopSweep`)
 /// beside a lobe that does not: a turn and a quarter, down the ruling at
 /// `0` round the rim at depth `1` to `3π/2`, along that ruling to depth
 /// `0.7` and round on to `5π/2`.
@@ -263,11 +264,11 @@ fn a_lobe_sweeping_past_a_turn_refuses() {
         line(d, APEX),
     ];
     let edges = chain(past, sector(0.4, PI, 1.25 * PI, (5, 6)));
-    assert_eq!(measured(&edges), refused("props_cone_apex_loop_sweep"));
+    assert_eq!(measured(&edges), refused(ConeFaceRead::ApexLoopSweep.key()));
 }
 
 /// **Two lobes meeting off the apex refuse**
-/// (`props_cone_apex_lobe_vertex`): sectors side by side sharing their
+/// (`ConeFaceRead::ApexLobeVertex`): sectors side by side sharing their
 /// ruling's rim vertex, a second meeting point of the loop.
 #[test]
 fn lobes_meeting_off_the_apex_refuse() {
@@ -275,7 +276,10 @@ fn lobes_meeting_off_the_apex_refuse() {
         sector(1.0, 0.0, FRAC_PI_2, (1, 2)),
         sector(1.0, FRAC_PI_2, PI, (2, 3)),
     );
-    assert_eq!(measured(&edges), refused("props_cone_apex_lobe_vertex"));
+    assert_eq!(
+        measured(&edges),
+        refused(ConeFaceRead::ApexLobeVertex.key())
+    );
 }
 
 /// `edges` turned to start at each of its edges in turn.
@@ -296,7 +300,7 @@ fn every_start(edges: &[LoopEdge<f64>]) -> impl Iterator<Item = (usize, Vec<Loop
 /// thin sector of width `δ` at depth `1`, beside a sector a whole radian
 /// wide whose rulings reach only depth `d` (both scaled with the band). Wound with the thin one it
 /// is a face, and measures; wound against it, a notch outside it, it is
-/// none, and refuses (`props_cone_apex_lobes`, or degenerate where its
+/// none, and refuses (`ConeFaceRead::ApexLobes`, or degenerate where its
 /// area is none). Read at the short
 /// lobe's reach, the thin sector's two sides would be one ruling and it
 /// a whole turn, and the two verdicts swap.
@@ -331,7 +335,7 @@ fn a_thin_sector_beside_a_short_lobe_reads_at_each_pairs_own_reach() {
             let wanted = if (delta - d * d).abs() <= 1e-12 * delta {
                 Err(PropsError::DegenerateFace)
             } else {
-                refused("props_cone_apex_lobes")
+                refused(ConeFaceRead::ApexLobes.key())
             };
             for (start, turned) in every_start(&notch) {
                 assert_eq!(
@@ -381,7 +385,7 @@ fn lobes_of_scales_a_thousand_apart_measure() {
 }
 
 /// **Rulings chained within the band refuse whatever the loop's start**
-/// (`props_cone_apex_lobe_side`): a thin sector `[0.3, 0.3 + δ]` at depth
+/// (`ConeFaceRead::ApexLobeSide`): a thin sector `[0.3, 0.3 + δ]` at depth
 /// `1`, its two sides decided apart there, and a sector reaching only
 /// depth `d` that leaves from between them, within the band of both at
 /// its short reach. Three sides chained, the ends apart, group no way
@@ -405,7 +409,7 @@ fn rulings_chained_within_the_band_refuse_from_every_start() {
             for (start, turned) in every_start(&edges) {
                 assert_eq!(
                     measured(&turned),
-                    refused("props_cone_apex_lobe_side"),
+                    refused(ConeFaceRead::ApexLobeSide.key()),
                     "δ {delta}, d {d}, {order}, start {start}"
                 );
             }

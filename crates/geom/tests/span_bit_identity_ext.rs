@@ -16,7 +16,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use geom::{NurbsCurve2, NurbsCurve3, NurbsSurface};
 use geom_core::spline::{CoeffWindow, KnotVector, RationalWindow, Span, SpanLocate, basis};
-use geom_core::{Bounds, Dual64, Interval, Point2, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual64, Interval, Point2, Point3, Real, Vec3};
 
 // The doors, one name each. The review lane's build put its
 // base-vs-head spelling seam here; what the seam proved is now the

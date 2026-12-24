@@ -15,7 +15,7 @@
 //!
 //! (A frustum's rim vertex and a box face passing the seam vertex at the
 //! band's edge are read upstream now, against the section they end:
-//! `vertex_section_side`.)
+//! `topo::VertexSectionRead::Side`.)
 //!
 //! Each refuses typed with its lever, and the lever builds: the vertex
 //! moved onto the plane or clearly off it; the plane square or clearly
@@ -153,18 +153,15 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
             )) => {
                 let text = e.render(geom_brep::recourse::Reading::Build);
                 let pin = matches!(
-                    e,
-                    JoinError::SectionEndEscalated { ref diag, .. }
-                        if matches!(
-                            diag.predicate,
-                            Some(
-                                "carrier_endpoint_start"
-                                    | "carrier_endpoint_end"
-                                    | "carrier_on_surface_1"
-                                    | "carrier_on_surface_2"
-                            )
-                        )
-                );
+                                    e,
+                                    JoinError::SectionEndEscalated { ref diag, .. }
+                                        if matches!(
+                                            diag.decided::<geom_brep::CertifyRead>(),
+                 Some(
+                 geom_brep::CertifyRead::EndpointStart | geom_brep::CertifyRead::EndpointEnd | geom_brep::CertifyRead::OnSurface1 | geom_brep::CertifyRead::OnSurface2
+                )
+                                        )
+                                );
                 if !text.starts_with(SQUARE) || !text.ends_with(SQUARE_LEVER) || !pin {
                     wrong.push(format!("{tag}: reads otherwise: {e:?}: {text}"));
                 }
@@ -243,7 +240,7 @@ const OPS: [(&str, Op); 3] = [
 /// runs along, and that tilt, levered across the operation's region
 /// (about `2.03·t`), reads in band of the face holding the axis, so the
 /// pair's section, two rulings or a conic, is undecided
-/// (`pc_axis_plane_parallel`) before any end is read on the face read
+/// (`geom_brep::SectionPoseRead::PlaneCylinderParallel`) before any end is read on the face read
 /// square, with the margin each reads. Every other pose and order
 /// refuses as the face read square.
 const WALL_FIRST: [(f64, &str, &str); 6] = [
@@ -343,7 +340,8 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
                             ),
                         diag,
                     }) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
-                        && diag.predicate == Some("pc_axis_plane_parallel") => {}
+                        && diag.predicate
+                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key()) => {}
                     Err(e @ BooleanError::Join(_))
                         if wall_first.is_none()
                             && matches!(
@@ -383,8 +381,8 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
 /// `φ = 0.4 + 0.7·k` as the census spells it: no vertex lies near any of
 /// them, and at ε = 1e-12 each escalates a chord's end pin on its own
 /// rounding, in band or definitely past it, whichever its end's last
-/// bits give, save the [`JUNCTION_IN_BAND`] and [`MAP_RESIDUAL`] poses,
-/// whose ends join. A pose whose ends pin meets that rounding
+/// bits give, save the [`BUILT_AT_THE_FINE_BAND`] and [`MAP_RESIDUAL`]
+/// poses, whose ends join. A pose whose ends pin meets that rounding
 /// downstream instead refuses untyped
 /// (`an-unresolved-section-carrier-refuses-downstream-untyped-at-1e-12`).
 const AXIAL: [(f64, u8, f64, f64); 16] = [
@@ -428,25 +426,41 @@ fn axial_split(
 }
 
 /// The two [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
-/// made and its result is read instead, each beside the margin range
-/// its escalation is pinned in. That the cut is made is fork 274's
-/// doing: the section pieces' frames are squared at `f64` from stated
-/// directions, where main stored them raw. Mutant F1F (squaring at
-/// `f64` stores the stated vectors raw) refuses them at their ends as
-/// the other [`AXIAL`] poses do.
+/// made, and whose result builds at its volumes there. That the cut is
+/// made is fork 274's doing: the section pieces' frames are squared at
+/// `f64` from stated directions, where main stored them raw. Mutant F1F
+/// (squaring at `f64` stores the stated vectors raw) refuses them at
+/// their ends as the other [`AXIAL`] poses do.
 ///
-/// The result's face then escalates `props_chart_junction_closed` where
-/// the rim (`v` = 0 or 1) meets the section ellipse. That ellipse's
-/// height channel has amplitude `1/θ ≈ 3333`, so its end's `v` is a
-/// cancellation of terms of `3e3`: an enclosure `7.7e-12` wide that
-/// holds the rim's `v`. The closure decision charges that width as gap,
-/// against the `3ε` slack (measured margins 1.0923e-12 and 2.1161e-12,
-/// each section held on its arc). The points agree; the decision cannot see
-/// it (`work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`).
-const JUNCTION_IN_BAND: [PinnedMargin; 2] = [
-    ((0.7, 3, 3e-4, 0.3), (1.0e-12, 1.2e-12)),
-    ((0.95, 3, 3e-4, 0.5), (2.0e-12, 2.3e-12)),
-];
+/// Their result's face meets the rim (`v` = 0 or 1) where the section
+/// ellipse's height channel, of amplitude `1/θ ≈ 3333`, ends in a
+/// cancellation of terms of `3e3`, and `geom_brep::ChartLoopRead::JunctionClosed`
+/// charges both ends' widths as gap against the `3ε` slack. Until PR
+/// 10032 that gap's width put it in band and the result escalated there
+/// with its points agreeing
+/// (`work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`).
+/// PR 10032 sums the trig series in Horner form, which reads a small
+/// offset's `cos` a few ulps wide where it read about 19, and the
+/// closure now decides. Both parts' volumes hold [`axial_volumes`]'s
+/// closed form.
+const BUILT_AT_THE_FINE_BAND: [(f64, u8, f64, f64); 2] =
+    [(0.7, 3, 3e-4, 0.3), (0.95, 3, 3e-4, 0.5)];
+
+/// **The volumes above and below an [`AXIAL`] pose's plane**, in closed
+/// form. The plane meets the unit disk at height `z` where its `(cos φ,
+/// sin φ)` reach is `d(z) = w + θ·(z₀ − z)`, so the part below has area
+/// `A(d) = acos(−d) + d·√(1 − d²)` there, and its volume is `A`
+/// integrated over `z` in `[0, 1]`: `(F(d(0)) − F(d(1)))/θ`, where
+/// `F(d) = d·acos(−d) + √(1 − d²) − (1 − d²)^{3/2}/3`. Read at `f64`,
+/// the division by `θ` costs a few `1e-13` of the answer.
+fn axial_volumes((w, _, th, z0): (f64, u8, f64, f64)) -> (f64, f64) {
+    let f = |d: f64| {
+        let r = (1.0 - d * d).sqrt();
+        d * (-d).acos() + r - r * r * r / 3.0
+    };
+    let below = (f(w + th * z0) - f(w + th * (z0 - 1.0))) / th;
+    (core::f64::consts::PI - below, below)
+}
 
 /// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.
 type PinnedMargin = ((f64, u8, f64, f64), (f64, f64));
@@ -466,8 +480,8 @@ const WITHIN: &str = "The section curve's own rounding over this edge can accoun
 /// end parameter's last bits: a section held on its arc misses its end
 /// vertex by its coordinates' rounding read back along the arc,
 /// `speed_hi/speed_lo` times over): each a kernel limitation, in exactly
-/// its words. The two [`JUNCTION_IN_BAND`] poses are cut there instead,
-/// and their result refuses on its junction.
+/// its words. The two [`BUILT_AT_THE_FINE_BAND`] poses are cut there
+/// instead, and their result builds at its volumes.
 #[test]
 fn a_section_ends_own_rounding_is_a_kernel_limitation() {
     let tol = Tol::witness();
@@ -494,7 +508,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         topo::ValidationError::Pcurve { finding }
                             if crate::common::frame_cost::pcurve_escalates(
                                 finding,
-                                "pcurve_map_residual",
+                                geom_brep::EnvelopeRead::MapResidual.key(),
                                 margin,
                             )
                     ))
@@ -508,24 +522,30 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
             }
             continue;
         }
-        if let Some(&(_, margin)) = JUNCTION_IN_BAND.iter().find(|(p, _)| *p == pose) {
-            let pinned = matches!(
-                &got,
-                Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
-                    findings,
-                    ..
-                })) if crate::common::frame_cost::volume_escalates(
-                    findings.as_slice(),
-                    "props_chart_junction_closed",
-                    margin,
-                )
-            );
-            if !pinned {
-                wrong.push(format!(
-                    "{pose:?}: pinned to cut, then escalate props_chart_junction_closed in \
-                     {margin:?} in the result: {:?}",
-                    got.as_ref().err()
-                ));
+        if BUILT_AT_THE_FINE_BAND.contains(&pose) {
+            match &got {
+                Ok(r) => {
+                    let (want_above, want_below) = axial_volumes(pose);
+                    for (side, part, want) in [
+                        ("above", &r.above, want_above),
+                        ("below", &r.below, want_below),
+                    ] {
+                        match part {
+                            topo::splitting::SplitPart::Body(b) => {
+                                let v = topo::test_support::pinned_volume(side, b, tol).volume;
+                                if (v - want).abs() > 1e-9 {
+                                    wrong.push(format!(
+                                        "{pose:?} {side}: volume {v} against {want}"
+                                    ));
+                                }
+                            }
+                            topo::splitting::SplitPart::Empty => {
+                                wrong.push(format!("{pose:?} {side}: empty"));
+                            }
+                        }
+                    }
+                }
+                Err(e) => wrong.push(format!("{pose:?}: pinned to build: {e:?}")),
             }
             continue;
         }
@@ -783,7 +803,7 @@ fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<
                 Err(BooleanError::Join(j))
                     if h == 0.0
                         && matches!(j.error(), JoinError::RingHoming(e)
-                            if format!("{e:?}").contains("point_in_loop_plane")) => {}
+                            if format!("{e:?}").contains(topo::LoopRead::Plane.key())) => {}
                 got => wrong.push(format!("{tag}: got {:?}", got.err())),
             }
         }

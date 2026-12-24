@@ -9,13 +9,13 @@ use crate::shared::surf::{self, at_apex};
 use crate::shared::tol::{band, eps};
 use geom::Curve3;
 use geom::{Surface, SurfaceKind};
-use geom_brep::Reach;
 use geom_brep::implicit_residual;
 use geom_brep::intersect::{
     EqualCylinderSection, OpenConic, PlaneConeSection, PlaneCylinderSection, Rung, SectionError,
     cylinder_cylinder_section, plane_cone_section, plane_cylinder_section, route,
 };
 use geom_brep::{ClassCarrier, PairSection, SectionRead};
+use geom_brep::{ExtentBall, Reach};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Real, Vec3};
 
@@ -747,7 +747,10 @@ fn plane_cone_parabola_and_hyperbola_are_served_as_their_conic() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("pn_conic_type"));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneConeType.key())
+    );
 }
 
 /// **A plane's classification does not depend on where its origin
@@ -1006,7 +1009,7 @@ fn a_coaxial_tangency_is_classification_data_at_both_doors() {
         let s = cs_section(&cyl, &sph).unwrap();
         assert_eq!(
             s.tangency().map(|z| z.decision.name()),
-            Some("cs_wall_reach"),
+            Some(geom_brep::CsDecision::WallReach.key()),
             "{label}"
         );
         let [c] = s.counted().expect("a counted section") else {
@@ -1109,7 +1112,11 @@ fn coaxiality_is_decided_by_the_measured_distance() {
         let s = cs_section(&cyl, &sph).unwrap();
         assert_eq!(s.counted().expect("a counted section").len(), 2, "{label}");
         let (decided, margin) = s.coincidence().expect("the coaxiality is recorded");
-        assert_eq!(decided.name(), "cs_coaxial", "{label}");
+        assert_eq!(
+            decided.name(),
+            geom_brep::CsDecision::Coaxial.key(),
+            "{label}"
+        );
         let geom_core::ErrorTextReading::Value(d) = margin.diagnostic_f64_for_error_text() else {
             panic!("{label}: the distance is a value: {margin:?}");
         };
@@ -1155,7 +1162,11 @@ fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
         let SectionError::Escalated(diag) = err else {
             panic!("{label}: expected an escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some("cs_coaxial"), "{label}");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::CsDecision::Coaxial.key()),
+            "{label}"
+        );
     }
 }
 
@@ -1193,7 +1204,11 @@ fn the_reach_trilean_escalates_in_band() {
         let SectionError::Escalated(diag) = cs_section(&c, &s).unwrap_err() else {
             panic!("{label}: expected an escalation");
         };
-        assert_eq!(diag.predicate, Some("cs_wall_reach"), "{label}");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::CsDecision::WallReach.key()),
+            "{label}"
+        );
     }
 }
 
@@ -1242,7 +1257,8 @@ fn the_cylinder_sphere_route_note_names_the_coaxial_arm() {
 mod interval {
     use super::*;
     use crate::shared::interval::{ip, iv3 as iv};
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     /// The tilted plane×cylinder classification runs at `T = Interval`
     /// and its ellipse's residual enclosures contain zero — the
@@ -1427,7 +1443,7 @@ mod interval {
     /// **The gap `δ` is BAND-RELATIVE, and that is a correction rather
     /// than a preference.** This row first hardcoded `δ = 1e-7` and CI
     /// reds it on the `eps = 1e-6` draw, correctly: at that tolerance
-    /// `R − r = 1e-7` is INSIDE the band, `cs_wall_reach` escalates, and
+    /// `R − r = 1e-7` is INSIDE the band, `geom_brep::CsDecision::WallReach` escalates, and
     /// there is no `TwoCircles` to measure at all. A fixture that only
     /// exists at one tolerance row is not a fixture. `δ` is now
     /// `100 × band.escalate()` — definitely positive at every draw by
@@ -1596,7 +1612,7 @@ mod interval {
     /// makes this claim in words; this is where it is measured.
     #[test]
     fn cone_cylinder_residuals_enclose_zero_at_interval() {
-        use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+        use geom_brep::intersect::cone_cylinder_section;
         // The f64 row's frame, at the interval scalar. `atan` is not on
         // the interval lane's menu, so the half-angle is stated as the
         // f64 constant the fixture is built on and lifted.
@@ -1617,9 +1633,15 @@ mod interval {
             ),
             radius: geom::Radius::fixture_at(0.5, geom_core::Tol::witness()),
         };
-        let ConeCylinderSection::CoaxialCircles { c1, c2 } =
-            cone_cylinder_section(&cone, &cyl, fixture_lever(Interval::one()), band())
-                .expect("the coaxial pose classifies at the interval scalar");
+        let (c1, c2) = both(
+            cone_cylinder_section(
+                &cone,
+                &cyl,
+                ExtentBall::fixture(ip(Point3::new(1.0, 2.0, 3.0)), Interval::one()),
+                band(),
+            )
+            .expect("the coaxial pose classifies at the interval scalar"),
+        );
         for (which, c) in [("c1", &c1), ("c2", &c2)] {
             for t in [0.0, 0.9, 2.2, -2.8, 5.1] {
                 let p = c.eval(Interval::from_f64(t));
@@ -1667,7 +1689,7 @@ mod interval {
 // Fix-pass M3 rows: the remaining in-band escalation arms
 // ---------------------------------------------------------------------
 
-/// `cc_axes_parallel` in-band: an axis pair 3ε off parallel (sine at
+/// `geom_brep::CcDecision::Parallel` in-band: an axis pair 3ε off parallel (sine at
 /// extent 1) escalates typed after the radii are decided equal.
 #[test]
 fn cc_axes_parallel_in_band_escalates() {
@@ -1688,10 +1710,10 @@ fn cc_axes_parallel_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("cc_axes_parallel"));
+    assert_eq!(diag.predicate, Some(geom_brep::CcDecision::Parallel.key()));
 }
 
-/// `cc_coaxial` in-band: parallel equal-radius cylinders 3ε apart are
+/// `geom_brep::CcDecision::Coaxial` in-band: parallel equal-radius cylinders 3ε apart are
 /// too close to the coincident-surface coincidence — escalated typed.
 #[test]
 fn cc_coaxial_in_band_escalates() {
@@ -1713,10 +1735,10 @@ fn cc_coaxial_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("cc_coaxial"));
+    assert_eq!(diag.predicate, Some(geom_brep::CcDecision::Coaxial.key()));
 }
 
-/// `pn_apex_section` in-band: an apex-through plane whose two-line
+/// `geom_brep::SectionPoseRead::PlaneConeApexSection` in-band: an apex-through plane whose two-line
 /// discriminant sits 3ε inside the band (ψ = π/2 − α + 3ε at extent 1)
 /// escalates typed.
 #[test]
@@ -1735,10 +1757,13 @@ fn pn_apex_section_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("pn_apex_section"));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneConeApexSection.key())
+    );
 }
 
-/// `pn_axis_normal` in band: an off-apex plane tilted so the alignment
+/// `geom_brep::SectionPoseRead::PlaneConeNormal` in band: an off-apex plane tilted so the alignment
 /// sine at the cut-radius arm lands in the band is a lane choice, and
 /// takes the conic lane: the exact tilted ellipse, on both carriers.
 #[test]
@@ -1834,7 +1859,7 @@ fn plane_origin(p: &Surface<f64>) -> Point3<f64> {
     carrier_frame.origin()
 }
 
-/// The `ps_center_gap` trilean trio: definite cut / exact tangency
+/// The `geom_brep::SectionPoseRead::PlaneSphereGap` trilean trio: definite cut / exact tangency
 /// (a POINT, classification data — C7, never a carrier) / definite
 /// empty — and the in-band twin of all three escalates typed (F6),
 /// the two-tolerance pair on one named predicate.
@@ -2183,7 +2208,7 @@ fn plane_torus_axis_normal_cut_is_two_concentric_circles_zero_residual() {
     }
 }
 
-/// The `pt_cap_gap` trilean trio on the axis-normal lane: definite cut
+/// The `geom_brep::SectionPoseRead::PlaneTorusCap` trilean trio on the axis-normal lane: definite cut
 /// (two circles) / exact tangency (ONE circle of radius `R` —
 /// classification data, C7 lineage, never a carrier) / definite empty —
 /// and the in-band twin escalates typed (F6), the two-tolerance pair on
@@ -2238,7 +2263,10 @@ fn plane_torus_cap_gap_trilean_trio() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("pt_cap_gap"));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneTorusCap.key())
+    );
 }
 
 /// An axis-parallel plane OFF the axis cuts the spiric's two ovals:
@@ -2285,7 +2313,7 @@ fn plane_torus_axis_parallel_off_axis_is_two_spiric_ovals() {
 /// **A spiric holds its torus's ring** (`[sizes]`, Q4): the
 /// two ovals of an off-axis plane carry the very ring the torus holds,
 /// bit for bit, and the section decides nothing of it again: no
-/// `torus_tube_positive` or `ring_torus_convention` verdict is logged
+/// `geom::RadiusMint::TorusTube` or `geom::RingConvention::Ring` verdict is logged
 /// while it is read.
 ///
 /// Mutant: the spiric's mint re-deciding the ring from its numbers
@@ -2317,7 +2345,9 @@ fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+        .filter(|&p| {
+            p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+        })
         .collect();
     assert!(
         ring_rows.is_empty(),
@@ -2327,7 +2357,7 @@ fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
 
 /// The general-rung refusals are DIFFERENT decisions and each is named:
 /// an axis-parallel plane at or past the inner equator (no two ovals —
-/// `pt_spiric_two_ovals`'s refusing arm) and generic tilt (naming the
+/// `geom::SpiricSite::PlaneTorusTwoOvals`'s refusing arm) and generic tilt (naming the
 /// Villarceau bitangent case as deliberately unclassified). The axis
 /// rows are lane choices, so a tilt in their band takes the definite
 /// arm's lane and refuses as the generic tilt does; the gap row in band
@@ -2371,7 +2401,7 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
         };
         assert!(why.contains("Villarceau"), "{what}: {why}");
     };
-    // In band on `pt_axis_in_plane`: axis 3ε off in-plane (sine at
+    // In band on `geom_brep::SectionPoseRead::PlaneTorusAxisIn`: axis 3ε off in-plane (sine at
     // extent 1).
     let s = 3.0 * eps();
     let almost_in_plane = Surface::Plane {
@@ -2381,8 +2411,11 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
             Vec3::unit_z(),
         ),
     };
-    generic("pt_axis_in_plane in band", &almost_in_plane);
-    // In-band on `pt_axis_plane_gap`: axis-parallel plane 3ε off
+    generic(
+        "geom_brep::SectionPoseRead::PlaneTorusAxisIn in band",
+        &almost_in_plane,
+    );
+    // In-band on `geom_brep::SectionPoseRead::PlaneTorusAxisGap`: axis-parallel plane 3ε off
     // containing.
     let near_containing = Surface::Plane {
         frame: geom::Frame::new(
@@ -2396,8 +2429,11 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("pt_axis_plane_gap"));
-    // In-band on `pt_axis_normal`: normal 3ε/R of a radian off the
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneTorusAxisGap.key())
+    );
+    // In-band on `geom_brep::SectionPoseRead::PlaneTorusNormal`: normal 3ε/R of a radian off the
     // axis (sine levered at R + r ⇒ margin 3ε·(1 + r/R)).
     let t = 3.0 * eps() / 0.75;
     let almost_normal = Surface::Plane {
@@ -2407,7 +2443,10 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
             Vec3::unit_z(),
         ),
     };
-    generic("pt_axis_normal in band", &almost_normal);
+    generic(
+        "geom_brep::SectionPoseRead::PlaneTorusNormal in band",
+        &almost_normal,
+    );
 }
 
 /// Every axis-normal fixture above sits at `h > 0`, which left the
@@ -2486,7 +2525,7 @@ fn plane_torus_negative_station_pins_the_centre_sign() {
 fn plane_torus_levers_are_live_at_non_unit_arms() {
     use geom_brep::intersect::{PlaneTorusSection, plane_torus_section};
     let s = 3.0 * eps();
-    // `pt_axis_in_plane` at extent 0.01: levered margin 0.03ε ⇒ Zero,
+    // `geom_brep::SectionPoseRead::PlaneTorusAxisIn` at extent 0.01: levered margin 0.03ε ⇒ Zero,
     // and the meridian classification proceeds. Delevered, the raw 3ε
     // sine is in band and would escalate. (This row is also the lever
     // CONDITION's own pose — see the caveat at the decide site: the
@@ -2505,7 +2544,7 @@ fn plane_torus_levers_are_live_at_non_unit_arms() {
         matches!(m, PlaneTorusSection::MeridianCircles { .. }),
         "extent 0.01 puts a 3ε sine inside Zero: got {m:?}"
     );
-    // `pt_axis_normal` — its arm is `R + r`, not the extent — at
+    // `geom_brep::SectionPoseRead::PlaneTorusNormal` — its arm is `R + r`, not the extent — at
     // R + r = 0.25: levered margin 0.75ε ⇒ Zero, and the cap
     // classification proceeds.
     // Delevered, the raw 3ε sine would escalate.
@@ -2562,7 +2601,7 @@ fn cc_frame() -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
 /// (`work/onehome/a-frame-squared-from-a-near-axis-seam-is-square-only-to-eps-over-sine.md`).
 #[test]
 fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let unit_cone = cone_43(apex, axis, u_ref);
     let cyl = Surface::Cylinder {
@@ -2581,8 +2620,9 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
         ("axis 1.5 long, tilt 0.9", axis * 1.5, leaning(0.9)),
     ] {
         let cone = cone_43(apex, stored_axis, seam);
-        let ConeCylinderSection::CoaxialCircles { c1, c2 } =
-            cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()).unwrap();
+        let (c1, c2) = both(
+            cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 1.0), band()).unwrap(),
+        );
         let s = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap();
         let PlaneConeSection::AxisNormalCircle(c3) = s else {
             panic!("{which}: the axis-normal circle, got {s:?}");
@@ -2631,7 +2671,7 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
 /// on the cone either way and the residual alone cannot see it.
 #[test]
 fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cone = cone_43(apex, axis, u_ref);
     let big_r = 0.5;
@@ -2641,12 +2681,8 @@ fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
         frame: geom::Frame::new(apex + axis * 1.7, axis, axis.cross(u_ref)),
         radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
     };
-    let s = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()).unwrap();
-    // `CoaxialCircles` is the arm's only live variant, so this pattern
-    // is irrefutable — the classification's other outcomes are typed
-    // ERRORS, not variants, and the refusal rows below are where they
-    // are pinned.
-    let ConeCylinderSection::CoaxialCircles { c1, c2 } = s;
+    let s = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 1.0), band()).unwrap();
+    let (c1, c2) = both(s);
     let station = big_r * 0.75;
     for (which, c, sign) in [("c1", &c1, 1.0), ("c2", &c2, -1.0)] {
         let Curve3::Circle(conic_k) = *c else {
@@ -2701,7 +2737,7 @@ fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
 /// cylinder is the same configuration read backwards and still cuts.
 #[test]
 fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cone = cone_43(apex, axis, u_ref);
     let cyl_at = |origin: Point3<f64>, b: Vec3<f64>| Surface::Cylinder {
@@ -2713,7 +2749,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
         apex,
         (axis * 0.3_f64.cos() + u_ref * 0.3_f64.sin()).normalize(),
     );
-    let err = cone_cylinder_section(&cone, &tilted, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &tilted, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("tilted cylinder");
     let SectionError::RoutesToGeneralRung { pair, why } = err else {
         panic!("expected the routing refusal, got {err:?}");
@@ -2726,7 +2762,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     refusal_is_grounded(why, "cone×cylinder tilted");
     // Parallel but 0.1 m off the axis.
     let off = cyl_at(apex + u_ref * 0.1, axis);
-    let err = cone_cylinder_section(&cone, &off, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &off, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("offset cylinder");
     let SectionError::RoutesToGeneralRung { why, .. } = err else {
         panic!("expected the routing refusal, got {err:?}");
@@ -2738,10 +2774,11 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     refusal_is_grounded(why, "cone×cylinder parallel-offset");
     // Antiparallel and coaxial: the same configuration, and it cuts.
     let anti = cyl_at(apex - axis * 2.0, axis * -1.0);
-    let ConeCylinderSection::CoaxialCircles { c1, .. } =
-        cone_cylinder_section(&cone, &anti, fixture_lever(1.0), band())
-            .expect("an antiparallel coaxial cylinder still cuts");
-    let Curve3::Circle(the_circle @ geom::Circle { .. }) = c1 else {
+    let (c1, _) = both(
+        cone_cylinder_section(&cone, &anti, ExtentBall::fixture(apex, 1.0), band())
+            .expect("an antiparallel coaxial cylinder still cuts"),
+    );
+    let Curve3::Circle(the_circle) = c1 else {
         panic!("carrier is a circle");
     };
     let frame = the_circle.frame();
@@ -2757,24 +2794,30 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
         c_axis.dot(axis) > 0.999_999_999,
         "the carrier axis is the CONE's, not the cylinder's: {c_axis:?}"
     );
-    // In-band on `coc_axes_parallel`: 3ε of a radian off parallel,
+    // In-band on `geom_brep::SectionPoseRead::ConeCylinderParallel`: 3ε of a radian off parallel,
     // levered at extent 1.
     let t = 3.0 * eps();
     let almost = cyl_at(apex, (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize());
-    let err = cone_cylinder_section(&cone, &almost, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &almost, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("in-band axis angle must escalate");
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("coc_axes_parallel"));
-    // In-band on `coc_coaxial`: parallel, 3ε off the axis.
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
+    );
+    // In-band on `geom_brep::SectionPoseRead::ConeCylinderCoaxial`: parallel, 3ε off the axis.
     let near = cyl_at(apex + u_ref * (3.0 * eps()), axis);
-    let err = cone_cylinder_section(&cone, &near, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &near, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("in-band axis distance must escalate");
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("coc_coaxial"));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key())
+    );
 }
 
 /// The convention guards, each its OWN question: a half-angle closing
@@ -2805,7 +2848,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         surf::unminted(3.0 * eps())
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some("surface_radius_positive"),
+        Some(geom::RadiusMint::Convention.key()),
         "the in-band radius"
     );
     // A half-angle one ulp inside either end of its range is decided
@@ -2819,7 +2862,8 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
             cyl_r(0.5),
         ),
     ] {
-        let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band()).expect_err(what);
+        let err = cone_cylinder_section(cone, &cyl, ExtentBall::fixture(apex, 1.0), band())
+            .expect_err(what);
         assert!(
             matches!(err, SectionError::ConeAtTheBand { .. }),
             "{what}: got {err:?}"
@@ -2832,16 +2876,16 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
             "aperture sin",
             &cone_at(s.asin()),
             cyl_r(0.5),
-            "coc_aperture_sin",
+            geom_brep::SectionPoseRead::ConeCylinderSin.key(),
         ),
         (
             "aperture cos",
             &cone_at(s.acos()),
             cyl_r(0.5),
-            "coc_aperture_cos",
+            geom_brep::SectionPoseRead::ConeCylinderCos.key(),
         ),
     ] {
-        let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band())
+        let err = cone_cylinder_section(cone, &cyl, ExtentBall::fixture(apex, 1.0), band())
             .expect_err("an in-band guard must escalate");
         // The aperture guards escalate untyped
         // (`work/sect/section-arm-guards-escalate-untyped-and-certify-reads-the-dihedral-arm-as-transversality.md`).
@@ -2863,7 +2907,8 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         (&cone, &cone, "cylinder second"),
         (&cone, &plane_xy(), "cylinder second"),
     ] {
-        let err = cone_cylinder_section(a, b, fixture_lever(1.0), band()).expect_err("wrong lane");
+        let err = cone_cylinder_section(a, b, ExtentBall::fixture(apex, 1.0), band())
+            .expect_err("wrong lane");
         let SectionError::WrongLane { expected } = err else {
             panic!("expected the wrong-lane refusal, got {err:?}");
         };
@@ -2881,13 +2926,21 @@ fn plane_xy() -> Surface<f64> {
     }
 }
 
-/// **The parallel lever is live.** `coc_axes_parallel` meters a
+/// Both nappes' circles, the `v > 0` nappe's first, of a section whose
+/// region holds both stations.
+fn both<T: Real>(section: geom_brep::ConeCylinderSection<T>) -> (Curve3<T>, Curve3<T>) {
+    let geom_brep::ConeCylinderSection::CoaxialCircles(circles) = section;
+    let [c1, c2] = <[_; 2]>::try_from(circles).expect("the region reaches both nappes' stations");
+    (c1, c2)
+}
+
+/// **The parallel lever is live.** `geom_brep::SectionPoseRead::ConeCylinderParallel` meters a
 /// SINE at the operand extent, so the same pose reads differently at a
 /// different extent — a bare `Margin::of` on the sine would make both
 /// calls agree and this row is what would fail.
 #[test]
 fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cone = cone_43(apex, axis, u_ref);
     // 3ε of a radian off parallel: in-band at extent 1 (levered
@@ -2901,7 +2954,7 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
         ),
         radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
-    let err = cone_cylinder_section(&cone, &cyl, fixture_lever(100.0), band())
+    let err = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 100.0), band())
         .expect_err("tilted at extent 100");
     assert!(
         matches!(err, SectionError::RoutesToGeneralRung { .. }),
@@ -2911,9 +2964,8 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
     // arm reads it as coaxial and mints, and the circles it mints are
     // the exact ones — a lever that changed the verdict without
     // changing the construction would pass the line above and fail
-    // here. The radius shrinks with the extent because the station
-    // `R·cot α` has to stay inside it; that is `coc_station_reach`
-    // doing its job, and the row below is where IT is pinned.
+    // here. The radius shrinks with the extent because a circle is
+    // listed only where the region reaches its station `R·cot α`.
     let small = Surface::Cylinder {
         frame: geom::Frame::new(
             apex,
@@ -2922,9 +2974,10 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
         ),
         radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
-    let ConeCylinderSection::CoaxialCircles { c1, c2 } =
-        cone_cylinder_section(&cone, &small, fixture_lever(0.01), band())
-            .expect("the small arm reads the same sine as Zero");
+    let (c1, c2) = both(
+        cone_cylinder_section(&cone, &small, ExtentBall::fixture(apex, 0.01), band())
+            .expect("the small arm reads the same sine as Zero"),
+    );
     for c in [&c1, &c2] {
         let Curve3::Circle(conic_k) = *c else {
             panic!("carrier is a circle");
@@ -2954,26 +3007,27 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
         ),
         radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
-    let err = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band())
+    let err = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 1.0), band())
         .expect_err("definite at extent 1");
     assert!(
         matches!(err, SectionError::RoutesToGeneralRung { .. }),
         "30ε at extent 1 is definitely tilted: got {err:?}"
     );
-    let err = cone_cylinder_section(&cone, &cyl, fixture_lever(0.1), band())
+    let err = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 0.1), band())
         .expect_err("in-band at extent 0.1");
     let SectionError::Escalated(diag) = err else {
         panic!("30ε at extent 0.1 levers to 3ε and must escalate, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("coc_axes_parallel"));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
+    );
 }
 
 /// **The aperture guard's lever is live too.** `sin α = 30ε` is a
 /// definite length at `extent = 1` and an in-band one at
 /// `extent = 0.1`; an unlevered `Margin::of(sin α)` reads the same
-/// value twice and never escalates. The station guard cannot stand in
-/// for this row: it fires later, and the pose here is refused by the
-/// aperture clause first.
+/// value twice and never escalates.
 #[test]
 fn cone_cylinder_aperture_guard_is_levered() {
     use geom_brep::intersect::cone_cylinder_section;
@@ -2986,30 +3040,28 @@ fn cone_cylinder_aperture_guard_is_levered() {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
         radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
-    let err = cone_cylinder_section(&cone, &cyl, fixture_lever(0.1), band())
+    let err = cone_cylinder_section(&cone, &cyl, ExtentBall::fixture(apex, 0.1), band())
         .expect_err("the in-band aperture must escalate");
     let SectionError::Escalated(diag) = err else {
         panic!("expected the aperture escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("coc_aperture_sin"));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderSin.key())
+    );
 }
 
-/// **The admission criterion is the STATION, and this is the table it
-/// was written for.** `coc_station_reach` refuses a section circle the
-/// caller's own metered reach does not cover, because the mint's
-/// absolute error is carried by `R·cot α` and diverges as the
-/// half-angle closes — while an angular guard levered at `extent`
-/// LOOSENS as the operand grows, so metering the aperture alone lets a
-/// BIGGER operand admit a WORSE mint.
+/// **A circle is listed by its station, not by the aperture**: each
+/// centre carries the absolute error of `R·cot α`, which grows without
+/// bound as the half-angle closes, while the aperture's guard levered at
+/// the extent loosens as the operand grows.
 ///
-/// Row 2 is the measured falsifier: at `ε = 1e-9` the aperture clause
-/// reads `sin α · extent = 30ε`, definitely positive, and the arm used
-/// to return `Ok` with both circles ~1.7e9 m from the apex — points off
-/// BOTH operands, under a doc that says "zero residual by
-/// construction".
+/// Row 2 is the pose that tells them apart: `sin α · extent = 30ε` passes
+/// the guard, and the stations are ~1.7e9 m off, where a circle of the
+/// closed form stands off both operands. It lists neither circle.
 #[test]
-fn cone_cylinder_station_reach_is_the_admission_criterion() {
-    use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
+fn a_coaxial_circle_is_listed_by_its_station_and_not_by_the_aperture() {
+    use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cyl_r = |radius: f64| Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
@@ -3019,59 +3071,33 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
         frame: geom::Frame::new(apex, axis, u_ref),
         half_angle: geom::HalfAngle::fixture(half_angle),
     };
-    // Row 1: the well-posed pose. Station 0.375 inside extent 1.
-    let ConeCylinderSection::CoaxialCircles { c1, .. } = cone_cylinder_section(
-        &cone_43(apex, axis, u_ref),
-        &cyl_r(0.5),
-        fixture_lever(1.0),
-        band(),
-    )
-    .expect("a station well inside the reach mints");
-    let Curve3::Circle(the_circle @ geom::Circle { .. }) = c1 else {
+    let (c1, _) = both(
+        cone_cylinder_section(
+            &cone_43(apex, axis, u_ref),
+            &cyl_r(0.5),
+            ExtentBall::fixture(apex, 1.0),
+            band(),
+        )
+        .expect("a station well inside the reach mints"),
+    );
+    let Curve3::Circle(the_circle) = c1 else {
         panic!("carrier is a circle");
     };
-    let frame = the_circle.frame();
-    let center = frame.origin();
+    let center = the_circle.frame().origin();
     assert!(
         (center - (apex + axis * 0.375)).norm() < 1e-15,
         "row 1's station"
     );
-    // Row 2: R1's falsifier, robustly spelled — a half-angle whose
-    // levered aperture margin is definitely positive at this extent
-    // (30ε) and whose station is 1.7e9 m.
-    let err = cone_cylinder_section(
+    let past = cone_cylinder_section(
         &cone_at((0.3 * eps()).asin()),
         &cyl_r(0.5),
-        fixture_lever(100.0),
+        ExtentBall::fixture(apex, 100.0),
         band(),
-    )
-    .expect_err("a station beyond the reach must refuse");
-    let SectionError::BeyondOperandExtent { what } = err else {
-        panic!("expected the extent refusal, got {err:?}");
-    };
-    assert!(
-        what.contains("R·cot α"),
-        "the refusal names the station: {what}"
     );
-    // Row 2b: R1's literal row, α = 1e-10 at extent 100. Its aperture
-    // margin sits exactly on the escalation boundary, so WHICH door
-    // refuses is a boundary detail; that it refuses is not.
     assert!(
-        cone_cylinder_section(&cone_at(1e-10), &cyl_r(0.5), fixture_lever(100.0), band()).is_err(),
-        "α = 1e-10 at extent 100 must not mint"
+        matches!(&past, Ok(geom_brep::ConeCylinderSection::CoaxialCircles(c)) if c.is_empty()),
+        "stations past the reach list nothing, got {past:?}"
     );
-    // Row 3: the in-band twin — a station 3ε short of the reach.
-    let alpha = (4.0_f64 / 3.0).atan();
-    let station = |r: f64| r * (alpha.cos() / alpha.sin());
-    let r_at = |want_station: f64| want_station * (alpha.sin() / alpha.cos());
-    let r = r_at(1.0 - 3.0 * eps());
-    assert!((station(r) - (1.0 - 3.0 * eps())).abs() < 1e-14);
-    let err = cone_cylinder_section(&cone_at(alpha), &cyl_r(r), fixture_lever(1.0), band())
-        .expect_err("a station 3ε inside the reach is in-band");
-    let SectionError::Escalated(diag) = err else {
-        panic!("expected the station escalation, got {err:?}");
-    };
-    assert_eq!(diag.predicate, Some("coc_station_reach"));
 }
 
 /// **A coaxial torus crosses a cone in circles that lie on both**
@@ -3211,7 +3237,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
         "a sphere crossing the tube has no tangent parallel: {through:?}"
     );
     // A plane on the tube's top touches it along its crown circle. A tilt
-    // in the band of `pt_axis_normal` leaves that tangency undecided, so
+    // in the band of `geom_brep::SectionPoseRead::PlaneTorusNormal` leaves that tangency undecided, so
     // the tangent reader escalates where the section's lane choice would
     // route to the general rung.
     let cap = |s: f64| Surface::Plane {
@@ -3228,7 +3254,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
     let tilted = cap(0.5 * eps());
     let got = coaxial_tangent_circle(&tilted, &torus, fixture_lever(4.0), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pt_axis_normal")),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.key())),
         "an in-band tilt leaves the tangency undecided: {got:?}"
     );
     assert!(

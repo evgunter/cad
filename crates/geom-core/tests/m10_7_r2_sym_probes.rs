@@ -17,6 +17,16 @@ use geom_core::real::Real;
 use geom_core::sym::with_session;
 use geom_core::{Decide, ParamSymbol, Sym, SymBudget, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        Identity,
+        InBand,
+        Real,
+        SymIdentity,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -123,7 +133,7 @@ fn r2_a_nominal_coincidence_never_decides_symbolically_and_widens() {
                 s != Ok(Sign::Zero),
                 "half-width {half:e} at eps={eps:e}: a coincidence decided Zero"
             );
-            geom_core::Bounds::hi(m) - geom_core::Bounds::lo(m)
+            geom_core::test_support::RawEnds::hi(m) - geom_core::test_support::RawEnds::lo(m)
         });
         assert_eq!(
             counts.symbolic, 0,
@@ -516,8 +526,8 @@ fn r2_a_symbolic_zero_retags_rather_than_double_counting() {
     start_recording();
     let (_, counts) = with_session(budget(), || {
         let x = Sym::param(ParamSymbol::new(test_utils::symbol_id("x")), Probe(1.5));
-        let _ = decide("r2_identity", Margin::of(x - x), band());
-        let _ = decide("r2_real", Margin::of(x), band());
+        let _ = decide(Asked::Identity, Margin::of(x - x), band());
+        let _ = decide(Asked::Real, Margin::of(x), band());
     });
     let s = take_samples();
     assert_eq!(s.len(), 2, "expected exactly two samples, got {s:?}");
@@ -550,7 +560,7 @@ fn r2_the_retag_rewrites_a_foreign_sample_from_another_scalar() {
     start_recording();
     // An in-band Probe decision: the rule-1 population.
     let tiny = Tol::witness().eps() * 2.0;
-    let _ = decide("r2_in_band", Margin::of(Probe(tiny)), band());
+    let _ = decide(Asked::InBand, Margin::of(Probe(tiny)), band());
     {
         let s = geom_core::k_stats::take_samples();
         assert_eq!(s.len(), 1);
@@ -563,15 +573,16 @@ fn r2_the_retag_rewrites_a_foreign_sample_from_another_scalar() {
     // Now the same sequence, but with a `Sym<Interval>` identity decided
     // afterwards — the driver's own lane, which records nothing.
     start_recording();
-    let _ = decide("r2_in_band", Margin::of(Probe(tiny)), band());
+    let _ = decide(Asked::InBand, Margin::of(Probe(tiny)), band());
     let _ = with_session(budget(), || {
         let x = p("x", 1.0, 2.0);
-        let _ = decide("r2_sym_identity", Margin::of(x - x), band());
+        let _ = decide(Asked::SymIdentity, Margin::of(x - x), band());
     });
     let s = take_samples();
     assert_eq!(s.len(), 1, "the interval lane recorded a sample of its own");
     assert_eq!(
-        s[0].predicate, "r2_in_band",
+        s[0].predicate,
+        Asked::InBand.erased(),
         "the surviving sample is the Probe one"
     );
     assert_eq!(
@@ -611,8 +622,8 @@ fn r2_two_distinct_opaque_values_cancel_to_a_false_theorem() {
         let m = a - b; // the real margin is exactly −1
         (
             sign_of(m),
-            geom_core::Bounds::lo(m),
-            geom_core::Bounds::hi(m),
+            geom_core::test_support::RawEnds::lo(m),
+            geom_core::test_support::RawEnds::hi(m),
         )
     });
     assert_eq!(

@@ -47,19 +47,23 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, S
 
 use crate::Escalation;
 use crate::body::Body;
+use crate::chain_parity::{ChainSideUnread, Side};
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
-use crate::pcurves::{RingUnread, Side};
-use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
+use crate::spline_trim::{ChartBands, Patch, Rect, Trim, bezier_cells};
 use crate::validate::{decide, decide_reported};
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
-use crate::spline_trim::{Piece, SPLINE_TRIM_CLEAR, bezier_pieces};
+use crate::spline_trim::{Piece, bezier_pieces};
 
-/// A cell's control hull, or a foot candidate, against the point: how
-/// far the point lies off the spline face's carrier.
-pub(crate) const SPLINE_REGION_CARRIER: &str = "bool_spline_region_carrier";
+geom_core::decisions! {
+    /// Whether a point is on a spline face's carrier.
+    pub enum SplineRegionRead {
+        /// The point is on the carrier.
+        Carrier,
+    }
+}
 
 /// How many times a kept cell is quartered at most, a backstop behind
 /// the band's own floor ([`Patch::extent`]).
@@ -117,8 +121,8 @@ pub(super) fn spline_face_placement<T: Decide>(
         Reading::Unsettled(Some(diag)) => {
             // The carrier rows are the carrier decision's; the trim's and
             // the arm's have no decision of the door's to name.
-            let decision =
-                (diag.predicate == Some(SPLINE_REGION_CARRIER)).then_some(ContainDecision::Carrier);
+            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.key()))
+                .then_some(ContainDecision::Carrier);
             return Err(ContainError::Escalated {
                 decision,
                 escalation: Escalation::Margin,
@@ -135,6 +139,9 @@ pub(super) fn spline_face_placement<T: Decide>(
 /// sheet within the band of it is, and a meeting's own sheet may be
 /// outside the trim where another passing within the band is inside it.
 ///
+/// `bands` says what the chart is decided at and how far off the trim the
+/// point must lie ([`ChartBands`]).
+///
 /// `None` where the trim is not read, or the point lies within the band
 /// of it along the chart with no decision to name.
 ///
@@ -146,9 +153,10 @@ pub(super) fn spline_chart_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (u, v): (f64, f64),
-    band: Band,
+    bands: ChartBands,
 ) -> Result<Option<FaceContainment>, ContainError> {
-    // Reached on a boolean operand's spline face: a finished body.
+    // Reached on a finished body's spline face: a boolean operand's, or one
+    // the clearance engine reads a path of (`cell_region::path_on_face`).
     let linked = body.proven_face(face).expect_described();
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
@@ -156,14 +164,14 @@ pub(super) fn spline_chart_placement<T: Decide>(
     let Some(cells) = bezier_cells(&chart.value_view()) else {
         return Ok(None);
     };
-    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, band) else {
+    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, bands.chart) else {
         return Ok(None);
     };
-    match trim.place(&cells, Rect::point(u, v), band) {
+    match trim.place_at(&cells, Rect::point(u, v), bands) {
         Side::In => Ok(Some(FaceContainment::In)),
         Side::Out => Ok(Some(FaceContainment::Out)),
-        Side::Near(RingUnread::Stopped(_)) => Ok(None),
-        Side::Near(RingUnread::InBand(diag)) => Err(ContainError::Escalated {
+        Side::Near(ChainSideUnread::Stopped(_)) => Ok(None),
+        Side::Near(ChainSideUnread::InBand(diag)) => Err(ContainError::Escalated {
             decision: None,
             escalation: Escalation::Margin,
             diag,
@@ -261,10 +269,10 @@ fn carrier_walk<T: Decide<Value = T>>(
     let mut visits = 0usize;
     let mut pending: Option<Indeterminate> = None;
     while let Some((cell, known, depth)) = queue.pop_front() {
-        match decide(SPLINE_REGION_CARRIER, cell.floor(q), band) {
+        match decide(SplineRegionRead::Carrier, cell.floor(q), band) {
             Ok(Sign::Positive) => continue,
             Ok(_) => {}
-            Err(diag) => keep(&mut pending, Some(diag)),
+            Err(diag) => keep(&mut pending, Some(diag.erased())),
         }
         visits += 1;
         if visits > caps.cells {
@@ -294,7 +302,7 @@ fn carrier_walk<T: Decide<Value = T>>(
         }
         let (cu, cv) = cell.rect.centre();
         let at = chart.eval_at(cu, cv);
-        match decide_reported(SPLINE_REGION_CARRIER, Margin::of((at - q).norm()), band) {
+        match decide_reported(SplineRegionRead::Carrier, Margin::of((at - q).norm()), band) {
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
@@ -320,7 +328,7 @@ fn carrier_walk<T: Decide<Value = T>>(
                 }
             }
             Ok(_) => {}
-            Err(diag) => keep(&mut pending, Some(diag)),
+            Err(diag) => keep(&mut pending, Some(diag.erased())),
         }
         if depth == CELL_DEPTH || extent.is_nan() || extent <= band.zero() * 0.5 {
             leaf = true;

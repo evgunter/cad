@@ -19,7 +19,7 @@ pub fn speed_at<T: SpanLocate>(carrier: &crate::Curve3<T>, t: T) -> Option<T> {
     match Kind::of(carrier) {
         kind @ Kind::Line(_) => kind.closed_hi(),
         Kind::Conic(c) => Some(c.speed_at(t)),
-        Kind::Spiric { .. } | Kind::Nurbs(_) => None,
+        Kind::Spiric { .. } | Kind::Nurbs(_) | Kind::Loop(_) => None,
     }
 }
 
@@ -174,11 +174,15 @@ const LENGTH_PIECES: usize = 32;
 /// pieces: an ellipse arc at its slow end reads its own speed plus
 /// `max(a, b)` times half a piece, not the larger semi-axis. A spline's
 /// is [`crate::NurbsCurve3::length_upper_bound`], over the knot spans'
-/// pieces the stretch covers. As [`speed_range`], a spline's is certified
+/// pieces the stretch covers, and a closed one's
+/// [`crate::PeriodicNurbs3::length_upper_bound`], wherever the stretch
+/// lies along the loop. As [`speed_range`], a spline's is certified
 /// at `Interval` and the same expression in round-to-nearest at `f64`.
 pub fn length_hi<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) -> T {
-    if let Kind::Nurbs(n) = Kind::of(carrier) {
-        return n.length_upper_bound(a, b);
+    match Kind::of(carrier) {
+        Kind::Nurbs(n) => return n.length_upper_bound(a, b),
+        Kind::Loop(p) => return p.length_upper_bound(a, b),
+        Kind::Line(_) | Kind::Conic(_) | Kind::Spiric { .. } => {}
     }
     let at = |i: usize| T::station(a, b, i, LENGTH_PIECES);
     let width = (b - a).abs() / T::integer(LENGTH_PIECES);
@@ -242,6 +246,16 @@ pub fn accel_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
     Kind::of(carrier).accel_hi()
 }
 
+/// A bound on `|C″|` over the parameters `[t0, t1]`: a spline's over the
+/// run alone ([`crate::NurbsCurve3::accel_upper_bound_over`], infinite
+/// where the run may hold a crease), every other carrier's [`accel_hi`].
+pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
+    match carrier {
+        crate::Curve3::Nurbs(n) => n.accel_upper_bound_over(run),
+        _ => accel_hi(carrier),
+    }
+}
+
 /// A bound on the carrier's curvature over every `t`: zero on a line,
 /// `speed_hi / speed_lo²` on a conic, and `|C″|/|C′|²` from
 /// [`accel_hi`] and [`speed_range`]'s floor on a spiric (its minor
@@ -265,13 +279,9 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 /// period's) against its minor radius. A crease costs only the runs not
 /// proved clear of it, so a spline with a crease bounds a finite
 /// curvature on a run inside a smooth stretch of it. On every other
-/// carrier the bound does not depend on the run.
+/// carrier, a closed spline included (it has no crease to be clear of),
+/// the bound does not depend on the run.
 pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
-    // A periodic cubic has no crease to be clear of: its whole loop's
-    // bound.
-    if matches!(carrier, crate::Curve3::Periodic(_)) {
-        return Kind::of(carrier).curvature_hi();
-    }
     match Kind::of(carrier) {
         Kind::Nurbs(n) => {
             n.accel_upper_bound_over(run) / n.speed_lower_bound().get().max(T::zero()).powi(2)
@@ -297,8 +307,17 @@ pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T))
 enum Kind<'a, T: Real> {
     Line(Vec3<T>),
     Conic(&'a dyn crate::Conic<T>),
-    Spiric { major: T, minor: T, offset: T },
+    Spiric {
+        major: T,
+        minor: T,
+        offset: T,
+    },
+    /// A clamped spline, in its own parameter.
     Nurbs(&'a crate::NurbsCurve3<T>),
+    /// A closed spline. It is held as itself and never as one of its
+    /// clamped openings: those have neither its sense nor its period, so
+    /// one read at the loop's parameter is read at the wrong place.
+    Loop(&'a crate::PeriodicNurbs3<T>),
 }
 
 impl<'a, T: SpanLocate> Kind<'a, T> {
@@ -317,8 +336,7 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
                 }
             }
             crate::Curve3::Nurbs(n) => Self::Nurbs(n),
-            // Its rates over every parameter are the whole loop's.
-            crate::Curve3::Periodic(p) => Self::Nurbs(p.whole_loop()),
+            crate::Curve3::Periodic(p) => Self::Loop(p),
         }
     }
 
@@ -335,6 +353,7 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
                 crate::spiric_period_rate_bounds(major, minor, offset).0,
             ),
             Self::Nurbs(n) => return (n.speed_lower_bound(), n.speed_upper_bound()),
+            Self::Loop(p) => return (p.speed_lower_bound(), p.speed_upper_bound()),
         };
         (InfSpeed::new(lo), SupSpeed::new(hi))
     }
@@ -344,7 +363,7 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
     fn closed_hi(&self) -> Option<T> {
         match self {
             Self::Line(_) | Self::Conic(_) => Some(self.range().1.get()),
-            Self::Spiric { .. } | Self::Nurbs(_) => None,
+            Self::Spiric { .. } | Self::Nurbs(_) | Self::Loop(_) => None,
         }
     }
 
@@ -358,6 +377,7 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
                 offset,
             } => crate::spiric_period_rate_bounds(major, minor, offset).1,
             Self::Nurbs(n) => n.accel_upper_bound(),
+            Self::Loop(p) => p.accel_upper_bound(),
         }
     }
 
@@ -365,7 +385,7 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
         match *self {
             Self::Line(_) => T::zero(),
             Self::Conic(c) => c.curvature_hi(),
-            Self::Spiric { .. } | Self::Nurbs(_) => {
+            Self::Spiric { .. } | Self::Nurbs(_) | Self::Loop(_) => {
                 self.accel_hi() / self.range().0.get().max(T::zero()).powi(2)
             }
         }

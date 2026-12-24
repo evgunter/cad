@@ -160,11 +160,14 @@ pub enum SessionOp {
     /// It is a document edit and enters the history like any other:
     /// the unit is stored in the document and persists, so changing it
     /// is a change to the document, not to the picture.
+    ///
+    /// Every slot it names moves together: one pick on a vector's row is
+    /// one history action, and a refusal at any of them refuses it whole.
     SetSlotUnit {
         /// The node.
         node: RecipeNodeId,
-        /// The slot.
-        slot: SlotId,
+        /// The slots: one, or a vector's written components.
+        slots: Vec<SlotId>,
         /// The unit to write it in.
         unit: UnitDef,
     },
@@ -277,6 +280,27 @@ pub enum SessionOp {
         name: VarName,
         /// Its declared dimension and exact value.
         value: FreeVar,
+    },
+    /// **Declare the variable a typed text named, and enter the text**:
+    /// what taking the offer of a refused entry's unknown name does, one
+    /// action and one undo.
+    ///
+    /// Where the text at a slot is the name alone and the slot reads a
+    /// value of its own, that value is named instead, exactly as the
+    /// slot's `name…` door names it, and `value` is not read: the number,
+    /// its unit and its tolerance are already the variable's.
+    ///
+    /// Refused as the declaration or the entry would be by itself, and
+    /// where a variable's text reads no variable at all
+    /// ([`Refusal::EntryReadsNoVariable`]), as it is then not the entry
+    /// this one is declared for. A refusal writes nothing.
+    DeclareInto {
+        /// The new variable's name.
+        name: VarName,
+        /// Its declared dimension and exact value.
+        value: FreeVar,
+        /// The entry whose text reads it.
+        entry: NamingEntry,
     },
     /// Rename a document variable, or clear its name — exactly one
     /// `DocEdit::RenameVar`.
@@ -1628,6 +1652,40 @@ pub struct PlacementBase {
     pub constraints: Vec<pncad::document::Constraint<Formula>>,
 }
 
+/// **An entry whose text names a variable the document does not hold**,
+/// as [`SessionOp::DeclareInto`] writes it once the variable is there.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NamingEntry {
+    /// A slot's text ([`SessionOp::SetSlotExpression`]).
+    Slot {
+        /// The node.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: SlotId,
+        /// What was typed.
+        text: String,
+    },
+    /// A variable's own text ([`SessionOp::SetVariableText`]).
+    Variable {
+        /// The variable typed over.
+        var: VarId,
+        /// What was typed.
+        text: String,
+    },
+    /// The placement editor's draft with the text in it
+    /// ([`SessionOp::SetBundle`]).
+    Bundle {
+        /// The placement.
+        placement: RecipeNodeId,
+        /// What the draft was loaded from.
+        base: PlacementBase,
+        /// The space the copy is placed into.
+        target: PlaceTarget,
+        /// The bundle, reading the variable by its name.
+        constraints: Vec<pncad::document::Constraint<Formula>>,
+    },
+}
+
 impl SessionOp {
     /// **The slot a value field's typed entry is aimed at**: a number
     /// ([`Self::SetSlot`]) and text ([`Self::SetSlotExpression`]) are
@@ -1639,6 +1697,18 @@ impl SessionOp {
             Self::SetSlot { node, slot, .. } | Self::SetSlotExpression { node, slot, .. } => {
                 Some((*node, *slot))
             }
+            _ => None,
+        }
+    }
+
+    /// **The variable whose row this enters a value at**, by a number, a
+    /// text or a drag's release; `None` for every other op.
+    #[must_use]
+    pub(crate) fn row_entry(&self) -> Option<VarId> {
+        match self {
+            Self::SetVariable { var, .. }
+            | Self::SetVariableText { var, .. }
+            | Self::CommitVariableGesture { var } => Some(*var),
             _ => None,
         }
     }
@@ -1709,6 +1779,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::BeginGesture { .. }
@@ -1801,6 +1872,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::Undo
@@ -2063,6 +2135,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::Undo
@@ -2222,6 +2295,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::BeginGesture { .. }
@@ -2338,6 +2412,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::BeginGesture { .. }
@@ -2397,6 +2472,19 @@ pub enum ToolPlane {
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
     Read(pncad::document::pose::RoleRead<Operand>),
+}
+
+/// **Where a [`ToolPlane`] lies**
+/// ([`crate::session::DocSession::plane_taken`]), in its space's
+/// coordinates.
+#[derive(Debug, Clone, Copy)]
+pub struct TakenPlane {
+    /// The space it is read in.
+    pub space: Option<VarId>,
+    /// The point of it nearest that space's origin.
+    pub foot: pncad::geom_core::Point3<f64>,
+    /// Its unit normal.
+    pub normal: pncad::geom_core::Vec3<f64>,
 }
 
 /// **What a re-pick writes into its slot** ([`SessionOp::Repick`]), as
@@ -2571,6 +2659,9 @@ pub struct OpOutcome {
     /// gesture's previews: a preview enters no history, so nothing it
     /// did has happened yet.
     pub maintenance: Vec<Maintenance>,
+    /// **The file a save wrote** ([`Saved`]): `None` for every operation
+    /// that is no save, and for one refused.
+    pub saved: Option<Saved>,
     /// **What the document's saved layout came to** — the frames an
     /// open could not restore and why, or a layout an open could not
     /// read or a save could not write ([`crate::layout`]). Neither
@@ -2592,6 +2683,27 @@ pub struct OpOutcome {
     /// **A handed-over file's name the document could not take**
     /// ([`SessionOp::OpenHanded`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
+}
+
+/// **The file a save wrote**, said as other done things are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    /// The file, as a label names it.
+    pub file: String,
+    /// Whether it holds the document under an identity of its own, which
+    /// is now the document on screen ([`SessionOp::SaveAsNewDocument`]).
+    pub as_new: bool,
+}
+
+impl core::fmt::Display for Saved {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let as_new = if self.as_new {
+            " as a new document"
+        } else {
+            ""
+        };
+        write!(f, "saved {}{as_new}", self.file)
+    }
 }
 
 /// **A file's name that no document may have**, and why, in the words

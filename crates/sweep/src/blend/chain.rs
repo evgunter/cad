@@ -268,9 +268,9 @@ pub struct Link<T: Real, B = EdgeBlend<T>, S = EdgeSite> {
     pub convexity: Convexity,
     /// The margin that verdict was decided from, kept whole: the sign
     /// the edge's wedge fold decided at its first station
-    /// (`dihedral_sign`) on a crease, and on a knife link, whose
+    /// (`geom_brep::WedgeRead::Sign`) on a crease, and on a knife link, whose
     /// faces meet smoothly, the end its convexity came from
-    /// (`material_cusp_side`).
+    /// (`geom_brep::WedgeRead::CuspSide`).
     /// The chain's sign-consistency check refuses on a link whose
     /// verdict disagrees with the chain's, and the number that refusal
     /// owes its reader is THIS one — the reading the classifier
@@ -281,7 +281,7 @@ pub struct Link<T: Real, B = EdgeBlend<T>, S = EdgeSite> {
     /// A curved arm's coaxiality, decided from values: the two supports
     /// read as sharing the axis ([`topo::Relation::Coaxial`]) or the
     /// ruling ([`topo::Relation::CoRuled`]) the band is minted on, the
-    /// margin `fillet3_support_coaxiality` decided Zero. `None` on a
+    /// margin `BlendDecision::SupportCoaxiality` decided Zero. `None` on a
     /// planar row, which decides none.
     pub support_axis: Option<topo::Coincidence>,
 }
