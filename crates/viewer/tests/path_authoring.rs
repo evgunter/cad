@@ -358,7 +358,7 @@ fn an_invalid_profile_is_drawn_with_its_refusal_beside_it() {
     let [profile] = out.minted.as_slice() else {
         panic!("one profile minted: {:?}", out.minted)
     };
-    let ev = pncad::document::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         session.committed_doc(),
         None,
         &pncad::document::CancelToken::new(),
@@ -413,6 +413,7 @@ fn every_authoring_verb_lowers_to_its_recorded_step() {
         match (verb, &program) {
             (Verb::Circle, LoopProgram::Circle { .. })
             | (Verb::CircleSplit, LoopProgram::CircleSplit { .. })
+            | (Verb::Ellipse, LoopProgram::Ellipse { .. })
             | (Verb::Rectangle, LoopProgram::Rectangle { .. }) => {}
             (_, LoopProgram::Chain(lowered)) => assert_eq!(lowered.len(), 1, "{verb}"),
             (verb, program) => panic!("{verb} lowered to {program:?}"),

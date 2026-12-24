@@ -2,12 +2,13 @@
 id: a-leaf-that-decides-everything-is-refused-parted-on-a-candidate-list-its-halves-agree-on
 kind: issue
 title: A wide leaf that decides everything is refused as parted on a census candidate list, where narrower leaves over the same range certify
-status: review
+status: closed
 branch: boxfinish/a-pair-read-apart-leaves-no-record
 pr: 10267
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 Found while re-pinning
@@ -50,5 +51,9 @@ pass decided apart did, so a wide leaf's record held rows its witness
 cannot have. Splitting a parted leaf is no answer: a parting is a kernel
 defect (Ev, PR 7700).
 
-**Final state.** A pair a pass reads clear leaves nothing on the record,
-in both lanes; any other keeps its whole record.
+**Final state (PR 10267).** The record holds what each search came to on
+each of its candidates (`geom_core::k_stats::read_candidate`). One decided
+clear leaves nothing, in both lanes. Any other keeps its whole record under
+its name, which says whether it was found or left unread, and the
+certificate compares the names. A pair another record answers is no
+candidate. A leaf that leaves unread what its witness did not is split.

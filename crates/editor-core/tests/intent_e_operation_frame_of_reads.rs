@@ -18,9 +18,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::fixture;
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, ComputingTwist, DocumentId, EvalCounters, EvalOptions, Evaluation,
-    Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide, Stand, ValuePayload, evaluate,
+    Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide, Stand, ValuePayload,
     names::EntityKey, names::Entry,
 };
 use fixture::{len, on_frame, square};
@@ -255,7 +256,7 @@ fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
     // A family of bodies: the bodies its read gathers, in member order.
     let mut gathered: Vec<Framed<f64>> = Vec::new();
     let value = match ev.stand(node) {
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+        Err(NodeStanding::NotInDocument { .. }) => {
             return None;
         }
         Ok(Stand::Value(value)) => Some(value),

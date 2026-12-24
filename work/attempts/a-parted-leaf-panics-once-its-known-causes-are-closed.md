@@ -99,3 +99,7 @@ two normals one direction. That is a true tilt under ε between them,
 turning or not (a driven size is enough), or a spent budget (`topo`
 `separating::face_axes`; pinned by
 `separating::tests::a_wide_box_keeps_axes_its_witness_merges`).
+
+**The re-chart's row closed (2026-12-24).** An edge's listing says whether it keeps its
+curve, so a re-chart keeps the same rows at every scalar. `axis_projection` records
+alike at the nominal.

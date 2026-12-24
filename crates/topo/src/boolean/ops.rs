@@ -86,7 +86,7 @@
 //! site seams (R2) and crossing-polygon disconnections (R3),
 //! including mixed collinear+transversal channel cuts (the PR 5.5
 //! review's E-2, closed by the degenerate-segment fix in
-//! `point_in_vertex_polygon`); interior-rest flush contacts (pillar standing on
+//! `ray_walk::on_segment_margin`); interior-rest flush contacts (pillar standing on
 //! a face); and the Fig 15.1 coplanar-overlap ∩ (seam partly on
 //! shared cap planes) — the `join` module's derived sense/role
 //! discipline is the consistency theorem behind all of them.
@@ -178,6 +178,31 @@ geom_core::decisions! {
         SphereCutSpan,
         /// Two minted vertices are at one point.
         CarriedMintedMeeting,
+        /// A point is at a vertex of the other body, or two pierces of
+        /// one face are at one point.
+        OneVertex,
+    }
+}
+
+/// Each reading asks one question: how a ball stands to a plane or to
+/// another ball, whether two vertices are one, or where the cut a sphere
+/// is given runs.
+impl super::refusal_routes::OneQuestion for BooleanOpsRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::SphereExtentGap => BooleanDecision::Sphere(SphereQuestion::AgainstPlane),
+            Self::SphereSphereGap => BooleanDecision::Sphere(SphereQuestion::Apart),
+            Self::SphereSphereNested => BooleanDecision::Sphere(SphereQuestion::Nested),
+            Self::SharedRecordPoints | Self::CarriedMintedMeeting | Self::OneVertex => {
+                BooleanDecision::VertexOnVertex
+            }
+            Self::SphereCutHitPole
+            | Self::SphereCutVertex
+            | Self::SphereCutArcSeam
+            | Self::SphereCutOrder
+            | Self::SphereCutPole
+            | Self::SphereCutSpan => BooleanDecision::Sphere(SphereQuestion::CutIn),
+        }
     }
 }
 
@@ -1185,10 +1210,11 @@ fn coincident_wedges_disjoint<T: Decide + Bounds>(
                 edges: pairs[i].edges,
             },
         ),
-        Err((_, crate::census::WedgeRefusal::Undecided(diag))) => {
+        Err((_, crate::census::WedgeRefusal::Inside(why))) => return Err(why.into()),
+        Err((_, crate::census::WedgeRefusal::Undecided(margin))) => {
             return Err(BooleanError::Escalated {
                 decision: BooleanDecision::LineWedges,
-                diag,
+                diag: margin.reading(),
             });
         }
         Err((i, crate::census::WedgeRefusal::Unread(edge, why))) => {
@@ -1200,6 +1226,22 @@ fn coincident_wedges_disjoint<T: Decide + Bounds>(
         from: crate::census::witness(pairs[i].ends[0]),
         to: crate::census::witness(pairs[i].ends[1]),
     })
+}
+
+/// Which side of a line's wedge a direction leaves to: whether the
+/// result's coincident edges bound disjoint material.
+impl super::refusal_routes::OneQuestion for crate::census::LineWedgeRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::AfterLeaving
+            | Self::BeforeArriving
+            | Self::Turn
+            | Self::Straight
+            | Self::Straddle
+            | Self::Bend
+            | Self::BendStraddle => BooleanDecision::LineWedges,
+        }
+    }
 }
 
 /// `body` as the pipeline reads an operand: as is when it holds at most
@@ -2518,6 +2560,22 @@ pub(crate) struct FaceRow<T: Real> {
     bbox: bvh::Aabb,
 }
 
+impl<T: Real> FaceRow<T> {
+    /// Its surface.
+    pub(super) fn surface(&self) -> &geom::Surface<T> {
+        &self.surface
+    }
+
+    /// Where the face, `body`'s, ends along its surface's own coordinates.
+    pub(super) fn ends(&self, body: &Body<T>, band: Band) -> Option<geom_brep::FaceEnds<T>>
+    where
+        T: Decide + geom_brep::ScalarLanes,
+    {
+        // cover-reader: refuses — the faces-first stage's ends of the partner's face: a looser range sets less of the wall aside and declines, to the pair's own reading
+        crate::cover::face_ends(body, self.face, &self.cover, band)
+    }
+}
+
 /// Every face of `body` as a [`FaceRow`], in face-arena order.
 ///
 /// # Errors
@@ -2594,6 +2652,9 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     use super::section_table::Uncarried;
     if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
         return Ok(Err(SectionRefusal::LoneVertex));
+    }
+    if super::faces_first::clears((a, fa), (b, fb), band) {
+        return Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
     // Plane × cone is held for the join (its germs ride the carried
@@ -3396,14 +3457,13 @@ fn ball_against_plane<T: Decide>(
     origin: Point3<T>,
     normal: Vec3<T>,
     band: Band,
-) -> Result<(NonzeroSign, T), geom_core::Indeterminate> {
+) -> Result<(NonzeroSign, T), Escalation<BooleanOpsRead>> {
     let s = geom::plane_offset(origin, normal, center);
     let sign = crate::validate::decide_nonzero(
         BooleanOpsRead::SphereExtentGap,
         Margin::of(radius - s.abs()),
         band,
-    )
-    .map_err(Escalation::erased)?;
+    )?;
     Ok((sign, s))
 }
 
@@ -6906,11 +6966,7 @@ fn vertices_meet<T: Decide>(
             });
         }
     };
-    let (magnitude, margin) = geom_core::k_stats::decide_magnitude_reported(predicate, gap, band)
-        .map_err(|diag| BooleanError::Escalated {
-        decision: BooleanDecision::VertexOnVertex,
-        diag: diag.erased(),
-    })?;
+    let (magnitude, margin) = geom_core::k_stats::decide_magnitude_reported(predicate, gap, band)?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero, margin))
 }
 
@@ -7706,12 +7762,6 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<(Vec<SphereCutIn<T>>, OnDeferred), BooleanError> {
     let rest = evidence.rest;
     let mut deferred = OnDeferred::default();
-    let esc = |question| {
-        move |diag| BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(question),
-            diag,
-        }
-    };
     // Every surface is read through its link first: a torn surface is a
     // broken at-rest operand, which panics (D2 row 4), whereas
     // `face_rows` reads surfaces by lookup and would answer it as a lost
@@ -7783,9 +7833,9 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         let (side, s) =
                             match ball_against_plane(center, radius.get(), origin, normal, band) {
                                 Ok(read) => read,
-                                Err(diag) => {
+                                Err(why) => {
                                     if !faces()?.is_empty() {
-                                        return Err(esc(SphereQuestion::AgainstPlane)(diag));
+                                        return Err(why.into());
                                     }
                                     continue;
                                 }
@@ -7915,9 +7965,9 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             band,
                         ) {
                             Ok(gap) => gap,
-                            Err(diag) => {
+                            Err(why) => {
                                 if !faces()?.is_empty() {
-                                    return Err(esc(SphereQuestion::Apart)(diag.erased()));
+                                    return Err(why.into());
                                 }
                                 continue;
                             }
@@ -7959,8 +8009,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                     BooleanOpsRead::SphereSphereNested,
                                     Margin::of(big - (d + small)),
                                     band,
-                                )
-                                .map_err(|e| esc(SphereQuestion::Nested)(e.erased()))?;
+                                )?;
                                 match Refused::of(nested, band) {
                                     None => {}
                                     Some(verdict @ Refused::Zero(_)) => {
@@ -8103,10 +8152,7 @@ fn plane_cut_of_sphere<T: Decide>(
             (normal, plane.u_ref()),
         ))),
         Ok((NonzeroSign::Negative, _)) => Ok(None),
-        Err(diag) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(SphereQuestion::AgainstPlane),
-            diag,
-        }),
+        Err(why) => Err(why.into()),
     }
 }
 
@@ -8358,11 +8404,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             diag,
         };
         let r = cut.radius.get();
-        let sign_as = |name: BooleanOpsRead, m: Margin<T>| {
-            decide(name, m, band)
-                .map_err(Escalation::erased)
-                .map_err(esc)
-        };
+        let sign_as =
+            |name: BooleanOpsRead, m: Margin<T>| decide(name, m, band).map_err(BooleanError::from);
         let face = body.proven_face(cut.face);
         let sphere = face.record().surface;
         let &geom::Surface::Sphere { frame, .. } = face.expect_described() else {
@@ -8658,16 +8701,16 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             split: Option<(EdgeKey, T, bool, T)>,
         }
         let mut hits: Vec<Hit<T>> = Vec::new();
-        // A lone vertex on the meridian would be a hit no arc reads.
-        let lone = || refuse("the sphere face carries a lone-vertex loop");
-        let area = view.area_loops().map_err(|_| lone())?;
-        if !area.lone_rings().is_empty() {
-            return Err(lone());
+        // A point loop on the meridian would be a hit no arc reads.
+        let point = || refuse("the sphere face carries a loop with no extent");
+        let area = view.area_loops().map_err(|_| point())?;
+        if !area.point_rings().is_empty() {
+            return Err(point());
         }
         for (lp, _) in area.cycles() {
             for crate::live::EdgeMember {
                 half: hd, edge: ed, ..
-            } in lp.edges()
+            } in lp.cycle_loop().edges()
             {
                 let edge = ed.key();
                 let Some(curve) = ed.certified() else {
@@ -8880,8 +8923,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 Margin::of((x.s.1 * y.s.0 - x.s.0 * y.s.1) / r),
                 band,
             )
-            .map_err(|diag| {
-                geom_core::ladder::Undecided::of(diag.erased()).map(|diag| Box::new(esc(diag)))
+            .map_err(|why| {
+                geom_core::ladder::Undecided::of(why.erased())
+                    .map(|_| Box::new(BooleanError::from(why)))
             })
         };
         let next_hit = |set: Vec<usize>, below: bool| {
@@ -9818,6 +9862,52 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
 #[cfg(test)]
 #[path = "ops_gate_finding_set_rows.rs"]
 mod gate_finding_set_rows;
+
+/// **The sphere cut-in refuses a face holding a point ring**
+/// ([`crate::live`]): the ring's point can lie on the cut's meridian, and
+/// no arc of the boundary would read it there.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod cut_in_point_ring_rows {
+    use super::*;
+    use crate::live::point_loop_rows::{SHAPES, grow, ringed};
+
+    #[test]
+    fn a_cut_in_refuses_a_sphere_face_with_a_point_ring() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // A cap off its chart's poles, so that the cut's meridian leaves it
+        // both ways, and a circle inside it.
+        let across = geom::Frame::new(Point3::origin(), Vec3::unit_x(), -Vec3::unit_z());
+        let (bare, face) = crate::test_support_fixtures::sphere_cap_framed(-0.5, across, tol);
+        let toward = Vec3::new(0.0, 0.28, -0.96);
+        let cut = |body: &Body<f64>| {
+            let (mut a, mut b) = (body.clone(), Body::new());
+            let cut_in = plane_circle_cut_in(
+                (Operand::A, face),
+                (Point3::origin(), geom_core::Size::fixture(1.0)),
+                (Point3::origin() + toward * 0.96, 0.28),
+                (toward, Vec3::unit_x()),
+            );
+            apply_cut_ins(&mut a, &mut b, &[cut_in], band, tol).map(drop)
+        };
+        assert!(cut(&bare).is_ok(), "the premise: {:?}", cut(&bare));
+        for shape in SHAPES {
+            let mut body = bare.clone();
+            let ring = ringed(&mut body, face, Point3::new(0.0, 0.8, -0.6));
+            grow(&mut body, ring, shape);
+            let got = cut(&body);
+            assert!(
+                matches!(
+                    got,
+                    Err(BooleanError::FallbackExtentUnsupported { face: f, what, .. })
+                        if f == face && what.contains("a loop with no extent")
+                ),
+                "{shape:?}: {got:?}"
+            );
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

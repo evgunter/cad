@@ -28,10 +28,11 @@ use crate::corpus;
 
 use test_utils::fuzz;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AnalysisPolicy, CancelToken, DEFAULT_QUANTILE_MASS, Dimension, Distribution, DocEdit,
     DocumentId, EvalOptions, FreeVar, MeasureUnavailable, OffsetInterval, ProfileDoc, VarName,
-    analyzed_box, apply, box_mass, evaluate, tail_mass,
+    analyzed_box, apply, box_mass, tail_mass,
 };
 use geom_core::Tol;
 

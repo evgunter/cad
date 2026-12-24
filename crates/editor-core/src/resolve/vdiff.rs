@@ -55,11 +55,11 @@
 //!
 //! **A search's candidates are answers.** A pass that asks of each
 //! candidate whether it stands ([`geom_core::k_stats::read_candidate`])
-//! records the ones that do, each opened by its name, and nothing of one
-//! it decided clear, whichever step said so. So a name one record holds
-//! and the other passes by is a question the two runs answered
-//! differently, and the comparison names that turn ([`PairTurn`]): the
-//! candidate stands in one run and is decided clear in the other.
+//! records the ones it did not decide clear, each opened by its name and by
+//! whether it stands or was left unread, and nothing of a clear one,
+//! whichever step said so. So a name one record holds and the other passes
+//! by, or holds read otherwise, is a question the two runs came to
+//! differently, and the comparison names it ([`PairTurn`]).
 //!
 //! Three pruning tests written at their call sites mark their outcome
 //! the same way ([`geom_core::k_stats::mark_outcome`]): the section
@@ -112,9 +112,9 @@ use crate::node::RecipeNodeId;
 /// [`NodeVerdictDelta`]'s, the population form's
 /// [`NodeVerdicts::status`] and the strict form's
 /// [`VerdictRow::outcome`]. `Ok`, or the kind of the node's
-/// [`NodeStanding`] (`Absent` is its `NotEvaluated` and its
-/// `NotInDocument`), read off [`Evaluation::usable`] by [`status`], so
-/// the forms cannot disagree about a node's standing.
+/// [`NodeStanding`] (`Absent` is its `NotInDocument`), read off
+/// [`Evaluation::usable`] by [`status`], so the forms cannot disagree
+/// about a node's standing.
 ///
 /// Serializable: it rides in [`VerdictSummary`], the cross-process ε
 /// audit's persist-grade seam. Its key tag bytes are chosen at
@@ -128,8 +128,8 @@ pub enum RunStatus {
     Failed,
     /// Poisoned by an upstream failure.
     Poisoned,
-    /// No result in the run (canceled suffix, or the node does not
-    /// exist in that run's document).
+    /// No result in the run: the node does not exist in that run's
+    /// document.
     Absent,
 }
 
@@ -718,9 +718,7 @@ fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId)
         Err(NodeStanding::Members { .. }) => RunStatus::Ok,
         Err(NodeStanding::Failed { .. }) => RunStatus::Failed,
         Err(NodeStanding::Poisoned { .. }) => RunStatus::Poisoned,
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
-            RunStatus::Absent
-        }
+        Err(NodeStanding::NotInDocument { .. }) => RunStatus::Absent,
     }
 }
 
