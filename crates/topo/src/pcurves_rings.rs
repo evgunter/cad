@@ -741,6 +741,10 @@ fn window_half<V: Real<Value = V>>(room: f64) -> V {
     V::from_place(room)
 }
 
+/// A chart's two inf-side arms, the azimuth's and the second channel's
+/// ([`Outer::arms`]).
+type Arms<V> = (InfSpeed<V>, InfSpeed<V>);
+
 /// **An analytic face's outer loop as the ring rule reads it**: its
 /// lift's rows and the joints between them, closed. No row of it is a
 /// fit's, since a fit is certified on a spline chart alone
@@ -919,7 +923,7 @@ impl<'a, T: Decide> Outer<'a, T> {
         v_lo: T::Value,
         v_hi: T::Value,
         band: Band,
-    ) -> Result<(InfSpeed<T::Value>, InfSpeed<T::Value>), Option<Indeterminate>> {
+    ) -> Result<Arms<T::Value>, Option<Indeterminate>> {
         let (u, v) = match *self.surface {
             Surface::Plane { .. } => (Real::one(), Real::one()),
             Surface::Nurbs(_) | Surface::Approx(_) => {

@@ -1213,7 +1213,14 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
 fn at_a_dual_a_chosen_parameters_gap_carries_its_derivative() {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{DualInterval, Interval, Real};
-    let c = circle().fixture_at(geom_core::lift::Stated(DualInterval::from_f64));
+    // The row's own circle, built at the dual: a framed one has no lift
+    // to it.
+    let c = Curve3::circle(
+        Point3::from_array([0.0, 0.0, 1.0].map(DualInterval::from_f64)),
+        geom_core::Vec3::unit_z(),
+        geom_core::Size::fixture(DualInterval::from_f64(2.0)),
+        geom_core::Vec3::unit_x(),
+    );
     let near = Interval::from_bounds(-1e-12, 1e-12);
     let still = Interval::from_f64(0.0);
     let q = Point3::new(
