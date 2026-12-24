@@ -744,7 +744,7 @@ fn a_products_amounts_add_over_its_copies() {
         ("amounts-in-one-place", 0.0),
     ] {
         let doc = twin_pair(id, apart);
-        let ev = editor_core::evaluate(&doc, None, &editor_core::EvalOptions::default(), tol);
+        let ev: Evaluation<f64> = corpus::eval(&doc);
         let product = product_recorded(&doc, &ev, tol).expect("the pair gathers");
         let m = topo::mass_properties(
             &product.body,
@@ -752,11 +752,15 @@ fn a_products_amounts_add_over_its_copies() {
             topo::test_support::pinned_resolution(tol),
         )
         .expect("a product is measured whatever its copies share");
-        assert!((m.volume - 2.0).abs() < 1e-12, "{id}: volume {}", m.volume);
         assert!(
-            (m.surface_area - 12.0).abs() < 1e-12,
+            (m.enclosure.volume - 2.0).abs() < 1e-12,
+            "{id}: volume {}",
+            m.enclosure.volume
+        );
+        assert!(
+            (m.enclosure.surface_area - 12.0).abs() < 1e-12,
             "{id}: area {}",
-            m.surface_area
+            m.enclosure.surface_area
         );
     }
 }
