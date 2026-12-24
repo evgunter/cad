@@ -74,7 +74,7 @@ use topo::FaceKey;
 use super::{
     Canceled, Component, Decided, Heading, NamedCell, Recourse, Rung, Unreplayed, cut::Cut,
 };
-use crate::eval::{EvalOptions, EvalOutcome, ReadEvaluation};
+use crate::eval::{EvalOptions, Halted, ReadEvaluation, Underway};
 use crate::names::{EntityKey, EntityRef, Entry};
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
@@ -246,11 +246,57 @@ struct Last {
     cut: Arc<Cut>,
     /// What was asked for.
     readers: BTreeSet<RecipeNodeId>,
-    replay: Rc<ReadEvaluation<Lane>>,
+    replay: Rc<Replay>,
 }
 
-/// An edited document's replay ([`Session::edited`]).
-pub(super) struct Replay(ReadEvaluation<Lane>);
+/// **A replay of what some rows read**, which may have run out of its
+/// member budget before some of it.
+pub(super) struct Replay(Result<ReadEvaluation<Lane>, Underway<Lane>>);
+
+impl Replay {
+    /// `ran`, which as a memo holds what `before`, the replay it was
+    /// served from, does beside its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Canceled`] for a run that was.
+    fn of(
+        ran: Result<ReadEvaluation<Lane>, Underway<Lane>>,
+        before: Option<&Self>,
+    ) -> Result<Self, Canceled> {
+        match ran {
+            Ok(ev) => Ok(Self(Ok(match before {
+                Some(before) => ev.remembering(before.prior()),
+                None => ev,
+            }))),
+            Err(run) if matches!(run.halted(), Some(Halted::Exhausted { .. })) => {
+                Ok(Self(Err(run)))
+            }
+            Err(_) => Err(Canceled),
+        }
+    }
+
+    /// `read` over what the replay holds of `readers` and what they read;
+    /// `None` where it ran out before one of them.
+    fn over<R>(
+        &self,
+        readers: &[RecipeNodeId],
+        read: impl FnOnce(&ReadEvaluation<Lane>) -> R,
+    ) -> Option<R> {
+        match &self.0 {
+            Ok(ev) => Some(read(ev)),
+            Err(run) => run.reads(readers).ok().map(|ev| read(&ev)),
+        }
+    }
+
+    /// The replay, for a later one to be served from.
+    fn prior(&self) -> &dyn crate::PriorRun<Lane> {
+        match &self.0 {
+            Ok(ev) => ev,
+            Err(run) => run,
+        }
+    }
+}
 
 /// **`then` run with the door's session open** ([`with_replay_session`]),
 /// for cuts of `doc`, each held to `stop`'s budgets.
@@ -315,7 +361,7 @@ impl Session<'_> {
         cut: &Arc<Cut>,
         readers: BTreeSet<RecipeNodeId>,
         resolver: Option<Arc<dyn crate::part::PartResolver>>,
-    ) -> Result<Rc<ReadEvaluation<Lane>>, Canceled> {
+    ) -> Result<Rc<Replay>, Canceled> {
         if let Some(last) = &*self.last.borrow()
             && Arc::ptr_eq(&last.cut, cut)
             && readers == last.readers
@@ -329,18 +375,15 @@ impl Session<'_> {
             resolver,
             ..self.opts.clone()
         };
-        let replay = crate::eval::evaluate_reads::<Lane>(
+        let ran = crate::eval::evaluate_reads::<Lane>(
             cut.doc(),
             &asked,
-            before,
+            before.map(Replay::prior),
             self.cancel,
             &opts,
             self.tol,
         );
-        if replay.outcome() == EvalOutcome::Canceled {
-            return Err(Canceled);
-        }
-        let replay = Rc::new(replay.remembering(before));
+        let replay = Rc::new(Replay::of(ran, before)?);
         *self.last.borrow_mut() = Some(Last {
             cut: Arc::clone(cut),
             readers,
@@ -375,16 +418,28 @@ impl Session<'_> {
         if heading.is_none() && !one {
             return Ok(Err(FromCells::default()));
         }
-        let readers = cells_of(cut.doc(), row)
-            .into_iter()
-            .chain(heading.map(|h| h.profile))
-            .collect();
+        let readers = cells_read(cut.doc(), row, heading).into_iter().collect();
         let replay = self.replay(cut, readers, None)?;
         Ok(self.read_cells((cut.doc(), &replay), row, (stated, heading)))
     }
 
-    /// [`Self::by_its_cells`], read off `ev`.
+    /// [`Self::by_its_cells`], read off `replay`. One that ran out before
+    /// the cells leaves nothing of them, and the node is asked.
     fn read_cells(
+        &self,
+        (doc, replay): (&crate::ProfileDoc, &Replay),
+        row: &Decided,
+        read: (bool, Option<Heading>),
+    ) -> Result<Rung, FromCells> {
+        replay
+            .over(&cells_read(doc, row, read.1), |ev| {
+                self.cells_prove((doc, ev), row, read)
+            })
+            .unwrap_or_else(|| Err(FromCells::default()))
+    }
+
+    /// [`Self::by_its_cells`], read off `ev`.
+    fn cells_prove(
         &self,
         (doc, ev): (&crate::ProfileDoc, &ReadEvaluation<Lane>),
         row: &Decided,
@@ -448,7 +503,7 @@ impl Session<'_> {
     ) -> Result<Proved, Canceled> {
         let readers = reads_of(cut.doc(), at.0, at.1).into_iter().collect();
         let replay = self.replay(cut, readers, None)?;
-        prove_at_node((cut.doc(), &replay), at, cells, self.cancel)
+        at_node((cut.doc(), &replay), at, cells, self.cancel)
     }
 
     /// **The carrier verdict on an at-rest row's two copies**, its axes
@@ -466,12 +521,15 @@ impl Session<'_> {
         stated: bool,
         resolver: Option<Arc<dyn crate::part::PartResolver>>,
     ) -> Result<Proved, Canceled> {
-        let readers = cells_of(cut.doc(), row).into_iter().collect();
-        let replay = self.replay(cut, readers, resolver)?;
+        let readers = cells_of(cut.doc(), row);
+        let replay = self.replay(cut, readers.iter().copied().collect(), resolver)?;
         if self.cancel.is_canceled() {
             return Err(Canceled);
         }
-        Ok(prove_at_rest((cut.doc(), &replay), row, stated, self.band))
+        let proven = replay.over(&readers, |ev| {
+            prove_at_rest((cut.doc(), ev), row, stated, self.band)
+        });
+        Ok(proven.unwrap_or_else(|| Err(Left::unread(Unreplayed::Exhausted))))
     }
 
     /// `doc`, a cut with an edit made, replayed as far as `readers` and
@@ -489,19 +547,20 @@ impl Session<'_> {
         resolver: Option<Arc<dyn crate::part::PartResolver>>,
     ) -> Result<Replay, Canceled> {
         let last = self.last.borrow();
-        let before = held
-            .map(|held| &held.0)
-            .or(last.as_ref().map(|last| &*last.replay));
+        let before = held.or(last.as_ref().map(|last| &*last.replay));
         let opts = EvalOptions {
             resolver,
             ..self.opts.clone()
         };
-        let replayed =
-            crate::eval::evaluate_reads(doc, readers, before, self.cancel, &opts, self.tol);
-        if replayed.outcome() == EvalOutcome::Canceled {
-            return Err(Canceled);
-        }
-        Ok(Replay(replayed.remembering(before)))
+        let ran = crate::eval::evaluate_reads(
+            doc,
+            readers,
+            before.map(Replay::prior),
+            self.cancel,
+            &opts,
+            self.tol,
+        );
+        Replay::of(ran, before)
     }
 
     /// Whether `replay` proves `row` off its two cells alone
@@ -513,7 +572,7 @@ impl Session<'_> {
         (node, row): (RecipeNodeId, &Decided),
         read: (bool, Option<Heading>),
     ) -> Option<Result<Rung, FromCells>> {
-        asks(doc, node, row).then(|| self.read_cells((doc, &replay.0), row, read))
+        asks(doc, node, row).then(|| self.read_cells((doc, replay), row, read))
     }
 
     /// **Whether `replay` proves a row its cells leave with `cells`** at
@@ -528,8 +587,22 @@ impl Session<'_> {
         at: (RecipeNodeId, &Decided, usize),
         cells: &FromCells,
     ) -> Result<bool, Canceled> {
-        Ok(prove_at_node((doc, &replay.0), at, cells, self.cancel)?.is_ok())
+        Ok(at_node((doc, replay), at, cells, self.cancel)?.is_ok())
     }
+}
+
+/// [`prove_at_node`] over `replay`, which leaves the row unread where it
+/// ran out before what the row reads.
+fn at_node(
+    (doc, replay): (&crate::ProfileDoc, &Replay),
+    at: (RecipeNodeId, &Decided, usize),
+    cells: &FromCells,
+    cancel: &crate::CancelToken,
+) -> Result<Proved, Canceled> {
+    let proven = replay.over(&reads_of(doc, at.0, at.1), |ev| {
+        prove_at_node((doc, ev), at, cells, cancel)
+    });
+    proven.unwrap_or_else(|| Ok(Err(Left::unread(Unreplayed::Exhausted))))
 }
 
 /// Whether the door reads `row` off a replay: an at-rest row of placed
@@ -563,6 +636,17 @@ pub(super) fn reads_of(
         .into_iter()
         .chain(cells_of(doc, row))
         .collect()
+}
+
+/// What the cells' own rungs read of `row` ([`Session::by_its_cells`]).
+fn cells_read(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    row: &Decided,
+    heading: Option<Heading>,
+) -> Vec<RecipeNodeId> {
+    let mut readers = cells_of(doc, row);
+    readers.extend(heading.map(|heading| heading.profile));
+    readers
 }
 
 /// The operations `row`'s cells were taken in through.
@@ -934,17 +1018,9 @@ fn at_rest_unbuilt(ev: &ReadEvaluation<Lane>, row: &Decided) -> Option<Unreplaye
     })
 }
 
-/// Why the replay holds no value at `node`: it ran out of member budget
-/// before it, a part it does not resolve where that is what failed
-/// there or upstream, else a refusal.
+/// Why the replay holds no value at `node`: a part it does not resolve
+/// where that is what failed there or upstream, else a refusal.
 fn why_no_value(ev: &ReadEvaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
-    if matches!(
-        ev.usable(node),
-        Err(crate::eval::NodeStanding::NotEvaluated { .. })
-    ) && matches!(ev.outcome(), EvalOutcome::Exhausted { .. })
-    {
-        return Unreplayed::Exhausted;
-    }
     match ev.node_error(node).map(|e| &e.kind) {
         Some(crate::eval::NodeErrorKind::Part {
             fault: crate::eval::PartFault::NoResolver,

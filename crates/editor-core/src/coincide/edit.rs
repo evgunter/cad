@@ -436,7 +436,9 @@ impl<'a> Edits<'a> {
             held => {
                 let before = held.map(|(_, before)| before);
                 let doc = only(doc, &copies);
-                let standing = crate::evaluate(&doc, before.as_ref(), cancel, &opts, self.tol);
+                let prior = before.as_ref().map(|ev| ev as _);
+                let standing = crate::evaluate(&doc, prior, cancel, &opts, self.tol)
+                    .unwrap_or_else(|stopped| stopped.settled_alone());
                 (copies, standing)
             }
         };
@@ -449,7 +451,8 @@ impl<'a> Edits<'a> {
         let Some(mated) = mated.ok().and_then(|_| run.finish().ok()) else {
             return Ok(None);
         };
-        let after = crate::evaluate(&mated.doc, Some(before), cancel, &opts, self.tol);
+        let after = crate::evaluate(&mated.doc, Some(before), cancel, &opts, self.tol)
+            .unwrap_or_else(|stopped| stopped.settled_alone());
         if cancel.is_canceled() {
             return Err(Canceled);
         }
@@ -849,7 +852,7 @@ mod tests {
         let tol = Tol::witness();
         let (doc, union) = bore_and_shaft();
         let stop = crate::Stop::default();
-        let ev: Evaluation<f64> = crate::evaluate(
+        let ev: Evaluation<f64> = crate::test_support::evaluate(
             &doc,
             None,
             &stop.cancel,

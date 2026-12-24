@@ -82,8 +82,8 @@ pub enum VarKind {
     Bodies,
     /// A profile.
     Profile,
-    /// **A path**: a planar open chain of line and arc legs, written in
-    /// the PATHS steps with no closing step ([`crate::Node::Path`]).
+    /// **A path**: a planar open chain of line, arc and ellipse arc legs,
+    /// written in the PATHS steps with no closing step ([`crate::Node::Path`]).
     Path,
     /// One face of a body ([`VarDef::Select`]).
     Face,

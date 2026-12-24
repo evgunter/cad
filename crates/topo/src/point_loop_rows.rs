@@ -224,10 +224,10 @@ fn refused_by_every_area_reader(
             }
             let unwound = match undescribed {
                 Some(_) => LoopWinding::Unsupported(Unwound::Undescribed),
-                None => LoopWinding::Empty,
+                None => LoopWinding::EnclosesNothing,
             };
             assert_eq!(
-                body.planar_loop_winding_decided(lp, frame.axis(), band()),
+                body.planar_loop_winding(lp, frame.axis(), band()),
                 unwound,
                 "{what}: the winding"
             );
@@ -480,8 +480,8 @@ fn a_point_ring_is_a_boundary_point_that_bounds_no_area_on_every_surface() {
                     "{what}: a point off the face"
                 );
                 assert_eq!(
-                    body.planar_loop_winding_decided(ring, up, band()),
-                    LoopWinding::Empty,
+                    body.planar_loop_winding(ring, up, band()),
+                    LoopWinding::EnclosesNothing,
                     "{what}: the ring winds nothing"
                 );
             }
@@ -599,7 +599,10 @@ fn an_outline_is_wound_past_a_null_strut_and_not_past_an_undescribed_self_loop()
     let outer = bare.faces[face].outer;
     let wound = |body: &Body<f64>| body.planar_loop_winding(outer, up, band());
     let sign = wound(&bare);
-    assert!(matches!(sign, Some(Ok(_))), "the premise: {sign:?}");
+    assert!(
+        matches!(sign, LoopWinding::Wound(Ok(_))),
+        "the premise: {sign:?}"
+    );
     let he = bare.proven_face(face).half_edges()[0];
 
     let mut strut = bare.clone();
@@ -628,7 +631,7 @@ fn an_outline_is_wound_past_a_null_strut_and_not_past_an_undescribed_self_loop()
         panic!("one loop holds the square and the self-loop, got {held:?}")
     };
     assert_eq!(
-        looped.planar_loop_winding_decided(with, up, band()),
+        looped.planar_loop_winding(with, up, band()),
         LoopWinding::Unsupported(Unwound::Undescribed),
         "an undescribed self-loop"
     );

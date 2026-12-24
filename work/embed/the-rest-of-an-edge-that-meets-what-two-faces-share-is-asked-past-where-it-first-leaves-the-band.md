@@ -213,7 +213,7 @@ on a moved body, the feet read as they run, and no ask after a held refusal
     (`an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face`);
   - a lens prism 0.2 micron thick
     (`a-lens-prism-under-a-micron-thick-refuses-in-some-poses-with-its-rests-asked`);
-  - at eps 1e-12, an edge that starts beside a spline face's side and leaves
+  - at the least eps, an edge that starts beside a spline face's side and leaves
     it square: its rest stops at the cutter's floor
     (`a-rest-that-starts-beside-a-spline-faces-side-does-not-clear`).
   - an apple's wedge 100 m across, in 2 of 16 poses

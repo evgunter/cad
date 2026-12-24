@@ -146,6 +146,10 @@ struct Seen {
 struct Store {
     /// How many nodes, variables and answers are kept ([`KEPT`]).
     most: usize,
+    /// Whether every proof is handed the whole document
+    /// ([`KeptProofs::uncut`]).
+    #[cfg(any(test, feature = "test-support"))]
+    uncut: bool,
     cuts: BTreeMap<Seeds, Vec<KeptCut>>,
     parts: BTreeMap<DocRef, Vec<std::sync::Weak<Resolved>>>,
     runs: u64,
@@ -158,6 +162,8 @@ impl Store {
     fn holding(most: usize) -> Self {
         Self {
             most,
+            #[cfg(any(test, feature = "test-support"))]
+            uncut: false,
             cuts: BTreeMap::new(),
             parts: BTreeMap::new(),
             runs: 0,
@@ -189,6 +195,16 @@ pub(super) struct Run {
 }
 
 impl KeptProofs {
+    /// **A store whose every proof is handed the whole document**, for the
+    /// rows that hold a proof on a cut to be the same.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn uncut() -> Self {
+        let kept = Self::default();
+        kept.lock().uncut = true;
+        kept
+    }
+
     fn lock(&self) -> MutexGuard<'_, Store> {
         // Every write below is whole before the lock is let go, so a
         // panic elsewhere leaves nothing half-written.
@@ -267,6 +283,10 @@ impl Run {
                 (held.used, held.of) = (self.at, self.of.at);
                 return Arc::clone(&held.cut);
             }
+        }
+        #[cfg(any(test, feature = "test-support"))]
+        if self.store.lock().uncut {
+            return Arc::new(Cut::whole(&self.of.doc));
         }
         let cut = Cut::of(&self.of.doc, seeds);
         let mut store = self.store.lock();
@@ -368,6 +388,8 @@ impl Drop for Run {
             .flatten()
             .map(|held| (held.used, held.size()))
             .collect();
+        let of: BTreeSet<u64> = store.cuts.values().flatten().map(|held| held.of).collect();
+        store.seen.retain(|seen| of.contains(&seen.at));
         let mut held: usize = cuts.iter().map(|(_, size)| size).sum();
         if held <= store.most {
             return;
@@ -386,8 +408,6 @@ impl Drop for Run {
             cuts.retain(|held| held.used > past);
         }
         store.cuts.retain(|_, cuts| !cuts.is_empty());
-        let of: BTreeSet<u64> = store.cuts.values().flatten().map(|held| held.of).collect();
-        store.seen.retain(|seen| of.contains(&seen.at));
         store
             .parts
             .retain(|_, held| held.iter().any(|held| held.strong_count() > 0));

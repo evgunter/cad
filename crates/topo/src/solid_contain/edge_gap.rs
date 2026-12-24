@@ -12,8 +12,8 @@
 //!   band;
 //! - **unplaced**: any other escalation. An enclosure reaching past the
 //!   band's edge holds members that pass the edge and members that meet
-//!   it; a carrier's two bounds on one distance that straddle the band
-//!   say neither; a poisoned margin says nothing. None is a reading, so
+//!   it; a carrier's two bounds on one distance, the upper past the band
+//!   and the lower not, say neither; a poisoned margin says nothing. None is a reading, so
 //!   none stands for a crossing: the ray is set aside where the edge
 //!   could be met ([`set_aside`]).
 //!
@@ -27,17 +27,16 @@
 //!
 //! **What the types hold.** A [`Gap`] has no constructor outside this
 //! file: an arm gets one only as this file's sorting of a decision's
-//! result ([`Reach::of`]) or of a carrier's reading
-//! ([`Reach::on_carrier`]). So an arm cannot read an escalation as an
+//! result ([`Reach::of`]), or for a point its carrier read as on it
+//! ([`Gap::ON_CARRIER`]) or refused ([`Gap::bounded`]). So an arm cannot read an escalation as an
 //! edge met by writing a gap of its own. It can still forge the result
 //! it hands the door (`Reach::of(Ok(Magnitude::Zero))`); no type here
 //! forbids that, and the rows that go red under it are what hold it
 //! (`curved_edges::straddle_rows`, `topo`'s
 //! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
-use geom::CarrierRefusal;
 use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Indeterminate, MarginDiag, Sign};
+use geom_core::{Band, Decide, Indeterminate, Sign};
 
 use super::{Mark, PointInSolidError, RayRows};
 use crate::entity::FaceKey;
@@ -66,6 +65,25 @@ impl Gap {
         }
     }
 
+    /// The gap of a point its carrier's reading decided on it.
+    pub(super) const ON_CARRIER: Self = Self(Within::Zero);
+
+    /// **The gap of a point whose carrier refused to read it**, off an
+    /// upper bound on its distance: within the band where `upper` is. Past
+    /// it, or where nothing placed it, the point is unplaced: a bound from
+    /// above says nothing of how far off it is, and a refusal in the band
+    /// (`refused`) may be a lower bound's, which says nothing of how near.
+    ///
+    /// # Errors
+    ///
+    /// The escalation that leaves it unplaced: `upper`'s own, or `refused`.
+    pub(super) fn bounded(
+        upper: Result<Magnitude, Indeterminate>,
+        refused: Indeterminate,
+    ) -> Result<Self, Indeterminate> {
+        Reach::of(upper).met().unwrap_or(Err(refused))
+    }
+
     /// Whether the gap is decided Zero.
     pub(super) const fn is_zero(self) -> bool {
         matches!(self.0, Within::Zero)
@@ -89,23 +107,6 @@ impl Reach {
             Ok(Magnitude::Positive) => Self::Past,
             Ok(Magnitude::Zero) => Self::Within(Gap(Within::Zero)),
             Err(diag) => Self::escalated(diag),
-        }
-    }
-
-    /// **The gap a carrier's reading of a point states**, the point
-    /// inside the edge's span: on the carrier (`Ok`, decided Zero), in
-    /// the band, or unplaced (`Err`); `None` where the refusal is no
-    /// escalation (a spline's walk that could not run), which sorts
-    /// nothing.
-    pub(super) fn on_carrier(
-        read: Result<MarginDiag, CarrierRefusal>,
-    ) -> Option<Result<Gap, Indeterminate>> {
-        match read {
-            Ok(_) => Some(Ok(Gap(Within::Zero))),
-            Err(refused) => refused
-                .escalation()
-                .ok()
-                .and_then(|diag| Self::escalated(diag).met()),
         }
     }
 

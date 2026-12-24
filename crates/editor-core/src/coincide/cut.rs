@@ -9,8 +9,9 @@
 //!
 //! What goes in is decided here once ([`cut`]). A cut that leaves out
 //! something a proof needs answers otherwise than the whole document
-//! would, the same way every time. It cannot answer for a document that
-//! has changed since.
+//! would, the same way every time, so the rows that hold the two alike
+//! compare it with a door that cuts nothing ([`Cut::whole`]). It cannot
+//! answer for a document that has changed since.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -42,6 +43,16 @@ impl Cut {
     pub(super) fn of(doc: &ProfileDoc, seeds: &Seeds) -> Self {
         let (doc, absent) = cut(doc, seeds);
         Self { doc, absent }
+    }
+
+    /// `doc`, nothing cut from it: what a proof on a cut is held to say
+    /// the same as.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(super) fn whole(doc: &ProfileDoc) -> Self {
+        Self {
+            doc: doc.clone(),
+            absent: Seeds::default(),
+        }
     }
 
     /// **Whether the cut is alike in two documents that differ by

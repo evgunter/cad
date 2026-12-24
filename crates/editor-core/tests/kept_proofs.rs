@@ -30,6 +30,7 @@ type Rows = Vec<(RecipeNodeId, Vec<NamedCoincidence>)>;
 
 fn evaluated(doc: &ProfileDoc, opts: &EvalOptions) -> Evaluation<f64> {
     editor_core::evaluate(doc, None, &CancelToken::new(), opts, Tol::witness())
+        .expect("nothing stopped the run")
 }
 
 /// The rows of `doc`, evaluated.
@@ -867,6 +868,11 @@ fn sequence(seed: u64, steps: usize, keep: impl Fn(&mut Rows)) {
             "seed {seed:#x}, step {step}: a kept answer is not the answer now"
         );
         assert_eq!(now.unkept(&kept), vec![], "seed {seed:#x}, step {step}");
+        assert_eq!(
+            now.proved(&kept),
+            now.proved(&KeptProofs::uncut()),
+            "seed {seed:#x}, step {step}: a proof on a cut says otherwise than on the document"
+        );
         doc = randomly(&mut rng, &scene, &doc, &history);
         history.push(doc.clone());
     }
@@ -907,6 +913,14 @@ fn every_corpus_documents_edit_keeps_only_the_answer_the_door_would_give() {
             continue;
         };
         let (before, after) = (Asked::of(&cd.doc), Asked::of(&after.doc));
+        for asked in [&before, &after] {
+            assert_eq!(
+                asked.proved(&KeptProofs::default()),
+                asked.proved(&KeptProofs::uncut()),
+                "{}: a proof on a cut says otherwise than on the document",
+                cd.name
+            );
+        }
         let again = asked_after(&before, &after).len();
         println!("{}: {again} of {} asked again", cd.name, after.all().len());
     }
