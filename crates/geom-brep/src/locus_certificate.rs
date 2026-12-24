@@ -62,7 +62,7 @@ use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
 use geom_core::{CertifiedBounds, Certifies, Real, Witness};
 
-use crate::certify::{CertifyError, NurbsLane, from_plane_nurbs, reading_of};
+use crate::certify::{NurbsLane, reading_of};
 use crate::edge_nurbs::AnalyticRung3Refusal;
 use crate::ssi::SsiError;
 use crate::ssi::certify::{
@@ -563,185 +563,6 @@ impl<T: Real> LocusCertificate<T> {
     }
 }
 
-/// **C2's limbs of an edge that crosses a spline wall**, held with
-/// everything they read: the carrier as the door's checks read it, the
-/// edge's interval, the surface pair and the band. The extent that levers
-/// limb 3 is a function of the first two ([`crate::edge_extent_inf`]) and
-/// is taken here, so no caller states another.
-///
-/// It is read for that question alone and never for a piece of it
-/// ([`Self::answers`]), where a [`LocusCertificate`] covers every piece of
-/// its span: these limbs decide the crossing angle and the tube at the
-/// edge's own extent, and a piece is shorter.
-///
-/// Its fields are private and its one constructor runs the limbs, so what
-/// it holds cannot be another edge's; nothing in it changes once made. It
-/// lives as long as an edge's [`crate::Certificate`] holds it, and shares
-/// the edge's own nets.
-#[derive(Clone, Debug)]
-pub(crate) struct WallLimbs<T: Real>(Arc<WallProof<T>>);
-
-/// What the limbs read, and what they left.
-#[derive(Debug)]
-struct WallProof<T: Real> {
-    carrier: Curve3<T>,
-    params: (T, T),
-    /// The analytic partner first, or the two walls in the description's
-    /// order.
-    pair: [Surface<T>; 2],
-    band: Band,
-    left: WallBounds,
-    /// The decisions the limbs recorded, which a read replays.
-    recorded: Replayable,
-    /// Whether the pin has proved these limbs again.
-    #[cfg(any(test, feature = "read-pins-testing"))]
-    proved_again: std::sync::OnceLock<()>,
-}
-
-/// The numbers a [`crate::Certificate`] folds from the limbs, in metres.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct WallBounds {
-    /// Limb 1's ([`crate::PlaneNurbsLimbs::on_locus_max`]).
-    pub(crate) on_locus_max: f64,
-    /// Limb 2's ([`crate::PlaneNurbsLimbs::hull_sup`]).
-    pub(crate) hull_sup: f64,
-}
-
-impl WallBounds {
-    /// The two numbers' bits.
-    #[cfg(any(test, feature = "test-support", feature = "read-pins-testing"))]
-    fn bits(self) -> [u64; 2] {
-        [self.on_locus_max, self.hull_sup].map(f64::to_bits)
-    }
-}
-
-impl<T: Real> WallLimbs<T> {
-    /// What the limbs left.
-    pub(crate) fn bounds(&self) -> WallBounds {
-        self.0.left
-    }
-
-    /// Whether these limbs were run on just this question: every number
-    /// the same ([`Real::same_value`]; module docs), a spline surface's
-    /// too where the two are not one allocation.
-    fn answers(
-        &self,
-        carrier: &Curve3<T>,
-        (t0, t1): (T, T),
-        [a, b]: [&Surface<T>; 2],
-        band: Band,
-    ) -> bool {
-        let held = &*self.0;
-        let same = |x: &Surface<T>, y: &Surface<T>| {
-            x.shares_content_by(y, T::same_value)
-                || match (x, y) {
-                    (Surface::Nurbs(x), Surface::Nurbs(y)) => x.same_values(y, T::same_value),
-                    (Surface::Approx(x), Surface::Approx(y)) => x.same_values(y, T::same_value),
-                    _ => false,
-                }
-        };
-        held.band == band
-            && held.params.0.same_value(t0)
-            && held.params.1.same_value(t1)
-            && held.carrier.same_content_by(carrier, T::same_value)
-            && same(&held.pair[0], a)
-            && same(&held.pair[1], b)
-    }
-
-    /// Whether `other` holds the same limbs, every field.
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn stored_numbers_equal<U: Real>(&self, other: &WallLimbs<U>) -> bool {
-        use geom_core::scalar_map::stored_numbers as n;
-        let (ours, theirs) = (&*self.0, &*other.0);
-        n(&ours.carrier) == n(&theirs.carrier)
-            && n(&ours.params) == n(&theirs.params)
-            && n(&ours.pair) == n(&theirs.pair)
-            && ours.band == theirs.band
-            && ours.left.bits() == theirs.left.bits()
-            && ours.recorded == theirs.recorded
-    }
-}
-
-// bounds: limbs — C2, a certificate's constructor runs the limbs on the question it holds
-impl<T: Certifies + CertifiedBounds> WallLimbs<T> {
-    /// The limbs run on one question.
-    fn run(
-        carrier: &Curve3<T>,
-        params: (T, T),
-        [a, b]: [&Surface<T>; 2],
-        band: Band,
-        lane: NurbsLane<T>,
-    ) -> Result<WallBounds, CertifyError> {
-        let extent = crate::edge_extent_inf(carrier, params.0, params.1);
-        let limbs = match (a.spline_chart(), b.spline_chart()) {
-            (None, Some(wall)) => lane.limbs(carrier, params, a, wall, extent, band),
-            (Some(a), Some(b)) => lane.pair_limbs(carrier, params, a, b, extent, band),
-            (_, None) => return Err(CertifyError::Unimplemented),
-        }
-        .map_err(from_plane_nurbs)?;
-        Ok(WallBounds {
-            on_locus_max: limbs.on_locus_max,
-            hull_sup: limbs.hull_sup,
-        })
-    }
-
-    /// **An edge's limbs**: the first of `held` that answers for it, or
-    /// the limbs run here ([`read_or_derive`]).
-    ///
-    /// # Errors
-    ///
-    /// The limbs' refusal, where nothing held answers.
-    pub(crate) fn of_edge<'a>(
-        held: impl IntoIterator<Item = &'a Self>,
-        carrier: &Curve3<T>,
-        params: (T, T),
-        pair: [&Surface<T>; 2],
-        band: Band,
-        lane: NurbsLane<T>,
-    ) -> Result<Self, CertifyError>
-    where
-        T: 'a,
-    {
-        let run = || Self::run(carrier, params, pair, band, lane);
-        read_or_derive(
-            Certified::Wall,
-            held.into_iter()
-                .filter(|held| held.answers(carrier, params, pair, band))
-                .map(|held| Held {
-                    certificate: held.clone(),
-                    recorded: &held.0.recorded,
-                    #[cfg(any(test, feature = "read-pins-testing"))]
-                    proved_again: Some(&held.0.proved_again),
-                }),
-            || {
-                let (left, recorded) = k_stats::run_replayable(run);
-                left.map(|left| {
-                    Self(Arc::new(WallProof {
-                        carrier: carrier.clone(),
-                        params,
-                        pair: pair.map(Surface::clone),
-                        band,
-                        left,
-                        recorded,
-                        #[cfg(any(test, feature = "read-pins-testing"))]
-                        proved_again: std::sync::OnceLock::new(),
-                    }))
-                })
-            },
-            |_held| {
-                #[cfg(any(test, feature = "read-pins-testing"))]
-                return match run() {
-                    Ok(again) if again.bits() == _held.bounds().bits() => None,
-                    Ok(again) => Some(format!("{again:?}")),
-                    Err(e) => Some(format!("{e:?}")),
-                };
-                #[cfg(not(any(test, feature = "read-pins-testing")))]
-                None
-            },
-        )
-    }
-}
-
 /// Which certificate [`read_or_derive`] is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Certified {
@@ -749,8 +570,6 @@ pub enum Certified {
     Locus,
     /// A pcurve row's certificate.
     Row,
-    /// The limbs of an edge that crosses a spline wall ([`WallLimbs`]).
-    Wall,
 }
 
 /// **How often each certificate was read and derived on this thread**,
@@ -763,7 +582,7 @@ pub mod counts {
     use core::cell::Cell;
 
     std::thread_local! {
-        static COUNTS: Cell<[(u64, u64); 3]> = const { Cell::new([(0, 0); 3]) };
+        static COUNTS: Cell<[(u64, u64); 2]> = const { Cell::new([(0, 0); 2]) };
     }
 
     pub(super) fn tally(kind: Certified, read: bool) {

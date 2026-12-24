@@ -78,7 +78,7 @@ use crate::dihedral::{
 };
 use crate::implicit::implicit_residual;
 use crate::keys::{SurfaceKey, SurfaceMiss};
-use crate::locus_certificate::{LocusCertificate, WallLimbs};
+use crate::locus_certificate::LocusCertificate;
 use crate::pcurve_cache::IncidenceDoor as _;
 use crate::pcurve_cache::{Pcurve, PcurveCertifyError, PcurveCheck, StatedDoor, chart_pcurve_over};
 use crate::recourse::{
@@ -2693,7 +2693,6 @@ impl<T: Real> EdgeCurveSpec<T> {
 /// form, which prints the schedule, the residual and a bound that is
 /// not zero. The locus is left out: it is the proof of a curve the edge
 /// lies on, whichever one covered the edge, and no number of the edge's.
-/// So are a spline wall's limbs, whose numbers are in the bound.
 #[derive(Clone)]
 pub struct Certificate<T: Real> {
     /// The sample count of the schedule that ran ([`CERT_SAMPLES`]).
@@ -2747,9 +2746,6 @@ pub struct Certificate<T: Real> {
     /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
     /// description.
     locus: Option<LocusCertificate<T>>,
-    /// C2's limbs with all they read, where the edge crosses a spline
-    /// wall ([`WallLimbs`]): `None` on every other description.
-    wall: Option<WallLimbs<T>>,
 }
 
 impl<T: Real> core::fmt::Debug for Certificate<T> {
@@ -2760,7 +2756,6 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
             limb_sup,
             ends: _,
             locus: _,
-            wall: _,
         } = self;
         let mut out = f.debug_struct("Certificate");
         out.field("samples", samples)
@@ -3128,20 +3123,14 @@ impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
     where
         T: geom_core::Certifies + geom_core::CertifiedBounds,
     {
-        // Typed before the calls: rustc does not finish inferring them.
-        let mut kept: KeptProofs<'_, T> = KeptProofs::default();
-        for held in self.kept {
-            match held {
-                Kept::Edge(held) => {
-                    let certificate: &Certificate<T> = T::held(held);
-                    kept.keep(certificate);
-                }
-                Kept::Component(held) => {
-                    let locus: &LocusCertificate<T> = T::held(held);
-                    kept.locus.push(locus);
-                }
-            }
-        }
+        let kept: Vec<&LocusCertificate<T>> = self
+            .kept
+            .iter()
+            .filter_map(|kept| match kept {
+                Kept::Edge(held) => T::held(held).locus(),
+                Kept::Component(held) => Some(T::held(held)),
+            })
+            .collect();
         run_checks(
             self.minted,
             self.start,
@@ -3152,30 +3141,6 @@ impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
             self.band,
             &kept,
         )
-    }
-}
-
-/// **The proofs a door hands the checks to read**, each where it answers
-/// for the edge: what the [`Kept`] it was given hold.
-struct KeptProofs<'a, T: Real> {
-    locus: Vec<&'a LocusCertificate<T>>,
-    wall: Vec<&'a WallLimbs<T>>,
-}
-
-impl<T: Real> Default for KeptProofs<'_, T> {
-    fn default() -> Self {
-        Self {
-            locus: Vec::new(),
-            wall: Vec::new(),
-        }
-    }
-}
-
-impl<'a, T: Real> KeptProofs<'a, T> {
-    /// Every proof an edge's certificate holds.
-    fn keep(&mut self, held: &'a Certificate<T>) {
-        self.locus.extend(&held.locus);
-        self.wall.extend(&held.wall);
     }
 }
 
@@ -3400,8 +3365,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         stated: Option<&StatedImage<T>>,
     ) -> Result<Self, CertifyError> {
         let minted = MintedEdge::of(spec, (start, end), &surfaces, band)?;
-        let kept = KeptProofs::default();
-        let certificate = run_checks(&minted, start, end, reach, lane, stated, band, &kept)?;
+        let certificate = run_checks(&minted, start, end, reach, lane, stated, band, &[])?;
         Ok(minted.holding(T::carried(certificate)))
     }
 
@@ -3455,10 +3419,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         stated: Option<&StatedImage<T>>,
     ) -> Result<Certificate<T>, CertifyError> {
         let minted = MintedEdge::of(self.restated_spec(), (start, end), &surfaces, band)?;
-        let certificate: &Certificate<T> = T::held(&self.certificate);
-        let mut kept: KeptProofs<'_, T> = KeptProofs::default();
-        kept.keep(certificate);
-        run_checks(&minted, start, end, reach, lane, stated, band, &kept)
+        let kept = T::held(&self.certificate).locus();
+        run_checks(
+            &minted,
+            start,
+            end,
+            reach,
+            lane,
+            stated,
+            band,
+            kept.as_slice(),
+        )
     }
 }
 
@@ -4080,7 +4051,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     /// The lane's limbs for a declared carrier of any kind between a
     /// residual partner (a plane, sphere, cylinder, cone or torus) and a NURBS
     /// wall, over the edge's interval `params`.
-    pub(crate) fn limbs(
+    fn limbs(
         self,
         carrier: &Curve3<T>,
         params: (T, T),
@@ -4108,7 +4079,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
 
     /// The lane's limbs for a declared carrier of any kind between two
     /// spline charts ([`crate::nurbs_pair_limbs`]), over `params`.
-    pub(crate) fn pair_limbs(
+    fn pair_limbs(
         self,
         carrier: &Curve3<T>,
         params: (T, T),
@@ -5074,9 +5045,9 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
 impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
     /// **Which of this edge's stored fields differ from `other`'s**,
     /// every field named, the two `Debug` leaves out included (the
-    /// reading, and the certificate's proofs): each scalar by its `Debug`
+    /// reading, and the certificate's locus): each scalar by its `Debug`
     /// ([`geom_core::scalar_map::stored_numbers`]), the turn and the
-    /// certificate by theirs, and each proof by its support's stored
+    /// certificate by theirs, and the locus by its support's stored
     /// numbers. Empty where the two store the same numbers.
     #[must_use]
     pub fn stored_differences<U: geom_core::CertifiedEnclosure>(
@@ -5126,17 +5097,6 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
             match (
                 T::held(certificate).locus(),
                 U::held(&other.certificate).locus(),
-            ) {
-                (None, None) => true,
-                (Some(a), Some(b)) => a.stored_numbers_equal(b),
-                _ => false,
-            },
-        );
-        differ(
-            "wall limbs",
-            match (
-                &T::held(certificate).wall,
-                &U::held(&other.certificate).wall,
             ) {
                 (None, None) => true,
                 (Some(a), Some(b)) => a.stored_numbers_equal(b),
@@ -5696,7 +5656,7 @@ fn named_by_parallelism<T: Decide>(
 /// escalation or the poisoned aggregate, which no schedule point
 /// carries, names none ([`NOT_A_SAMPLE`]). The per-sample refusal keeps
 /// its sample and the length that levered its angle.
-pub(crate) fn from_plane_nurbs(e: crate::edge_nurbs::PlaneNurbsRefusal) -> CertifyError {
+fn from_plane_nurbs(e: crate::edge_nurbs::PlaneNurbsRefusal) -> CertifyError {
     use crate::edge_nurbs::PlaneNurbsRefusal as P;
     match e {
         P::NotTransverse {
@@ -6672,7 +6632,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     lane: NurbsLane<T>,
     stated: Option<&StatedImage<T>>,
     band: Band,
-    kept: &KeptProofs<'_, T>,
+    kept: &[&LocusCertificate<T>],
 ) -> Result<Certificate<T>, CertifyError> {
     let stored = &minted.spec.carrier;
     let spec = minted.read();
@@ -7153,39 +7113,31 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         tube_separated(tangent_kappa_min, drift, arm, band)?;
     }
 
-    // ---- Intersection with a spline wall, over a carrier of any kind: a
-    // residual × NURBS pair (a plane, sphere, cylinder, cone or torus
-    // beside a spline chart) or two charts. The whole declare-and-check
-    // certificate (C2's three limbs, limbs 1–2 reading the carrier through
-    // the carrier-enclosure door) — the partner's closed-form residual, the
-    // certified foot residual on each wall, the between-samples sup bound,
-    // the per-sample transversality and the uniqueness tube, a pair's the
-    // two-chart one. The transversality is levered and the tube sized at
-    // the edge's own extent, beside the analytic arms' faces' `reach`. The
-    // lane refuses typed WITH its measured bound; a transversality failure
-    // lands in this module's existing vocabulary, exactly as the analytic
-    // arm's does. ----
-    let wall = match &resolved {
-        Resolved::ResidualNurbs {
-            partner: a,
-            wall: b,
-            ..
-        }
-        | Resolved::PairNurbs { a, b, .. } => {
-            let limbs = WallLimbs::of_edge(
-                kept.wall.iter().copied(),
-                &spec.carrier,
-                (t0, t1),
-                [a, b],
-                band,
-                lane,
-            )?;
-            record_limb(limbs.bounds().on_locus_max);
-            record_limb(limbs.bounds().hull_sup);
-            Some(limbs)
-        }
-        _ => None,
-    };
+    // The spline lanes lever their transversality and size their
+    // uniqueness tube at the edge's own extent, beside the analytic
+    // arms' faces' `reach`.
+    let extent = crate::edge_extent_inf(&spec.carrier, t0, t1);
+    // ---- Intersection, a residual × NURBS pair (a plane, sphere,
+    // cylinder, cone or torus beside a spline chart), over a carrier of
+    // any kind: the whole declare-and-check certificate (C2's three
+    // limbs, limbs 1–2 reading the carrier through the
+    // carrier-enclosure door) — the partner's closed-form residual,
+    // the certified foot residual on the wall, the between-samples
+    // sup bound, the per-sample transversality and the uniqueness
+    // tube. The lane refuses typed WITH its measured bound; a
+    // transversality failure lands in this module's existing
+    // vocabulary, exactly as the analytic arm's does. ----
+    if let Resolved::ResidualNurbs { partner, wall, .. } = &resolved {
+        // `residual_nurbs_pair` admits only a wall with a chart.
+        let Some(wall) = wall.spline_chart() else {
+            return Err(CertifyError::Unimplemented);
+        };
+        let limbs = lane
+            .limbs(&spec.carrier, (t0, t1), partner, wall, extent, band)
+            .map_err(from_plane_nurbs)?;
+        record_limb(limbs.on_locus_max);
+        record_limb(limbs.hull_sup);
+    }
 
     // ---- OnPair, plane × NURBS, over a carrier of any kind: the lane's
     // incidence on both operands (limbs 1–2), and nothing about how
@@ -7211,6 +7163,20 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         record_limb(incidence.hull_sup);
     }
 
+    // ---- Intersection, NURBS × NURBS, over a carrier of any kind:
+    // the same lane's certificate against both charts, its tube the
+    // two-chart one. ----
+    if let Resolved::PairNurbs { a, b, .. } = &resolved {
+        let (Some(a), Some(b)) = (a.spline_chart(), b.spline_chart()) else {
+            return Err(CertifyError::Unimplemented);
+        };
+        let limbs = lane
+            .pair_limbs(&spec.carrier, (t0, t1), a, b, extent, band)
+            .map_err(from_plane_nurbs)?;
+        record_limb(limbs.on_locus_max);
+        record_limb(limbs.hull_sup);
+    }
+
     // ---- Intersection under a shared row (D2's structural selector):
     // each wall's certificate of its own row image, limbs 1 and 2 on
     // that chart (C2), and the row's contact class over the whole row:
@@ -7221,8 +7187,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
         let walls = &**walls;
-        // The row's crossing is levered at the edge's own extent.
-        let extent = crate::edge_extent_inf(&spec.carrier, t0, t1);
         // An analytic row is read clear of its chart's singular points
         // first: past one, its image certificate reads a chart whose
         // normal the contact reading's premise does not hold on.
@@ -7333,7 +7297,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             };
             Some(
                 LocusCertificate::of_edge(
-                    &kept.locus,
+                    kept,
                     (stored, &spec.carrier),
                     (t0, t1),
                     [surf1, surf2],
@@ -7452,7 +7416,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         limb_sup,
         ends,
         locus,
-        wall,
     })
 }
 
