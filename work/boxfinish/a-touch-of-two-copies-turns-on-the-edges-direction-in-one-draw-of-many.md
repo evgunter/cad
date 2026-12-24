@@ -4,7 +4,7 @@ kind: issue
 title: Whether two copies touch turns on the edge's direction in a rare draw, so a geom-brep fast row goes red on about 2% of its seeds
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 
