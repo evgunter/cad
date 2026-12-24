@@ -92,25 +92,22 @@ the direction. The rest are chart phases and the crests and roots of harmonics.
 
 **The re-chart no longer stands in front of it** (2026-12-24): `work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`
 is closed, and the disc holds the `f64` record over ±1e-6 without this rule. The rule
-still finishes no document by itself.
+still finishes no document by itself, nor with one witness for a shared run beside it.
 
-**What refuses once the rule is on: two arcs' meetings, and no ray test**
-(2026-12-24, main `265e7a7d604`). The ray test reads its paths in turn: a path left
-open is set aside, and a later one answered in every walk traced.
+**What refuses once the rule is on** (2026-12-24). Discs of height 1 on one of
+radius 1, one variable boxed, union and intersection at ±1e-4, ±1e-3 and ±1e-2:
 
-Discs of height 1 on one of radius 1, one variable boxed, union and intersection:
-
-| | runs | lost to the ray test |
+| pose | rule alone, main `265e7a7d604` | rule and one witness for a shared run (`curve_pair::closed` stops at the first) |
 |---|---|---|
-| main `cc38bd4eac3`, ten poses or parts of them, ±1e-6 to ±1e-2 | 77 | 0 |
-| with the rule, five poses, ±1e-4 to ±1e-2 | 30 | 0 |
+| stacked halves, 0.7 rad | `MeetRead::Same`, two rims' meetings, `[0, 3.0e-6]` at ±1e-3 | `RuledRegionRead::Component`, a ray walk no path of which answers |
+| stacked halves, 1.9 rad | `SpanRead::EndChord`, the same place, `[0, 1.8e-6]` at ±1e-3 | the same |
+| stacked quarters, 0.3 rad | `EndpointEnd`, as above | not run to its end |
+| overlapping halves turned | `CurvedPierceUnsupported`, as on main at ±1e-6: a limit, not a margin | not run to its end |
+| half off centre, slid | this row's gap still, which the rule does not fold there; not traced | not run to its end |
 
-On main 30 of the 77 refuse on this row's gap. With the rule on:
-
-| pose | refuses on |
-|---|---|
-| stacked halves, 0.7 rad | `MeetRead::Same`, two rims' meetings (`CurvedPierceEscalated`), `[0, 3.0e-6]` at ±1e-3 |
-| stacked halves, 1.9 rad | `SpanRead::EndChord`, the same place, `[0, 1.8e-6]` at ±1e-3 |
-| stacked quarters, 0.3 rad | `EndpointEnd`, as above |
-| overlapping halves turned | `CurvedPierceUnsupported`, as on main at ±1e-6: a limit, not a margin |
-| half off centre, slid | this row's gap still, which the rule does not fold there; not traced |
+So the ray test is what stands behind the two others for the stacked halves, at every
+width tried. The point it is asked about is the lower disc's own seam vertex, which
+lies on the upper disc's rim: the point's own parallel is that rim, so the round paths
+graze, and every ruling path meets one crossing left open. Without the rule no leaf
+is lost there: main `cc38bd4eac3`, 77 runs over ten poses or parts of them, 30 of
+which refuse on this row's gap.
