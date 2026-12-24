@@ -64,6 +64,20 @@ pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
     Kind::of(carrier).sup()
 }
 
+/// **The parameter `metres` of the carrier spans at most**: over
+/// [`speed_inf`]'s floor, so any two parameters further apart than this
+/// are ends of a longer arc. `None` where the floor is not shown positive
+/// at every value it stands for ([`geom_core::structure_ascends`]), or the
+/// quotient passes the scalar's range: a spline's floor may be zero,
+/// negative or poison on a regular curve, and then no parameter step is
+/// known to span the length, and a reader reads the whole carrier.
+pub fn param_reach<T: SpanLocate>(carrier: &crate::Curve3<T>, metres: T) -> Option<T> {
+    let floor = speed_inf(carrier).get();
+    let reach = metres / floor;
+    (geom_core::structure_ascends(T::zero(), floor) && geom_core::is_finite_length(reach))
+        .then_some(reach)
+}
+
 /// **The speed floor a span on a periodic carrier is decided at**, the
 /// one spelling certification's check 2 and the conic readers share: a
 /// circle's radius, an ellipse's smaller semi-axis

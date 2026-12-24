@@ -3312,12 +3312,10 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// ([`SplineArc::of_section`]), which the ring lane's closing reads.
 ///
 /// *But for a net on a spline wall*, whose chord holds the net cut to its
-/// span ([`cut_arc`]): what reads an edge there (its own proof, its image
-/// on the wall, and the volume of the face it trims) reads the stored net
-/// over its whole domain, and no component's certificate, so the whole
-/// curve would be charged to each chord of it and a volume refused
-/// (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`,
-/// `work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`).
+/// span ([`cut_arc`]): an edge's own proof there and its image on the
+/// wall read the stored net over its whole domain, and no component's
+/// certificate, so the whole curve would be charged to each chord of it
+/// (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
 /// Both solids' chords are cut from the one carrier, over the one span.
 ///
 /// A closed-form component (a line, a circle, an ellipse or a spiric

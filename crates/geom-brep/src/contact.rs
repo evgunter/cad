@@ -3413,7 +3413,11 @@ mod tests {
                 arm,
             );
             let cause = got.expect_err("no arm decides the crossing");
-            assert_eq!(cause.predicate, Some(ContactRead::Crossing.key()), "{at}");
+            assert_eq!(
+                cause.predicate,
+                Some(ContactRead::Crossing.erased()),
+                "{at}"
+            );
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]), "{at}");
         }
         for arm in [None, Some(3.0 * band().zero())] {
@@ -3522,7 +3526,7 @@ mod tests {
             let named: Vec<_> = log.iter().map(|e| e.predicate).collect();
             assert_eq!(
                 named,
-                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.key())),
+                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.erased())),
                 "{at}"
             );
             assert_eq!(format!("{cause:?}"), format!("{:?}", log[0]), "{at}");
@@ -3908,7 +3912,7 @@ mod tests {
             let cause = got
                 .expect("a row against a plane")
                 .expect_err("the wall leaves its row in no direction");
-            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.key()));
+            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
             let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
             assert_eq!(
                 format!("{logged:?}"),
@@ -4271,7 +4275,7 @@ mod tests {
             ] {
                 let mut of = decisions
                     .iter()
-                    .filter(|d| d.predicate == name.key())
+                    .filter(|d| d.predicate == name.erased())
                     .peekable();
                 assert!(of.peek().is_some(), "{name:?}: no wall decided it");
                 assert!(of.all(|d| d.asks == asks), "{name:?}: not {asks:?}");
@@ -4323,7 +4327,7 @@ mod tests {
                 assert!(got.is_ok(), "{name:?}: {got:?}");
                 let read: Vec<f64> = decisions
                     .iter()
-                    .filter(|d| d.predicate == name.key() && d.sign != Some(Sign::Negative))
+                    .filter(|d| d.predicate == name.erased() && d.sign != Some(Sign::Negative))
                     .filter_map(|d| d.value)
                     .collect();
                 let (least, most) = read
