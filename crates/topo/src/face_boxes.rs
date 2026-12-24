@@ -344,8 +344,11 @@ impl<T: Real> HeldBoxes<T> {
             .get()
             .filter(|(boxes, _)| boxes.faces.band == band)
             .map(|(boxes, record)| (Arc::clone(boxes), record));
-        let same =
-            |a: &Arc<BodyBoxes<T>>, b: &Arc<BodyBoxes<T>>| format!("{a:?}") == format!("{b:?}");
+        // By text, since a poison box equals nothing; the rings' boxes are
+        // made as they are asked for, so one reading may hold more of them.
+        let text =
+            |b: &BodyBoxes<T>| format!("{:?} {:?} {:?}", b.faces.faces, b.faces.boxes, b.reach);
+        let same = |a: &Arc<BodyBoxes<T>>, b: &Arc<BodyBoxes<T>>| text(a) == text(b);
         match replay_or_derive(held, || Arc::new((reads.faces)(body, band)), same) {
             Got::Held(boxes) => boxes,
             Got::Derived(boxes, record) => {

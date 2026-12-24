@@ -1648,7 +1648,9 @@ fn point_in_face_near<T: geom_brep::ScalarLanes>(
             continue;
         }
         #[cfg(any(test, feature = "test-support"))]
-        note_read();
+        if near.is_some() {
+            note_read();
+        }
         let read = point_in_loop_projected(lp, normal, p, band).map_err(|e| match e {
             PointInLoopError::Uncrossable(cause) => {
                 PointInSolidError::EdgeCarrierUnsupported { face, cause }
@@ -1905,14 +1907,15 @@ std::thread_local! {
     static READ: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// Counts one face resolved for a query, or one loop walked for a point.
+/// Counts one face resolved for a query that reads what is near, or one
+/// loop walked for its point.
 #[cfg(any(test, feature = "test-support"))]
 fn note_read() {
     READ.with(|n| n.set(n.get() + 1));
 }
 
-/// **How many faces queries resolved, and loops of planar faces they
-/// walked, while `work` ran** on this thread.
+/// **How many faces the queries that read what is near resolved, and
+/// loops of planar faces they walked, while `work` ran** on this thread.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn reads_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
     let before = READ.with(core::cell::Cell::get);
@@ -1987,7 +1990,9 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
             Entry::Occupied(held) => held.into_mut(),
             Entry::Vacant(open) => {
                 #[cfg(any(test, feature = "test-support"))]
-                note_read();
+                if self.sel.near.is_some() {
+                    note_read();
+                }
                 open.insert(face_geo(self.sel.body, face, &self.sel.charts, self.band)?)
             }
         })

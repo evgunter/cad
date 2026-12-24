@@ -1690,8 +1690,8 @@ pub mod test_support {
             .collect()
     }
 
-    /// How many faces point-in-solid queries resolved, and loops they
-    /// walked, while `work` ran on this thread
+    /// How many faces the point-in-solid queries that read what is near
+    /// resolved, and loops they walked, while `work` ran on this thread
     /// (`crate::solid_contain::reads_during`).
     pub fn point_reads_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
         crate::solid_contain::reads_during(work)
