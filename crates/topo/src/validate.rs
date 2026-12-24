@@ -20481,11 +20481,12 @@ mod tests {
                 // The two part past so fine a band farther out than the walk
                 // reaches
                 // (`work/lever/two-edges-of-two-splines-spend-their-budget-past-a-tenth-of-a-metre.md`).
+                let [word] = &words[..] else {
+                    panic!("the one corner is unread: {words:?}");
+                };
                 assert!(
-                    words
-                        .iter()
-                        .all(|w| w.starts_with("PinchCornerUnread") && w.contains("Budget")),
-                    "{words:?}"
+                    word.starts_with("PinchCornerUnread") && word.contains("Budget"),
+                    "{word}"
                 );
                 return;
             }

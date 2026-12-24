@@ -83,3 +83,10 @@ Measured at `067bb6e8` with the FLUSH red fixed
 - **Why that pair is unglued.** The glue door reads the slab's and the fill's end faces (`x = 1`, 0.3 × w) on the carrier ladder's parallel rung, `bool_plane_parallel`. That read is in band, at `1.19e-9` and `1.06e-9` against zero `1e-9`, so the door leaves the pair unglued, and the corner refuses it as SEAL's corner suite does.
 - **Rounding decides it.** At 10.5 and 15ε turned, and in every aligned and moved pose, the same pair reads Zero and glues. Both carriers are fitted from corners `w` apart in one direction, so their normals carry rounding near `u·|p|/w`, about `1e-8` rad. That is this row's hypothesis, on the carriers rather than a sector direction.
 - **The moved pose now builds at every width.** This row's "fitting the planes from corners is not the cause" was read while the moved channel still refused. On this head, the one refusal left is in the fitted pose.
+
+## The turned 12ε channel builds (2026-12-24)
+
+With every corner read by its edges (`geom_brep::claim::corner`), the five
+runs of the turned 12ε channel build at ε 1e-9, at their volumes and tier 3′,
+and the row above wants every run to build. The direction's source is still
+not located.

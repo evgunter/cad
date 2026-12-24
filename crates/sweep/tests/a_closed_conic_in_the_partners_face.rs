@@ -1201,7 +1201,7 @@ fn one_shell_or_gap_at(
 /// and bends into it**: the kept copy's rim, tangent inside the dropped
 /// copy's, leaves their touch along the dropped face's boundary edge at
 /// first order, and the cut places it in the corner it stands in
-/// further on (`geom_brep::claim::corner_holds`). `A ∩ B` of the
+/// further on (`geom_brep::claim::corner::corner_holds`). `A ∩ B` of the
 /// two-arc rods of
 /// [`a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit`],
 /// `B` over `z ∈ [0, 0.5]`, keeps `A`'s floor and cuts `B`'s along `A`'s
@@ -2575,6 +2575,60 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
                 _ => topo::subtract(x, y, tol()),
             };
             reads_as(&format!("{op}, one segment {one}"), r, want, reads);
+        }
+    }
+}
+
+/// **Two shafts through one plate, leaning alike and touching along a
+/// line**: a boss on the plate's top cut from one, a hole through the plate
+/// cut by the other, inside its section and outside it. Their rims are
+/// ellipses in the top that leave the touch along one tangent, and the
+/// walls stand square to the top there only where the shafts lean across the
+/// line of their centres. Every operation answers at its volume.
+#[test]
+fn the_rims_of_two_leaning_shafts_that_touch_build_every_op() {
+    const LEAN: f64 = 0.3;
+    let (boss_r, hole_r) = (0.3_f64, 0.1_f64);
+    let cut = |r: Result<BooleanResult<f64>, BooleanError>| {
+        r.unwrap().body().expect("a body is left").body.clone()
+    };
+    let slab = fin(
+        "the slab",
+        brick((-2.0, 2.0), (-2.0, 2.0), (0.0, 0.5), tol()),
+    );
+    let plate = plate();
+    // A shaft's section by the top is longer than round by its lean.
+    let section = |r: f64| PI * r * r / LEAN.cos();
+    let (boss_v, holed_v) = (0.5 * section(boss_r), 2.0 - 0.5 * section(hole_r));
+    for turn in [0.0_f64, 0.02, 0.3, FRAC_PI_2, 2.5] {
+        let about = Vec3::new(turn.cos(), turn.sin(), 0.0);
+        let lean = Affine3::rotation_about_axis(Point3::origin(), about, LEAN);
+        let shaft = |centre: Vec3<f64>, r: f64, azimuth: f64| {
+            let body = extruded(vec![circle(0.0, 0.0, r, azimuth)], -2.0, 4.0);
+            let there = moved(&moved(&body, &lean), &Affine3::translation(centre));
+            fin("a shaft", there)
+        };
+        let [x, y, axis] =
+            [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|v| lean.transform_vec(v));
+        // Where the boss's section stands farthest along `x`: the azimuth
+        // the wall's normal has no `y` at, and the way there from the centre
+        // of a section, per metre of radius.
+        let azimuth = (-x.y).atan2(y.y);
+        let normal = x * azimuth.cos() + y * azimuth.sin();
+        let touch = normal - axis * (normal.z / axis.z);
+        let boss = cut(topo::intersect(
+            &shaft(Vec3::zero(), boss_r, azimuth),
+            &slab,
+            tol(),
+        ));
+        for (gap, facing) in [(boss_r - hole_r, 0.0), (boss_r + hole_r, PI)] {
+            let holed = cut(topo::subtract(
+                &plate,
+                &shaft(touch * gap, hole_r, azimuth + facing),
+                tol(),
+            ));
+            let what = format!("turned {turn}, centres {gap} apart");
+            every_op(&what, &boss, &holed, (boss_v, holed_v, 0.0));
         }
     }
 }

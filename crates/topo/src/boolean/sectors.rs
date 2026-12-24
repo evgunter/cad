@@ -1763,7 +1763,7 @@ fn sector_holds<T: geom_brep::ScalarLanes>(
     };
     let surface = carried.face.as_ref();
     let face = FaceAt {
-        surface: surface.ok_or(BooleanError::SectorCornerUnread { why: Unread::Wall })?,
+        surface: surface.ok_or(BooleanError::SectorCornerUnread { why: Unread::Face })?,
         normal: n.vec(),
     };
     let run = |bound| bound_run(carried.at, bound);
@@ -3015,8 +3015,10 @@ fn charged_read<T: Decide>(
 
 /// **A side past a tie is a curve's departure's**: where a curve ties with
 /// the face at first order and its departure was not read, the two bends at
-/// the vertex say which side it turns to and prove no point of it there, so
-/// a side they give is refused. On the face, the tie itself, stands.
+/// the vertex say which side it turns to and prove no point of it there, or
+/// say that they agree and prove nothing of what the curve does past them.
+/// Either is refused. A curve that lies on the face is read so by its
+/// departure.
 pub(super) fn unproved_bend<T: Decide>(
     code: SideCode,
     tie: Option<&OnReading>,
@@ -3025,14 +3027,12 @@ pub(super) fn unproved_bend<T: Decide>(
 ) -> Result<(), BooleanError> {
     let bent = unread.is_some_and(|e| !matches!(e.carrier, geom::Curve3::Line(_)));
     match tie {
-        Some(tie) if bent && code != SideCode::On => {
-            Err(BooleanError::CurvedSectorSideUnsupported {
-                verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
-                    margin: tie.decided.margin,
-                    band,
-                }),
-            })
-        }
+        Some(tie) if bent => Err(BooleanError::CurvedSectorSideUnsupported {
+            verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
+                margin: tie.decided.margin,
+                band,
+            }),
+        }),
         _ => Ok(()),
     }
 }
@@ -4529,6 +4529,153 @@ mod tests {
         };
         assert!(pair(1.0, 0.5), "the crescent");
         assert!(!pair(0.5, 1.0), "swapped: a touch");
+    }
+
+    /// The unit arc out of the origin along the unit `dir`, standing over it
+    /// (to `+z`).
+    fn over(dir: Vec3<f64>) -> EdgeRun<f64> {
+        let z = Vec3::unit_z();
+        EdgeRun {
+            carrier: geom::Curve3::circle(
+                Point3::origin() + z,
+                dir.cross(z),
+                geom_core::Size::fixture(1.0),
+                -z,
+            ),
+            params: (0.0, 0.5),
+            from: geom_brep::curve_pair::SpanEnd::Start,
+        }
+    }
+
+    /// A sector of the origin about `+z`, counterclockwise between two
+    /// edges, of a face on the plane `z = 0` or the unit ball resting on it.
+    fn between(edges: [EdgeRun<f64>; 2], ball: bool) -> BoolSector<f64> {
+        let (z, x) = (Vec3::unit_z(), Vec3::unit_x());
+        let face = if ball {
+            geom::Surface::Sphere {
+                frame: geom::Frame::new(Point3::origin() + z, z, x),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            }
+        } else {
+            geom::Surface::Plane {
+                frame: geom::Frame::new(Point3::origin(), z, x),
+            }
+        };
+        let [a, b] = edges
+            .each_ref()
+            .map(|e| e.carrier.deriv(e.params.0).normalize());
+        let [start, end] = edges.map(Some);
+        BoolSector {
+            carried: Some(std::sync::Arc::new(BoundCarriers {
+                start,
+                end,
+                face: Some(face),
+                at: Point3::origin(),
+                arm: None,
+            })),
+            ..sector([a.x, a.y, a.z], [b.x, b.y, b.z], [0.0, 0.0, 1.0])
+        }
+    }
+
+    fn straight(dir: Vec3<f64>) -> EdgeRun<f64> {
+        EdgeRun::along(Point3::origin(), geom_core::UnitVec3::squared(dir), 1.0)
+    }
+
+    /// **An edge that stands over a bound runs into the face past a divider
+    /// and not past an edge**, as one along the bound does.
+    #[test]
+    fn an_edge_over_a_bound_runs_into_the_face_where_the_bound_is_a_divider() {
+        let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+        let own = BoundSupport::Extent(geom_core::test_support::fixture_lever(1.0));
+        let divider = BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0));
+        for (dir, first) in [(x, true), (y, false)] {
+            for divided in [false, true] {
+                let mut s = between([straight(x), straight(y)], false);
+                if divided {
+                    *(if first {
+                        &mut s.start_reach
+                    } else {
+                        &mut s.end_reach
+                    }) = divider;
+                }
+                let into = runs_into(&s, (dir, own, Some(&over(dir))), band()).unwrap();
+                assert_eq!(into, divided, "over the first: {first}");
+            }
+        }
+    }
+
+    /// **Two faces that touch and part overlap where one's corner stands
+    /// over the other's**: a ball resting on a plane, both quartered along
+    /// the same two directions, and not where the ball's quarter is the next.
+    #[test]
+    fn a_corner_that_stands_over_another_overlaps_it() {
+        let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+        let floor = between([straight(x), straight(y)], false);
+        let above = between([over(x), over(y)], true);
+        let beside = between([over(y), over(-x)], true);
+        for (a, b, overlap) in [
+            (&floor, &above, true),
+            (&above, &floor, true),
+            (&floor, &beside, false),
+            (&beside, &floor, false),
+        ] {
+            assert_eq!(sector_overlap(a, b, band()).unwrap(), overlap);
+        }
+    }
+
+    /// **Two slivers along one ray overlap only where they do**: each
+    /// between two arcs that leave the origin along `+x` and bend up, listed
+    /// by curvature.
+    #[test]
+    fn two_slivers_along_one_ray_overlap_only_where_they_do() {
+        let (y, z) = (Vec3::unit_y(), Vec3::unit_z());
+        let bent = |k: f64| EdgeRun {
+            carrier: geom::Curve3::circle(
+                Point3::origin() + y / k,
+                z,
+                geom_core::Size::fixture(1.0 / k),
+                -y,
+            ),
+            params: (0.0, 0.5),
+            from: geom_brep::curve_pair::SpanEnd::Start,
+        };
+        let sliver = |low: f64, high: f64| between([bent(low), bent(high)], false);
+        for (a, b, overlap) in [
+            ((0.5, 1.0), (1.5, 2.0), false),
+            ((0.5, 1.5), (1.0, 2.0), true),
+            ((0.5, 2.0), (1.0, 1.5), true),
+            ((0.5, 1.0), (1.0, 2.0), false),
+            ((0.5, 1.0), (0.5, 1.0), true),
+        ] {
+            let (a, b) = (sliver(a.0, a.1), sliver(b.0, b.1));
+            assert_eq!(sector_overlap(&a, &b, band()).unwrap(), overlap);
+            assert_eq!(sector_overlap(&b, &a, band()).unwrap(), overlap);
+        }
+    }
+
+    /// **A corner whose two bounds run together says nothing**: a whole turn
+    /// of the face or none of it.
+    #[test]
+    fn a_corner_of_one_ray_neither_overlaps_nor_is_run_into() {
+        let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+        let one = between([straight(x), straight(x)], false);
+        let own = BoundSupport::Extent(geom_core::test_support::fixture_lever(1.0));
+        let unread = |got: Result<bool, BooleanError>| {
+            matches!(
+                got,
+                Err(BooleanError::SectorCornerUnread {
+                    why: geom_brep::claim::edge::Unread::OneBound
+                })
+            )
+        };
+        assert!(unread(runs_into(
+            &one,
+            (y, own, Some(&straight(y))),
+            band()
+        )));
+        let other = between([straight(y), straight(-x)], false);
+        assert!(unread(sector_overlap(&one, &other, band())));
+        assert!(unread(sector_overlap(&other, &one, band())));
     }
 
     /// **An edge's side of a bound is the edge's, not its bend's at the
@@ -6833,8 +6980,7 @@ mod spline_charge_rows {
     }
 
     /// A tie's second order is no side of a curve whose departure was not
-    /// read ([`unproved_bend`]), and is one of a line, or where it says the
-    /// bound is on the face.
+    /// read ([`unproved_bend`]), on the face or off it, and is one of a line.
     #[test]
     fn a_second_order_side_stands_for_a_line_and_not_for_a_curve() {
         let o = Point3::origin();
@@ -6855,13 +7001,12 @@ mod spline_charge_rows {
             by: crate::bound_side::TiedBy::Band,
         };
         let read = |code, tie, curve| unproved_bend(code, tie, curve, band()).is_ok();
-        for code in [SideCode::In, SideCode::Out] {
+        for code in [SideCode::In, SideCode::Out, SideCode::On] {
             assert!(!read(code, Some(&tie), Some(&arc)), "{code:?}");
             assert!(read(code, Some(&tie), Some(&line)), "{code:?}");
             assert!(read(code, None, Some(&arc)), "{code:?}: no tie");
             assert!(read(code, Some(&tie), None), "{code:?}: its curve read");
         }
-        assert!(read(SideCode::On, Some(&tie), Some(&arc)));
     }
 }
 

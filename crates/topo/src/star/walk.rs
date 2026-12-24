@@ -370,6 +370,11 @@ impl<T: geom_brep::ScalarLanes> Orbit<T> {
                             divide(q, Some(normal.vec()), at);
                         }
                     }
+                    CornerShape::AllButSliver(turn) => {
+                        for cut in turn.wide_cuts(TurnOrder::FromOwn) {
+                            divide(cut, Some(normal.vec()), at);
+                        }
+                    }
                 }
                 at
             }

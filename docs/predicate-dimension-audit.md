@@ -352,24 +352,14 @@ row is not a literal) is read to its literals by hand.
 None decides anything, none appears in the M7 baseline, and none has a
 comparand to dimension.
 
-**The exception: a corner's straddle name across a gap.** Where a corner
-or wedge sign is read between two rays that leave two points, the reading
-goes through `decide_across` with the corner's row as its far row and the
-row's straddle name as its floor (`geom_brep`'s `read_off`). So for the
-rows that name carries (`pm_census_wedge_straddle` and
-`bool_fate_corner_straddle`) the straddle name does reach the funnel
-and does decide:
-
-- the corner's own row, across a gap, reads a magnitude: `|m| + gap`, the
-  row's margin and the distance between the two rays' points, in metres.
-  Its sign is Positive or Zero, never Negative;
-- the straddle name reads the signed one, `m` drawn toward zero by the gap,
-  in metres, and its sign is the answer.
-
-A corner that truly turns across a gap therefore flips the straddle name,
-and that is the name a drive's flip reports. A corner read with no gap (its
-own two sides, a lever with no second point) keeps its signed margin under
-its own row, and its straddle name stays an escalation's alone.
+**A corner's straddle name is one of them.** A corner or wedge sign read
+between directions at a lever known from both sides is read under the
+corner's own row at each bound, and where the two disagree the refusal
+carries the row's straddle name (`topo::validate`'s `decide_levered`:
+`bool_fate_corner_straddle`, and `pm_census_wedge_straddle`, whose lever is
+exact today). Three edges out of one point are not read so: which side of
+one another stands on is decided in metres, under the rows of
+`geom_brep::claim::edge`.
 
 **It was nine, and the ninth is why this paragraph is worth keeping.**
 `pm_census_containment` was an `invalid(band, …)` tag the tier-3′

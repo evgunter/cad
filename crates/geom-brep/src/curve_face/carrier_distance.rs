@@ -1205,9 +1205,9 @@ fn walked_off<T: Decide<Value = T>>(
 }
 
 /// **The most a conic that ends on a plane, or a circle that ends on a
-/// sphere, dips past its end's own height to the other way of `side`**,
-/// anywhere on it; `None` where that is not shown to be within `zero`, or
-/// the end itself is shown to stand past it.
+/// sphere, stands off it the other way of `side`**, anywhere on it: its
+/// end's own height that way, and how far it dips past that. `None` where
+/// that is not shown to be within `zero`.
 ///
 /// `s` radians on, either is `P₀ + sin s·P₀′ + (1 − cos s)·P₀″`. So is its
 /// height over a plane, and on a circle about `C` so is the square of its
@@ -1237,10 +1237,19 @@ pub(super) fn dips<T: Decide<Value = T>>(
     let unit = side.unit::<T>();
     let bend = bend.dot(along) * unit;
     let (own, _) = height(surface, point)?;
-    if !at_least(bend, T::zero()) || at_least(-own * unit, zero) {
+    if !at_least(bend, T::zero()) {
         return None;
     }
-    let most = rate.dot(along).powi(2) / (T::integer(2) * bend * over);
+    // An enclosure from off the surface on `side` to past the zero shows
+    // nothing of the end but that it was decided on the surface.
+    let down = -own * unit;
+    let down = if at_least(zero, down) || at_least(down, T::zero()) {
+        down.max(T::zero())
+    } else {
+        T::zero()
+    };
+    let dip = rate.dot(along).powi(2) / (T::integer(2) * bend * over);
+    let most = down + dip;
     at_least(zero, most).then_some(most)
 }
 

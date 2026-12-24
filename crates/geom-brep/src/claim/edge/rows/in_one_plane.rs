@@ -79,6 +79,34 @@ fn a_gap_in_one_plane_is_a_side_at_every_lean_but_none() {
     }
 }
 
+/// **Between over and beside is the band**: on a plane face the gap shows by
+/// one lean as far as the edge runs. Where the widest of it shows a third of
+/// the zero the edge is over the other, at three times the zero the reading
+/// refuses in band, and at a hundred times it is on the side.
+#[test]
+fn a_gap_that_shows_in_the_band_is_neither_over_nor_beside() {
+    let bent = || arc(0.0, 3.0, 0.3);
+    let widest = (1.0 - 0.9_f64.cos()) / 3.0;
+    let wide = || ellipse(0.0, (1.0, 0.7), 0.8);
+    for (what, a, b, widest) in [
+        ("a circle and a line", bent(), line(0.0, 1.0), widest),
+        (
+            "a spline and a line",
+            parabola(0.0, 1.0, 0.7),
+            line(0.0, 1.0),
+            0.2,
+        ),
+        ("two ellipses", ellipse(0.0, (0.3, 0.29), 0.8), wide(), 0.1),
+    ] {
+        for (shows, want) in [(0.3, "Over"), (3.0, "InBand"), (100.0, "Negative")] {
+            let lean = shows * ZERO / widest;
+            let n = Vec3::new(0.0, lean.cos(), lean.sin());
+            let got = word(read_on(&plane(Point3::origin(), n), n, &a, &b));
+            assert!(got.contains(want), "{what}, showing {shows}: {got}");
+        }
+    }
+}
+
 /// **The rims of two shafts through a plate, leaning alike and touching**:
 /// each an ellipse in the plate's top, read on either shaft's wall as the
 /// wall's own rim and the other's leave the touch. Where the shafts lean

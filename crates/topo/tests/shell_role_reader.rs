@@ -543,15 +543,6 @@ fn channel(pose: Pose, w: f64, s: f64, tol: Tol) -> Channel {
     }
 }
 
-/// What a run of the needle channel does.
-#[derive(Debug, PartialEq)]
-enum Want {
-    Builds,
-    /// The corner's crossing question refuses: two plane faces the glue
-    /// door left unglued read parallel at the corner's arm.
-    Corner,
-}
-
 /// Every distinct point of `shell`'s loops.
 fn shell_points(body: &Body<f64>, shell: topo::ShellKey) -> Vec<[f64; 3]> {
     let mut out: Vec<[f64; 3]> = Vec::new();
@@ -610,7 +601,7 @@ const MOVED_THIN_READS: [(&str, f64); 4] = [
 ];
 
 /// The needle channel at width `w = m·ε` (fill face tilt `s`), each of
-/// its five runs held to `want`: the union in both orders reads one
+/// its five runs built: the union in both orders reads one
 /// solid whose cavity is the channel, its signed volume `−area` and its
 /// corners the channel's; the bar through `∖` and `∩` in both orders is
 /// one shell, volume `area`, corners the channel's. Every operand and
@@ -623,7 +614,7 @@ const MOVED_THIN_READS: [(&str, f64); 4] = [
 /// and under 1% from 21ε, and at 10.5ε 2.7% in one run and 6.5% to 8.6%
 /// in the four [`MOVED_THIN_READS`] pins. So the 5% bar stands 0.2
 /// points clear of the turned 10.5ε runs.
-fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Want) {
+fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol) {
     let e = tol.eps();
     let w = m * e;
     let at_1e9 = (e - 1e-9).abs() < 1e-18;
@@ -655,24 +646,6 @@ fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Wan
         ),
     ] {
         let what = what(op);
-        match want(op) {
-            Want::Corner => {
-                assert!(
-                    matches!(
-                        &run,
-                        Err(BooleanError::Escalated {
-                            decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
-                            diag,
-                        }) if diag.predicate == Some("bool_faces_parallel")
-                            && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
-                    ),
-                    "{what}: refuses on the corner's crossing question, got {:?}",
-                    run.map(|_| ())
-                );
-                continue;
-            }
-            Want::Builds => {}
-        }
         let body = built(&what, run);
         assert_at_tier_3_prime(&what, &body, tol);
         let shells = classify_shells(
@@ -723,27 +696,15 @@ fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Wan
 /// the channel is `w` wide and its rim lies on the slab's walls, so no
 /// point of it is off the band of those walls; the join reads its side
 /// off its germ at the seam, and builds at every width.
-///
-/// Turned at ε 1e-9 at 12ε, the end faces of the slab and the fill,
-/// their carriers fitted across a run `w` long, read their parallel rung
-/// in band at the glue door, which leaves that pair unglued; at their
-/// shared corner the two read parallel at its arm and refuse on the
-/// corner's crossing question (`Coincide::CornerCrossing`,
-/// `bool_faces_parallel`)
-/// (`work/germ/a-sector-direction-read-off-a-needles-short-run-carries-its-rounding-over-1-w.md`).
 #[test]
 fn a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void() {
     let tol = Tol::witness();
     if stood_down(tol) {
         return;
     }
-    let at_1e9 = (tol.eps() - 1e-9).abs() < 1e-18;
     for pose in [Pose::Aligned, Pose::Turned, Pose::Moved] {
         for m in [10.5, 12.0, 15.0, 21.0, 30.0] {
-            channel_rows(pose, m, 0.0, tol, |_| match pose {
-                Pose::Turned if at_1e9 && m == 12.0 => Want::Corner,
-                _ => Want::Builds,
-            });
+            channel_rows(pose, m, 0.0, tol);
         }
     }
 }
@@ -761,7 +722,7 @@ fn a_needle_channel_whose_fill_face_leans_reads_its_side_off_its_seam() {
         return;
     }
     for pose in [Pose::Aligned, Pose::Turned] {
-        channel_rows(pose, 30.0, 0.5, tol, |_| Want::Builds);
+        channel_rows(pose, 30.0, 0.5, tol);
     }
 }
 

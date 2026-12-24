@@ -36,7 +36,7 @@ pub(crate) fn face_at<T: Real>(
     face: FaceKey,
     normal: Vec3<T>,
 ) -> Option<FaceAt<'_, T>> {
-    let surface = body.face_surface(face).ok()?;
+    let surface = body.face(face)?.surface().ok()?;
     Some(FaceAt { surface, normal })
 }
 
@@ -91,8 +91,14 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
     }
 
     /// [`Self::holds`] of a direction `d` with no edge behind it, out of
-    /// `at`: the straight run along it as long as the longer bound,
-    /// so each bound is read over all of itself.
+    /// `at`. A direction has no extent of its own, so it is read over what
+    /// the verdict is used over (`crates/geom-core/README.md`, "*A direction
+    /// drawn between two such edges*"): the corner, as far as its longer
+    /// bound runs. It is not the segment between the bounds' far points,
+    /// which is for a direction drawn between those two: this one is drawn
+    /// between two edges of something else, a sector's or a contact line's,
+    /// and in a needle's corner the segment stops short of where the needle
+    /// is wide enough to read.
     ///
     /// # Errors
     ///
@@ -170,6 +176,7 @@ mod tests {
 
     use geom_brep::claim::corner::{Bound, Holds};
     use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal, FaceAt, Unread};
+    use geom_brep::curve_pair::SpanEnd;
     use geom_core::{Band, Point3, UnitVec3, Vec3};
 
     use super::Corner;
@@ -272,6 +279,37 @@ mod tests {
         let flat = |x: f64| read(true, Vec3::new(x, 6e-9, 0.0));
         assert!(matches!(flat(1.0), Err(EdgeSideRefusal::InBand(_))));
         assert_eq!(flat(-1.0), Ok(Holds::Along(Bound::Second)));
+    }
+
+    /// **Two corners of faces that touch and part share a part where one
+    /// stands over the other**: a ball resting on a plane, whose corner's
+    /// edges rise from it over the plane's, and not where they rise over the
+    /// two bounds the other way round.
+    #[test]
+    fn a_corner_that_stands_over_another_meets_it() {
+        let z = Vec3::unit_z();
+        let rising = |angle: f64| {
+            let dir = Vec3::new(angle.cos(), angle.sin(), 0.0);
+            EdgeRun {
+                carrier: geom::Curve3::circle(
+                    Point3::origin() + z,
+                    dir.cross(z),
+                    geom_core::Size::fixture(1.0),
+                    -z,
+                ),
+                params: (0.0, 0.5),
+                from: SpanEnd::Start,
+            }
+        };
+        let above = |from: f64, to: f64| Corner {
+            from: rising(from),
+            to: rising(to),
+        };
+        let flat = corner(0.0, 1.5, 1.0);
+        for (other, shares) in [(above(0.0, 1.5), true), (above(1.5, 0.0), false)] {
+            assert_eq!(flat.meets(&other, up(&plane()), band()), Ok(shares));
+            assert_eq!(other.meets(&flat, up(&plane()), band()), Ok(shares));
+        }
     }
 
     /// Corners meet where a bound of one is inside the other or they share

@@ -44,6 +44,10 @@
 //! ([`TurnOrder::quarter_fractions`]). Which refusals read as the turn
 //! is one rule, [`reads_slit_tip_turn`].
 //!
+//! **The outside of two edges on one tangent** is all of the turn but a
+//! sliver. Its halves would be half turns, so it is cut twice
+//! ([`CornerShape::AllButSliver`]).
+//!
 //! **Where the rungs do not apply.** They assume the face has a tangent
 //! plane at the vertex. At a cone's apex it has none: the interior is
 //! the fan of rulings between the bounds at every width, not the
@@ -118,6 +122,7 @@
 //! below). The ruling that pooled the per-reader names into these three,
 //! and its evidence, is `docs/K-REPORT.md`'s census note (2026-08-19).
 
+use crate::claim::at_least;
 use crate::claim::edge::{
     EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side, leave_apart,
 };
@@ -601,11 +606,14 @@ pub enum CornerShape<T: Real> {
     Sector(SectorShape<T>),
     /// The face's full turn round bounds read [`CornerBounds::SlitTip`].
     FullTurn(FullTurn<T>),
+    /// All of the turn but the sliver between two edges that leave along one
+    /// tangent, cut at [`FullTurn::wide_cuts`].
+    AllButSliver(FullTurn<T>),
 }
 
-/// A face's full turn round [`CornerBounds::SlitTip`] bounds, from the
-/// next bound counter-clockwise (about the face's outward normal) round
-/// to the corner's own, the two along one ray.
+/// A face's full turn round its bounds, or all of it but a sliver
+/// ([`CornerShape::AllButSliver`]), from the next bound counter-clockwise
+/// (about the face's outward normal) round to the corner's own.
 #[derive(Clone, Copy, Debug)]
 pub struct FullTurn<T: Real> {
     /// Unit direction of the next bound, the turn's start.
@@ -652,6 +660,20 @@ impl<T: Real> FullTurn<T> {
             TurnOrder::FromOwn => [-q, back, q],
         }
     }
+
+    /// Two directions that cut the turn into convex pieces, listed in
+    /// `order`: some 143° from `unit_next` either way about, where
+    /// the cosine is −4/5 and the sine ±3/5. A cut is one more bound to be
+    /// read against the other faces there, and drawings put those at a
+    /// quarter or a sixth of a turn from an edge.
+    pub fn wide_cuts(&self, order: TurnOrder) -> [Vec3<T>; 2] {
+        let fifths = |k| T::integer(k) / T::integer(5);
+        let (back, up) = (self.unit_next.get() * -fifths(4), self.quarter * fifths(3));
+        match order {
+            TurnOrder::FromNext => [back + up, back - up],
+            TurnOrder::FromOwn => [back - up, back + up],
+        }
+    }
 }
 
 /// **The shape of a corner of the face on `surface`, between two edges**,
@@ -661,7 +683,9 @@ impl<T: Real> FullTurn<T> {
 /// other, one of them curved, are ordered by the edges themselves
 /// ([`edge_side`]) and by no turn between their tangents: the corner is
 /// convex where its own edge stands left of the next, reflex where right,
-/// and a spike where the two run together. Any other corner is read by the
+/// and a spike where the two run together. A reflex one is all of the turn
+/// but a sliver. Where halves of it would not show short of a half turn at
+/// the arm it is cut twice ([`CornerShape::AllButSliver`]). Any other corner is read by the
 /// rungs ([`sector_shape`]): between two lines the turn at the arm is one's
 /// far point off the other, and at 60° or more the directions are far from
 /// a tie but for a straight corner, which is cut whichever side of a half
@@ -690,8 +714,9 @@ pub fn corner_shape<T: crate::ScalarLanes>(
         && !leave_apart(own.get(), next.get())
     {
         sector_arm(arm, band)?;
-        return close_shape((own, next), edges, arm, (normal, surface), band)
-            .map(CornerShape::Sector);
+        if let Some(shape) = close_shape((own, next), edges, arm, (normal, surface), band)? {
+            return Ok(shape);
+        }
     }
     match sector_shape(
         (own, next),
@@ -712,14 +737,16 @@ pub fn corner_shape<T: crate::ScalarLanes>(
     }
 }
 
-/// [`corner_shape`] of two edges ordered by themselves.
+/// [`corner_shape`] of two edges ordered by themselves; `None` where their
+/// carriers leave 60° or more apart, which the directions told may stand a
+/// rounding short of.
 fn close_shape<T: crate::ScalarLanes>(
     (own, next): (UnitVec3<T>, UnitVec3<T>),
     [own_edge, next_edge]: [&EdgeRun<T>; 2],
     arm: CornerArm<T>,
     (normal, surface): (OutwardNormal<T>, &geom::Surface<T>),
     band: Band,
-) -> Result<SectorShape<T>, SectorFault> {
+) -> Result<Option<CornerShape<T>>, SectorFault> {
     let face = FaceAt {
         surface,
         normal: normal.vec(),
@@ -731,7 +758,21 @@ fn close_shape<T: crate::ScalarLanes>(
     })?;
     let bisector = match side {
         EdgeSide::Clear(clear) if clear.side() == NonzeroSign::Positive => None,
-        EdgeSide::Clear(_) => Some(UnitVec3::squared(-(own.get() + next.get()))),
+        EdgeSide::Clear(_) => {
+            // All the turn but the sliver from own to next: halved, each
+            // half is short of a half turn by half the sliver, which has to
+            // show at the arm.
+            let sliver = own.get().cross(next.get()).dot(normal.vec());
+            let halves = arm.bounds.below().length() * sliver / T::integer(2);
+            if !at_least(halves, band.escalate_width().at()) {
+                return Ok(Some(CornerShape::AllButSliver(FullTurn {
+                    unit_next: next,
+                    unit_own: own,
+                    quarter: normal.vec().cross(next.get()),
+                })));
+            }
+            Some(UnitVec3::squared(-(own.get() + next.get())))
+        }
         EdgeSide::Together(_) => {
             let cos = own.get().dot(next.get());
             let along = arm
@@ -748,17 +789,14 @@ fn close_shape<T: crate::ScalarLanes>(
                 SizedPass::Negative,
             )));
         }
-        // Two edges of one face neither stand over each other nor, within
-        // 60°, apart.
-        EdgeSide::Over(_) | EdgeSide::Apart => {
-            return Err(SectorFault::Unread(Unread::Direction));
-        }
+        EdgeSide::Over(_) => return Err(SectorFault::Unread(Unread::OffFace)),
+        EdgeSide::Apart => return Ok(None),
     };
-    Ok(SectorShape {
+    Ok(Some(CornerShape::Sector(SectorShape {
         unit_own: own,
         unit_next: next,
         bisector,
-    })
+    })))
 }
 
 /// **Whether a refused corner is a whole turn**: `bounds` is
@@ -1212,6 +1250,11 @@ mod tests {
     /// one the other way round is reflex and cut opposite the two.
     #[test]
     fn a_close_corner_turns_as_its_edges_stand() {
+        enum Cut {
+            Not,
+            At(Vec3<f64>),
+            Twice,
+        }
         let o = geom_core::Point3::origin();
         let arc = |r: f64, tilt: f64| {
             let out = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
@@ -1242,13 +1285,35 @@ mod tests {
             });
             let (arm, bounds) = (CornerArm::of(ra, rb), CornerBounds::Distinct);
             match corner_shape((a, b), edges, arm, (n, &plane), bounds, band()) {
-                Ok(CornerShape::Sector(shape)) => shape.bisector.map(UnitVec3::get),
-                other => panic!("a sector: {other:?}"),
+                Ok(CornerShape::Sector(shape)) => match shape.bisector {
+                    Some(cut) => Cut::At(cut.get()),
+                    None => Cut::Not,
+                },
+                Ok(CornerShape::AllButSliver(turn)) => {
+                    let mut last = b.get();
+                    for cut in turn.wide_cuts(TurnOrder::FromNext) {
+                        assert!(last.cross(cut).z > 0.5, "short of a half turn");
+                        last = cut;
+                    }
+                    assert!(last.cross(a.get()).z > 0.5, "short of a half turn");
+                    Cut::Twice
+                }
+                other => panic!("a corner: {other:?}"),
             }
         };
-        assert!(read([&wide, &tight]).is_none(), "convex");
-        let cut = read([&tight, &wide]).expect("reflex");
+        assert!(matches!(read([&wide, &tight]), Cut::Not), "convex");
+        assert!(matches!(read([&tight, &wide]), Cut::Twice), "past the turn");
+        let Cut::At(cut) = read([&arc(1.0, -1e-6), &wide]) else {
+            panic!("reflex, 1e-6 short of the whole turn")
+        };
         assert!((cut + Vec3::unit_x()).norm() < 1e-5, "{cut:?}");
+        // On one tangent, or a hair off it either way, halves would be half
+        // turns.
+        for tilt in [0.0, 1e-10, -1e-10] {
+            let level = arc(1.0, tilt);
+            assert!(matches!(read([&wide, &level]), Cut::Not), "{tilt:e}");
+            assert!(matches!(read([&level, &wide]), Cut::Twice), "{tilt:e}");
+        }
     }
 
     /// The SAME reading on a one-edge orbit is the legitimate strut
