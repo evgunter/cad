@@ -37,3 +37,17 @@ spline's trim carries no certified error, so its stops are cleared at the band
 and the rest is then left to cells cut beside its start.
 
 **Done when** the four clear.
+
+## They clear with the trim's certified error (2026-12-24)
+
+Read at ε `1e-9`, opt level 1, from both sides' points, with a rise at 0.3
+from the side itself as well:
+
+| tree | the four edges, and the fifth |
+|---|---|
+| `embed/a-station-only-where-it-pays` on `ae26562538` (the rest ask with PRs 10102, 10124 and 10176) | none clears: `AtBand`, in 0.07 to 27 s |
+| the same with PR 10153 (`embed/spline-trim-error` at `c8b6391408`) | all clear, in 0.01 to 0.31 s |
+
+So the cause is as presumed: with no certified error for the side, a cell
+within a band past it stays undecided. The row closes when PR 10153 lands and
+a row holds the four.
