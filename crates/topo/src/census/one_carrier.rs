@@ -159,6 +159,11 @@ fn parted_by_boundaries(loops: [usize; 2], earlier: &Earlier<'_, Report>) -> boo
 /// margin, where some reading stopped on a limit and none on a margin (a
 /// spline edge whose meetings are not read, say). Nothing is shown then, and
 /// a leaf that certified would claim that every member is glued.
+///
+/// An escalation, and not [`geom_core::k_stats::unanswered`]'s verdict. That
+/// one is for a question whose caller then refuses. Here the pair is glued
+/// all the same, so a witness and a leaf that both said "unanswered" would
+/// hold one record, and the leaf would certify over a member whose boxes miss.
 fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report> {
     let stopped = earlier.any(|end, _| *end == AttemptEnd::Unsettled);
     if !stopped || earlier.any(|end, _| matches!(end, AttemptEnd::Undecided(_))) {
