@@ -27100,6 +27100,55 @@ mod arc_interiors {
         edges.into_iter().find(|&e| e != arc).unwrap()
     }
 
+    /// **A touch answers for the points of its arc and for no others**
+    /// ([`touch_answers`]): a kiss, asked at a parameter of the first arc
+    /// where the two are `0.9ε` apart, either side, and at one a tenth of a
+    /// radian off, which its cones read. A tip that a chord crosses twice
+    /// in one ring leaves any point of the two unread. Red where a touch
+    /// answers wherever it is asked.
+    #[test]
+    fn a_touch_answers_only_within_its_arc() {
+        let (c, n, _, v) = frame();
+        let eps = Tol::witness().eps();
+        let asked = |body: &Body<f64>, (fa, ea): (FaceKey, EdgeKey), (fb, eb), t: f64| {
+            let axis = crate::face_normal::face_outward_normal(body, fa)
+                .unwrap()
+                .vec();
+            let pair = [
+                (fa, FaceContainment::OnEdge(ea)),
+                (fb, FaceContainment::OnEdge(eb)),
+            ];
+            let (geo, mut read) = (snapshot(body), Vec::new());
+            let on = (ea, t, eb);
+            touch_answers(body, &geo, pair, on, axis, Facing::Same, band(), &mut read)
+        };
+        let mut body = Body::<f64>::new();
+        let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+        let fb = add_piece(&mut body, c + v * 1.4, 0.4, (PI, 2.0 * PI));
+        let on = ((fa, arc_of(&body, fa)), (fb, arc_of(&body, fb)));
+        let arc = (2.0 * 0.9 * eps / 3.5).sqrt();
+        for (off, says) in [
+            (-arc, Some(Ok(false))),
+            (arc, Some(Ok(false))),
+            (-0.1, None),
+            (0.1, None),
+        ] {
+            assert_eq!(
+                asked(&body, on.0, on.1, 0.5 * PI + off),
+                says,
+                "{off:e} off"
+            );
+        }
+        let thin = 0.095 * eps.sqrt();
+        let size = geom_core::Size::fixture;
+        let center = c + v * (1.0 - 11.0 * eps);
+        let ellipse = Curve3::ellipse(center, n, size(1.0), size(thin), v * -1.0).unwrap();
+        let tip = add_piece_on(&mut body, ellipse, None, (-1.0, 1.0));
+        let on = ((tip, arc_of(&body, tip)), (fa, chord_of(&body, fa)));
+        let unread = Some(Err(InteriorsUnread::Undecided));
+        assert_eq!(asked(&body, on.0, on.1, 0.0), unread, "at the tip");
+    }
+
     /// **Pass 5′ hands a meeting on with what it is**: the tip of a thin
     /// elliptic piece past the chord of a unit piece, `11ε` in, so that the
     /// two edges cross twice within one ring and no reading decided one
