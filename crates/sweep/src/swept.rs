@@ -732,7 +732,15 @@ impl<T: Real> SweptSeg<T> {
     /// has them. `turn` is the sense the caller decided its arc's sweep
     /// has; a line's is not read. Where the chain recorded no radials they
     /// are the ends' offsets from the centre, made unit.
-    pub(crate) fn of_leg(leg: &profile::Leg<T>, j: usize, turn: ArcSweep) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`EllipseUnbuilt`], of an ellipse arc.
+    pub(crate) fn of_leg(
+        leg: &profile::Leg<T>,
+        j: usize,
+        turn: ArcSweep,
+    ) -> Result<Self, EllipseUnbuilt> {
         let kind = match leg.segment {
             profile::ConstructedSegment::Line { stride } => SweptKind::Line { stride },
             profile::ConstructedSegment::Arc { arc, radials } => SweptKind::Arc {
@@ -742,14 +750,17 @@ impl<T: Real> SweptSeg<T> {
                     [leg.from, leg.to].map(|p| UnitVec2::normalized(p - arc.centre))
                 }),
             },
+            profile::ConstructedSegment::Ellipse { .. } => {
+                return Err(EllipseUnbuilt { segment_index: j });
+            }
         };
-        Self {
+        Ok(Self {
             a: leg.from,
             b: leg.to,
             kind: Traversed(kind),
             canonical_vertex: j,
             canonical_segment: j,
-        }
+        })
     }
 }
 

@@ -484,7 +484,10 @@ impl<T: Decide> Flat<T> {
             .enumerate()
             .map(|(j, leg)| {
                 let turn = match leg.segment {
-                    ConstructedSegment::Line { .. } => ArcSweep::Ccw,
+                    // Neither turn is read: `of_leg` refuses an ellipse arc.
+                    ConstructedSegment::Line { .. } | ConstructedSegment::Ellipse { .. } => {
+                        ArcSweep::Ccw
+                    }
                     ConstructedSegment::Arc { arc, .. } => {
                         let none = ScrewSweepError::DegenerateArc { segment: j };
                         if Size::new(arc.radius).is_err() {
@@ -501,7 +504,14 @@ impl<T: Decide> Flat<T> {
                         }
                     }
                 };
-                Ok(SweptSeg::of_leg(&leg, j, turn))
+                SweptSeg::of_leg(&leg, j, turn).map_err(|EllipseUnbuilt { segment_index }| {
+                    ScrewSweepError::EllipseUnbuilt {
+                        segment: LoopSegment {
+                            loop_index: 0,
+                            segment: segment_index,
+                        },
+                    }
+                })
             })
             .collect::<Result<_, _>>()?;
         Ok(Self {

@@ -2017,8 +2017,9 @@ mod tests {
     /// **What a stored net is off its product by is in every measure of
     /// it**: with each pole but the first row's put off by a
     /// micron, out from the axis or any way at random, the flux, the
-    /// area, the crossings and the sine at a strut hold what the net itself
-    /// shows, and hold it only by that.
+    /// area, the crossings, the sine at a strut and the one patch that stands
+    /// for every span hold what the net itself shows, and hold it only by
+    /// that.
     ///
     /// The frame's skew is charged in each beside it. A frame's vectors are
     /// unit and square to rounding by how they are made, so no wall here can
@@ -2091,6 +2092,33 @@ mod tests {
                 }
                 // Moved as one, the poles hardly turn the wall.
                 assert!(seen || !noisy, "{name}: no row leaves {bare:?}");
+                let (told, bare) = (net.span().expect("a patch"), clean.span().expect("a patch"));
+                let mut left = false;
+                for i in 0..net.spans().0 {
+                    let back = geom_core::interval::middle_of(net.theta) * i as f64;
+                    let up = geom_core::interval::middle_of(net.climb()) * i as f64;
+                    for (u, t) in [(0.0, 0.0), (0.3, 0.5), (0.5, 1.0), (1.0, 0.7)] {
+                        let q =
+                            fit.eval(u, (i as f64 + t) * net.spans().1) - s.screw.frame.origin();
+                        let (x, y) = (q.dot(s.screw.frame.u_ref()), q.dot(s.screw.frame.v_ref()));
+                        let (sin, cos) = back.sin_cos();
+                        let turned = [x * cos + y * sin, y * cos - x * sin, q.dot(axis) - up];
+                        let within = |patch: &NurbsSurface<Interval>| {
+                            let at = patch
+                                .eval(Interval::from_f64(u), Interval::from_f64(t * net.spans().1));
+                            [at.x, at.y, at.z]
+                                .into_iter()
+                                .zip(turned)
+                                .all(|(held, at)| holds(held, at, 1e-13))
+                        };
+                        assert!(
+                            within(&told),
+                            "{name}: span {i} at {u}, {t} leaves its patch"
+                        );
+                        left |= !within(&bare);
+                    }
+                }
+                assert!(left, "{name}: no span leaves the clean patch");
             }
         }
     }

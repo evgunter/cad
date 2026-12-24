@@ -42,6 +42,8 @@ geom_core::decisions! {
     pub enum PolishRead {
         /// The step's premise holds.
         Move,
+        /// The closest pair beside a pair is one.
+        Placed,
     }
 }
 
@@ -186,6 +188,47 @@ pub(super) struct Along<T> {
 }
 
 impl<T: Decide> Along<T> {
+    /// The sine the along term reads.
+    pub(super) fn sine(&self) -> T {
+        self.g
+    }
+
+    /// The slack and the escalation `e` together: the most the along term
+    /// may read at a pair in the band.
+    pub(super) fn excess(&self, e: T) -> T {
+        self.slack + e
+    }
+
+    /// **How far in metres, along the two carriers together, the closest
+    /// pair beside this one can lie from it** (`pose`'s module docs, "Where
+    /// the closest pair is"): `√(α² + β²) ≤ σ_w/(μ − K·ρ/√2 − G·K/μ)`,
+    /// `μ = g/√2`, for every closest pair within `span = ρ` of it along both
+    /// carriers and no further apart than its own gap `gap = G`,
+    /// `curvature = K` the carriers' summed curvature there. `None` where the
+    /// divisor is not positive (`PolishRead::Placed`), as on a touch's arc,
+    /// or the curvature has no bound.
+    ///
+    /// The divisor is decided times `2μ`, as `g² − K·ρ·g − 2·G·K`, which
+    /// divides by nothing: a touch's `g` is zero or beside it.
+    ///
+    /// # Errors
+    ///
+    /// The divisor's sign undecided, which a narrower enclosure may settle.
+    pub(super) fn beside(
+        &self,
+        gap: T,
+        curvature: T,
+        span: T,
+    ) -> Result<Option<T>, geom_core::decision::Escalation<PolishRead>> {
+        if !geom_core::is_finite_length(curvature) {
+            return Ok(None);
+        }
+        let two = T::from_f64(2.0);
+        let left = self.g.powi(2) - curvature * span * self.g - two * gap * curvature;
+        let sign = prove(PolishRead::Placed, Margin::of(left))?;
+        Ok((sign == Sign::Positive).then(|| self.slack * two.sqrt() * self.g / left))
+    }
+
     /// **The two-sided reading** at `p` with tangent `da` and `q` with
     /// `db`: `g = sin φ` between the tangents, `n̂ = da×db/|da×db|`, the
     /// slack `σ_w = |w − n̂(n̂·w)|` and the height `|w·n̂|`.
@@ -263,7 +306,7 @@ pub(super) fn bound<N: geom_core::Names, T: Decide>(
     if !matches!(prove(row, basin), Ok(Sign::Positive)) {
         return None;
     }
-    let excess = along.slack + e;
+    let excess = along.excess(e);
     let two = T::from_f64(2.0);
     let disc = sine.powi(2) - two * curvature * excess;
     if prove(PolishRead::Move, Margin::of(disc)) != Ok(Sign::Positive) {
