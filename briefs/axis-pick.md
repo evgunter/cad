@@ -2,6 +2,8 @@
 
 Read `briefs/lane-common.md` first. Branch: `ux/axis-pick`, made from `origin/ux/axis-line` (the document half, not landed yet), not from main; merge that branch as it moves. One row: `work/ux/the-revolve-axis-is-not-drawn.md` (P1). Its "Design" section is settled; build the viewer's half of it. `briefs/axis-line.md` is the other half, and that lane (`git log origin/ux/axis-line`) owns `editor-core`, `pncad` and `pncad-py`: ask it for a door, do not write one there.
 
+**The doors that the other half gives you**: `SessionOp::AddRevolve { profile, axis: Pose2Def<Formula>, angle }`; `Pose2Def::along(piece)` and `Pose2Def::moved(SketchAxis, [x, y], spin)`; a picked edge gives its piece by `ProfileEdgeRef::drawn()`; `Doc::axis_line(node)` reads a revolve's line; `DocEdit::SetParam` at `SlotId::Operand(OperandSlot::AxisLine)` re-points it; refusals are `EditError::AxisLine { node, fault: LineFault }`. A revolve may turn about a line of its own profile, or of another profile drawn on the same frame. That lane keeps the viewer compiling with the form as it was; what the form becomes is yours, so tell it before you both write in `pane/create.rs`.
+
 ## What a person asked for
 
 "it is currently pretty hard to make a sphere … you can't (as far as i can tell) select the axis to rotate around by just clicking the straight part of the semicircle, and instead have to figure out where it is."
