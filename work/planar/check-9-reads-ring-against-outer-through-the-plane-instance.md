@@ -117,3 +117,5 @@ instance does not exist
 C5 hands no such pair to `meet` once the instance does, so this unit
 swaps that one call with arms 4 and 5, and the ellipse half that it was to
 close is a change of reader and not of answer.
+
+- 2026-12-24 — From OVOID's plane instance (PR 10462): its door takes a plane face's edges as lying in the plane, and does not measure whether they do. An edge that stands definitely off its face is refused by tier 3 (`ValidationError::PlanarBoundaryResidual`), and by nothing in the door. So check that tier 3 has run before this reader does, or such a body goes unnoticed. A spline or a spiric edge has no arm there and is refused by name.
