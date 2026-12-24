@@ -12,8 +12,9 @@
 //!   is kept ([`Rung::InBand`], [`Rung::Blocked`]). Which decision answers
 //!   is the reader's: "decided apart" for an identity, "decided within"
 //!   for a search over candidates. A banded reading becomes a rung
-//!   through [`Rung::decide`], the one place a margin is read, so no
-//!   ladder reads a non-finite margin as a definite answer.
+//!   through [`Rung::asked`], which keeps the reading's own escalation, or
+//!   [`Rung::decide`], its erasure. Every margin is read in one place, so
+//!   no ladder reads a non-finite margin as a definite answer.
 //! - [`read_identity`] is the **identity ladder**, the ladder over banded
 //!   data each required `Zero` for two descriptions to be one, so any
 //!   datum decided apart answers. [`data_beneath_sum`] reads its data,
@@ -356,7 +357,7 @@ impl<A, E> From<Kept<E>> for Rung<A, E> {
     }
 }
 
-/// **One banded reading**, the one place a ladder's margin is read:
+/// **One banded reading**, as every ladder reads its margin:
 /// `margin` decided on `band` under `name`, or what the band left it
 /// ([`Kept::of`]). A margin that is not finite reads no sign: it is
 /// decided as its residual `x − x`, which is poison, so ±∞ is kept as a

@@ -69,8 +69,6 @@ geom_core::decisions! {
         AxisParallel,
         /// A seam's end is on a line.
         LineCollinear,
-        /// A stretch between two cuts has a length.
-        CoverPiece,
         /// Two stretches abut.
         CoverAbut,
         /// Which of two cuts comes first.
@@ -85,7 +83,18 @@ geom_core::decisions! {
         RimAxisSense,
         /// A point is on the seam.
         CoverOnLocus,
-        /// An edge crosses the seam.
+    }
+}
+
+geom_core::decisions! {
+    /// The rim's readings that no site raises: an undecided one is taken
+    /// as an answer, so the family has no question.
+    pub enum RimWedgeUnraisedRead {
+        /// A stretch between two cuts has a length: undecided, the two cuts
+        /// are one place on the locus and no stretch lies between them.
+        CoverPiece,
+        /// An edge crosses the seam: undecided, a candidate more, kept only
+        /// where it decides on the locus and inside the edge.
         CoverCrossing,
     }
 }
@@ -412,8 +421,11 @@ pub(crate) enum Departure {
 /// construction it was asked about, a fault.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum RimUnread {
-    /// A margin the band does not decide.
-    InBand(RimInBand),
+    /// A reading of this module's the band does not decide.
+    InBand(Escalation<RimWedgeRead>),
+    /// A margin of a face's containment door, at a piece's midpoint, the
+    /// band does not decide.
+    MidpointInBand(MidpointMargin),
     /// A face's containment door gave a piece's midpoint no verdict and
     /// read no margin.
     Unplaced {
@@ -426,17 +438,17 @@ pub(crate) enum RimUnread {
     Fault(&'static str),
 }
 
-/// **A reading of [`departures`]' in band**: one of its own
-/// ([`RimWedgeRead`]), or the margin a face's containment door placed a
-/// touch piece's midpoint on ([`RimUnread::of_door`]). Its field is this
-/// module's, so no other reading becomes one, and a reader may state one
-/// question for them all: the rim the two faces are asked along.
+/// **The margin a face's containment door could not place a touch piece's
+/// midpoint by.** The door's readings are of families that ask other
+/// questions elsewhere, so what fixes this one's is where it was asked: at
+/// a midpoint on the rim. Its field is this module's, and only
+/// [`RimUnread::of_door`] fills it, from the door's own refusal.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct RimInBand {
+pub(crate) struct MidpointMargin {
     diag: Indeterminate,
 }
 
-impl RimInBand {
+impl MidpointMargin {
     /// The reading.
     pub(crate) fn reading(self) -> Indeterminate {
         self.diag
@@ -455,7 +467,7 @@ pub(crate) enum Unplaced {
 
 impl From<Escalation<RimWedgeRead>> for RimUnread {
     fn from(why: Escalation<RimWedgeRead>) -> Self {
-        Self::InBand(RimInBand { diag: why.erased() })
+        Self::InBand(why)
     }
 }
 
@@ -465,7 +477,9 @@ impl RimUnread {
     /// reading in band, the rest leave the piece unplaced.
     fn of_door(side: PairSide, refusal: ContainError) -> Self {
         match refusal.refusal() {
-            Ok(geom_core::ladder::Refusal::Margin(diag)) => Self::InBand(RimInBand { diag }),
+            Ok(geom_core::ladder::Refusal::Margin(diag)) => {
+                Self::MidpointInBand(MidpointMargin { diag })
+            }
             _ => Self::Unplaced {
                 side,
                 why: Unplaced::Door(refusal),
@@ -596,7 +610,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
         // between them.
         if !matches!(
             crate::validate::decide(
-                RimWedgeRead::CoverPiece,
+                RimWedgeUnraisedRead::CoverPiece,
                 Margin::of((s1 - s0) * scale),
                 band
             ),
@@ -1178,7 +1192,8 @@ fn crossings<T: Decide>(
     // candidate either branch yields is then KEPT only where it decides
     // on the locus and strictly inside the edge, so a lenient branch
     // adds candidates and never a verdict.
-    let read = |m: T| crate::validate::decide(RimWedgeRead::CoverCrossing, Margin::of(m), band);
+    let read =
+        |m: T| crate::validate::decide(RimWedgeUnraisedRead::CoverCrossing, Margin::of(m), band);
     let maybe_zero = |m: T| {
         !matches!(
             read(m),
@@ -2210,7 +2225,7 @@ mod arc_end_rows {
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),
-                Err(RimUnread::InBand(ref r)) if is_straddle(&r.reading())
+                Err(RimUnread::MidpointInBand(ref r)) if is_straddle(&r.reading())
             ),
             "the band's parting escalates: {:?}",
             contains((&body, cap, PairSide::First), q, narrow)
@@ -2236,7 +2251,7 @@ mod arc_end_rows {
         });
         let got = departures(&body, cap, &block.body, block.top_face, locus, narrow);
         assert!(
-            matches!(got, Err(RimUnread::InBand(ref r)) if is_straddle(&r.reading())),
+            matches!(got, Err(RimUnread::MidpointInBand(ref r)) if is_straddle(&r.reading())),
             "the touch piece at the arc's end escalates: {got:?}"
         );
     }
@@ -2358,7 +2373,7 @@ mod boundary_midpoint_rows {
             "{what}: a midpoint on the boundary is not placed, never `NoEdge`"
         );
         assert!(
-            matches!(got[1], Err(RimUnread::InBand(r)) if r.reading().predicate == Some(predicate)),
+            matches!(got[1], Err(RimUnread::MidpointInBand(r)) if r.reading().predicate == Some(predicate)),
             "{what}: a midpoint in the band escalates on `{predicate}`, got {:?}",
             got[1]
         );
@@ -2518,7 +2533,7 @@ mod boundary_midpoint_rows {
                 matches!(
                     run,
                     Err(RimUnread::InBand(r))
-                        if r.reading().predicate == Some(RimWedgeRead::CoverOrder.erased())
+                        if r.decision() == RimWedgeRead::CoverOrder
                 ),
                 "theta {theta}: at the run's K the piece escalates, got {run:?}"
             );
