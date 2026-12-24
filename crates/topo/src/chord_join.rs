@@ -3317,6 +3317,8 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// certificate, so the whole curve would be charged to each chord of it
 /// (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
 /// Both solids' chords are cut from the one carrier, over the one span.
+/// A loop is not cut: its chord holds the whole loop there too, and an
+/// edge's proof there reads the loop's view over the edge's span alone.
 ///
 /// A closed-form component (a line, a circle, an ellipse or a spiric
 /// oval) is its own evidence: it lies on both surfaces exactly, so its
