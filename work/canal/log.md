@@ -235,3 +235,9 @@ two independent oracles. An open edge is read past its ends and can be told
 of a stop that is not its own, a chamfer is accepted past the size at which
 its feet cross, a stop's stated size is often not the first, and most links
 of the proof are held by no test. All in the fix pass (G1 to G14).
+
+PR 10488 (the general reach) froze at 47cdb010cd3 and is in its single full
+review. It files that nothing reads whether one band runs into a far part of
+itself, a miss that would be silent: no body is known where it happens, and
+the carve does not rely on this reach until that is settled, so the row is
+to be P1 and not P2.
