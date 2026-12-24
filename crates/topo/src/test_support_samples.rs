@@ -1912,6 +1912,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             kind: geom::SurfaceKind::Spheroid,
         },
+        ValidationError::RingWoundWithFace { face, ring: loop_ },
+        ValidationError::LoopsNotShownApart {
+            face,
+            loops: [loop_, other_loop],
+        },
+        ValidationError::LoopPlaceUnread {
+            face,
+            boundary: loop_,
+        },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
         ValidationError::LoopCrossesItself {

@@ -150,6 +150,9 @@ pub fn census_finding_solids<T: Real>(
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
         | E::FaceRegionUnbuilt { .. }
+        | E::RingWoundWithFace { .. }
+        | E::LoopsNotShownApart { .. }
+        | E::LoopPlaceUnread { .. }
         | E::EssentialCyclesUnpaired { .. }
         | E::RingMeetsRing { .. }
         | E::RingPairContactEscalated { .. }
