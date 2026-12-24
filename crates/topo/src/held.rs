@@ -12,8 +12,10 @@
 //! (this workspace's release profile included).
 //!
 //! **What is settled is not measured again**: a point its construction or a
-//! decision put on the carrier is placed on a curved face with its own
-//! offset unread ([`Held::settled`], [`Held::is_settled`]). A point whose
+//! decision put on the carrier is placed on a curved face by the face's
+//! region alone ([`Held::settled`], [`Held::is_settled`]). Its offset is
+//! asked only whether the premise is broken, the point definitely off
+//! ([`Held::is_off`]). A point whose
 //! own offset is all that speaks for it, and did not decide, is not settled
 //! ([`Held::in_band`]): a curved face reads its carrier, and refuses in
 //! band. A plane reads no offset of either
@@ -23,7 +25,7 @@
 //! record of the point on the face stores that margin ([`Held::cited`]).
 
 use geom::Surface;
-use geom_core::{Band, Decide, Margin, MarginDiag, MarginKind, Point3, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Point3, Sign};
 
 geom_core::decisions! {
     /// Whether a face held in place is still on its carrier.
@@ -159,10 +161,8 @@ impl<T: Decide> Held<T> {
     /// ([`geom_brep::implicit_residual`]), classified at `band` outside the
     /// log (F38), places the point within the zero band of the carrier for
     /// a constructed or decided point, and never definitely off it for one
-    /// settled by another decision or held in band. Skipped only where the
-    /// residual is honestly unavailable: a carrier with no implicit form, a spline or an
-    /// approximated one (not [`geom_brep::is_analytic`]), or a poison
-    /// residual.
+    /// settled by another decision or held in band. Skipped only where there is
+    /// no residual to read ([`Held::read`]).
     ///
     /// **What each read can show.** The residual is a length, the point's
     /// offset from the carrier (linearized on a curved one), read against
@@ -201,32 +201,13 @@ impl<T: Decide> Held<T> {
     /// With debug assertions on, where the premise does not hold: a
     /// construction that no longer puts its point on the carrier, a defect.
     #[track_caller]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, assertion (ledger row F38): a debug assertion on a held point's premise, no decision of the build's"
-    )]
     pub(crate) fn check(self, surface: &Surface<T>, band: Band) {
-        if !cfg!(debug_assertions) || !geom_brep::is_analytic(surface) {
+        if !cfg!(debug_assertions) {
             return;
         }
-        let residual = geom_brep::implicit_residual(surface, self.at);
-        if residual.is_poison() {
+        let Some(read) = self.read(surface, band) else {
             return;
-        }
-        // Under a frame of its own: inside an attempt of the reader door an
-        // undecided check goes to the frame around it, and a build with this
-        // assertion would refuse a leaf that one without it certifies.
-        let checked = |band| {
-            geom_core::k_stats::unlogged("F38", || {
-                geom_core::k_stats::check_unlogged(
-                    HeldRead::OnCarrier,
-                    Margin::of(residual).value(),
-                    band,
-                    "F38",
-                )
-            })
         };
-        let read = checked(band);
         let holds = match (self.premise, &read) {
             (_, Ok(Sign::Positive | Sign::Negative)) => false,
             (_, Ok(Sign::Zero)) | (Premise::Settled(_) | Premise::InBand, Err(_)) => true,
@@ -237,8 +218,8 @@ impl<T: Decide> Held<T> {
                 // any width holding it, which holds where it meets the band.
                 match undecided.source().margin.kind() {
                     MarginKind::Enclosure => !matches!(
-                        checked(zero_edge(band)),
-                        Ok(Sign::Positive | Sign::Negative)
+                        self.read(surface, zero_edge(band)),
+                        Some(Ok(Sign::Positive | Sign::Negative))
                     ),
                     MarginKind::Value | MarginKind::Invalid => false,
                 }
@@ -256,6 +237,50 @@ impl<T: Decide> Held<T> {
                 "a point held on its face's carrier ({premise}) reads {read:?} against it"
             );
         }
+    }
+
+    /// Whether the point reads definitely off `surface`, which no premise
+    /// allows ([`Held::check`]). A placement asks it of a settled point in
+    /// every build, so that a broken premise is a fault and not a place; a
+    /// reading short of that says nothing against what settled the point.
+    pub(crate) fn is_off(self, surface: &Surface<T>, band: Band) -> bool {
+        matches!(
+            self.read(surface, band),
+            Some(Ok(Sign::Positive | Sign::Negative))
+        )
+    }
+
+    /// The point's implicit residual against `surface`, classified at
+    /// `band` outside the log; `None` where there is none to read: a carrier
+    /// with no implicit form, a spline or an approximated one (not
+    /// [`geom_brep::is_analytic`]), or a poison residual.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, assertion (ledger row F38): a held point's premise, which only a defect fails; what it reads in band decides nothing"
+    )]
+    fn read(
+        self,
+        surface: &Surface<T>,
+        band: Band,
+    ) -> Option<Result<Sign, Indeterminate<HeldRead>>> {
+        if !geom_brep::is_analytic(surface) {
+            return None;
+        }
+        let residual = geom_brep::implicit_residual(surface, self.at);
+        if residual.is_poison() {
+            return None;
+        }
+        // Under a frame of its own: inside an attempt of the reader door an
+        // undecided check goes to the frame around it, and a build with this
+        // reading would refuse a leaf that one without it certifies.
+        Some(geom_core::k_stats::unlogged("F38", || {
+            geom_core::k_stats::check_unlogged(
+                HeldRead::OnCarrier,
+                Margin::of(residual).value(),
+                band,
+                "F38",
+            )
+        }))
     }
 }
 

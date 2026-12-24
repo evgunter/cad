@@ -1919,7 +1919,7 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move.
 
 - **F38** (added by ONECOPY's held-points unit) `held_on_carrier` —
-  `topo/src/held.rs` `Held::check`: in debug builds, the premise of a
+  `topo/src/held.rs` `Held::read`, for `Held::check`: in debug builds, the premise of a
   point its caller holds on a face's carrier, the point's implicit
   residual against the carrier placing it within the zero band (a point
   margin reads `Zero`; an enclosure, whose width at `Interval` grows with
@@ -1932,6 +1932,10 @@ Flagged, NOT fixed here (dispositions):
   panics where it finds the premise false. The
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
+  `Held::is_off` asks the same reading of a point another decision settled
+  on a curved face's carrier, in every build (PR 10706): definitely off
+  answers `OffCarrier`, which its callers report as a defect, and zero or in
+  band changes nothing, so it too decides nothing a sound build rests on.
   Logged, the K counts would turn on whether debug assertions are on.
   Deciding the premise in every build moves outcomes, and is
   `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s

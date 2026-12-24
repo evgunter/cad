@@ -1030,7 +1030,9 @@ fn off_its_plane<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// the face** ([`crate::held::Held`]): its premise checked where
 /// debug assertions are on, then the placement every point gets. An
 /// analytic curved face reads its carrier only for a point nothing has
-/// settled ([`crate::held::Held::is_settled`]), and a spline face always,
+/// settled ([`crate::held::Held::is_settled`]); a settled one is
+/// `OffCarrier` where it reads definitely off, in every build, and in band
+/// is placed. A spline face reads its carrier always,
 /// since the point's foot on it is what places it. What `OffCarrier` means
 /// at a held point is the caller's to say, at the call.
 ///
@@ -1046,6 +1048,9 @@ pub(crate) fn placement_on_carrier<T: geom_brep::ScalarLanes>(
 ) -> Result<ChartedPlacement, ContainError> {
     if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
         held.check(surface, band);
+    }
+    if settled_off_its_wall(body, face, held, band) {
+        return Ok((CurvedPlacement::OffCarrier, None, None));
     }
     placement_asked(body, face, held.point(), band, Asked::of(held))
 }
@@ -1069,7 +1074,25 @@ pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
     if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
         held.check(surface, band);
     }
+    if settled_off_its_wall(body, face, held, band) {
+        return Ok(CurvedPlacement::OffCarrier);
+    }
     curved_interior_placement(body, face, held.point(), band, Asked::of(held)).map(|(at, _)| at)
+}
+
+/// Whether `held` is settled on a curved `face`'s carrier and reads
+/// definitely off it ([`crate::held::Held::is_off`]): what settled it is
+/// contradicted, a defect at its caller. A plane is not asked.
+fn settled_off_its_wall<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    held: crate::held::Held<T>,
+    band: Band,
+) -> bool {
+    match body.face(face).map(|view| view.surface()) {
+        None | Some(Err(_) | Ok(geom::Surface::Plane { .. })) => false,
+        Some(Ok(surface)) => held.is_settled() && held.is_off(surface, band),
+    }
 }
 
 /// **Where a point lies against `face`, with nothing said of its

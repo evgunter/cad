@@ -12882,7 +12882,10 @@ mod tests {
     /// [`a_station_off_a_curved_carrier_reads_as_the_invariant`] pins in
     /// every build.
     #[test]
-    #[cfg_attr(debug_assertions, should_panic(expected = "(read in band) reads"))]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "(settled by another decision) reads")
+    )]
     fn a_tangent_locus_off_a_faces_carrier_is_a_defect() {
         use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
         use geom_core::Vec3;
