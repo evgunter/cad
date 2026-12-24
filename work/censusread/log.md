@@ -29,3 +29,4 @@
   a wrong verdict on main: a cone less a rod tangent to its side touches
   itself, and tier 3′ calls it a crossing.
 - 2026-12-24 (from ATREST, `atrest/seams-crossing-on-an-overlap`): `touch-sites-read-no-side-for-an-edge-on-a-ruled-face` goes P3 to P1, with the body it asked for: a rod whose seam lies in a block's top is not decided to overlap it, and is once it is turned.
+- 2026-12-24 (from BOXFINISH): `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record` moves to BOXFINISH and is dispatched there with `the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing` (P1): `pair_edge_face` owns its attempts and records its answer once. A lane that touches `read_undecided` or `EfPair::on_signs` in `census.rs` meets that branch.
