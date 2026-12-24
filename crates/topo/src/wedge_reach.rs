@@ -672,6 +672,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// so it is not asked here
     /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
     fn spanned_run(&self, face: FaceKey) -> Option<Lever<T>> {
+        if std::env::var_os("SPAN_ON").is_none() { return None; }
         let body = self.reader.body;
         let own_conic = self.carrier.conic()?;
         let kind = |key| body.get_surface(key).ok().map(|s| s.kind());

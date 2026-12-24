@@ -46,7 +46,9 @@ fn in_session<R>(f: impl FnOnce() -> R) -> R {
 }
 
 fn stands<X: geom_core::scalar_map::MapScalar<S>>(x: &X) -> bool {
-    rests_or_why(Rests::of_all(x)).is_ok()
+    let got = rests_or_why(Rests::of_all(x));
+    if let Err(e) = &got { eprintln!("WHY {e:?}"); }
+    got.is_ok()
 }
 
 /// Whether each surface of `body` that is `kind` rests on nothing open,
@@ -207,7 +209,7 @@ fn a_horns_major_radius_rests_on_its_circle_reaching_the_axis() {
 /// keeps one plane across the axis. That plane is one only where the
 /// angle is the half turn.
 #[test]
-fn a_half_turns_kept_plane_rests_on_its_angle() {
+fn probe_a_half_turns_kept_plane_rests_on_its_angle() {
     for (angle, planes) in [
         (p as fn(&str, f64) -> S, [false, true, true]),
         (|_, _| S::pi(), [true; 3]),
