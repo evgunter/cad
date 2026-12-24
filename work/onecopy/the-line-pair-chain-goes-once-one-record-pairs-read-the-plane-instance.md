@@ -23,7 +23,7 @@ onto the curve-pair table for two line edges on different plane records
 | `lines_meeting`, for a pair on one plane record | how the two interiors meet |
 | `interiors_meet`, under `line_segments_meet` and `span_clear_as`'s sides | whether two segments' interiors meet, some held by no body |
 | `edges_overlap`, for a pair on one plane record (`collinear_overlaps`, `line_holds_another_edge`, `line_overlap`) | whether two edges overlap along a length |
-| `edges_overlap`, for a pair on two, where the table refuses (`collinear_overlap` alone) | whether they definitely do not overlap, and whether they are too long for the tolerance |
+| `edges_overlap`, for a pair on two, where the table refuses (`collinear_overlap` alone) | whether they definitely do not overlap |
 | `line_segments_overlap` | whether two segments overlap |
 
 **To do, once PLANAR's one-record unit lands.** Read each of these

@@ -728,30 +728,25 @@ fn an_end_in_the_gap_leaves_no_overlap_undecided() {
     }
 }
 
-/// **Edges too long for the tolerance keep their own reading**: at `10¹⁶`
-/// zeros the rounding of an end is as long as the band. Two that meet end to
-/// end do not overlap, and two that end thirty zeros apart either do not, or
-/// refuse by that precision, whose recourse is shorter edges
-/// ([`is_span_precision`]). Red where the table's refusal stands alone.
+/// **Two edges end to end do not overlap, however long they are**: at
+/// `10¹⁶` zeros the rounding of an end is as long as the band, so the pose
+/// of the two lines is undecided, and the chain's overlap says that there is
+/// none. Red where the table's refusal stands alone.
 #[test]
-fn edges_too_long_for_the_tolerance_read_none_or_the_precision() {
+fn long_edges_end_to_end_do_not_overlap() {
     let mut r = Rng::from_seed(7); // A fixture: which directions round badly, fixed.
     for eps in EPS {
         let band = Band::new(eps, K * eps).unwrap();
         let len = 1e16 * eps;
+        let mut settled = 0;
         for _ in 0..40 {
             let (x, a) = ([r.unit(), r.unit(), r.unit()], unit(&mut r));
             let on = |t: f64| point(add(x, a, t));
             let first = segment((on(0.0), on(len)));
             let next = segment((on(len), on(2.0 * len)));
+            settled += usize::from(curved::segments_share_a_run(&first, &next, band).is_err());
             assert_eq!(overlap(&first, &next, band), Ok(false), "ε {eps:e}: {a:?}");
-            let past = segment((on(len + 30.0 * eps), on(2.0 * len)));
-            let read = overlap(&first, &past, band);
-            assert!(
-                matches!(read, Ok(false))
-                    || read.is_err_and(|why| is_span_precision(why.predicate)),
-                "ε {eps:e}: {a:?}: {read:?}"
-            );
         }
+        assert!(settled > 0, "ε {eps:e}: the table read every pair");
     }
 }
