@@ -47,7 +47,7 @@ crates/geom-core/src/dual.rs 1
 crates/geom-core/src/interval.rs 1
 crates/geom-core/src/k_stats.rs 6
 crates/geom-core/src/ladder.rs 2
-crates/geom-core/src/linalg/rigid_motion.rs 5
+crates/geom-core/src/linalg/rigid_motion.rs 4
 crates/geom-core/src/period.rs 2
 crates/geom-core/src/real.rs 1
 crates/geom-core/src/spline/knot_values.rs 1
@@ -91,7 +91,7 @@ crates/topo/src/boolean/ops.rs 1
 crates/topo/src/boolean/point_touch.rs 1
 crates/topo/src/boolean/reduce.rs 1
 crates/topo/src/cell_region.rs 1
-crates/topo/src/census.rs 2
+crates/topo/src/census.rs 3
 crates/topo/src/census/curved.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chain_parity.rs 1
@@ -116,7 +116,7 @@ crates/topo/src/readback.rs 1
 crates/topo/src/region.rs 5
 crates/topo/src/replace_face.rs 1
 crates/topo/src/rim_wedge.rs 3
-crates/topo/src/ring_path.rs 6
+crates/topo/src/ring_path.rs 5
 crates/topo/src/separating.rs 2
 crates/topo/src/solid_contain.rs 2
 crates/topo/src/spline_stops.rs 2
