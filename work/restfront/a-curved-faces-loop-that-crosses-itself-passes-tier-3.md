@@ -30,3 +30,35 @@ through topo's Euler operators, passes `topo::finish` with a volume on both.
 STEP import refuses both, `UnrecordedContact`, from the census it runs after
 tier 3. A curved spline face has not been tried. The loop on a spline surface
 stays here with the rest, by agreement with them.
+
+## On a spline face (SECTARMS, PR 10291, 2026-12-24)
+
+A spline face whose one loop crosses itself, or whose ring does, passes
+every check there is and is given a volume and an area.
+
+On a body: the block `[0.4, 1.6]² × [0, 1]` with its top a spline face,
+and a face planted in the top over the closed walk (0.7, 0.6), (0.7, 1.1),
+(1.2, 1.1), (1.2, 0.8), (0.5, 0.8), (0.5, 0.6), which crosses itself at
+(0.7, 0.8). `topo::validate_geometric` answers `Ok(())` at ε = 1e-6, 1e-9
+and 1e-12, and the measure answers a volume of 1.44 and an area of 7.68:
+Green's sum counts the walk's two lobes with opposite signs, so each of the
+two faces has a wrong area and the errors cancel in the body's. (The other
+way round the walk, check 6 reads the ring's role inverted.)
+
+The proof that a face's loops bound one region
+(`crates/topo/src/spline_trim/loops.rs`, `loops_bound_a_region`) reads each
+loop against every other and each loop's way round, not a loop against
+itself. Its reader is the volume lane, for faces with rings; a face of one
+loop is measured without it.
+
+No verb is known to build such a loop. The planar half is
+in main (PR 9830).
+
+### Owed
+
+A typed refusal, in tier 3, of a spline face's loop that meets itself off
+its shared vertices. `LoopsApart` reads two trees of pieces clear of each
+other; a loop against itself is the same walk with each pair of neighbours
+read at the corner they share.
+
+- The block above is the row, for a ring and for the outer loop.
