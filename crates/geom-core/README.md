@@ -429,9 +429,10 @@ the cells it cuts:
 - a line in a sphere's re-posed chart is a hull, and is read as past a
   cell where any point of it is, and as the cell's side where it holds
   the side ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md));
-- on a sphere, a box a few roundings past a pole's latitude is read as
-  short of the pole, and boxes of one meridian a few roundings apart as
-  one (`chart_slack`;
+- on a sphere, a box that ends a few roundings to either side of a pole's
+  latitude is read as ending at the pole, and boxes of one meridian a few
+  roundings apart as one; on a spindle's sheet, a face a few roundings
+  past an apex's latitude is read as short of it (`chart_slack`;
   [row](../../work/oneround/on-canonical-sheet-reads-a-pole-slivers-boxes-past-the-pole-through-chart-slack.md));
 - a curve's side that stops a few roundings short of its edge's end is
   read on to it (`misses_by_a_rounding`;
