@@ -33,8 +33,7 @@
 //! and one that destructures is not. What it reads besides the body is
 //! the head's self type as WRITTEN — `Coset`, `S<'_>` — which is a
 //! spelling and never a resolution: it is what lets a destructure
-//! spelled with the concrete name count as one, and it is the key
-//! [`KNOWN_HAND_LISTED`] is written on.
+//! spelled with the concrete name count as one.
 //!
 //! Three shapes answer themselves rather than needing a roster:
 //!
@@ -169,9 +168,7 @@ enum Verdict {
     /// *What this cannot see* list is where it is argued: a delegation
     /// and a `self.0.<name>` both land here, and both can be reading
     /// named fields one level down. The verdict says what this walk
-    /// saw, not what the impl does. Whether either shape should get a
-    /// verdict of its own is
-    /// `work/fixture/census-answers-no-field-read-for-a-walk-that-reads-a-field.md`.
+    /// saw, not what the impl does.
     ///
     /// **"No census here", not "the census is the empty set".** An
     /// `eq` that reads nothing and answers `true`
@@ -208,63 +205,10 @@ struct Site {
     trait_name: &'static str,
     /// The self type as the head WRITES it, whitespace collapsed:
     /// `Coset`, `SignCertificate<'_, T>`. A spelling, never a
-    /// resolution — see [`KNOWN_HAND_LISTED`], whose key it is.
+    /// resolution.
     self_type: String,
     verdict: Verdict,
 }
-
-/// **The sites this census knows are hand-listed and does not red on**,
-/// each with the row that owns the repair.
-///
-/// Every entry is a SECOND FINDING stacked on the first, never an
-/// exemption — the shape `reader_census.rs` calls `Unconverted` and for
-/// the same reason. An entry sits here because the repair belongs to
-/// another program's row rather than to whoever is passing, and this
-/// constant is what keeps the finding from going quiet in the
-/// meantime. It shrinks as those rows land: one repair, one entry
-/// deleted, in the diff that makes the walk stop reporting the impl
-/// hand-listed.
-///
-/// An entry that matches no live site — its repair landed, or its type
-/// was renamed — is not a red: it suppresses nothing.
-///
-/// **Keyed by `(path, trait, self type)`, and the third element is the
-/// whole of the argument.** A suppression that names less than the
-/// impl is a suppression that grows: `(path, trait)` alone covers
-/// every impl of that trait the file will ever hold, so a hand-listed
-/// `impl PartialEq for ProbeQ` appended to `clearance.rs` — an arrival
-/// of exactly the defect class this census exists to detect — lands
-/// green, suppressed by an entry written about `GeometryWitness`. The
-/// self type closes it because a homogeneous trait has AT MOST ONE
-/// impl per type, so the key names one impl and cannot cover a second.
-///
-/// It also stops the suppression reaching a COMPLIANT sibling under
-/// the same `(path, trait)` as the offender — the case the entries
-/// deleted from this list left behind, where `coset.rs`'s
-/// `PartialEq for Subgroup`, an exhaustive enum walk with nothing
-/// wrong with it, shared a file and a trait with the one that was
-/// suppressed.
-///
-/// **What it costs is a spelling in the key.** The self type is read
-/// as WRITTEN — `SignCertificate<'_, T>`, lifetimes and parameters and
-/// all — because resolving it is what this census refuses to do; a
-/// rename or a re-spelled parameter list makes the entry stale, and
-/// the impl it named reds as a new arrival until it is re-typed. Not
-/// keyed by LINE, which rots on every edit above it.
-const KNOWN_HAND_LISTED: [(&str, &str, &str, &str); 2] = [
-    (
-        "crates/editor-core/src/clearance.rs",
-        "PartialEq",
-        "GeometryWitness",
-        "work/shell/geometrywitness-eq-ignores-the-two-chart-axes-its-uv-fields-are-stated-in.md",
-    ),
-    (
-        "crates/viewer/src/session.rs",
-        "PartialEq",
-        "Stood",
-        "work/doors/stood-eq-reads-its-fields-by-name.md",
-    ),
-];
 
 /// The trait this census's subject list names, and the self type the
 /// impl is for.
@@ -619,13 +563,6 @@ fn every_hand_written_walk_is_held_to_its_declaration() {
     let found = sites(&repo_root(env!("CARGO_MANIFEST_DIR")));
     let offenders: Vec<String> = found
         .iter()
-        .filter(|s| {
-            !KNOWN_HAND_LISTED
-                .iter()
-                .any(|(path, trait_name, self_type, _)| {
-                    s.path == *path && s.trait_name == *trait_name && s.self_type == *self_type
-                })
-        })
         .filter_map(|s| match &s.verdict {
             Verdict::HandListed(read) => Some(format!(
                 "{}:{} impl {} for {} — reads {read} with no exhaustive pattern",
@@ -932,10 +869,9 @@ fn the_head_reader_tells_a_trait_impl_from_a_bound() {
     }
 }
 
-/// **The self type, pinned as the key it is.** A spelling that moved
-/// would re-point every [`KNOWN_HAND_LISTED`] entry at once, and the
-/// row that would notice reds with a message about blindness rather
-/// than about a reader that changed its mind.
+/// **The self type, pinned as written.** It is what lets a destructure
+/// spelled with the concrete name count as one, so a spelling that
+/// moved would report a destructured impl as hand-listed.
 #[test]
 fn the_head_reader_spells_the_self_type_as_written() {
     let cases: [(&str, &str, &str); 5] = [
