@@ -9613,11 +9613,39 @@ fn on_both_sides(piece: &Piece<'_>, near_edges: &[usize]) -> Option<usize> {
 ///   keeps every other edge, each of which bounds the face where it runs, on
 ///   either side of the rim's line.
 ///
+/// **Why the visits' parts hold the face at any depth of the cell, and not
+/// beside `v` alone**, whatever curves the edges are. For each visit take the
+/// region on the face's side of its two edges, as if they were all the
+/// boundary. Each use at `v` is one visit's, so the regions' boundaries add
+/// up to the face's there, and how many regions hold a point, less one where
+/// the face holds it, is one number over the whole cell. About `v` the
+/// sectors hold the face, so it is not negative: every point of the face is
+/// in some region. A part is a reading of its region, whose boundary is all
+/// there, so the readers' own argument for a corner of two edges applies as it
+/// stands.
+///
+/// - *An edge that leaves the cell and comes back* is that argument's to
+///   refuse for the visit that passes it (a line that stops short of the
+///   side it bounds, [`sides_are_the_faces`]; a curve that returns to its
+///   corner's other edge, [`leaves_line`] and [`leaves_curve`]). Another
+///   visit's is not in this region's boundary.
+/// - *An edge that does not end at `v`* is in every part. What a part loses
+///   across its own visit's edges is joined to `v` off every such edge, each
+///   of which is read on the face's side of them, and so is in no region and
+///   not in the face. What it loses across the other edge's line alone, it
+///   loses as a cell with one visit does: the regions of visits that lines
+///   bound do not overlap.
+/// - *The readers of a curve look past the cell*, over the whole boundary, and
+///   refuse (`Local`) where another visit's edge is in reach and bounds the
+///   face once ([`reach_holds_only`]). That is a refusal this argument does
+///   not need.
+///
 /// **The two cuts have to cover the cell between them**, or it is not read
 /// (`Local`): where they do not, what lies between is in no part. They meet at
-/// the rim's line, and so cover it, wherever the rim's two uses are placed on
-/// one copy of that line. In a cell a whole turn wide they may be placed a
-/// turn apart, one at each side of the cell, each with the face beyond it.
+/// the rim's line, read as both its uses hold it ([`line_of_both`]), and so
+/// cover it, wherever the two are placed on one copy of that line. In a cell a
+/// whole turn wide they may be placed a turn apart, one at each side of the
+/// cell, each with the face beyond it.
 ///
 /// Where the rim stops within the cell, the face goes on across the line
 /// past its end, into the other cut: the side is then open
@@ -9716,6 +9744,26 @@ struct UsePart {
     cut_at: bool,
 }
 
+/// **The one line a rim held twice lies on, as both its uses read it**: the
+/// hull of the two values the uses hold it at, where those are apart by no
+/// more than a rounding ([`few_ulps`]). Two edges tied into one name have
+/// each their own row, and the rows of one line may round apart. Cut at its
+/// own use's value alone, a part would stop short of the other's. The hull is
+/// each part's value of the line from then on: what cuts it, and what it names
+/// as its side.
+///
+/// `None` where the uses hold no one axis, or stand further apart: a turn, on
+/// a face that goes all the way round.
+fn line_of_both(rim: &Rim) -> Option<Interval> {
+    let [a, b] = rim.uses.as_slice() else {
+        return None;
+    };
+    let (a, b) = (a.iso?, b.iso?);
+    let at = hull(a.at, b.at);
+    let apart = certified_hi(at) - certified_lo(at);
+    (a.held == b.held && apart <= few_ulps(certified_hi(at))).then_some(at)
+}
+
 /// **The parts [`present_two_sides`] reads a cell as** beside the rim `ei`.
 ///
 /// Off the rim's ends, one for each use, with the rest of the face's
@@ -9737,9 +9785,13 @@ fn parts_by_use(
     let Some(rim) = b.edges.get(ei) else {
         return Err(Unpresented::Local(None));
     };
+    let line = line_of_both(rim);
     let one_use = |own: &Boundary, local: &Local, plus: bool| {
         let mut own = own.clone();
         own.edges[ei].uses.retain(|u| u.plus == plus);
+        for iso in own.edges[ei].uses.iter_mut().filter_map(|u| u.iso.as_mut()) {
+            iso.at = line.unwrap_or(iso.at);
+        }
         UsePart {
             own,
             local: local.clone(),
@@ -70802,6 +70854,223 @@ mod presentation_rows {
             layouts, 104,
             "13 layouts for each ray and side of the loops"
         );
+    }
+
+    /// **A visit that does not pass the rim, between edges that are curves**
+    /// ([`present_two_sides`]). About `V` on the unit cylinder: the rim down
+    /// from it, held twice, the coordinate lines right and left of it, and
+    /// above them the curve `v = 1 + 3 sin u`, which leaves up and to the
+    /// right and comes down beside `V` again, near `u = 3`.
+    ///
+    /// - The face all round `V`, each edge held twice: four visits, two of
+    ///   them beside the curve and not the rim. In a cell about `V` every
+    ///   point near it is in a part. In one that the curve comes back into
+    ///   the cell is `Local`: a visit's own edge is held to leave its corner
+    ///   and not return ([`leaves_line`]).
+    /// - The face below the two lines, and above the curve and its mirror
+    ///   image: a visit between two curves, beside edges that bound the face
+    ///   once. Its corner's reader finds those in reach ([`reach_holds_only`])
+    ///   and refuses, `Local`.
+    #[test]
+    fn a_visit_between_curves_past_a_rim_held_twice_is_read_or_refused() {
+        let cylinder = unit_cylinder();
+        let foot = (0.0, 1.0);
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let on =
+            |(u, v): (f64, f64)| origin() + Vec3::new(iv0(f64::cos(u)), iv0(f64::sin(u)), iv0(v));
+        let curve = |n: u64, way: f64, uses: &[bool]| {
+            let image = ChartCurve::harmonic_for_tests(Harmonic {
+                p0: [iv0(0.0), iv0(1.0)],
+                pa: [iv0(0.0); 2],
+                pb: [iv0(0.0), iv0(3.0)],
+                pl: [iv0(way), iv0(0.0)],
+            });
+            Rim {
+                key: edge(n),
+                arc: Some(RunEdge::new(
+                    Curve3::ellipse(
+                        origin() + v3(0.0, 0.0, 1.0),
+                        v3(0.0, -3.0, way),
+                        geom_core::Size::fixture(iv0(1.0)),
+                        geom_core::Size::fixture(iv0(10.0_f64.sqrt())),
+                        v3(1.0, 0.0, 0.0),
+                    )
+                    .expect("the section `z = 1 + 3·way·y`"),
+                    (iv0(0.0), iv0(3.05)),
+                )),
+                ends: [vertex(2), vertex(n)],
+                uses: uses
+                    .iter()
+                    .map(|&plus| Use {
+                        plus,
+                        image: None,
+                        iso: None,
+                        curve: Some(image.clone()),
+                    })
+                    .collect(),
+                ..Rim::bare()
+            }
+        };
+        let straight =
+            |n: u64, to: (f64, f64), uses: &[bool]| line_on_cylinder(n, [2, n], [foot, to], uses);
+        let both = [true, false];
+        // Each ring leaves `V` by its first edge and comes back by the next.
+        let ring = |out: usize, back: usize| vec![(out, true), (back, false)];
+        let face_of = |edges: Vec<Rim>, rings: Vec<Vec<Step>>| {
+            let mut b = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges,
+                extent: Some([(-3.1, 3.1), (0.0, 4.0)]),
+                walk: Some(Walk {
+                    outer: rings[0].clone(),
+                    rings: rings[1..].to_vec(),
+                    ..Walk::default()
+                }),
+                ..Boundary::default()
+            };
+            let end = (3.05, 1.0 + 3.0 * 3.05_f64.sin());
+            for (n, p) in [
+                (2, foot),
+                (9, (0.0, 0.0)),
+                (11, (3.1, 1.0)),
+                (12, end),
+                (13, (-3.1, 1.0)),
+                (14, (-end.0, end.1)),
+            ] {
+                b.vertices.insert(vertex(n), on(p));
+            }
+            b.with_runs().with_vertex_runs(&[vertex(2)])
+        };
+        let all_round = face_of(
+            vec![
+                straight(9, (0.0, 0.0), &both),
+                straight(11, (3.1, 1.0), &both),
+                curve(12, 1.0, &both),
+                straight(13, (-3.1, 1.0), &both),
+            ],
+            vec![ring(0, 1), ring(1, 2), ring(2, 3), ring(3, 0)],
+        );
+        let once = face_of(
+            vec![
+                straight(9, (0.0, 0.0), &both),
+                straight(11, (3.1, 1.0), &[false]),
+                curve(12, 1.0, &[true]),
+                curve(14, -1.0, &[false]),
+                straight(13, (-3.1, 1.0), &[true]),
+            ],
+            vec![ring(0, 1), ring(2, 3), ring(4, 0)],
+        );
+        let read = |b: &Boundary, u: (f64, f64), v: (f64, f64)| {
+            let local = Local {
+                edges: (0..b.edges.len()).collect(),
+                vertices: vec![vertex(2)],
+            };
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface: &cylinder,
+                whole: false,
+                boundary: b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(on(foot), on(foot)),
+            };
+            let holds = |q: &Presented<'_>, p: (f64, f64)| {
+                let (x, y) = match q.map {
+                    Map::Chart => p,
+                    Map::Affine { o, a, b } => {
+                        let [o, a, b] = [o, a, b].map(|w| w.map(mid));
+                        let (du, dv) = (p.0 - o[0], p.1 - o[1]);
+                        let det = a[0] * b[1] - a[1] * b[0];
+                        ((du * b[1] - dv * b[0]) / det, (a[0] * dv - a[1] * du) / det)
+                    }
+                };
+                q.x.0 <= x && x <= q.x.1 && q.y.0 <= y && y <= q.y.1
+            };
+            present_chart(&piece, &[0], &[vertex(2)], band()).map(|read| {
+                let parts = read.pieces();
+                let round = (0..64).map(|k| f64::from(k) * TURN / 64.0);
+                let lost: Vec<f64> = round
+                    .filter(|a| {
+                        let p = (1e-4 * a.cos(), 1.0 + 1e-4 * a.sin());
+                        !parts.iter().any(|q| holds(q, p))
+                    })
+                    .collect();
+                (parts.len(), lost)
+            })
+        };
+        let near = ((-1e-3, 1e-3), (1.0 - 1e-3, 1.0 + 1e-3));
+        assert_eq!(
+            read(&all_round, near.0, near.1).expect("read about `V`"),
+            (4, Vec::new())
+        );
+        let wide = read(&all_round, (-0.2, 3.0), (0.9, 1.5));
+        assert!(matches!(wide, Err(Unpresented::Local(_))), "{wide:?}");
+        let past = read(&once, near.0, near.1);
+        assert!(matches!(past, Err(Unpresented::Local(_))), "{past:?}");
+    }
+
+    /// **Two edges tied on one ruling, whose rows round apart, lose nothing
+    /// between them** ([`line_of_both`]): the bore's two cells either side of
+    /// its keel's ruling in sweep's
+    /// `a_keel_on_a_bores_ruling::the_slit_form_holds_its_closed_form`, whose
+    /// two uses read the ruling an ulp apart, each with the face beyond the
+    /// other's. Every point of either cell is in a part, the ulp between the
+    /// two included.
+    ///
+    /// Red if each part is cut at its own use's value: the cells are then
+    /// `Local`, by the rule that the cuts cover the cell, at every depth.
+    #[test]
+    fn a_ruling_whose_two_uses_round_apart_is_one_line() {
+        let cylinder = unit_cylinder();
+        let (low, high) = (1.570_796_326_794_896_6_f64, 1.570_796_326_794_896_8_f64);
+        assert_eq!(low.next_up(), high, "an ulp apart");
+        let mut ruling = line_on_cylinder(9, [1, 2], [(low, -4.0), (low, 0.0)], &[true, false]);
+        // The use with the face at `u` above its line reads the line the higher.
+        for u in ruling.uses.iter_mut().filter(|u| !u.plus) {
+            u.iso = u.iso.map(|iso| Iso {
+                at: iv0(high),
+                ..iso
+            });
+        }
+        let b = Boundary {
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![ruling],
+            extent: Some([(low - 3.0, low + 3.0), (-4.0, 0.0)]),
+            ..Boundary::default()
+        }
+        .with_runs();
+        let local = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        for u in [
+            (0.785_398_163_397_447_5, low),
+            (low, 2.356_194_490_192_345_7),
+        ] {
+            let on =
+                |u: f64, v: f64| origin() + Vec3::new(iv0(f64::cos(u)), iv0(f64::sin(u)), iv0(v));
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface: &cylinder,
+                whole: false,
+                boundary: &b,
+                u,
+                v: (-3.0, -2.0),
+                local: &local,
+                ball: Ball::holding(on(low, -3.0), on(low, -2.0)),
+            };
+            let read = present_chart(&piece, &[0], &[], band()).expect("read");
+            let parts = read.pieces();
+            for p in [u.0, geom::mid_param(u.0, u.1), low, high, u.1] {
+                assert!(
+                    p < u.0 || p > u.1 || parts.iter().any(|q| q.x.0 <= p && p <= q.x.1),
+                    "{u:?}: {p} is in no part"
+                );
+            }
+        }
     }
 
     /// **Where a rim held twice is not read as its sides**
