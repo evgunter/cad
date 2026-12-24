@@ -111,7 +111,6 @@ pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -1582,13 +1581,6 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
     }
 }
 
-/// What a whole reading's search counts ([`crate::ssi::SSI_MAX_CELLS`] of
-/// them at the most).
-const SEARCH_CELLS: Counted = Counted {
-    name: "section_search_cells",
-    unit: "cells of the section's search",
-};
-
 /// **A whole reading's refusal as the section value's**, for both spline
 /// lanes (spline × implicit, two spline walls): a tangency the reading
 /// reports ([`SsiError::tangency`]: the march's transversality, a graze
@@ -1614,9 +1606,6 @@ pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
         return SectionError::Spent(cap);
     }
     match e {
-        SsiError::CellBudget { budget } => {
-            SectionError::Spent(Allowed::fixed(Cap::new(&SEARCH_CELLS, budget)).ran_out(budget))
-        }
         SsiError::Escalated { cause, .. } | SsiError::CertificateEscalated { cause, .. } => {
             SectionError::undecided_on(cause)
         }
@@ -4024,12 +4013,12 @@ impl CarryRefusal {
         use core::fmt::Display;
         let defect: &dyn Display = &geom_core::KERNEL_DEFECT_ENDING;
         match self {
-            Self::March(e) => write!(f, "{}", crate::recourse::read_at(e, at)),
+            Self::March(e) => write!(f, "{}", crate::recourse::read_at(&*e.as_section(), at)),
             Self::SideRow(e) => write!(
                 f,
                 "the section runs along a side of a spline wall within the band, and that \
                  side's row was not certified as its arc: {}",
-                crate::recourse::read_at(e, at)
+                crate::recourse::read_at(&*e.as_section(), at)
             ),
             Self::Unminted(why) => write!(f, "{}. {}", why.sentence(), why.recourse()),
             Self::NoLane { scalar } => write!(
@@ -7751,10 +7740,8 @@ mod whole_reading_rows {
         ] {
             assert_eq!(said.ran_out(), Some(out), "{said:?}");
         }
-        // The search's cells are the kernel's to a reader of a section,
-        // and a caller's lever to one who names the domain.
+        // The search's cells are the kernel's to a reader of a section.
         let cells = SsiError::CellBudget { budget: 7 };
-        assert_eq!(cells.ran_out(), None);
         let SectionError::Spent(got) = whole_reading_refused(cells) else {
             panic!("the search's cells spent are a cap")
         };
@@ -7771,14 +7758,24 @@ mod whole_reading_rows {
     }
 
     /// **A carried section whose march ran out of the search's cells says
-    /// that cap**, as the section itself does (`whole_reading_refused`):
-    /// neither's reader names the domain. Red where [`CarryRefusal::ran_out`]
-    /// passes on [`SsiError::ran_out`]'s `None`.
+    /// that cap**, as the section itself does (`whole_reading_refused`),
+    /// and ends on it: neither's reader names the domain.
     #[test]
     fn a_march_out_of_the_searchs_cells_is_a_spent_cap_to_its_carrier() {
         let cells = SsiError::CellBudget { budget: 7 };
         let carried = CarryError::Refused(CarryRefusal::March(cells)).ran_out();
         assert_eq!(carried.map(|out| out.allowed()), Some(7));
+        for held in [
+            CarryRefusal::March(SsiError::CellBudget { budget: 7 }),
+            CarryRefusal::SideRow(SsiError::CellBudget { budget: 7 }),
+        ] {
+            let text = held.render(crate::recourse::Reading::Build);
+            assert!(
+                text.contains("the kernel's bound of 7 cells")
+                    && text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+                "{text}"
+            );
+        }
     }
 }
 

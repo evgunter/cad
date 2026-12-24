@@ -144,11 +144,12 @@ pub enum Unsettled {
         /// The check that refused: its predicate row.
         row: geom_core::Predicate,
     },
-    /// The walk ran past [`geom_core::bisect::PIECE_BUDGET`].
+    /// The walk ran past [`geom_core::bisect::PIECE_BUDGET`], in a reader
+    /// that names no cap: one that does says [`Self::Spent`].
     Exhausted,
     /// A cap of the walk's ran out with a piece still wider than its floor,
     /// which it could still cut: the kernel's limit, and no reading of the
-    /// piece. A walk that met its floor too says [`Self::Floor`].
+    /// piece. A piece at both is at its floor.
     Spent(geom_core::work::RanOut),
     /// A piece at the walk's floor whose enclosure the band cannot decide:
     /// an enclosure wider than the band, not a reading in it.

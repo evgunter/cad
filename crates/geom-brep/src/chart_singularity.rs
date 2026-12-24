@@ -483,8 +483,7 @@ pub enum CuspKind {
 }
 
 /// **Why a sampled carrier was not settled against a point**
-/// ([`Unread::Carrier`]). A refinement that met its floor and its cap both
-/// says the floor.
+/// ([`Unread::Carrier`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CarrierUnread {
     /// The carrier states no speed bound to refine against.
@@ -492,8 +491,9 @@ pub enum CarrierUnread {
     /// A span at the refinement's floor stays unclear, while the interior
     /// sample nearest the point decides clear of it.
     Floor,
-    /// The refinement's bisections ran out with a span it could still cut:
-    /// the kernel's limit.
+    /// The refinement's bisections ran out with a span it could still cut,
+    /// whatever span came to the floor before it: a sample not read can
+    /// stand on the point. The kernel's limit.
     Spent(RanOut),
 }
 
@@ -1025,8 +1025,8 @@ const SAMPLED_DEPTH: u32 = 60;
 /// stays unclear — unsettled at the floor, as is a carrier with no finite
 /// speed bound or a refinement that spent the bisections `allowed`
 /// ([`CarrierUnread`]). Where any were wanted past those, the samples are
-/// not all of the walk's, so none is decided, and a span at the floor is
-/// said first.
+/// not all of the walk's, so none is decided, and the cap is said: a later
+/// sample can stand on the point.
 fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: Allowed) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
     let Some(speed) = speed_bound(&e.carrier) else {
@@ -1104,11 +1104,7 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: A
         Err(Exhausted) => unreachable!("a sampled walk spends its halvings before its reads"),
     }
     if over_budget {
-        return Near::Unsettled(if unclear {
-            CarrierUnread::Floor
-        } else {
-            CarrierUnread::Spent(cuts.ran_out())
-        });
+        return Near::Unsettled(CarrierUnread::Spent(cuts.ran_out()));
     }
     if !unclear {
         return Near::Off;
@@ -2111,14 +2107,13 @@ mod axis_rows {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    /// **A refinement that met its floor and its cap says the floor.** A
+    /// **A refinement out of its bisections says so, met floor or not.** A
     /// circle's arc read by samples against a point in the band of it: with
-    /// few bisections none of its spans comes to the floor and the cap is
-    /// said; with more, one does before they run out, and the floor is;
-    /// with enough, the nearest sample is decided, in band. Mutant: the cap
-    /// said wherever it ran out.
+    /// too few bisections the cap is said, from 24 on with a span at the
+    /// floor already; with enough, the nearest sample is decided, in band.
+    /// Mutant: a floor met said over the cap.
     #[test]
-    fn a_sampled_carrier_says_its_floor_before_its_cap() {
+    fn a_sampled_carrier_out_of_its_cap_says_so() {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
@@ -2152,15 +2147,15 @@ mod axis_rows {
                 said.push(name);
             }
         }
-        assert_eq!(said, ["cap", "floor", "in band"]);
+        assert_eq!(said, ["cap", "in band"]);
     }
 
-    /// **A floor said with the cuts spent is no floor of the answer**: a
-    /// point on the arc is refused at the floor by a few cuts, and read on
-    /// the arc by a few more, since the walk reached one span's floor before
-    /// it read the sample beside the point.
+    /// **A span at its floor does not answer for the cuts not made**: a
+    /// point on the arc is refused at 24 cuts, with one span at its floor,
+    /// and read on the arc by a few more, since the sample beside the point
+    /// was not read yet.
     #[test]
-    fn a_floor_said_past_the_cap_can_be_answered_by_more_cuts() {
+    fn a_floor_met_before_the_cap_can_be_answered_by_more_cuts() {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
@@ -2181,7 +2176,7 @@ mod axis_rows {
             let allowed = geom_core::work::WorkAllowance::times(times).of(cap);
             sampled_near(&edge, x, band(), allowed)
         };
-        assert!(matches!(read(24), Near::Unsettled(CarrierUnread::Floor)));
+        assert!(matches!(read(24), Near::Unsettled(CarrierUnread::Spent(_))));
         assert!(matches!(read(400), Near::On { .. }));
     }
 

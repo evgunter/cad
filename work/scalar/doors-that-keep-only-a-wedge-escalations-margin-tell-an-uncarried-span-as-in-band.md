@@ -3,6 +3,7 @@ id: doors-that-keep-only-a-wedge-escalations-margin-tell-an-uncarried-span-as-in
 kind: issue
 title: Doors that keep only a wedge escalation's margin tell a span the walk did not carry as a margin in the band
 status: open
+priority: P2
 opened: 2026-12-24
 ---
 
@@ -33,7 +34,8 @@ Three read the rung and lose the cap:
   two planes are read by an identity, so no input reaches a span there.
 
 Found by reading every `InBand(escalation)` arm that takes `escalation.diag()`.
-No body is known that reaches any of them at the span. A door here re-describes
+No body is known that reaches any of them at the span, so this is P2 until one
+is. A door here re-describes
 a join that was built smooth, and the span of a smooth join reads no cap.
 
 **Done when** each of them says a span not carried as what it is, a limit or a

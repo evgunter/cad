@@ -1203,10 +1203,13 @@ impl JoinError {
                 diag.undecided(
                     "whether a cut is tangent to a curved face along all of a ruling, between \
                      the points it is read at",
-                    match spent {
-                        Some(_) => geom_core::KERNEL_LIMIT_RECOURSE,
-                        None => geom_core::NOT_YET_ENDING,
-                    }
+                    geom_brep::recourse::span_ending(
+                        diag,
+                        *spent,
+                        at.unwrap_or(geom_brep::recourse::ReadAt::Run(
+                            geom_brep::recourse::Reading::Build
+                        ))
+                    )
                 )
             ),
             Self::TangentChordBendEscalated { diag, .. } => write!(

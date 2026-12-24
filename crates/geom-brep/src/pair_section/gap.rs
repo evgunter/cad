@@ -134,7 +134,9 @@ const GAP_START: u32 = 5;
 /// than the band comes here first.
 const GAP_FINEST: u32 = 50;
 /// The most cells one sweep reads before it refuses an open cell it could
-/// still halve.
+/// still halve: a cap to a sweep. Of two tori the other order is swept where
+/// one stops, at this or at its floor (`torus_gap`), so a tangency that both
+/// orders can read is told at the margin of the first that does.
 const GAP_CELLS: Cap = Cap::new(
     &Counted {
         name: "gap_cells",

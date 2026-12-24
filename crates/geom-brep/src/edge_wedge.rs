@@ -1079,14 +1079,17 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// up to [`SPAN_HALVINGS`] times and [`SPAN_STATIONS`] new stations
     /// over the walk.
     ///
-    /// **Both are caps, and the walk has no floor.** A shorter span turns
-    /// less, so its bound rises to its station's own sine, which is read
-    /// definite: no width is one below which a cut could not carry it.
+    /// **Both are caps, and the walk's floor is a span that no cut
+    /// carries.** A shorter span turns less, so its bound rises to the
+    /// larger of its ends' own stored sines and no further. Where that is
+    /// not decided positive, as where the stored sine stands against the
+    /// station's sign, halving does not help, and the span is undecided
+    /// at its margin whichever cap it stopped at.
     ///
     /// # Errors
     ///
     /// [`WedgeRung::Span`] at the station of the first span not carried:
-    /// with its margin and the cap that ran out
+    /// with its margin, and the cap that ran out where a cut could carry it
     /// ([`WedgeEscalation::spent`]), or unread where a face has no bound
     /// over it, which no cut is known to give; a middle station's own
     /// escalation where its faces are not read.
@@ -1187,11 +1190,20 @@ impl<T: Decide> WedgeWalk<'_, T> {
             (!budget.admits(1)).then_some(SpanCap::Stations)
         };
         if let Some(out) = ran_out {
-            // A turn never bounded is no margin that a cut narrows.
-            return Err(if cause.margin.is_invalid() {
-                WedgeEscalation::at(WedgeRung::Span, cause)
-            } else {
+            // A turn never bounded is no margin that a cut narrows, and no
+            // cut carries a span whose ends would not with nothing turned.
+            let still = |r: SineReading<T>| kept_across(r.x, r.off, T::zero());
+            let carriable = !cause.margin.is_invalid()
+                && crate::dihedral::decide_positive(
+                    WedgeChartRead::Span,
+                    Margin::levered(still(held[0]).max(still(held[1])), arm.below()),
+                    band,
+                )
+                .is_ok();
+            return Err(if carriable {
                 WedgeEscalation::spent(cause, out)
+            } else {
+                WedgeEscalation::at(WedgeRung::Span, cause)
             });
         }
         budget.spend(1);
@@ -2427,8 +2439,8 @@ mod tests {
     /// cap**: what a span keeps is never above that sine, so no halving
     /// carries it, and a walk given more would refuse it the same. The wall
     /// is [`the_turn_bound_is_held_to_the_stations_sign`]'s, at the lean
-    /// that parts the two signs. Red where every bounded turn past the
-    /// halvings is told as the cap.
+    /// that parts the two signs. Mutant: every bounded turn past the
+    /// halvings told as the cap.
     #[test]
     fn a_sine_against_the_stations_sign_is_no_spent_cap() {
         let e = band().zero();
@@ -3805,6 +3817,31 @@ mod tests {
             assert_eq!(stop.ran_out(), Some(want.ran_out()), "{lean}: {stop:?}");
             assert!(!stop.diag().margin.is_invalid(), "{lean}: {stop:?}");
         }
+    }
+
+    /// **A turn that is never bounded names no cap**: the walls of the row
+    /// above with no reader of a chart's bounds, unread however often the
+    /// span is cut. Mutant: every walk past the halvings told as the cap.
+    #[test]
+    fn a_turn_never_bounded_names_no_cap() {
+        let (cylinder, wall, edge) = turning_together(0.003);
+        let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        let walk = WedgeWalk::along_edge(
+            face(&wall, crate::FaceSense::ALONG),
+            face(&cylinder, crate::FaceSense::ALONG),
+            &edge,
+            0.0,
+            1.0,
+        )
+        .on_rows(Some(row), None);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let read = edge_wedge_over(&walk, reach, band());
+        let WedgeVerdict::InBand(stop) = read else {
+            panic!("an unbounded turn decides nothing: {read:?}")
+        };
+        assert_eq!(stop.rung(), WedgeRung::Span, "{stop:?}");
+        assert!(stop.diag().margin.is_invalid(), "{stop:?}");
+        assert_eq!(stop.ran_out(), None, "{stop:?}");
     }
 
     /// **A span whose carrier turns past the dihedral's sign is not

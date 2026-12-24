@@ -167,10 +167,15 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a cell is halved at most: a cap, since a chart's
+/// How many times a cell is halved at most.
+///
+/// **On an undecided cell, a cap**, whose spending refuses: a chart's
 /// parameters are told apart some twenty halvings further each way, so a
 /// patch more than about 2³² floors across comes here with its cells still
-/// narrowing. The chart's cell walks'
+/// narrowing. **On a found crossing (`narrowed`), part of the construction,
+/// and no cap**: the cell reached holds the crossing and is the rectangle
+/// placed against the trim, and the band ends the narrowing first, at
+/// about 40. The chart's cell walks'
 /// knobs differ by what each walk asks: this one halves until a crossing
 /// reads or a region is within the band, and narrows a found one to the
 /// band's escalation, about forty halvings below a metre-sized cell at
@@ -797,12 +802,15 @@ impl<T: Decide> Walk<T> {
     }
 
     /// A cell's extent: the diagonal of its control points' box, on their
-    /// brackets' middles (a place, deciding nothing); NaN for the poison.
+    /// brackets' middles (a place, deciding nothing); NaN where one is no
+    /// finite number.
     fn extent(cell: &Cell<T>) -> f64 {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for x in points(&cell.net) {
             for (k, c) in [x.x, x.y, x.z].into_iter().enumerate() {
-                let c = c.middle().unwrap_or(f64::NAN);
+                let Some(c) = c.middle().filter(|c| c.is_finite()) else {
+                    return f64::NAN;
+                };
                 lo[k] = lo[k].min(c);
                 hi[k] = hi[k].max(c);
             }
@@ -1176,7 +1184,7 @@ pub enum Closing {
     /// line: the bracket is as short as the scalar states one.
     Spread,
     /// The closing's last halving ([`CLOSE_DEPTH`]), with the ends still
-    /// apart: a part any smaller is no place of its own.
+    /// apart: the bracket keeps the length it came to.
     Depth,
     /// No cut of the region read one part holding the crossing and
     /// every other clear, with the first decision in the gap among them
@@ -1295,14 +1303,14 @@ pub fn read_measured<T: Decide>(
                     Grown::Unhulled => return Err(unhulled(pending)),
                     Grown::Open => {
                         cut_for = cut_for.then(pending.all());
-                        undecided(&walk, &mut stack, &mut unread, region, pending);
+                        undecided(&walk, &mut stack, &mut unread, region, pending)?;
                         continue;
                     }
                 }
             }
             Verdict::Open => {
                 cut_for = cut_for.then(pending.all());
-                undecided(&walk, &mut stack, &mut unread, region, pending);
+                undecided(&walk, &mut stack, &mut unread, region, pending)?;
                 continue;
             }
         };
@@ -1396,13 +1404,18 @@ fn stopped(wide: bool, depth: usize) -> Option<Unsettled> {
 
 /// An undecided cell (module docs): within the band, a stretch; cut no
 /// further ([`stopped`]), a stretch; else halved onto the stack.
+///
+/// # Errors
+///
+/// The whole patch's, where the cell has a control point that is no finite
+/// number.
 fn undecided<T: Decide>(
     walk: &Walk<T>,
     stack: &mut Vec<(Cell<T>, Wanting)>,
     unread: &mut Vec<Unread<T>>,
     region: Region<T>,
     mut pending: Pending,
-) {
+) -> Result<(), PatchRefusal<T>> {
     if walk.within(&region, &mut pending) {
         if pending.sides.undecided().is_none() {
             // One residual is decided within the zero all over the region,
@@ -1412,25 +1425,30 @@ fn undecided<T: Decide>(
             pending.route = Wanting::default();
         }
         unread.push(stretch(walk, &region, pending, Unsettled::Tangency));
-        return;
+        return Ok(());
     }
     let Some(cell) = region.parts.into_iter().next() else {
-        return;
+        return Ok(());
     };
     let floor = Walk::<T>::extent(&cell);
-    // A NaN extent (the poison) is at the floor.
-    let wide = matches!(
-        floor.partial_cmp(&(0.5 * walk.band.zero())),
-        Some(core::cmp::Ordering::Greater | core::cmp::Ordering::Equal)
-    );
+    if floor.is_nan() {
+        // No carrier to read a part of: the whole patch, whatever stretches
+        // it had.
+        let _ = pending.all().rests();
+        return Err(PatchRefusal::Whole(MeetFault::Unsupported {
+            pose: "a spline chart with a control point that is no finite number",
+        }));
+    }
+    let wide = floor >= 0.5 * walk.band.zero();
     if let Some(why) = stopped(wide, cell.depth) {
         unread.push(stretch(walk, &Region::of(cell), pending, why));
-        return;
+        return Ok(());
     }
     let (a, b) = walk.halves(&cell, Fraction::Half, false);
     let before = pending.all();
     stack.push((b, before));
     stack.push((a, before));
+    Ok(())
 }
 
 /// The rectangle cut at `fraction` along `u` (`along_u`) or `v`: the
@@ -1838,6 +1856,29 @@ mod rows {
             .map(|[x, y, z]| Point3::new(x * size, y * size, z * size))
             .to_vec();
         NurbsSurface::new(knots(1), knots(1), control, vec![1.0; 4]).unwrap()
+    }
+
+    /// **A net with a control point that is no number is refused whole**, as
+    /// unreadable and on no cap, whichever of the four it is. Mutant: the
+    /// extent's bounds taken past a NaN, which walks every cell and says the
+    /// cap.
+    #[test]
+    fn a_net_with_no_number_in_it_is_refused_whole() {
+        let through = line([0.1, 0.1, -1.0], [0.0, 0.0, 1.0]);
+        for bad in [f64::NAN, f64::INFINITY] {
+            for k in 0..4 {
+                let mut control = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]
+                    .map(|[x, y]| Point3::new(x, y, 0.0))
+                    .to_vec();
+                control[k].z = bad;
+                let net = NurbsSurface::new(knots(1), knots(1), control, vec![1.0; 4]).unwrap();
+                let got = read(&through, (0.0, 2.0), &net, band());
+                assert!(
+                    matches!(got, Err(PatchRefusal::Whole(MeetFault::Unsupported { .. }))),
+                    "{bad} at {k}: {got:?}"
+                );
+            }
+        }
     }
 
     /// **A face says which end its walk met**, on a line `1.2` zeros past the
