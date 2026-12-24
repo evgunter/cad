@@ -81,13 +81,13 @@ page.
   knowing how far off the trim lay. The first review of PR 10153 counted 95
   of those, and no cell decided wrongly.
 - **The tour** (`demos/tour/examples/embed_walk.rs`, `ci-tour` profile, ε
-  1e-9, 2026-12-23, at `a971cab78c`, before the station was placed by its
-  chart point, so its verdicts are of that build; the old
-  reading, every stop of a spline face at the band, and the new one from one
-  binary with a local switch and a print of each stop, not kept): the same
-  verdict and counts on each of the 84 bodies, 78 of which hold. Its 80
-  spline faces have 320 edges and 320 vertices, none at the band and no edge
-  used twice. Nothing in the tree takes this again.
+  1e-9, 2026-12-24, at `370b4556e5`; the old reading, every stop of a spline
+  face at the band, and the new one from one binary with a local switch and a
+  print of each stop, not kept): the same verdict on each of the 84 bodies, 80
+  of which hold, and the same counts but on the teapot's vessel, which
+  discharges 20,363 cell pairs for 20,379. Its 80 spline faces have 320 edges
+  and 320 vertices, none at the band and no edge used twice, and every one of
+  them is placed by its chart point. Nothing in the tree takes this again.
 
   | stop | count | greatest error |
   |---|---|---|
@@ -99,7 +99,7 @@ page.
   build of this branch (one local run, two walks at once) took 32 lifts and 1.3 s
   of a 36 s ask, nearly all of it the fitted rows, 35 to 90 ms each. It has
   not been taken apart again; the vessel's whole ask takes the same time on
-  both readings (46.0 and 46.2 s, one run each).
+  both readings (71.3 and 71.2 s, one run each).
 - **Left**: `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`,
   and `a-gap-between-a-struts-two-rows-wider-than-the-band-reads-out-across-a-crease`,
   which main has too.
