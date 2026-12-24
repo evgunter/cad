@@ -408,9 +408,9 @@ fn chart_mints<T: Real>(chart: DescribedChart<'_, T>) -> bool {
         // (rim/ruling; polar/meridian; parallel/meridian) and mint
         // stored caches wherever the pass runs.
         Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
-        // A spindle sheet's chart takes the pass, whose mint refuses it
-        // typed until its classes are written.
-        Surface::Spindle { .. } => true,
+        // A spheroid's and a spindle sheet's charts take the pass, whose
+        // mint refuses each typed until its classes are written.
+        Surface::Spheroid { .. } | Surface::Spindle { .. } => true,
         // Described NURBS charts mint (M6-3; RATIONAL charts since
         // M8-3): every loft/sweep wall boundary is an iso-parameter
         // curve of the wall it bounds. Seams and LINE cap rims have
@@ -1852,7 +1852,9 @@ impl<T: Decide> ChartPeriods<T> {
 }
 
 /// The meridional (second-channel) lever arm where that channel is
-/// itself an angle — sphere `v` (arm `r`), torus `v` (arm `r_minor`).
+/// itself an angle — sphere `v` (arm `r`), torus `v` (arm `r_minor`) —
+/// and on a spheroid, whose rate varies with the latitude, its greatest,
+/// the larger radius: a reader that needs a lower bound takes its own.
 /// `None` = the channel is NOT an angle, which is a different claim
 /// from "already metres": see [`v_meter`], which is what a caller
 /// wanting the channel's metre rate must ask.
@@ -1861,6 +1863,9 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
     surface.angle_periods()?.1?;
     match *surface {
         Surface::Sphere { radius, .. } => Some(radius.get()),
+        Surface::Spheroid { radii, .. } => {
+            Some(radii.equatorial_radius().max(radii.polar_radius()))
+        }
         Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (_, minor_radius) = surface.revolved_radii();
             Some(minor_radius)
@@ -1884,7 +1889,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
 /// `v` companion of [`chart_u_arm`], and the same escape claim.
 ///
 /// Where the channel is an angle ([`polar_arm`]: sphere, torus) the
-/// arm is that exact radius. Where it is not, the channel's metre
+/// arm is that exact radius (a spheroid's its greatest rate). Where it is not, the channel's metre
 /// rate is the chart's `sup |S_v|`: exactly 1 on a plane, cylinder or
 /// cone, where `v` IS a length, and the net's own stretch on a spline
 /// chart, where it is not. The direction argument is

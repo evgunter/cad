@@ -330,8 +330,12 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let d_circle = ((rho - major_radius).powi(2) + h * h).sqrt();
             (d_circle - minor_radius).abs()
         }
-        // No closed-form distance oracle for a spline locus or a fit.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => f64::NAN,
+        // No closed-form distance oracle for a spheroid, a spline locus or
+        // a fit.
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => f64::NAN,
     }
 }
 

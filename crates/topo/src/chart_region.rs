@@ -347,7 +347,8 @@ pub enum ChartRegionError {
     },
     /// The chart has no certified positive LOWER stretch bound in at
     /// least one channel over the pair's own window, so no
-    /// positive-extent claim can be metred honestly there: a sphere
+    /// positive-extent claim can be metred honestly there: a spheroid,
+    /// whose bound is not built; a sphere
     /// window reaching a pole, a cone window straddling the apex, a
     /// degenerate ring torus, a spline chart whose derivative net
     /// crosses zero or whose skew swallows its own bound. The `sup`
@@ -3094,6 +3095,10 @@ fn certified_arms<T: Decide + Bounds>(
                 return Err(ChartRegionError::ArmUnbounded { chart: "sphere" });
             }
             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
+        }
+        // Its `v` stretch varies with the latitude: no arm is built.
+        Surface::Spheroid { .. } => {
+            return Err(ChartRegionError::ArmUnbounded { chart: "spheroid" });
         }
         // The ring's two halves, decided positive past the band where
         // the torus was minted ([`geom::RingTorus`]): no gate asks again.

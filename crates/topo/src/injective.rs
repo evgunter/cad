@@ -2107,7 +2107,7 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm.
+/// to the monotone arm. A spheroid, whose readings are not built.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
@@ -2116,6 +2116,11 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
+        Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
+            carrier: "a spheroid face, which no reading takes yet",
+            face,
+            side: Which::First,
+        }),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
@@ -4021,16 +4026,17 @@ fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
 // these) and the presentations read the same table and the same turn.
 
 /// **Whether a chart axis is periodic**: the azimuth of a cylinder, cone,
-/// sphere or spindle sheet, and a torus's both angles; no axis of a
-/// plane or a free-form chart.
+/// sphere, spheroid or spindle sheet, and a torus's both angles; no axis
+/// of a plane or a free-form chart.
 pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
     match surface {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => axis == Axis::U,
         Surface::Torus { .. } => true,
-        _ => false,
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
     }
 }
 
@@ -5788,6 +5794,9 @@ fn present<'a: 'h, 'h>(
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        // [`crate::clearance`]'s `window_of` refuses a spheroid, so none
+        // is presented.
+        | Surface::Spheroid { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
@@ -7189,8 +7198,8 @@ fn on_nappe(
 }
 
 /// **Whether a latitude span lies on the chart's canonical sheet**, its
-/// singular latitudes' range to [`chart_slack`]: a sphere's
-/// `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that runs on
+/// singular latitudes' range to [`chart_slack`]: a sphere's or a
+/// spheroid's `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that runs on
 /// through a pole onto the twin sheet (`v` past `π/2`, the point
 /// `(u + π, π − v)`) and back has rows off it, and its hull is then no
 /// bound of the face on the canonical sheet the cells are read on.
@@ -7199,13 +7208,20 @@ fn on_nappe(
 /// singular latitude does not certify, so no hull is granted on it.
 fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
     let singular = match surface {
-        Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            (pole_latitude(false), pole_latitude(true))
+        }
         Surface::Spindle { sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let v = geom::sheet_apex(major_radius, minor_radius).v;
             (-v, v)
         }
-        _ => return true,
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Torus { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return true,
     };
     on_sheet(singular, range).is_some()
 }
@@ -7384,23 +7400,25 @@ fn singular_ends(
         Singularity, sheet_apexes, sphere_poles, vertex_at_singular_point,
     };
     let held = |point| matches!(vertex_at_singular_point(p, point, band), Ok(true));
+    let poles = |frame: &geom::Frame<Interval>, polar: Interval| {
+        let line = geom::Line {
+            origin: frame.origin(),
+            dir: frame.axis_unit(),
+        };
+        Some(
+            sphere_poles(line, polar)
+                .into_iter()
+                .filter(|&(_, point)| held(point))
+                .map(|(pole, point)| {
+                    let north = pole == Singularity::North;
+                    (Side::of(Axis::V, !north), pole_latitude(north), point)
+                })
+                .collect(),
+        )
+    };
     match *surface {
-        Surface::Sphere { frame, radius, .. } => {
-            let line = geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            };
-            Some(
-                sphere_poles(line, radius.get())
-                    .into_iter()
-                    .filter(|&(_, point)| held(point))
-                    .map(|(pole, point)| {
-                        let north = pole == Singularity::North;
-                        (Side::of(Axis::V, !north), pole_latitude(north), point)
-                    })
-                    .collect(),
-            )
-        }
+        Surface::Sphere { frame, radius } => poles(&frame, radius.get()),
+        Surface::Spheroid { frame, radii } => poles(&frame, radii.polar_radius()),
         Surface::Cone { frame, .. } if held(frame.origin()) => {
             let apex = frame.origin();
             let low = nappe(b, apex, frame.axis(), band)?;
@@ -7439,7 +7457,10 @@ fn singular_ends(
         }
         Surface::Nurbs(ref net) => spline_ends(net, held),
         Surface::Approx(ref a) => spline_ends(a.fit(), held),
-        _ => Some(Vec::new()),
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Torus { .. } => Some(Vec::new()),
     }
 }
 
@@ -12621,7 +12642,9 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
         |low: Interval, high: Interval| certified_hi(low) < y.0 && y.1 < certified_lo(high);
     match surface {
         Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
-        Surface::Sphere { .. } => inside(pole_latitude(false), pole_latitude(true)),
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            inside(pole_latitude(false), pole_latitude(true))
+        }
         Surface::Spindle { sheet, .. } => {
             inside(apex_latitude(sheet, false), apex_latitude(sheet, true))
         }
@@ -22117,8 +22140,9 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 
 /// **Whether a chart's coordinate lines `held = const` are circles**:
 /// by the surface's kind and the axis alone, whatever the constant. A
-/// torus's, a spindle sheet's and a sphere's both families, a cylinder's
-/// and a cone's parallels. A plane's, a spline's and a fitted surface's
+/// torus's, a spindle sheet's and a sphere's both families, a cylinder's,
+/// a cone's and a spheroid's parallels. A spheroid's meridians are
+/// ellipses. A plane's, a spline's and a fitted surface's
 /// are not.
 ///
 /// **The one list of these kinds.** [`iso_circle`] asks this before it
@@ -22128,16 +22152,19 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
     match surface {
         Surface::Torus { .. } | Surface::Spindle { .. } | Surface::Sphere { .. } => true,
-        Surface::Cylinder { .. } | Surface::Cone { .. } => held == Axis::V,
+        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Spheroid { .. } => {
+            held == Axis::V
+        }
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
     }
 }
 
 /// **The image of an analytic chart's coordinate line `held = b`, where
 /// it is a circle**, in the moving coordinate: a torus's meridians and
-/// parallels, a spindle sheet's and a sphere's, and a cylinder's or a
-/// cone's parallels. `None`
-/// for a ruling, which is a line, and for every other carrier.
+/// parallels, a spindle sheet's and a sphere's, and a cylinder's, a
+/// cone's or a spheroid's parallels. `None`
+/// for a ruling, which is a line, for a spheroid's meridian, an ellipse,
+/// and for every other carrier.
 fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     if !iso_is_circle(surface, held) {
         return None;
@@ -22213,6 +22240,21 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
                 sphere_frame,
                 center + axis * (radius.get() * s),
                 radius.get() * c,
+            ))
+        }
+        (
+            &Surface::Spheroid {
+                frame: spheroid_frame,
+                radii,
+            },
+            Axis::V,
+        ) => {
+            let (center, axis) = (spheroid_frame.origin(), spheroid_frame.axis());
+            let (s, c) = b.sin_cos();
+            Some(ring(
+                spheroid_frame,
+                center + axis * (radii.polar_radius() * s),
+                radii.equatorial_radius() * c,
             ))
         }
         (
@@ -23216,7 +23258,11 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         // On a spindle the distance to the spine less `r` vanishes on the
         // apple sheet alone and is negative on both sides of the lemon
         // sheet, so a face on the lemon would be read inside it.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's form is not enclosed yet.
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return None,
     })
 }
 
@@ -27400,6 +27446,71 @@ mod iso_circle_rows {
                     );
                 }
             }
+        }
+    }
+
+    /// **A spheroid's chart facts, each beside the sphere's.** The two
+    /// share a chart's topology: one period, a pole at each end of the
+    /// latitude, one canonical sheet between them. They part where the
+    /// stretch shows: a spheroid's meridian is an ellipse, so only its
+    /// parallels trace a circle, and no kind-wide reading makes a
+    /// spheroid face injective yet. Red if a reader's wildcard answers
+    /// for the kind.
+    #[test]
+    fn a_spheroid_shares_a_spheres_poles_and_period_and_not_its_meridians() {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        let frame = geom::Frame::new(
+            Point3::new(p(0.3), p(-0.2), p(0.1)),
+            Vec3::new(p(0.0), p(0.0), p(1.0)),
+            Vec3::new(p(1.0), p(0.0), p(0.0)),
+        );
+        let tol = geom_core::Tol::witness();
+        let sphere = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(p(2.0), tol),
+        };
+        for polar in [0.5, 3.0] {
+            let spheroid = Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(p(2.0), p(polar), tol),
+            };
+            assert_eq!(
+                super::periodic_axes(&spheroid),
+                super::periodic_axes(&sphere)
+            );
+            assert_eq!(super::periodic_axes(&spheroid), [true, false]);
+            for range in [(-1.0, 1.0), (1.0, 1.7), (-1.7, 0.0), (1.6, 3.0)] {
+                assert_eq!(
+                    super::on_canonical_sheet(&spheroid, range),
+                    super::on_canonical_sheet(&sphere, range),
+                    "the canonical sheet over {range:?}"
+                );
+                assert_eq!(
+                    super::chart_regular(&spheroid, range),
+                    super::chart_regular(&sphere, range),
+                    "a regular chart over {range:?}"
+                );
+            }
+            assert!(!super::on_canonical_sheet(&spheroid, (1.0, 1.7)));
+            assert!(!super::chart_regular(&spheroid, (1.0, 1.7)));
+            assert!(iso_circle(&spheroid, Axis::U, 0.7).is_none(), "a meridian");
+            for (v, u) in [(0.4, 0.7), (-1.2, 2.5)] {
+                let c = iso_circle(&spheroid, Axis::V, v).expect("a parallel is a circle");
+                let (sin, cos) = at(u).sin_cos();
+                let traced = c.c + c.a * cos + c.b * sin;
+                let chart = spheroid.eval(at(u), at(v));
+                let meets = |x: Interval, y: Interval| x.lo() <= y.hi() && y.lo() <= x.hi();
+                assert!(
+                    meets(traced.x, chart.x)
+                        && meets(traced.y, chart.y)
+                        && meets(traced.z, chart.z),
+                    "the parallel {v} at {u}: {traced:?} is not the chart's {chart:?}"
+                );
+            }
+            assert!(matches!(
+                super::by_kind(crate::FaceKey::default(), &spheroid),
+                Err(super::EngineRefusal::Unsupported { .. })
+            ));
         }
     }
 }
@@ -31596,6 +31707,18 @@ mod presentation_rows {
                     radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
                 },
                 [true, true],
+            ),
+            (
+                "spheroid",
+                Surface::Spheroid {
+                    frame: frame(),
+                    radii: geom::SpheroidRadii::fixture(
+                        iv0(1.0),
+                        iv0(0.5),
+                        geom_core::Tol::witness(),
+                    ),
+                },
+                [false, true],
             ),
             (
                 "torus",

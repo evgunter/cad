@@ -131,6 +131,17 @@ pub fn analytic_surfaces() -> Vec<(SurfaceKind, AnalyticKind<Surface<f64>>)> {
                             },
                             scalars: 10,
                         },
+                        SurfaceKind::Spheroid => AnalyticKind {
+                            build: |x, tol| Surface::Spheroid {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[8..11]),
+                                ),
+                                radii: crate::SpheroidRadii::fixture(x[6], x[7], tol),
+                            },
+                            scalars: 11,
+                        },
                         SurfaceKind::Torus => AnalyticKind {
                             build: |x, tol| Surface::Torus {
                                 frame: crate::Frame::new(

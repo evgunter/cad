@@ -2186,6 +2186,10 @@ pub(crate) fn chart_frame<T: Real>(surface: &Surface<T>) -> Option<(Point3<T>, [
             frame: carrier_frame,
             ..
         }
+        | Surface::Spheroid {
+            frame: carrier_frame,
+            ..
+        }
         | Surface::Torus {
             frame: carrier_frame,
             ..
@@ -2401,7 +2405,10 @@ pub(crate) fn chart_at<T: Decide>(
             let nappe = nappe_of(mid(), band)?;
             ProjectedChart::Cone { sin, cos, nappe }
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             return Err(PcurveCertifyError::UnsupportedChart {
                 chart: surface.kind(),
             });
@@ -2453,7 +2460,7 @@ impl Locus {
 /// # Errors
 ///
 /// [`chart_at`]'s on a cone; [`PcurveCertifyError::UnsupportedChart`]
-/// off an analytic chart.
+/// off an analytic chart, and on a spheroid, which no lane reads.
 pub(crate) fn face_locus<T: Decide>(
     surface: &Surface<T>,
     mid: impl FnOnce() -> T,
@@ -2466,16 +2473,19 @@ pub(crate) fn face_locus<T: Decide>(
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(Locus::Carrier),
-        Surface::Nurbs(_) | Surface::Approx(_) => Err(PcurveCertifyError::UnsupportedChart {
-            chart: surface.kind(),
-        }),
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            Err(PcurveCertifyError::UnsupportedChart {
+                chart: surface.kind(),
+            })
+        }
     }
 }
 
 /// **Which projected lane `carrier` has on `surface`**, if any: the one
 /// home of the (carrier, chart) pairs the general lane is written for,
 /// read by the mint's lane choice (`chart_image`, through [`has_lane`])
-/// and by check 4's gates here. A spline net on any analytic chart; a
+/// and by check 4's gates here. A spline net on any analytic chart but a
+/// spheroid; a
 /// circle or an ellipse on a sphere, cylinder, cone or torus, whose
 /// incidence term is the chart's form along the conic, the polynomial
 /// along it, bounded by its range over the turn
@@ -2485,6 +2495,8 @@ pub(crate) fn face_locus<T: Decide>(
 /// edge.
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
+        // No lane on a spheroid is built.
+        (_, Surface::Spheroid { .. }) => None,
         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
         (
             Curve3::Circle(..) | Curve3::Ellipse(..),
@@ -3506,7 +3518,8 @@ pub(crate) enum Meters<S> {
 
 impl<S: Real> Meters<S> {
     /// The conversion for `twin`, its scalars crossed into `S` by
-    /// `cross`, on a cone against `locus`; `None` off an analytic chart. The cone's half-angle is crossed
+    /// `cross`, on a cone against `locus`; `None` off an analytic chart, and
+    /// on a spheroid, whose form has no conversion yet. The cone's half-angle is crossed
     /// before its sine and cosine are taken, so at an enclosure `S` they
     /// enclose the stored angle's, never a lane scalar's rounding of
     /// them.
@@ -3542,7 +3555,7 @@ impl<S: Real> Meters<S> {
                     minor: cross(minor_radius),
                 }
             }
-            Surface::Nurbs(_) | Surface::Approx(_) => return None,
+            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
         })
     }
 
@@ -4683,7 +4696,7 @@ pub(super) fn projected_envelope<T: Decide>(
         terms.add(EnvelopeTerm::Incidence, sup);
         return Ok((terms, super::ImageName::Derived));
     }
-    if let Surface::Spindle { .. } = surface {
+    if let Surface::Spheroid { .. } | Surface::Spindle { .. } = surface {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });
@@ -4852,12 +4865,13 @@ pub(super) fn projected_envelope<T: Decide>(
     };
     let (u_arm, v_arm) = match *surface {
         Surface::Plane { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
             unreachable!(
-                "the plane and the spindle return before the arms, and check 1 refuses a spline \
-                 chart"
+                "the plane, the spheroid and the spindle return before the arms, and check 1 \
+                 refuses a spline chart"
             )
         }
         Surface::Cylinder { .. }
@@ -4899,12 +4913,13 @@ pub(super) fn projected_envelope<T: Decide>(
                 + minor_radius / reach(minor_radius - incidence - d)?
         }
         Surface::Plane { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
             unreachable!(
-                "the plane and the spindle return before the arms, and check 1 refuses a spline \
-                 chart"
+                "the plane, the spheroid and the spindle return before the arms, and check 1 \
+                 refuses a spline chart"
             )
         }
     };

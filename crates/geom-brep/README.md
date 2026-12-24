@@ -253,7 +253,8 @@ returns. A curve that no route can image refuses where the body is made.
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
-  general lane.
+  general lane, and a curve on a spheroid has no lane of either kind
+  (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -312,6 +313,10 @@ kinds its rung, and the pose then says whether a closed form serves.
   anything.
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
+  a spheroid with a plane
+  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`)
+  or with a curved surface
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
   and two cones through one apex, two on parallel axes with one
   aperture, and a cone whose apex touches a torus that it is not coaxial
   with (`work/sectcone/three-cone-poses-have-no-section.md`).
@@ -469,7 +474,9 @@ The fourth has one question and one answer, for every reader:
 - a `Spiric` against any face but a plane
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`) or a
+  spheroid face
+  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
@@ -917,8 +924,10 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
 
 *Not yet*: offsets that are trimmed, or whose distance is solved for
 (`work/shell/an-offset-cannot-be-trimmed-or-solved-for-its-distance.md`),
-and the offset of a spindle torus
-(`work/shell/an-outward-ring-offset-past-the-spine-could-mint-a-spindle-sheet.md`).
+the offset of a spindle torus
+(`work/shell/an-outward-ring-offset-past-the-spine-could-mint-a-spindle-sheet.md`),
+and the offset of a spheroid
+(`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
 
 **O2 — A spline's offset is fitted, and says what it approximates.**
 Making the normal a unit vector takes a square root, so the offset of a

@@ -161,7 +161,8 @@ impl<'a> ChartRow<'a> {
     ///
     /// [`TessellateError::MissingEntity`] for a plane,
     /// which has no chart row, and for a spline face whose cell table the
-    /// chord pass did not leave; the window readers' errors.
+    /// chord pass did not leave; [`TessellateError::UnsupportedSurface`]
+    /// for a spheroid; the window readers' errors.
     pub(crate) fn of(
         body: &Body<f64>,
         fk: FaceKey,
@@ -176,6 +177,7 @@ impl<'a> ChartRow<'a> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => Ok(Self::Analytic(AnalyticRow::of(body, fk, surface)?)),
         }
@@ -222,7 +224,8 @@ impl<'a> AnalyticRow<'a> {
     /// # Errors
     ///
     /// [`TessellateError::MissingEntity`] for a plane or a spline surface,
-    /// which have no analytic row; the window readers' errors.
+    /// which have no analytic row; [`TessellateError::UnsupportedSurface`]
+    /// for a spheroid, whose row is not built; the window readers' errors.
     pub(crate) fn of(
         body: &Body<f64>,
         fk: FaceKey,
@@ -232,6 +235,12 @@ impl<'a> AnalyticRow<'a> {
             Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
                 return Err(TessellateError::MissingEntity {
                     what: "an analytic chart row for a plane or a spline surface",
+                });
+            }
+            Surface::Spheroid { .. } => {
+                return Err(TessellateError::UnsupportedSurface {
+                    face: fk,
+                    kind: surface.kind(),
                 });
             }
             Surface::Cone { half_angle, .. } => {
@@ -252,16 +261,19 @@ impl<'a> AnalyticRow<'a> {
     ///
     /// # Errors
     ///
-    /// [`TessellateError::MissingEntity`] for a plane or a spline surface,
-    /// which have no analytic row, so [`Self::kind`] and [`Self::cert`]
-    /// meet only the analytic curved surfaces.
+    /// [`TessellateError::MissingEntity`] for a plane, a spheroid or a
+    /// spline surface, which have no analytic row, so [`Self::kind`] and
+    /// [`Self::cert`] meet only the kinds with one.
     pub(crate) fn new(surface: &'a Surface<f64>, window: f64) -> Result<Self, TessellateError> {
         if matches!(
             surface,
-            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_)
+            Surface::Plane { .. }
+                | Surface::Spheroid { .. }
+                | Surface::Nurbs(_)
+                | Surface::Approx(_)
         ) {
             return Err(TessellateError::MissingEntity {
-                what: "an analytic chart row for a plane or a spline surface",
+                what: "an analytic chart row for a plane, a spheroid or a spline surface",
             });
         }
         let chart = topo::chart::Chart::of(surface).ok_or(TessellateError::MissingEntity {
@@ -319,8 +331,11 @@ impl<'a> AnalyticRow<'a> {
                     minor: minor_radius,
                 }
             }
-            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-                unreachable!("AnalyticRow::new holds an analytic curved surface")
+            Surface::Plane { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => {
+                unreachable!("AnalyticRow::new holds a surface with an analytic row")
             }
         }
     }
@@ -600,8 +615,11 @@ impl<'a> AnalyticRow<'a> {
                 let (major_radius, minor_radius) = sheet.radii();
                 cert::cert_spindle(major_radius, minor_radius, uv, singular)
             }
-            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-                unreachable!("AnalyticRow::new holds an analytic curved surface")
+            Surface::Plane { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => {
+                unreachable!("AnalyticRow::new holds a surface with an analytic row")
             }
         }
     }
@@ -733,6 +751,21 @@ mod tests {
     use geom::Surface;
     use geom_brep::ChartAxis;
     use geom_core::{Point3, Vec3};
+
+    /// **A spheroid has no analytic row**, so nothing reads a sphere's
+    /// sizing or sagitta off one: the face's row refuses its kind, and
+    /// the row constructor refuses it too.
+    #[test]
+    fn a_spheroid_has_no_analytic_row() {
+        let spheroid = Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, geom_core::Tol::witness()),
+        };
+        assert!(matches!(
+            AnalyticRow::new(&spheroid, 1.0),
+            Err(crate::types::TessellateError::MissingEntity { .. })
+        ));
+    }
 
     /// **Which chart axis is an angle, through the counts.** A whole turn
     /// at a vacuous step on each axis of each analytic kind: eight pieces

@@ -378,6 +378,13 @@ fn map_surface<T: Real>(
             frame: mapped(&carrier_frame, false),
             radius,
         },
+        Surface::Spheroid {
+            frame: carrier_frame,
+            radii,
+        } => Surface::Spheroid {
+            frame: mapped(&carrier_frame, false),
+            radii,
+        },
         Surface::Torus {
             frame: carrier_frame,
             ring,
@@ -725,6 +732,7 @@ impl OrientationClass {
             Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => Self::Analytic,
             Surface::Nurbs(_) | Surface::Approx(_) => Self::Net,

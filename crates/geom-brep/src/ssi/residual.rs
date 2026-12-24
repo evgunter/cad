@@ -181,7 +181,7 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
 
 impl ImplicitForm {
     /// **The name of a kind an implicit form is minted from**: the one test of the partner kinds (`implicit_partners!`
-    /// names them), for a refusal's text; `None` for a spindle or a
+    /// names them), for a refusal's text; `None` for a spheroid, a spindle or a
     /// spline.
     pub(crate) fn kind(kind: SurfaceKind) -> Option<&'static str> {
         match kind {
@@ -190,7 +190,10 @@ impl ImplicitForm {
             SurfaceKind::Cone => Some("cone"),
             SurfaceKind::Sphere => Some("sphere"),
             SurfaceKind::Torus => Some("torus"),
-            SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => None,
+            SurfaceKind::Spheroid
+            | SurfaceKind::Spindle
+            | SurfaceKind::Nurbs
+            | SurfaceKind::Approx => None,
         }
     }
 

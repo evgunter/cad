@@ -150,6 +150,7 @@ fn periodic(surface: &Surface<f64>) -> (bool, bool) {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => (true, false),
         Surface::Torus { .. } => (true, true),
         // The conservative answer for a chart this module cannot

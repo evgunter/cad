@@ -997,7 +997,7 @@ enum Partner<'a, T: Real> {
 impl<'a, T: Real> Partner<'a, T> {
     /// `s` as a lane's partner: a plane, or a sphere, cylinder, cone or
     /// ring torus, whose implicit form the chart tube reads
-    /// (`ssi::certify::chart_partner_form`). A spindle has no arm, and a
+    /// (`ssi::certify::chart_partner_form`). A spindle or a spheroid has no arm, and a
     /// spline is a wall.
     fn of(s: &'a Surface<T>) -> Option<Self> {
         match s {
@@ -1009,7 +1009,10 @@ impl<'a, T: Real> Partner<'a, T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Torus { .. } => Some(Self::Curved(s)),
-            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+            Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 

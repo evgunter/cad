@@ -808,9 +808,9 @@ fn members_of<P: crate::program::ProfilePayload, T: Decide>(
 
 /// **The pose a cell's carrier has**, as a coincidence of poses reads
 /// it: an axis off a cylinder, a cone or a torus, a centre off a sphere;
-/// `None` for any other cell. A spindle, which has an axis, is left out:
-/// no pair of faces is decided on one's axis or centre, so no row names
-/// it.
+/// `None` for any other cell. A spheroid and a spindle, which have an
+/// axis, are left out: no pair of faces is decided on one's axis or
+/// centre, so no row names it.
 fn pose_kind<T: Decide + topo::AtRestPolicy>(
     (seat, ent): &(crate::eval::Seat<'_, T>, EntityRef),
 ) -> Option<crate::VarKind> {

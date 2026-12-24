@@ -253,6 +253,7 @@ fn chart_map(s: &Surface<f64>, (u, v): (f64, f64)) -> (f64, f64) {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => (-u, v),
         Surface::Nurbs(_) | Surface::Approx(_) => (u, v),
@@ -265,7 +266,7 @@ fn unwound(x: f64) -> f64 {
 }
 
 /// How far the chart point `q` is from `p` on `s`'s chart, up to the
-/// chart's own periods (and a sphere's twin `(u + π, π − v)`).
+/// chart's own periods (and a sphere's or a spheroid's twin `(u + π, π − v)`).
 fn chart_gap(s: &Surface<f64>, p: (f64, f64), q: (f64, f64)) -> f64 {
     let gap = |(a, b): (f64, f64)| {
         let (du, dv) = (q.0 - a, q.1 - b);
@@ -274,12 +275,13 @@ fn chart_gap(s: &Surface<f64>, p: (f64, f64), q: (f64, f64)) -> f64 {
             Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. } => unwound(du).hypot(dv),
             Surface::Torus { .. } => unwound(du).hypot(unwound(dv)),
         }
     };
     match s {
-        Surface::Sphere { .. } => gap(p).min(gap((p.0 + PI, PI - p.1))),
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => gap(p).min(gap((p.0 + PI, PI - p.1))),
         _ => gap(p),
     }
 }

@@ -100,8 +100,12 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (center, axis) = (frame.origin(), frame.axis());
             my_dist_torus(center, axis, major_radius, minor_radius, p)
         }
-        // No closed-form distance oracle for a spline locus or a fit.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => f64::NAN,
+        // No closed-form distance oracle for a spheroid, a spline locus or
+        // a fit.
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => f64::NAN,
     }
 }
 

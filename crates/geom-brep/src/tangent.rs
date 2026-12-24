@@ -336,6 +336,7 @@ pub(crate) fn tangent_step_bounds<T: Real>(
             // stand-in, so no tangent span bound — `Approx` declines
             // with the rest, and the caller keeps its own door.
             Surface::Cone { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -473,7 +474,10 @@ fn circle_span_bounds<T: Real>(
             }
             // No closed form for the spline stand-in or the description
             // behind it.
-            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+            Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     };
     let (da, off_a) = bounds_of(s1)?;

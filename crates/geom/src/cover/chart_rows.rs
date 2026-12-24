@@ -82,6 +82,60 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
     ]
 }
 
+/// **A spheroid's cover holds it, and says no level**: every sampled point
+/// lies within its cover's range along each axis of the world and between
+/// its two distances from a site, whole and over a rectangle; the poles and
+/// the equator reach the ends along the axis and across it. It lies at no
+/// level, and states no meridian distance.
+///
+/// Mutant: the sphere's shell of either radius, which the other's points
+/// leave.
+#[test]
+fn a_spheroids_cover_holds_it_and_says_no_level() {
+    let frame = Frame::new(
+        Point3::new(0.3, -0.2, 0.5),
+        Vec3::new(0.0, 0.6, 0.8),
+        Vec3::unit_x(),
+    );
+    for (a, c) in [(1.3, 0.5), (0.4, 1.1)] {
+        let s: Surface<f64> = Surface::Spheroid {
+            frame,
+            radii: crate::SpheroidRadii::fixture(a, c, Tol::witness()),
+        };
+        assert!(!s.lies_at_a_level());
+        assert!(crate::cover::carrier::Meridian::of(&s).is_none());
+        let site = Point3::new(0.1, 0.9, -0.4);
+        let window = |lo, hi| ParamWindow::new(lo, hi);
+        for cover in [
+            s.cover().expect("bounded"),
+            s.cover_over(window(0.0, TAU), window(-FRAC_PI_2, FRAC_PI_2))
+                .expect("bounded"),
+        ] {
+            let (near, far) = cover.distance_range(&Site::Point(site));
+            for i in 0..24 {
+                for j in 0..=12 {
+                    let p = s.eval(
+                        TAU * f64::from(i) / 24.0,
+                        PI * f64::from(j) / 12.0 - FRAC_PI_2,
+                    );
+                    for e in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
+                        let (lo, hi) = cover.range_along(e);
+                        let at = (p - Point3::origin()).dot(e);
+                        assert!(lo - rounding() <= at && at <= hi + rounding(), "{p:?}");
+                    }
+                    let d = (p - site).norm();
+                    assert!(near - rounding() <= d && d <= far + rounding(), "{p:?}");
+                }
+            }
+            let centre = (frame.origin() - Point3::origin()).dot(frame.axis());
+            let (lo, hi) = cover.range_along(frame.axis());
+            assert!((hi - centre - c).abs() < rounding() && (centre - lo - c).abs() < rounding());
+            let (lo, hi) = cover.range_along(frame.u_ref());
+            assert!((hi - lo - 2.0 * a).abs() < rounding());
+        }
+    }
+}
+
 /// **The rounding a fixture's support may differ by**: 256 ulps of the
 /// fixture's reach, the largest distance of a point of its rectangles
 /// from the world's origin (here under 4: an origin and a move each

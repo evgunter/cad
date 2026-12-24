@@ -1191,6 +1191,7 @@ impl KeyWriter {
             Surface::Nurbs(_) => 5,
             Surface::Approx(_) => 6,
             Surface::Spindle { .. } => 7,
+            Surface::Spheroid { .. } => 8,
         });
     }
 

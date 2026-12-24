@@ -1761,7 +1761,7 @@ enum Arm {
 /// [`Arm`] by kinds, exhaustive with no wildcard arm, so a kind added to
 /// [`SurfaceKind`] is a compile-time visit here as it is at [`route`].
 fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spindle, Torus};
+    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
     match (ka, kb) {
         (Cylinder, Sphere) | (Sphere, Cylinder) => Arm::CylinderSphere,
         (Sphere, Torus) | (Torus, Sphere) => Arm::SphereTorus,
@@ -1783,6 +1783,13 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => {
             Arm::Unlaned("spindle×any")
+        }
+        (
+            Spheroid,
+            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
+        )
+        | (Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => {
+            Arm::Unlaned("spheroid×any")
         }
     }
 }

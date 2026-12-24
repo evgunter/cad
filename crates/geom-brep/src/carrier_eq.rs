@@ -1345,8 +1345,9 @@ mod tests {
         // ladder describes every kind with a closed-form carrier, and the
         // kinds without one are the spline and the fitted surface, which
         // `geom` holds as a net rather than as data a rung can compare
-        // (`geom::Surface::nurbs`), and the spindle sheet, whose rung is
-        // not written yet (`face_carrier_desc` answers it `None`). A new
+        // (`geom::Surface::nurbs`), and the spindle sheet and the
+        // spheroid, whose rungs are not written yet (`face_carrier_desc`
+        // answers them `None`). A new
         // analytic kind turns this red until the ladder carries it or
         // is named here.
         for kind in geom::SurfaceKind::ALL {
@@ -1357,6 +1358,7 @@ mod tests {
                     geom::SurfaceKind::Nurbs
                         | geom::SurfaceKind::Approx
                         | geom::SurfaceKind::Spindle
+                        | geom::SurfaceKind::Spheroid
                 ),
                 "{kind:?}: the ladder describes every analytic kind"
             );

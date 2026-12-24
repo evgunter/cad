@@ -6125,6 +6125,34 @@ mod curved_carrier_rows {
         );
     }
 
+    /// **A carrier against a spheroid is unread**, a circle clear of it
+    /// and a line through it both. Red where a kind outside the pose's
+    /// table reads off.
+    #[test]
+    fn a_carrier_against_a_spheroid_is_unread() {
+        let spheroid = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, geom_core::Tol::witness()),
+        };
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 5.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, 0.0, -2.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
+            let read = conic_or_line_on(&carrier, (0.0, span), &spheroid, band());
+            assert!(
+                matches!(read, Ok(Placed::Unread(_))),
+                "{carrier:?} against a spheroid: {read:?}"
+            );
+        }
+    }
+
     /// **A conic far from a ring torus reads off** through the pose
     /// ([`geom_brep::curve_face::pose()`]), which reads the ring the torus
     /// holds and decides it nothing further. Red where the conic site
