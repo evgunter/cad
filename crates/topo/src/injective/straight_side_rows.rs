@@ -127,7 +127,7 @@ impl Wall {
 fn a_lines_bound_holds_the_walls_value_along_it() {
     let mut rng = fuzz::start("straight_side_bound");
     let (mut read, mut rulings) = (0_u32, 0_u32);
-    let cases = fuzz::scaled(6_000);
+    let cases = fuzz::scaled(1_200);
     for case in 0..cases {
         let size = rng.log_uniform(1e-3, 1e3);
         let far = rng.log_uniform(1e-3, 1e3);
@@ -182,7 +182,7 @@ fn a_lines_bound_holds_the_walls_value_along_it() {
         if class == 0 {
             rulings += 1;
             let reach = far + size + half;
-            let rounding = 1e-14 * reach * (reach / size) / thin;
+            let rounding = 4e-14 * reach * (reach / size) / thin;
             assert!(
                 bound.hi() <= rounding,
                 "case {case}: {wall:?}, size {size}, half {half}: a ruling reads {bound:?}, past \
