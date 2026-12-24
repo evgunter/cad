@@ -273,6 +273,10 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
             },
+            Surface::Spheroid { frame, radii } => Surface::Spheroid {
+                frame: frame_of(frame),
+                radii: radii.lifted(w),
+            },
             Surface::Torus { frame, ring } => Surface::Torus {
                 frame: frame_of(frame),
                 ring: ring.lifted(w),

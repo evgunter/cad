@@ -28,7 +28,9 @@ impl<T: Real> Surface<T> {
     /// no spine, the sheet's about the spine `|R|`, which holds its whole
     /// revolved circle; along a unit `e` in a unit orthogonal frame the
     /// support is `c·e + R·|e⊥| + r`), which lies at its level about its
-    /// centre or core ([`Cover::about`], [`Cover::range_about`]); a spline's control net (the
+    /// centre or core ([`Cover::about`], [`Cover::range_about`]); a
+    /// spheroid's lies in the solid cylinder about its axis of its
+    /// equatorial radius between its poles, a bound that states no level; a spline's control net (the
     /// fit's, for an approximating surface).
     ///
     /// # Errors
@@ -47,6 +49,16 @@ impl<T: Real> Surface<T> {
             }
             Surface::Sphere { frame, radius } => {
                 Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
+            }
+            Surface::Spheroid { frame, radii } => {
+                let c = radii.polar_radius();
+                Cover::slab(
+                    frame.origin(),
+                    frame.axis_unit(),
+                    radii.equatorial_radius(),
+                    ParamWindow::new(-c, c),
+                )
+                .ok_or_else(|| refuse(Unknown::NonFinite))
             }
             Surface::Torus { frame, ring } => {
                 let major_radius = ring.major_radius();
@@ -81,6 +93,9 @@ impl<T: Real> Surface<T> {
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
+    /// - A spheroid's is its whole carrier's ([`Self::cover`]): no piece
+    ///   reads a stretched patch, so it does not narrow with the
+    ///   rectangle.
     /// - A spline's is its whole control net, as [`Self::cover`]: a
     ///   restricted net is its chart's own reading
     ///   (`NurbsSurface::rect_net`).
@@ -127,7 +142,7 @@ impl<T: Real> Surface<T> {
                 u,
                 v,
             )),
-            Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
+            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
         }
     }
 
@@ -156,7 +171,8 @@ impl<T: Real> Surface<T> {
     ///   points reach it.
     ///
     /// `None` where [`Self::lies_at_a_level`] does not hold (a plane, a
-    /// cone, whose distance from its axis grows along each generator,
+    /// cone, whose distance from its axis grows along each generator, a
+    /// spheroid, whose distance from its centre does along its meridian,
     /// and a spline), and for a datum that is not a finite number.
     #[must_use]
     pub fn level_over(&self, within: &Cover<T>) -> Option<Cover<T>> {
@@ -176,6 +192,7 @@ impl<T: Real> Surface<T> {
             }
             Surface::Plane { .. }
             | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
         }
@@ -195,6 +212,7 @@ impl<T: Real> Surface<T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => return false,
         };
@@ -240,6 +258,7 @@ impl<T: Real> Surface<T> {
                 .convex())
             }
             Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
