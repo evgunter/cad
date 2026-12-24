@@ -1,0 +1,112 @@
+---
+id: a-loft-cut-in-two-does-not-unite-again
+kind: issue
+title: A loft cut by a plane refuses the union of its two halves
+status: open
+opened: 2026-12-24
+priority: P0
+cost: M
+refs: [the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-faces-never-merge]
+---
+
+## What
+
+A lofted solid is cut by a plane into A ∖ H and A ∩ H, which both build.
+Their union refuses, on every loft and each cut tried:
+`SplineCrossingUnsettled { why: Floor }`.
+
+| cut | ε | refuses |
+|---|---|---|
+| z > 0.6 | 1e-6 | 3 of 3 lofts |
+| z > 0.6 | 1e-9 | the square barrel (others not run) |
+| y > 0.13 | 1e-6 | 3 of 3 |
+| notch | 1e-6 | 3 of 3 |
+| notch | 1e-9 | the square barrel (others not run) |
+
+The lofts: a square barrel (sections of half-width √2·1.0, 1.3, 1.0 at
+z 0, 0.5, 1, degree 2, volume 5.792), a round barrel (circles of radius
+1, 1.3, 1, volume 4.5490546790), and a twisted prism (a square and its
+copy turned 0.4 rad, degree 1, volume 3.8947479920). At ε 1e-6 three
+lofts of other sizes refuse alike in both operand orders.
+
+## Why
+
+Cutting a wall keeps the wall's whole surface on each half. The union
+then stops in turn at these readings, each of which hid the next. 4 and
+on were seen on a local prototype at ε 1e-6, which takes the two halves'
+walls as one carrier and steps past each stop, some of them unsoundly.
+With every one of them stepped past, all ten poses (three lofts cut in z,
+in y and by a notch, and one order swapped) unite to the loft's volume,
+area, faces, edges and vertices, so these are all the stops of those
+poses. Other tolerances and halves that don't match were not run:
+
+1. **An edge against the partner's untrimmed wall.** An edge of one half
+   that bounds the wall, a cap rim or a corner seam, lies along the other
+   half's chart and outside its trim. The boundary pass reads it clear,
+   and `topo::boolean::reduce::spline_interior` walks it against the whole
+   chart, where a curve lying in the surface leaves no box clear and
+   proves no crossing: the walk's floor.
+2. **The cut edge against its copy.** The two halves hold it on one fitted
+   net, each running its own way, and `geom_brep::curve_pair::meet` read
+   two copies of one net only where both run alike.
+3. **The cut edge in the partner's cap.** A spline lying in a plane had no
+   reading that says so: `geom_brep::curve_face::pose` sent every spline
+   span to its composite, which refuses as a tangency.
+4. **The cut edge against the partner's two faces at a corner**, in
+   `sectors::side_read`. The edge lies on both, and each is glued to a
+   face that it bounds. Against the cap, a plane, the reading descends to
+   a bend that a spline has no bound for (`BooleanDecision::ConicBend`).
+   Against the wall, it reads the fitted edge's end tangent, which leaves
+   the wall by 2e-6 to 3e-5 over the edge's length though the edge lies
+   on it: in band, or past it to a side.
+5. **The same edge as a cut sector's ray**, in `sectors::cut_ray`, which
+   asks that tangent again (`SectorPairRead::CutOnRay`).
+6. **The two copies of the cut edge as one segment**, in
+   `sectors::one_segment`, which pairs lines, circles and one plane's
+   sections of a cylinder or cone (`GermEdgeCarrierUnsupported`).
+7. **A germ along a spline edge**, in `join::germ_locus`, which orders
+   germs along a line, a circle or an ellipse
+   (`EdgeCarrierUnsupported`, site `GermFrame`).
+8. **The class a glue leaves on one record**, in `one_record::worst_cell`
+   (`ClassUnheld`). It bounds the moved wall's distance from the kept one
+   and then reads each vertex and edge of the moved face against the kept
+   record, and a spline has neither reading.
+9. **Which loop of a cut face is inside**, in `join::loop_roles`
+   (`SectionLoopUndecided`): the barrel and the round barrel cut in z. One
+   loop's witnesses read nothing and the other's is in band. It may be
+   the prototype's step past 7, or a chord whose region lies on a spline
+   face and reads no normal
+   (`work/cleavetail/a-section-chord-on-a-spline-region-reads-no-region-normal.md`).
+10. **An edge left between two faces of one spline record**, in
+    `Body::recharted_onto` (`crates/topo/src/attach.rs`,
+    `OneRecordUncertified`). It is restated in the kept chart, whose image
+    a certifier derives on an analytic chart alone; its derived image here
+    is a fit, which no description may state. The merge is about to
+    dissolve these edges.
+11. **The vertex a corner seam was cut at**, in
+    `boolean::edge_join::joinable` (`JoinUndecided`): the z and y cuts.
+    Its regularity is read off the two walls' implicit normals, which a
+    spline has none of.
+12. **A cut edge that outlives the merge**, in `ops::describe_edges`
+    (`EdgeUndescribed`, `SmoothAtAFit`): the notches. A wall and its
+    notched piece share three edges, and once the first is dissolved
+    `merge_faces::merge_group` sets a curved face aside as
+    `PeriodClosure`, though a wall whose chart does not close has no
+    period to close.
+13. **A wall against the partner's next wall**, in the interior-loop guard
+    (`ops::guard_refusal`, `CurvedPairUnsupported`): the z and y cuts.
+    The two meet along the corner seam alone, which is a side of both
+    charts, and the pair's boundary pass resolves no section that runs
+    along a side unless that row is handed to it (`ssi_pair_boundary`).
+    The guard speaks after the body is built and gated.
+
+2 and 3 are answered, and 4 and 5 from the glue's record. 1 waits on
+whether the ladder may decide two spline surfaces one: the row in `refs`.
+6 looks answerable by the reading that answers 2, and 11 by the chart
+reading that edge descriptions use (`pcurves::seam_reading`), which reads
+all the seams' vertices as crossings. The rest have no answer yet, and all of 4 and on are met only once 1 is answered.
+
+## Done when
+
+The three lofts, cut by each of these at ε 1e-6, 1e-9 and 1e-12, unite to
+the loft's volume and area, with a closed mesh.

@@ -889,9 +889,7 @@ fn running_with<T: Decide>(
             .map_err(Escalation::erased)?
         {
             Sign::Positive => Ok(candidate),
-            Sign::Negative => Ok(candidate.reversed().unwrap_or_else(|| {
-                unreachable!("every closed-form section carrier is analytic and reverses")
-            })),
+            Sign::Negative => Ok(candidate.reversed()),
             Sign::Zero => Err(SectionVerdict::Unsupported {
                 what: "the section crosses the old edge rather than running along it",
             }),
@@ -1621,7 +1619,7 @@ fn branch_carrier(branch: &geom_brep::SsiBranch) -> NurbsCurve3<f64> {
 
 /// `carrier` in the old carrier's sense, read where it passes nearest
 /// the old middle `mid`, whose tangent is `tangent`, and whether it was
-/// run back to it ([`geom_brep::reversed_column`]).
+/// run back to it ([`NurbsCurve3::reversed`]).
 fn running_as(
     carrier: NurbsCurve3<f64>,
     (mid, tangent): (Point3<f64>, Vec3<f64>),
@@ -1635,7 +1633,7 @@ fn running_as(
             .map_err(Escalation::erased)?
         {
             Sign::Positive => Ok((carrier, false)),
-            Sign::Negative => Ok((geom_brep::reversed_column(&carrier), true)),
+            Sign::Negative => Ok((carrier.reversed(), true)),
             Sign::Zero => Err(SectionVerdict::Unsupported {
                 what: "the section crosses the old edge rather than running along it",
             }),
@@ -1910,9 +1908,9 @@ fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
 ///
 /// - a fault, of the table or the door, is [`CornerVerdict::Fault`];
 /// - a reading in the band escalates (the outer `Err`);
-/// - a window over the whole carrier that the composite reads as
-///   unsettled tangency is a carrier lying in the plane, or within the
-///   band of it everywhere: no root along it
+/// - a carrier the pose reads lying in the plane, and a window over the
+///   whole carrier that the composite reads as unsettled tangency, one
+///   within the band of it everywhere, have no root along the plane
 ///   ([`CornerVerdict::Unsupported`]);
 /// - any other unread stretch away from the ends is
 ///   [`CornerVerdict::Unread`];
@@ -1925,8 +1923,8 @@ fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
 ///   which the corner decides at ε as a short root, or, beside a root
 ///   read elsewhere, leaves which root the corner takes unread.
 ///
-/// A spline carrier's pose is never decided ahead of the composite's
-/// pieces, so a pose other than isolated meetings or none is a fault.
+/// A spline carrier's one pose decided ahead of the composite's pieces is
+/// lying in the plane, so a tangent or a through pose is a fault.
 ///
 /// # Errors
 ///
@@ -1947,10 +1945,14 @@ pub(crate) fn plane_spline_root(
     let carrier = Curve3::Nurbs(std::sync::Arc::clone(spline));
     let domain = spline.knot_values().domain();
     let span = geom_brep::curve_pair::Span::new(&carrier, domain);
+    let in_the_plane = CornerVerdict::Unsupported {
+        what: "the edge lies within the band of the moved plane along its whole carrier",
+    };
     let (found, windows, beside) = match cross(&span, plane, band) {
         Ok(read) => match read.pose {
             Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new(), Vec::new()),
-            Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_) => {
+            Pose::Lies(_) => return Ok(Err(in_the_plane)),
+            Pose::Tangent(_) | Pose::Through(_) => {
                 return Ok(Err(CornerVerdict::Fault {
                     what: "a spline carrier's pose was decided ahead of the composite's pieces",
                 }));
@@ -1974,9 +1976,7 @@ pub(crate) fn plane_spline_root(
             CrossWhy::Method {
                 fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
                 ..
-            } => Ok(Err(CornerVerdict::Unsupported {
-                what: "the edge lies within the band of the moved plane along its whole carrier",
-            })),
+            } => Ok(Err(in_the_plane)),
             why => by_kind(why),
         };
     }
@@ -2441,7 +2441,7 @@ mod regions {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod rational_carriers {
-    use super::{SplineRoot, Wall, plane_spline_root, plane_wall_section};
+    use super::{CornerVerdict, SplineRoot, Wall, plane_spline_root, plane_wall_section};
     use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
@@ -2625,6 +2625,30 @@ mod rational_carriers {
             Ok(Ok(SplineRoot::Short { .. })) => panic!("the arc crosses the plane; no root read"),
             other => panic!("the rational edge refused: {other:?}"),
         }
+    }
+
+    /// An edge lying in the plane has no root along it, a case the door
+    /// does not solve and no kernel fault.
+    #[test]
+    fn an_edge_in_the_plane_has_no_root_along_it() {
+        let bow = NurbsCurve3::new(
+            quad(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+                Point3::new(2.0, 0.0, 0.0),
+            ],
+            vec![1.0; 3],
+        )
+        .expect("a bow");
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let got = plane_spline_root(&plane, &std::sync::Arc::new(bow), 0.6, band());
+        assert!(
+            matches!(got, Ok(Err(CornerVerdict::Unsupported { .. }))),
+            "{got:?}"
+        );
     }
 }
 

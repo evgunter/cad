@@ -28,7 +28,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::boolean::{BooleanError, EdgeCarrierSite};
-use crate::test_support_fixtures::{bezier_arc_sheet, brick, spiric_cap};
+use crate::test_support_fixtures::{bezier_arc_sheet, bezier_lens_sheet, brick, spiric_cap};
 use crate::{Body, FaceKey};
 use geom_core::{Point3, Tol, Vec3};
 
@@ -381,4 +381,35 @@ fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
         Err(BooleanError::Escalated { .. } | BooleanError::SplineCrossingUnsettled { .. }) => {}
         other => panic!("the spline {edge:?} touches the face: {other:?}"),
     }
+}
+
+/// **A spline edge lying in a face's plane is no crossing of it**: a lens
+/// of two Bézier arcs against a brick whose top face is the lens's own
+/// plane. The arcs' ends are the only points the sweep reads on that face,
+/// and neither arc is split, as a line or a conic lying in the plane is
+/// not. No other edge ends there and both arcs run alike, so each point
+/// is read at one end of a spline or not at all.
+#[test]
+fn a_spline_edge_in_a_faces_plane_is_read_by_its_ends() {
+    let tol = Tol::witness();
+    let a = bezier_lens_sheet(1.0, 0.5, tol);
+    let b: Body<f64> = brick((-1.0, 3.0), (-1.0, 3.0), (-1.0, 0.0), tol);
+    let top = b
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| {
+            crate::face_normal::face_plane(&b, f)
+                .is_some_and(|p| p.normal.dot(Vec3::unit_z()) > 0.5)
+        })
+        .expect("the brick has a top");
+    let edges = a.edges().count();
+    let got = sweep_a(&a, &b);
+    assert!(
+        got.as_ref().is_ok_and(|(x, _)| x.edges().count() == edges),
+        "no arc is split: {:?}",
+        got.as_ref().map(|(x, _)| x.edges().count())
+    );
+    let mut at: Vec<f64> = on_face(got, top).iter().map(|p| p.x).collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at, [0.0, 2.0], "its two ends, on the top");
 }

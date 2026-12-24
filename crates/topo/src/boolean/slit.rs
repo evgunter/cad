@@ -2416,7 +2416,9 @@ fn even_points<T: Decide>(carrier: &geom::Curve3<T>, t0: T, n: u32) -> Vec<Point
 /// ([`geom_brep::curve_face::cross()`]) read every piece of the span
 /// clear of the surface or monotone across it, so no piece lies on it. A
 /// touch, or a piece within the band of the surface, refuses there, and
-/// is no reading that the carrier is on.
+/// is no reading that the carrier is on. A spline whose net lies in a
+/// plane is answered there as lying in it, with no meeting, which is no
+/// crossing.
 fn spline_crosses<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
@@ -2426,12 +2428,14 @@ fn spline_crosses<T: geom_brep::ScalarLanes>(
     let route = geom_brep::curve_face::route(carrier.kind(), surface.kind());
     route.implemented
         && route.door == geom_brep::curve_face::Door::SplineComposite
-        && geom_brep::curve_face::cross(
-            &Span::new(carrier, (t0.min(t1), t0.max(t1))),
-            surface,
-            band,
+        && matches!(
+            geom_brep::curve_face::cross(
+                &Span::new(carrier, (t0.min(t1), t0.max(t1))),
+                surface,
+                band,
+            ),
+            Ok(met) if !matches!(met.pose, geom_brep::curve_face::Pose::Lies(_))
         )
-        .is_ok()
 }
 
 /// The rows [`spiric_on_curved`] reads a spiric's regime under
@@ -4519,6 +4523,45 @@ mod marched_rider {
         assert!(
             !super::spline_crosses(&half, span, &torus, band),
             "its own torus never reads it off"
+        );
+    }
+
+    /// **A spline whose net is in a plane never reads off it**: the
+    /// crossing door answers it with no meeting, which alone would read as
+    /// a carrier that lies on the plane along no piece. Nor does one whose
+    /// light control point alone leaves the plane.
+    #[test]
+    fn a_spline_in_a_plane_never_reads_off_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let bow = |z: f64, w: f64| {
+            geom::Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(
+                        geom_core::spline::KnotVector::clamped(
+                            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                            2,
+                        )
+                        .unwrap(),
+                    ),
+                    vec![
+                        Point3::new(0.0, 0.0, 0.0),
+                        Point3::new(1.0, 1.0, z),
+                        Point3::new(2.0, 0.0, 0.0),
+                    ],
+                    vec![1.0, w, 1.0],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let off = |z, w| super::spline_crosses(&bow(z, w), (0.0, 1.0), &plane, band);
+        assert!(!off(0.0, 1.0), "in the plane");
+        assert!(off(0.5, 1.0), "bowed out of it");
+        assert!(
+            !off(1e4 * band.zero(), 1e-6),
+            "its net out of the plane and the curve within the zero of it"
         );
     }
 }
