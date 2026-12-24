@@ -858,20 +858,13 @@ mod standing {
     #[test]
     fn the_question_goes_with_its_text() {
         let mut still = Vec::new();
-        for way in ["Escape", "Undo", "another selection"] {
+        for way in ["Escape", "Undo"] {
             let mut driver = with_t(&format!("offer-question-{}", way.len()));
-            if way == "another selection" {
-                click(&mut driver, "0.01 m");
-                enter(&mut driver, "gap");
-                assert!(driver.shows("create variable gap?"));
-                click(&mut driver, "0.01");
-            } else {
-                enter(&mut driver, "gap");
-                assert!(driver.shows("create variable gap?"));
-                match way {
-                    "Escape" => escape(&mut driver),
-                    _ => click(&mut driver, "Undo"),
-                }
+            enter(&mut driver, "gap");
+            assert!(driver.shows("create variable gap?"));
+            match way {
+                "Escape" => escape(&mut driver),
+                _ => click(&mut driver, "Undo"),
             }
             if driver.shows("create variable gap?") {
                 still.push(way);

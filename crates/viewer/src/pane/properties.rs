@@ -147,7 +147,7 @@ impl ViewerBehavior<'_> {
             ui.strong(name);
         });
         self.stand_in_ui(ui);
-        self.node_status_ui(ui, node);
+        self.node_status_ui(ui, node, false);
     }
 
     /// **The inspector of `selection`**, top to bottom: its name, status
@@ -170,7 +170,8 @@ impl ViewerBehavior<'_> {
             present: true,
         } = &standing
         {
-            self.node_status_ui(ui, *node);
+            let editor = crate::sketch::held_written(self.session.committed_doc(), *node).is_ok();
+            self.node_status_ui(ui, *node, editor);
         }
         // On a row of its own, so it is whole in a narrow pane.
         super::hold::block(ui, "delete", |ui| {
@@ -406,13 +407,6 @@ impl ViewerBehavior<'_> {
         // gesture's scratch shares the committed graph, whose door the
         // commit enters.
         let tol = self.session.tol();
-        // The doors below act on this node, whose own pending outline
-        // they would let go of: they wait for it.
-        let waits = self
-            .drafts
-            .leaving_loses(None)
-            .map(crate::offer::waits_for_the_outline);
-        let waits = waits.as_deref();
         let mut repick = None;
         for (direction, rows) in [
             (Direction::Reads, &related.reads),
@@ -439,14 +433,12 @@ impl ViewerBehavior<'_> {
                         Direction::Reads => crate::combine::RepickTool::aimed(doc, node, slot, tol),
                         Direction::ReadBy => None,
                     };
-                    if let Some(tool) =
-                        relation_rows(ui, doc, direction, rows, self.ops, waits, aim)
-                    {
+                    if let Some(tool) = relation_rows(ui, doc, direction, rows, self.ops, aim) {
                         repick = Some(tool);
                     }
                 });
         }
-        let drawn = drawn_on_ui(ui, self.session, node, tol, waits, self.ops);
+        let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
         if let Some(tool) = repick.or(drawn) {
             self.tools
                 .open_repick(tool.reading(self.session.committed_doc(), self.session.evaluation()));
@@ -971,15 +963,9 @@ impl ViewerBehavior<'_> {
         };
         match field {
             EntryField::Slot { node, slot } => {
-                let row = match (self.drafts.held_edit(*node), *slot) {
-                    (Some(edit), SlotId::Profile { loop_, step, arg }) => {
-                        let at = (usize::try_from(loop_).ok()?, usize::try_from(step).ok()?);
-                        edit.held_row(doc, at, arg)
-                    }
-                    _ => props::slot_rows(doc, *node)
-                        .into_iter()
-                        .find(|row| row.slot == *slot),
-                }?;
+                let row = props::slot_rows(doc, *node)
+                    .into_iter()
+                    .find(|row| row.slot == *slot)?;
                 Some(AskedField {
                     dimension: row.dimension,
                     value: NoNumber::or_one(row.value),
@@ -1056,17 +1042,11 @@ impl ViewerBehavior<'_> {
         // Nothing is entered in a field that shows nothing.
         self.asked_field(field)?;
         match field {
-            EntryField::Slot { node, slot } => {
-                let free = self
-                    .drafts
-                    .held_edit(*node)
-                    .is_none_or(|edit| !edit.holds_changes());
-                free.then(|| NamingEntry::Slot {
-                    node: *node,
-                    slot: *slot,
-                    text: text.clone(),
-                })
-            }
+            EntryField::Slot { node, slot } => Some(NamingEntry::Slot {
+                node: *node,
+                slot: *slot,
+                text: text.clone(),
+            }),
             EntryField::Variable(var) => Some(NamingEntry::Variable {
                 var: *var,
                 text: text.clone(),
@@ -1854,36 +1834,25 @@ impl ViewerBehavior<'_> {
     /// row says, under its fields. Each row is the committed
     /// slot's, as the document holds it: the slot every door here acts
     /// on.
-    ///
-    /// **Naming and offers wait on held edits**: naming an argument's
-    /// variable, or taking an offer, makes the slot read a named
-    /// variable in the document, which moves the program the draft was
-    /// loaded from, and the draft would reload over what it holds.
-    /// While the draft is not `untouched` the menu draws no name
-    /// doors, no offers are drawn, and the notes are only readings.
     pub(crate) fn held_slot_doors_ui(
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
         rows: &[(SlotRow, String)],
-        untouched: bool,
     ) {
         self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
-        // Offered only while the draft is untouched, so the line comes and
-        // goes with the draft; taking an offer moves no row (README,
+        // On a line of their own, so taking one moves no row (README,
         // `same value as`).
         let tagged: Vec<(&SlotRow, &str)> = (rows.iter())
             .map(|(row, name)| (row, name.as_str()))
             .collect();
-        self.offers_line_ui(ui, node, &tagged, untouched);
+        self.offers_line_ui(ui, node, &tagged, true);
         // The refused text is said by the held row, once, under its
         // fields (`pane::profile`): here, the readings and the naming
         // field.
         for (row, _) in rows {
             self.slot_readings_ui(ui, node, row, RangeShown::Under);
-            if untouched {
-                self.name_field_ui(ui, node, row.slot);
-            }
+            self.name_field_ui(ui, node, row.slot);
         }
     }
 
@@ -1891,15 +1860,13 @@ impl ViewerBehavior<'_> {
     /// menu**: the doors menu's list ([`crate::widgets::doors_list`])
     /// once per dimension the row's fields share, so a unit door writes
     /// only fields it can (a point's two coordinates, not the angle
-    /// beside them). Naming waits on held edits, as
-    /// [`Self::held_slot_doors_ui`] says; the offers stand under the row
-    /// there.
+    /// beside them). The offers stand under the row
+    /// ([`Self::held_slot_doors_ui`]).
     pub(crate) fn held_slot_door_menu_ui(
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
         rows: &[(SlotRow, String)],
-        untouched: bool,
     ) {
         let mut dimensions: Vec<Dimension> = Vec::new();
         for (row, _) in rows {
@@ -1913,7 +1880,7 @@ impl ViewerBehavior<'_> {
                 .filter(|(row, _)| row.dimension == dimension)
                 .map(|(row, name)| (row, name.as_str()))
                 .collect();
-            let (doors, writable) = self.value_doors(node, &tagged, untouched);
+            let (doors, writable) = self.value_doors(node, &tagged, true);
             let picked = crate::widgets::doors_list(ui, &doors);
             self.door_picked(ui.ctx(), node, &tagged, &writable, picked);
         }
@@ -1921,20 +1888,18 @@ impl ViewerBehavior<'_> {
 
     /// **A held field's right-click doors**: the doors menu of its one
     /// committed slot, opened from the `field` the profile editor drew
-    /// for it ([`crate::widgets::doors_context`]). Naming waits on held
-    /// edits ([`Self::held_slot_doors_ui`]).
+    /// for it ([`crate::widgets::doors_context`]).
     pub(crate) fn held_slot_context_doors(
         &mut self,
         node: RecipeNodeId,
         (row, name): (&SlotRow, &str),
         field: &egui::Response,
-        untouched: bool,
     ) {
         if !field.secondary_clicked() && !field.context_menu_opened() {
             return;
         }
         let rows = [(row, name)];
-        let (doors, writable) = self.value_doors(node, &rows, untouched);
+        let (doors, writable) = self.value_doors(node, &rows, true);
         let picked = crate::widgets::doors_context(field, &doors);
         self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
@@ -2816,14 +2781,13 @@ pub(crate) fn placement_controls(
 ///
 /// **A row whose seat `aim` opens the re-pick tool on carries the
 /// tool's button** ([`ToolKind::button`]), and the answer is the tool a
-/// click opened. `waits` greys it, with why.
+/// click opened.
 pub(crate) fn relation_rows(
     ui: &mut egui::Ui,
     on_screen: &Doc<ProfileProgram>,
     direction: Direction,
     rows: &[crate::relations::RelationRow],
     ops: &mut Vec<SessionOp>,
-    waits: Option<&str>,
     aim: impl Fn(OperandSlot) -> Option<crate::combine::RepickTool>,
 ) -> Option<crate::combine::RepickTool> {
     if rows.is_empty() {
@@ -2846,9 +2810,12 @@ pub(crate) fn relation_rows(
                 crate::relations::Seat::Part | crate::relations::Seat::Constraint { .. } => None,
             };
             if let Some(tool) = tool
-                && waiting_door(ui, waits, tool.button(), |ui| {
-                    ui.label(tool.hover());
-                })
+                && ui
+                    .small_button(tool.button())
+                    .on_hover_ui(|ui| {
+                        ui.label(tool.hover());
+                    })
+                    .clicked()
             {
                 opened = Some(tool);
             }
@@ -2857,35 +2824,17 @@ pub(crate) fn relation_rows(
     opened
 }
 
-/// **A small button that `waits` greys**, saying why on its hover; drawn
-/// live, it says `hover`. Answers a click.
-fn waiting_door(
-    ui: &mut egui::Ui,
-    waits: Option<&str>,
-    label: impl Into<egui::WidgetText>,
-    hover: impl FnOnce(&mut egui::Ui),
-) -> bool {
-    let button = ui.add_enabled(waits.is_none(), egui::Button::new(label).small());
-    match waits {
-        Some(why) => button.on_disabled_hover_text(why),
-        None => button.on_hover_ui(hover),
-    }
-    .clicked()
-}
-
 /// **Where a profile is drawn**, under its relations, which are folded:
 /// **Draw on…**, which puts it on a face or a datum (a framed profile
 /// has it on its frame's row too), and on a framed profile **Draw
 /// free**, which takes it off its frame ([`SessionOp::DrawFree`]), its
 /// hover saying what moves with it ([`crate::combine::moved_with`]).
 /// Nothing for any other node. The answer is the tool a click opened.
-/// `waits` greys both, with why.
 fn drawn_on_ui(
     ui: &mut egui::Ui,
     session: &crate::session::DocSession,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
-    waits: Option<&str>,
     ops: &mut Vec<SessionOp>,
 ) -> Option<crate::combine::RepickTool> {
     let doc = session.committed_doc();
@@ -2899,9 +2848,12 @@ fn drawn_on_ui(
         }
         let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
         if let Some(tool) = tool
-            && waiting_door(ui, waits, tool.button(), |ui| {
-                ui.label(tool.hover());
-            })
+            && ui
+                .small_button(tool.button())
+                .on_hover_ui(|ui| {
+                    ui.label(tool.hover());
+                })
+                .clicked()
         {
             opened = Some(tool);
         }
@@ -2911,12 +2863,13 @@ fn drawn_on_ui(
                 let moves = session.moved_with(node);
                 crate::combine::moves_line(&moves, doc)
             };
-            if waiting_door(ui, waits, DRAW_FREE, |ui| {
+            let free = ui.small_button(DRAW_FREE).on_hover_ui(|ui| {
                 ui.label(format!(
                     "take it off its frame, into its own coordinates; {}",
                     said()
                 ));
-            }) {
+            });
+            if free.clicked() {
                 ops.push(SessionOp::DrawFree { node });
             }
         }

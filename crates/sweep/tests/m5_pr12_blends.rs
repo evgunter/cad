@@ -516,7 +516,7 @@ fn a_band_cylinders_radius_is_decided_once_by_predicate_3_and_minted_as_decided(
         Err(Unregulated::Escalated(source)) => {
             assert_eq!(
                 source.predicate,
-                Some(geom::RadiusMint::BlendCylinder.key())
+                Some(geom::RadiusMint::BlendCylinder.erased())
             );
             assert_eq!(source.band, band);
         }

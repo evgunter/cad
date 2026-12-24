@@ -2,7 +2,8 @@
 id: two-topo-test-modules-hand-roll-a-body-finder-test-utils-source-has
 kind: issue
 title: wedge_reach.rs and euler.rs test modules each hand-roll body_of, a brace matcher that test_utils::source's item_body and balanced_end already provide
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-12-05
 priority: P4
 cost: E
@@ -21,3 +22,8 @@ doc names. A second copy, `fn body_of(code, head)`, is in
 
 **Owed:** route both through `test_utils::source::item_body` (or
 `balanced_end`) and delete the local copies.
+
+## Closed
+
+`wedge_reach.rs` reads bodies through `test_utils::source::item_body`.
+`euler.rs` already did.

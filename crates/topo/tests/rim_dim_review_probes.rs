@@ -28,19 +28,19 @@ use common::brick;
 use geom_core::k_stats::{self, Probe};
 use topo::{BooleanResult, subtract};
 
-const FIXED: &[&str] = &[
-    geom_brep::RimRead::Side.key(),
-    topo::GermJoinRead::Facing.key(),
-    topo::GermOrderRead::Order.key(),
-    geom_brep::PlaneEqRead::Orient.key(),
-    topo::CensusRead::EdgesParallel.key(),
-    topo::LoopRead::PolygonArm.key(),
-    topo::SplitOrderRead::FrameArm.key(),
-    topo::SplitJoinRead::SectionArea.key(),
+const FIXED: &[geom_core::Predicate] = &[
+    geom_brep::RimRead::Side.erased(),
+    topo::GermJoinRead::Facing.erased(),
+    topo::GermOrderRead::Order.erased(),
+    geom_brep::PlaneEqRead::Orient.erased(),
+    topo::CensusRead::EdgesParallel.erased(),
+    topo::LoopRead::PolygonArm.erased(),
+    topo::SplitOrderRead::FrameArm.erased(),
+    topo::SplitJoinRead::SectionArea.erased(),
     // The F4 unit's site. `geom_brep::CertifyRead::WitnessAtMid` rides along as a
     // CONTROL: its own samples are coincident residuals.
-    topo::LoopWindingRead::RingRun.key(),
-    geom_brep::CertifyRead::WitnessAtMid.key(),
+    topo::LoopWindingRead::RingRun.erased(),
+    geom_brep::CertifyRead::WitnessAtMid.erased(),
 ];
 
 #[test]
@@ -72,7 +72,7 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     // every ε. The signature tolerance this printer carried is gone
     // with it — a refusal here is now a finding.
     subtract(&a2, &b2, Tol::witness()).expect("pocket subtract");
-    let mut counts: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
+    let mut counts: BTreeMap<geom_core::Predicate, (usize, usize)> = BTreeMap::new();
     for sample in k_stats::take_samples() {
         let e = counts.entry(sample.predicate).or_default();
         e.0 += 1;
@@ -90,7 +90,7 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     // coincident mid-parameter residual, so a nonzero one would mean
     // some other margin is riding under this name.
     let witness = counts
-        .get(geom_brep::CertifyRead::WitnessAtMid.key())
+        .get(&geom_brep::CertifyRead::WitnessAtMid.erased())
         .copied()
         .expect("geom_brep::CertifyRead::WitnessAtMid fires in these configs");
     assert_eq!(
@@ -143,7 +143,7 @@ fn silent_fixed_predicates_scale_linearly() {
             geom_core::Tol::witness(),
         );
         split(&body, &plane, Tol::witness()).expect("oblique split");
-        let mut out: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
+        let mut out: BTreeMap<geom_core::Predicate, Vec<f64>> = BTreeMap::new();
         for sample in k_stats::take_samples() {
             if matches!(
                 sample.outcome,
@@ -165,12 +165,12 @@ fn silent_fixed_predicates_scale_linearly() {
     // The first three are the sites this probe exists to pin, so a
     // silence there is a red; `germ_order` stays optional (header).
     for (pred, required) in [
-        (geom_brep::PlaneEqRead::Orient.key(), true),
-        (topo::SplitOrderRead::FrameArm.key(), true),
-        (topo::SplitJoinRead::SectionArea.key(), true),
-        (topo::GermOrderRead::Order.key(), false),
+        (geom_brep::PlaneEqRead::Orient.erased(), true),
+        (topo::SplitOrderRead::FrameArm.erased(), true),
+        (topo::SplitJoinRead::SectionArea.erased(), true),
+        (topo::GermOrderRead::Order.erased(), false),
     ] {
-        match (mm.get(pred), m.get(pred)) {
+        match (mm.get(&pred), m.get(&pred)) {
             (Some(a), Some(b)) => {
                 assert_eq!(a.len(), b.len(), "{pred} count mismatch");
                 let mut worst: f64 = 0.0;

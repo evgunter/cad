@@ -21,6 +21,7 @@ from pncad import (
     PathPlace,
     Start,
     Sweep,
+    circle,
     deg,
     evaluate,
     m,
@@ -123,13 +124,26 @@ class TestPathSweep(unittest.TestCase):
         self.assertLessEqual(abs(props.volume - exact), props.volume_pad + 1e-9)
 
         closed = Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m)).line_to((1 * m, 1 * m)).line_to(Start)
+        doc.apply(DocEdit.set_program(path, closed, [{}]))
+        ev = evaluate(doc)
+        self.assertFalse(ev.unfinished(path), "a chain that closed is past a path's end")
+        with self.assertRaises(EvaluationError) as refused:
+            ev.value(path)
+        self.assertEqual(
+            (refused.exception.kind, refused.exception.inner_kind),
+            ("profile_replay", "transition"),
+        )
+        with self.assertRaises(EvaluationError) as refused:
+            ev.value(body)
+        self.assertEqual((refused.exception.reason, refused.exception.through), ("poisoned", path))
+
         with self.assertRaises(EditError) as refused:
-            doc.apply(DocEdit.set_program(path, closed, [{}]))
+            doc.apply(DocEdit.set_program(path, circle((0 * m, 0 * m), 1 * m), [{}]))
         self.assertEqual(
             (refused.exception.variant, refused.exception.inner_variant),
             ("profile_program_refused", "not_a_path"),
         )
-        self.assertEqual(refused.exception.path_fault, "closes")
+        self.assertEqual(refused.exception.path_fault, "complete_loop")
 
 
 if __name__ == "__main__":

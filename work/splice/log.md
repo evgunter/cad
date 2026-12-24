@@ -2751,3 +2751,15 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+2026-12-24 — **PR 9793 lands the gap-band P0** (`splice/gap-end-escalates`, Ev's ruling on PR 9733: an end the band reads in its gap owns no meeting; it is owed one that holds it or lies within the escalation width, and otherwise escalates).
+- **Tier:** dual by the second-reviewer experiment's letter M (draw byte 65, arm FF), run sequentially: a first review on the frozen head raised a MAJOR, so a second review ran on the fix pass's head. The experiment concluded on 2026-12-22 after this unit's reviews were dispatched, so the unit finished them as drawn and records no row.
+- **First review:** APPROVE-WITH-FIXES, one MAJOR (the oracle judged ends decided on; the joined arm was wider than its doc), four MINORs; all taken.
+- **Second review:** NOT-MERGEABLE-AS-IS, two MAJORs, both taken:
+  - the end pass skipped a whole span when a window stood at the other end, though the face reader sets aside windows read off the face; each end is now read unless a window holds it;
+  - two slow rows re-pinned here were red at ε 1e-6; each pin is now a claim true at every ε row.
+- **Filed by the second review:** `a-closed-carriers-end-held-by-a-run-across-the-spans-gap-is-not-ruled` (P2, design). Whether a closed carrier's end joined across the span's gap is owed a meeting is Ev's ground; the present choice stands and is documented.
+- **Batteries and probes** are committed under `analysis/splice/gap-end-batteries/` with the counts at the final code in the P0 row.
+- **The C5 sentence:** main's #9945 rewrite of the README dropped PR 9733's sentence; this PR restores it word for word. SPLICE reads it as ONEROUND's 01:01Z note does: a run with a point decided off is off, and "joins neither way" covers a run with no point decided off and a point in the gap. A rewording of the ratified text would be Ev's to ratify; none is proposed here.
+- **Merged with ONEROUND's run reader** (main `c060071bba`): `walk_pieces`, `ConvexLine` and the typed names stand, and the fold of a gap end to `Off` is gone from main's `ends_then`. Main's `line_run_rows::a_touch_beside_an_end_on_the_surface_is_the_ends` now counts a definite touch with an end in the band's gap as refused (C5), and `…hugs_the_wall_to_both_ends…` refuses with the stop the end pass owes; both are named in the PR body.
+- **Inherited reds:** the local run at the merged head showed one, topo's slow-set `boolean::refusal_routes::offer_rows::every_withdrawn_tolerance_stays_withdrawn` (main's, `work/green/main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency.md`), named in the PR body; none is this unit's.

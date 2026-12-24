@@ -130,17 +130,17 @@ fn the_tangent_predicates_reach_the_k_funnel() {
     .unwrap();
     let v = bracket.finish().verdicts;
     for name in [
-        geom_brep::CertifyRead::TangentOnSurface1.key(),
-        geom_brep::CertifyRead::TangentOnSurface2.key(),
-        geom_brep::WedgeRead::SecondOrder.key(),
-        geom_brep::CertifyRead::TangentNormalParallel.key(),
+        geom_brep::CertifyRead::TangentOnSurface1.erased(),
+        geom_brep::CertifyRead::TangentOnSurface2.erased(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
+        geom_brep::CertifyRead::TangentNormalParallel.erased(),
         // The witness between samples is the within-band reader (C2's
         // limb 2 is its last stage), which logs its answer by its name.
-        geom_brep::WithinBandRead::Within.key(),
-        geom_brep::WedgeRead::TubeMargin.key(),
-        geom_brep::CertifyRead::TangentGap.key(),
-        geom_brep::CertifyRead::TangentGapOrientation.key(),
-        geom_brep::CertifyRead::TangentGapHullSup.key(),
+        geom_brep::WithinBandRead::Within.erased(),
+        geom_brep::WedgeRead::TubeMargin.erased(),
+        geom_brep::CertifyRead::TangentGap.erased(),
+        geom_brep::CertifyRead::TangentGapOrientation.erased(),
+        geom_brep::CertifyRead::TangentGapHullSup.erased(),
     ] {
         assert!(
             v.iter().any(|x| x.predicate == name),
@@ -276,7 +276,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
     assert_eq!(
         cause.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.key())
+        Some(geom_brep::WedgeRead::SecondOrder.erased())
     );
 }
 
@@ -928,7 +928,7 @@ fn sliver_radius() -> f64 {
 }
 
 /// The predicate names a frame recorded as escalations.
-fn escalated(recorded: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+fn escalated(recorded: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
     recorded
         .escalations
         .iter()
@@ -988,12 +988,12 @@ fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
     );
     assert_eq!(
         escalated(&recorded),
-        Vec::<&str>::new(),
+        Vec::<geom_core::Predicate>::new(),
         "a refusal renamed to TangentParallel left an escalation on the log"
     );
     assert!(
         recorded.verdicts.iter().any(|v| v.predicate
-            == geom_brep::CertifyRead::TangentNormalParallel.key()
+            == geom_brep::CertifyRead::TangentNormalParallel.erased()
             && v.sign == geom_core::Sign::Positive),
         "the naming reading's definite verdict left the verdict channel: {:?}",
         recorded.verdicts
@@ -1026,15 +1026,14 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
     );
     assert_eq!(
         escalated(&recorded),
-        Vec::<&str>::new(),
+        Vec::<geom_core::Predicate>::new(),
         "the naming reading's in-band escalation reached the log"
     );
     assert!(
-        recorded
-            .verdicts
-            .iter()
-            .any(|v| v.predicate == geom_brep::WedgeRead::SecondOrder.key()
-                && v.sign == geom_core::Sign::Zero),
+        recorded.verdicts.iter().any(
+            |v| v.predicate == geom_brep::WedgeRead::SecondOrder.erased()
+                && v.sign == geom_core::Sign::Zero
+        ),
         "the definite second-order verdict left the verdict channel: {:?}",
         recorded.verdicts
     );

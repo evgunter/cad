@@ -402,7 +402,7 @@ fn r5_crossing_vertex_on_is_declared_not_measured() {
                 assert_eq!(red_p.on_vertices.len(), 4);
                 let sweeps = samples
                     .iter()
-                    .filter(|s| s.predicate == topo::SplitClassifyRead::VertexSide.key())
+                    .filter(|s| s.predicate == topo::SplitClassifyRead::VertexSide.erased())
                     .count();
                 assert_eq!(sweeps, n_operand_vertices, "no re-measurement anywhere");
             }

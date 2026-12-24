@@ -2,12 +2,9 @@
 //! is legal at rest: the load door passes it and evaluation refuses it
 //! typed** (`PersistError::ProfileProgram`'s doc, the validate class).
 //!
-//! The load door rebuilds a profile program by its derive and re-checks
-//! it with one walk, which refuses the lattice class alone
-//! (`m4_pr6_refusal::program_structure_doors_refuse_typed_at_load`).
-//! A validate refusal is not that class, so it reaches evaluation and
-//! answers there as `NodeErrorKind::Profile`, carrying the validator's
-//! own `ProfileError`.
+//! The load door judges no outline: a validate refusal reaches
+//! evaluation and answers there as `NodeErrorKind::Profile`, carrying
+//! the validator's own `ProfileError`.
 //!
 //! The witness is the sharpest case of the class: a bowtie drawn in
 //! LITERALS, which no binding rescues. The insert door admits it as the

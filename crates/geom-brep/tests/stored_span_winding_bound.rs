@@ -51,9 +51,9 @@ const S1: f64 = 0.009;
 const V0: f64 = -0.2;
 const DV: f64 = 0.7;
 
-const RIM_WINDING: &str = geom_brep::RimRead::SpanWinding.key();
-const MERIDIAN_WINDING: &str = geom_brep::MeridianRead::SpanWinding.key();
-const MERIDIAN_FORWARD: &str = geom_brep::MeridianRead::SpanForward.key();
+const RIM_WINDING: geom_brep::RimRead = geom_brep::RimRead::SpanWinding;
+const MERIDIAN_WINDING: geom_brep::MeridianRead = geom_brep::MeridianRead::SpanWinding;
+const MERIDIAN_FORWARD: geom_brep::MeridianRead = geom_brep::MeridianRead::SpanForward;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -185,8 +185,11 @@ fn exact_area(kind: Kind, du: f64, (lo, hi): (f64, f64)) -> f64 {
     }
 }
 
-fn refuses_as<V: core::fmt::Debug>(r: &Result<V, PropsError>, name: &str) -> bool {
-    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == name)
+fn refuses_as<V: core::fmt::Debug>(
+    r: &Result<V, PropsError>,
+    name: impl geom_core::Decision,
+) -> bool {
+    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == name.key())
 }
 
 /// Which half of a span's decide refuses it.
@@ -218,7 +221,7 @@ fn rim_refusal<V: core::fmt::Debug>(
             Err(PropsError::SphereLoop { what })
                 if *what == arc.key()
         ),
-        _ => refuses_as(r, rim.key()),
+        _ => refuses_as(r, rim),
     }
 }
 
@@ -330,7 +333,7 @@ fn the_rim_decide_escalates_in_certifications_ambiguity_band() {
     for (consumer, r) in consumers(Kind::Cylinder, &rim_rect::<f64>(Kind::Cylinder, mid)) {
         assert!(
             matches!(&r, Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(RIM_WINDING)),
+                if cause.predicate == Some(RIM_WINDING.erased())),
             "{consumer}: {r:?}"
         );
     }
@@ -576,7 +579,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let (lo, _) = levels(Kind::Torus, DV);
     let escalates = |r: &Result<FaceContribution<f64>, PropsError>| {
         matches!(r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(MERIDIAN_WINDING))
+            if cause.predicate == Some(MERIDIAN_WINDING.erased()))
     };
     let mid = TAU + 0.5 * (bd.zero() + bd.escalate()) / MINOR;
     let r = curved_face(
@@ -618,7 +621,7 @@ fn the_torus_rim_band_is_metered_at_the_rim_radius() {
     );
     assert!(
         matches!(&r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(RIM_WINDING)),
+            if cause.predicate == Some(RIM_WINDING.erased())),
         "mid-band rim: {r:?}"
     );
 }

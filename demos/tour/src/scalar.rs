@@ -20,27 +20,32 @@ use pncad::geom_core::Decide;
 #[cfg(feature = "probe")]
 use pncad::geom_core::Probe;
 
-/// The K funnel name the tour's decided frame axes and cut directions
-/// are decided under.
-///
-/// A frame whose axes a scene COMPUTED — a plane rolled about a stem,
-/// a blade's section along its spine — or a split plane across a
-/// computed direction has to be decided, and the mint asks for a funnel
-/// name, which a demo, as an outside consumer, has to invent. One name
-/// for the whole tour, because which scene asked is not what a K reader
-/// is after. An axis-aligned sketch plane is not decided: it is a
-/// written turn (`RigidMotion::turned`). The tube scenes' [`axis_frame`]
-/// still decides an exact (axis, reference) pair under this name
-/// (`work/scalar/exact-axis-and-reference-frames-still-decide.md`).
-/// [`frame_across`] decides under it too: its direction's length, and
-/// whether that direction is off the world −z by more than the band
-/// (the least turn's opposition decision).
-pub const TOUR_FRAME_AXIS: &str = "tour_frame_axis";
+pncad::geom_core::decisions! {
+    /// The decision the tour's frame axes and cut directions are decided
+    /// under.
+    ///
+    /// A frame whose axes a scene COMPUTED — a plane rolled about a stem,
+    /// a blade's section along its spine — or a split plane across a
+    /// computed direction has to be decided, and the mint asks for a
+    /// decision, which a demo, as an outside consumer, has to declare. One
+    /// for the whole tour, because which scene asked is not what a K reader
+    /// is after. An axis-aligned sketch plane is not decided: it is a
+    /// written turn (`RigidMotion::turned`). The tube scenes' [`axis_frame`]
+    /// still decides an exact (axis, reference) pair under this name
+    /// (`work/scalar/exact-axis-and-reference-frames-still-decide.md`).
+    /// [`frame_across`] decides under it too: its direction's length, and
+    /// whether that direction is off the world −z by more than the band
+    /// (the least turn's opposition decision).
+    pub enum TourRead {
+        /// The one question: the axis or direction a scene computed.
+        FrameAxis,
+    }
+}
 
 /// **A sketch plane from two computed directions**, orthonormalized at
 /// the run's band — a plane rolled about a stem, a blade's section
 /// frame. The Gram–Schmidt mint IS a decision, so it wants a band and
-/// [`TOUR_FRAME_AXIS`]; this is the tour writing that out once instead
+/// [`TourRead::FrameAxis`]; this is the tour writing that out once instead
 /// of at every call site.
 ///
 /// # Panics
@@ -58,7 +63,7 @@ pub fn sketch_frame<S: Scalar>(
             origin,
             u,
             v,
-            TOUR_FRAME_AXIS,
+            TourRead::FrameAxis,
             pncad::geom_core::Band::linear(tol).expect("the run's tolerance forms a band"),
         )
         .expect("the scene's two directions span a plane"),
@@ -91,7 +96,7 @@ pub fn axis_frame<S: Scalar>(
         center,
         axis,
         u_ref,
-        TOUR_FRAME_AXIS,
+        TourRead::FrameAxis,
         pncad::geom_core::Band::linear(tol).expect("the run's tolerance forms a band"),
     )
     .expect("the scene's spine axis has a direction and its reference radial is off it")
@@ -114,13 +119,13 @@ pub fn frame_across<S: Scalar>(
     tol: pncad::geom_core::Tol,
 ) -> pncad::geom_core::RigidMotion<S> {
     let band = pncad::geom_core::Band::linear(tol).expect("the run's tolerance forms a band");
-    let dir = pncad::geom_core::UnitVec3::new(dir, TOUR_FRAME_AXIS, band)
+    let dir = pncad::geom_core::UnitVec3::new(dir, TourRead::FrameAxis, band)
         .expect("the scene's direction has a length");
     pncad::geom_core::RigidMotion::axes_xy(origin)
         .turned_onto(
             dir,
             pncad::geom_core::Lever::session_box(),
-            TOUR_FRAME_AXIS,
+            TourRead::FrameAxis,
             band,
             tol,
         )
@@ -147,7 +152,7 @@ pub fn split_plane<S: Scalar>(
     let band = pncad::geom_core::Band::linear(tol).expect("the run's tolerance forms a band");
     pncad::topo::splitting::SplitPlane {
         origin,
-        normal: pncad::geom_core::UnitVec3::new(dir, TOUR_FRAME_AXIS, band)
+        normal: pncad::geom_core::UnitVec3::new(dir, TourRead::FrameAxis, band)
             .expect("the scene's cut direction has a length"),
     }
 }

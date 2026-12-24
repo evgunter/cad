@@ -68,7 +68,7 @@ fn assert_sound(r: Result<topo::BooleanResult<f64>, BooleanError>, expect: f64, 
     let near = topo::Settle::Contains {
         lo: expect - within,
         hi: expect + within,
-        name: "curved_trims_volume_near",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     };
     let asked = topo::mass_properties(
         &body,

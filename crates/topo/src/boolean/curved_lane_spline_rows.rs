@@ -471,7 +471,7 @@ fn an_uncovered_spline_touching_a_wall_escalates() {
             assert_eq!(e, edge, "located at the spline");
             assert_eq!(
                 diag.predicate,
-                Some(geom_brep::CompositeRead::PastTheBand.key()),
+                Some(geom_brep::CompositeRead::PastTheBand.erased()),
                 "the composite's reading escalates"
             );
         }

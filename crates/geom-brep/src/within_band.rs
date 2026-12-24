@@ -272,10 +272,10 @@ fn closed_form_lies<T: Decide>(
             };
             match pose::circle_torus_shape_as(
                 (
-                    WithinBandRead::TorusTilt.key(),
-                    WithinBandRead::TorusOffset.key(),
-                    WithinBandRead::TorusConstant.key(),
-                    WithinBandRead::Meridian.key(),
+                    WithinBandRead::TorusTilt,
+                    WithinBandRead::TorusOffset,
+                    WithinBandRead::TorusConstant,
+                    WithinBandRead::Meridian,
                 ),
                 &circle,
                 surface,
@@ -308,10 +308,10 @@ fn closed_form_lies<T: Decide>(
             };
             match pose::harmonic_constant_as(
                 (
-                    WithinBandRead::Noise.key(),
-                    WithinBandRead::Coaxial.key(),
-                    WithinBandRead::Constant.key(),
-                    WithinBandRead::ConeOnSurface.key(),
+                    WithinBandRead::Noise,
+                    WithinBandRead::Coaxial,
+                    WithinBandRead::Constant,
+                    WithinBandRead::ConeOnSurface,
                 ),
                 &first,
                 cone,

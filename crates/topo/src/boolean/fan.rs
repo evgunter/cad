@@ -430,7 +430,8 @@ pub(super) fn one_cone<T: Decide>(
 ) -> Result<Coaxial<T>, BooleanError> {
     let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     if let geom_brep::AxesPose::Apart(axes) =
-        geom_brep::ApartAxes::posed(FanRead::Coaxial.key(), (a, b), arm, band).map_err(escalate)?
+        geom_brep::ApartAxes::posed(FanRead::Coaxial, (a, b), arm, band)
+            .map_err(|e| escalate(e.erased()))?
     {
         return Ok(Coaxial::Apart(axes));
     }
@@ -791,7 +792,7 @@ mod rows {
                         DeclarationRead::Moot,
                     ),
                 diag,
-            }) if diag.predicate == Some(FanRead::Parallel.key()) => *diag,
+            }) if diag.predicate == Some(FanRead::Parallel.erased()) => *diag,
             other => panic!("unglued planes refuse on the tilt: {other:?}"),
         };
         let zero = 0.1 * b.zero();

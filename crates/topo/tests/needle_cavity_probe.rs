@@ -83,8 +83,12 @@ fn needle_cavity_probe() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let band = geom_core::Band::linear(tol).expect("the run's band");
-    let axis = geom_core::UnitVec3::new(geom_core::Vec3::new(1.0, 2.0, 3.0), "probe", band)
-        .expect("a unit axis");
+    let axis = geom_core::UnitVec3::new(
+        geom_core::Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .expect("a unit axis");
     let motion = geom_core::RigidMotion::rotation(axis, 1.1).expect("a finite angle");
     let moved = |b: &AtRestBody<f64>| {
         topo::finish(

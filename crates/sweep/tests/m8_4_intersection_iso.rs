@@ -1012,7 +1012,7 @@ fn top_rim(
 /// `PcurveCache::certify`, the closed-form door the mint calls, on a
 /// row whose reflection about its domain is exact only as an exact
 /// sum. Two carriers run the row back: the one the kernel's own
-/// `reversed_column` builds (reflected through 0), and one on the
+/// `NurbsCurve3::reversed` builds (reflected through 0), and one on the
 /// row's exact reflection about its domain. The intrinsic row
 /// candidate and the seam certificate decide one relation, so each is
 /// offered as the row, `u` moving, and certified there.
@@ -1047,7 +1047,7 @@ fn a_cap_rim_run_back_along_an_off_dyadic_row_certifies_as_the_row() {
     )
     .unwrap();
     for (what, carrier) in [
-        ("reversed_column", geom_brep::reversed_column(&row)),
+        ("the row run back", row.reversed()),
         ("the exact reflection", mirrored),
     ] {
         let (t0, t1) = carrier.domain();

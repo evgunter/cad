@@ -228,30 +228,6 @@ fn trace_refusal(ev: &Evaluation<f64>, node: RecipeNodeId) -> editor_core::Trace
     }
 }
 
-/// The door's refusal of a boss drawn on the cylinder's base with
-/// `steps`: a pen step whose order is wrong at every value refuses
-/// there, before any evaluation, as the same typed trace refusal.
-fn door_trace_refusal(steps: Vec<ProgramStep<Formula>>) -> editor_core::TraceRefusal {
-    let (doc, cylinder) = cylinder(RADIUS, None);
-    let frame = frame_at_origin(&doc, cylinder);
-    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
-    let node = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(steps)],
-        ids: Vec::new(),
-        on: Some(DrawnOn {
-            frame,
-            faces: vec![Operand::select(Operand::output(cylinder, 0), vec![wall])],
-        }),
-    });
-    match fixture::insert_refused(&doc, node) {
-        editor_core::EditError::ProfileProgramRefused { refusal, .. } => match *refusal {
-            editor_core::ProgramRefusal::Trace(t) => t,
-            other => panic!("expected a trace refusal at the door, got {other:?}"),
-        },
-        other => panic!("expected the profile door to refuse, got {other:?}"),
-    }
-}
-
 /// **The boss runs onto the cylinder's trace and along its tangent**:
 /// its wall stands at the cylinder's radius, in the cylinder's space,
 /// and is the boss the value-typed scene types by hand.
@@ -864,12 +840,11 @@ fn a_step_reading_a_trace_refuses_typed() {
     }
 }
 
-/// **A pen step whose order is wrong at every value refuses at the
-/// door**, as the trace refusal evaluation would have named, at its
-/// step: no value of the chain could bind the heading, the run or the
-/// piece it reads.
+/// **A pen step out of order is held, and refuses when evaluated**, as a
+/// trace refusal at its step: what it reads is a heading, a run or a piece
+/// that an earlier step may yet be written to bind.
 #[test]
-fn a_pen_step_out_of_order_refuses_at_the_door() {
+fn a_pen_step_out_of_order_refuses_when_evaluated() {
     use TraceStepFault as F;
     let toward = |dx, dy| ProgramStep::Toward {
         dx: scl(dx),
@@ -927,20 +902,6 @@ fn a_pen_step_out_of_order_refuses_at_the_door() {
             F::NotARun,
         ),
         (
-            "a face the profile does not trace",
-            closing(vec![
-                at(),
-                toward(0.0, 1.0),
-                ProgramStep::LineTo(ProgramTarget::OnTrace {
-                    face: 1,
-                    crossing: TraceCrossing::first(TracePassage::Leave),
-                }),
-            ]),
-            2,
-            Some(1),
-            F::NoSuchFace { traced: 1 },
-        ),
-        (
             "a direction bound before any pen",
             closing(vec![
                 toward(0.0, 1.0),
@@ -954,14 +915,67 @@ fn a_pen_step_out_of_order_refuses_at_the_door() {
             F::NoPen,
         ),
     ];
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
     for (what, steps, step, face_at, fault) in rows {
-        let refusal = door_trace_refusal(steps);
+        let (doc, profile) = drawn_on(
+            doc.clone(),
+            cylinder,
+            &editor_core::Frame::IDENTITY,
+            wall.clone(),
+            steps,
+        );
+        let refusal = trace_refusal(&eval(&doc), profile);
         assert_eq!(
             (refusal.loop_, refusal.step, refusal.face, &refusal.fault),
             (0, step, face_at, &fault),
             "{what}: {refusal}"
         );
     }
+}
+
+/// The door's refusal of a boss drawn on the cylinder's base with `steps`.
+fn door_trace_refusal(steps: Vec<ProgramStep<Formula>>) -> editor_core::TraceRefusal {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let frame = frame_at_origin(&doc, cylinder);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
+    let node = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(steps)],
+        ids: Vec::new(),
+        on: Some(DrawnOn {
+            frame,
+            faces: vec![Operand::select(Operand::output(cylinder, 0), vec![wall])],
+        }),
+    });
+    match fixture::insert_refused(&doc, node) {
+        editor_core::EditError::ProfileProgramRefused { refusal, .. } => match *refusal {
+            editor_core::ProgramRefusal::Trace(t) => t,
+            other => panic!("expected a trace refusal at the door, got {other:?}"),
+        },
+        other => panic!("expected the profile door to refuse, got {other:?}"),
+    }
+}
+
+/// **A trace of a face the profile does not trace refuses at the door**:
+/// the step names a place in the profile's list that holds nothing, and
+/// writing more steps gives it none.
+#[test]
+fn a_trace_of_a_face_not_traced_refuses_at_the_door() {
+    let refusal = door_trace_refusal(vec![
+        ProgramStep::At(len2([0.0, BACK])),
+        ProgramStep::Toward {
+            dx: scl(0.0),
+            dy: scl(1.0),
+        },
+        ProgramStep::LineTo(ProgramTarget::OnTrace {
+            face: 1,
+            crossing: TraceCrossing::first(TracePassage::Leave),
+        }),
+    ]);
+    assert_eq!(
+        (refusal.loop_, refusal.step, refusal.face, &refusal.fault),
+        (0, 2, Some(1), &TraceStepFault::NoSuchFace { traced: 1 })
+    );
 }
 
 /// **The refusals a document reaches beyond the table's**, each at its
@@ -1665,14 +1679,13 @@ fn a_traced_boss_rewritten_with_a_named_step_kept_is_admitted() {
     );
 }
 
-/// **A traced boss that never closes refuses at the door**: its loop
-/// runs from the pen, and its step order is the door's to judge as any
-/// loop's is (`[recipe.doors]`), the pen steps as the verbs their trace
-/// lowering gives them. The `SetProgram` drops the closing
-/// `line_to(Start)`. Red if the door admits it, which evaluation would
-/// then refuse as a lattice violation no authoring surface records.
+/// **A traced boss that never closes is held, and unfinished when
+/// evaluated**: its loop runs from the pen, and the walk takes the pen
+/// steps as the verbs their trace lowering gives them. The `SetProgram`
+/// drops the closing `line_to(Start)`. Red if the door refuses it, or
+/// evaluation says another step.
 #[test]
-fn a_traced_boss_that_never_closes_refuses_at_the_door() {
+fn a_traced_boss_that_never_closes_is_held_as_unfinished() {
     let scene = traced_boss(RADIUS, None, boss_steps());
     let Some(Node::Profile(program)) = scene.doc.node(scene.footprint) else {
         panic!("the footprint is a profile")
@@ -1681,29 +1694,28 @@ fn a_traced_boss_that_never_closes_refuses_at_the_door() {
     steps.pop();
     let mut keep = program.kept_in_place();
     keep[0].pop();
-    match scene.doc.apply(
-        &DocEdit::SetProgram {
-            node: scene.footprint,
-            loops: vec![LoopProgram::Chain(steps)],
-            ids: keep,
-            fresh: Vec::new(),
-        },
-        Tol::witness(),
-    ) {
-        Err(editor_core::EditError::ProfileProgramRefused { refusal, .. }) => assert!(
-            matches!(
-                *refusal,
-                editor_core::ProgramRefusal::Transition {
-                    loop_: 0,
-                    step: 6,
-                    verb: None,
-                    ..
-                }
-            ),
-            "the chain ends unclosed after its six steps: {refusal:?}"
+    let applied = scene
+        .doc
+        .apply(
+            &DocEdit::SetProgram {
+                node: scene.footprint,
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: keep,
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the door holds an outline that has not closed");
+    let ev = eval(&applied.doc);
+    let kind = fixture::own_failure(&ev, scene.footprint).map(|e| &e.kind);
+    assert!(
+        matches!(
+            kind,
+            Some(NodeErrorKind::ProfileReplay { loop_: 0, error, .. })
+                if error.is_unfinished() && error.raised_at() == 6
         ),
-        other => panic!("the door refuses the unclosed traced loop, got {other:?}"),
-    }
+        "the chain ends unclosed after its six steps: {kind:?}"
+    );
 }
 
 /// **(f) A traced loop past the failing one is re-resolved aside.** Two

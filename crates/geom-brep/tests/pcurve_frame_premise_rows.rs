@@ -159,7 +159,7 @@ fn a_composed_frames_rounding_is_charged_at_a_large_radius() {
     let mut motion = RigidMotion::<f64>::world();
     for _ in 0..256 {
         let axis = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
-        let axis = UnitVec3::new(axis, "test_composed_axis", b).unwrap();
+        let axis = UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, b).unwrap();
         let turn = RigidMotion::rotation(axis, 6.0 * next()).unwrap();
         motion = turn.compose(motion).unwrap();
     }

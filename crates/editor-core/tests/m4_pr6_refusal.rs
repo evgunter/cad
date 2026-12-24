@@ -471,12 +471,9 @@ fn metadata_convention_doors_refuse_typed() {
 
 #[test]
 fn program_structure_doors_refuse_typed_at_load() {
-    // v4 (LIB-SWITCH §4h): the stored-joint corruption class died with
-    // stored joints; the program layer's corrupt-file classes are a
-    // wrong-dimension argument ROLE — decided for every node kind by
-    // the shared slot walk — and a lattice-violating step order, both
-    // refused by the shared validator on the parsed document. Craft a
-    // valid file, then mutate the JSON body.
+    // A wrong-dimension argument ROLE is decided for every node kind by
+    // the shared slot walk, on the parsed document. Craft a valid file,
+    // then mutate the JSON body.
     let (doc, circle) = insert(
         ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
@@ -489,7 +486,7 @@ fn program_structure_doors_refuse_typed_at_load() {
     // The header is the id line; split it off.
     let (header, body) = text.split_once('\n').expect("id line");
     let mut v: serde_json::Value = serde_json::from_str(body).expect("body parses");
-    // (a) Wrong-dimension role: retype the circle's centre-x literal
+    // Retype the circle's centre-x literal
     // as an Angle. The Expr door accepts an Angle literal per se; the
     // shared validator's DIMENSION WALK refuses it in the CenterX role.
     // The UNIT moves with the dim: since v20 a literal names its
@@ -518,43 +515,6 @@ fn program_structure_doors_refuse_typed_at_load() {
         })) => assert_eq!(node.id(), circle),
         other => panic!("wrong-dimension role must refuse typed at load, got {other:?}"),
     }
-    // (b) Lattice violation: an unclosed chain (a step list that stops
-    // mid-air) — reachable only from a hand-edited file, refused by
-    // the replay PROBE with the Transition class.
-    let (doc2, chain) = on_frame(
-        ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness()),
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        vec![vec![(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)]],
-    );
-    let text2 = save(&doc2, Tol::witness()).expect("save");
-    let (header2, body2) = text2.split_once('\n').expect("id line");
-    let mut v2: serde_json::Value = serde_json::from_str(body2).expect("body parses");
-    let steps = v2["snapshot"]["nodes"][chain.0.to_string()]["Profile"]["loops"][0]["Chain"]
-        .as_array_mut()
-        .expect("chain steps");
-    steps.pop(); // drop the closing LineTo(Start)
-    let n_left = steps.len() as u32;
-    let mangled2 = format!(
-        "{header2}\n{}\n",
-        serde_json::to_string_pretty(&v2).unwrap()
-    );
-    match load(&mangled2, Tol::witness()) {
-        Err(PersistError::ProfileProgram { node, refusal }) => match *refusal {
-            editor_core::ProgramRefusal::Transition {
-                loop_: 0,
-                step,
-                verb: None,
-                ..
-            } => {
-                assert_eq!(node.id(), chain);
-                assert_eq!(step, n_left, "one past the end: the chain never closed");
-            }
-            other => panic!("an unclosed chain must refuse on the lattice, got {other:?}"),
-        },
-        other => panic!("an unclosed chain must refuse typed at load, got {other:?}"),
-    }
     // The unmangled file loads and the program survives bit-exactly.
     let loaded = load(&text, Tol::witness()).expect("canonical program loads");
     let Some(Node::Profile(prog)) = loaded.node(circle) else {
@@ -563,39 +523,82 @@ fn program_structure_doors_refuse_typed_at_load() {
     assert_eq!(prog.loops.len(), 1);
 }
 
+/// **A chain that has not closed is held by the load door**, as by the
+/// edit door: a saved triangle whose closing step is taken out of the
+/// file loads, and evaluation refuses it as unfinished, one past its last
+/// step. Red if the load door refuses it.
 #[test]
-fn corrupt_program_refuses_at_the_edit_door_before_any_save() {
-    // v4's stronger posture (MAJOR-DELTA-1's inversion, moved a layer
-    // UP): the retired stale-joint attack corrupted the pub payload
-    // and needed the SAVE door to catch it. A lattice-violating
-    // program is refused already at `apply` (the lattice check, values
-    // erased), so the corrupt state never enters a document at all —
-    // and the save-door twin (the shared validator's same walk) stays
-    // for parsed files.
-    use editor_core::{EditError, LoopProgram, ProgramRefusal, ProgramStep};
-    let doc = ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness());
-    let unclosed = editor_core::ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![ProgramStep::Tangent])],
-        ids: Vec::new(),
-        on: None,
-    };
-    match editor_core::apply(
-        &doc,
-        &DocEdit::InsertNode {
-            node: Box::new(Node::Profile(unclosed)),
-            fresh: Vec::new(),
-        },
-        Tol::witness(),
-    ) {
-        Err(EditError::ProfileProgramRefused { refusal, .. })
-            if matches!(
-                *refusal,
-                ProgramRefusal::Transition {
-                    loop_: 0,
-                    step: 0,
-                    ..
-                }
-            ) => {}
-        other => panic!("a lattice-violating program must refuse at apply, got {other:?}"),
+fn an_unclosed_chain_in_a_file_loads_and_is_unfinished_when_evaluated() {
+    let (doc, chain) = on_frame(
+        ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness()),
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![vec![(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)]],
+    );
+    let text = save(&doc, Tol::witness()).expect("save");
+    let mut n_left = 0;
+    let mangled = crate::wire::doctored(&text, |v| {
+        let node = &mut v["snapshot"]["nodes"][chain.0.to_string()]["Profile"];
+        let steps = node["loops"][0]["Chain"].as_array_mut().expect("steps");
+        steps.pop();
+        n_left = steps.len();
+        let ids = node["ids"][0].as_array_mut().expect("the steps' ids");
+        ids.pop();
+    });
+    let loaded = load(&mangled, Tol::witness()).expect("the load door holds it");
+    assert_unfinished(&loaded, chain, n_left);
+}
+
+/// **A step that cannot follow is held by the edit door**, and by the
+/// save door after it: `tangent` at the entry inserts, saves, loads and is
+/// refused at its step when evaluated. Red if any door refuses it.
+#[test]
+fn a_step_that_cannot_follow_is_held_by_every_door() {
+    use editor_core::{LoopProgram, NodeErrorKind, ProgramStep};
+    let (doc, id) = insert(
+        ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness()),
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![ProgramStep::Tangent])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let text = save(&doc, Tol::witness()).expect("it saves");
+    let loaded = load(&text, Tol::witness()).expect("it loads");
+    for (door, doc) in [("insert", &doc), ("load", &loaded)] {
+        let ev = crate::corpus::eval::<f64>(doc);
+        let kind = crate::fixture::own_failure(&ev, id).map(|e| &e.kind);
+        assert!(
+            matches!(
+                kind,
+                Some(NodeErrorKind::ProfileReplay { loop_: 0, error, .. })
+                    if error.raised_at() == 0
+                        && matches!(
+                            error.kind,
+                            profile::ReplayErrorKind::Transition {
+                                verb: Some(profile::Verb::Tangent),
+                                ..
+                            }
+                        )
+            ),
+            "{door}: {kind:?}"
+        );
+        assert!(!ev.unfinished(id), "{door}: a wrong step is said at once");
     }
+}
+
+/// `id` is unfinished in `doc`, its steps ending at `ends`.
+fn assert_unfinished(doc: &ProfileDoc, id: editor_core::RecipeNodeId, ends: usize) {
+    let ev = crate::corpus::eval::<f64>(doc);
+    let kind = crate::fixture::own_failure(&ev, id).map(|e| &e.kind);
+    assert!(
+        matches!(
+            kind,
+            Some(editor_core::NodeErrorKind::ProfileReplay { error, .. })
+                if error.is_unfinished() && error.raised_at() == ends
+        ),
+        "{kind:?}"
+    );
+    assert!(ev.unfinished(id));
 }

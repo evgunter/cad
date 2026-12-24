@@ -397,7 +397,7 @@ fn a_horn_whose_closing_edge_the_band_holds_is_refused_not_walked() {
                 matches!(
                     &l.lies,
                     Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
-                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.key())
+                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
                 ),
                 "{name}: {:?} reads {:?}",
                 l.singularity,

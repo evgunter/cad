@@ -981,7 +981,7 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
                     Err(BooleanError::Escalated {
                         decision: topo::BooleanDecision::Coincidence(topo::Coincide::Join, _),
                         diag,
-                    }) if diag.predicate == Some(topo::GermJoinRead::Nearest.key())
+                    }) if diag.predicate == Some(topo::GermJoinRead::Nearest.erased())
                 ),
                 "{label}: the tie escalates the ranking: {:?}",
                 got.err()

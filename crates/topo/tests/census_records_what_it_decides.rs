@@ -682,7 +682,7 @@ fn keel_over_a_base(base_y1: f64, keel_y1: f64) -> Body<f64> {
 }
 
 /// The census's escalations whose predicate is `predicate`.
-fn escalated(findings: &[ValidationError], predicate: &str) -> usize {
+fn escalated(findings: &[ValidationError], predicate: geom_core::Predicate) -> usize {
     findings
         .iter()
         .filter(|e| {
@@ -717,7 +717,7 @@ fn an_edge_in_band_along_a_face_stands_beside_the_unread_ends() {
         let body = keel_over_a_base(base_y1, keel_y1);
         let (recorded, _) = at_rest(&body);
         assert!(
-            escalated(&recorded.findings, topo::CensusRead::EdgeFace.key()) > 0,
+            escalated(&recorded.findings, topo::CensusRead::EdgeFace.erased()) > 0,
             "{name}: the bottom edge's escalation stands: {:?}",
             recorded.findings
         );
@@ -777,7 +777,7 @@ fn the_keel_with_no_unread_pair_escalates_on_its_edge_alone() {
         recorded.findings
     );
     assert!(
-        escalated(&recorded.findings, topo::CensusRead::EdgeFace.key()) > 0,
+        escalated(&recorded.findings, topo::CensusRead::EdgeFace.erased()) > 0,
         "the bottom edge escalates along the top: {:?}",
         recorded.findings
     );

@@ -95,7 +95,7 @@ fn in_band_clearance_escalates_through_the_funnel() {
         BooleanError::CurvedPierceEscalated { diag, .. } => {
             assert_eq!(
                 diag.predicate,
-                Some(geom_brep::EdgeFacePose::Extreme.key()),
+                Some(geom_brep::EdgeFacePose::Extreme.erased()),
                 "the escalation names the pose's extreme: {diag:?}"
             );
         }

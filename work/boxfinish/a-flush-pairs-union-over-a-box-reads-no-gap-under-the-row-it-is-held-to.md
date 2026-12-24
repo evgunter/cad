@@ -19,5 +19,6 @@ hold the claim.
 
 Measured red at the default tolerance on a head that holds 9931 and the
 decision-name conversion (run 51451591018, at `981284227d`). The conversion
-changed this name's spelling one to one (`curve_carrier_gap` to `Gap`). A run of
-main without it (51451508836) is queued and has not confirmed the cause yet.
+changed this name's spelling one to one (`curve_carrier_gap` to `Gap`). Main
+without the conversion fails the same way (run 51451508836, on the tree of
+`6b0fa165f2`, which holds 9931), so the conversion is not the cause.

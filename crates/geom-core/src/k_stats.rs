@@ -5,7 +5,8 @@
 //!
 //! Every decision the kernel makes goes through one funnel, [`decide`]:
 //! it notes the predicate's static name in a thread-local, classifies
-//! the margin through the one sanctioned door ([`Decide::sign_within`]),
+//! the margin through [`Decide`] (`sign_within`, or `hull_bound_within`
+//! for a margin marked [`HullBound`](crate::HullBound)),
 //! and attaches the name to any indeterminate outcome. Each deciding
 //! crate re-exports or wraps this funnel as its single greppable
 //! `sign_within` call site (the `geom-brep` funnel pattern), so a

@@ -957,7 +957,11 @@ mod tests {
     /// plane at the first root, through the dip to past the second.
     ///
     /// - A dip of `0.5ε`: the belly in the zero band is a touch, `V`'s by
-    ///   its chord. Nothing is inserted, at `V`'s end.
+    ///   its chord. Nothing is inserted, at `V`'s end. With the edge
+    ///   stopped where it stands `4ε` off the plane, in the band's gap,
+    ///   the touch's run to that end is read neither on nor off: whether
+    ///   the touch is that end's turns on it, and the pose refuses (C5: a
+    ///   run with a point in the gap, an end included, joins neither way).
     /// - `4ε`: the belly in the gap refuses at the pose.
     /// - `K + 2` bands: the belly decided across. The second root's chord
     ///   to `V` is in the gap, and its run back to `V` passes the dip, so
@@ -973,7 +977,7 @@ mod tests {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let read = |dip: f64| {
+        let read = |dip: f64, far: f64| {
             let delta = (1.0 - dip * e).acos();
             let across = 0.6 * band.escalate() / (2.0 * delta.sin());
             let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
@@ -986,7 +990,7 @@ mod tests {
                 geom_core::Size::fixture(across),
             ));
             let pi = core::f64::consts::PI;
-            let span = (pi - delta, pi + 3.0 * delta);
+            let span = (pi - delta, pi + far * delta);
             assert!(
                 ellipse.eval(span.0).z.abs() <= 1e-3 * e,
                 "dip {dip}: V on the plane, at {:?}",
@@ -994,12 +998,23 @@ mod tests {
             );
             super::edge_roots(&ellipse, span, &plane, ((true, false), false), band)
         };
-        let touch = read(0.5);
+        let touch = read(0.5, 5.0);
         assert!(
             matches!(&touch, Ok(Ok((roots, true))) if roots.is_empty()),
             "a dip in the zero band is V's: {touch:?}"
         );
-        let gap = read(4.0);
+        let touch = read(0.5, 3.0);
+        assert!(
+            matches!(
+                touch,
+                Err(CrossWhy::Pose(PoseRefusal::InBand {
+                    rung: PoseRung::Kappa,
+                    diag,
+                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+            ),
+            "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
+        );
+        let gap = read(4.0, 3.0);
         assert!(
             matches!(
                 gap,
@@ -1010,7 +1025,7 @@ mod tests {
             ),
             "a dip in the gap refuses at the pose: {gap:?}"
         );
-        let past = read(band.k() + 2.0);
+        let past = read(band.k() + 2.0, 3.0);
         assert!(
             matches!(
                 past,
@@ -1102,7 +1117,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EdgeFacePose::BellyGraze.key()),
+                    Some(geom_brep::EdgeFacePose::BellyGraze.erased()),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =

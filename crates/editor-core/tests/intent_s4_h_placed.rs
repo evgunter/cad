@@ -34,7 +34,7 @@ fn sym(key: u64, value: f64) -> S {
 /// `at`.
 fn direction(key: u64, at: [f64; 3]) -> UnitVec3<S> {
     let v = Vec3::new(sym(key, at[0]), sym(key + 1, at[1]), sym(key + 2, at[2]));
-    UnitVec3::new(v, "s4h_direction", band()).expect("a direction")
+    UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).expect("a direction")
 }
 
 /// Whether `x` decides Zero as a theorem.

@@ -15,6 +15,8 @@ use core::f64::consts::PI;
 use geom_core::Tol;
 use step_import::{ImportOptions, NormalizationKind, StepImport, import_step};
 
+use crate::common::step_text::Text;
+
 /// The outer radius (mm).
 const R: f64 = 10.0;
 /// The floor's radius (mm).
@@ -23,118 +25,6 @@ const RHO: f64 = 6.0;
 const LAT: f64 = 0.2;
 /// The slot's span in azimuth: 300°.
 const SPAN: f64 = 5.0 * PI / 3.0;
-
-/// A STEP text under construction: one entity per call, numbered in order.
-struct Text(Vec<String>);
-
-impl Text {
-    fn add(&mut self, body: String) -> usize {
-        self.0.push(body);
-        self.0.len()
-    }
-    fn point(&mut self, p: [f64; 3]) -> usize {
-        self.add(format!(
-            "CARTESIAN_POINT('',({:?},{:?},{:?}))",
-            p[0], p[1], p[2]
-        ))
-    }
-    fn dir(&mut self, v: [f64; 3]) -> usize {
-        self.add(format!("DIRECTION('',({:?},{:?},{:?}))", v[0], v[1], v[2]))
-    }
-    fn frame(&mut self, o: [f64; 3], z: [f64; 3], x: [f64; 3]) -> usize {
-        let (o, z, x) = (self.point(o), self.dir(z), self.dir(x));
-        self.add(format!("AXIS2_PLACEMENT_3D('',#{o},#{z},#{x})"))
-    }
-    fn vertex(&mut self, p: [f64; 3]) -> usize {
-        let p = self.point(p);
-        self.add(format!("VERTEX_POINT('',#{p})"))
-    }
-    fn circle(&mut self, o: [f64; 3], z: [f64; 3], x: [f64; 3], r: f64) -> usize {
-        let f = self.frame(o, z, x);
-        self.add(format!("CIRCLE('',#{f},{r:?})"))
-    }
-    fn line(&mut self, o: [f64; 3], d: [f64; 3]) -> usize {
-        let (o, d) = (self.point(o), self.dir(d));
-        let v = self.add(format!("VECTOR('',#{d},1.)"));
-        self.add(format!("LINE('',#{o},#{v})"))
-    }
-    fn edge(&mut self, a: usize, b: usize, curve: usize) -> usize {
-        self.add(format!("EDGE_CURVE('',#{a},#{b},#{curve},.T.)"))
-    }
-    /// A face on `surface` bounded by one loop of `(edge, forward)` uses.
-    fn face(&mut self, surface: usize, uses: &[(usize, bool)]) -> usize {
-        self.face_sensed(surface, uses, true)
-    }
-    /// [`Self::face`] with its `same_sense` stated.
-    fn face_sensed(&mut self, surface: usize, uses: &[(usize, bool)], sense: bool) -> usize {
-        let oriented: Vec<String> = uses
-            .iter()
-            .map(|&(e, fwd)| {
-                let s = if fwd { ".T." } else { ".F." };
-                format!("#{}", self.add(format!("ORIENTED_EDGE('',*,*,#{e},{s})")))
-            })
-            .collect();
-        let lp = self.add(format!("EDGE_LOOP('',({}))", oriented.join(",")));
-        let bound = self.add(format!("FACE_OUTER_BOUND('',#{lp},.T.)"));
-        let sense = if sense { ".T." } else { ".F." };
-        self.add(format!("ADVANCED_FACE('',(#{bound}),#{surface},{sense})"))
-    }
-
-    /// The file: these entities, `faces` closed into one solid, in mm.
-    fn solid(mut self, faces: &[usize]) -> String {
-        let z = [0.0, 0.0, 1.0];
-        let origin = [0.0, 0.0, 0.0];
-        let faces: Vec<String> = faces.iter().map(|f| format!("#{f}")).collect();
-        let shell = self.add(format!("CLOSED_SHELL('',({}))", faces.join(",")));
-        let brep = self.add(format!("MANIFOLD_SOLID_BREP('',#{shell})"));
-        let place = self.frame(origin, z, [1.0, 0.0, 0.0]);
-        let n = self.0.len();
-        let ctx = n + 20;
-        let mut out = String::from(
-            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('groove ball'),'2;1');\n\
-         FILE_NAME('groove','2026-11-25T00:00:00',(''),(''),'','','');\n\
-         FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n",
-        );
-        for (i, body) in self.0.iter().enumerate() {
-            out += &format!("#{} = {body};\n", i + 1);
-        }
-        out += &format!(
-        "#{a} = APPLICATION_CONTEXT('core data for automotive mechanical design processes');
-#{b} = APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{a});
-#{c} = PRODUCT_CONTEXT('',#{a},'mechanical');
-#{d} = PRODUCT('groove','groove','',(#{c}));
-#{e} = PRODUCT_DEFINITION_FORMATION('','',#{d});
-#{g} = PRODUCT_DEFINITION_CONTEXT('part definition',#{a},'design');
-#{h} = PRODUCT_DEFINITION('design','',#{e},#{g});
-#{i} = PRODUCT_DEFINITION_SHAPE('','',#{h});
-#{j} = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#{place},#{brep}),#{ctx});
-#{k} = SHAPE_DEFINITION_REPRESENTATION(#{i},#{j});
-#{u1} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );
-#{u2} = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );
-#{u3} = ( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );
-#{u4} = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-07),#{u1},'distance_accuracy_value','confusion accuracy');
-#{ctx} = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{u4})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#{u1},#{u2},#{u3})) REPRESENTATION_CONTEXT('Context #1','3D Context with UNIT and UNCERTAINTY') );
-ENDSEC;
-END-ISO-10303-21;
-",
-        a = n + 1,
-        b = n + 2,
-        c = n + 3,
-        d = n + 4,
-        e = n + 5,
-        g = n + 6,
-        h = n + 7,
-        i = n + 8,
-        j = n + 9,
-        k = n + 10,
-        u1 = n + 11,
-        u2 = n + 12,
-        u3 = n + 13,
-        u4 = n + 14,
-    );
-        out
-    }
-}
 
 /// One logical edge, stated as a run of edges in its own direction.
 type Run = Vec<usize>;
@@ -150,7 +40,7 @@ fn walked(run: &Run, forward: bool) -> Vec<(usize, bool)> {
 /// The groove ball, its slot starting at azimuth `from` and each latitude
 /// arc stated as `pieces` edges.
 fn slot_ball(from: f64, pieces: usize) -> String {
-    let mut t = Text(Vec::new());
+    let mut t = Text::default();
     let at = |az: f64, lat: f64, r: f64| {
         [
             r * lat.cos() * az.cos(),
@@ -289,7 +179,7 @@ fn slot_ball(from: f64, pieces: usize) -> String {
             ]),
         ),
     ];
-    t.solid(&faces)
+    t.solid(&faces, "1.E-07")
 }
 
 /// The ball less its groove (m³): the groove is the shell between the
@@ -388,7 +278,7 @@ fn crossing(tau: f64, beta: f64) -> f64 {
 /// line `L` between the two crossings. Each rim arc is stated as
 /// `pieces` edges.
 fn crescent_ball(tau: f64, beta: f64, pieces: usize) -> String {
-    let mut t = Text(Vec::new());
+    let mut t = Text::default();
     let (z, origin) = ([0.0, 0.0, 1.0], [0.0, 0.0, 0.0]);
     let b = b_axis(tau);
     let mb = [-b[0], -b[1], -b[2]];
@@ -463,7 +353,7 @@ fn crescent_ball(tau: f64, beta: f64, pieces: usize) -> String {
         t.face(plane_a, &cat(&[walked(&a_out, true), walked(&l, false)])),
         t.face(plane_b, &cat(&[walked(&b_out, false), walked(&l, true)])),
     ];
-    t.solid(&faces)
+    t.solid(&faces, "1.E-07")
 }
 
 /// The ball less cap `A`, with `A ∩ B` kept (m³). The lens `A ∩ B` is

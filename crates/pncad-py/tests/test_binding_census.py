@@ -1159,7 +1159,7 @@ BOUND_AS = {
     "LoftFault": "EditError.inner_variant",
     # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
     # refusal crosses as `not_a_path` at the carrier's second word, and
-    # which fault it was on its own attribute (`closes`, `lattice`, ...).
+    # which fault it was on its own attribute (`loop_count`, `complete_loop`, ...).
     "PathFault": "EditError.path_fault",
     # `StraySeat` is what `ProgramRefusal::StrayIndexRead` carries: the
     # refusal crosses as `stray_index_read` at the carrier's second
@@ -3400,13 +3400,10 @@ NOT_BOUND = {
     "ArcShape": INTERIOR,
     "StepShape": INTERIOR,
     "TargetShape": INTERIOR,
-    # The same shape's readings, and the value-free pen-order judgement
-    # the doors and the editor ask over it: a Python caller meets their
-    # answer as a door's refusal (`EditError`/`PersistError`'s `trace`
-    # word), never the shape itself.
+    # The same shape's readings: a Python caller meets their answer as a
+    # failure's `trace` word, never the shape itself.
     "PenRun": INTERIOR,
     "PenStep": INTERIOR,
-    "pen_fault": INTERIOR,
     "pen_run": INTERIOR,
     "shape_of_recorded": INTERIOR,
     "step_kernel": INTERIOR,

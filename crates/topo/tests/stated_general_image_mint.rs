@@ -367,9 +367,12 @@ fn a_jogged_stated_general_image_is_restated() {
         Ok(HALF_EDGES),
         "the rows mint"
     );
-    let axis =
-        geom_core::UnitVec3::new(geom_core::Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band)
-            .unwrap();
+    let axis = geom_core::UnitVec3::new(
+        geom_core::Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let motion = geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
     let linear = motion.to_affine().linear;
     let chart_image =

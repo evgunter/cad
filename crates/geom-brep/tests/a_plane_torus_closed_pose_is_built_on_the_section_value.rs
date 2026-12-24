@@ -128,7 +128,7 @@ fn every_closed_pose_lists_the_closed_forms_curves() {
             assert_eq!(
                 row,
                 (listed == Listed::Tangent)
-                    .then_some(geom_brep::SectionPoseRead::PlaneTorusCap.key()),
+                    .then_some(geom_brep::SectionPoseRead::PlaneTorusCap.erased()),
                 "{what}, plane first {plane_first}: the decided tangency"
             );
         }

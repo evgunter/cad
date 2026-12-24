@@ -144,9 +144,9 @@ pub(super) fn on_both(w: Point3<f64>, f: &Surface<f64>, g: &Surface<f64>) {
     }
 }
 
-pub(super) fn tangent(s: &Section<f64>) -> &'static str {
+pub(super) fn tangent(s: &Section<f64>) -> geom_core::Predicate {
     match s {
-        Section::Tangent(name) => name,
+        &Section::Tangent(name) => name,
         other => panic!("not a tangency: {other:?}"),
     }
 }
@@ -234,11 +234,11 @@ fn a_scrape_oval_is_one_null_component_witnessed_on_its_own_side() {
 #[test]
 fn a_plane_at_a_saddle_or_on_the_top_circle_refuses_as_a_tangency() {
     let s = classify(&donut(), &plane(p(1.5, 0.0, 0.0), v(1.0, 0.0, 0.0)));
-    assert_eq!(tangent(&s), geom_brep::PlaneTorusRead::NearTube.key());
+    assert_eq!(tangent(&s), geom_brep::PlaneTorusRead::NearTube.erased());
     let s = classify(&donut(), &plane(p(-1.5, 0.0, 0.0), v(1.0, 0.0, 0.0)));
-    assert_eq!(tangent(&s), geom_brep::PlaneTorusRead::FarTube.key());
+    assert_eq!(tangent(&s), geom_brep::PlaneTorusRead::FarTube.erased());
     let s = classify(&donut(), &plane(p(0.0, 0.0, 0.5), v(0.0, 0.0, 1.0)));
-    assert!(tangent(&s).starts_with("geom_brep::PlaneTorusRead::"));
+    assert!(<geom_brep::PlaneTorusRead as geom_core::Decision>::of(tangent(&s)).is_some());
 }
 
 /// A length strictly inside the run's band sliver — past `zero`, short
@@ -300,7 +300,7 @@ fn torus_and_ball_every_class() {
     // of the distance from its centre: a touch there.
     let ball = sphere(p(1.0, 0.0, 0.0), 0.5);
     let t = touch(&classify(&donut(), &ball));
-    assert_eq!(t.name, geom_brep::TorusPairRead::SphereGap.key());
+    assert_eq!(t.name, geom_brep::TorusPairRead::SphereGap.erased());
     assert!((t.at - p(1.5, 0.0, 0.0)).norm() < 1e-12, "{t:?}");
     on_both(t.at, &donut(), &ball);
 }
@@ -326,7 +326,7 @@ fn coaxial_partners_meet_the_torus_in_parallels() {
     assert_eq!((shape(&s).0, shape(&s).3), (2, vec![true, true]));
     // A coaxial wall on the tube's outer equator: tangent along it.
     let s = classify(&donut(), &cylinder(p(0.0, 0.0, -3.0), Vec3::unit_z(), 2.5));
-    assert_eq!(tangent(&s), geom_brep::TorusPairRead::CoaxialWall.key());
+    assert_eq!(tangent(&s), geom_brep::TorusPairRead::CoaxialWall.erased());
 }
 
 #[test]
@@ -446,7 +446,7 @@ fn a_general_torus_pose_is_read_from_its_march() {
     // the tubes touch there, a tangency the critical gap decides.
     assert_eq!(
         tangent(&classify(&donut(), &tilted(p(1.0, 0.0, 0.0)))),
-        geom_brep::TorusPairRead::ToriGap.key()
+        geom_brep::TorusPairRead::ToriGap.erased()
     );
 }
 
@@ -718,7 +718,7 @@ fn cylinder_pairs_every_class() {
     // itself, not a curve, so it refuses as a tangency rather than
     // clearing as rulings.
     let s = classify(&a, &cylinder(p(0.0, 0.0, 3.0), v(0.0, 0.0, -1.0), 1.0));
-    assert_eq!(tangent(&s), SectionCertRead::PairCoincident.key());
+    assert_eq!(tangent(&s), SectionCertRead::PairCoincident.erased());
     // Apart.
     let s = classify(&a, &cylinder(p(0.0, 2.0, 0.0), Vec3::unit_x(), 0.5));
     assert_eq!(shape(&s).0, 0);
@@ -727,7 +727,7 @@ fn cylinder_pairs_every_class() {
         &a,
         &cylinder(p(0.0, 1.5, 0.0), Vec3::unit_x(), 0.5),
     ));
-    assert_eq!(t.name, geom_brep::CcDecision::CrossingGap.key());
+    assert_eq!(t.name, geom_brep::CcDecision::CrossingGap.erased());
     assert!(
         (t.at - p(0.0, 1.0, 0.0)).norm() < 1e-12,
         "touch at {:?}",
@@ -761,7 +761,7 @@ fn equal_walls_with_meeting_axes_are_one_component_essential_on_both() {
     let thin = cylinder(p(0.0, 0.5, 0.0), Vec3::unit_x(), 0.5);
     assert_eq!(
         tangent(&classify(&a, &thin)),
-        geom_brep::CcDecision::CrossingNest.key()
+        geom_brep::CcDecision::CrossingNest.erased()
     );
 }
 
@@ -776,7 +776,7 @@ fn near_parallel_walls_refuse_as_a_tangency() {
     let b = cylinder(p(1.3, 0.0, 0.0), v(0.0, in_sliver() / LEVER, 1.0), 0.5);
     assert_eq!(
         tangent(&classify(&a, &b)),
-        geom_brep::CcDecision::Parallel.key()
+        geom_brep::CcDecision::Parallel.erased()
     );
 }
 
@@ -875,7 +875,7 @@ fn sphere_pairs_every_class() {
     );
     // Viviani's pinch: tangent.
     let s = classify(&ball, &cylinder(p(0.5, 0.0, -2.0), Vec3::unit_z(), 0.5));
-    assert_eq!(tangent(&s), geom_brep::CsDecision::FarReach.key());
+    assert_eq!(tangent(&s), geom_brep::CsDecision::FarReach.erased());
 }
 
 // -------------------------------------------------------------------
@@ -884,7 +884,7 @@ fn sphere_pairs_every_class() {
 
 /// The touch `classify` gives `f` against `g`, and `g` against `f`:
 /// one and the same point, on both carriers within the band.
-fn touch_both_ways(f: &Surface<f64>, g: &Surface<f64>, name: &str) -> Touch<f64> {
+fn touch_both_ways(f: &Surface<f64>, g: &Surface<f64>, name: geom_core::Predicate) -> Touch<f64> {
     let t = touch(&classify(f, g));
     let u = touch(&classify(g, f));
     assert_eq!((t.name, u.name), (name, name), "{f:?} against {g:?}");
@@ -1002,7 +1002,7 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
     let t = touch_both_ways(
         &ball,
         &plane(origin + k, k),
-        geom_brep::SectionPoseRead::PlaneSphereGap.key(),
+        geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
     );
     assert!(
         (t.at - (origin + k)).norm() < 1e-12,
@@ -1012,7 +1012,7 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
     let t = touch_both_ways(
         &ball,
         &plane(origin + k * (1.0 - push), k),
-        geom_brep::SectionPoseRead::PlaneSphereGap.key(),
+        geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
     );
     let rad = (1.0 - (1.0 - push).powi(2)).sqrt();
     centres(
@@ -1027,13 +1027,13 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
             "outside",
             0.3,
             1.3,
-            geom_brep::SectionPoseRead::SpheresExternal.key(),
+            geom_brep::SectionPoseRead::SpheresExternal.erased(),
         ),
         (
             "inside",
             0.4,
             0.6,
-            geom_brep::SectionPoseRead::SpheresInternal.key(),
+            geom_brep::SectionPoseRead::SpheresInternal.erased(),
         ),
     ] {
         let t = touch_both_ways(&ball, &sphere(origin + k * d, r2), name);
@@ -1042,7 +1042,7 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
             "{label}: tangent at {:?}",
             t.at
         );
-        let d = if name == geom_brep::SectionPoseRead::SpheresExternal.key() {
+        let d = if name == geom_brep::SectionPoseRead::SpheresExternal.erased() {
             d - push
         } else {
             d + push
@@ -1065,7 +1065,7 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
         let t = touch_both_ways(
             &sphere(p(e, 0.0, 0.0), rho),
             &wall,
-            geom_brep::CsDecision::NearReach.key(),
+            geom_brep::CsDecision::NearReach.erased(),
         );
         assert!(
             (t.at - p(rc, 0.0, 0.0)).norm() < 1e-12,
@@ -1075,7 +1075,7 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
         let t = touch_both_ways(
             &sphere(p(e, 0.0, 0.0), rho + push),
             &wall,
-            geom_brep::CsDecision::NearReach.key(),
+            geom_brep::CsDecision::NearReach.erased(),
         );
         centres(label, &t, &ball_wall_loop(rc, e, rho + push));
     }
@@ -1085,14 +1085,14 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
         let one = cylinder(origin, Vec3::unit_z(), 1.0);
         let pair = |delta: f64| (one.clone(), cylinder(p(0.0, delta, 0.0), u, 0.5));
         let (a, b) = pair(1.5);
-        let t = touch_both_ways(&a, &b, geom_brep::CcDecision::CrossingGap.key());
+        let t = touch_both_ways(&a, &b, geom_brep::CcDecision::CrossingGap.erased());
         assert!(
             (t.at - p(0.0, 1.0, 0.0)).norm() < 1e-12,
             "walls {tilt}: tangent at {:?}",
             t.at
         );
         let (a, b) = pair(1.5 - push);
-        let t = touch_both_ways(&a, &b, geom_brep::CcDecision::CrossingGap.key());
+        let t = touch_both_ways(&a, &b, geom_brep::CcDecision::CrossingGap.erased());
         centres(
             &format!("walls tilted {tilt}"),
             &t,
@@ -1112,23 +1112,23 @@ fn pinches_and_undecided_tangencies_are_not_touches() {
     let pl = plane(p(0.0, 0.0, 1.0 - in_sliver()), Vec3::unit_z());
     assert_eq!(
         tangent(&classify(&ball, &pl)),
-        geom_brep::SectionPoseRead::PlaneSphereGap.key()
+        geom_brep::SectionPoseRead::PlaneSphereGap.erased()
     );
     let girdle = cylinder(p(0.5, 0.0, -2.0), Vec3::unit_z(), 0.5);
     assert_eq!(
         tangent(&classify(&ball, &girdle)),
-        geom_brep::CsDecision::FarReach.key()
+        geom_brep::CsDecision::FarReach.erased()
     );
     let fat = cylinder(p(0.0, 0.0, 0.0), Vec3::unit_z(), 1.0);
     let inner = cylinder(p(0.0, 0.8, 0.0), Vec3::unit_x(), 0.2);
     assert_eq!(
         tangent(&classify(&fat, &inner)),
-        geom_brep::CcDecision::CrossingNest.key()
+        geom_brep::CcDecision::CrossingNest.erased()
     );
     let same = cylinder(p(0.0, 0.0, 3.0), Vec3::unit_z(), 1.0);
     assert_eq!(
         tangent(&classify(&fat, &same)),
-        SectionCertRead::PairCoincident.key()
+        SectionCertRead::PairCoincident.erased()
     );
     // A ball about a wall's axis touches it all round, and two spheres
     // one inside the other about one centre stand within the band of
@@ -1137,11 +1137,11 @@ fn pinches_and_undecided_tangencies_are_not_touches() {
     let off = 0.3 * band().zero();
     assert_eq!(
         tangent(&classify(&sphere(p(off, 0.0, 0.0), 1.0), &fat)),
-        geom_brep::CsDecision::WallReach.key()
+        geom_brep::CsDecision::WallReach.erased()
     );
     assert_eq!(
         tangent(&classify(&ball, &sphere(p(off, 0.0, 0.0), 1.0 - off))),
-        SectionCertRead::PairCoincident.key()
+        SectionCertRead::PairCoincident.erased()
     );
 }
 
@@ -1204,15 +1204,15 @@ fn a_torus_touch_is_the_centre_of_every_loop_its_margin_admits() {
     let d_far = 2.5f64.hypot(0.3);
     let in_tube = p(2.2, 0.0, 0.1);
     let d_near = 0.2f64.hypot(0.1);
-    const PLANE_NEAR: &str = geom_brep::PlaneTorusRead::NearTube.key();
+    const PLANE_NEAR: geom_core::Predicate = geom_brep::PlaneTorusRead::NearTube.erased();
     // A sphere's or a wall's touch is decided by its pair's critical gap.
-    const SPHERE_NEAR: &str = geom_brep::TorusPairRead::SphereGap.key();
-    const WALL: &str = geom_brep::TorusPairRead::CylinderGap.key();
+    const SPHERE_NEAR: geom_core::Predicate = geom_brep::TorusPairRead::SphereGap.erased();
+    const WALL: geom_core::Predicate = geom_brep::TorusPairRead::CylinderGap.erased();
     // (label, the margin, the exact pose, the pose pushed across, the
     // tangent point)
     type Row = (
         &'static str,
-        &'static str,
+        geom_core::Predicate,
         Surface<f64>,
         Surface<f64>,
         Point3<f64>,
@@ -1227,7 +1227,7 @@ fn a_torus_touch_is_the_centre_of_every_loop_its_margin_admits() {
         ),
         (
             "plane on the far tube's outer equator",
-            geom_brep::PlaneTorusRead::FarTube.key(),
+            geom_brep::PlaneTorusRead::FarTube.erased(),
             plane(p(-2.5, 0.0, 0.0), x),
             plane(p(-2.5 + push, 0.0, 0.0), x),
             p(-2.5, 0.0, 0.0),
@@ -1303,19 +1303,19 @@ fn torus_tangencies_at_an_extreme_are_touches_off_the_outer_half_too() {
         (
             "tilted plane on the top",
             tilted,
-            geom_brep::PlaneTorusRead::NearTube.key(),
+            geom_brep::PlaneTorusRead::NearTube.erased(),
             None,
         ),
         (
             "wall in the hole",
             cylinder(p(1.0, 0.0, -1.0), z, 0.5),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
             Some(p(1.5, 0.0, 0.0)),
         ),
         (
             "ball in the tube",
             sphere(p(1.7, 0.0, 0.0), 0.2),
-            geom_brep::TorusPairRead::SphereGap.key(),
+            geom_brep::TorusPairRead::SphereGap.erased(),
             Some(p(1.5, 0.0, 0.0)),
         ),
     ];
@@ -1349,37 +1349,37 @@ fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
         (
             "ball at a saddle",
             sphere(p(3.5, 0.0, 0.0), 2.0),
-            geom_brep::TorusPairRead::SphereGap.key(),
+            geom_brep::TorusPairRead::SphereGap.erased(),
         ),
         (
             "ball on the core",
             sphere(p(2.0, 0.0, 0.0), 0.5),
-            geom_brep::TorusPairRead::SphereGap.key(),
+            geom_brep::TorusPairRead::SphereGap.erased(),
         ),
         (
             "ball on the axis",
             sphere(p(0.0, 0.0, 0.0), 2.5),
-            geom_brep::TorusPairRead::SphereTube.key(),
+            geom_brep::TorusPairRead::SphereTube.erased(),
         ),
         (
             "coaxial torus on the top circle",
             torus(p(0.0, 0.0, 1.0), 2.0, 0.5),
-            geom_brep::TorusPairRead::TubeReach.key(),
+            geom_brep::TorusPairRead::TubeReach.erased(),
         ),
         (
             "wall beside, nearest on the inner equator",
             cylinder(p(4.0, 0.0, -1.0), z, 2.5),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "wall in the hole, farthest on the outer equator",
             cylinder(p(0.5, 0.0, -1.0), z, 2.0),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "wall through the tube",
             cylinder(p(2.2, 0.0, -1.0), z, 0.3),
-            geom_brep::TorusPairRead::CylinderGap.key(),
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
     ] {
         assert_eq!(tangent(&classify(&donut(), &partner)), row, "{label}");
@@ -1399,12 +1399,12 @@ fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
 #[test]
 fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
     let s = Section::Touch(Touch {
-        name: geom_brep::SectionPoseRead::PlaneSphereGap.key(),
+        name: geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
         at: p(0.0, 0.0, 1.0),
         apex: false,
     });
     let tan = Err(Refusal::Tangent(
-        geom_brep::SectionPoseRead::PlaneSphereGap.key(),
+        geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
     ));
     let rule = |evented: bool, place: [Option<FaceContainment>; 2]| {
         certify_section_pair(&s, evented, band(), |_| Sheet::Not, |_, _| place)
@@ -1423,7 +1423,10 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
     assert_eq!(rule(true, [vertex, vertex]), tan);
     assert_eq!(rule(false, [vertex, IN]), tan);
     assert_eq!(rule(true, [vertex, OUT]), tan);
-    for name in [SectionCertRead::ConeApexes.key(), FanRead::ShareApex.key()] {
+    for name in [
+        SectionCertRead::ConeApexes.erased(),
+        FanRead::ShareApex.erased(),
+    ] {
         let apex = Section::Touch(Touch {
             name,
             at: p(0.0, 0.0, 1.0),
@@ -3647,7 +3650,7 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
         };
         let got = classify(&unit_cone(), &turned);
         assert!(
-            matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.key()),
+            matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.erased()),
             "tilt {t:e}: {got:?}"
         );
     }

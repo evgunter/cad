@@ -2,7 +2,8 @@
 id: bit-identity-doc-says-no-body-instantiates-dual
 kind: issue
 title: geom-core's bit_identity.rs says Dual is a scalar no Body instantiates, but Body<Dual64> exists in tests and Dual has an AtRestPolicy impl
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-10-03
 priority: P4
 cost: E
@@ -23,3 +24,8 @@ Correct the sentence to say what holds. Any reasoning in that file that
 rests on no `Body<Dual>` existing needs re-checking.
 
 Moved from `work/issues/` to `work/topo/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed
+
+The module doc no longer claims that no `Body` is instantiated over
+`Dual`.

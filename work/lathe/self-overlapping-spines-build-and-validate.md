@@ -230,3 +230,38 @@ can refuse them:
   verdict can come from it.
 
 - 2026-11-03 — moved from CARVE to LATHE by `git mv` when CARVE closed, id and body unchanged (CARVE had no dispatchable row left, and LATHE holds the loft and sweep path these two rows wait to gate; Ev, in chat).
+
+## Evidence: two sections whose start points are far out of step (2026-12-23)
+
+Found by BOXFINISH's lane while it measured the contact reader's unread
+pieces. The loft is two sections one unit apart, at `v_degree = 1` and `f64`,
+through a document:
+
+- **A circle** of radius 1, as two half arcs from (1, 0): to (−1, 0) through
+  (0, 1), and back.
+- **`major`**: the chord from (−0.5, −0.866) to (0.5, −0.866), then the 300°
+  arc of the same circle back to its start.
+
+So the upper half arc is lofted to the chord, and the lower half arc to the
+300° arc: the walls change sides on the way up.
+
+**Measured.** `a_loft_refusal_asks_for_what_the_loop_can_take::the_sentence_over_a_matrix_of_outlines`
+(`crates/editor-core/tests/`) prints `BUILDS` for all six cases, and passes on
+it: the circle written as `circle`, `split2` or `semis`, each lofted to
+`major` and from it. The test does not claim that the bodies are embedded.
+
+**Calculated, by a script outside the kernel** that mimics the arcs'
+parameters and does not read the built surfaces: at height `t` from the
+circle to `major`, the cross-section crosses itself at t = 0.4, 0.5, 0.6 and
+0.7 and not at the other tenths. Its area falls from 3.14 to 0.31 at t = 0.5,
+and is 3.05 at the top.
+
+This is not the mechanism of
+`loft-between-opposite-turning-joints-reverses-a-seam-between-stations`: each
+joint is smooth on the circle and turns 30° the convex way on `major`, so no
+joint turns opposite ways. Both bodies cross themselves between the stations.
+
+Main's contact reader leaves pieces of these seams unread, where the wall's
+normal all but vanishes. BOXFINISH's row
+`an-undecided-contact-piece-is-logged-as-a-decided-touch-so-an-unread-crease-passes-in-silence`
+puts that on the log, and the bodies still build.

@@ -608,3 +608,4 @@ below P1: the P2 rows (one-cell lanes spend by how the surface is cut;
 the long rational chart's minute-long area), and the P3s (fixed-window
 volume comparisons, the cut-cylinder pad that converges an order slower
 than its error, 9339's style items).
+- 2026-12-24 — **From LATHE:** filed `the-volume-of-a-spline-wall-refuses-above-degree-eleven` (P1, M) here, and LATHE builds it on `lathe/quotient-degree`, since a loft's walls wait on it. It changes the Bernstein products' binomials past row 56 (`spline/pieces.rs`, `spline/derivative.rs`) from a refusal to an enclosure, which every reader of `QUOTIENT_MAX_DEGREE` sees. `a-ringed-spline-face-has-no-volume-lane` matters more once a lofted arc is one wall. (LATHE orchestrator)

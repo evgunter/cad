@@ -312,11 +312,11 @@ fn a_ball_through_the_apex_or_on_a_generator_refuses_as_a_tangency() {
     let cone = unit_cone();
     assert_eq!(
         tangent(&both(&cone, &sphere(p(0.6, 0.0, 0.8), 1.0))),
-        SectionCertRead::ConeSphereApex.key()
+        SectionCertRead::ConeSphereApex.erased()
     );
     assert_eq!(
         tangent(&both(&cone, &sphere(p(2.0, 0.0, 0.0), 2.0f64.sqrt()))),
-        SectionCertRead::ConeSphereGenerator.key()
+        SectionCertRead::ConeSphereGenerator.erased()
     );
 }
 
@@ -355,7 +355,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     // the apex.
     let at_apex =
         super::section_cert_rows::touch(&both(&cone, &other(p(0.0, 0.0, 0.0), Vec3::unit_z())));
-    assert_eq!(at_apex.name, SectionCertRead::ConeApexes.key());
+    assert_eq!(at_apex.name, SectionCertRead::ConeApexes.erased());
     assert_eq!((at_apex.at - p(0.0, 0.0, 0.0)).norm(), 0.0);
     let ring = |z: f64, big: f64| Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
@@ -366,7 +366,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     assert_eq!(shape(&both(&cone, &ring(1.0, 3.0))), apart);
     assert_eq!(
         tangent(&both(&cone, &ring(1.0, 1.0 + 0.2 / FRAC_1_SQRT_2))),
-        SectionCertRead::TorusConeOpening.key()
+        SectionCertRead::TorusConeOpening.erased()
     );
 }
 

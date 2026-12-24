@@ -42,3 +42,13 @@ surface stratum reads its reach by the same function
 **What it moves.** The pieces a part is cut into, and a set now undecided may
 be decided, so verdicts can move from a refusal to a clear. It is a change of
 a reading, with an argument of its own.
+
+**Two turned pipe elbows cost 6 to 7 s by it** (2026-12-24, rests asked,
+`embed/a-piece-reads-the-stops-near-it-scratch` at 2fa246868e,
+`crates/sweep/examples/pipes.rs`, bodies B and C). Each of their 16 slow rests
+is a circle on the other face's torus, whose reach reads 4.8e-8 at 1/32 of the
+rest and 4.7e-11 at 1/1024, as the square of the length. The trim reads
+1.01856e-8 off, so `by_feet`'s first reading (`StopsBy::PartDistance`) cuts
+the whole rest to 1,024 pieces, 0.77 s, one piece under its budget. As built the
+faces' boxes part the same rests at once. With the first reading skipped the
+second takes 31 to 49 pieces and at most 0.06 s.

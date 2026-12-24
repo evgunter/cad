@@ -403,7 +403,7 @@ impl<T: Decide> TorusFaceRegion<T> {
             // leg stops, as at a corner, the lever and the metre the same.
             end: self.apex_ahead(forward).map(|apex| End {
                 place: course.arc(apex),
-                row: TorusRegionRead::Corner.key(),
+                row: TorusRegionRead::Corner.erased(),
                 open: true,
             }),
         })
@@ -502,11 +502,11 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         };
         let end = End {
             place: leg.course.arc(corner.at()),
-            row: TorusRegionRead::Corner.key(),
+            row: TorusRegionRead::Corner.erased(),
             open: false,
         };
         if let Some(apex) = leg.end {
-            on_the_sheet(apex.place - end.place, apex.row, band)?;
+            on_the_sheet(apex.place - end.place, geom_core::Handed(apex.row), band)?;
         }
         if self.apex.is_some() && first == LegFamily::Crossing {
             let (x, y, _) = self.frame().local(corner.at());
@@ -1214,7 +1214,7 @@ mod tests {
         };
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
-            Some(TorusRegionRead::FrameRadius.key())
+            Some(TorusRegionRead::FrameRadius.erased())
         );
         assert!(
             band(0.3, 1.0).contains(at(0.4, 0.6), b).is_ok(),
@@ -1384,7 +1384,7 @@ mod tests {
         let rho = R + MINOR * f64::cos(v);
         leg.end = Some(region::End {
             place: rho * 0.8 - 5e-9,
-            row: <TorusFaceRegion<f64> as Legs<f64>>::AT.key(),
+            row: <TorusFaceRegion<f64> as Legs<f64>>::AT.erased(),
             open: false,
         });
         let got = region::landings(&region, &side, &leg, b).unwrap();
@@ -1394,7 +1394,7 @@ mod tests {
         let (y, reach) = at.into_parts();
         let placed = leg
             .values()
-            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT.key(), b);
+            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT, b);
         assert!(
             matches!(&placed, Err(crate::ray_walk::RayFault::InBand(_))),
             "{placed:?}"
@@ -1422,7 +1422,7 @@ mod tests {
             matches!(
                 &got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(diag)))
-                    if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.key())
+                    if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.erased())
             ),
             "{got:?}"
         );
@@ -1529,7 +1529,7 @@ mod tests {
                     matches!(
                         region.contains(at(u, FRAC_PI_2 + off), b),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
+                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
                     ),
                     "u {u}: {off:e} off the rim"
                 );

@@ -409,6 +409,7 @@ pub mod program;
 pub mod schedule;
 pub mod shape;
 pub(crate) mod verbs;
+pub mod words;
 
 pub use arc_fillet::ArcCarrierScalar;
 #[doc(hidden)]
@@ -428,7 +429,7 @@ pub use program::{circle, circle_split, rectangle};
 pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
     ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
-    chain_shape, chain_states, path_shape,
+    chain_shape, chain_so_far, chain_states, path_shape,
 };
 pub use verbs::{ArcLen, ArcSide, Bulge, Center, Radius, Sweep, Via};
 #[doc(hidden)]

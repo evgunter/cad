@@ -430,7 +430,11 @@ fn a_rays_crossing_mid_run_is_levered_at_its_reach_from_the_crossing() {
 /// crossing.** A circle of radius 10 about the origin, its plane tilted
 /// `c = 1.2·10⁻⁹` about `x̂`, so it swings `1.2·10⁻⁸` off the floor and
 /// crosses it at `θ = 0` and `θ = π`, at the sine `c`. It starts at
-/// `θ = −0.02`. The piece takes its first crossing, at `0.02` along it,
+/// `θ = −1.2`, `1.1·10⁻⁸` off the floor, decided off it: a start nearer
+/// the crossing stands within the band's zero over a run the end rule's
+/// certificate cannot finish, and refuses
+/// (`work/splice/a-conics-run-on-a-plane-is-certified-at-its-curvature.md`).
+/// The piece takes its first crossing, at `1.2` along it,
 /// and is read again to halfway to the next, about a quarter turn: that
 /// arc reaches `√2·10` from the crossing, so the sense reads
 /// `1.7·10⁻⁸`, a definite passage under `(10⁻⁹, 10⁻⁸)`. The arc's ball,
@@ -441,7 +445,7 @@ fn an_arcs_crossing_is_levered_at_its_reach_from_the_crossing() {
     let (r, c) = (10.0_f64, 1.2e-9_f64);
     let axis = Vec3::new(0.0, -c.sin(), c.cos());
     let (u0, v0) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, c.cos(), c.sin()));
-    let start = -0.02_f64;
+    let start = -1.2_f64;
     let u = u0 * start.cos() + v0 * start.sin();
     let first = |cs: &[Crossing<f64>]| (!cs.is_empty()).then_some(0);
     let got = circle_crossings_to(
@@ -459,8 +463,8 @@ fn an_arcs_crossing_is_levered_at_its_reach_from_the_crossing() {
         .map(|x| x.along)
         .collect();
     assert!(
-        along.len() == 1 && (along[0] - 0.02).abs() < 1e-9,
-        "the one crossing taken, 0.02 along: {along:?}"
+        along.len() == 1 && (along[0] - 1.2).abs() < 1e-9,
+        "the one crossing taken, 1.2 along: {along:?}"
     );
 }
 

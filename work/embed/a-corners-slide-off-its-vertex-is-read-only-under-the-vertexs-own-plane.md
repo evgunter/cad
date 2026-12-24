@@ -4,7 +4,8 @@ kind: issue
 title: A corner's slide along its face off its vertex is read only under the plane through the vertex's stored point
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P3
+cost: M
 ---
 
 

@@ -258,7 +258,7 @@ fn certify_poison_meter_escalates_invalid_at_the_meter() {
         Err(CertifyError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::CertifyRead::NurbsSpanMeter.key()),
+                Some(geom_brep::CertifyRead::NurbsSpanMeter.erased()),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");
@@ -311,7 +311,7 @@ fn iso_lane_poison_meter_escalates_invalid_end_to_end() {
         }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::PcurveInterval::Meter.key()),
+                Some(geom_brep::PcurveInterval::Meter.erased()),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");
@@ -373,7 +373,7 @@ fn fitted_lane_poison_meter_escalates_invalid_end_to_end() {
         }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::PcurveInterval::Meter.key()),
+                Some(geom_brep::PcurveInterval::Meter.erased()),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");
@@ -447,16 +447,16 @@ fn iso_lane_gate_and_span_margins_are_reparametrization_invariant() {
             band(),
         );
         let samples = k_stats::take_samples();
-        let get = |name: &str| {
+        let get = |read: geom_brep::PcurveInterval| {
             samples
                 .iter()
-                .find(|s| s.predicate == name)
-                .unwrap_or_else(|| panic!("{name} must fire"))
+                .find(|s| s.predicate == read.erased())
+                .unwrap_or_else(|| panic!("{read:?} must fire"))
                 .margin
         };
         (
-            get(geom_brep::PcurveInterval::Meter.key()),
-            get(geom_brep::PcurveInterval::Forward.key()),
+            get(geom_brep::PcurveInterval::Meter),
+            get(geom_brep::PcurveInterval::Forward),
         )
     };
     let (gate1, fwd1) = margins(1.0);

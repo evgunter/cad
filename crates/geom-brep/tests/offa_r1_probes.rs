@@ -264,7 +264,7 @@ fn band_edges_track_run_tolerance() {
     let in_band = eps * k.sqrt();
     match offset_surface(&zcyl(1.0), -(1.0 - in_band), band()) {
         Err(OffsetError::Escalated { source }) => {
-            assert_eq!(source.predicate, Some(geom::RadiusMint::Offset.key()));
+            assert_eq!(source.predicate, Some(geom::RadiusMint::Offset.erased()));
         }
         other => panic!("eps={eps}: in-band realized {in_band} must escalate, got {other:?}"),
     }
@@ -415,7 +415,7 @@ mod interval {
         };
         match offset_surface(&torus, Interval::from_bounds(0.99, 1.01), band()) {
             Err(OffsetError::Escalated { source }) => {
-                assert_eq!(source.predicate, Some(geom::RingConvention::Ring.key()));
+                assert_eq!(source.predicate, Some(geom::RingConvention::Ring.erased()));
             }
             other => panic!("straddling ring must escalate, got {other:?}"),
         }

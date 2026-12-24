@@ -2,7 +2,8 @@
 id: patch-memo-keep-stamps-by-digest
 kind: issue
 title: PatchMemo::keep stamps an entry found by digest where record stamps one proved by its key
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-09-13
 priority: P2
 cost: E
@@ -44,3 +45,9 @@ vanishingly rare, which is why this is an issue and not a bug.
 only when its id is the one the caller's tessellation reported —
 the same shape `record` uses, and the same shape `keep_tables` already
 has.
+
+## Closed
+
+Not wanted. The cost is one cache miss at a collision of a 128-bit
+digest, and stamping by id instead would drop the entries of split
+faces, which carry no id.

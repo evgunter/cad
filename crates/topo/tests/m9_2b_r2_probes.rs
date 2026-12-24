@@ -152,7 +152,7 @@ fn probe_tangent_locus_nested_cylinders_are_apart() {
             assert!(apart, "nested surfaces are definitely APART");
             assert_eq!(
                 predicate,
-                geom_brep::LocusRead::InternalGap.key(),
+                geom_brep::LocusRead::InternalGap.erased(),
                 "the internal row refuses"
             );
         }

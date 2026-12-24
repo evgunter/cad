@@ -124,7 +124,7 @@ fn ladder() -> Vec<(f64, Answer)> {
 fn check_payload(source: &geom_core::Indeterminate, margin: f64) {
     assert_eq!(
         source.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.key()),
+        Some(geom_brep::WedgeRead::SecondOrder.erased()),
         "the refusal names the rule's one metered predicate"
     );
     let b = band();

@@ -1,7 +1,8 @@
 //! **A document holds a path** (`[variables.kinds]`, the path sweep's
 //! ruling): a `Node::Path` holds one OPEN chain of line and arc legs in
 //! the PATHS steps, evaluates to a `ValuePayload::Path` at every lane,
-//! and is refused at the edit door when its program is anything else.
+//! and is refused at the edit door when its program is not one chain. The
+//! chain's own steps are evaluation's to judge.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -177,19 +178,39 @@ fn set_program_re_authors_a_path_and_keeps_it_a_path() {
     }
 }
 
-/// `SetProgram` re-authoring a path as a chain that returns to its start
-/// is refused as closing the loop, the question the insert door asks.
+/// The refusal evaluation gives `path`, and what it says.
+fn refused_when_evaluated(
+    doc: &ProfileDoc,
+    path: RecipeNodeId,
+) -> (profile::ReplayError<f64>, String) {
+    let ev = crate::corpus::eval::<f64>(doc);
+    let kind = fixture::own_failure(&ev, path).map(|e| &e.kind);
+    let Some(kind @ editor_core::NodeErrorKind::ProfileReplay { error, .. }) = kind else {
+        panic!("the path's replay refuses it, got {kind:?}");
+    };
+    assert_eq!(
+        ev.unfinished(path),
+        error.is_unfinished(),
+        "nothing reads the path, so it is unfinished exactly where its steps are"
+    );
+    (error.clone(), kind.to_string())
+}
+
+/// **A path whose chain returns to its start is held, and refused when
+/// evaluated**: it is no path, and it is not on the way to one, so it is
+/// not said as unfinished.
 #[test]
-fn set_program_refuses_a_path_chain_that_closes() {
+fn a_path_chain_that_closes_is_held_and_refused_when_evaluated() {
     let (doc, path) = bent();
     let mut closing = bent_steps();
     closing.push(ProgramStep::LineTo(ProgramTarget::Start));
+    let ends = closing.len();
     let mut ids = match doc.node(path) {
         Some(Node::Path(p)) => p.kept_in_place(),
         other => panic!("the path is a path: {other:?}"),
     };
     ids[0].push(None);
-    let refusal = apply(
+    let applied = apply(
         &doc,
         &DocEdit::SetProgram {
             node: path,
@@ -199,25 +220,28 @@ fn set_program_refuses_a_path_chain_that_closes() {
         },
         Tol::witness(),
     )
-    .expect_err("a chain that closes is no path");
-    match refusal {
-        EditError::ProfileProgramRefused { refusal, .. } => {
-            assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::Closes));
-            assert_eq!(
-                refusal.to_string(),
-                "the program closes the loop, and a path ends open"
-            );
-        }
-        other => panic!("expected the path door's refusal, got {other:?}"),
-    }
+    .expect("the door does not judge the chain's steps");
+    let (error, said) = refused_when_evaluated(&applied.doc, path);
+    assert_eq!(error.raised_at(), ends);
+    assert!(
+        matches!(
+            error.kind,
+            profile::ReplayErrorKind::Transition {
+                state: profile::TipState::Closed,
+                verb: None
+            }
+        ),
+        "{error:?}"
+    );
+    assert!(!error.is_unfinished(), "{said}");
 }
 
-/// **A path ends at a leg end, and its refusal says so in a path's
-/// words**: a chain ending at a bare director, or at a fillet's open
-/// arrival side, is refused at insert naming the tip it ends at — never
-/// offering to close a loop, which a path does not.
+/// **A path ends at a leg end, and one that does not yet says so in a
+/// path's words**: a chain ending at a bare director, or at a fillet's
+/// open arrival side, is held as unfinished, naming the tip it ends at
+/// and never offering to close a loop, which a path does not.
 #[test]
-fn a_path_ending_where_no_leg_ends_refuses_in_path_words() {
+fn a_path_ending_where_no_leg_ends_is_unfinished_in_path_words() {
     let director = vec![
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
@@ -228,16 +252,26 @@ fn a_path_ending_where_no_leg_ends_refuses_in_path_words() {
         ProgramStep::Line(len(2.0)),
         ProgramStep::Fillet(len(0.5)),
     ];
-    for (name, steps) in [("a bare director", director), ("a fillet arrival", fillet)] {
-        let ends = u32::try_from(steps.len()).unwrap();
-        let refusal = refused_as(vec![LoopProgram::Chain(steps)]);
-        let ProgramRefusal::NotAPath(PathFault::Lattice { step, verb, .. }) = refusal else {
-            panic!("{name}: expected the path's lattice refusal, got {refusal:?}");
+    for (name, steps) in [
+        ("nothing yet", Vec::new()),
+        ("a bare director", director),
+        ("a fillet arrival", fillet),
+    ] {
+        let ends = steps.len();
+        let doc = ProfileDoc::empty_derived("a_path_node", Tol::witness());
+        let (doc, path) = insert(doc, path_of(vec![LoopProgram::Chain(steps)]));
+        let (error, said) = refused_when_evaluated(&doc, path);
+        assert!(error.is_unfinished(), "{name}: {error:?}");
+        assert_eq!(error.raised_at(), ends, "{name}: refused at its end");
+        let stops = match ends {
+            0 => "the path has no steps yet".to_owned(),
+            _ => format!(
+                "the path does not end yet: it stops after step {}, ",
+                ends - 1
+            ),
         };
-        assert_eq!((step, verb), (ends, None), "{name}: refused at its end");
-        let said = refusal.to_string();
-        assert!(said.contains("which is not a leg end"), "{name}: {said}");
-        assert!(!said.contains("closing the loop"), "{name}: {said}");
+        assert!(said.starts_with(&stops), "{name}: {said}");
+        assert!(!said.contains("close"), "{name}: {said}");
     }
 }
 

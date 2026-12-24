@@ -297,9 +297,10 @@ fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
         matches!(r, Ok(BooleanResult::Body(_))),
         "A ∪ B builds: {r:?}"
     );
-    let decided = |name: &str| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
+    let decided =
+        |name: geom_core::Predicate| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
     assert!(
-        decided(geom_brep::EdgeFacePose::PlaneOffset.key()),
+        decided(geom_brep::EdgeFacePose::PlaneOffset.erased()),
         "the bisector plane's offset is decided"
     );
 }
@@ -396,7 +397,7 @@ fn a_rim_in_the_band_of_the_bisector_plane_but_off_the_partner_escalates() {
             Err(BooleanError::Escalated {
                 decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
                 diag,
-            }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.key())
+            }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
         ),
         "A ∪ B: the rim off the partner wall escalates on the lever, got {r:?}"
     );
@@ -474,7 +475,7 @@ fn escalates_on_the_lever(r: &Result<BooleanResult<f64>, BooleanError>) -> bool 
         Err(BooleanError::Escalated {
             decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
             diag,
-        }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.key())
+        }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
     )
 }
 
@@ -574,7 +575,7 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
                         _
                     ),
                     diag,
-                }) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.key())
+                }) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.erased())
             ),
             "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );

@@ -278,7 +278,7 @@ fn r2_escalation_from_a_wall_predicate_reports_the_hollow_doors_name() {
         (*decision, source.predicate),
         (
             sweep::TubeDecision::Wall,
-            Some(sweep::TubeDecision::Wall.key())
+            Some(sweep::TubeDecision::Wall.erased())
         ),
         "the poisoned wall escalates at sweep::TubeDecision::Wall"
     );

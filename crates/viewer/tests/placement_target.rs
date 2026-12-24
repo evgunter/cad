@@ -448,8 +448,9 @@ fn into_own_space_keeps_the_values_and_holds_a_mated_copy_in_its_editor() {
     let doc = session.committed_doc();
     let own = doc.node_space(c2).expect("placed");
     assert!(
-        doc.defined_by(own)
-            .is_some_and(|(node, _)| doc.node(node).is_some_and(viewer::graph::is_new_space)),
+        doc.defined_by(own).is_some_and(|(node, _)| doc
+            .node(node)
+            .is_some_and(pncad::document::Node::is_new_space)),
         "copy 2 in a space of its own"
     );
 
@@ -459,8 +460,9 @@ fn into_own_space_keeps_the_values_and_holds_a_mated_copy_in_its_editor() {
     let doc = session.committed_doc();
     let space = doc.node_space(c1).expect("placed");
     assert!(
-        doc.defined_by(space)
-            .is_some_and(|(node, _)| doc.node(node).is_some_and(viewer::graph::is_new_space)),
+        doc.defined_by(space).is_some_and(|(node, _)| doc
+            .node(node)
+            .is_some_and(pncad::document::Node::is_new_space)),
         "a space of its own"
     );
     assert_ne!(Some(space), doc.node_space(bolt));

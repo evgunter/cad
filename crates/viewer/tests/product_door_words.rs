@@ -107,9 +107,9 @@ fn press(
     did(session, SessionOp::AddToProduct { node, body });
     let after = session.committed_doc().clone();
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
-    assert!(common::same_document(session.committed_doc(), &before));
+    assert!(session.committed_doc().bit_eq(&before));
     assert!(session.perform(SessionOp::Redo).refusal.is_none());
-    assert!(common::same_document(session.committed_doc(), &after));
+    assert!(session.committed_doc().bit_eq(&after));
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
     session.pump();
     (act.label, worlds(&before), worlds(&after))
