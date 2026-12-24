@@ -7,26 +7,20 @@
 
 use geom_core::Tol;
 use geom_core::interval::Interval;
-use geom_core::interval::certification::Certification as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds as _};
 
 use super::super::net::PatchNet;
 use super::super::run::{KERNEL_QUESTION_WORK, LaneEnd, LaneRun, RoundWindow};
+use super::tests::{clamped, stored_with_knots};
 use super::{RPt2, TrimChord, TrimPiece, image_cuts, trimmed_patch_face_rounds};
+use crate::props::bracket::pt;
 
-fn pt(x: f64) -> Interval {
-    Interval::point(x)
-}
-
-/// The image of degree `p` through `control` on `interior` knots over
-/// `[0, hi]`.
-fn image(p: usize, interior: &[f64], hi: f64, control: &[(f64, f64)]) -> TrimPiece {
-    let mut knots = vec![0.0; p + 1];
-    knots.extend_from_slice(interior);
-    knots.extend(vec![hi; p + 1]);
+/// The image of degree `p` with the net `control` on `interior` knots over
+/// `[0, 1]`.
+fn image(p: usize, interior: &[f64], control: &[(f64, f64)]) -> TrimPiece {
     TrimPiece::new(
-        KnotVector::clamped(knots, p).unwrap(),
+        KnotVector::clamped(clamped(p, interior), p).unwrap(),
         control.iter().map(|q| (pt(q.0), pt(q.1))).collect(),
         vec![1.0; control.len()],
     )
@@ -36,8 +30,8 @@ fn image(p: usize, interior: &[f64], hi: f64, control: &[(f64, f64)]) -> TrimPie
 /// One stored image through the points `run`, a knot at each.
 fn polyline(run: &[(f64, f64)]) -> TrimPiece {
     let legs = run.len() - 1;
-    let interior: Vec<f64> = (1..legs).map(|k| k as f64).collect();
-    image(1, &interior, legs as f64, run)
+    let interior: Vec<f64> = (1..legs).map(|k| k as f64 / legs as f64).collect();
+    image(1, &interior, run)
 }
 
 /// How an edge's image is held.
@@ -76,15 +70,17 @@ fn edge(run: &[(f64, f64)], held: Held) -> TrimChord {
 ///   an eighth of the domain off the uniform one or at the far side of the
 ///   first cell; in degree 2 as in degree 1.
 /// - Of two corners in a cell the sharper takes it.
-/// - Of three alike none leads, and the uniform cut stands.
-/// - A knot of a straight run is no corner.
+/// - Of two alike the first takes it, and of three none leads.
+/// - A knot on a line is no corner, nor is one that joins two smooth arcs
+///   and turns by rounding, though it stands alone in its cell.
 ///
 /// Red against the uniform cuts alone, against the first corner of a cell
-/// taking its cut, and against any corner taking it whatever else turns
-/// there.
+/// taking its cut, against any corner taking it whatever else turns there,
+/// against a corner that must turn more than the rest, and against an arc's
+/// turning counted at its control point alone.
 #[test]
 fn a_cut_stands_on_the_corner_that_leads_its_cell() {
-    let bend = |at: f64| image(1, &[at], 1.0, &[(0.0, 0.0), (at, 0.0), (at, 1.0)]);
+    let bend = |at: f64| image(1, &[at], &[(0.0, 0.0), (at, 0.0), (at, 1.0)]);
     for (at, cuts) in [
         (0.05, [0.05, 0.5, 0.75]),
         (0.4, [0.25, 0.4, 0.75]),
@@ -96,14 +92,12 @@ fn a_cut_stands_on_the_corner_that_leads_its_cell() {
     let smooth_but_once = image(
         2,
         &[0.4, 0.4],
-        1.0,
         &[(0.0, 0.0), (0.2, 0.01), (0.4, 0.0), (0.4, 0.3), (0.41, 0.6)],
     );
     assert_eq!(image_cuts(&smooth_but_once, 4), [0.25, 0.4, 0.75]);
     let two = image(
         1,
         &[0.42, 0.58],
-        1.0,
         &[(0.0, 0.0), (0.42, 0.0), (0.58, 0.02), (0.58, 1.0)],
     );
     assert_eq!(
@@ -111,21 +105,39 @@ fn a_cut_stands_on_the_corner_that_leads_its_cell() {
         [0.25, 0.58, 0.75],
         "the sharper of two"
     );
+    let twins = image(
+        1,
+        &[0.45, 0.55],
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (2.0, 1.0)],
+    );
+    assert_eq!(image_cuts(&twins, 4), [0.25, 0.45, 0.75], "two alike");
     let three = image(
         1,
         &[0.42, 0.45, 0.58],
-        1.0,
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (2.0, 1.0), (2.0, 2.0)],
     );
     assert_eq!(image_cuts(&three, 4), [0.25, 0.5, 0.75], "three alike");
-    let straight = image(1, &[0.4], 1.0, &[(0.0, 0.0), (0.4, 0.2), (1.0, 0.5)]);
+    let straight = image(1, &[0.4], &[(0.0, 0.0), (0.4, 0.2), (1.0, 0.5)]);
     assert_eq!(image_cuts(&straight, 4), [0.25, 0.5, 0.75], "no corner");
+    // `v = u(1 − u)/2` in two arcs that meet at 0.41, the joint `off` it.
+    let v = |u: f64| 0.5 * u * (1.0 - u);
+    let at = 0.41;
+    let arcs = |off: f64| {
+        let ends = [0.0, at, 1.0];
+        let mid = |a: f64, b: f64| (0.5 * (a + b), 0.25 * (a + b) - 0.5 * a * b);
+        let [a, b, c] = ends.map(|u| (u, v(u)));
+        let net = [a, mid(0.0, at), (b.0, b.1 + off), mid(at, 1.0), c];
+        image(2, &[at, at], &net)
+    };
+    for off in [0.0, 1e-11, -1e-11] {
+        assert_eq!(image_cuts(&arcs(off), 4), [0.25, 0.5, 0.75], "{off:e}");
+    }
 }
 
 /// **A smooth curve fitted finely by chords is cut where the curve is**:
 /// 2500 chords of a parabola have a corner at each knot and take the
-/// uniform cuts, moved onto knots within the clearance, so a fine fit
-/// buys no pieces and spends none.
+/// uniform cuts, moved onto knots within the clearance, while a cell holds
+/// nineteen of them or more: a fine fit buys no pieces and spends none.
 ///
 /// Red against cutting at every corner, and against a cell's sharpest
 /// corner taking its cut whatever else turns there.
@@ -139,7 +151,7 @@ fn a_fine_fit_by_chords_is_cut_uniformly() {
     for m in [8, 32, 128] {
         let cuts = image_cuts(&fit, m);
         assert_eq!(cuts.len(), m - 1, "{m} pieces");
-        let step = 2500.0 / m as f64;
+        let step = 1.0 / m as f64;
         for (k, cut) in cuts.iter().enumerate() {
             let uniform = step * (k + 1) as f64;
             assert!(
@@ -239,7 +251,7 @@ impl Unrolled {
         let mut widths = Vec::new();
         let run = trimmed_patch_face_rounds::<f64>(
             &net,
-            &chords,
+            &[&chords],
             Band::linear_at(Tol::witness(), 1e-6).unwrap(),
             window,
             None,
@@ -291,7 +303,7 @@ fn walls() -> [Unrolled; 4] {
             reversed: false,
             edges: &[(1, Along), (3, Against), (1, Against), (1, Against)],
             flux: 2.28637639745674,
-            spent: 740_000,
+            spent: 670_000,
         },
         Unrolled {
             period: 1.1,
@@ -321,7 +333,7 @@ fn walls() -> [Unrolled; 4] {
             reversed: true,
             edges: &[(2, Against), (1, Along), (1, Iso), (1, Against), (1, Iso)],
             flux: -3.76716046552218,
-            spent: 4_700_000,
+            spent: 640_000,
         },
         Unrolled {
             period: 1.1,
@@ -351,7 +363,7 @@ fn walls() -> [Unrolled; 4] {
             reversed: true,
             edges: &[(3, Along), (1, Along), (1, Along), (1, Against)],
             flux: -2.4273606088578,
-            spent: 6_000_000,
+            spent: 3_800_000,
         },
         Unrolled {
             period: 1.1,
@@ -373,7 +385,7 @@ fn walls() -> [Unrolled; 4] {
             reversed: true,
             edges: &[(1, Along), (1, Along), (1, Iso), (3, Against)],
             flux: -4.27483766528122,
-            spent: 6_000_000,
+            spent: 620_000,
         },
     ]
 }
@@ -434,17 +446,15 @@ fn a_fine_fit_by_chords_costs_what_the_curve_does() {
         wall.run(window, |chords| {
             let (at, from, to) = far_side(chords, u);
             let mid = f64::midpoint(from, to);
-            let mut chord = edge(&[(u, from), (u, to)], Along);
-            chord.piece = Some(if fit {
+            chords[at] = if fit {
                 let points: Vec<(f64, f64)> = (0..=2500)
                     .map(|k| f64::from(k) / 2500.0)
                     .map(|t| (u - 0.4 * t * (1.0 - t), from + t * (to - from)))
                     .collect();
-                polyline(&points)
+                edge(&points, Along)
             } else {
-                image(2, &[], 1.0, &[(u, from), (u - 0.2, mid), (u, to)])
-            });
-            chords[at] = chord;
+                stored_with_knots(&[(u, from), (u - 0.2, mid), (u, to)], 0)
+            };
         })
     };
     let ((arc, of_arc), (fit, of_fit)) = (held_as(false), held_as(true));
@@ -502,7 +512,7 @@ fn corners_crowded_into_one_cell_are_read_once_they_are_apart() {
     let (held, widths) = wall.run(whole(), |chords| {
         let (at, steps) = side(chords);
         let mut chord = edge(&steps, Along);
-        chord.piece = Some(image(1, &[0.40, 0.42, 0.44, 0.46, 0.48], 1.0, &steps));
+        chord.piece = Some(image(1, &[0.40, 0.42, 0.44, 0.46, 0.48], &steps));
         chords[at] = chord;
     });
     assert_eq!((apart.end, one.len()), (LaneEnd::Floor, 1));
