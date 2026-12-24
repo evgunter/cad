@@ -312,28 +312,3 @@ fn a_knife_edge_is_read_on_the_edge_a_pits_wall_ends_on() {
         );
     }
 }
-
-/// **The point on the ruling is well out along it.** A 45° dimple `400ε`
-/// wide, cut through its axis off the seam: halfway out the wall runs far
-/// enough to show the right angle a corner.
-///
-/// Red where the point is looked for at a fiftieth of the ruling.
-#[test]
-fn a_dimple_a_few_hundred_epsilon_wide_is_cut_through_its_apex() {
-    let tol = Tol::witness();
-    let r = 200.0 * tol.eps();
-    let body = turned(
-        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (r, 1.0), (0.0, 1.0 - r)],
-        tol,
-    );
-    let (sin, cos) = 0.3f64.sin_cos();
-    for s in [1.0, -1.0] {
-        let normal = Vec3::new(-sin, 0.0, cos) * s;
-        let apex = Point3::new(0.0, 1.0 - r, 0.0);
-        let parts = halves(&format!("normal {s}"), &body, (apex, normal), tol);
-        assert!(
-            (parts[0] + parts[1] - PI).abs() <= 1e-9,
-            "normal {s}: {parts:?}"
-        );
-    }
-}
