@@ -248,7 +248,11 @@ fn at<T: Real>(
             let steep = (T::one() - n.dot(e).powi(2)).max(T::zero()).sqrt();
             let (n, mut bend) = bend(
                 n,
-                if mutant() == 41 { rho / cos } else { rho / cos * steep },
+                if mutant() == 41 {
+                    rho / cos
+                } else {
+                    rho / cos * steep
+                },
                 off_axis(frame.axis(), e).norm_squared(),
             );
             if mutant() != 14 {

@@ -423,21 +423,11 @@ fn zoo() -> Vec<(&'static str, Build)> {
     ));
     z.push((
         "cone-apex-full",
-        Box::new(|| {
-            revolved(
-                vec![polygon(&[(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)])],
-                full(),
-            )
-        }),
+        Box::new(|| revolved(vec![polygon(&[(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)])], full())),
     ));
     z.push((
         "cone-apex-narrow",
-        Box::new(|| {
-            revolved(
-                vec![polygon(&[(0.0, 0.0), (0.1, 2.0), (0.0, 2.0)])],
-                full(),
-            )
-        }),
+        Box::new(|| revolved(vec![polygon(&[(0.0, 0.0), (0.1, 2.0), (0.0, 2.0)])], full())),
     ));
     z.push((
         "double-cone",
@@ -455,7 +445,10 @@ fn zoo() -> Vec<(&'static str, Build)> {
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };
-    z.push(("ball", Box::new(move || revolved(vec![half_disc()], full()))));
+    z.push((
+        "ball",
+        Box::new(move || revolved(vec![half_disc()], full())),
+    ));
     z.push((
         "ball-wedge",
         Box::new(move || revolved(vec![half_disc()], ang(1.0))),
@@ -627,7 +620,8 @@ fn micro_faces_read() {
                     "MICRO {name} {:?}{} {face:?} pull {p:?}: {read:?} => {:?}",
                     surface.kind(),
                     if same { "" } else { "~" },
-                    read.as_ref().map(|r| (decided(&r.with), decided(&r.against)))
+                    read.as_ref()
+                        .map(|r| (decided(&r.with), decided(&r.against)))
                 );
             }
         }
@@ -984,7 +978,11 @@ fn the_bounds_against_a_marched_run() {
             // The material side, from the mesh's winding.
             let (surface, _) = topo::readback::face_stored_surface(&body, f.face).unwrap();
             let sign = carrier_normal(&surface, f.points[0]).map_or(1.0, |n| {
-                if n.dot(f.normals[0]) >= 0.0 { 1.0 } else { -1.0 }
+                if n.dot(f.normals[0]) >= 0.0 {
+                    1.0
+                } else {
+                    -1.0
+                }
             });
             let mut pulls = global_pulls(pulls_n);
             // And pulls a little off the frame's axes, where a silhouette
@@ -1041,7 +1039,10 @@ fn the_bounds_against_a_marched_run() {
                         if run.below > 1.05 * finer + 2e-3 {
                             over.push((
                                 run.below / finer,
-                                format!("BELOW-OVER x{:.2} {what} finer {finer:e}", run.below / finer),
+                                format!(
+                                    "BELOW-OVER x{:.2} {what} finer {finer:e}",
+                                    run.below / finer
+                                ),
                             ));
                         }
                     }
@@ -1054,14 +1055,23 @@ fn the_bounds_against_a_marched_run() {
             );
         }
     }
-    println!("MARCH: {} above-under, {} below-over", under.len(), over.len());
+    println!(
+        "MARCH: {} above-under, {} below-over",
+        under.len(),
+        over.len()
+    );
     over.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut seen: std::collections::BTreeMap<String, usize> = Default::default();
     for line in under.iter().take(60) {
         println!("{line}");
     }
     for (_, line) in &over {
-        let key: String = line.split(' ').skip(2).take(3).collect::<Vec<_>>().join(" ");
+        let key: String = line
+            .split(' ')
+            .skip(2)
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(" ");
         let n = seen.entry(key).or_default();
         *n += 1;
         if *n <= 5 {
@@ -1071,7 +1081,11 @@ fn the_bounds_against_a_marched_run() {
     for (key, n) in &seen {
         println!("MARCH below-over {key}: {n}");
     }
-    assert!(under.is_empty(), "{} readings from above are under the marched run", under.len());
+    assert!(
+        under.is_empty(),
+        "{} readings from above are under the marched run",
+        under.len()
+    );
 }
 
 fn eval_boxed(doc: &Doc) -> Evaluation<geom_core::Interval> {
@@ -1192,8 +1206,14 @@ fn the_atom_at_both_scalars_against_samples() {
                     if !same {
                         differ.push(format!(
                             "SCALARS-DIFFER {name} pull {e:?} {lean:?}: f64 {:?} interval {:?}",
-                            got.as_ref().map(Vec::len).map_err(|e| format!("{e:?}").chars().take(160).collect::<String>()),
-                            goti.as_ref().map(Vec::len).map_err(|e| format!("{e:?}").chars().take(160).collect::<String>())
+                            got.as_ref().map(Vec::len).map_err(|e| format!("{e:?}")
+                                .chars()
+                                .take(160)
+                                .collect::<String>()),
+                            goti.as_ref().map(Vec::len).map_err(|e| format!("{e:?}")
+                                .chars()
+                                .take(160)
+                                .collect::<String>())
                         ));
                     }
                 }
@@ -1219,7 +1239,9 @@ fn the_atom_at_both_scalars_against_samples() {
                             }
                         }
                     }
-                    Err(SelectRefusal::InBand { name: who, read, .. }) => {
+                    Err(SelectRefusal::InBand {
+                        name: who, read, ..
+                    }) => {
                         refusals += 1;
                         if let Some(truth) = clear(&who) {
                             // A way that already rules the face out leaves
@@ -1235,7 +1257,10 @@ fn the_atom_at_both_scalars_against_samples() {
                     }
                     Err(other) => {
                         refusals += 1;
-                        println!("ATOM {name} pull {e:?} {lean:?}: {}", format!("{other:?}").chars().take(200).collect::<String>());
+                        println!(
+                            "ATOM {name} pull {e:?} {lean:?}: {}",
+                            format!("{other:?}").chars().take(200).collect::<String>()
+                        );
                     }
                 }
             }
@@ -1299,22 +1324,28 @@ fn turned_copies_answer_alike() {
             continue;
         };
         let (mut asked, mut refused) = (0, 0);
-        let same_body = copies.iter().all(|c| match (at_rest(&ev, at), at_rest(&ev, *c)) {
-            (Some(a), Some(b)) => std::ptr::eq(a, b),
-            _ => false,
-        });
-        let same_points = copies.iter().all(|c| match (at_rest(&ev, at), at_rest(&ev, *c)) {
-            (Some(a), Some(b)) => a.edges().zip(b.edges()).all(|((k, _), (l, _))| {
-                let at = |body: &topo::AtRestBody<f64>, key| {
-                    let curve = body.edge(key).unwrap().certified().unwrap();
-                    let p = curve.carrier().eval(curve.params().0);
-                    [p.x, p.y, p.z]
-                };
-                at(a, k) == at(b, l)
-            }),
-            _ => false,
-        });
-        println!("TURN {name}: the copies hold the body itself: {same_body}; an edge of each starts at the same coordinates: {same_points}");
+        let same_body = copies
+            .iter()
+            .all(|c| match (at_rest(&ev, at), at_rest(&ev, *c)) {
+                (Some(a), Some(b)) => std::ptr::eq(a, b),
+                _ => false,
+            });
+        let same_points = copies
+            .iter()
+            .all(|c| match (at_rest(&ev, at), at_rest(&ev, *c)) {
+                (Some(a), Some(b)) => a.edges().zip(b.edges()).all(|((k, _), (l, _))| {
+                    let at = |body: &topo::AtRestBody<f64>, key| {
+                        let curve = body.edge(key).unwrap().certified().unwrap();
+                        let p = curve.carrier().eval(curve.params().0);
+                        [p.x, p.y, p.z]
+                    };
+                    at(a, k) == at(b, l)
+                }),
+                _ => false,
+            });
+        println!(
+            "TURN {name}: the copies hold the body itself: {same_body}; an edge of each starts at the same coordinates: {same_points}"
+        );
         for pull in all_faces(&ev, at) {
             if face_carrier_kind(&ev, at, &pull) != Ok(SurfaceKind::Plane) {
                 continue;
@@ -1396,7 +1427,11 @@ fn one_reading() {
                 }
             }
             let sign = carrier_normal(&surface, f.points[0]).map_or(1.0, |n| {
-                if n.dot(f.normals[0]) >= 0.0 { 1.0 } else { -1.0 }
+                if n.dot(f.normals[0]) >= 0.0 {
+                    1.0
+                } else {
+                    -1.0
+                }
             });
             println!(
                 "ONE {name} {:?}{} {:?} heights on its axis [{hmin:.4}, {hmax:.4}] vertex sines [{smin:.6}, {smax:.6}] sign {sign}: {:?}",
