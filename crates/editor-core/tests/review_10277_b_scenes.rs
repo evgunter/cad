@@ -14,6 +14,8 @@
 //! coincidence rows; its cautions) to a file there, so that two checkouts
 //! can be compared line by line.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+// The poses are typed angles, chosen for no relation to the parts.
+#![allow(clippy::approx_constant)]
 
 use crate::blocks::{block, failure, run};
 use crate::fixture::digest::{KeyFree, fnv, id_free};

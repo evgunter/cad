@@ -9937,6 +9937,8 @@ mod torn_hop_rows {
 /// second record ([`lying_on`]'s `Pierce`).
 #[cfg(test)]
 mod contact_acc_rows {
+    #![allow(clippy::unwrap_used)]
+
     use super::ContactAcc;
     use crate::boolean::{Operand, VfContact, VvContact};
     use crate::test_support_fixtures::prism_z;
