@@ -34,6 +34,10 @@ period gate
 (`work/sectarms/an-arc-running-close-by-a-balls-pole-refuses-its-azimuth-period.md`).
 At 1e-6 tilts of 51 to 1000 ε all mesh.
 
+At 1.37e-12 a tilt of 300 ε to the other side (4.1e-10, the arc 8.2e-11
+from the pole) builds in three of the six operations and orders, and none
+of the three meshes.
+
 Near kin: [[a-cap-whose-pole-is-a-micron-inside-its-rim-chords-the-rim-too-finely-to-wind]].
 
 ## Done when

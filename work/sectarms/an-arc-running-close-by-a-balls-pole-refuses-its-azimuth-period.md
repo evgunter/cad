@@ -23,6 +23,10 @@ runs by the pole at `0.2` of the tilt. The body refuses `ResultInvalid`,
 | 1e-9 | 51 to 130 ε refuse, 160 ε builds | 51 ε refuses, 55 ε builds |
 | 1.37e-12 | every tilt measured refuses, 51 to 1e4 ε (1.4e-8) | the same |
 
+The table is of tilts toward the wall's normal. Turned the other way, 300 ε
+builds in three of the six at 1.37e-12 and refuses in three; 300 ε at the
+other two ε is as in the table.
+
 The post cut by a ball tilted 1e-3 builds at all three. The margins at 1e-9
 are in the band (-2.8e-9 to 1.03e-9). At 1.37e-12 the margin is an enclosure
 with its low end under zero (-1.6e-6 at 51 ε).
