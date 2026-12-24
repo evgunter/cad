@@ -1266,7 +1266,7 @@ fn a_held_list_advises_only_what_can_be_done() {
     let (group, copy) = placed(&doc, list, [0.0; 3]);
     let said = |session: &DocSession, spec: BooleanSpec| {
         let held = session.combine_offer(&spec).op;
-        held.err().expect("it is held").to_string()
+        held.expect_err("it is held").to_string()
     };
     let mut session = making(&group, copy.into());
     let why = said(&session, joined(&[list, b]));
