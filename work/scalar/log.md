@@ -2398,3 +2398,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **What the search misses is more than the PR said**: a star's middle, or a pocket between long corridors, can stand several ε off every edge and not be found, and the answer moves with the edge a loop starts from. Main refuses all of these too. It becomes a row (P2) with a sketch of a search that misses nothing for lines and arcs, and a *Not yet* in DESIGN.
 - **Ruled:** check 6 calls a thin loop that runs the wrong way a defect, where main passed it. Our brief had said that it may not. The turn is proved there, so the defect is real, and the body says so.
 - **The fast sets on the merged main died of memory once** (two test binaries of 7 GB linking at once, no red) and run again with one build job; `sweep`'s injectivity rows are running.
+
+## 2026-12-24 07:40Z: PR 10241's second review is in
+
+- **PR 10241** (a reached cap is a class of its own): APPROVE-WITH-FIXES on `3f5c0b52547`, one MAJOR. A shell in a repetition says "allow more work", and the reading that a script's retry goes by answers that no cap was reached, since the family wraps its member's refusal. `FoldStep` wraps one in the same way. The fix is one list of which refusal holds another (`briefs/fix-a-reached-cap-is-a-class-of-its-own-2.md`, `scalar/briefs` @ `06b20765be0`). The five repairs of the first fix pass hold, but that a part's carried row serves its refusals at another factor.
+- No third review: I read the delta. Then it lands, with no comparison row.
