@@ -75,7 +75,7 @@ impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::test_support_fixtures::sphere_cap;
+    use crate::test_support_fixtures::cone_cap;
     use geom_core::Tol;
     use geom_core::k_stats::Bracket;
 
@@ -88,14 +88,14 @@ mod tests {
     }
 
     /// **Check 12 and the merge scan read a face's ball once, however
-    /// many edges it has.** A sphere cap meets its rim plane along two
+    /// many edges it has.** A cone cap meets its rim plane along two
     /// edges. The readings are counted by the first predicate that one
-    /// decides, a rim edge's place on the sphere, so the test relies on
+    /// decides, the nappe a rim edge is read on, so the test relies on
     /// neither sweep deciding that one elsewhere.
     #[test]
     fn a_sweep_reads_a_faces_ball_once() {
         let tol = Tol::witness();
-        let (mut body, cap) = sphere_cap(0.3, tol);
+        let (mut body, cap) = cone_cap(0.5, 1.0, tol);
         let band = Band::linear(tol).unwrap();
         assert_eq!(body.proven_face(cap).half_edges().len(), 2);
         let ball = decided(|| face_ball(&body, cap, band));
