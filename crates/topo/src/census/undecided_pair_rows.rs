@@ -53,7 +53,7 @@ fn standing<T: crate::props::AtRestPolicy>(x: (f64, f64), heights: [T; 2], backe
         Point3::new(at(x), at(0.5), at(1.0) + up)
     };
     let e = segment((end(x.0, heights[0]), end(x.1, heights[1])));
-    let mut declared = Declared::index(&geo, &ContactRecords::default());
+    let mut declared = Declared::index(&geo, &Default::default());
     if backed {
         declared.vf.insert((e.v0, top.key));
     }
@@ -154,7 +154,7 @@ fn a_run_along_the_rim_in_the_gap_is_undecided() {
     let top = geo.faces.iter().find(|f| f.key == prism.top_face).unwrap();
     let end = |x: f64| Point3::new(x, 0.0, 1.0 + 5.0 * EPS);
     let e = segment((end(0.2), end(0.8)));
-    let declared = Declared::index(&geo, &ContactRecords::default());
+    let declared = Declared::index(&geo, &Default::default());
     let mut errors = Vec::new();
     let read = pair_edge_face(&prism.body, &geo, &declared, band(), &e, top, &mut errors);
     assert_eq!(read, CandidateRead::Unread);
@@ -172,13 +172,21 @@ fn a_recorded_contact_in_the_gap_is_still_undecided() {
     assert_eq!(finals(&log), [true], "{log:?}");
 }
 
-/// The census of the unit cube and a block over the middle of its top, the
-/// block's underside `5ε` over the top's plane a metre before the top and
-/// `h`, in ε, a metre past it. No vertex of the block is over the cube.
-fn census_under_a_block<T: Bounds + crate::props::AtRestPolicy>(
-    h: T,
-    block_first: bool,
-) -> (Vec<ValidationError>, Recorded) {
+/// A body's census with no contact on record, and what it leaves.
+macro_rules! census_of {
+    ($body:expr) => {{
+        let body = $body;
+        let (errors, log) = k_stats::detached(|| {
+            census_and_certify(&body, &Default::default(), band(), Tol::witness(), None)
+        });
+        (errors, log.recorded().clone())
+    }};
+}
+
+/// The unit cube and a block over the middle of its top, the block's
+/// underside `5ε` over the top's plane a metre before the top and `h`, in
+/// ε, a metre past it. No vertex of the block is over the cube.
+fn under_a_block<T: crate::props::AtRestPolicy>(h: T, block_first: bool) -> Body<T> {
     let (tol, f) = (Tol::witness(), T::from_f64);
     let mut body = Body::<T>::new();
     let leaning = |x: f64, y: f64, z: f64| {
@@ -196,14 +204,11 @@ fn census_under_a_block<T: Bounds + crate::props::AtRestPolicy>(
         }
     }
     describe_as_intersections(&mut body, tol);
-    let (errors, log) = k_stats::detached(|| {
-        census_and_certify(&body, &ContactRecords::default(), band(), tol, None)
-    });
-    (errors, log.recorded().clone())
+    body
 }
 
 /// **A body with no contact leaves nothing undecided, over a box as at a
-/// point**: the block of [`census_under_a_block`] is clear of the cube at
+/// point**: the block of [`under_a_block`] is clear of the cube at
 /// every member, though one of its ends is in the gap over the plane of the
 /// cube's top. Red where a clear pair's heights stay on the record.
 #[test]
@@ -213,11 +218,11 @@ fn a_block_clear_of_a_cube_leaves_nothing_undecided() {
             session(|| {
                 let range = Interval::from_bounds(lo, hi);
                 let h = Sym::<Interval>::param_over(ParamSymbol::new(1), range, lo, hi);
-                census_under_a_block(h, block_first)
+                census_of!(under_a_block(h, block_first))
             })
         };
         for (errors, log) in [
-            census_under_a_block(45.0_f64, block_first),
+            census_of!(under_a_block(45.0_f64, block_first)),
             over((31.0, 60.0)),
         ] {
             assert!(errors.is_empty(), "{errors:?}");
@@ -225,7 +230,7 @@ fn a_block_clear_of_a_cube_leaves_nothing_undecided() {
         }
         let (errors, log) = over((2.0, 60.0));
         assert!(!errors.is_empty(), "the premise, some members undecided");
-        assert_eq!(finals(&log)[0], false, "{log:?}");
+        assert!(!finals(&log)[0], "{log:?}");
     }
 }
 
@@ -246,14 +251,13 @@ fn a_corner_that_the_edges_leave_to_the_vertex_pass_is_refused_there() {
     let faces = FaceGeometry::Certified;
     let _ = prism_ops(&mut body, &wedge, (0.0, 1.0), corner, faces, tol);
     describe_as_intersections(&mut body, tol);
-    let none = ContactRecords::default();
-    let (errors, log) = k_stats::detached(|| census_and_certify(&body, &none, band(), tol, None));
+    let (errors, log) = census_of!(body);
     let read = escalated(&errors);
     assert!(read.contains(&CensusRead::VertexFace.erased()), "{read:?}");
     assert!(!read.contains(&CensusRead::EdgeFace.erased()), "{read:?}");
     let left = |of: CensusRead| {
         let named = |e: &&geom_core::k_stats::Escalation| e.source.predicate == Some(of.erased());
-        log.recorded().escalations.iter().filter(named).count()
+        log.escalations.iter().filter(named).count()
     };
     assert_eq!(
         [left(CensusRead::VertexFace), left(CensusRead::EdgeFace)],

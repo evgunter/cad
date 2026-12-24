@@ -24,3 +24,7 @@ decided length leaves its own verdict, so the box's record would part from
 its members' if the escalation were dropped alone. The question to ask through the reader
 door is the whole one, where this edge cuts, at every scalar, and that moves
 the `f64` record of every edge that lies in a face.
+
+**What would raise it from P3:** a pose that reaches it, which is a body that
+the kernel builds and keeps with an edge between eps and `K` eps long, or a
+box over which one shrinks into that range.
