@@ -5744,6 +5744,9 @@ mod torus_predicate_rows;
 mod near_parallel_rows;
 
 #[cfg(test)]
+mod review_rows;
+
+#[cfg(test)]
 mod partial_rows;
 
 #[cfg(test)]
