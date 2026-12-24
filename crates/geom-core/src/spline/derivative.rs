@@ -1214,26 +1214,50 @@ pub fn speed_pieces_by_span<T: Real, const D: usize>(
     splits: usize,
 ) -> Option<Vec<(usize, Vec<QuotientPiece<T, D>>)>> {
     let kv = knots.structure();
-    let mut out = Vec::new();
-    for span in (kv.first_span()..=kv.last_span()).filter_map(|i| knots.span(i).map(|s| s.span())) {
-        let (axis, p, pts) = span_window(knots, span, points)?;
-        let raised = match weights {
-            None => {
-                let numer = Grid::column(axis.row(&axis.derive(&pts)?, 1)?)?;
-                let denom = Grid::column(vec![Vector([T::one()]); p])?;
-                Raised { numer, denom }
-            }
-            Some(ws) => {
-                let rows = HomogeneousSpan::of(&axis, &pts, ws.get(span.window())?)?.rows;
-                let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
-                let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
-                let n = product(&da, &w, by_weight)?.minus(&product(&a, &dw, by_weight)?)?;
-                Raised::of(&n, product(&w, &w, weight_times)?)?
-            }
-        };
-        out.push((span.index(), raised.pieces((halving_count(splits), 1))?));
-    }
-    Some(out)
+    (kv.first_span()..=kv.last_span())
+        .filter_map(|i| knots.span(i).map(|s| s.span()))
+        .map(|span| {
+            let points = points.get(span.window())?;
+            let weights = match weights {
+                Some(ws) => Some(ws.get(span.window())?),
+                None => None,
+            };
+            Some((
+                span.index(),
+                speed_pieces_of_span(knots, span, points, weights, splits)?,
+            ))
+        })
+        .collect()
+}
+
+/// **One span's entry of [`speed_pieces_by_span`]**, off that span's own
+/// data: the control `points` and the `weights` of its window
+/// ([`Span::window`]) and the knots that window reads. What it costs, and
+/// what it answers, does not depend on the rest of the net. `None` as
+/// there, for this span alone.
+pub fn speed_pieces_of_span<T: Real, const D: usize>(
+    knots: &Knots<T>,
+    span: Span<'_>,
+    points: &[[T; D]],
+    weights: Option<&[T]>,
+    splits: usize,
+) -> Option<Vec<QuotientPiece<T, D>>> {
+    let (axis, p, pts) = over_window(knots, span, points)?;
+    let raised = match weights {
+        None => {
+            let numer = Grid::column(axis.row(&axis.derive(&pts)?, 1)?)?;
+            let denom = Grid::column(vec![Vector([T::one()]); p])?;
+            Raised { numer, denom }
+        }
+        Some(ws) => {
+            let rows = HomogeneousSpan::of(&axis, &pts, ws)?.rows;
+            let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
+            let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
+            let n = product(&da, &w, by_weight)?.minus(&product(&a, &dw, by_weight)?)?;
+            Raised::of(&n, product(&w, &w, weight_times)?)?
+        }
+    };
+    raised.pieces((halving_count(splits), 1))
 }
 
 /// `x·w` for a vector row `x` and a scalar row `w`: the bilinear map of
@@ -1251,15 +1275,20 @@ fn span_window<'k, T: Real, const D: usize>(
     span: Span<'k>,
     points: &[[T; D]],
 ) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
+    over_window(knots, span, points.get(span.window())?)
+}
+
+/// [`span_window`] where `points` are the span's window alone.
+#[allow(clippy::type_complexity)]
+fn over_window<'k, T: Real, const D: usize>(
+    knots: &'k Knots<T>,
+    span: Span<'k>,
+    points: &[[T; D]],
+) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
     let axis = Axis::of(CellAxis::Span(span, knots.values()))?;
     let p = axis.p();
-    (p > 0).then_some(())?;
-    let pts = points
-        .get(span.window())?
-        .iter()
-        .map(|x| Vector(*x))
-        .collect();
-    Some((axis, p, pts))
+    (p > 0 && points.len() == p + 1).then_some(())?;
+    Some((axis, p, points.iter().map(|x| Vector(*x)).collect()))
 }
 
 /// One span's homogeneous setup, which every rational curve quotient

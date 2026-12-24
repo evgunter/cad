@@ -195,6 +195,32 @@ struct AccelSpans<T> {
     creases: Vec<T>,
 }
 
+/// One knot span's speed pieces, read: each piece's
+/// [`spline::QuotientPiece::sup_norm`], in piece order.
+type SpanSups<T> = Arc<[T]>;
+
+/// **A knot span's cell in the table of speeds**: its [`SpanSups`], or
+/// `None` where the statement refuses it. An answer is a function of the
+/// span's own window of knots, control points and weights and of the arm
+/// (rational or not), so curves that agree on those bit for bit may hold
+/// one cell ([`NurbsCurve3::sharing_speeds`]).
+type SpeedCell<T> = Arc<OnceLock<Option<SpanSups<T>>>>;
+
+/// **A spline's speeds by span**: each nonempty span's knot index, and
+/// its cell, ascending. The indices are structure and every value is in a
+/// cell, each filled on its own first read, so a reader of a few spans of
+/// a long net costs those spans.
+type SpeedSpans<T> = Arc<[(usize, SpeedCell<T>)]>;
+
+/// Whether every value of `x` is proved at or below every value of `y`:
+/// their brackets' order. An end that does not certify proves nothing.
+fn proved_below<T: SpanLocate>(x: T, y: T) -> bool {
+    match (x.structure_ends(), y.structure_ends()) {
+        (Some(x), Some(y)) => x.hi() <= y.lo(),
+        _ => false,
+    }
+}
+
 /// The speed meter's piece schedule (D9: structure, never a decision):
 /// both of `speed_lower_bound`'s piece readings and `speed_upper_bound`
 /// read each nonempty span as this many equal pieces, at every degree,
@@ -214,6 +240,8 @@ struct Memo<T: Real> {
     speed: OnceLock<geom_core::InfSpeed<T>>,
     /// `speed_upper_bound`.
     speed_sup: OnceLock<geom_core::SupSpeed<T>>,
+    /// Each span's speed pieces, read ([`SpeedSpans`]).
+    speed_spans: OnceLock<SpeedSpans<T>>,
     /// `accel_upper_bound`.
     accel: OnceLock<T>,
     /// `accel_upper_bound_over`'s table.
@@ -231,6 +259,7 @@ impl<T: Real> Default for Memo<T> {
         Self {
             speed: OnceLock::new(),
             speed_sup: OnceLock::new(),
+            speed_spans: OnceLock::new(),
             accel: OnceLock::new(),
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
@@ -254,10 +283,10 @@ pub(crate) struct SpanMemo {
 /// bits, and whether it is certified.
 type EndKey = (u64, u64, bool);
 
-/// **How many times this thread has cut a curve into its speed pieces**,
-/// a pass over the whole net each: a reader that must not bound one
-/// curve's speed twice is pinned by the count and not by a clock. Test
-/// builds only.
+/// **How many knot spans this thread has cut into their speed pieces**: a
+/// reader that must not bound one span's speed twice, or a span it does
+/// not reach, is pinned by the count and not by a clock. A pass over a
+/// whole net counts each of its nonempty spans. Test builds only.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) mod speed_cuts {
     use std::cell::Cell;
@@ -267,10 +296,10 @@ pub(crate) mod speed_cuts {
         static CERTIFIED: Cell<u64> = const { Cell::new(0) };
     }
 
-    pub(super) fn one<T: geom_core::Real>() {
-        TAKEN.with(|n| n.set(n.get() + 1));
+    pub(super) fn spans<T: geom_core::Real>(count: u64) {
+        TAKEN.with(|n| n.set(n.get() + count));
         if T::WITNESS == geom_core::Witness::Exact {
-            CERTIFIED.with(|n| n.set(n.get() + 1));
+            CERTIFIED.with(|n| n.set(n.get() + count));
         }
     }
 
@@ -1411,9 +1440,12 @@ macro_rules! nurbs_curve {
             pub fn speed_upper_bound(&self) -> geom_core::SupSpeed<T> {
                 session_memo(&self.memo.speed_sup, || {
                     geom_core::SupSpeed::new(
-                        self.speed_pieces(self.is_rational())
-                            .and_then(|ps| {
-                                ps.iter().map(spline::QuotientPiece::sup_norm).reduce(Real::max)
+                        self.speed_cells()
+                            .iter()
+                            .map(|span| self.span_sups(span))
+                            .collect::<Option<Vec<_>>>()
+                            .and_then(|spans| {
+                                spans.iter().flat_map(|sups| sups.iter().copied()).reduce(Real::max)
                             })
                             .unwrap_or_else(|| T::from_f64(f64::NAN)),
                     )
@@ -1424,33 +1456,39 @@ macro_rules! nurbs_curve {
             /// `b` (either order), in metres: over the meter's pieces
             /// ([`Self::speed_upper_bound`]'s), each piece's
             /// [`geom_core::spline::QuotientPiece::sup_norm`] times the
-            /// part of its parameter range the interval covers. A piece
-            /// the interval does not reach contributes zero, so a fast
-            /// stretch elsewhere on the carrier is not charged.
-            /// Certified at `Interval`, the same expression in
-            /// round-to-nearest at `f64`, and poison where the
-            /// statement refuses, as [`Self::speed_upper_bound`].
+            /// part of its parameter range the interval covers. A knot
+            /// span the interval is proved clear of adds nothing and is
+            /// not read, so neither a fast stretch elsewhere on the carrier
+            /// nor the length of its net is charged. Certified at
+            /// `Interval`, the same expression in round-to-nearest at
+            /// `f64`, and poison where the statement refuses on a span the
+            /// interval meets, as [`Self::speed_upper_bound`].
+            ///
+            /// A span's pieces are held once read
+            /// ([`Self::span_speed_upper_bounds`]).
             pub fn length_upper_bound(&self, a: T, b: T) -> T {
-                let poison = T::from_f64(f64::NAN);
-                let Some(by_span) = self.speed_pieces_by_span(self.is_rational()) else {
-                    return poison;
-                };
-                if by_span.is_empty() {
-                    return poison;
+                let cells = self.speed_cells();
+                if cells.is_empty() {
+                    return T::from_f64(f64::NAN);
                 }
                 let held = self.knots.values();
                 let (lo, hi) = (a.min(b), a.max(b));
-                by_span
-                    .iter()
-                    .flat_map(|(i, pieces)| {
-                        let (start, end, per) = (held[*i], held[*i + 1], pieces.len());
-                        let at = move |j: usize| T::station(start, end, j, per);
-                        pieces.iter().enumerate().map(move |(j, piece)| {
-                            let covered = hi.min(at(j + 1)) - lo.max(at(j));
-                            piece.sup_norm() * covered.max(T::zero())
-                        })
-                    })
-                    .fold(T::zero(), |acc, x| acc + x)
+                let mut length = T::zero();
+                for span in cells.iter() {
+                    let (start, end) = (held[span.0], held[span.0 + 1]);
+                    if proved_below(end, lo) || proved_below(hi, start) {
+                        continue;
+                    }
+                    let Some(sups) = self.span_sups(span) else {
+                        return T::from_f64(f64::NAN);
+                    };
+                    let at = |j: usize| T::station(start, end, j, sups.len());
+                    for (j, &sup) in sups.iter().enumerate() {
+                        let covered = hi.min(at(j + 1)) - lo.max(at(j));
+                        length = length + sup * covered.max(T::zero());
+                    }
+                }
+                length
             }
 
             /// A certified **upper** bound on `‖C′(t)‖` over each
@@ -1471,22 +1509,80 @@ macro_rules! nurbs_curve {
             /// degree above 28, as [`Self::speed_upper_bound`] reads
             /// poison). A span whose pieces hold poison reads a poison
             /// bound in its own entry, and the other spans read theirs.
+            ///
+            /// **Held with the curve, span by span**: a span's pieces are
+            /// cut on their first read outside a symbolic session, by
+            /// this, [`Self::length_upper_bound`] or
+            /// [`Self::speed_upper_bound`], and served to them all and to
+            /// this value's clones from then on, on
+            /// [`Self::speed_lower_bound`]'s terms.
             #[allow(clippy::type_complexity)]
             pub fn span_speed_upper_bounds(&self) -> Option<Vec<((T, T), T)>> {
+                self.span_speed_upper_bounds_where(|_, _| true)
+            }
+
+            /// [`Self::span_speed_upper_bounds`]' entries of the spans
+            /// whose ends `asked` keeps, and no other span read.
+            #[allow(clippy::type_complexity)]
+            pub fn span_speed_upper_bounds_where(
+                &self,
+                asked: impl Fn(T, T) -> bool,
+            ) -> Option<Vec<((T, T), T)>> {
                 let held = self.knots.values();
-                Some(
-                    self.speed_pieces_by_span(self.is_rational())?
-                        .iter()
-                        .map(|(i, pieces)| {
-                            let bound = pieces
-                                .iter()
-                                .map(spline::QuotientPiece::sup_norm)
-                                .reduce(Real::max)
-                                .unwrap_or_else(|| T::from_f64(f64::NAN));
-                            ((held[*i], held[*i + 1]), bound)
-                        })
-                        .collect(),
-                )
+                self.speed_cells()
+                    .iter()
+                    .map(|span| (span, (held[span.0], held[span.0 + 1])))
+                    .filter(|&(_, (start, end))| asked(start, end))
+                    .map(|(span, ends)| {
+                        let bound = self
+                            .span_sups(span)?
+                            .iter()
+                            .copied()
+                            .reduce(Real::max)
+                            .unwrap_or_else(|| T::from_f64(f64::NAN));
+                        Some((ends, bound))
+                    })
+                    .collect()
+            }
+
+            /// The curve's table of speeds, its cells as far filled as
+            /// they have been read.
+            fn speed_cells(&self) -> &SpeedSpans<T> {
+                self.memo.speed_spans.get_or_init(|| {
+                    self.nonempty_spans().map(|i| (i, SpeedCell::default())).collect()
+                })
+            }
+
+            /// The knot indices of the nonempty spans, ascending.
+            fn nonempty_spans(&self) -> impl Iterator<Item = usize> + '_ {
+                let kv = self.knots.structure();
+                (kv.first_span()..=kv.last_span()).filter(|&i| self.knots.span(i).is_some())
+            }
+
+            /// What `span`'s cell holds ([`SpeedCell`]): cut on its first
+            /// read outside a symbolic session, and at every read inside
+            /// one ([`session_memo`]).
+            fn span_sups(&self, (index, cell): &(usize, SpeedCell<T>)) -> Option<SpanSups<T>> {
+                session_memo(cell, || {
+                    #[cfg(any(test, feature = "test-support"))]
+                    speed_cuts::spans::<T>(1);
+                    let span = self.knots.span(*index)?.span();
+                    let points: Vec<[T; $dim]> =
+                        self.control.get(span.window())?.iter().map(|p| [$(p.$c),+]).collect();
+                    let weights = if self.is_rational() {
+                        Some(self.weights.values().get(span.window())?)
+                    } else {
+                        None
+                    };
+                    let pieces = spline::speed_pieces_of_span(
+                        &self.knots,
+                        span,
+                        &points,
+                        weights,
+                        SPEED_PIECE_SPLITS,
+                    )?;
+                    Some(pieces.iter().map(spline::QuotientPiece::sup_norm).collect())
+                })
             }
 
             /// A certified **upper** bound on `‖C″(t)‖` over the whole
@@ -1552,10 +1648,7 @@ macro_rules! nurbs_curve {
             /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
-                let clear = |x: T, y: T| match (x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)) {
-                    (Some((_, x_hi)), Some((y_lo, _))) => x_hi <= y_lo,
-                    _ => false,
-                };
+                let clear = proved_below::<T>;
                 if table.creases.iter().any(|&c| !(clear(c, t0) || clear(t1, c))) {
                     return T::from_f64(f64::INFINITY);
                 }
@@ -1746,27 +1839,10 @@ macro_rules! nurbs_curve {
             /// ([`geom_core::spline::QUOTIENT_MAX_DEGREE`], `2p ≤ 56`
             /// on the rational reading), an index past the net.
             fn speed_pieces(&self, rational: bool) -> Option<Vec<spline::QuotientPiece<T, $dim>>> {
-                Some(
-                    self.speed_pieces_by_span(rational)?
-                        .into_iter()
-                        .flat_map(|(_, pieces)| pieces)
-                        .collect(),
-                )
-            }
-
-            /// [`Self::speed_pieces`] held by the span each piece is cut
-            /// from ([`geom_core::spline::speed_pieces_by_span`]): the
-            /// one pairing of pieces to spans every per-span reader
-            /// takes.
-            #[allow(clippy::type_complexity)]
-            fn speed_pieces_by_span(
-                &self,
-                rational: bool,
-            ) -> Option<Vec<(usize, Vec<spline::QuotientPiece<T, $dim>>)>> {
                 #[cfg(any(test, feature = "test-support"))]
-                speed_cuts::one::<T>();
+                speed_cuts::spans::<T>(self.nonempty_spans().count() as u64);
                 let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
-                spline::speed_pieces_by_span(
+                spline::speed_pieces(
                     &self.knots,
                     &points,
                     rational.then_some(self.weights.values()),
@@ -2256,7 +2332,7 @@ impl<T: Real> NurbsCurve3<T> {
     /// ([`geom_core::scalar_map::Reads::read_brackets`]), made once per
     /// curve value outside a symbolic session, so what the read remembers
     /// of itself (its certified meters) lasts as long as the curve.
-    pub(crate) fn held_brackets(&self) -> Arc<NurbsCurve3<Interval>>
+    pub fn held_brackets(&self) -> Arc<NurbsCurve3<Interval>>
     where
         T: geom_core::CertifiedEnclosure,
     {
@@ -2267,6 +2343,70 @@ impl<T: Real> NurbsCurve3<T> {
 }
 
 impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **This curve, holding `whole`'s speeds on every span that is one of
+    /// `whole`'s**: a span whose window of knots, control points and
+    /// weights is `whole`'s, value for value ([`Real::same_value`]), takes
+    /// `whole`'s cell, so what either reads there the other is served, and
+    /// it is the bits a cut of its own would give ([`SpeedCell`]). Every
+    /// other span keeps a cell of its own. For a curve cut from one that
+    /// outlives it: the cut moves only the windows at its two ends.
+    ///
+    /// Nothing is owed: a span that is not `whole`'s is found so. A scalar
+    /// whose values are never the same shares nothing.
+    #[must_use]
+    pub(crate) fn sharing_speeds<'w>(self, whole: impl FnOnce() -> &'w Self) -> Self
+    where
+        T: 'w,
+    {
+        if !T::zero().same_value(T::zero()) {
+            return self;
+        }
+        let whole = whole();
+        let p = self.knots.degree();
+        if p != whole.knots.degree() || self.is_rational() != whole.is_rational() {
+            return self;
+        }
+        let starts = whole.knots_f64_interim().knots();
+        let theirs = whole.speed_cells();
+        // Whether span `i` of this curve reads what span `j` of `whole`
+        // does: the `2p` knots of its derivative, and its control window.
+        let one_window = |i: usize, j: usize| -> Option<bool> {
+            let same = |x: &[T], y: &[T]| x.iter().zip(y).all(|(&x, &y)| x.same_value(y));
+            let knots = |k: usize| k + 1 - p..=k + p;
+            let window = |k: usize| k - p..=k;
+            Some(
+                same(
+                    self.knots.values().get(knots(i))?,
+                    whole.knots.values().get(knots(j))?,
+                ) && same(
+                    self.weights().get(window(i))?,
+                    whole.weights().get(window(j))?,
+                ) && self
+                    .control
+                    .get(window(i))?
+                    .iter()
+                    .zip(whole.control.get(window(j))?)
+                    .all(|(q, r)| {
+                        q.x.same_value(r.x) && q.y.same_value(r.y) && q.z.same_value(r.z)
+                    }),
+            )
+        };
+        let shared = |i: usize| -> Option<SpeedCell<T>> {
+            // `whole`'s span that starts where this one does.
+            let start = *self.knots_f64_interim().knots().get(i)?;
+            let j = starts.partition_point(|&k| k <= start).checked_sub(1)?;
+            let at = theirs.binary_search_by_key(&j, |&(k, _)| k).ok()?;
+            one_window(i, j)?.then(|| theirs[at].1.clone())
+        };
+        let cells: SpeedSpans<T> = self
+            .nonempty_spans()
+            .map(|i| (i, shared(i).unwrap_or_default()))
+            .collect();
+        // A curve that has read its speeds already keeps its own cells.
+        let _ = self.memo.speed_spans.set(cells);
+        self
+    }
+
     /// **The curve's rounding scale, held with it**: `read`'s answer,
     /// asked once per curve value outside a symbolic session. The caller
     /// owes a `read` that is a function of this curve alone: the one
@@ -2505,9 +2645,10 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve2<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::NurbsCurve3;
-    use geom_core::spline::{KnotVector, Knots};
-    use geom_core::{Dual, Point3, Real, Sym};
+    use super::{NurbsCurve3, SPEED_PIECE_SPLITS, speed_cuts};
+    use geom_core::spline::{self, KnotVector, Knots, SpanLocate};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, Interval, Point3, Real, Sym};
     use test_utils::fuzz;
 
     /// A cubic whose net sways `±2` across its axis, at `f64`.
@@ -2767,9 +2908,14 @@ mod tests {
             max_terms: 64,
             max_degree: 8,
         };
-        let _ = with_session(budget, || (c.speed_lower_bound(), c.held_brackets()));
+        let _ = with_session(budget, || {
+            let _ = c.span_speed_upper_bounds();
+            (c.speed_lower_bound(), c.held_brackets())
+        });
         assert!(
-            c.memo.speed.get().is_none() && c.memo.brackets.get().is_none(),
+            c.memo.speed.get().is_none()
+                && c.memo.brackets.get().is_none()
+                && c.speed_cells().iter().all(|(_, cell)| cell.get().is_none()),
             "a session's read filled the memo"
         );
         let _ = c.speed_lower_bound();
@@ -2795,6 +2941,12 @@ mod tests {
         for of in [&c, &early] {
             assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
             assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
+            assert!(
+                of.speed_cells()
+                    .iter()
+                    .all(|(_, cell)| cell.get().is_some()),
+                "its spans"
+            );
             assert!(of.memo.accel.get().is_some(), "the acceleration bound");
             assert!(of.memo.accel_spans.get().is_some(), "its spans");
             assert!(of.memo.projection.get().is_some(), "the projection");
@@ -2818,8 +2970,8 @@ mod tests {
     }
 
     /// **A reader of one speed bound computes one**: each half of
-    /// [`crate::carrier_speed::speed_range`] is one pass over the net, on
-    /// a clamped spline and on a loop, and the pair after both is none.
+    /// [`crate::carrier_speed::speed_range`] cuts each span of the net
+    /// once, on a clamped spline and on a loop, and the pair after both none.
     /// Red where a half is read off the pair.
     #[test]
     fn a_reader_of_one_speed_bound_cuts_the_curve_once() {
@@ -2833,16 +2985,104 @@ mod tests {
         });
         let knots = (0..8).map(f64::from).collect();
         let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
-        for carrier in [
-            Curve3::Nurbs(Arc::new(swaying())),
-            Curve3::Periodic(Arc::new(lap)),
+        let clamped = swaying();
+        let spans = clamped.nonempty_spans().count() as u64;
+        for (carrier, spans) in [
+            (Curve3::Nurbs(Arc::new(clamped)), spans),
+            (Curve3::Periodic(Arc::new(lap)), 8),
         ] {
             let (above, sup) = speed_cuts::taken_by(|| speed_sup(&carrier));
             let (below, inf) = speed_cuts::taken_by(|| speed_inf(&carrier));
             let (both, range) = speed_cuts::taken_by(|| speed_range(&carrier));
-            assert_eq!((above, below, both), (1, 1, 0), "{:?}", carrier.kind());
+            assert_eq!(
+                (above, below, both),
+                (spans, spans, 0),
+                "{:?}",
+                carrier.kind()
+            );
             assert_eq!(range.0.get().to_bits(), inf.get().to_bits());
             assert_eq!(range.1.get().to_bits(), sup.get().to_bits());
+        }
+    }
+
+    /// A cubic of `spans` nonempty spans, uneven knots, its weights uneven
+    /// where `rational`.
+    fn long_net(spans: usize, rational: bool) -> NurbsCurve3<f64> {
+        let mut knots = vec![0.0; 4];
+        knots.extend((1..spans).map(|i| i as f64 + 0.3 * (i as f64).sin()));
+        knots.extend([spans as f64; 4]);
+        let points = (0..spans + 3)
+            .map(|i| i as f64)
+            .map(|s| Point3::new(s, 3.0 * (0.4 * s).sin(), (0.9 * s).cos()))
+            .collect();
+        let weights = (0..spans + 3)
+            .map(|i| {
+                if rational {
+                    [1.0, 2.5, 0.4][i % 3]
+                } else {
+                    1.0
+                }
+            })
+            .collect();
+        NurbsCurve3::new(KnotVector::clamped(knots, 3).unwrap(), points, weights).unwrap()
+    }
+
+    /// [`NurbsCurve3::length_upper_bound`] summed over every piece of the
+    /// net, each cut here.
+    fn length_over_all_pieces<T: SpanLocate>(c: &NurbsCurve3<T>, lo: T, hi: T) -> T {
+        let points: Vec<[T; 3]> = c.control().iter().map(|p| [p.x, p.y, p.z]).collect();
+        let weights = c.is_rational().then_some(c.weights());
+        let held = c.knot_values().values();
+        spline::speed_pieces_by_span(c.knot_values(), &points, weights, SPEED_PIECE_SPLITS)
+            .unwrap()
+            .iter()
+            .flat_map(|(i, pieces)| {
+                let at = move |j: usize| T::station(held[*i], held[*i + 1], j, pieces.len());
+                pieces.iter().enumerate().map(move |(j, piece)| {
+                    let covered = hi.min(at(j + 1)) - lo.max(at(j));
+                    piece.sup_norm() * covered.max(T::zero())
+                })
+            })
+            .fold(T::zero(), |acc, x| acc + x)
+    }
+
+    /// **An ask of a short stretch of a long net costs its own spans, once**:
+    /// of 200 spans a stretch across three cuts three, whichever clone
+    /// asks and however often, a stretch that shares one of them cuts the
+    /// one that is new, and the per-span and whole bounds cut the rest and
+    /// then none. What each answers is what the pieces of the whole net
+    /// sum to, bit for bit. On both arms, at `f64` and at `Interval`. Red
+    /// where the table is not held, is filled whole, or an ask reads a
+    /// span it is clear of.
+    #[test]
+    fn a_short_ask_of_a_long_net_cuts_its_own_spans_once() {
+        fn at<T: SpanLocate>(c: &NurbsCurve3<T>, bits: impl Fn(T) -> (u64, u64)) {
+            let early = c.clone();
+            let v = |x: f64| T::from_f64(x);
+            let ask = |of: &NurbsCurve3<T>, a: f64, b: f64| {
+                let (cut, length) = speed_cuts::taken_by(|| of.length_upper_bound(v(a), v(b)));
+                let whole = length_over_all_pieces(of, v(a.min(b)), v(a.max(b)));
+                assert_eq!(bits(length), bits(whole), "the length over [{a}, {b}]");
+                cut
+            };
+            let k = |i: usize| i as f64 + 0.3 * (i as f64).sin();
+            let (a, b) = (k(57) + 0.2, k(59) + 0.1);
+            assert_eq!(ask(c, a, b), 3, "the first ask");
+            assert_eq!(ask(c, b, a), 0, "the same stretch run back");
+            assert_eq!(ask(&early, a, b), 0, "a clone's ask");
+            assert_eq!(ask(c, b, k(60) + 0.1), 1, "a stretch sharing a span");
+            // Ending on a knot: the span past it is not reached.
+            assert_eq!(ask(c, k(100), k(101)), 1, "one span, end to end");
+            let (cut, spans) = speed_cuts::taken_by(|| c.span_speed_upper_bounds().unwrap());
+            assert_eq!((cut, spans.len()), (195, 200), "every span's bound");
+            let (cut, _) = speed_cuts::taken_by(|| early.speed_upper_bound());
+            assert_eq!(cut, 0, "the whole's bound after every span's");
+        }
+        for rational in [false, true] {
+            let c = long_net(200, rational);
+            at(&c, |x: f64| (x.to_bits(), 0));
+            let boxed = geom_core::scalar_map::Included::included::<Interval>(&c);
+            at(&boxed, |x: Interval| (x.lo().to_bits(), x.hi().to_bits()));
         }
     }
 

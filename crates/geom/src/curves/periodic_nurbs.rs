@@ -184,6 +184,9 @@ pub struct PeriodicNurbs3<T: Real> {
     /// Whether the carrier's parameter is the data's negated: the same
     /// loop run back.
     flipped: bool,
+    /// [`Self::run_opening`] of a loop run back, filled on first read: a
+    /// reversal, which mints no value but its negated knots.
+    run_back: OnceLock<NurbsCurve3<T>>,
     /// [`Self::held_scale`], filled on first read outside a symbolic
     /// session: a function of the fields above, which nothing mutates.
     scale: OnceLock<f64>,
@@ -204,6 +207,7 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             base: _,
             two_turns: _,
             flipped,
+            run_back: _,
             scale: _,
             projection: _,
             brackets: _,
@@ -316,6 +320,7 @@ impl PeriodicNurbs3<f64> {
             control,
             period,
             flipped: false,
+            run_back: OnceLock::new(),
             scale: OnceLock::new(),
             projection: OnceLock::new(),
             brackets: OnceLock::new(),
@@ -475,6 +480,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.clone(),
             two_turns: self.two_turns.clone(),
             flipped: !self.flipped,
+            run_back: OnceLock::new(),
             scale: OnceLock::new(),
             projection: OnceLock::new(),
             brackets: OnceLock::new(),
@@ -502,6 +508,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.walk_by(walk),
             two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
+            run_back: OnceLock::new(),
             scale: OnceLock::new(),
             projection: OnceLock::new(),
             brackets: OnceLock::new(),
@@ -521,6 +528,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.map_points(&f),
             two_turns: self.two_turns.map_points(&f),
             flipped: self.flipped,
+            run_back: OnceLock::new(),
             scale: OnceLock::new(),
             projection: OnceLock::new(),
             brackets: OnceLock::new(),
@@ -626,6 +634,19 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             net.weights().iter().rev().copied().collect(),
         )
         .unwrap_or_else(|e| unreachable!("a valid net reversed onto its negated knots: {e}"))
+    }
+
+    /// The two-turn opening in the carrier's sense, held with the loop:
+    /// what a clamped view is a cut of, and so what holds the speeds a
+    /// view and the next over the same knot spans both read
+    /// ([`NurbsCurve3::sharing_speeds`]).
+    fn run_opening(&self) -> &NurbsCurve3<T> {
+        if self.flipped {
+            self.run_back
+                .get_or_init(|| self.oriented(self.two_turns.clone()))
+        } else {
+            &self.two_turns
+        }
     }
 
     /// A certified lower bound on the speed over the whole loop
@@ -796,7 +817,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         if shift != 0.0 {
             piece = self.restated(&piece, shift, (s0, s1)).ok_or(refused(s0))?;
         }
-        Ok(self.oriented(piece))
+        Ok(self.oriented(piece).sharing_speeds(|| self.run_opening()))
     }
 
     /// `piece`, a cut of the two-turn opening, `shift` (whole turns) on:
@@ -1307,5 +1328,66 @@ mod tests {
             }
         }
         assert_eq!(read, 4 * 9 * 3);
+    }
+
+    /// **A clamped view reads the loop's own speeds on the spans it does not
+    /// cut**: over a span with both ends off the knots, the first view's
+    /// ask cuts each of its spans and the next view's only the windows that
+    /// its two knot insertions moved, as does another view over most of the
+    /// same knot spans. What a view answers is what its net answers built
+    /// anew. On the loop, on the loop run back, at `f64` and at `Interval`.
+    /// Past the two turns a view's knots are restated and its speeds are
+    /// its own. Red where a view shares no cell, and where one is shared
+    /// with a span that reads another window.
+    #[test]
+    fn a_view_reads_the_loops_speeds_on_the_spans_it_does_not_cut() {
+        use crate::curves::nurbs::speed_cuts;
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        /// The windows a cubic's full insertion moves at one end.
+        const MOVED: u64 = 3;
+        fn at<T: SpanLocate>(c: &PeriodicNurbs3<T>, bits: impl Fn(T) -> (u64, u64)) {
+            let (lo, _) = c.base_span();
+            let period = c.period().value_channel();
+            let ask = |a: f64, b: f64| {
+                let view = c.clamped_view((lo + a * period, lo + b * period)).unwrap();
+                let (cut, spans) = speed_cuts::taken_by(|| view.span_speed_upper_bounds().unwrap());
+                let anew = NurbsCurve3::new(
+                    view.knot_values().clone(),
+                    view.control().to_vec(),
+                    view.weights().to_vec(),
+                )
+                .unwrap();
+                let own = anew.span_speed_upper_bounds().unwrap();
+                assert_eq!(spans.len(), own.len());
+                for (k, (x, y)) in spans.iter().zip(&own).enumerate() {
+                    assert_eq!(bits(x.1), bits(y.1), "span {k} of the view [{a}, {b}]");
+                }
+                (cut, spans.len() as u64)
+            };
+            let (first, spans) = ask(0.137, 0.912);
+            assert!(
+                first == spans && spans > 40,
+                "the first view: {first} of {spans}"
+            );
+            let (again, _) = ask(0.137, 0.912);
+            assert!(
+                again <= 2 * MOVED,
+                "the same view again: {again} of {spans}"
+            );
+            let (beside, _) = ask(0.161, 0.853);
+            assert!(beside <= 2 * MOVED, "a view inside it: {beside}");
+            // An enclosure's restated knots can refuse the view.
+            if T::WITNESS == geom_core::Witness::Inexact {
+                let (past, spans) = ask(3.137, 3.912);
+                assert_eq!(past, spans, "a view whose knots are restated");
+            }
+        }
+        let c = PeriodicNurbs3::interpolate(&loop_points(61)).unwrap();
+        for c in [c.reversed(), c] {
+            at(&c, |x: f64| (x.to_bits(), 0));
+            let boxed = geom_core::scalar_map::Included::included::<Interval>(&c);
+            at(&boxed, |x: Interval| (x.lo().to_bits(), x.hi().to_bits()));
+        }
     }
 }
