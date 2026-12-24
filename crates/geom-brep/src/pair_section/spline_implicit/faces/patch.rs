@@ -44,9 +44,9 @@ pub(super) struct Patch {
     pub(super) off: f64,
     /// Whether each side of its rectangle bounds the face, so that no loop
     /// inside the face reaches it: `[about the axis, along the meridian]`,
-    /// each `[low, high]`. A pole or an apex is no such side. No reading
-    /// turns on that, so no row can tell it from a side that bounds: a loop
-    /// round one crosses the seam, where the face is held a whole turn, and
+    /// each `[low, high]`. A pole or an apex is no such side. No loop's
+    /// reading turns on that, though the sides are held to it: a loop round
+    /// one crosses the seam, where the face is held a whole turn, and
     /// a loop through one runs along a meridian there, so that neither the
     /// turn, which moves no point there, nor the meridian leaves the
     /// partner, the cell that holds the place is not regular, and the sweep
