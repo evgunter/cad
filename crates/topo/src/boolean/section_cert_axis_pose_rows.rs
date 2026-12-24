@@ -309,7 +309,7 @@ fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
             band(),
         );
         let empty = matches!(&s, Section::Components { parts, .. } if parts.is_empty());
-        let spent = matches!(&s, Section::Spent("ruling_cells"));
+        let spent = matches!(&s, Section::Spent(out) if out.cap().name() == "ruling_cells");
         let pinned = match measured(r) {
             Some(true) => empty,
             Some(false) => spent,

@@ -220,11 +220,22 @@ pub(crate) enum Read {
 pub(crate) enum RunStop {
     /// [`RUN_CUTS`] cuts, its budget.
     Cuts,
-    /// The cutter's floor, asked before the budget: nothing left to cut. Of a part, neither the
-    /// piece nor the cell it was read against halves, the `f64` grid itself
-    /// the bound; of a head, that, or a piece too short to matter
-    /// ([`gives_up`]).
+    /// The cutter's floor, asked before the budget ([`next_cut`]): nothing
+    /// left to cut. Of a part, neither the piece nor the cell it was read
+    /// against halves, the `f64` grid itself the bound; of a head, that, or
+    /// a piece too short to matter ([`gives_up`]).
     Floor,
+}
+
+/// **Whether a reading that has made `cuts` cuts makes the next**, whose
+/// `halves` are `None` where nothing is left to cut. The floor is asked
+/// before the budget: there is no cut there for one to buy.
+fn next_cut<T>(halves: Option<T>, cuts: u32) -> Result<T, RunStop> {
+    match halves {
+        None => Err(RunStop::Floor),
+        Some(_) if cuts >= RUN_CUTS => Err(RunStop::Cuts),
+        Some(halves) => Ok(halves),
+    }
 }
 
 /// A piece of a part: a stretch of its curve, or the part's one point.
@@ -1526,13 +1537,10 @@ pub(super) fn read_to_face<'a>(
                 cell_halves(&pair.cell, w).map(|cells| cells.map(|cell| (pair.piece.clone(), cell)))
             }
         };
-        // The floor before the budget: no cut is left for one to buy.
-        let Some(halves) = halves else {
-            return Read::Undecided(RunStop::Floor, (low, high_at));
+        let halves = match next_cut(halves, cuts) {
+            Ok(halves) => halves,
+            Err(stop) => return Read::Undecided(stop, (low, high_at)),
         };
-        if cuts >= RUN_CUTS {
-            return Read::Undecided(RunStop::Cuts, (low, high_at));
-        }
         for (piece, cell) in halves {
             let kept_low = (pair.low, pair.paid_at);
             place(cell, &piece, kept_low, region, &mut high, &mut live);
@@ -2043,12 +2051,10 @@ fn head_to(
         if gives_up(feet, face, region, rest(reached), length, window) {
             break RunStop::Floor;
         }
-        let Some([next, after]) = piece.halves() else {
-            break RunStop::Floor;
+        let [next, after] = match next_cut(piece.halves(), cuts) {
+            Ok(halves) => halves,
+            Err(stop) => break stop,
         };
-        if cuts >= RUN_CUTS {
-            break RunStop::Cuts;
-        }
         cuts += 1;
         stack.push(after);
         stack.push(next);
@@ -4180,9 +4186,10 @@ fn ask_whole(
 /// from above by the strata it was followed by ([`piece_within`]). One that
 /// ran out to its edge's leave ends past the band's top, so what its rest
 /// reads in the band is the rest's own. [`HeadStop`] is read by plain values
-/// and does not say whether the head was short; it says whether a budget or a
-/// floor names it. Each of `heads` is the end it was read from, where it reached and its
-/// stop, `None` where no head was read from that end ([`Split::Rest`]).
+/// and does not say whether the head was short; it says whether a budget or
+/// a floor names it. Each of `heads` is the end it was read from, where it
+/// reached and its stop, `None` where no head was read from that end
+/// ([`Split::Rest`]).
 fn short_head(
     pair: AskedPair,
     rest: &Rest<'_, Interval>,
@@ -5715,6 +5722,19 @@ pub(super) mod rows {
     /// Red where every head is taken as short that was read within the
     /// level it is followed to, where one stopped on its cuts is taken as
     /// short wherever it reached, or where none is.
+    /// Both readings that cut take their next cut here, so one that ends
+    /// at its floor and its budget at once is the floor's in either.
+    #[test]
+    fn a_reading_at_its_floor_with_its_cuts_spent_is_the_floors() {
+        use super::{RUN_CUTS, RunStop, next_cut};
+        let floor: Option<()> = None;
+        for cuts in [0, RUN_CUTS] {
+            assert_eq!(next_cut(floor, cuts), Err(RunStop::Floor));
+        }
+        assert_eq!(next_cut(Some(()), RUN_CUTS), Err(RunStop::Cuts));
+        assert_eq!(next_cut(Some(()), RUN_CUTS - 1), Ok(()));
+    }
+
     #[test]
     fn a_head_stopped_short_of_its_leave_is_told_from_one_that_ran_out_to_it() {
         use super::HeadStop::{Inside, Leave, Past};

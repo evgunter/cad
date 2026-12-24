@@ -164,21 +164,24 @@ const KNOTS: Counted = Counted {
 /// no break where the path lands on a side. Each halves the spans that
 /// miss, so the last round's are `2⁻²⁴` of the chain's.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// where the path lands on a side, spending it picks the image that breaks
-/// at its landings, built under [`IMAGE_ROUNDS`]. That one waits because a
-/// break at every landing makes edges refuse that certify: limb 3 links no
-/// tube along a side of the wall
-/// (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
-/// A path that lands nowhere has no second build: this one is its last,
-/// and spending it refuses as [`IMAGE_ROUNDS`] does.
+/// **What spending it does is the path's to say**, and
+/// [`UNBROKEN_KNOTS`]'s alike (`docs/DESIGN.md` `[failure]`):
+///
+/// - Where the path lands on a side, it is part of the construction, and no
+///   cap: it picks the image that breaks at its landings, built under
+///   [`IMAGE_ROUNDS`]. That one waits because a break at every landing makes
+///   edges refuse that certify: limb 3 links no tube along a side of the
+///   wall
+///   (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
+/// - Where the path lands nowhere, there is no second build: it is a cap,
+///   and refuses as [`IMAGE_ROUNDS`] does.
+///
+/// So a factor may raise it on a path of the second kind alone
+/// (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 pub(crate) const UNBROKEN_ROUNDS: Cap = Cap::new(&ROUNDS, 24);
 
-/// The most knots the first build adds to its chain's (D9).
-///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// spent, it picks the image that breaks at its landings, as
-/// [`UNBROKEN_ROUNDS`] does.
+/// The most knots the first build adds to its chain's (D9): a
+/// construction's bound or a cap, by the path, as [`UNBROKEN_ROUNDS`] is.
 pub(crate) const UNBROKEN_KNOTS: Cap = Cap::new(&KNOTS, 4096);
 
 /// The most rounds of knot insertion (D9) in the second build, which
@@ -290,10 +293,7 @@ impl core::fmt::Display for WallImageStop {
             ),
             Self::Spent(out) => write!(
                 f,
-                "the image was still being refined towards the carrier's path on the wall when \
-                 the kernel's bound of {} {} ran out",
-                out.allowed(),
-                out.cap().unit()
+                "the image was still being refined towards the carrier's path on the wall when {out}"
             ),
         }
     }
@@ -947,10 +947,11 @@ where
         let mut work = Work::new(rounds, most);
         let mut chain = spans.clone();
         on_line.clear();
-        // The last round's largest miss: a chain refined until its
+        // The last round's largest miss. A chain refined until its
         // collocation no longer solves (knots a rounding apart, at a
-        // tight tolerance) can be refined no further, and is refused as
-        // one that still misses there, not as a fit that failed.
+        // tight tolerance) is at the floor as one that no knot halves is:
+        // the `f64` grid ends it, and no bound buys it a round. So it is
+        // refused as one that still misses there, not as a fit that failed.
         let mut missed: Option<f64> = None;
         let stalled =
             |missed: Option<f64>| missed.map_or(ImageRefusal::Fit, |worst| at_floor(worst, band));

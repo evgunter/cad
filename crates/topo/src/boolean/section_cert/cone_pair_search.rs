@@ -1118,7 +1118,8 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
         Section::Components { parts, single } => (parts.clone(), *single),
         // A sweep out of cells is owed an answer where a tangency is ruled
         // out, as a refusal at the band is.
-        &Section::Spent(name) => {
+        Section::Spent(cap) => {
+            let name = cap.cap().name();
             if !matches!(back, Section::Tangent(_) | Section::Spent(_)) {
                 bad.push(format!("one order R-spent, the other {back:?}"));
             }
@@ -1356,7 +1357,7 @@ pub(super) fn dump_line(
             format!(r#"{{"parts": [{}], "single": {single}}}"#, parts.join(", "))
         }
         Section::Tangent(name) => format!("\"R-tan {name}\""),
-        Section::Spent(name) => format!("\"R-spent {name}\""),
+        Section::Spent(cap) => format!("\"R-spent {}\"", cap.cap().name()),
         other => format!("\"{}\"", format!("{other:?}").replace('"', "")),
     };
     format!(

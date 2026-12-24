@@ -157,7 +157,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                     | SectionError::Pinched { .. }
                     | SectionError::Unordered { .. }
                     | SectionError::NoMarch { .. }
-                    | SectionError::SweepSpent(_)
+                    | SectionError::Spent(_)
                     | SectionError::Unaccounted { .. }),
                 ) => unreachable!(
                     "the plane × torus closed form raises its ring guard, its axis rows' \

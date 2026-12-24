@@ -802,6 +802,12 @@ pub enum SsiError {
     /// off its wall is located instead, at every parameter it stands off
     /// at: `certify::located_image_refusal`.)
     WallImage(crate::WallImageStop),
+    /// The pair's closed-form section, which seeds the march and counts
+    /// its branches, ran out of a cap of the kernel's
+    /// ([`crate::SectionError::Spent`]). It reads the pair's region and
+    /// never the caller's domain, so no knob of the door moves it, as the
+    /// seeding subdivision's ([`Self::CellBudget`]) does.
+    SectionSpent(geom_core::work::RanOut),
     /// Limb 2 has no certified net of the carrier over a span of its
     /// interval ([`crate::CarrierEnclosureRefusal`]): the carrier's
     /// kind and the span, from the one door every composite reads a
@@ -1376,6 +1382,10 @@ impl core::fmt::Display for SsiError {
                 "ssi: the Hermite candidate between two crossings is no branch ({what})"
             ),
             Self::WallImage(stop) => write!(f, "ssi: {stop}"),
+            Self::SectionSpent(out) => write!(
+                f,
+                "ssi: the pair's section was not read whole: {out} with the reading unfinished"
+            ),
             Self::CarrierEnclosure(r) => write!(f, "ssi: {r}"),
             Self::CarrierDomain(r) => write!(f, "ssi: {r}"),
             Self::ChartRow { source } => write!(
@@ -1586,10 +1596,7 @@ impl SsiError {
                 what: "the cone pair's ruling sweep reads disagree, so its section is not \
                        accounted",
             },
-            // The sweep is the pair's exhaustiveness count, by cells.
-            E::SweepSpent(cap) => Self::CellBudget {
-                budget: cap.allowed(),
-            },
+            E::Spent(cap) => Self::SectionSpent(cap),
             E::Size { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's section circle is past what the representation \
                        carries",
@@ -1639,6 +1646,20 @@ impl SsiError {
         self.end(reading).render(reading)
     }
 
+    /// **The cap this refusal stands on**, where it is one no knob of a
+    /// door moves and no margin reads: a wall image's work, or the pair's
+    /// section's. For a reader that tells such a cap from the refusals it
+    /// takes together.
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::WallImage(crate::WallImageStop::Spent(out)) | Self::SectionSpent(out) => {
+                Some(*out)
+            }
+            _ => None,
+        }
+    }
+
     /// **[`Self::ending`]'s [`End`]**, which the standing of a door that
     /// carries this refusal reads too (`crate::recourse::Decision::standing`).
     /// A refusal of a caller's knobs at the SSI door itself (a march
@@ -1664,7 +1685,7 @@ impl SsiError {
             Self::WallImage(crate::WallImageStop::AmbiguousBranch { .. }) => {
                 End::lever(crate::AMBIGUOUS_BRANCH_ENDING)
             }
-            Self::WallImage(crate::WallImageStop::Spent(_)) => {
+            Self::WallImage(crate::WallImageStop::Spent(_)) | Self::SectionSpent(_) => {
                 End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE)
             }
             // The search's one lever ([`OneArcRefusal::ending`]).
@@ -5973,7 +5994,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 56;
+    const ARMS: usize = 57;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -6036,6 +6057,7 @@ mod ending_tests {
             SsiError::CarrierDomain(_) => 53,
             SsiError::WallImage(_) => 54,
             SsiError::HermiteCandidate { .. } => 55,
+            SsiError::SectionSpent(_) => 56,
         }
     }
 
@@ -6445,6 +6467,13 @@ mod ending_tests {
                 SsiError::WallImage(crate::WallImageStop::Spent(
                     geom_core::work::Allowed::fixed(crate::carrier_image::IMAGE_ROUNDS).ran_out(24),
                 )),
+            ),
+            (
+                "section, out of cells",
+                SsiError::SectionSpent(
+                    geom_core::work::Allowed::fixed(crate::pair_section::ruling::CELLS)
+                        .ran_out(1 << 15),
+                ),
             ),
             (
                 "chart speed",

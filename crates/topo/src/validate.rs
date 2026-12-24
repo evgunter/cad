@@ -3997,6 +3997,11 @@ const TWO_SHEETS: &str = "two sheets of its spline face are farther apart than t
      and both within the tolerance band's reach of the curve, so which sheet the curve lies on \
      is not fixed";
 
+/// Why an edge has no image on its spline face whose refinement reached a
+/// cap of the kernel's, on every door that reads one.
+const IMAGE_SPENT: &str =
+    "the kernel ran out of work before its spline face's image of the curve was fine enough";
+
 /// Why a wall has no image of a curve, by where the image stopped
 /// (`geom_brep::WallImageStop`): off every sheet of the face is `off`,
 /// the caller's word for a curve its description misplaces; off the
@@ -4012,9 +4017,7 @@ fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'st
             every_sheet: false, ..
         } => geom_core::undecided!("whether another sheet of its spline face holds the curve"),
         geom_brep::WallImageStop::AmbiguousBranch { .. } => TWO_SHEETS,
-        geom_brep::WallImageStop::Spent(_) => {
-            "the kernel ran out of work before its spline face's image of the curve was fine enough"
-        }
+        geom_brep::WallImageStop::Spent(_) => IMAGE_SPENT,
     }
 }
 
@@ -4095,6 +4098,7 @@ pub(crate) fn classify_certify(
         // An incidence refusal, decided or escalated, reads its reason
         // off the one table, by what was read.
         CertifyError::Incidence(refusal) => incidence_reason(refusal.read()),
+        CertifyError::ImageSpent { .. } => IMAGE_SPENT,
         CertifyError::NoGeneralLane { .. } => {
             "it is on its face but is none of the face's own curves, and the kernel cannot yet \
              write where such a curve sits on that face"
@@ -4296,6 +4300,7 @@ pub(crate) fn classify_certify(
             | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
             | CertifyError::StatedImageUnsettled
+            | CertifyError::ImageSpent { .. }
             | CertifyError::NoGeneralLane { .. }
             | CertifyError::Incidence(_)
             | CertifyError::ResidualExceeded { .. }

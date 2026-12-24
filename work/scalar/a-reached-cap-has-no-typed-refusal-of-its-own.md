@@ -409,7 +409,7 @@ than it did.
 
 | Site | The floor | The cap |
 |---|---|---|
-| `pair_section/ruling.rs` | `SectionError::Escalated`, the margin of the cell that can be halved no further | `SectionError::SweepSpent`, with the token of `CELLS` |
+| `pair_section/ruling.rs` | `SectionError::Escalated`, the margin of the cell that can be halved no further | `SectionError::Spent`, with the token of `CELLS` |
 | `topo` `clearance.rs` | `EngineRefusal::Floor`, at a `CellFloor` (`Cell`, `Run`, `Head`, `Witness`) | `EngineRefusal::Budget`, a `CellBudget` (`Depth`, `Pairs`, `HeadCuts`, `WitnessCells`) |
 | `editor-core` `drive.rs` | `RefusalReason::Resolution` | `RefusalReason::Budget` (`Depth`, `Leaves`) |
 | `carrier_image.rs` | `ImageRefusal::Miss`, where no span can take a knot | `WallImageStop::Spent`, with the token of the build's rounds or knots |
@@ -427,6 +427,16 @@ than it did.
   the count (`image_rounds`, `image_knots`) and not the build. When the factor
   arrives, a path with no landing has to go on under the caps, and the first
   build's bounds must not be scaled.
+- **A new variant reaches the catch-alls below it.** Taking the spent cap out
+  of `Escalated` and `Miss` left it to every `Err(e) =>` that had been written
+  when the variant could not hold work that ran out: STEP import called it a
+  construction not written, the SSI door its own cell budget, the edge
+  certificate a lane "not yet" there, and the Boolean's certificate a pair with
+  no arm. Each now names it, and it stands as the kernel's limit from the sweep
+  or the image to the public refusal. Where a door reads several refusals as
+  one, `CarryError::ran_out` and `SsiError::ran_out` tell a cap from the rest.
+  A unit that splits another stop reads the consumers that swallow it as well
+  as the ones that branch on it.
 
 ### For unit 6: how far the allowance would travel
 
@@ -486,5 +496,10 @@ a refusal or a value that other readers share. They are left for unit 6.
   (`least_distance`) reads an exhausted depth as a stall, and ends as
   `BandGap`. An injectivity pair at its depth budget is `Uncertified`. Mending
   either can move a verdict, so neither is a change of words.
-- **A cap with its token in prose only:** `FallbackExtentUnsupported` stands
-  `Limit` and names its cap in its sentence.
+- **One edge's certificate and one arc's reading:** `geom-brep`'s
+  `edge_wedge.rs` (`SPAN_HALVINGS` or the walk's `SPAN_STATIONS`, both told as
+  the rung's margin, in the band), and `topo/spline_arc.rs`'s `short_of_as`
+  (`MAX_DEPTH` with an end that is not short, both `false`).
+- **A spent count told as a broken reading:** `SsiError::CellBudget` under a
+  pair's whole reading is `SectionError::Unaccounted`, which aborts
+  (`pair_section.rs`, `whole_reading_refused`).

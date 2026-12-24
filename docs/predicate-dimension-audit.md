@@ -2660,7 +2660,9 @@ Flagged, NOT fixed here (dispositions):
   `geom-brep/src/ssi/certify.rs` `image_miss`, under
   `ssi_wall_image_miss`: a wall image's largest miss of its foot path,
   sampled midway between its feet, in metres, where the image has
-  already refused past its cap (`carrier_image`'s `ImageRefusal::Miss`).
+  already refused as one no knot refines (`carrier_image`'s
+  `ImageRefusal::Miss`). One that ran out of rounds or knots is refused by
+  that cap, and its miss is not read.
   A length, so `Margin::of` would fit it dimensionally. What keeps it
   off the logged doors is WHAT it decides, F21's shape:
   - It states nothing. The image is refused whatever the reading says.

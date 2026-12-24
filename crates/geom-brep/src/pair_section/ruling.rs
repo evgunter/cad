@@ -67,10 +67,10 @@
 //! cone off the apex, so the pieces settle once they are small beside
 //! that. **A read that still does not settle** — a piece at the floor or
 //! past the read's own bound on cells ([`WINDING_CELLS`]), a branch cell
-//! `Δ` decides at no cut, a sum in band of half a turn — claims nothing: the loop's partner winding is unclaimed,
-//! which every reader takes as weaker, never wrong, and the sweep records
-//! what stopped it (`Sweep::unclaimed`). It never refuses the
-//! section.
+//! `Δ` decides at no cut, a sum in band of half a turn — claims nothing:
+//! the loop's partner winding is unclaimed, which every reader takes as
+//! weaker, never wrong, and the sweep records what stopped it
+//! (`Sweep::unclaimed`). It never refuses the section.
 //!
 //! Every cell is decided at the band through `k_stats` (D4). A cell no
 //! test settles is split, down to a floor, where it escalates on its own
@@ -94,10 +94,12 @@ use crate::ExtentBall;
 /// on the poses measured, coarse enough to cost nothing beside them.
 const START: usize = 32;
 /// The most cells one sweep reads before it refuses a cell it could
-/// still split: the deepest sweep of the cylinder rows read under a
+/// still split. Every cell read is charged and the cap is asked only at a
+/// split, so a sweep that reaches it with cells still to read has read
+/// more. The deepest sweep of the cylinder rows read under a
 /// thousand, so the cap is thirty-fold headroom and bounds an in-band
 /// pose's cost.
-const CELLS: Cap = Cap::new(
+pub(crate) const CELLS: Cap = Cap::new(
     &Counted {
         name: "ruling_cells",
         unit: "cells of the ruling's turn",
@@ -1545,7 +1547,7 @@ impl From<SweepRefusal> for crate::intersect::SectionError {
     fn from(e: SweepRefusal) -> Self {
         match e {
             SweepRefusal::Escalated(diag) => Self::Escalated(diag),
-            SweepRefusal::Spent(cap) => Self::SweepSpent(cap),
+            SweepRefusal::Spent(cap) => Self::Spent(cap),
             SweepRefusal::Inconsistent(cause) => Self::Unaccounted {
                 cause: cause.to_owned(),
             },
@@ -1897,6 +1899,11 @@ fn cut_noded<T: Real>(
     Ok(arcs)
 }
 
+/// Whether `cell` is as narrow as the sweep reads ([`FLOOR`]).
+fn at_floor<T: Decide>(cell: &Cell<T>) -> bool {
+    cell.width() <= FLOOR
+}
+
 /// **What stops a cell no test settled from being split.**
 #[derive(Clone, Copy, Debug)]
 enum Stuck {
@@ -2036,7 +2043,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// where nothing does. The floor is asked first: no cap cuts a cell
     /// that stands there.
     fn stuck(&self, cell: &Cell<T>) -> Option<Stuck> {
-        if cell.width() <= FLOOR {
+        if at_floor(cell) {
             Some(Stuck::Floor)
         } else if self.work.admits(1) {
             None
@@ -2841,7 +2848,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         let cell = piece.cell();
         self.spend();
         // The floor first, as [`Self::stuck`].
-        if cell.width() <= FLOOR {
+        if at_floor(&cell) {
             return Err(why);
         }
         if self.work.spent() > WINDING_CELLS {

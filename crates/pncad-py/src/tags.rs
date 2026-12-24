@@ -2545,6 +2545,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::C0KnotUnsplit { .. } => "c0_knot_unsplit",
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
+        StepImportError::BuildSpent { .. } => "build_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
 }

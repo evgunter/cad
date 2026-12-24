@@ -5923,6 +5923,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::OperandNotFinite { .. }
         | E::ExhaustivenessInconclusive(_)
         | E::CellBudget { .. }
+        | E::SectionSpent(_)
         | E::StepBudget { .. }
         | E::FloorUnresolvable(_)
         | E::SettlingUnresolvable(_)

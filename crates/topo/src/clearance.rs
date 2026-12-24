@@ -2367,9 +2367,14 @@ pub enum CellBudget {
 
 /// **Which search could cut no finer**: nothing it still had to cut has a
 /// midpoint strictly between its ends on the `f64` grid, or, of a head,
-/// is long enough to matter to the band. No budget moves it, so it is
-/// asked before every one of [`CellBudget`]'s, and a search stopped by
-/// both is stopped here.
+/// is long enough to matter to the band. No budget moves it.
+///
+/// A search that cuts one thing at a time asks this of it before its
+/// budget, so one stopped by both there is stopped here. Two are not:
+/// the wholeness search has many cells live, and is
+/// [`CellBudget::WitnessCells`]'s while any is ([`Self::Witness`]); and an
+/// injectivity pair cut on past the walk's depth floor keeps the depth's
+/// refusal, the first it met, whatever stops it further down.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CellFloor {
     /// The walk's cell pair: its midpoint on the split axis lands on an

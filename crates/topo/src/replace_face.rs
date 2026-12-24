@@ -1053,6 +1053,14 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. }
             | Self::TogetherAxialMeetingLine { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            // A march or an image that reached a cap of the kernel's: a
+            // limit of its work, and no arm not built.
+            Self::EdgeSection {
+                verdict:
+                    crate::offset_derive::SectionVerdict::Ssi(e)
+                    | crate::offset_derive::SectionVerdict::FromMiddle(e),
+                ..
+            } if e.ran_out().is_some() => Ok(geom_core::ladder::Refusal::Unsettled),
             // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
             // offset's radius past the range, and a section's size past
             // it, take the inner refusal's own standing, as a section's
@@ -1071,7 +1079,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 verdict:
                     crate::offset_derive::SectionVerdict::Closed(
                         refused @ (geom_brep::SectionError::Size { .. }
-                        | geom_brep::SectionError::SweepSpent(_)),
+                        | geom_brep::SectionError::Spent(_)),
                     ),
                 ..
             } => refused.refusal(),
@@ -3396,7 +3404,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 | geom_brep::SectionError::ApexStandOff(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
-                spent @ geom_brep::SectionError::SweepSpent(_) => ReplaceFaceError::EdgeSection {
+                spent @ geom_brep::SectionError::Spent(_) => ReplaceFaceError::EdgeSection {
                     edge,
                     kind,
                     other_kind,
@@ -3940,7 +3948,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         | geom_brep::SectionError::ApexStandOff(source) => {
             ReplaceFaceError::Escalated { source }
         }
-        spent @ geom_brep::SectionError::SweepSpent(_) => refused(SectionVerdict::Closed(spent)),
+        spent @ geom_brep::SectionError::Spent(_) => refused(SectionVerdict::Closed(spent)),
         // As at `neighbour_section`: every other variant is answered
         // inside `route_pose` and never returned.
         other @ (geom_brep::SectionError::WrongLane { .. }

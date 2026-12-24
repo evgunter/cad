@@ -446,7 +446,7 @@ fn a_general_torus_pose_is_read_from_its_march() {
         certify_section_pair(&unmarched, false, band(), |_| Sheet::Not, at(None, None)),
         Err(Refusal::NoLane("f64"))
     );
-    // A count whose sweep ran out of its cap refuses naming the cap, and
+    // A count whose sweep ran out of its cap refuses as the cap, and
     // no tangency: it read no margin.
     let cap = geom_core::work::Cap::new(
         &geom_core::work::Counted {
@@ -455,17 +455,32 @@ fn a_general_torus_pose_is_read_from_its_march() {
         },
         8,
     );
-    let spent = of_pair_section::<f64>(
-        &Err(geom_brep::SectionError::SweepSpent(
-            geom_core::work::Allowed::fixed(cap).ran_out(8),
-        )),
-        band(),
-        |_| panic!("a refused section is not marched"),
-    );
+    let out = geom_core::work::Allowed::fixed(cap).ran_out(8);
+    let spent = of_pair_section::<f64>(&Err(geom_brep::SectionError::Spent(out)), band(), |_| {
+        panic!("a refused section is not marched")
+    });
     assert_eq!(
         certify_section_pair(&spent, false, band(), |_| Sheet::Not, at(None, None)),
-        Err(Refusal::Spent("a_rows_cells"))
+        Err(Refusal::Spent(out))
     );
+    // So does one whose march ran out of a cap, where any other refusal of
+    // the march is a march that refused.
+    let marched = |stop| {
+        of_carried::<f64>(Err(&geom_brep::CarryError::Refused(
+            geom_brep::CarryRefusal::March(geom_brep::SsiError::WallImage(stop)),
+        )))
+    };
+    assert!(matches!(
+        marched(geom_brep::WallImageStop::Spent(out)),
+        Section::Spent(cap) if cap == out
+    ));
+    assert!(matches!(
+        marched(geom_brep::WallImageStop::AmbiguousBranch {
+            t: 0.0,
+            apart: 1.0
+        }),
+        Section::Unmarched
+    ));
     // About `(1, 0, 0)` the second core passes `(3, 0, 0)` and
     // `(−1, 0, 0)`, each a unit from the first core along a common normal:
     // the tubes touch there, a tangency the critical gap decides.

@@ -1041,10 +1041,9 @@ pub(crate) fn embedding_refusal_said(
 
 /// The ending of a refusal of an op's embedding question over
 /// faces it moved (the cavity's here, a drafted wall's in
-/// [`crate::draft`]):
-/// a refinement the band, a budget or the `f64` grid stopped is ended by the op's
-/// own `lever`, a
-/// carrier or touching pair no certificate reads yet is not yet built,
+/// [`crate::draft`]): a refinement the band, a budget or the `f64` grid
+/// stopped is ended by the op's own `lever`, a carrier or touching pair no
+/// certificate reads yet is not yet built,
 /// and a scope with no face or a chart that did not evaluate is the
 /// op's defect, since the op built every chart it hands the engine.
 pub(crate) fn embedding_refusal_ending(

@@ -155,6 +155,50 @@ fn a_refused_carry_renders_as_its_refusal() {
     }
 }
 
+/// **A cap reached reading a pair's section is never "not yet"**: the germ
+/// pair stands as the kernel's limit and ends on its last resort, whether
+/// the reading ran out or the march did, and every other cause stands "not
+/// yet".
+#[test]
+fn a_cap_reached_under_a_germ_pairs_section_stands_as_the_kernels_limit() {
+    use geom_core::ladder::Refusal;
+    use geom_core::work::{Allowed, Cap, Counted};
+    const CAP: Cap = Cap::new(
+        &Counted {
+            name: "a_rows_cells",
+            unit: "cells",
+        },
+        8,
+    );
+    let out = Allowed::fixed(CAP).ran_out(8);
+    let pair = |why| BooleanError::GermSectionUnbuilt {
+        a_face: crate::FaceKey::default(),
+        a_kind: SurfaceKind::Torus,
+        b_face: crate::FaceKey::default(),
+        b_kind: SurfaceKind::Cylinder,
+        why,
+    };
+    let image = || geom_brep::SsiError::WallImage(geom_brep::WallImageStop::Spent(out));
+    for why in [
+        SectionUnbuilt::Refused(geom_brep::SectionError::Spent(out)),
+        SectionUnbuilt::Carry(CarryRefusal::March(image())),
+        SectionUnbuilt::Carry(CarryRefusal::SideRow(image())),
+    ] {
+        let e = pair(why);
+        assert!(matches!(e.refusal(), Ok(Refusal::Unsettled)), "{e:?}");
+        let text = e.render(Reading::Build);
+        assert!(
+            text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE)
+                && text.contains("the kernel's bound of 8 cells ran out"),
+            "{text}"
+        );
+    }
+    for (name, why) in SectionUnbuiltKind::iter().flat_map(samples) {
+        let e = pair(why);
+        assert!(matches!(e.refusal(), Ok(Refusal::Limit)), "{name}");
+    }
+}
+
 /// **The spans of a door-ended arm's text a filed row owns**, admitted
 /// the shared way (`test_utils::refusal::problems_admitting`): an
 /// admission whose span the text no longer holds is itself a problem.
