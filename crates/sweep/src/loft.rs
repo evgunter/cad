@@ -2245,7 +2245,7 @@ mod undecided_tests {
             "whether loft section 3's plane faces along the stack from section 2",
             SIZED,
         );
-        for ((source, near), far) in readings(LoftRead::Stacking.key())
+        for ((source, near), far) in readings(LoftRead::Stacking.erased())
             .into_iter()
             .zip(near)
             .zip(far)
@@ -2282,7 +2282,7 @@ mod undecided_tests {
             loop_index,
             segment,
         };
-        for ((source, corner), apart) in readings(LoftRead::CornerPinned.key())
+        for ((source, corner), apart) in readings(LoftRead::CornerPinned.erased())
             .into_iter()
             .zip(corner)
             .zip(apart)
