@@ -4237,6 +4237,9 @@ pub(in crate::boolean) mod tests {
                 Some((question, escalation.erased())),
                 "{reading:?}"
             );
+            if let Some(words) = crate::decision_words(reading.erased()) {
+                assert_eq!(words, question.subject(), "{reading:?}");
+            }
         }
     }
 

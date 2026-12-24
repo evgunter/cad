@@ -54,7 +54,7 @@ afterwards.**
    takes the typed fact the site already branched on (a cover, the
    upstream decided reading), never a `BooleanDecision`. Lower errors
    that throw their producer away today are fixed at their source:
-   `geom_brep::SectionError::Escalated(Indeterminate)`, `MeetKind`,
+   `geom_brep::SectionError::Escalated` (done), `MeetKind`,
    `Placed::NappeGap`.
 4. **`DeclarationRead` stops doing two jobs.** It is minted under one
    question and used as a lookup of the pair's glue class (`recl.rs`,
@@ -126,7 +126,8 @@ return the typed escalation. `join.rs`'s
   the pair is, at the decide call.
 - `FanRead::ShareApex` (`fan::cones_share_apex`): `Section` in `join.rs`'s
   arm and its straight lane, `Join` in its `two_rulings`. Split: the door
-  takes its caller's reading, and the second is `GermJoinRead::ShareApex`.
+  takes its caller's reading: the straight lane's is
+  `GermJoinRead::ConesShareApex`, and the second is `GermJoinRead::ShareApex`.
 - `carrier_distance::departure`'s side: `SectorSide` in `departure_code`,
   `Sectors` in `wall_side`. Split: the door takes its caller's reading,
   `SectorPairRead::{FaceDeparture, WallDeparture}`, and `DepartureRefusal`
