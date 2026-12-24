@@ -311,8 +311,9 @@ class TestLoftMatch(unittest.TestCase):
         # rectangle drawn again as a circle keeps its step and draws
         # pieces 0 and 1 alone.
         loft = self.doc.insert(self.loft(LoftMatch.struts([(s, None) for s in self.struts()])))
-        ids = [list(row) for row in self.doc.step_ids(self.base)]
-        self.doc.apply(DocEdit.set_program(self.base, [circle((0 * m, 0 * m), 9 * m)], ids))
+        disc = circle((0 * m, 0 * m), 9 * m)
+        keep = {disc.step: self.doc.step_ids(self.base)[0][0]}
+        self.doc.apply(DocEdit.set_program(self.base, disc, [keep]))
         rows = [r.node for r in self.doc.last_maintenance if r.variant == "stranded_strut"]
         self.assertEqual(rows, [loft] * 3, "the struts on pieces 2, 3 and 3")
 
