@@ -352,16 +352,24 @@ pub enum Subject {
     ///
     /// Issued by [`tool_status`], once per batch.
     Tool,
+    /// **The drag in flight and the number it was moved to** — retired by
+    /// the drag's next move, whatever that move says. A move refused for
+    /// a number its value cannot take is about that number, and the next
+    /// move is the person asking for another.
+    ///
+    /// Issued by [`drag_status`], on every batch that moves one.
+    Drag,
 }
 
-/// **Three of the six subjects are observationally identical on the
+/// **Three of the seven subjects are observationally identical on the
 /// LINE today**, and saying so is part of the vocabulary rather than a
 /// caveat on it. It is a statement about messages: a badge is retired
 /// by the state it reads changing and asks no issuer for anything.
 ///
-/// [`Subject::Camera`], [`Subject::Cursor`] and [`Subject::Tool`] have
-/// [`StatusUpdate::Expire`] issuers ([`fold_status`], [`cursor_status`]
-/// and [`tool_status`]), so a message wearing any of them is retired by
+/// [`Subject::Camera`], [`Subject::Cursor`], [`Subject::Tool`] and
+/// [`Subject::Drag`] have [`StatusUpdate::Expire`] issuers
+/// ([`fold_status`], [`cursor_status`], [`tool_status`] and
+/// [`drag_status`]), so a message wearing any of them is retired by
 /// an event and a row can see the difference. [`Subject::Document`],
 /// [`Subject::Display`] and [`Subject::Preferences`] have none, so
 /// nothing yet distinguishes them: each is swept by
@@ -377,7 +385,7 @@ pub enum Subject {
 ///
 /// **Deliberately partial, and told when [`Subject`] grows.** Nothing
 /// forces this list to be complete — completeness is what it does not
-/// claim, and the three above belong out of it. What the
+/// claim, and the three without an issuer belong out of it. What the
 /// `partial_mirror!` invocation below forces
 /// (`crates/viewer/src/vocab.rs` declares the macro) is that every
 /// subject is either offered at a seat of this list or named there as
@@ -388,12 +396,16 @@ pub enum Subject {
 /// suite's own row over this list holds a different direction — that
 /// the ones named here are the ones the policies it calls actually
 /// issue — and cannot see a policy it does not call.
-pub const SUBJECTS_WITH_AN_EXPIRY_ISSUER: [Subject; 3] =
-    [Subject::Camera, Subject::Cursor, Subject::Tool];
+pub const SUBJECTS_WITH_AN_EXPIRY_ISSUER: [Subject; 4] = [
+    Subject::Camera,
+    Subject::Cursor,
+    Subject::Tool,
+    Subject::Drag,
+];
 
 partial_mirror! {
     Subject, bare SUBJECTS_WITH_AN_EXPIRY_ISSUER,
-    offered [Camera, Cursor, Tool],
+    offered [Camera, Cursor, Tool, Drag],
     absent [
         Document => "its event is the next act the document ACCEPTS, \
                      which nothing marks yet; what sweeps it today is \
@@ -480,6 +492,12 @@ pub enum Retold {
 }
 
 impl Message {
+    /// The same words, about `subject`.
+    #[must_use]
+    fn about(self, subject: Subject) -> Self {
+        Self { subject, ..self }
+    }
+
     /// A message about `subject`, in `text`'s own words — with any
     /// [`NOTICE_MARK`] in them rewritten to the within-a-notice mark —
     /// and whether anything will say it again.
@@ -808,6 +826,12 @@ pub fn acts(op: &SessionOp) -> bool {
         // the act, and closing it after a refusal must not wipe the
         // refusal it closed on.
         SessionOp::ShowBefore { .. } => false,
+        // A move of a drag is the drag going on: what was said since it
+        // began (an undo refused because it is open) still stands, and
+        // what an earlier move was refused for goes by [`drag_status`].
+        SessionOp::PreviewGesture { .. }
+        | SessionOp::PreviewVariableGesture { .. }
+        | SessionOp::PreviewFreeMove { .. } => false,
         // select-pick: admitted — `acts` reads the op: a select is an act
         SessionOp::Select(_)
         | SessionOp::Follow(_)
@@ -830,9 +854,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
         | SessionOp::BeginVariableGesture { .. }
-        | SessionOp::PreviewGesture { .. }
         | SessionOp::CommitGesture { .. }
-        | SessionOp::PreviewVariableGesture { .. }
         | SessionOp::CommitVariableGesture { .. }
         | SessionOp::CancelGesture
         | SessionOp::Undo
@@ -849,7 +871,6 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
-        | SessionOp::PreviewFreeMove { .. }
         | SessionOp::CommitFreeMove { .. }
         | SessionOp::CancelFreeMove
         | SessionOp::AddMate { .. }
@@ -895,6 +916,40 @@ pub fn acts(op: &SessionOp) -> bool {
     }
 }
 
+/// **Whether `op` is one move of a drag in flight**, a value's or a free
+/// move's.
+fn moves_a_drag(op: &SessionOp) -> bool {
+    matches!(
+        op,
+        SessionOp::PreviewGesture { .. }
+            | SessionOp::PreviewVariableGesture { .. }
+            | SessionOp::PreviewFreeMove { .. }
+    )
+}
+
+/// **What a refusal of `op` is about**: the drag, where `op` is one move
+/// of it, and the document otherwise.
+#[must_use]
+pub fn refusal_subject(op: &SessionOp) -> Subject {
+    if moves_a_drag(op) {
+        Subject::Drag
+    } else {
+        Subject::Document
+    }
+}
+
+/// **What a batch that moves a drag retires**: the line's
+/// [`Subject::Drag`] message, which an earlier move was refused with. A
+/// move refused in this batch says its own after.
+#[must_use]
+pub fn drag_status(ops: &[SessionOp]) -> StatusUpdate {
+    if ops.iter().any(moves_a_drag) {
+        StatusUpdate::Expire(Subject::Drag)
+    } else {
+        StatusUpdate::Keep
+    }
+}
+
 /// The status line after a batch: the refusal worth showing, or the
 /// verdict that the line should be cleared or left alone.
 ///
@@ -910,12 +965,18 @@ pub fn acts(op: &SessionOp) -> bool {
 /// produced. Outside this module the batch's verdict is spelled
 /// `frame_status(&[], ops, refusal)`, which is the same answer and
 /// cannot be asked of a frame with news without weighing it.
-fn batch_status(ops: &[SessionOp], refusal: Option<&Refusal>, by: Speaker<'_>) -> RankedVerdict {
+fn batch_status(
+    ops: &[SessionOp],
+    refusal: Option<(&Refusal, Subject)>,
+    by: Speaker<'_>,
+) -> RankedVerdict {
     // A refusal on the line is a sentence made once; the next batch that
     // acts retires it, so its labels stay fresh only while every op that
     // changes a label answers `acts` true (`crates/viewer/README.md`).
     match (ops.iter().any(acts), refusal) {
-        (_, Some(refusal)) => RankedVerdict::Show(refusal_message(refusal, by)),
+        (_, Some((refusal, subject))) => {
+            RankedVerdict::Show(refusal_message(refusal, by).about(subject))
+        }
         (true, None) => RankedVerdict::Clear,
         (false, None) => RankedVerdict::Keep,
     }
@@ -946,7 +1007,8 @@ pub fn batch_refusal(
 ///
 /// A refusal is the document's answer to an act it was asked for, so
 /// its subject is [`Subject::Document`]: it stops being the news when
-/// the document accepts one. Most arrive as an operation's outcome
+/// the document accepts one. (A batch says a drag's move as the drag's:
+/// [`refusal_subject`].) Most arrive as an operation's outcome
 /// ([`batch_status`]); a refusal the chrome meets before any operation
 /// could carry the value — [`crate::widgets::value_field_ops`]'s typed
 /// number that [`crate::props::SlotValue::of`] refuses, the same
@@ -1113,12 +1175,13 @@ pub fn refusal_speaker<'d>(ops: &[SessionOp], doc: &'d Doc<ProfileProgram>) -> S
 /// owns that fork. Until then the line is one string, and one string
 /// needs a mark.
 ///
-/// `by` says the batch's refusal ([`refusal_speaker`]), so a node it
-/// names is a link in the document on screen.
+/// `refusal` comes with what it is about, which the op that raised it
+/// decides ([`refusal_subject`]). `by` says it ([`refusal_speaker`]), so
+/// a node it names is a link in the document on screen.
 pub fn frame_status(
     notices: &[Message],
     ops: &[SessionOp],
-    refusal: Option<&Refusal>,
+    refusal: Option<(&Refusal, Subject)>,
     by: Speaker<'_>,
 ) -> RankedVerdict {
     match batch_status(ops, refusal, by) {
@@ -1145,12 +1208,13 @@ pub fn frame_status(
 
 /// [`frame_status`] with the refusal said in no document: for a frame
 /// whose refusal no document on screen raised, whose mentions, if any,
-/// link nowhere.
+/// link nowhere. It is about the document ([`Subject::Document`]).
 pub fn frame_status_untargeted(
     notices: &[Message],
     ops: &[SessionOp],
     refusal: Option<&Refusal>,
 ) -> RankedVerdict {
+    let refusal = refusal.map(|refusal| (refusal, Subject::Document));
     // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted` for a
     // refusal no document on screen raised; two maintenance notices whose mentions were spoken by
     // the document that raised them; `landed_speaker` with nothing landed, for a value built from
@@ -1566,6 +1630,7 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         refusal: _,
         withdrawn,
         maintenance,
+        saved,
         layout,
         history,
         unnamed,
@@ -1573,6 +1638,10 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
         .chain(maintenance_notices(maintenance))
+        .chain(
+            (saved.iter())
+                .map(|saved| Message::new(Subject::Document, saved.to_string(), Retold::Never)),
+        )
         .chain(layout_notices(layout))
         .chain(history.iter().map(|notice| {
             // Retold at every action the folder refuses, but the open's
