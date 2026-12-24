@@ -57042,7 +57042,7 @@ mod presentation_rows {
                 vec![Rim {
                     stated: None,
                     key: edge(1),
-                    arc: Some((spiric(), (iv0(t0), iv0(t1)))),
+                    arc: Some(RunEdge::new(spiric(), (iv0(t0), iv0(t1)))),
                     ends: [vertex(1); 2],
                     uses: vec![Use {
                         plus: true,
