@@ -2581,3 +2581,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 - Two accidents: a reviewer stopped another's queued build by a guessed process id, and a compile was killed for memory when the orchestrator built beside it without the lock. Neither lost work.
 
 2026-12-24 20:28Z **PR 10518 read and accepted** (its row filled). It merges cleanly with the gate's tip by text; the merge is built and its rows run here before it goes in. **`[ev]` PR 10820** asks Ev for the note on several lanes in one session.
+
+2026-12-24 20:29Z **The cone's window frees `rounded_outlines…`** (cones lane's trial on main): `Embedded` in 158 splits and 0.4 s, where main refuses after 65,386 and 25 s. The unit is EMBEDWALK's row, on `embedwalk/cone-window`.
