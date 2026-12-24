@@ -148,7 +148,7 @@ fn the_ring_recourse_reaches_the_front_door_off_the_sample_lattice_and_is_follow
     );
     assert_eq!(
         margin.predicate,
-        sweep::blend::BlendDecision::RingClearance.key()
+        sweep::blend::BlendDecision::RingClearance.erased()
     );
     assert!(
         margin
@@ -329,7 +329,7 @@ fn a_polygonal_ring_is_metered_edge_by_edge_clear_crossed_and_in_band() {
     };
     assert_eq!(
         source.predicate,
-        Some(sweep::blend::BlendDecision::RingClearance.key())
+        Some(sweep::blend::BlendDecision::RingClearance.erased())
     );
 }
 
