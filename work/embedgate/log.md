@@ -2465,3 +2465,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:47Z **PR 10333 merged into main** (a pair is cut where the smaller cell helps both faces). The thin-fillet change builds on it.
 
 2026-12-24 17:48Z **Main at 1.37e-12:** the row that landed with PR 10466 is red there (a rest refused `RunFloor` instead of the two kinds pinned; since about PR 10569); mended in PR 10603's push, and one EMBED row holds it with a second body. PR 10475 is still needed: eight asks of a wavy loft and a block, refused on main at three ε, hold with it.
+
+2026-12-24 17:50Z **Thin rings: the torus meridian lane's part C reads them already.** With both of the tube's seam circles in reach, a cell touching at one was presented from the other, whose tangent planes help only for a few tube radii. No second reader; the torus line lane asks its bodies on that branch. **Five thin rods** (18 bodies, two ops) still refuse on main with 8537, sooner; expected to be PR 10438's corners, not traced.
