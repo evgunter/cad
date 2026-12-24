@@ -1506,12 +1506,13 @@ fn witnesses<T: Decide>(
     b: &Span<'_, T>,
     foot_a: &impl Fn(Point3<T>) -> T,
     foot_b: &impl Fn(Point3<T>) -> T,
+    band: Band,
 ) -> Vec<Candidate<T>> {
     let ends = |s: &Span<'_, T>, foot: &dyn Fn(Point3<T>) -> T| {
         s.ends().map(|(_, q)| foot(q)).collect::<Vec<_>>()
     };
     let mut out = Vec::new();
-    for ta in a.witness_params(ends(b, foot_a)) {
+    for ta in a.witness_params(ends(b, foot_a), band) {
         let point = a.carrier().eval(ta);
         out.push(Candidate {
             point,
@@ -1521,7 +1522,7 @@ fn witnesses<T: Decide>(
             root: Root::Own,
         });
     }
-    for tb in b.witness_params(ends(a, foot_b)) {
+    for tb in b.witness_params(ends(a, foot_b), band) {
         let point = b.carrier().eval(tb);
         out.push(Candidate {
             point,
@@ -2260,7 +2261,7 @@ fn line_line<T: Decide>(
     let one_curve = || {
         Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
-            witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q)),
+            witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q), band),
         })
     };
     // Asked beside an answer that stands without it, so only a yes is kept.
@@ -2910,9 +2911,11 @@ pub(super) fn apart_bounds<T: geom::StoresFoot>(
         s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
     };
     let beside = ends.iter().map(|c| held(b, c.tb) - held(a, c.ta));
+    // Both spans are read from one point beside them.
+    let from = a.carrier().eval(a.params().0);
     let parted = across.chain(beside).map(|dir| {
         let dir = dir.normalize();
-        let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
+        let ((a0, a1), (b0, b1)) = (ca.range_along(from, dir), cb.range_along(from, dir));
         (b0 - a1).max(a0 - b1)
     });
     ranged.chain(parted).map(|gap| gap - charge).collect()
@@ -3031,7 +3034,7 @@ fn conic_conic<T: geom::StoresFoot>(
                 arm,
                 band,
             )?,
-            witnesses: witnesses(a, b, &foot_a, &foot_b),
+            witnesses: witnesses(a, b, &foot_a, &foot_b, band),
         });
     }
     // Two circles' or ellipses' roots, crossings or touches in one plane.

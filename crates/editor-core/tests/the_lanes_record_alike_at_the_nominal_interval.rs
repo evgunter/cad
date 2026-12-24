@@ -37,10 +37,6 @@ use crate::corpus::{self, CorpusDoc};
 /// alone.
 const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
 
-/// The row that holds the rows a re-chart drops at the symbolic scalar
-/// alone.
-const RECHART_ROWS: &str = "work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them.md";
-
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
 type Listed = Option<(&'static str, &'static str, &'static str)>;
@@ -173,9 +169,7 @@ witnesses! {
     hollow_tube_ring: corpus::hollow_tube_ring::document() => None;
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
-    axis_projection: corpus::axis_projection::document() => Some((
-        "geom_brep::ChartIncidence::Cylinder:Zero:Choice", "geom_brep::WedgeRead::Arm:Positive:Choice", RECHART_ROWS,
-    ));
+    axis_projection: corpus::axis_projection::document() => None;
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
