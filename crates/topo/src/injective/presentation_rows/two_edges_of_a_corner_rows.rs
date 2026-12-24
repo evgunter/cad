@@ -58,13 +58,7 @@ fn wall(on: On, pts: &[P], keys: &[u64], names: &[u64]) -> Boundary {
             }
         }
     };
-    let shared: Vec<VertexKey> = (names.iter().copied())
-        .filter(|&k| k <= 3)
-        .map(vertex)
-        .collect();
-    b.with_runs()
-        .with_vertex_runs(&shared)
-        .with_class(edge(RULING), crate::EdgeClass::Seam)
+    b.with_class(edge(RULING), crate::EdgeClass::Seam)
         .with_class(edge(ARC), crate::EdgeClass::Seam)
 }
 

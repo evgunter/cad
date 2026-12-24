@@ -2,11 +2,12 @@
 id: five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep
 kind: issue
 title: Five more sites of the injectivity check multiply an angle or a sign by an extent of the engine's own subdivision, as the departure did, in six functions: four by a cell's (the graph's advance, a corner's turn off a curve, the cusp, the monotone arm), two by a piece of an edge's span (the column, a corner's turn off a line)
-status: parked
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
+pr: 8634
 priority: P1
 cost: H
-blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -196,3 +197,9 @@ base lean is a distance, decided past the band. Left: `_cusp`
 (`embed/contact-depth`). The measurement
 and what moved are in
 `the-widths-of-a-cell-or-a-piece-are-read-as-signs-in-the-certificate`.
+
+## Closed (2026-12-24)
+
+The cusp was the one site left. It reads whether the enclosure of the two
+normals' sum holds zero, with no length and no band, and certifies nothing.
+Each of the five sites now reads a sign.

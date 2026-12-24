@@ -92,12 +92,7 @@ fn pair(w: f64, wall: Wall, over: f64) -> Pair {
         ..strip.clone()
     };
     let class = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
-    let facts = |b: Boundary| {
-        b.with_runs()
-            .with_vertex_runs(&[1, 2, 3, 4].map(vertex))
-            .with_class(edge(1), class)
-            .with_class(edge(3), class)
-    };
+    let facts = |b: Boundary| b.with_class(edge(1), class).with_class(edge(3), class);
     Pair {
         plane,
         strip: facts(strip),

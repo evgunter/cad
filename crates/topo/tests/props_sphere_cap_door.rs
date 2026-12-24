@@ -655,7 +655,7 @@ where
         (false, false) => (far.min(near), far.max(near)),
         (true, true) => (-1.0, 1.0),
     };
-    let (below, above) = cover.range_along(axis.map(T::from_f64));
+    let (below, above) = cover.range_along(Point3::origin(), axis.map(T::from_f64));
     let slack = 1e-12 + 8.0 * Tol::witness().eps();
     let (below, above) = (ends(below).0, ends(above).1);
     // A rim that is no parallel of the chart has a projected image, whose

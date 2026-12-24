@@ -57,6 +57,7 @@
 //! honestly escalates).
 
 use geom::{Conic, Surface};
+use geom_core::canonical_form::{self, Unweighted};
 use geom_core::{Mat3, Point3, Real, Rounded, Vec3};
 
 use crate::enters::OutwardNormal;
@@ -637,11 +638,9 @@ fn quadric_form<T: Real>(
 ) -> ConicForm<T> {
     let per = T::from_f64(2.0) * r;
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let f = conic
-        .position()
-        .squared_distance(origin, axis)
-        .plus(-Rounded::exact(r).square())
-        .divided(per);
+    let r2 = Rounded::exact(r).square();
+    let square = conic.position().squared_distance(origin, axis);
+    let f = canonical_form::round(r2, &square, &Unweighted).divided(per);
     ConicForm {
         f,
         per,
@@ -705,7 +704,7 @@ pub fn conic_cone_form<T: Real>(
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
     let height = position.height(apex, c_axis.get());
-    let q = wall.times(cc).difference(&height.square().times(ss));
+    let q = canonical_form::cone((cc, ss), &wall, &height.square());
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
     let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();
@@ -850,55 +849,6 @@ pub fn conic_cone_residual<T: Real>(
 pub struct ConicTorusForm<T: Real> {
     /// `F` along the conic (m⁴), of degree four.
     pub f: geom::ConicPoly<T>,
-    h: geom::ConicPoly<T>,
-    k: Rounded<T>,
-    four_rr: Rounded<T>,
-}
-
-/// **What the torus's implicit is formed in**: the polynomial along the
-/// conic ([`ConicTorusForm`]). Its sums and products are the algebra's
-/// own; the formula over them is one ([`torus_implicit`]).
-trait TorusTerms<T: Real>: Sized {
-    fn plus(&self, k: Rounded<T>) -> Self;
-    fn square(&self) -> Self;
-    fn difference(&self, o: &Self) -> Self;
-    fn times(&self, k: Rounded<T>) -> Self;
-}
-
-impl<T: Real> TorusTerms<T> for geom::ConicPoly<T> {
-    fn plus(&self, k: Rounded<T>) -> Self {
-        geom::ConicPoly::plus(*self, k)
-    }
-    fn square(&self) -> Self {
-        geom::ConicPoly::square(self)
-    }
-    fn difference(&self, o: &Self) -> Self {
-        geom::ConicPoly::difference(self, o)
-    }
-    fn times(&self, k: Rounded<T>) -> Self {
-        geom::ConicPoly::times(*self, k)
-    }
-}
-
-/// **The torus's implicit `F = (S + k)² − 4R²(S − h²)`**, `k = R² − r²`,
-/// from `S = |q|²` and `h = q·â` in whichever algebra they are given
-/// ([`TorusTerms`]). The one spelling of the expanded `F`.
-fn torus_implicit<T: Real, X: TorusTerms<T>>(
-    s: &X,
-    h: &X,
-    k: Rounded<T>,
-    four_rr: Rounded<T>,
-) -> X {
-    s.plus(k)
-        .square()
-        .difference(&s.difference(&h.square()).times(four_rr))
-}
-
-impl<T: Real> ConicTorusForm<T> {
-    /// `F` from `S` and `h` ([`ConicTorusForm`]).
-    fn of(&self, s: &geom::ConicPoly<T>) -> geom::ConicPoly<T> {
-        torus_implicit(s, &self.h, self.k, self.four_rr)
-    }
 }
 
 /// [`ConicTorusForm`] of `conic` against the torus
@@ -921,18 +871,14 @@ pub fn conic_torus_form<T: Real>(
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (big, small) = (Rounded::exact(major_radius), Rounded::exact(minor_radius));
     let rr = big.square();
-    let form = ConicTorusForm {
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        f: s,
-        h,
-        k: rr - small.square(),
-        four_rr: rr * Rounded::exact(T::from_f64(4.0)),
-    };
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let radii = (rr - small.square(), rr * Rounded::exact(T::from_f64(4.0)));
+    let radial = s.difference(&h.square());
     ConicTorusForm {
-        f: form.of(&s),
-        ..form
+        f: canonical_form::torus_by_centre(radii, &s, &radial, &Unweighted),
     }
 }
+
 /// A sphere's or a cylinder wall's [`implicit_residual`] at the [`Conic`]
 /// point of parameter `theta`, `(|⊥q|² − r²)/2r` (`⊥` the identity on a
 /// sphere, the projection off the axis on a wall), carried with a

@@ -2522,3 +2522,9 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - The three MEASUREMENT ONLY branches `embedcorner/lens-1e12-measure`, `-measure-point`, `-measure-frame` could not be deleted from here (the proxy refuses branch deletes); left for Ev.
 - **The sitting ends here:** no dispatchable P0 or P1 row of the track is open. P2s are not dispatched (Ev, 2026-12-22).
 - 2026-12-23 (EMBEDGATE): Ev ruled on `tier-3-keeps-no-tie-at-a-lens-node` (PR 9909); the ruling is on the row, now P1, and EMBEDGATE builds it.
+
+## 2026-12-23: `OpensWithinBand` is removed (EMBED, PR 8537, `embed/no-run-gate`)
+
+- `EngineRefusal::OpensWithinBand` and `injective::opens_within_band` (PR 9512) are gone. The refusal said that no cell below the pair could certify it, and step 5 of that argument was the departure's lever at the faces' runs. PR 8452 takes the lever out of the certificate, so the step is false, and PR 9735 admits a refusal at once only where no split could show the pair certified.
+- Measured: with the refusal left in and the lever out, the control tongue's `A`, `F` was refused at `Interval` and certified at `f64`. Without it the tongue is `Embedded`, whole and pair by pair, at both scalars at ε 1e-6 and 1e-9.
+- Two rows close with it: `the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge` and `the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row`.

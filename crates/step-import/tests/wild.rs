@@ -18,7 +18,7 @@
 //! CASCADE splits a periodic carrier at its seam on import and counts
 //! the seam edge and its vertices, and the kernel does not (D7 —
 //! adopt what the file states, do not heal it); conversely the
-//! kernel's M7-5 band re-mint seams a SEAMLESS periodic band at the
+//! kernel's band re-mint seams a SEAMLESS periodic band at the
 //! surface's own u_ref azimuth (a reported `StructureNormalization`,
 //! never silent), which can count MORE than OCC's healing where OCC
 //! re-charts a seam onto an existing rim vertex instead. Those
@@ -36,37 +36,73 @@ use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 /// The imports-class corpus: files that import to a first-class,
 /// tier-valid body, each with an oracle-derived `.expect` sidecar.
-pub(crate) const WILD_IMPORTS: [&str; 12] = [
-    "adafruit/328_2500mAh_battery.step",
-    "adafruit/1982_MPR121.step",
-    "adafruit/805_slide_switch.step",
-    "adafruit/931_OLED_128x32_I2C.step",
-    "adafruit/64_Halfsize_Breadboard.step",
-    "stepcode/sg1-c5-214.stp",
+pub(crate) const WILD_IMPORTS: [(&str, Settles); 14] = [
+    ("adafruit/328_2500mAh_battery.step", AtTheSecondTrip),
+    ("adafruit/1982_MPR121.step", AtTheSecondTrip),
+    ("adafruit/805_slide_switch.step", AtTheSecondTrip),
+    ("adafruit/931_OLED_128x32_I2C.step", AtTheSecondTrip),
+    ("adafruit/64_Halfsize_Breadboard.step", AtTheSecondTrip),
+    ("stepcode/sg1-c5-214.stp", AtTheSecondTrip),
+    // Edges on a marched cylinder × sphere loop, one of them across the
+    // loop's start. Two of its corners are roots on marched loops, each
+    // searched for from the digits the file prints, and the second trip
+    // moves them by 1.2e-12 m.
+    ("stepcode/TAIL_TURBINE.stp", AtTheThirdTrip),
     // The two band-class fixtures, refusal-class until M7-5's seam
     // re-mint (`the_band_re_mint_reports_its_normalizations`).
-    "nist/nist_ftc_11_asme1_rb.stp",
-    "occ-oss/cq_red_cube_blue_cylinder.step",
+    ("nist/nist_ftc_11_asme1_rb.stp", AtTheSecondTrip),
+    ("occ-oss/cq_red_cube_blue_cylinder.step", AtTheSecondTrip),
     // Open CASCADE's `SURFACE_CURVE` and `SEAM_CURVE` edges, read as the
     // 3-D curves they state.
-    "occ-oss/b123d_nema17_bracket.step",
+    ("occ-oss/b123d_nema17_bracket.step", AtTheSecondTrip),
     // Siemens NX, by ST-Developer.
-    "openbot/Name_Back.step",
+    ("openbot/Name_Back.step", AtTheSecondTrip),
     // Zoo's writer: a cylinder in an AP242 file.
-    "zoo/helix_defaults_negative_extrude_output.step",
+    (
+        "zoo/helix_defaults_negative_extrude_output.step",
+        AtTheSecondTrip,
+    ),
     // Five solids placed as an assembly, AP242.
-    "partcad/Arm.step",
+    ("partcad/Arm.step", AtTheSecondTrip),
+    // A seamless band with two holes through it, their edges marched
+    // and their samples taken afresh at every trip
+    // (`a-marched-hole-edges-samples-move-within-the-band-at-every-round-trip`).
+    (
+        "odri/motor_antigravity_4004_custom_shaft.step",
+        WithinTheBand,
+    ),
 ];
 
-/// A refusal class pinned not here but by ε, in `tier_gate`'s cells
-/// ([`crate::tier_gate::refusal_at_run_eps`]).
-const TAIL_TURBINE_BY_EPS: &str = "tier_gate's cell at this ε";
+/// What a second round trip of a file's export through this project's own
+/// writer and reader does to it.
+#[derive(Clone, Copy)]
+pub(crate) enum Settles {
+    /// It is byte-identical to the first's.
+    AtTheSecondTrip,
+    /// The third is byte-identical to the second's, and not the second to
+    /// the first's.
+    AtTheThirdTrip,
+    /// It never does: every trip moves its points, each within ε of the
+    /// last and all within ε of the first body's.
+    WithinTheBand,
+}
+use Settles::{AtTheSecondTrip, AtTheThirdTrip, WithinTheBand};
+
+/// The class a refusal's message must name.
+#[derive(Clone, Copy)]
+enum Class {
+    /// This text, at every ε it is pinned at.
+    Says(&'static str),
+    /// The one its `tier_gate` pin at the run's ε names
+    /// ([`crate::tier_gate::refusal_at_run_eps`]).
+    ByEps,
+}
+use Class::{ByEps, Says};
 
 /// The refusal corpus: files whose typed refusal is itself the
 /// contract being pinned. Each entry is the fixture and the substring
-/// its message must carry — the class, not the prose — or, for a file
-/// that refuses by ε, [`TAIL_TURBINE_BY_EPS`].
-const WILD_REFUSALS: [(&str, &str); 14] = [
+/// its message must carry — the class, not the prose.
+const WILD_REFUSALS: [(&str, Class); 12] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -95,72 +131,64 @@ const WILD_REFUSALS: [(&str, &str); 14] = [
     // split at its C⁰ knots, holds its arc rims on rows stated at end
     // weights 1 and 2), and the bolts and nuts sit on the bracket, so
     // two instances share vertex positions the gate finds unrecorded.
-    ("stepcode/dm1-id-214.stp", "is an unrecorded contact"),
-    // Its two records of one cylinder are one; its cylinder × sphere
-    // section edges then refuse by ε, each pinned in its `tier_gate` cell.
-    ("stepcode/TAIL_TURBINE.stp", TAIL_TURBINE_BY_EPS),
+    ("stepcode/dm1-id-214.stp", Says("is an unrecorded contact")),
     // Its cylinder #5130 bites parallel planes #5116 and #5144 by 56.8 µm, in
     // the band of the file's ε_in ≈ 34 µm: whether it is tangent is the
     // file's ambiguity, refused at the snap at every ε.
     (
         "nist/nist_ftc_09_asme1_rd.stp",
-        "(step_import::Reading::SnapRelation) lies in the band",
+        Says("(step_import::Reading::SnapRelation) lies in the band"),
     ),
     // `a-shape-aspects-own-representation-refuses-the-solids`.
     (
         "stepcode/io1-cm-214.stp",
-        "(ADVANCED_FACE) is outside the imported subset",
+        Says("(ADVANCED_FACE) is outside the imported subset"),
     ),
-    // Open CASCADE's SEAMLESS periodic bands (`nist_ftc_11_asme1_rb`,
-    // `cq_red_cube_blue_cylinder`) were refusal-class here until the
-    // M7-5 seam re-mint flipped both to `WILD_IMPORTS`.
-    //
     // Each file below refuses for one cause its tracker row owns.
     // `an-imported-tangency-with-no-closed-form-locus-refuses`.
     (
         "openbot/glue_connector_bottom.step",
-        "a tangency of its plane and its cone with no closed-form locus",
+        Says("a tangency of its plane and its cone with no closed-form locus"),
     ),
     // `degenerate-toroidal-surface-imports-as-a-spindle-sheet`.
     (
         "openbot/glue_connector_top_A.step",
-        "(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset",
+        Says("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
     ),
-    // `an-edge-refusal-reports-a-distance-that-follows-the-band`: one of
-    // the ruling sweep's first cuts stands on the end of the edge #351.
-    ("low_cost_robot/gripper_trigger.step", "entity #351:"),
+    // `an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`; at a coarse ε
+    // the march of a section edge stops short of it
+    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
+    ("low_cost_robot/gripper_trigger.step", ByEps),
     // `an-untyped-uncertainty-value-refuses`.
     (
         "zoo/cube.step",
-        "expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)",
-    ),
-    // `step-import-refuses-a-ring-the-kernel-measures`.
-    (
-        "odri/motor_antigravity_4004_custom_shaft.step",
-        "a curved ADVANCED_FACE with more than one bound",
+        Says("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
     ),
     // `an-assembly-that-places-an-empty-component-refuses`.
     (
         "cad_to_dagmc/extrude_rectangle.stp",
-        "an assembly placement no component's placement chain reaches",
+        Says("an assembly placement no component's placement chain reaches"),
     ),
     // `dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded`.
-    ("foxtrot/abstract_pca.step", "is an unrecorded contact"),
+    (
+        "foxtrot/abstract_pca.step",
+        Says("is an unrecorded contact"),
+    ),
     // `three-assemblies-refuse-past-their-uncertainties`: Creo assemblies
     // whose parts declare different uncertainties, each read at its own. In
     // one part of each, ten times that reaches a real feature.
     (
         "framework/13_5_hinge_l_assy.stp",
-        "a circle's radius, which must be positive",
+        Says("a circle's radius, which must be positive"),
     ),
     (
         "framework/ExpansionCard_SelfTapping.stp",
-        "(step_import::Reading::SnapRelation) lies in the band",
+        Says("(step_import::Reading::SnapRelation) lies in the band"),
     ),
     // `a-surface-of-linear-extrusion-is-refused-at-import`.
     (
         "framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
-        "(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset",
+        Says("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
     ),
 ];
 
@@ -189,6 +217,9 @@ pub(crate) fn wild(name: &str) -> String {
 struct Oracle {
     census: (usize, usize, usize, usize, usize),
     volume_mm3: f64,
+    /// How far the two readers' volumes may stand apart beyond rounding,
+    /// `VOLUME_MOVE_MM3` where the sidecar states and explains one.
+    volume_move_mm3: f64,
 }
 
 fn oracle(name: &str) -> Oracle {
@@ -216,6 +247,10 @@ fn oracle(name: &str) -> Oracle {
             kernel("KERNEL_VERTICES", "ORACLE_VERTICES"),
         ),
         volume_mm3: get("ORACLE_VOLUME_MM3").parse().unwrap(),
+        volume_move_mm3: text
+            .lines()
+            .find_map(|l| l.strip_prefix("VOLUME_MOVE_MM3="))
+            .map_or(0.0, |v| v.parse().unwrap()),
     }
 }
 
@@ -314,6 +349,7 @@ fn assert_sub_tolerance_obligation(row: &str) {
     let mut certified = 0;
     for name in WILD_IMPORTS
         .iter()
+        .map(|(n, _)| n)
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
     {
         match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
@@ -374,13 +410,16 @@ fn assert_sub_tolerance_obligation(row: &str) {
 /// 158 faces, so they may differ in the last few bits and must not
 /// differ anywhere else. The measured spread over this corpus is
 /// ~1e-16 to ~1e-13 relative; nothing here is near the budget, and a
-/// fixture that moved to it would be reporting a real disagreement.
+/// fixture that moved to it would be reporting a real disagreement. A
+/// file whose printed edges stand off its surfaces is read differently
+/// by the two (the kernel builds each edge from its two surfaces), and
+/// its sidecar states by how much.
 #[test]
 fn wild_files_import_and_agree_with_the_oracle() {
     if !wild_scale_gate("wild_files_import_and_agree_with_the_oracle") {
         return;
     }
-    for name in WILD_IMPORTS {
+    for (name, _) in WILD_IMPORTS {
         let (body, eps_in) = solid(name);
         let e = oracle(name);
         assert_eq!(arena_census(&body), e.census, "{name}: census");
@@ -406,7 +445,8 @@ fn wild_files_import_and_agree_with_the_oracle() {
             )
         });
         let volume_mm3 = props.enclosure.volume * 1e9;
-        let tolerance = 1e-11 * e.volume_mm3.abs() + props.enclosure.volume_pad * 1e9;
+        let tolerance =
+            1e-11 * e.volume_mm3.abs() + e.volume_move_mm3 + props.enclosure.volume_pad * 1e9;
         assert!(
             (volume_mm3 - e.volume_mm3).abs() <= tolerance,
             "{name}: volume {volume_mm3} mm3 vs the oracle's {} mm3 (tolerance {tolerance})",
@@ -433,6 +473,7 @@ fn wild_files_import_and_agree_with_the_oracle() {
 fn the_committed_corpus_still_carries_the_dialects_it_was_chosen_for() {
     let all: Vec<String> = WILD_IMPORTS
         .iter()
+        .map(|(n, _)| n)
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
         .map(|n| wild(n))
         .collect();
@@ -516,7 +557,7 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
     if !wild_scale_gate("wild_bodies_are_a_fixed_point_of_our_own_dialect") {
         return;
     }
-    for name in WILD_IMPORTS {
+    for (name, settles) in WILD_IMPORTS {
         let (body, _) = solid(name);
         let options = step_export::StepOptions {
             product_name: name.to_owned(),
@@ -595,11 +636,94 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
             Tol::witness(),
         )
         .unwrap();
-        assert_eq!(
-            second, third,
-            "{name}: the second round trip's export must be byte-identical to the first's"
-        );
+        match settles {
+            AtTheSecondTrip => assert_eq!(
+                second, third,
+                "{name}: the second round trip's export must be byte-identical to the first's"
+            ),
+            AtTheThirdTrip => assert_eq!(
+                third,
+                round_trip(name, &third),
+                "{name}: the third round trip's export must be byte-identical to the second's"
+            ),
+            // `an_export_that_never_settles_stays_within_its_band`'s.
+            WithinTheBand => {}
+        }
     }
+}
+/// `text` read back and written out again.
+fn round_trip(name: &str, text: &str) -> String {
+    let Ok(StepImport::Solid { body, .. }) =
+        import_step(text, &ImportOptions::default(), Tol::witness())
+    else {
+        panic!("{name}: every re-import must be a solid");
+    };
+    let options = step_export::StepOptions {
+        product_name: name.to_owned(),
+        ..step_export::StepOptions::default()
+    };
+    step_export::step_string(
+        &crate::common::at_rest(&body.into_body()),
+        &options,
+        Tol::witness(),
+    )
+    .unwrap()
+}
+
+/// **A file whose export never settles stays within its band**
+/// ([`Settles::WithinTheBand`]): over [`DRIFT_TRIPS`] round trips no trip
+/// moves a printed point by more than ε, and none leaves one more than ε
+/// from the first export's.
+#[test]
+fn an_export_that_never_settles_stays_within_its_band() {
+    if !wild_scale_gate("an_export_that_never_settles_stays_within_its_band") {
+        return;
+    }
+    let eps = Tol::witness().get().eps;
+    for (name, _) in WILD_IMPORTS
+        .iter()
+        .filter(|(_, settles)| matches!(settles, WithinTheBand))
+    {
+        let mut last = round_trip(name, &wild(name));
+        let origin = printed_points(&last);
+        for k in 1..=DRIFT_TRIPS {
+            let text = round_trip(name, &last);
+            let (was, is) = (printed_points(&last), printed_points(&text));
+            assert_eq!(origin.len(), is.len(), "{name}: the points trip {k} prints");
+            let far = |from: &[geom_core::Point3<f64>]| {
+                from.iter()
+                    .zip(&is)
+                    .map(|(p, q)| (*p - *q).norm())
+                    .fold(0.0, f64::max)
+            };
+            let (step, drift) = (far(&was), far(&origin));
+            assert!(step <= eps, "{name}: trip {k} moves a point {step:e} m");
+            assert!(
+                drift <= eps,
+                "{name}: trip {k} leaves a point {drift:e} m from the first export's"
+            );
+            last = text;
+        }
+    }
+}
+
+/// How many round trips a file that never settles is held to its band over:
+/// one past the twelve that the shaft's drift repeats in at ε 1e-9 (79 trips
+/// repeat the same twelve bit for bit), so these cover the whole cycle. The
+/// band `[tolerance.boundary]` promises is the body's; that the drift of a
+/// printed sample stays in it is measured here and promised nowhere.
+const DRIFT_TRIPS: usize = 13;
+
+/// The points of a Part 21 text's `CARTESIAN_POINT` records, in order.
+fn printed_points(text: &str) -> Vec<geom_core::Point3<f64>> {
+    text.lines()
+        .filter(|l| l.contains("CARTESIAN_POINT("))
+        .map(|l| {
+            let at = l.rsplit_once('(').unwrap().1.trim_end_matches([')', ';']);
+            let x: Vec<f64> = at.split(',').map(|x| x.trim().parse().unwrap()).collect();
+            geom_core::Point3::new(x[0], x[1], x[2])
+        })
+        .collect()
 }
 
 // ---- Row 3: the refusals -------------------------------------------
@@ -653,11 +777,10 @@ fn wild_refusals_are_typed_and_name_their_class() {
             .err()
             .unwrap_or_else(|| panic!("{name}: this fixture must refuse"));
         let message = err.render();
-        let class = if class == TAIL_TURBINE_BY_EPS {
-            crate::tier_gate::refusal_at_run_eps(&format!("tests/fixtures/wild/{name}"))
-                .unwrap_or_else(|| panic!("{name}: pinned by ε to a refusal at this ε"))
-        } else {
-            class
+        let class = match class {
+            Says(class) => class,
+            ByEps => crate::tier_gate::refusal_at_run_eps(&format!("tests/fixtures/wild/{name}"))
+                .expect("its pin at this ε is a refusal"),
         };
         assert!(
             test_utils::pinned_text::reads(&message, class),
@@ -671,6 +794,7 @@ fn wild_refusals_are_typed_and_name_their_class() {
             | StepImportError::Topology { id, .. }
             | StepImportError::Adoption { id, .. }
             | StepImportError::NotYetSupported { id, .. }
+            | StepImportError::BuildEscalated { id, .. }
             | StepImportError::Interpretation { id, .. }
             | StepImportError::Structure { id, .. }
             | StepImportError::MalformedRecord { id, .. }
@@ -815,9 +939,9 @@ fn the_band_re_mint_reports_its_normalizations() {
 /// * INSIDE the window, this row does nothing but pin the corpus
 ///   count. All 26 are imported with an EXACT disposition by the two
 ///   rows above — [`wild_files_import_and_agree_with_the_oracle`]
-///   walks all 12 `WILD_IMPORTS` (census, three tiers, oracle volume)
-///   and [`wild_refusals_are_typed_and_name_their_class`] walks 13 of
-///   the 14 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
+///   walks all 14 `WILD_IMPORTS` (census, three tiers, oracle volume)
+///   and [`wild_refusals_are_typed_and_name_their_class`] walks 11 of
+///   the 12 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
 ///   `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`.
 ///   A panic anywhere in those 26 imports fails a row that asserts
 ///   strictly more than "did not panic", so a fourth sweep of the same
@@ -831,6 +955,7 @@ fn the_band_re_mint_reports_its_normalizations() {
 fn no_wild_file_panics() {
     let names: Vec<&str> = WILD_IMPORTS
         .iter()
+        .map(|(n, _)| n)
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
         .copied()
         .collect();

@@ -4876,3 +4876,20 @@ with a second look, and my own read of the last fixes).
   few weeks in which branches from before it are open, and are not in the tree.
 - The row `a-cheap-result-waits-for-the-slow-one-beside-it` stays open: which
   node runs when is the next PR.
+
+**2026-12-24 14:29Z. Spaces are told apart in text** (PR 10594; one style review, and my own
+read of the fixes).
+
+- **Class: a slow row that a change turns red is not seen before main.** The
+  `ci` profile leaves the slow set out, and this head had turned two of its rows
+  red. So had other merges of ours: the branch `ux/slow-rows-moved` takes them.
+  **A lane now runs, by name, the slow rows that its change can reach**, and not
+  only those in files that it edited (`lane-common.md` on `ux/briefs`).
+- **A label can say anything**, a generated name too, so names are told apart by
+  what each reads as in the end. Comparing the labels alone left a hole that the
+  README's sentence denied.
+- **A landing whose checks were red** (PR 10425, 13:18Z). The gates had failed
+  and I merged without reading their result, since the push and the merge were
+  one command after it. The three reds are main's own (PR 10580), and the PR's
+  body is corrected. **A landing reads each check's result from a file that names
+  the head, and refuses one that is red and has no row.**
