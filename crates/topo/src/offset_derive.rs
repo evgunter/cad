@@ -853,64 +853,43 @@ fn running_with<T: Decide>(
     )
 }
 
-/// A closed form [`section_closed`] picks among: a carrier, and the span
-/// of it the section's component is, where that is not the whole of it.
-struct Listed<T: Real> {
-    curve: Curve3<T>,
-    over: Option<(T, T)>,
-}
+/// **One closed-form carrier of a section**, and the span of it the
+/// section is: `None` for the whole curve. Two arcs of one curve between
+/// nodes are two branches on one carrier, told apart only by their spans.
+type Branch<T> = (Curve3<T>, Option<(T, T)>);
 
-impl<T: Real> Listed<T> {
-    /// The whole of `curve`.
-    fn whole(curve: Curve3<T>) -> Self {
-        Self { curve, over: None }
-    }
-}
-
-impl<T: geom::StoresFoot> Listed<T> {
-    /// The distance from `p` to the component, read at its foot on the
-    /// carrier brought into the component's span, or `None` where the
-    /// carrier has no closed-form parameter. Two arcs of one carrier, cut
-    /// where the section crosses itself, are told apart by it: the whole
-    /// carrier passes `p` alike for both.
-    fn gap(&self, p: Point3<T>, band: Band) -> Option<T> {
-        // The unit-coordinate angle alone reads an ellipse's point up to
-        // `(1 + a/b)` times farther off than its foot ([`Curve3::foot`]).
-        let foot = self
-            .curve
-            .foot(p, self.curve.param_near(p, T::zero())?, band);
-        Some(match self.over {
-            None => foot.gap(),
-            Some((lo, hi)) => {
-                let t = match self.curve.period() {
-                    Some(turn) => turn.near(foot.seed(), geom::mid_param(lo, hi)),
-                    None => foot.seed(),
-                };
-                self.curve.eval(t.max(lo).min(hi)).distance(p)
-            }
-        })
-    }
-}
-
-/// Of `candidates`, the one passing nearest the old carrier's middle
-/// ([`Listed::gap`], [`argmin_decided`], free of nothing): two left in contention refuse,
-/// a decided tie as [`SectionVerdict::BranchesTied`] and an in-band pair
-/// on its margin.
+/// Of `candidates`, the carrier of the branch passing nearest the old
+/// carrier's middle ([`argmin_decided`], free of nothing): two left in
+/// contention refuse, a decided tie as [`SectionVerdict::BranchesTied`]
+/// and an in-band pair on its margin. A branch over a span is measured
+/// on that span.
 fn nearest<T: geom::StoresFoot>(
-    candidates: Vec<Listed<T>>,
+    candidates: Vec<Branch<T>>,
     old: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
     let mid = old.mid_point(t0, t1);
+    // The distance at the foot ([`Curve3::foot`]): the unit-coordinate
+    // angle alone reads an ellipse's point up to `(1 + a/b)` times
+    // farther off. A carrier with no closed-form parameter is refused.
+    let reach = |(c, span): &Branch<T>| {
+        c.param_near(mid, T::zero()).map(|t| match *span {
+            None => c.foot(mid, t, band).gap(),
+            // A line's or a circle's foot runs on past the span.
+            Some(span) => c
+                .distance_within(mid, span)
+                .unwrap_or_else(|| c.foot_within(mid, span, t, band).gap()),
+        })
+    };
     let mut reached = Vec::with_capacity(candidates.len());
-    for c in candidates {
-        let Some(r) = c.gap(mid, band) else {
+    for branch in candidates {
+        let Some(r) = reach(&branch) else {
             return Ok(Err(SectionVerdict::Unsupported {
                 what: "a closed-form section whose carrier has no closed-form parameter",
             }));
         };
-        reached.push((c.curve, r));
+        reached.push((branch.0, r));
     }
     let cmp = |a: &(Curve3<T>, T), b: &(Curve3<T>, T)| {
         decide("offset_section_branch", Margin::of(a.1 - b.1), band).map_err(Undecided::of)
@@ -968,7 +947,12 @@ pub(crate) fn section_closed<T: geom::StoresFoot>(
     running_with(chosen, old, span, band)
 }
 
-/// The closed-form carriers [`section_closed`] picks among, or the
+/// Each of `carriers` as the branch it is on its whole.
+fn whole<T: Real>(carriers: Vec<Curve3<T>>) -> Vec<Branch<T>> {
+    carriers.into_iter().map(|c| (c, None)).collect()
+}
+
+/// The closed-form branches [`section_closed`] picks among, or the
 /// verdict naming why the pair holds none it can carry.
 fn closed_candidates<T: Decide>(
     new: &Surface<T>,
@@ -978,10 +962,9 @@ fn closed_candidates<T: Decide>(
     region: &geom_brep::Reach<T>,
     extent: geom_core::Lever<T>,
     band: Band,
-) -> Result<Result<Vec<Listed<T>>, SectionVerdict>, geom_brep::SectionError> {
+) -> Result<Result<Vec<Branch<T>>, SectionVerdict>, geom_brep::SectionError> {
     use geom_brep::intersect as c5;
     use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
-    let wholes = |curves: Vec<Curve3<T>>| curves.into_iter().map(Listed::whole).collect();
     // `region` is the ball the moved edge can occupy (`replace_face`'s
     // `moved_region`), which plane × cone reads its pose over. A line
     // pair through a cone's apex is read again over the new edge's span
@@ -995,11 +978,11 @@ fn closed_candidates<T: Decide>(
     match (new.kind(), held.kind()) {
         (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone) => {
             return c5::plane_cone_section(new, held, region, band)
-                .map(|section| plane_cone_carriers(&section).map(wholes));
+                .map(|section| plane_cone_carriers(&section).map(whole));
         }
         (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane) => {
             return c5::plane_cone_section(held, new, region, band)
-                .map(|section| plane_cone_carriers(&section).map(wholes));
+                .map(|section| plane_cone_carriers(&section).map(whole));
         }
         _ => {}
     }
@@ -1024,22 +1007,20 @@ fn closed_candidates<T: Decide>(
         at: old.mid_point(span.0, span.1),
     };
     Ok(match door.read(new, held, reach, band)? {
-        ClosedSection::PlanePlane(c5::PlanePlaneSection::Line(line)) => {
-            Ok(vec![Listed::whole(line)])
-        }
+        ClosedSection::PlanePlane(c5::PlanePlaneSection::Line(line)) => Ok(whole(vec![line])),
         ClosedSection::PlanePlane(c5::PlanePlaneSection::Parallel) => {
             Err(SectionVerdict::Unsupported {
                 what: "the two planes are parallel",
             })
         }
         ClosedSection::ConeSphere(section) => match section {
-            c5::ConeSphereSection::CoaxialCircles(circles) => Ok(wholes(circles)),
+            c5::ConeSphereSection::CoaxialCircles(circles) => Ok(whole(circles)),
             c5::ConeSphereSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
             c5::ConeSphereSection::Empty => Err(SectionVerdict::NoBranch),
         },
         ClosedSection::ConeTorus(section) => {
             match (section.crossing.is_empty(), section.tangent.is_empty()) {
-                (false, true) => Ok(wholes(section.crossing)),
+                (false, true) => Ok(whole(section.crossing)),
                 (true, true) => Err(SectionVerdict::NoBranch),
                 // A tangency beside or instead of a crossing: the build's
                 // tangent lane reads which the edge is, not this one.
@@ -1069,7 +1050,7 @@ fn plane_cone_carriers<T: Real>(
     }
 }
 
-/// **The carriers a built section lists**: every component a closed
+/// **The branches a built section lists**: every component a closed
 /// form states, whole or over a span. A section with a component it does
 /// not state in closed form holds none this lane can carry, wherever that
 /// component lies, since no closed-form distance to it ranks it against
@@ -1078,18 +1059,15 @@ fn plane_cone_carriers<T: Real>(
 /// ([`ValueAnswer`]).
 fn listed<T: Decide>(
     section: &geom_brep::PairSection<T>,
-) -> Result<Vec<Listed<T>>, SectionVerdict> {
+) -> Result<Vec<Branch<T>>, SectionVerdict> {
     use geom_brep::{ClassCarrier, NoCarrier};
     let answer = |a| SectionVerdict::Value(a);
     let components = section.counted().ok_or(answer(ValueAnswer::GeneralRung))?;
     let mut carriers = Vec::with_capacity(components.len());
     for component in components {
         match &component.carrier {
-            ClassCarrier::Closed(curve) => carriers.push(Listed::whole(curve.clone())),
-            ClassCarrier::Span { curve, span } => carriers.push(Listed {
-                curve: curve.clone(),
-                over: Some(*span),
-            }),
+            ClassCarrier::Closed(curve) => carriers.push((curve.clone(), None)),
+            ClassCarrier::Span { curve, span } => carriers.push((curve.clone(), Some(*span))),
             ClassCarrier::General | ClassCarrier::Fitted(_) => {
                 return Err(answer(ValueAnswer::GeneralRung));
             }
@@ -1700,6 +1678,54 @@ pub(crate) fn analytic_root<T: Decide>(
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
+}
+
+/// **Where a carrier crosses a line it meets**, nearest `seed`: on a
+/// conic whose plane the line cuts, the parameter of the cut, and
+/// otherwise the root along the carrier of the plane that holds the line
+/// and stands square to the two at the seed ([`analytic_root`]). A
+/// carrier running along the line there grazes it. The caller holds the
+/// answer to the line, which the carrier may pass over.
+pub(crate) fn line_crossing<T: Decide>(
+    (line, line_span): (geom::Line<T>, (T, T)),
+    carrier: &Curve3<T>,
+    seed: T,
+    span: (T, T),
+    band: Band,
+) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
+    if let Some(conic) = carrier.conic() {
+        let (at, _) = crate::ring_path::conic_plane(conic);
+        let plane = Surface::Plane {
+            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                at,
+                conic.axis_unit(),
+                conic.plane_basis().0,
+            )),
+        };
+        let on_line = Curve3::Line(line);
+        let near = line.param(carrier.eval(seed));
+        if let Ok(s) = analytic_root(&plane, &on_line, near, (&on_line, line_span), band)?
+            && let Some(t) = carrier.param_near(line.at(s), seed)
+        {
+            return Ok(Ok(t));
+        }
+    }
+    let (at, tangent) = carrier.ders1(seed);
+    let along = line.dir.get();
+    let tangent = tangent.normalize();
+    let (across, sine) = (tangent - along * tangent.dot(along)).direction_and_length();
+    let ends = (carrier.eval(span.0), carrier.eval(span.1));
+    // cover-reader: two-sided — the edge's reach from the seed, from below, levers the crossing's sine, whose Positive divides by it: a looser cover reaches the samples only, so it does not reach the verdict on an inexact kind, and on a line or circle arc the cover is exact
+    let arm = crate::cover::piece_reach_bounds(carrier, span, ends, at).below();
+    if decide("offset_corner_graze", Margin::levered(sine, arm), band)? != Sign::Positive {
+        return Ok(Err(CornerVerdict::Graze { sine }));
+    }
+    let motion = geom_core::RigidMotion::squared_about_stated;
+    let normal = motion(line.origin, line.dir, across).u();
+    let plane = Surface::Plane {
+        frame: geom::Frame::of_motion(&motion(line.origin, normal, along)),
+    };
+    analytic_root(&plane, carrier, seed, (carrier, span), band)
 }
 
 /// **The farthest a wall stands from `at`, from above**: the radius of
@@ -3078,5 +3104,65 @@ mod graze_reach {
             matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
             "read at the root, a graze: got {got:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod branches {
+    use super::{Branch, SectionVerdict, nearest};
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom::Curve3;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// The unit circle about the axis at height `z`.
+    fn circle(z: f64) -> Curve3<f64> {
+        let o = Point3::new(0.0, 0.0, z);
+        Curve3::circle(
+            o,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        )
+    }
+
+    /// The pick among `candidates` of an edge whose middle is the unit
+    /// circle's point at `angle`, `z = 0`.
+    fn pick(candidates: Vec<Branch<f64>>, angle: f64) -> Result<Curve3<f64>, SectionVerdict> {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        nearest(candidates, &circle(0.0), (angle - 0.1, angle + 0.1), band).expect("decided")
+    }
+
+    /// The pick's height names which circle it is.
+    fn height(pick: Result<Curve3<f64>, SectionVerdict>) -> f64 {
+        pick.expect("a branch").eval(0.0).z
+    }
+
+    /// **An arc is measured on its span**: the circle through the edge's
+    /// middle whose arc lies elsewhere loses to the arc a tenth off, and
+    /// wins where nothing else is listed.
+    #[test]
+    fn an_arc_is_measured_on_its_own_span() {
+        let far = (circle(0.0), Some((FRAC_PI_2, PI)));
+        let beside = (circle(0.1), Some((-0.5, 0.5)));
+        assert_eq!(height(pick(vec![far.clone(), beside], 0.0)), 0.1);
+        assert_eq!(height(pick(vec![far], 0.0)), 0.0);
+    }
+
+    /// Two arcs of one curve do not tie away from their node, and an edge
+    /// whose middle stands on the node refuses.
+    #[test]
+    fn two_arcs_of_one_circle_tie_only_at_their_node() {
+        let arcs = || {
+            vec![
+                (circle(0.0), Some((-1.0, 0.0))),
+                (circle(0.0), Some((0.0, 1.0))),
+            ]
+        };
+        assert_eq!(height(pick(arcs(), 0.5)), 0.0);
+        assert!(matches!(
+            pick(arcs(), 0.0),
+            Err(SectionVerdict::BranchesTied)
+        ));
     }
 }
