@@ -10,7 +10,7 @@ use geom::SurfaceKind;
 use geom_core::{Affine3, Mat3, Point2, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::Revolution;
-use sweep::test_support::{finished, revolved_about_y, stacked_at};
+use sweep::test_support::{ball_poled_z, finished, revolved_about_y, stacked_at};
 use topo::Body;
 
 fn tol() -> Tol {
@@ -250,8 +250,9 @@ fn volume(body: &topo::AtRestBody<f64>) -> f64 {
         .volume
 }
 
-/// Whether every pair of the post's wall and a lofted one clears.
-fn walls_clear(a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>) -> bool {
+/// Whether every pair of `a`'s walls on a surface of `kind` and a lofted
+/// one clears.
+fn walls_clear(a: &topo::AtRestBody<f64>, kind: SurfaceKind, b: &topo::AtRestBody<f64>) -> bool {
     topo::test_support::no_event_section_report(a, b, tol())
         .unwrap()
         .iter()
@@ -259,7 +260,7 @@ fn walls_clear(a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>) -> bool {
             (
                 a.face_surface(*f).unwrap().kind(),
                 b.face_surface(*g).unwrap().kind(),
-            ) == (SurfaceKind::Cylinder, SurfaceKind::Nurbs)
+            ) == (kind, SurfaceKind::Nurbs)
         })
         .all(|(_, _, verdict)| verdict.starts_with("Ok"))
 }
@@ -272,7 +273,7 @@ fn walls_clear(a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>) -> bool {
 #[test]
 fn a_wall_going_on_at_a_tangent_from_the_rim_is_the_rims_to_answer() {
     let (post, plug) = (post(0.0), plug(1.0, |z| R + 0.5 * (z - 1.0) * (z - 1.0)));
-    assert!(walls_clear(&post, &plug));
+    assert!(walls_clear(&post, SurfaceKind::Cylinder, &plug));
     match topo::union(&post, &plug, tol()) {
         Ok(union) => {
             let union = &union.body().expect("a union").body;
@@ -312,10 +313,50 @@ fn a_loop_or_a_touch_on_the_rim_is_refused_by_the_rim() {
         ("a loop", post(0.0), crossing),
         ("a touch", post(R), touching),
     ] {
-        assert!(walls_clear(&post, &wall), "{what}");
+        assert!(walls_clear(&post, SurfaceKind::Cylinder, &wall), "{what}");
         let union = topo::union(&post, &wall, tol()).map(|_| ());
         assert!(union.is_err(), "{what}: the union builds");
         let common = topo::intersect(&post, &wall, tol()).map(|_| ());
         assert!(common.is_err(), "{what}: the intersection builds");
+    }
+}
+
+/// **A sphere's face ends at its rim to within the band**: a plate whose
+/// hole goes on at a tangent from the equator of a half ball is the rim's to
+/// answer, so the guard clears it, and one whose hole reaches 2ε below the
+/// equator, into the half ball's face, it does not clear. Red at the rim
+/// with the face's end read off a cover that runs on past it by more than
+/// the band.
+#[test]
+fn a_hole_tangent_at_a_half_balls_rim_clears_and_one_two_eps_past_it_does_not() {
+    let ball = finished(
+        "the ball",
+        ball_poled_z(R, Vec3::new(0.0, 0.0, 1.0), tol()),
+        tol(),
+    );
+    let below = topo::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.0, 1.0), tol());
+    let half = topo::intersect(&ball, &finished("the slab", below, tol()), tol())
+        .expect("the ball is cut at its equator");
+    let half = &half.body().expect("a half ball").body;
+    for (enters, clears) in [(0.0, true), (2.0, false)] {
+        let from = 1.0 - enters * tol().eps();
+        let zs = [from, from + 0.2, from + 0.4];
+        let section = |z: f64| {
+            let r = R + 0.5 * (z - from) * (z - from);
+            let ring = |r: f64, turn: f64| {
+                bulge_loop(vec![
+                    (Point2::new(-r * turn, 0.0), turn),
+                    (Point2::new(r * turn, 0.0), turn),
+                ])
+            };
+            vec![ring(1.0, 1.0), ring(r, -1.0)]
+        };
+        let lofted = sweep::loft_body(&zs.map(section), &stacked_at(&zs), 2, tol()).unwrap();
+        let plate = finished("the plate", lofted.body, tol());
+        assert_eq!(
+            walls_clear(half, SurfaceKind::Sphere, &plate),
+            clears,
+            "the hole reaching {enters} ε into the face"
+        );
     }
 }

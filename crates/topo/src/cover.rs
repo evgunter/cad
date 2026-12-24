@@ -3387,7 +3387,7 @@ pub(crate) mod face_support_rows {
     use crate::boxes::tests::torus_wall;
     use crate::construction::FaceSurface;
     use crate::entity::FaceKey;
-    use crate::test_support_fixtures::{cone_cap, sphere_cap};
+    use crate::test_support_fixtures::{cone_cap, sphere_cap, sphere_cap_framed};
     use geom::Surface;
     use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -3453,26 +3453,42 @@ pub(crate) mod face_support_rows {
         );
     }
 
-    /// **A sphere face ends at its rim**, within a hundredth of the band:
-    /// its cover, widened by what the rows may sit off, runs on past the
-    /// rim by more than the band where the rim is the equator. Red with
-    /// the ends read off the cover alone.
+    /// **A sphere face ends where it reaches along its axis**, within a
+    /// hundredth of the band: at its rim, whatever its cover, widened by
+    /// what the rows may sit off, runs on to past it; at the axis's crest
+    /// where the crest lies inside the face, off the rim; and at the crest
+    /// where it lies on the rim. The unit sphere's caps below `z = 0` and
+    /// `z = 0.6`, charted about `z` and about `x`. Red at the equator's
+    /// rim with the ends read off the cover alone.
     #[test]
-    fn a_sphere_face_ends_at_its_rim_and_not_at_its_covers() {
-        let (body, cap) = sphere_cap(0.0, Tol::witness());
-        let cover = face_cover(&body, cap, band());
+    fn a_sphere_face_ends_where_it_reaches_and_not_where_its_cover_does() {
         let eps = Tol::witness().eps();
-        let past = cover.as_ref().expect("covered").support(Vec3::unit_z());
-        assert!(past > eps, "the cover runs on past the rim by {past}");
-        let Some(geom_brep::FaceEnds::Axial((lo, hi))) =
-            super::face_ends(&body, cap, &cover, band())
-        else {
-            panic!("a sphere face ends along its axis");
+        let ends = |z: f64, axis: Vec3<f64>| {
+            let frame = geom::Frame::new(Point3::origin(), axis, Vec3::unit_y());
+            let (body, cap) = sphere_cap_framed(z, frame, Tol::witness());
+            let cover = face_cover(&body, cap, band());
+            let past = cover.as_ref().expect("covered").support(axis);
+            let Some(geom_brep::FaceEnds::Axial(ends)) =
+                super::face_ends(&body, cap, &cover, band())
+            else {
+                panic!("a sphere face ends along its axis");
+            };
+            (ends, past)
         };
-        assert!(
-            hi.abs() < eps / 100.0 && (lo + 1.0).abs() < eps / 100.0,
-            "the face ends at {lo} and {hi}, not at its pole and its rim"
-        );
+        for (z, axis, (lo, hi), at) in [
+            (0.0, Vec3::unit_z(), (-1.0, 0.0), "the rim"),
+            (0.6, Vec3::unit_z(), (-1.0, 0.6), "the rim"),
+            (0.0, Vec3::unit_x(), (-1.0, 1.0), "a crest on the rim"),
+            (0.6, Vec3::unit_x(), (-1.0, 1.0), "a crest in the face"),
+        ] {
+            let ((a, b), _) = ends(z, axis);
+            assert!(
+                (a - lo).abs() < eps / 100.0 && (b - hi).abs() < eps / 100.0,
+                "the cap below {z} ends at {at}: {a} to {b}, not {lo} to {hi}"
+            );
+        }
+        let (_, past) = ends(0.0, Vec3::unit_z());
+        assert!(past > eps, "the cover runs on past the rim by {past}");
     }
 
     /// **A cone face holding its apex reaches it.** The cone of
