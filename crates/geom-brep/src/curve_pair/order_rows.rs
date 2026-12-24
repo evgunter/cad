@@ -19,7 +19,7 @@ use geom_core::{Band, Point3, Vec3};
 use test_utils::fuzz;
 
 use super::meet_rows::{band, circle, ellipse, line, shallow_circles, touching_circles, u_for};
-use super::{Hit, MeetFault, MeetRefusal, Meetings, Pose, Span, meet, pose};
+use super::{Hit, MeetFault, MeetRefusal, Meeting, Meetings, Pose, Span, meet, pose};
 
 type Read = Result<Meetings<f64>, MeetRefusal<f64>>;
 
@@ -60,9 +60,9 @@ fn same_hit(
 /// `got`'s meetings must have a partner in `back` within the band's
 /// escalation, sitting at the same place on each span, its parameter
 /// within a thousand escalations (a turn's worth on a closed carrier).
-/// Along a shared run the one point is a witness the reader picked, the
-/// first span's before the second's, so the two orders agree on the run and
-/// may name it at two places.
+/// Along a shared run the point is a witness the reader picked, the first
+/// span's before the second's: the two orders may name the run at two places,
+/// and each place is held to be on both carriers.
 fn agree(
     label: &str,
     (a, b): (&Curve3<f64>, &Curve3<f64>),
@@ -78,10 +78,21 @@ fn agree(
     if got.shared != back.shared || got.points.len() != back.points.len() {
         return Some(format!("{label}: answers differ\n  {got:?}\n  {back:?}"));
     }
-    if got.shares_a_run() && back.shares_a_run() {
-        return None;
-    }
     let e = band.escalate();
+    if got.shares_a_run() && back.shares_a_run() {
+        let off = |m: &Meeting<f64>, on: [(&Curve3<f64>, &Hit<f64>); 2]| {
+            on.into_iter().any(|(c, hit)| match hit {
+                Hit::On { t, .. } => (c.eval(*t) - m.point).norm() > e,
+                Hit::End(_) => true,
+            })
+        };
+        let astray = (got
+            .points
+            .iter()
+            .find(|m| off(m, [(a, &m.on_a), (b, &m.on_b)])))
+        .or_else(|| (back.points.iter()).find(|m| off(m, [(b, &m.on_a), (a, &m.on_b)])));
+        return astray.map(|m| format!("{label}: the run's witness is off a span: {m:?}"));
+    }
     let slack = 1e3 * e;
     for p in &got.points {
         let partner = back.points.iter().any(|q| {
