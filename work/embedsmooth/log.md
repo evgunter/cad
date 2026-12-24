@@ -729,3 +729,5 @@ Next: the donut and general-pose rows are timed on main, to close or keep
 - BOXFINISH's two filings (the chart arm's whole-span cells; a crossing split
   to the budget at a pole) are passed to the `corner-arms` lane.
 - 2026-12-24 (from BOXFINISH): PR 10036 closes `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677` and `a-shared-row-whose-charts-hold-different-nets-reads-no-touch`; it waits for PR 10099. (BOXFINISH orchestrator)
+
+- 2026-12-24: closed `the-whole-edge-contact-readers-turn-bound-…`: nightly 51517239357's 1e-12 legs all ran to their end. BOXFINISH's PR 10036 takes the boxed-loft flip row, so that is not mine to dispatch. The nightly's attribution of new reds is still running, and is read next.

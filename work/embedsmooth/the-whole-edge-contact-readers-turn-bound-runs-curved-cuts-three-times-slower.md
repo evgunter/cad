@@ -2,10 +2,12 @@
 id: the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower
 kind: issue
 title: Since the whole-edge contact reader (PR 9514) a boolean's curved cuts cost about three times what they did, and the nightly's 1e-12 legs end at their budget with a third of their tests unread
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
+closed: 2026-12-24
+pr: 9707
 ---
 
 Found by GREEN lane D on 2026-12-22, sorting nightlies 50585610945, 50735113468 and 50980679397 (`work/green/main-red-twelve-nightly-rows-no-row-holds-at-3787c9bca9.md`).
@@ -65,3 +67,14 @@ ball ∪ rod (`union` of a unit ball and `cyl(0.1, 0, r 0.3, z −2..2)`), defau
 ## 2026-12-24: with PRs 9707 and 10178 in main
 
 Hosted probe 51518629069 on main, default ε, wall seconds on a hosted runner: the donut row 36.1 s, the general pose 490 s. Both are at or under their figures from before PR 9514 (42 s and 600 s, on another machine). What is left before closing is the third condition: read in nightly 51517239357, the first with both PRs, whether the 1e-12 legs still stop at their budget, and the 1e-12 rows of the table above.
+
+## Closed (2026-12-24, PRs 9707 and 10178)
+
+Nightly 51517239357 (main at b5f71c32d3) ran all five 1e-12 legs to their
+end, the longest in 81 minutes, and its coverage job found every listed test
+reported. The rows of the table, at 1e-12: the crossing rods 279 s, the
+ball across the wall 270 s, the donut 128 s, the ball that scrapes the tube
+268 s, the general pose 597 s, the ball against the turned donut 549 s. All
+but the last are under both figures from before PR 9514; the last lies between its two.
+The general pose is still red at 1e-12 for the cause it had before
+(`work/green/main-red-eps-sweep-rows-red-with-the-old-trig-at-1ba48c089a.md`).
