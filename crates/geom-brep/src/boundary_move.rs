@@ -46,9 +46,13 @@
 //! |---|---|---|
 //! | plane | 0 | 0 |
 //! | cylinder | `A/r` | 0 |
+//! | elliptic cylinder | `A·a/b²`, `a` the longer semi-axis | 0 |
 //! | sphere | `2A/r` | `A/r²` |
 //! | torus, spindle | `A/r + 8π·r` | `8π` |
 //! | cone | `2π·cos α·S`, `S` the farthest the face reaches from the apex | 0 |
+//!
+//! An elliptic cylinder is charged at its section's greatest curvature,
+//! which is at the ends of the longer axis.
 //!
 //! A torus's second curvature is `cos v/(R + r·cos v)`, which its area
 //! element cancels: the integrals are the whole chart's, `2π·r·∫|cos v|`
@@ -206,6 +210,14 @@ pub fn face_excess(
     let change = match surface {
         Surface::Plane { .. } => zero,
         Surface::Cylinder { radius, .. } => excess(area / radius.get(), zero),
+        Surface::EllipticCylinder { section, .. } => {
+            excess(area * section.greatest() / section.least().powi(2), zero)
+        }
+        Surface::Spheroid { .. } => {
+            return Err(PropsError::QuadratureUnsupported {
+                what: "a spheroid face, whose curvature no volume change reads yet",
+            });
+        }
         Surface::Sphere { radius, .. } => {
             let r = radius.get();
             excess(at(2.0) * area / r, area / r.powi(2))
@@ -454,7 +466,8 @@ mod tests {
     /// **A curved face's own terms hold the shell over it**, with no edge
     /// to help them: per analytic kind, the points within ε of the face on
     /// its bulging side, less `ε·A`, at a size of a few ε. Exact but for
-    /// the two rings, whose bound is the whole tube's.
+    /// the two rings, whose bound is the whole tube's, and the elliptic
+    /// cylinder, whose bound is its greatest curvature's.
     ///
     /// Red where any one kind's terms are dropped.
     #[test]
@@ -492,6 +505,17 @@ mod tests {
                 vec![],
                 (TAU * 3.0 * 7.0, TAU * 7.0 / 2.0),
                 1.0,
+            ),
+            // The shell over a convex section of any shape is the ring its
+            // whole turn sweeps: `ε·P + π·ε²`.
+            (
+                Surface::EllipticCylinder {
+                    frame: frame(),
+                    section: geom::SectionAxes::fixture(4.0, 3.0, tol),
+                },
+                vec![],
+                (22.103_492_160_709_504 * 7.0, TAU * 7.0 / 2.0),
+                1.6,
             ),
             (
                 Surface::Sphere {
