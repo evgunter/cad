@@ -177,6 +177,11 @@ reading in the link stands as it is for one mouth. It rests on two things:
 - **over `W`** the two sheets do not cross. `b₀` and `b₂` are decided,
   with one sign, and `b₁` is not of the other;
 - **at each mouth** nothing passes from one side of the lune to the other.
+  Two guards hold this, and either is enough alone. The *first order* reads
+  every sheet along the mouth's ray before any pair is looked for
+  (`rest::first_order`, through `second_order::parts`), and refuses a face
+  that starts there and meets the running sheet. The second is the *kind of
+  the lune* against its region, as follows.
   The edge there ends one sheet, `j`, and starts a third face, which leaves
   either away from the running sheet `i` or through it. Take the lune for a
   void. The third face bounds the material behind `j`, and in the remainder
@@ -186,7 +191,8 @@ reading in the link stands as it is for one mouth. It rests on two things:
   `W`, and `W` lies outside material: the wrong region for a void, which
   refuses. A sliver is the same with material and space exchanged.
 
-So a face that crosses the running sheet at the mouth never rests. Two fans
+So a face that crosses the running sheet at the mouth never rests. The rows
+for a mouth go red only where both guards are gone. Two fans
 that share two such wedges, one at each end, are read one wedge at a time:
 the second is found in the remainder of the first.
 
@@ -203,8 +209,9 @@ line, where the lune is only of order `t²` thick, and stays out of it.
 If it leaves through the plane, the lune's kind refuses it.
 
 *Not read*, and refused: a cap whose ray another sheet reaches; a sheet
-on a *curved* face's whole tangent plane; and a sheet of which neither
-end, or both, is a line. `W` is also found only from an edge of a
+on a *curved* face's whole tangent plane; a sheet of which neither end, or
+both, is a line; and a wedge past a right angle over which the gap is even,
+whose `b₁` is negative though the gap is not. `W` is also found only from an edge of a
 running sheet, under half a turn, and, where one sheet holds it whole, only
 as one corner of the other. So whether a touch is read still depends on
 where its edges stand: a wall with its seam off the ruling the two are

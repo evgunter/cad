@@ -2234,12 +2234,27 @@ struct Corners {
     hollow: bool,
     /// The bore's solid before the rod's.
     swapped: bool,
+    walls: Walls,
+}
+
+/// What the two curved faces of [`Corners`] lie on, at `p` alike to second
+/// order but for a bend both share.
+#[derive(Clone, Copy, Debug)]
+enum Walls {
+    /// Cylinders of radius 1.
+    Cylinders,
+    /// Cones of half-angle 30°, their rulings the cylinders'.
+    Cones,
+    /// Tori at their outer equators, each bending by 1.5 across the
+    /// cylinder's ruling and 0.5 along it.
+    Tori,
 }
 
 /// **Two solids that touch at a corner of each**, one curved face on the
 /// other's plane: behind `x = 0` the rod's wall (radius 1, axis `y`,
 /// outward `+x`) and a plane wall down from each of its ends, ahead of it
-/// the bore's (radius 1, axis `z`) and a plane wall up from each. At an
+/// the bore's (radius 1, axis `z`) and a plane wall up from each; or cones
+/// or tori that stand the same way apart ([`Walls`]). At an
 /// angle `t` the bore stands `sin² t − cos² t` over the rod, so the two
 /// solids share a point near `p` exactly where both walls run at an angle
 /// off the diagonals toward `±y`.
@@ -2250,7 +2265,32 @@ fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
         keys.insert(())
     };
     let turn = if at.hollow { -1.0 } else { 1.0 };
-    let (rod, bore) = rod_and_bore(p, 1.0);
+    // The wall bending across the unit `axis`, square to `x`, its axis
+    // behind `p`.
+    let on = |axis: Vec3<T>| {
+        let x = v::<T>(1.0, 0.0, 0.0);
+        let tol = geom_core::Tol::witness();
+        match at.walls {
+            Walls::Cylinders => cylinder(p, axis, 1.0),
+            Walls::Cones => {
+                let alpha = core::f64::consts::FRAC_PI_6;
+                let (s, c) = alpha.sin_cos();
+                geom::Surface::Cone {
+                    frame: geom::Frame::new(
+                        p - axis * T::from_f64(c / s),
+                        axis * T::from_f64(c) - x * T::from_f64(s),
+                        axis.cross(x),
+                    ),
+                    half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
+                }
+            }
+            Walls::Tori => geom::Surface::Torus {
+                frame: geom::Frame::new(p - x * T::from_f64(2.0), axis.cross(x), x),
+                ring: geom::RingTorus::fixture_at(4.0 / 3.0, 2.0 / 3.0, tol),
+            },
+        }
+    };
+    let (rod, bore) = (on(v(0.0, 1.0, 0.0)), on(v(0.0, 0.0, 1.0)));
     let solid = |wall: geom::Surface<T>, [a, b]: [f64; 2], out: f64, [ea, eb, el]: [EdgeKey; 3]| {
         let ray = |deg: f64| {
             let (s, c) = deg.to_radians().sin_cos();
@@ -2258,7 +2298,12 @@ fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
         };
         let bent = |edge, deg: f64| {
             let (s, c) = deg.to_radians().sin_cos();
-            curve(edge, v(if out > 0.0 { -s * s } else { -c * c }, 0.0, 0.0))
+            let (across, along) = if out > 0.0 { (s, c) } else { (c, s) };
+            let bend = match at.walls {
+                Walls::Cylinders | Walls::Cones => across * across,
+                Walls::Tori => 1.5 * across * across + 0.5 * along * along,
+            };
+            curve(edge, v(-bend, 0.0, 0.0))
         };
         // Away from the material, whose side of the plane is `-out·x`.
         let up = (v::<T>(-2.0 * out, 0.0, 0.0), line(el));
@@ -2325,6 +2370,7 @@ fn two_sides_that_wind_past_a_turn_are_not_joined() {
         bore,
         hollow: false,
         swapped: false,
+        walls: Walls::Cylinders,
     };
     let joined = |at| {
         let link = Link::of_tangent(p, two_corners(p, at)).expect("a link");
@@ -2473,6 +2519,7 @@ fn a_mouth_on_each_sheet_is_a_lune<T: Decide>() {
             bore,
             hollow,
             swapped,
+            walls: Walls::Cylinders,
         };
         for (rod, bore, within, past) in [
             ([-20.0, 100.0], [60.0, 205.0], 80.0, [20.0, 150.0]),
@@ -2550,6 +2597,7 @@ fn a_thorn_between_a_mouth_on_each_sheet_never_rests<T: Decide>() {
                 bore,
                 hollow,
                 swapped,
+                walls: Walls::Cylinders,
             };
             let with = |along: fn(f64, f64, f64) -> Vec3<T>| {
                 let mut link = two_corners(p, at);
@@ -2582,7 +2630,8 @@ fn a_thorn_between_a_mouth_on_each_sheet_never_rests_interval() {
 
 /// **Random corners rest only where their solids share no point**
 /// ([`two_corners`]), decided from the angles alone. Where neither wall
-/// holds the other whole, a clear pair rests, over one wedge or two.
+/// holds the other whole, a clear pair rests, over one wedge or two. The
+/// walls are cylinders, cones or tori.
 #[test]
 fn random_corners_rest_only_apart() {
     let p = Point3::<f64>::origin();
@@ -2629,6 +2678,11 @@ fn random_corners_rest_only_apart() {
             bore,
             hollow: unit() < 0.5,
             swapped: unit() < 0.5,
+            walls: match (3.0 * unit()) as u32 {
+                0 => Walls::Cylinders,
+                1 => Walls::Cones,
+                _ => Walls::Tori,
+            },
         };
         let got = read(p, two_corners(p, at));
         if both.iter().any(low) {
