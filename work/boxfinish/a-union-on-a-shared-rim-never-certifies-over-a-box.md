@@ -79,4 +79,36 @@ superseded by an answer, or left live for the drive to split on, is not traced.
 | `EndRootRead::Spread` | | 23 |
 | `EndRootRead::Run` | | 1 |
 
+## Where the work stands (2026-12-24), for whoever goes on
+
+- **PR 10838** (`boxfinish/a-rims-cuts-have-an-order`, at `6b71a57559`) gives the cuts
+  their order. It is in review, and frozen until the review is in. For its fix pass:
+  - `a_touch_rests_on_no_first_cut`, `the_places_of_a_rims_cuts_rest_on_no_zero` and
+    `a_touch_over_an_enclosure_has_its_members_record` draw at a seed that varies and
+    assert a floor on what they saw. `docs/prompts/implementer-discipline.md` section 8
+    wants two tests of each: the search without the floor, and each kind as a written
+    fixture.
+  - `touch_of` returns the first face's refusal of a piece before it reads the second. A
+    piece one face definitely does not hold is `Off` whatever the other reads: read both.
+  - **A new refusal, by reading, not built.** `Places::over` compares two cuts as points.
+    Each is on the rim to within the zero, so two at one angle and off it to opposite
+    sides stand up to two zeros apart, which is in band. Main compared their angles, and
+    read one place. Compare the points of the rim nearest them, there and in
+    `Touch::holds` (`AtStop`).
+- **PR 10819** (`boxfinish/a-closed-edge-at-a-junction-has-no-which-end`, another lane's)
+  cures the two stops above. It calls `rim_wedge::Touch::of` in its old form. The merge
+  shows no conflict and does not compile, so whichever lands second mends it.
+  `boxfinish/a-half-ball-on-a-rod-certifies` holds both, mended.
+- **Next, on that branch:** the half ball's open readings, in the table. Which are live and
+  which superseded, and what the first live one asks. A page on the cause and the cure goes
+  to the orchestrator before anything is built. The bell's `EndRootRead`, and one of its
+  `Clearance` readings, are the closed-edge lane's.
+- **To count them:** open a `geom_core::k_stats::Bracket` round `topo::union`, and count
+  its `escalations` by `source.predicate`, at `f64` and at `Interval`, on the bodies of
+  `a_rims_reading_decides_over_a_box`. Whether a leaf splits on what is left is
+  `crates/editor-core/src/drive.rs`'s.
+- **Read, not traced:** the `Order` readings are exact comparisons of two parameters, which
+  an enclosure of one value cannot tell from itself. `stretch_reading.rs`'s callers
+  (`before`, `earlier`, `later`) take an undecided one as "not proved", and go on.
+
 **Closes when** the document above certifies a leaf of positive width.

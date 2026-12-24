@@ -11750,7 +11750,6 @@ mod junction_end_rows {
                 frame: geom::Frame::new(rim.center(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(T::one(), geom_core::Tol::witness()),
             };
-            let turn = geom::conic_period::<T>().length();
             let pair = (wall, wall);
             let mut declared = super::super::GluedPairs::<T>::default();
             declared.verified.junction.insert(
@@ -11758,7 +11757,11 @@ mod junction_end_rows {
                 super::super::JunctionCert {
                     kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                     rim: Some(rim),
-                    touch: crate::rim_wedge::Touch::of(vec![(T::zero(), turn, Sign::Positive)]),
+                    touch: crate::rim_wedge::Touch::of(
+                        rim,
+                        crate::rim_wedge::Stretch::Whole,
+                        Sign::Positive,
+                    ),
                 },
             );
             let log = geom_core::k_stats::Bracket::open();
