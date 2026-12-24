@@ -94,6 +94,8 @@ mod a_closed_rider_lying_in_a_face;
 mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
 mod a_cone_across_a_lofted_wall_is_joined_on_its_section_value;
+#[path = "a_cone_cap_whose_rim_overruns_its_crossing_is_refused.rs"]
+mod a_cone_cap_whose_rim_overruns_its_crossing_is_refused;
 #[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
 mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
@@ -320,6 +322,8 @@ mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
+#[path = "a_turned_prism_with_a_flat_bulge_keeps_its_volume.rs"]
+mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
 mod a_turned_spindle_body_stays_finished;
 #[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
@@ -330,6 +334,8 @@ mod a_vertex_on_a_grazing_plane;
 mod a_vertex_piercing_a_lens_wall;
 #[path = "a_wall_against_itself_at_its_collapsed_side.rs"]
 mod a_wall_against_itself_at_its_collapsed_side;
+#[path = "a_wall_beside_a_pinched_cap.rs"]
+mod a_wall_beside_a_pinched_cap;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]

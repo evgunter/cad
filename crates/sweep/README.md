@@ -211,8 +211,9 @@ how a shared refusal names its verb.
 | plane and plane | a plane strip | two lines |
 | cylinder and plane, square to the axis | a cone frustum | two circles |
 
-Every other pair refuses `ChamferArmUnsupported`. The setback is one
-length on each support, along the plane and along the cylinder's axis.
+Both are closed forms of the chamfer's definition ("What a blend means").
+*Not yet*: every other pair, which refuses `ChamferArmUnsupported`
+(`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`).
 Everything after the band is the fillet's own machinery.
 
 ## What a blend means
@@ -223,6 +224,25 @@ removes material, and `S ∪ F` under a concave one, which adds it. `R` or
 across that region has the result set algebra gives it, whether or not
 the surgery can build it, and **whatever the surgery cannot build
 refuses, typed, before anything is changed**.
+
+**A blend is defined by its edge, its two supports and one length**, and
+by nothing about their kinds. The arms are the closed forms of the
+definition.
+
+- **A fillet's band** is what a ball of radius `r` sweeps while it rests
+  on both supports, between the two curves along which it touches them.
+- **A chamfer's band** is ruled. Each point of the edge has a foot on each
+  support, at distance `d` from it in a straight line and in the plane
+  square to the edge there. The band joins the two feet. So the setback is
+  a distance in space, and no chart or path along a surface enters it.
+- **The band is the one that the edge grows into.** As the length grows
+  from nothing to the one asked for, the edge is carried to the ball's
+  path, or to the pair of feet. Where that stops short of the length, as
+  where the supports' offsets become tangent, there is no blend of this
+  edge, even if a ball of that size rests on both supports somewhere else.
+
+*Not yet*: a band with no closed form
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 A **link** is one requested edge with its two supports, a **chain** is
 links joined end to end, and a **foot** is where the edge of a band
