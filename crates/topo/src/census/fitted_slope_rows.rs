@@ -1,0 +1,334 @@
+//! **An edge's fitted end slope is no direction** (tier 3′'s reading of a
+//! solid touching itself, [`super::sweep_self_touch_points`]). Tier 3
+//! certifies a spline edge within ε of its two faces and says nothing of
+//! its slope, so a spline may leave its vertex at an angle the faces do
+//! not.
+//!
+//! The body is one solid of one shell: a block with a blind pocket whose
+//! V-shaped floor has one keel edge, both ends of it tied to the block's
+//! bottom face. Where the keel sags the pocket breaks out through the
+//! bottom, and where it arches the two only touch. No edge pierces the
+//! bottom and no shell stands inside another, so the reading at the two
+//! tied ends is all that tells the bodies apart.
+//!
+//! A spline that leaves at an extra slope `s` and is back on its curve a
+//! length `h` on strays `4/27·s·h` at most, so any slope fits within ε
+//! over a short enough first stretch, and the certificate, which bounds
+//! the spline's place along its whole length, says nothing of it.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use super::*;
+use crate::euler::FaceSurface;
+use crate::test_support_fixtures::{FaceGeometry, brick, describe_as_intersections, prism_ops};
+use crate::{ContactRecords, validate_pseudomanifold};
+use geom::{Curve3, NurbsCurve3};
+use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
+use geom_core::spline::KnotVector;
+use geom_core::{Affine3, Tol, Vec3};
+
+type P = Point3<f64>;
+
+/// Half the keel's length, and half the pocket's width.
+const HALF: f64 = 0.25;
+const WIDE: f64 = 0.3;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// The keel of a row: the angle it leaves its ends at, and the slope its
+/// spline adds there, over the length `HALF·2·fit`.
+#[derive(Clone, Copy, Debug)]
+struct Keel {
+    angle: f64,
+    slope: f64,
+    fit: f64,
+}
+
+/// The angle, the slope error and the stretch it is fitted over, at the
+/// run's ε: the slope about twice the angle, and no point of the spline ε
+/// off its curve. The keel then sags 250 ε at 1e-9. At 1e-12 the angle is
+/// larger in ε, since the floors' radius grows as it falls, and past some
+/// hundreds of metres its rounding is no longer within ε.
+fn keel() -> Keel {
+    let eps = tol().eps();
+    let angle = if eps < 1e-10 { 2e-3 } else { 2e3 * eps };
+    let slope = 2.2 * angle;
+    Keel {
+        angle,
+        slope,
+        // The spline strays `4/27·slope` of the fitted length at most.
+        fit: 0.4 * eps / (4.0 / 27.0 * slope * 2.0 * HALF),
+    }
+}
+
+fn at(body: &Body<f64>, v: VertexKey) -> P {
+    *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
+}
+
+fn near(a: P, b: P) -> bool {
+    (a - b).norm() < 1e-9
+}
+
+/// Whether `f` is a plane whose outward normal lies along `way`.
+fn faces(body: &Body<f64>, f: FaceKey, way: Vec3<f64>) -> bool {
+    crate::face_normal::face_outward_normal(body, f).is_some_and(|n| n.vec().dot(way) > 0.99)
+}
+
+/// The edge between `p` and `q`, and whether it runs from `p`.
+fn edge(body: &Body<f64>, p: P, q: P) -> (EdgeKey, bool) {
+    body.edges()
+        .find_map(|(e, _)| {
+            let (a, b) = body.edge_vertices(e)?;
+            let (a, b) = (at(body, a), at(body, b));
+            if near(a, p) && near(b, q) {
+                Some((e, true))
+            } else if near(a, q) && near(b, p) {
+                Some((e, false))
+            } else {
+                None
+            }
+        })
+        .expect("the edge")
+}
+
+/// Edge `e` on `carrier`, as its two faces' intersection.
+fn carry(body: &mut Body<f64>, e: EdgeKey, carrier: Curve3<f64>, (t0, t1): (f64, f64)) {
+    let (f, g) = crate::readback::edge_sides(body, e).unwrap().faces();
+    let surface = |f| body.get_face(f).unwrap().surface;
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(surface(f), surface(g)),
+            selector: CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
+        },
+        carrier,
+        param_start: t0,
+        param_end: t1,
+    };
+    body.set_edge_curve(e, spec, tol())
+        .expect("the spline lies within ε of its two faces");
+}
+
+/// The pocket as a solid of its own: keel along x through the origin, its
+/// two floors rising at 45° on cylinders that let it sag (`down`) or arch.
+fn pocket(k: Keel, down: bool, slope: f64) -> Body<f64> {
+    let r2 = core::f64::consts::FRAC_1_SQRT_2;
+    let sign = if down { 1.0 } else { -1.0 };
+    let radius = HALF / (k.angle * r2);
+    let chord = |x: f64| (radius * radius - x * x).sqrt();
+    let mut body = Body::<f64>::new();
+    let profile = [
+        (0.0, 0.0),
+        (WIDE, WIDE),
+        (WIDE, 1.0),
+        (-WIDE, 1.0),
+        (-WIDE, WIDE),
+    ];
+    prism_ops(
+        &mut body,
+        &profile,
+        (-HALF, HALF),
+        |y, z, x| P::new(x, y, z),
+        FaceGeometry::Certified,
+        tol(),
+    );
+    describe_as_intersections(&mut body, tol());
+    let floors: Vec<_> = [1.0, -1.0]
+        .into_iter()
+        .map(|side| {
+            let up = Vec3::new(0.0, -side * r2, r2);
+            let face = body
+                .faces()
+                .map(|(f, _)| f)
+                .find(|&f| faces(&body, f, -up))
+                .unwrap();
+            let surface = geom::Surface::Cylinder {
+                frame: geom::Frame::new(
+                    P::origin() + up * (sign * chord(HALF)),
+                    Vec3::new(0.0, side * r2, r2),
+                    up * -sign,
+                ),
+                radius: geom::Radius::fixture_at(radius, tol()),
+            };
+            let sense = if down {
+                FaceSense::ALONG
+            } else {
+                FaceSense::ALONG.reversed()
+            };
+            (face, FaceSurface::New { surface, sense })
+        })
+        .collect();
+    for (face, surface) in floors {
+        // Lifts RechartUnvouched and RechartStrandsDescriptions: every edge
+        // of each floor is described on it again below.
+        body.set_face_surface_unvouched_for_tests(face, surface)
+            .unwrap();
+    }
+    for (y, z, slope) in [(0.0, 0.0, slope), (WIDE, WIDE, 0.0), (-WIDE, WIDE, 0.0)] {
+        let (e, forward) = edge(&body, P::new(-HALF, y, z), P::new(HALF, y, z));
+        let dir = if forward { 1.0 } else { -1.0 };
+        let x = |u: f64| dir * HALF * (2.0 * u - 1.0);
+        // The floors' own intersection, a sagitta below its ends.
+        let place = |u: f64| {
+            let sagitta = (HALF * HALF - x(u) * x(u)) / (chord(x(u)) + chord(HALF));
+            P::new(x(u), y, z - sign * sagitta / r2)
+        };
+        // The derivative over the edge's 0..1, `up` added to its slope.
+        let along = |u: f64, up: f64| {
+            let rise = sign * x(u) / (chord(x(u)) * r2) * dir;
+            Vec3::new(dir, 0.0, rise + up) * (2.0 * HALF)
+        };
+        let (v0, v1) = body.edge_vertices(e).unwrap();
+        // Cubic stretches joined with one tangent, the first and last
+        // taking the slope back within the fit.
+        let inner = (0..=8).map(|i| k.fit + (1.0 - 2.0 * k.fit) * f64::from(i) / 8.0);
+        let stations: Vec<f64> = [0.0].into_iter().chain(inner).chain([1.0]).collect();
+        let last = stations.len() - 1;
+        let mut points = vec![at(&body, v0)];
+        let mut knots = vec![0.0; 4];
+        for (i, &u) in stations.iter().enumerate() {
+            let (here, tangent) = match i {
+                0 => (points[0], along(u, slope)),
+                i if i == last => (at(&body, v1), along(u, -slope)),
+                _ => (place(u), along(u, 0.0)),
+            };
+            if i > 0 {
+                points.push(here - tangent * ((u - stations[i - 1]) / 3.0));
+            }
+            if i < last {
+                points.push(here + tangent * ((stations[i + 1] - u) / 3.0));
+            }
+            if i > 0 && i < last {
+                knots.extend([u, u]);
+            }
+        }
+        points.push(at(&body, v1));
+        knots.extend([1.0; 4]);
+        let knots = KnotVector::clamped(knots, 3).unwrap();
+        let weights = vec![1.0; points.len()];
+        let curve = NurbsCurve3::new(knots, points, weights).unwrap();
+        carry(
+            &mut body,
+            e,
+            Curve3::Nurbs(std::sync::Arc::new(curve)),
+            (0.0, 1.0),
+        );
+    }
+    // The floors' rulings at the two ends, described on the new surfaces.
+    for (x, side) in [(-HALF, 1.0), (-HALF, -1.0), (HALF, 1.0), (HALF, -1.0)] {
+        let (e, _) = edge(&body, P::new(x, 0.0, 0.0), P::new(x, side * WIDE, WIDE));
+        let curve = body.edge(e).unwrap().certified().unwrap();
+        let (carrier, params) = (curve.carrier().clone(), curve.params());
+        carry(&mut body, e, carrier, params);
+    }
+    body
+}
+
+/// The block with the pocket cut from its top, the keel's two ends tied to
+/// the block's bottom, moved by `motion`.
+fn block(k: Keel, down: bool, slope: f64, motion: &Affine3<f64>) -> (Body<f64>, ContactRecords) {
+    let mut body = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0), tol());
+    let own: Vec<VertexKey> = body.vertices.keys().collect();
+    let facing = |body: &Body<f64>, z: f64| {
+        body.faces()
+            .map(|(f, _)| f)
+            .find(|&f| faces(body, f, Vec3::new(0.0, 0.0, z)))
+            .unwrap()
+    };
+    let (top, bottom) = (facing(&body, 1.0), facing(&body, -1.0));
+    let own_faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+    let (solid, _) = body.solids().next().unwrap();
+    crate::boolean::combine::graft_solids_disjoint(
+        &mut body,
+        &[solid],
+        &pocket(k, down, slope).reverted(),
+    )
+    .unwrap();
+    // The pocket's lid, on the block's top, becomes the pocket's mouth.
+    let lid = body
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| !own_faces.contains(&f) && faces(&body, f, -Vec3::new(0.0, 0.0, 1.0)))
+        .unwrap();
+    let carried = body.kfmrh_carried_redescriptions(top, lid).unwrap();
+    body.kfmrh_describing(top, lid, &carried, tol()).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
+    let ends: Vec<VertexKey> = body
+        .vertices()
+        .map(|(v, _)| v)
+        .filter(|&v| !own.contains(&v) && at(&body, v).z.abs() < 1e-9)
+        .collect();
+    assert_eq!((ends.len(), body.shells().count()), (2, 1));
+    let records = ends
+        .into_iter()
+        .map(|v| {
+            crate::Cited::new(
+                crate::Contact::of(crate::Cell::Vertex(v), crate::Cell::Face(bottom)).unwrap(),
+                crate::Cites::decided(0),
+            )
+        })
+        .collect();
+    let motion = geom_core::test_support::rigid(motion, tol());
+    (crate::transform_rigid(&body, &motion).unwrap(), records)
+}
+
+/// The poses: at rest, and turned off every axis and moved.
+fn poses() -> [(&'static str, Affine3<f64>); 2] {
+    let axis = Vec3::new(1.0, 0.4, -0.7);
+    [
+        ("at rest", Affine3::identity()),
+        (
+            "turned and moved",
+            Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
+                * Affine3::rotation_about_axis(P::origin(), axis, 0.9),
+        ),
+    ]
+}
+
+/// **A pocket that breaks out through its block never passes tier 3′**,
+/// whatever its keel's spline says of its end slope: true, or fitted off
+/// the true one by more than the keel's own angle, either way.
+///
+/// Red where the reading at the tied ends takes the spline's slope for the
+/// keel's direction: the slope lifts the keel off the bottom, the two read
+/// as a touch, and the body passes.
+#[test]
+fn a_pocket_that_sags_through_its_block_never_passes() {
+    let k = keel();
+    let mut passed = Vec::new();
+    for (pose, motion) in poses() {
+        for slope in [0.0, k.slope, -k.slope] {
+            let (body, records) = block(k, true, slope, &motion);
+            if validate_pseudomanifold(&body, &records, tol()).is_ok() {
+                passed.push((pose, slope));
+            }
+        }
+    }
+    let deep = HALF * k.angle / 2.0;
+    assert!(
+        passed.is_empty(),
+        "{k:?}: a body that breaks out {deep:e} deep passes: {passed:?}"
+    );
+}
+
+/// **A pocket whose keel arches inside its block is never called a
+/// crossing**: it touches the bottom at the keel's two ends alone. With its
+/// true slope it passes.
+#[test]
+fn a_pocket_that_arches_inside_its_block_is_no_crossing() {
+    let k = keel();
+    let mut wrong = Vec::new();
+    for (pose, motion) in poses() {
+        for slope in [0.0, k.slope, -k.slope] {
+            let (body, records) = block(k, false, slope, &motion);
+            let crosses =
+                |e: &ValidationError| matches!(e, ValidationError::BoundaryCrossesItself { .. });
+            if let Err(found) = validate_pseudomanifold(&body, &records, tol())
+                && (slope == 0.0 || found.iter().any(crosses))
+            {
+                wrong.push((pose, slope, found));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{k:?}: {wrong:?}");
+}
