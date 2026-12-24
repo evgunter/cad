@@ -100,7 +100,8 @@ it lies in (`a_curved_keel_in_the_plane`, `a_curved_keel_on_the_floor_…`,
   other too, and none is carried from an operand's answer
   (`RecordTies::faces_read`). Faces it shows to meet only along the edge
   keep one order all along it, so one point's order is every point's.
-- **Two lips tangent along the edge** refuse, though the solid is embedded.
+- **Two lips tangent along the edge** refuse, though the solid is embedded
+  (`work/embedgate/two-lips-that-leave-a-tied-rim-along-one-tangent-are-refused-though-embedded.md`).
   The two rims' own side reading says nothing, since a sheet along the
   other's bound is not inside it, but the link at the rim's vertex does not
   read (`BoundaryCrossesItselfUndecided`, `Curved(Unreadable)`). The question,
@@ -113,7 +114,8 @@ it lies in (`a_curved_keel_in_the_plane`, `a_curved_keel_on_the_floor_…`,
 Ten of the eleven tests pass. The eleventh,
 `a_rim_on_a_sphere_divides_its_face` with the keel turned 1.2, refuses past
 the tie: the ball's seam cuts its rim in two, and its two faces share two
-curved edges that meet at a vertex.
+curved edges that meet at a vertex. PR 10278, on main, gives the question one
+plane for the two, and the test passes with it; it reaches the gate with main.
 
 Rows: `census::ties::kind_rows::two_arcs_are_one_edge_only_between_the_same_ends_one_way_round`;
 `crates/sweep/tests/two_rings_on_one_rim.rs`.

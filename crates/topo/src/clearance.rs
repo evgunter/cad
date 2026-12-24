@@ -7428,6 +7428,10 @@ impl Pieces {
 /// parameter on both, so a row over the one's is a row over the other's.
 /// Two carriers of one curve stated otherwise (another seam, run back) are
 /// not read here: `false`.
+///
+/// Asked of any two edges a record ties end to end, lines too: two lines
+/// stored on one carrier over one span carry each other's row for the same
+/// reason, and two stated otherwise carry none, as before arcs could be tied.
 fn one_parameter<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey) -> bool {
     let curve = |e: EdgeKey| body.edge(e)?.certified();
     let (Some(a), Some(b)) = (curve(a), curve(b)) else {

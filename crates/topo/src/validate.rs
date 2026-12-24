@@ -3165,8 +3165,7 @@ pub enum UnreadTie {
     /// to run between the same two ends over one stretch of it: they share a
     /// part of a run, or are two whole rings on two vertices, or their ends
     /// lie together and no record or key joins them, or which way one runs
-    /// against the other does not read. Or one is a line and the other a
-    /// spline that runs straight.
+    /// against the other does not read.
     EdgeCurve,
     /// Two edges end to end that the class of tied edges names as
     /// one, but no record of their own states: a tie is never inferred
