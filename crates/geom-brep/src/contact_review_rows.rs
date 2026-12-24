@@ -447,3 +447,100 @@ fn an_order_one_wholly_in_band() {
         );
     }
 }
+
+/// An answer at order two for one sign leaves order one decided against the
+/// other, over the same piece: its greatest coefficient is no less than order
+/// two's least, since both hold the form's last.
+#[test]
+fn order_two_never_answers_where_order_one_may_say_the_other_sign() {
+    let mut r = Rng(seed());
+    let mut seen = 0;
+    for _ in 0..DRAWS {
+        let (b, s) = (form(&mut r), setup(&mut r));
+        let wide: Vec<_> = b
+            .iter()
+            .map(|&x| {
+                let d = [0.0, 0.5 * x.abs(), band().zero() * r.unit()][r.below(3) as usize];
+                Interval::from_bounds(x - d, x + d)
+            })
+            .collect();
+        let Some(ClosesAt {
+            sign,
+            order: CloseOrder::Second,
+        }) = head(&wide, &s).0
+        else {
+            continue;
+        };
+        seen += 1;
+        let ((), log) = ask(&wide, &s, |f, _, norms, end| {
+            let mut b = f.form.0.clone();
+            if end == End::Finish {
+                b.reverse();
+            }
+            let n = b.len() - 1;
+            let q = Bern(
+                (0..n)
+                    .map(|j| {
+                        b[j + 1] * binomial::<Interval>(n, j + 1) / binomial::<Interval>(n - 1, j)
+                    })
+                    .collect(),
+            );
+            let (lo, hi) = q.hull();
+            let other = match sign {
+                NonzeroSign::Positive => -hi,
+                NonzeroSign::Negative => lo,
+            };
+            let arm = f.crossing.get().unwrap();
+            let _read = geom_core::k_stats::decide(
+                ContactRead::EndOrder,
+                Margin::levered(other * norms.least, arm).hull_bound(),
+                band(),
+            );
+        });
+        assert_eq!(log.verdicts.len(), 1, "{wide:?}: left open");
+        assert_eq!(log.verdicts[0].sign, Sign::Negative, "{wide:?}");
+    }
+    println!("order two answered {seen}");
+}
+
+/// The same edge settled whole by the member and halved by the box: the
+/// verdict's record holds a crossing piece for the one and not the other.
+#[test]
+fn a_lone_closing_piece_records_what_its_halved_box_does() {
+    fn read<T: Decide>(c2: T) -> (Vec<(geom_core::Predicate, Sign)>, usize) {
+        let c = |x: f64| T::from_f64(x);
+        let arm = geom_core::test_support::fixture_lever(T::one());
+        let arms = ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let one = || vec![Bern::constant(T::one())];
+        // A slope far off the band, so both answer at order one.
+        let mut form = vec![T::zero()];
+        for (j, &q) in [c(0.1), c(1.0), c2, c(1.0)].iter().enumerate() {
+            form.push(q * binomial::<T>(3, j) / binomial::<T>(4, j + 1));
+        }
+        let piece = Piece::first(
+            0,
+            ParamMap::Affine(T::one(), T::zero()),
+            Bern(form),
+            (one(), one()),
+            Regular::ByConstruction,
+        );
+        let bracket = Bracket::open();
+        let got = decide_cover(vec![piece], arms, None, band());
+        assert!(matches!(got, Ok(Contact::Crossing(_))));
+        let log = bracket.finish();
+        (
+            log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
+            log.escalations.len(),
+        )
+    }
+    let member = read::<f64>(0.2);
+    let whole = read(Interval::from_bounds(-0.2, 0.2));
+    println!("member {member:?}\nbox {whole:?}");
+    assert!(
+        member.0 == whole.0 || whole.1 > 0,
+        "parted with no escalation"
+    );
+}
