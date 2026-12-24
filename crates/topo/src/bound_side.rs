@@ -55,6 +55,20 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Mat3, Point3, Sign, Vec3};
 
 use crate::link::metric::{self, Departure, Distance, Reading, Refusal};
 
+geom_core::decisions! {
+    /// Which side of a face a corner's bound leaves to.
+    pub enum BoundSideRead {
+        /// Which side of a plane a straight bound leaves to.
+        ChordSide,
+        /// A bound's tangent stands off a curved face.
+        SectorSideCurved,
+        /// Which side a tied bound's witness is on.
+        WitnessSide,
+        /// A tied bound has no witness.
+        Unwitnessed,
+    }
+}
+
 /// What stands behind a sector bound, which decides how its side of a
 /// face is read ([`read`]). A bound is its edge's departure from the
 /// base vertex: a line's chord, a curved edge's tangent there.
@@ -606,7 +620,7 @@ pub(crate) struct Tie<T: geom_core::Real> {
     /// What made the tie.
     pub by: TiedBy,
     /// The predicate that decided the tie.
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// The Zero, with the margin it was decided on (the charge's, for a
     /// tie the charge made); or, for a tie the slack made, the sign the
     /// band decided.
@@ -683,7 +697,7 @@ enum SlackRefusal {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ReadFault<T: geom_core::Real> {
     /// A line edge's far vertex lies in the band of the plane
-    /// (`bool_chord_side`).
+    /// (`BoundSideRead::ChordSide`).
     Chord(Indeterminate),
     /// The direction's arm or its first-order departure lies in the
     /// band, with the arm and the departure it read.
@@ -711,7 +725,7 @@ pub(crate) enum ReadFault<T: geom_core::Real> {
     /// witness its side: a conic with no arc, or a point on the
     /// carrier's axis. An edge bound always has one; this is a defect of
     /// the caller's bound, quoted as a poisoned reading under
-    /// `tangent_sector_unwitnessed`.
+    /// `BoundSideRead::Unwitnessed`.
     Unwitnessed(Indeterminate),
     /// A tie the charge made ([`TiedBy::Charge`]) whose descent reads no
     /// side: its bend not certified, its jet in the gap or within the
@@ -720,7 +734,7 @@ pub(crate) enum ReadFault<T: geom_core::Real> {
     /// does not read. The charge's Zero is no reading of the bound on
     /// the face, only of its first order not clearing the face's bend,
     /// so it refuses as the charge's own verdict, its margin quoted
-    /// under `bool_pierce_sector_side_curved`.
+    /// under `BoundSideRead::SectorSideCurved`.
     Charge(Classified),
 }
 
@@ -736,7 +750,7 @@ impl<T: geom_core::Real> ReadFault<T> {
             Self::Charge(Classified { margin, band }) => Indeterminate {
                 margin,
                 band,
-                predicate: Some(PIERCE_SECTOR_SIDE_CURVED),
+                predicate: Some(BoundSideRead::SectorSideCurved.erased()),
                 terminal_sliver: false,
             },
         }
@@ -762,7 +776,7 @@ pub(crate) enum BoundSideFault<T: geom_core::Real> {
 /// [`first_order_as`]'s reading: a side with the bound's displacement off
 /// the face's tangent plane, in metres, and the predicate and decision
 /// it was read on; or a tie.
-type Settled<T> = Result<(Side, T, &'static str, Decided), Tie<T>>;
+type Settled<T> = Result<(Side, T, geom_core::Predicate, Decided), Tie<T>>;
 
 /// The first order of [`read`] before its charge: a side with the
 /// bound's displacement off the face's tangent plane in metres, or a tie.
@@ -778,10 +792,12 @@ fn first_order_as<T: Decide>(
     let lever = reach.lever();
     // The two rows the support picks between, spelled where the census
     // reads them.
-    const BOOL_CHORD_SIDE: &str = "bool_chord_side";
-    const BOOL_ENTERS_MATERIAL: &str = "enters_material";
+    const BOOL_ENTERS_MATERIAL: geom_core::Predicate = geom_brep::EntersRead::Enters.erased();
     let (predicate, d) = match reach {
-        BoundSupport::Chord { base, far } => (BOOL_CHORD_SIDE, Distance::of(far, base, n)),
+        BoundSupport::Chord { base, far } => (
+            BoundSideRead::ChordSide.erased(),
+            Distance::of(far, base, n),
+        ),
         BoundSupport::Extent(_) | BoundSupport::Conic { .. } | BoundSupport::Bisector { .. } => {
             geom_brep::departure_arm(lever, rd.band).map_err(|escalation| {
                 ReadFault::Departure {
@@ -807,7 +823,7 @@ fn first_order_as<T: Decide>(
             decided,
         }))
     };
-    match metric::settle_reported(predicate, d, rd) {
+    match metric::settle_reported(geom_core::Handed(predicate), d, rd) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -950,7 +966,7 @@ pub(crate) fn read<T: Decide>(
         face.reference.vec(),
         arm,
     );
-    match metric::settle_reported(PIERCE_SECTOR_SIDE_CURVED, charge, rd) {
+    match metric::settle_reported(BoundSideRead::SectorSideCurved, charge, rd) {
         Ok(cleared) => match Refused::of(cleared, band) {
             None => Ok(FirstOrder::Off(side)),
             Some(Refused::Zero(_)) => Ok(FirstOrder::Tied(Tie {
@@ -959,7 +975,7 @@ pub(crate) fn read<T: Decide>(
                 face,
                 rd,
                 by: TiedBy::Charge,
-                predicate: PIERCE_SECTOR_SIDE_CURVED,
+                predicate: BoundSideRead::SectorSideCurved.erased(),
                 decided: cleared,
             })),
             Some(refused) => Err(BoundSideFault::Charge(refused)),
@@ -985,10 +1001,6 @@ pub(crate) fn read<T: Decide>(
         })),
     }
 }
-
-/// K name: the curvature charge, a bound's tangent ray's least
-/// separation from a curved face within its reach, in metres ([`read`]).
-const PIERCE_SECTOR_SIDE_CURVED: &str = "bool_pierce_sector_side_curved";
 
 /// [`read`], descended where first order ties ([`Tie::descend`]).
 #[cfg(test)]
@@ -1064,7 +1076,7 @@ impl<T: Decide> Tie<T> {
                     face,
                     rd,
                     by: TiedBy::Band,
-                    predicate: "enters_material_arm",
+                    predicate: geom_brep::EntersRead::EntersArm.erased(),
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
@@ -1267,7 +1279,7 @@ impl<T: Decide> Tie<T> {
     /// point at the parting's arm ([`BoundSupport::witness`]), its signed
     /// distance from a sphere's or a cylinder's carrier
     /// ([`crate::link::Round`], [`Distance::at`]), decided on the tie's
-    /// reading under `tangent_sector_witness`. Where the parting was
+    /// reading under `BoundSideRead::WitnessSide`. Where the parting was
     /// decided toward `leading`, a witness decided on that side is
     /// [`Descent::Leaves`], one within the zero band
     /// [`Unresolved::Returned`], one in the gap [`Unresolved::Gap`], one
@@ -1305,11 +1317,11 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(UNWITNESSED),
+                predicate: Some(BoundSideRead::Unwitnessed.erased()),
                 terminal_sliver: false,
             }));
         };
-        let decided = match metric::settle_reported(TANGENT_SECTOR_WITNESS, offset, rd) {
+        let decided = match metric::settle_reported(BoundSideRead::WitnessSide, offset, rd) {
             Ok(decided) => decided,
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => {
                 return Ok(Descent::Unresolved(Unresolved::Slack));
@@ -1325,30 +1337,25 @@ impl<T: Decide> Tie<T> {
             Sign::Negative => Side::Below,
         };
         match leading {
-            Some(lead) if lead != side => {
-                Err(ReadFault::Witness(geom_core::k_stats::gate_rejection(
-                    TANGENT_SECTOR_WITNESS,
+            Some(lead) if lead != side => Err(ReadFault::Witness(
+                geom_core::k_stats::gate_rejection(
+                    BoundSideRead::WitnessSide,
                     decided,
                     rd.band,
                     match lead {
                         Side::Above => geom_core::SizedPass::Positive,
                         Side::Below => geom_core::SizedPass::Negative,
                     },
-                )))
-            }
+                )
+                .erased(),
+            )),
             _ => Ok(Descent::Leaves(side)),
         }
     }
 }
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
-const TANGENT_SECTOR_ORDER2: &str = "tangent_sector_order2";
-
-/// The witness's reading ([`Tie::witnessed`]).
-const TANGENT_SECTOR_WITNESS: &str = "tangent_sector_witness";
-
-/// A tied edge with no point for its witness ([`ReadFault::Unwitnessed`]).
-const UNWITNESSED: &str = "tangent_sector_unwitnessed";
+const TANGENT_SECTOR_ORDER2: geom_brep::EntersRead = geom_brep::EntersRead::SectorOrder2;
 
 /// Whether the classifier's escalation is the gap: a point margin it
 /// read between the zero band and the escalation band, or an enclosure
@@ -1573,7 +1580,11 @@ mod tests {
             else {
                 panic!("a line in the tangent plane ties at first order");
             };
-            assert_eq!(tie.predicate, "bool_chord_side", "the chord's tie");
+            assert_eq!(
+                tie.predicate,
+                BoundSideRead::ChordSide.erased(),
+                "the chord's tie"
+            );
             assert_eq!(tie.descend().unwrap(), want, "{bend:?}");
         }
         let (dir, arc) = quarter_arc(Vec3::new(0.0, 0.0, -1.0), 0.0);
@@ -2481,10 +2492,9 @@ mod tests {
                     matches!(
                         descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b),
                         Err(ReadFault::Witness(Indeterminate {
-                            predicate: Some(TANGENT_SECTOR_WITNESS),
+                            predicate: Some(read),
                             ..
-                        }))
-                    ),
+                        })) if read == BoundSideRead::WitnessSide.erased()),
                     "{what}: a witness against its parting refuses"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, 0.9);

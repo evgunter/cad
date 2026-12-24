@@ -1046,7 +1046,7 @@ fn x_is(cell: &str) -> topo::Operand {
 /// 9336 built C5's end rule (agree or escalate, `[ev]` PR 9359), at
 /// 1e-12 with the seams off the nodes the three cells as built with the
 /// rod first escalate `Crossing(OnEdge)` on the end's chord in the band
-/// instead (`curve_pair_span_end_chord`, margin `1.0002e-12` against the
+/// instead (`geom_brep::SpanRead::EndChord`, margin `1.0002e-12` against the
 /// `1e-12` zero). Never a margin read from a line that is not there.
 #[test]
 fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
@@ -1090,7 +1090,7 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                         && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
                             .contains(&cell.as_str())
                         && *decision == on_edge
-                        && said.contains("curve_pair_span_end_chord");
+                        && said.contains(geom_brep::SpanRead::EndChord.key());
                     (*decision == want || end_chord) && !said.contains("Invalid")
                 }
                 Err(topo::BooleanError::NodeUnbuilt {
@@ -1437,18 +1437,19 @@ fn turned_end(b: f64, c: f64) -> Body<f64> {
     )
 }
 
-/// **A rim through one node touching itself is unread at tier 3′**
+/// **A rim through one node touching itself is read at tier 3′ off the
+/// seams.** The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over `y ≥ 0`, or less
+/// a rod about `y` kept above `z = −1.5y`, with the end first: one solid
+/// touching itself at `+x̂`, its two vertices there (valence 3 and 4) on
+/// one point key and named by one vertex–vertex record; one vertex at
+/// `−x̂`, valence 4. Tier 3 passes, and tier 3′ reads the two sheets that
+/// run on past the rim's and the partner's edges cut there. With the seams
+/// at the nodes it answers only `BoundaryCrossesItselfUndecided`,
+/// `Curved(Unreadable)`, at `+x̂`
 /// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
-/// The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over
-/// `y ≥ 0`, or less a rod about `y` kept above `z = −1.5y`, with the end
-/// first: one solid touching itself at `+x̂`, its two vertices there
-/// (valence 3 and 4) on one point key and named by one vertex–vertex
-/// record; one vertex at `−x̂`, valence 4. Tier 3 passes, and tier 3′
-/// answers only `BoundaryCrossesItselfUndecided`, `Curved(Unreadable)`,
-/// at `+x̂`. Pinned as found, as built and re-posed, with every seam off
-/// the nodes and at them, the valences off the seams' edges.
+/// As built and re-posed, the valences off the seams' edges.
 #[test]
-fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
+fn a_rim_through_one_node_touching_itself_is_read_off_the_seams() {
     let tol = Tol::witness();
     seams_off_and_at(|seams| {
         let x = turned_end(-0.3, -1.2);
@@ -1530,14 +1531,20 @@ fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
                 let three = topo::validate_geometric(body, tol);
                 assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
                 let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
-                assert!(
-                    matches!(
-                        prime.as_ref().map_err(Vec::as_slice),
-                        Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, ref witness, .. }])
-                            if format!("{why:?}").contains("Unreadable") && witness_at(witness, nodes[0])
-                    ),
-                    "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
-                );
+                if seams {
+                    let findings = prime.as_ref().map_err(Vec::as_slice);
+                    assert!(
+                        matches!(
+                            findings,
+                            Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, ref witness, .. }])
+                                if *why == topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable)
+                                    && witness_at(witness, nodes[0])
+                        ),
+                        "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
+                    );
+                } else {
+                    assert!(prime.is_ok(), "{cut}: tier 3′: {prime:?}");
+                }
             }
         }
     });
@@ -1699,6 +1706,51 @@ fn a_trace_between_two_edges_in_one_sector_answers_as_seams_off() {
                     assert_eq!(s0, s1, "{cut}: its solids");
                 }
                 (off, at) => panic!("{cut}: seams off {off:?}, at the nodes {at:?}"),
+            }
+        }
+    }
+}
+
+/// **Two flat faces whose rims both run on through a node they share
+/// alone are embedded**: on each of three bodies above, every pair of
+/// plane faces, asked alone (`topo::clearance::embedded`). Such a pair's
+/// planes meet along `x`, square to both rims, and one rim bends across
+/// the plane that holds both tangents, so each face is parted from the
+/// other in pieces cut at the node (`topo::injective`). Red if either is
+/// read there whole.
+#[test]
+fn flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let half = || fin(across(&rod(0.0, 4.0)));
+    for (what, built) in [
+        ("foot ∖ rod", topo::subtract(&fin(foot()), &half(), tol)),
+        (
+            "mouth ∪ rod",
+            topo::union(&fin(square_mouth()), &half(), tol),
+        ),
+        (
+            "mouth ∪ oblique rod",
+            topo::union(&fin(square_mouth()), &fin(oblique_rod()), tol),
+        ),
+    ] {
+        let b = fin(body(built, what));
+        let flat: Vec<_> = b
+            .faces()
+            .filter(|(_, face)| {
+                matches!(b.get_surface(face.surface), Ok(geom::Surface::Plane { .. }))
+            })
+            .map(|(f, _)| f)
+            .collect();
+        for (i, &f) in flat.iter().enumerate() {
+            for &g in &flat[i + 1..] {
+                let got = embedded(&b.geometric(), vec![f, g], band, budgets).verdict;
+                assert_eq!(got, Embedding::Embedded, "{what}: {f:?} and {g:?}");
             }
         }
     }

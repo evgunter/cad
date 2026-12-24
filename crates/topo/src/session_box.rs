@@ -23,8 +23,8 @@
 //!   each placed on the face).
 //!
 //! A body is in the box only where that outside bound is
-//! (`session_box_reach`). Where the bound reaches past it, a body with a
-//! point past it is refused as past the box (`session_box_point`,
+//! (`geom_brep::SessionBoxRead::Reach`). Where the bound reaches past it, a body with a
+//! point past it is refused as past the box (`geom_brep::SessionBoxRead::Point`,
 //! [`ValidationError::OutsideSessionBox`]); one whose bound alone reaches
 //! past it is refused as a limit
 //! ([`ValidationError::SessionBoxUnshown`],
@@ -315,7 +315,7 @@ impl<T: Decide> BoxReach for Walls<T> {
 
     /// **The faces `name`'s decision finds definitely past**, each with
     /// its margin. `None` where none is.
-    fn past_the_box(self, name: &'static str, band: Band) -> Option<PastWalls> {
+    fn past_the_box<N: geom_core::decision::Names>(self, name: N, band: Band) -> Option<PastWalls> {
         PastWalls::new(
             BoxWall::ALL
                 .into_iter()
@@ -560,9 +560,7 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
         .fold(T::zero(), T::max)
 }
 
-pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
-
-/// **`session_box_reach`**: whether `body` lies in the session box
+/// **`geom_brep::SessionBoxRead::Reach`**: whether `body` lies in the session box
 /// ([`reach_of`] unmoved, then [`past_its_carriers`]). Only a definitely
 /// negative margin refuses: geometry within the band of the box's edge
 /// is in it.
@@ -584,7 +582,7 @@ pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     past_its_carriers(body, reads.points, band)
 }
 
-/// **`session_box_reach` of `body` where it stands under `motion`**:
+/// **`geom_brep::SessionBoxRead::Reach` of `body` where it stands under `motion`**:
 /// [`in_session_box`] of its image, read off the body unmoved
 /// ([`reads_at`]) where its carriers and boundaries bound it in the box,
 /// and off the image (`transform::map_isometry`) only where they do not.
@@ -616,11 +614,12 @@ fn within<T: Decide>(
     band: Band,
 ) -> bool {
     cover.as_ref().is_ok_and(|&reach| {
-        geom_brep::session_box::past_the_box_as(SESSION_BOX_REACH, reach, band).is_none()
+        geom_brep::session_box::past_the_box_as(geom_brep::SessionBoxRead::Reach, reach, band)
+            .is_none()
     })
 }
 
-/// **`session_box_reach` of points the caller measured**, each reach
+/// **`geom_brep::SessionBoxRead::Reach` of points the caller measured**, each reach
 /// toward a face of the box bounded from above by `slack` past them: the
 /// one decision [`in_session_box`] makes, over geometry that is no body
 /// ([`crate::points_in_session_box`]). A NaN coordinate reads as past
@@ -640,7 +639,9 @@ pub(crate) fn points_reach_in_session_box(
         .into_iter()
         .map(|p| Walls::by(|wall| unread(wall.along(p))))
         .fold(Walls::zero(), Walls::max);
-    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_the_box(SESSION_BOX_REACH, band) {
+    match Walls::by(|wall| reach.0[wall.slot()] + slack)
+        .past_the_box(geom_brep::SessionBoxRead::Reach, band)
+    {
         None => Ok(()),
         Some(walls) => Err(ValidationError::OutsideSessionBox { walls }),
     }
@@ -671,7 +672,7 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
                 for wall in BoxWall::ALL {
                     let toward = &mut reach.0[wall.slot()];
                     let past = geom_brep::session_box::past_the_box_as;
-                    if past(SESSION_BOX_REACH, *toward, band).is_some() {
+                    if past(geom_brep::SessionBoxRead::Reach, *toward, band).is_some() {
                         *toward =
                             // cover-reader: refuses — the face's reach toward the one wall its cover passes, the lesser of its cover's and its support's: a looser one refuses as a limit a body that lies in the box, never as past it
                             crate::cover::face_reach_along(body, face, &c, wall.outward(), band);
@@ -808,7 +809,12 @@ mod tests {
         let tol = Tol::witness();
         let drum = crate::test_support_fixtures::seamless_drum::<f64>(100.0, 1.0, tol);
         let band = geom_core::Band::linear(tol).unwrap();
-        let z = geom_core::UnitVec3::new(geom_core::Vec3::unit_z(), "z", band).unwrap();
+        let z = geom_core::UnitVec3::new(
+            geom_core::Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let turn = geom_core::RigidMotion::rotation(z, core::f64::consts::FRAC_PI_2).unwrap();
         let out =
             geom_core::RigidMotion::translation(geom_core::Vec3::new(905.0, 0.0, 0.0)).unwrap();
@@ -957,7 +963,7 @@ mod tests {
         let band = geom_core::Band::linear(tol).unwrap();
         let axis = geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0_f64.sqrt(), 3.0_f64.sqrt()),
-            "a turn off every axis",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();
@@ -1027,7 +1033,7 @@ mod tests {
         let band = geom_core::Band::linear(tol).unwrap();
         let axis = geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0_f64.sqrt(), 3.0_f64.sqrt()),
-            "a turn off every axis",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();
@@ -1124,7 +1130,12 @@ mod tests {
         // along the xy diagonal, its ends 849 m out, and its image turned
         // onto x by `transform::map_isometry`, which asks nothing.
         let band = geom_core::Band::linear(tol).unwrap();
-        let z = geom_core::UnitVec3::new(geom_core::Vec3::unit_z(), "z", band).unwrap();
+        let z = geom_core::UnitVec3::new(
+            geom_core::Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let turn = |a: f64| geom_core::RigidMotion::rotation(z, a).unwrap();
         let diagonal = turn(core::f64::consts::FRAC_PI_4);
         let bar = crate::test_support_fixtures::mapped_cube::<f64>(
