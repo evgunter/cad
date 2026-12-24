@@ -223,7 +223,7 @@
 //! the iso rows there (it does reach a
 //! carried `General` row, which the pass re-derives bit for bit). And
 //! the trimmed quadrature lane refuses a carried `General` child's
-//! sub-range typed.
+//! sub-range typed where the image's weights vary.
 //!
 //! **[`crate::Body::revert`] carries the map, re-stated with the
 //! frames.** Not a fifth posture: the four this section names classify the

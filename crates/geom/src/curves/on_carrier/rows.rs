@@ -339,7 +339,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == FootRead::Nearer.key()),
+            .any(|e| e.predicate() == FootRead::Nearer.erased()),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -348,7 +348,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
             .recorded()
             .escalations
             .iter()
-            .filter(|e| e.predicate().starts_with(CarrierRead::Piece.key()))
+            .filter(|e| e.predicate() == CarrierRead::Piece.erased())
             .count();
         assert_eq!(
             name(read),
@@ -459,7 +459,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
     let got = foot.on_carrier(band());
     assert!(
-        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.key())),
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.erased())),
         "{got:?}"
     );
 }
@@ -1178,7 +1178,7 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
         "off",
         "the centre is off the circle at Interval"
     );
-    let off = vec![(CarrierRead::On.key(), geom_core::Sign::Positive)];
+    let off = vec![(CarrierRead::On.erased(), geom_core::Sign::Positive)];
     assert_eq!(logged(&at_f64), off, "the answer, once, at f64");
     assert_eq!(logged(&at_box), off, "the answer, once, over a box");
     assert!(
@@ -1392,7 +1392,12 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
     let at = |x: Boxed, y: f64, z: f64| Point3::new(x, f(y), f(z));
     let up = Vec3::new(f(0.0), f(0.0), f(1.0));
     let along = Vec3::new(f(1.0), f(0.0), f(0.0));
-    let line = |origin, dir| Curve3::line(origin, UnitVec3::new(dir, "rows", band()).unwrap());
+    let line = |origin, dir| {
+        Curve3::line(
+            origin,
+            UnitVec3::new(dir, geom_core::test_support::StandIn::Reading, band()).unwrap(),
+        )
+    };
     let budget = SymBudget {
         max_terms: 64,
         max_degree: 8,
@@ -1436,9 +1441,9 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
 }
 
 /// **A point at a spline's held end reads on over a box**: the end is the
-/// model's own parameter, so its gap is read alone as a closed form's is,
-/// and where the net moves with the point it is zero at every member. Red
-/// if only a line's and a circle's foot is read alone.
+/// model's own parameter, with no reach as a closed form's has none, and
+/// where the net moves with the point its gap is zero at every member. Red
+/// if its gap is read under a bound that is an unknown over the box.
 #[test]
 fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
     use geom_core::sym::with_session;
@@ -1477,11 +1482,97 @@ fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
     }
 }
 
+/// A line and a circle turned by an angle, each with a point of its own
+/// turned with it, the point's gap to the carrier read at `S`.
+fn turned_gap<S: geom_core::Decide + super::StoresFoot>(
+    circle: bool,
+    turn: S,
+) -> Result<OnCarrier<S>, super::CarrierRefusal> {
+    let (s, c) = turn.sin_cos();
+    let f = S::from_f64;
+    let (x, z) = (Vec3::new(c, s, f(0.0)), Vec3::new(f(0.0), f(0.0), f(1.0)));
+    let origin = Point3::new(f(0.0), f(0.0), f(0.0));
+    let (carrier, near) = if circle {
+        (
+            Curve3::circle(origin, z, geom_core::Size::fixture(f(0.5)), x),
+            f(0.0),
+        )
+    } else {
+        (
+            Curve3::line(origin, geom_core::UnitVec3::new(x, "rows", band()).unwrap()),
+            f(0.5),
+        )
+    };
+    carrier.on_carrier(origin + x * f(0.5), near, band())
+}
+
+/// **A point turned with its line or circle reads on over a wide turn**:
+/// the gap is zero by `sin² + cos² = 1`, which the identity test proves at
+/// any width and an enclosure of the gap does not. Red where the closed
+/// foot's gap is read under a bound of zero: a circle's escalates from a
+/// turn of ±1e-4.
+#[test]
+fn a_point_turned_with_its_carrier_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 64,
+    };
+    let mut got = Vec::new();
+    for circle in [false, true] {
+        for w in [1e-9, 1e-6, 1e-4, 1e-2, 1e-1] {
+            let read = with_session(budget, || {
+                let turn = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("carrier_turn")),
+                    Interval::from_bounds(0.3 - w, 0.3 + w),
+                    0.3 - w,
+                    0.3 + w,
+                );
+                name(turned_gap(circle, turn))
+            })
+            .0;
+            got.push((circle, w, read));
+        }
+    }
+    assert!(got.iter().all(|(_, _, read)| *read == "on"), "{got:?}");
+}
+
+/// **A closed foot's gap at rest is proven where it is zero in the
+/// symbols**: a deferring session at `Sym<f64>`, as the coincidence door
+/// runs one, discharges it. Red where the closed foot's gap is read under
+/// a bound of zero, over which nothing is proven.
+#[test]
+#[allow(clippy::panic)]
+fn a_closed_foots_gap_discharges_in_a_deferring_session() {
+    use geom_core::sym::deferred::{discharge_or_why, with_deferred_session};
+    use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 64,
+    };
+    for circle in [false, true] {
+        let got = with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+            let turn = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("turn")), 0.3);
+            match turned_gap(circle, turn) {
+                Ok(OnCarrier::On { margin, .. }) => discharge_or_why(margin),
+                other => panic!("on its carrier at f64: {other:?}"),
+            }
+        })
+        .0;
+        assert_eq!(got, Ok(()), "circle: {circle}");
+    }
+}
+
 /// What a reading of a point on a carrier records: its verdicts, then its
 /// escalations' names.
 fn recorded<R>(
     work: impl FnOnce() -> R,
-) -> (R, Vec<(&'static str, geom_core::Sign)>, Vec<&'static str>) {
+) -> (
+    R,
+    Vec<(geom_core::Predicate, geom_core::Sign)>,
+    Vec<geom_core::Predicate>,
+) {
     let (got, run) = geom_core::k_stats::detached(work);
     let log = run.recorded();
     (
@@ -1505,15 +1596,15 @@ fn a_points_place_on_its_carrier_is_recorded_once() {
         Point3::new(0.0, 0.0, 0.0),
         crate::stated_direction(Vec3::unit_x()),
     );
-    let on = vec![(CarrierRead::On.key(), Sign::Zero)];
-    let off = vec![(CarrierRead::On.key(), Sign::Positive)];
+    let on = vec![(CarrierRead::On.erased(), Sign::Zero)];
+    let off = vec![(CarrierRead::On.erased(), Sign::Positive)];
     for (bands, answer, escalates) in [(0.5, on, 0), (30.0, off, 0), (5.0, vec![], 1)] {
         let q = Point3::new(2.0, bands * ZERO, 0.0);
         let (_, verdicts, escalations) = recorded(|| line.on_carrier(q, 0.0, band()));
         assert_eq!(verdicts, answer, "{bands} zeros off");
         assert_eq!(
             escalations,
-            vec![CarrierRead::On.key(); escalates],
+            vec![CarrierRead::On.erased(); escalates],
             "{bands} zeros off"
         );
     }
@@ -1527,14 +1618,18 @@ fn a_points_place_on_its_carrier_is_recorded_once() {
     let foot = boxed_slant.foot(boxed(q, 0.5 * ZERO), zero, band());
     let gap = geom_core::Margin::of(foot.gap());
     assert!(
-        geom_core::k_stats::decide("test_gap", gap, band()).is_err(),
+        geom_core::k_stats::decide(geom_core::test_support::StandIn::Reading, gap, band()).is_err(),
         "the gap is undecided over the box: {:?}",
         foot.gap()
     );
     let (got, verdicts, escalations) = recorded(|| foot.on_carrier(band()));
     assert_eq!(name(got), "off");
-    assert_eq!(verdicts, vec![(CarrierRead::On.key(), Sign::Positive)]);
-    assert_eq!(escalations, Vec::<&str>::new(), "no reading's escalation");
+    assert_eq!(verdicts, vec![(CarrierRead::On.erased(), Sign::Positive)]);
+    assert_eq!(
+        escalations,
+        Vec::<geom_core::Predicate>::new(),
+        "no reading's escalation"
+    );
 }
 
 /// **Two restarts of one question answer at one place, whatever pieces
@@ -1573,8 +1668,8 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
         assert_eq!(
             f64_log,
             [
-                (CarrierRead::On.key(), geom_core::Sign::Zero),
-                (CarrierRead::OnRestarted.key(), geom_core::Sign::Positive),
+                (CarrierRead::On.erased(), geom_core::Sign::Zero),
+                (CarrierRead::OnRestarted.erased(), geom_core::Sign::Positive),
             ],
             "the record says a restart answered"
         );
@@ -1655,6 +1750,27 @@ fn a_restart_does_not_run_back_past_its_piece() {
     assert!(!from(0.08 + step), "the foot is behind the start");
 }
 
+/// **A restart that ends at the carrier's held end is taken, and hands on
+/// no reach** ([`Curve3::restart`]): a point half a zero past the
+/// hairpin's far end, settled from a piece just before it. The end is the
+/// model's own parameter, so nothing admitted it, and its gap certifies
+/// it. Red where a restart is taken only at a foot with a reach.
+#[test]
+fn a_restart_that_ends_at_the_carriers_end_is_taken() {
+    let (c, _) = hairpin(0.2);
+    let (step, out) = (
+        5.0 * ZERO / c.deriv(1.0).norm(),
+        c.deriv(1.0).normalize() * (0.5 * ZERO),
+    );
+    let p = c.eval(1.0) + out;
+    let got = c.restart(p, piece(&c, p, (1.0 - 2.0 * step, 1.0 - step)), band());
+    assert!(
+        matches!(got, Some((t, _, super::FootReach(None))) if t == 1.0),
+        "{:?}",
+        got.map(|(t, margin, super::FootReach(reach))| (t, margin, reach))
+    );
+}
+
 /// **A restart is taken where the carrier turns by up to a quarter on the
 /// way** ([`Curve3::one_way`]): on an ellipse near a circle, a point a
 /// fifth of a radian past its piece's start is taken, and one three tenths
@@ -1728,7 +1844,7 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
     );
     assert_eq!(
         verdicts,
-        [(CarrierRead::Unwalked.key(), geom_core::Sign::Zero)]
+        [(CarrierRead::Unwalked.erased(), geom_core::Sign::Zero)]
     );
     assert!(escalations.is_empty(), "{escalations:?}");
 }
@@ -1742,8 +1858,8 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
 #[test]
 fn the_search_for_a_foot_leaves_nothing_on_the_record() {
     use geom_core::{Interval, Sign};
-    let on = [(CarrierRead::On.key(), Sign::Zero)];
-    let off = [(CarrierRead::On.key(), Sign::Positive)];
+    let on = [(CarrierRead::On.erased(), Sign::Zero)];
+    let off = [(CarrierRead::On.erased(), Sign::Positive)];
     for (c, t) in [(ellipse(3.0, 1.0), 1.2), (spiric(), 0.8), (spline(), 0.35)] {
         let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
         for (bands, want) in [(0.2, on), (30.0, off)] {
@@ -1896,7 +2012,7 @@ fn a_restart_by_its_piece_is_taken_where_the_speed_changes_fast() {
 #[test]
 fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
     let (forward, _) = periodic_loop();
-    let back = forward.reversed().unwrap();
+    let back = forward.reversed();
     let mut taken = Vec::new();
     for (what, c, at, from) in [
         ("forward", &forward, 0.4, 0.45),

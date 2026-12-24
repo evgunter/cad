@@ -2,12 +2,12 @@
 //! theorem on the trim loop's own chart image — its chords, lunes and
 //! pads, and the chord polygon's exact and composite rules.
 
+use geom::NurbsCurve2;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot};
 use geom_core::spline::algebra;
-use geom_core::spline::{KnotVector, ParamRange, RingRefinement, constant_weight};
-use geom_core::{Band, Decide, Margin, Sign};
-use geom_core::{Bounds, CertifiedEnclosure};
+use geom_core::spline::{KnotVector, Knots, ParamRange, RingRefinement, constant_weight};
+use geom_core::{Band, Bounds, Decide, Point2};
 
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_spread, knot_aligned_cuts, span_cells,
@@ -18,10 +18,10 @@ use super::net::{
     refused_vec, rv_add, widen,
 };
 use super::run::{
-    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, QuadRead, RoundWindow, Run, face_extent,
+    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
+use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
-use crate::props::{PropsCheck, PropsError};
 
 /// Weight of one chord cell of the trimmed lane's exact arm, by the
 /// chart's bidegree `(p_u, p_v)`, read at face entry. A cell is one nested
@@ -365,6 +365,65 @@ impl TrimPiece {
             control,
             weights,
         })
+    }
+
+    /// **The image over `[t0, t1]` alone**, a part of its knot domain: the
+    /// piece the engine subdivides whole, for an edge that spans part of its
+    /// stored image. The image is split at each end strictly inside its
+    /// domain, in certification arithmetic, so the piece's polygon encloses
+    /// the split's rounding. The image's own domain is the image.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError::QuadratureUnsupported`] for a range that is no part of
+    /// the domain, and for a part of an image whose weights vary, whose split
+    /// weights are no `f64`s.
+    pub fn over(self, (t0, t1): (f64, f64)) -> Result<Self, PropsError> {
+        let refuse = |what| PropsError::QuadratureUnsupported { what };
+        let (d0, d1) = self.knots.domain();
+        if (t0, t1) == (d0, d1) {
+            return Ok(self);
+        }
+        if !(d0 <= t0 && t0 < t1 && t1 <= d1) {
+            return Err(refuse(
+                "a net trim image whose carrier interval is not part of its own knot \
+                 domain — past it the image is no chart the face bounds",
+            ));
+        }
+        if self.weights.windows(2).any(|w| w[0] != w[1]) {
+            return Err(refuse(
+                "a net trim image with varying weights whose carrier interval is part of \
+                 its knot domain — the trimmed lane holds a piece's weights exactly, and \
+                 a split's are rounded",
+            ));
+        }
+        let split = || -> Option<NurbsCurve2<Interval>> {
+            let knots = Knots::from(self.knots.clone()).map(Interval::point).ok()?;
+            let points = self.control.iter().map(|&(u, v)| Point2::new(u, v));
+            let ones = vec![Interval::point(1.0); self.control.len()];
+            let mut image = NurbsCurve2::new(knots, points.collect(), ones).ok()?;
+            if t0 > d0 {
+                image = image.split_at(t0).ok()?.1;
+            }
+            if t1 < d1 {
+                image = image.split_at(t1).ok()?.0;
+            }
+            Some(image)
+        };
+        let part = split().and_then(|part| {
+            let runs = super::cover::runs(part.knot_values())?;
+            let knots = (runs.into_iter())
+                .flat_map(|(k, m)| core::iter::repeat_n(k, m))
+                .collect();
+            let knots = KnotVector::clamped(knots, self.knots.degree()).ok()?;
+            Some((knots, part))
+        });
+        let (knots, part) = part.ok_or(refuse(
+            "a net trim image that does not split at its carrier interval's ends",
+        ))?;
+        let control: Vec<RPt2> = part.control().iter().map(|p| (p.x, p.y)).collect();
+        let weights = vec![1.0; control.len()];
+        Self::new(knots, control, weights)
     }
 
     /// The image's knot vector.
@@ -798,81 +857,6 @@ const TRIM_OPEN_WALK: &str = "the trim loop's chord walk does not close — some
                               Green's theorem has no winding number for an open curve; a \
                               loop assembled from one face's half-edges always closes, so \
                               this is a caller handing the door a walk it did not walk";
-
-/// The typed refusal an image past its closed chart's seam earns.
-const TRIM_PAST_SEAM: &str = "a NURBS-face boundary image runs past the seam of its closed \
-                              chart — the trimmed lane reads the control net on its knot \
-                              domain and its boundary cells' extension, not in the chart's \
-                              cover, and past the seam neither is held to the wall";
-
-/// **`chord`, held to the domain of each channel `chart` closes in**. The
-/// lane has no reading of a net past its knot domain: a range is clamped to
-/// it (`span_reads`) and a point is read on the boundary cell's extension,
-/// where past a seam the chart is the net a period back
-/// ([`crate::eval_in_cover`]). How far it runs past, in metres, is decided under
-/// `QuadRead::TrimPastSeam`. A run in the band's zero is read as it is: the
-/// chart past the seam and the lane's reading of it differ over a strip of
-/// area at most the run times the edge's length each, so the pair of them
-/// widens the chord's envelope by twice the run.
-///
-/// # Errors
-///
-/// [`PropsError::QuadratureUnsupported`] for an image definitely past the
-/// seam or one with no certified enclosure, and [`PropsError::Escalated`]
-/// for one in the band's undecided part.
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reached only through topo's
-// quad_lane, and never formed at a dual
-pub fn trim_past_seam<T: Decide + Bounds + CertifiedEnclosure>(
-    chord: TrimChord,
-    chart: &geom::NurbsSurface<T>,
-    band: Band,
-) -> Result<TrimChord, PropsError> {
-    let channels = |points: &[RPt2]| -> [Vec<Interval>; 2] {
-        [
-            points.iter().map(|p| p.0).collect(),
-            points.iter().map(|p| p.1).collect(),
-        ]
-    };
-    let past = match &chord.piece {
-        Some(piece) => crate::ssi::certify::past_the_seams(
-            (&piece.knots, &piece.weights, &channels(&piece.control)),
-            chart,
-            band,
-        ),
-        // An iso image is its chord.
-        None => crate::ssi::certify::past_the_seams(
-            (
-                &KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
-                &[1.0; 2],
-                &channels(&[chord.a, chord.b]),
-            ),
-            chart,
-            band,
-        ),
-    }
-    .ok_or(PropsError::QuadratureUnsupported {
-        what: "a NURBS-face boundary image whose coordinates have no certified \
-               enclosure — nothing holds it to its chart's knot domain",
-    })?;
-    if past == 0.0 {
-        return Ok(chord);
-    }
-    let decided =
-        geom_core::k_stats::decide(QuadRead::TrimPastSeam, Margin::<T>::bound(past), band)
-            .map_err(|cause| PropsError::Escalated {
-                cause: cause.erased(),
-                check: PropsCheck::Inventory,
-            })?;
-    match decided {
-        Sign::Zero | Sign::Negative => Ok(TrimChord {
-            env: chord.env + Interval::point(2.0) * Interval::point(past),
-            ..chord
-        }),
-        Sign::Positive => Err(PropsError::QuadratureUnsupported {
-            what: TRIM_PAST_SEAM,
-        }),
-    }
-}
 
 /// The typed refusal a chart outside the INNER rule's node window
 /// earns. The outer rule has a composite arm past its own window; the
@@ -7592,7 +7576,9 @@ mod tests {
                     .recorded()
                     .verdicts
                     .iter()
-                    .filter(|v| v.predicate == crate::props::quad::run::QuadRead::FaceExtent.key())
+                    .filter(|v| {
+                        v.predicate == crate::props::quad::run::QuadRead::FaceExtent.erased()
+                    })
                     .count();
                 assert_eq!(asked, usize::from(accepted), "{what}, accepted {accepted}");
             }
@@ -8953,5 +8939,86 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The image `(t, t²)` over `[0, 1]`, a knot at its middle.
+    fn parabola() -> TrimPiece {
+        let knots = vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
+        let control = [(0.0, 0.0), (0.25, 0.0), (0.75, 0.5), (1.0, 1.0)];
+        TrimPiece::new(
+            KnotVector::clamped(knots, 2).unwrap(),
+            control
+                .map(|(u, v)| (Interval::point(u), Interval::point(v)))
+                .to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap()
+    }
+
+    /// **The part of an image between two parameters has the exact split's
+    /// polygon inside its boxes**, on the part's own knots: of `(t, t²)` over
+    /// `[a, b]` across the knot at a half, the products `a², a/2, b/2, b²`,
+    /// each `x·y` read exactly as its rounding and the rounding's error.
+    /// *Breaks if* the split's rounding is not enclosed, or the image is
+    /// handed on whole, or cut at one end alone.
+    #[test]
+    fn a_part_of_an_image_encloses_the_exact_split() {
+        let mut rounded = 0;
+        for (a, b) in [(0.1, 0.7), (0.3, 0.9), (0.0, 0.7), (0.3, 1.0)] {
+            let part = parabola().over((a, b)).unwrap();
+            assert_eq!(part.knots().knots(), [a, a, a, 0.5, b, b, b]);
+            let want = [(a, a), (a, 0.5), (0.5, b), (b, b)];
+            for ((_, v), (x, y)) in part.control().iter().zip(want) {
+                let (lo, hi) = (v.lo(), v.hi());
+                let near = x * y;
+                let off = x.mul_add(y, -near);
+                rounded += usize::from(off != 0.0);
+                assert!(
+                    lo < near || (lo == near && off >= 0.0),
+                    "{x} by {y} is under {v:?}"
+                );
+                assert!(
+                    near < hi || (hi == near && off <= 0.0),
+                    "{x} by {y} is over {v:?}"
+                );
+                assert!(hi - lo < 1e-15, "{x} by {y}: {:e} wide", hi - lo);
+            }
+        }
+        assert!(
+            rounded >= 4,
+            "a split whose products are exact shows nothing"
+        );
+        let whole = parabola().over((0.0, 1.0)).unwrap();
+        assert_eq!(whole.control().len(), 4);
+        assert_eq!(whole.control()[2].1.hi(), 0.5, "the whole image is itself");
+    }
+
+    /// **A range that is no part of an image's domain is refused, and so is a
+    /// part of an image whose weights vary**, each by its name. *Breaks if*
+    /// either is read.
+    #[test]
+    fn a_part_no_image_has_is_refused_by_name() {
+        let refused = |piece: TrimPiece, range, name: &str| {
+            let read = piece.over(range);
+            assert!(
+                matches!(
+                    &read,
+                    Err(PropsError::QuadratureUnsupported { what }) if what.contains(name)
+                ),
+                "{range:?}: {read:?}"
+            );
+        };
+        for range in [
+            (-0.1, 0.5),
+            (0.5, 1.1),
+            (0.6, 0.4),
+            (0.5, 0.5),
+            (f64::NAN, 0.5),
+        ] {
+            refused(parabola(), range, "not part of its own knot domain");
+        }
+        let mut weighted = parabola();
+        weighted.weights[1] = 2.0;
+        refused(weighted, (0.1, 0.7), "with varying weights");
     }
 }

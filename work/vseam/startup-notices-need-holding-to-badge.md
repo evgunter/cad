@@ -5,7 +5,8 @@ title: the startup preferences notices are rendered once into the status line an
 status: open
 opened: 2026-09-06
 priority: P4
-cost: D
+cost: E
+design: true
 ---
 
 
