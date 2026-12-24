@@ -351,8 +351,9 @@ fn a_curve_within_the_band_all_along_is_refused() {
     }
 }
 
-/// **A fault is not lost in the whole span's one window**: it is the
-/// window's why, whichever window came first.
+/// **The whole span's one window takes in all that was read on it**: a
+/// fault is its why, whichever window came first, and a found meeting is
+/// inside it and not beside it. A window alone widens to the span.
 #[test]
 fn a_fault_beside_a_light_end_is_the_whole_spans_why() {
     use crate::curve_face::{CrossWhy, Pose, Undecided};
@@ -364,13 +365,23 @@ fn a_fault_beside_a_light_end_is_the_whole_spans_why() {
     };
     let unread = why(MeetFault::Unsettled(crate::roots::Unsettled::Tangency));
     let fault = why(MeetFault::Desync);
+    let span = Span::new(&c, (0.0, 1.0));
+    let near = crate::curve_face::widened(&span, (0.4, 0.5), band(1e-9));
+    assert_eq!(near, (0.0, 1.0));
+    let crossing = curve(winding(
+        [0.0, 1.0, 1.0, 1.0, 0.0],
+        WEIGHTS[0],
+        false,
+        &Placed::HOME,
+    ));
+    let read = cross(&Span::new(&crossing, (0.0, 1.0)), &ground(), band(1e-9)).unwrap();
     for whys in [[unread, fault], [fault, unread]] {
         let windows = [(0.0, 0.1), (0.9, 1.0)].into_iter().zip(whys);
         let windows = windows.map(|(window, why)| Undecided { window, why });
         let (refusal, sources) = crate::curve_face::cross::finish_tracked(
-            &Span::new(&c, (0.0, 1.0)),
+            &span,
             Pose::Apart,
-            Vec::new(),
+            read.meetings.iter().map(|m| (m.clone(), 0.5)).collect(),
             windows.collect(),
             band(1e-9),
         )
@@ -381,6 +392,7 @@ fn a_fault_beside_a_light_end_is_the_whole_spans_why() {
         assert_eq!(whole.window, (0.0, 1.0));
         assert!(whole.why.fault().is_some(), "{whole:?}");
         assert_eq!(sources, [None]);
+        assert!(refusal.found.is_empty(), "{refusal:?}");
     }
 }
 
@@ -484,6 +496,10 @@ fn a_length_spans_a_parameter_only_over_a_least_speed() {
     let reach = |c: &Curve3<f64>| geom::carrier_speed::param_reach(c, 1.0);
     let steady = curve(winding(BOTH, WEIGHTS[0], false, &Placed::HOME));
     assert_eq!(reach(&steady), Some(1.0 / floor(&steady)));
+    assert_eq!(
+        geom::carrier_speed::param_reach(&steady, f64::INFINITY),
+        None
+    );
     assert_eq!(reach(&hairpin()), None);
     // Out and back along a line: the net's floor is negative or zero, and
     // a net of one point has no direction to read one along.
