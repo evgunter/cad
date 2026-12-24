@@ -318,11 +318,6 @@ geom_core::decisions! {
         /// `BlendDecision::RingClearance`: a trimline clears a ring or edge in its
         /// support face.
         RingClearance,
-        /// `BlendDecision::ContactCapRing`: which face a contact's end arcs leave
-        /// of a self-touching cap is the cap and which the loop round the
-        /// void it encloses, each read by the turn of its outer loop about
-        /// the cap's plane against the source cap's.
-        ContactCapRing,
         /// `BlendDecision::ContactCapsOnePlane`: a line contact's two caps at an
         /// end are one plane over both their extents. One reading per end,
         /// of each cap's term: the touch's distance from the cap's plane and
@@ -453,7 +448,6 @@ impl BlendDecision {
             | Self::KnifeRoom
             | Self::BallRoom
             | Self::RingClearance
-            | Self::ContactCapRing
             | Self::ContactCapsOnePlane
             | Self::SupportCoaxiality
             | Self::CornerIndependence
@@ -511,12 +505,6 @@ impl BlendDecision {
             Self::ContactSecondOrder => "whether the faces curve apart",
             Self::CornerIndependence => {
                 "whether the three face normals at the corner are independent"
-            }
-            Self::ContactCapRing => {
-                "which face a line contact's end arcs leave of a cap that touches itself is \
-                 the cap and which the loop round the void it encloses (the margin is twice \
-                 the signed area a face's outer loop turns about the cap's plane over the \
-                 loop's length, in meters)"
             }
             Self::ContactCapsOnePlane => {
                 "whether a line contact's two caps at an end are one plane over both their \
@@ -593,7 +581,6 @@ impl BlendDecision {
             Self::ContactSecondOrder => FILLET3_CONTACT_RECOURSE,
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
-            Self::ContactCapRing => CONTACT_CAP_RING_RECOURSE,
             Self::ContactCapsOnePlane => CONTACT_CAPS_ONE_PLANE_RECOURSE,
             Self::CutOffFeet => FILLET3_CORNER_RECOURSE,
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
@@ -633,7 +620,6 @@ impl BlendDecision {
             | Self::ContactWedge
             | Self::ContactSpan
             | Self::CapTransverse
-            | Self::ContactCapRing
             | Self::ContactCapsOnePlane
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
@@ -1684,11 +1670,12 @@ pub const CONTACT_CAPS_ONE_PLANE_RECOURSE: &str = "end both touching pieces flus
      fillet the edge between them";
 
 /// **The recourse where a self-touching cap's two faces are not told
-/// apart** (`BlendDecision::ContactCapRing` in band): the void the touching
-/// pieces enclose at the contact's end is too thin to read which way
-/// its loop turns.
+/// apart** ([`BlendError::CapTurnUnread`]): the void the touching pieces
+/// enclose at the contact's end, or the cap round it, is so thin that
+/// which way its loop turns is not read.
 pub const CONTACT_CAP_RING_RECOURSE: &str = "widen the void the touching pieces enclose at the \
-     contact's end well past the tolerance, or join the pieces and fillet the edge between them";
+     contact's end, or the face round it, where it is thin, or join the pieces and fillet the \
+     edge between them";
 
 /// **How the body failed to hold together** where a
 /// [`BlendError::BodyNotIntact`] read it, rendered by kind so the
@@ -1836,10 +1823,37 @@ pub enum BlendError {
         /// clearance from a region enclosing it, as `bounded` says.
         margin: ClassifiedMargin,
         /// Whether `margin` is a BOUND: the face could be certified
-        /// neither clear, nor crossing, nor wholly inside, which says
-        /// only that. A measurement (`false`) is a crossing: one point
-        /// of the face's boundary inside the material, another outside.
+        /// neither clear, nor crossing, nor wholly inside, and no more
+        /// work would certify it ([`BlendError::ReachSpent`] where that is
+        /// not known). A measurement (`false`) is a crossing: one point of
+        /// the face's boundary inside the material, another outside.
         bounded: bool,
+    },
+    /// **Predicate 2's reach, out of work**: a face that is not a support
+    /// of the chain was certified neither clear of the band's material,
+    /// nor wholly inside it, nor crossing it, when a cap of the kernel's
+    /// ran out, and no reading showed that more work would be in vain. It
+    /// may be all the same: a face shallow in the band's material, or just
+    /// touching it, can end here at some depths and not at others. The side
+    /// that is proved is [`BlendError::FaceClearance`], `bounded`: no more
+    /// work would certify that face.
+    ///
+    /// Of several faces that do not read clear, one at its floor is told
+    /// before one out of work, with one exception: a clearance that is out
+    /// of work within the tolerance band refuses at once, as an escalated
+    /// one does, before the readings of that face as inside or crossing and
+    /// before any later face.
+    ReachSpent {
+        /// The face, or the band's chain, as
+        /// [`BlendError::FaceClearance`]'s `at`.
+        at: EntityId,
+        /// The convexity of the chain whose band is read.
+        chain: Convexity,
+        /// The lower bound on the face's clearance that had been reached,
+        /// in meters. Where the work stopped, and no margin of the face's.
+        reached: MarginDiag,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
     },
     /// **A knife edge the fillet does not build**: the edge's wedge read
     /// whole is one end of the wedge range
@@ -2022,6 +2036,18 @@ pub enum BlendError {
         decision: BlendDecision,
         /// The margin diagnosis and the predicate that produced it.
         source: Indeterminate,
+    },
+    /// **Which face a line contact's end arcs leave of a cap that touches
+    /// itself is the cap, and which the loop round the void it encloses,
+    /// is not read**: each is told by the way its outer loop turns about
+    /// the cap's plane, and one loop's turn a movement of its points by
+    /// less than the tolerance could reverse, or comes near enough to that
+    /// ([`topo::LoopTurnUnread`]).
+    CapTurnUnread {
+        /// The contact whose band ends in the cap.
+        contact: topo::Contact,
+        /// Why the turn is not read, and how near.
+        unread: topo::LoopTurnUnread,
     },
     /// The request names one edge or contact twice, so it would
     /// double a link.
@@ -2359,7 +2385,9 @@ impl BlendError {
                 site: BlendSite::Link { meet, .. },
                 ..
             } => meet.cited(),
-            Self::ContactUnbuilt { contact, .. } => Meet::Contact(*contact).cited(),
+            Self::ContactUnbuilt { contact, .. } | Self::CapTurnUnread { contact, .. } => {
+                Meet::Contact(*contact).cited()
+            }
             Self::ChainNotConnected { edge }
             | Self::ConvexitySignFlip { edge, .. }
             | Self::WedgeUnsettled { edge, .. }
@@ -2406,6 +2434,7 @@ impl BlendError {
                 cited
             }
             Self::FaceClearance { at, .. }
+            | Self::ReachSpent { at, .. }
             | Self::ComputedSize { at, .. }
             | Self::UnsupportedGeometry { at, .. }
             | Self::BodyNotIntact { at, .. }
@@ -2536,6 +2565,15 @@ impl ClearanceFit {
     #[must_use]
     pub fn landed_on(&self) -> Option<usize> {
         self.search.as_ref()?.landed()
+    }
+}
+
+/// What a band's reach met, in words: a face, or another chain's band,
+/// which has no face yet and is named by the chain's first edge.
+fn reached_words(at: EntityId) -> &'static str {
+    match at {
+        EntityId::Edge(_) => "the band of another chain of the request",
+        _ => "a face the blend does not round",
     }
 }
 
@@ -2899,16 +2937,26 @@ impl BlendError {
                 } else {
                     "lies in"
                 };
-                let whom = match at {
-                    EntityId::Edge(_) => "the band of another chain of the request",
-                    _ => "a face the blend does not round",
-                };
+                let whom = reached_words(*at);
                 write!(
                     f,
                     "{whom} {how} the material its band {what} ({margin}){}",
                     ended(
                         door.map(|door| BlendDecision::FaceClearance.recourse(margin.arm(), door))
                     )
+                )
+            }
+            Self::ReachSpent { at, chain, out, .. } => {
+                let what = match chain {
+                    Convexity::Convex => "removes",
+                    Convexity::Concave => "adds",
+                };
+                write!(
+                    f,
+                    "{} was not certified clear of the material its band {what}: {out} with \
+                     the reading unfinished{}",
+                    reached_words(*at),
+                    ended(door.map(|_| format!("Recourse: {FILLET3_CLEARANCE_RECOURSE}")))
                 )
             }
             Self::WedgeUnsettled {
@@ -2923,11 +2971,9 @@ impl BlendError {
                 // A limit of the kernel's chart reading is no margin of
                 // the wedge's: no size or tolerance is offered for it.
                 let ending = door.map(|door| {
-                    if escalation.rung().is_chart_limit() {
-                        geom_brep::recourse::not_yet(RefusedArm::Undecided(&diag), door)
-                    } else {
-                        decision.recourse(RefusedArm::Undecided(&diag), door)
-                    }
+                    escalation
+                        .limit_ending(door)
+                        .unwrap_or_else(|| decision.recourse(RefusedArm::Undecided(&diag), door))
                 });
                 write!(
                     f,
@@ -3035,6 +3081,13 @@ impl BlendError {
                     door.map(|door| decision.recourse(RefusedArm::Undecided(source), door)),
                 )
             ),
+            Self::CapTurnUnread { unread, .. } => {
+                write!(
+                    f,
+                    "{}",
+                    unread.written(Some(CONTACT_CAP_RING_RECOURSE), door)
+                )
+            }
             Self::Repeated { .. } => write!(
                 f,
                 "the request names one edge or contact twice. Recourse: request each edge or \
@@ -3304,6 +3357,25 @@ mod recourse_tests {
         }
     }
 
+    /// **A requested edge's wedge whose walk spent its cap ends as the
+    /// kernel's limit**, and one no bound reads as no way through yet.
+    /// Mutant: the spent arm taken out of `WedgeEscalation::limit_ending`.
+    #[test]
+    fn a_wedge_whose_walk_spent_its_cap_is_the_kernels_limit() {
+        use crate::swept::must_carry_fixtures::{span, spent_span};
+        for (escalation, ending) in [
+            (spent_span(), geom_core::KERNEL_LIMIT_RECOURSE),
+            (span().escalation(), geom_core::NOT_YET_ENDING),
+        ] {
+            let text = BlendError::WedgeUnsettled {
+                edge: EdgeKey::default(),
+                wedge: UnsettledWedge::InBand(escalation),
+            }
+            .render(geom_brep::recourse::Reading::Build);
+            assert!(text.ends_with(ending), "{text}");
+        }
+    }
+
     /// What a variant's `Display` is allowed to append.
     enum Recourse {
         /// This sentence, and no other.
@@ -3377,7 +3449,9 @@ mod recourse_tests {
                     .map(super::BlendLever::words)
                     .collect(),
             ),
-            BlendError::FaceClearance { .. } => Recourse::Each(clearance()),
+            BlendError::FaceClearance { .. } | BlendError::ReachSpent { .. } => {
+                Recourse::Each(clearance())
+            }
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
@@ -3429,6 +3503,7 @@ mod recourse_tests {
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
             // Invalid input (row 1), and the two forwarding variants.
             BlendError::Repeated { .. } => Recourse::None,
+            BlendError::CapTurnUnread { .. } => Recourse::Exactly(super::CONTACT_CAP_RING_RECOURSE),
             BlendError::ContactUnbuilt { .. } => Recourse::Exactly(CONTACT_UNBUILT_RECOURSE),
             // Invalid input or a limit, whose own Display ends on its
             // lever, the size.
@@ -3613,6 +3688,19 @@ mod recourse_tests {
                 ),
                 bounded: true,
             },
+            BlendError::ReachSpent {
+                at: EntityId::Face(FaceKey::default()),
+                chain: Convexity::Convex,
+                reached: MarginDiag::value(-1e-3),
+                out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                    &geom_core::work::Counted {
+                        name: "a_rows_cells",
+                        unit: "cells",
+                    },
+                    8,
+                ))
+                .ran_out(8),
+            },
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
                 wedge: UnsettledWedge::Lamina,
@@ -3699,6 +3787,20 @@ mod recourse_tests {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 supports: "non-(plane–plane)",
                 miss: PairMiss::NotCoaxial(coaxiality),
+            },
+            BlendError::CapTurnUnread {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(EdgeKey::default()),
+                    topo::Cell::Face(FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                unread: topo::LoopTurnUnread::fixture(Indeterminate {
+                    margin: MarginDiag::value(0.0),
+                    band,
+                    predicate: Some(topo::LoopTurnRead::Gap.erased()),
+                    terminal_sliver: false,
+                }),
             },
             BlendError::Repeated {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),

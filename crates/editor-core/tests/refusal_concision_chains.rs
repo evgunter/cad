@@ -824,11 +824,12 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, CapTurnUnread, Repeated,
+            ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
-            RingClearance, WhollyInside, Op, Join,
+            RingClearance, WhollyInside, ReachSpent, Op, Join,
         ];
     }
 
@@ -952,7 +953,7 @@ mod kernel {
             Band, Thickness, NoSolid, Roles, Partition, WallClearance, OffsetsCross,
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
-            OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial, Lift,
+            OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
             Insert, OpenFaceRimNotExpressible, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
@@ -975,7 +976,8 @@ mod kernel {
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
-            NeighborPoseUnroutable, MovedEdgeOffRegion, EdgeUncovered, FittedBoundaryUnsupported,
+            NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
+            MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -1226,7 +1228,6 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::OpenFacesExhaustShell { .. }
                 | S::OpenFacesDisconnect { .. }
                 | S::OpenFaceChartPartial { .. }
-                | S::Lift { .. }
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
                 | S::Rim { .. }
@@ -2520,14 +2521,18 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             "WallSection(Section)",
             R::WallSection {
                 face,
-                why: W::Section(geom_brep::SectionError::Escalated(diag())),
+                why: W::Section(geom_brep::SectionError::Escalated(
+                    geom_brep::SectionMargin::fixture(diag(), geom_brep::SectionQuestion::Pose),
+                )),
             },
         ),
         (
             "WallSection(Carry)",
             R::WallSection {
                 face,
-                why: W::Carry(geom_brep::CarryError::Escalated(diag())),
+                why: W::Carry(geom_brep::CarryError::Escalated(
+                    geom_brep::CarryMargin::fixture(diag()),
+                )),
             },
         ),
         (
@@ -2998,7 +3003,11 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             ),
             (
                 "TangentChordUnspanned",
-                J::TangentChordUnspanned { face, diag: diag() },
+                J::TangentChordUnspanned {
+                    face,
+                    diag: diag(),
+                    spent: None,
+                },
             ),
             (
                 "TangentChordRefuted",
@@ -4315,6 +4324,22 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "ReachSpent",
+            E::ReachSpent {
+                at: topo::EntityId::Face(face),
+                chain: sweep::blend::Convexity::Convex,
+                reached: MarginDiag::value(-1e-3),
+                out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                    &geom_core::work::Counted {
+                        name: "a_rows_cells",
+                        unit: "cells of a face beside a band",
+                    },
+                    8,
+                ))
+                .ran_out(8),
+            },
+        ),
+        (
             "WedgeUnsettled(lamina)",
             E::WedgeUnsettled {
                 edge,
@@ -4579,6 +4604,18 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "Repeated",
             E::Repeated {
                 meet: sweep::blend::Meet::Edge(edge),
+            },
+        ),
+        (
+            "CapTurnUnread",
+            E::CapTurnUnread {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(edge),
+                    topo::Cell::Face(topo::FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                unread: loop_turn(),
             },
         ),
         (
@@ -6669,7 +6706,7 @@ fn mate() -> Vec<(String, NodeErrorKind)> {
 
 fn shell() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
-    use topo::{FaceKey, ReplaceFaceError, ShellError as S, ShellKey};
+    use topo::{FaceKey, ShellError as S, ShellKey};
     let (face, other, shell) = (FaceKey::default(), FaceKey::default(), ShellKey::default());
     let mut rows: Vec<(String, S<f64>)> = replace_face()
         .into_iter()
@@ -6683,18 +6720,6 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
             )
         })
         .collect();
-    // The lift's refusals are the same door's; one that names an edge
-    // stands for them.
-    rows.push((
-        "Lift".into(),
-        S::Lift {
-            face,
-            error: Box::new(ReplaceFaceError::ReanchorPastCarrierEnd {
-                edge: topo::EdgeKey::default(),
-                gap: topo::EndGap::Measured(0.25),
-            }),
-        },
-    ));
     rows.extend(
         [
             (
@@ -7194,6 +7219,21 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     cause: topo::MovedEdgeCause::OffItsReading,
                 },
             ),
+            ("MovedEdgesMeet", R::MovedEdgesMeet { edge, other: edge }),
+            (
+                "MovedEdgesUnread",
+                R::MovedEdgesUnread {
+                    edge,
+                    other: edge,
+                    why: geom_brep::curve_pair::MeetUnread::of(
+                        geom_brep::curve_pair::MeetFault::Unwalked(
+                            geom::PieceWalkRefusal::Exhausted,
+                        ),
+                    )
+                    .expect("a spent walk is an unread meeting"),
+                },
+            ),
+            ("MovedCornersPass", R::MovedCornersPass { edge }),
             (
                 "EdgeUncovered",
                 R::EdgeUncovered {

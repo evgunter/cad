@@ -129,7 +129,7 @@ pub(crate) fn round<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy
 /// [`sheet`] with holes, the chart polygons `rings`, each planted through
 /// a strut from the outer polygon's third corner to the ring's first and
 /// killed (`kemr`), then closed round with its own sides (`mef`).
-fn holed_sheet(
+pub(crate) fn holed_sheet(
     chart: &NurbsSurface<f64>,
     uv: &[(f64, f64)],
     rings: &[&[(f64, f64)]],
@@ -145,7 +145,15 @@ fn sheet_of_turns(
 ) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let (u_lo, u_hi) = chart.knot_values_u().domain();
-    let within = |(u, v): (f64, f64)| (u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
+    let (v_lo, _) = chart.knot_values_v().domain();
+    let closed = (chart.eval(u_lo, v_lo) - chart.eval(u_hi, v_lo)).norm() < band().zero();
+    let within = |(u, v): (f64, f64)| {
+        if closed {
+            (u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v)
+        } else {
+            (u, v)
+        }
+    };
     let at = |p: (f64, f64)| {
         let (u, v) = within(p);
         chart.eval(u, v)
@@ -162,7 +170,7 @@ fn sheet_of_turns(
     let side = |body: &Body<f64>, face, a: (f64, f64), b: (f64, f64)| {
         let line = EdgeCurveSpec::line_between(at(a), at(b));
         let to = at(b);
-        let (a, b) = if a.0.min(b.0) >= u_hi {
+        let (a, b) = if closed && a.0.min(b.0) >= u_hi {
             let p = u_hi - u_lo;
             ((a.0 - p, a.1), (b.0 - p, b.1))
         } else {
@@ -2648,4 +2656,88 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
             "{what}"
         );
     }
+}
+
+/// **A ball is clear of a face where no point of the face lies in it, nor
+/// within the band past it**, whatever the carrier does there: the half
+/// `u ≤ ½` of the twisted patch, asked at the other half's points, on the
+/// carrier and in the band's gap off it. Red where the walk takes a cell
+/// it cannot place for one outside the trim, where it reads the ball's
+/// centre alone, where it asks the carrier, and where a ball not shown
+/// clear leaves no word of the reading the band left undecided, or one
+/// shown clear leaves any.
+#[test]
+fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
+    let chart = twisted(0.3);
+    let (body, face) = sheet(&chart, &rect((0.0, 0.5), (0.0, 1.0)));
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, band()).unwrap();
+    let eps = band().zero();
+    let clear = |u: f64, off: f64, r: f64| {
+        let q = chart.eval_at(u, 0.4) + Vec3::new(0.0, 0.0, off);
+        let bracket = geom_core::k_stats::Bracket::open();
+        let clear = super::none_within(&cells, &trim, (q, r), band());
+        let log = bracket.finish();
+        let ball = Some(super::SplineRegionRead::Ball.erased());
+        let left = log.escalations.iter().any(|e| e.source.predicate == ball);
+        let decided = log.verdicts.iter().any(|v| Some(v.predicate) == ball);
+        assert!(!decided && !(clear && left), "the ball's tests are route");
+        (clear, left)
+    };
+    let gap = clear(0.3, 5.0 * eps, 0.0);
+    assert_eq!(
+        gap,
+        (false, true),
+        "it refuses on what the band left undecided"
+    );
+    let clear = |u, off, r| clear(u, off, r).0;
+    for off in [0.0, 5.0 * eps] {
+        // The face's edge lies `0.1` away, along the chart's flat rows.
+        assert!(clear(0.6, off, 0.0), "off {off:e}");
+        assert!(clear(0.6, off, 0.05), "off {off:e}");
+        for r in [0.11, 1.0, f64::NAN] {
+            assert!(!clear(0.6, off, r), "off {off:e}, a ball of {r}");
+        }
+        assert!(clear(0.5 + 1e3 * eps, off, 0.0), "off {off:e}");
+        for beside in [0.5, 1.0, 3.0] {
+            assert!(
+                !clear(0.5 + beside * eps, off, 0.0),
+                "{beside}, off {off:e}"
+            );
+        }
+        assert!(!clear(0.3, off, 0.0), "over the face, off {off:e}");
+    }
+    assert!(clear(0.3, 0.2, 0.1), "over the face, past the ball");
+}
+
+/// **A ball whose visits run out is not shown clear**: a flat face in more
+/// cells than a walk may visit, asked of a ball at the cell the walk comes
+/// to last. Asked far off every cell it is not shown clear either, and with
+/// visits to spare the same ball is. The walk is asked alone, its cells cut
+/// by hand: no solid of the tests has a spline wall of so many. Red where
+/// the visits spent read as clear.
+#[test]
+fn a_ball_whose_visits_run_out_is_not_shown_clear() {
+    let chart = ruled(&[(0.0, 0.0), (1.0, 0.0)]);
+    let (body, face) = sheet(&chart, &rect((0.0, 0.9), (0.0, 1.0)));
+    let clear = |cuts: usize, q: Point3<f64>| {
+        let mut cells = bezier_cells(&chart).unwrap();
+        for _ in 0..cuts {
+            let quarters = cells.iter().map(super::Patch::quartered);
+            cells = quarters.flat_map(|((a, b), (c, d))| [a, b, c, d]).collect();
+        }
+        let first = cells[0].rect.centre();
+        let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, band()).unwrap();
+        let ball = chart.eval_at(first.0, first.1) + (q - Point3::origin());
+        (
+            cells.len(),
+            super::none_within(&cells, &trim, (ball, 0.0), band()),
+        )
+    };
+    let (on, off) = (Point3::origin(), Point3::new(0.0, 0.0, 1.0));
+    let (many, reached) = clear(6, on);
+    assert!(many > super::BALL_VISITS);
+    assert!(!reached, "on the first cell, visited last");
+    assert!(!clear(6, off).1, "off every cell, the visits spent");
+    assert!(clear(3, off).1, "off every cell, with visits to spare");
 }

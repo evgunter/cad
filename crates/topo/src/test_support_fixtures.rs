@@ -1993,12 +1993,10 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let u_ref = -(m + frame.axis * tilt) / reach;
         let origin = frame.centre(v0) - frame.axis * (tilt * frame.radius * c);
         let plane = body.add_surface(Surface::Plane {
-            // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
-            //   test support compiled into the library, f64 data lifted
             frame: geom::Frame::new(
-                origin.map(T::from_computed),
-                normal.map(T::from_computed),
-                u_ref.map(T::from_computed),
+                origin.map(geom_core::test_support::fixture::<T>),
+                normal.map(geom_core::test_support::fixture::<T>),
+                u_ref.map(geom_core::test_support::fixture::<T>),
             ),
         });
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
@@ -2009,14 +2007,16 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let pi = core::f64::consts::PI;
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
-                // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
-                //   test support compiled into the library, f64 data lifted
                 pair: SurfacePair::new(cyl, plane),
-                selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
+                selector: geom_brep::CurveSelector::Witness(
+                    ellipse.eval(pi).map(geom_core::test_support::fixture::<T>),
+                ),
             },
-            carrier: ellipse.fixture_at(geom_core::lift::Stated(T::from_computed)),
-            param_start: T::from_computed(pi - half),
-            param_end: T::from_computed(pi + half),
+            carrier: ellipse.fixture_at(geom_core::lift::Stated(
+                geom_core::test_support::fixture::<T>,
+            )),
+            param_start: geom_core::test_support::fixture::<T>(pi - half),
+            param_end: geom_core::test_support::fixture::<T>(pi + half),
         }
     };
     let e_b = body
@@ -3182,7 +3182,8 @@ pub fn spiric_cap(
 /// The biquadratic net over the unit square (`x = u`, `y = v`) with its
 /// boundary rows flat at `z = 1` and its centre control point raised to
 /// `1.4`, so the cube's top edges lie on it.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::unwrap_used)]
 pub(crate) fn dome() -> geom::NurbsSurface<f64> {
     use geom_core::spline::KnotVector;
     let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
@@ -3267,10 +3268,21 @@ pub(crate) fn raised_top(rise: f64) -> geom::NurbsSurface<f64> {
 /// the cube's top edges, minted, and the top face.
 #[cfg(test)]
 pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
+    cube_topped_at(top, geom_core::Tol::witness())
+}
+
+/// The cube whose top face lies on `top`, built at the tolerance `tol`, and
+/// that face.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn cube_topped_at(
+    top: geom::NurbsSurface<f64>,
+    tol: geom_core::Tol,
+) -> (crate::Body<f64>, crate::FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
-        geom_core::Tol::witness(),
+        tol,
     );
     let mut body = cube.body;
     // Each top edge, re-described on the side plane it keeps.
@@ -3311,12 +3323,50 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
                 geom_brep::FaceSense::ALONG,
             )],
             &redescriptions,
-            geom_core::Tol::witness(),
+            tol,
         )
     })
     .unwrap();
-    crate::pcurves::mint_pcurves(&mut body, geom_core::Tol::witness()).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, cube.top_face)
+}
+
+/// **Two blocks driven through each other, their tops on one plane
+/// record**: a plus seen from above, whose tops' edges cross at four points.
+/// Two solids at rest each by itself.
+///
+/// # Panics
+///
+/// Where the graft or the shared record refuses.
+#[allow(clippy::expect_used)]
+pub fn crossed_blocks_on_one_top(tol: Tol) -> Body<f64> {
+    use crate::one_record::{Wearer, mint};
+    let block = |[(x0, x1), (y0, y1)]: [(f64, f64); 2]| {
+        prism_z::<f64>(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 0.0, 1.0, tol)
+    };
+    let (one, two) = (
+        block([(0.0, 3.0), (1.0, 2.0)]),
+        block([(1.0, 2.0), (0.0, 3.0)]),
+    );
+    let mut body = one.body;
+    let keys = crate::graft_disjoint_all_keyed(&mut body, &two.body).expect("the graft");
+    let tops = [one.top_face, keys.face(two.top_face).expect("its top")];
+    let class = tops.map(|face| {
+        let record = body.proven_face(face).record();
+        Wearer {
+            record: record.surface,
+            face,
+            facing: record.sense.same_sense(),
+            moves: core::iter::once(face).collect(),
+        }
+    });
+    let band = Band::linear(tol).expect("a band");
+    let token = mint(&body, &class, band)
+        .expect("one plane holds both")
+        .expect("two records");
+    body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+        .expect("the shared record");
+    body
 }
 
 /// **Two unit cubes meeting along one vertical edge**, each cube's edge

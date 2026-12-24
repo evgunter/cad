@@ -16,7 +16,7 @@ use crate::fixture;
 use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{BudgetKind, DriveConfig, RefusalReason};
+use editor_core::drive::DriveConfig;
 use editor_core::range::{
     CertifiedRange, DifferenceKind, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
     Step, Unproven, admit, certified_range, derive,
@@ -380,7 +380,7 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
             editor_core::drive::Turn::Verdict { flip, .. } => {
                 Some((flip.predicate, flip.from, flip.to))
             }
-            editor_core::drive::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Pair { .. } | editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -405,13 +405,7 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
     assert!(hi.end().is_none(), "a starved side has no end: {hi:?}");
     let gap = hi.not_decided().expect("the starved side is undecided");
     assert!(
-        matches!(
-            gap.reason(),
-            Unproven::Floor(RefusalReason::Budget {
-                kind: BudgetKind::Depth { max_depth: 1 },
-                stopped_on: Some(_),
-            })
-        ),
+        matches!(gap.reason(), Unproven::Depth { max_depth: 1, .. }),
         "{:?}",
         gap.reason()
     );
@@ -461,7 +455,7 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
             editor_core::drive::Turn::Verdict { flip, .. } => {
                 Some((flip.predicate, flip.from, flip.to))
             }
-            editor_core::drive::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Pair { .. } | editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(

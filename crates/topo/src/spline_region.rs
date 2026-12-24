@@ -43,6 +43,7 @@
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
+use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
 use crate::Escalation;
@@ -62,6 +63,8 @@ geom_core::decisions! {
     pub enum SplineRegionRead {
         /// The point is on the carrier.
         Carrier,
+        /// A cell of the chart lies past a ball ([`none_within`]).
+        Ball,
     }
 }
 
@@ -217,6 +220,68 @@ pub(crate) fn read<T: Decide>(
     read_capped(body, face, chart, q, band, Caps::READ)
 }
 
+/// **The farthest `off` puts a point inside a spline face, its edges
+/// aside.** The points are, in each Bézier cell of its chart, cut to the
+/// window the trim lies in, a grid of one more point a side than the
+/// chart's degree; each counts where the trim places it `In`, so past the
+/// band from every edge. The cells are asked in turn, and no further once a
+/// point stands past `band` on its value: one is enough to say the face
+/// leaves what `off` measures from. `None` where no point is placed so, or
+/// the trim is not read ([`Trim::of`]).
+///
+/// The degrees set the grid: over one cell, a polynomial of the chart's own
+/// degrees that is zero at every point of it is zero. So a whole cell's
+/// points miss how it parts from another patch on its basis only where the
+/// two agree. That is a reason to look there, and not a claim that a reader
+/// makes: points that all lie on another surface do not show the face to.
+pub(crate) fn farthest_inside<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    off: impl Fn(Point3<T>) -> T,
+) -> Option<T> {
+    let chart = body.proven_face(face).expect_described().spline_chart()?;
+    let cells = bezier_cells(&chart.value_view())?;
+    let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
+    let window = trim.window();
+    let mut far: Option<T> = None;
+    for cell in &cells {
+        let Some(Rect { u, v }) = cell.rect.overlap(window) else {
+            continue;
+        };
+        let mut grid = Vec::new();
+        for i in 1..cell.pu + 2 {
+            for j in 1..cell.pv + 2 {
+                let at = (
+                    u.0 + (u.1 - u.0) * (i as f64 / (cell.pu + 2) as f64),
+                    v.0 + (v.1 - v.0) * (j as f64 / (cell.pv + 2) as f64),
+                );
+                let p = chart.eval(grid_place(at.0), grid_place(at.1));
+                grid.push((at, off(p)));
+            }
+        }
+        // The farthest first, so the trim is asked of no more points than
+        // it takes to find one inside.
+        grid.sort_by(|(_, a), (_, b)| b.value_channel().total_cmp(&a.value_channel()));
+        let inside = grid
+            .into_iter()
+            .find(|&((u, v), _)| matches!(trim.place(&cells, Rect::point(u, v), band), Side::In));
+        if let Some((_, here)) = inside {
+            far = Some(far.map_or(here, |far| far.max(here)));
+            if here.value_channel() > band.escalate() {
+                break;
+            }
+        }
+    }
+    far
+}
+
+/// A coordinate of [`farthest_inside`]'s grid, a place it chose, at the
+/// chart's scalar.
+fn grid_place<T: Decide>(x: f64) -> T {
+    T::from_place(x)
+}
+
 /// The first in-band decision a walk stops on is the one it reports.
 fn keep(pending: &mut Option<Indeterminate>, diag: Option<Indeterminate>) {
     if pending.is_none() {
@@ -344,6 +409,61 @@ fn carrier_walk<T: Decide<Value = T>>(
         (true, _, false) => Reading::Out,
         _ => Reading::Unsettled(pending),
     }
+}
+
+/// The cells [`none_within`] may visit before it proves nothing.
+const BALL_VISITS: usize = 1 << 10;
+
+/// **Whether a spline face holds no point within `r` of `c`, nor within
+/// the band past it**: every one of its chart's `cells`, quartered as far
+/// as it takes, is shown past that ball ([`Patch::floor`]) or lies
+/// wholly outside the face's `trim`.
+///
+/// `true` is a proof and `false` is none. A cell neither shows is
+/// quartered to half the ball's radius and no further, so what the
+/// walk costs goes by the ball and not by the band; one left there, or
+/// the visits spent, is `false`. The carrier is not placed: whether `c`
+/// is on it is no question about the face. A caller refuses on `false`,
+/// so what the cells were quartered for want of is on the record then
+/// ([`Wanting`]); under `true` the ball's readings leave nothing.
+pub(crate) fn none_within<T: Decide<Value = T>>(
+    cells: &[Patch<T>],
+    trim: &Trim<T>,
+    (c, r): (Point3<T>, T),
+    band: Band,
+) -> bool {
+    let least = (r.value_channel() + band.escalate()) / 2.0;
+    let mut open: Vec<Patch<T>> = cells.to_vec();
+    let mut visits = 0;
+    let mut wanting = Wanting::default();
+    while let Some(cell) = open.pop() {
+        visits += 1;
+        if visits > BALL_VISITS {
+            wanting.rests();
+            return false;
+        }
+        let past = one_sided(
+            SplineRegionRead::Ball,
+            Margin::of(cell.floor(c).value() - r),
+            band,
+            "a cell not shown past the ball is placed against the trim, or quartered",
+        );
+        if past.shows_positive() {
+            continue;
+        }
+        wanting.note(&past);
+        if matches!(trim.place(cells, cell.rect, band), Side::Out) {
+            continue;
+        }
+        let extent = cell.extent();
+        if extent.is_nan() || least.is_nan() || extent <= least {
+            wanting.rests();
+            return false;
+        }
+        let (lower, upper) = cell.quartered();
+        open.extend([lower.0, lower.1, upper.0, upper.1]);
+    }
+    true
 }
 
 #[cfg(test)]
