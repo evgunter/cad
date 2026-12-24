@@ -2859,3 +2859,7 @@ The unit on the last numbers with no tangent opened as **PR 10892**, frozen at `
 ## 2026-12-24 23:54Z: PR 10835's last runs are in
 
 No red is the PR's: gates, doc gate, demos under clippy, the klein tour, and the slow rows `d2_reached_variants` and `d2_no_input_reaches_a_panic` pass at `bf52ae441`; `sweep` fast 3106 of 3106, `editor-core`, `pncad` and `viewer` 5305 of 5307 with two reds of main's that GREEN has. A blend refused as not certified clear costs about 40% more in a debug build (135-162 ms to 190-218 ms); one that builds costs nothing more. The lines that no row pins are now on the tracker row. Lane archived.
+
+## 2026-12-24 23:59Z: PR 10894 in review
+
+The second unit on places, the blend's reach, opened as **PR 10894** on main, frozen at `6e67de5c895`; single full review, brief `briefs/review-a-place-enters-as-a-place-2.md`. Its door for a value channel's bracket is a method (`Bounds::on_value` with a `BracketHalf`), which only a holder of `Bounds` can call: ruled no new seam, and the review is asked to test that. The cone pair's stored crossing is P2: a dual is refused before it (six runs), and the row says that a unit giving a dual those arcs waits on it.
