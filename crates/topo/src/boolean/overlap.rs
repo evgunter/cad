@@ -38,7 +38,7 @@
 
 use std::sync::Arc;
 
-use geom_brep::claim::edge::EdgeSideRefusal;
+use geom_brep::claim::edge::{EdgeSideRefusal, FaceAt};
 use geom_brep::curve_face::BoundaryRefusal;
 use geom_brep::curve_pair::MeetKind;
 use geom_brep::curve_pair::Span;
@@ -550,10 +550,10 @@ fn corners_at<T: Decide>(
 fn corners_meet<T: geom_brep::ScalarLanes>(
     x: &Corner<T>,
     y: &Corner<T>,
-    n: Vec3<T>,
+    face: FaceAt<'_, T>,
     band: Band,
 ) -> Result<bool, OverlapRefusal> {
-    x.meets(y, n, band).map_err(|why| match why {
+    x.meets(y, face, band).map_err(|why| match why {
         EdgeSideRefusal::InBand(diag) => {
             OverlapRefusal::Corner(Arc::new(super::fate::corner_refused(diag)))
         }
@@ -581,8 +581,12 @@ fn piece_witness<T: geom_brep::ScalarLanes>(
         return Ok(false);
     }
     let n = turned(normal_at(x, q, band)?, x_rev);
+    let face = crate::star::corner::face_at(x.0, x.1, n)
+        .ok_or(OverlapRefusal::Unread(OverlapUnread::CornerUnread))?;
     let mine = as_read(half_plane(x.0, he, q)?, x_rev);
-    any_corner_meets(ys, |cy| corners_meet(&mine, &as_read(cy, y_rev), n, band))
+    any_corner_meets(ys, |cy| {
+        corners_meet(&mine, &as_read(cy, y_rev), face, band)
+    })
 }
 
 /// **Whether any of `corners` meets the piece** ([`piece_witness`]'s

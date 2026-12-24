@@ -27,7 +27,7 @@
 use geom_core::{Band, Decide, NonzeroSign, Real, Vec3};
 
 use super::at_least;
-use super::edge::{EdgeRun, EdgeSide, EdgeSideRefusal, Unread, edge_side};
+use super::edge::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side};
 
 /// One of a corner's two bounds: the first, which it is swept from, or
 /// the second.
@@ -66,8 +66,8 @@ enum Turn {
 }
 
 /// **Whether `edge` leaves the corner's point inside the corner** swept
-/// counterclockwise about `n` from the first of `bounds` to the second
-/// (module docs). The pair of bounds is read last, and not where the two
+/// counterclockwise about the normal of the `face` it lies in, from the
+/// first of `bounds` to the second (module docs). The pair of bounds is read last, and not where the two
 /// pairs before it order all three.
 ///
 /// # Errors
@@ -76,13 +76,13 @@ enum Turn {
 pub fn corner_holds<T: crate::ScalarLanes>(
     edge: &EdgeRun<T>,
     bounds: [&EdgeRun<T>; 2],
-    n: Vec3<T>,
+    face: FaceAt<'_, T>,
     band: Band,
 ) -> Result<Holds, EdgeSideRefusal> {
-    let normal = n.map(Real::without_tangent).normalize();
+    let normal = face.normal.map(Real::without_tangent).normalize();
     let [first, second] = bounds;
     let turn = |from: &EdgeRun<T>, to: &EdgeRun<T>| {
-        Ok::<_, EdgeSideRefusal>(match edge_side(to, from, n, band)? {
+        Ok::<_, EdgeSideRefusal>(match edge_side(to, from, face, band)? {
             EdgeSide::Clear(clear) => Turn::Near(clear.side() == NonzeroSign::Positive),
             EdgeSide::Together(_) => Turn::Together,
             EdgeSide::Apart => {
@@ -122,7 +122,7 @@ pub fn corner_holds<T: crate::ScalarLanes>(
                     certain_sign(normal.dot(a.cross(d) + d.cross(b) + b.cross(a)))
                         .ok_or(Unread::Direction)?
                 }
-                turns => most(turns).ok_or(Unread::Unsettled)?,
+                turns => most(turns).ok_or(Unread::Direction)?,
             }
         }
     };

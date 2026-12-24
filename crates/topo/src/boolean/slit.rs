@@ -4260,6 +4260,8 @@ fn pass_into<T: geom_brep::ScalarLanes>(
         ),
         "a vertex of a face's loops reads off the face's surface",
     )?;
+    let at = crate::star::corner::face_at(body, face, n)
+        .ok_or_else(|| refused(EdgeInFaceGap::NoNormal))?;
     let mut holding = None;
     for out in passes {
         let back = body.get_half_edge(out).map(|h| h.prev).ok_or_else(desync)?;
@@ -4268,7 +4270,7 @@ fn pass_into<T: geom_brep::ScalarLanes>(
             from: edge_run(body, out).ok_or_else(unread)?,
             to: edge_run(body, mate).ok_or_else(unread)?,
         };
-        let holds = corner.holds(aim, n, band).map_err(|why| match why {
+        let holds = corner.holds(aim, at, band).map_err(|why| match why {
             EdgeSideRefusal::InBand(diag) => BooleanError::Escalated {
                 decision: BooleanDecision::RiderPass,
                 diag,

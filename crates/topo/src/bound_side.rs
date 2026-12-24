@@ -532,6 +532,16 @@ impl Side {
     }
 }
 
+/// Why a bound of a vertex's star read no side of a plane.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Unread {
+    /// Its reading lies in the band.
+    InBand(Indeterminate),
+    /// It is an edge in the plane by the claim of a face beside it, and
+    /// this far vertex of it is recorded off the plane.
+    EndsOff(crate::entity::VertexKey),
+}
+
 /// **A bound's side of a face, to the order it is read.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BoundSide {

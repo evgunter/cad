@@ -10633,11 +10633,14 @@ fn pinch_corners_at<T: geom_brep::ScalarLanes>(
     let Some(n) = corner_normal(body, face, first, band).map_err(escalated(first))? else {
         return Ok(());
     };
+    let Some(at) = crate::star::corner::face_at(body, face, n) else {
+        return Ok(());
+    };
     for (vertex, [out, back], (_, edge, run)) in reads {
         let tie_refused = refused
             .iter()
             .any(|(v, tie)| *v == vertex && tie.iter().all(|e| [out.1, back.1, *edge].contains(e)));
-        match corner_holds(run, [&out.2, &back.2], n, band) {
+        match corner_holds(run, [&out.2, &back.2], at, band) {
             Ok(Holds::In) => {
                 return Err(ValidationError::PinchCornerCrossed {
                     face,

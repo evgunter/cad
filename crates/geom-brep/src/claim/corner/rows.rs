@@ -3,15 +3,30 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Vec3;
+use geom::Surface;
+use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
 
 use super::super::edge::rows::{Edge, ZERO, arc, band, ellipse, line, parabola};
 use super::{Bound, Holds, corner_holds};
-use crate::claim::edge::EdgeSideRefusal;
+use crate::claim::edge::{EdgeSideRefusal, FaceAt};
+
+/// The plane every edge here lies in.
+fn plane() -> Surface<f64> {
+    Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    }
+}
+
+fn face(surface: &Surface<f64>, up: f64) -> FaceAt<'_, f64> {
+    FaceAt {
+        surface,
+        normal: Vec3::unit_z() * up,
+    }
+}
 
 fn read(edge: &Edge, first: &Edge, second: &Edge) -> Result<Holds, EdgeSideRefusal> {
-    corner_holds(edge, [first, second], Vec3::unit_z(), band())
+    corner_holds(edge, [first, second], face(&plane(), 1.0), band())
 }
 
 /// An edge is inside a corner or inside the rest of the turn, never both,
@@ -19,7 +34,7 @@ fn read(edge: &Edge, first: &Edge, second: &Edge) -> Result<Holds, EdgeSideRefus
 fn holds(edge: &Edge, first: &Edge, second: &Edge) -> Holds {
     let there = read(edge, first, second).unwrap();
     let rest = read(edge, second, first).unwrap();
-    let below = corner_holds(edge, [second, first], -Vec3::unit_z(), band()).unwrap();
+    let below = corner_holds(edge, [second, first], face(&plane(), -1.0), band()).unwrap();
     assert_eq!(below, turned(there), "about the opposite normal");
     let expected = match turned(there) {
         Holds::In => Holds::Out,

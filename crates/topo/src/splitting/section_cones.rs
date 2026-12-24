@@ -162,6 +162,8 @@ fn fusion_at<T: geom_brep::ScalarLanes>(
             source,
         })?
         .ok_or(SplitFinishError::ConeCornerUnread { vertex: first })?;
+    let at = crate::star::corner::face_at(body, face, n)
+        .ok_or(SplitFinishError::ConeCornerUnread { vertex: first })?;
     // Whether the wedge from `leaving` to `arriving` holds a side of the
     // point other than those two.
     let holds = |vertex: VertexKey,
@@ -173,7 +175,7 @@ fn fusion_at<T: geom_brep::ScalarLanes>(
                 if d.0 == leaving.0 || d.0 == arriving.0 {
                     continue;
                 }
-                match corner_holds(&d.2, [&leaving.2, &arriving.2], n, band) {
+                match corner_holds(&d.2, [&leaving.2, &arriving.2], at, band) {
                     Ok(Holds::In) => return Ok(true),
                     Ok(Holds::Out | Holds::Along(_) | Holds::OneBound) => {}
                     Err(EdgeSideRefusal::InBand(source)) => {

@@ -99,7 +99,7 @@ use crate::bound_side::{BoundSideFault, FaceDatum, FirstOrder, ReadFault, Side};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
 use geom_brep::claim::corner::{Bound, Holds};
-use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal};
+use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal, FaceAt, Unread};
 
 /// One (convex) sector of a vertex neighborhood.
 #[derive(Clone, Debug)]
@@ -1750,13 +1750,18 @@ fn sector_holds<T: geom_brep::ScalarLanes>(
             },
         );
     };
+    let surface = carried.face.as_ref();
+    let face = FaceAt {
+        surface: surface.ok_or(BooleanError::SectorCornerUnread { why: Unread::Wall })?,
+        normal: n.vec(),
+    };
     let run = |bound| bound_run(carried.at, bound);
     let corner = crate::star::corner::Corner {
         from: run((s.start, s.start_reach, carried.start.as_ref())),
         to: run((s.end, s.end_reach, carried.end.as_ref())),
     };
     corner
-        .holds(&run((dir, reach, curve)), n.vec(), band)
+        .holds(&run((dir, reach, curve)), face, band)
         .map_err(|why| match why {
             EdgeSideRefusal::InBand(diag) => sectors_coincide(DeclarationRead::Moot, diag),
             EdgeSideRefusal::Unread(why) => BooleanError::SectorCornerUnread { why },
@@ -3227,15 +3232,15 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
         |diag| BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag);
     let leaves = match departure(&span, edge.from, surface, band) {
         Ok(leaves) => leaves,
-        Err(DepartureRefusal::InBand(Some(_))) if in_band == InBandDeparture::Holds => {
+        Err(DepartureRefusal::InBand(_)) if in_band == InBandDeparture::Holds => {
             return Ok(None);
         }
-        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(DepartureRefusal::InBand(diag)) => return Err(escalate(diag)),
         // The crossing reading decided no meeting of the end: no stretch
         // past it is read, so there is no departure.
-        Err(
-            DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::InBand(None),
-        ) => return Ok(None),
+        Err(DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::Unproved) => {
+            return Ok(None);
+        }
     };
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
@@ -4435,7 +4440,9 @@ mod tests {
             Some(std::sync::Arc::new(BoundCarriers {
                 start,
                 end,
-                face: None,
+                face: Some(geom::Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), z, Vec3::unit_x()),
+                }),
                 at: Point3::new(0.0, 0.0, 0.0),
                 arm: None,
             }))
@@ -4508,7 +4515,9 @@ mod tests {
                 carried: Some(std::sync::Arc::new(BoundCarriers {
                     start: from,
                     end: to,
-                    face: None,
+                    face: Some(geom::Surface::Plane {
+                        frame: geom::Frame::new(at, z, Vec3::unit_x()),
+                    }),
                     at,
                     arm: None,
                 })),
@@ -4649,7 +4658,7 @@ mod tests {
                     let split = crate::splitting::bound_side(
                         &body,
                         edge,
-                        geom_brep::ReferenceNormal::of_split_plane(n),
+                        (geom_brep::ReferenceNormal::of_split_plane(n), false),
                         |_| Err::<crate::splitting::PlaneSide, ()>(()),
                         b,
                     )
@@ -6327,7 +6336,13 @@ mod bound_side_rows {
 
     /// Whether the curve leaves on the bound's left, off it on its right:
     /// where a corner of a quarter-turn or more from the bound holds it.
-    fn read(curve: Curve3<f64>, bound: &EdgeRun<f64>, n: Vec3<f64>) -> Holds {
+    /// Both are read in the face on the carrier `on`, whose outward normal
+    /// where they part is `n`.
+    fn read(
+        curve: Curve3<f64>,
+        bound: &EdgeRun<f64>,
+        (on, n): (&geom::Surface<f64>, Vec3<f64>),
+    ) -> Holds {
         let at = bound.carrier.eval(bound.params.0);
         let start = bound.carrier.deriv(bound.params.0).normalize();
         let end = (n.normalize().cross(start) - start * 0.9).normalize();
@@ -6346,7 +6361,7 @@ mod bound_side_rows {
             carried: Some(std::sync::Arc::new(BoundCarriers {
                 start: Some(bound.clone()),
                 end: None,
-                face: None,
+                face: Some(on.clone()),
                 at,
                 arm: None,
             })),
@@ -6354,6 +6369,12 @@ mod bound_side_rows {
         let edge = leaving(curve);
         let dir = edge.carrier.deriv(0.0);
         sector_holds(&s, (dir, own, Some(&edge)), band()).unwrap()
+    }
+
+    fn floor() -> geom::Surface<f64> {
+        geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        }
     }
 
     #[test]
@@ -6370,8 +6391,8 @@ mod bound_side_rows {
         };
         let up = arc([-0.6, 0.8, 0.0], 1.0, [0.6, -0.8, 0.0]);
         let down = arc([-0.6, -0.8, 0.0], -1.0, [0.6, 0.8, 0.0]);
-        assert_eq!(read(up, &bound, n), Holds::In);
-        assert_eq!(read(down, &bound, n), Holds::Out);
+        assert_eq!(read(up, &bound, (&floor(), n)), Holds::In);
+        assert_eq!(read(down, &bound, (&floor(), n)), Holds::Out);
     }
 
     #[test]
@@ -6379,8 +6400,8 @@ mod bound_side_rows {
         let n = Vec3::unit_z();
         let out = line([1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
         let inward = line([1.0, 0.0, 0.0], [-1.0, 0.3, 0.0]);
-        assert_eq!(read(out, &rim(), n), Holds::Out);
-        assert_eq!(read(inward, &rim(), n), Holds::In);
+        assert_eq!(read(out, &rim(), (&floor(), n)), Holds::Out);
+        assert_eq!(read(inward, &rim(), (&floor(), n)), Holds::In);
     }
 
     /// The rim of a cylinder face, and the equator of a sphere: a ruling
@@ -6388,10 +6409,20 @@ mod bound_side_rows {
     #[test]
     fn a_rim_or_an_equator_reads_a_curve_up_and_down() {
         let n = Vec3::unit_x();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let unit = || geom::Radius::fixture(1.0, geom_core::Tol::witness());
+        let drum = geom::Surface::Cylinder {
+            frame,
+            radius: unit(),
+        };
+        let ball = geom::Surface::Sphere {
+            frame,
+            radius: unit(),
+        };
         let up = line([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
         let down = line([1.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
-        assert_eq!(read(up, &rim(), n), Holds::In);
-        assert_eq!(read(down, &rim(), n), Holds::Out);
+        assert_eq!(read(up, &rim(), (&drum, n)), Holds::In);
+        assert_eq!(read(down, &rim(), (&drum, n)), Holds::Out);
         let meridian = |axis: f64| {
             Curve3::circle(
                 Point3::origin(),
@@ -6400,8 +6431,8 @@ mod bound_side_rows {
                 Vec3::unit_x(),
             )
         };
-        assert_eq!(read(meridian(-1.0), &rim(), n), Holds::In);
-        assert_eq!(read(meridian(1.0), &rim(), n), Holds::Out);
+        assert_eq!(read(meridian(-1.0), &rim(), (&ball, n)), Holds::In);
+        assert_eq!(read(meridian(1.0), &rim(), (&ball, n)), Holds::Out);
     }
 
     /// A rim on a cone: a ruling toward and away from the apex reads
@@ -6410,10 +6441,22 @@ mod bound_side_rows {
     fn a_rim_on_a_cone_reads_a_ruling_toward_and_away_from_the_apex() {
         for h in [2.0, 0.5] {
             let n = Vec3::new(h, 0.0, 1.0).normalize();
+            let cone = geom::Surface::Cone {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, h), -Vec3::unit_z(), Vec3::unit_x()),
+                half_angle: geom::HalfAngle::fixture((1.0 / h).atan()),
+            };
             let toward = line([1.0, 0.0, 0.0], [-1.0, 0.0, h]);
             let away = line([1.0, 0.0, 0.0], [1.0, 0.0, -h]);
-            assert_eq!(read(toward, &rim(), n), Holds::In, "apex height {h}");
-            assert_eq!(read(away, &rim(), n), Holds::Out, "apex height {h}");
+            assert_eq!(
+                read(toward, &rim(), (&cone, n)),
+                Holds::In,
+                "apex height {h}"
+            );
+            assert_eq!(
+                read(away, &rim(), (&cone, n)),
+                Holds::Out,
+                "apex height {h}"
+            );
         }
     }
 }

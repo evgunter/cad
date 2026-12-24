@@ -2017,7 +2017,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 ValidationError::PinchCornerUnread {
                     face,
                     vertex,
-                    why: geom_brep::claim::edge::Unread::Unsettled,
+                    why: geom_brep::claim::edge::Unread::Budget,
                 },
             ),
             (

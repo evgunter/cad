@@ -10,6 +10,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Tol};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
+use super::parallel_face::FaceClaims;
 use super::{PlaneSide, SplitPlane, SplitReduceError};
 use crate::body::Body;
 use crate::entity::{EdgeKey, VertexKey};
@@ -225,7 +226,8 @@ pub(super) fn classify_vertices<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RecordedSides, SplitReduceError> {
     let tips = crate::sector_shape::SlitTips::of(body);
-    classify_vertices_margined(body, plane, &tips, band)
+    let mut claims = FaceClaims::new(plane, band);
+    classify_vertices_margined(body, plane, (&tips, &mut claims), band)
         .map(|(sides, on, _, on_plane)| (sides, on, on_plane))
 }
 
@@ -251,11 +253,11 @@ pub(super) type MarginedSides = (
 /// [`classify_vertices`], with the margin each ON vertex was decided
 /// Zero on: the coincidence a pinch records ([`crate::coincidence`]) —
 /// its section reading where one was read, else its offset. `tips` are
-/// `body`'s slit tips.
+/// `body`'s slit tips and `claims` its faces against `plane`.
 pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
-    tips: &crate::sector_shape::SlitTips,
+    (tips, claims): (&crate::sector_shape::SlitTips, &mut FaceClaims<T>),
     band: Band,
 ) -> Result<MarginedSides, SplitReduceError> {
     let side_of = PlaneSide::of_sign;
@@ -307,6 +309,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                 on_plane,
                 far,
             ),
+            |beside| claims.beside(body, beside).is_some(),
             band,
         )
         .map_err(|refusal| match refusal {
@@ -329,10 +332,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             },
             VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
-            VertexRefusal::Side { face, diag } => SplitReduceError::SliverSector {
+            VertexRefusal::Side { face, why } => SplitReduceError::SliverSector {
                 vertex: vertex_key,
                 face,
-                reading: crate::splitting::SectorReading::Escalated(diag),
+                reading: why.into(),
             },
             VertexRefusal::Plane(what) => unreachable!(
                 "{vertex_key:?}: the split plane reads into the table whole, yet {what}"
@@ -353,6 +356,12 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 ///
 /// - `Lies` and `Apart` insert nothing: an edge in the plane has its
 ///   ends ON through the vertex sides.
+/// - An edge of a face proved in the plane (`claims`) lies in it by that
+///   claim, and inserts nothing: an arc bowing within the band off the
+///   plane would else take a vertex where it touches. The claim is asked
+///   only where the edge's own reading meets the plane or refuses in
+///   band, and answers those two alone. A limit of the reading
+///   (`Unsupported`) and a kernel fault are heard with or without it.
 /// - Each meeting strictly inside the span, a crossing or the pose's
 ///   touch, splits the edge, ascending: the first split leaves the parent
 ///   with `[t₀, tₐ]` and mints the trailing child `[tₐ, t₁]`, on which
@@ -372,7 +381,8 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// - A spline carrier's span is read by the table's ring composite, and
 ///   each crossing it stores is admitted at the store
 ///   ([`stored_crossing`]).
-/// - Any window is [`SplitReduceError::CrossingEscalated`].
+/// - Any window the claim of a face beside the edge does not answer is
+///   [`SplitReduceError::CrossingEscalated`].
 /// - Two line edges ending on one pair of point keys are one segment by
 ///   structure, so they cross the plane at one point: the later crossing
 ///   lands on the earlier's point and shares its key, as an op's copies
@@ -394,7 +404,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// (`super::edge_in_plane`).
 pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
-    plane: &SplitPlane<T>,
+    (plane, claims): (&SplitPlane<T>, &mut FaceClaims<T>),
     (sides, on_vertices, on_plane): (
         &mut SecondaryMap<VertexKey, PlaneSide>,
         &mut Vec<VertexKey>,
@@ -457,13 +467,28 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             (sides[u], sides[v]),
             (PlaneSide::Above, PlaneSide::Below) | (PlaneSide::Below, PlaneSide::Above)
         );
-        let (roots, at_end) = match edge_roots(
+        let read = edge_roots(
             curve.carrier(),
             params,
             &surface,
             (ends_recorded, u == v),
             band,
-        ) {
+        );
+        // An edge of a face proved in the plane lies in it by that claim,
+        // where its own reading meets the plane short of lying in it.
+        let meets = match &read {
+            Ok(Ok((roots, at_end))) => *at_end || !roots.is_empty(),
+            Ok(Err(_)) => false,
+            Err(why) => why.diag().is_some(),
+        };
+        if meets
+            && let Some(margin) =
+                claims.beside(body, crate::wedge_reach::edge_faces(body, edge_key))
+        {
+            lies.insert(edge_key, margin);
+            continue;
+        }
+        let (roots, at_end) = match read {
             Ok(Err(margin)) => {
                 lies.insert(edge_key, margin);
                 continue;
@@ -642,6 +667,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use super::FaceClaims;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung, cross};
     use geom_brep::curve_pair::Span;
     use geom_core::{Band, Point3, Vec3};
@@ -755,7 +781,12 @@ mod tests {
             tol,
         );
         let (mut sides, mut on, on_plane) = super::classify_vertices(&body, &plane, band).unwrap();
-        let got = super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol);
+        let got = super::insert_crossings(
+            &mut body,
+            (&plane, &mut FaceClaims::new(&plane, band)),
+            (&mut sides, &mut on, &on_plane),
+            tol,
+        );
         assert!(
             matches!(
                 got,
@@ -809,7 +840,12 @@ mod tests {
             .edge_views()
             .map(|e| (e.key(), e.certified().map(|c| c.carrier().clone())))
             .collect();
-        let got = super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol);
+        let got = super::insert_crossings(
+            &mut body,
+            (&plane, &mut FaceClaims::new(&plane, band)),
+            (&mut sides, &mut on, &on_plane),
+            tol,
+        );
         let Err(crate::SplitReduceError::CrossingEscalated {
             edge,
             fault:
@@ -860,8 +896,12 @@ mod tests {
                 4,
                 "{k} zeros: the top's four vertices are on the plane"
             );
-            let got =
-                super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol);
+            let got = super::insert_crossings(
+                &mut body,
+                (&plane, &mut FaceClaims::new(&plane, band)),
+                (&mut sides, &mut on, &on_plane),
+                tol,
+            );
             let Ok((_, lies)) = &got else {
                 panic!("{k} zeros: the split inserts its crossings: {got:?}")
             };
@@ -918,8 +958,13 @@ mod tests {
             let (mut sides, mut on, on_plane) =
                 super::classify_vertices(&body, &plane, band).unwrap();
             let edges = body.edges().count();
-            super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol)
-                .map(|_| body.edges().count() - edges)
+            super::insert_crossings(
+                &mut body,
+                (&plane, &mut FaceClaims::new(&plane, band)),
+                (&mut sides, &mut on, &on_plane),
+                tol,
+            )
+            .map(|_| body.edges().count() - edges)
         };
         let on = read(false);
         assert!(matches!(on, Ok(0)), "P on the plane: {on:?}");
@@ -1274,8 +1319,13 @@ mod thin_ellipse_rows {
             let (mut sides, mut on, on_plane) =
                 super::classify_vertices(&body, &plane, band).unwrap();
             let edges = body.edges().count();
-            super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol)
-                .map(|_| body.edges().count() - edges)
+            super::insert_crossings(
+                &mut body,
+                (&plane, &mut super::FaceClaims::new(&plane, band)),
+                (&mut sides, &mut on, &on_plane),
+                tol,
+            )
+            .map(|_| body.edges().count() - edges)
         };
         // The chord past the band; its gap at the floor, `s/1000`, at a
         // twentieth of the zero, half of it, and in the band's gap.
@@ -1322,7 +1372,12 @@ mod torn_rows {
             super::carrier_gate(b, &plane, band)
         });
         assert_torn_op_panics("insert_crossings", &mut body, &[&named, ROW_FOUR], |b| {
-            super::insert_crossings(b, &plane, (&mut sides, &mut on, &on_plane), tol)
+            super::insert_crossings(
+                b,
+                (&plane, &mut super::FaceClaims::new(&plane, band)),
+                (&mut sides, &mut on, &on_plane),
+                tol,
+            )
         });
     }
 

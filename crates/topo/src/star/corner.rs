@@ -5,13 +5,13 @@
 //! fate, the overlap's corners and the parting's passes all read it.
 
 use geom_brep::claim::corner::{Bound, Holds, corner_holds};
-use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal};
+use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal, FaceAt};
 use geom_brep::curve_pair::SpanEnd;
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, climb};
 use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::entity::HalfEdgeKey;
+use crate::entity::{FaceKey, HalfEdgeKey};
 
 /// **`he`'s edge as it leaves `he`'s start**; `None` where a key does not
 /// resolve or the edge's carrier is not certified.
@@ -27,6 +27,17 @@ pub(crate) fn edge_run<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<EdgeR
             SpanEnd::Stop
         },
     })
+}
+
+/// **`face` at a point of it whose normal there is `normal`**, as its
+/// corners are read; `None` where its surface does not resolve.
+pub(crate) fn face_at<T: Real>(
+    body: &Body<T>,
+    face: FaceKey,
+    normal: Vec3<T>,
+) -> Option<FaceAt<'_, T>> {
+    let surface = body.face_surface(face).ok()?;
+    Some(FaceAt { surface, normal })
 }
 
 /// **One corner of a face at a point**: swept counterclockwise about the
@@ -64,8 +75,8 @@ impl<T: Decide> Corner<T> {
 }
 
 impl<T: geom_brep::ScalarLanes> Corner<T> {
-    /// Where `edge`, leaving the corner's point, lies against it, about
-    /// the normal `n` ([`corner_holds`]).
+    /// Where `edge`, leaving the corner's point, lies against it, in
+    /// the `face` it is a corner of ([`corner_holds`]).
     ///
     /// # Errors
     ///
@@ -73,15 +84,15 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
     pub(crate) fn holds(
         &self,
         edge: &EdgeRun<T>,
-        n: Vec3<T>,
+        face: FaceAt<'_, T>,
         band: Band,
     ) -> Result<Holds, EdgeSideRefusal> {
-        corner_holds(edge, [&self.from, &self.to], n, band)
+        corner_holds(edge, [&self.from, &self.to], face, band)
     }
 
     /// [`Self::holds`] of a direction `d` with no edge behind it, out of
-    /// `at`: the straight run along it as long as the longer bound
-    /// reaches, so each bound is read over all of itself.
+    /// `at`: the straight run along it as long as the longer bound,
+    /// so each bound is read over all of itself.
     ///
     /// # Errors
     ///
@@ -89,15 +100,15 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
     pub(crate) fn holds_direction(
         &self,
         (at, d): (Point3<T>, UnitVec3<T>),
-        n: Vec3<T>,
+        face: FaceAt<'_, T>,
         band: Band,
     ) -> Result<Holds, EdgeSideRefusal> {
-        let length = self.from.reach().max(self.to.reach());
-        self.holds(&EdgeRun::along(at, d, length), n, band)
+        let length = self.from.length().max(self.to.length());
+        self.holds(&EdgeRun::along(at, d, length), face, band)
     }
 
-    /// **Whether two corners at one point share an open part**, about one
-    /// normal `n`: a bound of one is inside the other, or the two share a
+    /// **Whether two corners at one point share an open part**, in one
+    /// `face`: a bound of one is inside the other, or the two share a
     /// first bound or a second. The ends of a shared part are bounds of
     /// one inside or on the other, so two corners that share one do one
     /// of these.
@@ -111,7 +122,7 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
     pub(crate) fn meets(
         &self,
         other: &Self,
-        n: Vec3<T>,
+        face: FaceAt<'_, T>,
         band: Band,
     ) -> Result<bool, EdgeSideRefusal> {
         let reads = [
@@ -122,12 +133,14 @@ impl<T: geom_brep::ScalarLanes> Corner<T> {
         ];
         // any-climb: pin — two_corners_that_share_a_part_meet_past_a_bound_in_band
         match climb(Answering::Any, reads, |(edge, own, corner)| {
-            let shares = corner.holds(edge, n, band).and_then(|holds| match holds {
-                Holds::In => Ok(true),
-                Holds::Along(bound) => Ok(bound == own),
-                Holds::Out => Ok(false),
-                Holds::OneBound => Err(geom_brep::claim::edge::Unread::OneBound.into()),
-            });
+            let shares = corner
+                .holds(edge, face, band)
+                .and_then(|holds| match holds {
+                    Holds::In => Ok(true),
+                    Holds::Along(bound) => Ok(bound == own),
+                    Holds::Out => Ok(false),
+                    Holds::OneBound => Err(geom_brep::claim::edge::Unread::OneBound.into()),
+                });
             Rung::holds(shares, true, refusal)
         }) {
             Climb::Answered { answer, .. } => answer,
@@ -155,13 +168,27 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom_brep::claim::corner::{Bound, Holds};
-    use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal, Unread};
+    use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal, FaceAt, Unread};
     use geom_core::{Band, Point3, UnitVec3, Vec3};
 
     use super::Corner;
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    /// The plane every corner here lies in.
+    fn plane() -> geom::Surface<f64> {
+        geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        }
+    }
+
+    fn up(surface: &geom::Surface<f64>) -> FaceAt<'_, f64> {
+        FaceAt {
+            surface,
+            normal: Vec3::unit_z(),
+        }
     }
 
     /// The straight run out of `at`, `angle` off `+x`, `length` long.
@@ -187,7 +214,7 @@ mod tests {
         let quarter = corner(0.0, 1.5, 1.0);
         let read = |drop: f64| {
             let edge = out(Point3::new(0.0, -drop, 0.0), 1.25e-8, 1.0);
-            quarter.holds(&edge, Vec3::unit_z(), band())
+            quarter.holds(&edge, up(&plane()), band())
         };
         assert_eq!(read(0.0), Ok(Holds::In));
         assert!(matches!(read(5e-9), Err(EdgeSideRefusal::InBand(_))));
@@ -206,7 +233,7 @@ mod tests {
             let d = Vec3::new(1.0, 1e-4, 0.0);
             c.holds_direction(
                 (Point3::origin(), UnitVec3::squared(d)),
-                Vec3::unit_z(),
+                up(&plane()),
                 band(),
             )
         };
@@ -225,7 +252,7 @@ mod tests {
         let read = |forward, d: Vec3<f64>| {
             Corner::straight(&line, 0.1, (0.0, 1.1), forward).holds_direction(
                 (at, UnitVec3::squared(d)),
-                Vec3::unit_z(),
+                up(&plane()),
                 band(),
             )
         };
@@ -253,8 +280,8 @@ mod tests {
     #[test]
     fn two_corners_that_share_a_part_meet_past_a_bound_in_band() {
         let meets = |x: Corner<f64>, y: Corner<f64>| {
-            let there = x.meets(&y, Vec3::unit_z(), band());
-            let back = y.meets(&x, Vec3::unit_z(), band());
+            let there = x.meets(&y, up(&plane()), band());
+            let back = y.meets(&x, up(&plane()), band());
             assert_eq!(there.is_ok(), back.is_ok());
             if there.is_ok() {
                 assert_eq!(there, back);

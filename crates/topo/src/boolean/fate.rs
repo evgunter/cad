@@ -431,9 +431,9 @@ enum Place {
     Lone(LoopKey, VertexKey),
 }
 
-use crate::star::corner::{Corner, edge_run};
+use crate::star::corner::{Corner, edge_run, face_at};
 use geom_brep::claim::corner::{Bound, Holds};
-use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal};
+use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal, FaceAt};
 
 /// How `he` leaves its start, as its departure record says
 /// ([`crate::star::Departure::of`]); `None` for null scaffolding.
@@ -464,18 +464,18 @@ impl<T: Decide> Aim<T> {
 }
 
 impl<T: geom_brep::ScalarLanes> Aim<T> {
-    /// Where the aim lies against `corner` at `at`, about `n`
+    /// Where the aim lies against `corner` at `at`, in its `face`
     /// ([`Corner::holds`]).
     fn held(
         &self,
         corner: &Corner<T>,
         at: Point3<T>,
-        n: Vec3<T>,
+        face: FaceAt<'_, T>,
         band: Band,
     ) -> Result<Holds, CutError> {
         match self {
-            Self::Edge(run) => corner.holds(run, n, band),
-            Self::Direction(d) => corner.holds_direction((at, *d), n, band),
+            Self::Edge(run) => corner.holds(run, face, band),
+            Self::Direction(d) => corner.holds_direction((at, *d), face, band),
         }
         .map_err(|why| match why {
             EdgeSideRefusal::InBand(diag) => corner_refused(diag).into(),
@@ -630,6 +630,8 @@ fn places<T: geom_brep::ScalarLanes>(
                 "a fate cut's corner face has no normal at its vertex",
                 band,
             )?;
+            let face = face_at(body, f, normal)
+                .ok_or_else(|| desync("a fate cut's corner face has no surface"))?;
             let wraps = || {
                 let bounds = [p, h].map(|x| body.get_half_edge(x).map(|x| x.edge));
                 if bounds[0] == bounds[1] {
@@ -644,7 +646,7 @@ fn places<T: geom_brep::ScalarLanes>(
                 tip_wraps((body, operand), (f, h), band)
             };
             // question-mark: which — the side a corner holds names which corner answers.
-            match aim.held(&Corner { from, to }, at_point, normal, band)? {
+            match aim.held(&Corner { from, to }, at_point, face, band)? {
                 Holds::Along(Bound::First) => found.push(Place::Along(h)),
                 Holds::In => found.push(Place::Corner(h)),
                 Holds::OneBound if wraps()? => found.push(Place::Corner(h)),
@@ -1143,12 +1145,14 @@ fn piece_beside<T: geom_brep::ScalarLanes>(
             "a piece of a fate cut's kept face has no normal on its division's edge",
             band,
         )?;
+        let face = face_at(body, f, normal)
+            .ok_or_else(|| desync("a kept face of a fate cut has no surface"))?;
         for h in [Some(plus), body.mate(plus)].into_iter().flatten() {
             if body.face_of_half_edge(h) != Some(f) {
                 continue;
             }
             let corner = Corner::straight(carrier, at, (t0, t1), h == plus);
-            if Aim::direction(d).held(&corner, p, normal, band)? == Holds::In {
+            if Aim::direction(d).held(&corner, p, face, band)? == Holds::In {
                 holding.push(f);
             }
         }

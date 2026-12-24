@@ -2224,6 +2224,10 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
         }
         (Err(None), _) | (_, Err(None)) => return unbuilt(errors),
     };
+    let at = |f| crate::star::corner::face_at(body, f, axis);
+    let (Some(at_x), Some(at_y)) = (at(fx), at(fy)) else {
+        return unbuilt(errors);
+    };
     // A line contact's overlap is the run of the line inside both
     // faces: the touch is in its closure where the line leaves it
     // into both, one way or the other.
@@ -2231,14 +2235,14 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     let mut unread = false;
     for d in [dir, -dir] {
         let d = (q, UnitVec3::squared(d));
-        let inside = |c: &Cone<T>| match c {
+        let inside = |c: &Cone<T>, face| match c {
             Cone::Full => Ok(true),
-            Cone::Corner(w) => match w.holds_direction(d, axis, band) {
+            Cone::Corner(w) => match w.holds_direction(d, face, band) {
                 Ok(holds) => Ok(holds == Holds::In),
                 Err(why) => Err(Unread::from(why)),
             },
         };
-        match (inside(&x), inside(&y)) {
+        match (inside(&x, at_x), inside(&y, at_y)) {
             (Ok(true), Ok(true)) => return Some(true),
             (Ok(false), _) | (_, Ok(false)) => {}
             (Err(Unread::Escalated(cause)), _) | (_, Err(Unread::Escalated(cause))) => {
@@ -2321,7 +2325,10 @@ fn cones_meet<T: geom_brep::ScalarLanes>(
     match cones {
         (Ok(Cone::Full), _) | (_, Ok(Cone::Full)) => Ok(true),
         (Ok(Cone::Corner(cx)), Ok(Cone::Corner(cy))) => {
-            match cx.meets(&facing.read(cy), axis, band).map_err(Unread::from) {
+            let Some(face) = crate::star::corner::face_at(body, x, axis) else {
+                return Err(ConesUnread::Unbuilt);
+            };
+            match cx.meets(&facing.read(cy), face, band).map_err(Unread::from) {
                 Ok(meet) => Ok(meet),
                 Err(Unread::Escalated(cause)) => {
                     errors.push(ValidationError::CensusEscalated { cause });
