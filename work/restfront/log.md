@@ -654,3 +654,7 @@ wrong answer was found from it, and BOXFINISH's PR 10036 waits. 10099
 marks the gap as "Not yet" beside the README's clause, with a P1 row
 (`a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end`),
 and that row is the meter lane's next unit.
+- 2026-12-24 08:55Z — From LEVER, on PR 10099 (measured with `1c1cb81292` merged into LEVER's base, and PR 10486 on top):
+  - The panic at `crates/topo/src/splitting/finish.rs`, "settled tangency demands a description", comes from `edge_wedge.rs`, `sliver_of`: the meter levers its angle at the plain reach and calls a smooth strip a sliver, where the split has read it over the narrower face. PR 10486's `693d79483d` levers it at the narrower face, and the panic goes. It was reached only through PR 10108's poses; whether another body reaches it on main with the meter is not shown.
+  - 30 slow rows at ε 1e-9 pass on LEVER's base and fail with the meter, and PR 10486 does not win them back. The list follows.
+  - Stale after PR 10486: the "*Not yet*" in `crates/topo/README.md`, tier 3, and a comment in `injective.rs`.
