@@ -54,36 +54,84 @@ pub(super) struct Band {
 
 /// One section of the band, by its spine point.
 #[derive(Clone, Copy, Debug)]
-struct Station {
-    feet: [Point3<f64>; 2],
+pub(super) struct Station {
+    pub(super) feet: [Point3<f64>; 2],
     /// A ball's middle control point, homogeneous, and its weight.
     middle: Option<(Point3<f64>, f64)>,
 }
 
-fn cross_solve(rows: [Vec3<f64>; 3], rhs: [f64; 3]) -> Vec3<f64> {
-    let [a, b, c] = rows;
-    let (bc, ca, ab) = (b.cross(c), c.cross(a), a.cross(b));
-    (bc * rhs[0] + ca * rhs[1] + ab * rhs[2]) * (1.0 / a.dot(bc))
+/// One Newton step, and how much of its length rounding alone can make.
+#[derive(Clone, Copy, Debug)]
+struct Step {
+    by: Vec3<f64>,
+    noise: f64,
 }
 
-/// `step` iterated on `x` until a step is no shorter than the one before
-/// it, which is when rounding is all that is left. `None` where that
-/// happens while the steps are still longer than [`SETTLED`] of `length`,
-/// the size of what is solved, or not at all.
+/// An equation of a solve at a point.
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    gradient: Vec3<f64>,
+    /// What the point falls short of it by.
+    short: f64,
+    /// The most that `short` can grow by for each metre that the lengths
+    /// in it are off.
+    steep: f64,
+}
+
+/// The most that rounding puts into one equation's shortfall, as a share
+/// of the longest length read ([`Band::reach`]), counted for
+/// [`Support::distance`], the longest of them, in roundings of half an
+/// [`f64::EPSILON`]: 7 for the offset from the axis (one for `x − o`, five
+/// for its part along the axis, one for the difference), 3 for its norm
+/// (three on the sum of squares, halved by the root, and the root's own),
+/// 2 for taking off the radius and the level, and 1 because the point
+/// itself is held rounded.
+const ROUNDING: f64 = 13.0 * 0.5 * f64::EPSILON;
+
+/// The step to where three equations hold, `reach` the longest length in
+/// them.
+///
+/// The step is the shortfalls times the inverse matrix, whose columns are
+/// the cross products over the determinant. So the rounding in a
+/// shortfall comes into the step times its column's length, and a zero
+/// that is found has steps of up to their sum.
+fn step(rows: [Row; 3], reach: f64) -> Step {
+    let [a, b, c] = rows.map(|row| row.gradient);
+    let columns = [b.cross(c), c.cross(a), a.cross(b)];
+    let over = 1.0 / a.dot(columns[0]);
+    let mut by = Vec3::new(0.0, 0.0, 0.0);
+    let mut noise = 0.0;
+    for (row, column) in rows.iter().zip(columns) {
+        by = by + column * row.short;
+        noise += column.norm() * row.steep;
+    }
+    Step {
+        by: by * over,
+        noise: noise * over.abs() * ROUNDING * reach,
+    }
+}
+
+/// `step` iterated on `x` until rounding is all that is left: a step no
+/// longer than rounding can make it, or no shorter than the one before it.
+/// Neither alone serves. Where the point lies near a coordinate plane that
+/// coordinate goes on closing in far below the others' rounding, so steps
+/// that mean nothing still shrink, and the noise is a bound that the steps
+/// need not come under. `None` where the steps do neither while they are
+/// shorter than [`SETTLED`] of `length`, the size of what is solved.
 fn newton(
     mut x: Point3<f64>,
     length: f64,
-    step: impl Fn(Point3<f64>) -> Vec3<f64>,
+    step: impl Fn(Point3<f64>) -> Step,
 ) -> Option<Point3<f64>> {
     let mut before = f64::INFINITY;
     for _ in 0..NEWTON_STEPS {
-        let d = step(x);
-        let size = d.norm();
+        let Step { by, noise } = step(x);
+        let size = by.norm();
         if !size.is_finite() {
             return None;
         }
-        x = x + d;
-        if size >= before && size <= SETTLED * length {
+        x = x + by;
+        if size <= SETTLED * length && (size >= before || size <= noise) {
             return Some(x);
         }
         before = size;
@@ -128,34 +176,54 @@ impl Band {
         self.supports[0].normal(x).cross(self.supports[1].normal(x))
     }
 
-    fn residuals(&self, x: Point3<f64>) -> [f64; 2] {
-        [0, 1].map(|i| self.supports[i].distance(x) - self.levels[i])
+    /// The longest length that a solve reads at `x`: `x` itself, its
+    /// offset from a support's origin, or the band's own.
+    fn reach(&self, x: Point3<f64>) -> f64 {
+        let from = |p: Point3<f64>| (x - p).norm();
+        self.supports.iter().fold(
+            from(Point3::new(0.0, 0.0, 0.0)).max(self.length),
+            |reach, s| reach.max(from(s.origin())),
+        )
+    }
+
+    /// That `x` stands on support `i` at `level`.
+    fn stands(&self, i: usize, level: f64, x: Point3<f64>) -> Row {
+        Row {
+            gradient: self.supports[i].normal(x),
+            short: level - self.supports[i].distance(x),
+            steep: 1.0,
+        }
     }
 
     /// The spine point near `x` where `third` holds too: Newton's method
-    /// on the two levels and one more equation, given at a point by its
-    /// gradient and by what it falls short.
+    /// on the two levels and one more equation.
     fn spine_point(
         &self,
         x: Point3<f64>,
-        third: impl Fn(Point3<f64>) -> (Vec3<f64>, f64),
+        third: impl Fn(Point3<f64>) -> Row,
     ) -> Option<Point3<f64>> {
         newton(x, self.length, |x| {
-            let [f, g] = self.residuals(x);
-            let normals = self.supports.map(|s| s.normal(x));
-            let (row, short) = third(x);
-            cross_solve([normals[0], normals[1], row], [-f, -g, short])
+            let [a, b] = [0, 1].map(|i| self.stands(i, self.levels[i], x));
+            step([a, b, third(x)], self.reach(x))
         })
     }
 
     /// The spine point near `x`, each step square to the spine.
     fn onto_spine(&self, x: Point3<f64>) -> Option<Point3<f64>> {
-        self.spine_point(x, |x| (self.tangent(x), 0.0))
+        self.spine_point(x, |x| Row {
+            gradient: self.tangent(x),
+            short: 0.0,
+            steep: 0.0,
+        })
     }
 
     /// The spine point near `x` in the plane through `p` square to `n`.
     fn in_plane(&self, x: Point3<f64>, p: Point3<f64>, n: Vec3<f64>) -> Option<Point3<f64>> {
-        self.spine_point(x, |x| (n, (p - x).dot(n)))
+        self.spine_point(x, |x| Row {
+            gradient: n,
+            short: (p - x).dot(n),
+            steep: n.norm(),
+        })
     }
 
     /// The spine point near `x` whose own normal plane holds `p`.
@@ -166,7 +234,11 @@ impl Band {
             let t = n0.cross(n1);
             // The gradient of (x − p)·t(x), the tangent turning with x.
             let turning = s0.turn(x, n1.cross(a)) + s1.turn(x, a.cross(n0));
-            (t - turning, a.dot(t))
+            Row {
+                gradient: t - turning,
+                short: a.dot(t),
+                steep: t.norm() + turning.norm(),
+            }
         })
     }
 
@@ -231,10 +303,17 @@ impl Band {
                     newton(guess, r, |p| {
                         let a = p - x;
                         let (toward, away) = a.direction_and_length();
-                        cross_solve(
-                            [self.supports[i].normal(p), toward, t],
-                            [-self.supports[i].distance(p), r - away, -a.dot(t)],
-                        )
+                        let far = Row {
+                            gradient: toward,
+                            short: r - away,
+                            steep: 1.0,
+                        };
+                        let square = Row {
+                            gradient: t,
+                            short: -a.dot(t),
+                            steep: t.norm(),
+                        };
+                        step([self.stands(i, 0.0, p), far, square], self.reach(p))
                     })
                 };
                 Some(Station {
@@ -363,7 +442,7 @@ impl Guide {
         matches!(self, Self::Closed(_))
     }
 
-    fn at(&self, u: f64) -> (Point3<f64>, Vec3<f64>) {
+    pub(super) fn at(&self, u: f64) -> (Point3<f64>, Vec3<f64>) {
         match self {
             Self::Open(c) => (c.eval(u), c.deriv(u)),
             Self::Closed(c) => (c.eval(u), c.deriv(u)),
@@ -393,7 +472,7 @@ impl Guide {
     }
 
     /// The section at `u`.
-    fn station(&self, band: &Band, u: f64) -> Result<Station, BlendFitError> {
+    pub(super) fn station(&self, band: &Band, u: f64) -> Result<Station, BlendFitError> {
         let (p, n) = self.at(u);
         band.in_plane(p, p, n)
             .and_then(|x| band.station(x))
@@ -477,7 +556,7 @@ mod tests {
     use geom::{BlendDescription, BlendForm, BlendSupport, Frame, NormalSide, Radius, Surface};
     use geom_core::Tol;
 
-    use super::{Band, Point3, Vec3, newton};
+    use super::{Band, Point3, Step, Vec3, newton};
 
     /// **A step rule that closes in by a fixed share each time is followed
     /// to rounding, or refused.** *Breaks if* the solve stops at the first
@@ -487,8 +566,9 @@ mod tests {
     fn a_solve_ends_at_rounding_or_not_at_all() {
         let from = Point3::new(1e-3, 0.0, 0.0);
         let closing = |share: f64| {
-            newton(from, 1e-3, |x| {
-                Vec3::new(-x.x * (1.0 - share), 1.0 - (1.0 + x.y), 0.0)
+            newton(from, 1e-3, |x| Step {
+                by: Vec3::new(-x.x * (1.0 - share), 1.0 - (1.0 + x.y), 0.0),
+                noise: 0.5 * f64::EPSILON * from.x,
             })
         };
         for share in [0.0, 0.3, 0.55] {

@@ -92,6 +92,11 @@ impl Support {
         }
     }
 
+    /// The point that its distances are taken from.
+    pub(super) fn origin(&self) -> Point3<f64> {
+        self.origin
+    }
+
     /// The offset square to the support's axis, or from its centre.
     fn off_axis(&self, x: Point3<f64>, axis: Option<Vec3<f64>>) -> Vec3<f64> {
         let q = x - self.origin;

@@ -920,12 +920,15 @@ fn a_band_too_sharp_for_the_first_round_is_refined() {
     let ball = BlendForm::Ball;
     let near = |small| crossing(ball, (0.011, small), [Against, Along], 0.001);
     let lean = |a| crossing_at(a, ball, (0.010, 0.004), [Along, Along], 0.0005);
+    let wide = |a| crossing_at(a, ball, (0.010, 0.006), [Along, Along], 0.0008);
     for (name, (d, stretch)) in [
         ("8.9 mm through 11 mm", near(0.0089)),
         ("spines 0.9999 alike", near(0.008_999)),
         ("10 degrees", lean(10.0)),
         ("5 degrees", lean(5.0)),
         ("2 degrees", lean(2.0)),
+        ("10 mm and 6 mm at 4 degrees", wide(4.0)),
+        ("10 mm and 6 mm at 2 degrees", wide(2.0)),
     ] {
         let fit = fit_to(&d, &stretch, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));
         certifies(&d, &fit, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -1051,4 +1054,164 @@ fn an_end_section_bowed_along_the_spine_does_not_certify() {
     assert!(bare >= 4.0 * EPS, "{bare}");
     let e = certifies(&d, &bowed, EPS).unwrap_err();
     assert!(matches!(e, BlendCertError::Bound { .. }), "{e:?}");
+}
+
+/// How far the band reaches towards the centre that its spine bends
+/// about, at most, as a share of the way: from 1 on, neighbouring sections
+/// meet there and the band folds.
+fn reach_to_the_bends_centre(band: &Band, guide: &Guide) -> f64 {
+    let share = |u: f64| {
+        let (x, _) = guide.at(u);
+        let [a, b] = &band.supports;
+        let (n, m) = (a.normal(x), b.normal(x));
+        let t = n.cross(m);
+        let along = t.normalize();
+        // The tangent n × m turns as its two normals do.
+        let turning = a.turn(x, along).cross(m) + n.cross(b.turn(x, along));
+        let bend = (turning - along * turning.dot(along)) * (1.0 / t.norm());
+        let feet = guide.station(band, u).unwrap().feet;
+        feet.into_iter()
+            .map(|p| (p - x).dot(bend))
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    (0..4096)
+        .map(|k| share(f64::from(k) / 4096.0))
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// **A hole beside its shaft's axis has its chamfer**: 12.2 mm through
+/// 31 mm in radius, 9.2 mm off the axis and 65.6 degrees to it. *Breaks
+/// if* a solve that has come down to rounding is not known to have
+/// finished, which loses the edge partway round.
+#[test]
+fn a_hole_beside_its_shafts_axis_has_its_chamfer() {
+    let (shaft, hole, off) = (0.031_035_786_9_f64, 0.012_183_938_9, 0.009_198_828_7);
+    let axis = X * 65.560_745_f64.to_radians().sin() + Z * 65.560_745_f64.to_radians().cos();
+    // Where the plane through the hole's axis, square to `y`, meets both.
+    let x = (shaft * shaft - off * off).sqrt();
+    let start = Point3::new(x, off, (hole + x * axis.z) / axis.x);
+    let surface = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::new(0.0, off, 0.0), axis, Y),
+        radius: geom::Radius::fixture(hole, Tol::witness()),
+    };
+    let d = BlendDescription {
+        form: BlendForm::Chamfer,
+        supports: [
+            BlendSupport {
+                surface,
+                side: NormalSide::Against,
+            },
+            BlendSupport {
+                surface: cylinder(Z, X, shaft),
+                side: NormalSide::Along,
+            },
+        ],
+        length: 0.000_649_08,
+        witness: start,
+    };
+    let stretch = SpineStretch {
+        start,
+        along: Y,
+        end: StretchEnd::Closes,
+    };
+    let fit = fit_to(&d, &stretch, 1e-6).unwrap();
+    certifies(&d, &fit, 1e-6).unwrap();
+}
+
+/// **A band that folds where it cannot be read is refused by that place,
+/// and at once**: a chamfer long beside the bend of a shallow crossing.
+/// *Breaks if* a round that cannot be read is refined there until some
+/// limit, which says neither where nor why.
+#[test]
+fn a_band_that_folds_is_refused_where_it_folds() {
+    use NormalSide::Against;
+    let small = 0.003_372;
+    let (d, s) = crossing_at(
+        9.05,
+        BlendForm::Chamfer,
+        (0.010, small),
+        [Against, Against],
+        0.1275 * small,
+    );
+    let band = Band::of(&d).unwrap();
+    let guide = Guide::follow(&band, &s, 1e-6).unwrap();
+    assert!(reach_to_the_bends_centre(&band, &guide) > 1.0);
+    let e = fit_to(&d, &s, 1e-6).unwrap_err();
+    assert!(matches!(e, BlendFitError::Unreadable { .. }), "{e:?}");
+}
+
+/// **No ordinary crossing is refused**: a sweep of cylinders of ratio 0.1
+/// to 0.95 that cross at 8 to 90 degrees, both forms, on all sides. The
+/// march and the sections are asked of every one, and the fit of one in
+/// forty.
+///
+/// One refusal is allowed, and to the fit alone: that it cannot be read
+/// at some place, for a band that folds. There the point halfway between
+/// the two feet can stand at the centre that the spine bends about, and
+/// the plane square to the spine through it is not one plane. *Breaks if*
+/// a solve that has come down to rounding is not known to have finished,
+/// which happens at a spine point near a coordinate plane, one crossing in
+/// a hundred.
+#[test]
+fn no_ordinary_crossing_is_refused() {
+    use NormalSide::{Against, Along};
+    let mut z = 0x0123_4567_u64;
+    let mut random = move || {
+        z ^= z << 13;
+        z ^= z >> 7;
+        z ^= z << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let x = (z >> 11) as f64 / (1_u64 << 53) as f64;
+        x
+    };
+    let params: Vec<f64> = (0..=32).map(|k| f64::from(k) / 32.0).collect();
+    let mut refused = Vec::new();
+    let (mut asked, mut fitted) = (0, 0);
+    while asked < 1200 {
+        let small = 0.010 * (0.1 + 0.85 * random());
+        let degrees = 8.0 + 82.0 * random();
+        let length = small * (0.02 + 0.13 * random());
+        let form = [BlendForm::Ball, BlendForm::Chamfer][usize::from(random() < 0.5)];
+        let sides = [(); 2].map(|()| [Along, Against][usize::from(random() < 0.5)]);
+        let level = |side| if side == Along { length } else { -length };
+        // Past this the small cylinder's spine sheet is no longer inside
+        // the big one's, and the two do not cross in one loop about `x`.
+        let inside = 0.010 + level(sides[0]) > 1.002 * (small + level(sides[1]));
+        if form == BlendForm::Ball && !inside {
+            continue;
+        }
+        asked += 1;
+        let (d, s) = crossing_at(degrees, form, (0.010, small), sides, length);
+        let case = format!("{form:?} {sides:?} {small} {degrees} {length}");
+        let band = Band::of(&d).unwrap();
+        let guide = match Guide::follow(&band, &s, 1e-6) {
+            Ok(guide) => guide,
+            Err(e) => {
+                refused.push(format!("march {case}: {e:?}"));
+                continue;
+            }
+        };
+        if let Err(e) = guide.fit(&band, &params) {
+            refused.push(format!("sections {case}: {e:?}"));
+        }
+        if asked % 40 != 0 {
+            continue;
+        }
+        match fit_to(&d, &s, 1e-6) {
+            Ok(fit) => {
+                fitted += 1;
+                certifies(&d, &fit, 1e-6).unwrap();
+            }
+            Err(BlendFitError::Unreadable { .. })
+                if reach_to_the_bends_centre(&band, &guide) >= 1.0 => {}
+            Err(e) => refused.push(format!("fit {case}: {e:?}")),
+        }
+    }
+    assert!(
+        refused.is_empty(),
+        "{}:\n{}",
+        refused.len(),
+        refused.join("\n")
+    );
+    assert!(fitted >= 25, "{fitted}");
 }
