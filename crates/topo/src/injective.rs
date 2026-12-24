@@ -18340,7 +18340,8 @@ fn visited_alone(
     if !quadrant_chart(piece.surface, piece.whole)
         || v != held
         || walls.len() < 4
-        || walls.iter().any(|w| near_edges.contains(w)) {
+        || walls.iter().any(|w| near_edges.contains(w))
+    {
         return None;
     }
     let visits = piece.boundary.visits_at(walls, v)?;

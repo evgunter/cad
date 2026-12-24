@@ -162,11 +162,7 @@ fn certified(visits: &[Face], g: &Face) -> bool {
 }
 
 /// What the floor's cell `±half` is presented as.
-fn presented(
-    f: &(Surface<Interval>, Boundary),
-    local: &Local,
-    half: f64,
-) -> Result<usize, Read> {
+fn presented(f: &(Surface<Interval>, Boundary), local: &Local, half: f64) -> Result<usize, Read> {
     let about = (-half, half);
     let piece = cell_keyed(1, f, local, about, about);
     match present(
@@ -375,10 +371,7 @@ fn each_visits_corner_is_held_within_eps_and_they_do_not_add() {
     let eps = Tol::witness().eps();
     let slid = |a: f64, b: f64| {
         let [f, g] = two();
-        [
-            f.posed([a * eps, 0.0], 0.0),
-            g.posed([-b * eps, 0.0], 0.0),
-        ]
+        [f.posed([a * eps, 0.0], 0.0), g.posed([-b * eps, 0.0], 0.0)]
     };
     for heading in [90.0, 270.0] {
         let ask = |a, b| certified_as(&slid(a, b), &wall(heading), Loops::One);
@@ -436,7 +429,10 @@ fn drawn_visits_moved_within_eps_meet_only_inside_one_visits_grant() {
             sharing += usize::from(meet(&visits, &g));
         }
     }
-    assert!(parted >= 8 && sharing >= 2, "{parted} parted, {sharing} meet");
+    assert!(
+        parted >= 8 && sharing >= 2,
+        "{parted} parted, {sharing} meet"
+    );
 }
 
 /// The cylinder's face passed twice at `(1, ½)`: up and left of it, and
