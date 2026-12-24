@@ -5,6 +5,7 @@ title: A pipe's bend that opens on a flare, united by our own Boolean, refuses t
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
+pr: 10659
 branch: importgate/flared-bends
 priority: P0
 cost: M
