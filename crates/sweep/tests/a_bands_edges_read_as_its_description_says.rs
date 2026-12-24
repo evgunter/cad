@@ -538,9 +538,12 @@ fn a_separate_face_on_a_supports_plane_moves() {
             .expect("the wall past the notch");
         assert_ne!(past, support);
         let sense = of.body.get_face(past).unwrap().sense;
+        let charts = vec![topo::construction::Rechart::new(surface, past, sense)];
+        let carried = of.body.carried_redescriptions(&charts).unwrap();
         of.body
-            .set_face_surface_unvouched_for_tests(past, FaceSurface::New { surface, sense })
+            .set_face_surfaces_describing(charts, &carried, tol())
             .unwrap();
+        topo::mint_pcurves(&mut of.body, tol()).unwrap();
         topo::replace_face_offset(&mut of.body, past, -0.1, tol(), WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{form:?}: the wall past the notch moves: {e:?}"));
         assert_described("the wall past the notch moved", &of.body, &of.feet, form);
@@ -643,8 +646,8 @@ fn a_band_is_restated_where_a_glue_keeps_another_record() {
 /// **A glue asks the description, and not how the foot is stored.** The
 /// foot on the wall `y = 0` stated as the band's own chart row, the edge is
 /// measured, and the wall is the band's support all the same: a glue that
-/// moves it restates the band, or refuses, and never leaves the band on a
-/// plane that no face wears.
+/// moves it restates the chamfer's band. The ball's edge has no class by
+/// measure, so its body refuses either way round, before any glue.
 #[test]
 fn a_glue_restates_a_band_whose_foot_is_stored_as_its_chart_row() {
     let same = |a: &Surface<f64>, b: &Surface<f64>| a.same_values(b, |x, y| x == y);
@@ -665,9 +668,10 @@ fn a_glue_restates_a_band_whose_foot_is_stored_as_its_chart_row() {
         topo::mint_pcurves(&mut of.body, tol()).unwrap();
         let blended = sweep::test_support::finished("the blended block", of.body, tol());
         for (a, b) in [(&blended, &plain), (&plain, &blended)] {
-            let joined = match topo::union(a, b, tol()) {
-                Ok(joined) => joined,
-                Err(e) => panic!("{form:?}: {e:?}"),
+            let joined = match (form, topo::union(a, b, tol())) {
+                (BlendForm::Chamfer, Ok(joined)) => joined,
+                (BlendForm::Ball, Err(topo::BooleanError::Escalated { .. })) => continue,
+                (_, other) => panic!("{form:?}: {:?}", other.map(|_| "joined")),
             };
             let joined = &joined.body().unwrap().body;
             let kept = front(joined);
