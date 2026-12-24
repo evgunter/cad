@@ -17,11 +17,11 @@
 use std::collections::BTreeMap;
 
 use editor_core::names::Entry;
-use editor_core::test_support::{axes_at, in_world, len};
+use editor_core::test_support::{axes_at, evaluate, in_world, len};
 use editor_core::{
     Bodies, BodyRead, CancelToken, EntityKind, EvalOptions, Evaluation, Formula, LoopProgram,
     MeridianEnd, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
-    TubeWindow, evaluate,
+    TubeWindow,
 };
 use geom_core::Tol;
 
