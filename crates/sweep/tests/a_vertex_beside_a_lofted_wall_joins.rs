@@ -6,32 +6,34 @@
 //! the top's rim in three, and the shave must hand the plain barrel back.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Point2, Tol};
-use profile::{ProfileLoop, RawLoop};
-use sweep::test_support::{brick, finished, stacked_at};
+use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Tol};
+use profile::{ProfileLoop, RawLoop, SketchPlane};
+use sweep::test_support::{brick, finished, loft_body_construction};
 use topo::construction::Construct;
 use topo::{AtRestBody, Body};
 
 use crate::common::oracles::volume_slack;
 
 /// The square loft of degree 2 through half-widths `w` at `z = -1, 0, 1`.
-fn barrel(w: [f64; 3], tol: Tol) -> Body<f64> {
+fn barrel<T: Decide + Bounds + topo::AtRestPolicy>(w: [f64; 3], tol: Tol) -> Body<T> {
     let square = |s: f64| {
         vec![ProfileLoop::polygon(
-            [(-s, -s), (s, -s), (s, s), (-s, s)].map(|(x, y)| Point2::new(x, y)),
+            [(-s, -s), (s, -s), (s, s), (-s, s)]
+                .map(|(x, y)| Point2::new(T::from_f64(x), T::from_f64(y))),
         )]
     };
-    sweep::loft_body::<f64>(&w.map(square), &stacked_at(&[-1.0, 0.0, 1.0]), 2, tol)
+    let places = [-1.0, 0.0, 1.0]
+        .map(|z| SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(z))));
+    loft_body_construction::<T>(&w.map(square), &places, 2, tol)
         .expect("the barrel lofts")
         .body
-        .into_body()
 }
 
 fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> AtRestBody<f64> {
     finished("block", brick::<f64>(x, y, z, tol), tol)
 }
 
-fn cells(body: &Body<f64>) -> (usize, usize, usize) {
+fn cells<T: Decide>(body: &Body<T>) -> (usize, usize, usize) {
     (
         body.faces().count(),
         body.edges().count(),
@@ -49,7 +51,7 @@ fn volume(body: &AtRestBody<f64>, want: f64, tol: Tol) -> (f64, f64) {
 
 /// `w`'s barrel, bossed along `x` on its `+y` rim and shaved at the top.
 fn bossed_and_shaved(w: [f64; 3], x: (f64, f64), tol: Tol) -> (AtRestBody<f64>, AtRestBody<f64>) {
-    let plain = finished("barrel", barrel(w, tol), tol);
+    let plain = finished("barrel", barrel::<f64>(w, tol), tol);
     let boss = block(x, (0.5, w[2]), (1.0, 1.5), tol);
     let bossed = topo::union(&plain, &boss, tol).expect("the boss joins the barrel");
     let bossed = finished("bossed", (*bossed.body().unwrap().body).clone(), tol);
@@ -88,15 +90,14 @@ fn a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again() {
     }
 }
 
-/// Every strut of the barrel split at a third: each lies between two
+/// Every strut of the barrel split at a quarter: each lies between two
 /// walls, both read on their charts, and joins back.
-#[test]
-fn every_split_strut_of_a_barrel_joins_back() {
+fn every_split_strut_joins_back<T: Decide + Bounds + topo::AtRestPolicy>() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let mut body = barrel([1.0, 1.2, 1.0], tol);
+    let mut body = barrel::<T>([1.0, 1.2, 1.0], tol);
     let whole = cells(&body);
-    let on_spline = |body: &Body<f64>, he| {
+    let on_spline = |body: &Body<T>, he| {
         let face = body.face_of_half_edge(he).unwrap();
         body.face_surface(face).unwrap().spline_chart().is_some()
     };
@@ -110,7 +111,7 @@ fn every_split_strut_of_a_barrel_joins_back() {
     for e in struts {
         let curve = body.get_curve_geom(body.get_edge(e).unwrap().curve);
         let (t0, t1) = curve.and_then(topo::CurveGeom::certified).unwrap().params();
-        let at = t0 + (t1 - t0) / 3.0;
+        let at = t0 + (t1 - t0) * T::from_f64(0.25);
         split.push(
             body.split_edge(e, at, tol)
                 .expect("the strut splits")
@@ -123,4 +124,14 @@ fn every_split_strut_of_a_barrel_joins_back() {
     assert_eq!(read, split);
     body.join_edges(band, tol).expect("the struts join");
     assert_eq!(cells(&body), whole);
+}
+
+#[test]
+fn every_split_strut_of_a_barrel_joins_back_at_f64() {
+    every_split_strut_joins_back::<f64>();
+}
+
+#[test]
+fn every_split_strut_of_a_barrel_joins_back_at_interval() {
+    every_split_strut_joins_back::<Interval>();
 }

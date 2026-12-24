@@ -4015,7 +4015,6 @@ mod spline_face {
     use std::sync::Arc;
 
     use geom::{NurbsSurface, Surface};
-    use geom_brep::CreaseReading;
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -4230,19 +4229,22 @@ mod spline_face {
     }
 
     /// The wall pinches to nothing at the vertex, plain or weighted, so its
-    /// chart has no normal there, and no length says how far off one is.
+    /// chart has no normal there: the length off the pinch reads zero, or
+    /// no length at all where nothing about it changes, and both refuse.
     #[test]
     fn a_vertex_where_the_walls_normal_vanishes_refuses() {
         for weights in [[1.0; 3], [1.0, 2.0, 1.0]] {
             // Zero at the middle: `d0 w0 + 2 d1 w1 + d2 w2 = 0`.
             let pinched = square() * (-1.0 / weights[1]);
             let front = wall(PLAIN, &[square(), pinched, square()], &weights);
-            match says(&split_beside(front, None)) {
-                Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag)))) => {
-                    assert!(diag.margin.is_invalid(), "{diag:?}");
-                }
-                other => panic!("{weights:?}: {other:?}"),
-            }
+            let says = says(&split_beside(front, None));
+            assert!(
+                matches!(
+                    says,
+                    Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::NoNormal(_)))
+                ),
+                "{weights:?}: {says:?}"
+            );
         }
     }
 
