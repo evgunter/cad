@@ -2857,7 +2857,7 @@ fn edge_links<T: Real>(body: &Body<T>, key: EdgeKey) -> Option<EdgeLinks<T>> {
 fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
     let links = edge_links(body, key)?;
     let [p0, p1] = links.points;
-    let read = geom_brep::line_through(crate::straight_edge::planes_direction(body, key), (p0, p1));
+    let read = crate::straight_edge::course(body, key)?;
     Some(EdgeGeo {
         p1,
         points: links.keys.map(Some),
@@ -14699,11 +14699,10 @@ fn span_along<T: Real>(p0: Point3<T>, dir: UnitVec3<T>, len: T) -> EdgeGeo<T> {
 
 /// **A line edge as its stored line holds it**: the span from the
 /// line's point at the start of the edge's interval, along the line's
-/// direction, to the interval's end. A vertex is the body's cache of where
-/// an edge ends and the line is what the edge is (`[intent.stored]`), so a
-/// direction read off two vertices that share a boxed coordinate carries
-/// that box where the line holds none. The ray's pass never meets the
-/// vertices, so it needs no line through them ([`edge_geo`]).
+/// direction, to the interval's end. The ray's pass asks how far a line
+/// stands from the edge's and never meets the vertices, so it reads the line
+/// that the edge's certificate holds, and needs none through the vertices
+/// ([`edge_geo`]).
 fn on_its_line<T: Real>(
     links: &EdgeLinks<T>,
     (line, (t0, t1)): (geom::Line<T>, (T, T)),

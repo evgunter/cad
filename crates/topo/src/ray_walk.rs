@@ -664,7 +664,7 @@ where
 /// # Errors
 ///
 /// As [`on_boundary`].
-fn on_segment<N: geom_core::decision::Names, T, P>(
+pub(crate) fn on_segment<N: geom_core::decision::Names, T, P>(
     a: P,
     b: P,
     q: P,

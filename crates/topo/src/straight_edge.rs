@@ -18,6 +18,13 @@
 //! ([`geom_brep::line_along`], ledger row F63). Two planes that cross at a
 //! small angle can have a line that passes an edge's vertices within the
 //! band's zero and no closer. That edge is read on its chord.
+//!
+//! **Who reads the stored carrier instead**, and why:
+//!
+//! - a pass that finds a parameter and hands it to the operation, which
+//!   splits the edge's own carrier there (`FaceBoundary::stored_spans`);
+//! - the ray's pass over a body's edges (`census::line_passes`), which asks
+//!   how far a line stands from the edge's line and never meets its vertices.
 
 use geom_brep::{EdgeDescription, StraightEdge};
 use geom_core::{Decide, Point3, Real, UnitVec3};
@@ -48,20 +55,26 @@ fn ends<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<(Point3<T>, Point3<T>)
     Some((point(start)?, point(end)?))
 }
 
-/// **`edge`'s carrier and interval as a reader of the edge's course takes
-/// them**: a straight edge's its line from its first vertex along its
-/// planes' direction, where that joins its vertices; otherwise what the
-/// edge stores.
+/// **The line `edge` is read on**, from its first vertex to its second:
+/// along its planes' direction where that joins them, else their chord.
+/// `None` for an edge that is not straight, or that does not resolve.
+pub(crate) fn course<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<StraightEdge<T>> {
+    body.edge(edge)?.certified()?.carrier().as_line()?;
+    let ends = ends(body, edge)?;
+    Some(geom_brep::line_through(planes_direction(body, edge), ends))
+}
+
+/// **`edge`'s carrier and interval as a reader of its course takes them**: a
+/// straight edge's [`course`], and what a curved one stores.
+///
+/// A straight edge's parameter here runs from its first vertex, so a reader
+/// that keeps a parameter for the edge's own carrier reads `curve`.
 pub(crate) fn carrier_read<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
     curve: &geom_brep::EdgeCurve<T>,
 ) -> (geom::Curve3<T>, (T, T)) {
-    let along = || -> Option<StraightEdge<T>> {
-        curve.carrier().as_line()?;
-        geom_brep::line_along(planes_direction(body, edge)?, ends(body, edge)?)
-    };
-    along().map_or_else(
+    course(body, edge).map_or_else(
         || (curve.carrier().clone(), curve.params()),
         |read| (geom::Curve3::Line(read.line), (T::zero(), read.length)),
     )

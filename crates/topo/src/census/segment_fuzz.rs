@@ -481,13 +481,13 @@ fn each_readings_error_stays_inside_its_charge_far_from_the_unit_box() {
     }
 }
 
-/// **Every end's reading encloses its lines' closest approach, a held
+/// **Every end's reading encloses its lines' closest approach, a stated
 /// direction's miss included** ([`EdgeGeo::on_line`]): pairs of centimetre
-/// edges up to 900 m out, each read along the direction it holds, against
+/// edges up to 900 m out, each read along a stated direction, against
 /// the exact place on the two lines ([`Exact::lines`]). Red with a far end's
 /// miss uncharged, and with it charged a half.
 #[test]
-fn a_held_directions_miss_is_charged_at_the_end_that_has_it() {
+fn a_stated_directions_miss_is_charged_at_the_end_that_has_it() {
     let mut rng = test_utils::fuzz::start("census_held_miss");
     let mut missed = 0;
     let mut out = Vec::new();
@@ -537,7 +537,7 @@ fn a_held_directions_miss_is_charged_at_the_end_that_has_it() {
             }
         }
     }
-    assert!(missed > 100, "held directions with a miss: {missed}");
+    assert!(missed > 100, "stated directions with a miss: {missed}");
     assert!(
         out.is_empty(),
         "{} readings; {}: {:#?}",

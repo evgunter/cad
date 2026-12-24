@@ -45,9 +45,9 @@ pub(crate) struct BoundaryEdge<'a, T: geom_core::Real> {
     pub(crate) start: (VertexKey, Point3<T>),
     /// Its certified curve.
     pub(crate) curve: &'a geom_brep::EdgeCurve<T>,
-    /// That curve's course ([`crate::straight_edge::carrier_read`]), for a
-    /// reader of where the boundary runs. Its parameter is not the stored
-    /// one, so a place that an operation keeps is read on `curve`.
+    /// The edge's course ([`crate::straight_edge::carrier_read`]). Its
+    /// parameter is not the stored one, so a place that an operation keeps is
+    /// read on `curve`.
     course: (geom::Curve3<T>, (T, T)),
     /// The edge's two vertices, its span's start first.
     pub(crate) ends: [VertexKey; 2],
@@ -61,11 +61,21 @@ pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
 }
 
 impl<T: Decide> FaceBoundary<'_, T> {
-    /// The edges as the pass takes them.
-    pub(crate) fn spans(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
+    /// The edges on the carriers they store, for a pass whose caller keeps
+    /// the parameter of a meeting on one and splits the edge there.
+    pub(crate) fn stored_spans(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
         self.edges
             .iter()
             .map(|e| (e.start.1, Span::new(e.curve.carrier(), e.curve.params())))
+            .collect()
+    }
+
+    /// The edges on their courses ([`crate::straight_edge`]), for a pass that
+    /// asks where the boundary runs and keeps no place on it.
+    pub(crate) fn courses(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
+        self.edges
+            .iter()
+            .map(|e| (e.start.1, Span::new(&e.course.0, e.course.1)))
             .collect()
     }
 
@@ -83,22 +93,16 @@ impl<T: Decide> FaceBoundary<'_, T> {
     where
         T: geom::StoresFoot,
     {
-        curve_face::read(swept, &self.spans(), &self.lone_points(), band)
+        curve_face::read(swept, &self.courses(), &self.lone_points(), band)
     }
 
     /// **Every meeting of `swept` with the boundary, read past each
-    /// member's refusal** ([`curve_face::located`]), each edge on its
-    /// course.
+    /// member's refusal** ([`curve_face::located`]).
     pub(crate) fn located(&self, swept: &Span<'_, T>, band: Band) -> curve_face::Located<T>
     where
         T: geom::StoresFoot,
     {
-        let courses: Vec<_> = self
-            .edges
-            .iter()
-            .map(|e| (e.start.1, Span::new(&e.course.0, e.course.1)))
-            .collect();
-        curve_face::located(swept, &courses, &self.lone_points(), band)
+        curve_face::located(swept, &self.courses(), &self.lone_points(), band)
     }
 }
 

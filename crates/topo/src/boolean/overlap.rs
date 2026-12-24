@@ -456,9 +456,10 @@ fn half_edge<T: Decide>(
         .ok_or(OverlapRefusal::Unread(OverlapUnread::TornBoundary))
 }
 
-/// The certified curve of half-edge `he`'s edge, and the edge's record. A record that does not resolve past a resolved face is
-/// a torn body ([`OverlapUnread::TornBoundary`]); a curve with no
-/// certificate is [`OverlapUnread::UncertifiedEdge`].
+/// The certified curve of half-edge `he`'s edge, and the edge's record. A
+/// record that does not resolve past a resolved face is a torn body
+/// ([`OverlapUnread::TornBoundary`]); a curve with no certificate is
+/// [`OverlapUnread::UncertifiedEdge`].
 fn edge_record<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,

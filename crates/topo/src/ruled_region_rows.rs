@@ -2522,25 +2522,3 @@ fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
         "the reach {reach:?} is short of the crossing, {apart:e} away"
     );
 }
-
-/// **A ruling edge is read on the line it holds** ([`super::line_edge_hit`]):
-/// a metre and a half long, its far end a box 1e-4 wide, read at a point
-/// 0.7 m up it. Undecided on a chord drawn between its two ends, whose
-/// direction is as wide as that box over the length.
-#[test]
-fn a_ruling_edge_over_a_box_holds_the_points_on_its_line() {
-    use geom_core::{Band, Interval, Real, Tol};
-    let band = Band::linear(Tol::witness()).unwrap();
-    let c = Interval::from_f64;
-    let line = geom::Line {
-        origin: Point3::new(c(1.0), c(0.0), c(0.0)),
-        dir: geom_core::UnitVec3::exact_z(),
-    };
-    let top = Interval::from_bounds(1.5 - 5e-5, 1.5 + 5e-5);
-    let on = Point3::new(c(1.0), c(0.0), c(0.7));
-    let read = super::line_edge_hit(&line, (c(0.0), top), on, band);
-    assert!(matches!(read, Ok(true)), "{read:?}");
-    let off = Point3::new(c(1.0), c(1e-3), c(0.7));
-    let read = super::line_edge_hit(&line, (c(0.0), top), off, band);
-    assert!(matches!(read, Ok(false)), "{read:?}");
-}

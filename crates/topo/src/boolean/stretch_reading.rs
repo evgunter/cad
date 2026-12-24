@@ -343,7 +343,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
                 pose: "a run beside a face with an edge that has no certified curve",
             })));
         };
-        let (spans, lone) = (boundary.spans(), boundary.lone_points());
+        let (spans, lone) = (boundary.courses(), boundary.lone_points());
         let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
         let speed = span.speeds().1.get();
         if let Some(u) = located.undecided_over(window, speed, band) {

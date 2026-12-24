@@ -1382,7 +1382,7 @@ fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
         .unwrap();
     let located = geom_brep::curve_face::located_stretched(
         &span,
-        &boundary.spans(),
+        &boundary.courses(),
         &boundary.lone_points(),
         band(),
     );
@@ -1521,7 +1521,7 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
         .unwrap();
     let located = geom_brep::curve_face::located_stretched(
         &span,
-        &boundary.spans(),
+        &boundary.courses(),
         &boundary.lone_points(),
         band(),
     );

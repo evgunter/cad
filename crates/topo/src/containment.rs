@@ -1136,10 +1136,10 @@ impl<T: Decide> ConicArc<T> {
 
 /// One boundary edge of a planar loop, on its own carrier.
 pub(crate) enum LoopEdge<T: geom_core::Real> {
-    /// A line, with the direction its planes give it, read through its two
-    /// vertices ([`crate::straight_edge`]); or null scaffolding, a
-    /// zero-length coincident copy, which has none.
-    Straight(Option<geom_core::UnitVec3<T>>),
+    /// A line, on the one it is read on through its two vertices
+    /// ([`crate::straight_edge::course`]); or null scaffolding, a zero-length
+    /// coincident copy, which has none.
+    Straight(Option<geom_brep::StraightEdge<T>>),
     /// A circle or ellipse arc.
     Conic(ConicArc<T>),
     /// An arc of a spiric oval.
@@ -1204,14 +1204,14 @@ pub(crate) enum EdgeContact {
 /// read on the line [`geom_brep::line_through`] gives it: the margin that
 /// put it there, or `None` off it.
 fn on_straight_edge<N: geom_core::decision::Names, T: Decide>(
-    dir: Option<geom_core::UnitVec3<T>>,
+    read: Option<geom_brep::StraightEdge<T>>,
     ends: (Point3<T>, Point3<T>),
     q: Point3<T>,
     rows: &SegmentRows<N>,
     band: Band,
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate> {
     let distance = || {
-        let read = geom_brep::line_through(dir, ends);
+        let read = read.unwrap_or_else(|| geom_brep::line_through(None, ends));
         read.line.distance_within(q, (T::zero(), read.length))
     };
     ray_walk::on_segment_margin(ends.0, ends.1, q, distance, rows, band)
@@ -1234,9 +1234,9 @@ impl<T: Decide> LoopEdge<T> {
         T: geom::StoresFoot,
     {
         Ok(match self {
-            Self::Straight(dir) => {
+            Self::Straight(read) => {
                 let rows = rows.line().segment_rows();
-                match on_straight_edge(*dir, (a, b), q, &rows, band)? {
+                match on_straight_edge(*read, (a, b), q, &rows, band)? {
                     Some(on) => EdgeContact::On(on),
                     None => EdgeContact::Off,
                 }
@@ -1318,12 +1318,12 @@ impl<T: Decide> CarrierLoop<T> {
         self.straight().then(|| {
             // any-climb: pin — a_straight_loops_edge_holding_the_point_answers_past_one_in_band
             climb(Answering::Any, 0..n, |i| {
-                let LoopEdge::Straight(dir) = self.edges[i] else {
+                let LoopEdge::Straight(read) = self.edges[i] else {
                     unreachable!("every edge is straight")
                 };
                 let ends = (self.verts[i], self.verts[(i + 1) % n]);
                 Rung::of_reading(
-                    on_straight_edge(dir, ends, q, &ROWS.segment_rows(), band)
+                    on_straight_edge(read, ends, q, &ROWS.segment_rows(), band)
                         .map(|on| on.map(|_| ())),
                 )
             })
@@ -1486,7 +1486,7 @@ pub(crate) fn carrier_loop<N: geom_core::decision::Names, T: Decide>(
                 }
                 // A line: its segment is its two end vertices'.
                 geom::Curve3::Line(_) => {
-                    LoopEdge::Straight(crate::straight_edge::planes_direction(body, step.edge))
+                    LoopEdge::Straight(crate::straight_edge::course(body, step.edge))
                 }
                 geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
                     SpiricOval::of(curve.carrier()).ok_or_else(corrupt)?,
@@ -2305,8 +2305,8 @@ mod tests {
             }
         }
         let c = Interval::from_f64;
-        // On the edge that runs from a fixed corner to a boxed one.
-        let q = Point3::new(c(0.7), c(1.0), c(0.0));
+        // On an edge that runs from a fixed corner to a boxed one.
+        let q = Point3::new(c(0.7), c(0.0), c(0.0));
         let mut asked = 0;
         for (key, _) in body.faces() {
             let face = body.face(key).unwrap();
@@ -2357,7 +2357,10 @@ mod tests {
             edge.contact(ends, at(Interval::from_f64(0.7)), WALK_ROWS, band)
         };
         assert!(matches!(
-            read(LoopEdge::Straight(Some(geom_core::UnitVec3::exact_x()))),
+            read(LoopEdge::Straight(Some(geom_brep::line_through(
+                Some(geom_core::UnitVec3::exact_x()),
+                ends
+            )))),
             Ok(EdgeContact::On(_))
         ));
         assert!(read(LoopEdge::Straight(None)).is_err(), "the premise");

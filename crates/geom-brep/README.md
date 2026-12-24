@@ -1077,6 +1077,22 @@ A curve that belongs to one surface's chart is a `Chart` curve: a seam,
 a row, or a split whose two faces are on one surface. One form covers
 them all, since nothing but the chart defines any of them.
 
+**Which way does a straight edge run?** Its ends are its vertices, and
+what lies between them runs along the edge's direction. An edge stores the
+chord between its vertices. That chord's direction is worth its ends'
+rounding over the edge's length, and over a parameter box the box's width
+over it, so two edges of one line that end at different vertices need not
+read as parallel. Where the edge is the crossing of two planes, their
+normals' cross product gives the same direction and no vertex moves it. A
+reader that asks how an edge runs takes that direction where it joins the
+edge's vertices to rounding, as tight as the tighter of the two, and the
+chord otherwise (`line_along`; `topo::straight_edge` is the door). No carrier
+is built from it, so nothing that is stored depends on which was taken.
+
+*Not yet*: check 9's line against an arc, a cone's touch along an edge, and
+the boolean's crossing passes read the chord
+(`work/boxfinish/arm-five-of-check-nine-and-a-cones-touch-read-a-straight-edge-on-its-vertices-chord.md`).
+
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section
 one smooth curve there. A branch may end at a *node*, where another

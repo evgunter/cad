@@ -8542,6 +8542,108 @@ mod tests {
         );
     }
 
+    /// **The direction handed out is as tight as the tighter of its two
+    /// readings**, over a symbolic box.
+    ///
+    /// - A floor and a wall that opens against it (its normal `(s/10, s, ·)`,
+    ///   `s` a box of 1e-4 about 0.9 and 0.05), an edge between the walls
+    ///   square to it, 1 m and 10 m long: the normals' cross over its own
+    ///   length is wider than the chord. Red with the cross handed on.
+    /// - An edge whose far end slides along it by a centimetre: the chord is
+    ///   the wide one. Red with the chord handed on.
+    #[test]
+    fn a_direction_is_as_tight_as_the_tighter_of_its_two_readings() {
+        use geom_core::{Interval, Sym, UnitVec3, test_support::RawEnds as _};
+        type B = Sym<Interval>;
+        let k = B::from_f64;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let widest = |v: Vec3<B>| {
+            [v.x, v.y, v.z]
+                .map(|c| c.value().hi() - c.value().lo())
+                .into_iter()
+                .fold(0.0, f64::max)
+        };
+        let over = |half: f64, pose: &dyn Fn(B) -> (UnitVec3<B>, Point3<B>)| {
+            let rules = geom_core::SymRules::shipped();
+            let (read, _) = geom_core::sym::with_session_rules(budget, rules, || {
+                let t = B::param_over(
+                    geom_core::ParamSymbol::new(1),
+                    Interval::from_bounds(-half, half),
+                    -half,
+                    half,
+                );
+                let (planes, far) = pose(t);
+                let ends = (Point3::origin(), far);
+                let read = line_along(planes, ends).expect("the planes' line joins them");
+                let chord = geom::Line::chord(ends.0, ends.1).0.dir;
+                [planes, chord, read.line.dir].map(|d| widest(d.get()))
+            });
+            read
+        };
+        for sine in [0.9, 0.05] {
+            for length in [1.0, 10.0] {
+                let [planes, chord, read] = over(1e-4, &|t| {
+                    let (s, across) = (k(sine) + t, k(sine / 10.0));
+                    let rise = (k(1.0) - s.powi(2) - across.powi(2)).sqrt();
+                    let cross = Vec3::unit_z().cross(Vec3::new(across, s, rise));
+                    let far = Point3::new(k(-length), k(length) * across / s, k(0.0));
+                    (UnitVec3::squared(cross), far)
+                });
+                assert!(planes > 2.0 * chord, "the premise: {planes:e}, {chord:e}");
+                assert!(
+                    read <= chord + 1e-14,
+                    "{sine}, {length} m: {read:e} past {chord:e}"
+                );
+            }
+        }
+        let [planes, chord, read] = over(1e-2, &|t| {
+            (UnitVec3::exact_x(), Point3::new(k(1.5) + t, k(0.0), k(0.0)))
+        });
+        assert!(
+            chord > 1e-3 && planes == 0.0,
+            "the premise: {chord:e}, {planes:e}"
+        );
+        assert!(read <= 1e-14, "{read:e}");
+    }
+
+    /// **A shallow pair's direction is taken only as well as it is known.**
+    /// Two planes that cross at 1e-3 and at 1e-6 rad give their line by a
+    /// cross product whose error is their normals' rounding over that sine.
+    /// The miss is asked of the computed direction, so it holds that error: a
+    /// metre edge on their line is read within its vertices' rounding of it at
+    /// both angles, at `f64` and at `Interval`. Red with the planes'
+    /// direction taken without asking.
+    #[test]
+    fn a_shallow_pairs_direction_is_taken_only_as_well_as_it_is_known() {
+        let along = Vec3::new(3.0, 4.0, 1.2).normalize();
+        let normal = along.cross(Vec3::new(0.3, -0.2, 0.9)).normalize();
+        let ends = {
+            let a = Point3::new(0.3, 0.7, 0.2);
+            (a, a + along)
+        };
+        let i = geom_core::Interval::from_f64;
+        let up = |v: Vec3<f64>| Vec3::new(i(v.x), i(v.y), i(v.z));
+        let at = |p: Point3<f64>| Point3::origin() + up(p - Point3::origin());
+        let mut unasked = 0.0_f64;
+        for angle in [1e-3_f64, 1e-6] {
+            let (sin, cos) = angle.sin_cos();
+            let other = (normal * cos + along.cross(normal) * sin).normalize();
+            let planes = geom_core::UnitVec3::squared(normal.cross(other));
+            unasked = unasked.max(planes.get().cross(along).norm());
+            let read = line_through(Some(planes), ends).line.dir.get();
+            assert!(read.cross(along).norm() < 1e-14, "{angle} rad: {read:?}");
+            let planes = geom_core::UnitVec3::squared(up(normal).cross(up(other)));
+            let read = line_through(Some(planes), (at(ends.0), at(ends.1)));
+            let off = read.line.dir.get().cross(up(along)).norm();
+            let off = geom_core::test_support::RawEnds::hi(off);
+            assert!(off < 1e-13, "{angle} rad, enclosed: {off:e}");
+        }
+        assert!(unasked > 1e-11, "the premise, a direction off: {unasked:e}");
+    }
+
     /// **A box that leaves the miss open reads the chord** (F63's tie): an edge
     /// along x a metre and a half long whose far vertex is a box 1e-4 wide
     /// ACROSS it. No one direction passes every member's second vertex, so the

@@ -182,8 +182,8 @@ on_one_line!(
     /// direction; the charge's derivation counts on that (module docs).
     /// Every caller passes one: `geom_brep::curve_pair`'s router its
     /// carrier's direction, `topo`'s check 9 its edges' chords. The census
-    /// also passes the direction an edge's line holds, a tilt `θ` of no more
-    /// than `2⁻²⁶` off its chord (`geom_brep::line_through`). That moves the
+    /// also passes the direction an edge's two planes give it, a tilt `θ` of no
+    /// more than `2⁻²⁶` off its chord (`geom_brep::line_along`). That moves the
     /// projection of a point on the axis, `D` metres along, by at most
     /// `D·θ²/2`, one `u` more on the ten, under the sixteen charged. It moves
     /// a point `h` beside the axis by `h·θ`, which is not charged: a pair
