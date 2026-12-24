@@ -3129,7 +3129,7 @@ mod tests {
             Seat::Free,
             false,
             Orientation::IDENTITY,
-            geom_core::test_support::fixture_lever(T::from_computed(arm)),
+            geom_core::test_support::fixture_lever(arm),
             band,
             Mint::Decided(geom_core::Tol::witness()),
         )
