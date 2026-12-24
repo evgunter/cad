@@ -40,7 +40,8 @@
 //! side: [`Star::place`] cuts each corner again in the widest gap that the
 //! edges and faces it is read beside leave ([`Around`]: the splitting
 //! plane, the pierced face, every star of both operands at the point), so
-//! a clean crossing is not read in band of a direction chosen here. The
+//! a clean crossing is not read in band of a direction chosen here; a
+//! corner whose reach is too short for that keeps the walk's. The
 //! set belongs to the point, and one star is placed for all of a vertex's
 //! readings, so its cuts fall in the same pieces in each.
 //!
@@ -185,7 +186,7 @@ mod walk;
 pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
 pub(crate) use departure::{Behind, Departure};
 pub(crate) use order::{OrderFault, Ties, Turn, before, germ_order, leaned, same_sense, turn};
-pub(crate) use place::{Around, plane_dividers};
+pub(crate) use place::Around;
 pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
 
 use crate::body::{Body, WALKS_CLOSE};

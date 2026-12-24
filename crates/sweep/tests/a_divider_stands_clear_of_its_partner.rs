@@ -105,6 +105,40 @@ fn a_box_cuts_a_box_across_at_any_small_tilt() {
     }
 }
 
+/// **A cut a little longer than the band inside the box's end.** The
+/// edges from the cut to the end are `k` ε long there, and at that reach
+/// no direction half way between them and the plane reads a side.
+///
+/// Mutant: cutting the corners half way whatever their reach refuses
+/// from 11 to 14 ε.
+#[test]
+fn a_box_cut_a_little_inside_its_end_builds() {
+    let beam = beam();
+    let eps = tol().eps();
+    for k in [11.0, 12.0, 14.0, 15.0, 20.0] {
+        let what = format!("{k} ε inside");
+        let thin = k * eps;
+        let q = Point3::new(2.0 - thin, 0.0, 0.0);
+        let plane = topo::test_support::split_plane(q, Vec3::unit_x(), tol());
+        let got = topo::splitting::split(&beam, &plane, tol())
+            .unwrap_or_else(|e| panic!("{what}: the split refused: {e:?}"));
+        assert_near(&format!("{what}, above"), got.above.body(), thin, 1e-15);
+        assert_near(
+            &format!("{what}, below"),
+            got.below.body(),
+            4.0 - thin,
+            1e-15,
+        );
+        let end = finished(brick((2.0 - thin, 4.0), (-3.0, 3.0), (-3.0, 3.0), tol()));
+        let volumes = (4.0, 36.0 * (2.0 + thin), thin);
+        for (op, got, want) in every_op_both_orders(&beam, &end, volumes, tol()) {
+            let what = format!("{what}, {op}");
+            let got = got.unwrap_or_else(|e| panic!("{what} refused: {e:?}"));
+            assert_near(&what, got.body().map(|b| &b.body), want, 1e-15);
+        }
+    }
+}
+
 /// A rod of radius 1 about `z` over `z ∈ [0, h]`, its wall one face with
 /// one seam, through `(1, 0)`.
 fn rod(h: f64) -> AtRestBody<f64> {

@@ -14,7 +14,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 
 use super::departure::Departure;
-use super::place::{Around, dividers, plane_dividers};
+use super::place::{Around, dividers};
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
     SlitTips, apex_corner_shape, apex_extrema_inside, apex_over_half_turn, tangent_extrema_inside,
@@ -231,7 +231,7 @@ impl<T: Decide> Sector<T> {
     /// clear of `around` ([`dividers`]), from its end: turned from the
     /// start about the face's normal, or at a cone's apex round its axis.
     /// What stands within the band's zero of the face over the corner's
-    /// length lies along it.
+    /// length lies along it, and a divider reads clear from the band's end.
     fn divided(
         &self,
         end: Vec3<T>,
@@ -239,19 +239,21 @@ impl<T: Decide> Sector<T> {
         around: &Around,
         band: Band,
     ) -> Option<Vec<Vec3<T>>> {
-        let flat = band.zero() / self.seam.length().middle()?;
-        match self.at {
-            StarFace::Tangent(normal) => plane_dividers(around, (start, end, normal.vec()), flat),
-            StarFace::Apex(apex) => {
-                let ray = |angle: f64| apex.ruling_from(start, T::from_f64(angle));
-                Some(
-                    dividers(around, ray, end, flat)?
-                        .into_iter()
-                        .map(ray)
-                        .collect(),
-                )
+        let reach = self.seam.length().middle()?;
+        let read = (band.zero() / reach, band.escalate() / reach);
+        let ray = |angle: f64| match self.at {
+            StarFace::Tangent(normal) => {
+                start * T::from_f64(angle.cos())
+                    + normal.vec().cross(start) * T::from_f64(angle.sin())
             }
-        }
+            StarFace::Apex(apex) => apex.ruling_from(start, T::from_f64(angle)),
+        };
+        Some(
+            dividers(around, ray, end, read)?
+                .into_iter()
+                .map(ray)
+                .collect(),
+        )
     }
 }
 
@@ -485,7 +487,7 @@ impl<T: Decide> Star<T> {
                 _ => None,
             };
             bounds.push(own);
-            // A corner that reads no value is left as the walk cut it.
+            // A corner no new divider reads clear in is left as it was.
             bounds.extend(placed.unwrap_or_else(|| self.bounds[k + 1..=k + cuts].to_vec()));
             sectors.resize(bounds.len(), sector);
             k += 1 + cuts;

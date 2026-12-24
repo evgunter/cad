@@ -424,6 +424,39 @@ fn a_reflex_corner_holds_a_germ_one_bound_alone_reads_inside() {
     }
 }
 
+/// **A straight corner holds a germ whatever its angle to square.** A
+/// side of a square with a vertex at its middle, and germs `100ε` and
+/// `12ε` long into the square, square to the side and off that by `1` to
+/// `30ε` at their tips either way; one along the side is not held.
+///
+/// Mutant: reading the corner in two halves cut square to the side
+/// leaves the germs `2` to `9ε` off square unread.
+#[test]
+fn a_straight_corner_holds_a_germ_near_square_to_it() {
+    let eps = Tol::witness().eps();
+    let square = [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
+    let (body, top, corner) = top_corner(&square, (1.0, 0.0));
+    let at = Point3::new(1.0, 0.0, 0.0);
+    let held = |dx: f64, dy: f64| {
+        let to = at + geom_core::Vec3::new(dx, dy, 0.0);
+        super::held_at_corners(&body, top, [(Some(corner), at, to), (None, to, at)], band())
+            .expect("the face resolves")
+    };
+    for long in [12.0, 100.0] {
+        for off in [0.0, 1.0, 2.0, 5.0, 9.0, 30.0] {
+            for off in [off * eps, -off * eps] {
+                assert_eq!(held(off, long * eps), Some(true), "{long} ε, {off} off");
+                assert_eq!(
+                    held(off, -long * eps),
+                    Some(false),
+                    "{long} ε out, {off} off"
+                );
+            }
+        }
+        assert_eq!(held(long * eps, 0.0), Some(false), "along the side");
+    }
+}
+
 /// **A corner whose boundary folds back on itself reads nothing.** A
 /// square's top notched to a cusp at `(1, 1)`, its two walls meeting
 /// the top edge a fifth of the zero band apart: the corner is a spike

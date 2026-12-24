@@ -2278,9 +2278,12 @@ fn held_at_corners<T: Decide>(
 
 /// **Whether `germ` leaves a corner of shape `shape` into its interior**
 /// ([`held_at_corners`]), about the face's outward normal `n`: strictly
-/// inside a convex corner, or inside a convex piece of one
-/// [`sector_shape`] subdivides, divided clear of the germ
-/// ([`crate::star::plane_dividers`]). Each
+/// inside a convex corner, or inside either convex half of one
+/// [`sector_shape`] subdivided, or along its subdividing direction. A
+/// corner so subdivided holds every direction on the inner side of either
+/// of its bounds, so that is asked first, and the direction it was
+/// subdivided at, which is no edge of the face, only of a germ too short
+/// to be read against the bounds. Each
 /// sign is the germ's offset from a unit bound toward the bound's left
 /// (`ReduceRead::InPlaneCornerSide`), over the germ's own length. `None`
 /// where a sign the answer rests on falls in band.
@@ -2310,24 +2313,23 @@ fn germ_in_corner<T: Decide>(
         _ => None,
     };
     let (next, own) = (shape.unit_next.get(), shape.unit_own.get());
-    if shape.bisector.is_none() {
+    let Some(d) = shape.bisector.map(geom_core::UnitVec3::get) else {
         return within(next, own);
+    };
+    match (left_of(next), left_of(own)) {
+        (Some(Sign::Positive), _) | (_, Some(Sign::Negative)) => return Some(true),
+        (Some(Sign::Negative), Some(_)) | (Some(_), Some(Sign::Positive)) => return Some(false),
+        // Along both bounds' lines, or in band of one.
+        _ => {}
     }
-    let flat = band.zero() / germ.norm().middle()?;
-    let around = crate::star::Around::edge(germ);
-    let mut last = own;
-    let mut out = true;
-    // question-mark: not-a-search — a germ no divider can be placed clear of is unread.
-    let dividers = crate::star::plane_dividers(&around, (next, own, n), flat)?;
-    for first in dividers.into_iter().chain([next]) {
-        match within(first, last) {
-            Some(true) => return Some(true),
-            Some(false) => {}
-            None => out = false,
-        }
-        last = first;
+    let halves = [within(next, d), within(d, own)];
+    if halves.contains(&Some(true)) {
+        return Some(true);
     }
-    out.then_some(false)
+    if left_of(d) == Some(Sign::Zero) {
+        return read(d).map(|s| s == Sign::Positive);
+    }
+    (halves == [Some(false); 2]).then_some(false)
 }
 
 /// A covered edge × curved-face pair whose touch lies inside the edge
