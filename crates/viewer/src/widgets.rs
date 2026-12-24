@@ -3186,6 +3186,21 @@ pub(crate) fn path_step_fields(
             target_fields(ui, salt, (args, row, false), None, target);
         }
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
+        Step::EllipseTo {
+            c,
+            along,
+            factor,
+            winding,
+            target,
+        } => {
+            ui.label("centre");
+            point_args(ui, args, row, CENTRE, c);
+            number_arg(ui, args, row, StepArg::DirX, "along dx", &mut along.x);
+            number_arg(ui, args, row, StepArg::DirY, "dy", &mut along.y);
+            number_arg(ui, args, row, StepArg::Stretch, "stretch", factor);
+            winding_picker(ui, salt, winding);
+            target_fields(ui, salt, (args, row, false), None, target);
+        }
         // The two mixed verbs read in the order their names do, so the
         // row is the step spelled left to right. A fillet-then-arc's
         // arc is the step's ARRIVAL spec, and carries its roles.
