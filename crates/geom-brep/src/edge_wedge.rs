@@ -3961,30 +3961,20 @@ mod a_crease_beside_its_ends {
         )
     }
 
-    /// Asserts it of `pair` at every scalar.
-    macro_rules! reads {
-        ($pair:expr, $span:expr, $crease:expr, $closes:expr, $what:expr) => {{
-            let want = ([$crease; 3], $closes);
-            assert_eq!(creases::<f64>(&$pair, $span), want, "{} at f64", $what);
-            assert_eq!(
-                creases::<Interval>(&$pair, $span),
-                want,
-                "{} at Interval",
-                $what
-            );
-            assert_eq!(
-                creases::<Sym<f64>>(&$pair, $span),
-                want,
-                "{} at Sym<f64>",
-                $what
-            );
-            assert_eq!(
-                creases::<Sym<Interval>>(&$pair, $span),
-                want,
-                "{} at Sym<Interval>",
-                $what
-            );
-        }};
+    /// Asserts it of `pair`.
+    fn reads<T: Decide + Debug>(
+        pair: Pair<T>,
+        span: (f64, f64),
+        crease: bool,
+        closes: Option<CreaseCloses>,
+        what: &str,
+    ) {
+        let scalar = core::any::type_name::<T>();
+        assert_eq!(
+            creases::<T>(&pair, span),
+            ([crease; 3], closes),
+            "{what} at {scalar}"
+        );
     }
 
     const CLOSES: Option<CreaseCloses> = Some(CreaseCloses {
@@ -4000,29 +3990,31 @@ mod a_crease_beside_its_ends {
     /// decided lean) it is none. Red where the start is read by its sign,
     /// where a lean past ε is conceded, or where one is dropped by the fold
     /// alone.
-    #[test]
-    fn edges_the_same_within_eps_read_one_crease() {
+    fn edges_the_same_within_eps_read_one_crease_at<T: Decide + Debug>() {
         let tangent = core::f64::consts::FRAC_PI_2;
         for before in [0.9e-3, 0.0, -0.9e-3] {
             let span = (tangent - before, tangent + 1.0);
-            reads!(
-                cylinders(scaled(1e-6)),
-                span,
-                true,
-                CLOSES,
-                format!("{before} before")
-            );
+            let what = format!("{before} before");
+            reads::<T>(cylinders(scaled(1e-6)), span, true, CLOSES, &what);
         }
         for before in [1.5e-3, 20e-3] {
             let span = (tangent - before, tangent + 1.0);
-            reads!(
-                cylinders(scaled(1e-6)),
-                span,
-                false,
-                None,
-                format!("{before} before")
-            );
+            let what = format!("{before} before");
+            reads::<T>(cylinders(scaled(1e-6)), span, false, None, &what);
         }
+    }
+
+    #[test]
+    fn edges_the_same_within_eps_read_one_crease() {
+        edges_the_same_within_eps_read_one_crease_at::<f64>();
+        edges_the_same_within_eps_read_one_crease_at::<Interval>();
+    }
+
+    /// The same at the symbolic scalars.
+    #[test]
+    fn edges_the_same_within_eps_read_one_crease_symbolically() {
+        edges_the_same_within_eps_read_one_crease_at::<Sym<f64>>();
+        edges_the_same_within_eps_read_one_crease_at::<Sym<Interval>>();
     }
 
     /// **How long the faces stay in the band is read by nothing.** The
@@ -4032,8 +4024,7 @@ mod a_crease_beside_its_ends {
     /// grows to `11.8ε` over the quarter turn, only the last stations are
     /// decided. Up to `9.6ε` it is no crease. Red where an end's stretch is
     /// read within one cut, or at its length.
-    #[test]
-    fn a_crease_that_opens_slowly_is_one() {
+    fn a_crease_that_opens_slowly_is_one_at<T: Decide + Debug>() {
         let tangent = core::f64::consts::FRAC_PI_2;
         for (tilt, turn, crease) in [
             (2e-8, 1.0, true),
@@ -4042,14 +4033,22 @@ mod a_crease_beside_its_ends {
         ] {
             let pair = format!("{tilt} rad");
             let closes = if crease { CLOSES } else { None };
-            reads!(
-                cylinders(scaled(tilt)),
-                (tangent, tangent + turn),
-                crease,
-                closes,
-                pair
-            );
+            let span = (tangent, tangent + turn);
+            reads::<T>(cylinders(scaled(tilt)), span, crease, closes, &pair);
         }
+    }
+
+    #[test]
+    fn a_crease_that_opens_slowly_is_one() {
+        a_crease_that_opens_slowly_is_one_at::<f64>();
+        a_crease_that_opens_slowly_is_one_at::<Interval>();
+    }
+
+    /// The same at the symbolic scalars.
+    #[test]
+    fn a_crease_that_opens_slowly_is_one_symbolically() {
+        a_crease_that_opens_slowly_is_one_at::<Sym<f64>>();
+        a_crease_that_opens_slowly_is_one_at::<Sym<Interval>>();
     }
 
     /// **Cutting off a crease's shallow start leaves the crease.** Along the
@@ -4059,8 +4058,7 @@ mod a_crease_beside_its_ends {
     /// `2.19e-8` rad, whose margin is `10.5ε` at its end and undecided at
     /// every station. Red where the apex alone is read as an end, and, the
     /// last, where the fold needs a station that reads a corner.
-    #[test]
-    fn a_crease_cut_short_of_the_apex_is_one() {
+    fn a_crease_cut_short_of_the_apex_is_one_at<T: Decide + Debug>() {
         let open = Some(CreaseCloses::default());
         for (sine, from) in [
             (1e-3, 0.0),
@@ -4071,15 +4069,23 @@ mod a_crease_beside_its_ends {
         ] {
             let what = format!("{sine} from {from}");
             let sine = scaled(sine).min(1.0);
-            reads!(ruling(sine), (from, 1.0), true, open, what);
+            reads::<T>(ruling(sine), (from, 1.0), true, open, &what);
         }
-        reads!(
-            ruling(scaled(1.9e-8)),
-            (0.0, 1.0),
-            false,
-            None,
-            "9.1ε at its end"
-        );
+        let shallow = ruling(scaled(1.9e-8));
+        reads::<T>(shallow, (0.0, 1.0), false, None, "9.1ε at its end");
+    }
+
+    #[test]
+    fn a_crease_cut_short_of_the_apex_is_one() {
+        a_crease_cut_short_of_the_apex_is_one_at::<f64>();
+        a_crease_cut_short_of_the_apex_is_one_at::<Interval>();
+    }
+
+    /// The same at the symbolic scalars.
+    #[test]
+    fn a_crease_cut_short_of_the_apex_is_one_symbolically() {
+        a_crease_cut_short_of_the_apex_is_one_at::<Sym<f64>>();
+        a_crease_cut_short_of_the_apex_is_one_at::<Sym<Interval>>();
     }
 }
 

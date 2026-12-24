@@ -3408,46 +3408,51 @@ mod tests {
     ///
     /// The end at `5e` closes at no order and is not decided apart, so that
     /// crease names no ends.
+    fn only_a_lean_within_eps_at_an_end_is_conceded_at<T: Decide + Debug>() {
+        let e = band().zero();
+        let form = |b: &[f64]| b.iter().map(|b| b * e).collect::<Vec<f64>>();
+        let first = Some(CreaseCloses {
+            start: Some(CloseOrder::First),
+            end: None,
+        });
+        for (start, closes) in [(-0.9, first), (0.0, first), (0.9, first), (5.0, None)] {
+            let got = stated::<T>(&[&form(&[start, 40.0])], Ends::Vertices);
+            assert!(
+                matches!(got, Ok(Contact::Crossing(Crossed { sign: NonzeroSign::Positive, closes: c, .. })) if c == closes),
+                "from {start}ε: {got:?}"
+            );
+        }
+        for (what, b) in [
+            ("from −2ε", vec![-2.0, 40.0]),
+            ("from −20ε", vec![-20.0, 40.0]),
+            ("never past the band", vec![0.0, 9.0]),
+            ("a dip of one sign", vec![400.0, -400.0, 400.0]),
+            ("a dip that turns", vec![-400.0, 400.0]),
+        ] {
+            let got = stated::<T>(&[&form(&b)], Ends::Vertices);
+            assert!(!crossing(&got), "{what}: {got:?}");
+        }
+        // A lean inside the stretch, past its first piece.
+        for (lean, crease) in [(-0.5, true), (-5.0, false)] {
+            let pieces = [[0.0, 5.0], [5.0, lean], [lean, 40.0], [40.0, 60.0]].map(|b| form(&b));
+            let got = stated::<T>(&pieces.each_ref().map(Vec::as_slice), Ends::Vertices);
+            assert_eq!(crossing(&got), crease, "leaning {lean}ε: {got:?}");
+        }
+        let rim = stated::<T>(&[&form(&[0.0, 400.0])], Ends::None);
+        assert!(!crossing(&rim), "a rim's first phase: {rim:?}");
+    }
+
     #[test]
     fn only_a_lean_within_eps_at_an_end_is_conceded() {
-        fn case<T: Decide + Debug>() {
-            let e = band().zero();
-            let form = |b: &[f64]| b.iter().map(|b| b * e).collect::<Vec<f64>>();
-            let first = Some(CreaseCloses {
-                start: Some(CloseOrder::First),
-                end: None,
-            });
-            for (start, closes) in [(-0.9, first), (0.0, first), (0.9, first), (5.0, None)] {
-                let got = stated::<T>(&[&form(&[start, 40.0])], Ends::Vertices);
-                assert!(
-                    matches!(got, Ok(Contact::Crossing(Crossed { sign: NonzeroSign::Positive, closes: c, .. })) if c == closes),
-                    "from {start}ε: {got:?}"
-                );
-            }
-            for (what, b) in [
-                ("from −2ε", vec![-2.0, 40.0]),
-                ("from −20ε", vec![-20.0, 40.0]),
-                ("never past the band", vec![0.0, 9.0]),
-                ("a dip of one sign", vec![400.0, -400.0, 400.0]),
-                ("a dip that turns", vec![-400.0, 400.0]),
-            ] {
-                let got = stated::<T>(&[&form(&b)], Ends::Vertices);
-                assert!(!crossing(&got), "{what}: {got:?}");
-            }
-            // A lean inside the stretch, past its first piece.
-            for (lean, crease) in [(-0.5, true), (-5.0, false)] {
-                let pieces =
-                    [[0.0, 5.0], [5.0, lean], [lean, 40.0], [40.0, 60.0]].map(|b| form(&b));
-                let got = stated::<T>(&pieces.each_ref().map(Vec::as_slice), Ends::Vertices);
-                assert_eq!(crossing(&got), crease, "leaning {lean}ε: {got:?}");
-            }
-            let rim = stated::<T>(&[&form(&[0.0, 400.0])], Ends::None);
-            assert!(!crossing(&rim), "a rim's first phase: {rim:?}");
-        }
-        case::<f64>();
-        case::<Interval>();
-        case::<geom_core::Sym<f64>>();
-        case::<geom_core::Sym<Interval>>();
+        only_a_lean_within_eps_at_an_end_is_conceded_at::<f64>();
+        only_a_lean_within_eps_at_an_end_is_conceded_at::<Interval>();
+    }
+
+    /// The same at the symbolic scalars.
+    #[test]
+    fn only_a_lean_within_eps_at_an_end_is_conceded_symbolically() {
+        only_a_lean_within_eps_at_an_end_is_conceded_at::<geom_core::Sym<f64>>();
+        only_a_lean_within_eps_at_an_end_is_conceded_at::<geom_core::Sym<Interval>>();
     }
 
     /// **A cover with no analytic faces names no end**, though its sine

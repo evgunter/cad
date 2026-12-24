@@ -49,6 +49,12 @@ failure-output = "immediate-final"
 #   25.0 s  geom-brep pair_section::spline_implicit::node_rows::a_node_pair_carries_however_it_is_turned
 #   45 to 145 s  geom-brep pair_section::spline_implicit::rest_rows::a_leaning_rims_answer_does_not_turn (alone; beside others)
 #    0.9 s  geom-brep pair_section::spline_implicit::rest_rows::a_rim_leaning_least_at_an_end_certifies_however_it_is_held
+# What a crease concedes at its ends, at the symbolic scalars; the same rows at
+# f64 and Interval stay in the gate (this box, the gate's build, alone):
+#    0.48 s  geom-brep contact::tests::only_a_lean_within_eps_at_an_end_is_conceded_symbolically
+#    0.55 s  geom-brep edge_wedge::a_crease_beside_its_ends::a_crease_cut_short_of_the_apex_is_one_symbolically
+#    1.29 s  geom-brep edge_wedge::a_crease_beside_its_ends::a_crease_that_opens_slowly_is_one_symbolically
+#    1.29 s  geom-brep edge_wedge::a_crease_beside_its_ends::edges_the_same_within_eps_read_one_crease_symbolically
 # A cylinder's notch, asked of 2,268 pairs with a closed-form answer, and of a tee's walls (this box, the gate's build, beside another run):
 #   21 s    topo injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room
 #    1.1 s  sweep::all a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes
@@ -3736,6 +3742,7 @@ not (
   (binary_id(topo) & (test(=separating::tests::a_leafs_box_of_turns_reads_the_axes_its_witness_does) | test(=separating::tests::a_wide_box_keeps_axes_its_witness_merges))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box)) |
+  (binary_id(geom-brep) & (test(=contact::tests::only_a_lean_within_eps_at_an_end_is_conceded_symbolically) | test(=edge_wedge::a_crease_beside_its_ends::a_crease_cut_short_of_the_apex_is_one_symbolically) | test(=edge_wedge::a_crease_beside_its_ends::a_crease_that_opens_slowly_is_one_symbolically) | test(=edge_wedge::a_crease_beside_its_ends::edges_the_same_within_eps_read_one_crease_symbolically))) |
   (binary_id(geom-brep) & (test(=pcurve_cache::across_seam_rows::a_curve_across_either_seam_of_a_doubly_closed_net_certifies) | test(=pcurve_cache::across_seam_rows::an_edge_across_a_seam_certifies_beside_a_plane) | test(=pcurve_cache::across_seam_rows::an_edge_across_a_seam_certifies_on_two_nets) | test(=pcurve_cache::across_seam_rows::an_image_is_placed_by_its_edge) | test(=pcurve_cache::across_seam_rows::a_tube_across_a_seam_has_the_least_angle_of_its_pieces) | test(=pcurve_cache::closed_seam_rows::a_curve_on_a_wall_across_its_seam_certifies) | test(=pcurve_cache::closed_seam_rows::a_lifted_copy_on_a_closed_wall_is_refused) | test(=pcurve_cache::closed_seam_rows::a_fit_off_its_placed_copy_is_refused_and_not_moved) | test(=pcurve_cache::closed_seam_rows::a_seam_of_an_inexact_domain_is_crossed) | test(=pcurve_cache::closed_seam_rows::a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused))) |
   (binary_id(mesh::all) & (test(=a_face_across_its_walls_seam_meshes::a_barrel_meshes_wherever_its_wall_is_cut) | test(=a_face_across_its_walls_seam_meshes::a_face_of_iso_rows_across_the_seam_meshes_on_the_wall))) |
   (binary_id(geom-core::all) & (test(=m5_pr7b_tensor_compose::the_bound_dominates_a_dense_scan_in_the_cover) | test(=m5_pr7b_tensor_compose::the_bound_holds_both_sides_of_a_seam_an_image_is_on))) |
