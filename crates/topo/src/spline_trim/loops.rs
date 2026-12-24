@@ -4,8 +4,8 @@
 //!
 //! - **Placed.** Each ring lies in the outer loop's region, in its cover
 //!   ([`crate::pcurves::face_lift`], the ring rule).
-//! - **Wound against it.** Each ring's own signed area has the other sign
-//!   ([`loops_side`], check 6's reading of one loop).
+//! - **Wound against it.** Each ring runs the other way round what it
+//!   bounds ([`loops_side`], check 6's reading, of one loop).
 //! - **Apart.** No two loops come within the band of each other along the
 //!   wall ([`LoopsApart`]). So no two cross, and one point of a loop places all
 //!   of it.
@@ -16,9 +16,11 @@
 
 use std::rc::Rc;
 
+use geom::NurbsSurface;
 use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Band, Decide, Margin, Real, Sign};
 
+use super::side::{Loop, Row};
 use super::{
     Chain, Channel, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
     loops_side, window_arms,
@@ -88,26 +90,38 @@ pub(crate) fn loops_bound_a_region<T: Decide>(
         .ok_or(unread(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread)?;
     let cells = bezier_cells(&chart.value_view()).ok_or(unread(SplineTrimGap::NoCells))?;
-    let mut chains = vec![sheet.chain(body, lift.outer()).map_err(unread)?];
-    for ring in lift.rings() {
-        chains.push(sheet.chain(body, ring.lift()).map_err(unread)?);
+    let (mut chains, mut edges) = (Vec::new(), Vec::new());
+    for of in core::iter::once(lift.outer()).chain(lift.rings().iter().map(|ring| ring.lift())) {
+        let chain = sheet.chain(body, of).map_err(unread)?;
+        edges.push(TrimChart::edges(body, of, &chain.rows).map_err(unread)?);
+        chains.push(chain);
     }
-    chains_bound_a_region(&sheet, &cells, &chains, band)?;
+    chains_bound_a_region(
+        &sheet,
+        (&chart.value_view(), &cells),
+        (&chains, &edges),
+        band,
+    )?;
     Ok(lift)
 }
 
 /// The statements past a ring's place, of `chains`, the outer loop's first
-/// and each ring's in its cover.
+/// and each ring's in its cover, `edges` the edges each one's rows are
+/// (none for a chain that its pieces alone state).
 fn chains_bound_a_region<T: Decide>(
     sheet: &TrimChart<T>,
-    cells: &[Patch<T::Value>],
-    chains: &[Chain<T::Value>],
+    (chart, cells): (&NurbsSurface<T::Value>, &[Patch<T::Value>]),
+    (chains, edges): (&[Chain<T::Value>], &[Vec<Row<T::Value>>]),
     band: Band,
 ) -> Result<(), LoopsUnread> {
     const NO_BOX: LoopsUnread = LoopsUnread::Chain(SplineTrimGap::NoBox);
     let mut round = None;
     for (i, chain) in chains.iter().enumerate() {
-        let way = loops_side(sheet, chain.pieces.clone(), cells, None, band)
+        let one = Loop {
+            pieces: &chain.pieces,
+            rows: edges.get(i).map_or(&[], Vec::as_slice),
+        };
+        let way = loops_side(sheet, (chart, cells), &[one], None, band)
             .map_err(|_| LoopsUnread::Way(i))?;
         if *round.get_or_insert(way) == way && i > 0 {
             return Err(LoopsUnread::WoundAlike(i));

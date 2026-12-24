@@ -177,6 +177,7 @@ pub(crate) mod chart_groups;
 pub mod chart_iso;
 pub mod chart_region;
 pub(crate) mod chord_join;
+mod clear_point;
 pub mod clearance;
 pub mod coincidence;
 pub mod construction;
@@ -2002,6 +2003,7 @@ pub use solid_contain::SolidPointRead;
 pub use sphere_region::SphereRegionRead;
 pub use spline_region::SplineRegionRead;
 pub use spline_trim::SplineTrimRead;
+pub use spline_trim::side::SplineSideRead;
 #[cfg(any(test, feature = "test-support"))]
 pub use splitting::SplitLeverRead;
 pub use splitting::{
