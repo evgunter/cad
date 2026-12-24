@@ -1353,7 +1353,7 @@ mod tests {
     /// allocations of the net and the wall and with its pair in the other
     /// order reads that proof; the wall's control, the partner, the net or
     /// the band changed derives its own. Red under a proof of the piece
-    /// alone, a comparison by address, and one that leaves out an input
+    /// alone or levered by it, a comparison by address, and one that leaves out an input
     /// the limbs read.
     #[test]
     fn one_proof_on_a_spline_wall_serves_every_piece_of_its_net() {
@@ -1362,6 +1362,12 @@ mod tests {
             asked(|| at_the_door(&[], &cut(), (0.25, 0.5), [&plane, &wall], band()));
         let first = first.unwrap();
         assert_eq!((first.span(), count), ((0.0, 1.0), (0, 1)));
+        let last = at_the_door(&[], &cut(), (0.9, 1.0), [&plane, &wall], band()).unwrap();
+        assert_eq!(
+            format!("{:?}", first.0.by),
+            format!("{:?}", last.0.by),
+            "a proof is of the net, whichever piece asks for it"
+        );
         let read = |curve: &Curve3<f64>, params, pair, band| {
             let (got, count) = asked(|| at_the_door(&[&first], curve, params, pair, band));
             got.unwrap_or_else(|e| panic!("{params:?}: {e:?}"));
@@ -1419,30 +1425,65 @@ mod tests {
     }
 
     /// **The crossing angle is the edge's own, read where the edge runs**:
-    /// the saddle and the plane cross at `sin θ = √(2/(2 + 4x²))` at the
-    /// section's `(x, 1/2, x)`, least at the edge's far end, so the least
-    /// sine over an edge is the closed form at its last interior station.
-    /// Over the net's first half, its last quarter, and that quarter run
-    /// back. Red under a schedule over the whole net, and under a run back
-    /// read as forward.
+    /// the sheet `(u, v, 2uv + v)` and the plane `y = 1/2`, given as a
+    /// surface and as a chart of its own, cross at
+    /// `sin θ = √(2/(2 + (2x + 1)²))` at the section's `(x, 1/2, x + 1/2)`,
+    /// least at the edge's far end, so the least sine over an edge is the
+    /// closed form at its last interior station. Over the net's first half,
+    /// its last quarter, and that quarter run back. Red under a run back
+    /// read as forward, and under an image read on the other's chart.
     #[test]
-    fn the_crossing_angle_is_read_over_the_edges_own_params() {
+    fn the_crossing_angle_is_read_at_the_edges_own_feet() {
+        let at = Point3::new;
+        let wall = sheet([
+            at(0.0, 0.0, 0.0),
+            at(0.0, 1.0, 1.0),
+            at(1.0, 0.0, 0.0),
+            at(1.0, 1.0, 3.0),
+        ]);
+        let flat = sheet([
+            at(-1.0, 0.5, 0.0),
+            at(-1.0, 0.5, 2.0),
+            at(2.0, 0.5, 0.0),
+            at(2.0, 0.5, 2.0),
+        ]);
+        let cut = segment(at(0.0, 0.5, 0.5), at(1.0, 0.5, 1.5));
+        let sine = |x: f64| (2.0 / (2.0 + (2.0 * x + 1.0).powi(2))).sqrt();
+        for partner in [upright(), flat] {
+            let whole = at_the_door(&[], &cut, (0.0, 1.0), [&partner, &wall], band()).unwrap();
+            for (params, run, last) in [
+                ((0.0, 0.5), Run::Forward, 0.5 * 31.0 / 32.0),
+                ((0.75, 1.0), Run::Forward, 0.75 + 0.25 * 31.0 / 32.0),
+                ((-1.0, -0.75), Run::Back, 0.75 + 0.25 * 31.0 / 32.0),
+            ] {
+                let extent = crate::edge_extent_inf(&cut, 0.0, 1.0);
+                let images = whole.images().unwrap();
+                let pair = sides(&whole.0.pair);
+                let got = NurbsLane::certified()
+                    .spline_crossing((params, run), pair, images, extent, band())
+                    .unwrap();
+                assert!((got - sine(last)).abs() < 1e-9, "{params:?} {run:?}: {got}");
+            }
+        }
+    }
+
+    /// **A read asks the crossing where the edge is**: on a net whose
+    /// surfaces cross at a right angle at one end and at 35° at the other,
+    /// an edge of one length crosses at the first and is refused at the
+    /// second, one proof covering both. Red under a schedule over the
+    /// proof's whole span.
+    #[test]
+    fn a_read_asks_the_crossing_where_the_edge_is() {
         let (wall, plane) = (saddle(0.0), upright());
         let whole = at_the_door(&[], &cut(), (0.0, 1.0), [&plane, &wall], band()).unwrap();
-        let sine = |x: f64| (2.0 / (2.0 + 4.0 * x * x)).sqrt();
-        for (params, run, last) in [
-            ((0.0, 0.5), Run::Forward, 0.5 * 31.0 / 32.0),
-            ((0.75, 1.0), Run::Forward, 0.75 + 0.25 * 31.0 / 32.0),
-            ((-1.0, -0.75), Run::Back, 0.75 + 0.25 * 31.0 / 32.0),
-        ] {
-            let extent = crate::edge_extent_inf(&cut(), 0.0, 1.0);
-            let images = whole.images().unwrap();
-            let pair = sides(&whole.0.pair);
-            let got = NurbsLane::certified()
-                .spline_crossing((params, run), pair, images, extent, band())
-                .unwrap();
-            assert!((got - sine(last)).abs() < 1e-9, "{params:?} {run:?}: {got}");
-        }
+        let long = 0.95 * band().escalate();
+        let ask = |params| at_the_door(&[&whole], &cut(), params, [&plane, &wall], band());
+        ask((0.0, long)).unwrap_or_else(|e| panic!("the surfaces cross there: {e:?}"));
+        let far = ask((1.0 - long, 1.0));
+        assert!(
+            matches!(far, Err(PlaneNurbsRefusal::TransversalityEscalated { .. })),
+            "{far:?}"
+        );
     }
 
     /// **A chart search's certificate is read by the edge it covers, a
