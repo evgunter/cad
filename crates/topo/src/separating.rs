@@ -284,6 +284,14 @@ fn apart_along<T: Decide>(
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
     //   override, held as f64: the band's sweep pad, a tolerance
     let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
+    if std::env::var("BF_PG").is_ok() && core::any::type_name::<T>() != "f64" && decide(PAIR_GAP, Margin::of(gap), band).is_err() {
+        let what = |b: &Body<T>, i: Item<T>| match i {
+            Item::Face(f) => format!("{f:?} {:?} {:?}", b.face_surface(f), b.get_face(f).map(|d| d.sense)),
+            Item::Edge(e) => format!("{e:?} {:?}", b.edge(e).and_then(|e| e.certified()).map(|c| c.carrier().clone())),
+            _ => "ball or circle".into(),
+        };
+        println!("PG gap {gap:?}\n  dir {dir:?}\n  x [{xl:?}, {xh:?}] {}\n  y [{yl:?}, {yh:?}] {}", what(x, xi), what(y, yi));
+    }
     matches!(decide(PAIR_GAP, Margin::of(gap), band), Ok(Sign::Positive))
 }
 

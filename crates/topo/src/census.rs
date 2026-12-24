@@ -2025,11 +2025,12 @@ fn edge_halves<T: Decide>(
             .and_then(|d| body.get_point(d.point))
             .copied()
     };
-    let foot = curve.carrier().eval(t);
+    let (carrier, params) = carrier_read(body, e, curve);
+    let foot = carrier.eval(t);
     // cover-reader: refuses — an edge's two halves at a contact point, each half's reach read from the point's foot on the edge and placed at the point with the gap carried: the wedge decides at both bounds and acts only where they agree, so a bigger cover only turns agreement into a straddle, which leaves the pair unread
     let (to_t1, to_t0) = crate::cover::halves_reach(
-        curve.carrier(),
-        (t, curve.params()),
+        &carrier,
+        (t, params),
         foot,
         (point(v0)?, point(v1)?),
     );
@@ -2076,9 +2077,8 @@ fn face_cone<T: geom::StoresFoot>(
                         .edge(e)
                         .and_then(|edge| edge.certified())
                         .ok_or(Unread::Unbuilt)?;
-                    let (t0, t1) = curve.params();
-                    let t = curve
-                        .carrier()
+                    let (carrier, (t0, t1)) = carrier_read(body, e, curve);
+                    let t = carrier
                         .param_near(q, geom::mid_param(t0, t1))
                         .ok_or(Unread::Unbuilt)?;
                     (g.dir, edge_halves(body, e, t, q).ok_or(Unread::Unbuilt)?)
@@ -2636,7 +2636,8 @@ fn edge_line_span<T: Real>(
     ek: crate::entity::EdgeKey,
 ) -> Option<(geom::Line<T>, (T, T))> {
     let curve = body.edge(ek)?.certified()?;
-    Some((curve.carrier().as_line()?, curve.params()))
+    let (c, span) = carrier_read(body, ek, curve);
+    Some((c.as_line()?, span))
 }
 
 /// Builds the geometry snapshot: exact planar entities for the
@@ -2677,6 +2678,30 @@ pub(crate) fn read_through<T: Decide>(
     )
 }
 
+/// PROBE (BF_FACES): a plane-plane edge's line, its direction the cross of
+/// its two faces' normals.
+pub(crate) fn faces_line<T: Real>(body: &Body<T>, key: EdgeKey, (a, b): (Point3<T>, Point3<T>)) -> Option<geom::Line<T>> {
+    std::env::var("BF_FACES").ok()?;
+    // Two planes decided to cross at a transverse curve: the description says so.
+    let geom_brep::EdgeDescription::Intersection { pair, .. } = body.edge(key)?.certified()?.description() else { return None };
+    let [f, g] = pair.keys();
+    let n = |f| match body.get_surface(f).ok()? { geom::Surface::Plane { frame } => Some(frame.axis()), _ => None };
+    let dir = geom_core::UnitVec3::squared(n(f)?.cross(n(g)?)).turned_toward(b - a);
+    Some(geom::Line { origin: a, dir })
+}
+
+/// PROBE (BF_FACES): an edge's carrier and span as a reader takes them.
+pub(crate) fn carrier_read<T: Real>(body: &Body<T>, key: EdgeKey, curve: &geom_brep::EdgeCurve<T>) -> (geom::Curve3<T>, (T, T)) {
+    let own = || (curve.carrier().clone(), curve.params());
+    if curve.carrier().as_line().is_none() || std::env::var("BF_FACES").is_err() { return own(); }
+    let ends = body.edge_vertices(key).and_then(|(u, v)| {
+        let p = |v| body.vertices.get(v).and_then(|d| body.points.get(d.point)).copied();
+        Some((p(u)?, p(v)?))
+    });
+    let Some((a, b)) = ends else { return own() };
+    faces_line(body, key, (a, b)).map_or_else(own, |l| (geom::Curve3::Line(l), (T::zero(), (b - a).dot(l.dir.get()))))
+}
+
 /// One edge's census geometry ([`line_edges`]); `None` where a link
 /// does not resolve.
 fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
@@ -2690,6 +2715,7 @@ fn edge_geo<T: Decide>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
         .edge(key)?
         .certified()
         .and_then(|c| c.carrier().as_line());
+    let held = faces_line(body, key, (p0, p1)).or(held);
     let read = read_through(held, (p0, p1));
     Some(EdgeGeo {
         key,
@@ -6231,12 +6257,13 @@ fn meetings<T: geom::StoresFoot>(
     use crate::containment::LoopEdge;
     let along = geom::Curve3::line(e.p0, e.dir);
     let (a, b) = side.ends;
+    let own = stored.map(|c| carrier_read(body, side.key, c));
     // A straight edge with no certified curve of its own is the segment
     // between its loop ends.
     let chord = geom::Curve3::line(a, UnitVec3::squared(b - a));
     let (boundary, at) = match (edge, stored) {
-        (LoopEdge::Chord(_), Some(curve)) => (
-            CarrierSpan::new(curve.carrier(), curve.params()),
+        (LoopEdge::Chord(_), Some(_)) => (
+            own.as_ref().map(|(c, s)| CarrierSpan::new(c, *s)).unwrap(),
             CutAt::Crossing(side.key),
         ),
         (LoopEdge::Chord(_), None) => (

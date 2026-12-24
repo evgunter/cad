@@ -4931,6 +4931,13 @@ pub fn edge_line<T: Decide>(
     surfaces: [&Surface<T>; 2],
     band: Band,
 ) -> Result<EdgeLine<T>, Indeterminate> {
+    if std::env::var("BF_LALL").is_ok() {
+        if let [Surface::Plane { frame: x }, Surface::Plane { frame: y }] = surfaces {
+            let across = ends.1 - ends.0;
+            let dir = geom_core::UnitVec3::squared(x.axis().cross(y.axis())).turned_toward(across);
+            return Ok(EdgeLine { line: geom::Line { origin: ends.0, dir }, length: across.dot(dir.get()) });
+        }
+    }
     for line in held {
         if std::env::var("BF_CHORD").is_ok() { break; }
         let anchored = anchored(&line, ends);

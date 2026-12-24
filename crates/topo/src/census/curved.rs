@@ -117,8 +117,7 @@ fn read<T: Decide>(
         refuse(edge, crate::validate::EdgeTangentUnread::NoCurve, errors);
         return None;
     };
-    let carrier = curve.carrier().clone();
-    let span = curve.params();
+    let (carrier, span) = super::carrier_read(body, edge, curve);
     let hi = geom::carrier_speed::speed_range(&carrier).1;
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
@@ -158,9 +157,9 @@ pub(super) fn may_rest_on<T: geom::StoresFoot>(
     let Some(curve) = body.edge(e).and_then(crate::live::EdgeView::certified) else {
         return true;
     };
-    let (t0, t1) = curve.params();
+    let (carrier, (t0, t1)) = super::carrier_read(body, e, curve);
     !matches!(
-        Span::new(curve.carrier(), curve.params()).contact(q, geom::mid_param(t0, t1), band),
+        Span::new(&carrier, (t0, t1)).contact(q, geom::mid_param(t0, t1), band),
         Ok(None)
     )
 }

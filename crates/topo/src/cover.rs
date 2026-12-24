@@ -2611,6 +2611,10 @@ pub(crate) fn edge_cover_linked<T: SpanLocate>(
         edge_end_point(body, edge, record.he_plus, "he_plus"),
         edge_end_point(body, edge, record.he_minus, "he_minus"),
     );
+    if let Some(c) = e.certified().filter(|c| c.carrier().as_line().is_some() && std::env::var("BF_FACES").is_ok()) {
+        let (carrier, (t0, t1)) = crate::census::carrier_read(body, edge, c);
+        return edge_cover_over(&carrier, ParamWindow::new(t0, t1), ends);
+    }
     edge_cover_of(e.certified(), ends)
 }
 
