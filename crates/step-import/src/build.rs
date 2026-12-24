@@ -15,7 +15,8 @@
 //!    periodic face's wrap edge, or a curve one surface holds.
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
-//!    the pair section for the pairs it serves), the tangent locus
+//!    the pair section for the pairs it serves,
+//!    [`geom_brep::crossing_section_circles`] first), the tangent locus
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
 //!    [`geom_brep::shared_section_circle`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
@@ -865,6 +866,11 @@ fn analytic_pair(
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
     use topo::SectionVerdict as V;
+    if let Some(circle) = section_circle(spec, (sa, sb), (file, eps_band)) {
+        let carrier = running_with(id, circle, spec, file)?;
+        on_description(id, spec, &carrier, file)?;
+        return Ok(Chosen::built(Description::Intersection, carrier));
+    }
     // The section builds on its pose readings' definite signs.
     let read = |band| read_section(spec, (sa, sb), region, extent.below(), band);
     // An escalation at the file's band is the file's ambiguity: its
@@ -926,6 +932,28 @@ fn analytic_pair(
             },
         ),
     }
+}
+
+/// **The section circle a taper or a ball and a bend cross along**
+/// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
+/// arc of one. Each is one component of the pair's section, so a printed
+/// edge clear of them is another's, and a pair the run does not read as
+/// holding one has a section all the same: the section readings answer both.
+fn section_circle(
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    (file, eps_band): (FileBand, geom_core::Band),
+) -> Option<Curve3<f64>> {
+    let (gap, circle) = geom_brep::crossing_section_circles(sa, sb, eps_band)
+        .ok()?
+        .into_iter()
+        .map(|circle| (description_gap(spec, &circle), circle))
+        .min_by(|(a, _), (b, _)| a.total_cmp(b))?;
+    let clear = matches!(
+        decide(Reading::EdgeOnDescription, Margin::of(gap), file.band()),
+        Ok(Sign::Positive)
+    );
+    (!clear).then_some(circle)
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
