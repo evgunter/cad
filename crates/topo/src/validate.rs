@@ -3183,9 +3183,15 @@ pub enum UnreadTie {
     /// ends where it crosses an edge of the face's boundary, a point
     /// inside both that no record names as a vertex.
     EdgeFaceAcrossRim,
-    /// A line edge along part of a planar face's interior that another tie
-    /// already reads as pieces of a class (end to end, or along a span).
+    /// A line edge along part of a planar face's interior, a piece of
+    /// which another tie already names as one with another edge's (end to
+    /// end, or along a span not shown to lie beside the overlap). One tie
+    /// is read per piece.
     EdgeFaceOnTiedEdge,
+    /// A line edge tied to another over a piece of that one lying in a
+    /// face's interior, and so in the face there too, where the body holds no
+    /// record of it on the face: a tie is never inferred from two others.
+    EdgeFaceUnrecordedPair,
     /// Two faces whose interiors meet.
     FaceFace,
 }
@@ -3235,7 +3241,10 @@ impl UnreadTie {
                 "an edge on a face crossing the face's boundary inside an edge"
             }
             Self::EdgeFaceOnTiedEdge => {
-                "an edge on a face where the edge is already tied to another"
+                "an edge on a face where a piece of it there is already tied to another edge"
+            }
+            Self::EdgeFaceUnrecordedPair => {
+                "an edge on a face, tied to an edge lying there, that no record of its own ties"
             }
             Self::FaceFace => "two faces against each other",
         }
