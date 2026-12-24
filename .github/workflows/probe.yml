@@ -115,6 +115,9 @@ jobs:
             echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:

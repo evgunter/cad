@@ -54,11 +54,13 @@ so the witness is a hand-built departure fixture with tier-3 facts
 (`presentation_rows`' `fat` module has the notch and its end square). It
 is kept at P3: nothing measured reaches the case.
 
-## On a cylinder both checks have one (2026-12-23)
+## On a cylinder both checks have one (2026-12-24)
 
-`present_notch` also reads a cylinder's corner of two conics' arcs, whose
-partner may be another cylinder. There each check has a pose that reds without
-it, in `cylinder_notch_rows`'
-`a_cylinders_notch_parts_the_partner_it_leaves_room_for`: "on its own side"
-for the first piece, and "over the notch's own edge", a true crossing, for the
-second. On a torus, this row's subject, nothing has changed.
+`present_notch` also reads a cylinder's corner, whose partner may be another
+cylinder. Two equal cylinders crossing square meet in a second conic, which
+passes the shared one where the two are tangent. Two faces that both hold it
+there cross. `cylinder_notch_rows`'
+`a_cylinders_notch_parts_the_partner_it_leaves_room_for` has such a pair for
+each check, certified without it: "crossing the first piece" and "crossing the
+second". `Pose::meet` finds the crossing by walking both conics. On a torus,
+this row's subject, nothing has changed.

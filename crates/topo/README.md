@@ -52,7 +52,7 @@ Each module's header has its own rules and what it does not do yet.
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_reach.rs` |
-| A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies), `chart_window.rs` |
+| A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
 | A cell of a chart against a face | `cell_region.rs`, `pcurves/tier3.rs` |
 | Clearance between two sets of faces | `clearance.rs` |
@@ -436,8 +436,9 @@ what they rest on and how they are met today.
   A ring of one vertex is a point on its face's boundary, and bounds
   nothing. An outer loop of one vertex is a face with no outline yet,
   and every question about that face's region refuses.
-- **Solids only.** Sheets and wires would need an edge with more than
-  two faces, and are added only if something demands them.
+- **Solids only.** A sheet would need an edge with one face, and sheets
+  joined three to an edge an edge with more than two. A set of a solid's
+  own faces is named as that, and needs neither (DESIGN `[topology]`).
 - **Only the Euler operators build a body.** Each keeps the
   Euler–Poincaré count true, so a body is well-formed by construction.
   In debug builds this is checked: what an operator says it added, at
@@ -760,9 +761,9 @@ it.
   cross. If tier 3 has no such fact, it refuses.
 - **The proof's**: a cell happens to be tangent to a separator that the
   proof chose, as where two edges of a face meet in a straight line. The
-  body is fine either way. So the proof reads the cell another way, as
-  one curve through the vertex, and a failure is never reported as a
-  tangent contact.
+  body is fine either way. So the proof reads the cell another way, in
+  pieces, or as one curve through the vertex, and a failure is never
+  reported as a tangent contact.
 
 **Two solids are each outside the other.** The question goes shell by
 shell.
