@@ -198,6 +198,7 @@ use crate::cell_region::{
     station_region,
 };
 use crate::census::depth_gap;
+use crate::cover::TurnWindow;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
@@ -520,7 +521,7 @@ pub(crate) struct RestLine {
 
 #[cfg(test)]
 pub(crate) use part_distance::{
-    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of,
+    HeadStop, Read, STALL_CUTS, Split, Within, head_least, head_level, probe::head_pieces_of,
 };
 pub(crate) use part_distance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
 
@@ -648,7 +649,7 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
         &w.face_read(false),
         &crate::injective::near_run::Keyed::of(&w.boundary),
         &mut Regions { read: &mut read },
-        head_level(band),
+        band,
     ))
 }
 
@@ -5908,23 +5909,24 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
     Some((lo.certified_bracket()?.lo(), hi.certified_bracket()?.hi()))
 }
 
-/// A periodic channel's window from its ends: their certified range
-/// where that is less than a turn; the turn from its low end where it
-/// reaches one; the canonical turn where an end does not certify. Every
+/// A periodic channel's window at `f64`: the certified range of its ends
+/// where it is part of a turn; the turn from its low end where it is the
+/// whole one; the canonical turn where an end does not certify. Every
 /// whole-turn chart window comes here, as the turn from the widest gap
 /// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
 /// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
 /// exception: [`window_of`] puts it on the canonical turn, the grid
 /// every whole-sphere face is split on.
-fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
-    lifted_ends((lo, hi)).map_or(full_turn(), |(lo, hi)| {
-        if hi - lo < injective::TURN {
-            (lo, hi)
-        } else {
-            injective::turn_from(lo)
-        }
-    })
+fn within_turn<T: CertifiedBounds>(turn: TurnWindow<T>) -> (f64, f64) {
+    let ends = turn.window();
+    let Some((lo, hi)) = lifted_ends((ends.lo, ends.hi)) else {
+        return full_turn();
+    };
+    match turn {
+        TurnWindow::Part(_) => (lo, hi),
+        TurnWindow::Whole(_) => injective::turn_from(lo),
+    }
 }
 
 /// **A spindle sheet's canonical tube-angle range** `[−v*, v*]`, its
@@ -5978,7 +5980,7 @@ fn measured_allowance<T: geom_core::Certifies>(
 ///   enclosure is the window.
 /// - **Cylinder**: `v` is the axial coordinate, affine, and takes the
 ///   boundary's range. `u` is the azimuth: where the face is the side
-///   of its one loop that the loop bounds in the chart, it takes the
+///   of its outer loop that the loop bounds in the chart, it takes the
 ///   range its boundary's chart images span, widened by the slack of
 ///   the envelopes their rows measured ([`measured_allowance`],
 ///   [`crate::cover::bounded_chart_window`]). The
@@ -6000,7 +6002,7 @@ fn measured_allowance<T: geom_core::Certifies>(
 ///   serve a face reaching the apex the same way.)
 /// - **Sphere**: latitude is `asin` of an affine function of position,
 ///   so over a face it peaks on the boundary or at a pole. Where the face
-///   is the side of its one loop that the loop bounds in the chart, `v`
+///   is the side of its outer loop that the loop bounds in the chart, `v`
 ///   takes the latitude its boundary's chart images span, widened by the
 ///   meridian's slack and clamped to the canonical sheet, ended past each
 ///   pole it reaches ([`full_latitude`]). `u` takes their azimuth, widened
@@ -6008,12 +6010,14 @@ fn measured_allowance<T: geom_core::Certifies>(
 ///   carries a cap outset in metres ([`Cap`]), and **the window, with
 ///   each cell whose `v` reaches that pole widened by the outset, holds
 ///   the face** ([`crate::cover::PeriodicChartWindow`], "a sphere"). A
-///   face reaching both poles takes the whole turn in `u`; any other face,
-///   a cap whose loop winds among them, takes the canonical ranges. Every
-///   other carrier's outset is zero.
+///   face reaching both poles takes the whole turn in `u`, since a cell
+///   here carries one cap. A face whose loops wind the axis (a cap or a
+///   zone on seamless rims) takes the whole turn in `u` and the latitudes
+///   its loops span, out to the pole it holds; any other face takes the
+///   canonical ranges. Every other carrier's outset is zero.
 /// - **Torus**: both coordinates are periodic, so no box bounds either.
 ///   The boundary's stored chart images do, where the face is the side
-///   of its one loop that the loop bounds in the chart: the window is
+///   of its outer loop that the loop bounds in the chart: the window is
 ///   their rectangle, widened by the same slack
 ///   ([`crate::cover::bounded_chart_window`]), each channel the whole
 ///   turn where that spans a period or an end does not certify
@@ -6023,8 +6027,7 @@ fn measured_allowance<T: geom_core::Certifies>(
 ///   ([`crate::cover::bounded_chart_window`]), certified and strictly
 ///   inside `(−π, π)`, met with the canonical range between the apexes
 ///   ([`sheet_latitude`]); any other face takes that canonical range, as
-///   the sphere does, since a cap's boundary is one circle while it
-///   reaches an apex.
+///   the sphere does.
 /// - **NURBS**: the knot domain ([`knot_domain`]), the chart's whole
 ///   parameter set. A face whose boundary is its chart's own isos, run
 ///   once around that domain — every loft and sweep wall — is the whole
@@ -6100,7 +6103,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let (origin, axis) = (frame.origin(), frame.axis());
             let u = chart()
                 .and_then(|w| w.u)
-                .map_or(full_turn(), |u| within_turn(u.lo, u.hi));
+                .map_or(full_turn(), |u| within_turn(u.turn));
             superset(u, along(origin, axis))
         }
         Surface::Cone {
@@ -6130,7 +6133,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let whole = (full_turn(), full_latitude());
             let (u, v) = chart().map_or(whole, |w| {
                 let [south, north] = w.poles;
-                let (Some(u), Some(v)) = (w.u, w.v.and_then(|v| lifted_ends((v.lo, v.hi)))) else {
+                let latitudes = w.v.map(TurnWindow::window);
+                let (Some(u), Some(v)) = (w.u, latitudes.and_then(|v| lifted_ends((v.lo, v.hi))))
+                else {
                     return whole;
                 };
                 let (lo, hi) = full_latitude();
@@ -6138,17 +6143,15 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                     if south { lo } else { v.0.max(lo) },
                     if north { hi } else { v.1.min(hi) },
                 );
-                let u = within_turn(u.lo, u.hi);
                 // A face the door gives a whole turn takes the whole
                 // sphere's turn: either turn holds every angle, and this
                 // one puts the grid where every whole-sphere face has it.
-                if u.1 - u.0 >= injective::TURN {
+                if matches!(u.turn, TurnWindow::Whole(_)) {
                     return (full_turn(), v);
                 }
-                match w
-                    .outset
-                    .map(|o| o.certified_bracket().map(geom_core::Ends::hi))
-                {
+                let outset = u.outset();
+                let u = within_turn(u.turn);
+                match outset.map(|o| o.certified_bracket().map(geom_core::Ends::hi)) {
                     None => (u, v),
                     Some(Some(outset)) if south != north => {
                         cap = Some(Cap { north, outset });
@@ -6162,7 +6165,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
             let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
-                (within_turn(u.lo, u.hi), within_turn(v.lo, v.hi))
+                (within_turn(u.turn), within_turn(v))
             });
             superset(u, v)
         }
@@ -6170,6 +6173,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let sheet = sheet_latitude(sheet.major_radius(), sheet.minor_radius());
             let v = chart()
                 .and_then(|w| w.v)
+                .map(TurnWindow::window)
                 .and_then(|v| lifted_ends((v.lo, v.hi)))
                 .filter(|&(lo, hi)| -core::f64::consts::PI < lo && hi < core::f64::consts::PI)
                 .map_or(sheet, |(lo, hi)| (lo.max(sheet.0), hi.min(sheet.1)));
@@ -6565,6 +6569,22 @@ fn narrows(whole: &Aabb, half: &Aabb) -> bool {
             || half.min_z > whole.min_z)
 }
 
+/// **A face's chart extent as stored and as the question reads it** at
+/// `band` ([`injective::Boundary::chart_extent`]), `[u, v]` each: apart where
+/// a row that ends past its neighbour's line is read up to it. `None` where
+/// the face has no extent, or it or its carrier does not lift.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn chart_extents(
+    body: &Body<f64>,
+    face: FaceKey,
+    band: Band,
+) -> Option<[[(f64, f64); 2]; 2]> {
+    let stored = body.face(face)?.surface().ok()?;
+    let (_, boundary) = boundary_of(body, face)?;
+    let surface = certified_lift(|lift: Lift<'_, f64>| lift.brackets(stored))?;
+    Some([boundary.extent?, boundary.chart_extent(&surface, band)?])
+}
+
 /// **Whether each pose of a sphere face holds `point` in its extent**
 /// ([`injective::posed_extents_holding`]), the face read as the
 /// certificate reads it. `None` where the face or its carrier does not
@@ -6703,9 +6723,34 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 let ends = image_ends(&rows, |x| lift.of(x));
                 if role.is_outer() {
                     let (periodic, meet) = chart?;
-                    let hull = extent_of(periodic, meet, lifted());
+                    let hull = hulls_of(
+                        periodic,
+                        meet,
+                        lifted(),
+                        |(i, end), (axis, line), vertex| {
+                            let row = rows.iter().nth(i)?;
+                            let (ek, _) =
+                                halves.iter().find(|(_, h)| h.contains(&row.half_edge))?;
+                            let curve = body.proven_edge(*ek).certified()?;
+                            let (t0, t1) = row.params();
+                            let (image, span) =
+                                row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift)?;
+                            let (entry, exit) = row.entry_exit();
+                            let t = lift.of(if end == 0 { entry } else { exit }).ends()?;
+                            past_line(
+                                &image,
+                                &lift.brackets(curve.carrier()),
+                                (span, t.hi() >= span.1),
+                                (axis, line),
+                                vertex,
+                            )
+                        },
+                    );
                     out.extent = hull.as_ref().map(|h| h.met);
-                    out.unmet = hull.as_ref().map(|h| h.unmet);
+                    out.unmet = hull.as_ref().map(|h| injective::Hulls {
+                        own: h.unmet,
+                        trimmed: h.trimmed.clone(),
+                    });
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                     out.closes = rows.closes_in_chart();
                 }
@@ -7160,6 +7205,9 @@ struct ChartHull {
     met: [(f64, f64); 2],
     /// The hull of the rows' own ends and boxes, no corner met.
     unmet: [(f64, f64); 2],
+    /// `met`'s rows, and what each that ends past its neighbour's line
+    /// leaves out, where one does ([`past_line`]).
+    trimmed: Option<injective::Trimmed>,
     /// The vertex of each corner `met` narrowed on a chart with a
     /// singular set (`None` where the vertex is not known): `met` holds
     /// only where each is off that set ([`Boundary::corners`]).
@@ -7206,9 +7254,30 @@ fn extent_of(
     meet: Meet,
     rows: impl Iterator<Item = Option<Row>>,
 ) -> Option<ChartHull> {
+    hulls_of(periodic, meet, rows, |_, _, _| None)
+}
+
+/// [`extent_of`], and the hull trimmed at the corners `past` answers for.
+///
+/// **A row read by its box that ends apart from the line at a corner is
+/// asked of `past`**, with its place in the chain, its end there and the line
+/// ([`past_line`]). What it leaves out is kept in [`ChartHull::trimmed`]
+/// alone; the line itself is in the hull by the row on it. Not asked: a
+/// row read at its ends, which keeps its own; ends that overlap; a corner
+/// that is not met at all (a spline net's, a winding loop's closing one).
+///
+/// Ends are apart where their enclosures are, by any amount: at `f64`, where
+/// an end is a point, a rounding is enough, on either axis, periodic or not.
+fn hulls_of(
+    periodic: [bool; 2],
+    meet: Meet,
+    rows: impl Iterator<Item = Option<Row>>,
+    past: impl Fn((usize, usize), (Axis, Interval), Point3<Interval>) -> Option<Past>,
+) -> Option<ChartHull> {
     let unmet = rows.collect::<Option<Vec<Row>>>()?;
     let mut rows = unmet.clone();
     let mut corners = Vec::new();
+    let mut pieces = Vec::new();
     let n = rows.len();
     for i in 0..n {
         let j = (i + 1) % n;
@@ -7218,16 +7287,31 @@ fn extent_of(
         let (a, b) = (unmet[i], unmet[j]);
         for axis in [Axis::U, Axis::V] {
             let k = axis.index();
-            let moves = |r: Row| r.held != Some(axis) && matches!(r.axes[k], AxisRead::Ends);
-            let (mover, end) = if a.held == Some(axis) && moves(b) {
-                (j, 0)
-            } else if b.held == Some(axis) && moves(a) {
-                (i, 1)
+            let (mover, end, line) = if a.held == Some(axis) && b.held != Some(axis) {
+                (j, 0, a.ends[1][k])
+            } else if b.held == Some(axis) && a.held != Some(axis) {
+                (i, 1, b.ends[0][k])
             } else {
                 continue;
             };
-            let Some(m) = overlap(a.ends[1][k], b.ends[0][k]) else {
-                continue;
+            let m = match (rows[mover].axes[k], overlap(a.ends[1][k], b.ends[0][k])) {
+                (AxisRead::Ends, Some(m)) => m,
+                (AxisRead::Box(_), None) => {
+                    if let Some(v) = b.joint
+                        && let Some(p) = past((mover, end), (axis, line), v)
+                    {
+                        let rest = p.rest.ends()?;
+                        pieces.push(injective::Overrun {
+                            row: mover,
+                            axis,
+                            rest: (rest.lo(), rest.hi()),
+                            far: p.far,
+                            vertex: v,
+                        });
+                    }
+                    continue;
+                }
+                _ => continue,
             };
             let was = rows[mover].ends[end][k];
             if m.ends() != was.ends() {
@@ -7262,6 +7346,13 @@ fn extent_of(
         wide && hull(core::slice::from_ref(r)).is_some_and(|h| injective::wraps(periodic, h))
     });
     let (met, unmet) = (hull(&rows)?, hull(&unmet)?);
+    let trimmed = if pieces.is_empty() {
+        None
+    } else {
+        let own = rows.iter().map(|r| hull(core::slice::from_ref(r)));
+        own.collect::<Option<Vec<_>>>()
+            .map(|rows| injective::Trimmed { rows, pieces })
+    };
     // The wrap is read on the unmet hull, which holds the met one, so a
     // loop wraps here wherever its met hull does.
     if may_wind && injective::wraps(periodic, unmet) {
@@ -7270,8 +7361,91 @@ fn extent_of(
     Some(ChartHull {
         met,
         unmet,
+        trimmed,
         corners,
     })
+}
+
+/// **What a row past a line leaves of itself** ([`past_line`]).
+struct Past {
+    /// The row's box on the axis, the piece past the line left out.
+    rest: Interval,
+    /// How far the farthest point of the edge's curve over the piece left
+    /// out lies from the vertex's stored point, in metres.
+    far: Interval,
+}
+
+/// How many times [`past_line`] may halve a row's span: to a rounding of a
+/// parameter of the span's size.
+const HALVINGS: i32 = 52;
+
+/// **A row that ends past the line `line` on `axis`, read up to it**: `row`
+/// over `span`, its end the high one where `high`, on the edge's `carrier`,
+/// `v` the vertex it ends at. The piece left out is the shortest, of the
+/// span's halvings, whose removal leaves the rest of the row, by its box,
+/// wholly on the line's other side from the end.
+///
+/// `None` where the end is not off the line, or no half of the row is clear
+/// of it: a row that lies past the line anywhere but at its end.
+///
+/// Whether the piece is at the vertex is not decided here: [`Past::far`] is,
+/// by [`injective::Boundary::chart_extent`], at the question's band. So a row
+/// that comes back past the line near its end is read so only where all of
+/// that is at the vertex.
+fn past_line(
+    row: &Pcurve<Interval>,
+    carrier: &geom::Curve3<Interval>,
+    ((t0, t1), high): ((f64, f64), bool),
+    (axis, line): (Axis, Interval),
+    v: Point3<Interval>,
+) -> Option<Past> {
+    let over = |a: f64, b: f64| {
+        let w = row.chart_box(Interval::from_bounds(a, a), Interval::from_bounds(b, b));
+        match axis {
+            Axis::U => injective::bounds(w.u_min, w.u_max),
+            Axis::V => injective::bounds(w.v_min, w.v_max),
+        }
+    };
+    let end = if high { t1 } else { t0 };
+    let (stored, l) = (over(end, end)?.ends()?, line.ends()?);
+    let above = if stored.hi() < l.lo() {
+        true
+    } else if l.hi() < stored.lo() {
+        false
+    } else {
+        return None;
+    };
+    // The row less its last `d` of parameter, where that is clear.
+    let rest = |d: f64| {
+        let rest = if high {
+            over(t0, t1 - d)
+        } else {
+            over(t0 + d, t1)
+        }?;
+        let r = rest.ends()?;
+        (if above {
+            l.hi() < r.lo()
+        } else {
+            r.hi() < l.lo()
+        })
+        .then_some(rest)
+    };
+    // From the shortest up: a row's box is loose by where it is cut, so one
+    // clear of the line at a length need not be at every longer one.
+    let (d, kept) = (1..=HALVINGS)
+        .rev()
+        .map(|n| (t1 - t0) * 0.5_f64.powi(n))
+        .find_map(|d| Some((d, rest(d)?)))?;
+    let (a, b) = if high { (end - d, end) } else { (end, end + d) };
+    // cover-reader: refuses — the piece's cover holds it, so its far distance is at least the piece's: a bigger cover keeps the row's own end and the wider extent
+    let piece = crate::cover::arc_cover(
+        carrier,
+        (Interval::from_bounds(a, a), Interval::from_bounds(b, b)),
+    )
+    .ok()?;
+    let (_, far) = piece.distance_range(&geom::cover::Site::Point(v));
+    far.ends()?;
+    Some(Past { rest: kept, far })
 }
 
 /// The overlap of two enclosures; `None` where they do not overlap, or
@@ -11622,6 +11796,380 @@ mod extent_rows {
         };
         assert!(lo(turn) < 0.0, "winding: the entry keeps its own end");
     }
+
+    /// The clamped net of `degree` through `points`, its interior knots
+    /// `inner`, over `[0, 1]`, as a chart row, and the curve it is on a
+    /// cylinder of radius `radius` near the chart's origin: the chart unrolled
+    /// on the tangent plane there, which holds the cylinder to the square of
+    /// the azimuth.
+    fn overrun(
+        degree: usize,
+        inner: &[f64],
+        points: &[[f64; 2]],
+        radius: f64,
+    ) -> (Pcurve<Interval>, geom::Curve3<Interval>) {
+        let knots = || {
+            let ends = |x: f64| core::iter::repeat_n(x, degree + 1);
+            let all = ends(0.0).chain(inner.iter().copied()).chain(ends(1.0));
+            geom_core::spline::KnotVector::clamped(all.collect(), degree).expect("knots")
+        };
+        let weights = || vec![1.0; points.len()];
+        let chart = points.iter().map(|p| geom_core::Point2::new(p[0], p[1]));
+        let net = geom::NurbsCurve2::new(knots(), chart.collect(), weights()).expect("a net");
+        let space = points
+            .iter()
+            .map(|p| Point3::new(radius, radius * p[0], p[1]));
+        let curve = geom::NurbsCurve3::new(knots(), space.collect(), weights()).expect("a net");
+        let row = Pcurve::General(std::sync::Arc::new(net));
+        (
+            super::certified_lift(|lift| super::bracketed(&row, lift))
+                .flatten()
+                .expect("a row"),
+            geom::Curve3::Nurbs(std::sync::Arc::new(curve)).fixture_at(geom_core::lift::Embed),
+        )
+    }
+
+    /// The vertex on the seam `u = 0` at the height `v`, on the cylinder of
+    /// radius `radius`.
+    fn on_seam(radius: f64, v: f64) -> Point3<Interval> {
+        Point3::new(
+            Interval::from_f64(radius),
+            Interval::from_f64(0.0),
+            Interval::from_f64(v),
+        )
+    }
+
+    /// [`super::past_line`] at the seam `u = 0`, the row's end the high one
+    /// where `high`.
+    fn read_past(
+        (row, curve): &(Pcurve<Interval>, geom::Curve3<Interval>),
+        high: bool,
+        v: Point3<Interval>,
+    ) -> Option<super::Past> {
+        let line = Interval::from_f64(0.0);
+        super::past_line(row, curve, ((0.0, 1.0), high), (Axis::U, line), v)
+    }
+
+    /// The overrun of the rows below: `3e-12` rad, as the donut's section
+    /// stores it.
+    const OVER: f64 = 3e-12;
+
+    /// **A row that ends past its neighbour's line is read up to the line,
+    /// and every point of it on the line's near side is kept**
+    /// ([`super::past_line`]): a section's row that comes to the seam from
+    /// either side and ends [`OVER`] past it, at either end of its span. The
+    /// rest of the row and the line between them hold the row at 4,001
+    /// parameters, its last thousandth among them, wherever it is not past
+    /// the line, and the piece left out is within `1e-10` m of its vertex.
+    /// Red if the piece left out is longer than what lies past the line and
+    /// a little more, runs the wrong way, or is measured at its end alone.
+    #[test]
+    fn a_row_that_ends_past_its_neighbours_line_is_read_up_to_it() {
+        for side in [1.0, -1.0] {
+            for high in [true, false] {
+                let mut points = [[0.3, 0.0], [0.2, 0.3], [0.1, 0.4], [-OVER, 0.5]];
+                for p in &mut points {
+                    p[0] *= side;
+                }
+                if !high {
+                    points.reverse();
+                }
+                let posed = overrun(3, &[], &points, 1.0);
+                let past = read_past(&posed, high, on_seam(1.0, 0.5)).expect("read");
+                let kept = (past.rest.lo().min(0.0), past.rest.hi().max(0.0));
+                assert!(
+                    if side > 0.0 {
+                        past.rest.lo() > 0.0
+                    } else {
+                        past.rest.hi() < 0.0
+                    },
+                    "the rest is on the near side: {:?}",
+                    past.rest
+                );
+                for k in 0..=4000_u32 {
+                    let near = f64::from(k % 2000) / 2000.0;
+                    let d = if k < 2000 { near } else { near * 1e-3 };
+                    let t = if high { 1.0 - d } else { d };
+                    let w = posed
+                        .0
+                        .chart_box(Interval::from_f64(t), Interval::from_f64(t));
+                    let (lo, hi) = (w.u_min.lo(), w.u_max.hi());
+                    let beyond = if side > 0.0 { hi < 0.0 } else { lo > 0.0 };
+                    // A point's own box may round past the line it is on.
+                    let held = (lo.max(0.0), hi.max(0.0));
+                    let held = if side > 0.0 {
+                        held
+                    } else {
+                        (lo.min(0.0), hi.min(0.0))
+                    };
+                    assert!(
+                        beyond || (kept.0 <= held.0 && held.1 <= kept.1),
+                        "side {side}, high {high}: t = {t} at {lo}..{hi}, kept {kept:?}"
+                    );
+                }
+                assert!(past.far.hi() < 1e-10, "at the vertex: {:?}", past.far);
+                // The piece starts inside the line, and its far point is one
+                // and a half times as far from the vertex as the end alone.
+                let far = past.far.lo();
+                assert!(far > 1.3 * OVER, "the whole piece: {:?}", past.far);
+            }
+        }
+    }
+
+    /// **A row that lies past the line anywhere but at its end keeps its own
+    /// end** ([`super::past_line`]): one whose middle dips past the line; one
+    /// that stops short of the line; one that comes from the line's far side,
+    /// no point of it near. And one that turns past the line and comes back
+    /// toward it is read up to the line with all of that left out, so that it
+    /// is kept or not by how far that reaches from the vertex: past ε for a
+    /// leg `1e-4` of the span long, and not for one of `1e-11`. Red if the rest
+    /// of the row is not asked, or if the piece is cut at the end's leg alone.
+    #[test]
+    fn a_row_past_its_neighbours_line_but_at_its_end_keeps_its_own_end() {
+        let v = on_seam(1.0, 0.5);
+        let read = |posed: &_| read_past(posed, true, v);
+        let straight = [[0.3, 0.0], [0.2, 0.3], [0.1, 0.4], [-OVER, 0.5]];
+        assert!(
+            read(&overrun(3, &[], &straight, 1.0)).is_some(),
+            "the control"
+        );
+        let dips = [[0.3, 0.0], [-0.4, 0.2], [0.3, 0.4], [-OVER, 0.5]];
+        assert!(
+            read(&overrun(3, &[], &dips, 1.0)).is_none(),
+            "past it in the middle"
+        );
+        let short = [[0.3, 0.0], [0.2, 0.3], [0.1, 0.4], [OVER, 0.5]];
+        assert!(read(&overrun(3, &[], &short, 1.0)).is_none(), "short of it");
+        let beyond = [[-0.3, 0.0], [-0.2, 0.3], [-0.1, 0.4], [-OVER, 0.5]];
+        assert!(
+            read(&overrun(3, &[], &beyond, 1.0)).is_none(),
+            "from the far side"
+        );
+        for (leg, height, within) in [(1e-4, 1e-3, false), (1e-11, 0.0, true)] {
+            let turns = [[0.3, 0.0], [-1.5 * OVER, 0.5 - height], [-OVER, 0.5]];
+            let past = read(&overrun(1, &[1.0 - leg], &turns, 1.0)).expect("read");
+            let far = past.far.hi();
+            assert!(
+                if within {
+                    far < 1e-9
+                } else {
+                    far > 0.9 * height
+                },
+                "a last leg of {leg:e}: the piece reaches {far:e}"
+            );
+        }
+    }
+
+    /// **What the extent leaves out is at its vertex by the metre and not by
+    /// the chart** ([`super::past_line`]'s distance, decided by
+    /// `injective::Boundary::chart_extent`): an overrun of `ε/1000` rad
+    /// is `ε/1000` m on a cylinder of a metre and `10 ε` on one of `1e4`; and
+    /// one whose vertex is a millimetre along the line is not at it though
+    /// its end is within a rounding of the line. The hull ended at the line
+    /// is read only for the first. Of two rows past it each is read up to it by
+    /// itself, so one that is not at its vertex keeps its own end and does not
+    /// hold the other back. A piece at a vertex on the chart's singular set is
+    /// not left out, and with a corner met there the hull with nothing met is
+    /// read. Red if the distance is not asked, is asked of the
+    /// chart, or leaves the vertex's own offset out, or if the singular set is
+    /// not asked.
+    #[test]
+    fn an_extent_ends_at_the_line_only_where_what_it_leaves_out_is_the_vertex() {
+        let eps = geom_core::Tol::witness().eps();
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
+        let straight = [[0.3, 0.0], [0.2, 0.3], [0.1, 0.4], [-1e-3 * eps, 0.5]];
+        let far = |radius: f64, v: f64| {
+            let posed = overrun(3, &[], &straight, radius);
+            read_past(&posed, true, on_seam(radius, v))
+                .expect("read")
+                .far
+        };
+        let (near, wide, along) = (far(1.0, 0.5), far(1e4, 0.5), far(1.0, 0.501));
+        assert!(near.hi() < 0.1 * eps, "{near:?}");
+        assert!(
+            wide.lo() > eps,
+            "the same overrun on a wide cylinder: {wide:?}"
+        );
+        assert!(along.lo() > 0.9e-3, "a vertex along the line: {along:?}");
+        let unmet = [(-1.0, 0.3), (0.0, 0.5)];
+        let surface = geom::Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radius: geom::Radius::fixture(Interval::from_f64(1.0), geom_core::Tol::witness()),
+        };
+        let pole = Point3::new(
+            Interval::from_f64(0.0),
+            Interval::from_f64(0.0),
+            Interval::from_f64(1.0),
+        );
+        // Two rows that end past the line, by one and by two parts of ε, each
+        // with its own piece's reach.
+        let read_at = |v: Point3<Interval>, far: [Interval; 2], corners| {
+            let row = |lo: f64| [(lo, 0.3), (0.0, 0.5)];
+            let piece = |row: usize| crate::injective::Overrun {
+                row,
+                axis: Axis::U,
+                rest: (1e-5 * eps, 0.3),
+                far: far[row],
+                vertex: v,
+            };
+            crate::injective::Boundary {
+                extent: Some(row(-2e-3 * eps)),
+                unmet: Some(crate::injective::Hulls {
+                    own: unmet,
+                    trimmed: Some(crate::injective::Trimmed {
+                        rows: vec![row(-2e-3 * eps), row(-1e-3 * eps), row(0.0)],
+                        pieces: vec![piece(0), piece(1)],
+                    }),
+                }),
+                corners,
+                ..crate::injective::Boundary::default()
+            }
+            .chart_extent(&surface, band)
+        };
+        let read = |far, corners| read_at(on_seam(1.0, 0.0), far, corners);
+        let to = |lo: f64| Some([(lo, 0.3), (0.0, 0.5)]);
+        assert_eq!(read([near; 2], vec![]), to(0.0), "both at their vertex");
+        assert_eq!(read([near, wide], vec![]), to(-1e-3 * eps), "the first");
+        assert_eq!(read([wide, near], vec![]), to(-2e-3 * eps), "the second");
+        assert_eq!(read([along; 2], vec![]), to(-2e-3 * eps), "along the line");
+        assert_eq!(read_at(pole, [near; 2], vec![]), to(-2e-3 * eps), "a pole");
+        assert_eq!(
+            read([near; 2], vec![Some(pole)]),
+            Some(unmet),
+            "a corner met at a pole"
+        );
+    }
+
+    /// **Only a row read by its box, apart from the line at a joint that is
+    /// one chart point, is read up to the line** ([`super::hulls_of`]), at
+    /// either end of the held row, on either axis, with a period or without (a
+    /// plane's, a cylinder's height), and by a rounding as by more: the hull then ends at the line
+    /// and every other bound stays, and the one [`extent_of`] gives is as it
+    /// was. Not asked: ends that overlap, a row read at its ends, the closing
+    /// joint of a loop that winds, a spline net's chart, a joint of no known
+    /// vertex. Red if any of the five is asked, or if a side of the rows' walk
+    /// is not.
+    #[test]
+    fn only_a_boxed_row_apart_from_its_neighbours_line_is_read_up_to_it() {
+        // The line at 0 from height 1 down to 0, one square to it out to 0.3,
+        // and the section back up to the line, `entry` its end there; the line
+        // held on `axis`.
+        let chain = |axis: Axis, entry: f64, boxed_row: bool| {
+            let x = |p: [f64; 2]| {
+                let p = if axis == Axis::U { p } else { [p[1], p[0]] };
+                p.map(|x| (x, x))
+            };
+            let at = |p: [f64; 2]| if axis == Axis::U { p } else { [p[1], p[0]] };
+            let sides = [(entry.min(0.0), 0.3), (0.0, 1.0)];
+            let sides = if axis == Axis::U {
+                sides
+            } else {
+                [sides[1], sides[0]]
+            };
+            let mut section = if boxed_row {
+                boxed([at([0.3, 0.0]), at([entry, 1.0])], sides[0], sides[1])
+            } else {
+                stated([x([0.3, 0.0]), x([entry, 1.0])], None, None)
+            };
+            section.as_mut().expect("a row").joint = Some(corner());
+            vec![
+                stated([x([0.0, 1.0]), x([0.0, 0.0])], Some(axis), Some(corner())),
+                stated(
+                    [x([0.0, 0.0]), x([0.3, 0.0])],
+                    Some(axis.other()),
+                    Some(corner()),
+                ),
+                section,
+            ]
+        };
+        let reversed = |mut rows: Vec<Option<Row>>| {
+            rows.reverse();
+            for row in rows.iter_mut().flatten() {
+                row.ends.swap(0, 1);
+            }
+            rows
+        };
+        let ask = |periodic, meet, axis: Axis, rows: Vec<Option<Row>>| {
+            super::hulls_of(
+                periodic,
+                meet,
+                rows.into_iter(),
+                |(_, end), (on, line), _| {
+                    assert_eq!((on, line.lo()), (axis, 0.0), "the line, at end {end}");
+                    Some(super::Past {
+                        rest: Interval::from_bounds(1e-11, 0.3),
+                        far: Interval::from_f64(1e-15),
+                    })
+                },
+            )
+            .expect("an extent")
+        };
+        let recorded = super::Meet::Recorded;
+        for axis in [Axis::U, Axis::V] {
+            let hull = |lo: f64| {
+                let hull = [(lo, 0.3), (0.0, 1.0)];
+                if axis == Axis::U {
+                    hull
+                } else {
+                    [hull[1], hull[0]]
+                }
+            };
+            for (over, periodic) in [
+                (OVER, TORUS),
+                (f64::MIN_POSITIVE, TORUS),
+                (OVER, [false; 2]),
+                (f64::MIN_POSITIVE, [false; 2]),
+            ] {
+                for rows in [chain(axis, -over, true), reversed(chain(axis, -over, true))] {
+                    let h = ask(periodic, recorded, axis, rows);
+                    assert_eq!(h.met, hull(-over), "its own end");
+                    let trimmed = h.trimmed.expect("read up to the line");
+                    let read = crate::injective::Boundary {
+                        extent: Some(h.met),
+                        unmet: Some(crate::injective::Hulls {
+                            own: h.unmet,
+                            trimmed: Some(trimmed),
+                        }),
+                        ..crate::injective::Boundary::default()
+                    };
+                    let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
+                    let torus = geom::Surface::Torus {
+                        frame: geom::Frame::new(
+                            Point3::origin(),
+                            geom_core::Vec3::unit_z(),
+                            geom_core::Vec3::unit_x(),
+                        ),
+                        ring: geom::RingTorus::fixture(
+                            Interval::from_f64(2.0),
+                            Interval::from_f64(0.5),
+                            geom_core::Tol::witness(),
+                        ),
+                    };
+                    assert_eq!(
+                        read.chart_extent(&torus, band),
+                        Some(hull(0.0)),
+                        "ended at the line"
+                    );
+                }
+            }
+            let not = |meet, rows, what| {
+                assert!(ask(TORUS, meet, axis, rows).trimmed.is_none(), "{what}");
+            };
+            not(recorded, chain(axis, 0.0, true), "ends that meet");
+            not(recorded, chain(axis, -OVER, false), "read at its ends");
+            not(super::Meet::Not, chain(axis, -OVER, true), "a net's chart");
+            let mut winds = chain(axis, -OVER, true);
+            winds[0].as_mut().expect("a row").meets = false;
+            not(recorded, winds, "a winding loop's closing joint");
+            let mut unknown = chain(axis, -OVER, true);
+            unknown[0].as_mut().expect("a row").joint = None;
+            not(recorded, unknown, "no known vertex");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -11731,6 +12279,86 @@ mod depth_read_rows {
 
     use super::{Which, depth_read, window_of};
     use crate::live::BoundaryMember;
+
+    /// **A sphere patch near a pole is held where its edge stands half an
+    /// ε off its chart image.** The patch reaches no pole and stands
+    /// within `0.1` of the axis, and its meridian edge at `u = 1.4` is a
+    /// circle shifted `0.5 ε` across its own plane, inside the band it is
+    /// certified on: `5 ε` of azimuth and more past the iso image its row
+    /// stores.
+    ///
+    /// *Breaks if* `u`'s slack is read at the equator's radius, where a
+    /// whole ε is `π·ε` of azimuth.
+    #[test]
+    fn a_high_sphere_patch_is_held_though_its_edge_stands_half_an_eps_off() {
+        let ((u0, u1), (h0, h1)) = ((0.2, 1.4_f64), (0.995_f64, 0.9999));
+        let tol = Tol::witness();
+        let (mut body, face) =
+            crate::boxes::sphere_rect_rows::sphere_zone_sheet((u0, u1), (h0, h1), tol);
+        let band = Band::linear(tol).unwrap();
+        let across = Vec3::new(-u1.sin(), u1.cos(), 0.0);
+        let past = across * (0.5 * band.zero());
+        let (edge, circle, spec) = body
+            .edges()
+            .find_map(|(key, edge)| {
+                let curve = body.get_curve_geom(edge.curve)?.certified()?;
+                let &geom::Curve3::Circle(circle) = curve.carrier() else {
+                    return None;
+                };
+                let axis = circle.axis();
+                let on = axis.z.abs() < 0.5 && axis.cross(across).norm() < 1e-9;
+                on.then(|| (key, circle, curve.restated_spec()))
+            })
+            .expect("the meridian at u1");
+        let shifted = geom::Curve3::circle(
+            circle.frame().origin() + past,
+            circle.axis(),
+            circle.radius_size(),
+            circle.u_ref(),
+        );
+        // Stored past the edge's door, which asks for the plane's own face:
+        // the sheet has none. The certificate is the door's.
+        let ends = body.edge_vertices(edge).unwrap();
+        let [start, end] =
+            [ends.0, ends.1].map(|v| crate::readback::vertex_point(&body, v).unwrap());
+        let certified = EdgeCurve::certify(
+            geom_brep::EdgeCurveSpec {
+                carrier: shifted,
+                ..spec
+            },
+            start,
+            end,
+            |key| body.get_surface(key).cloned(),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band,
+            geom_brep::NurbsLane::certified(),
+        )
+        .unwrap();
+        let curve = body.edges[edge].curve;
+        body.curves[curve] = crate::null::CurveGeom::Certified(certified);
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        // Every point of the edge stands `0.5 ε` across the half plane its
+        // image lies in.
+        let reach = |allowance| {
+            crate::cover::face_cover_within(&body, face, band, allowance)
+                .unwrap()
+                .support(across)
+        };
+        let stands = 0.49 * band.zero();
+        let held = reach(crate::cover::RowAllowance::decided_within(
+            band.zero_width(),
+        ));
+        assert!(
+            held >= stands,
+            "the cover reaches {held:e} across the edge's plane"
+        );
+        // The control: the rows' own images stop at it.
+        let bare = reach(crate::cover::RowAllowance::none());
+        assert!(
+            bare < 1e-3 * stands,
+            "with no allowance the cover reaches {bare:e}"
+        );
+    }
 
     /// **The depth gap's cover of a torus face holds the face at a
     /// question finer than its rows' band.** A wall's four stored rows
@@ -12266,8 +12894,8 @@ mod refines_rows {
 mod trv_rows {
     use super::{
         Bracket, Budgets, Cell, CellPair, CellReceipt, MinSeparationRefusal, Question, RegionMemo,
-        Side, Task, Walk, Which, Window, lifted_ends, min_separation, poisoned, root_separations,
-        window_of, within_turn,
+        Side, Task, TurnWindow, Walk, Which, Window, lifted_ends, min_separation, poisoned,
+        root_separations, window_of, within_turn,
     };
     use crate::test_support_fixtures::trv;
     use crate::{Body, FaceKey};
@@ -12385,11 +13013,16 @@ mod trv_rows {
     fn a_window_end_that_does_not_certify_narrows_nothing() {
         let (lo, hi) = (Interval::from_f64(0.3), Interval::from_f64(1.9));
         assert_eq!(lifted_ends((lo, hi)), Some((0.3, 1.9)), "certified");
-        assert_eq!(within_turn(lo, hi), (0.3, 1.9), "certified, inside a turn");
+        let part = |lo, hi| TurnWindow::Part(geom::cover::ParamWindow::new(lo, hi));
+        assert_eq!(
+            within_turn(part(lo, hi)),
+            (0.3, 1.9),
+            "certified, inside a turn"
+        );
         assert_eq!(lifted_ends((trv(0.3), hi)), None, "low end refused");
         assert_eq!(lifted_ends((lo, trv(1.9))), None, "high end refused");
         assert_eq!(
-            within_turn(trv(0.3), trv(1.9)),
+            within_turn(part(trv(0.3), trv(1.9))),
             crate::injective::full_turn(),
             "a refused pair keeps the whole turn"
         );
@@ -16628,10 +17261,9 @@ mod pole_part_rows {
             "one sliver, at the south pole: {read:?}"
         );
         let mut wide = x.boundary.clone();
-        for e in [&mut wide.extent, &mut wide.unmet] {
-            if let Some(extent) = e.as_mut() {
-                extent[0].1 = 3.0;
-            }
+        let unmet = wide.unmet.as_mut().map(|h| &mut h.own);
+        for extent in [wide.extent.as_mut(), unmet].into_iter().flatten() {
+            extent[0].1 = 3.0;
         }
         let widened = slivers(&x, &wide, pole.u, pole.v);
         assert_eq!(widened, read, "the extent's u is not read");
