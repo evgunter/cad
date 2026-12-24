@@ -10,8 +10,8 @@
 
 use geom_core::Tol;
 use step_import::{
-    AgreesAt, ImportOptions, InterpretationRefusal, NormalizationKind, StepImport, StepImportError,
-    import_step,
+    AgreesAt, ImportOptions, InterpretationRefusal, NormalizationKind, Rest, StepImport,
+    StepImportError, import_step,
 };
 
 fn import(name: &str) -> Result<StepImport, StepImportError> {
@@ -83,10 +83,10 @@ fn miss(refused: &StepImportError) -> (f64, AgreesAt) {
 #[test]
 fn an_offered_uncertainty_reads_every_solid_of_the_file() {
     let refused = import("two_solids").map(|_| ()).unwrap_err();
-    let (first, AgreesAt::Found { eps_in, more }) = miss(&refused) else {
+    let (first, AgreesAt::Found { eps_in, rest }) = miss(&refused) else {
         panic!("an ε_in is known: {}", refused.render());
     };
-    assert!(!more, "{}", refused.render());
+    assert_eq!(rest, Rest::Nothing, "{}", refused.render());
     // The first solid's rims are nudged 3e-6 m along each axis at most.
     assert!(first < 4.3e-6 && eps_in > 4.3e-6, "{first:e} {eps_in:e}");
     let alone = import_at("two_solids", Some(4.3e-6))
@@ -103,12 +103,13 @@ fn an_offered_uncertainty_reads_every_solid_of_the_file() {
 #[test]
 fn a_miss_told_before_another_refusal_says_that_there_is_one() {
     let refused = import("shared_rim").map(|_| ()).unwrap_err();
-    let (_, AgreesAt::Found { eps_in, more }) = miss(&refused) else {
+    let (_, AgreesAt::Found { eps_in, rest }) = miss(&refused) else {
         panic!("an ε_in is known: {}", refused.render());
     };
     let text = refused.render();
     assert!(
-        more && text.contains("another edge of the file refuses on something else"),
+        rest == Rest::Refusal
+            && text.contains("another edge of the file refuses on something else"),
         "{text}"
     );
     let next = import_at("shared_rim", Some(eps_in))
@@ -118,6 +119,34 @@ fn a_miss_told_before_another_refusal_says_that_there_is_one() {
         matches!(next, StepImportError::NotYetSupported { .. }),
         "{}",
         next.render()
+    );
+}
+
+/// **An ε_in that leaves another edge's miss says so**: one rim 3e-6 m off
+/// its wall at the most along each axis, and the other a quarter of a metre
+/// off at its middle, which no ε_in is offered for. At the one offered the
+/// second is refused, and says why it offers none. Red if that miss is told
+/// as a refusal on something else.
+#[test]
+fn an_offered_uncertainty_says_where_another_edge_misses_past_any() {
+    let refused = import("far_rim").map(|_| ()).unwrap_err();
+    let (_, AgreesAt::Found { eps_in, rest }) = miss(&refused) else {
+        panic!("an ε_in is known: {}", refused.render());
+    };
+    let text = refused.render();
+    assert!(
+        rest == Rest::Miss
+            && text.contains("another edge misses by more than any ε_in is offered for")
+            && !text.contains("every such miss"),
+        "{text}"
+    );
+    let next = import_at("far_rim", Some(eps_in)).map(|_| ()).unwrap_err();
+    let text = next.render();
+    assert!(
+        matches!(miss(&next), (far, AgreesAt::AsLongAsTheEdge) if far > 0.1)
+            && text.contains("would reach the edge's own length")
+            && !text.contains("import with"),
+        "{text}"
     );
 }
 

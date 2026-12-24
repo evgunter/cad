@@ -2,7 +2,8 @@
 
 A prism on a wall of the given kind (`wave`, `weights`, `two` walls on one rim, or `closed`), each rim
 control printed up to the last argument off the wall's: kind, seed, degree, amplitude, uncertainty, nudge
-and, where it stands off the origin, how far along x."""
+and, where it stands off the origin, how far along x,
+and how far the middle control of the second rim is pushed along y besides."""
 import os.path
 BASE = os.path.join(os.path.dirname(__file__), "../../../../step-export/tests/fixtures/cut_cylinder.step")
 import sys,random,re,math
@@ -45,7 +46,9 @@ if kind in ("wave","weights","two"):
     P=lambda z:[(-1.,sh(z)),(1.,sh(z)),(1.,-9.),(-1.,-9.)]
     C=lambda z:[(x,y+sh(z)) for x,y in c]
     V=[[vtx((*p,z)) for p in P(z)] for z in zs]
-    rim=[edge(V[k][0],V[k][1],bcurve(nudge(C(z),z),W)) for k,z in enumerate(zs)]
+    PUSH=float(sys.argv[8]) if len(sys.argv)>8 else 0.
+    push=lambda q,k:[(x,y+(PUSH if k==1 and i==len(q)//2 else 0.),z) for i,(x,y,z) in enumerate(q)]
+    rim=[edge(V[k][0],V[k][1],bcurve(push(nudge(C(z),z),k),W)) for k,z in enumerate(zs)]
     top=len(zs)-1
     cap={k:[edge(V[k][i],V[k][(i+1)%4],line((*P(zs[k])[i],zs[k]),(*P(zs[k])[(i+1)%4],zs[k]))) for i in (1,2,3)] for k in (0,top)}
     up=[[edge(V[k][i],V[k+1][i],line((*P(zs[k])[i],zs[k]),(*P(zs[k+1])[i],zs[k+1]))) for i in (0,1)] for k in range(top)]
