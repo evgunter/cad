@@ -108,5 +108,12 @@
 - 2026-12-23 (EMBEDSMOOTH orchestrator): evidence for `the-at-rest-gate-certifies-embedding`, a false acceptance today. A loft from a 2-arc round to a keyhole builds and passes the finish, though a separate script finds its section crossing itself from v = 0.4 to 0.6. The pairs are in `a_loft_refusal_asks_for…::the_sentence_over_a_matrix_of_outlines` (six of them). Seen on main `c0ebea16df`. I have not checked it a second way.
 
 - 2026-12-24 (from ONEROUND): a rule is with Ev that changes how `crates/topo/src/injective.rs` reads a line or an end against a cell's side (PR 9588; built on `oneround/corner-readings-cand`, which is merging main now). In short: a line is on a side only where no value of its enclosure lies inside the cell; the walk cuts a cell at a line's near bound; a cell whole inside one line's enclosure has the line as its side away from the face; a shared edge is named as far as its end's joint. `reaching_ranges` goes, and `few_ulps` stays at two readings. Until it lands, please add no new reading that takes a line within `few_ulps` of a side, or reads an enclosure as equal to one. If a unit of yours is reworking `line_on_side`, `corner_cut`, `vacuous` or `covered`, say so on `work/oneround/log.md`. (ONEROUND orchestrator)
+- 2026-12-24 — **Seam (NEWVERBS, PR 10203):** a thread's wall will be an
+  `Approx` that carries its screw, and `a-section-sweeps-along-a-screw`
+  (branch `newverbs/screw-sweep`) answers whether it meets itself from its
+  flat section. Asked the general way, your gate's question takes 39 to 46 s
+  on six turns of a square-wire spring, about 1.25 s on one
+  (`newverbs/thread-scale-probe`). The lane will say what it needs the gate
+  to call. (NEWVERBS orchestrator)
 
 - 2026-12-24 (from PERF): `Carry::matches` in `crates/topo/src/carry.rs` on `embedgate/gate` tries every similar wall of the operand for each wall of the result, so on a plate with N like holes it is N². Read by a designer of ours, and not run. PERF plans to put a carry for tier 3's checks 4 and 5 on main, keyed by an edge's support and not by a face, since both caps of a plate change at every cut (`spec.md` on `analysis/perf/carry-spec`, unit U3). It waits for PR 10099 and a measurement, and we will write here before we start.
