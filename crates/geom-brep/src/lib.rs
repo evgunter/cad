@@ -356,6 +356,7 @@ pub use pcurve_cache::{
     harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
     read_edge_incidence, read_edge_incidence_held, read_incidence, read_point_incidence,
     read_point_incidence_held, reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
+    spline_net_opens,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,

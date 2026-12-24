@@ -10767,28 +10767,51 @@ pub fn spline_net_closes<T: Decide>(
     channel: crate::ChartAxis,
     band: Band,
 ) -> bool {
-    let (nu, nv) = payload.control_counts();
-    let control = payload.control();
-    let (name, pairs): (_, Vec<(usize, usize)>) = match channel {
-        crate::ChartAxis::U if nu >= 2 && nv > 0 => (
-            ChartClosure::UClosed,
-            (0..nv).map(|iv| (iv, (nu - 1) * nv + iv)).collect(),
-        ),
-        crate::ChartAxis::V if nv >= 2 && nu > 0 => (
-            ChartClosure::VClosed,
-            (0..nu).map(|iu| (iu * nv, iu * nv + nv - 1)).collect(),
-        ),
-        crate::ChartAxis::U | crate::ChartAxis::V => return false,
+    let Some((name, mut gaps)) = side_gaps(payload, channel) else {
+        return false;
     };
-    pairs.into_iter().all(|(i, j)| {
-        let (Some(a), Some(b)) = (control.get(i), control.get(j)) else {
-            return false;
-        };
-        matches!(
-            decide(name, Margin::of(a.distance(*b)), band),
-            Ok(Sign::Zero)
-        )
+    gaps.all(|gap| matches!(decide(name, gap, band), Ok(Sign::Zero)))
+}
+
+/// **Whether a spline net is decided open in `channel`**: some control
+/// point of its first boundary row (column) stands decided apart from the
+/// matching one of its last, at `band`, so the chart has no period there.
+///
+/// It is not [`spline_net_closes`] denied: a net whose two sides stand in
+/// the band of each other is decided neither way. A reader for whom taking
+/// a closed channel as open would be wrong asks this one.
+pub fn spline_net_opens<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+    band: Band,
+) -> bool {
+    side_gaps(payload, channel).is_some_and(|(name, mut gaps)| {
+        gaps.any(|gap| matches!(decide(name, gap, band), Ok(Sign::Positive)))
     })
+}
+
+/// The distance between each control point of a net's first boundary row
+/// (column) and the matching one of its last, in `channel`, and the
+/// question it is read under; `None` where the net has one row there.
+fn side_gaps<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<(ChartClosure, impl Iterator<Item = Margin<T>> + '_)> {
+    let (nu, nv) = payload.control_counts();
+    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
+    let (name, count, step, across) = match channel {
+        crate::ChartAxis::U if nu >= 2 => (ChartClosure::UClosed, nv, 1, (nu - 1) * nv),
+        crate::ChartAxis::V if nv >= 2 => (ChartClosure::VClosed, nu, nv, nv - 1),
+        crate::ChartAxis::U | crate::ChartAxis::V => return None,
+    };
+    let control = payload.control();
+    Some((
+        name,
+        (0..count).map(move |i| {
+            let first = i * step;
+            Margin::of(control[first].distance(control[first + across]))
+        }),
+    ))
 }
 
 /// The SECOND component of [`chart_stretch_sup`] alone — `sup |S_v|`,

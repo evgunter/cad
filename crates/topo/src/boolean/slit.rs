@@ -1263,8 +1263,8 @@ impl ClosedStrut {
 ///
 /// # Errors
 ///
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut's face is
-/// not a plane ([`crate::strut::StrutRefusal::Curved`]);
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut has both
+/// ends free in a face that is no plane ([`crate::strut::StrutRefusal::Curved`]);
 /// [`BooleanError::SlitFaceClosesMidSlit`] where a stretch does not part
 /// its loop into a ring of the slit ([`part_mid_slit`]);
 /// [`BooleanError::JoinDesync`] where a strut with both ends free is its
@@ -1446,9 +1446,8 @@ impl CutRoots {
 /// by section circles alone has its chart pole beyond it;
 /// [`BooleanError::JoinDesync`] where a
 /// piece with both ends free is its face's outline, and
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a piece with a free
-/// end lies in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators'
-/// refusals.
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where one lies in a curved
+/// face ([`crate::strut::StrutRefusal`]); the Euler operators' refusals.
 pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     pieces: &[EdgeKey],

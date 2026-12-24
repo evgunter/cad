@@ -16,9 +16,9 @@ Found by the LATHE interior-loop lane (2026-11-23, PR 7440).
 
 `merge_faces`' `merge_group` closes a curved run through its same-face
 edges only where the survivor's carrier is simply connected (a sphere, a
-spindle sheet): no closed curve on it winds, so a same-loop duplicate
-that is no spur is a bridge and goes by `kemr`, the run's wrap edges
-kept as its seam. On any other curved carrier every same-face
+spindle sheet, a spline chart whose net is decided open both ways): no
+closed curve on it winds, so a same-loop duplicate that is no spur is a
+bridge and goes by `kemr`, the run's wrap edges kept as its seam. On any other curved carrier every same-face
 duplicate the absorption leaves still skips `PeriodClosure`, the wrap
 edges included, because there a same-face edge may be the cut that
 keeps the face's period open:

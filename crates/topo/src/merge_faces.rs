@@ -79,13 +79,21 @@ macro_rules! extent_unread {
 }
 pub(crate) use extent_unread;
 
-/// Whether `surface` is one of the kinds whose sheet is simply connected,
-/// so that no closed curve on it winds: a sphere or a spindle sheet. A
-/// kind list, not a reading of the surface: a cylinder, a cone, a torus
-/// and every other kind answer no (`work/lathe`'s row on a wall whose
-/// carrier is not simply connected keeps them on the period skip).
-fn simply_connected_kind<T: geom_core::Real>(surface: &Surface<T>) -> bool {
+/// **Whether no closed curve on `surface`'s sheet winds**: a sphere or a
+/// spindle sheet by its kind, and a spline chart where its net is decided
+/// open in both channels ([`geom_brep::spline_net_opens`]), its sheet then
+/// the image of a rectangle none of whose sides is another. A net whose
+/// sides stand in the band of each other is not decided open, and answers
+/// no. A cylinder, a cone, a torus and every other kind answer no
+/// (`work/lathe`'s row on a wall whose carrier is not simply connected
+/// keeps them on the period skip).
+fn simply_connected<T: geom_core::Decide>(surface: &Surface<T>, band: Band) -> bool {
     matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. })
+        || surface.spline_chart().is_some_and(|net| {
+            [geom_brep::ChartAxis::U, geom_brep::ChartAxis::V]
+                .into_iter()
+                .all(|channel| geom_brep::spline_net_opens(net, channel, band))
+        })
 }
 
 /// One merged run: the surviving face and what was consumed into it.
@@ -550,10 +558,11 @@ pub enum MergeCoplanarError {
     },
     /// A CURVED cosurface run's absorption left a same-face edge the
     /// merge does not glue (M5 PR 9, C12.5): on a carrier that is not
-    /// simply connected (a cylinder, a cone, a torus) any duplicate,
-    /// which may be the cut that keeps the face's period open; on a
-    /// sphere or a spindle sheet a strut (deleting one from a curved
-    /// face is unbuilt), an edge joining two loops, or a run whose
+    /// simply connected (a cylinder, a cone, a torus, a spline chart not
+    /// decided open both ways) any duplicate, which may be the cut that
+    /// keeps the face's period open; on one that is, a strut with both
+    /// ends free (the bridge that deletes its ring lies in no curved
+    /// face), an edge joining two loops, or a run whose
     /// outline the face's lift does not single out. The driver records
     /// a loud skip, and the operands' cut-carrying form stays;
     /// sub-period re-merges (the through-cut case) commit normally.
@@ -1910,9 +1919,9 @@ impl EstablishedFact {
 /// | `kemr` | `NotSameLoop` (C) |
 ///
 /// The `mekr_chord` row and the `kev` after it run only on a planar
-/// survivor, which refuses the call whatever it raises, so where those
-/// refusals fall changes no outcome; the row's variants take the arms
-/// below as they stand.
+/// survivor ([`crate::strut`]), which refuses the call whatever it
+/// raises, so where those refusals fall changes no outcome; the row's
+/// variants take the arms below as they stand.
 ///
 /// The variants the table does not name are inventory refusals like
 /// any other variant this door does not contradict; they belong to
@@ -3131,18 +3140,20 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         };
         let in_group = |f: FaceKey| f == rep || rest.contains(&f);
         // A curved run whose carrier is simply connected (a sphere, a
-        // spindle sheet) closes through its same-face edges: on such a
-        // carrier no closed curve winds, so a same-face edge inside the
-        // survivor's loop that is no spur is a bridge, and its kill
-        // moves no region. Its wrap edges are the seam the author wrote
+        // spindle sheet, a spline chart open both ways) closes through
+        // its same-face edges: on such a carrier no closed curve winds,
+        // so a same-face edge inside the survivor's loop is a strut or a
+        // bridge, and its kill moves no region. Its wrap edges are the
+        // seam the author wrote
         // (DESIGN `[topology]`) and stay. On any other curved carrier a
         // same-face edge may be the cut that keeps the face's period
         // open, and the run keeps the period-closure skip.
+        let band = Band::linear(tol).map_err(|error| MergeCoplanarError::Band { error })?;
         let bridges = kind == MergeKind::Curved
             && self
                 .proven_face(rep)
                 .surface()
-                .is_ok_and(simply_connected_kind);
+                .is_ok_and(|surface| simply_connected(surface, band));
         // Absorption: repeatedly kill the first (edge-arena order)
         // edge shared between rep and another group member, on a
         // bridging run a wrap edge last.
@@ -3273,10 +3284,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // through-cut case) proceed and full closures stay unmerged
         // exactly as the operands arrived.
         //
-        // On a PLANAR survivor, and on a sphere's or a spindle sheet's,
-        // every duplicate is one of two things, told apart by topology
-        // alone (a curved strut refuses `PeriodClosure` at its plan,
-        // deleting one from a curved face being unbuilt):
+        // On a PLANAR survivor, and on a bridging run's, every duplicate
+        // is one of two things, told apart by topology alone (a curved
+        // strut with both ends free refuses `PeriodClosure` at its plan:
+        // the bridge that deletes its ring lies in no curved face):
         //
         // - **A dangling seam edge** — one end has no other edge (a
         //   valence-one vertex). It encloses no area: deleting it and
@@ -3299,6 +3310,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         //   pruned first, and again after every ring, so `kemr` only
         //   ever sees an edge whose two ends both still bound
         //   something.
+        let mut closed_through = false;
         loop {
             let mut duplicates = Vec::new();
             for (edge_key, edge) in self.edges() {
@@ -3317,6 +3329,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             if kind == MergeKind::Curved && !bridges {
                 return Err(MergeCoplanarError::PeriodClosure { edge: first_key });
             }
+            closed_through = true;
             // The first dangling edge in edge-arena order, deleted with
             // its free end (`crate::strut`); one with BOTH ends free is
             // a ring of the survivor holding nothing but itself, the
@@ -3380,13 +3393,18 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // decides on); swap it into the outer slot if the kemr put it
         // elsewhere; no unique positive cycle refuses with the verdict
         // that left none ([`Body::merged_outline_ring`]).
-        if !group.rings_made.is_empty() {
+        //
+        // A bridging run is read here after any same-face kill, ring or
+        // none: its loops must still close in the chart. A spline net
+        // open at one height may meet itself at another, and an edge
+        // along that meeting has its two halves on two sides of the
+        // chart, so its kill leaves a loop that closes in space alone.
+        if !group.rings_made.is_empty() || (bridges && closed_through) {
             // The survivor is resolved HERE, where its liveness is
-            // proven in this call: `rings_made` is non-empty only
-            // because a `kemr` returned, and `kemr` requires the
-            // duplicate's loop's face — `rep`, the face both halves
-            // were found on through that loop — to be live
-            // (`require_key` on the loop's `face`) and kills no face.
+            // proven in this call: a same-face kill ran (`kemr` or a
+            // strut's), which requires the duplicate's loop's face —
+            // `rep`, the face both halves were found on through that
+            // loop — to be live and kills no face.
             // The role pass reads `rep` proven; the surface, loop and
             // walk lookups it makes read the arena the surgery has just
             // mutated, and announce what they cannot resolve.
@@ -3414,8 +3432,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     }
 
     /// **Which of a bridging survivor's rings is its outline**
-    /// ([`Self::merge_group`]'s role pass on a sphere or a spindle
-    /// sheet), each loop asked in the outline slot as the face's lift
+    /// ([`Self::merge_group`]'s role pass on a simply connected carrier),
+    /// each loop asked in the outline slot as the face's lift
     /// reads it ([`Body::face_lift`], the reading the mesh places rings
     /// by): the one slot whose lift places every ring. Each loop is asked
     /// through [`crate::pcurves::face_lift_as`], the record untouched until
@@ -3519,7 +3537,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 edge: *group
                     .killed_edges
                     .last()
-                    .unwrap_or_else(|| unreachable!("a role pass runs after a kemr")),
+                    .unwrap_or_else(|| unreachable!("a role pass runs after a kill")),
             }),
         }
     }
@@ -3657,6 +3675,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 #[cfg(test)]
 #[path = "merge_faces_kept_rows.rs"]
 pub(crate) mod kept_rows;
+
+#[cfg(test)]
+#[path = "merge_faces_spline_rows.rs"]
+mod spline_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -3882,13 +3904,16 @@ mod tests {
 
     /// Re-describes the fixture's shared key as the unit sphere, in
     /// place, as [`describe_shared_key_curved`] does.
-    /// The record is the one two faces wear.
+    /// The record is the one two faces wear, or every face.
     fn describe_shared_key_sphere(body: &mut Body<f64>) {
         let records: Vec<_> = body.faces().map(|(_, f)| f.surface).collect();
         let key = *records
             .iter()
-            .find(|&&k| records.iter().filter(|&&j| j == k).count() == 2)
-            .expect("two faces share a record");
+            .find(|&&k| {
+                let wearers = records.iter().filter(|&&j| j == k).count();
+                wearers == 2 || wearers == records.len()
+            })
+            .expect("two faces share a record, or all do");
         *body
             .surfaces
             .get_mut(key)
@@ -4345,18 +4370,13 @@ mod tests {
         );
     }
 
-    /// The facts whose tear reaches its operator under the RECORDING
-    /// regime, each with the [`EstablishedFact`] the re-check before
-    /// that call proves.
-    ///
-    /// The absorption's four, and `kemr`'s on a sphere: a curved
-    /// survivor on a carrier that is not simply connected refuses
-    /// `PeriodClosure` at its first same-face duplicate, before either
-    /// intra-face operator runs, and a sphere's refuses it at its first
-    /// strut, before `kev`; so `kev` is reached only by planar runs,
-    /// which refuse the call whatever they raise, and `kemr` by planar
-    /// runs and a sphere's bridges, which record.
-    const RECORDING_FACTS: [(TearPoint, EstablishedFact); 5] = [
+    /// Every fact the surgery re-checks, each with the tear that reaches
+    /// its operator. A planar run reaches them all under the REFUSING
+    /// regime. Under the RECORDING one a run on any curved carrier
+    /// reaches the absorption's four, and one on a simply connected
+    /// carrier `kev`'s and `kemr`'s too; any other refuses
+    /// `PeriodClosure` at its first same-face duplicate, before either.
+    const EVERY_FACT: [(TearPoint, EstablishedFact); 6] = [
         (
             TearPoint::RingBecomesItsFacesOuter,
             EstablishedFact::RingIsNotItsFacesOuter,
@@ -4374,23 +4394,13 @@ mod tests {
             EstablishedFact::AbsorbedFaceIsRingFree,
         ),
         (
-            TearPoint::DuplicateHalvesPartCompany,
-            EstablishedFact::DuplicateHalvesShareALoop,
-        ),
-    ];
-
-    /// Every fact the surgery re-checks, each reached by a planar run
-    /// under the REFUSING regime.
-    const EVERY_FACT: [(TearPoint, EstablishedFact); 6] = [
-        RECORDING_FACTS[0],
-        RECORDING_FACTS[1],
-        RECORDING_FACTS[2],
-        RECORDING_FACTS[3],
-        (
             TearPoint::StrutBecomesASelfLoop,
             EstablishedFact::StrutHalvesHaveDistinctEnds,
         ),
-        RECORDING_FACTS[4],
+        (
+            TearPoint::DuplicateHalvesPartCompany,
+            EstablishedFact::DuplicateHalvesShareALoop,
+        ),
     ];
 
     /// **A refusal that contradicts a re-checked fact escapes under
@@ -4410,11 +4420,14 @@ mod tests {
     #[test]
     fn every_contradicted_fact_escapes_the_recording_regime() {
         let tol = Tol::witness();
-        for (point, want) in RECORDING_FACTS {
+        for (point, want) in EVERY_FACT {
             let mut body = fixture_for(point, tol);
-            // `kemr` is reached on a curved run only by a sphere's,
-            // whose group is the two faces on the sphere.
-            let contract = if point == TearPoint::DuplicateHalvesPartCompany {
+            // `kev` and `kemr` are reached on a curved run only by one
+            // on a simply connected carrier, here a sphere's.
+            let contract = if matches!(
+                point,
+                TearPoint::StrutBecomesASelfLoop | TearPoint::DuplicateHalvesPartCompany
+            ) {
                 describe_shared_key_sphere(&mut body);
                 let kinds = body
                     .kind_census()

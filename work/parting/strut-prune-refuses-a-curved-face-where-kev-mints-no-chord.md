@@ -2,10 +2,11 @@
 id: strut-prune-refuses-a-curved-face-where-kev-mints-no-chord
 kind: issue
 title: plan_strut_prune refuses every strut on a curved face, though a strut with one free end is deleted by kev, which mints no chord
-status: open
+status: closed
 opened: 2026-10-27
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 Found by PR 5812's narrow re-review (`cleave/flush-partners-at-a-slit-build`).
@@ -36,3 +37,12 @@ state the reason the refusal covers the `kev` case.
 ## Slate triage
 
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). PARTING holds the parting's reading of edges lying in faces and the cuts on spline faces; id and body unchanged. (CLEAVE orchestrator)
+
+## Closed
+
+`plan_strut_prune` refuses `Curved` only where both ends are free, which
+is where the lone ring's bridge is minted. The witness is the merge
+door's: two faces of one open spline wall that share a chain of three
+edges merge, and the chain's last two edges are struts with one free end
+(`merge_faces_spline_rows::a_notch_in_an_open_spline_wall_merges_back`).
+A strut with both ends free in a curved face still refuses.
