@@ -90,3 +90,5 @@ build: a selection of one piece, when that piece is shortened again.
 
 **No report of a trimmed face** (Ev, 2026-12-24, PR 10510: "the third
 case doesn't seem like it needs to be loud").
+
+- 2026-12-24: dispatched, on `perf/names-pass-through-what-continues-a-body`. Letter H, tier DUAL, decided before any draw: every stored selection is read through this, two entities under one name would be a wrong answer that nobody sees, and names are hard to change later.
