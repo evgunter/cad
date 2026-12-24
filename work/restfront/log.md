@@ -623,3 +623,10 @@ main. SECTARMS builds the reader that shows two spans in one plane apart
 RESTFRONT's spline unit is one loop against itself: that reader for pairs
 that share no vertex, plus shared ends and an edge against itself.
 `curve_pair::meet`'s budget is no longer ours to work round.
+
+**A spline chart's self-crossing loop is SECTARMS' (2026-12-24)**, at
+their offer, out of `a-curved-faces-loop-that-crosses-itself-passes-tier-3`
+(filed on PR 9830's branch): PR 10291's reviewer found that a ring with
+unequal lobes on a spline face reads as good and gives a wrong volume.
+Told them that it is a P0 wherever such a body finishes. The other curved
+charts stay here. At 9830's state sync, say so in the row.
