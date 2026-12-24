@@ -2738,12 +2738,14 @@ pub(crate) fn to_vertex(
         if (rx, ry) == (x.rect(), y.rect()) {
             return None;
         }
-        let may_part = *corners.0.entry((v, [qx, qy])).or_insert_with(|| {
-            let least = |p: &Piece<'_>, q| about_vertex(p, v, q, band.escalate());
-            least(x, qx)
-                .zip(least(y, qy))
-                .is_none_or(|rects| parts_or_may(x, y, shared, v, rects, band, faces))
-        });
+        let least = (
+            about_vertex(x, v, qx, band.escalate())?,
+            about_vertex(y, v, qy, band.escalate())?,
+        );
+        let may_part = *corners
+            .0
+            .entry((v, [qx, qy]))
+            .or_insert_with(|| certified_holding(x, y, shared, v, least, band, faces).is_some());
         if !may_part {
             return None;
         }
@@ -2769,54 +2771,16 @@ fn certified_holding(
     })
 }
 
-/// **Whether some cell holding `v` may part the two faces there**
-/// ([`Corners`]), read off their cells `rects` about it: `true` where these
-/// part them, and where these hold more of either face than its corner of
-/// two lines or present it no way at this size, so that they tell nothing of
-/// another.
-fn parts_or_may(
-    x: &Piece<'_>,
-    y: &Piece<'_>,
-    shared: &Shared,
-    v: VertexKey,
-    rects: (ChartRect, ChartRect),
-    band: Band,
-    faces: (&FacePoses, &FacePoses),
-) -> bool {
-    let its_corner = |p: &Piece<'_>| {
-        let at_v = |i: &usize| {
-            p.boundary.edges.get(*i).is_some_and(|e| {
-                e.ends.contains(&v) && matches!(e.over(), Some((Curve3::Line(_), _)))
-            })
-        };
-        p.local.vertices == [v]
-            && p.local.edges.iter().all(at_v)
-            && !matches!(
-                present_plane(p, &[], &[v], band),
-                Err(Unpresented::Local(_))
-            )
-    };
-    on_grown(x, y, shared, rects, band, |x, y, near| {
-        !(its_corner(x) && its_corner(y))
-            || matches!(
-                certify_pair_in(x, y, near, band, faces),
-                Outcome::Certified { .. }
-            )
-    })
-}
-
 /// **Whether two plane faces may be parted at a vertex they share**
 /// ([`to_vertex`]), one store a pair of faces, by the vertex and the
 /// quarters about it that each face's grown cell reaches into.
 ///
-/// **Why the least cells answer for the rest.** A grown cell holds, close to
-/// the vertex, the quarters it reaches into, whatever its size. Where a
-/// face's cell holds none of its boundary but the lines at the vertex, its
-/// part is their sector in those quarters, presented as corners on constant
-/// axes. A plane separator's sign over a corner is its rates' along the two
-/// axes, and the pair's extent is tier 3's, so neither turns on the cell's
-/// size. A larger cell holds that sector and more, and a separator parts it
-/// only where it parts the sector.
+/// **Why the least cells answer for the rest.** They reach the band's width
+/// into the same quarters. A grown cell holds the vertex, so it holds them,
+/// or, where it is smaller, the same sector of each face on the same lines.
+/// A reading of it is a reading of theirs and more, on the same axes and at
+/// tier 3's extent, so it is no narrower: a pair they do not part, it does
+/// not.
 ///
 /// **It proves nothing.** A corner wrongly held unparted costs a certificate
 /// and a split; none is given for it.
