@@ -5,7 +5,7 @@ title: Main red: kitchen_sink's seat digest moved again on 2026-12-24
 status: open
 opened: 2026-12-24
 priority: P1
-cost: S
+cost: E
 ---
 
 Found by ONECOPY on PR 10358's branch, at every ε. `the_sweep_documents_evaluate_to_their_committed_digests` (`seat7_sweep_lowering.rs`) and `the_split_documents_evaluate_to_their_committed_digests` (`seat8_split_lowering.rs`) both read
