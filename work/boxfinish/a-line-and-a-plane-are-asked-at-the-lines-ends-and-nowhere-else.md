@@ -1,0 +1,51 @@
+---
+id: a-line-and-a-plane-are-asked-at-the-lines-ends-and-nowhere-else
+kind: unit
+title: A line and a plane are asked at the line's two ends and nowhere else
+status: open
+opened: 2026-12-24
+priority: P1
+cost: M
+refs: [10346]
+---
+
+PR 10346 asks whether a line lies on a plane at the line's two ends, first
+and for *within* alone (`crates/geom-brep/src/within_band.rs`,
+`line_ends_lie`). Where an end does not pass, limb 2 still asks the same
+question (`crates/geom-brep/src/edge_nurbs.rs`, `limb2` and
+`measured_ends`). That is two implementations of one question.
+
+## The end state
+
+*Within*, *off*, the gap and the stall are all read at the ends. The stall
+says what is wrong in its own words, that the end's own enclosure is this
+wide. Today it reports the bound, stop and extent of limb 2's halving, which
+says nothing about a line.
+
+## First
+
+- **Count every *within* for a line and a plane that comes from a stage
+  after the first**, at `f64` and over boxes. Over boxes limb 2's free
+  parameter gave none in 229,579 questions (PR 10346). At `f64` it is not
+  counted. At `Interval`, `measured_ends` certified 4 lines of 9,812 that
+  stage 1 did not (PR 10346's review).
+- **Choose one order of operations for an end's height.** The two in use
+  round apart: `(o - p).n + (n.d)t` in `line_ends_lie`, and
+  `(o + d t - p).n` in `line_plane_end`, which rounds at the size of the
+  coordinates.
+
+## What it takes away
+
+- **The height of a line over a plane is spelled three ways in two files**,
+  `line_ends_lie`, `line_plane_end` and `implicit_residual` along the line,
+  and a fourth in the pose's `plane_line` (`curve_face/pose.rs`).
+- **`measured_ends`' arm where both ends pass** cannot be reached at `f64`
+  through the reader any more.
+- **The certified ends are computed and thrown away** for a line and a plane
+  whose enclosure passes in limb 2.
+- **No row holds the lever**, the length of the plane's normal that a point
+  scalar's end is divided by. It is 1 to rounding, and dropping it passes
+  every test.
+
+It changes the words and the payload of a refusal, and rows pin those
+(`crates/geom-brep/tests/closed_form_limb2.rs`).

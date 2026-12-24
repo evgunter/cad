@@ -357,8 +357,11 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // as its identity (fork row 204), whose form is zero; the other 4
     // are the enclosure's own Zero, their identity not reaching the zero
     // form at the shipped rules. The within-band reader's closed forms
-    // answer twelve of them first (below): 28/4 -> 18/2.
-    (geom_brep::SectionLimbRead::HullSup.key(), [18, 2]),
+    // answer twelve of them first (below): 28/4 -> 18/2. The eighteen are
+    // lines against planes, asked at their two ends instead, each end a
+    // theorem: 18/2 -> 0/2, and `geom_brep::WithinBandRead::LineEnd` 36/0.
+    (geom_brep::SectionLimbRead::HullSup.key(), [0, 2]),
+    (geom_brep::WithinBandRead::LineEnd.key(), [36, 0]),
     // ONEHOME (`mate::solve::admitted` removed: a placement composed as
     // motions decides no rigidity margin): the placement's seven
     // `transform_rigid_*` margins, [1, 0] each at this scalar, log no row.
@@ -598,8 +601,10 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // below) × 2 operands. Each a theorem on the carrier's
             // free-parameter residual (fork row 204). The within-band
             // reader's closed forms answer twelve of them first (as on
-            // the D-tab): 20/0 -> 8/0.
-            (geom_brep::SectionLimbRead::HullSup.key(), [8, 0]),
+            // the D-tab): 20/0 -> 8/0. Six of the eight are lines against
+            // planes, asked at their two ends (as on the D-tab): 8/0 -> 2/0.
+            (geom_brep::SectionLimbRead::HullSup.key(), [2, 0]),
+            (geom_brep::WithinBandRead::LineEnd.key(), [12, 0]),
             // ONEHOME (`mate::solve::admitted` removed: a placement composed
             // as motions decides no rigidity margin): the placement's seven
             // `transform_rigid_*` margins, [1, 0] each at this scalar, log no

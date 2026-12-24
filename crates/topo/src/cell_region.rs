@@ -2265,8 +2265,9 @@ pub(crate) mod margin_rows {
     /// the cube at rest; at `ε/2` neither is. With the front edge moved
     /// `0.4ε` off either vertex first, it and both its vertices carry
     /// `1.4ε`. At
-    /// `1e17 ε` out, where the rounding is wider than ε, the stops read the
-    /// band.
+    /// `1e19 ε` out, where the rounding is about a thousand times ε, the
+    /// stops read the band. Nearer in, at `1e17 ε`, a stored edge can still
+    /// lie within ε of its stored plane, and one does.
     ///
     /// Red where a moved edge's stops read the band, where either vertex's
     /// distance from its end is dropped, and, farthest out, where the
@@ -2279,7 +2280,7 @@ pub(crate) mod margin_rows {
         let geom::Surface::Plane { frame } = *still.face(face).unwrap().surface().unwrap() else {
             unreachable!()
         };
-        for (steps, reads) in [(0.0, true), (1e11, true), (1e13, true), (1e17, false)] {
+        for (steps, reads) in [(0.0, true), (1e11, true), (1e13, true), (1e19, false)] {
             let out = steps * eps;
             let moved = turned(&still, out);
             let (arcs, vertices) = errors(&moved, face);

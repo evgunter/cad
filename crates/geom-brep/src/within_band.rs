@@ -13,8 +13,8 @@
 //!    first-harmonic constant of a conic against a quadric, and a conic's
 //!    offset from a plane it is parallel to. Each is the one function the
 //!    pose also reads for its other classes; here it answers *within*
-//!    alone. A line against a plane is read at its two ends, in
-//!    certification arithmetic at every scalar ([`line_ends_lie`]).
+//!    alone. So does this module's own reading of a line against a plane
+//!    at its two ends ([`line_ends_lie`]).
 //! 2. **A measured miss at fixed points** ([`MissMeter`]): one
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
@@ -77,6 +77,8 @@ geom_core::decisions! {
     }
 }
 
+#[cfg(test)]
+mod line_ends_rows;
 #[cfg(test)]
 mod rows;
 
@@ -176,9 +178,8 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<BandReading, BandRefusal> {
     // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
     // closed forms read a plane, a torus or a sphere only, each one sheet.
-    let ends = crate::edge_nurbs::line_plane_ends(carrier, params, surface);
     let lies = closed_form_lies(&Span::new(carrier, params), surface, band)
-        .or_else(|| line_ends_lie(carrier, params, surface, ends?, band));
+        .or_else(|| line_ends_lie(carrier, params, surface, band));
     if let Some(margin) = lies {
         return Ok(BandReading::Within { margin });
     }
@@ -202,7 +203,7 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         params,
         surface,
         crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band),
-        ends,
+        crate::edge_nurbs::line_plane_ends(carrier, params, surface),
         band,
     );
     match enclosure {
@@ -240,7 +241,8 @@ pub(crate) fn as_limb(
     }
 }
 
-/// **Stage 1: the closed-form shapes**:
+/// **Stage 1's closed-form shapes** (its other reading is
+/// [`line_ends_lie`]):
 /// whether one of the closed-form shapes the kind pair can show reads
 /// the span on the surface — a circle coaxial with a ring torus at a
 /// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
@@ -331,24 +333,29 @@ fn closed_form_lies<T: Decide>(
     }
 }
 
-/// **A line against a plane, read at its two ends.** Its height over the
-/// plane is affine in the parameter, so over the span the height is largest
-/// at an end, and the whole span lies within the band where both ends do.
-/// `None` where an end is off or undecided, and for any other pair.
+/// **Stage 1's reading of a line against a plane, at its two ends.** The
+/// line's height over the plane is affine in the parameter, so over the
+/// span the height is largest at an end, and the whole span lies within the
+/// band where both ends do. The answer is the further end's margin; `None`
+/// where an end is off or undecided, and for any other pair.
+///
+/// Over a box an end's height is one number, whose identity the symbolic
+/// scalar can show. The height at a free parameter, which the enclosure
+/// asks for, is linear in it: zero throughout only where the line's start
+/// and its slope both give zero, and so do the ends. But it holds both in
+/// one identity over one denominator, whose coefficients pass the tier's
+/// bound sooner.
 ///
 /// Each end is read in certification arithmetic. An enclosure scalar's own
-/// is that, and over a box its height at an end is one number, whose
-/// identity the symbolic scalar can show. The enclosure asks for the height
-/// at a free parameter: one identity of the line's start and its slope
-/// together, whose coefficients pass the tier's bound sooner. A point
-/// scalar's is `certified`, the ends [`crate::edge_nurbs::limb2`] measures
-/// ([`crate::edge_nurbs::line_plane_ends`]): at kilometre scale its own
-/// product rounds past a band of `1e-12`.
-fn line_ends_lie<T: Decide>(
+/// is that. A point scalar's is not: at kilometre scale its product rounds
+/// past a band of `1e-12`, so its ends are the ones
+/// [`crate::edge_nurbs::line_plane_end`] certifies.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: a stage of stages's own
+// bound split off it, which a point scalar's certified ends read
+fn line_ends_lie<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     surface: &Surface<T>,
-    certified: [(Interval, Interval); 2],
     band: Band,
 ) -> Option<MarginDiag> {
     let (Curve3::Line(line), Surface::Plane { frame }) = (carrier, surface) else {
@@ -356,11 +363,12 @@ fn line_ends_lie<T: Decide>(
     };
     let height = geom::plane_offset(frame.origin(), frame.axis(), line.origin);
     let slope = frame.axis().dot(line.dir.get());
-    let lies = |t: T, (measure, lever): (Interval, Interval)| {
+    let lies = |t: T| {
         let end = WithinBandRead::LineEnd;
         let decided = match T::WITNESS {
             geom_core::Witness::Exact => decide_reported(end, Margin::of(height + slope * t), band),
             geom_core::Witness::Inexact => {
+                let (measure, lever) = crate::edge_nurbs::line_plane_end(line, frame, t);
                 decide_reported(end, Margin::over_lever(measure, lever), band)
             }
         };
@@ -369,8 +377,7 @@ fn line_ends_lie<T: Decide>(
             _ => None,
         }
     };
-    let [first, last] = certified;
-    Some(lies(t0, first)?.worst(lies(t1, last)?))
+    Some(lies(t0)?.worst(lies(t1)?))
 }
 
 /// **The measured miss's meter** against one analytic surface (C2's

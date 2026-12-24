@@ -2535,7 +2535,9 @@ impl<T: Decide> TouchMargin<T> {
 /// ([`AnalyticRung3Refusal::KernelLimit`]) and never a miss.
 ///
 /// `ends` are a line's distances from a plane at its ends
-/// ([`line_plane_ends`]): there the sup is attained at an end, so a
+/// ([`line_plane_ends`]). The within-band reader asks them first, for
+/// *within* alone ([`crate::within_band`]'s stage 1); here they say what a
+/// line is that did not pass there. There the sup is attained at an end, so a
 /// reading that neither clears the band nor shows a measured miss
 /// defers to those measured values ([`measured_ends`], in certification
 /// arithmetic at every scalar): both ends in the band pass, an end past
@@ -2715,7 +2717,8 @@ fn free_residual<T: Decide>(
 }
 
 /// **Limb 2 at a line's ends against a plane**, where the composite
-/// bound did not clear the band: the carrier's distance from the plane
+/// bound did not clear the band, and the within-band reader's own reading
+/// of the ends did not pass ([`crate::within_band`]'s stage 1): the carrier's distance from the plane
 /// is affine in the parameter, so its magnitude is convex and its sup
 /// over the interval is attained at an end. Each end's distance is
 /// measured in certification arithmetic (C9) — `|(p − o)·n|` over `|n|`,
@@ -2835,23 +2838,27 @@ pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
     params: (T, T),
     operand: &Surface<T>,
 ) -> Option<[(geom_core::Interval, geom_core::Interval); 2]> {
-    let lift = geom_core::Interval::from_certified;
-    let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
     match (carrier, operand) {
-        (
-            Curve3::Line(geom::Line { origin: q, dir }),
-            Surface::Plane {
-                frame: plane_frame, ..
-            },
-        ) => {
-            let (origin, normal) = (plane_frame.origin(), plane_frame.axis());
-            let (q, d) = (vec(*q - geom_core::Point3::origin()), vec(dir.get()));
-            let (o, n) = (vec(origin - geom_core::Point3::origin()), vec(normal));
-            let lever = n.norm();
-            Some([params.0, params.1].map(|t| ((q + d * lift(t) - o).dot(n), lever)))
+        (Curve3::Line(line), Surface::Plane { frame }) => {
+            Some([params.0, params.1].map(|t| line_plane_end(line, frame, t)))
         }
         _ => None,
     }
+}
+
+/// One of [`line_plane_ends`]: `line`'s point at `t` against `frame`'s
+/// plane.
+pub(crate) fn line_plane_end<T: geom_core::CertifiedBounds>(
+    line: &geom::Line<T>,
+    frame: &geom::Frame<T>,
+    t: T,
+) -> (geom_core::Interval, geom_core::Interval) {
+    let lift = geom_core::Interval::from_certified;
+    let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
+    let from = |p: geom_core::Point3<T>| vec(p - geom_core::Point3::origin());
+    let (q, d) = (from(line.origin), vec(line.dir.get()));
+    let (o, n) = (from(frame.origin()), vec(frame.axis()));
+    ((q + d * lift(t) - o).dot(n), n.norm())
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
