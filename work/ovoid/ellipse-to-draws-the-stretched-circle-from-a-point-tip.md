@@ -2,12 +2,14 @@
 id: ellipse-to-draws-the-stretched-circle-from-a-point-tip
 kind: unit
 title: ellipse_to(Stretched { c, along, factor, winding, p }) draws the stretched circle from a Point tip, lowers to the ellipse segment and lifts back
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/ellipse-to
+closed: 2026-12-24
+pr: 10480
 ---
 
 
@@ -125,3 +127,16 @@ What the unit's review then settled:
   lowering's read-back is a correctness argument. Difficulty **M**.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+
+## Closed (2026-12-24)
+
+PR 10480. The verb is on `docs/PATHS-DESIGN.md` section 2 ("Legs"), and
+the PR says where it departs from this row. What it leaves, each on its
+own row:
+
+- a stretch near 1 still refuses `StretchNearCircle`:
+  `a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in`;
+- a loop with an ellipse arc and another leg refuses at validation:
+  `profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`;
+- which arm a joint is read over, for every verb:
+  `the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two`.
