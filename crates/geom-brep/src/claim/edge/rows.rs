@@ -5,12 +5,15 @@
 
 use std::sync::Arc;
 
-use geom::Curve3;
+use geom::{Curve3, Surface};
 use geom_core::{Band, NonzeroSign, Point3, Size, Vec3};
 use test_utils::fuzz;
 
-use super::{EdgeRun, EdgeSide, EdgeSideRefusal, Unread, edge_side};
+use super::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side};
 use crate::curve_pair::SpanEnd;
+
+mod any_seat;
+mod stand_off;
 
 const ZERO: f64 = 1e-9;
 
@@ -93,8 +96,79 @@ fn parabola_backwards(k: f64, length: f64) -> Edge {
     stored
 }
 
+/// The plane through `at` with normal `n`.
+fn plane(at: Point3<f64>, n: Vec3<f64>) -> Surface<f64> {
+    let across = if n.x.abs() < 0.9 {
+        Vec3::unit_x()
+    } else {
+        Vec3::unit_y()
+    };
+    Surface::Plane {
+        frame: geom::Frame::new(at, n, n.cross(across).normalize()),
+    }
+}
+
+/// The unit cylinder about the z axis.
+fn unit_cylinder() -> Surface<f64> {
+    Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    }
+}
+
+/// The unit sphere about the origin.
+fn unit_sphere() -> Surface<f64> {
+    Surface::Sphere {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    }
+}
+
+/// [`edge_side`] on the face `surface`, whose normal at the point is `n`.
+fn read_on(
+    surface: &Surface<f64>,
+    n: Vec3<f64>,
+    first: &Edge,
+    second: &Edge,
+) -> Result<EdgeSide<f64>, EdgeSideRefusal> {
+    edge_side(first, second, FaceAt { surface, normal: n }, band())
+}
+
+/// [`edge_side`] in the plane `z = 0`.
 fn read(first: &Edge, second: &Edge) -> Result<EdgeSide<f64>, EdgeSideRefusal> {
-    edge_side(first, second, Vec3::unit_z(), band())
+    let up = Vec3::unit_z();
+    read_on(&plane(Point3::origin(), up), up, first, second)
+}
+
+/// An edge at `Interval`.
+fn lift(e: &Edge) -> EdgeRun<geom_core::Interval> {
+    use geom_core::{Interval, Real as _};
+    EdgeRun {
+        carrier: e
+            .carrier
+            .fixture_at(geom_core::lift::Stated(Interval::from_f64)),
+        params: (
+            Interval::from_f64(e.params.0),
+            Interval::from_f64(e.params.1),
+        ),
+        from: e.from,
+    }
+}
+
+/// [`edge_side`] at `Interval`, in the plane through `at` square to `n`.
+fn read_lifted(
+    (at, n): (Point3<f64>, Vec3<f64>),
+    first: &Edge,
+    second: &Edge,
+    band: Band,
+) -> Result<EdgeSide<geom_core::Interval>, EdgeSideRefusal> {
+    use geom_core::{Interval, Real as _};
+    let surface = plane(at, n).fixture_at(geom_core::lift::Stated(Interval::from_f64));
+    let face = FaceAt {
+        surface: &surface,
+        normal: n.map(Interval::from_f64),
+    };
+    edge_side(&lift(first), &lift(second), face, band)
 }
 
 /// The side the first edge reads on, and the second the other: `Some(true)`
@@ -221,12 +295,124 @@ fn together_is_the_whole_common_part() {
     assert_eq!(side(&full, &long, "arcs 5e-7 off"), Some(true));
 }
 
-/// **A walk that spends its budget refuses**: two arcs of one radius,
+/// **The common part ends where the first of the two edges ends**, though
+/// the edge read is the one that runs on: two statements of one parabola,
+/// the one a few nanometres the longer going faster at its
+/// start than at its end, so that it is the shorter by its chords.
+#[test]
+fn two_edges_run_together_no_further_than_the_first_to_end() {
+    let end = |length: f64| -500.0 * length * length;
+    let (length, over) = (1e-3, 3e-9);
+    let short = parabola(0.0, 1e3, length);
+    let long = {
+        let x = length + over;
+        let control = [(0.0, 0.0), (x / 2.0, 0.0), (x, end(x))]
+            .map(|(x, y)| Point3::new(x, y, 0.0))
+            .to_vec();
+        let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+        // One geometry whatever `w`: weights 1, w, w² turn the parameter.
+        let w: f64 = 2.0;
+        let weights = vec![1.0, w, w * w];
+        let net = geom::NurbsCurve3::new(knots, control, weights).unwrap();
+        edge(Curve3::Nurbs(Arc::new(net)), 1.0)
+    };
+    assert!(super::length(&long) < super::length(&short), "the chords");
+    let last = Point3::new(length, end(length), 0.0);
+    for (a, b) in [(&short, &long), (&long, &short)] {
+        let Ok(EdgeSide::Together(together)) = read(a, b) else {
+            panic!("{:?}", read(a, b));
+        };
+        let known = together.part().known();
+        let far = known.last().unwrap().point();
+        assert!((far - last).norm() < ZERO, "{:e}", (far - last).norm());
+    }
+}
+
+/// **A distance that has to be Zero counts what stands off the plane**: a
+/// parabola and its degree-raised cubic, the cubic's end `0.9ε` off it in
+/// the plane and as far along the normal, and two straight edges that part
+/// along the normal alone.
+#[test]
+fn edges_apart_along_the_normal_too_are_not_together() {
+    let (length, third) = (0.004, 0.004 / 3.0);
+    let drop = -length * length / 2.0;
+    let raised = |across: f64, up: f64| {
+        let control = [
+            (0.0, 0.0, 0.0),
+            (third, 0.0, 0.0),
+            (2.0 * third, drop / 3.0, 0.0),
+            (length, drop + across, up),
+        ]
+        .map(|(x, y, z)| Point3::new(x, y, z))
+        .to_vec();
+        net(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], control)
+    };
+    let along = parabola(0.0, 1.0, length);
+    let off = 0.9 * ZERO;
+    for (across, up) in [(off, 0.0), (0.0, off)] {
+        let answer = read(&raised(across, up), &along);
+        assert!(matches!(answer, Ok(EdgeSide::Together(_))), "{answer:?}");
+    }
+    let both = raised(off, off);
+    for (a, b) in [(&both, &along), (&along, &both)] {
+        let answer = read(a, b);
+        assert!(
+            matches!(answer, Err(EdgeSideRefusal::InBand(_))),
+            "{answer:?}"
+        );
+    }
+    // Two straight edges over one line of the plane, `1.9ε` apart at the end.
+    let rising = |up: f64| {
+        let dir = geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, up));
+        edge(Curve3::line(Point3::origin(), dir), 1.0)
+    };
+    let answer = read(&rising(0.95 * ZERO), &rising(-0.95 * ZERO));
+    assert!(
+        matches!(answer, Err(EdgeSideRefusal::InBand(_))),
+        "{answer:?}"
+    );
+}
+
+/// **So does one off a side's other way**: an edge that rises `0.9ε` off a
+/// straight one and then falls away below it, its far end along the normal
+/// too.
+#[test]
+fn a_side_counts_what_stands_off_the_plane_the_other_way() {
+    let length = 0.01;
+    let straight = spline(0.0, &[(0.0, 0.0), (length / 2.0, 0.0), (length, 0.0)]);
+    // `a·x − x²/2`, whose top is `a²/2`.
+    let a = (2.0 * 0.9 * ZERO).sqrt();
+    let humped = |up: f64| {
+        let end = a * length - length * length / 2.0;
+        let control = [
+            (0.0, 0.0, 0.0),
+            (length / 2.0, a * length / 2.0, 0.0),
+            (length, end, up),
+        ]
+        .map(|(x, y, z)| Point3::new(x, y, z))
+        .to_vec();
+        net(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], control)
+    };
+    let flat = side(&humped(0.0), &straight, "in the plane");
+    assert_eq!(flat, Some(false));
+    let lifted = read(&humped(0.9 * ZERO), &straight);
+    assert!(
+        matches!(lifted, Err(EdgeSideRefusal::InBand(_))),
+        "{lifted:?}"
+    );
+}
+
+/// **A walk that spends its budget refuses, and says so**: two ellipses
 /// tilted so little that they need two tenths of a metre to part.
 #[test]
 fn a_spent_budget_refuses() {
-    let answer = read(&arc(5e-8, 1.0, 0.9), &arc(0.0, 1.0, 0.9));
-    assert!(answer.is_err(), "{answer:?}");
+    let bent = |tilt| ellipse(tilt, (1.0, 1.001), 0.9);
+    let answer = read(&bent(5e-8), &bent(0.0));
+    assert!(
+        matches!(answer, Err(EdgeSideRefusal::Unread(Unread::Budget))),
+        "{answer:?}"
+    );
 }
 
 /// **A part that comes back within the zero at its end is not together**:
@@ -322,7 +508,7 @@ fn a_crease_is_read_only_past_the_known_point() {
     let along = parabola(0.0, 1.0, 0.01);
     let on_it = read(&creased(1.0), &along);
     assert!(
-        matches!(on_it, Err(EdgeSideRefusal::Unread(Unread::Unsettled))),
+        matches!(on_it, Err(EdgeSideRefusal::Unread(Unread::Crease))),
         "on it to the crease: {on_it:?}"
     );
     assert_eq!(side(&creased(3.0), &along, "off it before"), Some(false));
@@ -396,7 +582,13 @@ fn a_side_read_is_the_side_the_edges_stand_on() {
             fuzz::replay()
         );
         let band = Band::new(zero, 10.0 * zero).unwrap();
-        let read = match edge_side(&a, &b, Vec3::unit_z(), band) {
+        let up = Vec3::unit_z();
+        let surface = plane(Point3::origin(), up);
+        let face = FaceAt {
+            surface: &surface,
+            normal: up,
+        };
+        let read = match edge_side(&a, &b, face, band) {
             Ok(read) => read,
             Err(EdgeSideRefusal::InBand(_)) => continue,
             Err(why) => panic!("{name}: {why:?}"),
@@ -469,17 +661,6 @@ fn a_side_holds_its_part_and_its_known_point() {
 /// lane's or a refusal.
 #[test]
 fn the_interval_lane_reads_no_other_side() {
-    use geom_core::{Interval, Real as _};
-    let lift = |e: &Edge| EdgeRun {
-        carrier: e
-            .carrier
-            .fixture_at(geom_core::lift::Stated(Interval::from_f64)),
-        params: (
-            Interval::from_f64(e.params.0),
-            Interval::from_f64(e.params.1),
-        ),
-        from: e.from,
-    };
     let tilt = -1e-6;
     for (a, b, left) in [
         (arc(tilt, 0.5, 0.9), arc(0.0, 1.0, 0.9), true),
@@ -490,7 +671,7 @@ fn the_interval_lane_reads_no_other_side() {
         ),
         (parabola(tilt, 0.5, 0.9), line(0.0, 0.9), false),
     ] {
-        match edge_side(&lift(&a), &lift(&b), Vec3::unit_z(), band()) {
+        match read_lifted((Point3::origin(), Vec3::unit_z()), &a, &b, band()) {
             Ok(EdgeSide::Clear(clear)) => {
                 assert_eq!(clear.side() == NonzeroSign::Positive, left);
             }
@@ -501,7 +682,9 @@ fn the_interval_lane_reads_no_other_side() {
 
 /// **On a curved face the wall reads the side**: a cylinder's rim and the
 /// oblique cut through the cut's highest point, where the two are tangent
-/// and share no plane, and through a point where they cross at 0.1.
+/// and share no plane, and through a point where they cross at 0.1. The
+/// rim's circle is stored turning either way, so its wall, the plane it
+/// lies in, is positive on its left or on its right.
 #[test]
 fn an_oblique_cut_of_a_cylinder_runs_under_the_rim_at_its_top() {
     let up = Vec3::unit_z();
@@ -511,6 +694,16 @@ fn an_oblique_cut_of_a_cylinder_runs_under_the_rim_at_its_top() {
         let centre = Point3::new(0.0, 0.0, slant * c);
         let carrier = Curve3::circle(centre, up, Size::fixture(1.0), Vec3::new(c, s, 0.0));
         edge(carrier, 1.0)
+    };
+    let rim_backwards = |theta: f64, slant: f64| {
+        let (s, c) = theta.sin_cos();
+        let centre = Point3::new(0.0, 0.0, slant * c);
+        let carrier = Curve3::circle(centre, -up, Size::fixture(1.0), Vec3::new(c, s, 0.0));
+        EdgeRun {
+            carrier,
+            params: (-1.0, 0.0),
+            from: SpanEnd::Stop,
+        }
     };
     let slant = 0.1f64;
     let cut = |theta: f64| {
@@ -529,9 +722,12 @@ fn an_oblique_cut_of_a_cylinder_runs_under_the_rim_at_its_top() {
         let (s, c) = theta.sin_cos();
         // The outward normal of the wall: left of the rim is up.
         let n = Vec3::new(c, s, 0.0);
-        let (cut, rim) = (cut(theta), rim(theta, slant));
-        for (a, b, below) in [(&cut, &rim, true), (&rim, &cut, false)] {
-            match edge_side(a, b, n, band()) {
+        let (cut, rims) = (cut(theta), [rim(theta, slant), rim_backwards(theta, slant)]);
+        let both = rims
+            .iter()
+            .flat_map(|rim| [(&cut, rim, true), (rim, &cut, false)]);
+        for (a, b, below) in both {
+            match read_on(&unit_cylinder(), n, a, b) {
                 Ok(EdgeSide::Clear(clear)) => {
                     assert_eq!(clear.side() == NonzeroSign::Negative, below, "{theta}");
                 }
@@ -541,27 +737,78 @@ fn an_oblique_cut_of_a_cylinder_runs_under_the_rim_at_its_top() {
     }
 }
 
-/// **The known point is clear of the whole other edge**, not only of the
-/// stretch beside it: an edge that turns back and passes through the point
-/// refuses it.
+/// **The side is the side of the whole other edge**: one that turns back
+/// at a crease and comes up across the part. Far out, a point known short
+/// of it reads the side; near the point none is past the band there, and
+/// the reading refuses on the number where that lies in the band.
 #[test]
-fn an_edge_that_comes_back_through_the_known_point_refuses() {
-    let creased = |end: Point3<f64>| {
-        let at = |x: f64| Point3::new(x, 0.0, 0.0);
-        let middle = at(1.0) + (end - at(1.0)) * 0.5;
-        let control = vec![at(0.0), at(0.5), at(1.0), middle, end];
-        net(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], control)
+fn an_edge_that_comes_back_across_the_part_is_read_short_of_it() {
+    let back = |x: f64| {
+        let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let mid = |a: Point3<f64>, b: Point3<f64>| a + (b - a) * 0.5;
+        let [a, b, c, d] = [at(0.0, 0.0), at(1.0, 0.0), at(x, -1.0), at(x, 0.5)];
+        let control = vec![a, mid(a, b), b, mid(b, c), c, mid(c, d), d];
+        let (third, two) = (1.0 / 3.0, 2.0 / 3.0);
+        let knots = vec![0.0, 0.0, 0.0, third, third, two, two, 1.0, 1.0, 1.0];
+        net(knots, control)
     };
-    let short = parabola(0.3, 0.1, 0.2);
-    let away = creased(Point3::new(1.0, -1.0, 0.0));
-    let Ok(EdgeSide::Clear(clear)) = read(&short, &away) else {
-        panic!("an edge that goes on down");
-    };
-    let known = clear.known().point().point();
-    let corner = Point3::new(1.0, 0.0, 0.0);
-    let back = creased(corner + (known - corner) * 1.1);
-    let answer = read(&short, &back);
-    assert!(answer.is_err(), "{answer:?}");
+    // `5e-9` under the axis at 0.01, past the band at 0.01414.
+    let part = parabola(0.0, 1e-4, 0.5);
+    for x in [0.1, 0.024, 0.021, 0.018, 0.016] {
+        let far = read(&part, &back(x));
+        let Ok(EdgeSide::Clear(clear)) = &far else {
+            panic!("read short of {x}: {far:?}");
+        };
+        assert_eq!(clear.side(), NonzeroSign::Negative);
+        let known = clear.known().point().point();
+        // The other branch is nearer than the axis past there.
+        assert!(x - known.x > clear.known().floor(), "{x}: {known:?}");
+    }
+    let in_band = read(&part, &back(0.01));
+    assert!(
+        matches!(in_band, Err(EdgeSideRefusal::InBand(_))),
+        "{in_band:?}"
+    );
+    let past = read(&part, &back(0.0144));
+    assert!(
+        matches!(past, Err(EdgeSideRefusal::Unread(Unread::ComesBack))),
+        "{past:?}"
+    );
+}
+
+/// **A bump of either edge between two readings is not stepped over**: the
+/// one runs straight, and the other leaves along it, stands off it a
+/// quarter of the way out, crosses it, and runs level the other way over
+/// its whole far half. The middle and the end alone read that side. It is
+/// a fifth of a millimetre in a metre, so nothing but its bend shows it. The edge
+/// read is the shorter: the bump beside a long line, and the line beside a
+/// long bump.
+#[test]
+fn a_bump_of_either_edge_is_not_stepped_over() {
+    let straight = line(0.0, 2.0);
+    for up in [1.0, -1.0] {
+        let y = [0.0, 0.0, 2.0, 2.0, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5];
+        let control: Vec<_> = y
+            .iter()
+            .enumerate()
+            .map(|(k, y)| {
+                // At even speed along: the bend is the bump's alone.
+                let x = match k {
+                    0 => 0.0,
+                    10 => 1.0,
+                    k => (2 * k - 1) as f64 / 18.0,
+                };
+                Point3::new(x, up * 1e-4 * y, 0.0)
+            })
+            .collect();
+        let mut knots = vec![0.0; 3];
+        knots.extend((1..9).map(|k| f64::from(k) / 9.0));
+        knots.extend([1.0; 3]);
+        let bump = net(knots, control);
+        assert_eq!(side(&bump, &straight, "a bump"), Some(up > 0.0), "{up}");
+        let short = line(0.0, 0.95);
+        assert_eq!(side(&short, &bump, "a longer bump"), Some(up < 0.0), "{up}");
+    }
 }
 
 mod review_a;
