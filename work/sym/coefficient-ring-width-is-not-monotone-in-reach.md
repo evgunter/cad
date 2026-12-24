@@ -280,5 +280,5 @@ certificate's check that the line lies on a plane asks one identity of
 `h + s·m`, start height and slope, and freezes at 256 bits. 21 of 141 such
 splits refused that the ends' chord certifies. With a retry at 1024 bits
 none of the 34 that ran did, at about four times the time a case.
-`geom_brep`'s within-band reader now reads the two parts apart where the
-one identity stalls, at 256 bits.
+`geom_brep`'s within-band reader now asks a line's height at its two ends
+instead, an identity each, at 256 bits.

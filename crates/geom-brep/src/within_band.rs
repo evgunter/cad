@@ -13,7 +13,8 @@
 //!    first-harmonic constant of a conic against a quadric, and a conic's
 //!    offset from a plane it is parallel to. Each is the one function the
 //!    pose also reads for its other classes; here it answers *within*
-//!    alone.
+//!    alone. A line against a plane is read at its two ends
+//!    ([`line_ends_lie`]).
 //! 2. **A measured miss at fixed points** ([`MissMeter`]): one
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
@@ -21,8 +22,6 @@
 //! 3. **The enclosure**: limb 2's rounds
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
-//! 4. **A line's height over a plane, in two parts** ([`line_parts_lie`]),
-//!    where the enclosure stalls. It answers *within* alone.
 //!
 //! The reader returns no scalar: *within* carries only the margin the
 //! deciding stage read, for the row a caller mints of it. A scalar
@@ -35,7 +34,7 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
-    Sign, SpanLocate as _,
+    SpanLocate as _,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -73,11 +72,8 @@ geom_core::decisions! {
         ConeOnSurface,
         /// A measured point stands off the surface.
         Miss,
-        /// A line starts within half the band's zero of the plane.
-        LineStart,
-        /// A line rises over the plane by no more than half the band's
-        /// zero.
-        LineRise,
+        /// A line's end lies on the plane.
+        LineEnd,
     }
 }
 
@@ -214,49 +210,8 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
             limb: crate::Rung3Limb::HullValue,
             cause,
         }) => Err(BandRefusal::Gap(cause)),
-        // Only an enclosure stalls, so at a point scalar the parts are not
-        // read.
-        Err(stall @ AnalyticRung3Refusal::Stalled { .. }) => {
-            match line_parts_lie(carrier, params, surface, band) {
-                Ok(Some(margin)) => Ok(BandReading::Within { margin }),
-                _ => Err(BandRefusal::Limit(stall)),
-            }
-        }
         Err(limit) => Err(BandRefusal::Limit(limit)),
     }
-}
-
-/// **Stage 4: a line against a plane, its height read in two parts.** Over
-/// the span the line's height is its height at the start and a share, from
-/// nought to one, of its rise. So where each is within half the band's zero
-/// every point is within all of it. `None` where either is past its half,
-/// and for any other pair.
-///
-/// The enclosure's symbolic identity ([`crate::edge_nurbs::limb2`]) is of
-/// the two parts' sum over one denominator, and with full mantissas its
-/// coefficients can pass the tier's bound where neither part's do. Its
-/// number is then as wide as the box moves the line in its own plane.
-///
-/// # Errors
-///
-/// Either part's sign undecided.
-fn line_parts_lie<T: Decide>(
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-    surface: &Surface<T>,
-    band: Band,
-) -> Result<Option<MarginDiag>, Indeterminate> {
-    let Some([height, slope]) = crate::implicit::line_over_plane(surface, carrier) else {
-        return Ok(None);
-    };
-    let start = height + slope * t0;
-    let rise = slope * (t1 - t0);
-    // Doubled, so that half the band's zero is read at the zero.
-    let twice = |part: T| Margin::of(part * T::from_f64(2.0));
-    let start = decide_reported(WithinBandRead::LineStart, twice(start), band)?;
-    let rise = decide_reported(WithinBandRead::LineRise, twice(rise), band)?;
-    let lie = [start, rise].iter().all(|part| part.sign == Sign::Zero);
-    Ok(lie.then(|| start.margin.larger(rise.margin)))
 }
 
 /// **The reader's answer in the edge certificate's vocabulary**
@@ -288,7 +243,8 @@ pub(crate) fn as_limb(
 /// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
 /// a conic's first harmonic against a quadric at a constant residual
 /// ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
-/// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
+/// to ([`pose::plane_conic_offset_as`]); a line's two ends against a plane
+/// ([`line_ends_lie`]). Each but the line's is the function the pose reads for
 /// its other classes, and answers the worst of the Zeros the claim rests
 /// on: the constant's two ends, with the coaxial or parallel reading
 /// (and a cone's reach) where there is one, or the meridian deviation.
@@ -300,6 +256,9 @@ fn closed_form_lies<T: Decide>(
     band: Band,
 ) -> Option<MarginDiag> {
     let carrier = span.carrier();
+    if let geom::Curve3::Line(line) = carrier {
+        return line_ends_lie(line, span.params(), surface, band);
+    }
     let conic = carrier.conic()?;
     match surface {
         geom::Surface::Plane { frame, .. } => match pose::plane_conic_offset_as(
@@ -371,6 +330,36 @@ fn closed_form_lies<T: Decide>(
         }
         _ => None,
     }
+}
+
+/// **A line against a plane, read at its two ends.** Its height over the
+/// plane is affine in the parameter, so over the span the height is largest
+/// at an end, and the whole span lies within the band where both ends do.
+/// `None` where an end does not, and for any other surface.
+///
+/// An end's height is one number, whose identity over a box the symbolic
+/// scalar can show. The enclosure asks for the height at a free parameter:
+/// one identity of the line's start and its slope together, whose
+/// coefficients pass the tier's bound sooner.
+fn line_ends_lie<T: Decide>(
+    line: &geom::Line<T>,
+    (t0, t1): (T, T),
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<MarginDiag> {
+    let geom::Surface::Plane { frame } = surface else {
+        return None;
+    };
+    let height = geom::plane_offset(frame.origin(), frame.axis(), line.origin);
+    let slope = frame.axis().dot(line.dir.get());
+    let lies = |t: T| {
+        let end = Margin::of(height + slope * t);
+        match decide_reported(WithinBandRead::LineEnd, end, band) {
+            Ok(end) if end.sign == geom_core::Sign::Zero => Some(end.margin),
+            _ => None,
+        }
+    };
+    Some(lies(t0)?.worst(lies(t1)?))
 }
 
 /// **The measured miss's meter** against one analytic surface (C2's

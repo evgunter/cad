@@ -151,22 +151,6 @@ pub fn cone_sin_cos<U, S: Real>(half_angle: U, cross: impl FnOnce(U) -> S) -> (S
     cross(half_angle).sin_cos()
 }
 
-/// **A line's height over a plane, as its two parts**: the height at the
-/// line's origin, and the slope, by which it rises for each metre. `None`
-/// for any other pair.
-pub(crate) fn line_over_plane<T: Real>(
-    s: &Surface<T>,
-    carrier: &geom::Curve3<T>,
-) -> Option<[T; 2]> {
-    let (Surface::Plane { frame }, geom::Curve3::Line(line)) = (s, carrier) else {
-        return None;
-    };
-    Some([
-        implicit_residual(s, line.origin),
-        frame.axis().dot(line.dir.get()),
-    ])
-}
-
 /// The linearized implicit residual of `p` against `s`, in meters (the
 /// module-doc table). Zero on the surface; agrees with the signed
 /// distance to first order near it. Total: poison in, poison out; a

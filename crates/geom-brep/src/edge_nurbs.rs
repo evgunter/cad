@@ -5047,17 +5047,16 @@ mod tests {
         );
     }
 
-    /// **A line two planes cut is shown in both over a box where the whole's
-    /// identity stalls, and the box records what `f64` does.** A face through
-    /// three points of full mantissas, cut by a plane the box slides: the
-    /// line runs along the two normals' cross from where the cut meets the
-    /// face's first edge. Its height over either plane is as wide as the box
-    /// in numbers, and freezes as one expression. Read in two parts it is
-    /// nought to rounding ([`crate::within_band`]'s last stage). At `f64`
-    /// the enclosure answers and the parts are not read; either way the log
-    /// holds the reader's one answer a plane. Red with the stage left out.
+    /// **A line two planes cut is shown in both over a box, and the box
+    /// records what `f64` does.** A face through three points of full
+    /// mantissas, cut by a plane the box slides: the line runs along the two
+    /// normals' cross from where the cut meets the face's first edge. Its
+    /// height over either plane is as wide as the box in numbers, and at a
+    /// free parameter it freezes as an expression; at each end it is the zero
+    /// form ([`crate::within_band`]'s first stage). Red with a line left to
+    /// the enclosure.
     #[test]
-    fn a_line_two_planes_cut_is_read_in_two_parts_where_the_whole_stalls() {
+    fn a_line_two_planes_cut_is_shown_in_both_over_a_box() {
         // One body at both scalars, and no bound of its own to name them by.
         macro_rules! certified {
             ($scalar:ty, $a:expr) => {{
@@ -5113,16 +5112,12 @@ mod tests {
             }};
         }
         let mut boxed = None;
-        let (result, limb2) = over_the_box(|a| {
+        let (result, _) = over_the_box(|a| {
             let (result, log): (_, Vec<_>) = certified!(SymI, a);
             boxed = Some(log);
             result
         });
         assert_eq!(result, Ok(()));
-        assert!(
-            limb2.iter().any(|d| d.sign.is_none()),
-            "the premise, that the whole stalls: {limb2:?}"
-        );
         let point: (_, Vec<_>) = certified!(f64, 1.0);
         assert_eq!(
             point,
@@ -5134,16 +5129,16 @@ mod tests {
         assert_eq!(boxed, Some(point.1), "one record");
     }
 
-    /// **A line's slope to a plane is worth its rise over the run.** The
-    /// line starts in the plane at every member of the box, where its height
-    /// is wide only as numbers, and leaves it by `1e-10` a metre: at 50 m it
-    /// is `5e-9` off, past the band's zero, though the slope lies well
-    /// inside it. The same line without the slope certifies, and with it
-    /// over 1 m. Red with the slope read bare ([`crate::within_band`]'s last stage).
+    /// **Both ends of a line are asked.** The line crosses the plane at its
+    /// origin at every member of the box, where its height is wide only as
+    /// numbers, and leaves it by `1e-10` a metre: over 1 m it lies in the
+    /// plane, and at 50 m it is `5e-9` off, past the band's zero, whichever
+    /// end that is. Red with either end left out ([`crate::within_band`]'s
+    /// first stage).
     #[test]
-    fn a_line_leaving_its_plane_slowly_is_read_over_its_run() {
+    fn a_line_leaving_its_plane_slowly_is_read_at_both_ends() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let along = |slope: f64, run: f64| {
+        let along = |slope: f64, (from, to): (f64, f64)| {
             let (result, _) = over_the_box(|a| {
                 let plane = geom::Surface::Plane {
                     frame: geom::Frame::new(
@@ -5155,43 +5150,19 @@ mod tests {
                 let start = geom_core::Point3::new(lit(0.8) * a, lit(0.6) * a, lit(0.0));
                 let dir = direction(0.8 + 0.6 * slope, 0.6 - 0.8 * slope, 0.0);
                 let line = geom::Curve3::line(start, geom_core::UnitVec3::checked(dir));
-                analytic_edge_limbs(&line, (lit(0.0), lit(run)), &plane, &plane, band)
+                analytic_edge_limbs(&line, (lit(from), lit(to)), &plane, &plane, band)
             });
             result
         };
-        assert_eq!(along(0.0, 50.0), Ok(()));
-        assert_eq!(along(1e-10, 1.0), Ok(()));
-        let far = along(1e-10, 50.0);
-        assert!(
-            matches!(far, Err(AnalyticRung3Refusal::Stalled { .. })),
-            "{far:?}"
-        );
-    }
-
-    /// **Each part has half the band's zero, and no more.** Over the box the
-    /// line starts within `0.8e-9` of the wall and rises within `0.8e-9` over
-    /// its metre, both under the band's zero, and at the box's ends it stands
-    /// `1.6e-9` off. At half the size it certifies. Red with either part held
-    /// to the whole zero ([`crate::within_band`]'s last stage).
-    #[test]
-    fn a_line_whose_two_parts_each_fill_the_band_is_not_within_it() {
-        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let along = |start: f64, rise: f64| {
-            let (result, _) = over_the_box(|a| {
-                let share = (a - lit(1.0)) * lit(2.0);
-                let from = geom_core::Point3::new(lit(0.0), share * lit(start), lit(0.0));
-                let dir = geom_core::Vec3::new(lit(1.0), share * lit(rise), lit(0.0));
-                let line = geom::Curve3::line(from, geom_core::UnitVec3::checked(dir));
-                analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &wall(), &wall(), band)
-            });
-            result
-        };
-        assert_eq!(along(0.4e-9, 0.4e-9), Ok(()));
-        let off = along(0.8e-9, 0.8e-9);
-        assert!(
-            matches!(off, Err(AnalyticRung3Refusal::Stalled { .. })),
-            "{off:?}"
-        );
+        assert_eq!(along(0.0, (0.0, 50.0)), Ok(()));
+        assert_eq!(along(1e-10, (0.0, 1.0)), Ok(()));
+        for run in [(0.0, 50.0), (-50.0, 0.0)] {
+            let far = along(1e-10, run);
+            assert!(
+                matches!(far, Err(AnalyticRung3Refusal::Stalled { .. })),
+                "{far:?}"
+            );
+        }
     }
 
     /// **The stall, where nothing is measured** (C2's enclosure arm): a
