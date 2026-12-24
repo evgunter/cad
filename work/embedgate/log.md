@@ -2385,3 +2385,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 16:15Z **PR 10466 is in main** (0cbac4b5a0, by hand: the one red is main's thin slab at 1e-6): a plane is read along a spline wall's own image of their edge. Its hosted slow job was still running.
 
 2026-12-24 16:19Z **PR 10333 in its new form read and accepted** (14ac40e357): where a smaller cell would help both faces, the walk halves the one whose reading names an axis. No figures of its own; 316,303 splits to 68,571 over 308 solids, none takes more, two go from a spent budget to embedded. No further review: it chooses a cut, never a verdict. Merges when hosted (one slow-list entry to come out first). PR 10410 is compiling on main to be merged by hand; its reds are main's.
+
+2026-12-24 16:21Z **PR 10500 (ties at one point key without a record) reviewed: APPROVE-WITH-FIXES**, no wrong certificate. It frees a body today: a block with two drum cavities touching at a rim point finishes where it refused. Fixes: that body as the positive row, a must-refuse row that sees the tie's side, false texts. PR 10333 waits for its hosted tests.
