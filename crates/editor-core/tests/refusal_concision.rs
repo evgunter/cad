@@ -13,11 +13,13 @@ use crate::fixture::{Recorder, ang, len, revolve_about};
 
 use editor_core::{LoopProgram, Node, ProfileProgram};
 
-/// A cone frustum (a full revolve about `y`) unioned with a block that
-/// straddles its slanted wall: the block's faces along the axis cut the
-/// cone face in hyperbolas, which the Boolean refuses at the frame, so
-/// this is the refusal the sentence below is about.
-fn cone_block_union_refusal() -> String {
+/// **A block across a cone's slanted wall unions, through the public
+/// document doors.** The frustum (a full revolve about `y`, radius
+/// `1 − 0.6·y`) and a block straddling its wall, whose faces along the
+/// axis cut the cone in hyperbolas: the union's volume is the two less
+/// the overlap, `∬ (√(R² − z²) − ½) dz dy` over the block's section.
+#[test]
+fn a_block_across_a_cones_wall_unions_through_the_document() {
     let mut r = Recorder::new();
     let cone_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
@@ -51,24 +53,49 @@ fn cone_block_union_refusal() -> String {
         members: editor_core::Bodies::spelled(vec![cone.into(), block.into()]),
     });
     let ev = eval::<f64>(&r.doc);
-    match crate::fixture::own_failure(&ev, union) {
-        Some(e) => e.to_string(),
-        None => panic!(
-            "the cone × block union must refuse; got {:?}",
-            ev.stand(union)
-        ),
-    }
+    let Some(editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. })) =
+        ev.value(union).map(|v| &v.payload)
+    else {
+        panic!("the cone × block union builds: {:?}", ev.stand(union));
+    };
+    let tol = geom_core::Tol::witness();
+    let measured = topo::test_support::pinned_volume(
+        "the union",
+        &topo::test_support::finished("the union", body.body().clone(), tol),
+        tol,
+    );
+    let n = 400;
+    let mid = |k: i32, from: f64, by: f64| from + by * (f64::from(k) + 0.5) / f64::from(n);
+    let overlap = (0..n)
+        .flat_map(|i| (0..n).map(move |j| (i, j)))
+        .map(|(i, j)| {
+            let (radius, z) = (1.0 - 0.6 * mid(i, 0.4, 0.2), mid(j, -0.25, 0.5));
+            (radius * radius - z * z).sqrt() - 0.5
+        })
+        .sum::<f64>()
+        * (0.2 * 0.5)
+        / f64::from(n * n);
+    let want = 0.52 * std::f64::consts::PI + 0.1 - overlap;
+    assert!(
+        (measured.volume - want).abs() <= measured.volume_pad + 1e-6,
+        "the union: {} ± {:e} against {want}",
+        measured.volume,
+        measured.volume_pad
+    );
 }
 
-/// **The worked example**: two solids joined where a cone face meets a
-/// plane face, built through the public document doors. The sentence
-/// names the faces and the conic in the user's terms and ends on the
-/// recourse. The length claim is not pinned here but by
+/// **The worked example**: a cone face met by a plane face along an open
+/// conic whose arc cannot be written. The sentence names the faces and
+/// the conic in the user's terms and ends on the recourse. The length
+/// claim is not pinned here but by
 /// [`every_rewritten_boolean_refusal_renders_within_the_budget`], over
 /// every arm.
 #[test]
-fn the_cone_plane_union_refusal_names_the_conic_and_ends_on_its_recourse() {
-    let msg = cone_block_union_refusal();
+fn the_open_conics_refusal_names_the_conic_and_ends_on_its_recourse() {
+    let msg = rendered_boolean_refusals()
+        .into_iter()
+        .find_map(|(name, text)| (name == "GermSectionOpenConic").then_some(text))
+        .expect("the arm is rendered");
     assert!(
         msg.contains(
             "the Boolean op refused: a flat face of one part cuts a cone face of the other \

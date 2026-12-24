@@ -502,7 +502,7 @@ fn the_bite_rides_the_carried_cone_cylinder_section() {
 fn a_bite_builds(
     b: &AtRestBody<f64>,
     want: f64,
-    op: fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>,
+    op: impl Fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>,
 ) {
     let tol = Tol::witness();
     let (c, _) = cone(None);
