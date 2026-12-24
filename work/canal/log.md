@@ -221,3 +221,10 @@ tolerance study that moved (215 leaves certify where 211 did); its author
 is on them and has to defend the count. The tee's cap has a cloud lane of
 its own waiting for a machine (canal/rod-cap). All else is in fix passes,
 except the growth's second review.
+
+PR 10369, the reviewer's second look: M1 and M2 are cured, their proofs
+hold, and two holes of the same class are found in the reach. Past a cone's
+apex the band is lost and an invalid body passes tier 3 (a chamfer between
+two coaxial cones, which this PR first makes), and the chord cut takes a
+sliver behind a gentle crest's edge (refused late, with an untrue message).
+Both are in the fix pass; the same reviewer confirms them.
