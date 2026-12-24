@@ -599,7 +599,8 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     ///
     /// The centres that stand deepest are then moved on, by steps no
     /// longer than they stand deep, so none leaves the piece of the plane
-    /// that it is in.
+    /// that it is in. A step grows with the depth until one finds nothing
+    /// deeper, so that a centre beside an edge comes to the middle.
     fn deepest(&self, outlines: &[Outline<'_, T>]) -> Vec<(T, Point3<T>)> {
         let depth = |q| {
             let (first, rest) = outlines
@@ -650,7 +651,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         deep.into_iter()
             .flat_map(|(_, deep)| deep)
             .map(|(mut deep, mut q)| {
-                let mut step = deep;
+                let (mut step, mut halved) = (deep, false);
                 for _ in 0..HALVED {
                     let mut moved = false;
                     for way in ways {
@@ -662,7 +663,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                         }
                     }
                     if !moved {
-                        step = step * T::lit(lit!(0.5));
+                        (step, halved) = (step * T::lit(lit!(0.5)), true);
+                    } else if !halved {
+                        step = deep;
                     }
                 }
                 (deep, q)
