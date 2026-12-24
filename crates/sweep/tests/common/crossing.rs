@@ -37,6 +37,7 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::FateRead>,
     of::<topo::InsertRead>,
     of::<topo::GermJoinRead>,
+    of::<topo::GermJoinUnraisedRead>,
     of::<topo::NodeRead>,
     of::<topo::NodeUnraisedRead>,
     of::<topo::BooleanOpsRead>,
@@ -47,6 +48,7 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::SlitRead>,
     of::<topo::StretchReadingRead>,
     of::<topo::VertexGlueRead>,
+    of::<topo::VertexGlueUnraisedRead>,
     of::<topo::ZipRead>,
 ];
 
@@ -68,8 +70,8 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::ReduceRead::SheetsPartStraddle.erased(),
     topo::ReduceRead::SplineSheetOffCarrier.erased(),
     topo::ReduceRead::ConeRootNappe.erased(),
-    topo::SectorPairRead::DividerSection.erased(),
-    topo::SectorPairRead::BoundSideOfLocus.erased(),
+    topo::SectorUnaskedRead::DividerSection.erased(),
+    topo::DeclaredSectorRead::BoundSideOfLocus.erased(),
     topo::SectorPairRead::Wall.erased(),
     topo::SectorPairRead::GermTiePlane.erased(),
     topo::SectorPairRead::RunsIntoBend.erased(),

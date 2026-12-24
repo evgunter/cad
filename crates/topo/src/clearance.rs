@@ -7555,7 +7555,7 @@ fn past_line(
         (Interval::from_bounds(a, a), Interval::from_bounds(b, b)),
     )
     .ok()?;
-    let (_, far) = piece.distance_range(&geom::cover::Site::Point(v));
+    let far = piece.farthest_from(&geom::cover::Site::Point(v));
     far.ends()?;
     Some(Past { rest: kept, far })
 }
