@@ -167,11 +167,10 @@ struct Cut<'a, T: geom_core::Real> {
 
 impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
     /// Whether the wedge along the edge the cut would leave is a tangency
-    /// (module docs): read from above at `far`, and from
-    /// below at `known`, a point of the face on that edge. The face's
-    /// outward normal is `normal` at both, and `ruling` the face's through
-    /// them; `along` is the edge's direction, asked only once the plane is
-    /// not read tangent.
+    /// (module docs): read from above at `far`, and from below at `known`,
+    /// a point of the face on that edge. The face's outward normal is
+    /// `normal` at both, and `ruling` the face's through them; `along` is
+    /// the edge's direction, asked only once the plane is not read tangent.
     fn leaves_a_knife_along(
         &self,
         (normal, ruling): (OutwardNormal<T>, UnitVec3<T>),
@@ -205,6 +204,8 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
             // points to.
             let facing = self.plane.normal.get().dot(normal.vec());
             let facing = Margin::levered(facing, self.reach.above());
+            // question-mark: which — the sign names which of the two wedges is
+            // the thin one.
             let thin = decide(SIDE, facing, self.band).map_err(SectorReading::Escalated)?;
             if PlaneSide::of_sign(thin) != side.opposite() {
                 return Err(reading);
@@ -241,9 +242,7 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
     /// plane shows it.
     fn leans_along(&self, ruling: UnitVec3<T>, at: Point3<T>) -> bool {
         let lean = self.plane.normal.get().dot(ruling.get());
-        let run = |p: &geom_brep::KnownPoint<T>| (p.point() - at).dot(ruling.get()).abs();
-        let known = self.reach.region().known().iter().map(run);
-        let far = Lever::of_consumed_extent(known.fold(T::zero(), T::max));
+        let far = self.reach.region().known_run_along(at, ruling);
         let lean = decide_magnitude(LEAN_KNOWN, Margin::levered(lean.abs(), far), self.band);
         matches!(lean, Ok(Magnitude::Positive))
     }

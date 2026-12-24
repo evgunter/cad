@@ -28,8 +28,6 @@
 
 use std::sync::Arc;
 
-use geom::Line;
-use geom::cover::Around;
 use geom_brep::claim::{All, AllOnSideOrZero, AllRefused, AllZero, OnSideRefused, SomeNonzero};
 use geom_brep::{OutwardNormal, ParallelSense, Reach};
 use geom_core::{
@@ -292,27 +290,17 @@ impl<T: Real> SectorReach<T> {
 
     /// **How far the face reaches from the line through `at` along
     /// `ruling`, and how far from `at` along it**, each the farthest any
-    /// of its cover's points stands: the levers of
-    /// a Zero acted on over the face.
+    /// of its cover's points stands: the levers of a Zero acted on over the
+    /// face.
     pub(super) fn across_and_along(
         &self,
         at: Point3<T>,
         ruling: UnitVec3<T>,
     ) -> (Lever<T>, Lever<T>) {
-        let Some(region) = self.region().region() else {
+        let Some(reach) = self.region().across_and_along(at, ruling) else {
             unreachable!("a face's region holds its cover");
         };
-        let line = Line {
-            origin: at,
-            dir: ruling,
-        };
-        let (_, across) = region.held().range_about(&Around::Line(line));
-        let (lo, hi) = geom_brep::extent::cover_range_from(region.held(), at, ruling.get());
-        let along = lo.abs().max(hi.abs());
-        (
-            Lever::of_consumed_extent(across),
-            Lever::of_consumed_extent(along),
-        )
+        reach
     }
 }
 

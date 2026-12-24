@@ -2307,6 +2307,35 @@ impl<T: Real> Reach<T> {
     pub fn known(&self) -> &[KnownPoint<T>] {
         self.region().map_or(&[], Region::known)
     }
+
+    /// **How far the points known on the region stand from `at` along
+    /// `dir`**, the farthest of them, either way: a run of the region along
+    /// a line, from below. Zero where no point is known.
+    #[must_use]
+    pub fn known_run_along(&self, at: Point3<T>, dir: UnitVec3<T>) -> Lever<T> {
+        let along = |p: &KnownPoint<T>| (p.point() - at).dot(dir.get()).abs();
+        Lever::of_consumed_extent(self.known().iter().map(along).fold(T::zero(), T::max))
+    }
+
+    /// **How far the region reaches from the line through `at` along `dir`,
+    /// and how far from `at` along it**, either way, each from above over
+    /// its cover. `None` for a ball or a measured length, which hold no
+    /// cover.
+    #[must_use]
+    pub fn across_and_along(
+        &self,
+        at: Point3<T>,
+        dir: UnitVec3<T>,
+    ) -> Option<(Lever<T>, Lever<T>)> {
+        let held = self.region()?.held();
+        let line = Line { origin: at, dir };
+        let (_, across) = held.range_about(&Around::Line(line));
+        let (lo, hi) = cover_range_from(held, at, dir.get());
+        Some((
+            Lever::of_consumed_extent(across),
+            Lever::of_consumed_extent(lo.abs().max(hi.abs())),
+        ))
+    }
 }
 
 impl<T: SpanLocate> Reach<T> {
