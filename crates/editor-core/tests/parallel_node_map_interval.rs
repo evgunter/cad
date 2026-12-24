@@ -27,7 +27,8 @@
 
 use crate::fixture::{on_pool, two_blocks_and_their_union};
 
-use editor_core::{CancelToken, EvalOptions, Evaluation, NodeStanding, eval::ContentKey, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, NodeStanding, eval::ContentKey};
 use geom_core::k_stats::Verdict;
 use geom_core::sym::report::{DecisionShape, start_shape_report, take_shape_report};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRules, Tol};
