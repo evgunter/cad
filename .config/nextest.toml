@@ -2204,6 +2204,9 @@ failure-output = "immediate-final"
 # gate's build, PR 10029's kernel shard, scaled):
 #    0.29 s  topo injective::presentation_rows::mirrored_and_recharted_wedges_never_certify_a_meeting
 #    0.27 s  topo spline_region::rows::a_spline_faces_stations_read_on_its_own_chart
+# A spline ending past its seam, on the donut in the moved ball (PR 10207; this box, topo at opt 1, beside other work):
+#   47 s     sweep::all germ_sphere_torus_placements::a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded
+#   44 s     sweep::all germ_sphere_torus_placements::the_donut_in_the_moved_ball_is_embedded_whole
 # An obtuse corner read over its line's own axis (PR 10091; this box, dev, beside other work):
 #    0.79 s  topo injective::presentation_rows::a_cell_across_the_line_from_an_obtuse_corner_is_parted
 #    0.65 s  topo injective::presentation_rows::an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on
@@ -2908,6 +2911,7 @@ not (
   (binary_id(sweep::all) & test(=germ_sphere_torus_placements::a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded)) |
   (binary_id(sweep::all) & test(=germ_sphere_torus_placements::a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded)) |
   (binary_id(sweep::all) & (test(=germ_sphere_torus_placements::a_ball_and_a_half_wall_sharing_one_half_of_their_section_are_embedded) | test(=germ_sphere_torus_placements::two_half_walls_sharing_one_half_of_their_section_are_embedded))) |
+  (binary_id(sweep::all) & (test(=germ_sphere_torus_placements::a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded) | test(=germ_sphere_torus_placements::the_donut_in_the_moved_ball_is_embedded_whole))) |
   (binary_id(topo) & (test(=injective::presentation_rows::shared_run_rows::a_run_presents_the_faces_part_of_the_cell_on_random_edges) | test(=injective::presentation_rows::shared_run_rows::a_second_crossing_beside_the_junction_is_not_parted))) |
   (binary_id(topo) & (test(=injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs) | test(=injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters) | test(=injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap))) |
   (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::at_interval::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::cap_rows::a_cap_past_the_band_clears_and_one_within_it_refuses_on_three_charts) | test(=near_run_bodies::cap_rows::the_cap_scan_clears_past_the_band_on_every_chart_free_of_the_count) | test(=near_run_bodies::cap_rows::a_point_off_the_cap_is_no_witness_for_it) | test(=revolved_notch_bodies::at_f64::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_interval::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold) | test(=revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold) | test(=revolved_notch_bodies::at_f64::rows::a_refusal_the_asks_hold_is_never_lifted_by_the_walk) | test(=revolved_notch_bodies::at_interval::rows::a_refusal_the_asks_hold_is_never_lifted_by_the_walk))) |
