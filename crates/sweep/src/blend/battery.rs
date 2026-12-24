@@ -361,7 +361,7 @@ impl<T: Bounds> NotRegulated<T> {
         match why {
             Unregulated::Escalated(source) => escalated(source),
             Unregulated::Straight { verdict, ball } => irregular(
-                ClassifiedMargin::of(geom::RadiusMint::BlendCylinder.key(), verdict, band),
+                ClassifiedMargin::of(geom::RadiusMint::BlendCylinder.erased(), verdict, band),
                 ball,
             ),
             Unregulated::Spine { miss, ball } => match miss {
@@ -389,7 +389,11 @@ impl<T: Bounds> NotRegulated<T> {
                             margin: measured(margin),
                         };
                         irregular(
-                            ClassifiedMargin::of(geom::RingConvention::Ring.key(), decided, band),
+                            ClassifiedMargin::of(
+                                geom::RingConvention::Ring.erased(),
+                                decided,
+                                band,
+                            ),
                             ball,
                         )
                     }
@@ -1234,7 +1238,7 @@ pub(crate) fn corner_arm<T: Real>(radius: T) -> Lever<T> {
 /// The fold's decided sign as a link's [`ClassifiedMargin`]: the
 /// reading `predicate` decided, positive on a convex link.
 pub(super) fn decided_as(
-    predicate: &'static str,
+    predicate: geom_core::Predicate,
     convexity: Convexity,
     reading: MarginDiag,
     band: Band,
@@ -1322,7 +1326,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
             convexity, margin, ..
         } => (
             convexity,
-            decided_as(geom_brep::WedgeRead::Sign.key(), convexity, margin, band),
+            decided_as(geom_brep::WedgeRead::Sign.erased(), convexity, margin, band),
             Branch::Rim,
         ),
         geom_brep::WedgeVerdict::Seam { margin, .. } => {
@@ -1331,7 +1335,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
                     sign: Sign::Zero,
                     margin: reading,
                 };
-                ClassifiedMargin::of(geom_brep::WedgeRead::Wedge.key(), decided, band)
+                ClassifiedMargin::of(geom_brep::WedgeRead::Wedge.erased(), decided, band)
             });
             return Ok(Resolved::Smooth(edge, margin));
         }
@@ -1365,7 +1369,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
             (
                 convexity,
                 decided_as(
-                    geom_brep::WedgeRead::CuspSide.key(),
+                    geom_brep::WedgeRead::CuspSide.erased(),
                     convexity,
                     margin,
                     band,
@@ -2348,7 +2352,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
                     };
                     let convexity = Convexity::Concave;
                     let convexity_margin = decided_as(
-                        geom_brep::WedgeRead::CuspSide.key(),
+                        geom_brep::WedgeRead::CuspSide.erased(),
                         convexity,
                         measured(n_a.dot(n_b)),
                         band,

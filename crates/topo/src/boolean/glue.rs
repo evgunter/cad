@@ -762,7 +762,7 @@ fn coincidence_site(
 /// pairs a box sweep offers depends on the frame, and whether two faces
 /// meet does not. A row is kept where the faces meet whether or not the
 /// decision shaped the result: two faces meeting at one corner keep
-/// theirs (`intent/a-face-pair-row-only-where-its-decision-shaped-the-result`).
+/// theirs (`honejoin/a-face-pair-row-only-where-its-decision-shaped-the-result`).
 /// Rows of any other shape are kept as they are. Returns the kept rows'
 /// indices in `rows`, ascending.
 pub(crate) fn touched<T: geom_core::Real>(

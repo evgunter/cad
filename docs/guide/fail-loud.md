@@ -349,7 +349,7 @@ second is usually the one that tells you the repair.
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Formula, Node, Open, Start, evaluate, m, rad
+from pncad import Doc, EvaluationError, Formula, Node, Open, Pose2Def, Start, evaluate, m, rad
 
 
 def revolved(x0, angle):
@@ -361,11 +361,8 @@ def revolved(x0, angle):
         .line_to((x0 * m, 1 * m))
         .line_to(Start)
     )
-    axis = (
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
-    )
-    node = doc.insert(Node.revolve(doc.insert(Node.profile(square)), *axis, Formula.literal(angle)))
+    axis = Pose2Def.moved("y")
+    node = doc.insert(Node.revolve(doc.insert(Node.profile(square)), axis, Formula.literal(angle)))
     try:
         evaluate(doc).value(node)
         raise AssertionError("expected a typed refusal")
