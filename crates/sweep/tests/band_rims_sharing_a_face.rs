@@ -206,34 +206,31 @@ fn same_cells<T: Decide + Bounds>(what: &str, a: &Body<T>, b: &Body<T>) {
     }
 }
 
-/// Whether the pair is left out at `Interval` at ε = 1e-12, because one
-/// of its rims refuses there blended by itself
+/// Whether one of `rims` refuses blended by itself, at `Interval` at the
+/// least ε, where some do
 /// (`work/band/some-closed-rims-refuse-at-interval-at-eps-1e-12.md`,
-/// `work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
-/// What is still held is that the pair does not build either.
+/// `work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`);
+/// the row then stands `what_is_left_out` down.
 fn left_out<T: Decide + Bounds + topo::AtRestPolicy>(
     what: &str,
     verb: Verb,
     body: &Body<T>,
     rims: [&[EdgeKey]; 2],
     size: f64,
+    what_is_left_out: &str,
 ) -> bool {
-    if !tightest_interval::<T>() || rims.iter().all(|rim| verb.run(body, rim, size).is_ok()) {
-        return false;
+    let out = tightest_interval::<T>() && rims.iter().any(|rim| verb.run(body, rim, size).is_err());
+    if out {
+        stood_down(what, what_is_left_out);
     }
-    assert!(
-        verb.run(body, &rims.concat(), size).is_err(),
-        "{what}: built, though one of its rims refuses alone"
-    );
-    stood_down(
-        what,
-        "that the two rims blend in one call: one of them refuses alone",
-    );
-    true
+    out
 }
 
+/// What [`left_out`] leaves out of a pair that refuses.
+const THE_CALL: &str = "that the two rims blend in one call: one of them refuses alone";
+
 /// **The two rims `a` and `b` blend in one call**, requested in either
-/// order, as in two calls in either order, each at `dv`, or the pair is
+/// order, as in two calls in either order, each at `dv`, less what is
 /// [`left_out`].
 fn composes<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
@@ -243,18 +240,21 @@ fn composes<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     (size, dv): (f64, f64),
 ) {
     let what = format!("{what}, {verb:?} at {}", core::any::type_name::<T>());
-    if left_out(&what, verb, body, [a, b], size) {
-        return;
-    }
     let edges = [a, b].concat();
-    let one = verb
-        .run(body, &edges, size)
-        .unwrap_or_else(|e| panic!("{what}: one call builds, got {:?}", e.error));
+    let one = match verb.run(body, &edges, size) {
+        Ok(one) => one,
+        Err(_) if left_out(&what, verb, body, [a, b], size, THE_CALL) => return,
+        Err(e) => panic!("{what}: one call builds, got {:?}", e.error),
+    };
     let (v1, w1) = check(&what, body, &edges, &one, dv);
     let turned = verb
         .run(body, &[b, a].concat(), size)
         .unwrap_or_else(|e| panic!("{what}, b before a: builds, got {:?}", e.error));
     same_cells(&what, &one.body, &turned.body);
+    let calls = "the two calls in sequence: one of the rims refuses alone";
+    if left_out(&what, verb, body, [a, b], size, calls) {
+        return;
+    }
     for (order, [first, second]) in [("a then b", [a, b]), ("b then a", [b, a])] {
         let what = format!("{what}, {order}");
         let mid = verb
@@ -512,18 +512,17 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
                     "{what}, {verb:?}, {gap:e} between the bands, at {}",
                     core::any::type_name::<T>()
                 );
-                if gap > 0.0 && left_out(&what, verb, &body, [&a, &b], SIZE) {
-                    continue;
-                }
                 match verb.run(&body, &edges, SIZE) {
                     Ok(out) => {
                         assert!(gap > 0.0, "{what}: built");
                         check(&what, &body, &edges, &out, dv);
                     }
-                    Err(e) => {
-                        assert!(gap <= 0.0, "{what}: refused, {:?}", e.error);
-                        met_at_a_meter(&what, &e.error);
-                    }
+                    Err(e) if gap > 0.0 => assert!(
+                        left_out(&what, verb, &body, [&a, &b], SIZE, THE_CALL),
+                        "{what}: refused, {:?}",
+                        e.error
+                    ),
+                    Err(e) => met_at_a_meter(&what, &e.error),
                 }
             }
         }

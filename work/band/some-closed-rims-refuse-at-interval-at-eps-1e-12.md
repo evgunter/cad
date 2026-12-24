@@ -28,9 +28,15 @@ So the enclosures at these radii are a little wider than the band. Which
 terms carry the width is not measured. The mixed rim's own refusal there is
 `every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12`.
 
+**At the tree's least ε since** (1.37e-12, `.config/least-eps`) the pairs'
+chamfers refuse, at `f64` they still build, and the disc's top still
+refuses filleted alone. That disc's top and the window's rim filleted in
+one call build there, though, and certify. Why the join reads the seam in
+the one body and not in the other is not measured.
+
 **What it leaves out.** `band_rims_sharing_a_face::left_out` stands a pair
-down there where one of its rims refuses alone, holding only that the
-pair does not build either. So at `Interval` at ε = 1e-12 no chamfer pair
-is asserted: not the boss, the counterbore's step, the disc of radius 1.5
-with the rounded window through it, the boss over the lug, nor the discs
-of the tight rows. Of the fillets, only the tight rows' disc is left out.
+down where the pair refuses and one of its rims refuses alone; a pair that
+builds is held to every check that does not need the two calls. So at
+`Interval` at the least ε no chamfer pair is asserted: not the boss, the
+counterbore's step, the disc of radius 1.5 with the rounded window through
+it, the boss over the lug, nor the discs of the tight rows.
