@@ -3144,10 +3144,13 @@ Notes (verified honest, kept for the design conversation):
   body's largest `|coordinate|` (the box bounds each coordinate,
   `[tolerance.units]`): two lengths in metres, so the margin is a length
   and the band is the linear one, as D4 asks. It
-  is the one decision measured against a FIXED extent, the session box
+  is a decision measured against a FIXED extent, the session box
   (DESIGN `[tolerance.epsilon]`), not against the model's own geometry.
   So it does not scale with the model: at a millimetre and at a metre
   it reads about `SESSION_BOX_EXTENT` both times, a twin ratio near 1.
-  That is its dimension, not a defect. The model-scale twin suites
-  (`topo`'s `rim_dim_boolean_twins`) list it in `KNOWN_NONLINEAR`,
+  That is its dimension, not a defect. `SessionBoxRead::StoredReach`
+  (`geom-brep/src/session_box.rs`, `stored_past_reach`) is the same of
+  what a carrier stores: the scaled box's half-extent less how far a
+  stored point reaches. The model-scale twin suites
+  (`topo`'s `rim_dim_boolean_twins`) list both in `KNOWN_NONLINEAR`,
   citing this note.
