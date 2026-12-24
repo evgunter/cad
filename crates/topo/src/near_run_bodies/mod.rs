@@ -4,8 +4,8 @@ mod at_f64;
 mod at_interval;
 
 /// **The wholeness ask on a cap whose whole boundary is the rim it
-/// shares**, read by the two asks alone ([`crate::clearance::AsksOf`],
-/// no walk), at `f64`.
+/// shares**, read by the asks beside a shared cell alone
+/// ([`crate::clearance::AsksOf`], no walk), at `f64`.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod cap_rows {
@@ -20,7 +20,7 @@ mod cap_rows {
         crate::test_support_fixtures::sphere_cap_framed(h - 1.0, frame, Tol::witness())
     }
 
-    /// The two asks of a cap ([`cap`]) and its rim's disc, asked disc
+    /// The asks of a cap ([`cap`]) and its rim's disc, asked disc
     /// first and cap first: the cap's two vertices and two edges all lie
     /// on the rim the disc shares, so the cap has no part beside the
     /// disc and only the wholeness ask reads it.
@@ -39,7 +39,7 @@ mod cap_rows {
         })
     }
 
-    /// The two asks of the cap `h` deep, its sphere charted by `frame`
+    /// The asks of the cap `h` deep, its sphere charted by `frame`
     /// ([`asks_on`]).
     fn asks_in(h: f64, frame: Frame<f64>) -> [Option<EngineRefusal>; 2] {
         asks_on(cap(h, frame), h)

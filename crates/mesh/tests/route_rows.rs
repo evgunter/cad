@@ -125,7 +125,7 @@ fn try_ball_less_a_tilted_slab(x0: f64, theta: f64) -> Result<Body<f64>, topo::B
 /// A ball less a tilted slab for the K corpus, or `None` where the cut
 /// refuses: it refuses only escalated on its section edge's departure
 /// from its partner (`Coincidence(SectorSide, …)` on
-/// `geom_brep::WallRead::Departure`), the pose's own band question, and the row
+/// `topo::SectorPairRead::FaceDeparture`), the pose's own band question, and the row
 /// stands that body down saying so. Any other refusal is red.
 fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
     match try_ball_less_a_tilted_slab(x0, theta) {
@@ -144,9 +144,9 @@ fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
                 measured
                     && matches!(e, topo::BooleanError::Escalated { .. })
                     && read.contains("SectorSide")
-                    && read.contains(geom_brep::WallRead::Departure.key()),
+                    && read.contains(topo::SectorPairRead::FaceDeparture.key()),
                 "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
-                 x0 0.3 turned 0.3 at ε 1e-6, escalated on geom_brep::WallRead::Departure; got {e:?}",
+                 x0 0.3 turned 0.3 at ε 1e-6, escalated on topo::SectorPairRead::FaceDeparture; got {e:?}",
                 Tol::witness().eps()
             );
             test_utils::vacuity::stood_down(

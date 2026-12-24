@@ -132,7 +132,7 @@ fn witnessed(
 /// Red against: a resolver with no arm for the pair
 /// (`CertifyError::Unimplemented`); the wall's image built on a uniform
 /// chain of eight spans with no knot taken where it misses
-/// (`carrier_image::IMAGE_ROUNDS` 0), which misses the arc's bend in the
+/// (`carrier_image::UNBROKEN_ROUNDS` 0), which misses the arc's bend in the
 /// chart; limbs 1 and 2 read against one surface
 /// alone, which leaves an arc a thousand ε off the other to the tube.
 #[test]
