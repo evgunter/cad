@@ -38,16 +38,30 @@ No run separates that PR from the others of its range.
 **Why no check showed it.** The row is in the slow set, which a pull request's
 checks do not run.
 
-**`cut_cylinder` launders `Crossing` too** (CONIC's cross-program
-sitting, PR 10386, 2026-12-24). `revalue_corpus::revalue_cut_cylinder`
-reads `geom_brep::ContactRead::Crossing` as laundered at the default ε,
-1e-6 and 1e-12, on main `b28cc627a4` merged into PR 10386's branch, with
-that branch's `run_from` and with the one before it alike: `compared: 3095`,
-`flips: []`, `mode: Some(Apart)`, `ContactRead::Crossing` decided 296 times.
-On the branch at main `a4f1530b0b` it compared 3091 and laundered nothing. Between the two mains,
-PR 10275 logs an undecided contact piece's crossing; that it is the cause
-is inferred from the four added decisions, not bisected. The row now owes
-`ContactRead::Crossing` and names this row, so a fix reds it there.
+**It is eight rows, and `Crossing` in all of them (SCALAR, 2026-12-24 06:49Z).** On main at
+`94615570618`, all sixteen slow `revalue` rows of `editor-core` at the
+default ε:
 
-`revalue_declared_tangency` at `a4f1530b0b` read `Touch` alone, as here,
-at the default ε, run alone from main's test binary (PR 10386).
+| Row | What does not re-value |
+|---|---|
+| `revalue_declared_tangency` | `Crossing` and `Touch` |
+| `revalue_a_chart_on_a_cap_tilted_at_zero` | `Crossing` |
+| `revalue_measured_web` | `Crossing` |
+| `revalue_cut_cylinder` | `Crossing` |
+| `revalue_boss_union`, and its `_apart_to_its_parting` | `Crossing` |
+| `revalue_plate_param`, and its `_apart_to_its_parting` | `Crossing` |
+
+The other eight pass. The same eight fail on PR 10173's merge with main, with
+the same decisions, so they are not that PR's. To run them, in a minute or
+three once built:
+
+`RUST_MIN_STACK=8388608 cargo nextest run --profile ci -p editor-core --no-fail-fast --ignore-default-filter -E 'test(revalue)'`
+
+**When `cut_cylinder` began (CONIC's cross-program sitting, PR 10386,
+2026-12-24).** `revalue_cut_cylinder` compared 3091 decisions and laundered
+nothing on PR 10386's branch at main `a4f1530b0b`, and 3095 with `Crossing`
+laundered, at the default ε, 1e-6 and 1e-12, at main `b28cc627a4`, with
+that branch's `run_from` and the one before it alike. Between the two mains
+PR 10275 logs an undecided contact piece's crossing; that it is the cause is
+inferred from the four added decisions, not bisected. PR 10386 unpins that
+row and has it owe `Crossing` to this row, so a fix reds it there.

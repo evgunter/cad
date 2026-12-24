@@ -7,7 +7,7 @@ opened: 2026-12-14
 closed: 2026-12-24
 branch: conic/cut-cylinder-apart-at-anchor
 pr: 10386
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -48,8 +48,9 @@ on ε, which is against the file's premise that "what flips, and where two
 builds part, is the same at every ε".
 
 Related, the same class of an exact zero that a move reads off by rounding:
-- `plate_param`'s `point_in_loop_arm` parting
-  (`work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md`);
+- `plate_param`'s parting at an `EntersRead::Enters` that is exactly zero
+  (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`;
+  its earlier `point_in_loop_arm` parting is fixed by PR 9850);
 - `work/onecopy/main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482.md`,
   where two `period_near_mark` margins are exactly 0 against 8.9e-16.
 
@@ -67,6 +68,8 @@ comparison should know it as a theorem, and then the default-ε pin comes
 off. If the zero is accidental, the row may instead want the in-step move,
 with an apart-to-parting row holding coverage up to decision 971, as
 `plate_param` has. But that row would hold at the default ε only.
+
+Band P1 → P3 (2026-12-24, tracker clean-up): what is wrong is the reach of a test instrument at one ε, and no wrong answer is known. The same class on four other documents is `work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`, at P3. They stay two rows, since this one has its cause and its pin cites it.
 
 ## Closed
 
