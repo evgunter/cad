@@ -2,19 +2,12 @@
 id: winds-once-reads-a-whole-circle-as-an-octagon-and-misses-a-pole-between-the-two
 kind: issue
 title: "`shell::winds_once` sums a whole circle's azimuth over nine stations, and reads no turn where the chart's axis passes between the arc and the octagon"
-<<<<<<< HEAD
-status: open
-opened: 2026-12-23
-priority: P1
-cost: E
-=======
 status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 closed: 2026-12-23
 branch: sectarms/winds-once-reads-the-circle
->>>>>>> origin/main
 ---
 
 Found by the reviewer of PR 10130, 2026-12-23, at ε 1e-6, 1e-9 and 1e-12.
@@ -53,8 +46,6 @@ of the face without a seam.
 
 The turn is read off the circle itself, exactly or enclosed, and not off
 its stations, with the pose above as a row.
-<<<<<<< HEAD
-=======
 
 ## Closed
 
@@ -107,4 +98,3 @@ shelled or not
   refuses `ApexWindow` first.
 - The export of the face without a seam was not checked: these poses no
   longer build one.
->>>>>>> origin/main

@@ -2,14 +2,9 @@
 id: a-faces-area-sign-is-read-off-its-chord-polygon
 kind: issue
 title: A trimmed face's area takes its sign from an f64 polygon through its chords
-<<<<<<< HEAD
-status: open
-opened: 2026-12-23
-=======
 status: closed
 opened: 2026-12-23
 closed: 2026-12-23
->>>>>>> origin/main
 priority: P1
 cost: M
 ---
@@ -37,8 +32,6 @@ body that the kernel builds reaches this, it is P0.
 
 **What is owed:** the sign proved of the image itself, or no area. PR 10039
 adds a second reader (`by_density`), and its lane has the fix.
-<<<<<<< HEAD
-=======
 
 ## Closed (2026-12-23, `sectarms/first-reading-unbudgeted`)
 
@@ -54,4 +47,3 @@ body-level reading above, as far as the review could build one
 their closed-form area and volume, at ε 1e-9 on main and at 1e-9 and 1e-12
 on this branch; main refuses them at 1e-12, on the span limit. That is no
 proof: an imported edge with an uneven parametrization was not tried.
->>>>>>> origin/main
