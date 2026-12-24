@@ -328,8 +328,8 @@ pub use crate::solid_contain::{
 pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
 pub use carrier_pair::{
     PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
-    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
-    seated_planes_over_ball,
+    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, held_pair_decided,
+    seated_pair_decided, seated_planes_over_ball,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
@@ -7964,7 +7964,7 @@ pub fn sweep_records(
         b.vertices().count(),
         b.edges().count(),
     ];
-    Ok((acc.finish().0, sizes))
+    Ok((acc.finish()?.0, sizes))
 }
 
 /// **The boolean pipeline through its join**, undeclared and realized:
@@ -8206,7 +8206,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         planes.clear();
     }
     let charts = acc.take_charts();
-    let (mut contacts, mut pending) = acc.finish();
+    let (mut contacts, mut pending) = acc.finish()?;
     let mut glued = Vec::with_capacity(declared.verified.touches.len());
     for touch in &declared.verified.touches {
         let k = reduce::pend(
