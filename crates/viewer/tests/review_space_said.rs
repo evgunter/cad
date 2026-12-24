@@ -120,10 +120,11 @@ fn the_relations_list_tells_two_spaces_of_one_label_apart() {
     apart(&reads);
 }
 
-/// An unlabelled `new_space()` whose variable is named: the graph's name
-/// for it is the View pane's.
+/// An unlabelled `new_space()` whose variable's name another space reads
+/// as: the graph says that name alone, as it does a label, and it opens
+/// the View pane's.
 #[test]
-fn a_space_named_by_its_variable_is_said_as_the_graph_says_it() {
+fn a_shared_variables_name_stands_alone_in_the_graph_and_opens_the_panes() {
     let (doc, spaces, _) = copies(2);
     let doc = label(&doc, spaces[0], "dock");
     let var = doc.outputs(spaces[1])[0].into();
@@ -133,7 +134,8 @@ fn a_space_named_by_its_variable_is_said_as_the_graph_says_it() {
         .0;
     let view = said(&doc, &spaces);
     apart(&view);
-    assert_eq!(viewer::nodes::name_of(&doc, spaces[1]), view[1]);
+    assert_eq!(viewer::nodes::name_of(&doc, spaces[1]), "dock");
+    assert_eq!(view[1], "dock, the space of copy 2 of Tube 1");
 }
 
 /// What a node reading two spaces refuses with at evaluation, over the

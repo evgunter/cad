@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use pncad::document::{
-    Doc, Node, ProfileProgram, RecipeNodeId, Said, Sentence, SpaceIndex, Speaker, VarId,
+    Doc, Node, ProfileProgram, RecipeNodeId, Said, Sentence, SpaceIndex, SpaceOf, Speaker, VarId,
 };
 
 use crate::display::SpaceToggles;
@@ -49,20 +49,25 @@ pub(crate) fn name_of(doc: &Doc<ProfileProgram>, space: VarId) -> Sentence {
     let Some(of) = index.get(space) else {
         return Said(&doc.spoken_space(space), by).sentence();
     };
-    let Some(own) = &of.own else {
-        return by_body(doc, of.node, of.nth);
-    };
     // A label is its node's, so it links to it.
     let labelled = doc.operation_of(space).filter(|&node| {
         doc.node(node).is_some_and(Node::is_new_space) && doc.label(node).is_some()
     });
-    let mut said = match labelled {
-        Some(node) => pncad::document::sentence!(by.node(node)),
-        None => own.clone().into(),
+    let own = match labelled {
+        Some(node) => Some(pncad::document::sentence!(by.node(node))),
+        None => of.own.clone().map(Sentence::from),
+    };
+    whole(doc, own, of)
+}
+
+/// The name of the space `of`, which a person called `own`.
+fn whole(doc: &Doc<ProfileProgram>, own: Option<Sentence>, of: &SpaceOf) -> Sentence {
+    let Some(mut said) = own else {
+        return by_body(doc, of);
     };
     if of.told {
         said.append(", ".into());
-        said.append(by_body(doc, of.node, of.nth));
+        said.append(by_body(doc, of));
     }
     said
 }
@@ -71,9 +76,9 @@ pub(crate) fn name_of(doc: &Doc<ProfileProgram>, space: VarId) -> Sentence {
 /// empty one by its kind, `Space`. One of several that read alike is
 /// numbered in the document's order, `space 2 of pin` and `Space 2`, as
 /// two copies of one body are ([`crate::nodes::called`]).
-fn by_body(doc: &Doc<ProfileProgram>, node: Option<RecipeNodeId>, nth: Option<usize>) -> Sentence {
+fn by_body(doc: &Doc<ProfileProgram>, of: &SpaceOf) -> Sentence {
     let by = Speaker::of(doc);
-    match (node, nth) {
+    match (of.node, of.nth) {
         (Some(of), None) => pncad::document::sentence!("the space of ", by.node(of)),
         (Some(of), Some(nth)) => {
             pncad::document::sentence!(format!("space {nth} of "), by.node(of))
@@ -83,18 +88,14 @@ fn by_body(doc: &Doc<ProfileProgram>, node: Option<RecipeNodeId>, nth: Option<us
     }
 }
 
-/// [`by_body`] as text, which the document tells its spaces apart by.
-fn by_body_text(
-    doc: &Doc<ProfileProgram>,
-    node: Option<RecipeNodeId>,
-    nth: Option<usize>,
-) -> String {
-    crate::nodes::said_in(doc, &by_body(doc, node, nth))
+/// [`whole`] as text, which the document tells its spaces apart by.
+fn whole_text(doc: &Doc<ProfileProgram>, of: &SpaceOf) -> String {
+    crate::nodes::said_in(doc, &whole(doc, of.own.clone().map(Sentence::from), of))
 }
 
 /// Every space, told from the others in the viewer's words.
 fn index_of(doc: &Doc<ProfileProgram>) -> std::sync::Arc<SpaceIndex> {
-    doc.space_index(by_body_text)
+    doc.space_index(whole_text)
 }
 
 /// **The label of the placement editor's one button for the rows a
@@ -192,10 +193,9 @@ impl Stands {
 
     /// **Where the selected body stands and what stands there with it**:
     /// `in the world`; `in its own space, not in the world`; or `in the
-    /// space of Extrude 1, not in the world, with Extrude 2`. What the
-    /// space is said by is not listed again; a space with a name of its
-    /// own says nothing of its owner, which is listed. The world's others are not
-    /// listed: every product body is there.
+    /// space of Extrude 1, not in the world, with Extrude 2`. The list
+    /// leaves out a body that the space's name already says. The world's
+    /// others are not listed: every product body is there.
     #[must_use]
     pub fn line(
         &self,

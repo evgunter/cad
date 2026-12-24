@@ -1422,9 +1422,11 @@ Today's means (`spaces::name_of`):
   numbered in the document's order, as copies are: "space 2 of pin",
   "Space 2".
 - **A person's name that another space reads as is told further**, by
-  what stands in the space: "bay, the space of copy 1 of pin". The graph
-  still says "bay", because a node is named by its label alone
-  (GUI-DESIGN G4), and the body is there under the same name.
+  what stands in the space: "bay, the space of copy 1 of pin". Capitals,
+  and blanks at either end, tell nothing apart. The graph still says
+  "bay", for a label and for a variable's name alike, because a node is
+  named by its own name alone (GUI-DESIGN G4), and the body is there
+  under the same name.
 
 *Not yet*: a refusal of the kernel's names its spaces in the kernel's
 words, and two with one label read alike there

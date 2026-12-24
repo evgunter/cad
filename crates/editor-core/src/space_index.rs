@@ -1,5 +1,5 @@
 //! **What each space is called, what stands in it, and what tells it from
-//! the others that read alike** ([`Doc::space_index`]). How a body is said
+//! the others that read alike** ([`Doc::space_index`]). How a space is said
 //! is the reader's to say, so the reader hands its words in, and the
 //! document keeps the answer with them.
 
@@ -11,10 +11,8 @@ use crate::node::{Node, RecipeNodeId};
 use crate::spoken::{Said, Speaker};
 use crate::var::VarId;
 
-/// How a reader says a space by what stands in it ([`Doc::space_index`]):
-/// the body, or `None` for an empty one, and its number among those that
-/// read alike.
-pub(crate) type SpaceWords<P> = fn(&Doc<P>, Option<RecipeNodeId>, Option<usize>) -> String;
+/// How a reader says a space ([`Doc::space_index`]), whole.
+pub(crate) type SpaceWords<P> = fn(&Doc<P>, &SpaceOf) -> String;
 
 /// **One space, by what it is called and what stands in it**
 /// ([`SpaceIndex::get`]).
@@ -28,7 +26,7 @@ pub struct SpaceOf {
     /// `None` for one that is empty.
     pub node: Option<RecipeNodeId>,
     /// Whether it is said by [`Self::node`]: it has no [`Self::own`], or
-    /// another space reads as that does, capitals aside.
+    /// another space reads as that does ([`key`]).
     pub told: bool,
     /// Its 1-based position, in document order, among the spaces that
     /// read as it does, [`Self::node`] included. `None` for one that
@@ -84,40 +82,43 @@ impl SpaceIndex {
             };
             spaces.push((space, of));
         }
-        number(doc, said, spaces.iter_mut().filter(|(_, of)| of.told));
-
         let world = Said(&doc.spoken_space(VarId::WORLD), Speaker::TAG).sentence();
-        let mut read: BTreeMap<String, usize> = BTreeMap::from([(world.to_string(), 1)]);
-        let reads = |of: &SpaceOf| {
-            let own = of.own.clone();
-            own.unwrap_or_else(|| said(doc, of.node, of.nth))
-                .to_lowercase()
-        };
-        for (_, of) in &spaces {
-            *read.entry(reads(of)).or_default() += 1;
+        // `told` only grows, so this ends.
+        loop {
+            number(doc, said, &mut spaces);
+            let reads: Vec<String> = spaces.iter().map(|(_, of)| key(&said(doc, of))).collect();
+            let mut read = BTreeMap::from([(key(&world.to_string()), 1)]);
+            for one in &reads {
+                *read.entry(one.clone()).or_default() += 1;
+            }
+            let mut more = false;
+            for ((_, of), reads) in spaces.iter_mut().zip(&reads) {
+                if !of.told && read[reads] > 1 {
+                    (of.told, more) = (true, true);
+                }
+            }
+            if !more {
+                return Self(spaces.into_iter().collect());
+            }
         }
-        let shared = |of: &SpaceOf| of.own.is_some() && read.get(&reads(of)) > Some(&1);
-        for (_, of) in &mut spaces {
-            of.told |= shared(of);
-        }
-        let shared = spaces
-            .iter_mut()
-            .filter(|(_, of)| of.own.is_some() && of.told);
-        number(doc, said, shared);
-        Self(spaces.into_iter().collect())
     }
 }
 
-/// Numbers those of `spaces` that read alike, in their order.
-fn number<'s, P>(
-    doc: &Doc<P>,
-    said: SpaceWords<P>,
-    spaces: impl Iterator<Item = &'s mut (VarId, SpaceOf)>,
-) {
+/// What two names that read alike share: capitals, and blanks at either
+/// end, tell nothing apart.
+fn key(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+/// Numbers those of `spaces` told by what stands in them that read alike,
+/// in their order.
+fn number<P>(doc: &Doc<P>, said: SpaceWords<P>, spaces: &mut [(VarId, SpaceOf)]) {
     let mut alike: BTreeMap<_, Vec<&mut SpaceOf>> = BTreeMap::new();
-    for (_, of) in spaces {
-        let own = of.own.as_ref().map(|own| own.to_lowercase());
-        let read = (own, said(doc, of.node, None));
+    for (_, of) in spaces.iter_mut().filter(|(_, of)| of.told) {
+        let own = of.own.take();
+        of.nth = None;
+        let read = (own.as_deref().map(key), key(&said(doc, of)));
+        of.own = own;
         alike.entry(read).or_default().push(of);
     }
     for alike in alike.into_values().filter(|alike| alike.len() > 1) {
@@ -129,8 +130,7 @@ fn number<'s, P>(
 
 impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **Every space by what it is called and what stands in it**
-    /// ([`SpaceIndex`]), those that read alike told apart, `said` saying
-    /// one by what stands in it. Made once per document for the first
+    /// ([`SpaceIndex`]), those that `said` says alike told apart. Made once per document for the first
     /// reader to ask. A second reader's is made again at every question,
     /// so a second reader needs a slot of its own.
     ///
@@ -138,10 +138,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
     /// but the document, never asks for a space's name (that asks here),
     /// and is neither generic nor `#[inline]`, which may have several
     /// addresses.
-    pub fn space_index(
-        &self,
-        said: fn(&Self, Option<RecipeNodeId>, Option<usize>) -> String,
-    ) -> Arc<SpaceIndex> {
+    pub fn space_index(&self, said: fn(&Self, &SpaceOf) -> String) -> Arc<SpaceIndex> {
         match self.kept.space_index.get() {
             Some((by, kept)) if core::ptr::fn_addr_eq(*by, said) => Arc::clone(kept),
             _ => {
@@ -159,6 +156,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
 mod tests {
     use geom_core::Tol;
 
+    use super::SpaceOf;
     use crate::test_support::{derivations, len};
     use crate::{
         BodyRead, Doc, DocEdit, Label, Node, Operand, ProfileProgram, RecipeNodeId, VarId,
@@ -202,13 +200,22 @@ mod tests {
         (doc, own, spaces)
     }
 
-    fn by_kind(doc: &Doc<ProfileProgram>, id: Option<RecipeNodeId>, nth: Option<usize>) -> String {
-        let kind = id.map(|id| doc.spoken(id).kind().expect("live").to_owned());
-        format!("{kind:?} {nth:?}")
+    fn told(of: &SpaceOf, body: &str) -> String {
+        let nth = of.nth;
+        match &of.own {
+            Some(own) if of.told => format!("{own}, {body} {nth:?}"),
+            Some(own) => own.clone(),
+            None => format!("{body} {nth:?}"),
+        }
     }
 
-    fn by_id(_: &Doc<ProfileProgram>, id: Option<RecipeNodeId>, nth: Option<usize>) -> String {
-        format!("{id:?} {nth:?}")
+    fn by_kind(doc: &Doc<ProfileProgram>, of: &SpaceOf) -> String {
+        let kind = (of.node).map(|id| doc.spoken(id).kind().expect("live").to_owned());
+        told(of, &format!("{kind:?}"))
+    }
+
+    fn by_id(_: &Doc<ProfileProgram>, of: &SpaceOf) -> String {
+        told(of, &format!("{:?}", of.node))
     }
 
     /// `space`'s node labelled `label`.
@@ -263,7 +270,7 @@ mod tests {
         let doc = doc.apply(&named, Tol::witness()).expect("names").doc;
         let tube = doc.space_index(by_kind);
         let tube = tube.get(own).expect("a space");
-        let doc = labelled(&doc, spaces[2], &by_kind(&doc, tube.node, tube.nth));
+        let doc = labelled(&doc, spaces[2], &by_kind(&doc, tube));
         let doc = labelled(&doc, spaces[3], "The world");
         let doc = labelled(&doc, spaces[4], "bay");
         let index = doc.space_index(by_kind);
@@ -274,6 +281,24 @@ mod tests {
         assert_eq!(of(spaces[3]), Some((true, None)), "the world");
         assert_eq!(of(spaces[4]), Some((false, None)), "read by no other");
         assert_eq!(of(own), Some((true, None)));
+    }
+
+    /// **A label typed as a name told further is told further itself**,
+    /// and blanks at its end and capitals tell nothing apart.
+    #[test]
+    fn a_name_told_further_is_told_from_a_label_that_reads_as_it() {
+        let (doc, _, spaces) = document(&[true, true, false]);
+        let doc = labelled(&doc, spaces[0], "bay");
+        let doc = labelled(&doc, spaces[1], "Bay ");
+        let index = doc.space_index(by_kind);
+        let first = index.get(spaces[0]).expect("a space");
+        assert_eq!((first.told, first.nth), (true, Some(1)));
+        let doc = labelled(&doc, spaces[2], &by_kind(&doc, first));
+        let index = doc.space_index(by_kind);
+        let of = |space| index.get(space).map(|of| (of.told, of.nth));
+        assert_eq!(of(spaces[0]), Some((true, Some(1))));
+        assert_eq!(of(spaces[1]), Some((true, Some(2))));
+        assert_eq!(of(spaces[2]), Some((true, None)));
     }
 
     /// **A reader with other words is not given the first reader's

@@ -136,7 +136,7 @@ use crate::world::{Drawn, RunStanding, Shown};
 /// it has a label, its kind as the document holds it and tag when it has
 /// none (`"shelf" (N)`, `InstantiatePart N`) — and never writes the
 /// subject's kind in its own words. A frame's withdrawal names the
-/// node whose probe moved it and its space, said as [`SpokenSpace`]
+/// node whose probe moved it and its space, said as [`Stands`]
 /// says it ([`AdmissionFault::NoSuchSpace`], [`AdmissionFault::NotShown`]),
 /// and a space is said through the node minting it.
 /// An id the document does not hold has no kind and reads **"node N"**

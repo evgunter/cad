@@ -99,7 +99,7 @@ pub(crate) struct Kept<P> {
     /// The first slot that reads each variable ([`Doc::first_reader`]).
     pub(crate) first_readers: OnceLock<BTreeMap<VarId, (RecipeNodeId, SlotId)>>,
     /// What stands in each space, and the words the first reader to ask
-    /// says a node in ([`Doc::space_index`]).
+    /// says one in ([`Doc::space_index`]).
     pub(crate) space_index: OnceLock<(SpaceWords<P>, Arc<SpaceIndex>)>,
 }
 
@@ -251,13 +251,13 @@ mod tests {
     }
 
     /// What stands in a space by its label, or its kind, and its number.
-    fn called(doc: &Doc<ProfileProgram>, id: Option<RecipeNodeId>, nth: Option<usize>) -> String {
-        let spoken = id.map(|id| doc.spoken(id));
+    fn called(doc: &Doc<ProfileProgram>, of: &crate::SpaceOf) -> String {
+        let spoken = of.node.map(|id| doc.spoken(id));
         let label = |spoken: &crate::SpokenNode| {
             let label = spoken.label().map(|label| label.as_str());
             label.or(spoken.kind()).expect("a live node").to_owned()
         };
-        format!("{:?} {nth:?}", spoken.as_ref().map(label))
+        format!("{:?} {:?} {:?}", of.own, spoken.as_ref().map(label), of.nth)
     }
 
     /// Every question a kept table answers, asked of the whole of `doc`.
