@@ -87,8 +87,8 @@ None.
 | the weight not restarted at a clear | red | |
 | a chart weighed as one cell | **survives** | red |
 | every node of an exact piece at the middle `u` | red | |
-| `N_u` without `S_u x S_uv` in the column | (run outstanding) | (run outstanding) |
-| the slopes' `f` from `S_u` twice | (run outstanding) | (run outstanding) |
+| `N_u` without `S_u x S_uv` in the column | red | red |
+| the slopes' `f` from `S_u` twice | red | red |
 
 "Survives" is of `geom-brep`'s own `offset_meters`, `memo`, `trimmed` and
 `dihedral` tests; I did not try the faults on `topo` or `sweep`.
@@ -114,8 +114,11 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7.
   `flux_uu_of`, `slice_u` (sure).
 
 ## Not checked
-- U1: the slow rows of `topo` and `sweep` on spline walls. They are built on
-  10837's head, which contains this, and are reported with it.
+- U1: the slow rows on spline walls, run on 10837's head, which contains
+  this. `topo`: 135 rows picked by name, 133 pass. The two that fail,
+  `review_cleave_nurbs_lane`'s M7-8 cube rows, are main's known red
+  (`work/green/main-red-the-unminted-m7-8-cube-...`). `sweep`'s are still
+  running and come with the 10837 report.
 - The table's figures for `row` and the lily: those bodies need the probe
   branch's own forms. Closed (periodic) walls and trims with inner loops had
   no body of mine. Interval, dual and Sym bodies end to end: read only.
