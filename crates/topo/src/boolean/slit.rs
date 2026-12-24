@@ -4289,9 +4289,9 @@ fn pass_into<T: Decide>(
             aim.placed_at(p),
             bounds,
             || Err(unread()),
-            |diag| BooleanError::Escalated {
+            |raised| BooleanError::Escalated {
                 decision: BooleanDecision::RiderPass,
-                diag,
+                diag: raised.erased(),
             },
             n,
             band,
@@ -4506,7 +4506,7 @@ mod marched_rider {
         let carried = section
             .carry(Some(geom_brep::SsiLane::marched()), band)
             .unwrap();
-        let geom::Curve3::Periodic(loop_) = &carried.components()[0].carrier else {
+        let geom::Curve3::Periodic(loop_) = &carried.components()[0].carrier() else {
             panic!("a marched loop is a periodic cubic");
         };
         let (a, b) = loop_.base_span();
@@ -6421,7 +6421,7 @@ mod parting_order_rows {
             )
             .unwrap(),
         ));
-        let floor = geom::carrier_speed::speed_range(&c).0.get();
+        let floor = geom::carrier_speed::speed_inf(&c).get();
         assert!(
             !geom_core::structure_ascends(0.0, floor),
             "the premise: floor {floor}"

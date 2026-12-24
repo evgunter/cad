@@ -254,6 +254,35 @@ fn main() {
             }
         }
     }
+    // Lofts through sections turned about a line: a lune and a pinned square
+    // about their own hinge (a side of the chart that is a point), and the same
+    // about a line off them.
+    for (total, n) in [(0.5, 2u32), (0.8, 2), (2.0, 3), (3.5, 4), (4.5, 4), (5.5, 4), (6.0, 4), (6.0, 6), (6.2, 4), (6.6, 4)] {
+        for shape in ["lune", "pinned", "lune-ring", "pinned-ring"] {
+            if shape.ends_with("ring") && total > 6.2 { continue; }
+            fams.push((format!("{shape} a={total},n={n}"), Box::new(move || {
+                let q = (PI / 8.0).tan();
+                let section = if shape.starts_with("lune") {
+                    vec![lp(b(&[(-1.0, 0.0, 0.0), (1.0, 0.0, q)]))]
+                } else {
+                    sweep::test_support::pinned_square()
+                };
+                let (at, about) = match shape {
+                    "lune" => ([0.0; 3], [1.0, 0.0, 0.0]),
+                    "pinned" => ([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0]),
+                    _ => ([0.0, -4.0, 0.0], [1.0, 0.0, 0.0]),
+                };
+                let ms: Vec<geom_core::Affine3<f64>> = (0..n).map(|k| {
+                    let a = total * f64::from(k) / f64::from(n - 1);
+                    if a == 0.0 { geom_core::Affine3::identity() } else { sweep::test_support::turn_about(at, about, a) }
+                }).collect();
+                let places = sweep::test_support::rigid_places(&ms, tol());
+                let sections = sweep::test_support::lift_sections::<f64>(&vec![section.clone(); ms.len()]);
+                let places = sweep::test_support::lift_places::<f64>(&places, tol());
+                sweep::loft_body::<f64>(&sections, &places, 1, tol()).unwrap().body.into_body()
+            })));
+        }
+    }
     let _ = (sq, TAU, corners::<f64> as fn(&[(f64, f64)]) -> V);
     std::panic::set_hook(Box::new(|i| eprintln!("PANIC {i}")));
     for (name, f) in &fams {

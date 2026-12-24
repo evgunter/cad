@@ -28,4 +28,4 @@ out.
 **Closed (2026-12-24): a path beside a side that is a point needs them**, and
 more than eight.
 `path_rows::a_head_from_a_side_that_is_a_point_ends_at_its_leave` is red with
-eight leads. The leads run on in a chain now, up to 32.
+eight leads. The leads run on in a chain now, as far as the chart's domain.
