@@ -97,6 +97,8 @@ mod driven {
             ToolKind::Assertion => "Require",
             // Opened off the selected node's own reads.
             ToolKind::Repick => READS,
+            // Opened on a selected profile, and not on this block.
+            ToolKind::RevolveAxis => unreachable!("{kind:?} has no door here"),
         }
     }
 
@@ -180,6 +182,9 @@ mod driven {
     #[test]
     fn every_open_tool_is_the_one_thing_the_pane_edits() {
         for kind in ToolKind::ALL {
+            if kind == ToolKind::RevolveAxis {
+                continue;
+            }
             let mut d = a_block("one-editor-every-tool");
             let node = selected(&d).expect("selected");
             for row in ROWS {
@@ -226,6 +231,9 @@ mod driven {
     #[test]
     fn a_double_click_on_a_tools_way_out_only_closes_it() {
         for kind in ToolKind::ALL {
+            if kind == ToolKind::RevolveAxis {
+                continue;
+            }
             let mut d = a_block("one-editor-double-press");
             let node = selected(&d).expect("selected");
             let before = d.session().history().len();
@@ -257,6 +265,9 @@ mod driven {
     #[test]
     fn a_failed_nodes_failure_stands_under_a_tool() {
         for kind in ToolKind::ALL {
+            if kind == ToolKind::RevolveAxis {
+                continue;
+            }
             let mut d = a_block("one-editor-failure");
             // The distance is focused as the extrude is made.
             fail(&mut d);
@@ -330,7 +341,7 @@ mod driven {
     fn an_unfinished_outline_left_for_an_editor_stays_in_the_document() {
         let tools = ToolKind::ALL
             .into_iter()
-            .filter(|kind| *kind != ToolKind::Repick);
+            .filter(|kind| !matches!(kind, ToolKind::Repick | ToolKind::RevolveAxis));
         let tools = tools.map(|kind| (menu(kind), kind.button().to_string()));
         let data = ["New plane", "New axis", "New frame"].map(|made| ("Add", made.to_owned()));
         for (menu, entry) in tools.chain(data) {

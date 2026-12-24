@@ -210,11 +210,17 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         };
         match landed {
             Landing::At(at, on) => {
+                // At a node the two walls share their tangent plane, which
+                // the edge lies in: it touches the partner there, and
+                // passes through it anywhere else.
+                let by = match node {
+                    Some(_) => super::MintedBy::Touch,
+                    None => super::MintedBy::Crossing,
+                };
                 return Ok(Some(CurvedEvent::Pierce {
                     t,
                     p,
-                    at,
-                    on,
+                    at: super::StandsOn::landed(at, on, by)?,
                     plane,
                     chart: None,
                     on_edge: None,

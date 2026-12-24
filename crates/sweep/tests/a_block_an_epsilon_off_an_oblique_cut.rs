@@ -1,16 +1,18 @@
-//! **A block resting an ε off the oblique face a cut left on a cylinder.**
-//! The cut's rim is an ellipse whose conic is read lying in the block's
-//! lower face, so the rim's vertices are placed in that face with no margin
-//! of their own: the pose bounds the conic, and a vertex stands off its
-//! conic by its own gap. The two together put one a hair past the zero
-//! band, at `1.0000002 ε`. The pose hangs on the last bits of the fixture's
-//! spellings.
+//! **A block an ε off the face, or the seam, that lies along its own.**
+//! The curve there is read lying in the block's face: the ellipse of an
+//! oblique cut's rim by its conic, a loft's swaying seam by its net. The
+//! curve's ends are placed in that face with no margin of their own, since
+//! the pose bounds the curve, and a vertex stands off it by its own gap.
+//! The two together put one a hair past the zero band. Each pose hangs on
+//! the last bits of the fixture's spellings, so each row checks that a
+//! vertex stands there before it asks for the union.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Mat3, Point2, Point3, Tol, Vec3};
-use sweep::test_support::{brick, finished, revolved_about_y_at};
-use topo::{AtRestBody, Body, BooleanDecision, BooleanError, BooleanResult};
+use geom_core::{Affine3, Band, Mat3, Point2, Point3, Tol, Vec3};
+use profile::{ProfileLoop, RawLoop as _};
+use sweep::test_support::{brick, finished, prism_at, revolved_about_y_at, stacked_at};
+use topo::{AtRestBody, Body, BooleanError, BooleanResult};
 
 /// `b` turned about `x` by `ax`, then about `y` by `ay`, through `about`.
 fn turned(b: &Body<f64>, about: Point3<f64>, (ax, ay): (f64, f64), tol: Tol) -> Body<f64> {
@@ -69,32 +71,113 @@ fn block_over_the_cut(turn: (f64, f64), r: f64, gap: f64, tol: Tol) -> AtRestBod
     finished("the block", block, tol)
 }
 
-/// **A rim vertex in the band of the face its conic lies in refuses typed**,
-/// at a crossing beside it: radius 1, the cut turned 0.02 about `x`, the
-/// block `1e-9` over it. The pose is read at ε = 1e-9 alone, where a vertex
-/// lands past the zero band; at any other ε none does, and nothing is
-/// asserted.
+/// How far some vertex of `body` stands from the plane of a face of
+/// `block`, where one stands past the zero band and short of the escalate
+/// edge.
+fn in_band_of_a_face(body: &AtRestBody<f64>, block: &AtRestBody<f64>, tol: Tol) -> Option<f64> {
+    let band = Band::linear(tol).unwrap();
+    let planes = block
+        .faces()
+        .filter_map(|(f, _)| match block.face(f).unwrap().surface() {
+            Ok(&geom::Surface::Plane { frame, .. }) => Some((frame.origin(), frame.axis())),
+            _ => None,
+        });
+    planes
+        .flat_map(|(o, n)| {
+            body.vertices().map(move |(_, v)| {
+                geom::plane_offset(o, n, *body.get_point(v.point).unwrap()).abs()
+            })
+        })
+        .find(|&d| band.zero() < d && d < band.escalate())
+}
+
+/// **A rim vertex in the band of the face its conic lies in refuses
+/// typed**: radius 1, the block `ε` over the cut, at a turn whose rounding
+/// puts a vertex past the zero band. Which reading
+/// refuses differs by ε.
 ///
 /// Red (a panic in `topo`'s `Held::check`) where the vertex is held on the
 /// face as constructed there.
 #[test]
 fn a_block_an_epsilon_over_an_oblique_cut_refuses_the_union() {
     let tol = Tol::witness();
-    if tol.eps() != 1e-9 {
+    let turn = if tol.eps() == 1e-6 {
+        (0.6, 2.2)
+    } else {
+        (0.02, 0.3)
+    };
+    let cut = cut_cylinder(turn, 1.0, tol);
+    let block = block_over_the_cut(turn, 1.0, tol.eps(), tol);
+    if in_band_of_a_face(&cut, &block, tol).is_none() {
+        test_utils::vacuity::stood_down(
+            "no vertex in band",
+            "that a rim vertex in the band of the block's face refuses the union",
+        );
         return;
     }
-    let (turn, r, gap) = ((0.02, 0.0), 1.0, 1e-9);
-    let cut = cut_cylinder(turn, r, tol);
-    let block = block_over_the_cut(turn, r, gap, tol);
     let answer = topo::union(&cut, &block, tol);
     assert!(
-        matches!(
-            answer,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::Crossing(_),
-                ..
-            })
-        ),
-        "the union escalates on the crossing: {answer:?}"
+        matches!(answer, Err(BooleanError::Escalated { .. })),
+        "the union escalates: {answer:?}"
+    );
+}
+
+/// A square loft over `z` in `0..2` whose corner at `(1, 1)` sways by
+/// `0.3` along `(1, -1)` at mid-height: that corner's seam is a spline
+/// lying in the plane `x + y = 2`.
+fn swaying_loft(tol: Tol) -> AtRestBody<f64> {
+    let section = |d: f64| {
+        let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0 + d, 1.0 - d), (-1.0, 1.0)];
+        vec![ProfileLoop::polygon(
+            corners.map(|(x, y)| Point2::new(x, y)),
+        )]
+    };
+    let sections = [section(0.0), section(0.3), section(0.0)];
+    let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol);
+    finished("the loft", lofted.expect("skins").body.into_body(), tol)
+}
+
+/// A block over `x + y = 2`, `z` in `-1..3`, turned about the line through
+/// `(1, 1, 0)` along `(-1, 1, 0)`: its face meets the seam's lower end and
+/// stands `rise` over the upper one.
+fn leaning_block(rise: f64, tol: Tol) -> AtRestBody<f64> {
+    let r = 0.5f64.sqrt();
+    let at = |along: f64, up: f64| {
+        let (x, y) = (1.0 + r * (up + along), 1.0 + r * (up - along));
+        (Point2::new(x, y), 0.0)
+    };
+    let outline = vec![at(-1.5, 1.0), at(1.5, 1.0), at(1.5, 0.0), at(-1.5, 0.0)];
+    let block = finished("the block", prism_at(outline, -1.0, 4.0, tol), tol);
+    let axis = Vec3::new(-r, r, 0.0);
+    let lean = Affine3::rotation_about_axis(Point3::new(1.0, 1.0, 0.0), axis, 0.5 * rise);
+    let lean = geom_core::test_support::rigid(&lean, tol);
+    let block = topo::transform_rigid(&block, &lean).unwrap();
+    finished("the leaning block", block, tol)
+}
+
+/// **A spline seam's end in the band of the face the seam lies in refuses
+/// typed.** The pose puts the end there at ε = 1e-9; at 1e-6 and 1e-12 it
+/// reads in the zero band, and the row stands down.
+///
+/// Red (a panic in `topo`'s `Held::check`) where the end is held on the
+/// face as constructed there.
+#[test]
+fn a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed() {
+    let tol = Tol::witness();
+    let (loft, block) = (
+        swaying_loft(tol),
+        leaning_block(0.999_999_97 * tol.eps(), tol),
+    );
+    if in_band_of_a_face(&loft, &block, tol).is_none() {
+        test_utils::vacuity::stood_down(
+            "no vertex in band",
+            "that a spline seam's end in the band of the block's face refuses the union",
+        );
+        return;
+    }
+    let answer = topo::union(&loft, &block, tol);
+    assert!(
+        matches!(answer, Err(BooleanError::Escalated { .. })),
+        "the union escalates: {answer:?}"
     );
 }

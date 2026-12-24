@@ -987,21 +987,36 @@ pub(crate) fn face_placement_charted<N: geom_core::decision::Names, T: geom_brep
     band: Band,
     on_plane: N,
 ) -> Result<(CurvedPlacement, Option<(f64, f64)>), PlacementError> {
-    if let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() {
-        let (origin, normal) = (frame.origin(), frame.axis());
-        match decide(
-            on_plane,
-            Margin::of(geom::plane_offset(origin, normal, q)),
-            band,
-        ) {
-            Ok(Sign::Zero) => {}
-            Ok(Sign::Positive | Sign::Negative) => return Ok((CurvedPlacement::OffCarrier, None)),
-            Err(diag) => return Err(PlacementError::OnPlane(N::erase(diag))),
-        }
+    if off_its_plane(body, face, q, band, on_plane).map_err(PlacementError::OnPlane)? {
+        return Ok((CurvedPlacement::OffCarrier, None));
     }
     placement_unheld(body, face, q, band)
         .map(|(at, _, foot)| (at, foot.map(|f| f.uv)))
         .map_err(PlacementError::Door)
+}
+
+/// **Whether `q` is definitely off a planar `face`'s plane**, by `on_plane`
+/// (the caller's predicate): what [`face_placement`] and
+/// [`placement_region_first`] ask, each in its own order. Never of a
+/// curved face, whose door reads its carrier itself.
+///
+/// # Errors
+///
+/// The offset reads in band.
+fn off_its_plane<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+    on_plane: N,
+) -> Result<bool, Indeterminate> {
+    let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() else {
+        return Ok(false);
+    };
+    let offset = Margin::of(geom::plane_offset(frame.origin(), frame.axis(), q));
+    decide(on_plane, offset, band)
+        .map(|sign| sign != Sign::Zero)
+        .map_err(N::erase)
 }
 
 /// **Where a point the caller holds on `face`'s carrier lies against
@@ -1076,11 +1091,12 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
 }
 
 /// **Where a point no one holds on `face`'s carrier lies against the
-/// face, its region read first**: a planar face's plane is asked only of a
-/// point the region places strictly inside, and a definite answer off it is
-/// `OffCarrier`. So a point whose projection the face does not hold is
-/// never refused for its offset from the plane, however far the plane is
-/// carried to reach it. A point on the boundary is one by its distance in
+/// face, its region read first**: a planar face's plane is asked of a point
+/// the region places strictly inside, and of one the region refuses.
+/// Definitely off it is `OffCarrier` at both; so the region's refusal
+/// stands only for a point that may be on the plane. A point the region
+/// places outside is never refused for its offset, however far the plane is
+/// carried to reach it. One on the boundary is there by its distance in
 /// space from an edge or a vertex, and asks no more. A curved door reads
 /// its carrier itself.
 ///
@@ -1096,21 +1112,35 @@ pub(crate) fn placement_region_first<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    let (at, _, _) = placement_unheld(body, face, q, band)?;
+    use geom_core::k_stats::step;
+    body.face(face).ok_or(ContainError::StaleFace(face))?;
+    let off = || off_its_plane(body, face, q, band, ContainRead::PlaneCarrier);
+    let mut off_plane = false;
+    let placed = step(
+        "a point definitely off the plane is off the face, whatever its region reads",
+        || placement_unheld(body, face, q, band),
+        |placed| {
+            off_plane = std::env::var("MUT").as_deref() != Ok("door-refusal")
+                && placed.is_err()
+                && step(
+                    "the region has refused already, and its refusal is the answer",
+                    off,
+                    Result::is_err,
+                ) == Ok(true);
+            off_plane && std::env::var("MUT").as_deref() != Ok("door-log")
+        },
+    );
+    if off_plane {
+        return Ok(CurvedPlacement::OffCarrier);
+    }
+    let (at, _, _) = placed?;
     if at != CurvedPlacement::Trim(Some(FaceContainment::In)) {
         return Ok(at);
     }
-    let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() else {
-        return Ok(at);
-    };
-    match decide(
-        ContainRead::PlaneCarrier,
-        Margin::of(geom::plane_offset(frame.origin(), frame.axis(), q)),
-        band,
-    ) {
-        Ok(Sign::Zero) => Ok(at),
-        Ok(Sign::Positive | Sign::Negative) => Ok(CurvedPlacement::OffCarrier),
-        Err(diag) => Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
+    match off() {
+        Ok(false) => Ok(at),
+        Ok(true) => Ok(CurvedPlacement::OffCarrier),
+        Err(diag) => Err(ContainError::on(ContainDecision::Carrier, diag)),
     }
 }
 
@@ -1535,10 +1565,14 @@ mod tests {
     /// over a unit square, a point on its plane is inside, one definitely
     /// off the plane is off the carrier though its projection is inside,
     /// and one in band of the plane refuses. Beside the square each of
-    /// those offsets reads outside.
+    /// those offsets reads outside. Over an edge or a corner the region
+    /// refuses the projection: a point definitely off the plane is off the carrier, with
+    /// nothing left undecided on the log, and one in band of the plane keeps
+    /// the region's refusal.
     ///
     /// Red where the offset is not read (the second and the third are
-    /// inside), or is read first (the last of the points beside refuses).
+    /// inside, and the points over the boundary refuse), or is read first (the
+    /// last of the points beside refuses).
     #[test]
     fn a_planes_offset_is_read_only_of_a_point_its_region_holds() {
         let tol = Tol::witness();
@@ -1577,6 +1611,25 @@ mod tests {
                 "{off}"
             );
         }
+        // Its projection on an edge, and in band of a corner: the second
+        // leaves the region's ray undecided on the log.
+        let inside = 1.0 - in_band;
+        let logged = [(1.0, 0.5), (inside, inside)].map(|(x, y)| {
+            let q = Point3::new(x, y, 1.5);
+            let refused = geom_core::k_stats::Bracket::open();
+            assert!(placement_unheld(&body, top, q, band).is_err(), "{x} {y}");
+            let logged = !refused.finish().escalations.is_empty();
+            let answered = geom_core::k_stats::Bracket::open();
+            let at = placement_region_first(&body, top, q, band).unwrap();
+            assert_eq!(at, CurvedPlacement::OffCarrier, "{x} {y}");
+            assert!(answered.finish().escalations.is_empty(), "{x} {y}");
+            logged
+        });
+        assert_eq!(logged, [false, true]);
+        let over = Point3::new(1.0, 0.5, 1.0 + 0.5 * band.escalate() + 0.5 * band.zero());
+        let region = placement_unheld(&body, top, over, band).unwrap_err();
+        let kept = placement_region_first(&body, top, over, band).unwrap_err();
+        assert_eq!(format!("{kept:?}"), format!("{region:?}"));
     }
 
     /// **A sheet's carrier distance is the distance to its arc**
