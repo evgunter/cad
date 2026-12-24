@@ -26631,7 +26631,7 @@ fn first_order(
         && creased
         && near.edges.is_empty()
         && let Some(at) = node.zip(extent)
-        && (halves_part((x, &qxs), (y, &qys), at, band, &parted)
+        && (halves_part((x, &qxs), (y, &qys), at, band, parted)
             || halves_part((y, &qys), (x, &qxs), at, band, |q, p| parted(p, q)))
     {
         return Outcome::Certified { corner: true };
@@ -26896,7 +26896,8 @@ fn halves_part<'a>(
 ) -> bool {
     let v = n.0;
     let runs_on = |q: &Presented<'_>| matches!(&q.zero, Zero::Curve(_, c) if c.past == Some(v) && c.run.is_none());
-    let (Surface::Plane { .. }, &[q]) = (x.surface, qxs) else {
+    // On a plane alone: no other face is cut ([`Uncut::Chart`]).
+    let &[q] = qxs else {
         return false;
     };
     if !runs_on(q) {
