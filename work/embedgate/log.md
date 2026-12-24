@@ -2191,3 +2191,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:54Z **PR 10376, local and unpushed until the review's points:** a ruling's two values an ulp apart are read as one line (`line_of_both`). The keel's four questions are back at the old split counts, 658 rows pass at each ε, and 19,158 questions of topo at 1e-12 move nothing. Sweep at 1e-12 is the last comparison.
 
 2026-12-24 12:55Z **PR 10264 (a pair near two shared edges, asked near each alone) is frozen at 5941d6fd04, letter M**, read by the orchestrator, brief on the review branch, in the host's queue after 10603. The ring row's 28% is taken for now; the reviewer is asked for a cheap skip.
+
+2026-12-24 12:56Z **Overlaps of the two-cylinder-walls lane's next PRs.** Ellipse rims (`tied_rims`, `tied_rim`) add the same `As::Past` and guards in `present_curved_as` as PR 10402, written to its shape: whoever lands second keeps one variant and both callers. The tangent site changes `cut_apart` as PR 10399 does (a line that ends at an arc there, a wall cut at a vertex here): a merge by hand, and the lane compares the two readings before its draft.
