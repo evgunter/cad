@@ -110,6 +110,18 @@ Decided with it:
   refuses as the cap that stopped the reading (`BuildSpent`), or as
   not-yet-supported where no cap did and the certificate resolves no
   finer.
+- **A rim on its wall's own knots and weights is read by its controls**
+  (the third look at PR 10536, `on_built::same_basis_gap`): the farthest pair
+  of controls bounds the distance with no search, where the certificate cost
+  a plain degree-5 wall 9 to 25 times main's import. It settles alone where it
+  is within an eighth of the band's zero.
+- **An offered ε_in is said of the misses found** (the same look). It is the
+  greatest over the file's solids and shells, it says where another edge
+  refuses on something else, and a bulb cut off behind a neck, or a miss
+  whose band would hold the edge itself, offers none.
+- **What is not settled is not said of the file** (`build::Unread`): a rung
+  that passes an edge on unsettled keeps why, and that is the refusal where
+  no later rung takes the edge.
 - **A built spline is read back on the printed trim** (`build::covered`): a
   printed curve that cuts across the neck of a bulb narrower than the band
   lies on the built one all along, and the body would come in with the

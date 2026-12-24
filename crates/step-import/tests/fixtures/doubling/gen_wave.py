@@ -13,9 +13,10 @@ f=lambda x:repr(float(x))
 def pt(x,y,z): return E("CARTESIAN_POINT('', (%s, %s, %s))"%(f(x),f(y),f(z)))
 def d(*v): return E("DIRECTION('', (%s, %s, %s))"%tuple(map(f,v)))
 def vtx(*p): return E("VERTEX_POINT('', %s)"%pt(*p))
+# a rim runs three times as fast as its wall, so the two share no basis
 def bs(sp,z):
     ctl,kn,m=sp
-    return E("B_SPLINE_CURVE_WITH_KNOTS('', 3, (%s), .UNSPECIFIED., .F., .F., (%s), (%s), .UNSPECIFIED.)"%(", ".join(pt(x,y,z) for x,y in ctl),", ".join(map(str,m)),", ".join(map(f,kn))))
+    return E("B_SPLINE_CURVE_WITH_KNOTS('', 3, (%s), .UNSPECIFIED., .F., .F., (%s), (%s), .UNSPECIFIED.)"%(", ".join(pt(x,y,z) for x,y in ctl),", ".join(map(str,m)),", ".join(f(3*k) for k in kn)))
 def line(a,b):
     v=[q-p for p,q in zip(a,b)]; n=sum(x*x for x in v)**.5
     return E("LINE('', %s, %s)"%(pt(*a),E("VECTOR('', %s, 1.0)"%d(*[x/n for x in v]))))

@@ -32,8 +32,10 @@
 //!   over exactly the spans the edge uses. The built circle's frame is
 //!   read as exact, as the recognizer reads its own estimate
 //!   (`docs/DESIGN.md` `[simple.conditioned]`);
-//! - **a printed spline on the identical spline** (a wall's column the
-//!   file repeats bit for bit): zero;
+//! - **a printed spline on a spline of its own basis** (degree, knots and
+//!   weights bit for bit: a wall's column that the file repeats, exactly or
+//!   to the digits it prints): the farthest pair of their controls
+//!   ([`same_basis_gap`]);
 //! - **a printed circle's arc on a built circle**: the extremes over the
 //!   trim of two sinusoids ([`arc_on_circle`]);
 //! - **any other printed conic on a built conic**: each
@@ -131,11 +133,7 @@ fn closed_form(spec: &EdgeSpec, built: &Curve3<f64>) -> Option<f64> {
             trim,
         ),
         (Curve3::Nurbs(printed), Curve3::Nurbs(built)) => {
-            if bitwise_twin(printed, built) {
-                0.0
-            } else {
-                return None;
-            }
+            return same_basis_gap(printed, built, trim);
         }
         (Curve3::Circle(printed), Curve3::Circle(built)) => arc_on_circle(printed, trim, built),
         (printed, built) => {
@@ -151,24 +149,50 @@ fn closed_form(spec: &EdgeSpec, built: &Curve3<f64>) -> Option<f64> {
 /// Whether two splines are one bit for bit: knots, controls and weights.
 pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
     let bits3 = |p: &Point3<f64>| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
-    let (ka, kb) = (a.knots_f64_interim(), b.knots_f64_interim());
-    ka.degree() == kb.degree()
-        && ka.knots().len() == kb.knots().len()
-        && ka
-            .knots()
-            .iter()
-            .zip(kb.knots())
-            .all(|(x, y)| x.to_bits() == y.to_bits())
-        && a.control().len() == b.control().len()
+    same_basis(a, b)
         && a.control()
             .iter()
             .zip(b.control())
             .all(|(x, y)| bits3(x) == bits3(y))
-        && a.weights().len() == b.weights().len()
-        && a.weights()
-            .iter()
-            .zip(b.weights())
-            .all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+/// Whether two splines have one basis bit for bit: degree, knots and
+/// weights, and so as many controls.
+fn same_basis(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
+    let same = |x: &[f64], y: &[f64]| {
+        x.len() == y.len() && x.iter().zip(y).all(|(x, y)| x.to_bits() == y.to_bits())
+    };
+    let (ka, kb) = (a.knots_f64_interim(), b.knots_f64_interim());
+    ka.degree() == kb.degree()
+        && same(ka.knots(), kb.knots())
+        && same(a.weights(), b.weights())
+        && a.control().len() == b.control().len()
+}
+
+/// **Two splines on one basis over a trim**: at each parameter they stand
+/// apart by at most their farthest pair of controls. With one degree, one
+/// knot vector and one set of weights (bit for bit) the two are
+/// `Σ Rᵢ(t) pᵢ` and `Σ Rᵢ(t) qᵢ` for the same functions `Rᵢ`, so
+/// `|P(t) − Q(t)| = |Σ Rᵢ(t) (pᵢ − qᵢ)| ≤ maxᵢ |pᵢ − qᵢ|`: where every weight
+/// is positive the `Rᵢ` are not negative and sum to one at every `t` of the
+/// domain. The differences and their norms are outward. `None` where the
+/// bases differ, a weight is not positive, or the trim leaves the domain.
+///
+/// It bounds each curve's distance from the other, `t` against `t`, so it
+/// serves a trim of either read on the other over the same parameters.
+pub(crate) fn same_basis_gap(
+    a: &NurbsCurve3<f64>,
+    b: &NurbsCurve3<f64>,
+    (t0, t1): (f64, f64),
+) -> Option<f64> {
+    let (lo, hi) = a.domain();
+    let inside = lo <= t0 && t0 <= t1 && t1 <= hi;
+    if !inside || !a.weights().iter().all(|&w| w > 0.0) || !same_basis(a, b) {
+        return None;
+    }
+    let gap = |(&p, &q)| norm_sup(&sub(pt(p), pt(q)));
+    let controls = a.control().iter().zip(b.control());
+    Some(controls.map(gap).fold(0.0, max_bound))
 }
 
 /// **The printed carrier over its trim, read where its cover holds it**:
@@ -631,19 +655,40 @@ mod tests {
         assert!(bound >= 0.99e-5, "the fatter ellipse stands off: {bound:e}");
     }
 
+    /// **Two splines on one basis stand apart by their controls at most**,
+    /// a twin by nothing: the farthest pair here is half a metre, on a curve
+    /// that no point of the other comes so far from. Splines whose knots or
+    /// weights differ by a bit, and a trim past the domain, where the basis
+    /// functions change sign, have no such form.
     #[test]
-    fn a_spline_on_another_spline_has_no_closed_form_but_its_twin() {
-        let printed = bulging_line(0.0);
-        let Curve3::Nurbs(n) = &printed else {
-            unreachable!()
+    fn splines_on_one_basis_are_read_by_their_controls_and_no_others() {
+        let line = |top: f64, last: f64, weight: f64| {
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, last, last, last], 2).unwrap();
+            let control = [(0.0, 0.0), (1.0, top), (2.0, 0.0)];
+            let control = control.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+            NurbsCurve3::new(knots, control, vec![1.0, weight, 1.0]).unwrap()
         };
-        let twin = Curve3::Nurbs(std::sync::Arc::new(n.as_ref().clone()));
-        assert_eq!(
-            closed_form(&spec(printed.clone(), (0.0, 2.0)), &twin),
-            Some(0.0)
+        let printed = line(0.0, 1.0, 1.0);
+        let trim = (0.0, 1.0);
+        let off = |other: &NurbsCurve3<f64>, trim| same_basis_gap(&printed, other, trim);
+        assert_eq!(off(&printed.clone(), trim), Some(0.0));
+        let gap = off(&line(0.5, 1.0, 1.0), trim).unwrap();
+        assert!(
+            (0.5..=0.5_f64.next_up().next_up()).contains(&gap),
+            "{gap:e}"
         );
-        let other = bulging_line(1e-300);
-        assert_eq!(closed_form(&spec(printed, (0.0, 2.0)), &other), None);
+        assert!(off(&line(0.5, 1.0, 1.0), (0.2, 0.7)).is_some());
+        assert_eq!(off(&line(0.0, 1.0_f64.next_up(), 1.0), trim), None);
+        assert_eq!(off(&line(0.0, 1.0, 1.0_f64.next_up()), trim), None);
+        for past in [(-0.1, 1.0), (0.0, 1.1), (0.7, 0.2), (f64::NAN, 1.0)] {
+            assert_eq!(off(&line(0.5, 1.0, 1.0), past), None, "{past:?}");
+        }
+        let nurbs = |n: NurbsCurve3<f64>| Curve3::Nurbs(std::sync::Arc::new(n));
+        let read = closed_form(
+            &spec(nurbs(printed.clone()), trim),
+            &nurbs(line(0.5, 1.0, 1.0)),
+        );
+        assert_eq!(read, Some(gap), "the certificate reads its pair by it");
     }
 
     /// The two rational quarter circles of radius 2 about `z`, the

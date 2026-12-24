@@ -566,16 +566,16 @@ impl FileBand {
     /// ([`Refusal::EvidenceMiss`]) or in it ([`Refusal::MissInBand`]),
     /// and none offers a finer ε_in.
     pub(crate) fn agree(self, name: Reading, gap: f64) -> Result<(), Refusal> {
-        self.agree_within(name, gap, gap.abs())
+        self.agree_within(name, gap, || AgreesAt::TheMiss)
     }
 
     /// [`Self::agree`] of a gap proved to be `gap` at least, which reads as
-    /// one at an ε_in of `agrees_at`.
+    /// one as `agrees_at` says, asked only of a miss.
     pub(crate) fn agree_within(
         self,
         name: Reading,
         gap: f64,
-        agrees_at: f64,
+        agrees_at: impl FnOnce() -> AgreesAt,
     ) -> Result<(), Refusal> {
         let (reading, miss) = (name, gap.abs());
         match self.read(name, gap) {
@@ -583,12 +583,12 @@ impl FileBand {
             Read::InBand => Err(Refusal::MissInBand {
                 reading,
                 miss,
-                agrees_at,
+                agrees_at: agrees_at(),
             }),
             Read::Apart => Err(Refusal::EvidenceMiss {
                 reading,
                 miss,
-                agrees_at,
+                agrees_at: agrees_at(),
             }),
         }
     }
@@ -648,6 +648,30 @@ pub(crate) fn ambiguous_ending(
     )
 }
 
+/// **What is known of the ε_in that reads a miss as one.** It is said of
+/// the misses found and of nothing else: a file that is read at it may still
+/// refuse, at an edge no reading came to or on another question.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AgreesAt {
+    /// The miss itself, which is computed.
+    TheMiss,
+    /// The miss is what is proved of the distance, so an ε_in at it need not
+    /// read the two as one: `eps_in` does.
+    Found {
+        /// Past a certified bound of every miss found of a printed curve
+        /// from its edge's description, over the edges of the file, in
+        /// metres.
+        eps_in: f64,
+        /// Whether an edge of the file refused on something else, which
+        /// this refusal stands before.
+        more: bool,
+    },
+    /// The miss is what is proved of the distance, and no ε_in is offered:
+    /// none is known, or the distance is a length of the edge's own, and no
+    /// want of exactness.
+    NotOffered,
+}
+
 /// **An interpretation refusal** (D7): the file's evidence read at its
 /// band says no description, or more than one. Each names the reading,
 /// the distance in metres, and (with the file's ε_in the error carries)
@@ -664,11 +688,8 @@ pub enum Refusal {
         /// The miss, in metres: where it is enclosed and not computed, what
         /// is proved of it.
         miss: f64,
-        /// An ε_in (metres) at which this reads as one: the miss itself, or,
-        /// where the miss is enclosed, a bound past it. On an edge whose
-        /// printed curve misses its description it is the greatest of the
-        /// file's edges'. Infinite where none is known.
-        agrees_at: f64,
+        /// The ε_in at which it reads as one, where one is known.
+        agrees_at: AgreesAt,
     },
     /// **A miss in band**: two of the file's statements that must agree
     /// for its reading to hold lie in the band the file is read at, so
@@ -680,11 +701,8 @@ pub enum Refusal {
         /// The miss, in metres: where it is enclosed and not computed, what
         /// is proved of it.
         miss: f64,
-        /// An ε_in (metres) at which this reads as one: the miss itself, or,
-        /// where the miss is enclosed, a bound past it. On an edge whose
-        /// printed curve misses its description it is the greatest of the
-        /// file's edges'. Infinite where none is known.
-        agrees_at: f64,
+        /// The ε_in at which it reads as one, where one is known.
+        agrees_at: AgreesAt,
     },
     /// **An in-band ambiguity**: the distance lies in the band the file
     /// is read at, `(e, K·e)` for `e` the larger of ε_in and the run's ε,
@@ -805,25 +823,40 @@ pub enum Refusal {
 
 /// How a miss is said: a proved one, which reads as one only past it, as
 /// what it is at least.
-fn at_least(miss: f64, agrees_at: f64) -> &'static str {
-    if agrees_at > miss { "at least " } else { "" }
+fn at_least(agrees_at: AgreesAt) -> &'static str {
+    match agrees_at {
+        AgreesAt::TheMiss => "",
+        AgreesAt::Found { .. } | AgreesAt::NotOffered => "at least ",
+    }
 }
 
 impl Refusal {
-    /// Where this is a printed curve's miss of its edge's description, the
-    /// ε_in at which it reads as one.
-    pub(crate) fn printed_agrees_at(&mut self) -> Option<&mut f64> {
-        match self {
+    /// Whether this is a printed curve's miss of its edge's description.
+    pub(crate) fn is_printed_miss(&self) -> bool {
+        matches!(
+            self,
             Self::EvidenceMiss {
                 reading: Reading::EdgeOnDescription,
-                agrees_at,
+                ..
+            } | Self::MissInBand {
+                reading: Reading::EdgeOnDescription,
+                ..
+            }
+        )
+    }
+
+    /// The ε_in found for a miss, and whether more is held back
+    /// ([`AgreesAt::Found`]).
+    pub(crate) fn found(&mut self) -> Option<(&mut f64, &mut bool)> {
+        match self {
+            Self::EvidenceMiss {
+                agrees_at: AgreesAt::Found { eps_in, more },
                 ..
             }
             | Self::MissInBand {
-                reading: Reading::EdgeOnDescription,
-                agrees_at,
+                agrees_at: AgreesAt::Found { eps_in, more },
                 ..
-            } => Some(agrees_at),
+            } => Some((eps_in, more)),
             _ => None,
         }
     }
@@ -886,7 +919,7 @@ impl Refusal {
             } => format!(
                 "the file's statements miss each other by {}{} m ({reading}), past the band it is \
                  read at (its declared coincidence distance ε_in = {} m)",
-                at_least(miss, agrees_at),
+                at_least(agrees_at),
                 Readable(miss),
                 Readable(eps_in)
             ),
@@ -898,7 +931,7 @@ impl Refusal {
                 "the file's statements miss each other by {}{} m ({reading}), in the band it is \
                  read at (its declared coincidence distance ε_in = {} m), where whether they \
                  agree is undecided",
-                at_least(miss, agrees_at),
+                at_least(agrees_at),
                 Readable(miss),
                 Readable(eps_in)
             ),
@@ -1005,16 +1038,34 @@ impl Refusal {
             return format!("Recourse: {lever} from a valid model");
         }
         match *self {
-            Self::EvidenceMiss { agrees_at, .. } | Self::MissInBand { agrees_at, .. } => {
-                let wider = if agrees_at.is_finite() {
-                    format!("ε_in ≥ {} m", Readable(agrees_at))
-                } else {
-                    "a larger ε_in".to_owned()
+            Self::EvidenceMiss {
+                miss, agrees_at, ..
+            }
+            | Self::MissInBand {
+                miss, agrees_at, ..
+            } => {
+                let wider = |eps_in: f64| {
+                    format!(
+                        "Recourse: {lever}, or, if the file is less exact than it declares, \
+                         import with ε_in ≥ {} m",
+                        Readable(eps_in)
+                    )
                 };
-                format!(
-                    "Recourse: {lever}, or, if the file is less exact than it declares, import \
-                     with {wider}"
-                )
+                match agrees_at {
+                    AgreesAt::TheMiss => wider(miss),
+                    AgreesAt::Found { eps_in, more } => {
+                        let rest = if more {
+                            "another edge of the file refuses on something else"
+                        } else {
+                            "the file may still refuse on something else"
+                        };
+                        format!(
+                            "{}, which reads every such miss found as one ({rest})",
+                            wider(eps_in)
+                        )
+                    }
+                    AgreesAt::NotOffered => format!("Recourse: {lever}"),
+                }
             }
             Self::Ambiguous {
                 gap, k, run_eps, ..
@@ -1113,12 +1164,12 @@ mod tests {
                 Refusal::EvidenceMiss {
                     reading,
                     miss: bad,
-                    agrees_at: bad,
+                    agrees_at: crate::AgreesAt::TheMiss,
                 },
                 Refusal::MissInBand {
                     reading,
                     miss: bad,
-                    agrees_at: bad,
+                    agrees_at: crate::AgreesAt::TheMiss,
                 },
                 Refusal::Ambiguous {
                     reading,

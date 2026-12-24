@@ -9,15 +9,23 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use step_import::{ImportOptions, NormalizationKind, StepImport, StepImportError, import_step};
+use step_import::{
+    AgreesAt, ImportOptions, InterpretationRefusal, NormalizationKind, StepImport, StepImportError,
+    import_step,
+};
 
 fn import(name: &str) -> Result<StepImport, StepImportError> {
+    import_at(name, None)
+}
+
+/// `name` imported at the ε_in given, or at its own.
+fn import_at(name: &str, eps_in: Option<f64>) -> Result<StepImport, StepImportError> {
     let path = format!(
         "{}/tests/fixtures/doubling/{name}.step",
         env!("CARGO_MANIFEST_DIR")
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    import_step(&text, &ImportOptions::default(), Tol::witness())
+    import_step(&text, &ImportOptions { eps_in }, Tol::witness())
 }
 
 /// The volume of `name`'s one solid (m³), and its greatest carrier move.
@@ -52,9 +60,71 @@ fn refused(name: &str) -> String {
     }
 }
 
+/// The miss a refusal states, and the ε_in it offers.
+fn miss(refused: &StepImportError) -> (f64, AgreesAt) {
+    match refused {
+        StepImportError::Interpretation {
+            refusal:
+                InterpretationRefusal::EvidenceMiss {
+                    miss, agrees_at, ..
+                }
+                | InterpretationRefusal::MissInBand {
+                    miss, agrees_at, ..
+                },
+            ..
+        } => (*miss, *agrees_at),
+        other => panic!("a miss: {}", other.render()),
+    }
+}
+
+/// **The ε_in offered reads every solid's rims, and not the first's alone**:
+/// two prisms, the second's rims printed farther off their wall than the
+/// first's, so that what would do for the first brings the second's miss.
+#[test]
+fn an_offered_uncertainty_reads_every_solid_of_the_file() {
+    let refused = import("two_solids").map(|_| ()).unwrap_err();
+    let (first, AgreesAt::Found { eps_in, more }) = miss(&refused) else {
+        panic!("an ε_in is known: {}", refused.render());
+    };
+    assert!(!more, "{}", refused.render());
+    // The first solid's rims are nudged 3e-6 m along each axis at most.
+    assert!(first < 4.3e-6 && eps_in > 4.3e-6, "{first:e} {eps_in:e}");
+    let alone = import_at("two_solids", Some(4.3e-6))
+        .map(|_| ())
+        .unwrap_err();
+    assert!(miss(&alone).0 > 4.3e-6, "{}", alone.render());
+    assert!(import_at("two_solids", Some(eps_in)).is_ok(), "{eps_in:e}");
+}
+
+/// **A refusal says that it stands before another**: a rim shared by two
+/// walls, printed 3e-5 m off them at the most, where the walls' own section
+/// is not read either. At the ε_in offered the misses are gone, and that one
+/// refuses.
+#[test]
+fn a_miss_told_before_another_refusal_says_that_there_is_one() {
+    let refused = import("shared_rim").map(|_| ()).unwrap_err();
+    let (_, AgreesAt::Found { eps_in, more }) = miss(&refused) else {
+        panic!("an ε_in is known: {}", refused.render());
+    };
+    let text = refused.render();
+    assert!(
+        more && text.contains("another edge of the file refuses on something else"),
+        "{text}"
+    );
+    let next = import_at("shared_rim", Some(eps_in))
+        .map(|_| ())
+        .unwrap_err();
+    assert!(
+        matches!(next, StepImportError::NotYetSupported { .. }),
+        "{}",
+        next.render()
+    );
+}
+
 /// **A sound file is not told that it misses itself**: the wall's rims are
 /// printed at most 1e-7 m off along each axis, inside the file's 1e-6 m. Red
-/// where a foot on another stretch of the wall is taken as the nearest:
+/// where a foot on another stretch of the wall is taken as the nearest (the
+/// rims run at another speed than the wall, so nothing pairs their controls):
 /// "miss each other by 0.6959 m".
 #[test]
 fn a_rim_beside_another_stretch_of_its_wall_imports() {
@@ -75,6 +145,13 @@ fn a_rim_across_a_neck_refuses_and_round_the_bulb_imports() {
     assert!(
         message.contains("(step_import::Reading::EdgeOnDescription)"),
         "refused at the edge's description: {message}"
+    );
+    let offered = import("neck_cut").map(|_| ()).unwrap_err();
+    assert!(
+        matches!(miss(&offered), (_, AgreesAt::NotOffered))
+            && !offered.render().contains("import with"),
+        "the bulb's size is no want of exactness: {}",
+        offered.render()
     );
     let (volume, _) = imported("neck_whole");
     assert!((volume - 3.660_081).abs() <= 1e-9, "{volume}");

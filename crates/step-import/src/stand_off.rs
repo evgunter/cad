@@ -108,9 +108,9 @@ pub(crate) struct StandOff {
     /// Some printed point is proved to stand this far from every point of
     /// the built curve. Zero proves nothing.
     pub(crate) proved: f64,
-    /// The cap that stopped the refinement, or that a foot ran out of,
-    /// before the two bounds met; `None` where they met, a miss is proved,
-    /// or no piece divides further.
+    /// The cap that stopped the refinement before the two bounds met; `None`
+    /// where they met, a miss is proved, or the piece of greatest bound
+    /// divides no further, which more work would not change.
     pub(crate) ran_out: Option<RanOut>,
 }
 
@@ -131,15 +131,21 @@ pub(crate) fn stand_off(
     window: Option<(f64, f64)>,
     zero: f64,
 ) -> StandOff {
-    within_pieces((printed, (t0, t1)), built, (window, zero), PIECES)
+    within_pieces(
+        (printed, (t0, t1)),
+        built,
+        (window, zero),
+        (PIECES, tubes()),
+    )
 }
 
-/// [`stand_off`], its trim cut into at most `most` pieces.
+/// [`stand_off`], its trim cut into at most `most` pieces and its feet
+/// allowed `tubes`.
 fn within_pieces(
     (printed, (t0, t1)): Trim<'_>,
     built: &Curve3<f64>,
     (window, zero): (Option<(f64, f64)>, f64),
-    most: Cap,
+    (most, tubes): (Cap, Counter),
 ) -> StandOff {
     if !(t0 < t1) || !t0.is_finite() || !t1.is_finite() {
         return StandOff {
@@ -155,7 +161,7 @@ fn within_pieces(
             Some(window) => NearestOn::over(built, window),
             None => NearestOn::whole(built),
         },
-        tubes: tubes(),
+        tubes,
         starved: false,
         zero,
         pieces: Counter::new(Allowed::fixed(most)),
@@ -192,16 +198,13 @@ fn within_pieces(
         if settled(read, zero) || pair.proved > zero {
             return read;
         }
+        let divides = a.t < m.t && m.t < b.t;
         let cut_short = !pair.pieces.admits(2);
         if cut_short
+            || !divides
             || (read.sup <= zero && (pair.starved || pair.pieces.spent() >= CLOSER))
-            || !(a.t < m.t && m.t < b.t)
         {
-            let ran_out = match (cut_short, pair.starved) {
-                (true, _) => Some(pair.pieces.ran_out()),
-                (false, true) => Some(pair.tubes.ran_out()),
-                (false, false) => None,
-            };
+            let ran_out = (cut_short && divides).then(|| pair.pieces.ran_out());
             return StandOff { ran_out, ..read };
         }
         heap.pop();
@@ -837,7 +840,7 @@ mod tests {
             let (printed, built, trim) =
                 spline_and_copy(&mut rng, (degree, spans), (step, by), ulps);
             let most = if ulps { few(500) } else { PIECES };
-            let read = within_pieces((&printed, trim), &built, (None, zero), most);
+            let read = within_pieces((&printed, trim), &built, (None, zero), (most, tubes()));
             // What rounding moves a point of either by.
             let gap = by * 3.0_f64.sqrt() + 1e-14;
             assert!(
@@ -860,6 +863,27 @@ mod tests {
         assert!(read.sup <= zero && read.proved <= zero / 5.0, "{read:?}");
     }
 
+    /// **A piece that divides no further is the reason, whatever ran out on
+    /// the way**: a copy a metre off the origin, over two units in the last
+    /// place of its parameter and at a band finer than its points are
+    /// enclosed to, its feet allowed no search. Red if the cap that starved
+    /// them is told, which more of would settle nothing.
+    #[test]
+    fn a_trim_that_divides_no_further_is_told_as_that_and_no_cap() {
+        let mut rng = test_utils::fuzz::pinned("stand_off undivided", 3);
+        let (printed, built, _) = spline_and_copy(&mut rng, (3, 2), (0.5, 0.0), false);
+        let Curve3::Nurbs(n) = &built else {
+            unreachable!("a spline and its copy")
+        };
+        let (lo, hi) = n.domain();
+        let from = geom::mid_param(lo, hi);
+        let trim = (from, from.next_up().next_up());
+        let none = Counter::new(Allowed::fixed(few(1)));
+        let read = within_pieces((&printed, trim), &built, (None, 1e-30), (PIECES, none));
+        assert!(!settled(read, 1e-30) && read.proved == 0.0, "{read:?}");
+        assert_eq!(read.ran_out, None, "{read:?}");
+    }
+
     /// **A spent budget leaves both bounds standing, never a sample**: a few
     /// pieces of a copy at a band that asks for many. A trim with no extent
     /// is bounded by nothing.
@@ -869,7 +893,12 @@ mod tests {
         let printed = cubic(|t| ellipse.eval(t), (0.0, 3.0), 16);
         let truth = dense((&printed, (0.0, 3.0)), &ellipse);
         let zero = truth * 1.5;
-        let read = within_pieces((&printed, (0.0, 3.0)), &ellipse, (None, zero), few(24));
+        let read = within_pieces(
+            (&printed, (0.0, 3.0)),
+            &ellipse,
+            (None, zero),
+            (few(24), tubes()),
+        );
         assert!(!settled(read, zero), "the budget is spent: {read:?}");
         let out = read.ran_out.map(|out| (out.cap().name(), out.allowed()));
         assert_eq!(out, Some(("few", 24)), "the cap that stopped it: {read:?}");

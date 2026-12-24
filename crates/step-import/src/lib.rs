@@ -275,6 +275,7 @@ pub use error::{
     AdoptionAttempt, AdoptionCandidate, BuildQuestion, BuiltEntity, SingularityBand,
     StepImportError,
 };
+pub use interpret::AgreesAt;
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
 
@@ -1110,7 +1111,25 @@ fn import_bytes(
                             .into_body()
                         }
                         None => {
-                            let (built, joins, held) = assemble::build_one_solid(spec, tol, file)?;
+                            // What a miss offers is said for the file, so
+                            // the solids not built yet are read for theirs.
+                            let built_one = assemble::build_one_solid(spec, tol, file);
+                            let (built, joins, held) = built_one.map_err(|refused| {
+                                let later: std::collections::BTreeSet<usize> = model.instances
+                                    [index + 1..]
+                                    .iter()
+                                    .map(|later| later.solid)
+                                    .filter(|s| *s != instance.solid && !finished.contains_key(s))
+                                    .collect();
+                                let (solids, eps_in) = (&solids, &model.eps_in);
+                                let shells = later.into_iter().flat_map(|s| {
+                                    let shells = solids[s].voids.iter();
+                                    std::iter::once(&solids[s].outer)
+                                        .chain(shells)
+                                        .map(move |shell| (shell, eps_in[s]))
+                                });
+                                build::widened(refused, shells, tol)
+                            })?;
                             normalizations.extend(joins);
                             holders.extend(held);
                             let one =
