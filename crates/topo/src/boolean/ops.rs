@@ -4001,7 +4001,8 @@ fn of_attachment(
 }
 
 /// Describes each worklist edge from its two faces' surfaces
-/// (structural adjacency): definitely transverse ⇒ `Intersection` with
+/// (structural adjacency). One that states a row the two faces' charts
+/// share keeps it. Of any other: definitely transverse ⇒ `Intersection` with
 /// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
@@ -4052,6 +4053,18 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
+        // A row of both faces' charts is certified on them by incidence
+        // alone, so where the two faces still wear those charts nothing
+        // about it is asked again.
+        if let Some(geom_brep::EdgeDescription::Intersection {
+            pair,
+            selector: geom_brep::CurveSelector::Structural(_),
+        }) = existing.as_ref().map(|c| c.description())
+            && s1 != s2
+            && *pair == geom_brep::SurfacePair::new(s1, s2)
+        {
+            continue;
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read =

@@ -341,7 +341,35 @@ fn adopt_edges(
         let pair = SurfacePair::new(fs_plus, fs_minus);
         let interval = (edge.t0, edge.t1);
         let witness = edge.carrier.mid_point(edge.t0, edge.t1);
+        // A crossing or a tangency of two analytic walls that is a row of
+        // both their charts is stated as that row, as a native body states
+        // it, and nothing is asked of how the walls meet along it.
+        let row = || {
+            let wall = |k| {
+                body.get_surface(k).unwrap_or_else(|miss| {
+                    unreachable!("{k:?} names a face's surface `attach_surfaces` attached: {miss}")
+                })
+            };
+            if fs_plus == fs_minus {
+                return None;
+            }
+            geom_brep::analytic_shared_row(
+                pair,
+                [(fs_plus, wall(fs_plus)), (fs_minus, wall(fs_minus))],
+                &edge.carrier,
+                interval,
+                band,
+            )
+        };
+        let stated = match &edge.description {
+            Description::Intersection | Description::Tangent => row(),
+            _ => None,
+        };
         let (candidate, mut description) = match &edge.description {
+            _ if let Some(selector) = stated => (
+                AdoptionCandidate::Intersection,
+                EdgeDescriptionSpec::Intersection { pair, selector },
+            ),
             Description::Intersection => (
                 AdoptionCandidate::Intersection,
                 EdgeDescriptionSpec::Intersection {
@@ -407,24 +435,10 @@ fn adopt_edges(
                 )
             }
             Description::SharedRow => {
-                let wall = |k| {
-                    body.get_surface(k).unwrap_or_else(|miss| {
-                        unreachable!(
-                            "{k:?} names a face's surface `attach_surfaces` attached: {miss}"
-                        )
-                    })
-                };
-                let selector = geom_brep::analytic_shared_row(
-                    pair,
-                    [(fs_plus, wall(fs_plus)), (fs_minus, wall(fs_minus))],
-                    &edge.carrier,
-                    interval,
-                    band,
-                )
-                .ok_or(StepImportError::Topology {
+                let selector = row().ok_or(StepImportError::Topology {
                     id: edge_id,
-                    what: "a section circle two walls share that does not read as one row of \
-                           both their charts",
+                    what: "a curve two walls share that does not read as one row of both \
+                           their charts",
                 })?;
                 (
                     AdoptionCandidate::Intersection,

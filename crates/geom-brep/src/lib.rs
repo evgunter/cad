@@ -387,7 +387,7 @@ pub use reach::{
     ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};
-pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use row_contact::{RowContact, analytic_row_contact, analytic_row_images, analytic_shared_row};
 pub use section_circle::{
     CrossingCircle, SectionCircleRead, crossing_section_circles, shared_section_circle,
 };

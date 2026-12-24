@@ -27,8 +27,7 @@ use crate::description::{WallRow, harmonic_row, wall_row};
 use crate::keys::SurfaceKey;
 use crate::pcurve_cache::{Pcurve, PcurveCache, PcurveCheck};
 
-/// What a shared row's certificate reads of its two surfaces' contact
-/// along the row ([`analytic_row_contact`]).
+/// How a shared row's two surfaces meet along it ([`analytic_row_contact`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowContact {
     /// The surfaces cross along the whole row: their normals' sine is
@@ -46,8 +45,8 @@ pub enum RowContact {
 /// construction that knows its edge is a row of both walls' charts (a
 /// blend's section, where two bands meet) states it here. This is the
 /// pick; the shared row's certificate checks it where the description is
-/// written, certifying each image and reading the row's contact class
-/// ([`RowContact`]), and its refusal is that edge's finding.
+/// written, certifying each image, and its refusal is that edge's finding.
+/// Neither asks how the two walls meet along the row.
 pub fn analytic_shared_row<T: Decide>(
     pair: crate::SurfacePair,
     walls: [(SurfaceKey, &Surface<T>); 2],
@@ -55,19 +54,29 @@ pub fn analytic_shared_row<T: Decide>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Option<crate::CurveSelector<T>> {
-    let image = |wall: &Surface<T>| {
-        crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band).ok()
-    };
     let [(ka, wa), (kb, wb)] = walls;
-    let (ia, ib) = (image(wa)?, image(wb)?);
-    let rows = crate::certify::pair_rows([(wa, &ia), (wb, &ib)], (t0, t1), band);
-    if rows != Some([WallRow::Analytic, WallRow::Analytic]) {
-        return None;
-    }
+    let [ia, ib] = analytic_row_images([wa, wb], carrier, (t0, t1), band)?;
     let row = crate::SharedRow::new(pair, (ka, ia), (kb, ib))?;
     Some(crate::CurveSelector::Structural(
         crate::Structural::SharedRow(row),
     ))
+}
+
+/// The two walls' images of `carrier` over `(t0, t1)` where each is a row
+/// of its wall's analytic chart, [`analytic_shared_row`]'s pick for a reader
+/// that holds the two surfaces and no key of theirs.
+pub fn analytic_row_images<T: Decide>(
+    [wa, wb]: [&Surface<T>; 2],
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> Option<[Pcurve<T>; 2]> {
+    let image = |wall: &Surface<T>| {
+        crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band).ok()
+    };
+    let (ia, ib) = (image(wa)?, image(wb)?);
+    let rows = crate::certify::pair_rows([(wa, &ia), (wb, &ib)], (t0, t1), band);
+    (rows == Some([WallRow::Analytic, WallRow::Analytic])).then_some([ia, ib])
 }
 
 /// **A row of `wall` keeps clear of its chart's singular points over

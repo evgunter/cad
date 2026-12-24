@@ -3518,7 +3518,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             if let Some(other) = pair.other(old_key) =>
         {
             neighbour_section(other)?;
-            if matches!(description, EdgeDescription::TangentIntersection { .. }) {
+            if crate::edge_wedge::states_or_reads_tangent(body, edge, band) {
                 EdgeDescriptionSpec::TangentIntersection {
                     pair,
                     witness: new_mid,

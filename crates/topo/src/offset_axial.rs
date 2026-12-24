@@ -1841,32 +1841,23 @@ fn corner_arms<T: Decide>(
     Ok(out)
 }
 
-/// The surface pairs tangent along an edge ending at `vertex`: a stated
-/// tangency ([`EdgeDescription::TangentIntersection`]), or a shared row
-/// whose wedge the whole-edge fold decides smooth
-/// ([`crate::edge_wedge()`]), since a row states nothing of how its two
-/// walls meet.
+/// The surface pairs tangent along an edge ending at `vertex`
+/// ([`crate::edge_wedge::states_or_reads_tangent`]).
 fn tangent_pairs<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     vertex: VertexKey,
     band: Band,
 ) -> Vec<SurfacePair> {
-    use geom_brep::{CurveSelector, WedgeClass};
     body.vertex_orbit_linked(vertex)
         .into_iter()
         .filter_map(|he| {
             let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-            let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
-            match edge.certified()?.description() {
-                EdgeDescription::TangentIntersection { pair, .. } => Some(*pair),
-                EdgeDescription::Intersection {
-                    pair,
-                    selector: CurveSelector::Structural(_),
-                } => matches!(
-                    crate::edge_wedge::edge_wedge_fold_class(body, key, band),
-                    Some(WedgeClass::Seam { .. } | WedgeClass::End { .. })
-                )
-                .then_some(*pair),
+            if !crate::edge_wedge::states_or_reads_tangent(body, key, band) {
+                return None;
+            }
+            match body.edge(key)?.certified()?.description() {
+                EdgeDescription::TangentIntersection { pair, .. }
+                | EdgeDescription::Intersection { pair, .. } => Some(*pair),
                 _ => None,
             }
         })

@@ -644,12 +644,30 @@ fn choose(
     // Where the build finds no curve between two faces undecided as one
     // locus, what would decide the edge is whether they are one. A printed
     // curve off the one it found keeps its own refusal.
-    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).map_err(|refused| {
+    analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).or_else(|refused| {
         if off_its_description(&refused) {
-            return refused;
+            return Err(refused);
         }
-        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused)
+        if let Some(row) = shared_row(spec, (sa, sb), eps_band) {
+            return Ok(row);
+        }
+        Err(crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused))
     })
+}
+
+/// **An edge printed along a row of both its walls' charts**, where the
+/// pair's own readings build no curve: two walls that meet a hair off
+/// tangent are neither decided to cross nor to touch, and the edge a native
+/// body stores there states the row, certified on both walls by incidence
+/// alone ([`geom_brep::analytic_shared_row`]). The printed carrier is that
+/// row, and adoption certifies it at the run's ε.
+fn shared_row(
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    eps_band: geom_core::Band,
+) -> Option<Chosen> {
+    geom_brep::analytic_row_images([sa, sb], &spec.carrier, (spec.t0, spec.t1), eps_band)?;
+    Some(Chosen::built(Description::SharedRow, spec.carrier.clone()))
 }
 
 /// Whether `refused` is [`on_description`]'s: the build found the edge's

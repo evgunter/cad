@@ -13,8 +13,9 @@
 //!
 //! **Which edges have a planes' direction is the description's to say**: a
 //! certified [`Intersection`](geom_brep::EdgeDescription::Intersection) of
-//! two planes, which certification decided to cross. Two coplanar faces share
-//! edges as well, and have no direction to give one.
+//! two planes. Its certificate says that the edge lies on both, and nothing of
+//! the angle between them: where they are nearly one plane their direction is
+//! as wide as that leaves it, and the reading rests on the chord.
 //!
 //! *Not yet*: some readers still draw the chord of an edge's two vertices for
 //! themselves, or read the carrier that the edge stores
@@ -38,7 +39,8 @@ pub(crate) fn planes_direction<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option
         _ => None,
     };
     let [a, b] = pair.keys();
-    // The two cross, as the edge's certificate decided.
+    // Of no use where the two planes are nearly one, and of no harm
+    // ([`geom_brep::line_through`]).
     Some(UnitVec3::squared(normal(a)?.cross(normal(b)?)))
 }
 

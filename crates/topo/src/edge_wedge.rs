@@ -245,6 +245,34 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// **Whether an edge's two surfaces touch along it**: it states a tangency
+/// (`TangentIntersection`), or a shared row, which states nothing of how its
+/// walls meet, and its whole wedge reads smooth. `false` for a row whose
+/// class is undecided: a reader that takes the edge for tangent has a
+/// tangency of its own to certify.
+pub(crate) fn states_or_reads_tangent<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> bool {
+    use geom_brep::{CurveSelector, EdgeDescription, WedgeClass};
+    match body
+        .edge(edge)
+        .and_then(|e| e.certified())
+        .map(|c| c.description())
+    {
+        Some(EdgeDescription::TangentIntersection { .. }) => true,
+        Some(EdgeDescription::Intersection {
+            selector: CurveSelector::Structural(_),
+            ..
+        }) => matches!(
+            edge_wedge_fold_class(body, edge, band),
+            Some(WedgeClass::Seam { .. } | WedgeClass::End { .. })
+        ),
+        _ => false,
+    }
+}
+
 /// The fold of [`edge_wedge`]'s composition alone, its class
 /// ([`geom_brep::WedgeClass`]) read with its sign and end recorded as
 /// checks: for a reader that has taken the seam by identity
