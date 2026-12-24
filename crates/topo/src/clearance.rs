@@ -8718,7 +8718,11 @@ fn piece_off_cell(surface: &Surface<Interval>, cell: Cell, piece: &PieceHull) ->
 }
 
 /// The most steps [`nearest_apart`] takes, each of which adds one point to a
-/// simplex of at most four: a cap, so that no cycle of rounding runs on.
+/// simplex of at most four, so that no cycle of rounding runs on.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the direction it stops at is the one a gap is read along, and a piece or
+/// a cell is cut next by it (`part_distance::bend_in_the_way`).
 const NEAREST_STEPS: usize = 32;
 
 /// [`nearest_apart`] stops where no difference lies nearer the origin than

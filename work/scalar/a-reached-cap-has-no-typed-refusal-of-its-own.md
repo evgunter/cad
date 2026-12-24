@@ -354,49 +354,111 @@ or a pad alone, and need nothing.
 418 bounds, each with what happens when it is spent: 106 refuse, 91 are counts
 and no caps, 84 return what they had reached, 72 leave a question undecided
 for the caller, 35 cannot be spent, 16 go on to another route, and 14 are the
-size of a format or of a cache. **The rule is broken in many more places than
-the four.** Beside the caps that move an answer above, these can move what is
-built, stored or decided. Each is read in the code, and no input is known:
+size of a format or of a cache. Each that could move what is built, stored or
+decided was then followed to the caller that decides. *Construction* below means
+that its docs say so in the phrase, and what spending it picks. Every value is
+the one it had.
 
-- **Another construction:** `carrier_image::FOLLOW_HALVINGS` (a middle knot in
-  place of the break); mesh `MAX_CORRECTION_ROUNDS` (the whole mesh is read
-  again finer); `ssi/one_arc::EXIT_DEPTH` and `EXIT_PIECES`, and `ROW_DEPTH` and
-  `COVER_CUTS` in `ssi/four.rs` (another tube or cover);
-  `SSI_NEWTON_ITERS` (`None` ends a branch, skips a seed, leaves a gap whole);
-  `ssi/ends::NODE_GRADES`; `SSI_TUBE_RUNGS`.
-- **What had been reached is built on:** mesh `MAX_PIECE_ASKS` (a coarser
-  division of an edge); `pcurve_cache/speed.rs` `HALVING_DEPTH` and
-  `PART_RESTRICTIONS` (a looser speed, so another count of chords);
-  `offset_derive.rs` `NEWTON_STEPS` and its bisection.
-- **Another representative:** `PIECE_VISITS`, `PIECE_DEPTH`, `HALVINGS` and
-  `COPIES` through `spline_region::carrier_walk` (another stored foot);
-  `BRACKET_TRIES` in `pair_section::polished`; the symbolic question's
-  `BUDGET` through `proves_zero` (`profile/src/seg.rs` `axis_of` and
-  `sweep/src/extrude.rs` spell the direction otherwise, at `Sym` alone).
-- **A larger cap can turn an answer into a refusal:** `spline_trim`'s
-  `CHART_RUNGS` and `AREA_PIECES` (`validate.rs` check 6 reads `if let Ok(side)`,
-  so a spent ladder exempts the face) and `TILE_READS`; the caps of the
-  symbolic tier (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
-- **Another report:** `ruling`'s `BUDGET` through `winds_about`, `contact.rs`
-  `DEPTH` and `READS` (`closes`), `ssi/pair::WITNESS_HALVINGS`, the clearance
-  walk's depth and pairs, `END_READINGS`, `curve_pair/pose/window::MAX_TURNS`,
-  `carrier_distance::RUN_BUDGET`, `inversion::INVERT_FLOOR`,
-  `trace_plane_nurbs_within`, and `editor-core`'s drive caps through stackup's
-  worst case.
-- **Six more that the list classes as a route or as what was reached:**
-  `boolean/trace.rs::TAKEN_HALVINGS` (a value used to build);
-  `Tiling::of`'s `take(COPIES + 3)` (tiles dropped with no word); the 32 of the
-  clearance `coincidence` loop (its last iterate is reported);
-  `curve_face/end_root.rs::HALVINGS` (goes on to the next pivot); the pose
-  window's `PIECE_BUDGET` (the route of `MAX_TURNS`); and
-  `sweep/blend/build.rs::HALVINGS` (a reported size).
+Construction:
+
+- `carrier_image::FOLLOW_HALVINGS`: a middle knot in place of the break, or a
+  refusal that a trace answers with a finer fit.
+- mesh `MAX_CORRECTION_ROUNDS` (the body is read again, a chord finer) and
+  `MAX_PIECE_ASKS` (the pieces it leaves uncut are chorded as they stood).
+- `ssi/one_arc::EXIT_DEPTH` and `EXIT_PIECES`: another rung or layout, so
+  another stored tube. The pair's boundary pass read `EXIT_DEPTH` as a cap, and
+  has `PAIR_BOUNDARY_DEPTH`.
+- `ssi/four.rs` `COVER_CUTS`, split: `SKIP_CUTS` for the boundary pass's walk (a
+  solution listed as a crossing of its own) is construction, `ACCOUNT_CUTS` for
+  the accounting a cap.
+- `ssi/four.rs` `ROW_DEPTH`, split: `COVER_ROW_DEPTH` for the pair lane's cover
+  (another width) is construction, `ROW_DEPTH` for a row's crossing a cap.
+- `ssi/march::SSI_NEWTON_ITERS`: `None` ends a branch, skips a seed, leaves a gap
+  whole. Where a state unsettled refuses, `SETTLE_ITERS` caps it.
+- `ssi/section::SECTION_SETTLE_ITERS`, split: `PLACE_ITERS` for the polish of a
+  settled root (the end that is stored) is construction; the settling keeps the
+  name, a cap.
+- `ssi/ends::NODE_GRADES`, `SSI_TUBE_RUNGS`: another grade, layout or reading.
+- `ssi::trace_plane_nurbs_uncertified`: the last triple that the certificate
+  refused. Its steps are `UNCERTIFIED_STEPS`; `SSI_MAX_STEPS` stays a cap.
+- `pcurve_cache/speed.rs` `HALVING_DEPTH` and `PART_RESTRICTIONS`: a looser
+  speed, so another count of chords.
+- `offset_derive.rs` `NEWTON_STEPS`, and the 64 of its bisection, now
+  `ROOT_HALVINGS`: all run, and the last is built.
+- `boolean/trace.rs::TAKEN_HALVINGS`: the longest prefix it reaches is built.
+- `curve_pair/pose/window::MAX_TURNS`, and the window's walks, which read
+  `PIECE_BUDGET` and now read `WINDOW_PIECES`: the root is polished as one with
+  no meeting found.
+- `carrier_distance::RUN_BUDGET`, split: `JOIN_BUDGET` for `run_on_curve` (two
+  meetings listed where one run joins them) is construction; the rest keep the
+  name, a cap.
+- `curve_face/end_root.rs::HALVINGS`: goes on to the next pivot. The spread's
+  bisection only widens what it reports, and has `SPREAD_HALVINGS`, a cap.
+- `surfaces/inversion.rs` `INVERT_FLOOR` and `INVERT_DEPTH`: which feet are found.
+- the symbolic question's `BUDGET` through `proves_zero`: a direction or a
+  coordinate spelled otherwise, at `Sym` alone.
+- the clearance `coincidence` loop's 32, now `COINCIDENCE_STEPS`: where a
+  coincidence is reported.
+- `sweep/blend/build.rs` `HALVINGS`, `MOST_EDGES` and `MOST_PARTS`: the size, or
+  the split, that a refusal states as one that builds.
+- `pair_section::polished` with `BRACKET_TRIES`: its phrase covers it.
+
+Caps:
+
+- `contact.rs` `DEPTH` and `READS`: the contact refuses, or the turn bound stands
+  in and `closes` is left out. What the cover decides cannot part from the bound.
+  No code outside tests reads `closes`.
+- `ssi/pair::WITNESS_HALVINGS`: no witness, which `section_cert` refuses.
+- `END_READINGS`: a wider interval, which can only withhold a crossing.
+- the clearance walk's depth and pairs: refuse. A violation verified elsewhere
+  outranks them.
+
+Not settled:
+
+- **`PIECE_VISITS`, `PIECE_DEPTH`, `HALVINGS` and `COPIES` through
+  `spline_region::carrier_walk`.** In and out are decided truths. The foot that
+  comes with in is the first cell centre placed in, so a spent bound can give
+  another place of the same point. Its one deciding reader is
+  `boolean/slit.rs::spline_floor`, which takes the face's normal there. The four
+  are also read where spending them refuses, so to split them is to thread
+  `Trim::place` with bounds of its own. That belongs with the reading of a spline
+  face's side at a point.
+- **The drive's caps through stackup's worst case** (`editor-core/src/stackup.rs`,
+  `worst_case`). The hull is taken over the leaves the drive certified. A
+  larger cap certifies more of the box, so the hull *widens*: another answer, and
+  neither a refusal nor a narrower enclosure. The report states the count of
+  leaves and the share refused beside it, so it is true of what it names. Whether
+  a hull over part of a box may be called the worst case is a design question.
+- `ruling`'s `BUDGET` through `winds_about`: with the floors, in PR 10672.
+- `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
+  `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
+  refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
+  exempts the face), and a tile is dropped with no word.
+- the caps of the symbolic tier
+  (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
+
+**Bounds added since the list was read.** By the same search over the diff from
+`101e25b51`:
+
+- `clearance.rs` `NEAREST_STEPS`: construction. A gap is certified along any
+  direction, but the next cut is chosen by it.
+- `spline_trim/loops.rs` `PAIR_VISITS`: a cap, loops not shown apart refuse.
+  `WINDOW_VISITS` is a price on it.
+- `step-import/src/chart.rs` `SWEPT_DEPTH`: construction, the seam's azimuth.
+- Caps: `one_net.rs` `TURNS` and `HALVINGS`, `part_distance.rs` `FEET_BUDGET`,
+  `cover/stretches.rs` `TURN_HALVINGS` and `STRETCHES`, `draft.rs`
+  `PAIR_MAX_CELL_PAIRS`, `injective.rs` `CONTACT_PIECES`, `offset_derive.rs`'s two
+  rankings, `lean.rs` `RIM` and `BALLS` (its bound from below).
+- Counts, always run in full: `extent/far_points.rs`, `props/cone_shape.rs`,
+  `exact.rs` `TERMS`, `step-import/src/entities.rs` `PER_EDGE`, `lean.rs` `PIECES`.
+- Cannot be spent: `loop_winding/turn.rs` `MOST_PIECES`, for want of more bits.
+  Its other bounds search for a point, and every point found gives one turn.
 
 ### The list
 
 The 418 bounds, each with its site, value, unit and what happens when it is
 spent, are in `capscale/the-list.md` on the branch
 `scalar/cap-switch-scratch` (at `39a4a2d2f`), beside the scripts that run and
-compare. It was read at main `101e25b51` and is not kept up with the code: main has
-since added `NEAREST_STEPS` (`topo/src/clearance.rs`) and `PAIR_VISITS` and
-`WINDOW_VISITS` (`topo/src/spline_trim/loops.rs`), which nobody has classed.
+compare. It was read at main `101e25b51` and is not kept up with the code: what
+main has since added is classed above.
 Its head says what the search does not see.

@@ -2163,9 +2163,10 @@ cap is a constant of its own question, times one work factor, which the
 call states and the document does not record.
 *Not yet:* the offset surface's fit is the one question whose caps read
 the factor and whose refusal says that a cap was reached. The other caps
-are constants, each with a refusal of its own, and some bounds whose docs
-do not say so can still pick what is built or decided once spent, though
-no input is known at which one does
+are constants, each with a refusal of its own. A few can still move an
+answer once spent: the foot stored for a point on a spline face, the area
+and tiling a spline face's side is read by, the symbolic tier's own caps,
+and the box drive's under a stackup's worst case
 (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 
 **Every public mutation path preserves tier 1, checked at every
