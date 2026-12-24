@@ -1144,7 +1144,8 @@ impl Whole {
     ///
     /// The pass's refusal, mapped ([`super::whole_reading_refused`]);
     /// `all`'s; [`SectionError::Unaccounted`] where the outcome's
-    /// regions are not the ones the rows were read off.
+    /// regions are not the ones the rows were read off, or it leaves a side
+    /// undecided ([`crate::ssi::SsiOutcome::undecided`]).
     pub(super) fn read<'a>(
         reading: crate::ImplicitSection<'a>,
         all: impl FnOnce(crate::ImplicitSection<'a>) -> Result<crate::ssi::SsiOutcome, SectionError>,
@@ -1159,6 +1160,16 @@ impl Whole {
                 cause: "the boundary regions' rows were read off another pass than the \
                         outcome's"
                     .to_owned(),
+            });
+        }
+        // The classification refuses these first (`sides::none_undecided`).
+        if !out.undecided.is_empty() {
+            return Err(SectionError::Unaccounted {
+                cause: format!(
+                    "the wall's sides {:?} lie in the band of the partner, and nothing the \
+                     reading lists speaks of them",
+                    out.undecided
+                ),
             });
         }
         Ok(Self { out, regions })

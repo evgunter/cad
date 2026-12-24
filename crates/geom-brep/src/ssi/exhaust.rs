@@ -257,7 +257,10 @@ pub struct Exhaustiveness {
     /// the subdivision tree. Reported so the receipt adds up:
     /// `examined == excluded + accounted + contact + refined`, with
     /// every LEAF in one of the first three. That identity is the
-    /// theorem.
+    /// theorem, of the points where the two surfaces meet. A side of the
+    /// wall that runs in the partner's band without meeting it is not one of
+    /// them: the receipt says nothing of it, and
+    /// [`super::SsiOutcome::undecided`] names it.
     ///
     /// It holds for every receipt that escapes this module, because only
     /// the accounting duty returns one: there, a leaf is excluded,

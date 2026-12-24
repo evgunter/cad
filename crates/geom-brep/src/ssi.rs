@@ -2277,7 +2277,7 @@ impl SsiBranch {
 }
 
 /// The result of a rung-3 intersection: the certified branches **and**
-/// the proof that they are all of them.
+/// the proof that they are all of them, but for what `undecided` names.
 #[derive(Clone, Debug)]
 pub struct SsiOutcome {
     /// The certified branches.
@@ -2295,7 +2295,8 @@ pub struct SsiOutcome {
     /// any (`pair_section`); this reading lists them. Empty on the lanes
     /// that read no wall's sides against one partner.
     pub undecided: Vec<ChartSide>,
-    /// The subdivision's accounting — the never-silence receipt.
+    /// The subdivision's accounting — the never-silence receipt, whole only
+    /// where `undecided` is empty.
     pub exhaustiveness: Exhaustiveness,
     /// How many seeds the subdivision produced.
     pub seeds: u32,
