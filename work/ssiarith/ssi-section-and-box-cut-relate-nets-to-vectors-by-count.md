@@ -1,9 +1,11 @@
 ---
 id: ssi-section-and-box-cut-relate-nets-to-vectors-by-count
 kind: issue
-title: ssi: Pieces::enclosed / SectionReader::of and NurbsBoxes::cut / bezier_on relate a control net to its vector or span by count
+title: ssi: the section reader and certify's refined_net take a net beside its knot vector and relate them by count
 status: open
 opened: 2026-10-10
+priority: P4
+cost: E
 ---
 
 
@@ -36,3 +38,7 @@ for `bezier_on` — and delete the `zip` truncation and the
 restricts the cell's formed quotients (`Grid::restricted_along`), whose
 line lengths are the grid's own, so the second bullet above is moot
 and no new instance replaces it. The section's `(h, w)` lines stand.
+
+## Merged from ssi-certify-refined-net-takes-a-curves-parts-beside-its-vector
+
+`refined_net(kv, weights, coords)` (`crates/geom-brep/src/ssi/certify.rs`) takes a carrier's parts from its one caller, `box_chain`, and refuses a wrong count. It returns the refined vector beside its channels, and `box_chain` pairs them again behind an arm its own comment calls unreachable. Take the carrier, whose constructor checked the counts, and return the channels as one pair over the refined vector, deleting the count refusals and that arm.

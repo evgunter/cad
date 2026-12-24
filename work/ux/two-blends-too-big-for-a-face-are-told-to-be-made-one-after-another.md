@@ -2,11 +2,13 @@
 id: two-blends-too-big-for-a-face-are-told-to-be-made-one-after-another
 kind: issue
 title: a fillet too big for two edges of one face is told first to be made as two blends, which fails too, and states no size that builds
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
 branch: ux/blend-size
+closed: 2026-12-24
+pr: 10309
 ---
 
 
@@ -49,3 +51,7 @@ first, with the size that builds (here 25 mm less the clearance).
 P2: rounding both corners of an end too much is an ordinary first mistake,
 the number in the first line lets a person work it out, and following the
 first remedy costs a second failure.
+
+## Closed (2026-12-24)
+
+PR 10309. A blend too big for its face states a size that was built (24.9 mm on this plate), and offers the split only where the split was built too. On this plate it is not offered.

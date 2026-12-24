@@ -44,6 +44,7 @@
 use pncad::document::{Doc, Evaluation, ProfileProgram, RecipeNodeId, Said, Say, Speaker};
 use pncad::select::SplitHalf;
 
+use crate::axispick::{AxisEvent, AxisTool};
 use crate::blend::{BlendEvent, BlendTool};
 use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
@@ -93,6 +94,10 @@ vocabulary! {
         /// read ([`RepickTool`]). It is opened on the slot from the slot's
         /// reads row ([`Tools::open_repick`]), never by kind.
         Repick,
+        /// The axis tool: the line of a profile that a new revolve, or
+        /// one there is, turns about ([`AxisTool`]). It is opened on the
+        /// profile or the revolve ([`Tools::open_axis`]), never by kind.
+        RevolveAxis,
         /// The profile-on-a-face tool: what a new profile is drawn on, a
         /// face or a datum, and optionally a face it traces.
         ProfileOnFace,
@@ -129,6 +134,7 @@ impl ToolKind {
             Self::Loft => "loft",
             Self::Shell => "shell",
             Self::Repick => "re-pick",
+            Self::RevolveAxis => "revolve",
             Self::ProfileOnFace => "profile on a face",
         }
     }
@@ -157,13 +163,14 @@ impl ToolKind {
     }
 
     /// **The tool's spoken name**, the one its button and its sentences
-    /// say: its noun as a tool, but the Place tool's is its verb alone,
+    /// say: its noun as a tool, but the Place and the Revolve tool's are
+    /// the verb alone,
     /// capitalised as on its button ("Place"), named for the gesture as
     /// the `edit placement` link is, and the profile-on-a-face tool's is
     /// what it makes.
     pub fn name(self) -> String {
         match self {
-            Self::Place => capitalised(self.label()),
+            Self::Place | Self::RevolveAxis => capitalised(self.label()),
             Self::ProfileOnFace => self.label().to_owned(),
             _ => format!("{} tool", self.label()),
         }
@@ -195,7 +202,8 @@ impl ToolKind {
     }
 
     /// The words on the button that commits this tool's edit. The
-    /// placement editor has none: it commits each change as it is made.
+    /// placement editor has none, since it commits each change as it is
+    /// made, and the axis tool has none, since its click commits.
     pub fn commit(self) -> String {
         match self {
             Self::ProfileOnFace => format!("New {}", self.label()),
@@ -246,6 +254,9 @@ impl ToolKind {
             // `Tools::pick_kinds` reads off the open tool; with no slot
             // in hand, the bare cursor's.
             Self::Repick => PickKinds::Any,
+            // Its lines are its own to measure (`crate::axispick::under`);
+            // nothing the index holds is one.
+            Self::RevolveAxis => PickKinds::Any,
             // Their seats read bodies, picked through a face or an
             // edge; none reads a profile, so none is offered one.
             Self::Boolean | Self::Pattern | Self::Part => PickKinds::FacesAndEdges,
@@ -261,7 +272,12 @@ impl ToolKind {
     pub fn offers_label(self) -> bool {
         match self {
             // A re-pick creates no node.
-            Self::Mirror | Self::Loft | Self::Shell | Self::Repick | Self::ProfileOnFace => false,
+            Self::Mirror
+            | Self::Loft
+            | Self::Shell
+            | Self::Repick
+            | Self::RevolveAxis
+            | Self::ProfileOnFace => false,
             Self::Place
             | Self::Boolean
             | Self::Split
@@ -290,6 +306,7 @@ impl ToolKind {
             | Self::Loft
             | Self::Shell
             | Self::Repick
+            | Self::RevolveAxis
             | Self::ProfileOnFace => committed_by(op) == Some(self),
         }
     }
@@ -322,6 +339,13 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         // different payloads, so a landed `AddPart` is this tool's edit
         // whichever selector authored it.
         SessionOp::AddPart { .. } => Some(ToolKind::Part),
+        // A revolve's axis is a line of its profile, picked by the tool
+        // that picks it for a new one.
+        SessionOp::AddRevolve { .. }
+        | SessionOp::Repick {
+            slot: pncad::document::OperandSlot::AxisLine,
+            ..
+        } => Some(ToolKind::RevolveAxis),
         SessionOp::Repick { .. } => Some(ToolKind::Repick),
         // What it is drawn on picks the op, a face or a datum.
         SessionOp::DrawOnFace { .. } | SessionOp::DrawOnDatum { .. } => {
@@ -354,6 +378,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
@@ -393,7 +418,6 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::AddDatum { .. }
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
-        | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddInstance { .. }
@@ -438,6 +462,8 @@ pub enum ToolNotice {
     /// words, said under the tool's name
     /// ([`crate::combine::RepickTool::name`]: **Draw on** at a frame).
     Repick(RepickEvent, String),
+    /// The axis tool's node is gone, or a click picked no line.
+    Axis(AxisEvent),
     /// The profile-on-a-face tool let something it was drawn on go.
     OnFace(OnFaceEvent),
     /// A seated tool lost a pick.
@@ -472,6 +498,7 @@ impl Say for ToolNotice {
             Self::Split(event) => ToolKind::Split.says_into(f, Said(event, by)),
             Self::Assertion(event) => ToolKind::Assertion.says_into(f, Said(event, by)),
             Self::Repick(event, tool) => compose_into(tool, f, Said(event, by)),
+            Self::Axis(event) => ToolKind::RevolveAxis.says_into(f, Said(event, by)),
             Self::OnFace(event) => ToolKind::ProfileOnFace.says_into(f, Said(event, by)),
             Self::Seated { tool, event } => tool.says_into(f, Said(event, by)),
             Self::Missed { tool, kinds } => tool.says_into(
@@ -654,6 +681,8 @@ pub enum OpenTool {
     Shell(ShellTool),
     /// The re-pick tool, opened on one slot of a live node.
     Repick(RepickTool),
+    /// The axis tool, opened on a profile or a revolve.
+    RevolveAxis(AxisTool),
     /// The profile-on-a-face tool.
     ProfileOnFace(OnFaceTool),
 }
@@ -733,6 +762,8 @@ impl OpenTool {
         };
         let mut name = self.kind().name();
         let picks = match self {
+            // Its click commits.
+            Self::RevolveAxis(_) => return None,
             Self::Place(tool) => {
                 return tool.closing_loses().map(placement_changes);
             }
@@ -799,8 +830,9 @@ impl OpenTool {
     }
 
     /// The tool of `kind`, holding nothing; `None` for the re-pick tool,
-    /// which is opened on a slot ([`Tools::open_repick`]) and has no
-    /// state of its own without one.
+    /// which is opened on a slot ([`Tools::open_repick`]), and the axis
+    /// tool, opened on a node ([`Tools::open_axis`]): neither has a state
+    /// of its own without one.
     fn fresh(kind: ToolKind) -> Option<Self> {
         Some(match kind {
             ToolKind::Place => Self::Place(PlacementEditor::new()),
@@ -814,7 +846,7 @@ impl OpenTool {
             ToolKind::Loft => Self::Loft(LoftTool::default()),
             ToolKind::Shell => Self::Shell(ShellTool::default()),
             ToolKind::ProfileOnFace => Self::ProfileOnFace(OnFaceTool::default()),
-            ToolKind::Repick => return None,
+            ToolKind::Repick | ToolKind::RevolveAxis => return None,
         })
     }
 
@@ -840,7 +872,9 @@ impl OpenTool {
                 )
             }),
             Selection::Node(node) => datum_frame(doc, *node).is_some(),
-            Selection::None | Selection::Edge(_) | Selection::Vertex(_) => false,
+            Selection::None | Selection::Body(_) | Selection::Edge(_) | Selection::Vertex(_) => {
+                false
+            }
         };
         match self {
             Self::Place(_) => PlacementEditor::opens_on(doc, selection),
@@ -855,12 +889,15 @@ impl OpenTool {
             Self::Shell(_) => match selection {
                 Selection::Face(_) => true,
                 Selection::Node(_) => seats(Seat::ShelledBody),
-                Selection::None
+                // The insert reads one body of several by its open faces'
+                // names, and with none open reads the first.
+                Selection::Body(_)
+                | Selection::None
                 | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::Variable(_) => false,
             },
-            Self::Repick(_) | Self::ProfileOnFace(_) => false,
+            Self::Repick(_) | Self::RevolveAxis(_) | Self::ProfileOnFace(_) => false,
         }
     }
 
@@ -888,7 +925,49 @@ impl OpenTool {
             | Self::Blend(_)
             | Self::Shell(_)
             | Self::Repick(_)
+            | Self::RevolveAxis(_)
             | Self::ProfileOnFace(_) => false,
+        }
+    }
+
+    /// **The set of edges or faces it holds**, each as the pick of it, which
+    /// a second click lets go of; empty for a tool that holds no set.
+    fn set(&self) -> Vec<Selection> {
+        let edges = |tool: &BlendTool| {
+            let held = tool.held_edges();
+            (held.iter())
+                .flat_map(|held| {
+                    held.names.iter().map(|name| {
+                        Selection::Edge(crate::session::EdgeSelection {
+                            name: name.clone(),
+                            node: held.node,
+                            body: held.body,
+                        })
+                    })
+                })
+                .collect()
+        };
+        let faces = |tool: &crate::shelltool::ShellTool| {
+            (tool.picks().iter().cloned())
+                .map(Selection::Face)
+                .collect()
+        };
+        match self {
+            Self::Blend(tool) => edges(tool),
+            Self::Shell(tool) => faces(tool),
+            Self::Repick(tool) => (tool.edges().map(edges))
+                .or(tool.faces().map(faces))
+                .unwrap_or_default(),
+            Self::Place(_)
+            | Self::Boolean(_)
+            | Self::Split(_)
+            | Self::Pattern(_)
+            | Self::Part(_)
+            | Self::Mirror(_)
+            | Self::Assertion(_)
+            | Self::Loft(_)
+            | Self::RevolveAxis(_)
+            | Self::ProfileOnFace(_) => Vec::new(),
         }
     }
 
@@ -907,6 +986,7 @@ impl OpenTool {
             Self::Loft(_) => ToolKind::Loft,
             Self::Shell(_) => ToolKind::Shell,
             Self::Repick(_) => ToolKind::Repick,
+            Self::RevolveAxis(_) => ToolKind::RevolveAxis,
             Self::ProfileOnFace(_) => ToolKind::ProfileOnFace,
         }
     }
@@ -981,6 +1061,9 @@ pub struct Tools {
     /// The picks last fed that a row of the open placement editor took
     /// ([`Self::take_answered`]).
     answered: Vec<Selection>,
+    /// The edges and faces of a set just let go of
+    /// ([`Self::take_let_go`]).
+    let_go: Vec<Selection>,
     /// The kind of the mate row a datum being made opens its editor with
     /// ([`Self::awaiting_datum`]).
     datum_kind: Option<pncad::document::VarKind>,
@@ -1037,10 +1120,13 @@ impl Default for Edited {
 impl Edited {
     /// The node whose own values the pane edits: the selection's, and
     /// none under a tool.
-    pub fn node(&self) -> Option<RecipeNodeId> {
+    pub fn node(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
         match self {
             Self::Tool(_) => None,
-            Self::Selection(selection) => selection.node(),
+            Self::Selection(selection) => selection.node(doc),
         }
     }
 }
@@ -1137,6 +1223,7 @@ impl Tools {
     /// opened on: what is picked next is picked as in a tool opened empty.
     /// Only a tool holding a list has a way to; for another it does nothing.
     pub fn clear_picks(&mut self) {
+        let before = self.open.clone();
         match &mut self.open {
             Some(OpenTool::Boolean(tool)) => tool.clear(),
             Some(OpenTool::Loft(tool)) => tool.clear(),
@@ -1155,10 +1242,27 @@ impl Tools {
                 | OpenTool::Split(_)
                 | OpenTool::Pattern(_)
                 | OpenTool::Mirror(_)
+                | OpenTool::RevolveAxis(_)
                 | OpenTool::ProfileOnFace(_),
             ) => return,
         }
+        self.lets_go_of(before.as_ref());
         self.opened_on = None;
+    }
+
+    /// Notes what the open tool's set holds no more of what `before` held.
+    fn lets_go_of(&mut self, before: Option<&OpenTool>) {
+        let held = self.open.as_ref().map(OpenTool::set).unwrap_or_default();
+        let before = before.map(OpenTool::set).unwrap_or_default();
+        self.let_go
+            .extend(before.into_iter().filter(|pick| !held.contains(pick)));
+    }
+
+    /// **The edges and faces a second click, or `Clear picks`, let go of
+    /// since last asked**, handed over: one that is the selection too gives
+    /// way to its body, or its mark would pass for a held one's.
+    pub(crate) fn take_let_go(&mut self) -> Vec<Selection> {
+        core::mem::take(&mut self.let_go)
     }
 
     /// The person made a choice of the open tool's picks.
@@ -1331,12 +1435,46 @@ impl Tools {
         }
     }
 
+    /// **Open the axis tool on what `tool` names**, closing whatever was
+    /// open: the Revolve button on a profile, or the axis row of a revolve.
+    pub fn open_axis(&mut self, tool: AxisTool) {
+        self.show();
+        self.put(Some(OpenTool::RevolveAxis(tool)), DropWhy::ToolOpened);
+    }
+
+    /// The open axis tool, by reference.
+    pub fn axis(&self) -> Option<&AxisTool> {
+        match &self.open {
+            Some(OpenTool::RevolveAxis(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The open axis tool, to form its op.
+    pub fn axis_mut(&mut self) -> Option<&mut AxisTool> {
+        match &mut self.open {
+            Some(OpenTool::RevolveAxis(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// **A node was made beside the open tool, and is selected**: the axis
+    /// tool closes, since it holds nothing a person picked and its panel is
+    /// where that node's values go. A tool that holds picks stays open.
+    pub fn made_beside(&mut self) {
+        if self.axis().is_some() {
+            self.close();
+        }
+    }
+
     /// **The display op that stands the picture where the open tool
     /// wants it**, given where it stands (`stood`,
     /// [`crate::display::DisplayState::before`]): before the node the
     /// re-pick tool is open on, at the document's end with any other
     /// tool or none ([`SessionOp::ShowBefore`]); `None` where it stands
-    /// there already. The application puts it first in each frame's
+    /// there already. The axis tool open on a revolve stands it before
+    /// that too: the body is not in the way of the lines it turned about.
+    /// The application puts it first in each frame's
     /// batch, so the tool opening or closing — by its button, a commit,
     /// a node undone away — is what moves the picture.
     ///
@@ -1350,11 +1488,10 @@ impl Tools {
         doc: &Doc<ProfileProgram>,
         stood: &std::collections::BTreeSet<RecipeNodeId>,
     ) -> Option<SessionOp> {
-        let nodes = match (
-            self.repick(),
-            self.placement().and_then(PlacementEditor::door),
-        ) {
-            (Some(tool), _) => std::collections::BTreeSet::from([tool.node()]),
+        let before = (self.repick().map(RepickTool::node))
+            .or_else(|| self.axis().and_then(AxisTool::revolve));
+        let nodes = match (before, self.placement().and_then(PlacementEditor::door)) {
+            (Some(node), _) => std::collections::BTreeSet::from([node]),
             (None, Some(door)) => crate::world::hiding_groups(doc, door.placement),
             (None, None) => std::collections::BTreeSet::new(),
         };
@@ -1393,6 +1530,7 @@ impl Tools {
         match self.open.as_ref()? {
             OpenTool::Place(tool) => tool.door().map(|door| door.placement),
             OpenTool::Repick(tool) => Some(tool.node()),
+            OpenTool::RevolveAxis(tool) => tool.revolve(),
             _ => None,
         }
     }
@@ -1824,6 +1962,7 @@ impl Tools {
             opened_on: _,
             aside: _,
             answered: _,
+            let_go: _,
             on_face_rest: _,
             left,
             datum_kind: _,
@@ -1974,6 +2113,7 @@ impl Tools {
             let edited = self.placement().is_some_and(|tool| tool.door().is_some());
             let (taken, said) = self.feed_pick(doc, index, landed, selection);
             notices.extend(said);
+            self.lets_go_of(before.as_ref());
             if taken && edited {
                 self.answered.push(selection.clone());
             }
@@ -2024,6 +2164,7 @@ impl Tools {
                     // A graph pick opens the editor; once it is open,
                     // a datum picked whole is a far side.
                     Selection::Node(node) => tool.pick_node(doc, *node),
+                    Selection::Body(body) => tool.pick_body(doc, *body),
                     Selection::None | Selection::Variable(_) => None,
                 };
                 notices.extend(event.map(ToolNotice::Place));
@@ -2060,7 +2201,8 @@ impl Tools {
                 Selection::Node(node) => {
                     notices.extend(tool.pick_body(doc, *node).map(ToolNotice::Shell));
                 }
-                Selection::Edge(_)
+                Selection::Body(_)
+                | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::None
                 | Selection::Variable(_) => {}
@@ -2071,6 +2213,13 @@ impl Tools {
                     tool.feed(doc, selection, index)
                         .map(|event| ToolNotice::Repick(event, name)),
                 );
+            }
+            // The viewport measures its lines itself and commits, so what
+            // reaches here was picked in the graph or a list.
+            Some(OpenTool::RevolveAxis(tool)) => {
+                if !matches!(selection, Selection::None) {
+                    notices.push(ToolNotice::Axis(tool.not_a_line()));
+                }
             }
             Some(OpenTool::ProfileOnFace(tool)) => {
                 notices.extend(tool.pick(doc, selection).map(ToolNotice::OnFace));
@@ -2108,6 +2257,7 @@ impl Tools {
             Some(OpenTool::Loft(tool)) => tool.respeak(doc),
             Some(OpenTool::Shell(tool)) => tool.respeak(doc),
             Some(OpenTool::Repick(tool)) => tool.respeak(doc),
+            Some(OpenTool::RevolveAxis(tool)) => tool.respeak(doc),
             Some(OpenTool::ProfileOnFace(tool)) => tool.respeak(doc),
         }
     }
@@ -2129,7 +2279,11 @@ impl Tools {
             Some(OpenTool::ProfileOnFace(tool)) => tool.held(),
             None
             | Some(
-                OpenTool::Boolean(_) | OpenTool::Pattern(_) | OpenTool::Part(_) | OpenTool::Loft(_),
+                OpenTool::Boolean(_)
+                | OpenTool::Pattern(_)
+                | OpenTool::Part(_)
+                | OpenTool::Loft(_)
+                | OpenTool::RevolveAxis(_),
             ) => Vec::new(),
         });
         held
@@ -2149,6 +2303,7 @@ impl Tools {
                 | OpenTool::Assertion(_)
                 | OpenTool::Loft(_)
                 | OpenTool::Shell(_)
+                | OpenTool::RevolveAxis(_)
                 | OpenTool::ProfileOnFace(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_half(seat, half),
@@ -2272,6 +2427,7 @@ impl Tools {
                 | OpenTool::Loft(_)
                 | OpenTool::Shell(_)
                 | OpenTool::Repick(_)
+                | OpenTool::RevolveAxis(_)
                 | OpenTool::ProfileOnFace(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_members(seat, at),
@@ -2439,6 +2595,13 @@ impl Tools {
                     .into_iter()
                     .map(ToolNotice::OnFace)
                     .collect();
+            }
+            OpenTool::RevolveAxis(tool) => {
+                let gone = tool.gone(doc).map(ToolNotice::Axis);
+                if gone.is_some() {
+                    self.put(None, DropWhy::NodeGone);
+                }
+                return gone.into_iter().collect();
             }
             // The node it was opened on gone, the tool closes: no
             // commit of it could land. Where that loses a pick, the loss

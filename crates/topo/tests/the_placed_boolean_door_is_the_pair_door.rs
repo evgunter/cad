@@ -46,7 +46,12 @@ fn blocks(tol: Tol) -> (AtRestBody<f64>, AtRestBody<f64>) {
 /// along `x` and `y`: B overlaps A, turned.
 fn motion() -> RigidMotion<f64> {
     let band = geom_core::Band::linear(Tol::witness()).expect("a band");
-    let z = UnitVec3::new(Vec3::new(0.0, 0.0, 1.0), "the turn's axis", band).expect("a unit");
+    let z = UnitVec3::new(
+        Vec3::new(0.0, 0.0, 1.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .expect("a unit");
     let turn = RigidMotion::rotation(z, 0.3).expect("a turn");
     RigidMotion::translation(Vec3::new(0.5, 0.5, 0.0))
         .expect("a shift")
@@ -140,7 +145,7 @@ fn boxed_placement_builds_alike(op: BooleanOp) {
             Interval::from_f64(0.0),
             Interval::from_f64(1.0),
         ),
-        "the turn's axis",
+        geom_core::test_support::StandIn::Reading,
         band,
     )
     .expect("a unit");

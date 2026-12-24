@@ -143,6 +143,7 @@ pub fn census_finding_solids<T: Real>(
         | E::Pcurve { .. }
         | E::RingMeetsOuter { .. }
         | E::RingContactEscalated { .. }
+        | E::RingContactUnread { .. }
         | E::RingOutsideOuter { .. }
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
@@ -150,10 +151,13 @@ pub fn census_finding_solids<T: Real>(
         | E::EssentialCyclesUnpaired { .. }
         | E::RingMeetsRing { .. }
         | E::RingPairContactEscalated { .. }
+        | E::RingPairContactUnread { .. }
         | E::RingInsideRing { .. }
         | E::RingPairNestingUndecided { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
+        | E::LoopCrossesItself { .. }
+        | E::LoopSelfMeetingUndecided { .. }
         | E::TiedVertexUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }

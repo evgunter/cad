@@ -70,6 +70,8 @@ mod a_plane_is_read_wherever_it_is_stated;
 mod a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever;
 #[path = "a_plane_torus_closed_pose_is_built_on_the_section_value.rs"]
 mod a_plane_torus_closed_pose_is_built_on_the_section_value;
+#[path = "a_sections_curve_rests_on_its_class.rs"]
+mod a_sections_curve_rests_on_its_class;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
@@ -80,6 +82,8 @@ mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
 mod an_iso_image_holds_its_line;
+#[path = "an_r3_edge_ends_at_a_node_only_within_eps.rs"]
+mod an_r3_edge_ends_at_a_node_only_within_eps;
 #[path = "analytic_rung3_certificate.rs"]
 mod analytic_rung3_certificate;
 #[path = "approx_surface.rs"]
@@ -115,6 +119,8 @@ mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
 
+#[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
+mod a_cylinder_face_reads_no_datum_at_a_lever;
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
 #[path = "certify_turn_rule.rs"]
@@ -403,6 +409,8 @@ mod one_sum_differential;
 mod pcurve_spiric;
 #[path = "r2_mesh7_door_probes.rs"]
 mod r2_mesh7_door_probes;
+#[path = "review_boundary_move.rs"]
+mod review_boundary_move;
 #[path = "span_reach_hunt.rs"]
 mod span_reach_hunt;
 #[path = "sphere_loop_junctions.rs"]
@@ -411,6 +419,8 @@ mod sphere_loop_junctions;
 mod tangent_gap_hull_reads_the_signed_separation;
 #[path = "tangent_witness_reads_limb_2.rs"]
 mod tangent_witness_reads_limb_2;
+#[path = "the_cone_poses_read_elsewhere_are_listed_through_their_door.rs"]
+mod the_cone_poses_read_elsewhere_are_listed_through_their_door;
 #[path = "tori_coincide.rs"]
 mod tori_coincide;
 #[path = "torus_chart_guards.rs"]

@@ -2,9 +2,9 @@
 id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
-status: open
+status: dispatched
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 refs: [a-closed-foots-zero-reach-enters-its-gap-as-an-unknown]
 ---
@@ -30,5 +30,9 @@ the first-order read leaves its remainder.
 last two cases. It does not where the radius is boxed: it reads
 `[0, 4.0e-8]` there.
 
-No document measured needs it: the pin, the placed copies and
-`kitchen_sink` read every gap once the closed foot carries no bound.
+The pin, the placed copies and `kitchen_sink` read every gap once the closed
+foot carries no bound. **Two flush discs of one radius, one turned on the other
+by a boxed angle about 0.7, need it**: from a half-width of 1e-4 up the union
+refuses on `CarrierRead::Gap`, which reads `[0, 8.5e-8]` there, and with the gap
+in closed form it refuses at `EndpointEnd` on the same expression.
+BOXFINISH has a lane on it (2026-12-24).

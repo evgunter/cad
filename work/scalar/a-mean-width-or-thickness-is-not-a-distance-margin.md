@@ -70,7 +70,7 @@ times `R`, which is `A/R`), the volume relations in
 | the same, read by `merge_faces::merged_outline_ring` | picks the merged face's outer loop | outline and hole swapped | the merge refuses |
 | the same, read by `splitting::section_loops::loop_sense` | outline or hole of a section face | the same swap | the split refuses |
 | the same, read by `chord_join::loop_holds_outer` | which loop holds the outer | the same swap | `SectionInvariant` |
-| the same, and `chart_island_winding`, read by `boolean::join::ring_run_ccw` | the order of an island's two halves | the new face and its remainder swapped | the join refuses, or a tie or slit rule answers (question 1) |
+| the same, and `chart_island_winding`, read by `boolean::join::ring_run_turn` | the order of an island's two halves | the new face and its remainder swapped | the join refuses, or a tie or slit rule answers (question 1) |
 | `spline_trim::chart_side` (the same predicate) | check 6 and the spline arm | as check 6 | `ChartSideUnread::Thin` |
 | `chart_region` `ScaledFace::build` (`chart_region_orientation`) | orients both polygons before they are clipped | a wrong overlap | `DegenerateLoop` |
 | `boolean::fate::ring_winding` (`bool_fate_ring`) | which way a circular fate cut's edge runs, so which half bounds the new face's outer loop | the new face and its remainder swapped | `ClassificationInvariant` |
@@ -135,9 +135,9 @@ matched vertices' gap, which is a distance and is taken off as an area.
 ### Fits neither way out: design questions
 
 1. **A run that doubles back over a second edge.**
-   `ring_run_ccw` reads `Zero` as "this run encloses nothing", and only
-   then asks the tie at a germ (`tie_winding`), or the slit rule
-   (`glued_slit_roles`), for an order. The run goes out on one edge and
+   `ring_run_turn` reads `Zero` as "this run encloses nothing", and only
+   then asks the tie at a germ (`ccw_by_tie`), or the slit rule
+   (`fold_record`), for an order. The run goes out on one edge and
    back on *another* over the same place, so topology does not say that
    its area is zero, and at `f64` the sign is a coin toss. On 20,000
    random segments, each split at one place on the way out and at another
@@ -155,8 +155,9 @@ matched vertices' gap, which is a distance and is taken off as an area.
    straddles zero and refuses. That is the general question of PR 9892,
    on hold. Ev's comment there prefers a well-posed form trusted at
    `f64`, which the distance is.
-2. **A volume against a user's bound.** `settle::relation_step` and
-   `contains_step` hold `(bound − V)/A` against the band. This is not the
+2. **A volume against a user's bound.** (Settled on PR 10110: the claim
+   states its own tolerance, and neither site divides by the area.)
+   `settle::relation_step` and `contains_step` held `(bound − V)/A` against the band. This is not the
    sign of a region, and the quotient is a mean displacement of the whole
    boundary, not a point's. `[intrinsic.epsilon]` says that it decides
    nothing. `[tolerance.measure]` says that a relation refines until it
@@ -183,7 +184,7 @@ recommend* its own row.
   mesher's `PolygonOrientation`, `step-import`'s `signed_area`.
 - `solid_contain::loop_turn` and the sphere's `turning`: an angle at its
   arm.
-- `chord_join::path_island_winding`: `ring_run_ccw`'s reading on the
+- `chord_join::path_island_winding`: `ring_run_turn`'s reading on the
   quadrics and on a carried chord's face. It reads which side a path
   arrives on, and sums no area.
 - `sphere_region_cover`: a count of whole spheres, read at a half.
@@ -282,7 +283,7 @@ of exactly zero, which a simple loop reaches only on coordinates far past
 the session box (10⁵ m at ε = 1e-12). `chart_region`, the `props` signs,
 `face_extent` and the rest of the census wait for the design.
 
-**A valid profile now reaches `ring_run_ccw`'s mean width.** The review
+**A valid profile now reaches `ring_run_turn`'s mean width.** The review
 of PR 10043 found that loops 10 to 15ε thin extrude and revolve, and that
 every Boolean on such a body then ends as `SelfCheck::RingWinding`, a
 defect of the kernel. The design on PR 10034 takes that site in

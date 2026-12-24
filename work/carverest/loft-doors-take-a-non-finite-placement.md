@@ -1,11 +1,11 @@
 ---
 id: loft-doors-take-a-non-finite-placement
 kind: issue
-title: the loft doors take a non-finite placement: an infinite z refuses ReversedStacking (reorder the sections) and a NaN escalates
+title: loft_geometry and loft_parameters take a non-finite placement unchecked
 status: open
 opened: 2026-10-06
-priority: P3
-cost: M
+priority: P4
+cost: E
 ---
 
 
@@ -22,3 +22,5 @@ a value that is not a number. A non-finite placement is an input
 fault, and it wants its own refusal at the door, before any decision
 reads it (the same holds for `loft_geometry`, `loft_parameters` and
 `sweep_geometry`, which take placements too).
+
+**2026-12-24 (tracker clean-up):** The loft and sweep bodies are fixed: `loft.rs`'s `build` refuses `LoftError::PlacementNotFinite` before the stacking door, and a path's station refuses `SkinError::StationNotFinite`. What is left is `loft_geometry` and `loft_parameters`, the read-back doors, which still take a non-finite placement unchecked.

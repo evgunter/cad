@@ -3881,9 +3881,8 @@ impl<T: Decide> Segment<T> {
     /// [`NamingError::Escalated`] where a verdict falls in the band;
     /// [`NamingError::WayInZeroBand`] where the dot decides zero. A
     /// certified edge spans at least the escalate band, K zero bands, but
-    /// its ends may each lie up to a zero band off this line, so for a
-    /// small enough K (any finite K > 1 is accepted) its projection on the
-    /// line can fall in the zero band.
+    /// its ends may each lie up to a zero band off this line, so at
+    /// K ≤ √5 its projection on the line can fall in the zero band.
     pub(super) fn runs_with_as(
         &self,
         other: &Self,
@@ -4418,8 +4417,8 @@ impl<T: Decide> Track<T> {
     /// escalate band (`geom_brep::IntervalSpan::Forward`), so that quarter is at
     /// least a quarter of the escalate band, K/4 zero bands: for an edge
     /// under four escalate bands long the verdict may escalate, and at an
-    /// ambiguity factor K ≤ 4 (any finite K > 1 is accepted) it may
-    /// decide zero.
+    /// ambiguity factor K ≤ 4, which a run may set
+    /// ([`geom_core::tolerance::K_FLOOR`]), it may decide zero.
     ///
     /// # Errors
     ///
@@ -6860,9 +6859,7 @@ mod wavy_loft {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use crate::edit::DocEdit;
-    use crate::eval::{
-        BooleanValue, CancelToken, EvalOptions, NodeErrorKind, ValuePayload, evaluate,
-    };
+    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload, evaluate};
     use crate::ident::DocumentId;
     use crate::names::emit::{edge_ends, ent, vertex_point};
     use crate::names::role::{RoleSeg, Sense};
@@ -7024,9 +7021,6 @@ mod wavy_loft {
         BTreeSet::from([f0, f1])
     }
 
-    /// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`).
-    const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
-
     /// **Every crossing of a NURBS edge is named by its edge, its face and
     /// its sense, and two of one sense tie**: the wavy loft (`a = 0.3`)
     /// united through the recipe with a box over `x ∈ [1, 3]`,
@@ -7044,10 +7038,6 @@ mod wavy_loft {
     /// they alone tell apart: the two seam edges that join them across the
     /// wall, and the wall's two pieces left outside the box, each beside
     /// the box's one face. Nothing else ties.
-    ///
-    /// At `ε = 1e-12` the union stops at its result's volume, a trim image
-    /// holding more knot spans than the trimmed lane measures a face under
-    /// (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
     #[test]
     fn a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense() {
         let t = Tol::witness();
@@ -7113,41 +7103,30 @@ mod wavy_loft {
                  {senses:?}"
             );
         }
-        if t.eps() == 1e-12 {
-            let stop = ev.node_error(union).map(|e| &e.kind);
-            let Some(NodeErrorKind::Boolean { error, .. }) = stop else {
-                panic!("the union stops in its boolean: {stop:?}");
-            };
-            assert!(
-                matches!(&**error, topo::BooleanError::ResultInvalid { findings } if matches!(
-                    findings.as_slice(),
-                    [topo::ValidationError::VolumeUncomputable {
-                        source: topo::MassPropsError::Face {
-                            source: geom_brep::PropsError::QuadratureUnsupported { what },
-                            ..
-                        },
-                        ..
-                    }] if what.contains(SPAN_LIMIT)
-                )),
-                "the union stops at its result's volume, on a trim image's knot spans: {error:?}"
-            );
-            return;
-        }
-
         let value = ev
             .value(union)
             .unwrap_or_else(|| panic!("the union builds: {:?}", ev.node_error(union)));
         let ValuePayload::Boolean(BooleanValue::Body { body: held, .. }) = &value.payload else {
             panic!("the union is a body");
         };
-        let measured = topo::mass_properties(
+        let read = topo::mass_properties(
             &*held.holding().finished(t).expect("a finished body"),
             t,
             topo::test_support::pinned_resolution(t),
         )
-        .expect("the union measures")
-        .met()
-        .expect("the measure settles");
+        .expect("the union measures");
+        let measured = read.enclosure;
+        println!(
+            "the union: V = {} ± {:e}, {:?}",
+            measured.volume, measured.volume_pad, read.stop
+        );
+        // At 1e-12 the kernel's fixed work ends before the resolution.
+        let (guard, stop) = match t.eps() {
+            1e-6 => (1.7e-2, topo::Stop::Met),
+            1e-9 => (7.9e-5, topo::Stop::Met),
+            _ => (3.4e-7, topo::Stop::Wall),
+        };
+        assert_eq!(read.stop, stop, "why the measure stopped");
         topo::test_support::assert_volume_near(
             "the union",
             measured.volume,
@@ -7156,7 +7135,6 @@ mod wavy_loft {
             1e-9,
         );
         // Four times the half-width measured at each ε.
-        let guard = if t.eps() == 1e-9 { 2.8e-5 } else { 7e-4 };
         assert!(
             measured.volume_pad <= guard,
             "the volume's half-width {:e} is past its guard {guard:e}",
@@ -8644,8 +8622,8 @@ mod rim_holding_rows {
     /// way** (`Track::runs_with`): an arc two escalate bands long on the
     /// base arc's circle lies on it, and the two stretches it compares
     /// differ by a quarter of its length, half an escalate band, inside
-    /// the band at the default ambiguity factor K = 10. At K ≤ 4 the same
-    /// half escalate band can fall in the zero band instead, which
+    /// the band at every admitted K. A shorter arc at K ≤ 4 can compare
+    /// two stretches inside the zero band instead, which
     /// [`an_arc_a_few_tolerances_long_at_a_small_k_refuses_typed`] holds.
     #[test]
     fn an_arc_a_few_tolerances_long_escalates_its_way() {
@@ -8666,9 +8644,8 @@ mod rim_holding_rows {
 
     /// **At a small ambiguity factor the way an arc runs is a precision
     /// limit, refused typed, not a panic** (`Track::runs_with`): under
-    /// K = 1.5, which `Tolerance` accepts (any finite K > 1), an arc two
-    /// escalate bands long compares two stretches 0.75 zero bands apart,
-    /// inside the zero band.
+    /// K = 2.5, which `Tolerance` accepts, an arc 1.2 escalate bands long
+    /// compares two stretches 0.75 zero bands apart, inside the zero band.
     #[test]
     fn an_arc_a_few_tolerances_long_at_a_small_k_refuses_typed() {
         use super::EdgeCarrier;
@@ -8677,11 +8654,11 @@ mod rim_holding_rows {
         // A wide band, so the arc spans the witness tolerance's escalate
         // band too and the body that holds it builds.
         let zero = 1e-3;
-        let bnd = geom_core::Band::new(zero, 1.5 * zero).unwrap();
+        let bnd = geom_core::Band::new(zero, 2.5 * zero).unwrap();
         let line = |(b, e): (Body<f64>, EdgeKey)| EdgeCarrier::of_edge(&b, e).unwrap();
         let base = line(chord_arc(0.0, 90.0));
         let t = 30.0 * DEG;
-        let short = line(arc_on(&circle(), t, t + 2.0 * bnd.escalate()));
+        let short = line(arc_on(&circle(), t, t + 1.2 * bnd.escalate()));
         let way = base.runs_with_as(&short, NameRead::OnMemberEdge, bnd);
         assert!(
             matches!(
@@ -8691,7 +8668,7 @@ mod rim_holding_rows {
                     ..
                 })
             ),
-            "at K = 1.5 the arc's way decides zero and refuses typed, got {way:?}"
+            "at K = 2.5 the arc's way decides zero and refuses typed, got {way:?}"
         );
         let shown = way.unwrap_err().to_string();
         assert!(
@@ -8702,24 +8679,25 @@ mod rim_holding_rows {
 
     /// **At a small ambiguity factor a segment across a line can lie on
     /// it and run neither way, refused typed** (`Segment::runs_with`):
-    /// under K = 1.5 a segment 1.8 zero bands long, square across the
-    /// base line with each end 0.9 zero bands off it, spans the escalate
-    /// band, lies on the line at both ends, and projects to nothing.
+    /// under K = 2.1 a segment across the base line, each end 0.99 zero
+    /// bands off it and the two 0.8 apart along it, spans the escalate
+    /// band, lies on the line at both ends, and projects inside the zero
+    /// band.
     #[test]
     fn a_segment_across_a_line_at_a_small_k_refuses_typed() {
         use super::EdgeCarrier;
         use crate::names::discriminate::NameRead;
         use crate::names::emit::NamingError;
         let zero = 1e-3;
-        let bnd = geom_core::Band::new(zero, 1.5 * zero).unwrap();
+        let bnd = geom_core::Band::new(zero, 2.1 * zero).unwrap();
         let line = |(b, e): (Body<f64>, EdgeKey)| EdgeCarrier::of_edge(&b, e).unwrap();
         let base = line(chord_line(
             Point3::new(0.0, 0.0, 0.0),
             Point3::new(1.0, 0.0, 0.0),
         ));
         let across = line(chord_line(
-            Point3::new(0.5, 0.9 * zero, 0.0),
-            Point3::new(0.5, -0.9 * zero, 0.0),
+            Point3::new(0.5 - 0.4 * zero, 0.99 * zero, 0.0),
+            Point3::new(0.5 + 0.4 * zero, -0.99 * zero, 0.0),
         ));
         let way = base.runs_with_as(&across, NameRead::OnMemberEdge, bnd);
         assert!(

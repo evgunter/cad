@@ -5,6 +5,7 @@ title: At Interval a Rounded's enclosure and its first-order charge hold the sam
 status: open
 opened: 2026-12-13
 priority: P3
+cost: M
 ---
 
 

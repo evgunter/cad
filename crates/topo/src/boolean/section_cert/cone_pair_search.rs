@@ -820,7 +820,7 @@ enum Outcome {
     Answered,
     /// Answered, and no grid within the budget resolves the section.
     Untraced,
-    Refused(&'static str),
+    Refused(geom_core::Predicate),
 }
 
 /// How far from every degeneracy, in units of [`must_answer`]'s scale,
@@ -958,12 +958,6 @@ fn off_asymptotic_planes(
 /// most about `2.1` margins, and this is thirtyfold headroom. It shares
 /// only its value with [`CHART_ROUNDING`].
 pub(super) const DECIDED_SLACK: f64 = 64.0;
-
-/// A chart's precision floor: the representation, not the band, cannot
-/// resolve the pose, and any pose may refuse it.
-fn precision_floor(row: &str) -> bool {
-    row.ends_with("Precision")
-}
 
 /// A partner's ruling chart, read off its carrier.
 fn partner_of(surface: &Surface<f64>, scale: f64) -> Partner {
@@ -1120,11 +1114,11 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
     let mut bad = Vec::new();
     let (parts, single) = match &sec {
         Section::Components { parts, single } => (parts.clone(), *single),
-        Section::Tangent(name) => {
+        &Section::Tangent(name) => {
             if !matches!(back, Section::Tangent(_)) {
                 bad.push(format!("one order R-tan, the other {back:?}"));
             }
-            if clear >= must_answer(k.scale) && !precision_floor(name) && !region_cut(name) {
+            if clear >= must_answer(k.scale) && !region_cut(name) {
                 bad.push(format!(
                     "{clear:.3e} m off every degeneracy ({:.1e} of the must-answer floor), refused {name}",
                     clear / must_answer(k.scale)
@@ -1162,7 +1156,12 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
             }
             return (Outcome::Answered, bad);
         }
-        other => return (Outcome::Refused("other"), vec![format!("{other:?}")]),
+        other => {
+            return (
+                Outcome::Refused(geom_core::UNNAMED_PREDICATE),
+                vec![format!("{other:?}")],
+            );
+        }
     };
     match &back {
         Section::Components {
@@ -1235,7 +1234,7 @@ fn the_general_pose_cone_rows_agree_with_the_traced_section() {
     let mut failures = Vec::new();
     for (name, poser) in ARMS {
         let mut tally = std::collections::BTreeMap::<String, usize>::new();
-        let mut farthest = std::collections::BTreeMap::<&str, f64>::new();
+        let mut farthest = std::collections::BTreeMap::<geom_core::Predicate, f64>::new();
         let mut done = 0;
         while done < fuzz::scaled(12) {
             let k = random_frame(&mut rng);

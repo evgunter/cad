@@ -198,9 +198,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
         // every root: by the span's end rule, its run read on the surface.
         // A run that joins it to an end is carried as one, so the trim's
         // guard below reads it like any other.
-        use geom_brep::curve_pair::RootPlace;
-        let on =
-            |_, run| geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band);
+        use geom_brep::curve_pair::{RootPlace, RootUnplaced};
+        let on = |_, run| {
+            geom_brep::curve_face::carrier_distance::run_reading(surface, carrier, run, band)
+        };
         let (t0, t1) = span.params();
         let on_span: Vec<_> = match span.place_root(apex.at, on, band) {
             Ok(RootPlace::Inside) => vec![OnSpan::Inside],
@@ -214,7 +215,18 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 })
                 .collect(),
             Ok(RootPlace::Past) => Vec::new(),
-            Err(diag) => {
+            // The apex's place turns on a run read neither on nor off:
+            // a window over the run, as `cross` refuses such a root.
+            Err(RootUnplaced::Run(diag, run)) => {
+                return Ok(FaceCrossings::Refused(Undecided {
+                    window: (run.0.without_tangent(), run.1.without_tangent()),
+                    why: CrossWhy::Method {
+                        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+                        fault: geom_brep::curve_face::carrier_distance::uncertified_fault(diag),
+                    },
+                }));
+            }
+            Err(RootUnplaced::Band(diag)) => {
                 return Err(BooleanError::Escalated {
                     decision: BooleanDecision::Crossing(
                         geom_brep::edge_crossing::CrossingDecision::OnEdge,
@@ -464,12 +476,15 @@ enum OnTheTrim<T: Real> {
 }
 
 /// A point of a crossing's span on a face's boundary: its parameter, the
-/// point, the cell it is placed on, and the member it was found on.
+/// point, the cell it is placed on, and the member a search put it beside.
 struct OnMember<T: Real> {
     t: T,
     p: Point3<T>,
     placed: super::reduce::Placed,
-    met: MetMember<T>,
+    /// `None` at a meeting of the boundary pass, which has the tangent of
+    /// what it solves (`geom_brep::curve_pair::Meeting`); a search's own
+    /// iterate ([`Span::beside`]) has none at a dual over an enclosure.
+    beside: Option<MetMember<T>>,
 }
 
 /// **The boundary member of `face` the crossing `stored` is one meeting
@@ -568,7 +583,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
                 t,
                 p,
                 placed,
-                met: MetMember::of(&boundary, m.on_boundary),
+                beside: None,
             }),
             None => return Err(super::reduce::disagree()),
         }
@@ -603,7 +618,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
                     t,
                     p,
                     placed,
-                    met: MetMember::on(member, u),
+                    beside: Some(MetMember::on(member, u)),
                 }),
             }
         }
@@ -621,10 +636,18 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             diag.map_or(TrimWhy::Unread(TrimUnread::Stretch), TrimWhy::InBand),
         ));
     }
-    if let Some(OnMember { t, placed, met, .. }) = places.into_iter().next() {
+    if let Some(OnMember {
+        t,
+        p,
+        placed,
+        beside,
+    }) = places.into_iter().next()
+    {
+        let Some(met) = beside else {
+            return Ok(OnTheTrim::At(t, p, placed));
+        };
         // The body stores this parameter, so it leaves with the tangent of
-        // the meeting it is: a search's own iterate has none at a dual over
-        // an enclosure.
+        // the member's equation.
         let Placed::At(at, _) = placed else {
             return Err(super::reduce::disagree());
         };
@@ -987,6 +1010,8 @@ fn run_clear_of_boundary<T: Decide>(
     let pad = crate::boxes::sweep_pad(band);
     // The ball's box past the edge's on one side: its near face, less the
     // ball's own pad, beyond the edge box's far face.
+    // `past` is a position, and no bound that shrinks with the box
+    // (`geom_core::Allowance`).
     let apart = |gap: T::Value, past: f64| {
         matches!(
             geom_core::k_stats::decide(

@@ -2,8 +2,9 @@
 id: chart-winding-escalates-on-the-first-candidate-at-a-band-sized-lever
 kind: issue
 title: A cone rim's winding is still decided in metres at the rim's lever, so a rim at a band-sized radius escalates at pcurve_chart_orientation
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -99,3 +100,12 @@ so one candidate is to decide it unlevered (`a × b · n̂` normalised by
 `|a × b|`), which is a dimension question for the predicate audit; the
 other is the D3 lane choice (in band, the class gate takes the
 projected lane and records nothing).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The cone rim's in-band `ChartClass::Orientation` is no longer a
+`ChartWinding` escalation. `derive_class_zero` (`crates/geom-brep/src/pcurve_cache.rs`)
+returns it as `Underived::General`, a lane choice, and `projected::has_lane`
+serves a circle on a cone, so the rim takes the projected lane as PR 5113
+decided. Stored windings are compared exactly. The sphere's case stays
+open as `near-pole-sphere-parallel-escalates-at-map-residual`.
