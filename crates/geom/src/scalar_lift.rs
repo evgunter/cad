@@ -194,7 +194,10 @@ impl<T: Real> Curve3<T> {
     /// **The same curve at another scalar**, by a record map's walk
     /// (module docs): a frame or a direction re-minted there (each by
     /// its own walk), every other analytic field through the walk, the
-    /// NURBS payload through its own. Poison travels.
+    /// NURBS payload through its own, or the image it holds
+    /// ([`geom_core::lift::Walk::shared`]): two bracket reads of one
+    /// stored spline are one curve, and share its certified meters.
+    /// Poison travels.
     ///
     /// The walk is sealed ([`geom_core::lift::Walk`]): a conic's sizes
     /// cross as sizes ([`geom_core::Size::lifted`]) and a spiric's ring
@@ -217,8 +220,8 @@ impl<T: Real> Curve3<T> {
                 ring: ring.lifted(w),
                 offset: f(*offset),
             },
-            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.walk_by(w))),
-            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.walk_by(w))),
+            Curve3::Nurbs(n) => Curve3::Nurbs(w.shared(&**n)),
+            Curve3::Periodic(n) => Curve3::Periodic(w.shared(&**n)),
         }
     }
 
@@ -469,6 +472,7 @@ macro_rules! reads {
     )*};
 }
 reads!(
+    Curve3,
     Surface,
     NurbsCurve2,
     NurbsCurve3,
@@ -476,25 +480,6 @@ reads!(
     NurbsSurface,
     Frame
 );
-/// A carrier's brackets are the ones its spline payload holds
-/// ([`NurbsCurve3::held_brackets`]), so two reads of one stored curve are
-/// one curve, and share its certified meters; a closed form is read
-/// afresh.
-impl<T: Real> geom_core::scalar_map::Reads<T> for Curve3<T> {
-    fn read_brackets(&self) -> Curve3<geom_core::Interval>
-    where
-        T: geom_core::CertifiedEnclosure,
-    {
-        match self {
-            Curve3::Nurbs(n) => Curve3::Nurbs(n.held_brackets()),
-            Curve3::Periodic(n) => Curve3::Periodic(n.held_brackets()),
-            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
-                let uncertified = core::cell::Cell::new(false);
-                self.read_brackets_noting(&uncertified)
-            }
-        }
-    }
-}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Line<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Circle<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Ellipse<T> {}
@@ -517,12 +502,13 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
-    use geom_core::scalar_map::MapScalar;
-    use geom_core::{Point3, Vec3};
+    use geom_core::scalar_map::{MapScalar, Reads as _};
+    use geom_core::{Bounds as _, Interval, Point3, Real as _, Vec3};
+    use std::sync::Arc;
 
-    use crate::Frame;
+    use crate::{Curve3, Frame};
 
     /// The frame's stored entries, as bits.
     fn bits(frame: &Frame<f64>) -> Vec<u64> {
@@ -537,6 +523,82 @@ mod tests {
             )
             .map(f64::to_bits)
             .collect()
+    }
+
+    /// A clamped spline and a loop at `Interval`, their `x`s through `x`.
+    fn splines(x: impl Fn(f64) -> Interval) -> [Curve3<Interval>; 2] {
+        let points: Vec<Point3<f64>> = (0..8)
+            .map(|i| {
+                let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
+                Point3::new(2.0 * c, s, 0.0)
+            })
+            .collect();
+        let mut knots = vec![0.0; 8];
+        knots.extend([1.0; 8]);
+        let knots = geom_core::KnotVector::clamped(knots, 7).unwrap();
+        let clamped = crate::NurbsCurve3::new(knots, points.clone(), vec![1.0; 8]).unwrap();
+        let on = (0..8).map(f64::from).collect();
+        let lap = crate::PeriodicNurbs3::new(on, points, 8.0).unwrap();
+        let at = |p: Point3<Interval>| Point3::new(x(p.x.ends().unwrap().lo()), p.y, p.z);
+        [
+            Curve3::Nurbs(Arc::new(
+                clamped
+                    .fixture_at(geom_core::Interval::from_f64)
+                    .map_points(at),
+            )),
+            Curve3::Periodic(Arc::new(
+                lap.fixture_at(geom_core::Interval::from_f64).map_points(at),
+            )),
+        ]
+    }
+
+    /// The address of a spline carrier's payload.
+    fn payload<T: geom_core::Real>(c: &Curve3<T>) -> *const () {
+        match c {
+            Curve3::Nurbs(n) => Arc::as_ptr(n).cast(),
+            Curve3::Periodic(n) => Arc::as_ptr(n).cast(),
+            _ => panic!("a spline carrier"),
+        }
+    }
+
+    /// **Every bracket read of a carrier is served the one image it
+    /// holds**, whichever read asks and whatever record holds the
+    /// carrier. Red where a read builds the image anew.
+    #[test]
+    fn every_bracket_read_of_a_carrier_is_the_one_it_holds() {
+        for c in splines(Interval::from_f64) {
+            let held = payload(&c.read_brackets());
+            let noted = core::cell::Cell::new(false);
+            let one = Interval::from_f64(1.0);
+            for (read, by) in [
+                ("again", c.read_brackets()),
+                ("noting", c.read_brackets_noting(&noted)),
+                ("whole", c.read_brackets_whole().unwrap()),
+                ("of a clone", c.clone().read_brackets()),
+                ("in a pair", (c.clone(), (one, one)).read_brackets().0),
+                ("in an option", Some(c.clone()).read_brackets().unwrap()),
+                ("in a list", vec![c.clone()].read_brackets().remove(0)),
+            ] {
+                assert_eq!(payload(&by), held, "{:?}, {read}", c.kind());
+            }
+            assert!(!noted.get());
+        }
+    }
+
+    /// **A held read notes an uncertified bracket each time it is
+    /// served**, as the walk that read it did. Red where the hold drops
+    /// the note.
+    #[test]
+    fn a_held_read_notes_what_does_not_certify_every_time() {
+        for c in splines(|x| Interval::from_bounds(x - 9.0, x + 9.0).sqrt()) {
+            let _ = c.read_brackets();
+            for ask in ["first", "again"] {
+                let noted = core::cell::Cell::new(false);
+                let _ = c.read_brackets_noting(&noted);
+                assert!(noted.get(), "{:?}, {ask}", c.kind());
+                assert!(c.read_brackets_whole().is_none(), "{:?}, {ask}", c.kind());
+            }
+        }
     }
 
     /// **The signed-zero fold is a carry at `f64`**: every `−0` entry

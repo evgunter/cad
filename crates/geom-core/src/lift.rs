@@ -26,7 +26,9 @@
 #[cfg(any(test, feature = "test-support"))]
 use crate::real::CertifiedBounds;
 use crate::real::{Bounds, CertifiedEnclosure};
+use crate::scalar_map::Reads;
 use crate::{Ends, Interval, Real};
+use std::sync::Arc;
 
 pub(crate) mod sealed {
     pub trait Sealed {}
@@ -186,6 +188,58 @@ impl<T: Real> Lift<T, T::Value> for ValueChannel {
 pub trait Walk<T: Real>: Lift<T, Self::To> {
     /// The scalar the walk lands on.
     type To: Real;
+
+    /// **The image of a payload that holds its own brackets**
+    /// ([`HoldsBrackets`]), shared: what `payload` holds where this walk
+    /// reads brackets ([`Brackets`]), and every other walk's own image,
+    /// made anew.
+    fn shared<X: HoldsBrackets<T>>(&self, payload: &X) -> Arc<X::At<Self::To>>
+    where
+        Self: Sized,
+    {
+        Arc::new(payload.walked(self))
+    }
+}
+
+/// **A record that holds its own brackets** ([`HeldBrackets`]), so a walk
+/// that reads them ([`Walk::shared`]) serves one image to every read of
+/// it, and what that image remembers of itself is read once. A record
+/// reached through a carrier's walk is served whatever record the carrier
+/// is a field of.
+pub trait HoldsBrackets<T: Real>: Reads<T> {
+    /// The brackets as held: a function of the record alone, equal to a
+    /// fresh read's.
+    fn held_brackets(&self) -> HeldBrackets<Self::At<Interval>>
+    where
+        T: CertifiedEnclosure;
+}
+
+/// **A record's brackets, and whether every one certifies**, the two
+/// things a walk of it finds ([`Brackets`]). Held together, so a walk
+/// served them notes an uncertified bracket as the walk that read them
+/// did.
+#[derive(Clone, Debug)]
+pub struct HeldBrackets<X> {
+    read: Arc<X>,
+    certified: bool,
+}
+
+impl<X> HeldBrackets<X> {
+    /// `record`'s brackets, read now.
+    pub fn of<T: CertifiedEnclosure, R: Reads<T, At<Interval> = X>>(record: &R) -> Self {
+        let uncertified = core::cell::Cell::new(false);
+        let read = Arc::new(record.read_brackets_noting(&uncertified));
+        Self {
+            read,
+            certified: !uncertified.get(),
+        }
+    }
+
+    /// The record at `Interval`.
+    #[must_use]
+    pub fn read(&self) -> &Arc<X> {
+        &self.read
+    }
 }
 
 impl<T: Real> Walk<T> for ValueChannel {
@@ -364,6 +418,14 @@ impl<T: CertifiedEnclosure> Lift<T, Interval> for Brackets<'_> {
 
 impl<T: CertifiedEnclosure> Walk<T> for Brackets<'_> {
     type To = Interval;
+
+    fn shared<X: HoldsBrackets<T>>(&self, payload: &X) -> Arc<X::At<Interval>> {
+        let held = payload.held_brackets();
+        if !held.certified {
+            self.0.set(true);
+        }
+        held.read
+    }
 }
 
 /// **A record's numbers, listed in its walk's order**

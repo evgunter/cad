@@ -173,6 +173,7 @@
 //! weights, once per combination
 //! ([`geom_core::spline::CurvePlan::apply_rational`]).
 
+use geom_core::lift::{HeldBrackets, HoldsBrackets};
 use geom_core::spline::ProjectiveScalar;
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
@@ -222,8 +223,8 @@ struct Memo<T: Real> {
     scale: OnceLock<f64>,
     /// [`NurbsCurve3::held_projection`]; a 2-D curve's is never read.
     projection: OnceLock<Arc<NurbsCurve3<T::Value>>>,
-    /// [`NurbsCurve3::held_brackets`]; a 2-D curve's is never read.
-    brackets: OnceLock<Arc<NurbsCurve3<Interval>>>,
+    /// [`HoldsBrackets::held_brackets`]; a 2-D curve's is never read.
+    brackets: OnceLock<HeldBrackets<NurbsCurve3<Interval>>>,
 }
 
 impl<T: Real> Default for Memo<T> {
@@ -237,6 +238,31 @@ impl<T: Real> Default for Memo<T> {
             projection: OnceLock::new(),
             brackets: OnceLock::new(),
         }
+    }
+}
+
+#[cfg(test)]
+impl<T: Real> Memo<T> {
+    /// Each cell by name, and whether it is filled.
+    fn filled(&self) -> [(&'static str, bool); 7] {
+        let Self {
+            speed,
+            speed_sup,
+            accel,
+            accel_spans,
+            scale,
+            projection,
+            brackets,
+        } = self;
+        [
+            ("speed", speed.get().is_some()),
+            ("speed_sup", speed_sup.get().is_some()),
+            ("accel", accel.get().is_some()),
+            ("accel_spans", accel_spans.get().is_some()),
+            ("scale", scale.get().is_some()),
+            ("projection", projection.get().is_some()),
+            ("brackets", brackets.get().is_some()),
+        ]
     }
 }
 
@@ -2251,18 +2277,16 @@ impl<T: Real> NurbsCurve3<T> {
             Arc::new(geom_core::scalar_map::MapScalar::projected(self))
         })
     }
+}
 
-    /// **The curve's brackets, held with it**: its read at `Interval`
-    /// ([`geom_core::scalar_map::Reads::read_brackets`]), made once per
-    /// curve value outside a symbolic session, so what the read remembers
-    /// of itself (its certified meters) lasts as long as the curve.
-    pub(crate) fn held_brackets(&self) -> Arc<NurbsCurve3<Interval>>
+/// Made once per curve value outside a symbolic session, so what the read
+/// remembers of itself (its certified meters) lasts as long as the curve.
+impl<T: Real> HoldsBrackets<T> for NurbsCurve3<T> {
+    fn held_brackets(&self) -> HeldBrackets<NurbsCurve3<Interval>>
     where
         T: geom_core::CertifiedEnclosure,
     {
-        session_memo(&self.memo.brackets, || {
-            Arc::new(geom_core::scalar_map::Reads::read_brackets(self))
-        })
+        session_memo(&self.memo.brackets, || HeldBrackets::of(self))
     }
 }
 
@@ -2506,6 +2530,7 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve2<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::NurbsCurve3;
+    use geom_core::lift::HoldsBrackets as _;
     use geom_core::spline::{KnotVector, Knots};
     use geom_core::{Dual, Point3, Real, Sym};
     use test_utils::fuzz;
@@ -2755,11 +2780,18 @@ mod tests {
         }
     }
 
-    /// A read inside a symbolic session leaves the memo empty: what the
-    /// session minted is not kept for a later read, in or out of a
-    /// session. A read outside one fills it.
+    /// Reads every cell of `c`'s memo.
+    fn read_all<T: geom_core::Decide + geom_core::CertifiedEnclosure>(c: &NurbsCurve3<T>) {
+        let _ = (c.speed_lower_bound(), c.speed_upper_bound());
+        let _ = (c.accel_upper_bound(), c.accel_spans());
+        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+    }
+
+    /// A read inside a symbolic session leaves every cell of the memo
+    /// empty: what the session minted is not kept for a later read, in or
+    /// out of a session. A read outside one fills it.
     #[test]
-    fn a_session_never_fills_the_speed_memo() {
+    fn a_session_never_fills_the_memo() {
         use geom_core::SymBudget;
         use geom_core::sym::with_session;
         let c = swaying().fixture_at(Sym::<f64>::from_f64);
@@ -2767,16 +2799,14 @@ mod tests {
             max_terms: 64,
             max_degree: 8,
         };
-        let _ = with_session(budget, || (c.speed_lower_bound(), c.held_brackets()));
-        assert!(
-            c.memo.speed.get().is_none() && c.memo.brackets.get().is_none(),
-            "a session's read filled the memo"
-        );
-        let _ = c.speed_lower_bound();
-        assert!(
-            c.memo.speed.get().is_some(),
-            "a read outside a session left the memo empty"
-        );
+        let _ = with_session(budget, || read_all(&c));
+        for (cell, filled) in c.memo.filled() {
+            assert!(!filled, "a session's read filled {cell}");
+        }
+        read_all(&c);
+        for (cell, filled) in c.memo.filled() {
+            assert!(filled, "a read outside a session left {cell} empty");
+        }
     }
 
     /// **Clones share one cell for each meter**: a read of a clone taken
@@ -2793,12 +2823,9 @@ mod tests {
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
         let _ = early.held_brackets();
         for of in [&c, &early] {
-            assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
-            assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
-            assert!(of.memo.accel.get().is_some(), "the acceleration bound");
-            assert!(of.memo.accel_spans.get().is_some(), "its spans");
-            assert!(of.memo.projection.get().is_some(), "the projection");
-            assert!(of.memo.brackets.get().is_some(), "the brackets");
+            for (cell, filled) in of.memo.filled() {
+                assert!(filled, "{cell} is not shared");
+            }
             assert_eq!(
                 of.held_scale(|| 3.0).to_bits(),
                 2.0f64.to_bits(),
@@ -2819,12 +2846,15 @@ mod tests {
 
     /// **A reader of one speed bound computes one**: each half of
     /// [`crate::carrier_speed::speed_range`] is one pass over the net, on
-    /// a clamped spline and on a loop, and the pair after both is none.
-    /// Red where a half is read off the pair.
+    /// a clamped spline and on a loop, asked over the whole curve or over
+    /// a stretch, and the pair after both is none. Red where a half is
+    /// read off the pair.
     #[test]
     fn a_reader_of_one_speed_bound_cuts_the_curve_once() {
         use crate::Curve3;
-        use crate::carrier_speed::{speed_inf, speed_range, speed_sup};
+        use crate::carrier_speed::{
+            speed_inf, speed_inf_between, speed_range, speed_sup, speed_sup_between,
+        };
         use crate::curves::nurbs::speed_cuts;
         use std::sync::Arc;
         let around = (0..8).map(|i| {
@@ -2833,6 +2863,21 @@ mod tests {
         });
         let knots = (0..8).map(f64::from).collect();
         let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
+        // One curve twice, no meter read on either.
+        let anew = [
+            Curve3::Nurbs(Arc::new(swaying())),
+            Curve3::Periodic(Arc::new(lap.reversed().map_points(|p| p))),
+        ];
+        for carrier in &anew {
+            let (above, _) = speed_cuts::taken_by(|| speed_sup_between(carrier, 0.0, 1.0));
+            let (below, _) = speed_cuts::taken_by(|| speed_inf_between(carrier, 0.0, 1.0));
+            assert_eq!(
+                (above, below),
+                (1, 1),
+                "{:?} over a stretch",
+                carrier.kind()
+            );
+        }
         for carrier in [
             Curve3::Nurbs(Arc::new(swaying())),
             Curve3::Periodic(Arc::new(lap)),
