@@ -158,6 +158,10 @@ rows.append(['b','CUBIC-NET','fast set','topo boolean::reduce::planar_lane_rows:
 for r in rows:
     if '::a_kill_across_a_closed_meridian' in r[3]: r[8]=(r[8]+'; ' if r[8] else '')+'on 0df9d83fea (801 s) and merge-main-3 0627fe6bd2 (416 s) Budget/Pairs, 2v1/3v1, read by the merge lane; and on merge 3 with PR 10091, 81b220626a (435 s); passes on the trial merge, which holds PRs 10028 and 10076 besides'
     if '::a_turned_sliver_validates' in r[3]: r[8]=(r[8]+'; ' if r[8] else '')+'passes on merge-main-3 0627fe6bd2 in 2073 s (merge lane)'
+rows.append(['b','LUNE-ELLIPSE','slow set','sweep::all rim_star_nodes::flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded','default','embedgate/merge-main-3, told by the orchestrator, 2026-12-24','SecondOrder at Vertex','Cylinder Cylinder','new with PR 10100; foot less rod, 1v3/14v1 at Vertex(25v1), as a_rods_foot_on_a_plate_through_the_nodes_builds'])
+for r in rows:
+    if '::a_prism_crossing_a_face_half_a_band' in r[3]: r[8]+='; the same on the plain gate'
+    if '::a_cubic_prism_crossing_a_face' in r[3]: r[8]+='; at 1e-6 no answer on the plain gate either, and at 1e-12 not run on it'
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94
