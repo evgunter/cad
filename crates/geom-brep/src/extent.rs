@@ -2593,10 +2593,12 @@ fn oval_middle<T: SpanLocate>(carrier: &Curve3<T>) -> Point3<T> {
     carrier.eval(T::zero()).mid(carrier.eval(T::pi()))
 }
 
-/// **A line for a closed carrier to go round**: a curve with a centre's
-/// own ([`centre_line`]); for a spline, the line through the middle of
-/// its points along the normal of the area they go round. `None` for a
-/// line.
+/// **A line for a closed carrier to go round, and a point of the curve**:
+/// a curve with a centre's own line ([`centre_line`]); for a spline, the
+/// line through the middle of its points along the normal of the area they
+/// go round. The line stands no farther from the curve than from the point.
+/// `None` for a line, and for a spline whose points go round no area that
+/// reads off zero, as a straight one's do.
 ///
 /// **What it is for.** A face that meets this line runs from the curve
 /// at least as far as the line stands from it ([`line_clearance`]):
@@ -2621,10 +2623,12 @@ fn oval_middle<T: SpanLocate>(carrier: &Curve3<T>) -> Point3<T> {
 /// The face's run from the edge's middle, which reads a disc at its
 /// diameter, is past the disc's true run, its radius, and so is no bound
 /// from below.
-pub fn wound_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
+pub fn wound_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<(Line<T>, Point3<T>)> {
     match carrier {
         Curve3::Line(_) => None,
-        Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => centre_line(carrier),
+        Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+            Some((centre_line(carrier)?, carrier.eval(T::zero())))
+        }
         Curve3::Nurbs(_) | Curve3::Periodic(_) => {
             let at: Vec<Point3<T>> = span_cuts(carrier, whole_span(carrier)?)
                 .into_iter()
@@ -2643,9 +2647,9 @@ pub fn wound_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
             let area = chords().fold(geom_core::Vec3::zero(), |area, (&p, &q)| {
                 area + (p - origin).cross(q - origin)
             });
-            Some(Line {
-                origin,
-                dir: geom_core::UnitVec3::chord(area).0,
+            geom::cover::is_direction(area).then(|| {
+                let dir = geom_core::UnitVec3::chord(area).0;
+                (Line { origin, dir }, first)
             })
         }
     }

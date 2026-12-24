@@ -52,12 +52,17 @@ fn lifted(edges: &[Used<f64>]) -> Vec<Used<Interval>> {
         .collect()
 }
 
+/// No run known before.
+fn none<T: Decide>() -> Lever<T> {
+    Lever::of_consumed_extent(T::zero())
+}
+
 /// The run [`spanned`] grants the face bounded by `edges` from the curve
 /// of the edge `k`, from below, the two scalars held to one answer.
 fn run(edges: &[Used<f64>], k: usize) -> Option<f64> {
-    let at_f64 = spanned(&RimPieces::of(edges), &edges[k].0).map(|r| r.length());
+    let at_f64 = spanned(&RimPieces::of(edges), &edges[k].0, none()).map(|r| r.length());
     let wide = lifted(edges);
-    let at_interval = spanned(&RimPieces::of(&wide), &wide[k].0).map(|r| r.length().lo());
+    let at_interval = spanned(&RimPieces::of(&wide), &wide[k].0, none()).map(|r| r.length().lo());
     assert_eq!(
         at_f64.is_some(),
         at_interval.is_some(),
@@ -72,7 +77,7 @@ fn run(edges: &[Used<f64>], k: usize) -> Option<f64> {
 /// The least of the curve's distances from its own line, over a fine
 /// sampling: past it no run may be granted.
 fn sampled(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> f64 {
-    let line = geom_brep::wound_line(carrier).unwrap();
+    let line = geom_brep::wound_line(carrier).unwrap().0;
     (0..4096)
         .map(|i| line.distance(carrier.eval(t0 + (t1 - t0) * f64::from(i) / 4096.0)))
         .fold(f64::INFINITY, f64::min)
@@ -127,6 +132,23 @@ fn a_cap_runs_from_its_fitted_section() {
     }
 }
 
+/// **A run already past the line's distance from the curve is not raised,
+/// and nothing is cut to say so**: a cap known to run a metre. Red where the
+/// curve is cut first, which every face beside a spline would pay for.
+#[test]
+fn a_run_past_the_clearance_cuts_nothing() {
+    let wide = lifted(&once(&[periodic(&turn(24, section))]));
+    let asked = |run: f64| {
+        let run = Lever::of_consumed_extent(Interval::from_f64(run));
+        geom_core::spline::restrictions::taken_by(|| {
+            spanned(&RimPieces::of(&wide), &wide[0].0, run).is_some()
+        })
+    };
+    assert_eq!(asked(1.0), (0, false));
+    let (taken, raised) = asked(0.1);
+    assert!(raised && taken > 0, "{taken} restrictions");
+}
+
 /// **What does not go round its line is granted nothing**, though each
 /// curve reads a line:
 /// - an annulus between two loops, which goes round it twice, from either
@@ -177,7 +199,7 @@ fn a_line_the_curve_touches_reads_no_count() {
     assert!(run(&once(&[bent(inside)]), 0).is_some());
     for _ in 0..60 {
         let mid = 0.5 * (inside + outside);
-        let line = geom_brep::wound_line(&bent(mid).0).unwrap();
+        let line = geom_brep::wound_line(&bent(mid).0).unwrap().0;
         // The inner rim's middle is the point 0.7 along x, and the bend is
         // symmetric about it.
         if (line.origin - Point3::origin()).norm() > 0.7 {
@@ -198,7 +220,7 @@ fn a_line_the_curve_touches_reads_no_count() {
     let (c, span) = periodic(&turn(24, section));
     let through = geom::Line {
         origin: c.eval(0.3 * span.1),
-        ..geom_brep::wound_line(&c).unwrap()
+        ..geom_brep::wound_line(&c).unwrap().0
     };
     let edges = once(&[(c, span)]);
     assert_eq!(RimPieces::of(&edges).crosses_oddly(&through), None);
@@ -211,7 +233,7 @@ fn a_line_the_curve_touches_reads_no_count() {
 #[test]
 fn an_undecided_side_is_no_count() {
     let (c, span) = periodic(&turn(24, section));
-    let line = geom_brep::wound_line(&c).unwrap();
+    let line = geom_brep::wound_line(&c).unwrap().0;
     let edges = once(&[(c.clone(), span)]);
     let pieces = RimPieces::of(&edges);
     let (cuts, _) = geom_brep::span_pieced(&c, span);
@@ -243,7 +265,7 @@ fn a_line_along_the_fixed_vector_reads_no_count() {
         let pose = turned(to);
         let edges = once(&[periodic(&flat.iter().map(|&p| pose(p)).collect::<Vec<_>>())]);
         let wide = lifted(&edges);
-        spanned(&RimPieces::of(&wide), &wide[0].0).map(|r| r.length().lo())
+        spanned(&RimPieces::of(&wide), &wide[0].0, none()).map(|r| r.length().lo())
     };
     let along = world_off::<f64>();
     assert!(granted(along).is_none(), "along it");

@@ -881,9 +881,20 @@ fn world_off<T: Decide>() -> Vec3<T> {
 /// where its two sines, summed to at most 2, times the run are past
 /// `K·ε`, and a run ε shorter takes at most `2ε` off that product, which
 /// leaves it positive, `K` being above 2 ([`geom_core::tolerance::K_FLOOR`]).
-pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) -> Option<Lever<T>> {
-    let line = geom_brep::wound_line(carrier)?;
-    if !rim.crosses_oddly(&line)? {
+///
+/// `run` is what the face is already known to run. The line stands no
+/// farther from the curve than from any one of its points, so where `run`
+/// is past that point's distance there is no more to read, and nothing is
+/// cut: most faces beside a spline have another edge well off it.
+pub(crate) fn spanned<T: Decide>(
+    rim: &RimPieces<'_, T>,
+    carrier: &Curve3<T>,
+    run: Lever<T>,
+) -> Option<Lever<T>> {
+    let (line, on) = geom_brep::wound_line(carrier)?;
+    if enclosure_side(line.distance(on) - run.length()) != Some(Sign::Positive)
+        || !rim.crosses_oddly(&line)?
+    {
         return None;
     }
     geom_brep::line_clearance(carrier, line)

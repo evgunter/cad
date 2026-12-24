@@ -1502,7 +1502,7 @@ impl Facts {
         rim: Option<&crate::wedge_reach::RimPieces<'_, Interval>>,
         carrier: &Curve3<Interval>,
     ) -> Lever<Interval> {
-        rim.and_then(|rim| crate::wedge_reach::spanned(rim, carrier))
+        rim.and_then(|rim| crate::wedge_reach::spanned(rim, carrier, run))
             .map_or(run, |least| run.max(least))
     }
 }
@@ -70595,7 +70595,8 @@ mod margin_reach_rows {
     fn spanned(edges: &[Rim], shared: &Rim) -> Option<Lever<Interval>> {
         let (carrier, _) = shared.over()?;
         let rim = Boundary::rim(edges)?;
-        crate::wedge_reach::spanned(&crate::wedge_reach::RimPieces::of(&rim), carrier)
+        let none = Lever::of_consumed_extent(iv0(0.0));
+        crate::wedge_reach::spanned(&crate::wedge_reach::RimPieces::of(&rim), carrier, none)
     }
 
     /// [`crate::wedge_reach::RimPieces::crossings`] over a fixture's rims.
