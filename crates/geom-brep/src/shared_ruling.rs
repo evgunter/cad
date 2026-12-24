@@ -256,26 +256,31 @@ pub fn shared_ruling<T: Real>(
 /// such a line is a ruling of each cone and so runs through its apex,
 /// which lies on the other wall. False for a pair without a cone.
 ///
-/// An apex in the band stands off the wall, and a finer band only reads it
-/// further off, so it answers as one that is clear.
-pub fn may_cross_on_a_ruling<T: Decide>(a: &Surface<T>, b: &Surface<T>, band: Band) -> bool {
+/// # Errors
+///
+/// The farther apex in the band. It stands off the wall, and a finer band only reads
+/// it further off.
+pub fn may_cross_on_a_ruling<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
     let (Some(one), Some(two)) = (Wall::of(a), Wall::of(b)) else {
-        return false;
+        return Ok(false);
     };
-    let mut apexes = [(&one, &two), (&two, &one)]
+    // The farther apex answers for both.
+    let farthest = [(&one, &two), (&two, &one)]
         .into_iter()
         .filter_map(|(wall, partner)| match wall {
             Wall::Cone { apex, .. } => Some(partner.stand_off(*apex)),
             Wall::Plane { .. } | Wall::Cylinder { .. } => None,
         })
-        .peekable();
-    apexes.peek().is_some()
-        && apexes.all(|off| {
-            matches!(
-                decide(SharedRulingRead::ApexOnPartner, Margin::of(off), band),
-                Ok(Sign::Zero)
-            )
-        })
+        .reduce(T::max);
+    let Some(off) = farthest else {
+        return Ok(false);
+    };
+    let off = decide(SharedRulingRead::ApexOnPartner, Margin::of(off), band);
+    Ok(matches!(off.map_err(|e| e.erased())?, Sign::Zero))
 }
 
 fn longest<T: Real>(of: [Vec3<T>; 3]) -> Vec3<T> {
@@ -513,8 +518,8 @@ mod tests {
     }
 
     /// Walls cross on a straight line only through a cone's apex: a plane
-    /// through it, two cones that share it, and none that stand off it,
-    /// also where they stand off by the band alone.
+    /// through it, two cones that share it, and none that stand off it. One
+    /// that stands off by the band alone is undecided.
     #[test]
     fn walls_cross_on_a_ruling_through_an_apex_alone() {
         let one = first();
@@ -539,18 +544,20 @@ mod tests {
         };
         let e = 3.0 * band().zero();
         for (name, other, want) in [
-            ("a plane through it", through(0.0), true),
-            ("a plane 3 ε off it", through(e), false),
-            ("a cylinder through it", rod(0.0), true),
-            ("a cylinder clear of it", rod(0.1), false),
-            ("a cone of one apex", next, true),
-            ("a cone clear of it", aside, false),
+            ("a plane through it", through(0.0), Some(true)),
+            ("a plane 3 ε off it", through(e), None),
+            ("a cylinder through it", rod(0.0), Some(true)),
+            ("a cylinder clear of it", rod(0.1), Some(false)),
+            ("a cone of one apex", next, Some(true)),
+            ("a cone clear of it", aside, Some(false)),
         ] {
             for (a, b) in [(&one, &other), (&other, &one)] {
-                assert_eq!(may_cross_on_a_ruling(a, b, band()), want, "{name}");
+                let read = may_cross_on_a_ruling(a, b, band()).ok();
+                assert_eq!(read, want, "{name}");
             }
         }
         let flat = through(0.0);
-        assert!(!may_cross_on_a_ruling(&flat, &rod(0.0), band()), "no cone");
+        let read = may_cross_on_a_ruling(&flat, &rod(0.0), band());
+        assert!(matches!(read, Ok(false)), "no cone");
     }
 }

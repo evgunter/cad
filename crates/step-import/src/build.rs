@@ -1099,18 +1099,24 @@ fn touching_ruling(
         Ok(Some(line)) => on_it.map(|()| Some(Curve3::Line(line))),
         // Walls that may cross in two rulings this close are joined by a
         // tolerance that tells the two apart as well as by touching.
-        Err(source) if geom_brep::may_cross_on_a_ruling(walls.0, walls.1, eps_band) => {
-            Err(match ruling.shared(file.band()) {
-                Err(source) => ambiguous(id, &source, file),
-                Ok(_) => escalated(file, id, source),
-            })
-        }
+        Err(source) if cross_there(walls, eps_band) => Err(match ruling.shared(file.band()) {
+            Err(source) => ambiguous(id, &source, file),
+            Ok(_) => escalated(file, id, source),
+        }),
         Err(source) => Err(untouched(file, id, source)),
         Ok(None) => match ruling.shared(file.band()) {
             Ok(_) => Ok(None),
             Err(source) => Err(ambiguous(id, &source, file)),
         },
     }
+}
+
+/// Whether walls whose shared ruling is undecided might be joined by
+/// crossing on it, and so by a finer tolerance: the refusal's lever and no
+/// more. An apex in the band stands off the wall, which a finer one only
+/// reads further off, so only touching joins those.
+fn cross_there((sa, sb): (&Surface<f64>, &Surface<f64>), band: geom_core::Band) -> bool {
+    matches!(geom_brep::may_cross_on_a_ruling(sa, sb, band), Ok(true))
 }
 
 /// The ruling a cone and its partner may be tangent along, beside the
@@ -1365,7 +1371,7 @@ fn tangent(
                 };
                 return Err(unbuilt(file, id, what, lane));
             }
-            Err(Err(source)) if geom_brep::may_cross_on_a_ruling(sa, sb, eps_band) => {
+            Err(Err(source)) if cross_there((sa, sb), eps_band) => {
                 return Err(escalated(file, id, source));
             }
             Err(Err(source)) => return Err(untouched(file, id, source)),

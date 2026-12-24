@@ -596,12 +596,15 @@ fn a_flat_wall_of_a_chart_askew_to_its_ruling_imports() {
 }
 
 /// The wedge between a cone about `z`, its apex at the origin, and a plane
-/// through that apex, 1 m high, as a file whose uncertainty is `eps_in`
+/// through that apex, at most 1 m high, as a file whose uncertainty is `eps_in`
 /// (m): the two cross in two rulings, and the cone bulges `bulge` (m) off
 /// the plane between them at the wedge's top. With its volume (m³).
 fn wedge(half_angle: f64, bulge: f64, eps_in: f64) -> (String, f64) {
     let mut t = Text::default();
-    let (h, r) = (1000.0, 1000.0 * half_angle.tan());
+    // Two rulings this close are placed to a rounding of the height over the
+    // angle between them, so a finer ε takes a shorter wedge.
+    let h = (tol().eps() * 1e12).clamp(1.0, 1000.0);
+    let r = h * half_angle.tan();
     // Half the angle about `z` between the rulings.
     let w = 2.0 * (bulge * 1e3 / (2.0 * r * half_angle.cos())).sqrt().asin();
     let corner = |side: f64| [r * w.cos(), side * r * w.sin(), h];
@@ -619,8 +622,10 @@ fn wedge(half_angle: f64, bulge: f64, eps_in: f64) -> (String, f64) {
     let arc = t.edge(vp, vq, circle);
     let line = t.line(p, [0.0, 1.0, 0.0]);
     let chord = t.edge(vp, vq, line);
+    // The cone is stated at its apex, so that no rounding moves it there.
+    let f = t.frame(o, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let cone = t.add(format!("CONICAL_SURFACE('',#{f},0.,{half_angle:?})"));
     let f = t.frame([0.0, 0.0, h], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let cone = t.add(format!("CONICAL_SURFACE('',#{f},{r:?},{half_angle:?})"));
     let top = t.add(format!("PLANE('',#{f})"));
     let f = t.frame(o, unit([-h, 0.0, r * w.cos()]), [0.0, 1.0, 0.0]);
     let side = t.add(format!("PLANE('',#{f})"));

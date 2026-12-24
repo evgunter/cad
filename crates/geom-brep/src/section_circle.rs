@@ -138,6 +138,12 @@ impl<T: Real> Bend<T> {
         ))
     }
 
+    /// How far the circle at `at`, a point of the spine, stands off one of
+    /// radius `tube` in its plane about `other`, at most.
+    fn off(&self, at: Point3<T>, other: Point3<T>, tube: T) -> T {
+        at.distance(other) + (self.tube.get() - tube).abs()
+    }
+
     /// How far a direction that leans `along` out of square to the axis
     /// moves the section it is taken for the normal of, at most.
     fn lean(&self, along: Vec3<T>) -> T {
@@ -219,7 +225,7 @@ pub fn shared_section_circle<T: Decide>(
     let sites = bend
         .ends(along.get())
         .into_iter()
-        .flat_map(|p| ends.map(|q| (p, p.distance(q) + (bend.tube.get() - next.tube.get()).abs())))
+        .flat_map(|p| ends.map(|q| (p, bend.off(p, q, next.tube.get()))))
         .collect();
     one_circle(&bend, along, lean, sites).shared(band)
 }
@@ -244,10 +250,9 @@ fn resting<T: Decide>(
         Sign::Zero | Sign::Negative => return Ok(None),
     }
     let along = UnitVec3::squared(along);
-    let off = (bend.tube.get() - radius).abs();
     let sites = bend
         .ends(along.get())
-        .map(|p| (p, p.distance(center) + off));
+        .map(|p| (p, bend.off(p, center, radius)));
     one_circle(bend, along, T::zero(), sites.to_vec()).shared(band)
 }
 
