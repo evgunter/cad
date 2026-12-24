@@ -833,6 +833,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EdgesLineGap => "whether two straight edges of one solid lie on one line",
             R::SpanOrder => "the order of two points along a straight edge",
             R::EdgesOverlap => "whether two edges on one line overlap along a length",
+            R::EdgesShareRun | R::RunStart | R::RunStop => {
+                "whether two straight edges lie along each other over a length"
+            }
+            R::SharesInterior => "whether two faces on one carrier share interior",
+            R::RestsOverArea => "whether two recorded faces rest on each other over an area",
             R::SpanPrecision => {
                 "whether two edges on one line are short enough to read their ends uncharged at this \
              tolerance"
@@ -864,7 +869,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ArcCutOrder => "the order of two points along a curved edge",
             R::ArcPiece => "whether a piece of a curved edge between two cuts has any length",
             R::CrossChord => "whether a boundary edge of a face has any length",
-            R::CrossArcSpan | R::CrossArcStraddle => {
+            R::CrossArcSpan | R::CrossArcStraddle | R::CrossArcWound => {
                 "where an edge of the body crosses an arc bounding a face of it"
             }
             R::CurvedResidual => "whether a straight edge of the body lies on a curved face of it",
@@ -1005,6 +1010,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::EdgeAdvance
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SpiricEnd
             | R::SpiricClear
             | R::SpiricOn
@@ -1026,6 +1032,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
@@ -1044,6 +1051,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SpiricEnd
             | R::SpiricClear
             | R::SpiricOn
@@ -1073,6 +1081,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SplineNappe
             | R::EdgeLength
             | R::Edge => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
@@ -1095,6 +1104,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::ArcArm
             | R::ConicSpan
             | R::ConicStraddle
+            | R::ConicWound
             | R::ConicAdvance
             | R::SpiricEnd
             | R::SpiricClear

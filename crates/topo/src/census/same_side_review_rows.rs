@@ -638,7 +638,83 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
             matches!(&said, Err(cause) if cause.contains("geom_brep::OutlineRead::")),
             "start {start}: {said:?}"
         );
-        // One for each order the faces are asked in.
-        assert_eq!(escalated, 2, "start {start}");
+        // The question's one, whichever orders the faces were asked in.
+        assert_eq!(escalated, 1, "start {start}");
+    }
+}
+
+/// **Which reading said whether two faces share interior is on no
+/// record.** Two aligned tops that share the unit square, read as one
+/// question of three region doors: one that answers in the pair's order, one
+/// that escalates there and answers in the other, and one that refuses at a
+/// shared boundary, where the faces' own reading answers. Each leaves the
+/// one answer and no escalation. So does the one-record reading of a pair
+/// its region door answers and one it leaves to the faces. Red where an
+/// order's escalation or its verdicts stay beside another reading's answer.
+#[test]
+fn a_shared_area_is_recorded_once_whichever_reading_gave_it() {
+    use crate::chart_region::{CarrierPremise, ChartOverlap};
+    use geom_core::k_stats::Bracket;
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let body = |x1: (f64, f64)| {
+        let mut body = Body::<f64>::new();
+        let mut top = |x0: f64, x1: f64| {
+            let corners = [(x0, 0.0), (x1, 0.0), (x1, 1.0), (x0, 1.0)];
+            let geometry = FaceGeometry::Certified;
+            prism_ops(&mut body, &corners, (0.0, 1.0), Point3::new, geometry, tol)
+                .seed
+                .face
+        };
+        let (one, two) = (top(0.0, 1.0), top(x1.0, x1.1));
+        (body, one, two)
+    };
+    let undecided = || {
+        let read = decide(
+            ChartRegionRead::Area,
+            Margin::of(f64::midpoint(band.zero(), band.escalate())),
+            band,
+        );
+        ChartRegionError::Escalated(read.expect_err("a margin in the gap").erased())
+    };
+    let shares = CensusRead::SharesInterior.erased();
+    for (across, answer) in [((0.5, 1.5), Sign::Positive), ((3.0, 4.0), Sign::Zero)] {
+        let (body, one, two) = body(across);
+        let geo = snapshot(&body);
+        let face = |key| planar_face(&geo, key).expect("a prism's top is planar");
+        let says = || match answer {
+            Sign::Positive => Ok(ChartOverlap::PositiveArea),
+            _ => Ok(ChartOverlap::Empty),
+        };
+        let told = |door: &dyn Fn(FaceKey) -> Result<ChartOverlap, ChartRegionError>| {
+            let read = |x: &FaceGeo<f64>, _: &FaceGeo<f64>, _: CarrierPremise| door(x.key);
+            let bracket = Bracket::open();
+            let got = aligned_area(&body, &geo, read, face(one), face(two), band);
+            let log = bracket.finish();
+            assert_eq!(got.ok(), Some(answer == Sign::Positive), "{across:?}");
+            log
+        };
+        let one_record = |door: &dyn Fn() -> Result<ChartOverlap, ChartRegionError>| {
+            let bracket = Bracket::open();
+            let got = one_record_overlap(&body, &geo, door, (one, two), band);
+            (got.is_ok(), bracket.finish())
+        };
+        let mut logs = vec![
+            told(&|_| says()),
+            told(&|x| if x == one { Err(undecided()) } else { says() }),
+            told(&|_| Err(ChartRegionError::TouchingBoundary)),
+            one_record(&says).1,
+        ];
+        // The faces' own reading certifies a pair apart there, and no more.
+        let (read, log) = one_record(&|| Err(ChartRegionError::TouchingBoundary));
+        assert_eq!(read, answer == Sign::Zero, "{across:?}");
+        if read {
+            logs.push(log);
+        }
+        for (i, log) in logs.iter().enumerate() {
+            let said: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            assert_eq!(said, [(shares, answer)], "{across:?}, reading {i}");
+            assert!(log.escalations.is_empty(), "{across:?}, reading {i}");
+        }
     }
 }

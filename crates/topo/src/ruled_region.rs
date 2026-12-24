@@ -188,6 +188,8 @@ geom_core::decisions! {
         ArcSpan,
         /// A conic span's two readings disagree.
         ArcStraddle,
+        /// A conic edge winds past a whole turn.
+        ArcWound,
         /// The point is an end of a spline edge.
         SplineEnd,
         /// The point is clear of a piece of a spline edge.

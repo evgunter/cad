@@ -98,10 +98,11 @@
 //!   control polygon, and a control point's advance along the ray —
 //!   where anything undecided halves the piece, and a piece still
 //!   unsettled at the depth grazes the ray.
-//! - **`LoopRead::ConicSpan`**: a conic arc's gap to a full
-//!   period, `(τ − w)` levered by the smaller semi-axis — read only for a
-//!   window wound definitely PAST a period, which is no edge. Anything
-//!   else is an arc, a whole turn included (its two ends coincide).
+//! - **`LoopRead::ConicWound`**: whether a conic arc is wound definitely
+//!   past a period, which is no edge. Anything else is an arc, a whole turn
+//!   included (its two ends coincide). It is answered by the arc's gap to a
+//!   full period, `(τ − w)` metered (`LoopRead::ConicSpan`), which is on no
+//!   record ([`ConicArc::read`]).
 //! - **A boundary point against a conic arc** ([`ConicArc::hit`]) is
 //!   read by the two readings at the point's foot on the carrier:
 //!   `geom`'s on-carrier reading (`geom::CarrierRead::Gap`, and off only on the
@@ -127,8 +128,9 @@ pub(crate) use crate::rows::BoundaryRows;
 use geom::cover::{Cover, Site};
 use geom_brep::ExtentBall;
 use geom_brep::recourse::{LeverOnly, RefusedArm, RefusedSide, SizedDecision, SizedPass};
+use geom_core::k_stats::{self, Answered, AttemptEnd};
 use geom_core::ladder::{IdentityLadder, read_identity};
-use geom_core::period::{Exact, Extent, Turn, TurnRow, TurnRows, TurnUndecided, Within};
+use geom_core::period::{Exact, Extent, Turn, TurnRow, TurnRows, TurnUndecided};
 use geom_core::{
     Band, Decide, Indeterminate, Interval, Lever, Margin, MarginDiag, Point3, Sign, Vec3,
 };
@@ -186,6 +188,8 @@ geom_core::decisions! {
         ConicSpan,
         /// A conic span's two readings disagree.
         ConicStraddle,
+        /// A conic edge winds past a whole turn.
+        ConicWound,
         /// Which side of the ray a spline piece is on.
         SplineSide,
         /// A spline piece crosses the ray once.
@@ -910,9 +914,6 @@ pub(crate) struct ConicArc<T: geom_core::Real> {
     span: (T, T),
 }
 
-/// A [`ConicArc`] with its span's turn ([`ConicArc::read_turned`]).
-type TurnedArc<T> = (ConicArc<T>, Result<Within, Indeterminate>);
-
 /// Why a conic carrier gives no [`ConicArc`].
 pub(crate) enum ConicArcError {
     /// The window winds definitely past a period: no edge at all.
@@ -985,7 +986,13 @@ impl<T: Decide> ConicArc<T> {
         Self::read(carrier, turn.params(), turn.extent(), rows, band)
     }
 
-    /// [`Self::of`] over an interval and its extent.
+    /// [`Self::of`] over an interval and its extent. **One question of the
+    /// reader door** ([`ConicRows::wound`]): whether the edge winds past a
+    /// whole turn, Positive no edge and Zero an arc. An arc short of a turn,
+    /// a whole one and one its sup alone reads short are one answer, so
+    /// which of the rule's two readings gave it is on no record. An answer
+    /// rests on neither reading left undecided: a sup read positive or zero
+    /// leaves no member past a turn by the band, whatever the inf reads.
     fn read<N: geom_core::decision::Names>(
         carrier: &geom::Curve3<T>,
         span: (T, T),
@@ -993,30 +1000,64 @@ impl<T: Decide> ConicArc<T> {
         rows: ConicRows<N>,
         band: Band,
     ) -> Result<Option<Self>, ConicArcError> {
-        Ok(Self::read_turned(carrier, span, extent, rows, band)?.map(|(arc, _)| arc))
+        // A conic arc, read in its carrier's own period.
+        if carrier.conic().is_none() || carrier.period().is_none() {
+            return Ok(None);
+        }
+        let readings = || match Self::turn(carrier, span.0, extent, rows, band) {
+            Ok(Turn::Over(_)) => Ok(Sign::Positive),
+            Ok(Turn::Short(_) | Turn::Whole(_)) => Ok(Sign::Zero),
+            Err(undecided) if undecided.not_over_at_sup() => Ok(Sign::Zero),
+            Err(undecided) => Err(undecided),
+        };
+        let read = k_stats::ask(
+            rows.wound(),
+            || {
+                k_stats::step(
+                    "the sup rate's reading answers, whatever the inf rate's left undecided",
+                    readings,
+                    Result::is_ok,
+                )
+                .map(Answered::<Sign, ()>::bare)
+            },
+            |undecided| AttemptEnd::Undecided(N::erase(undecided.diag)),
+        );
+        match read {
+            Ok(Answered {
+                answer: Sign::Positive,
+                ..
+            }) => Err(ConicArcError::WoundPastPeriod),
+            Ok(_) => Ok(Some(Self {
+                carrier: carrier.clone(),
+                ends: [carrier.eval(span.0), carrier.eval(span.1)],
+                span,
+            })),
+            Err(k_stats::Refused {
+                refusal: TurnUndecided { diag, on, .. },
+                ..
+            }) => Err(ConicArcError::Escalated(ReadEscalation {
+                escalation: match on {
+                    TurnRow::Turn => Escalation::Margin,
+                    TurnRow::Straddle => Escalation::Straddle,
+                },
+                diag: N::erase(diag),
+            })),
+        }
     }
 
-    /// [`Self::read`], with the span's turn beside the arc: short of a
-    /// whole turn, a whole turn (over one never builds a `ConicArc`), or
-    /// `Err` where it is unsettled with any overlap within the
-    /// escalation band.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: an arc's turn: superseded where the arc is kept on an unsettled turn not over at its sup, spliced otherwise"
-    )]
-    fn read_turned<N: geom_core::decision::Names>(
+    /// The span's turn by the turn rule, in the carrier's own period: the
+    /// readings of [`Self::read`]'s question.
+    fn turn<N: geom_core::decision::Names>(
         carrier: &geom::Curve3<T>,
-        (t0, t1): (T, T),
+        t0: T,
         extent: Extent<T>,
         rows: ConicRows<N>,
         band: Band,
-    ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
-        // A conic arc, read in its carrier's own period.
-        let (Some(_), Some(one_turn)) = (carrier.conic(), carrier.period()) else {
-            return Ok(None);
-        };
-        let Some(floor) = geom::carrier_speed::speed_floor(carrier) else {
-            unreachable!("`speed_floor` answers a circle and an ellipse")
+    ) -> Result<Turn, TurnUndecided<N::Escalation>> {
+        let (Some(one_turn), Some(floor)) =
+            (carrier.period(), geom::carrier_speed::speed_floor(carrier))
+        else {
+            unreachable!("a circle and an ellipse have a period and a speed floor")
         };
         // A circle's two levers are one, its radius. An ellipse's are
         // certification's: the inf and the sup of the speed over the
@@ -1025,7 +1066,7 @@ impl<T: Decide> ConicArc<T> {
         // speed anywhere on it and tight as it shrinks, so a certified
         // window (its ends pinned within the band of its vertex) is never
         // read as over-wound.
-        let (turn, recording) = geom_core::k_stats::detached(|| match carrier {
+        match carrier {
             geom::Curve3::Circle(_) => one_turn.turn(
                 TurnRows::exact(rows.rows().turn()),
                 extent,
@@ -1036,38 +1077,7 @@ impl<T: Decide> ConicArc<T> {
                 let rate = geom::carrier_speed::turn_defect_rate(carrier, t0, extent);
                 one_turn.turn(rows.rows(), extent, rate, band)
             }
-        });
-        // An arc kept on an unsettled turn rests on no escalation: its
-        // readings are superseded by the arc (`k_stats::splice_superseded`).
-        match turn {
-            Err(undecided) if undecided.not_over_at_sup() => {
-                geom_core::k_stats::splice_superseded(recording);
-            }
-            _ => geom_core::k_stats::splice(recording),
         }
-        let span_turn = match turn {
-            Ok(Turn::Over(_)) => return Err(ConicArcError::WoundPastPeriod),
-            Ok(Turn::Short(_)) => Ok(Within::Short),
-            Ok(Turn::Whole(_)) => Ok(Within::Whole),
-            Err(undecided @ TurnUndecided { diag, on, .. }) if !undecided.not_over_at_sup() => {
-                return Err(ConicArcError::Escalated(ReadEscalation {
-                    escalation: match on {
-                        TurnRow::Turn => Escalation::Margin,
-                        TurnRow::Straddle => Escalation::Straddle,
-                    },
-                    diag: N::erase(diag),
-                }));
-            }
-            Err(TurnUndecided { diag, .. }) => Err(diag),
-        };
-        Ok(Some((
-            Self {
-                carrier: carrier.clone(),
-                ends: [carrier.eval(t0), carrier.eval(t1)],
-                span: (t0, t1),
-            },
-            span_turn.map_err(N::erase),
-        )))
     }
 
     /// The carrier read as a conic: the probes' placement.
@@ -2409,13 +2419,13 @@ mod tests {
         ConicArc::read(carrier, (t0, t1), extent, rows, band)
     }
 
-    /// [`conic_of`] with the span's turn beside the arc.
+    /// The turn [`conic_of`]'s question reads, on the same fixture span.
     fn conic_turn_of<N: geom_core::decision::Names, T: Decide>(
         carrier: &geom::Curve3<T>,
         (t0, t1): (T, T),
         rows: ConicRows<N>,
         band: Band,
-    ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
+    ) -> Result<Turn, TurnUndecided<N::Escalation>> {
         let extent = Extent::forward(
             geom_core::test_support::StandIn::Reading,
             t0,
@@ -2424,7 +2434,7 @@ mod tests {
             band,
         )
         .expect("a forward fixture span");
-        ConicArc::read_turned(carrier, (t0, t1), extent, rows, band)
+        ConicArc::turn(carrier, t0, extent, rows, band)
     }
     use geom_core::Tol;
 
@@ -2975,12 +2985,89 @@ mod tests {
                 (
                     LoopDecision::ArcSpan,
                     WALK_ROWS.conic().rows().straddle().erased(),
-                    WALK_ROWS.conic().rows().straddle().erased(),
+                    WALK_ROWS.conic().wound().erased(),
                 ),
                 (gap * sup, gap * inf),
                 &format!("overlap √({k}ε)"),
             );
         }
+    }
+
+    /// **Which of the turn rule's two rates read an arc short is on no
+    /// record.** An ellipse's arc with a gap at its slow vertex, read against
+    /// a coarse band: as the gap grows the inf rate reads it zero, then in
+    /// the band's gap, then short, while the sup reads it short throughout.
+    /// Every one is an arc, as is a box of gaps over which the inf is
+    /// undecided, and each records that answer and nothing else. Red where
+    /// the rule's verdicts stay: one at a gap the inf reads short, two at one
+    /// it reads zero.
+    #[test]
+    fn which_rate_reads_an_arc_short_is_on_no_record() {
+        use geom_core::k_stats::Bracket;
+        use geom_core::period::TurnUndecided;
+        let band = Band::new(0.1, 0.25).expect("a coarse band");
+        let tau = core::f64::consts::TAU;
+        let ellipse = |x: f64| {
+            geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                geom_core::Size::fixture(x),
+                geom_core::Size::fixture(1.0),
+            ))
+        };
+        let e = ellipse(64.0);
+        let span = |gap: f64| (0.5 * gap, tau - 0.5 * gap);
+        let recorded = |log: &geom_core::k_stats::Recorded| {
+            assert!(log.escalations.is_empty(), "{log:?}");
+            // The fixture's own extent is decided beside it.
+            let fixture = geom_core::test_support::StandIn::Reading.erased();
+            let said = log.verdicts.iter().filter(|v| v.predicate != fixture);
+            let said: Vec<_> = said.map(|v| (v.predicate, v.sign)).collect();
+            assert_eq!(said, [(LoopRead::ConicWound.erased(), Sign::Zero)]);
+        };
+        let mut inf = [0usize; 3];
+        for gap in [0.095, 0.15, 0.2, 0.3, 0.5] {
+            match conic_turn_of(&e, span(gap), WALK_ROWS.conic(), band) {
+                Ok(Turn::Short(_)) => inf[2] += 1,
+                Err(TurnUndecided {
+                    on,
+                    sup: Some(Sign::Positive),
+                    ..
+                }) => inf[usize::from(on == TurnRow::Turn)] += 1,
+                other => panic!("gap {gap}: the sup reads it short: {other:?}"),
+            }
+            let bracket = Bracket::open();
+            let got = conic_of(&e, span(gap), WALK_ROWS.conic(), band);
+            let log = bracket.finish();
+            assert!(matches!(got, Ok(Some(_))), "gap {gap}: an arc");
+            recorded(&log);
+        }
+        assert!(inf.iter().all(|&n| n > 0), "every reading is met: {inf:?}");
+        let boxed = {
+            use geom_core::{Interval, Real};
+            let i = Interval::from_f64;
+            let e = geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(i(0.0), i(0.0), i(0.0)),
+                    Vec3::new(i(0.0), i(0.0), i(1.0)),
+                    Vec3::new(i(1.0), i(0.0), i(0.0)),
+                ),
+                geom_core::Size::fixture(i(64.0)),
+                geom_core::Size::fixture(i(1.0)),
+            ));
+            let half = Interval::from_bounds(0.12, 0.14);
+            let span = (half, i(tau) - half);
+            let undecided = conic_turn_of(&e, span, WALK_ROWS.conic(), band).is_err();
+            assert!(undecided, "the premise: the rule settles no turn");
+            let bracket = Bracket::open();
+            let got = conic_of(&e, span, WALK_ROWS.conic(), band);
+            assert!(matches!(got, Ok(Some(_))), "an arc over the box");
+            bracket.finish()
+        };
+        recorded(&boxed);
     }
 
     /// **A straddle is one escalation on the frame, carrying the
@@ -3351,13 +3438,16 @@ mod tests {
 
     /// The span as `ConicArc::of` now reads it.
     fn new_span_rule(carrier: &geom::Curve3<f64>, span: (f64, f64), band: Band) -> SpanRead {
-        match conic_turn_of(carrier, span, WALK_ROWS.conic(), band) {
+        match conic_of(carrier, span, WALK_ROWS.conic(), band) {
             Err(ConicArcError::WoundPastPeriod) => SpanRead::Wound,
             Err(ConicArcError::Escalated(e)) => SpanRead::Escalated(e.escalation),
-            Ok(Some((_, span_turn))) => SpanRead::Arc(span_turn.ok().map(|turn| match turn {
-                Within::Short => Sign::Positive,
-                Within::Whole => Sign::Zero,
-            })),
+            Ok(Some(_)) => {
+                let turn = conic_turn_of(carrier, span, WALK_ROWS.conic(), band).ok();
+                SpanRead::Arc(turn.and_then(Turn::within).map(|turn| match turn {
+                    geom_core::period::Within::Short => Sign::Positive,
+                    geom_core::period::Within::Whole => Sign::Zero,
+                }))
+            }
             Ok(None) => unreachable!("a conic fixture"),
         }
     }
