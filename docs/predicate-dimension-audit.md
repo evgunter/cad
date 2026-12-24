@@ -2804,6 +2804,29 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
 
+- **F64** (added by PERF's own-pairs unit)
+  `topo/src/census.rs` `OwnPairs`: the pair sweeps over the pairs of
+  cells inside one arrival of a `⊔`. Every row keeps its own dimension.
+  What this row argues is why the search is off the log:
+  - How many arrivals it reads is the scalar's. `f64` reads a part once
+    for all its copies, and a box scalar reads every copy
+    (`finish::Parts::shared`), so on the log the two lanes would part and
+    the drive would refuse good leaves.
+  - What it holds off is only definite verdicts that found nothing. An
+    arrival with a pair that found something or escalated is not clean,
+    and the sweeps read its pairs in place, on the log, at every copy. So
+    a box leaf that cannot decide an own pair still hands the driver its
+    escalation, and a lane that called clean what the other did not still
+    parts from it.
+  - A box scalar's definite verdict holds at every point of its box, the
+    witness's among them, so where both lanes call an arrival clean they
+    decided its pairs alike.
+
+  **Carried as `k_stats::unlogged("F64", ..)`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
+  `census::own_pairs_rows::the_gates_log_is_one_at_every_scalar` and
+  `editor-core/tests/onehome_switch_parity_interval.rs`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

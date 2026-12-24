@@ -13487,6 +13487,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // finished (`Arrivals::carries`, at the run's one tolerance, the
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
+        let parts = arrivals.parts.clone();
         let (arrivals, kept) = arrivals.into_parts();
         let carried_verdict = kept.map(|kept| Self::carried(&body, band, tol, kept));
         let (sign, facts) = match carried_verdict {
@@ -13525,10 +13526,13 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
+        let mut own = crate::census::OwnPairs::new(&arrivals, parts.first_of_each());
         let recorded = crate::census::record_at_rest(
             &body,
             &carried,
-            |records| crate::census::census_and_certify(&body, records, band, tol, Some(region)),
+            |records| {
+                crate::census::census_of_arrivals(&body, records, band, tol, Some(region), &mut own)
+            },
             &|solid| arrivals.get(&solid).copied(),
         );
         let joined = arrivals

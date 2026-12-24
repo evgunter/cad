@@ -1,0 +1,188 @@
+//! **A part's own pairs are read once for all its copies**
+//! ([`super::OwnPairs`]): how many are read does not grow with the
+//! copies or with the census's passes, what they find is reported at
+//! every copy, a contact between two copies is found as it was, and the
+//! gate's log is one at every scalar, whichever copies it read.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use super::*;
+use crate::finish::Assembled;
+use crate::props::AtRestPolicy;
+use crate::test_support_fixtures::brick;
+use geom_core::{Interval, RigidMotion, Sym, SymBudget, Tol};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+fn band() -> Band {
+    Band::linear(tol()).unwrap()
+}
+
+/// `copies` copies of one finished body, each a motion of `step` past
+/// the one before it.
+fn row_of<T: AtRestPolicy + Decide>(
+    part: &T::Finished,
+    copies: usize,
+    step: [f64; 3],
+) -> Assembled<T> {
+    let mut graft = Assembled::<T>::new();
+    for k in 0..copies {
+        let by = step.map(|s| T::from_f64(s * f64::from(u32::try_from(k).unwrap())));
+        let motion = RigidMotion::translation(Vec3::new(by[0], by[1], by[2])).unwrap();
+        graft.graft_finished(part, Some(motion), tol()).unwrap();
+    }
+    graft
+}
+
+/// The unit brick, finished.
+fn unit_brick<T: AtRestPolicy + Decide>() -> T::Finished {
+    let body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    crate::finish(crate::Built::of(body), tol()).unwrap()
+}
+
+/// The gate's census over `graft`, `passes` times, as
+/// [`record_at_rest`] repeats it: each pass's findings, and how many
+/// pairs inside one arrival the pair sweeps examined in it.
+fn passes(graft: &Assembled<f64>, passes: usize) -> Vec<(Vec<ValidationError>, usize)> {
+    let body = graft.body();
+    let arrivals = &graft.arrivals;
+    let mut own = OwnPairs::new(&arrivals.by_solid, arrivals.parts.first_of_each());
+    let arrival = |cell| graft.arrival_of(census_entity_solid(body, cell).unwrap());
+    (0..passes)
+        .map(|_| {
+            let mut trace = CensusTrace::default();
+            let found = census_with(
+                body,
+                &ContactRecords::default(),
+                band(),
+                tol(),
+                f64::region_lane(),
+                CensusStrategy::Realized,
+                None,
+                Some(&mut own),
+                Some(&mut trace),
+            );
+            let CensusTrace {
+                vv,
+                ve,
+                vce,
+                vf,
+                ef,
+                ee,
+                cee,
+                backstop: _,
+                aligned: _,
+            } = trace;
+            let inside = [vv, ve, vce, vf, ef, ee, cee]
+                .iter()
+                .flat_map(|sweep| sweep.examined())
+                .filter(|&&(a, b)| arrival(a) == arrival(b))
+                .count();
+            (found, inside)
+        })
+        .collect()
+}
+
+/// **The own pairs read are the part's, and not the copies'**, and a
+/// second pass reads none. Red where two copies of one body are not
+/// known for one part, where a clean part's pairs are not passed by, or
+/// where each pass reads them again.
+#[test]
+fn own_pairs_read_do_not_grow_with_the_copies_or_the_passes() {
+    let part = unit_brick::<f64>();
+    let read = |copies| {
+        let read = passes(&row_of::<f64>(&part, copies, [3.0, 0.0, 0.0]), 2);
+        assert!(read.iter().all(|(found, _)| found.is_empty()), "{read:?}");
+        [read[0].1, read[1].1]
+    };
+    let one = read(1);
+    assert!(one[0] > 0, "the part's own pairs are searched");
+    assert_eq!(one[1], 0, "a second pass reads them again");
+    assert_eq!(read(2), one);
+    assert_eq!(read(5), one);
+}
+
+/// **A part whose own boundary crosses itself is reported at every
+/// copy**, each finding naming that copy's cells, as the census reports
+/// it with every pair read in place. Its own finish says nothing: a
+/// body's gate searches for no meeting. Red where a part is called clean
+/// whatever its pairs found.
+#[test]
+fn a_part_that_crosses_itself_is_reported_at_every_copy() {
+    let body = super::self_touch::crossing_tetrahedra(0.125);
+    let part =
+        crate::finish(crate::Built::of(body), tol()).expect("its own finish does not search");
+    let graft = row_of::<f64>(&part, 3, [40.0, 0.0, 0.0]);
+    let in_place = census_and_certify(
+        graft.body(),
+        &ContactRecords::default(),
+        band(),
+        tol(),
+        f64::region_lane(),
+    );
+    assert_eq!(in_place.len(), 12, "four pierces a copy: {in_place:?}");
+    assert_eq!(passes(&graft, 1)[0].0, in_place);
+    let gate = crate::finish_assembled(graft, tol()).unwrap();
+    assert_eq!(gate.findings, in_place, "the gate reports each");
+}
+
+/// **A contact between two copies is found and recorded** as with every
+/// pair read in place: three bricks stacked face on face, whose contact
+/// the face-pair arm finds, and three meeting along an edge, whose
+/// contact the pair sweeps alone find. Red where a copy's pairs with
+/// another copy are passed by with its own.
+#[test]
+fn a_contact_between_two_copies_is_found_and_recorded() {
+    let part = unit_brick::<f64>();
+    for step in [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0]] {
+        let graft = row_of::<f64>(&part, 3, step);
+        let of = graft.arrivals.by_solid.clone();
+        let in_place = record_at_rest(
+            graft.body(),
+            &ContactRecords::default(),
+            |records| census_and_certify(graft.body(), records, band(), tol(), f64::region_lane()),
+            &|solid| of.get(&solid).copied(),
+        );
+        assert!(
+            !in_place.rows.is_empty() && in_place.findings.is_empty(),
+            "{step:?}: {in_place:?}"
+        );
+        let gate = crate::finish_assembled(graft, tol()).unwrap();
+        assert_eq!(gate.rows, in_place.rows, "{step:?}");
+        assert_eq!(gate.findings, in_place.findings, "{step:?}");
+        let held = crate::FinishedBody::records(&gate.body);
+        assert_eq!(held, &in_place.records, "{step:?}");
+    }
+}
+
+/// What the gate logs of `copies` stacked bricks at `T`: each decision's
+/// predicate, sign and role, and each candidate handed on.
+fn logged<T: AtRestPolicy + Decide>(copies: usize) -> String {
+    let graft = row_of::<T>(&unit_brick::<T>(), copies, [0.0, 0.0, 1.0]);
+    let scope = geom_core::k_stats::Bracket::open();
+    let gate = crate::finish_assembled(graft, tol()).unwrap();
+    let record = scope.finish();
+    assert!(gate.findings.is_empty(), "{:?}", gate.findings);
+    assert!(record.escalations.is_empty(), "{:?}", record.escalations);
+    assert!(!record.verdicts.is_empty());
+    format!("{:?} {:?}", record.verdicts, record.marks)
+}
+
+/// **The gate's log is one at every scalar**, though `f64` reads one
+/// copy's own pairs and the box scalars every copy's
+/// (`crate::finish::Parts::shared`): the drive compares a box leaf's log
+/// with the `f64` witness's, and refuses the leaf where they part
+/// (`editor_core`'s `resolve/vdiff.rs`). Red where the own pairs are
+/// read on the log.
+#[test]
+fn the_gates_log_is_one_at_every_scalar() {
+    let point = logged::<f64>(2);
+    assert_eq!(point, logged::<Interval>(2), "plain Interval parts");
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let (sym, _) = geom_core::sym::with_session(budget, || logged::<Sym<Interval>>(2));
+    assert_eq!(point, sym, "Sym<Interval> parts");
+}
