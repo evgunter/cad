@@ -3436,6 +3436,7 @@ mod recourse_tests {
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
             // Invalid input (row 1), and the two forwarding variants.
             BlendError::Repeated { .. } => Recourse::None,
+            BlendError::CapTurnUnread { .. } => Recourse::Exactly(super::CONTACT_CAP_RING_RECOURSE),
             BlendError::ContactUnbuilt { .. } => Recourse::Exactly(CONTACT_UNBUILT_RECOURSE),
             // Invalid input or a limit, whose own Display ends on its
             // lever, the size.
@@ -3706,6 +3707,20 @@ mod recourse_tests {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 supports: "non-(plane–plane)",
                 miss: PairMiss::NotCoaxial(coaxiality),
+            },
+            BlendError::CapTurnUnread {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(EdgeKey::default()),
+                    topo::Cell::Face(FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                unread: topo::LoopTurnUnread::fixture(Indeterminate {
+                    margin: MarginDiag::value(0.0),
+                    band,
+                    predicate: Some(topo::LoopTurnRead::Gap.erased()),
+                    terminal_sliver: false,
+                }),
             },
             BlendError::Repeated {
                 meet: crate::blend::Meet::Edge(EdgeKey::default()),

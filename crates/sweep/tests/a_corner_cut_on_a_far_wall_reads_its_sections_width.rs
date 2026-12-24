@@ -3,25 +3,18 @@
 //! 10 km outside the session box, split by a plane `12ε` inside the
 //! corner where the arc wall, a flat wall and the top meet. The section
 //! is a triangle about `30ε` across with one side an arc of an ellipse
-//! whose centre is as far off as the wall's. The margin
-//! `topo::SplitJoinRead::SectionArea` reads for it is in `(ε, 10ε)`, so the split
-//! escalates there. That margin is `2A/P` with the arc side counted at
-//! its carrier's greatest speed: at most the triangle's geometric width
-//! (which for the second cut is itself past `10ε`), and no less than
-//! that over the ellipse's axis ratio.
-//!
-//! A reading of the arc's segment about its far centre is off by four
-//! orders here: it certified one of these sections and passed the other
-//! to a later stage.
+//! whose centre is as far off as the wall's. It is cut, at its own area:
+//! a reading of the arc's segment about its far centre is off by four
+//! orders here.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, Tol, Vec3};
-use topo::splitting::{SplitError, split};
+use topo::splitting::{SplitPart, split};
 
 const FAR: f64 = 1.0e4;
 
 #[test]
-fn a_corner_cut_in_the_gap_escalates_at_the_sections_own_width() {
+fn a_corner_is_cut_at_the_sections_own_area() {
     let tol = Tol::witness();
     let eps = tol.eps();
     if eps < 1.0e-9 {
@@ -67,23 +60,20 @@ fn a_corner_cut_in_the_gap_escalates_at_the_sections_own_width() {
              sized to"
         );
         let plane = topo::test_support::split_plane(corner - n * d, n, tol);
-        let got = split(&plate, &plane, tol);
-        let Err(SplitError::Join(topo::JoinError::Escalated { diag, .. })) = &got else {
-            panic!("normal {normal:?}: a section {width:e} wide read {got:?}");
+        let what = format!("normal {normal:?}, a section {width:e} wide");
+        let section = topo::plane_section(&plate, &plane, tol).expect(&what);
+        let [region] = &section.regions[..] else {
+            panic!("{what}: {} regions", section.regions.len())
         };
-        assert_eq!(
-            diag.predicate,
-            Some(topo::SplitJoinRead::SectionArea.erased()),
-            "normal {normal:?}: {diag:?}"
-        );
-        let read = diag
-            .margin
-            .diagnostic_f64_for_error_text()
-            .value()
-            .expect("a point margin at f64");
+        let off = region.area() / (0.5 * twice_area) - 1.0;
+        assert!(off.abs() < 1.0e-6, "{what}: its area is off by {off:e}");
+        let cut = split(&plate, &plane, tol).expect(&what);
         assert!(
-            0.55 * width <= read && read <= width * (1.0 + 1.0e-6),
-            "normal {normal:?}: the section is {width:e} wide and the split read {read:e}"
+            matches!(
+                (&cut.above, &cut.below),
+                (SplitPart::Body(_), SplitPart::Body(_))
+            ),
+            "{what}: a side is empty"
         );
     }
 }

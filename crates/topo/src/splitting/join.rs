@@ -71,8 +71,8 @@ use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 use slotmap::SecondaryMap;
 
+use super::SplitReduction;
 use super::order;
-use super::{SplitPlane, SplitReduction};
 use crate::body::Body;
 use crate::chord_join::{
     ChordJoiner, ConicCrossingsCase, CutOutcome, Datum, FragmentRows, JoinError, JoinLane, Leave,
@@ -1696,7 +1696,6 @@ mod torn_hop_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod placeholder_rows {
     use super::*;
-    use geom_core::Vec3;
 
     /// [`bounds_a_region`] of loop `l`, read as both loops of a section.
     pub(super) fn bounds(body: &Body<f64>, l: LoopKey) -> Result<(), JoinError> {

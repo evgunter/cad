@@ -86,13 +86,12 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Decide, NonzeroSign, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::{
     Construct, FaceSurface, LoopWinding, MefCreated, MefSite, MevSite, Unwound,
 };
 use topo::{Body, Cell, Contact, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
-use crate::blend::BlendError;
 use crate::blend::chain::{ContactEnd, ContactLink, Crescent, Meet};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
@@ -100,6 +99,7 @@ use crate::blend::surgery::{
     open_trimline, point_of, unbuilt_geometry, unresolved,
 };
 use crate::blend::trihedron::faces_of;
+use crate::blend::{BlendDecision, BlendError};
 
 /// **The axis of `face`'s surface where it is a cylinder**, else `None`.
 fn cylinder_axis<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Vec3<T>> {
@@ -1886,4 +1886,152 @@ pub(in crate::blend) fn band_links<'a, T: Real>(
     carve: &ContactCarve,
 ) -> Vec<(FaceKey, &'a ContactLink<T>)> {
     carve.bands.iter().copied().zip(plan.links).collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom_core::{Band, Interval, Point2, Real, Tol};
+    use topo::{AtRestPolicy, Cell, Contact, FaceKey, LoopTurnWhy};
+
+    use super::which_is_the_ring;
+    use crate::blend::BlendError;
+    use crate::test_support::keyed::prism;
+    use crate::test_support::rims::{Cap, ExtrudedBody};
+
+    /// What bounds the void.
+    #[derive(Clone, Copy, Debug)]
+    enum Void {
+        /// Three segments.
+        Straight,
+        /// A segment and two arcs that bend one way, one above the other.
+        Arcs,
+    }
+
+    /// A prism whose section is `w` across at its widest. Read about its
+    /// top's normal, its top's loop turns as a cap's does and its
+    /// bottom's as the loop round a void.
+    fn pinched<T: geom_core::Decide + AtRestPolicy>(
+        void: Void,
+        w: f64,
+        tol: Tol,
+    ) -> ExtrudedBody<T> {
+        let eps = tol.eps();
+        // Long against the ambiguity band, short enough that an arc over
+        // it stands clear of its chord.
+        let c = 1.0e3 * eps;
+        let at = |x: f64, y: f64, bulge: f64| {
+            let p = Point2::new(T::from_f64(x), T::from_f64(y));
+            (p, T::from_f64(bulge))
+        };
+        let verts = match void {
+            Void::Straight => vec![at(0.0, 0.0, 0.0), at(c, 0.0, 0.0), at(0.5 * c, w, 0.0)],
+            Void::Arcs => {
+                let rise = 40.0 * eps;
+                vec![
+                    at(0.0, 0.0, -2.0 * rise / c),
+                    at(c, 0.0, 2.0 * (rise + w) / c),
+                ]
+            }
+        };
+        prism(verts, T::one(), tol)
+    }
+
+    /// Two vertices of `body` that bound no cell in common, for the
+    /// contact a refusal names.
+    fn contact<T: Real>(body: &topo::Body<T>) -> Contact {
+        let mut vs = body.vertices().map(|(v, _)| Cell::Vertex(v));
+        Contact::new(body, vs.next().unwrap(), vs.next().unwrap()).unwrap()
+    }
+
+    fn read<T: geom_core::Decide + AtRestPolicy>(
+        of: &ExtrudedBody<T>,
+        faces: [FaceKey; 2],
+        tol: Tol,
+    ) -> Result<(FaceKey, FaceKey), BlendError> {
+        let source = prism(
+            [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .map(|(x, y)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero()))
+                .to_vec(),
+            T::one(),
+            tol,
+        );
+        which_is_the_ring(
+            contact(&source.body),
+            (&source.body, source.cap(Cap::Top)),
+            (&of.body, faces),
+            Band::linear(tol).unwrap(),
+        )
+    }
+
+    fn told_apart<T: geom_core::Decide + AtRestPolicy>() {
+        let tol = Tol::witness();
+        for void in [Void::Straight, Void::Arcs] {
+            for by in [2.5, 3.0, 5.0, 9.0, 12.0, 40.0] {
+                let what = format!("{void:?}, {by} eps across");
+                let body = pinched::<T>(void, by * tol.eps(), tol);
+                let (cap, ring) = (body.cap(Cap::Top), body.cap(Cap::Bottom));
+                assert_eq!(
+                    read(&body, [cap, ring], tol).expect(&what),
+                    (cap, ring),
+                    "{what}"
+                );
+                assert_eq!(
+                    read(&body, [ring, cap], tol).expect(&what),
+                    (cap, ring),
+                    "{what}"
+                );
+            }
+        }
+    }
+
+    /// **A void a few ε across is told from the cap it lies in**, in
+    /// either order of the two faces.
+    #[test]
+    fn a_void_a_few_eps_across_is_told_from_its_cap() {
+        told_apart::<f64>();
+    }
+
+    /// The same at `Interval`.
+    #[test]
+    fn a_void_a_few_eps_across_is_told_from_its_cap_at_interval() {
+        told_apart::<Interval>();
+    }
+
+    /// **A void too thin to read refuses with the reader's reason** and
+    /// the lever on it, not as geometry the surgery does not build.
+    #[test]
+    fn a_void_too_thin_to_read_refuses_with_the_readers_reason() {
+        let tol = Tol::witness();
+        for void in [Void::Straight, Void::Arcs] {
+            let body = pinched::<f64>(void, 0.5 * tol.eps(), tol);
+            let got = read(&body, [body.cap(Cap::Top), body.cap(Cap::Bottom)], tol);
+            let Err(e @ BlendError::CapTurnUnread { unread, .. }) = &got else {
+                panic!("{void:?}: {got:?}")
+            };
+            assert_ne!(unread.why, LoopTurnWhy::Crosses, "{void:?}");
+            let said = e.to_string();
+            assert!(
+                said.ends_with(&format!(
+                    "Recourse: {}",
+                    crate::blend::CONTACT_CAP_RING_RECOURSE
+                )),
+                "{void:?}: {said}"
+            );
+        }
+    }
+
+    /// **Two loops that turn one way are no cap and its ring**: a defect.
+    #[test]
+    fn two_loops_that_turn_one_way_are_a_defect() {
+        let tol = Tol::witness();
+        let body = pinched::<f64>(Void::Straight, 40.0 * tol.eps(), tol);
+        for f in [body.cap(Cap::Top), body.cap(Cap::Bottom)] {
+            let got = read(&body, [f, f], tol);
+            assert!(
+                matches!(got, Err(BlendError::BodyNotIntact { .. })),
+                "{got:?}"
+            );
+        }
+    }
 }
