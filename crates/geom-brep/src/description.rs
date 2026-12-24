@@ -601,6 +601,77 @@ impl<T: Real> EdgeDescription<T> {
         }
     }
 
+    /// **Every chart image this description states**, each with the
+    /// surface whose chart it is stated in: a chart image's one, a shared
+    /// row's two in the pair's key order, and none for the forms stated in
+    /// space or by their pair alone.
+    ///
+    /// This and [`EdgeDescription::try_map_stated_images`] are the one
+    /// reading of which forms state images. Both name every form, so a new
+    /// one does not compile until it answers here, and a door that
+    /// restates images by them omits none.
+    pub fn stated_images(&self) -> impl Iterator<Item = (SurfaceKey, &Pcurve<T>)> {
+        let images = match self {
+            EdgeDescription::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::SharedRow(row)),
+            } => {
+                let ([lo, hi], [a, b]) = (pair.keys(), row.images());
+                [Some((lo, a)), Some((hi, b))]
+            }
+            EdgeDescription::Chart(c) => [Some((c.surface, &c.pcurve)), None],
+            EdgeDescription::Intersection {
+                selector: CurveSelector::Witness(_),
+                ..
+            }
+            | EdgeDescription::TangentIntersection { .. }
+            | EdgeDescription::OnPair { .. }
+            | EdgeDescription::Scaffold(_) => [None, None],
+        };
+        images.into_iter().flatten()
+    }
+
+    /// This description with each image [`EdgeDescription::stated_images`]
+    /// lists replaced by `f`'s, in that order, and everything else as it
+    /// stands: a form that states no image comes back as it is.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s, and `no_row`'s where a shared row's new image is no row
+    /// ([`SharedRow::new`]).
+    pub fn try_map_stated_images<E>(
+        &self,
+        mut f: impl FnMut(SurfaceKey, &Pcurve<T>) -> Result<Pcurve<T>, E>,
+        no_row: impl FnOnce() -> E,
+    ) -> Result<Self, E> {
+        Ok(match self {
+            EdgeDescription::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::SharedRow(row)),
+            } => {
+                let ([lo, hi], [a, b]) = (pair.keys(), row.images());
+                let (a, b) = (f(lo, a)?, f(hi, b)?);
+                let row = SharedRow::new(*pair, (lo, a), (hi, b)).ok_or_else(no_row)?;
+                EdgeDescription::Intersection {
+                    pair: *pair,
+                    selector: CurveSelector::Structural(Structural::SharedRow(row)),
+                }
+            }
+            EdgeDescription::Chart(c) => EdgeDescription::Chart(ChartCurve {
+                surface: c.surface,
+                pcurve: f(c.surface, &c.pcurve)?,
+                wrap: c.wrap,
+            }),
+            EdgeDescription::Intersection {
+                selector: CurveSelector::Witness(_),
+                ..
+            }
+            | EdgeDescription::TangentIntersection { .. }
+            | EdgeDescription::OnPair { .. }
+            | EdgeDescription::Scaffold(_) => self.clone(),
+        })
+    }
+
     /// The surface pair, when the description names two surfaces: an
     /// intrinsic one, or [`EdgeDescription::OnPair`].
     pub fn pair(&self) -> Option<SurfacePair> {

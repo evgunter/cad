@@ -2,11 +2,13 @@
 id: the-placement-editors-fields-take-no-bare-number-and-do-not-select-on-a-click
 kind: issue
 title: in the placement editor "6" typed over "8 mm" is refused as a count, and a click does not select the old text, where every other number field takes both
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
 branch: ux/mate-sense
+closed: 2026-12-23
+pr: 10093
 ---
 
 ## Finding
@@ -69,3 +71,7 @@ with a refusal under the field.
 
 P2: it is met at the first number typed in every assembly, and the unit is
 soon guessed.
+
+## Closed (2026-12-23)
+
+PR 10093. The editor's slides, spins and offsets are the field that every value has. Refused text stays in its own field, with its reason, until that field takes a value, Escape, or its row goes.

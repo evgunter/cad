@@ -18,4 +18,4 @@ It is tried before the refusal, on the cell in hand. Off a plane that is enough:
 
 ## Fix
 
-Pose it: two cylinder walls that share a vertex alone, each run through it by its rim. If it refuses, split it where tier 3's ties hold one face tangent to the other's surface on one side (`held_to_ties` answers that before any cell is read), and refuse at once elsewhere.
+Pose it: two cylinder walls that share a vertex alone, each run through it by its rim. If it refuses, split it where tier 3's ties hold one face tangent to the other's surface on one side (`held_to_facts` answers that before any cell is read), and refuse at once elsewhere.

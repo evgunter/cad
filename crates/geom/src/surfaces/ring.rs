@@ -6,7 +6,7 @@
 //! [`RingTorus::of_halves`], [`RingTorus::new`], [`RingTorus::given`])
 //! makes one decision on the numbers the ring will hold: the tube
 //! `r > 0` first, under the producer's row ([`RadiusMint`]), then the
-//! ring `R − r > 0`, under the convention's (`ring_torus_convention`).
+//! ring `R − r > 0`, under the convention's (`RingConvention::Ring`).
 //! The tube goes first because `R − r` alone passes a non-positive tube
 //! whenever the difference stays positive (`r = −R` reads `2R`). The
 //! one other mint is a blend spine's regularity token
@@ -26,13 +26,14 @@
 //! let _ = geom::RingTorus { major: s, minor: s };
 //! ```
 
+use geom_core::decision::Escalation;
 use geom_core::lift::{Lift, TryLift};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Real, Sign, Size, SizeRefusal, SizeRole,
 };
 
 use super::SpineRegular;
-use crate::rows::{RING_ROW, RadiusMint, RadiusSite};
+use crate::rows::{RadiusMint, RingConvention};
 
 /// **A torus's radii, decided a ring** (the module docs). The fields
 /// are private; [`RingTorus::of`] mints it.
@@ -62,14 +63,14 @@ pub enum NotARing {
     /// The tube half, `r > 0`.
     Tube {
         /// The row it was decided under.
-        site: &'static str,
+        site: RadiusMint,
         /// Its verdict.
         verdict: Result<Decided, Indeterminate>,
     },
     /// The ring half, `R − r > 0`.
     Ring {
         /// The row it was decided under.
-        site: &'static str,
+        site: RingConvention,
         /// Its verdict.
         verdict: Result<Decided, Indeterminate>,
     },
@@ -82,15 +83,27 @@ impl NotARing {
     /// half's row.
     #[must_use]
     pub fn escalation(self, band: Band) -> Indeterminate {
-        let (Self::Tube { site, verdict } | Self::Ring { site, verdict }) = self;
-        match verdict {
-            Err(diag) => diag,
-            Ok(decided) => geom_core::k_stats::gate_rejection(
-                site,
-                decided,
-                band,
-                geom_core::SizedPass::Positive,
-            ),
+        fn stated<D: geom_core::decision::Decision>(
+            site: D,
+            verdict: Result<Decided, Indeterminate>,
+            band: Band,
+        ) -> Indeterminate {
+            verdict.map_or_else(
+                |diag| diag,
+                |decided| {
+                    geom_core::k_stats::gate_rejection(
+                        site,
+                        decided,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )
+                    .erased()
+                },
+            )
+        }
+        match self {
+            Self::Tube { site, verdict } => stated(site, verdict, band),
+            Self::Ring { site, verdict } => stated(site, verdict, band),
         }
     }
 }
@@ -138,12 +151,14 @@ fn not_positive(verdict: &Result<Decided, Indeterminate>) -> String {
 
 /// A half of the convention, `margin > 0` as a length on `band` under
 /// `site`, logged once.
-fn half<T: Decide>(
-    site: &'static str,
+fn half<T: Decide, D: geom_core::decision::Decision>(
+    site: D,
     margin: T,
     band: Band,
-) -> Result<(), (&'static str, Result<Decided, Indeterminate>)> {
-    match geom_core::k_stats::decide_reported(site, Margin::of(margin), band) {
+) -> Result<(), (D, Result<Decided, Indeterminate>)> {
+    let verdict = geom_core::k_stats::decide_reported(site, Margin::of(margin), band)
+        .map_err(Escalation::erased);
+    match verdict {
         Ok(Decided {
             sign: Sign::Positive,
             ..
@@ -155,11 +170,10 @@ fn half<T: Decide>(
 impl<T: Decide> RingTorus<T> {
     /// **The mint's decision**: the tube `minor > 0` under `tube`'s row,
     /// then the ring `major − minor > 0` under the convention's
-    /// ([`RING_ROW`]), each on `band` and logged once.
-    fn decided(major: T, minor: T, tube: RadiusSite, band: Band) -> Result<(), NotARing> {
-        half(tube.row(), minor, band)
-            .map_err(|(site, verdict)| NotARing::Tube { site, verdict })?;
-        half(RING_ROW, major - minor, band)
+    /// ([`RingConvention::Ring`]), each on `band` and logged once.
+    fn decided(major: T, minor: T, tube: RadiusMint, band: Band) -> Result<(), NotARing> {
+        half(tube, minor, band).map_err(|(site, verdict)| NotARing::Tube { site, verdict })?;
+        half(RingConvention::Ring, major - minor, band)
             .map_err(|(site, verdict)| NotARing::Ring { site, verdict })
     }
 
@@ -178,7 +192,7 @@ impl<T: Decide> RingTorus<T> {
         major: T,
         minor: T,
         role: SizeRole,
-        tube: RadiusSite,
+        tube: RadiusMint,
         band: Band,
     ) -> Result<Self, NotARingTorus> {
         Self::decided(major, minor, tube, band).map_err(NotARingTorus::NotARing)?;
@@ -198,7 +212,7 @@ impl<T: Decide> RingTorus<T> {
     pub fn of_sizes(
         major: Size<T>,
         minor: Size<T>,
-        tube: RadiusSite,
+        tube: RadiusMint,
         band: Band,
     ) -> Result<Self, NotARing> {
         Self::decided(major.get(), minor.get(), tube, band).map(|()| Self { major, minor })
@@ -221,7 +235,7 @@ impl<T: Decide> RingTorus<T> {
     pub fn of_halves(
         tube: Size<T>,
         ring_half: Size<T>,
-        tube_row: RadiusSite,
+        tube_row: RadiusMint,
         band: Band,
     ) -> Result<Self, NotARingTorus> {
         let major = Size::of(tube.get() + ring_half.get(), SizeRole::Computed)
@@ -240,7 +254,7 @@ impl<T: Decide> RingTorus<T> {
             major,
             minor,
             SizeRole::Computed,
-            RadiusMint::TorusTube.site(),
+            RadiusMint::TorusTube,
             band,
         )
     }
@@ -252,13 +266,7 @@ impl<T: Decide> RingTorus<T> {
     ///
     /// As [`RingTorus::of`].
     pub fn given(major: T, minor: T, band: Band) -> Result<Self, NotARingTorus> {
-        Self::of(
-            major,
-            minor,
-            SizeRole::Given,
-            RadiusMint::TorusTube.site(),
-            band,
-        )
+        Self::of(major, minor, SizeRole::Given, RadiusMint::TorusTube, band)
     }
 
     /// **A fixture's ring**: sizes the run's linear band reads a ring,
@@ -381,10 +389,11 @@ impl<T: Real> RingTorus<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{NotARing, NotARingTorus, RingTorus};
-    use crate::rows::{RING_ROW, RadiusMint};
+    use crate::rows::{RadiusMint, RingConvention};
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
     use geom_core::scope::Bracket;
-    use geom_core::{Band, Bounds, Dual64, Indeterminate, Interval, Real, Sign, SizeRefusal, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Dual64, Indeterminate, Interval, Real, Sign, SizeRefusal, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the run's band")
@@ -396,10 +405,10 @@ mod tests {
     ) -> (&'static str, &'static str, Result<Sign, Indeterminate>) {
         match got {
             Err(NotARingTorus::NotARing(NotARing::Tube { site, verdict })) => {
-                ("tube", site, verdict.map(|d| d.sign))
+                ("tube", site.key(), verdict.map(|d| d.sign))
             }
             Err(NotARingTorus::NotARing(NotARing::Ring { site, verdict })) => {
-                ("ring", site, verdict.map(|d| d.sign))
+                ("ring", site.key(), verdict.map(|d| d.sign))
             }
             got => panic!("refused by a half of the convention: {got:?}"),
         }
@@ -427,7 +436,7 @@ mod tests {
     #[test]
     fn the_mint_refuses_what_no_ring_is() {
         let b = band();
-        let tube = RadiusMint::TorusTube.site().row();
+        let tube = RadiusMint::TorusTube.key();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let read = |major: f64, minor: f64| refused(RingTorus::given(major, minor, b));
         assert_eq!(read(2.0, -0.5), ("tube", tube, Ok(Sign::Negative)));
@@ -440,15 +449,26 @@ mod tests {
         let (half, row, verdict) = read(2.0, mid);
         assert_eq!((half, row), ("tube", tube), "a tube in the band");
         assert_eq!(verdict.expect_err("undecided").predicate, Some(tube));
-        assert_eq!(read(0.5, 0.5), ("ring", RING_ROW, Ok(Sign::Zero)), "a horn");
+        assert_eq!(
+            read(0.5, 0.5),
+            ("ring", RingConvention::Ring.key(), Ok(Sign::Zero)),
+            "a horn"
+        );
         assert_eq!(
             read(0.5, 0.75),
-            ("ring", RING_ROW, Ok(Sign::Negative)),
+            ("ring", RingConvention::Ring.key(), Ok(Sign::Negative)),
             "a spindle"
         );
         let (half, row, verdict) = read(0.5 + mid, 0.5);
-        assert_eq!((half, row), ("ring", RING_ROW), "a ring in the band");
-        assert_eq!(verdict.expect_err("undecided").predicate, Some(RING_ROW));
+        assert_eq!(
+            (half, row),
+            ("ring", RingConvention::Ring.key()),
+            "a ring in the band"
+        );
+        assert_eq!(
+            verdict.expect_err("undecided").predicate,
+            Some(RingConvention::Ring.key())
+        );
         let (half, _, verdict) = read(2.0, f64::NAN);
         assert_eq!(half, "tube", "NaN");
         assert!(verdict.expect_err("NaN is undecided").margin.is_invalid());
@@ -504,20 +524,18 @@ mod tests {
     /// at sizes decides the same two halves; the fixture and the spine's
     /// token decide nothing the log holds.
     ///
-    /// Mutant: the tube decided under `RING_ROW` (or under
+    /// Mutant: the tube decided under `RingConvention::Ring` (or under
     /// `TorusTube` whatever the producer) moves a producer's first row;
     /// the fixture reading through the funnel logs two decisions.
     #[test]
     fn a_mint_is_one_decision_a_half_under_its_producers_row() {
-        use strum::VariantArray as _;
         let b = band();
-        for producer in RadiusMint::VARIANTS {
-            let site = producer.site();
+        for &site in RadiusMint::ALL {
             let log = Bracket::open();
             let minted = RingTorus::of(2.0_f64, 0.5, geom_core::SizeRole::Computed, site, b);
             let tube = RingTorus::of(2.0_f64, -0.5, geom_core::SizeRole::Computed, site, b);
             let recorded = log.finish();
-            assert!(minted.is_ok(), "{producer:?}");
+            assert!(minted.is_ok(), "{site:?}");
             assert!(matches!(
                 tube,
                 Err(NotARingTorus::NotARing(NotARing::Tube { .. }))
@@ -525,8 +543,8 @@ mod tests {
             let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
             assert_eq!(
                 rows,
-                [site.row(), RING_ROW, site.row()],
-                "{producer:?}: the tube, then the ring; a refused tube alone"
+                [site.key(), RingConvention::Ring.key(), site.key()],
+                "{site:?}: the tube, then the ring; a refused tube alone"
             );
         }
         let (major, minor) = (
@@ -534,8 +552,8 @@ mod tests {
             geom_core::Size::new(0.5_f64).unwrap(),
         );
         let log = Bracket::open();
-        let of_sizes = RingTorus::of_sizes(major, minor, RadiusMint::TorusTube.site(), b);
-        let spindle = RingTorus::of_sizes(minor, major, RadiusMint::TorusTube.site(), b);
+        let of_sizes = RingTorus::of_sizes(major, minor, RadiusMint::TorusTube, b);
+        let spindle = RingTorus::of_sizes(minor, major, RadiusMint::TorusTube, b);
         let recorded = log.finish();
         assert!(of_sizes.is_ok());
         assert!(matches!(spindle, Err(NotARing::Ring { .. })), "{spindle:?}");
@@ -572,7 +590,7 @@ mod tests {
     fn a_mint_at_its_halves_decides_the_ring_it_holds() {
         use geom_core::Interval;
         let b = band();
-        let site = RadiusMint::TorusTube.site();
+        let site = RadiusMint::TorusTube;
         let size = |x: f64| geom_core::Size::new(x).unwrap();
         // The reviewer's probe: the sum rounds back to the tube.
         assert_eq!(
@@ -595,7 +613,11 @@ mod tests {
             let ring = RingTorus::of_halves(size(tube), size(half), site, b)
                 .expect("a ring at its halves");
             let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
-            assert_eq!(rows, [site.row(), RING_ROW], "({tube}, {half})");
+            assert_eq!(
+                rows,
+                [site.key(), RingConvention::Ring.key()],
+                "({tube}, {half})"
+            );
             assert!(ring.major_radius() - ring.minor_radius() > 0.0);
             assert_eq!(ring.minor_radius(), tube, "the tube is the size handed in");
         }
@@ -636,11 +658,11 @@ mod tests {
     fn a_refused_mint_names_its_half_and_row() {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
-        let tube = RadiusMint::TorusTube.site().row();
+        let tube = RadiusMint::TorusTube.key();
         for (what, major, minor, row) in [
             ("tube in band", 2.0, mid, tube),
-            ("ring in band", 0.5 + mid, 0.5, RING_ROW),
-            ("spindle", 0.5, 0.75, RING_ROW),
+            ("ring in band", 0.5 + mid, 0.5, RingConvention::Ring.key()),
+            ("spindle", 0.5, 0.75, RingConvention::Ring.key()),
         ] {
             let Err(NotARingTorus::NotARing(not)) = RingTorus::given(major, minor, b) else {
                 panic!("{what} refuses at a half");
