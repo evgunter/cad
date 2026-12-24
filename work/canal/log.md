@@ -338,3 +338,14 @@ pipe ends together, on canal/carve at 6547a415f17 with today's main merged in
 for the pipe's ends is out of the row, since PR 10703 cured the cap. Main's
 stated-image rule refuses nothing here: the carve states its images already.
 Not run on that head: 1e-9, the least ε, clippy, the gates, the Python door.
+
+19:15Z. PR 10456 (growth), first confirmation: the four MAJORs are cured and
+no verdict was wrong in some 1,300 asks. What is left is sound blends told
+"undecided": a plane that cuts a rod aslant is proved only to 14 % short of its
+stop at 60 degrees and 46 % at 70, and an arc near a stop that closes to a
+point is never told it. Safe answers, to be stated and filed. The second
+reviewer is still reading; the author gets one list.
+
+PR 10369 (coaxial): the pad is cured, and is main's fault too. Its reviewer
+confirms at d1f4b8fa092. PR 10641 (measure): the quadratic set-up is gone; its
+suites run.
