@@ -845,7 +845,7 @@ impl<T: Real> ShellError<T> {
                 f,
                 "whether the thin solid's inner walls stay clear of each other could not be \
                  certified: {}. {}",
-                cavity_refusal_said(refusal),
+                embedding_refusal_said(refusal),
                 embedding_refusal_ending(refusal, WALL_OR_GEOMETRY)
             ),
             Self::ChartSenseMixed { .. } => write!(
@@ -959,10 +959,11 @@ const THINNER_WALL: &str = "use a thinner wall";
 /// The lever of every refusal the wall or the geometry answers.
 const WALL_OR_GEOMETRY: &str = "change the wall thickness, or move the geometry";
 
-/// A refusal of the cavity's self-intersection question in words, its
+/// A refusal of an op's embedding question over the walls it moved (the
+/// cavity's here, a drafted wall's in [`crate::draft`]) in words, its
 /// faces unnamed: the payload names them, and they are keys the user
 /// never saw.
-fn cavity_refusal_said(
+pub(crate) fn embedding_refusal_said(
     refusal: &crate::clearance::EngineRefusal,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
@@ -1006,11 +1007,11 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
-        R::OpensWithinBand { .. } => {
-            "two walls meet at a corner where they open within the ambiguity band of each \
-             other, and the certificate cannot part them there"
-                .into()
-        }
+        R::TangentContact { radius, failed, .. } => format!(
+            "two walls leave what they share along one tangent ray, and at a point of it {}",
+            failed.clause(*radius)
+        )
+        .into(),
         R::CollapsedChart { .. } => {
             "a wall's chart collapses a side to a point the certificate does not read there".into()
         }
@@ -1019,15 +1020,15 @@ fn cavity_refusal_said(
              there"
                 .into()
         }
-        R::EmptyScope { .. } => "the cavity has no face".into(),
+        R::EmptyScope { .. } => "no wall was put to it".into(),
         R::BoxDependent { .. } => {
-            "an upper bound's pair was confirmed at one point only, which the cavity's \
-             question never asks"
+            "an upper bound's pair was confirmed at one point only, which this question \
+             never asks"
                 .into()
         }
         R::MaterialUnread { .. } => {
-            "a part of one side was not read against the other's material, which the \
-             cavity's question never asks"
+            "a part of one side was not read against the other's material, which this \
+             question never asks"
                 .into()
         }
     }
@@ -1051,11 +1052,11 @@ pub(crate) fn embedding_refusal_ending(
         | R::BandGap { .. }
         | R::BracketBudget { .. }
         | R::Budget { .. }
-        | R::WitnessUnverified { .. } => format!("Recourse: {lever}").into(),
-        R::Unsupported { .. }
-        | R::Uncertified { .. }
-        | R::OpensWithinBand { .. }
-        | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
+        | R::WitnessUnverified { .. }
+        | R::TangentContact { .. } => format!("Recourse: {lever}").into(),
+        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
+            NOT_YET_ENDING.into()
+        }
         // An embedding is the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }
@@ -7426,6 +7427,31 @@ mod tests {
             },
             "a held weight"
         );
+    }
+
+    /// **The cavity's sentence for a tangent contact says which reading
+    /// failed**: each [`crate::clearance::TangentReading`] in its own
+    /// words, the depth's alone naming ε. Red if a sign failure is said as
+    /// a crossing deeper than ε.
+    #[test]
+    fn a_tangent_contacts_cavity_sentence_says_which_reading_failed() {
+        use crate::clearance::{EngineRefusal, SharedCell, TangentReading as T};
+        for (failed, radius, phrase) in [
+            (T::Unread, f64::INFINITY, "no certified enclosure"),
+            (T::NotOneSign, f64::INFINITY, "is not one sign"),
+            (T::AgainstTheParting, 1.0, "bends against the way they part"),
+            (T::Deep, 1.0, "deeper than ε"),
+        ] {
+            let said = embedding_refusal_said(&EngineRefusal::TangentContact {
+                a: crate::FaceKey::default(),
+                b: crate::FaceKey::default(),
+                shared: SharedCell::Vertex(crate::VertexKey::default()),
+                radius,
+                failed,
+            });
+            assert!(said.contains(phrase), "{failed:?}: {said}");
+            assert_eq!(said.contains("ε"), failed == T::Deep, "{failed:?}: {said}");
+        }
     }
 }
 

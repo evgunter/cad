@@ -676,13 +676,13 @@ fn parallel<T: Decide>(
     // points' separation; the union's read needs each `Carrier` to hold its region
     // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     geom_brep::directions_parallel(
-        what,
+        what.name(),
         u.get(),
         v.get(),
         geom_core::Lever::unsourced(arm),
         band,
     )
-    .map_err(PrimitiveRefusal::Escalated)
+    .map_err(|why| PrimitiveRefusal::Escalated(why.erased()))
 }
 
 /// **The lever arm a parallelism verdict is consumed over: an UPPER

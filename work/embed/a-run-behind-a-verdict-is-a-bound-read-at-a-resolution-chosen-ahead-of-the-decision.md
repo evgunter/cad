@@ -2,11 +2,12 @@
 id: a-run-behind-a-verdict-is-a-bound-read-at-a-resolution-chosen-ahead-of-the-decision
 kind: issue
 title: a run behind a verdict is a bound read at a resolution chosen ahead of the decision it serves
-status: parked
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
+pr: 8634
 priority: P1
 cost: H
-blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -108,3 +109,10 @@ no length gates a cell's certificate, and tier 3 keeps no run for the
 question. This row is re-read at the measure-first of
 `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`,
 which says what of it survives.
+
+## Closed (2026-12-24)
+
+The question reads no run, near or far, so none is read ahead of a
+decision. `[tolerance.measure]` binds the part, rest and head asks, whose
+brackets are refined against the band. Tier 3's kept runs, which nothing
+reads, are deleted by `tier-3-keeps-no-run-for-the-embedding-question`.
