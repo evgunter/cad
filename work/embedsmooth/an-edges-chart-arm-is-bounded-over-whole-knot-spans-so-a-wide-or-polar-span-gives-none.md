@@ -98,11 +98,11 @@ stay unread now was not traced.
 
 ## Answered in part (2026-12-24)
 
-**The first cure is built**, and part of the second:
+**More of the first cure is built**, and part of the second:
 
-- A span cell at the points read is cut into quarters where it bounds no
-  curvature, and where its own bound lets the normal turn a whole turn
-  across it (`ChartArmCells::arm_within`). A normal's floor is read along
+- A span cell at the points read is cut into quarters where its own bound
+  lets the normal turn a whole turn across it, and not only where it bounds
+  no curvature (`ChartArmCells::arm_within`). A normal's floor is read along
   its hull's point nearest zero as well as its mean direction, so far fewer
   cuts are needed.
 - **Is the twisted loft's bend that sharp, or the bound loose?** Both, for
