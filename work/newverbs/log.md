@@ -436,3 +436,9 @@ Nothing dispatched.
   seldom asks for one. The rules on SELECT-DESIGN go no further than DR3,
   which gives that page's text to the unit that builds the selector, so
   they are not a question for Ev.
+- 2026-12-24 — **The false proof through nested copies is fixed** in PR
+  10322 (`4834821e21`). A pick records every placement from the copy down,
+  so it is one construction with the same piece read in the whole copy, and
+  not with its twin. No corpus row changed (316 lines, 23 documents). Asked
+  for before it merges: the walk refuses a node on the pick's path that is
+  no assembly and no copy, in place of taking it for one.
