@@ -86,8 +86,8 @@ fn touch(met: &Meetings<f64>, what: &str) -> (Meeting<f64>, Parting<f64>) {
     }
 }
 
-/// **A touch says so, on which side the second runs, and its arc's ends stand where the curves have
-/// parted**: about twice the escalation apart, one either side of the
+/// **A touch says so, on which side the second runs, and its arc's ends
+/// stand where the curves have parted**: about twice the escalation apart, one either side of the
 /// touch, the second curve on one side of the first at both. In either
 /// order of the spans, at three ε. Red where a contact is handed out as a
 /// crossing, or an arc's ends fall on one side of the touch or inside the
@@ -307,6 +307,111 @@ fn two_crossings_in_one_ring_are_undecided() {
             ),
             "a wide tip: {met:?}"
         );
+    }
+}
+
+/// **A line by a slanted ellipse has an arc of its own**: a line that
+/// touches a small thin ellipse at eight places round it, from the long
+/// side to beside the tip, at three ε, either order. On each curve the ends
+/// lie either side of the touch, and each is clear of the other curve; every
+/// place of the line within the band's zero of the ellipse is between the
+/// line's. The sides are the ellipse's outside, and the line's own. Red
+/// where the line's ends are the feet of the ellipse's.
+#[test]
+fn a_line_by_a_slanted_ellipse_has_its_own_arc() {
+    for eps in [1e-4, 1e-6, 1e-9] {
+        for (a, b) in [
+            (1342.0 * eps, 34.0 * eps),
+            (60.0 * eps, 12.0 * eps),
+            (2.0, 0.5),
+        ] {
+            for at in [0.02_f64, 0.1, 0.4, 1.0, 1.5, -0.1, -0.4, 2.9] {
+                let ellipse = flat_ellipse([0.0, 0.0], [1.0, 0.0], a, b);
+                let (p, d) = ellipse.ders1(at);
+                let (d, half) = (d.normalize(), 5.0 * a);
+                let from = p - d * half;
+                let y = (
+                    line([from.x, from.y, 0.0], [d.x, d.y, 0.0]),
+                    (0.0, 2.0 * half),
+                );
+                let x = (ellipse, (at - 2.0, at + 2.0));
+                for swap in [false, true] {
+                    let what = format!("ε {eps:e}, {a:e} by {b:e}, at {at}, swapped {swap}");
+                    let (first, second) = if swap { (&y, &x) } else { (&x, &y) };
+                    let (m, parting) = touch(&read(first, second, eps), &what);
+                    let sides = (parting.of_first, parting.of_second);
+                    let parting = if swap { parting.swapped() } else { parting };
+                    let (super::Hit::On { t: s, .. }, super::Hit::On { t, .. }) = (if swap {
+                        (m.on_b, m.on_a)
+                    } else {
+                        (m.on_a, m.on_b)
+                    }) else {
+                        panic!("{what}: inside both")
+                    };
+                    let [(s0, t0), (s1, t1)] = parting.ends;
+                    assert!(
+                        s0 < s && s < s1 && t0 < t && t < t1,
+                        "{what}: {parting:?}, {s} {t}"
+                    );
+                    let off_line = |s: f64| (x.0.eval(s) - from).cross(d).norm();
+                    // The least of a scan, scanned again about it.
+                    let off_ellipse = |t: f64| {
+                        let q = y.0.eval(t);
+                        let gap = |s: &f64| (x.0.eval(*s) - q).norm();
+                        let (mut about, mut width) = (0.0, TAU);
+                        for _ in 0..4 {
+                            about = (-50..=50)
+                                .map(|i| about + width * f64::from(i) / 100.0)
+                                .min_by(|s, t| gap(s).total_cmp(&gap(t)))
+                                .unwrap();
+                            width /= 20.0;
+                        }
+                        gap(&about)
+                    };
+                    for (s, t) in parting.ends {
+                        let clear = 19.99 * eps;
+                        assert!(off_line(s) > clear || b < 11.0 * eps, "{what}: the ellipse");
+                        assert!(off_ellipse(t) > clear, "{what}: the line");
+                    }
+                    // The conic's outside is its right where it turns left.
+                    let up = parting.normal.z > 0.0;
+                    let right = if up { Flank::Right } else { Flank::Left };
+                    let want = if swap {
+                        (right.other(), right)
+                    } else {
+                        (right, right.other())
+                    };
+                    assert_eq!(sides, want, "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// **The crossings of two curves are listed before their touches**: a circle
+/// inside an ellipse at its top, and across it on either side below. topo's
+/// census reads the first meeting of two edges for a crossing
+/// (`census::shared_interior_witness`), so red where a touch comes first.
+#[test]
+fn crossings_are_listed_before_touches() {
+    for (b, r) in [(0.5, 1.2), (0.5, 0.7), (0.8, 1.1)] {
+        let ellipse = (flat_ellipse([0.0, 0.0], [1.0, 0.0], 1.0, b), (0.0, TAU));
+        let round = (circle([0.0, b - r, 0.0], UP, r), (0.0, TAU));
+        for (x, y) in [(&ellipse, &round), (&round, &ellipse)] {
+            let met = read(x, y, 1e-9);
+            let kinds: Vec<_> = met.points.iter().map(|m| m.kind).collect();
+            assert!(
+                matches!(
+                    kinds[..],
+                    [
+                        MeetingKind::Crossing,
+                        MeetingKind::Crossing,
+                        MeetingKind::Touch { .. }
+                    ]
+                ),
+                "{b}, {r}: {met:?}"
+            );
+        }
     }
 }
 

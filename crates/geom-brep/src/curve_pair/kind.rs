@@ -84,9 +84,10 @@ impl Flank {
 ///
 /// **The sides are the touch's, and no point's.** The pose that found the
 /// touch decided them: which side of the second curve the first lies on is
-/// the sign of its residual off the touch. The curves lie on opposite sides
-/// of their one tangent, so the second's side of the first is the other one
-/// where the two run alike, and the same one where they run opposite ways.
+/// the sign of its residual off the touch. The way from the first to the
+/// second is the opposite of the way back, so the second's side of the first
+/// is the other one where the two run alike, and the same one where they run
+/// opposite ways.
 /// So a reader that asks which side a face lies on compares these, and
 /// measures nothing.
 #[derive(Clone, Copy, Debug)]
@@ -108,9 +109,13 @@ pub struct Parting<T: Real> {
     /// period off does. On a carrier that comes round they are never more
     /// than a whole turn apart.
     ///
-    /// The curves stand twice the band's escalation apart there, or, where
-    /// they never part that far, as far as they do. A place may lie past an
-    /// end of its span, on the carrier.
+    /// Each is a place where that curve stands twice the band's escalation
+    /// or more off the other, or, where it never parts that far, as far as it
+    /// does. A line and a conic have each their own places. Of two conics the
+    /// second's are the feet of the first's, which on a second conic beside a
+    /// first of a radius near the escalation can fall short of that
+    /// (`work/ovoid/a-tiny-circles-far-side-gives-its-neighbour-a-short-arc.md`).
+    /// A place may lie past an end of its span, on the carrier.
     pub ends: [(T, T); 2],
 }
 
@@ -240,7 +245,7 @@ pub(super) fn of<T: geom::StoresFoot>(
         Root::Own => MeetingKind::Along,
         Root::Crossing => MeetingKind::Crossing,
         Root::Contact(parting) => MeetingKind::Touch {
-            parting: if super::w9_mut() == 2 { parting } else { parting.about((s, t), (a.carrier().period(), b.carrier().period())) },
+            parting: parting.about((s, t), (a.carrier().period(), b.carrier().period())),
         },
         Root::Unread | Root::Beside => {
             if super::walk::crosses(a, b, (s, t), band) {

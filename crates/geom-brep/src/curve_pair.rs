@@ -53,6 +53,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod beside;
 mod kind;
 pub mod on_surface;
 mod polish;
@@ -61,13 +62,7 @@ pub mod span;
 mod tangent;
 mod walk;
 
-/// Review instrument: the mutant asked for (`W9_MUT`), none by default.
-#[must_use]
-pub fn w9_mut() -> u32 {
-    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *M.get_or_init(|| std::env::var("W9_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
-}
-
+pub use beside::{BesideRead, apart_past_ends};
 pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
@@ -102,6 +97,7 @@ pub fn decided_by_curve_pair(predicate: geom_core::Predicate) -> bool {
         of::<PolishRead>,
         of::<PairWalkRead>,
         of::<OnSurfaceRead>,
+        of::<BesideRead>,
     ]
     .iter()
     .any(|decided| decided(predicate))
@@ -1066,7 +1062,7 @@ impl<T: Decide> Found<T> {
     /// crossing and no touch ([`MeetingKind::Undecided`]).
     fn stands_for(&mut self, at: usize, root: Root<T>) {
         if let (Root::Crossing, Some(found)) = (root, self.points.get_mut(at))
-            && matches!(found.kind, MeetingKind::Crossing) && w9_mut() != 3
+            && matches!(found.kind, MeetingKind::Crossing)
         {
             found.kind = MeetingKind::Undecided;
         }
@@ -1609,9 +1605,9 @@ mod found_meeting_rows;
 #[cfg(test)]
 mod kind_rows;
 #[cfg(test)]
-mod review_w9;
-#[cfg(test)]
 mod ladder_rows;
+#[cfg(test)]
+mod leaning_pair_rows;
 #[cfg(test)]
 mod lever_rows;
 #[cfg(test)]
@@ -1642,3 +1638,5 @@ mod stand_rows;
 mod thin_far_rows;
 #[cfg(test)]
 mod touch_spread_rows;
+#[cfg(test)]
+mod review_w9;

@@ -380,3 +380,180 @@ fn w9_two_crossings_as_one() {
         println!("b {b:e} tip {tip}eps: {:?}", r.map(|m| m.points.iter().map(|m| (format!("{:?}", m.kind), m.point.y)).collect::<Vec<_>>()).map_err(|e| e.fault));
     }
 }
+
+/// Last read: circles (or an ellipse) with circles and lines, tilted and offset inside the band.
+/// Every distance is in space, and none is the kernel's.
+fn away(q: Point3<f64>, c: Point3<f64>, n: Vec3<f64>, r: f64) -> f64 {
+    let w = q - c;
+    let h = w.dot(n);
+    let rho = (w - n * h).norm();
+    ((rho - r).powi(2) + h * h).sqrt()
+}
+fn far_scan(q: Point3<f64>, k: &Curve3<f64>) -> f64 {
+    let (mut about, mut width) = (0.0, TAU);
+    let gap = |s: f64| (k.eval(s) - q).norm();
+    for _ in 0..5 {
+        about = (-40..=40).map(|i| about + width * i as f64 / 80.0).min_by(|a, b| gap(*a).total_cmp(&gap(*b))).unwrap();
+        width /= 16.0;
+    }
+    gap(about)
+}
+fn third(seed: u64, cases: usize) {
+    let mut g = Rng(seed);
+    let mut n: BTreeMap<String, usize> = BTreeMap::new();
+    let mut shown: BTreeMap<String, usize> = BTreeMap::new();
+    for _ in 0..cases {
+        let eps = [1e-4, 1e-6, 1e-9][(g.u() * 3.0) as usize];
+        let size = |g: &mut Rng| if g.u() < 0.5 { g.lg(1.02 * eps, 300.0 * eps) } else { g.lg(1e-2, 10.0) };
+        let a = size(&mut g);
+        let line_b = g.u() < 0.4;
+        let b = if line_b && g.u() < 0.7 { a * g.lg(0.02, 0.98) } else { a };
+        let r = size(&mut g);
+        // tilts and offsets as parts of the zero; flat a third of the time
+        let (tilt, lift) = match (g.u() * 3.0) as usize { 0 => (0.0, 0.0), 1 => (0.0, g.r(-0.95, 0.95) * eps), _ => (g.r(0.0, 0.9) * eps, g.r(-0.5, 0.5) * eps) };
+        let depth = g.r(-0.9, 0.9) * eps;
+        let th = g.r(0.0, TAU);
+        let up = Vec3::new(0.0, 0.0, g.sg());
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let ca = if a == b { circle([0.0; 3], [0.0, 0.0, up.z], a) } else { Curve3::ellipse(o, up, geom_core::Size::fixture(a), geom_core::Size::fixture(b), Vec3::new(1.0, 0.0, 0.0)).unwrap() };
+        let (p, d) = ca.ders1(th);
+        let speed = d.norm();
+        let d = d.normalize();
+        let grad = { let (x, y) = (p.x / (a * a), p.y / (b * b)); let l = (x * x + y * y).sqrt(); Vec3::new(x / l, y / l, 0.0) };
+        let ka = a * b / (speed * speed * speed);
+        let at = p - grad * depth + Vec3::new(0.0, 0.0, lift);
+        // a tilt about a random axis of the plane
+        let psi = g.r(0.0, TAU);
+        let about = Vec3::new(psi.cos(), psi.sin(), 0.0);
+        let turn = |v: Vec3<f64>, al: f64| v * al.cos() + about.cross(v) * al.sin() + about * (about.dot(v) * (1.0 - al.cos()));
+        let (cb, sb, name, kb, plane) = if line_b {
+            let s = g.sg();
+            let v = turn(d * s, tilt / (4.0 * a));
+            let len = 6.0 * a;
+            let from = at - v * len;
+            (line([from.x, from.y, from.z], [v.x, v.y, v.z]), (0.0, 2.0 * len), "line", 0.0, None)
+        } else {
+            let s = g.sg();
+            let al = tilt / a.min(r).max(eps);
+            let nb = turn(Vec3::new(0.0, 0.0, g.sg()), al);
+            // the centre along the tilted normal, so that the circle runs by `at`
+            let c = at + turn(grad * (r * s), al);
+            let from = g.r(-9.0, 9.0);
+            (circle([c.x, c.y, c.z], [nb.x, nb.y, nb.z], r), (from, from + TAU), if s > 0.0 { "circle out" } else { "circle in" }, -s / r, Some((c, nb)))
+        };
+        if (kb - ka).abs() < 0.02 * ka { continue; }
+        let second_inside = kb > ka;
+        let from = g.r(-9.0, 9.0);
+        let sa = (from, from + TAU);
+        let to_b = |q: Point3<f64>| match plane {
+            Some((c, nb)) => away(q, c, nb, r),
+            None => { let (p0, d0) = cb.ders1(0.0); (q - p0).cross(d0.normalize()).norm() }
+        };
+        let to_a = |q: Point3<f64>| if a == b { away(q, o, up, a) } else { far_scan(q, &ca) };
+        for swap in [false, true] {
+            let (x, y) = (Span::new(&ca, sa), Span::new(&cb, sb));
+            let got = if swap { meet(&y, &x, band(eps)) } else { meet(&x, &y, band(eps)) };
+            let flat = if tilt != 0.0 { "tilted" } else if lift != 0.0 { "offset" } else { "flat" };
+            let key = format!("{}/{name} {flat}", if a == b { "circle" } else { "ellipse" });
+            let Ok(got) = got else { *n.entry(format!("{key}: refused")).or_default() += 1; continue };
+            if got.points.is_empty() { *n.entry(format!("{key}: none")).or_default() += 1; }
+            for m in &got.points {
+                let m = if swap { m.clone().swapped() } else { m.clone() };
+                let (Hit::On { t: s, .. }, Hit::On { t: u, .. }) = (m.on_a, m.on_b) else { *n.entry(format!("{key}: end")).or_default() += 1; continue };
+                let kind = format!("{:?}", m.kind).split([' ', '{']).next().unwrap().to_owned();
+                let mut tag = kind;
+                let mut say = String::new();
+                if let MeetingKind::Touch { parting: q } = m.kind {
+                    if (q.normal.z.abs() - 1.0).abs() > 1e-3 && tilt < 0.01 * a.min(r) { tag += " BAD NORMAL"; }
+                    let left = |c: &Curve3<f64>, t: f64| q.normal.cross(c.ders1(t).1.normalize());
+                    let side = |c: &Curve3<f64>, t: f64, inward: Vec3<f64>| if left(c, t).dot(inward) > 0.0 { super::Flank::Left } else { super::Flank::Right };
+                    if (ca.eval(s) - p).norm() < 2.0 * (2.0 * 12.0 * eps / (ka - kb).abs()).sqrt() + 30.0 * eps && a.min(b) > 4.0 * eps && r > 4.0 * eps {
+                        let (ia, ib) = if second_inside { (q.of_first == side(&ca, s, -grad), q.of_second == side(&cb, u, grad)) } else { (q.of_first == side(&ca, s, grad), q.of_second == side(&cb, u, -grad)) };
+                        if !(ia && ib) { tag += " WRONG SIDE"; }
+                        tag += " sides";
+                    }
+                    let [(s0, u0), (s1, u1)] = q.ends;
+                    if !(s0 < s && s < s1) { tag += " A MISSES"; }
+                    let (lo, hi) = (u0.min(u1), u0.max(u1));
+                    if !(lo < u && u < hi) { tag += if a < 10.0 * eps || r < 10.0 * eps { " B MISSES (tiny)" } else { " B MISSES" }; }
+                    // each end clear, or as far as the carrier gets
+                    let most_a = (0..180).map(|i| to_b(ca.eval(i as f64 * TAU / 180.0))).fold(0.0, f64::max) / eps;
+                    let ga = [s0, s1].map(|t| to_b(ca.eval(t)) / eps);
+                    let gb = [u0, u1].map(|t| to_a(cb.eval(t)) / eps);
+                    let tiny = if a.min(b) < 20.0 * eps || r < 20.0 * eps { " (small)" } else { "" };
+                    if ga.iter().any(|&v| v < 19.9f64.min(0.98 * most_a)) { tag += &format!(" A END SHORT{tiny}"); }
+                    if ga.iter().any(|&v| v < 10.0f64.min(0.98 * most_a)) { tag += " A END IN BAND"; }
+                    if gb.iter().any(|&v| v < 10.0) { tag += &format!(" B END IN BAND{tiny}"); }
+                    // nothing outside an arc is within the zero (its first places past each end)
+                    let mut out = [f64::INFINITY; 2];
+                    let round = |lo: f64, hi: f64, i: i32| lo - (TAU - (hi - lo)) * (i as f64 + 0.5) / 60.0;
+                    for i in 0..60 {
+                        if s1 - s0 < TAU - 1e-9 { out[0] = out[0].min(to_b(ca.eval(round(s0, s1, i))) / eps); }
+                        let t = if line_b { let w = 0.2 * a * 1.15f64.powi(i / 2 - 20); if i % 2 == 0 { lo - w } else { hi + w } } else if hi - lo < TAU - 1e-9 { round(lo, hi, i) } else { continue };
+                        out[1] = out[1].min(to_a(cb.eval(t)) / eps);
+                    }
+                    if out[0] < 1.0 { tag += &format!(" ZERO OUTSIDE A{tiny}"); }
+                    if out[1] < 1.0 { tag += &format!(" ZERO OUTSIDE B{tiny}"); }
+                    say = format!("ends off {ga:.2?} {gb:.2?} most {most_a:.1} outside {out:.2?} arc {:?} about {s} {u}", q.ends);
+                }
+                // by the order asked: the first of `meet`'s two, or the second
+                for (which, words) in [("a", ["A MISSES", "A END SHORT", "A END IN BAND", "ZERO OUTSIDE A"]), ("b", ["B MISSES", "B END SHORT", "B END IN BAND", "ZERO OUTSIDE B"])] {
+                    let place = if (which == "a") != swap { "FIRST" } else { "SECOND" };
+                    for w in words { if tag.contains(w) {
+                        let c = shown.entry(format!("~{place} {} {name}", w.replace(" A", "").replace("A ", "").replace(" B", "").replace("B ", ""))).or_default();
+                        *c = (*c).max((a.min(b).min(r) / eps * 10.0) as usize);
+                        *n.entry(format!("~{place} {} {name}", w.replace(" A", "").replace("A ", "").replace(" B", "").replace("B ", ""))).or_default() += 1;
+                    } }
+                }
+                let bad = ["Crossing", "Undecided", "WRONG", "BAD", "MISSES", "SHORT", "IN BAND", "OUTSIDE"].iter().any(|w| tag.contains(w));
+                let c = shown.entry(format!("{key} {tag}")).or_default();
+                *c += 1;
+                if bad && *c <= 2 { println!("ODD [{key}: {tag}] eps {eps:e} a {:.2}eps b {:.2}eps r {:.2}eps depth {:.2} lift {:.2} tilt {:.2} swap {swap} th {th:.3} {say}", a / eps, b / eps, r / eps, depth / eps, lift / eps, tilt / eps); }
+                *n.entry(format!("{key}: {tag}")).or_default() += 1;
+            }
+        }
+    }
+    for (k, v) in &shown { if k.starts_with("~") { println!("{k}: {} readings, the smaller size at most {:.1}eps", n[k], *v as f64 / 10.0); } }
+    if std::env::var("W9_ALL").is_ok() { println!("{n:#?}"); }
+}
+#[test]
+fn w9_third_a() { third(0xD1B54A32D192ED03, 12000) }
+#[test]
+fn w9_third_b() { third(0xABCDEF, 12000) }
+
+/// Last read: a large circle (asked first) by a small slanted ellipse: the circle's own ends.
+#[test]
+fn w9_fourth_a_circle_by_a_slanted_ellipse() {
+    let mut g = Rng(0xF00D);
+    let mut n: BTreeMap<String, usize> = BTreeMap::new();
+    let mut shown = 0;
+    for _ in 0..1000 {
+        let eps = [1e-4, 1e-6, 1e-9][(g.u() * 3.0) as usize];
+        let a = g.lg(12.0 * eps, 4000.0 * eps);
+        let b = a * g.lg(0.02, 0.9);
+        if b < 5.0 * eps { continue; }
+        let th = g.r(0.0, TAU);
+        let e = Curve3::ellipse(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), geom_core::Size::fixture(a), geom_core::Size::fixture(b), Vec3::new(1.0, 0.0, 0.0)).unwrap();
+        let (p, _) = e.ders1(th);
+        let grad = { let (x, y) = (p.x / (a * a), p.y / (b * b)); let l = (x * x + y * y).sqrt(); Vec3::new(x / l, y / l, 0.0) };
+        let r = g.lg(0.5, 10.0);
+        let s = g.sg();
+        let c = p + grad * (s * r - g.r(-0.5, 0.5) * eps);
+        let big = circle([c.x, c.y, 0.0], UP, r);
+        let mid = (p.y - c.y).atan2(p.x - c.x);
+        let (x, y) = (Span::new(&big, (mid - 1.2, mid + 1.2)), Span::new(&e, (th - 1.0, th + 1.9)));
+        let key = if s > 0.0 { "outside" } else { "inside" };
+        let Ok(got) = meet(&x, &y, band(eps)) else { *n.entry(format!("{key} refused")).or_default() += 1; continue };
+        for m in &got.points {
+            let (Hit::On { t: u, .. }, MeetingKind::Touch { parting: q }) = (m.on_a, m.kind) else { *n.entry(format!("{key} other")).or_default() += 1; continue };
+            let [l, h] = q.ends.map(|(u1, _)| (u1 - u) * r / eps);
+            // how far along the circle the ellipse is within the zero of it
+            let zero = |d: f64| (0..500).map(|i| d * 0.05 * 1.026f64.powi(i)).take_while(|w| far_scan(big.eval(u + w * eps / r), &e) < eps).last().unwrap_or(0.0);
+            let (zl, zh) = (zero(-1.0), zero(1.0));
+            let tag = if !(l <= 0.0 && 0.0 <= h) { "ENDS MISS THE TOUCH" } else if l > zl || h < zh { "ZERO OUTSIDE" } else { "holds" };
+            *n.entry(format!("{key} {tag}")).or_default() += 1;
+            if tag != "holds" && shown < 8 { shown += 1; println!("{key} {tag}: eps {eps:e} a {:.1}eps b {:.1}eps r {r:.2} th {th:.3} ends {l:.2} {h:.2}eps, zero {zl:.2} {zh:.2}eps", a / eps, b / eps); }
+        }
+    }
+    println!("{n:#?}");
+}
