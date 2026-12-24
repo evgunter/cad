@@ -6097,6 +6097,13 @@ mod tests {
             Step::ContinueTo(Target::Point(_)) => Step::ContinueTo(Target::Point(far)),
             Step::TangentArcTo(Target::Point(_)) => Step::TangentArcTo(Target::Point(far)),
             Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
+            Step::EllipseTo { winding, .. } => Step::EllipseTo {
+                c: far,
+                along: pncad::geom_core::Vec2::new(HUGE, HUGE),
+                factor: HUGE,
+                winding,
+                target: Target::Point(far),
+            },
             Step::Circle { .. } => Step::Circle {
                 centre: far,
                 radius: HUGE,

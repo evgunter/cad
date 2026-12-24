@@ -255,7 +255,29 @@ where
                             d.sc(leg.from.y);
                             d.sc(leg.to.x);
                             d.sc(leg.to.y);
-                            d.sc(leg.length());
+                            match leg.segment {
+                                profile::ConstructedSegment::Line { stride } => {
+                                    d.sc(stride.length())
+                                }
+                                profile::ConstructedSegment::Arc { arc, .. } => {
+                                    d.sc(arc.radius * arc.sweep.abs())
+                                }
+                                // Its length is no closed form of what it stores, so what it stores is read.
+                                profile::ConstructedSegment::Ellipse { ellipse } => {
+                                    for x in [
+                                        ellipse.centre.x,
+                                        ellipse.centre.y,
+                                        ellipse.semi_u,
+                                        ellipse.semi_v,
+                                        ellipse.sweep,
+                                    ] {
+                                        d.sc(x);
+                                    }
+                                    let along = ellipse.principal.get();
+                                    d.sc(along.x);
+                                    d.sc(along.y);
+                                }
+                            }
                         }
                     }
                     // The measured quantity IS a lane value, so it is

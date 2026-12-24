@@ -658,7 +658,7 @@ where
                 &crate::verbs::blend::fillet(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (results, env.remedies),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -669,7 +669,7 @@ where
                 &crate::verbs::blend::chamfer(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (results, env.remedies),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -2217,13 +2217,14 @@ impl ProfileRefused {
 }
 
 /// How far from the profile's origin its written loops reach, bounded
-/// above (each point's `|x| + |y|`): every vertex, every arc's carrier
-/// whole, and a cut loop's anchor.
+/// above (each point's `|x| + |y|`): every vertex, every arc's and
+/// ellipse arc's carrier whole, and a cut loop's anchor.
 fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
     let point = |p: geom_core::Point2<f64>| p.x.abs() + p.y.abs();
-    let of = |vertices: &[geom_core::Point2<f64>], arcs: Vec<Option<geom_core::Arc2<f64>>>| {
+    let of = |vertices: &[geom_core::Point2<f64>],
+              curves: Vec<Option<profile::path::prefix::Curved>>| {
         (vertices.iter().map(|&p| point(p)))
-            .chain((arcs.into_iter().flatten()).map(|arc| point(arc.centre) + arc.radius.abs()))
+            .chain((curves.into_iter().flatten()).map(|c| point(c.centre()) + c.reach().abs()))
             .fold(0.0, f64::max)
     };
     let reach = |lp: &super::WrittenLoop| match lp {
@@ -2839,6 +2840,25 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
     }
 }
 
+/// **The unit a size stated for `slot` of `node` is a short number in**:
+/// the length unit the refusal is told in ([`super::failure_notation`]).
+/// Where nothing was written in one (an expression, in a node with no
+/// other length) the refusal is told in the reader's working unit, which
+/// no evaluation knows: the metre then, whose three figures are three
+/// figures of the millimetre and the centimetre too.
+fn size_unit(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+) -> quantity::LengthUnit {
+    match super::failure_notation(doc, node, Some((node, slot))).length {
+        None => quantity::M,
+        Some(unit) => unit.as_length().unwrap_or_else(|| {
+            unreachable!("`failure_notation` chose {unit:?} among the length units")
+        }),
+    }
+}
+
 /// **The blend pair's ONE lowering**, driven by the verb's
 /// correspondence ([`crate::verbs::blend`]) rather than written twice.
 ///
@@ -2854,7 +2874,8 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// through, so a blend that did not happen reads as a failed node.
 /// Where the run asks for remedies ([`super::EvalOptions::remedies`]), it
 /// carries what builds in the request's place too
-/// ([`verbs::Blend::what_builds`]).
+/// ([`verbs::Blend::what_builds`]), a size being a short number of the
+/// unit the refusal is told in ([`size_unit`]).
 /// An operand record the carry onto the blended body refuses is
 /// [`NodeErrorKind::ContactCarry`].
 ///
@@ -2872,7 +2893,11 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::blend::BlendVerb<T>,
     id: RecipeNodeId,
     selection: &Selected<topo::EdgeKey>,
-    (results, remedies): (&View<'_, T>, Option<&super::CancelToken>),
+    (doc, results, remedies): (
+        &crate::doc::Doc<ProfileProgram>,
+        &View<'_, T>,
+        Option<&super::CancelToken>,
+    ),
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -2896,9 +2921,15 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = blend
         .run(&body, tol)
         .map_err(|refusal| match (refusal, remedies) {
-            (verbs::VerbError::Blend(refused), Some(cancel)) => verbs::VerbError::Blend(
-                blend.what_builds(&body, refused, tol, || cancel.is_canceled()),
-            ),
+            (verbs::VerbError::Blend(refused), Some(cancel)) => {
+                verbs::VerbError::Blend(blend.what_builds(
+                    &body,
+                    size_unit(doc, id, verb.slots.size_slot),
+                    refused,
+                    tol,
+                    || cancel.is_canceled(),
+                ))
+            }
             (refusal, _) => refusal,
         })
         .map_err(|refusal| match refusal {
@@ -6775,9 +6806,12 @@ fn path_legs<T: Decide>(
             }
         }
         match leg.segment {
-            profile::ConstructedSegment::Line { .. } => legs.push(sweep::PathLeg::Line {
-                length: leg.length(),
+            profile::ConstructedSegment::Line { stride } => legs.push(sweep::PathLeg::Line {
+                length: stride.length(),
             }),
+            profile::ConstructedSegment::Ellipse { .. } => {
+                return Err(super::PathSweepRefusal::EllipseLeg { leg: drawn });
+            }
             profile::ConstructedSegment::Arc { arc, .. } => {
                 // The start tangent is the chord's direction turned back
                 // by half the sweep; the centre's offset to its left is
