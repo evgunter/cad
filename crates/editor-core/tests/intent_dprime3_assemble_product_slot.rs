@@ -1180,7 +1180,7 @@ fn an_overlap_along_shared_lines_inside_an_arrival_is_reported_once() {
 #[test]
 fn a_kept_verdict_is_reused_only_with_its_cone() {
     let evaluate = |doc: &ProfileDoc, prior: Option<&Evaluation<f64>>| {
-        editor_core::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             doc,
             prior,
             &editor_core::CancelToken::new(),

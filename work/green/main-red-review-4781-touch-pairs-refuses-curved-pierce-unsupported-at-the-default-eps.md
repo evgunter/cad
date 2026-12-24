@@ -42,6 +42,10 @@ At 1e-12 the lines read `past_headroom=true`. The four ops refused are
 `full height` refuses on `EdgeKey(1v1)`, `-y` on `EdgeKey(2v1)`, and
 the face is `FaceKey(2v1)` in every line.
 
+**The least admitted ε, 1.37e-12, reads the same** (2026-12-24, ONEROUND,
+`oneround/least-eps-rows`): the same 16 lines, with the far scale brought
+inside that ε's stored-extent bound (`far_scale`).
+
 ## Done when
 
 The box-on-seam touch pair at the default ε builds, or the row pins

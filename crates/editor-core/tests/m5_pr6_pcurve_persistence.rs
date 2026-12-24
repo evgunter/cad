@@ -16,9 +16,8 @@
 
 use crate::corpus;
 
-use editor_core::{
-    CancelToken, EvalOptions, ProfileDoc, SplitSide, ValuePayload, evaluate, load, save,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, ProfileDoc, SplitSide, ValuePayload, load, save};
 use geom_core::Tol;
 use topo::Body;
 

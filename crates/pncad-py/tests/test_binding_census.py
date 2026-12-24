@@ -1447,6 +1447,9 @@ BOUND_AS = {
     # A reference read at a node the document no longer holds: the
     # verdict `Evaluation.resolve` answers when its `at` names one.
     "stranded_at": "Evaluation.resolve",
+    "resolve_underway": "Evaluation.resolve",
+    # The product of a run that stopped: the bound door is handed either.
+    "product_underway": "product",
     # The verdict's three PAYLOADS, curated so the arms cross. The
     # carrier-projection rule places them: `Resolution` projects a
     # discriminant (`resolution_status_tag`), so its payloads project
@@ -2487,10 +2490,9 @@ FAMILIES: dict[str, str] = {
 #: general form of the thing B-EXPR-READ found by splitting on
 #: audit reach and B-FORMAT found by not needing to.
 #:
-#: `EvalOutcome` therefore stays `different-shape` and is the ONE
-#: roster entry this family re-cut in place rather than moved: see
-#: its entry, which now records a shape it did not have when the
-#: disposition was written.
+#: Rust has since split the answer into two types, `Evaluation` and
+#: `Underway`; Python keeps the one class, which says of itself that it
+#: stopped (`different-shape`: see `Underway`'s entry).
 #:
 #: The audit-reach check ran first, as it now does on every family,
 #: and came back NEGATIVE in the strongest available form:
@@ -2806,22 +2808,18 @@ NOT_BOUND = {
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "EvalOptions": SHAPE,
-    # A two-variant enum flattened to the boolean that answers it:
-    # `Evaluation.canceled`, bound at LIB-B-CANCEL.
-    #
-    # RE-CUT rather than moved, and the re-cut is the point. This
-    # disposition was written when Python's `evaluate` minted a token
-    # nobody could reach, so the outcome of a Python evaluation was a
-    # CONSTANT — `Completed`, on every run, unconditionally. A
-    # constant needs no accessor, so `different-shape` was true
-    # vacuously: there was no Python shape, and none was owed.
-    # B-CANCEL's `cancel=` made the second variant reachable and the
-    # entry therefore owed a real shape, which is the general hazard
-    # this file should be read for — a disposition can be honest about
-    # a surface and stop being honest when a NEIGHBOURING door opens,
-    # with nothing mechanical to say so. Nothing here fails when that
-    # happens; only reading the entry beside the door does.
-    "EvalOutcome": SHAPE,
+    # The run that stopped, and its words. Rust hands back one of two
+    # types, and Python one class: `Evaluation.canceled` and
+    # `Evaluation.exhausted` are `Halted`'s two arms, and a method that
+    # reads a node the run owes raises `node_not_evaluated`, which is
+    # `Owed`'s one arm and, with a standing's own, `NotStanding`'s.
+    "Underway": SHAPE,
+    "Halted": SHAPE,
+    "Owed": SHAPE,
+    "NotStanding": SHAPE,
+    # What `evaluate`'s `prior=` takes: here, an `Evaluation` of either
+    # kind.
+    "PriorRun": SHAPE,
     "FaceKey": SHAPE,
     "ImportOptions": SHAPE,
     "InterrogateError": SHAPE,
@@ -3269,7 +3267,7 @@ NOT_BOUND = {
     # Python hands one out, and no bound door takes one. Read this
     # entry beside a Python picker if one is ever written: that is the
     # neighbouring door whose opening would make this disposition stop
-    # being honest, in exactly the shape `EvalOutcome`'s entry records.
+    # being honest, as `Evaluation.canceled` opened a canceled run's.
     "Member": INTERIOR,
     # One placing node on a `Member`'s chain: interior with it.
     "Placing": INTERIOR,
@@ -3855,10 +3853,6 @@ NOT_BOUND = {
     # the id is gone from `FAMILIES` with it. `CancelToken` is a
     # top-level name in `pncad.pyi` at that exact spelling and needed
     # no `BOUND_AS`; it was the family's only entry and it left alone.
-    # What it did NOT leave alone is `EvalOutcome`, three screens up,
-    # whose `different-shape` was vacuous until this door opened — the
-    # paragraph above says why a charter naming a door's ARGUMENT
-    # undercounts by whatever that door ANSWERS with.
     # B-FORMAT IS GONE FROM THIS ROSTER, closed at LIB-B-FORMAT, and
     # the id is gone from `FAMILIES` with it. All three of its names
     # left and nothing else moved with them — the paragraph above says
@@ -3905,8 +3899,7 @@ NOT_BOUND = {
     # look exactly like the `f64` names beside them. That is why the
     # disposition is argued here rather than inferred.
     #
-    # WHAT WOULD MAKE THIS ROW STOP BEING HONEST, in `EvalOutcome`'s
-    # shape: a Python surface that HOLDS a certified evaluation — a
+    # WHAT WOULD MAKE THIS ROW STOP BEING HONEST: a Python surface that HOLDS a certified evaluation — a
     # box, a leaf, a report. On that day these are doors a caller can
     # reach and every one of them owes a spelling or a `gap:`.
     #
@@ -4291,7 +4284,6 @@ MEMBERS_BOUND_AS = {
     "Evaluation::prior_refused": "Evaluation.reused",
     # The run's variable bindings are what `reading` evaluates over.
     "Evaluation::env": "Evaluation.reading",
-    "Evaluation::outcome": "Evaluation.canceled",
     # The maintenance travels with the document handed back, so it is
     # read off that `Doc` rather than off the outcome
     # (`crates/pncad-py/src/py/refactor.rs`).

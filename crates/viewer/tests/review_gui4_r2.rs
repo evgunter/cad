@@ -33,7 +33,8 @@
 use crate::common;
 
 use common::asm;
-use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver, evaluate};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::AdmissionFault;

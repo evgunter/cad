@@ -22,7 +22,7 @@ use crate::structure::ReplayStructure;
 
 /// **Where a loop that drew no leg is**: the position its entry binds
 /// ([`loop_start`]), or the centre of a whole-loop step (a circle, a
-/// split circle, a rectangle). `None` where its first step binds no
+/// split circle, an ellipse, a rectangle). `None` where its first step binds no
 /// place.
 #[must_use]
 pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
@@ -30,6 +30,7 @@ pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
         [
             Step::Circle { centre, .. }
             | Step::CircleSplit { centre, .. }
+            | Step::Ellipse { centre, .. }
             | Step::Rectangle { centre, .. },
             ..,
         ] => Some(*centre),
@@ -368,6 +369,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => return None,
     };
     let Target::Point(at) = *target else {
