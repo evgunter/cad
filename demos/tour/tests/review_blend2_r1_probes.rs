@@ -134,8 +134,8 @@ const ROLL: f64 = 0.05;
 /// on a fixture with no relation to the zone, the lantern or the bud.
 /// One call must build every band, stay tier-3 valid, and measure the
 /// volume of the sequential composition — checked in TWO
-/// sequential orders (bottom-up and top-down), since the refresh runs
-/// against a differently-carved body in each. The bodies store the bands
+/// sequential orders (bottom-up and top-down), since each rim is
+/// then carved on a differently-carved body. The bodies store the bands
 /// in different orders, so `mass_properties` adds the same terms in
 /// different orders and the volumes agree as such sums do
 /// ([`summation_close`]). That the bodies are one body is P2's.
@@ -307,8 +307,7 @@ fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
 /// reachable.** A ball subtracted into the vase's top annulus mints a
 /// plane face carrying both a pip ring and a revolution-wall cycle.
 /// It builds, and the body is the closed form: the vase less the half
-/// ball below its top. The blend gate's mixed arm (`shared_support_gate`) is already rowed on the
-/// dome-topped boss (`ring_clearance_forms`).
+/// ball below its top.
 #[test]
 fn p4_a_ball_subtracted_into_a_revolves_cap_builds_its_closed_form() {
     let vase = pncad::topo::finish(pncad::topo::Built::of(vase().0), tol())
