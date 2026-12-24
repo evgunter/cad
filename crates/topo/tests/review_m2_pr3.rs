@@ -978,7 +978,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
                     predicate: Some(read),
                     ..
                 },
-            } if read == geom_brep::WedgeRead::Sign.key() && edge == circ.edge
+            } if read == geom_brep::WedgeRead::Sign.erased() && edge == circ.edge
         ),
         "the self-loop's sign is undecided where it crosses the crease: {sign:?}"
     );

@@ -3018,7 +3018,7 @@ pub enum NodeErrorKind {
         /// The second operand's carrier class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// The measured expression has no closed form for the carrier pair
     /// it was asked about (E3's honest v1 scope).
@@ -4598,8 +4598,12 @@ impl ComputingTwist {
             check: geom_core::RigidCheck::Col0Unit,
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
-        let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)
-            .map_err(|_| not_unit)?;
+        let axis = geom_core::UnitVec3::new(
+            lift(self.axis),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .map_err(|_| not_unit)?;
         geom_core::RigidMotion::rotation_then_translation(axis, number(self.angle), lift(self.by))
     }
 }

@@ -484,3 +484,42 @@ Touched ground: `geom/src/surfaces/approx.rs`, `topo`'s slot, validator, `copy_o
 - 2026-12-23 (BOXFINISH orchestrator): `the-boolean-holds-another-cells-point-on-a-carrier-by-construction` goes from P2 to P1. The first of its eight sites panics on main: `topo::union` of an obliquely cut cylinder with a block 1e-9 over the cut, 7 cases of 2,880, found by PR 9982's review. The row has the reproducer.
 - 2026-12-24 — **From OVOID:** claimed `a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point` (P0, moved to `work/ovoid/`), since the ovoid waits on it and no branch or PR of this program had taken it up. If a lane here has started on it, say so on OVOID's log and the row comes back. OVOID's `ovoid/spans-apart` edits `curve_pair/pose.rs` beside it. (OVOID orchestrator)
 - 2026-12-24 — (OVOID orchestrator, Ev's word in chat) ONECOPY goes back to `ready`: it was marked `active` with no orchestrator on it. Its two `dispatched` rows, `loop-doors-resolve-a-records-loop-key-through-proven-or-typed` and `value-discards-read-a-refusal-as-nothing-found`, had no branch and no open PR, so they are `open` again. The track is over its budget (66 of 30), so whoever takes it up splits it first.
+
+## 2026-12-24 — taken up, cut to budget, and wave 1
+
+**An orchestrator holds the track** (`active`). It stood at 66 points of 30, and is 29 now:
+
+- Five open rows had no band, and each counted as medium P1 work. All are P3 or P4.
+- **KINDSTRUCTS** (new, 19 points) takes the surface kinds' structs and the four rows parked on them, with `frame-azimuth-…`. It is the one unit whose sweep collides with everybody's, so it wants a sitting of its own.
+- **STANDING** (new, 8 points) takes `row-2-…` and thirteen rows about a refusal's class. All of them get cheaper once the trait exists.
+- Priced: `ks-admitted-floor-…` M, `a-touch-point-read-across-planes-…` H (two paths, a measurement, and pins that are hard to pose).
+
+Both new programs are `ready`, with nobody on them.
+
+**Wave 1**, each lane in a cloud session of its own. Tiers and letters, set before any draw:
+
+| lane | rows | letter, tier | reason |
+|---|---|---|---|
+| `onecopy/held-points` | `the-boolean-holds-another-cells-point-…` | M, single FULL | each site's premise takes an argument, not a read |
+| `onecopy/moved-bodies` | `boss-unions-body-…`, `the-filleted-dies-body-…`, `the-composed-dies-step-bytes-…`, `main-red-revalue-boss-union-…` | L, single FULL | the deliverable is a judgement that a body is right |
+| `onecopy/nearest-tie` | `main-red-a-nearest-tie-…` | M, single FULL | a lost escalation would be silent |
+| `onecopy/k-floor` | `ks-admitted-floor-…` | M, single STYLE | a ratified constant, and the tests that follow |
+| `onecopy/walk-touch-spread` | `a-touch-point-read-across-planes-…` | H, dual | it decides which touches refuse, for every reader of `meet` |
+| `onecopy/census-line-pairs` | `census-pass-5-…` | H, single FULL | the gate's answer on two line edges moves to another reader |
+| `onecopy/one-composite` | `the-canonical-composite-…` | M, single FULL | five readers move onto one home |
+| `onecopy/point-loops` | `a-placeholder-bounds-nothing-…` | M, single FULL | the outer-loop case may be a fork: the lane reports before it builds |
+
+**Seams.** `onecopy/walk-touch-spread` and `onecopy/census-line-pairs` work beside OVOID's two live lanes in `curve_pair` (`a-pose-proves-two-spans-apart-…` and the touch kind). Each is told to read those branches first and to build on them where they change what it reads.
+- 2026-12-24 — **Wave 1 is held up by the account's limit on running containers** (`org_container_limit`), so the eight cloud sessions did not start. `held-points` and `moved-bodies` run on the orchestrator's machine instead, since either may be a wrong answer or a panic on main, and two lanes is what its one build slot carries. The other six wait as created sessions with their briefs, and are asked to start in this order: `nearest-tie`, `k-floor`, `walk-touch-spread`, `census-line-pairs`, `one-composite`, `point-loops`.
+- 2026-12-24 — `nearest-tie` and `k-floor` got containers at 02:52 UTC. The other four are still refused, and are asked again every twenty minutes or so.
+- 2026-12-24 — **`one-composite`: design approved, no fork.** The lane found the row's fourth copy gone and five more by shape. The one home is `geom_core::canonical_form`: each kind's form once, over inputs that each reader forms in its own way, so that conditioning stays with the reader.
+  - **Two stacked PRs.** The second holds `ssi/residual.rs`, `implicit_composite` and the conic forms, whose files PRs 10279 and 10328 are changing.
+  - **Left apart, with the reason in the file:** `implicit_residual` (a residual in metres, a factor of the form) and the line's quadratics about its closest approach. The comparison row holds them to the one form.
+  - **Alternatives, and why not:** sharing the coefficients alone leaves five expressions free to drift, and making `canonical_composite` generic puts lines and conics in the wrong basis.
+- 2026-12-24 — `walk-touch-spread`, `census-line-pairs` and `one-composite` have containers. `point-loops` never got one, so it runs on the orchestrator's machine, and its cloud session is archived.
+- 2026-12-24 — The dual unit, `walk-touch-spread`, is reviewed under `docs/OPUS-FIRST-PROTOCOL.md`, which replaced the reviewer comparison today. Its letter and tier stand as the table has them, and no draw has been taken. The single reviews run on Opus with no draw.
+- 2026-12-24 — **`walk-touch-spread`: the measurement is in, and the row's premise was partly wrong.** Across planes `m₋` is at least the band's escalation by construction, so it cannot be held to the zero. What is held instead is how far the reported point lies from the true closest pair.
+  - **The walk:** only meetings with no proved angle are held; the zero keeps, the gap escalates, and a touch that nothing proves refuses. The lane's probe found two splines touching across planes answered at points up to 7.4 zeros apart. No suite test reaches one.
+  - **Across planes:** plane touches only, and only if that arm can carry a spread past the zero at all. If it provably cannot, the bound is written down and tested, and no guard is added.
+  - **Alternatives, and why not:** escalating proved crossings that are reported off their root (up to 2 zeros by the walk, 8.8 at `Interval` across planes) refuses what a better-posed root would answer, so that is a row of its own. Solving for the walk's touch is SCALAR's `a-touch-the-pair-walk-finds-has-no-tangent`.
+  - It stacks on OVOID's `ovoid/meeting-kind` (PR 10332).

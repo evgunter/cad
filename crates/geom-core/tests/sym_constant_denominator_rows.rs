@@ -11,6 +11,13 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::with_session_rules;
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymRules};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymConstantDenominatorRow,
+    }
+}
+
 fn band() -> Band {
     Band::new(1.0e-9, 1.0e-8).unwrap()
 }
@@ -30,7 +37,7 @@ fn proven_under(budget: SymBudget, rules: SymRules, build: impl FnOnce() -> Sym<
     let ((out, value), counts) = with_session_rules(budget, rules, || {
         let m = build();
         (
-            geom_core::k_stats::decide("sym_constant_denominator_row", Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::SymConstantDenominatorRow, Margin::of(m), band()),
             m.value(),
         )
     });

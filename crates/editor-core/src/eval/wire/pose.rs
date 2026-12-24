@@ -530,7 +530,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                     at,
                     dir,
                     position - foot,
-                    topo::PoseQueryRead::UnitNorm.key(),
+                    topo::PoseQueryRead::UnitNorm,
                     b,
                 )
                 .map(PoseValue::Frame)
@@ -553,7 +553,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 unreachable!("the door admits two planes at a meeting line")
             };
             let d = na.get().cross(nb.get());
-            let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm.key(), b)
+            let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm, b)
                 .map_err(|e| degenerate(e, PoseConstruction::Meet))?;
             // A line both planes hold by construction is the meet, a
             // claim: its point nearest the origin, the representative the
@@ -1217,7 +1217,7 @@ mod held_text {
         let source = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
-            predicate: Some(topo::PoseQueryRead::UnitNorm.key()),
+            predicate: Some(topo::PoseQueryRead::UnitNorm.erased()),
             terminal_sliver: false,
         };
         let got = super::degenerate(UnitVec3Error::Escalated(source), PoseConstruction::Through);
