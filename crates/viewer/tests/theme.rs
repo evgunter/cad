@@ -1211,7 +1211,9 @@ mod cvd {
         let ctx = egui::Context::default();
         viewer::app::apply_polarity(&ctx, theme.polarity);
         // The preference takes effect at the next pass.
-        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         let visuals = ctx.global_style().visuals.clone();
         assert_eq!(
             visuals.dark_mode,
