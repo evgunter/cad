@@ -2297,3 +2297,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 14:40Z **PR 10284's trial goes to the hosted runner:** marked ready against the gate's new tip. The local run was stopped at 503 of sweep's 2,912 to free the machine for the reviewers; its 11 reds till then are all in reds.tsv.
 
 2026-12-24 14:41Z **PR 10648 merged into main** (0ad52e05118, by hand; comment on the PR).
+
+2026-12-24 14:41Z **PR 10468: one of its two reports is in** (1 MAJOR, on cost; no crossing pair certified); its list waits for the other and the coding. **PR 10576's two reviews started** (frozen 2ef08883cb, H; draw committed first).
