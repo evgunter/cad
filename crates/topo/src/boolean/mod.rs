@@ -1036,13 +1036,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Parallel | R::Corner => return None,
+            R::Parallel | R::Corner | R::OnBoundary => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::torus_region::TorusRegionRead as R;
         return Some(match read {
-            R::Read
+            R::OnBoundary
+            | R::Read
             | R::Component
             | R::At
             | R::Corner
@@ -1064,7 +1065,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::ruled_region::RuledRegionRead as R;
         return Some(match read {
-            R::Read
+            R::OnBoundary
+            | R::Read
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
@@ -1113,7 +1115,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineSide
             | R::SplineTurn
             | R::SplineAdvance => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Plane | R::Query => return None,
+            R::Plane | R::Query | R::OnPolygon => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

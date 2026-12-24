@@ -178,6 +178,8 @@ use crate::validate::{decide, decide_nonzero, decide_positive};
 geom_core::decisions! {
     /// Where a chart point lies against a face's loops.
     pub enum ChartRegionRead {
+        /// A point is on a polygon, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the polygon's boundary is inside it,
         /// whichever ray read it.
         PointRead,
@@ -3609,7 +3611,7 @@ fn point_in_polygon<T: Decide>(
 ) -> Result<PolyContainment, ChartRegionError> {
     let escalate = ChartRegionError::Escalated;
 
-    if ray_walk::on_boundary(poly, q, &ROWS, band).map_err(escalate)? {
+    if ray_walk::on_boundary(ChartRegionRead::OnBoundary, poly, q, &ROWS, band).map_err(escalate)? {
         return Ok(PolyContainment::OnBoundary);
     }
     let side = ray_walk::walk(

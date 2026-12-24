@@ -149,6 +149,8 @@ use crate::validate::decide;
 geom_core::decisions! {
     /// Where a point lies against a planar loop.
     pub enum LoopRead {
+        /// A point is on a polygon, asked of every edge together.
+        OnPolygon,
         /// The ray has a direction to be cast along.
         PolygonArm,
         /// Which side of the loop a point off its boundary lies on,
@@ -790,7 +792,7 @@ pub(crate) fn point_in_vertex_polygon<T: Decide>(
     let escalate = PointInLoopError::on_margin(r#loop, LoopDecision::Boundary);
     let points = loop_points(lp)?;
 
-    if ray_walk::on_boundary(&points, q, &ROWS, band).map_err(escalate)? {
+    if ray_walk::on_boundary(LoopRead::OnPolygon, &points, q, &ROWS, band).map_err(escalate)? {
         return Ok(LoopContainment::OnBoundary);
     }
     polygon_walk(r#loop, &points, normal, q, band)

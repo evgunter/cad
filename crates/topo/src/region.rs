@@ -1023,25 +1023,27 @@ pub(crate) trait Region<T: Decide> {
     /// path is no measure of `p`'s distance from the edge it crosses, so
     /// the paths never answer it.
     ///
-    /// Any edge holding `p` answers, whatever an earlier edge read
-    /// ([`geom_core::ladder::climb`], [`geom_core::ladder::Answering::Any`]):
-    /// an edge read in band is kept by its standing
+    /// Any edge holding `p` answers, whatever an earlier edge read, and the
+    /// record holds that answer under `question`
+    /// ([`geom_core::ladder::climb_any`]): an edge read in band is kept by its standing
     /// ([`RegionRefusal::refusal`]), refusing only where no edge holds `p`.
     ///
     /// # Errors
     ///
     /// The kept refusal the ladder ranks first, or an edge's abort.
-    fn on_boundary(&self, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
-        use geom_core::ladder::{Answering, Climb, Rung, climb};
+    fn on_boundary(
+        &self,
+        question: impl geom_core::decision::Names,
+        p: Point3<T>,
+        band: Band,
+    ) -> Result<bool, RegionRefusal> {
         // any-climb: pin — an_edge_holding_the_point_answers_past_one_in_band
-        let on = climb(Answering::Any, self.edges(), |edge| {
-            Rung::holds(self.on_edge(edge, p, band), (), RegionRefusal::refusal)
-        });
-        match on {
-            Climb::Answered { answer, .. } => answer.map(|()| true),
-            Climb::Passed => Ok(false),
-            Climb::Undecided(e) => Err(e),
-        }
+        geom_core::ladder::climb_any(
+            question,
+            self.edges(),
+            |edge| self.on_edge(edge, p, band),
+            RegionRefusal::refusal,
+        )
     }
 }
 
@@ -2675,7 +2677,10 @@ mod tests {
                 Ok(true)
             }
         };
-        assert_eq!(two(kept_then_on).on_boundary(p, b()), Ok(true));
+        assert_eq!(
+            two(kept_then_on).on_boundary(geom_core::test_support::StandIn::Reading, p, b()),
+            Ok(true)
+        );
         let abort_then_on: fn(usize) -> _ = |i| {
             if i == 0 {
                 Err(RegionRefusal::WoundPastPeriod)
@@ -2684,12 +2689,12 @@ mod tests {
             }
         };
         assert_eq!(
-            two(abort_then_on).on_boundary(p, b()),
+            two(abort_then_on).on_boundary(geom_core::test_support::StandIn::Reading, p, b()),
             Err(RegionRefusal::WoundPastPeriod)
         );
         let both_kept: fn(usize) -> _ = |_| Err(RegionRefusal::Escalated(in_band()));
         assert!(matches!(
-            two(both_kept).on_boundary(p, b()),
+            two(both_kept).on_boundary(geom_core::test_support::StandIn::Reading, p, b()),
             Err(RegionRefusal::Escalated(_))
         ));
     }

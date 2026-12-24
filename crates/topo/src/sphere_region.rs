@@ -171,6 +171,8 @@ use crate::validate::decide;
 geom_core::decisions! {
     /// Where a point lies against a sphere face's boundary.
     pub enum SphereRegionRead {
+        /// A point is on the face's boundary, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the boundary is in the face, whichever ray
         /// read it.
         Read,
@@ -323,7 +325,7 @@ impl<T: Decide> SphereFaceRegion<T> {
         T: geom_brep::ScalarLanes,
     {
         let foot = QueryFoot::read(self.charted.surface(), p, band);
-        if self.on_boundary(foot.at(), band)? {
+        if self.on_boundary(SphereRegionRead::OnBoundary, foot.at(), band)? {
             return Ok(None);
         }
         if region::slits_only(&self.edges) {

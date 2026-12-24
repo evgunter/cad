@@ -158,6 +158,8 @@ geom_core::decisions! {
     /// Where a point lies against a cylinder or cone face's boundary, in
     /// its chart.
     pub enum RuledRegionRead {
+        /// A point is on the face's boundary, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the boundary is in the face, whichever ray
         /// read it.
         Read,
@@ -524,7 +526,7 @@ impl<T: Decide> RuledFaceRegion<T> {
                 .map_err(|e| esc(e.erased()))?;
         }
         let foot = QueryFoot::read(self.charted.surface(), p, band);
-        if self.on_boundary(foot.at(), band)? {
+        if self.on_boundary(RuledRegionRead::OnBoundary, foot.at(), band)? {
             return Ok(None);
         }
         let exhausted = || RegionRefusal::RayExhausted;
