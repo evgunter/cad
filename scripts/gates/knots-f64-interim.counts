@@ -68,5 +68,8 @@ demos/tour 2
 # the copies an interim read leaves behind. A ratchet too; S5 states where
 # it ends.
 holders:crates/geom 2
-holders:crates/geom-brep 13
+# geom-brep 13 -> 14: a collapse located on its direction borrows the
+# direction's knot slice for the one read (props/quad/net.rs's Located),
+# where four readers located it apart; it keeps no copy.
+holders:crates/geom-brep 14
 holders:crates/geom-core 27
