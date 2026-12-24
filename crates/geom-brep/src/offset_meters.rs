@@ -1274,9 +1274,12 @@ enum ArmCells {
     Refined,
 }
 
-/// The most cells [`chart_arm_cells`]' memo holds on a thread, about
-/// 110 MB of them: a thousand rational span cells.
-const ARM_CELLS_HELD: usize = 1 << 18;
+/// The most cells [`chart_arm_cells`]' memo holds on a thread: 512
+/// rational span cells, about 110 MB.
+const ARM_CELLS_HELD: usize = 1 << 17;
+
+// What the limit's size in bytes rests on.
+const _: () = assert!(size_of::<PatchCell>() * ARM_CELLS_HELD < 112 << 20);
 
 type HeldArmCells = Option<std::rc::Rc<Vec<PatchCell>>>;
 

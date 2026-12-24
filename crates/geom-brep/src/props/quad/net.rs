@@ -780,7 +780,9 @@ pub(super) fn grid_slice_at(sl: Option<&GridSlice<'_>>, v: Collapse<'_>) -> RVec
 }
 
 /// **`grids` along one column**, as a reader of the column's `v`
-/// collapses: each grid collapsed in `u` here, once ([`grid_slice`]).
+/// collapses: each grid collapsed in `u` here, once ([`grid_slice`]). For
+/// a `u` that is a point: over a box this order reads wider than
+/// [`PatchGrid::channel`]'s, a width for each column of the net.
 pub(super) fn grid_column<'g, const N: usize>(
     grids: [Option<&'g PatchGrid>; N],
     u: Collapse<'_>,
