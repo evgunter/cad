@@ -132,7 +132,7 @@ building, by the program's orchestrator under the ruling above:
   known to be refused by it
   (`a-valid-body-whose-edge-ends-within-the-touch-ball-of-a-tangent-corner-is-refused`).
 - **Two corners that share no sector have no side to keep**
-  (`topo::NoSide::Apart`). A tee's union has the quarter turn and the three
+  (`topo::NoSide::NoSharedSector`). A tee's union has the quarter turn and the three
   quarters left between the same two arcs, and the question parts them on its
   own proof.
 - **No fact, and no refusal, for a coincidence or a sector of no width**:

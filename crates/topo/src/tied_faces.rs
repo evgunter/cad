@@ -482,7 +482,7 @@ fn tied_faces<T: geom::StoresFoot>(
     };
     if sectors.is_empty() {
         return if same_two_edges(&a, &b) {
-            no_side(NoSide::Apart)
+            no_side(NoSide::NoSharedSector)
         } else {
             Err(Blank)
         };

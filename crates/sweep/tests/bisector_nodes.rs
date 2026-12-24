@@ -3152,7 +3152,7 @@ fn a_tees_corners_apart_go_with_the_body() {
                     .corners_with_no_side(v)
                     .iter()
                     .map(|c| {
-                        assert_eq!(c.why, topo::NoSide::Apart, "{what}, {v:?}");
+                        assert_eq!(c.why, topo::NoSide::NoSharedSector, "{what}, {v:?}");
                         let (mut faces, mut edges) = (c.faces, c.edges[0]);
                         faces.sort_unstable();
                         edges.sort_unstable();

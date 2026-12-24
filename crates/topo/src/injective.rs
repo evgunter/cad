@@ -1704,7 +1704,7 @@ impl Boundary {
                 let apart = pairs.iter().map(|p| crate::CornersWithNoSide {
                     faces: p.faces,
                     edges: p.edges,
-                    why: crate::NoSide::Apart,
+                    why: crate::NoSide::NoSharedSector,
                 });
                 facts.no_side.insert(v, apart.collect());
             }
@@ -24938,7 +24938,7 @@ pub(crate) enum Unsided {
 ///   [`crate::TiedFaces`]). The side the product proves is held to it
 ///   ([`held_to_the_node`]), and with none the pair refuses at once.
 ///   Where tier 3 read the two corners to share no sector
-///   ([`crate::NoSide::Apart`]), the tangency is the proof's and not the
+///   ([`crate::NoSide::NoSharedSector`]), the tangency is the proof's and not the
 ///   body's: no direction but the arcs' is common, each arc is a crease, and
 ///   the turns along them are what the side is held to.
 /// - **The ball** ([`past_the_ball`]) is read off the relative curvature
@@ -25032,7 +25032,7 @@ fn pencil<'p>(
     };
     let own = [re.key, rf.key];
     let kept = tied_at((x, own), (y, own), v);
-    if kept.is_none() && no_side_at((x, own), (y, own), v) != Some(crate::NoSide::Apart) {
+    if kept.is_none() && no_side_at((x, own), (y, own), v) != Some(crate::NoSide::NoSharedSector) {
         return with_no_fact(x, &[re, rf], v);
     }
     let held = |out, second, side| match &kept {
@@ -51624,7 +51624,10 @@ mod presentation_rows {
             )
         };
         assert!(named(Some(crate::NoSide::Unread)), "read, and no side");
-        assert!(!named(Some(crate::NoSide::Apart)), "no sector shared");
+        assert!(
+            !named(Some(crate::NoSide::NoSharedSector)),
+            "no sector shared"
+        );
         assert!(!named(None), "not read");
     }
 

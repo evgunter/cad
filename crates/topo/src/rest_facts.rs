@@ -235,7 +235,7 @@ pub enum NoSide {
     /// one's extent is decided, and they share no sector: one is the rest of
     /// the turn the other leaves, so the faces leave the vertex along no
     /// common direction but the edges'.
-    Apart,
+    NoSharedSector,
     /// They share a sector, and which side the second stands on over it was
     /// not read.
     Unread,
