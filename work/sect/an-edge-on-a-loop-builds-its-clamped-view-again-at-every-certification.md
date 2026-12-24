@@ -95,6 +95,11 @@ and what one view reads the next is served. What a loop holds is bounded by
 its own knot spans, however many views are asked. A view past the two turns
 has restated knots, and shares nothing.
 
+A loop run back holds its two openings turned
+(`geom::PeriodicNurbs3::reversed` shares them with every run-back copy of
+the loop), so a view over a whole turn is one of them and cuts nothing
+once it is read.
+
 `contact::RowSpans::of`, 66 calls either way: on ball ∪ rod its speeds were
 3.62 × 10⁹ instructions, and on cone ∪ rod, whose edges are not on loops,
 all of it goes from 11.74 to 0.05 × 10⁹.

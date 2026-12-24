@@ -94,3 +94,7 @@ Each result is the same body bit for bit. The row
 What else grows with the stored net is in
 `work/pcert/a-projected-mint-picks-a-sector-on-every-span-of-its-net.md` and
 `work/pcert/an-edges-limb-two-frames-its-carriers-whole-net-again.md`.
+
+**What is held is a curve's own cells at one scalar.** A curve built again
+on the same net cuts again. The count and who does it are in
+`a-spline-built-again-cuts-its-speeds-again`.

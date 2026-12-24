@@ -38,6 +38,9 @@ that operation. Before an edge kept the whole net of its section
 costs over that (6.8 × 10⁹), and nothing asks for it: the arcs and the
 questions are the same, and each reads a short span of its net.
 
+With main as of `0b969fc281` the operation asks it 72 times and not 378, for
+2.3 × 10⁹ of 54.4 × 10⁹. An ask costs what it did, 32 × 10⁶.
+
 ## What a fix has to weigh
 
 The quarters of the spans outside the edge are stored in the image
