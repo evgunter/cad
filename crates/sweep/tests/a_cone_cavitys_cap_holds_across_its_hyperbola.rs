@@ -122,7 +122,13 @@ impl Cavity {
             tol(),
         )
         .expect("the operand is a finished body");
-        topo::shell(&operand, T::from_f64(self.t), tol()).map(|s| s.body)
+        topo::shell(
+            &operand,
+            T::from_f64(self.t),
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .map(|s| s.body)
     }
 
     /// The hollow at rest.

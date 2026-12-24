@@ -12,10 +12,9 @@ use core::fmt;
 
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
-use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
 
-use crate::skin::{ProfileRefusal, SkinError};
-use crate::swept::{SweptSeg, decide};
+use crate::skin::{ProfileRefusal, Sides, SkinError};
+use crate::swept::{SweptKind, SweptSeg, decide};
 
 /// **Which point of one section joins which point of the next**, as the
 /// loft's author states it. The sections do not hold it, so every loft
@@ -666,11 +665,11 @@ impl core::error::Error for MatchError {}
 /// [`SkinError::Section`] for a section with no loops, and
 /// [`SkinError::Match`] where the match does not decide the walls.
 pub(crate) fn resolve<T: Decide>(
-    sections: &[ValidatedProfile<T>],
+    sections: &[Sides<T>],
     matching: &LoftMatch<T>,
     tol: Tol,
 ) -> Result<Struts<T>, SkinError> {
-    if let Some(section) = sections.iter().position(|s| s.loops().is_empty()) {
+    if let Some(section) = sections.iter().position(|s| s.is_empty()) {
         return Err(SkinError::Section {
             section,
             source: ProfileRefusal::Empty,
@@ -682,27 +681,27 @@ pub(crate) fn resolve<T: Decide>(
 
 /// [`resolve`] over sections that each have a loop.
 fn decided<T: Decide>(
-    sections: &[ValidatedProfile<T>],
+    sections: &[Sides<T>],
     matching: &LoftMatch<T>,
     band: Band,
 ) -> Result<Struts<T>, MatchError> {
-    let loops = sections.first().map_or(0, |s| s.loops().len());
+    let loops = sections.first().map_or(0, |s| s.len());
     if let Some((section, s)) = sections
         .iter()
         .enumerate()
-        .find(|(_, s)| s.loops().len() != loops)
+        .find(|(_, s)| s.len() != loops)
     {
         return Err(MatchError::LoopCounts {
             section,
             first: loops,
-            this: s.loops().len(),
+            this: s.len(),
         });
     }
-    let of_loop = |l: usize| sections.iter().map(move |s| &s.loops()[l]);
+    let of_loop = |l: usize| sections.iter().map(move |s| &s[l]);
     match matching {
         LoftMatch::InOrder => (0..loops)
             .map(|l| {
-                let counts: Vec<usize> = of_loop(l).map(|lp| lp.vertices().len()).collect();
+                let counts: Vec<usize> = of_loop(l).map(|lp| lp.len()).collect();
                 if let Some(section) = counts.iter().position(|&n| n != counts[0]) {
                     return Err(MatchError::VertexCounts {
                         loop_index: l,
@@ -756,10 +755,10 @@ fn decided<T: Decide>(
 }
 
 /// The length of a side.
-fn side_length<T: Decide>(lp: &ValidatedLoop<T>, side: usize) -> T {
-    match lp.segments()[side].kind {
-        SegmentKind::Line { stride } => stride.length(),
-        SegmentKind::Arc { arc, turn, .. } => arc.radius * arc.angle_swept(turn),
+fn side_length<T: Decide>(lp: &[SweptSeg<T>], side: usize) -> T {
+    match lp[side].kind.get() {
+        SweptKind::Line { stride } => stride.length(),
+        SweptKind::Arc { arc, turn, .. } => arc.radius * arc.angle_swept(turn),
     }
 }
 
@@ -767,12 +766,12 @@ fn side_length<T: Decide>(lp: &ValidatedLoop<T>, side: usize) -> T {
 /// from its vertex `0`, each by its place in the author's list and with
 /// its end: no two at one point, and one at every vertex.
 fn walk<T: Decide>(
-    lp: &ValidatedLoop<T>,
+    lp: &[SweptSeg<T>],
     ends: impl Iterator<Item = (usize, StrutEnd<T>)>,
     (section, loop_index): (usize, usize),
     band: Band,
 ) -> Result<Vec<(usize, StrutEnd<T>)>, MatchError> {
-    let sides = lp.segments().len();
+    let sides = lp.len();
     let mut order: Vec<(usize, StrutEnd<T>)> = Vec::new();
     for (strut, end) in ends {
         let named = end.leaves();
@@ -850,7 +849,7 @@ fn walk<T: Decide>(
 /// Which of two ends the walk from vertex `0` meets first, `Equal` where
 /// they are one point.
 fn place<T: Decide>(
-    lp: &ValidatedLoop<T>,
+    lp: &[SweptSeg<T>],
     a: StrutEnd<T>,
     b: StrutEnd<T>,
     band: Band,
@@ -909,15 +908,14 @@ fn rounds<T: Real>(
 /// points otherwise ([`crate::swept::cut_at`]). Two stretches that meet
 /// within a side hold one point there.
 pub(crate) fn cut_sections<T: Real>(
-    sections: &[ValidatedProfile<T>],
+    sections: &[Sides<T>],
     struts: &Struts<T>,
-) -> Vec<Vec<Vec<SweptSeg<T>>>> {
+) -> Vec<Sides<T>> {
     sections
         .iter()
         .enumerate()
         .map(|(i, section)| {
             section
-                .loops()
                 .iter()
                 .enumerate()
                 .map(|(l, lp)| cut_loop(lp, struts.round(l, i)))
@@ -927,10 +925,10 @@ pub(crate) fn cut_sections<T: Real>(
 }
 
 /// One loop's stretches, by wall ([`cut_sections`]).
-fn cut_loop<T: Real>(lp: &ValidatedLoop<T>, round: &Round<T>) -> Vec<SweptSeg<T>> {
+fn cut_loop<T: Real>(lp: &[SweptSeg<T>], round: &Round<T>) -> Vec<SweptSeg<T>> {
     // The points are met from vertex 0 on, so the sides' pieces in side
     // order are the stretches from each point to the next.
-    let pieces: Vec<SweptSeg<T>> = (0..lp.segments().len())
+    let pieces: Vec<SweptSeg<T>> = (0..lp.len())
         .flat_map(|j| {
             let cuts: Vec<T> = round
                 .points()
@@ -940,7 +938,7 @@ fn cut_loop<T: Real>(lp: &ValidatedLoop<T>, round: &Round<T>) -> Vec<SweptSeg<T>
                     _ => None,
                 })
                 .collect();
-            crate::swept::cut_at(SweptSeg::forward(lp, j), &cuts)
+            crate::swept::cut_at(lp[j], &cuts)
         })
         .collect();
     (0..round.struts())

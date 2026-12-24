@@ -106,24 +106,30 @@ pub(crate) fn recarried<M: core::borrow::Borrow<BTreeMap<StableName, StableName>
     name: &StableName,
     moved: &BTreeMap<VarId, M>,
 ) -> Option<StableName> {
-    recarried_by(name, moved)
+    recarried_by(name, moved, &|_| false)
 }
 
 /// **`name` with every entity it carries in carried as `carries`
 /// says**: each `From { read, of }` segment, at any depth, `carries`
 /// answers for carries its answer instead. `None` where nothing moved.
+/// A level `part` marks is another document's, whose reads `carries` does
+/// not answer for: it is kept.
 pub(crate) fn recarried_by<C: Carries + ?Sized>(
     name: &StableName,
     carries: &C,
+    part: &dyn Fn(super::Level<'_>) -> bool,
 ) -> Option<StableName> {
-    let Ok(now) = name.clone().rewrite_path(&mut Recarry(carries));
+    let Ok(now) = name.clone().rewrite_path(&mut Recarry { carries, part });
     (now != *name).then_some(now)
 }
 
 /// [`recarried_by`]'s walk: a carry is answered from the pair it is, its
 /// read and its name ([`super::SegRewrite::carried`]); every other carried
-/// name is descended, for the carries inside it.
-struct Recarry<'m, C: Carries + ?Sized>(&'m C);
+/// name but a part's is descended, for the carries inside it.
+struct Recarry<'m, C: Carries + ?Sized> {
+    carries: &'m C,
+    part: &'m dyn Fn(super::Level<'_>) -> bool,
+}
 
 impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
     type Error = core::convert::Infallible;
@@ -140,15 +146,15 @@ impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
         Ok(s)
     }
 
-    fn carried(&mut self, read: VarId, of: &StableName) -> Result<super::Carry, Self::Error> {
-        Ok(match self.0.carried(read, of) {
+    fn carried(&mut self, level: super::Level<'_>) -> Result<super::Carry, Self::Error> {
+        let to = level
+            .read
+            .and_then(|read| self.carries.carried(read, level.name));
+        Ok(match to {
             Some(to) => super::Carry::Replace(to),
+            None if (self.part)(level) => super::Carry::Keep,
             None => super::Carry::Descend,
         })
-    }
-
-    fn name(&mut self, _: &StableName) -> Result<super::Carry, Self::Error> {
-        Ok(super::Carry::Descend)
     }
 
     fn descended(

@@ -748,11 +748,11 @@ fn a_revolved_ball_holds_and_its_lunes_are_read_in_their_own_windows() {
 }
 
 /// **The two lunes of a large ball hold, read whole**: radii `180` and
-/// `900`, the second near the session box. At `ε = 1e-12` the slack the
+/// `900`, the second near the session box. At the least ε the slack the
 /// one-chart reading grants an angle spans two and ten tolerances there
 /// (`topo`'s `injective::chart_slack`), but the lunes' own rows and joints
 /// round within a float or two of each other and of the poles, which is
-/// within the tolerance. Red at `1e-12` if the reading declines by the
+/// within the tolerance. Red at the least ε if the reading declines by the
 /// slack and not by the angle that it concedes.
 #[test]
 fn the_two_lunes_of_a_large_ball_hold() {
@@ -770,12 +770,12 @@ fn the_two_lunes_of_a_large_ball_hold() {
 /// **The one-chart reading takes its concession at the ball's own
 /// radius.** Three large balls, each turned about its axis and then cut
 /// into its two lunes, so that the two rows of the cut's meridian are
-/// stored a few floats apart. All hold. At ε = 1e-12 such a gap can be
+/// stored a few floats apart. All hold. At the least ε such a gap can be
 /// wider than the band at these radii, so some pair is split and holds on
 /// its halves; at a wider ε each is read whole. Whether one ball splits is
 /// its rows' rounding, so the row asks that one of the three does.
 ///
-/// *Breaks if* the reading is given the radius 1, or none: at 1e-12 every
+/// *Breaks if* the reading is given the radius 1, or none: at the least ε every
 /// pair is then read whole too.
 #[test]
 fn large_turned_balls_are_read_at_their_own_radius() {
@@ -797,7 +797,11 @@ fn large_turned_balls_are_read_at_their_own_radius() {
         assert_holds("the two lunes of a large turned ball", &report, &lunes);
         splits += report.receipt.splits;
     }
-    assert_eq!(splits > 0, tol().eps() <= 1e-12, "{splits} splits");
+    assert_eq!(
+        splits > 0,
+        tol().eps() <= test_utils::least_eps(),
+        "{splits} splits"
+    );
 }
 
 /// **The flat cone**: the triangle `(0,0) (1,0) (0,k·ε)` revolved a full
@@ -2250,6 +2254,7 @@ fn the_revolve_built_lune_hollows_at_interval() {
         &sweep::test_support::finished("the lune", solid, tol()),
         Interval::from_f64(0.05),
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the Interval shell hollows the lune: {e:?}"));
     let out = Body::clone(&shelled.body);
@@ -4171,17 +4176,20 @@ fn a_flush_union_moved_off_the_dyadic_grid_holds() {
 /// so and asserts the `f64` body alone.
 #[test]
 fn a_flush_union_at_the_session_boxs_wall_holds() {
-    // Pinned red at 1e-12: the `Interval` union escalates its crossing
+    // Pinned red at the least ε: the `Interval` union escalates an
     // edge's `geom_brep::CertifyRead::EndpointEnd` there
     // (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
+    // At 1e-12 it was the crossing edge's insertion, `hi` 1.364e-12; at
+    // the least ε (1.37e-12) the insertion clears and the minted edge's
+    // description escalates, `hi` 2.842e-12, as on main at that ε.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the flush union at the wall",
         &[
-            "the op builds: Err(CrossingInsertion { operand: A, edge: EdgeKey(11v1)",
+            "the op builds: Err(Euler(DescriptionUncertified { edge: Minted",
             "error: Escalated { check: EndpointEnd, sample: 8",
-            "hi: 1.3642420526593924e-12",
+            "hi: 2.8421709430404007e-12",
             "predicate: Some(\"geom_brep::CertifyRead::EndpointEnd\")",
         ],
         a_flush_union_at_the_session_boxs_wall_holds_row,
@@ -6837,6 +6845,7 @@ fn cavity_of<T: Scalar + topo::CertifiedPolicy>(body: Body<T>, t: f64) -> (Body<
         &sweep::test_support::finished("the operand", body, tol()),
         T::from_f64(t),
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the operand shells")
     .body;
@@ -8457,7 +8466,7 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
             "990 units out on each axis"
         ),
         Err(e)
-            if tol().eps().to_bits() == 1e-12_f64.to_bits()
+            if tol().eps() == test_utils::least_eps()
                 && !e.as_slice().is_empty()
                 && e.as_slice().iter().all(|f| {
                     let read = format!("{f:?}");
@@ -9037,14 +9046,9 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
         }
         for (op, twin) in a_cone_and_a_box_across_its_apex::<Interval>(alpha, bx) {
             let at_the_apex_window = matches!(
-                &twin,
-                Err(topo::BooleanError::Escalated {
-                    diag: geom_core::Indeterminate {
-                        predicate: Some(read),
-                        ..
-                    },
-                    ..
-                }) if *read == topo::ApexSectorRead::Window.erased());
+                twin.as_ref().err().and_then(topo::BooleanError::escalated),
+                Some((_, diag)) if diag.predicate == Some(topo::ApexSectorRead::Window.erased())
+            );
             if !at_the_apex_window {
                 failed.push(format!(
                     "the {alpha}° cone, {op}, at Interval: {:?}",
@@ -12801,7 +12805,8 @@ fn moved_vase(k: f64, raise: f64) -> Body<f64> {
             _ => None,
         })
         .expect("the vase has a bottom cap");
-    topo::replace_face_offset(&mut body, cap, d, tol()).expect("the vase's cap moves alone");
+    topo::replace_face_offset(&mut body, cap, d, tol(), geom_core::WorkAllowance::ONE)
+        .expect("the vase's cap moves alone");
     topo::test_support::completed(body, tol()).expect("the moved vase's rows complete")
 }
 

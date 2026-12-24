@@ -90,7 +90,7 @@ use core::num::NonZeroUsize;
 use std::sync::Arc;
 
 use crate::strut::{LoftMatch, MatchError, Struts, cut_sections, resolve};
-use crate::swept::{SweptSeg, sketch_segment};
+use crate::swept::{EllipseUnbuilt, SweptKind, SweptSeg, sketch_segment, swept_segments};
 use geom::NurbsCurve3;
 use geom::NurbsSurface;
 use geom::curves::fit::{
@@ -216,6 +216,11 @@ pub enum SegmentError {
         /// The sweep's distance to the breakpoint, as read.
         margin: MarginDiag,
     },
+    /// The segment is an ellipse arc, whose curve and wall are not built
+    /// yet
+    /// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`):
+    /// the profile may be valid.
+    EllipseUnbuilt,
     /// The curve's spline refused validated construction
     /// (`CarrierWeightNotAPoint` for a weight wider than a point, C6's
     /// interim until S4/S5).
@@ -235,6 +240,7 @@ impl core::fmt::Display for SegmentError {
                  or bulge until that reading clears the breakpoint; if the width is rounding \
                  alone (a constant sweep of exactly a full turn), {SEGMENT_SCALAR_LEVER}"
             ),
+            Self::EllipseUnbuilt => write!(f, "a segment {}", crate::swept::ELLIPSE_UNBUILT),
             Self::Structure(e) => spline_refused(f, "a segment's", e, SEGMENT_SCALAR_LEVER),
         }
     }
@@ -769,6 +775,7 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
     );
     match seg {
         SketchSegment::Line(line) => line_net(line.start(), line.eval(T::one()), line.length()),
+        SketchSegment::Ellipse { .. } => Err(SegmentError::EllipseUnbuilt),
         SketchSegment::Arc { a, b, arc } => {
             let Arc2 {
                 centre,
@@ -1481,7 +1488,7 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
     type Channel = ProfileLoop<f64>;
 
     fn channel(&self) -> ProfileLoop<f64> {
-        geom_core::scalar_map::Reads::point_values(self)
+        self.value_channel()
     }
 
     fn vertices(&self) -> &[Point2<T>] {
@@ -1667,8 +1674,9 @@ pub fn loft_geometry<L: SectionLoop>(
 ) -> Result<LoftGeometry, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
-    let struts = resolve(&validated, matching, tol)?;
-    let curves = loft_curves(&cut_sections(&validated, &struts), places)?;
+    let sides = section_sides(&validated)?;
+    let struts = resolve(&sides, matching, tol)?;
+    let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     skin_strips(
         validated,
         struts,
@@ -1740,6 +1748,50 @@ const fn section_refusal(section: usize, source: ProfileRefusal) -> SkinError {
     SkinError::Section { section, source }
 }
 
+/// One section's sides `[loop][side]`, as its loops are walked.
+pub(crate) type Sides<T> = Vec<Vec<SweptSeg<T>>>;
+
+/// A validated section's sides.
+fn sides<T: Real>(section: &ValidatedProfile<T>) -> Result<Sides<T>, EllipseUnbuilt> {
+    let walked = section.loops().iter().map(|lp| swept_segments(lp, false));
+    walked.collect()
+}
+
+/// Every loft section's sides.
+///
+/// # Errors
+///
+/// [`SkinError::Section`] of a section with an ellipse arc, which no
+/// match of the sections would let build.
+pub(crate) fn section_sides<T: Real>(
+    sections: &[ValidatedProfile<T>],
+) -> Result<Vec<Sides<T>>, SkinError> {
+    sections
+        .iter()
+        .enumerate()
+        .map(|(i, s)| sides(s).map_err(|unbuilt| section_refusal(i, ellipse_refusal(unbuilt))))
+        .collect()
+}
+
+/// A path sweep's one profile's sides, on each of `stations` stations.
+///
+/// # Errors
+///
+/// [`SkinError::Profile`] of a profile with an ellipse arc.
+pub(crate) fn station_sides<T: Real>(
+    profile: &ValidatedProfile<T>,
+    stations: usize,
+) -> Result<Vec<Sides<T>>, SkinError> {
+    let one = sides(profile).map_err(|unbuilt| SkinError::Profile(ellipse_refusal(unbuilt)))?;
+    Ok(vec![one; stations])
+}
+
+/// An ellipse arc in a section, in the words of the conversion that has
+/// no curve for it ([`segment_curve`]).
+const fn ellipse_refusal(EllipseUnbuilt { .. }: EllipseUnbuilt) -> ProfileRefusal {
+    ProfileRefusal::Segment(SegmentError::EllipseUnbuilt)
+}
+
 /// Curves three levels deep: a loft's section curves
 /// `[section][loop][segment]`, or its strips `[loop][segment][section]`.
 pub(crate) type CurveGrid<T> = Vec<Vec<Vec<NurbsCurve3<T>>>>;
@@ -1773,8 +1825,8 @@ fn line_net<T: SpanLocate>(
 /// [`segment_curve`].
 fn stretch_curve<T: SpanLocate>(stretch: &SweptSeg<T>) -> Result<NurbsCurve3<T>, SegmentError> {
     match stretch.kind.get() {
-        profile::SegmentKind::Line { stride } => line_net(stretch.a, stretch.b, stride.length()),
-        profile::SegmentKind::Arc { .. } => segment_curve(sketch_segment(stretch)),
+        SweptKind::Line { stride } => line_net(stretch.a, stretch.b, stride.length()),
+        SweptKind::Arc { .. } => segment_curve(sketch_segment(stretch)),
     }
 }
 
@@ -2208,8 +2260,9 @@ pub fn loft_parameters<L: SectionLoop>(
     tol: Tol,
 ) -> Result<Vec<f64>, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
-    let struts = resolve(&validated, matching, tol)?;
-    let curves = loft_curves(&cut_sections(&validated, &struts), places)?;
+    let sides = section_sides(&validated)?;
+    let struts = resolve(&sides, matching, tol)?;
+    let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     strip_parameters(&compatible_strips(&curves)?)
 }
 
@@ -2263,8 +2316,9 @@ pub fn sweep_geometry<L: SectionLoop>(
     let (validated, _) = L::validate_recording(places[0], profile.to_vec(), tol)
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
     let stations = on_stations(&validated, &places);
-    let struts = resolve(&stations, &LoftMatch::InOrder, tol)?;
-    let one = cut_sections(core::slice::from_ref(&validated), &struts);
+    let sides = station_sides(&validated, places.len())?;
+    let struts = resolve(&sides, &LoftMatch::InOrder, tol)?;
+    let one = cut_sections(&sides[..1], &struts);
     let compat = compatible_strips(&swept_curves(&one[0], &places)?)?;
     // The carry's parameters are its station shares, `i / (stations −
     // 1)`: exactly 0 and 1 at the ends and strictly ascending by

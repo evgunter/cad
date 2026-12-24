@@ -1278,7 +1278,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let mentions = |m: RecipeNodeId| {
         table
             .iter()
-            .any(|(name, _)| editor_core::resolve::derivation_nodes(name).contains(&m))
+            .any(|(name, _)| editor_core::test_support::derivation_nodes(name).contains(&m))
     };
     assert!(
         mentions(twin),

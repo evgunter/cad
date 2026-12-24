@@ -186,7 +186,7 @@ pub fn halfcap_fixture(name: &str) -> String {
 pub fn halfcap_with_its_arc_through_the_pole(tol: Tol) -> Body<f64> {
     use topo::construction::Construct;
     let Ok(step_import::StepImport::Solid { body, .. }) = step_import::import_step(
-        &halfcap_fixture("halfcap_nosplit.step"),
+        halfcap_fixture("halfcap_nosplit.step"),
         &step_import::ImportOptions::default(),
         tol,
     ) else {

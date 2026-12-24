@@ -89,7 +89,7 @@ fn decide_6_where_the_reads_cost_is() {
     // The certifying ends of the pinned brackets at this ε row
     // (`m10_10_pins_interval`), plate and annulus in units of their
     // real studies, the link and the bracket in ε.
-    let row = [1.0e-6, 1.0e-9, 1.0e-12]
+    let row = [1.0e-6, 1.0e-9, test_utils::least_eps()]
         .iter()
         .position(|&e| (eps / e - 1.0).abs() < 1.0e-3)
         .expect("a measured ε row");

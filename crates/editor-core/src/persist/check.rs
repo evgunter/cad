@@ -2574,46 +2574,19 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // Every `StableName` the document holds, in ONE pass over the
     // carrier enumeration rather than a payload walk inside the node
     // loop above and a store walk down here, hundreds of lines apart
-    // and neither reading as half of one list. An id the mint log lacks
-    // inside a mate side, a fillet selection or an appearance key is
-    // as corrupt as one anywhere else, and as unrepairable
-    // by `Rebind` (whose source door refuses a never-minted id) if it
-    // loads. A carrier added to `Carrier` is checked here without
-    // being remembered into this door.
-    let holds_instance = doc.holds_instance();
+    // and neither reading as half of one list. A carrier added to
+    // `Carrier` is checked here without being remembered into this door.
     for carrier in doc.name_carriers() {
-        // A name read where an instance is may be its part's, or carry
-        // its part's at any depth, spelled in ids this mint log never
-        // held: the copy carries its part's names verbatim, and an
-        // operation over the copy carries them inside its own. Such a
-        // level is let through, and only it ([`Doc::part_spelled`], the
-        // edit doors' one predicate); every level around it is this
-        // document's and is held to every rule below, level by level as
-        // the edit doors hold it (`edit::check_name_steps`). "Where an
-        // instance is" is theirs too: for a selection or a store key, a
-        // body that reaches one; for a payload name (an instance
-        // record's outer among them), a document that holds one.
-        let parted = match carrier {
-            NameCarrier::Store { body, .. } => doc.reaches_instance(body),
-            NameCarrier::Select { var, .. } => doc
-                .selection(var)
-                .is_some_and(|select| doc.reaches_instance(select.body.read)),
-            NameCarrier::Payload { .. } => holds_instance,
-        };
-        let part = |n: &crate::names::StableName| doc.part_spelled(parted, n);
-        if part(carrier.name()) {
-            continue;
-        }
-        // The ids the name spells in this document: every level's, but
-        // a part's where an instance is (`part`, constantly false
-        // elsewhere). One walk for both (`StableName::spelled_outside`),
-        // so the two cannot read different embedded names.
-        let spelled = carrier.name().spelled_outside(&part);
-        let (nodes, reads, steps) = (spelled.nodes, spelled.reads, spelled.steps);
-        for n in nodes {
-            check_id(n)?;
-        }
-        // And every read it carries, against the mint log: the entity
+        // A level spelled in a part's ids is let through, and only it
+        // ([`crate::doc::ReadIn`], the edit doors' one question), whether
+        // or not the part's copy is still here: a node the mint log lacks
+        // is a part's, and what reads its name says so. Every level around
+        // it is this document's and is held to every rule below, level by
+        // level as the edit doors hold it (`edit::check_name_steps`).
+        let spelled = doc.read_of(carrier).spells(carrier.name());
+        let steps = spelled.steps();
+        let reads = spelled.reads;
+        // Every read it carries, against the mint log: the entity
         // derives from that input, and a read is an id no embedded name
         // states.
         // An appearance key's body read is one too (NAMES N1, the scope).
@@ -3546,9 +3519,9 @@ mod tests {
     /// needs in-crate reach for the same reason.
     ///
     /// The twin on the payload side is
-    /// `asm_r2a_mate_solve::row6i_the_load_check_refuses_a_mate_head_the_mint_never_minted`.
+    /// `asm_r2a_mate_solve::row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded`.
     #[test]
-    fn rv_an_appearance_key_the_mint_never_minted_refuses_typed() {
+    fn rv_an_appearance_key_read_in_a_body_the_mint_never_minted_refuses_typed() {
         let mut doc = ProfileDoc::empty_derived("rv-store-id", Tol::witness());
         assert!(
             doc.mint.log().is_empty(),
@@ -3562,10 +3535,12 @@ mod tests {
             crate::appearance::AppearanceRecord::default(),
         );
         match save(&doc, Tol::witness()) {
-            Err(PersistError::Snapshot(SnapshotError::NodeNotMinted { id })) => {
-                assert_eq!(id, crate::SpokenNode::absent(RecipeNodeId::new(0, 7)));
+            Err(PersistError::Snapshot(SnapshotError::NameReadNotMinted { read, .. })) => {
+                assert_eq!(read, crate::VarId::new(0, 1));
             }
-            other => panic!("an appearance key the mint never minted must refuse, got {other:?}"),
+            other => panic!(
+                "an appearance key in a body the mint never minted must refuse, got {other:?}"
+            ),
         }
     }
 }
