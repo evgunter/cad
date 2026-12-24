@@ -1562,3 +1562,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 02:57Z **PR 10333 (the strip rule, form 3; into main) is up**, draft, 5ec6aeaee5. **Letter, before any byte: M, one review**, sent out once its slow guard reports. 19 tests on the gate: 377,718 splits to 129,247, 159 s to 103 s; three one-edge tests given up against form 2.
 
 2026-12-24 02:58Z **`a_metric_bound_reads_a_violation_past_a_refusal` is main's red, confirmed** without our change, at the three ε: PR 10161 made a clearance exactly at its bound hold, and the row's bricks stood exactly there. Fix (bricks 5 ε short of the bound) goes up as its own small PR from the torus lane, and in 10208 as well.
+
+2026-12-24 02:58Z **PR 10335 (shared-edge stops, B; into main) is up**, draft, c648546403. **Letter, before any byte: H, DUAL.** E is built on `embedgate/edge-into-its-own-arc`: the face's zero read on past the vertex along its own arc, cut in two at the line's end. 10269's fixes written, suites queued; the sliver's fixed head e9f79bdcaf6 passes topo's library suite.
