@@ -4,8 +4,8 @@
 //!
 //! One reader answers it for every caller: the pose's `Lies`
 //! ([`crate::curve_face::pose()`]), the edge certificate
-//! ([`crate::analytic_edge_limbs`]) and the tangent witness. It reads,
-//! in order, and each stage proves only the side it answers:
+//! ([`crate::analytic_edge_limbs`]) and the tangent witness. It reads
+//! stages in order, and each proves only the side it answers:
 //!
 //! 1. **The closed-form shapes the kind pair can show**
 //!    ([`closed_form_lies`]): the coaxial
@@ -13,8 +13,7 @@
 //!    first-harmonic constant of a conic against a quadric, and a conic's
 //!    offset from a plane it is parallel to. Each is the one function the
 //!    pose also reads for its other classes; here it answers *within*
-//!    alone. So does this module's own reading of a line against a plane
-//!    at its two ends ([`line_ends_lie`]).
+//!    alone.
 //! 2. **A measured miss at fixed points** ([`MissMeter`]): one
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
@@ -22,6 +21,9 @@
 //! 3. **The enclosure**: limb 2's rounds
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
+//!
+//! **A line against a plane takes none of the stages** ([`line_on_plane`]):
+//! its two ends are asked, and every answer and refusal is read there.
 //!
 //! The reader returns no scalar: *within* carries only the margin the
 //! deciding stage read, for the row a caller mints of it. A scalar
@@ -33,8 +35,8 @@
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
-    SpanLocate as _,
+    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
+    Interval, Margin, MarginDiag, Point3, Real, Sign, SpanLocate, Vec3,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -72,7 +74,7 @@ geom_core::decisions! {
         ConeOnSurface,
         /// A measured point stands off the surface.
         Miss,
-        /// A line's end lies on the plane.
+        /// A line's end lies on the plane, by its height over it.
         LineEnd,
     }
 }
@@ -150,8 +152,10 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     // included, since those are its cause. The symbolic scalar's own
     // decision tables (`Sym`'s session counts) are not this log: they
     // count every decision each stage took, answering or not.
-    let (answer, recorded) =
-        geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
+    let (answer, recorded) = match (carrier, surface) {
+        (Curve3::Line(line), Surface::Plane { frame }) => line_on_plane(line, params, frame, band),
+        _ => geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band)),
+    };
     match answer {
         Ok(reading) => geom_core::k_stats::answered(
             WithinBandRead::Within,
@@ -178,9 +182,7 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<BandReading, BandRefusal> {
     // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
     // closed forms read a plane, a torus or a sphere only, each one sheet.
-    let lies = closed_form_lies(&Span::new(carrier, params), surface, band)
-        .or_else(|| line_ends_lie(carrier, params, surface, band));
-    if let Some(margin) = lies {
+    if let Some(margin) = closed_form_lies(&Span::new(carrier, params), surface, band) {
         return Ok(BandReading::Within { margin });
     }
     // Stage (b) reads the span's middle, ends and quarters.
@@ -203,7 +205,6 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         params,
         surface,
         crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band),
-        crate::edge_nurbs::line_plane_ends(carrier, params, surface),
         band,
     );
     match enclosure {
@@ -241,8 +242,7 @@ pub(crate) fn as_limb(
     }
 }
 
-/// **Stage 1's closed-form shapes** (its other reading is
-/// [`line_ends_lie`]):
+/// **Stage 1: the closed-form shapes**:
 /// whether one of the closed-form shapes the kind pair can show reads
 /// the span on the surface — a circle coaxial with a ring torus at a
 /// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
@@ -333,51 +333,157 @@ fn closed_form_lies<T: Decide>(
     }
 }
 
-/// **Stage 1's reading of a line against a plane, at its two ends.** The
-/// line's height over the plane is affine in the parameter, so over the
-/// span the height is largest at an end, and the whole span lies within the
-/// band where both ends do. The answer is the further end's margin; `None`
-/// where an end is off or undecided, and for any other pair.
+/// **A line against a plane, asked at its two ends and nowhere else.** The
+/// line's height over the plane is affine in the parameter, so over the span
+/// it is largest at an end, and the ends' answers are the line's:
 ///
-/// Over a box an end's height is one number, whose identity the symbolic
-/// scalar can show. The height at a free parameter, which the enclosure
-/// asks for, is linear in it: zero throughout only where the line's start
-/// and its slope both give zero, and so do the ends. But it holds both in
-/// one identity over one denominator, whose coefficients pass the tier's
-/// bound sooner.
+/// - *within* where both ends are, by the further one;
+/// - *off* where either is, whatever the other reads, by the larger miss;
+/// - otherwise the refusal of the end that ranks first ([`End`]).
 ///
-/// Each end is read in certification arithmetic. An enclosure scalar's own
-/// is that. A point scalar's is not: at kilometre scale its product rounds
-/// past a band of `1e-12`, so its ends are the ones
-/// [`crate::edge_nurbs::line_plane_end`] certifies.
-// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: a stage of stages's own
-// bound split off it, which a point scalar's certified ends read
-fn line_ends_lie<T: Decide + Bounds + CertifiedEnclosure>(
-    carrier: &Curve3<T>,
+/// Returned with the recording of the one end it rests on, which is what a
+/// refusal leaves on the log ([`read`]).
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: read's own bound split off
+// it, which a point scalar's data are lifted by and an end's floor is read by
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: each end is read detached, and the recording of the end the answer does not rest on is dropped"
+)]
+fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
+    line: &geom::Line<T>,
     (t0, t1): (T, T),
-    surface: &Surface<T>,
+    frame: &geom::Frame<T>,
     band: Band,
-) -> Option<MarginDiag> {
-    let (Curve3::Line(line), Surface::Plane { frame }) = (carrier, surface) else {
-        return None;
-    };
-    let height = geom::plane_offset(frame.origin(), frame.axis(), line.origin);
-    let slope = frame.axis().dot(line.dir.get());
-    let lies = |t: T| {
-        let end = WithinBandRead::LineEnd;
-        let decided = match T::WITNESS {
-            geom_core::Witness::Exact => decide_reported(end, Margin::of(height + slope * t), band),
-            geom_core::Witness::Inexact => {
-                let (measure, lever) = crate::edge_nurbs::line_plane_end(line, frame, t);
-                decide_reported(end, Margin::over_lever(measure, lever), band)
+) -> (
+    Result<BandReading, BandRefusal>,
+    geom_core::k_stats::Detached,
+) {
+    let ends = [t0, t1].map(|t| {
+        geom_core::k_stats::detached(|| match T::WITNESS {
+            geom_core::Witness::Exact => {
+                let at = [line.origin - frame.origin(), line.dir.get(), frame.axis()];
+                End::read(line_height(at, t), band)
             }
-        };
-        match decided {
-            Ok(end) if end.sign == geom_core::Sign::Zero => Some(end.margin),
-            _ => None,
-        }
+            geom_core::Witness::Inexact => {
+                let lift = Interval::from_certified;
+                let vec = |v: Vec3<T>| Vec3::new(lift(v.x), lift(v.y), lift(v.z));
+                let from = |p: Point3<T>| vec(p - Point3::origin());
+                let start = from(line.origin) - from(frame.origin());
+                let at = [start, vec(line.dir.get()), vec(frame.axis())];
+                End::read(line_height(at, lift(t)), band)
+            }
+        })
+    });
+    let [(first, one), (last, other)] = ends;
+    let recorded = if last.rank() > first.rank() {
+        other
+    } else {
+        one
     };
-    Some(lies(t0)?.worst(lies(t1)?))
+    let operand = geom::SurfaceKind::Plane;
+    let answer = match (first, last) {
+        (End::Within(a), End::Within(b)) => Ok(BandReading::Within { margin: a.worst(b) }),
+        (End::Off(a), End::Off(b)) => Ok(BandReading::Off {
+            margin: a.larger(b),
+        }),
+        (End::Off(margin), _) | (_, End::Off(margin)) => Ok(BandReading::Off { margin }),
+        (a, b) => Err(match if b.rank() > a.rank() { b } else { a } {
+            End::Open { cause, floor, .. } if floor > 0.0 => BandRefusal::Gap(cause),
+            End::Open {
+                cause,
+                reach,
+                width,
+                ..
+            } => BandRefusal::Limit(crate::edge_nurbs::end_undecided::<T>(
+                operand,
+                cause,
+                (reach, width),
+                Interval::from_certified(t1 - t0)
+                    .ends()
+                    .map_or(f64::NAN, Ends::mag),
+            )),
+            End::Within(_) | End::Off(_) => {
+                unreachable!("two ends with none off and not both within hold an undecided one")
+            }
+        }),
+    };
+    (answer, recorded)
+}
+
+/// **What one end of a line reads against a plane** ([`line_on_plane`]).
+#[derive(Clone, Copy, Debug)]
+enum End {
+    /// Within the band.
+    Within(MarginDiag),
+    /// Past the band, by this distance.
+    Off(MarginDiag),
+    /// Not decided. The distance is enclosed by `[floor, reach]`, and the
+    /// height is this wide.
+    Open {
+        cause: Indeterminate,
+        floor: f64,
+        reach: f64,
+        width: f64,
+    },
+}
+
+impl End {
+    /// The end at the signed `height` over the plane.
+    // bounds: within-band — PR 7898 (2026-11-30), the within-band reader: the floor of an end's
+    // distance, by which an undecided one is a measured gap or an upper bound
+    fn read<T: Decide + CertifiedBounds>(height: T, band: Band) -> Self {
+        let height_in = Interval::from_certified(height);
+        let distance = height_in.abs().ends();
+        let (floor, reach) = distance.map_or((0.0, f64::NAN), |d| (d.lo(), d.hi()));
+        let width = height_in.ends().map_or(f64::NAN, Ends::width);
+        match decide_reported(WithinBandRead::LineEnd, Margin::of(height), band) {
+            Ok(Decided {
+                sign: Sign::Zero,
+                margin,
+            }) => Self::Within(margin),
+            Ok(_) => Self::Off(MarginDiag::enclosure(floor, reach)),
+            Err(e) => Self::Open {
+                cause: e.erased(),
+                floor,
+                reach,
+                width,
+            },
+        }
+    }
+
+    /// **Which end a refusal names**, the higher first: one off; then one
+    /// no smaller box can decide, its distance wholly in the band's gap;
+    /// then one measured past zero; then one whose enclosure reaches zero,
+    /// which says nothing of the line. By place where two rank alike.
+    fn rank(self) -> u8 {
+        match self {
+            Self::Off(_) => 4,
+            Self::Open { cause, .. } if cause.terminal_sliver => 3,
+            Self::Open { floor, .. } if floor > 0.0 => 2,
+            Self::Open { .. } => 1,
+            Self::Within(_) => 0,
+        }
+    }
+}
+
+/// **The height over a plane of a line's point at `t`**, from the line's
+/// `start` read off the plane's origin, its direction and the plane's
+/// normal, which is unit to rounding: a length. One height, read two ways
+/// and met.
+///
+/// Neither way is always the tighter, and the reason is subdistributivity:
+/// a factor met once widens a sum less than one met in every term. The
+/// first meets `t` once, so it is the tighter where the span's end moves,
+/// or is far off along a line square to the normal. The second meets the
+/// normal once, so it is the tighter where the plane moves. The first's
+/// expression is the one kept: over a box it is the one that comes to the
+/// zero form.
+///
+/// Both subtract the two near points before anything else, so neither
+/// rounds at the size of the coordinates (`[simple.conditioned]`).
+fn line_height<T: SpanLocate>([start, along, normal]: [Vec3<T>; 3], t: T) -> T {
+    let split = start.dot(normal) + along.dot(normal) * t;
+    T::meet_readings(split, || (start + along * t).dot(normal))
 }
 
 /// **The measured miss's meter** against one analytic surface (C2's

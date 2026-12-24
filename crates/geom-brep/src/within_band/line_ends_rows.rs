@@ -1,11 +1,12 @@
 //! Rows of a line against a plane read at its two ends
-//! ([`super::line_ends_lie`]).
+//! ([`super::line_on_plane`]).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
+use geom_core::k_stats::Recorded;
 use geom_core::{
-    Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sym, SymBudget, UnitVec3, Vec3,
+    Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sign, Sym, SymBudget, UnitVec3, Vec3,
 };
 
 use super::{BandReading, BandRefusal, Reader, ScalarLanes, WithinBandRead};
@@ -14,16 +15,12 @@ fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
 }
 
-/// The first escalation a reading logs: its predicate, and whether it is
-/// a terminal sliver.
-type First = Option<(&'static str, bool)>;
-
 /// The line from `(0, 0, start)` along `x`, rising `rise` a metre, against
-/// the plane `z = floor`, over `params`: its answer and first escalation.
+/// the plane `z = floor`, over `params`: its answer and its log.
 fn over_the_floor<T: ScalarLanes<Value = T>>(
     (start, rise, floor): (T, T, T),
     params: (T, T),
-) -> (Result<BandReading, BandRefusal>, First) {
+) -> (Result<BandReading, BandRefusal>, Recorded) {
     let (zero, one) = (T::zero(), T::one());
     let plane = Surface::Plane {
         frame: geom::Frame::new(
@@ -39,12 +36,7 @@ fn over_the_floor<T: ScalarLanes<Value = T>>(
     let (read, recorded) = geom_core::k_stats::detached(|| {
         T::within_band(Reader::EdgeOperand, &line, params, &plane, band())
     });
-    let first = recorded
-        .recorded()
-        .escalations
-        .first()
-        .map(|e| (e.predicate(), e.source.terminal_sliver));
-    (read, first)
+    (read, recorded.recorded().clone())
 }
 
 /// **Within reports the further end**, whichever it is: the line stands
@@ -76,9 +68,13 @@ fn a_height_from_the_gap_to_past_it_can_be_divided() {
     let eps = band().zero();
     let point = |x: f64| Interval::from_bounds(x, x);
     let start = Interval::from_bounds(2.0 * eps, 100.0 * eps);
-    let (read, first) = over_the_floor((start, point(0.0), point(0.0)), (point(0.0), point(1.0)));
+    let (read, log) = over_the_floor((start, point(0.0), point(0.0)), (point(0.0), point(1.0)));
     assert!(matches!(read, Err(BandRefusal::Gap(_))), "{read:?}");
-    assert_eq!(first, Some((WithinBandRead::LineEnd.key(), false)));
+    assert_eq!(slivers(&log), [false]);
+    assert_eq!(
+        log.escalations[0].predicate(),
+        WithinBandRead::LineEnd.erased()
+    );
 }
 
 /// **An identity over data with no value at some member shows nothing**:
@@ -106,4 +102,95 @@ fn a_height_with_no_value_at_some_member_is_not_within() {
     });
     let within = reads.map(|read| matches!(read, Ok(BandReading::Within { .. })));
     assert_eq!(within, [true, false, false], "{reads:?}");
+}
+
+/// Whether each escalation on `log` is a terminal sliver.
+fn slivers(log: &Recorded) -> Vec<bool> {
+    log.escalations
+        .iter()
+        .map(|e| e.source.terminal_sliver)
+        .collect()
+}
+
+/// The two ends of a metre of line in either order, one held to
+/// `[-1.5ε, 1.5ε]`, which decides nothing, and the other `rise` times `ε`
+/// further up.
+fn either_way(rise: f64) -> [(Result<BandReading, BandRefusal>, Recorded); 2] {
+    let eps = band().zero();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let open = Interval::from_bounds(-1.5 * eps, 1.5 * eps);
+    let (near, far) = (point(0.0), point(1.0));
+    [(near, far), (far, near)]
+        .map(|params| over_the_floor((open, point(rise * eps), point(0.0)), params))
+}
+
+/// **An end past the band decides alone**: the other end, which decides
+/// nothing, leaves nothing on the log, whichever is asked first. Red where
+/// an undecided end is asked before one that is off.
+#[test]
+fn an_end_past_the_band_decides_whatever_the_other_reads() {
+    for (read, log) in either_way(100.0) {
+        assert!(matches!(read, Ok(BandReading::Off { .. })), "{read:?}");
+        assert_eq!(slivers(&log), [], "{log:?}");
+        let answer = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+        assert_eq!(
+            answer.collect::<Vec<_>>(),
+            [(WithinBandRead::Within.erased(), Sign::Positive)]
+        );
+    }
+}
+
+/// **A refusal names the end that ranks first, and logs that end alone**,
+/// whichever is asked first: an end whose distance lies in the band's gap
+/// at every member before one that decides nothing, since no smaller box
+/// cures it; and an end measured past zero before one that is not, though
+/// a smaller box may cure either. Red where the ends speak by place.
+#[test]
+fn a_refusal_names_the_end_that_no_smaller_box_decides() {
+    for (rise, terminal) in [(4.0, true), (9.5, false)] {
+        for (read, log) in either_way(rise) {
+            let Err(BandRefusal::Gap(cause)) = read else {
+                panic!("{rise}ε: the end in the gap speaks: {read:?}");
+            };
+            assert_eq!(cause.terminal_sliver, terminal, "{rise}ε: {cause:?}");
+            assert_eq!(slivers(&log), [terminal], "{rise}ε: {log:?}");
+        }
+    }
+}
+
+/// **Each of the two ways an end's height is read is needed**
+/// ([`super::line_height`]). Both lines lie in their plane at every member.
+///
+/// - The end of the first runs from 50 m to 100 m along it. The height
+///   that meets the parameter in each coordinate is tens of metres wide.
+/// - The plane of the second turns by `1e-9` about a point 10 m along the
+///   line, and the span is a millimetre either side of that point. The
+///   height that meets the normal in the start and in the slope is `2e-8`
+///   wide, where the ends stand `1e-12` off.
+///
+/// Red with either way left out.
+#[test]
+fn an_end_is_read_by_the_way_that_meets_what_moves_once() {
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let vec = |[x, y, z]: [Interval; 3]| Vec3::new(x, y, z);
+    let (zero, one) = (point(0.0), point(1.0));
+    let within = |[start, along, normal]: [[Interval; 3]; 3], params| {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(zero, zero, zero), vec(normal), vec(along)),
+        };
+        let line = Curve3::line(Point3::origin() + vec(start), UnitVec3::checked(vec(along)));
+        let read = Interval::within_band(Reader::EdgeOperand, &line, params, &plane, band());
+        assert!(matches!(read, Ok(BandReading::Within { .. })), "{read:?}");
+    };
+    let along = [point(0.6), point(0.8), zero];
+    let normal = [point(0.8), point(-0.6), zero];
+    within(
+        [[zero; 3], along, normal],
+        (zero, Interval::from_bounds(50.0, 100.0)),
+    );
+    let turning = [Interval::from_bounds(-1e-9, 1e-9), zero, one];
+    within(
+        [[point(-10.0), zero, zero], [one, zero, zero], turning],
+        (point(9.999), point(10.001)),
+    );
 }

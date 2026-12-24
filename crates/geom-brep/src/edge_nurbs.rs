@@ -2534,26 +2534,11 @@ impl<T: Decide> TouchMargin<T> {
 /// at a break first ([`Rung3Limb::HullValue`]), then the bound, which
 /// clears the band or is the kernel's approximation limit
 /// ([`AnalyticRung3Refusal::KernelLimit`]) and never a miss.
-///
-/// `ends` are a line's distances from a plane at its ends
-/// ([`line_plane_ends`]). The within-band reader asks them first, for
-/// *within* alone ([`crate::within_band`]'s stage 1); here they say what a
-/// line is that did not pass there. There the sup is attained at an end, so a
-/// reading that neither clears the band nor shows a measured miss
-/// defers to those measured values ([`measured_ends`], in certification
-/// arithmetic at every scalar): both ends in the band pass, an end past
-/// it is a miss, and an end whose enclosure excludes zero but lies in
-/// the ambiguity band or straddles its edge escalates on the measured
-/// value ([`AnalyticRung3Refusal::Escalated`] on [`Rung3Limb::HullValue`]).
-/// An end whose enclosure reaches zero and passes ε is only an upper
-/// bound, which says nothing about the input, so the composite's stall
-/// stands.
 pub(crate) fn limb2<T: Decide>(
     carrier: &Curve3<T>,
     params: (T, T),
     operand: &Surface<T>,
     read: Result<crate::pcurve_cache::projected::OffsetRead, crate::PcurveCertifyError>,
-    ends: Option<[(geom_core::Interval, geom_core::Interval); 2]>,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     use crate::pcurve_cache::projected::Offset;
@@ -2561,7 +2546,7 @@ pub(crate) fn limb2<T: Decide>(
     let refused = |e| AnalyticRung3Refusal::of_offset(kind, e);
     let read = read.map_err(refused)?;
     let (floor, upper) = (read.floor(), read.upper());
-    let decided = match (T::WITNESS, read.offset) {
+    match (T::WITNESS, read.offset) {
         (geom_core::Witness::Exact, Offset::Bound(..) | Offset::Miss { bound: Ok(_), .. }) => {
             limb2_enclosure_as(kind, floor, upper, band, |free| {
                 free_residual(carrier, params, &[operand], free)
@@ -2574,18 +2559,6 @@ pub(crate) fn limb2<T: Decide>(
         (_, Offset::Miss { floor, .. }) => measured_miss::<T>(kind, floor, band).and_then(|()| {
             unreachable!("a break's floor past the band's zero is never decided Zero")
         }),
-    };
-    match (decided, ends) {
-        (Err(AnalyticRung3Refusal::Limb { .. }), _) | (_, None) | (Ok(_), _) => decided,
-        // The sup is at an end, so the ends decide where they measure:
-        // both in the band certify, one past it is a miss, and one whose
-        // enclosure excludes zero but lies in the ambiguity band (or
-        // straddles its edge) is the measured in-band escalation. An end
-        // whose enclosure reaches zero is only an upper bound, which says
-        // nothing about the input: it adds nothing to the composite's
-        // stall, which stands — the kernel's limit at a point scalar, the
-        // undecided enclosure at an enclosure one.
-        (Err(stall), Some(ends)) => measured_ends(kind, ends, band).unwrap_or(Err(stall)),
     }
 }
 
@@ -2720,149 +2693,31 @@ fn free_residual<T: Decide>(
     }
 }
 
-/// **Limb 2 at a line's ends against a plane**, where the composite
-/// bound did not clear the band, and the within-band reader's own reading
-/// of the ends did not pass ([`crate::within_band`]'s stage 1): the carrier's distance from the plane
-/// is affine in the parameter, so its magnitude is convex and its sup
-/// over the interval is attained at an end. Each end's distance is
-/// measured in certification arithmetic (C9) — `|(p − o)·n|` over `|n|`,
-/// the line's and the plane's data and the end's parameter each lifted
-/// through its certified bracket ([`line_plane_ends`]), at every scalar
-/// — and read by whether its enclosure excludes zero:
-///
-/// - **an end whose enclosure's floor is above zero** is a measured,
-///   certified non-zero distance, decided as one: within the band it
-///   passes, a floor past `Kε` is a miss ([`AnalyticRung3Refusal::Limb`]),
-///   and otherwise — in the ambiguity band or straddling its edge — it
-///   escalates on that value ([`Rung3Limb::HullValue`]), the input
-///   ambiguous at this tolerance;
-/// - **an end whose enclosure reaches zero** (it cannot exclude the
-///   carrier lying on the plane) passes if its upper end is within the
-///   band, and otherwise is only an upper bound, which says nothing
-///   about the input.
-///
-/// Both ends passing certify the edge (`Some(Ok)`). The ends are an
-/// identity ([`geom_core::ladder::climb`], `Any`): a miss at either answers
-/// (`Some(Err)`) with the larger of the two ends' misses
-/// ([`MarginDiag::larger`]), whichever end answers, and with none an
-/// escalation refuses (`Some(Err)`); an end that is only an upper bound
-/// past the band, with neither, decides nothing (`None`), and [`limb2`]
-/// lets the composite's own stall stand. No ratio over the net's width
-/// enters, and no round-to-nearest product: at `f64` a dot product at
-/// kilometre scale rounds past a 1e-12 band, so a point reading could
-/// pass a line that is off its plane.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the ends are read again only to name the refusal the identity made, so the log stays the identity's own"
-)]
-fn measured_ends(
+/// **A line's end not decided against a plane**, its enclosure reaching
+/// zero and past the band ([`crate::within_band`]'s reading of the pair):
+/// an upper bound, which says nothing about the input, told as limb 2 tells
+/// its own ([`limb2`]). At an enclosure scalar it is undecided at this input
+/// ([`AnalyticRung3Refusal::Stalled`]), and a smaller box is the remedy. At
+/// a point scalar it is the kernel's limit, by the end's own width: `reach`
+/// is the far side of the distance's enclosure, `width` the height's own
+/// width, and there is nothing to halve.
+pub(crate) fn end_undecided<T: Decide>(
     operand: geom::SurfaceKind,
-    ends: [(geom_core::Interval, geom_core::Interval); 2],
-    band: Band,
-) -> Option<Result<MarginDiag, AnalyticRung3Refusal>> {
-    use geom_core::ladder::{Answering, Climb, Rung, climb};
-    // One end's distance from the plane, decided.
-    let decide = |(measure, lever): (geom_core::Interval, geom_core::Interval)| {
-        let distance = measure.abs();
-        let end = geom_core::Margin::over_lever(distance, lever);
-        (
-            distance,
-            crate::dihedral::decide_reported(SectionLimbRead::HullValue, end, band),
-        )
-    };
-    // An end decided off the plane, and its miss.
-    let off = |decided: &Result<Decided, Escalation<SectionLimbRead>>| match decided {
-        Ok(Decided { sign, margin }) if *sign != Sign::Zero => Some(*margin),
-        _ => None,
-    };
-    // An identity over the two ends: either one decided off the plane
-    // says the edge is not on it. An escalation is kept by its margin and
-    // a bare end as unsettled (ranked after it), the composite's stall.
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb(Answering::Any, ends, |end| {
-        let (distance, decided) = decide(end);
-        if let Some(margin) = off(&decided) {
-            return Rung::Answers(margin);
-        }
-        match decided {
-            Ok(_) => Rung::Passes,
-            Err(cause) if distance.ends().is_some_and(|d| d.lo() > 0.0) => {
-                Rung::kept(cause.erased()).map_kept(|cause| {
-                    Some(AnalyticRung3Refusal::Escalated {
-                        operand: Some(operand),
-                        limb: Rung3Limb::HullValue,
-                        cause,
-                    })
-                })
-            }
-            Err(_) => Rung::Unsettled(None),
-        }
-    });
-    match climbed {
-        Climb::Answered { answer: margin, .. } => {
-            // The refusal reports the larger of the ends' misses, whichever
-            // end the identity met first: at the import door the miss
-            // decides which words its ending takes, within ε_in or past it
-            // (`FileCoincidence::miss_recourse_in_file`). The ends are read
-            // again only to name the refusal the identity made, so the
-            // reading is detached and its recording dropped: the log stays
-            // the identity's own, an end it never reached unread on it.
-            let (margin, _unrecorded) = geom_core::k_stats::detached(|| {
-                ends.into_iter()
-                    .filter_map(|end| off(&decide(end).1))
-                    .fold(margin, geom_core::MarginDiag::larger)
-            });
-            Some(Err(AnalyticRung3Refusal::Limb { operand, margin }))
-        }
-        Climb::Undecided(Some(refusal)) => Some(Err(refusal)),
-        Climb::Undecided(None) => None,
-        // Both ends passed: the worse of their two Zeros, read again
-        // detached as the miss above is.
-        Climb::Passed => {
-            let (margins, _unrecorded) =
-                geom_core::k_stats::detached(|| ends.map(|end| decide(end).1));
-            let [a, b] = margins.map(|decided| match decided {
-                Ok(Decided { margin, .. }) => margin,
-                Err(_) => unreachable!("an end the identity passed was decided"),
-            });
-            Some(Ok(a.worst(b)))
-        }
+    cause: Indeterminate,
+    (reach, width): (f64, f64),
+    extent: f64,
+) -> AnalyticRung3Refusal {
+    match T::WITNESS {
+        geom_core::Witness::Exact => AnalyticRung3Refusal::Stalled { operand, cause },
+        geom_core::Witness::Inexact => AnalyticRung3Refusal::KernelLimit {
+            operand,
+            bound: reach,
+            margin: cause.margin,
+            stop: HullStop::End,
+            width,
+            extent,
+        },
     }
-}
-
-/// A line's distance from a plane at the ends of `params`, as the
-/// `(measure, lever)` pair `(p − o)·n`, `|n|` per end in certification
-/// arithmetic ([`measured_ends`]): the line `p = q + d·t` and the plane's
-/// origin and normal are lifted through their certified brackets
-/// (`Interval::from_certified`), and so is each end's parameter, so each
-/// pair encloses the end's true distance whatever the scalar; `None` for
-/// any other pair of kinds.
-pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
-    carrier: &Curve3<T>,
-    params: (T, T),
-    operand: &Surface<T>,
-) -> Option<[(geom_core::Interval, geom_core::Interval); 2]> {
-    match (carrier, operand) {
-        (Curve3::Line(line), Surface::Plane { frame }) => {
-            Some([params.0, params.1].map(|t| line_plane_end(line, frame, t)))
-        }
-        _ => None,
-    }
-}
-
-/// One of [`line_plane_ends`]: `line`'s point at `t` against `frame`'s
-/// plane.
-pub(crate) fn line_plane_end<T: geom_core::CertifiedBounds>(
-    line: &geom::Line<T>,
-    frame: &geom::Frame<T>,
-    t: T,
-) -> (geom_core::Interval, geom_core::Interval) {
-    let lift = geom_core::Interval::from_certified;
-    let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
-    let from = |p: geom_core::Point3<T>| vec(p - geom_core::Point3::origin());
-    let (q, d) = (from(line.origin), vec(line.dir.get()));
-    let (o, n) = (from(frame.origin()), vec(frame.axis()));
-    ((q + d * lift(t) - o).dot(n), n.norm())
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
@@ -4580,7 +4435,7 @@ mod tests {
     }
 
     /// **A line against a plane is decided on its measured end value**
-    /// (`measured_ends`): a line on one plane whose far end strays `d`
+    /// ([`crate::within_band`]): a line on one plane whose far end strays `d`
     /// from a second plane certifies at `d = 0`, escalates on the
     /// measured value with `d` inside the ambiguity band
     /// ([`AnalyticRung3Refusal::Escalated`] on [`Rung3Limb::HullValue`]),
@@ -4643,60 +4498,6 @@ mod tests {
             "{:?}",
             edge(1.0001e-8)
         );
-    }
-
-    /// **Two ends off a plane report the larger miss, in either order**
-    /// ([`measured_ends`]): at the import door the refusal's miss decides
-    /// which words its ending takes, within ε_in or past it, so it is the
-    /// larger of the two ends' misses, not the one the identity happens to
-    /// meet first. The log is the identity's own: the far end, never
-    /// reached, leaves no verdict on it.
-    #[test]
-    fn two_ends_off_a_plane_report_the_worse_miss_in_either_order() {
-        use geom::{Curve3, Surface};
-        use geom_core::k_stats::Bracket;
-        use geom_core::{Interval, Point3, Vec3};
-        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let lift = Interval::from_f64;
-        let wall = Surface::Plane {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-        }
-        .fixture_at(geom_core::lift::Stated(&lift));
-        // Off the wall by 1e-6 at its start and by 3e-6 at its end: the
-        // chord between them, its span in metres.
-        let (chord, len) =
-            geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
-        let line = Curve3::Line(chord).fixture_at(geom_core::lift::Stated(lift));
-        let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
-        let reach = |got: Option<Result<MarginDiag, AnalyticRung3Refusal>>| match got {
-            Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
-            other => panic!("both ends decided off answer a miss: {other:?}"),
-        };
-        let bracket = Bracket::open();
-        let forward = reach(measured_ends(geom::SurfaceKind::Plane, ends, band));
-        let read = bracket.finish();
-        let [first, second] = ends;
-        let backward = reach(measured_ends(
-            geom::SurfaceKind::Plane,
-            [second, first],
-            band,
-        ));
-        // The 3e-6 end's reading, an enclosure about it told outward on
-        // the grid; the 1e-6 end's would read about 1e-6.
-        assert!(
-            forward == "[2.9999e-6, 3.0001e-6]" && forward == backward,
-            "the worse miss, whichever end is met first: {forward} and {backward}"
-        );
-        let verdicts = read
-            .verdicts
-            .iter()
-            .filter(|v| v.predicate == SectionLimbRead::HullValue.erased())
-            .count();
-        assert_eq!(verdicts, 1, "only the answering end is on the log");
     }
 
     /// **A line just past ε off its plane does not pass at `f64`**
@@ -4762,7 +4563,7 @@ mod tests {
     }
 
     /// **An end whose enclosure's floor is just above ε escalates, and is
-    /// never the kernel's limit** (`measured_ends`; the band-edge class of
+    /// never the kernel's limit** ([`crate::within_band`]; the band-edge class of
     /// `near_tangent_pierce_poses`' `EDGE_ON_FACES`). A unit line along
     /// `x` leaving the plane `y = 0` at its origin, `y₀ = ε + 2e-16` off
     /// it at its far end: that end's distance is `y₀` exactly in
@@ -4823,7 +4624,7 @@ mod tests {
     }
 
     /// **An end whose enclosure reaches zero is only an upper bound, and
-    /// the stall stands** (`measured_ends`). A unit line along `x` whose
+    /// the stall stands** ([`crate::within_band`]). A unit line along `x` whose
     /// height off the plane `y = 0` is held only to `[−2ε, 2ε]`: each
     /// end's distance encloses `[0, 2ε]`, which cannot exclude the line
     /// lying on the plane, so past the band it says nothing about the

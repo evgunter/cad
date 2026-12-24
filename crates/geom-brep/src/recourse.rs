@@ -1238,6 +1238,10 @@ pub enum HullStop {
     /// would pass `SSI_HULL_WORK` spans recomputed, or `SSI_HULL_CUTS`
     /// breaks added.
     Work,
+    /// No round was asked: the curve is a line read against a plane at its
+    /// ends ([`crate::within_band`]), and an end's own enclosure is as wide
+    /// as the bound.
+    End,
 }
 
 /// **The one story of limb 2's kernel limit** ([tolerance.recourse] (i),
@@ -1252,6 +1256,10 @@ pub(crate) fn kernel_limit_end(stop: HullStop) -> End<'static> {
         ),
         HullStop::Work => concat!(
             "The rounds that halve the curve's spans ran out of work before they stalled. ",
+            geom_core::kernel_limit_recourse!()
+        ),
+        HullStop::End => concat!(
+            "The line is read at its two ends, and rounding leaves one of them this wide. ",
             geom_core::kernel_limit_recourse!()
         ),
         HullStop::Cleared => concat!(
