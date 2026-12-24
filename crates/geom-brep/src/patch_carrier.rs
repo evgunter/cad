@@ -57,11 +57,11 @@
 //! certified positive, a lever not certified positive on a torus).
 
 use geom::{NurbsSurface, Surface};
+use geom_core::Interval;
 use geom_core::interval::certification::Certification as _;
-use geom_core::interval::max_bound;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::compose::patch::{PatchSpans, canonical_patch_composite};
 use geom_core::spline::compose::tensor::SurfaceCertData;
-use geom_core::{Bounds, Interval};
 
 use crate::curve_face::composite::framed_form;
 use crate::pcurve_cache::projected::{Locus, Meters, part_reach};
@@ -98,8 +98,6 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
     if nu == 0 || nv == 0 {
         return f64::NAN;
     }
-    let upper = |x: Interval| if x.is_certified() { x.hi() } else { f64::NAN };
-    let lower = |x: Interval| if x.is_certified() { x.lo() } else { f64::NAN };
     let mut worst = 0.0_f64;
     // Fixed ascending cell order (D9).
     for su in 0..nu {
@@ -120,10 +118,10 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
             let (rho, far, z) = part_reach(&controls);
             let bound = meters.part_bound(
                 f_sup,
-                (lower(rho), upper(far)),
-                (lower(z.0), upper(z.1)),
-                lower,
-                upper,
+                (certified_lo(rho), certified_hi(far)),
+                (certified_lo(z.0), certified_hi(z.1)),
+                certified_lo,
+                certified_hi,
             );
             worst = max_bound(worst, bound);
             if worst.is_nan() {

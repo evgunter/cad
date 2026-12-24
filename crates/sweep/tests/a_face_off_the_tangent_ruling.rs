@@ -115,7 +115,7 @@ fn a_cylinder_wall_turned_off_the_ruling_is_no_tangency() {
     );
     all_say(
         &table(bore(), rod(-0.5 * quarter)),
-        "Coincidence(TangentLocus) Some(\"tangent_locus_internal_gap\")",
+        "Coincidence(TangentLocus) Some(\"geom_brep::LocusRead::InternalGap\")",
         "the rod's wall over the ruling",
     );
     let turn = 0.5;
@@ -147,7 +147,7 @@ fn a_cylinder_wall_turned_off_the_ruling_is_no_tangency() {
     );
     all_say(
         &table(tube(), wall(1.5 * quarter)),
-        "Coincidence(TangentLocus) Some(\"cc_parallel_gap\")",
+        "Coincidence(TangentLocus) Some(\"geom_brep::CcDecision::ParallelGap\")",
         "the outer wall over the ruling",
     );
 }

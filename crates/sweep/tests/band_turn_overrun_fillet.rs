@@ -48,7 +48,8 @@
 use core::f64::consts::PI;
 
 use geom::Curve3;
-use geom_core::{Bounds, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3};
 use sweep::blend::build::{Blended, fillet_edges};
 use sweep::blend::{BlendDecision, BlendError};
 use sweep::test_support::{assert_naming_totality, at_rest, realized};
@@ -720,7 +721,7 @@ fn the_overrun_carves_at_the_certified_scalar() {
         let v0 = mass_properties(&ibody, tol(), topo::test_support::pinned_resolution(tol()))
             .expect("props");
         let p = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

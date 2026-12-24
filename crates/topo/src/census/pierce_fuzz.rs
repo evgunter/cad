@@ -105,7 +105,7 @@ struct Pair<'b, T: Decide> {
     e: EdgeGeo<T>,
 }
 
-impl<'b, T: Decide> Pair<'b, T> {
+impl<'b, T: crate::props::AtRestPolicy> Pair<'b, T> {
     fn new(body: &'b Body<T>, face: FaceKey, [p0, p1]: [Point3<T>; 2]) -> Self {
         Self {
             body,

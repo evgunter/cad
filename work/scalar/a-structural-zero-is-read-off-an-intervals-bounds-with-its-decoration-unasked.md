@@ -2,11 +2,12 @@
 id: a-structural-zero-is-read-off-an-intervals-bounds-with-its-decoration-unasked
 kind: issue
 title: A structural zero is read off an interval's bounds with its decoration unasked: an uncertified [0, 0] passes plain_constant, structure_bracket and every exact-zero reader built on them
-status: open
+status: closed
 opened: 2026-12-06
 priority: P3
 cost: M
 design: true
+closed: 2026-12-22
 ---
 
 
@@ -93,3 +94,7 @@ Where the requirement lives: both reviewers point at
 conservative answer for a value carrying more than its value; an
 uncertified enclosure carries a domain violation. Then every reader
 above inherits it, and `structure_bracket` is read for the same.
+
+## Closed 2026-12-22
+
+`point_value`, `plain_constant` and `structure_positive` answer for a value that certifies and for no other at `Interval` and over it, so every reader built on them asks. The pin is back in `crates/geom-brep/tests/an_iso_image_holds_its_line.rs`.

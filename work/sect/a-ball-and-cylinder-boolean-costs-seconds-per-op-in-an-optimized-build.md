@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, a-curve-cloned-before-its-speed-meters-first-read-computes-them-again, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube, 9707]
+blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-boolean-builds-one-spline-again-and-computes-its-meters-again, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube, 9707]
 ---
 
 

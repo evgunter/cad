@@ -4,7 +4,8 @@
 
 use core::f64::consts::{PI, TAU};
 
-use geom_core::{Bounds, Interval, Point3, Size, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Size, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::super::{Cover, CoverSpan, ParamWindow, Site};
@@ -71,9 +72,10 @@ fn a_whole_conics_support_is_never_below_its_centres() {
 /// - The `Interval` support over the box holds the support at each
 ///   sampled member, and the box's own is at most the box's width times
 ///   the conic's reach past the members' greatest.
-/// - The `f64` support of a member is within `4` ulps of the conic's
-///   scale of that member's enclosure: `1e-15·scale`, against the
-///   `12·ε` a reader pads each side by, `1.2e-11` at the smallest ε.
+/// - The `f64` support of a member lies in that member's enclosure, which
+///   is at most `16` ulps of the conic's scale wide. So it is
+///   `4e-15·scale` off at most, against the `12·ε` a reader pads each
+///   side by, `1.2e-11` at the smallest ε.
 #[test]
 fn a_whole_conics_support_holds_every_member() {
     let mut rng = fuzz::start("cover::a_whole_conics_support_holds_every_member");
@@ -126,10 +128,15 @@ fn a_whole_conics_support_holds_every_member() {
                 );
                 most = most.max(exact.hi());
                 let at_f64 = whole.support(m);
-                let slack = 4.0 * f64::EPSILON * scale;
                 assert!(
-                    at_f64 >= exact.hi() - slack && at_f64 <= exact.lo() + slack,
+                    exact.lo() <= at_f64 && at_f64 <= exact.hi(),
                     "#{case} tilt {tilt:e}: f64 reads {at_f64}, the member {exact:?}; {}",
+                    fuzz::replay()
+                );
+                let width = exact.hi() - exact.lo();
+                assert!(
+                    width <= 16.0 * f64::EPSILON * scale,
+                    "#{case} tilt {tilt:e}: the member {exact:?} is {width:e} wide; {}",
                     fuzz::replay()
                 );
                 // Every point of the conic is at most the box's support.
@@ -137,7 +144,7 @@ fn a_whole_conics_support_holds_every_member() {
                 let p = c + u_ref * (a * t.cos()) + v_ref * (b * t.sin());
                 let height = (p - Point3::origin()).dot(m);
                 assert!(
-                    height <= over.hi() + slack,
+                    height <= over.hi() + 4.0 * f64::EPSILON * scale,
                     "#{case} tilt {tilt:e}: a point stands {height} past {over:?}; {}",
                     fuzz::replay()
                 );

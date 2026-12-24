@@ -2,7 +2,7 @@
 id: canal
 kind: program
 title: CANAL — a fillet or chamfer along an edge where the band has no closed form
-status: ready
+status: active
 opened: 2026-12-23
 group: kernel/sweep/blend
 prefix: canal/

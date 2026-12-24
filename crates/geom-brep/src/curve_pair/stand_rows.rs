@@ -11,14 +11,17 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use super::on_surface::{Charted, MeetingReach, Met, OnEdge, OnSurface, Shape, SurfaceCurve};
+use super::on_surface::{
+    Charted, MeetSide, MeetingReach, Met, OnEdge, OnSurface, Shape, SurfaceCurve,
+};
 use crate::SurfaceKey;
 use core::f64::consts::{PI, TAU};
 use geom::Curve3;
 use geom_core::{Band, Interval, Point2, Point3, Vec3};
 use test_utils::fuzz;
 
-const ROW: &str = "test_stand_section";
+/// What these rows' side readings are decided under.
+const ROW: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 const BIG: f64 = 2.0;
 const SMALL: f64 = 0.5;
 /// How far each edge's own torus is moved, turned or resized.
@@ -316,7 +319,7 @@ fn met<T: crate::ScalarLanes>(
                 return None;
             };
             let width = (y.map(hi) - y.map(|c| ends(c).0)).norm();
-            m.sided.then(|| (y.map(hi), hi(t), hi(reach) + width))
+            matches!(m.side, MeetSide::Own).then(|| (y.map(hi), hi(t), hi(reach) + width))
         })
         .collect()
 }
@@ -326,7 +329,7 @@ fn alone(x: f64) -> (f64, f64) {
     (x, x)
 }
 fn enclosed(x: Interval) -> (f64, f64) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     (x.lo(), x.hi())
 }
 

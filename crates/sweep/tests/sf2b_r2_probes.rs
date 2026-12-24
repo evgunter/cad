@@ -126,16 +126,7 @@ fn r2_both_cone_nappes_hollow_to_their_closed_forms() {
                     Ok(()),
                     "{what}: tier 3"
                 );
-                let v = topo::test_support::pinned_volume(
-                    "props",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&hollow),
-                        tol,
-                    ),
-                    tol,
-                )
-                .volume;
+                let v = topo::test_support::pinned_volume("props", &hollow, tol).volume;
                 let want = frustum_wall(r0, r1, h);
                 println!(
                     "[r2] {what}: operand {v_out}, wall {v} want {want} delta {}",
@@ -267,11 +258,7 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             arcs, 2,
             "conical wedge {what}: the two moved meridian edges are arcs"
         );
-        let measured = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-            tol,
-        );
+        let measured = topo::test_support::pinned_volume("props", &hollow, tol);
         let want = turn / (2.0 * PI) * frustum_volume(r0, r1, h)
             - frustum_wedge_cavity(r0, r1, h, turn, T);
         println!(
@@ -377,16 +364,7 @@ fn r2_wedge_at_degenerate_turns() {
             tol,
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
-                let v = topo::test_support::pinned_volume(
-                    "props",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&hollow),
-                        tol,
-                    ),
-                    tol,
-                )
-                .volume;
+                let v = topo::test_support::pinned_volume("props", &hollow, tol).volume;
                 let valid = topo::validate_geometric(&hollow, tol);
                 println!(
                     "[r2] wedge {what}: operand {v0}, wall {v}, tier3 {:?}, shells {}",
@@ -473,12 +451,9 @@ fn r2_the_carried_azimuth_survives_both_surfaces_moving() {
         .collect();
     match topo::shell_open(&finished("the operand", pot.clone(), tol), T, &mouth, tol) {
         Ok(topo::Shelled { body: cup, .. }) => {
-            let props = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&cup), tol),
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .expect("props");
+            let props =
+                topo::mass_properties(&cup, tol, topo::test_support::pinned_resolution(tol))
+                    .expect("props");
             println!(
                 "[r2] the opened cup: V {} shells {} tier3 {:?}",
                 props.enclosure.volume,

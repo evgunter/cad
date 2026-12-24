@@ -51,8 +51,8 @@
 //!
 //! - `d ≤ ε` over the piece: the upper end of `|d|`'s range over it
 //!   (`geom_brep::curve_face::carrier_distance::piece_range`) decided in
-//!   the band's zero (`bool_stretch_piece_on`), and `ρ` decided past it
-//!   (`bool_stretch_piece_in_reach`).
+//!   the band's zero (`StretchReadingRead::PieceOn`), and `ρ` decided past it
+//!   (`StretchReadingRead::PieceInReach`).
 //! - `dist(q, ∂) > 3Kε/4` at each point of it: the piece is proved outside
 //!   every meeting's `within` (the order of its ends against each
 //!   `within`'s, proved). Past a meeting's `reach` the point is in no
@@ -94,6 +94,18 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::validate::decide;
+
+geom_core::decisions! {
+    /// What a stretch of an edge reads against a face.
+    pub enum StretchReadingRead {
+        /// A piece is on the face.
+        PieceOn,
+        /// A piece is within reach of the face.
+        PieceInReach,
+        /// Which of two places comes first.
+        Order,
+    }
+}
 
 /// The most pieces of one run the reading places before it holds: each
 /// placement that reads the foot on the trim or in band moves to the
@@ -384,12 +396,12 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
         }
         let hi = p.range.1;
         let on = matches!(
-            decide("bool_stretch_piece_on", Margin::of(hi), band),
+            decide(StretchReadingRead::PieceOn, Margin::of(hi), band),
             Ok(Sign::Zero)
         );
         let in_reach = match self.rho {
             MedialDistance::Bounded(rho) => matches!(
-                decide("bool_stretch_piece_in_reach", Margin::of(rho - hi), band),
+                decide(StretchReadingRead::PieceInReach, Margin::of(rho - hi), band),
                 Ok(Sign::Positive)
             ),
             MedialDistance::Unbounded => true,
@@ -660,13 +672,13 @@ fn proved_order<I, T: Decide>(v: Vec<I>, key: impl Fn(&I) -> T) -> Vec<I> {
 
 /// Whether `s` is proved before `t`.
 fn before<T: Decide>(s: T, t: T) -> bool {
-    compare("bool_stretch_order", s, t) == Some(Sign::Negative)
+    compare(StretchReadingRead::Order, s, t) == Some(Sign::Negative)
 }
 
 /// Whether `s` is proved at or before `t`.
 fn not_after<T: Decide>(s: T, t: T) -> bool {
     matches!(
-        compare("bool_stretch_order", s, t),
+        compare(StretchReadingRead::Order, s, t),
         Some(Sign::Negative | Sign::Zero)
     )
 }

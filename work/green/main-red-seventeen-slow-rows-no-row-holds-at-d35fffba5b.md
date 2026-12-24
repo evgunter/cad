@@ -23,6 +23,8 @@ The last column is the nightly of 2026-12-22 (run 50980679397, `3787c9bca9`). "N
 | `a_narrow_cone_crossing_the_cones_side_builds_with_k_first` | 1e-12 |
 | `a_rod_turned_in_the_tangent_plane_builds_in_every_order` | 1e-12 |
 
+**What one costs with no limit** (ONEROUND, 2026-12-24): `a_rod_turned_in_the_tangent_plane_builds_in_every_order` passes at the default ε in 30 min 56 s, run alone in a cloud session on `1541ba5339` (PR 10260's reviewed head). It took 1,791 s in this nightly, nine seconds under the limit, so it is a seventh at the default ε on a slightly slower runner. It finishes and its answer is right: this one is cost, and no wrong reading.
+
 **The other eleven**, in `sweep` but for the last:
 
 | row | ε | reads | the day before |

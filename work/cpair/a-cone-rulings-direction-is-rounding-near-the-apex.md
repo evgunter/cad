@@ -2,8 +2,10 @@
 id: a-cone-rulings-direction-is-rounding-near-the-apex
 kind: issue
 title: A cone's ruling through a point near the apex takes its direction from the point less the apex, so its rounding tilts it out of its own plane and a debug build panics
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10170
 priority: P2
 cost: C
 ---
@@ -27,6 +29,10 @@ let (u, s) = (1.114_126_844_880_259_3, 2.158_911_485_294_619_6e-8);
 // Panics in a debug build. Wanted: `Outside`, the slant under the face's.
 cell_region(&body, face, (u, u), (s, s), band());
 ```
+
+**Two reviews of PR 10051 met it by chance, on parts read near a cone's apex** (2026-12-23), so it is no rare cell. The cap was `fixtures::cone_cap(α, 1.0)`, turned and moved. The station that panics is the foot of a part, asked of the face's point door by the part reading:
+- 59 of 780 random parts on turned cones (α 20°, 45° and 80°) panicked on that PR, and on its merge base where they were read there;
+- of 20 lines half a band off the cone (four distances from the origin, five slants from 1e-7 to 1e-3), 2 panicked on that PR and 4 on the merge base, which asked more stations a part.
 
 **It does not need PR 9896.** The same call panics with a cone's face placed at the verdict's band, which is what main does.
 

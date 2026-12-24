@@ -9,7 +9,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::*;
-use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Tol, Vec3};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -142,7 +143,7 @@ fn a_coaxial_carrier_is_a_miss_off_the_sphere_and_coaxial_on_it() {
 }
 
 /// **A near-coaxial carrier that comes within the zero band is not a
-/// miss**, at any admissible `K`. The sphere's centre is `0.99·zero`
+/// miss**, at any `K`. The sphere's centre is `0.99·zero`
 /// off the carrier's axis, so the swing `A₁` is in the zero band, and
 /// its mean residual `−1.6e-9` is past the escalation threshold at
 /// `K = 1.5`; the swing carries the residual's top to `−7e-10`, inside
@@ -191,7 +192,7 @@ fn a_tangent_sphere_is_uncertain() {
 /// band's escalation gap (`Err`). Either reading refuses; without its
 /// arm, each pose answers `Miss`.
 ///
-/// **The cull ahead of it** (`curve_face_pose_clearance`): a unit circle
+/// **The cull ahead of it** (`EdgeFacePose::Clearance`): a unit circle
 /// against a unit sphere that far off, whose closed form is as noisy, is
 /// culled `Apart` first, from lengths read off the circle's own points:
 /// a `Miss`, not the meter's refusal.

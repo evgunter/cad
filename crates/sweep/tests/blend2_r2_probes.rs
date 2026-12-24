@@ -48,9 +48,9 @@ const ZONE_SPHERE_HI: usize = SPHERE_HI;
 const ZONE_BORE_LO: usize = BORE_LO;
 const ZONE_BORE_HI: usize = BORE_HI;
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

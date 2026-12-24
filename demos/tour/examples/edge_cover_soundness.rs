@@ -20,7 +20,8 @@
 //!
 //! [`Cover::box_in`]: pncad::geom::cover::Cover::box_in
 use pncad::geom::cover::{BoxAxes, ParamWindow};
-use pncad::geom_core::{Bounds, Interval, Real, Tol};
+use pncad::geom_core::test_support::RawEnds as _;
+use pncad::geom_core::{Interval, Real, Tol};
 
 const SAMPLES: u32 = 512;
 

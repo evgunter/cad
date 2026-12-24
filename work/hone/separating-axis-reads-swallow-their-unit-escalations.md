@@ -34,7 +34,7 @@ certifies, `apart` answers `false`, and the dropped axis is one reason
 the pair was not separated, so the escalation is arguably live. A fix
 probably wants `apart` to splice the undecided-axis logs superseded on a
 `true` answer and normally on `false`, the same shape as `rim_wedge`'s
-`same_circle` loop. `operand_axes`, which collects `planar_axis`
+`same_circle` loop. `face_axes`, which collects `planar_axis`
 results, needs the same look.
 
 ## Slate triage (2026-10-26, CLEAVE)

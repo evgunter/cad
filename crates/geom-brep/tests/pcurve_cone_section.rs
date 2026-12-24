@@ -13,7 +13,8 @@ use geom_brep::{
     EnvelopeStatement, FocalImage, Pcurve, PcurveCache, PcurveCertifyError, chart_pcurve,
     chart_pcurve_over,
 };
-use geom_core::{Affine3, Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Interval, Point3, Real, Vec3};
 
 /// A cone off the origin about a skew axis, given with either axis
 /// sign. The two are the same locus; the cut below lies on the `+axis`

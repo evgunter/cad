@@ -4,6 +4,8 @@ kind: issue
 title: The general offset door keys a moved chart by its surface record, so it refuses to move apart faces of two solids that one record carries
 status: open
 opened: 2026-11-03
+priority: P2
+cost: M
 ---
 
 

@@ -13,7 +13,8 @@
 //! and the cone's row then finds its envelope under the residual.
 use core::f64::consts::{FRAC_PI_4, TAU};
 
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 use std::sync::Arc;
 

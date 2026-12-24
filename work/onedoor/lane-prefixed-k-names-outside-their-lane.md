@@ -54,3 +54,9 @@ root finders left `solid_contain.rs` for
 ladder rows and the wall's `bool_point_in_solid_denom` site (the plane
 arm keeps that name) are `line_quadric_*` (`docs/K-REPORT.md`'s census
 note), so 51 names remain here.
+
+**Update (2026-12-23, `boxes/one-chart-window`):** `sphere_chart_trim`
+and `wrap_rims` are deleted with their names: `bool_sphere_iso_{meridian,
+rim}`, `bool_sphere_trim_{antipode, latitude, period, pole_end,
+pole_interior}` and `bool_wrap_rim` are retired (`docs/K-REPORT.md`), so
+eight fewer names remain here.

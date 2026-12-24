@@ -166,7 +166,8 @@ fn r1_onb_frame_is_orthonormal_at_vertical_normals() {
 
 mod interval_lane {
     use geom_core::interval::Interval;
-    use geom_core::{Bounds, Real, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Real, Vec3};
 
     fn iv(x: f64) -> Interval {
         Interval::from_f64(x)

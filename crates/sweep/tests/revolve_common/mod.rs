@@ -439,16 +439,12 @@ pub fn full_pappus_y(t: &sweep::Revolved<f64>) -> f64 {
 /// so an inverted body reads negative (or is refused) where a Pappus
 /// oracle over the meridian (`full_pappus_y`, unsigned) still reads the
 /// magnitude.
-pub fn measured_volume(body: &Body<f64>) -> f64 {
+pub fn measured_volume(body: &topo::AtRestBody<f64>) -> f64 {
     let tol = geom_core::Tol::witness();
-    topo::mass_properties(
-        &topo::test_support::finished("the measured body", Body::clone(body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap_or_else(|e| panic!("the body measures: {e:?}"))
-    .enclosure
-    .volume
+    topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("the body measures: {e:?}"))
+        .enclosure
+        .volume
 }
 
 /// **The containment suites' probe offset**, in one home.

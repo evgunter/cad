@@ -5,6 +5,14 @@
 
 use crate::body::Body;
 
+geom_core::decisions! {
+    /// What a split's levers are gated on.
+    pub enum SplitLeverRead {
+        /// A carrier is within the lever's gate.
+        CarrierGate,
+    }
+}
+
 /// The direct split run through its join: the scratch body with
 /// every null edge killed, before the finish
 /// (`splitting::through_the_join`).
@@ -72,6 +80,6 @@ pub fn split_carrier_gate<T: geom_brep::ScalarLanes>(
     ),
     crate::SplitReduceError,
 > {
-    tier_two_clean("split_carrier_gate", body);
+    tier_two_clean(SplitLeverRead::CarrierGate.key(), body);
     crate::splitting::carrier_gate_and_sides(body, plane, tol)
 }

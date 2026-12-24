@@ -37,8 +37,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza; the helpers serve `coeffs_bit_identity_interval` too
 
-use geom_core::Bounds;
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{CertifiedBounds, Interval};
 
 pub type Rows = Vec<(String, u64)>;

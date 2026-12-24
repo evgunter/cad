@@ -85,7 +85,12 @@ fn a_pole_crossing_meridian_arc_passes_the_door_on_both_faces() {
     // R1-DOOR-ONLY-END
 }
 
-fn report_tessellate(name: &str, body: &Body<f64>, delta: f64, tol: Tol) {
+fn report_tessellate(
+    name: &str,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    delta: f64,
+    tol: Tol,
+) {
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         mesh::tessellate(
             &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),

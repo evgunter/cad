@@ -26,7 +26,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Bounds, Interval, Mat3, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Interval, Mat3, Point3, Real, Vec3};
 
 fn iv(x: f64) -> Interval {
     Interval::from_f64(x)

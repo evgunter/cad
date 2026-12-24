@@ -39,3 +39,16 @@ long net costs what its parts cost.
 ## Partly read once (2026-12-05, PR 8331)
 
 The chord schedule (`mesh`'s `chords::Schedule`) asks one half-edge's image over many pieces, so PR 8331 reads the net's spans once per half-edge: `geom_brep::Pcurve::speed_reader` builds a `SpeedReader` holding `pcurve_cache::speed::NetSpans` (the net in interval arithmetic and its `span_speed_upper_bounds`), and every piece asks through it. Before that the per-piece rebuild was the 10–20 ms each piece cost on the first graded build's net cells (2–35 s a cell). What this row records is left: each half-edge still builds its table once per tessellation, and nothing memoises it on the net.
+
+## A second reader pays for it (2026-12-23, PR 9891)
+
+`NurbsCurve3::length_upper_bound` (`crates/geom/src/curves/nurbs.rs`)
+builds the same per-span pieces on every ask, at the caller's scalar.
+`topo`'s `region::window_middle` asks it twice for each window a leg's
+crossing of a spline edge leaves unread. In
+`torus_region::tests::a_spline_patch_reaching_a_crest_reads_no_wrong_side`
+that is 5,034 windows at about 1.4 ms each, 7.0 s of the row's 17.5 s
+(opt-level 1). The memoised `speed_upper_bound` is no substitute: it is
+the whole curve's, so the window's reach would be looser where the speed
+varies. The table held on the net, at each scalar asked, serves both
+readers.
