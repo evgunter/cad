@@ -11930,8 +11930,8 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
 /// This is asked of a body still being made, of the edges that moved, and
 /// its answer names the two that meet, for a refusal.
 ///
-/// It says nothing of an edge on a carrier [`reads_carrier`] leaves out,
-/// nor of a second meeting of a line and a curve that share a vertex.
+/// It says nothing of a second meeting of a line and a curve that share a
+/// vertex.
 pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     r#loop: LoopKey,
@@ -12379,7 +12379,8 @@ fn spans_meet<T: geom::StoresFoot>(
     normal: geom_core::Vec3<T>,
     band: Band,
 ) -> RingOuterVerdict {
-    // Two loops share no end: a vertex of both is a contact itself.
+    // The two share no end: a vertex of two loops is a contact itself, and
+    // `loop_own_contact` asks this of no pair that shares one.
     let ends = Some((&[][..], normal));
     match crate::census::meet_unlogged_past(&r.span, &o.span, ends, band) {
         (Err(_), false) => RingOuterVerdict::Disjoint,
