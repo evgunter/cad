@@ -2,8 +2,10 @@
 id: no-row-needs-a-path-on-a-spline-face-led-on-now-that-its-stops-carry-errors
 kind: issue
 title: No row needs a path on a spline face led on, now that its stops carry errors
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10484
 priority: P4
 cost: E
 ---
@@ -23,3 +25,8 @@ What still can need one is a spline face placed at the band: one with a
 collapsed side, an edge used twice, or an edge whose row gives no error. No
 row reads a head on such a face. Either give one a row, or take the leads
 out.
+
+**Closed (2026-12-24): a path beside a side that is a point needs them**, and
+more than eight.
+`path_rows::a_head_from_a_side_that_is_a_point_ends_at_its_leave` is red with
+eight leads. The leads run on in a chain now, as far as the chart's domain.
