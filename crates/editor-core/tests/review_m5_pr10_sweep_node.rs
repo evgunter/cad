@@ -12,9 +12,8 @@
 
 use crate::fixture;
 
-use editor_core::{
-    CancelToken, EvalOptions, Formula, Node, PathFault, ProfileDoc, ProgramRefusal, evaluate,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Formula, Node, PathFault, ProfileDoc, ProgramRefusal};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 

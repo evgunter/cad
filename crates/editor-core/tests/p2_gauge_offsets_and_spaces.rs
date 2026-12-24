@@ -15,9 +15,10 @@ use std::sync::Arc;
 use crate::fixture;
 use crate::p2_gauges::{body_of, pinned, seat, seat_on, set_pin};
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CapEnd, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
-    FreeValue, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, VarName, evaluate,
+    FreeValue, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, VarName,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, insert, len, on_frame, run, solve, step};

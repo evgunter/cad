@@ -22,11 +22,12 @@ use std::sync::Arc;
 use crate::fixture;
 use crate::wire::doctored;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CapEnd, Coord, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
     FreeValue, FreeVar, Maintenance, MateRef, MeasurePrimitive, Node, PartResolver, PersistError,
     ProfileDoc, ProfileProgram, RecipeNodeId, SitedFace, StableName, TargetAxis, ValuePayload,
-    VarId, VarName, apply, apply_replayed, evaluate, load, product, save,
+    VarId, VarName, apply, apply_replayed, load, product, save,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, head_at, insert, len, offset_of, on_frame, run, solve, step};

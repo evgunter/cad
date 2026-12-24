@@ -23,11 +23,12 @@ use crate::fixture::round_trip::{composed, identity, same_up_to_ids};
 use crate::fixture::{desc, insert, len, on_frame, prism_edges, square};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box, seed_env};
 use editor_core::persist::SnapshotError;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DocumentId, EditError, EvalError, EvalOptions,
     Evaluation, Formula, FreeVar, InlineError, Maintenance, Node, NodeErrorKind, NodeStanding,
     PersistError, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId,
-    VarName, apply, evaluate, inline, load, save, split,
+    VarName, apply, inline, load, save, split,
 };
 use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymRules, Tol};

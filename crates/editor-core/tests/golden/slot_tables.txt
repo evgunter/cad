@@ -53,6 +53,11 @@ Chamfer { distance: #0, selection: @0 }
 Shell { thickness: #0, open: @0 }
   #0 ShellThickness
   @0 Operand(Open)
+Draft { walls: @0, neutral: @1, pull: @2, angle: #0 }
+  #0 DraftAngle
+  @0 Operand(Walls)
+  @1 Operand(Neutral)
+  @2 Operand(Pull)
 Split { target: @0, tool: @1 }
   @0 Operand(Target)
   @1 Operand(Tool)

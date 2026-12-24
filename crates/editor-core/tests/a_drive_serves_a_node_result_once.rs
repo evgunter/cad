@@ -14,9 +14,9 @@ use crate::m10_8_r2_probes_interval::{pad_first_leg_by_angle, splitting_scale};
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::eval::testing::Store;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, MemoDial, NodeStanding, PriorRefusal, ProfileDoc,
-    evaluate,
 };
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};

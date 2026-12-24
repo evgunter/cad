@@ -20,12 +20,12 @@ use crate::fixture::{self, ang, fname, len};
 use editor_core::eval::bound_pose;
 use editor_core::mate::face_chart_slides;
 use editor_core::pose::{PoseConstruction, PoseDef};
+use editor_core::test_support::evaluate;
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, Coord, Dimension, DocEdit, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, Mate, MateFault, Node, NodeErrorKind,
     NodeStanding, OnFace, Operand, OperandSlot, Orientation, Placed, PoseValue, ProfileDoc,
     RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis, ValuePayload, VarName, draw_on_face,
-    evaluate,
 };
 use geom_core::{RigidMotion, Tol};
 

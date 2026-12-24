@@ -17,10 +17,10 @@
 
 use crate::fixture::{self, Recorder, len, square};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, Held,
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
-    evaluate,
 };
 use geom_core::{Interval, Sym, Tol};
 

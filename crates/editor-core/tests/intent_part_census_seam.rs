@@ -15,9 +15,10 @@
 
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{in_world, insert, insert_pinned, len, on_frame, pin, square};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AtRestEvidence, CancelToken, CarriedAtRestFinding, CarriedInterference, CheckEvidence,
-    EvalOptions, Evaluation, Frame, InterferenceFinding, Node, ProfileDoc, RecipeNodeId, evaluate,
+    EvalOptions, Evaluation, Frame, InterferenceFinding, Node, ProfileDoc, RecipeNodeId,
 };
 use geom_core::Tol;
 

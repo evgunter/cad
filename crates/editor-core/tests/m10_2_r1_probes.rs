@@ -16,12 +16,13 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, Dimension, DocEdit, DocumentId, EditError,
     EntityKind, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, GeomPred, LoopProgram,
     MeasurePrimitive, NamePat, Node, NodeErrorKind, PersistError, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector, SnapshotError, StableName,
-    SurfaceKindSet, ValuePayload, VarName, apply, evaluate, face_frame, load, save, select_where,
+    SurfaceKindSet, ValuePayload, VarName, apply, face_frame, load, save, select_where,
     vertex_position,
 };
 use fixture::{ang, len, len2, scl};

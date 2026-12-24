@@ -14,9 +14,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{self, is_empty};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, EntityKind, EvalOptions, Evaluation, Node, Operand, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, VarId, evaluate,
+    RecipeNodeId, RoleSeg, StableName, VarId,
 };
 use fixture::{insert, len, on_frame, table};
 use geom_core::Tol;

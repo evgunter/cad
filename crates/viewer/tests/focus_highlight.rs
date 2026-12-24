@@ -934,7 +934,7 @@ fn a_parts_wall_is_no_wall_of_the_hosts_step_whatever_its_ids() {
         },
         tol,
     );
-    let eval = pncad::document::evaluate(
+    let eval = editor_core::test_support::evaluate(
         &host,
         None,
         &pncad::document::CancelToken::new(),
@@ -1023,7 +1023,7 @@ fn a_merged_wall_lights_whole_and_is_counted() {
         },
         tol,
     );
-    let eval = pncad::document::evaluate(
+    let eval = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),

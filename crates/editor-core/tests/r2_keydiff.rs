@@ -13,9 +13,10 @@
 use crate::fixture;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, FreeVar, Node,
-    ProfileDoc, ProfileProgram, RecipeNodeId, VarName, apply, evaluate,
+    ProfileDoc, ProfileProgram, RecipeNodeId, VarName, apply,
 };
 use fixture::len;
 use geom_core::Tol;

@@ -11,10 +11,10 @@
 use std::collections::BTreeSet;
 
 use crate::fixture::len;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
     ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StableName, ValuePayload, VarName,
-    evaluate,
 };
 use geom_core::Tol;
 
