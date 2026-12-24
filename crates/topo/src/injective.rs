@@ -3175,6 +3175,15 @@ fn parts(
 /// the zero strictly on the enclosure's side, but those within the
 /// conceded first-order terms: a point whose distance off `ψ` is within
 /// the band of the zero's own.
+///
+/// **What is conceded, in all**: `ε·(1 + 1/(4K))`. The zero lies off `ψ` by
+/// no more than ε, and the rate left over carries the face past it by no more
+/// than `ε/(4K)`, since tier 3 decided that rate zero and the second order
+/// past the band at one lever
+/// (`geom_brep::dihedral::folded_lever_arm`), at its stations. The two are not
+/// summed: the zero is the shared edge, whose own error is held within ε
+/// separately, and the depth is the one distance by which the rest can win
+/// (`crates/topo/README.md`, "A side is read at the order of contact").
 fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
     let axis = match &p.zero {
         Zero::Side(s, _) => {
