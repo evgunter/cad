@@ -141,6 +141,8 @@ impl Lean {
         match self {
             Self::With => [true, false],
             Self::Against => [false, true],
+            Self::Parallel if mutant() == 30 => [true, true],
+            Self::Both if mutant() == 30 => [false, false],
             Self::Parallel => [false, false],
             Self::Both => [true, true],
         }
@@ -605,6 +607,7 @@ fn planar_face<T: topo::AtRestPolicy + Decide>(
     // into one frame, never composed into the space.
     let at = topo::readback::face_pose(body.body(), f).map_err(|_| unresolved())?;
     let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
+    let normal = if mutant() == 29 { at.axis } else { normal };
     let normal = geom_core::UnitVec3::new(normal, query::POSE_UNIT_NORM, Band::linear(tol)?)
         .map_err(|_| unresolved())?;
     Ok(PlanarFace {
@@ -637,15 +640,22 @@ fn leans<T: topo::AtRestPolicy + Decide>(
     for (run, wanted) in [read.with, read.against].into_iter().zip(lean.ways()) {
         let decided = geom_brep::extent::decide_between(
             names,
-            geom_core::Margin::of(run.below),
-            geom_core::Margin::of(run.above),
+            geom_core::Margin::of(if mutant() == 26 { run.above } else { run.below }),
+            geom_core::Margin::of(if mutant() == 27 { run.below } else { run.above }),
             band,
         );
         match decided {
+            Ok(decided) if mutant() == 36 && decided.sign == Sign::Positive && !wanted => {}
             Ok(decided) if (decided.sign == Sign::Positive) != wanted => return Ok(false),
             Ok(_) => {}
             Err(source) => undecided = undecided.or(Some(source)),
         }
+    }
+    if mutant() == 24 {
+        return Ok(true);
+    }
+    if mutant() == 25 {
+        return Ok(undecided.is_none());
     }
     match undecided {
         None => Ok(true),
@@ -750,6 +760,7 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
                     // The pull is read into the candidate's own frame.
                     let pull = match framed.relative(on) {
                         Ok(None) => *pull,
+                        Ok(Some(_)) if mutant() == 28 => *pull,
                         Ok(Some(map)) => map.turn(*pull),
                         Err(error) => {
                             return Err(SelectRefusal::Frame {
@@ -940,4 +951,15 @@ mod census {
             panic!("{report}");
         }
     }
+}
+
+/// REVIEW PROBE: the mutant the run asks for (0 is the code as written).
+fn mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("LEAN_MUTANT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    })
 }

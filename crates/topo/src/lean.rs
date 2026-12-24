@@ -115,7 +115,7 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
     // The readings below take the normal the face's sense is told
     // against, which on a cone points off its axis on either nappe, so the
     // pull is turned where the material is on that normal's side.
-    let with = if view.sense().same_sense() {
+    let with = if view.sense().same_sense() || mutant() == 1 {
         pull.get()
     } else {
         -pull.get()
@@ -127,6 +127,12 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
             above: run_above(body, face, normals(e)?, &cover, e, band),
         })
     };
+    if mutant() == 2 {
+        return Ok(FaceLean {
+            with: one_way(-with)?,
+            against: one_way(with)?,
+        });
+    }
     Ok(FaceLean {
         with: one_way(with)?,
         against: one_way(-with)?,
@@ -145,6 +151,9 @@ fn points_of<T: geom_brep::ScalarLanes>(
     // face: one missed lowers the bound from below, which leaves more
     // undecided.
     let mut points = face_crests(body, view.key(), &[e, -e], band);
+    if mutant() == 17 {
+        points.clear();
+    }
     for member in view.boundary() {
         match member {
             BoundaryMember::Isolated { point, .. } => points.push(point),
@@ -152,6 +161,9 @@ fn points_of<T: geom_brep::ScalarLanes>(
                 let Some(curve) = edge.certified() else {
                     continue;
                 };
+                if mutant() == 18 {
+                    continue;
+                }
                 let (t0, t1) = curve.params();
                 points.extend((0..=STEPS).map(|k| {
                     let part = T::integer(k) / T::integer(STEPS);
@@ -201,7 +213,15 @@ fn at<T: Real>(
         Surface::Cylinder { frame, radius } => {
             let r = radius.get();
             let n = off_axis(frame.axis(), x - frame.origin()) * (T::one() / r);
-            bend(n, r, off_axis(frame.axis(), e).norm_squared())
+            bend(
+                n,
+                r,
+                if mutant() == 20 {
+                    T::one()
+                } else {
+                    off_axis(frame.axis(), e).norm_squared()
+                },
+            )
         }
         Surface::Sphere { frame, radius } => {
             let r = radius.get();
@@ -215,7 +235,11 @@ fn at<T: Real>(
             // The nappe is the sign of the height, and the height over
             // the radius is that sign over the tangent.
             let slope = from_apex.dot(frame.axis()) * (sin / cos) / rho;
-            let n = out * (cos / rho) - frame.axis() * (sin * slope);
+            let n = if mutant() == 15 {
+                out * (cos / rho) + frame.axis() * (sin * slope)
+            } else {
+                out * (cos / rho) - frame.axis() * (sin * slope)
+            };
             if !(is_finite_length(n.x) && is_finite_length(n.y) && is_finite_length(n.z)) {
                 return None;
             }
@@ -224,10 +248,12 @@ fn at<T: Real>(
             let steep = (T::one() - n.dot(e).powi(2)).max(T::zero()).sqrt();
             let (n, mut bend) = bend(
                 n,
-                rho / cos * steep,
+                if mutant() == 41 { rho / cos } else { rho / cos * steep },
                 off_axis(frame.axis(), e).norm_squared(),
             );
-            bend.sine = off_apex.select_le_zero(T::zero(), bend.sine);
+            if mutant() != 14 {
+                bend.sine = off_apex.select_le_zero(T::zero(), bend.sine);
+            }
             (n, bend)
         }
         Surface::Torus { frame, ring } => {
@@ -238,7 +264,11 @@ fn at<T: Real>(
             // its hole.
             bend(
                 (x - spine) * (T::one() / minor),
-                minor.min(major - minor),
+                if mutant() == 19 {
+                    minor
+                } else {
+                    minor.min(major - minor)
+                },
                 T::one(),
             )
         }
@@ -272,11 +302,22 @@ fn run_below<T: Real>(surface: &Surface<T>, points: &[Point3<T>], e: Vec3<T>, ba
             // Toward the pull's square every direction is as steep, and
             // the steepest line's own length is lost to its scale.
             let square = T::from_f64(0.75) - sine.powi(2);
-            let extent = square.select_le_zero(rise.max(across), rise);
+            let extent = match mutant() {
+                5 => rise.max(across),
+                31 => rise,
+                _ => square.select_le_zero(rise.max(across), rise),
+            };
             let straight = sine * extent;
             let two = T::from_f64(2.0);
             let bent = sine.powi(2) * arm / (two * fall);
-            let run = (two * fall * extent - sine * arm).select_le_zero(straight, bent);
+            let run = match mutant() {
+                4 => straight,
+                32 => bent,
+                _ => (two * fall * extent - sine * arm).select_le_zero(straight, bent),
+            };
+            if mutant() == 3 {
+                return Some(run.abs());
+            }
             Some(sine.select_le_zero(T::zero(), run))
         })
         .fold(T::zero(), T::max)
@@ -303,8 +344,16 @@ fn run_above<T: geom_brep::ScalarLanes>(
     let sine = sine.max(T::zero()).min(T::one());
     let (lo, hi) = cover.range_along(e);
     let (_, radius) = cover.ball();
-    let straight = sine * ((hi - lo) + sine * radius * T::from_f64(4.0));
+    let straight = if mutant() == 6 {
+        sine * (hi - lo)
+    } else {
+        sine * ((hi - lo) + sine * radius * T::from_f64(4.0))
+    };
+    let bent = if mutant() == 7 { None } else { bent };
     let run = match bent {
+        Some(Bent { displaced, .. }) if mutant() == 22 && is_finite_length(displaced) => {
+            straight.min(displaced)
+        }
         // Read up to 45° past the silhouette, where the bound is within
         // twice the truth.
         Some(Bent { displaced, of }) if is_finite_length(displaced) => {
@@ -312,6 +361,9 @@ fn run_above<T: geom_brep::ScalarLanes>(
         }
         _ => straight,
     };
+    if mutant() == 8 {
+        return run;
+    }
     run + past
 }
 
@@ -445,10 +497,18 @@ fn greatest<T: geom_brep::ScalarLanes>(
             square,
         } => {
             let whole = square.sqrt();
-            let sine = support(from, along).map_or(whole, |most| whole.min(most / radius));
+            let sine = if mutant() == 9 {
+                whole
+            } else {
+                support(from, along).map_or(whole, |most| whole.min(most / radius))
+            };
             Greatest {
-                bent: Some(Bent {
-                    displaced: half * radius * sine.powi(2) / (square - sine.powi(2)),
+                bent: (mutant() != 40).then_some(Bent {
+                    displaced: if mutant() == 13 {
+                        half * radius * sine.powi(2) / square
+                    } else {
+                        half * radius * sine.powi(2) / (square - sine.powi(2))
+                    },
                     of: square,
                 }),
                 ..of(sine)
@@ -469,10 +529,26 @@ fn greatest<T: geom_brep::ScalarLanes>(
             // more than the tolerance.
             let eps = band.zero_width().at::<T>();
             let none = -T::one();
-            let whole = (hi - eps)
-                .select_le_zero(none, opening)
-                .max((-lo - eps).select_le_zero(none, mirror));
-            let nearest = lo.max(-hi).max(T::zero()) * slope;
+            let (opening, mirror) = if mutant() == 16 {
+                (mirror, opening)
+            } else {
+                (opening, mirror)
+            };
+            let whole = if mutant() == 43 {
+                opening.max(mirror)
+            } else {
+                (hi - eps)
+                    .select_le_zero(none, opening)
+                    .max((-lo - eps).select_le_zero(none, mirror))
+            };
+            if mutant() == 10 {
+                return of(whole);
+            }
+            let nearest = if mutant() == 34 {
+                hi.max(-lo) * slope
+            } else {
+                lo.max(-hi).max(T::zero()) * slope
+            };
             of(support(apex, along).map_or(whole, |scaled| {
                 let sine = scaled.select_le_zero(T::zero(), scaled / nearest);
                 if is_finite_length(sine) {
@@ -491,20 +567,36 @@ fn greatest<T: geom_brep::ScalarLanes>(
             // cover-reader: refuses — the window's patch of the unit sphere
             // holds the face's normals, and a looser one leaves more
             // undecided.
-            let patch = bounded_chart_window(body, face, RowAllowance::none())
+            let allowance = if mutant() == 37 {
+                RowAllowance::decided_within(band.zero_width())
+            } else {
+                RowAllowance::none()
+            };
+            let patch = bounded_chart_window(body, face, allowance)
                 .and_then(|window| Some((window.u?.turn.window(), window.v?.window())))
                 .and_then(|(u, v)| Cover::patch(&frame, (T::zero(), T::one()), u, v));
             let Some(patch) = patch else {
                 return of(T::one());
             };
+            if mutant() == 11 {
+                return of(T::one());
+            }
             let sine = patch.support(e) - (frame.origin() - Point3::origin()).dot(e);
             let inner = major - minor;
             // The steepest line runs round the axis by at most this
             // square, and bends the other way at most as the hole does.
             let left = T::one() - sine.powi(2);
-            let round = round / left;
-            let bend = (T::one() - round) / minor - round / inner;
-            let displaced = half * sine.powi(2) / (bend * left.max(T::zero()).sqrt());
+            let round = if mutant() == 21 { round } else { round / left };
+            let bend = if mutant() == 12 {
+                (T::one() - round) / minor
+            } else {
+                (T::one() - round) / minor - round / inner
+            };
+            let displaced = if mutant() == 46 {
+                half * sine.powi(2) / bend
+            } else {
+                half * sine.powi(2) / (bend * left.max(T::zero()).sqrt())
+            };
             // The stored window can stand off the face's own by the
             // tolerance, a strip that turns by that over the tightest
             // radius.
@@ -515,8 +607,23 @@ fn greatest<T: geom_brep::ScalarLanes>(
                     displaced: bend.select_le_zero(T::one() / T::zero(), displaced),
                     of: T::one(),
                 }),
-                past: eps.powi(2) / minor.min(inner),
+                past: if mutant() == 35 {
+                    T::zero()
+                } else {
+                    eps.powi(2) / minor.min(inner)
+                },
             }
         }
     }
+}
+
+/// REVIEW PROBE: the mutant the run asks for (0 is the code as written).
+pub(crate) fn mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("LEAN_MUTANT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    })
 }
