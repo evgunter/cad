@@ -784,7 +784,7 @@ fn a_near_coincident_pair_at_a_corner_refuses_typed() {
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            }) if diag.predicate == Some(topo::FanRead::Parallel.key())
+            }) if diag.predicate == Some(topo::FanRead::Parallel.erased())
                 && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
         );
         assert!(
