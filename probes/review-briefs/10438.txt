@@ -23,6 +23,6 @@ Falsify:
 
 These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the base before you count it; main has a few known ones.
 
-Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10438-*` in your own directory. Don't run whole suites beyond topo's fast set; build `sweep` only for the PR's own rows. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Put all scratch tests in one build and switch mutants at run time. Keep scratch files named `r10438-*` in your own directory. Don't run whole suites beyond topo's fast set; build `sweep` only for the PR's own rows. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
 
 The report is one message under 1,300 words, headed "Review report, PR 10438". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
