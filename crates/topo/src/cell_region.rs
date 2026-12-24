@@ -1087,7 +1087,9 @@ pub(crate) enum ClearedBy {
 ///   elsewhere. `m` falls as `|θ|` grows from `0` to `π`, so those angles
 ///   are one interval about `0`, or the whole turn: a disc, or a belt
 ///   round the nappe, and either is connected.
-/// - **A spindle sheet, a spline, a fitted surface**: not read.
+/// - **An elliptic cylinder, a spheroid, a spindle sheet, a spline, a fitted
+///   surface**: not read. A ball between the two flat sides of a thin oval
+///   wall cuts it in two pieces.
 pub(crate) fn cuts_in_one_piece(
     surface: &Surface<Interval>,
     piece: &NearPiece,
@@ -1108,7 +1110,11 @@ pub(crate) fn cuts_in_one_piece(
                     clear_at_band(CellRegionRead::ApexPlaneGap, height, radius, band)
                 })
         }
-        SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => false,
+        SurfaceKind::EllipticCylinder
+        | SurfaceKind::Spheroid
+        | SurfaceKind::Spindle
+        | SurfaceKind::Nurbs
+        | SurfaceKind::Approx => false,
     }
 }
 

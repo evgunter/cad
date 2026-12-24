@@ -2133,6 +2133,16 @@ pub enum ValidationError {
         /// The escalation, carrying its margin.
         source: Indeterminate,
     },
+    /// **Tier 3, one region per face, on a kind no door reads yet**: the
+    /// point-in-face door has no arm for the face's surface, so neither a
+    /// surface cycle's side of another nor a chart singularity's side of
+    /// the face is read. A limit of the kernel: the face may be sound.
+    FaceRegionUnbuilt {
+        /// The face.
+        face: FaceKey,
+        /// Its surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// **Tier 3, one region per face, on a torus**: the face's essential
     /// surface cycles (those whose joint elements compose to a nonzero
     /// deck element, [`crate::surface_boundary::surface_cycle_windings`]) are not a
@@ -3263,6 +3273,9 @@ impl fmt::Display for StaleDeclaration {
 /// paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WedgeCheck {
+    /// A face of a kind whose curvature is not read yet
+    /// ([`geom_brep::WedgeRung::Kind`]): a kernel gap, not a defect.
+    Kind(geom::SurfaceKind),
     /// The folded lever arm the first-order wedge is metered at: whether
     /// the edge is [`geom_brep::DIHEDRAL_ARM_CLAUSE`]
     /// ([`geom_brep::DIHEDRAL_ARM`]).
@@ -3330,6 +3343,7 @@ impl WedgeCheck {
             geom_brep::WedgeRung::Normal => Self::Normal,
             geom_brep::WedgeRung::Image => Self::Image,
             geom_brep::WedgeRung::Span => Self::Span,
+            geom_brep::WedgeRung::Kind(kind) => Self::Kind(kind),
             geom_brep::WedgeRung::Arm => Self::Arm,
             geom_brep::WedgeRung::Wedge => Self::Dihedral,
             geom_brep::WedgeRung::Sign => Self::Sign,
@@ -3340,8 +3354,17 @@ impl WedgeCheck {
     }
 
     /// What could not be decided, in the words of a person at the viewer.
-    fn lead(self) -> &'static str {
-        match self {
+    fn lead(self) -> std::borrow::Cow<'static, str> {
+        if let Self::Kind(kind) = self {
+            return format!(
+                "how two faces meet at an edge could not be read: one of them is on a {}, whose \
+                 curvature the kernel does not read yet",
+                kind.word()
+            )
+            .into();
+        }
+        let lead: &'static str = match self {
+            Self::Kind(_) => unreachable!("answered above"),
             Self::Arm => geom_core::undecided!(concat!(
                 "whether an edge is ",
                 geom_brep::dihedral_arm_clause!()
@@ -3382,7 +3405,8 @@ impl WedgeCheck {
                 "which side of an edge the material of its two smoothly meeting faces lies \
                  on could not be read consistently along it"
             }
-        }
+        };
+        lead.into()
     }
 
     /// **This decision's one ending for an undecided `cause`**, as the
@@ -3402,6 +3426,8 @@ impl WedgeCheck {
             Self::Image => End::NotYet(arm),
             // No bound across the spans yet: a limit of the kernel.
             Self::Span => End::NotYet(arm),
+            // No curvature read on the kind yet: a limit of the kernel.
+            Self::Kind(_) => End::NotYet(arm),
             Self::Dihedral => End::Sized(WEDGE, arm),
             // A corner's class decided, its sign did not: the signed
             // wedge has the class's magnitude wherever the walk runs along
@@ -4176,6 +4202,7 @@ pub(crate) fn classify_certify(
         CertifyError::PlaneNurbs(P::CarrierEnclosure(_))
         | CertifyError::AnalyticRung3(A::CarrierEnclosure(_)) => CARRIER_ENCLOSURE,
         CertifyError::Unimplemented
+        | CertifyError::KindUnbuilt { .. }
         | CertifyError::Row {
             refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
             ..
@@ -4241,6 +4268,7 @@ pub(crate) fn classify_certify(
                 (crate::pcurves::PENDING_SURFACE_RECOURSE.into(), Err(Aborts))
             }
             CertifyError::Unimplemented
+            | CertifyError::KindUnbuilt { .. }
             | CertifyError::Row {
                 refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
                 ..
@@ -4551,6 +4579,7 @@ pub(crate) fn classify_mass_props(
             // words say; the face's own standing aborts on it as a payload
             // that mixes classes, which a reader at rest does not.
             P::Unimplemented
+            | P::KindUnbuilt { .. }
             | P::NotIsoRectangle { .. }
             | P::NappeSpanning
             | P::NotOneChartBranch { .. }
@@ -5206,6 +5235,17 @@ fn classify_chart_region(
             "a face reaches a pole, apex or fold of its surface",
             "Recourse: keep the contact clear of the surface's pole, apex or fold",
         ),
+        ChartRegionError::KindUnbuilt { kind } => {
+            return (
+                format!(
+                    "whether two faces on one {} overlap is not read yet; the faces are valid",
+                    kind.word()
+                )
+                .into(),
+                NOT_YET_ENDING.into(),
+                Ok(Refusal::Limit),
+            );
+        }
         ChartRegionError::CarrierTilt => (
             "the two faces' surfaces drift apart across the contact",
             "Recourse: move the parts so the two faces lie exactly on each other",
@@ -5412,7 +5452,7 @@ type FlatLoops<T> = Vec<(
 fn singularity_noun(point: geom_brep::chart_singularity::Singularity) -> &'static str {
     match point {
         geom_brep::chart_singularity::Singularity::North
-        | geom_brep::chart_singularity::Singularity::South => "a pole of a sphere",
+        | geom_brep::chart_singularity::Singularity::South => "a pole of a sphere or a spheroid",
         geom_brep::chart_singularity::Singularity::Apex => "the apex of a cone",
         geom_brep::chart_singularity::Singularity::SheetApexUp
         | geom_brep::chart_singularity::Singularity::SheetApexDown => "an apex of a spindle sheet",
@@ -6130,6 +6170,13 @@ impl ValidationError {
                 ),
                 tail(&cycles_nest_end(&source.margin).render(door))
             ),
+            Self::FaceRegionUnbuilt { kind, .. } => write!(
+                f,
+                "which side of its boundary a {} face lies on is not read yet; the face may be \
+                 sound{}",
+                kind.word(),
+                tail(&NOT_YET_ENDING)
+            ),
             Self::EssentialCyclesUnpaired { .. } => write!(
                 f,
                 "a face on a torus has boundary loops running round the torus that are not \
@@ -6568,6 +6615,7 @@ impl ValidationError {
                 .incidence_read()
                 .map_or(Err(Aborts), |read| read.standing(rest)),
             Self::VolumeUncomputable { source, .. } => classify_mass_props(source, rest).standing,
+            Self::FaceRegionUnbuilt { .. } => Ok(Refusal::Limit),
             Self::VolumeSignUnresolved { limit, .. } => limit.end().standing(rest),
             Self::ShellRoleUndecided { error, .. } => shell_role_standing(error),
             Self::OrientationUndecided { reading, .. } => match reading {
@@ -9948,14 +9996,15 @@ pub(crate) fn tier3_local_checks_marked<
         let side = geom_brep::props::boundary_material_sign_holding(surface, &loops, &held, band);
         // A cylinder or sphere face whose trims no closed form reads is
         // read through the rotational lane, over the same chart images
-        // and wrap tips (`quad_lane::material_sign`). A sphere face none
-        // of whose loops bounds area is the whole surface, signed by its
+        // and wrap tips (`quad_lane::material_sign`). A face on a chart
+        // closed over its poles none of whose loops bounds area is the
+        // whole surface, signed by its
         // sense (DESIGN `[topology.tiers]`): there is nothing to read
         // against the bit. A refusal or escalation of the lane leaves
         // the face exempt, as a closed form's does (the posture above;
         // the arm is outside `escalation-discards.sh`'s shape).
         let mut lane_side = || {
-            if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
+            if flat.is_empty() && surface.closes_over_poles() {
                 return None;
             }
             let lane = <T as crate::props::AtRestPolicy>::quad_lane()?;
@@ -9968,7 +10017,7 @@ pub(crate) fn tier3_local_checks_marked<
                 Err(_) => None,
             }
         };
-        if matches!(surface, Surface::Sphere { .. } | Surface::Cone { .. }) {
+        if !sheet && !geom_brep::chart_singularity::singular_points(surface).is_empty() {
             flattened.insert(face_key, full);
         }
         match side {
@@ -10200,7 +10249,13 @@ pub(crate) fn tier3_local_checks_marked<
                     // The door's boundary reading in band is the same
                     // distance, so it carries the boundary's ending; any
                     // other reading in band is the side's.
-                    Err(diag) => {
+                    Err(crate::one_region::SideRefused::Kind(kind)) => {
+                        let unbuilt = ValidationError::FaceRegionUnbuilt { face, kind };
+                        if !errors.contains(&unbuilt) {
+                            errors.push(unbuilt);
+                        }
+                    }
+                    Err(crate::one_region::SideRefused::InBand(diag)) => {
                         let reading = if diag.decided::<geom::CarrierRead>().is_some()
                             || diag.decided::<geom_brep::SpanRead>().is_some()
                         {
@@ -10564,7 +10619,13 @@ pub(crate) fn tier3_local_checks_marked<
     // statement's reading.
     // ------------------------------------------------------------------
     let inverted: Vec<FaceKey> = orientation_refused(&errors).collect();
-    errors.extend(crate::one_region::region_errors(body, band, &inverted));
+    for error in crate::one_region::region_errors(body, band, &inverted) {
+        // A kind with no door is said once a face, and check 6's singular
+        // points may have asked it already.
+        if !matches!(error, ValidationError::FaceRegionUnbuilt { .. }) || !errors.contains(&error) {
+            errors.push(error);
+        }
+    }
 
     // ------------------------------------------------------------------
     // Tier 3, check 10: a solid's shells bound winding 0 or 1
@@ -16864,7 +16925,7 @@ mod tests {
                 classify_certify(&collapsed, REST).0.to_owned(),
             ),
             ("certify, definite", collapsed.to_string()),
-            ("check 4, undecided", WedgeCheck::Arm.lead().to_owned()),
+            ("check 4, undecided", WedgeCheck::Arm.lead().into_owned()),
             (
                 "check 4, definite",
                 no_arm.render(geom_brep::recourse::Reading::AtRest),

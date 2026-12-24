@@ -710,7 +710,7 @@ impl PointInSolidError {
             }
             Self::KindUnsupported { .. } => {
                 "the instance carries a face kind the point-in-solid door does not serve \
-                 (a spline surface), so its material cannot be probed"
+                 yet, so its material cannot be probed"
             }
             Self::PendingFace { .. } => {
                 "a face of the instance has no surface yet, so its material cannot be probed"
@@ -5057,6 +5057,10 @@ fn volume_refusal(
             source,
         },
         M::PendingFace { face } => PointInSolidError::PendingFace { face },
+        M::Face {
+            face,
+            source: P::KindUnbuilt { kind },
+        } => PointInSolidError::KindUnsupported { face, kind },
         M::NoOutline(no) => no_outline(no),
         M::Band { .. }
         | M::RingOnCurvedFace { .. }

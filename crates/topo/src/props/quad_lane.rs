@@ -2481,6 +2481,23 @@ fn held_poles<T: Decide>(
 
 #[cfg(test)]
 mod tests {
+    /// **A spheroid is carried as every analytic kind is**: its centre
+    /// moved and its axis, seam and radii kept, so a body holding one is
+    /// not reported as a carrier with no datum to move.
+    #[test]
+    fn a_translated_spheroid_is_the_same_spheroid_elsewhere() {
+        use geom_core::{Point3, Vec3};
+        let frame = geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x());
+        let of = |frame| geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let by = Point3::new(0.25, -1.0, 4.0);
+        let moved = super::translated_surface(&of(frame), by).expect("an analytic kind");
+        let want = of(frame.with_origin(Point3::new(0.75, 3.0, -1.0)));
+        assert!(moved.shares_content_by(&want, |x, y| x == y), "{moved:?}");
+    }
+
     /// **A sphere face a loop of which passes a pole reads no side, and
     /// is not assembled** ([`super::material_sign`]): a meridian from the
     /// north pole, with no stored image to assemble. The same loop clear

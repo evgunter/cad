@@ -37,36 +37,55 @@
 //! | cylinder | `(ρ² − r²)/2r` | `w/r` |
 //! | cone | `ρ·cos α − \|h\|·sin α` | `(w/ρ)·cos α − axis·copysign(sin α, h)` |
 //! | torus, spindle (`R` signed) | `((ρ − R)² + h² − r²)/2r` | `((ρ − R)·(w/ρ) + axis·h)/r` |
-//! | spheroid, elliptic cylinder | `G/\|g\|` | `g/\|g\| − G·(M g)/\|g\|³` |
+//! | spheroid (radii `a`, `c`) | `max(F, ρ − a, \|h\| − c)`, `F = G/\|g\|` | `g/\|g\| − G·(M g)/\|g\|³`, `F`'s |
+//! | elliptic cylinder (semi-axes `a`, `b`) | `max(F, \|x\| − a, \|y\| − b)`, `F = G/\|g\|` | `F`'s, as the spheroid's |
 //!
 //! A stretched quadric's natural form is a pure number:
-//! `G = (ρ²/a² + h²/c² − 1)/2` on a spheroid of radii `a` and `c`, and
-//! `G = (x²/a² + y²/b² − 1)/2` on an elliptic cylinder of semi-axes `a`
-//! and `b`, `x` and `y` the components along its frame. Its gradient `g`
-//! is no unit vector on the surface, so the residual is `G` over `|g|`, in meters and
-//! first-order-exact like the others; `M` is `G`'s Hessian, diagonal in
-//! the frame. At a spheroid's centre and on the cylinder's axis `g` is
-//! zero and both are poison. The sign is the side of the surface at every
-//! other point. Its level sets are **not** its parallel offsets, as every
-//! other kind's are, so off the surface the gradient names no foot
+//! `G = (ρ²/a² + h²/c² − 1)/2` on a spheroid, and
+//! `G = (x²/a² + y²/b² − 1)/2` on an elliptic cylinder, `x` and `y` the
+//! components along its frame. Its gradient `g` is no unit vector on the
+//! surface, so `F` is `G` over `|g|`, in meters and first-order-exact like
+//! the others; `M` is `G`'s Hessian, diagonal in the frame. Its level sets
+//! are **not** its parallel offsets, as every other kind's are, so off the
+//! surface the gradient names no foot
 //! ([`implicit_outward_normal`]).
 //!
-//! **A spheroid's residual is a distance only near the surface.** At a
-//! distance `δ` from it, with `κ` its greatest curvature,
-//! `max(a, c)/min(a, c)²`, the residual's size is `δ` to within a factor
-//! `1 ± κδ`, which is what a reading against the band asks. Farther off it
-//! is one-sided:
+//! `F` alone reads a point far off a very flat or very thin one as on it: past the rim of a disc by `x`, and off its plane by an `h` longer
+//! than the rim's radius of curvature `c²/a`, it is `h/2 + x·c²/(a·h)`,
+//! about `h/2` however great `x` is. So the
+//! residual is the greatest of `F` and the point's excess over the
+//! cylinder and the slab that hold the surface. Each of the three is at
+//! most the signed distance, so the greatest is too, and near the surface
+//! it is `F` to first order.
 //!
-//! - outside, `δ/(a/c + c/a) < G/|g| ≤ δ`. The upper bound is `G`'s
-//!   convexity: `0 = G(foot) ≥ G(p) + g·(foot − p) ≥ G(p) − |g|·δ`. The
-//!   lower is the point `q` of the surface on the ray from the centre to
-//!   `p = s·q`: `δ ≤ (s − 1)·|q|`, the residual is `(s² − 1)/(2s·|g(q)|)`,
-//!   and `|q|·|g(q)|` is at most `(a/c + c/a)/2`.
-//! - inside, `|G|/|g| ≥ δ`: the ball of radius `δ` about `p` lies inside,
-//!   so `0 ≥ G(p + δ·g/|g|) ≥ G(p) + |g|·δ`.
+//! **What a spheroid's residual says of its distance `δ`**, at every pair
+//! of radii:
 //!
-//! So a reader that takes the size as a clearance far from the surface
-//! has no distance here, and refuses a spheroid.
+//! - outside, `δ/3 ≤ residual ≤ δ`. `F ≤ δ` is `G`'s convexity:
+//!   `0 = G(foot) ≥ G(p) + g·(foot − p) ≥ G(p) − |g|·δ`. For the lower
+//!   bound write `x`, `y` for `ρ`, `|h|` with their radii `A`, `B`, the
+//!   greater of `x/A²` and `y/B²` being `x/A²`, so `|g| ≤ √2·x/A²`. Where
+//!   `y ≤ B`, the surface at `y` stands at `x₀ < x`, and
+//!   `F ≥ (x² − x₀²)/(2√2·x) ≥ (x − x₀)/(2√2) ≥ δ/(2√2)`. Where `y > B`,
+//!   `F ≥ x/(2√2)`, and the pole `(0, B)` is `√(x² + (y − B)²)` away, at
+//!   most `3·max(F, y − B)`.
+//! - inside, `|residual| ≥ δ`: the ball of radius `δ` about `p` lies
+//!   inside, so `0 ≥ G(p + δ·g/|g|) ≥ G(p) + |g|·δ`, and the cylinder and
+//!   the slab hold that ball too. It passes `δ` by a factor `1 + κδ` to
+//!   first order, `κ = max(a, c)/min(a, c)²` the greatest curvature, and
+//!   by more where `κδ` is not small.
+//! - at the centre `g` is zero and `F` is `−∞` at a point scalar, so the
+//!   residual there is `−min(a, c)`, the distance; over an enclosure that
+//!   holds the centre it is poison.
+//!
+//! **An elliptic cylinder's** says the same of its distance: the argument
+//! is the meridian's, read in the section with `x`, `y`, `a` and `b`, the
+//! axis the centre.
+//!
+//! So a point that the band reads as on such a surface is within three times
+//! the band of it, and a point that it reads as off is on the side it
+//! says. A reader that takes the size as a clearance is safe outside, and
+//! has no distance inside.
 //!
 //! The cone's `|h|` makes the residual vanish on **both** nappes (the
 //! complete locus, per `geom`'s surface conventions); its residual is
@@ -331,9 +350,19 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
             // square-discipline tripwire's scope clean.
             (d.powi(2) + h.powi(2) - minor_radius.powi(2)) / (two * minor_radius)
         }
-        Surface::Spheroid { frame, radii } => StretchedForm::spheroid(frame, radii, p).residual(),
+        Surface::Spheroid { frame, radii } => {
+            let form = StretchedForm::spheroid(frame, radii, p);
+            let (h, w) = axial_radial(p, frame.origin(), frame.axis());
+            form.residual()
+                .max(w.norm() - radii.equatorial_radius())
+                .max(h.abs() - radii.polar_radius())
+        }
         Surface::EllipticCylinder { frame, section } => {
-            StretchedForm::elliptic(frame, section, p).residual()
+            let form = StretchedForm::elliptic(frame, section, p);
+            let w = p - frame.origin();
+            form.residual()
+                .max(w.dot(frame.u_ref()).abs() - section.semi_u())
+                .max(w.dot(frame.v_ref()).abs() - section.semi_v())
         }
         // STAYS poison after M5 PR 3 gave the variant a payload: a NURBS
         // carrier has no implicit form — foot-point machinery (C2.1,
@@ -349,7 +378,8 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 /// direction there — computed entirely from the implicit form, never
 /// from the chart (`Surface::normal` is deliberately unreachable from
 /// this layer). Honest poison where the surface itself is singular
-/// (cone apex / cone axis, torus axis) and for [`Surface::Nurbs`].
+/// (cone apex / cone axis, torus axis) and for [`Surface::Nurbs`]. A
+/// spheroid's is `F`'s (module docs), the residual's on the surface.
 pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
     match *s {
         Surface::Plane { frame, .. } => frame.axis(),
@@ -1727,9 +1757,9 @@ mod tests {
         stretched_forms_agree::<Sym<Interval>>();
     }
 
-    /// **A stretched quadric's gradient is its residual's**, on the surface and
-    /// well off it, and moves with the chart's normal along the surface:
-    /// each read as a dual's derivative.
+    /// **A stretched quadric's gradient is its residual's on the surface**,
+    /// and `F`'s well off it (the module docs), and moves with the chart's
+    /// normal along the surface: each read as a dual's derivative.
     #[test]
     fn a_stretched_quadrics_gradient_differentiates_its_residual() {
         use geom_core::Dual;
@@ -1753,8 +1783,20 @@ mod tests {
                             }
                         };
                         let q = Point3::new(at(0, p.x), at(1, p.y), at(2, p.z));
-                        let r = implicit_residual(&sd, q);
-                        near(r.deriv, want, 1e-11, "the residual's derivative");
+                        let form = match sd {
+                            Surface::Spheroid { frame, radii } => {
+                                StretchedForm::spheroid(frame, radii, q)
+                            }
+                            Surface::EllipticCylinder { frame, section } => {
+                                StretchedForm::elliptic(frame, section, q)
+                            }
+                            _ => unreachable!("the row builds a stretched quadric"),
+                        };
+                        near(form.residual().deriv, want, 1e-11, "`F`'s derivative");
+                        if off == 0.0 {
+                            let r = implicit_residual(&sd, q);
+                            near(r.deriv, want, 1e-11, "the residual's derivative");
+                        }
                     }
                     let r = implicit_residual(&s, p);
                     assert_eq!(r > 1e-12, off > 0.0, "{s:?} off {off}: {r}");
@@ -1795,8 +1837,8 @@ mod tests {
     /// convex, so the point's foot is where the normal leaves it, at any
     /// distance outside and within the least radius of curvature inside.
     ///
-    /// Mutants: the residual left as `G`, or scaled as the pulled-back
-    /// sphere's (`G·a` or `G·c`), each off by up to ten times.
+    /// Mutants: `F` left as `G`, or scaled as the pulled-back sphere's
+    /// (`G·a` or `G·c`), each off by up to ten times.
     #[test]
     fn a_stretched_spheroids_residual_is_its_distance_near_it_and_one_sided_off_it() {
         for (a, c) in STRETCHED {
@@ -1816,9 +1858,8 @@ mod tests {
                 }
                 for d in [1e-3, 0.05, 0.4, 3.0, 50.0] {
                     let r = implicit_residual(&s, p + n * d);
-                    let least = d / (a / c + c / a);
                     assert!(
-                        least < r && r <= d * (1.0 + 1e-12),
+                        d / 3.0 <= r * (1.0 + 1e-12) && r <= d * (1.0 + 1e-12),
                         "({a}, {c}) at {v}, {d} outside: {r}"
                     );
                 }
@@ -1830,6 +1871,61 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// **A spheroid thinner than the band is wide reads a point off it as
+    /// off**: past the rim of a disc and above its plane by more than the
+    /// rim's radius of curvature, where `F` alone is half the height
+    /// whatever the point's distance; and the same past the tip of a
+    /// needle. The bounds are the module docs', which hold at every
+    /// pair of radii.
+    ///
+    /// Mutant: the residual `F` alone, which reads a point 0.87 mm past
+    /// the rim and 2 nm up as about 1 nm off.
+    #[test]
+    fn a_very_thin_spheroids_residual_is_no_less_than_a_third_of_its_distance() {
+        let eps = geom_core::Tol::witness().eps();
+        for (a, c) in [(1.0, 1e5 * eps), (1.0, 1e3 * eps), (0.5, 20.0 * eps)] {
+            for past in [1e-7, 1e-5, 8.7e-4, 0.3] {
+                for up in [0.1 * c, 2e-9, 1e-6, 1e-3] {
+                    // Off the disc's rim, and off the needle's tip by the
+                    // same place turned into its axis.
+                    for (s, w, h) in [
+                        (spheroid::<f64>(a, c), a + past, up),
+                        (spheroid::<f64>(c, a), up, a + past),
+                    ] {
+                        let f = s.frame().unwrap();
+                        let p = f.origin() + f.u_ref() * w + f.axis() * h;
+                        let r = implicit_residual(&s, p);
+                        // The surface lies in the box of its radii, and
+                        // holds the disc's rim or the needle's tip.
+                        let least = past.max(up - c);
+                        let most = past.hypot(up);
+                        assert!(
+                            least / 3.0 <= r && r <= most * (1.0 + 1e-9) + 1e-15,
+                            "({a}, {c}): {past} past and {up} up reads {r}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A spheroid's centre is its lesser radius inside it** at a point
+    /// scalar, where `F`'s gradient is zero, and poison over an enclosure
+    /// that holds it, whose sign no reading gives.
+    #[test]
+    fn a_spheroids_centre_is_inside_it_and_an_enclosure_of_it_is_unread() {
+        for (a, c) in STRETCHED {
+            let s = spheroid::<f64>(a, c);
+            let r = implicit_residual(&s, t_center());
+            assert!((r + a.min(c)).abs() < 1e-15, "({a}, {c}): {r}");
+            let near = |x: f64| geom_core::Interval::from_bounds(x - 1e-3, x + 1e-3);
+            let o = t_center();
+            let held = Point3::new(near(o.x), near(o.y), near(o.z));
+            let r = implicit_residual(&spheroid::<geom_core::Interval>(a, c), held);
+            assert!(!r.is_certified(), "({a}, {c}): {r:?}");
         }
     }
 
@@ -1895,8 +1991,15 @@ mod tests {
                     let q = p + n * off;
                     // The sphere's residual is over `2r` and the
                     // spheroid's over `2ρ`, `ρ` the point's own distance.
-                    let rho = q.distance(s.frame().unwrap().origin());
-                    let want = implicit_residual(&ball, q) * r / rho;
+                    // Its excess over the cylinder and the slab about
+                    // the ball is the sphere's own at an equator and a
+                    // pole.
+                    let from = q - s.frame().unwrap().origin();
+                    let up = from.dot(s.frame().unwrap().axis());
+                    let out = (from.norm_squared() - up * up).sqrt();
+                    let want = (implicit_residual(&ball, q) * r / from.norm())
+                        .max(out - r)
+                        .max(up.abs() - r);
                     let got = implicit_residual(&s, q);
                     assert!(
                         (got - want).abs() <= slack,

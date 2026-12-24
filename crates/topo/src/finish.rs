@@ -2180,6 +2180,7 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
+                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch
                     | Region::PeriodFold
                     | Region::CarrierTilt
@@ -2609,6 +2610,7 @@ impl ValidationError {
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
             | Self::CycleSideUndecided { .. }
+            | Self::FaceRegionUnbuilt { .. }
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }

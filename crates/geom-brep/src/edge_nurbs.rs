@@ -998,8 +998,8 @@ enum Partner<'a, T: Real> {
 impl<'a, T: Real> Partner<'a, T> {
     /// `s` as a lane's partner: a plane, or a sphere, cylinder, cone or
     /// ring torus, whose implicit form the chart tube reads
-    /// (`ssi::certify::chart_partner_form`). A spindle or a spheroid has no arm, and a
-    /// spline is a wall.
+    /// (`ssi::certify::chart_partner_form`). A spindle or a spheroid has
+    /// no arm, and a spline is a wall.
     fn of(s: &'a Surface<T>) -> Option<Self> {
         match s {
             Surface::Plane { frame, .. } => {
@@ -2253,11 +2253,35 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
-/// ([`analytic_rung3`]). A spline operand's pair is the plane × NURBS
+/// ([`analytic_rung3`]). It does not say that a lane reads the kind: that
+/// is [`unbuilt_kind`]'s question. A spline operand's pair is the plane × NURBS
 /// lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
+}
+
+/// **The analytic kind whose closed forms are not built, where `surface`
+/// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
+/// no edge certificate, chart image, wedge or measure is written on it.
+/// A door that reads any of those asks this before it reads a margin, so
+/// its refusal names the kind and not a reading that nothing took. `None`
+/// for a spline, which the spline lanes read. Matched exhaustively so a
+/// new kind decides here.
+#[must_use]
+pub fn unbuilt_kind<T: Real>(surface: &Surface<T>) -> Option<geom::SurfaceKind> {
+    match surface {
+        Surface::Spheroid { .. } => Some(surface.kind()),
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
+    }
 }
 
 /// **The between-samples certificate of a rung-3 carrier between two

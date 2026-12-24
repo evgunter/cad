@@ -139,6 +139,10 @@ impl<T: Real> Surface<T> {
             Self::Sphere { frame, radius } => {
                 StoredExtent::one(Centre, frame.origin(), radius.get())
             }
+            // The ball about the centre that holds it.
+            Self::Spheroid { frame, radii } => {
+                StoredExtent::one(Centre, frame.origin(), radii.greatest())
+            }
             Self::Torus { frame, ring } => StoredExtent::one(
                 Centre,
                 frame.origin(),

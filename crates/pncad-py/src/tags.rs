@@ -3458,6 +3458,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",
+        ValidationError::FaceRegionUnbuilt { .. } => "face_region_unbuilt",
         ValidationError::EssentialCyclesUnpaired { .. } => "essential_cycles_unpaired",
         ValidationError::ShellWinding { .. } => "shell_winding",
         ValidationError::SolidOuterShells { .. } => "solid_outer_shells",

@@ -614,7 +614,7 @@ mod tests {
     /// box** (the geom-core README, "Stored lengths"): each kind whose
     /// stored point, out to its radii along an axis, reaches 1% past the
     /// bound is refused, naming that point, and at 1% inside it is not;
-    /// the radii are each kind's own (a cylinder's, a torus's major and
+    /// the radii are each kind's own (a cylinder's, a spheroid's greater, a torus's major and
     /// minor summed, a spindle's, an ellipse's larger semi-axis, a
     /// spiric's torus's), and a spiric's plane is asked at its stand-off.
     /// A line's origin is stood farthest out along each axis in turn, either
@@ -692,6 +692,28 @@ mod tests {
                     geom::Surface::Sphere {
                         frame: at(0.75 * d),
                         radius: r(0.25 * d),
+                    }
+                    .stored_extent()
+                }),
+            ),
+            (
+                "spheroid centre with its equatorial radius",
+                Centre,
+                Box::new(move |d| {
+                    geom::Surface::Spheroid {
+                        frame: at(0.5 * d),
+                        radii: geom::SpheroidRadii::fixture(0.5 * d, 1.0, tol),
+                    }
+                    .stored_extent()
+                }),
+            ),
+            (
+                "spheroid centre with its polar radius",
+                Centre,
+                Box::new(move |d| {
+                    geom::Surface::Spheroid {
+                        frame: at(0.5 * d),
+                        radii: geom::SpheroidRadii::fixture(1.0, 0.5 * d, tol),
                     }
                     .stored_extent()
                 }),

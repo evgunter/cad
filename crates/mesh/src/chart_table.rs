@@ -773,8 +773,8 @@ mod tests {
     use geom_core::{Point3, Vec3};
 
     /// **A spheroid has no analytic row**, so nothing reads a sphere's
-    /// sizing or sagitta off one: the face's row refuses its kind, and
-    /// the row constructor refuses it too.
+    /// sizing or sagitta off one: the face's route and its row refuse its
+    /// kind by name, and the row constructor has no row for it.
     #[test]
     fn a_spheroid_has_no_analytic_row() {
         let spheroid = Surface::Spheroid {
@@ -785,6 +785,24 @@ mod tests {
             AnalyticRow::new(&spheroid, 1.0),
             Err(crate::types::TessellateError::MissingEntity { .. })
         ));
+        // Each refuses on the kind alone, before it reads the body.
+        let body = topo::Body::<f64>::new();
+        let fk = topo::FaceKey::default();
+        let refused = |e: &crate::types::TessellateError| {
+            matches!(
+                e,
+                crate::types::TessellateError::UnsupportedSurface {
+                    face,
+                    kind: geom::SurfaceKind::Spheroid,
+                } if *face == fk
+            )
+        };
+        let row = AnalyticRow::of(&body, fk, &spheroid);
+        assert!(row.as_ref().is_err_and(refused), "{:?}", row.err());
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let (route, read) = crate::tessellate::route_of(&body, fk, &spheroid, band);
+        assert!(route.as_ref().is_err_and(refused), "{:?}", route.err());
+        assert!(read.is_none(), "no domain is read of it");
     }
 
     /// **Which chart axis is an angle, through the counts.** A whole turn

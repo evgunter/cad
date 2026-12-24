@@ -72,6 +72,15 @@ pub enum OverlapRefusal {
         /// The face.
         face: FaceKey,
     },
+    /// A face lies on a kind whose normal at a point is not read yet, so
+    /// neither its sense nor its region is. An abort: no face of the pair
+    /// is read.
+    KindUnbuilt {
+        /// The face.
+        face: FaceKey,
+        /// Its surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// A face key that does not resolve in its body. An abort.
     StaleFace {
         /// The face.
@@ -210,6 +219,7 @@ impl OverlapRefusal {
         match self {
             Self::SplineCarrier { .. }
             | Self::StaleFace { .. }
+            | Self::KindUnbuilt { .. }
             | Self::OppositeSenses
             | Self::Senses(_) => Err(Aborts),
             Self::Placement(e) => e.refusal(),
@@ -230,6 +240,12 @@ impl OverlapRefusal {
             Self::SplineCarrier { face } => write!(
                 f,
                 "face {face} lies on a spline carrier, whose trim the overlap door does not read"
+            ),
+            Self::KindUnbuilt { kind, .. } => write!(
+                f,
+                "whether a {} face overlaps another is not read yet; the face is valid. {}",
+                kind.word(),
+                geom_core::NOT_YET_ENDING
             ),
             Self::StaleFace { face } => write!(f, "face {face} does not resolve"),
             Self::OppositeSenses => {
@@ -324,6 +340,9 @@ pub(crate) fn overlap_as<T: geom_brep::ScalarLanes>(
             geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx
         ) {
             return Err(OverlapRefusal::SplineCarrier { face });
+        }
+        if let Some(kind) = geom_brep::unbuilt_kind(f.expect_described()) {
+            return Err(OverlapRefusal::KindUnbuilt { face, kind });
         }
     }
     one_sense(a, (b, reversed), band)?;

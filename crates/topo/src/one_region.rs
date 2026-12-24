@@ -26,6 +26,9 @@
 //!   of which is placed refuses as undecided where a reading was in band
 //!   ([`ValidationError::CycleSideUndecided`], D4 ¶1), and is exempt
 //!   otherwise.
+//! - **A kind no door reads yet** (a spheroid) refuses by name, once a
+//!   face ([`ValidationError::FaceRegionUnbuilt`]): the face may be
+//!   sound, and nothing here shows that it is.
 //! - **What is exempt** (validate's not-yet-checked list): a face no door
 //!   reads (a spline chart, or an edge of a kind its door does not admit,
 //!   the doors' `admits`), a torus face one of whose cycles has no stored
@@ -109,6 +112,10 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
             };
             match read_cycle(body, face, &cycles[i].0, &cut, band) {
                 Read::Face | Read::Exempt => {}
+                Read::Kind(kind) => {
+                    errors.push(ValidationError::FaceRegionUnbuilt { face, kind });
+                    break;
+                }
                 Read::Off(at) => errors.push(ValidationError::CycleOffFaceSide { face, at, other }),
                 Read::InBand(at, source) => errors.push(ValidationError::CycleSideUndecided {
                     face,
@@ -171,8 +178,20 @@ enum Read {
     Off(VertexKey),
     /// No vertex decided, and the first reading in band.
     InBand(VertexKey, geom_core::Indeterminate),
+    /// The face's kind has no door, so no vertex is read.
+    Kind(geom::SurfaceKind),
     /// No vertex decided, none in band.
     Exempt,
+}
+
+/// Why [`door_side`] read no side, where that is a refusal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum SideRefused {
+    /// A reading in band, with its escalation.
+    InBand(geom_core::Indeterminate),
+    /// The face's surface is of a kind the point-in-face door does not
+    /// read yet: a property of the face and of no point.
+    Kind(geom::SurfaceKind),
 }
 
 /// **The face's door at `q`, its surface cycles `cut` kept**
@@ -188,7 +207,7 @@ enum Read {
 ///
 /// # Errors
 ///
-/// A reading in band, with its escalation.
+/// [`SideRefused`]: a reading in band, or a kind the door has no arm for.
 ///
 /// # Panics
 ///
@@ -201,7 +220,7 @@ pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
     cut: &[usize],
     q: geom_core::Point3<T>,
     band: Band,
-) -> Result<Option<bool>, geom_core::Indeterminate> {
+) -> Result<Option<bool>, SideRefused> {
     match crate::contain::cycle_side(body, face, cut, q, band) {
         Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(Some(true)),
         Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(Some(false)),
@@ -210,7 +229,10 @@ pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
             FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
         ))) => unreachable!("a cut reading reads the region alone, which places no edge"),
         Ok(CurvedPlacement::OffCarrier) => unreachable!("a cut reading reads no carrier"),
-        Err(ContainError::Escalated { diag, .. }) => Err(diag),
+        Err(ContainError::Escalated { diag, .. }) => Err(SideRefused::InBand(diag)),
+        Err(ContainError::Curved(PointInSolidError::KindUnsupported { kind, .. })) => {
+            Err(SideRefused::Kind(kind))
+        }
         Err(ContainError::Curved(
             PointInSolidError::RegionRayExhausted { .. }
             | PointInSolidError::EdgeCarrierUnsupported { .. }
@@ -278,7 +300,8 @@ fn read_cycle<T: geom_brep::ScalarLanes>(
         .iter()
         .filter_map(|&h| body.get_half_edge(h).map(|h| h.start))
         .collect();
-    match inside_at_every_vertex(&vertices, |vertex| {
+    let mut unbuilt = None;
+    let read = inside_at_every_vertex(&vertices, |vertex| {
         let Some(q) = body
             .get_vertex(vertex)
             .and_then(|v| body.points.get(v.point))
@@ -289,9 +312,17 @@ fn read_cycle<T: geom_brep::ScalarLanes>(
             Ok(Some(true)) => Rung::Answers(Ok(VertexPlaced::<()>::Inside)),
             Ok(Some(false)) => Rung::Answers(Ok(VertexPlaced::Outside)),
             Ok(None) => Rung::Passes,
-            Err(diag) => Kept::of(diag).map(|d| (vertex, d)).into(),
+            Err(SideRefused::InBand(diag)) => Kept::of(diag).map(|d| (vertex, d)).into(),
+            Err(SideRefused::Kind(kind)) => {
+                unbuilt = Some(kind);
+                Rung::Passes
+            }
         }
-    }) {
+    });
+    if let Some(kind) = unbuilt {
+        return Read::Kind(kind);
+    }
+    match read {
         EveryVertex::Inside => Read::Face,
         EveryVertex::Outside { at } => Read::Off(at),
         EveryVertex::OnBoundary { .. } | EveryVertex::NoAnswer => Read::Exempt,
@@ -553,6 +584,7 @@ mod tests {
                             Read::Face => "Face",
                             Read::Off(_) => "Off",
                             Read::InBand(..) => "InBand",
+                            Read::Kind(_) => "Kind",
                             Read::Exempt => "Exempt",
                         }
                     })

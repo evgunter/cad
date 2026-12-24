@@ -908,6 +908,36 @@ mod tests {
 
     use geom_core::test_support::fixture_lever;
 
+    /// **A spheroid's wall is refused as unread**, on either side of it,
+    /// and not as flat, as bending or as a kind that bends both ways.
+    #[test]
+    fn a_spheroids_wall_bend_is_unread() {
+        let tol = Tol::witness();
+        let s: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radii: geom::SpheroidRadii::fixture(2.0, 1.0, tol),
+        };
+        let p = s.eval(0.3, 0.4);
+        for sense in [crate::FaceSense::ALONG, crate::FaceSense::AGAINST] {
+            let outward = crate::implicit::implicit_outward_normal(&s, sense, p);
+            let got = bends_into_material(
+                &s,
+                p,
+                outward,
+                geom_core::Lever::session_box(),
+                Band::linear(tol).unwrap(),
+            );
+            assert!(
+                matches!(got, Err(WallBendError::Unread(geom::SurfaceKind::Spheroid))),
+                "{got:?}"
+            );
+        }
+    }
+
     /// Mirror check (F3): on a face whose outward normal is −z (a
     /// solid's bottom face — material above the face), the upward
     /// direction +z must classify as ENTERING material and −z as

@@ -301,8 +301,11 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                                 surface, p_base, n_face, extent, band,
                             )
                             .map_err(|e| match e {
-                                geom_brep::WallBendError::Indefinite(kind)
-                                | geom_brep::WallBendError::Unread(kind) => unreachable!(
+                                // Not read yet, whichever door admits it.
+                                geom_brep::WallBendError::Unread(kind) => {
+                                    SplitReduceError::CurvedBooleanUnsupported { face, kind }
+                                }
+                                geom_brep::WallBendError::Indefinite(kind) => unreachable!(
                                     "a {kind:?} wall reached rule (a): `sector_face` admits \
                                      only planes, cylinders and cones"
                                 ),

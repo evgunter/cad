@@ -2507,6 +2507,39 @@ pub(super) fn joint_has_room<T: Decide>(
     )
 }
 
+#[cfg(test)]
+mod azimuth_rate_rows {
+    use super::{DescribedChart, azimuth_rate_at};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **A vertex's azimuth rate is its chart's `|∂S/∂u|` there**: on a
+    /// spheroid its parallel's radius, and not its equator's; on an elliptic
+    /// cylinder neither semi-axis nor its distance from the axis.
+    #[test]
+    fn a_vertex_reads_its_charts_azimuth_rate() {
+        let frame = geom::Frame::new(Point3::new(1.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x());
+        let spheroid: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
+        };
+        let oval = geom::Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::fixture(2.0, 0.2, Tol::witness()),
+        };
+        for s in [spheroid, oval] {
+            for (u, v) in [(0.0, 0.0), (0.6, 0.8), (1.5, -1.4)] {
+                let got = azimuth_rate_at(DescribedChart::of(&s), s.eval(u, v));
+                let want = s.deriv_u(u, v).norm();
+                assert!(
+                    got.is_some_and(|d| (d - want).abs() < 1e-14),
+                    "{:?} at ({u}, {v}): {got:?}, {want}",
+                    s.kind()
+                );
+            }
+        }
+    }
+}
+
 /// **The turn's reach, between its two edges' reaches**: the rows that
 /// hold the turn on the mark to both bounds, and the nearer of two
 /// reaches to the nearer of the two bounds from above.

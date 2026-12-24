@@ -1920,9 +1920,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
     surface.angle_periods()?.1?;
     match *surface {
         Surface::Sphere { radius, .. } => Some(radius.get()),
-        Surface::Spheroid { radii, .. } => {
-            Some(radii.equatorial_radius().max(radii.polar_radius()))
-        }
+        Surface::Spheroid { radii, .. } => Some(radii.greatest()),
         Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (_, minor_radius) = surface.revolved_radii();
             Some(minor_radius)
@@ -1949,10 +1947,16 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
 /// the lesser of them. `None` where the channel is no angle.
 pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
     match surface {
-        Surface::Spheroid { radii, .. } => {
-            Some(radii.equatorial_radius().min(radii.polar_radius()))
-        }
-        _ => polar_arm(surface),
+        Surface::Spheroid { radii, .. } => Some(radii.least()),
+        Surface::Sphere { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. }
+        | Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => polar_arm(surface),
     }
 }
 
@@ -1960,17 +1964,17 @@ pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
 /// `v` companion of [`chart_u_arm`], and the same escape claim.
 ///
 /// Where the channel is an angle ([`polar_arm`]: sphere, torus) the
-/// arm is that exact radius (a spheroid's its greatest rate). Where it is not, the channel's metre
-/// rate is the chart's `sup |S_v|`: exactly 1 on a plane, cylinder or
-/// cone, where `v` IS a length, and the net's own stretch on a spline
-/// chart, where it is not. The direction argument is
+/// arm is that exact radius (a spheroid's its greatest rate). Where it is
+/// not, the channel's metre rate is the chart's `sup |S_v|`: exactly 1 on
+/// a plane, cylinder or cone, where `v` IS a length, and the net's own
+/// stretch on a spline chart, where it is not. The direction argument is
 /// [`chart_u_arm`]'s — an over-stated rate can only refuse a closure,
-/// while `1` on a chart with a 100 m/unit stretch under-states the
-/// metre gap by that factor and certifies a loop closed across it.
-/// Unlike [`chart_u_arm`] this channel's parameter is not always an
-/// angle, so the crossing IS a rate per parameter unit and the bound
-/// direction rides out as a [`SupSpeed`]: the exact polar radius is a
-/// sup by being exact, and the spline stretch is one by derivation.
+/// while `1` on a chart with a 100 m/unit stretch under-states the metre
+/// gap by that factor and certifies a loop closed across it. Unlike
+/// [`chart_u_arm`] this channel's parameter is not always an angle, so
+/// the crossing IS a rate per parameter unit and the bound direction
+/// rides out as a [`SupSpeed`]: the exact polar radius is a sup by being
+/// exact, and the spline stretch is one by derivation.
 pub(super) fn v_meter<T: Real>(chart: DescribedChart<'_, T>) -> SupSpeed<T> {
     match polar_arm(chart.surface()) {
         Some(radius) => SupSpeed::new(radius),
@@ -1998,16 +2002,17 @@ pub(crate) fn shift_v_branch<T: Decide>(
 }
 
 /// The sphere chart's INVOLUTION twin of an image: `S(u + π, π − v) =
-/// S(u, v)` holds identically on a sphere chart (`radial(u+π) =
-/// −radial(u)`, `cos(π−v) = −cos v`, `sin(π−v) = sin v`), so every
-/// sphere pcurve has exactly two representations and a pole-crossing
+/// S(u, v)` holds identically on a sphere's chart and on a spheroid's
+/// (`radial(u+π) = −radial(u)`, `cos(π−v) = −cos v`,
+/// `sin(π−v) = sin v`), so every pcurve there has exactly two representations and a pole-crossing
 /// walk legitimately needs the OTHER one on the far side — a π azimuth
 /// step no whole-period shift can produce. The involution is affine
 /// with linear part `diag(1, −1)`, which every image form a sphere
 /// chart mints takes exactly ([`Pcurve::map_affine`]).
 ///
-/// `None` off a sphere chart — the torus has no such twin (R > 0 breaks
-/// the symmetry), and neither does the cone (cos α > 0) — and where
+/// `None` off a sphere's and a spheroid's chart
+/// ([`Surface::closes_over_poles`]) — the torus has no such twin (R > 0
+/// breaks the symmetry), and neither does the cone (cos α > 0) — and where
 /// [`Pcurve::map_affine`] refuses the involution: a spiric wall image,
 /// which no sphere chart mints and whose form has no image of a map
 /// negating one channel (`WallReflected`), and a harmonic row whose
@@ -2015,7 +2020,7 @@ pub(crate) fn shift_v_branch<T: Decide>(
 /// no derivation mints. The walk reads `None` as no second candidate,
 /// the lift as an element that does not apply.
 pub(crate) fn sphere_twin<T: Real>(surface: &Surface<T>, pcurve: &Pcurve<T>) -> Option<Pcurve<T>> {
-    if !matches!(surface, Surface::Sphere { .. }) {
+    if !surface.closes_over_poles() {
         return None;
     }
     pcurve
@@ -2438,6 +2443,38 @@ mod polar_arm_rows {
     use super::{polar_arm, polar_arm_inf};
     use geom::Surface;
     use geom_core::{Point3, Tol, Vec3};
+
+    /// **An image on a spheroid has its twin**, the second name that the
+    /// chart gives each of its points, as one on a sphere has; and one on
+    /// a torus has none.
+    #[test]
+    fn a_spheroids_image_has_the_twin_its_chart_gives_it() {
+        let tol = Tol::witness();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let sphere: Surface<f64> = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(2.0, tol),
+        };
+        let equator = geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(2.0)));
+        let band = geom_core::Band::linear(tol).unwrap();
+        let image = geom_brep::chart_pcurve(&equator, &sphere, band).expect("an equator");
+        let spheroid = Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(2.0, 0.5, tol),
+        };
+        let twin = super::sphere_twin(&spheroid, &image).expect("a chart closed over its poles");
+        for t in [0.0, 1.1, 4.0] {
+            let (p, q) = (image.eval(t), twin.eval(t));
+            assert!((q.y - p.y).abs() > 1.0, "another place: {p:?}, {q:?}");
+            let (at, again) = (spheroid.eval(p.x, p.y), spheroid.eval(q.x, q.y));
+            assert!(at.distance(again) < 1e-14, "{at:?}, {again:?}");
+        }
+        let torus = Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(2.0, 0.5, tol),
+        };
+        assert!(super::sphere_twin(&torus, &image).is_none());
+    }
 
     /// **A spheroid's meridian rate lies between its two arms at every
     /// latitude**, whichever radius is the larger, equal and in band
