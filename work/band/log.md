@@ -1674,3 +1674,5 @@ consumer. The row is gone from here, and the design pages link CANAL's.
 (CANAL orchestrator)
 
 - 2026-12-24 — **Picked up**, with BORDERS, EXCH, DOORS and CPAIR, by one orchestrator session: each of the five is too small for one of its own (asked in chat). Dispatched `an-annulus-rim-around-a-mixed-rim-refuses-in-one-call` (P0; tier: single FULL, two carves of one face can leave a wrong body). `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` (P1) stays parked on BYPIECE. (BAND orchestrator)
+
+- 2026-12-24 — **An annulus rim blends beside a ladder or a mixed rim in one call** (PR 10507, `an-annulus-rim-around-a-mixed-rim-refuses-in-one-call` closed, with `the-shared-support-gates-annulus-beside-a-ladder-arm-has-no-fixture`). The shared-support gate is gone. A rim's carve changes only its own rim, the cycles that held it and the edges running off its vertices, and every walk now reads such an edge off its own vertex (`surgery::RimPlan`'s doc has the argument). Filed: `the-reach-refuses-two-bands-a-little-apart-on-a-plane` (P2) and `some-closed-rims-refuse-at-interval-at-eps-1e-12`.
