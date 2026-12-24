@@ -425,27 +425,21 @@ fn a_walk_that_runs_out_answers_nothing() {
 }
 
 /// A square tube a metre high, closed in `u` over `[0, 1]` with a knot each
-/// quarter, a side of its first quarter `first` metres long and the next a
-/// metre, its seam on a corner where its last row stands `gap` short of its
+/// quarter, its first quarter `first` metres long and the others a metre or
+/// more, its seam on a corner where its last row stands `gap` short of its
 /// first.
 fn tube(first: f64, gap: f64) -> NurbsSurface<f64> {
-    tube_of(first, gap, 1.0)
+    narrowing(first, gap, 1.0)
 }
 
-/// [`tube`], `height` metres high.
-fn tube_of(first: f64, gap: f64, height: f64) -> NurbsSurface<f64> {
-    let corners = [
-        (0.0, 0.0),
-        (first, 0.0),
-        (first, 1.0),
-        (0.0, 1.0),
-        (0.0, gap),
-    ];
+/// [`tube`], narrowed to `top` of its width at `v = 1`.
+fn narrowing(first: f64, gap: f64, top: f64) -> NurbsSurface<f64> {
+    let corners = [(0.0, 0.0), (first, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, gap)];
     NurbsSurface::new(
         KnotVector::clamped(vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0], 1).unwrap(),
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
         (corners.iter())
-            .flat_map(|&(x, y)| [Point3::new(x, y, 0.0), Point3::new(x, y, height)])
+            .flat_map(|&(x, y)| [Point3::new(x, y, 0.0), Point3::new(top * x, top * y, 1.0)])
             .collect(),
         vec![1.0; 10],
     )
@@ -503,39 +497,48 @@ fn an_outline_has_its_way_round_wherever_round_a_closed_chart_it_lies() {
 }
 
 /// **A gap that runs on past a seam is metered by the chart past it.** The
-/// ring ends at the seam and its outline a fiftieth of a period past it,
-/// where the chart crawls: the gap is in the band there, and centimetres at
-/// the speed before the seam. The tube is low, so that two pieces are cut
-/// as small as the gap and read on a window of their own. A chart that
-/// crawls less leaves the gap clear. So wherever on the cover the seam is
-/// crossed.
+/// chart ends in a point, so it has no arms over its whole domain and every
+/// pair is read on a window. The ring ends at the seam and its outline a
+/// fiftieth of a period past it, where the chart crawls: the gap is in the
+/// band there, and centimetres at the speed before the seam. A chart that
+/// crawls less leaves the gap clear. So with the chart turned the other way
+/// round, and wherever on the cover the loops lie.
 ///
 /// *Breaks if* a window over a seam has its arms from one side of it.
 #[test]
 fn a_gap_past_a_seam_is_read_at_the_speed_past_it() {
-    let read = |gap: f64, lap: f64| {
-        let u = |u: f64| u + lap;
+    let read = |gap: f64, lap: f64, turned: bool| {
+        let chart = narrowing(0.25 * gap / 0.02, 0.0, 0.0);
+        let (chart, way) = if turned {
+            // The columns of two rows each, last to first.
+            let from = |k: usize| chart.control()[8 - (k - k % 2) + k % 2];
+            (chart.map_points_indexed(|k, _| from(k)), -1.0)
+        } else {
+            (chart.clone(), 1.0)
+        };
+        let rect = |(l, r): (f64, f64), (b, t): (f64, f64)| -> Vec<P> {
+            let (l, r) = (way * l + lap, way * r + lap);
+            vec![[l, b], [r, b], [r, t], [l, t]]
+        };
         read_on(
-            tube_of(0.25 * gap / 0.02, 0.0, 50.0 * gap),
+            chart,
             &[
-                polygon(&[[u(0.6), 0.1], [u(1.02), 0.1], [u(1.02), 0.9], [u(0.6), 0.9]]),
-                hole(vec![
-                    [u(0.8), 0.3],
-                    [u(1.0), 0.3],
-                    [u(1.0), 0.7],
-                    [u(0.8), 0.7],
-                ]),
+                polygon(&rect((-0.4, 0.02), (0.1, 0.6))),
+                hole(rect((-0.2, 0.0), (0.3, 0.5))),
             ],
         )
     };
     let e = band().escalate();
-    for lap in [-3.0, -1.0, 0.0, 1.0, 2.0] {
-        let near = read(0.9 * e, lap);
-        assert!(
-            matches!(near, Err(LoopsUnread::Near(_) | LoopsUnread::InBand(..))),
-            "{lap} laps on: {near:?}"
-        );
-        assert_eq!(read(100.0 * e, lap), Ok(()), "{lap} laps on");
+    for turned in [false, true] {
+        for lap in [-3.0, 0.0, 1.0, 2.0] {
+            let near = read(0.9 * e, lap, turned);
+            assert!(
+                matches!(near, Err(LoopsUnread::Near(_) | LoopsUnread::InBand(..))),
+                "{lap} laps on, turned {turned}: {near:?}"
+            );
+            let clear = read(1e4 * e, lap, turned);
+            assert_eq!(clear, Ok(()), "{lap} laps on, turned {turned}");
+        }
     }
 }
 
