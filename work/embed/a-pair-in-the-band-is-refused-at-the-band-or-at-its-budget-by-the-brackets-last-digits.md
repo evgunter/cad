@@ -47,7 +47,7 @@ nothing that the first level did not say.
 
 **Done when** a pair whose lower end is decided in the band, and whose upper end
 is not coming down to it, is refused for the same reason in every pose, and
-`at_budget` in
 `revolved_notch_bodies::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`
-goes, with the scalar in
-`narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance`.
+and
+`narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance`,
+which take either reason, pin the one.

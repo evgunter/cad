@@ -9,7 +9,7 @@ use geom_core::{Interval, KnotVector, Point3, Real as _, Size, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::super::{Cover, CoverSpan, ParamWindow};
-use super::{across, ball, dense, ipt, iv, ivec, point, unit, unit_at};
+use super::{across, ball, band, dense, ipt, iv, ivec, point, unit, unit_at};
 use crate::curves::NurbsCurve3;
 use crate::{Curve3, Frame};
 
@@ -73,6 +73,12 @@ impl Datum {
             Curve3::ellipse_anchored(self.c, self.axis, self.u, semi).unwrap(),
             Curve3::Nurbs(std::sync::Arc::new(net)),
         ]
+    }
+
+    /// A spiric oval about `c`.
+    fn oval(&self) -> Curve3<f64> {
+        let ring = crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness());
+        Curve3::spiric(self.c, self.axis, self.u, ring, 0.3, band()).unwrap()
     }
 
     /// Every kind of cover, by name, in one order at any scalar.
@@ -320,12 +326,21 @@ fn a_covers_range_from_a_point_holds_it_and_is_as_tight_far_out() {
                     );
                 }
             }
-            // A curve's pieces read together, each as its own cover does.
+            // A curve's pieces read together, each as its own cover does:
+            // one conic's arcs, each piece's own cover, and a spline's and a
+            // spiric's under a cover common to every piece.
             let e = dirs[0];
-            let (lo, hi) = there.turn;
-            let mid = 0.5 * (lo + hi);
-            let windows = [(lo, mid), (mid, hi)].map(|(a, b)| ParamWindow::new(iv(a), iv(b)));
-            for curve in &boxes[..2] {
+            let halves = |(lo, hi): (f64, f64)| {
+                let mid = 0.5 * (lo + hi);
+                [(lo, mid), (mid, hi)].map(|(a, b)| ParamWindow::new(iv(a), iv(b)))
+            };
+            let [centred, held, spline] = &boxes;
+            for (curve, windows) in [
+                (centred, halves(there.turn)),
+                (held, halves(there.turn)),
+                (spline, halves((0.4, 2.3))),
+                (&lifted(&there.oval()), halves(there.turn)),
+            ] {
                 let pieces = curve.pieces_over(&windows).range_along(ipt(p), boxed(e));
                 for (window, piece) in windows.iter().zip(pieces) {
                     let own = curve.cover_over(*window).unwrap();

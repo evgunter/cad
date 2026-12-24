@@ -163,7 +163,7 @@ impl<T: SpanLocate> Chord<T> {
             };
         };
         let line = Line { origin: p, dir };
-        let bulge = Some(cover.range_about(&Around::Line(line)).1);
+        let bulge = Some(cover.farthest_from(&Site::Line(line)));
         if runs_along(carrier, (t0, t1), dir) {
             return Self {
                 a: p,
@@ -863,8 +863,7 @@ impl<T: SpanLocate> NearRun<T> {
             Some(
                 cover
                     .as_ref()?
-                    .range_about(&Around::Circle(*circle.as_ref()?))
-                    .0,
+                    .nearest_about(&Around::Circle(*circle.as_ref()?)),
             )
         };
         [about(&from.whole, &to.round), about(&to.whole, &from.round)]
@@ -1552,13 +1551,10 @@ mod rows {
     /// cut proved is kept where the pieces at the cutter's floor read
     /// nothing.
     ///
-    /// Red where the cover's range is read from the world's origin, and the
-    /// start's own height taken off it: its rounding grows with the distance out and as the
-    /// piece shrinks, and the spline of 60 spans, a millimetre across and a
-    /// unit out, reads zero after a thousand cuts. Red where a piece is run
-    /// back by its own length, which takes more cuts. Red where a cut
-    /// pair's low is not passed to its halves, and where a cut makes a half
-    /// with no direction.
+    /// Red where the cover's range is read from the world's origin less the
+    /// start's height, where a piece is run back by its own length, where a
+    /// cut pair's low is not passed to its halves, and where a cut makes a
+    /// half with no direction.
     #[test]
     fn an_edge_is_parted_from_its_own_curve_run_on_however_far_out() {
         let ellipse = ellipse_at(

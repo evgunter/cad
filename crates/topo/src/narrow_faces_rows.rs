@@ -211,8 +211,7 @@ macro_rules! narrow_faces_at {
             // edge along the wall across the gap, within the band of that
             // wall, before the walk. The base's wall and the dip's, which
             // share nothing, asked alone, refuse by their bracket, its
-            // lower end in the band: at the band, but turned at `Interval`,
-            // where it is undecided at the bracket's own budget.
+            // lower end in the band.
             for w in [3.0 * tol().eps(), 0.7 * k] {
                 let (whole, alone, [base, wall, left], edge_faces) = dip_asked!($t, w, pose);
                 // A cap's edge along one side of the gap, named within the
@@ -248,20 +247,16 @@ macro_rules! narrow_faces_at {
                 let in_band = |(lo, hi): (f64, f64)| {
                     zero < lo && lo <= k && lo <= w + 1e-17 && w - 1e-17 <= hi
                 };
-                let read = match &alone {
-                    Embedding::Refused(EngineRefusal::BandGap { separation, .. })
-                        if in_band(*separation) => Some(false),
-                    Embedding::Refused(EngineRefusal::BracketBudget {
-                        separation,
-                        ..
-                    }) if in_band(*separation) => Some(true),
-                    _ => None,
-                };
-                assert_eq!(
-                    read,
-                    Some(matches!(pose, Pose::Turned) && $name == "Interval"),
+                assert!(
+                    matches!(
+                        &alone,
+                        Embedding::Refused(
+                            EngineRefusal::BandGap { separation, .. }
+                            | EngineRefusal::BracketBudget { separation, .. }
+                        ) if in_band(*separation)
+                    ),
                     "{what}: the base's wall and the dip's, alone, refuse by a bracket of the \
-                     dip's distance in the band, at its budget where turned at Interval: {alone:?}"
+                     dip's distance in the band: {alone:?}"
                 );
             }
         }
@@ -284,11 +279,10 @@ macro_rules! narrow_faces_at {
 ///   the asks hold outranks every refusal of the walk's. The base's wall
 ///   and the dip's share nothing, and asked alone they refuse by their
 ///   bracket (`crate::clearance`'s `least_distance`), whose lower end
-///   reads in the band: the bracket stalls with its lower end in the
-///   band, [`EngineRefusal::BandGap`], but turned at `Interval`, where its
-///   upper end still narrows from above at its own budget,
-///   [`EngineRefusal::BracketBudget`], at every ε the rows run at. Which
-///   of the two is the bracket's last digits'
+///   reads in the band: [`EngineRefusal::BandGap`] where the bracket
+///   stalls, or [`EngineRefusal::BracketBudget`] where its upper end still
+///   narrows at its own budget. Which of the two turns on the bracket's
+///   last digits, so either is read
 ///   (`work/embed/a-pair-in-the-band-is-refused-at-the-band-or-at-its-budget-by-the-brackets-last-digits.md`).
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder

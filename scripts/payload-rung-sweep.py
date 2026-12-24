@@ -156,6 +156,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                        "declaration in crates/topo/src/validate.rs; the carry "
                        "is the facade crate's row and owes the CUR3 property "
                        "row plus a Python word"),
+    "BuildQuestion": ("argued", "non-carriage with its falsifier, beside the "
+                      "declaration in crates/step-import/src/error.rs; the carry "
+                      "is the facade crate's row and owes the CUR3 property "
+                      "row plus a Python word"),
     "BuiltEntity": ("argued", "non-carriage with its falsifier, beside the "
                     "declaration in crates/step-import/src/error.rs; the carry "
                     "is the facade crate's row and owes the CUR3 property "
@@ -188,10 +192,6 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                       "declaration in crates/topo/src/boolean/mod.rs; the carry "
                       "is the facade crate's row and owes the CUR3 property "
                       "row plus a Python word"),
-    "SetAsideWhy": ("argued", "non-carriage with its falsifier, beside the "
-                    "declaration in crates/topo/src/side_reader.rs; the carry "
-                    "is the facade crate's row and owes the CUR3 property "
-                    "row plus a Python word"),
     "SignLimit": ("argued", "non-carriage with its falsifier, beside the "
                   "declaration in crates/topo/src/props.rs; the carry "
                   "is the facade crate's row and owes the CUR3 property "

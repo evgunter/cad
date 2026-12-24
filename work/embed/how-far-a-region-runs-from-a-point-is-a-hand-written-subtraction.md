@@ -45,8 +45,9 @@ plane held as `(n, c)` (`offset_axial::supports_scope`), and coordinates
 
 **What it does not reach.** An arc held at its centre still adds its radius to
 the centre's height, so its rounding is the direction's width times the radius,
-not the arc's own length. That is the form it is stored in
-(`work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md`).
+not the arc's own length; and a patch's centre, a slab's or a wall's axis
+origin and a frustum's apex can stand far off the region too
+(`a-covers-range-is-rounded-at-its-pieces-stored-point-however-far-off-the-region-that-stands`).
 
 | row | red with |
 |---|---|
@@ -67,8 +68,9 @@ not the arc's own length. That is the form it is stored in
 - The tour's 84 bodies: the same verdict on each. Four take up to five more
   splits in some 1,900. The questions' time in all is 303 s against 330, on a
   shared box.
-- Two rows moved, neither on a bound that got looser. A rim held in the band is
-  refused by name or at its bracket's budget by the bracket's last digits
+- Three rows moved, none on a bound that got looser. In two a pair held in the
+  band is refused at the band or at its bracket's budget by the bracket's last
+  digits, and the rows now take either
   (`a-pair-in-the-band-is-refused-at-the-band-or-at-its-budget-by-the-brackets-last-digits`).
   `step-import`'s leaning top stood 0.99999999999992 ε off by its own numbers and
   was read as 1.0000000002: the fixture now stands off the edge.

@@ -291,7 +291,7 @@ pub(crate) fn apart_by<T: Decide>(
     between
         .iter()
         .chain(axes)
-        .any(|&dir| apart_along(x, xi, y, yi, (from, dir), pad, band, face_cover))
+        .any(|&dir| apart_along(x, xi, y, yi, from, dir, pad, band, face_cover))
 }
 
 /// [`apart_by`] along one direction, each item read from `from`.
@@ -301,7 +301,8 @@ fn apart_along<T: Decide>(
     xi: Item<T>,
     y: &Body<T>,
     yi: Item<T>,
-    (from, dir): (Point3<T>, UnitVec3<T>),
+    from: Point3<T>,
+    dir: UnitVec3<T>,
     pad: f64,
     band: Band,
     // cover-reader: refuses — each face's cover's support along a candidate axis: a looser cover closes a gap that parts the pair, so it refuses a grant
@@ -309,8 +310,8 @@ fn apart_along<T: Decide>(
 ) -> bool {
     // cover-reader: refuses — each face's cover's support along a candidate axis: a looser cover closes a gap that parts the pair, so it refuses a grant
     let (Some((xl, xh)), Some((yl, yh))) = (
-        span_by(x, [xi], (from, dir), face_cover),
-        span_by(y, [yi], (from, dir), face_cover),
+        span_by(x, [xi], from, dir, face_cover),
+        span_by(y, [yi], from, dir, face_cover),
     ) else {
         return false;
     };
@@ -329,10 +330,11 @@ fn apart_along<T: Decide>(
 pub(crate) fn support_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     items: impl IntoIterator<Item = Item<T>>,
-    (from, dir): (Point3<T>, UnitVec3<T>),
+    from: Point3<T>,
+    dir: UnitVec3<T>,
     band: Band,
 ) -> Option<(T, T)> {
-    span_by(body, items, (from, dir), &|body, f, _| {
+    span_by(body, items, from, dir, &|body, f, _| {
         // cover-reader: refuses — a face's cover's support along a direction: looser reaches further and closes a separating gap, refusing the grant
         crate::cover::face_cover(body, f, band).ok()
     })
@@ -342,7 +344,8 @@ pub(crate) fn support_along<T: geom_brep::ScalarLanes>(
 fn span_by<T: Decide>(
     body: &Body<T>,
     items: impl IntoIterator<Item = Item<T>>,
-    (from, dir): (Point3<T>, UnitVec3<T>),
+    from: Point3<T>,
+    dir: UnitVec3<T>,
     // cover-reader: refuses — a face's cover's span along an axis: looser overlaps where the items are apart, refusing the grant
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> Option<(T, T)> {

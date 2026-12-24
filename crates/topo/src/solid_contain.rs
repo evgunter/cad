@@ -1328,7 +1328,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         let items = || faces.iter().map(|&f| Item::Face(f));
         let anchor = separating::mean(items().filter_map(|i| separating::anchor(body, i)));
         let about = anchor.unwrap_or_else(Point3::origin);
-        let span = |dir| separating::support_along(body, items(), (about, dir), band);
+        let span = |dir| separating::support_along(body, items(), about, dir, band);
         let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band)
             .into_iter()
             .filter_map(|dir| Some((dir, span(dir)?)))
@@ -1375,7 +1375,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
             return false;
         };
         let items = self.faces.iter().map(|&f| Item::Face(f));
-        separating::support_along(self.body, items, (q, dir), band)
+        separating::support_along(self.body, items, q, dir, band)
             .is_some_and(|span| past_along(T::zero(), span))
     }
 }
@@ -3851,24 +3851,59 @@ fn reach_margin<T: Decide>(
 ) -> Result<T, RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
     let surface = body.proven_face(face).expect_described();
-    let (at, passage) = (q + d.get() * root, q + d.get() * m.at);
-    let off = (m.span.0 - root).max(root - m.span.1).max(T::zero());
+    let at = q + d.get() * root;
     let n = chart_normal(body, face, at)?;
-    let tilt = geom_brep::implicit_residual(surface, at).abs()
-        / geom_brep::min_radius_of_curvature(surface, at);
+    let reach = reach_reading(surface, (q, d.get()), n, (root, m.at, m.span));
+    // Lengths all.
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let incidence = d.get().dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
+    Ok(reach.rise - reach.clearance + geom_core::rounding_charge(reach.terms))
+}
+
+/// **What [`reach_margin`] reads off the ray and the carrier**, the chart
+/// normal `n` at the root given: the ray's incidence on the carrier there
+/// (`|d·n| / |n|`, a pure number, with the carrier's tilt), the rise over
+/// the root's distance `off` past the met span at that incidence, the
+/// passage's clearance off the carrier, and the lengths the margin's
+/// arithmetic is read at.
+pub(crate) struct ReachReading<T> {
+    /// Read by the admission floor's family rows; the margin reads the
+    /// rise it sets.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) incidence: T,
+    pub(crate) rise: T,
+    pub(crate) clearance: T,
+    pub(crate) terms: T,
+}
+
+/// [`ReachReading`] of the ray `q + t·d` against `surface`, for a root at
+/// advance `root` past a met edge read at advance `at` over `span`. The
+/// admission floor's family rows read it at `f64` and at `Interval`.
+pub(crate) fn reach_reading<T: Decide>(
+    surface: &geom::Surface<T>,
+    (q, d): (Point3<T>, geom_core::Vec3<T>),
+    n: geom_core::Vec3<T>,
+    (root, at, span): (T, T, (T, T)),
+) -> ReachReading<T> {
+    let (root_at, passage) = (q + d * root, q + d * at);
+    let off = (span.0 - root).max(root - span.1).max(T::zero());
+    let tilt = geom_brep::implicit_residual(surface, root_at).abs()
+        / geom_brep::min_radius_of_curvature(surface, root_at);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let incidence = d.dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
     let rise = Margin::metered_sup(off, geom_core::SupSpeed::new(incidence)).value();
     let clearance = geom_brep::implicit_residual(surface, passage).abs();
     let origin = Point3::origin();
-    let terms = m.at.abs()
+    let terms = at.abs()
         + off
         + (passage - origin).norm()
-        + (at - origin).norm()
+        + (root_at - origin).norm()
         + geom_brep::curvature_lever_arm(surface, passage).length();
-    // Lengths all.
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    Ok(rise - clearance + geom_core::rounding_charge(terms))
+    ReachReading {
+        incidence,
+        rise,
+        clearance,
+        terms,
+    }
 }
 
 /// **Whether the ray reaches a root of `face`'s carrier at advance
@@ -4769,7 +4804,11 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             let fault = match kept.ranked() {
-                geom_core::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
+                // A fault has no kind for a reached cap, and `Blocked` is
+                // the one that keeps it ahead of a reading in band.
+                geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+                    RayFault::Blocked(e)
+                }
                 geom_core::ladder::Ranked::InBand(e) | geom_core::ladder::Ranked::Unsettled(e) => {
                     // reader_door: refusal — the ranked fault is returned
                     RayFault::InBand(e)
