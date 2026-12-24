@@ -9086,7 +9086,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                             b: fb.key,
                             margin,
                         }),
-                        OpposedArea::Apart => return CandidateRead::Clear,
+                        OpposedArea::NoArea => return CandidateRead::Clear,
                         OpposedArea::Unread => {}
                     }
                 } else {
@@ -9548,7 +9548,7 @@ enum OpposedArea {
     /// A definitely positive area, as the region door reads it: a rest.
     Shared,
     /// Decided none.
-    Apart,
+    NoArea,
     /// Neither: the sweeps read the pair's cells.
     Unread,
 }
@@ -9587,12 +9587,14 @@ fn opposed_area<T: geom_brep::ScalarLanes>(
         match read(x, y, CarrierPremise::Decided) {
             Ok(ChartOverlap::PositiveArea) => return OpposedArea::Shared,
             Ok(ChartOverlap::Empty) => empty = true,
+            // discard: not-a-search — the refusal is not passed over: with neither order's area
+            // read, the pair stands unless the faces' own reading below proves it apart.
             Err(_) => {}
         }
     }
     let apart = || face_interiors_meet(body, geo, fa.key, fb.key, Facing::Opposite, band);
     if empty || matches!(geom_core::k_stats::unlogged("F66", apart), Ok(false)) {
-        OpposedArea::Apart
+        OpposedArea::NoArea
     } else {
         OpposedArea::Unread
     }
