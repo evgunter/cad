@@ -233,10 +233,10 @@ fn arches(n: usize) -> Vec<Piece<f64>> {
 
 /// **A chain's side is which way it runs round what it bounds**,
 /// counterclockwise positive: polygons, curved pieces that outweigh their
-/// chords, rational pieces, a face with a hole, and loops of many edges.
+/// chords, rational pieces, and a face with a hole.
 ///
-/// *Breaks if* the convention is turned round, a curved piece is counted
-/// as its chord, or a hole's chain is left out of the winding.
+/// *Breaks if* the convention is turned round, or a curved piece is counted
+/// as its chord.
 #[test]
 fn a_chain_reads_the_way_it_runs_round_what_it_bounds() {
     let sheet = plane(-6.0, 6.0);
@@ -267,6 +267,30 @@ fn a_chain_reads_the_way_it_runs_round_what_it_bounds() {
         seg([0.0, 1.0], [0.1, 0.5]),
         seg([0.1, 0.5], [0.0, 0.0]),
     ];
+    for (name, loops, want) in [
+        ("square", vec![polygon(&SQUARE)], Sign::Positive),
+        ("disc", vec![disc([0.25, -0.5], 1.0)], Sign::Positive),
+        ("lune", vec![lune], Sign::Negative),
+        ("arch", vec![arch], Sign::Negative),
+        ("bulge", vec![bulge], Sign::Positive),
+        (
+            "annulus",
+            vec![disc([0.0; 2], 2.0), back(&disc([0.0; 2], 1.9))],
+            Sign::Positive,
+        ),
+    ] {
+        assert_eq!(on.side(&loops, witness()), Ok(want), "{name}");
+    }
+}
+
+/// **A loop of thousands of edges is read**, though not every edge is
+/// looked from.
+///
+/// *Breaks if* the convention is turned round.
+#[test]
+fn a_loop_of_many_edges_is_read() {
+    let sheet = plane(-6.0, 6.0);
+    let on = On::open(&sheet);
     let mut arched = arches(1100);
     arched.extend([
         seg([2.0, 0.0], [2.0, 2.0]),
@@ -279,21 +303,8 @@ fn a_chain_reads_the_way_it_runs_round_what_it_bounds() {
             [t.cos(), t.sin()]
         })
         .collect();
-    for (name, loops, want) in [
-        ("square", vec![polygon(&SQUARE)], Sign::Positive),
-        ("disc", vec![disc([0.25, -0.5], 1.0)], Sign::Positive),
-        ("lune", vec![lune], Sign::Negative),
-        ("arch", vec![arch], Sign::Negative),
-        ("bulge", vec![bulge], Sign::Positive),
-        (
-            "annulus",
-            vec![disc([0.0; 2], 2.0), back(&disc([0.0; 2], 1.9))],
-            Sign::Positive,
-        ),
-        ("arches", vec![arched], Sign::Positive),
-        ("round", vec![polygon(&round)], Sign::Positive),
-    ] {
-        assert_eq!(on.side(&loops, witness()), Ok(want), "{name}");
+    for (name, chain) in [("arches", arched), ("round", polygon(&round))] {
+        assert_eq!(on.side(&[chain], witness()), Ok(Sign::Positive), "{name}");
     }
 }
 
@@ -302,7 +313,8 @@ fn a_chain_reads_the_way_it_runs_round_what_it_bounds() {
 /// disc that stand half outside each other as outline and hole, and a loop
 /// run round twice.
 ///
-/// *Breaks if* the first clear point's winding is taken as the side.
+/// *Breaks if* the first clear point's winding is taken as the side, or a
+/// hole's chain is left out of it.
 #[test]
 fn loops_that_cross_read_no_side() {
     let sheet = plane(-6.0, 6.0);
@@ -460,8 +472,7 @@ fn two_decimal_domains(count: usize) -> Vec<P> {
 /// The loop is held about the domain's start, where the far side's held
 /// coordinate is a rounding off the domain's end.
 ///
-/// *Breaks if* a place a rounding past an open channel's end is read as off
-/// the chart.
+/// *Breaks if* the convention is turned round.
 #[test]
 fn a_bodys_face_reads_its_side_whatever_its_charts_knots() {
     let unit = [0.0, 1.0];
@@ -580,8 +591,7 @@ fn to_an_apex(apex: [f64; 3], rim: &[[f64; 3]], p: usize) -> NurbsSurface<f64> {
 /// that turns sharply, a tent whose crease runs into its apex, and a patch
 /// whose element vanishes at one corner.
 ///
-/// *Breaks if* a point is sought where the chart has no normal, or an apex
-/// that both sides of the loop run to is read as a pinch.
+/// *Breaks if* the convention is turned round.
 #[test]
 fn a_wall_with_a_collapsed_side_reads_its_side() {
     let unit: (&[f64], usize) = (&[0.0, 1.0], 2);
@@ -1039,38 +1049,42 @@ fn strip(long: f64, w: f64) -> Vec<P> {
     vec![[0.0, 0.0], [long, 0.0], [long, w], [0.0, w]]
 }
 
-/// **A strip is read from just over 2ε wide**, whatever the chart's metric
-/// does along it: 2.5, 5 and 9ε are, 1.5ε is not, on a sheet whose metric
-/// is even and on one where it varies a hundredfold, slanted and not, at
-/// both scalars and either way round; and so is a wedge that is wide at one
-/// end alone.
+/// Strips of 1.5, 2.5, 5 and 9ε wide and a wedge that is wide at one end
+/// alone, slanted and not, on the sheet of metric `a`.
+fn strips_on_a_metric_of(a: f64) {
+    let e = eps();
+    let long = 0.2;
+    let sheet = Bent::new(a, 0.0, 1.0);
+    for (at, angle) in [([0.05, 0.1], 0.0), ([0.6, 0.3], 0.7), ([0.3, 0.1], 1.5)] {
+        for w in [2.5, 5.0, 9.0] {
+            let face = placed(&strip(long, w * e), at, angle);
+            let read = sheet.read(&face, 0.0);
+            assert_eq!(read, Ok(Sign::Positive), "{w} at {at:?}, {angle}");
+        }
+        let narrow = placed(&strip(long, 1.5 * e), at, angle);
+        thin(sheet.read(&narrow, 0.0));
+        let wedge = placed(&[[0.0, 0.0], [long, 0.0], [long, 9.0 * e]], at, angle);
+        assert_eq!(sheet.read(&wedge, 0.0), Ok(Sign::Positive), "wedge");
+    }
+}
+
+/// **A strip is read from just over 2ε wide**: 2.5, 5 and 9ε are and 1.5ε
+/// is not, at both scalars and either way round; and so is a wedge that is
+/// wide at one end alone.
 ///
-/// *Breaks if* the clearance is held against ε in the chart, or against
-/// more than ε.
+/// *Breaks if* the clearance is held against more than ε, or less.
+#[test]
+fn a_strip_over_two_eps_wide_is_read() {
+    strips_on_a_metric_of(1.0);
+}
+
+/// [`a_strip_over_two_eps_wide_is_read`], on a sheet whose metric varies a
+/// hundredfold along the strip.
+///
+/// *Breaks if* a distance is taken in the chart.
 #[test]
 fn a_strip_over_two_eps_wide_is_read_on_any_metric() {
-    let e = eps();
-    for a in [1.0, 0.01] {
-        let sheet = Bent::new(a, 0.0, 1.0);
-        for (at, angle) in [([0.05, 0.1], 0.0), ([0.6, 0.3], 0.7), ([0.3, 0.1], 1.5)] {
-            {
-                let long = 0.2;
-                for w in [2.5, 5.0, 9.0] {
-                    let face = placed(&strip(long, w * e), at, angle);
-                    let read = sheet.read(&face, 0.0);
-                    assert_eq!(
-                        read,
-                        Ok(Sign::Positive),
-                        "{w} at {at:?}, {angle}, metric {a}"
-                    );
-                }
-                let narrow = placed(&strip(long, 1.5 * e), at, angle);
-                thin(sheet.read(&narrow, 0.0));
-                let wedge = placed(&[[0.0, 0.0], [long, 0.0], [long, 9.0 * e]], at, angle);
-                assert_eq!(sheet.read(&wedge, 0.0), Ok(Sign::Positive), "wedge");
-            }
-        }
-    }
+    strips_on_a_metric_of(0.01);
 }
 
 /// **An edge that stands off the sheet is measured along it**: a fit's
@@ -1378,25 +1392,95 @@ fn no_movement_within_eps_carries_an_edge_over_the_point_read_at() {
 }
 
 /// **A loop closed by a segment that no carrier stands for is held clear of
-/// it too**: a square whose fourth side is only the chain's own closing
-/// reads, and one whose closing runs past the middle of a strip does not
-/// read across it.
+/// it too**: a strip whose end is only the chain's own closing reads as one
+/// with four edges does, and one whose long side is does not read across it.
+///
+/// *Breaks if* the closing segments of a loop that has edges are not
+/// measured.
 #[test]
 fn a_segment_that_closes_a_joint_is_held_clear() {
     let e = eps();
     let sheet = Bent::new(1.0, 0.0, 1.0);
     let on = On::open(&sheet.sheet);
-    for (w, reads) in [(0.2, true), (2.5 * e, true), (1.5 * e, false)] {
+    for (w, side, reads) in [
+        (0.2, 3, true),
+        (2.5 * e, 3, true),
+        (1.5 * e, 3, false),
+        (0.2, 2, true),
+        (1.5 * e, 2, false),
+    ] {
         let (pieces, mut rows) = sheet.face(&placed(&strip(0.2, w), [0.3, 0.3], 0.4), 0.0);
-        rows.pop();
+        rows.remove(side);
         let read = on.read([0.0; 2], &[(pieces, rows)], witness(), |x| x);
-        assert_eq!(read.is_ok(), reads, "{w}: {read:?}");
+        assert_eq!(read.is_ok(), reads, "{w}, side {side}: {read:?}");
     }
 }
 
-/// **A curve and its cover agree on what a normal is**: a vector's
+/// **The certificate measures an edge where it runs**, whatever the search
+/// said: a point half of ε beside a curve that stands far from the chords
+/// of its halves is not clear of it, nor is one 1.5ε from where a carrier
+/// ends and 0.7ε from the vertex that it ends at.
+///
+/// *Breaks if* a curved stretch is taken to be as long as its chord, or
+/// what joins a carrier to its vertices is not measured.
+#[test]
+fn a_point_is_held_clear_of_the_whole_edge() {
+    let e = eps();
+    let chart = plane(-6.0, 6.0);
+    let net = [[0.0, 0.0], [0.5, 2.0], [1.0, 0.0]];
+    let over = |p: P| Point3::new(p[0], p[1], 0.0);
+    let points = net.map(over).to_vec();
+    let carrier = NurbsCurve3::new(knots(&[0.0, 1.0], 2), points, vec![1.0; 3]).unwrap();
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+    let pieces = [curve(&net.map(|p| (p, 1.0))), seg(net[2], net[0])];
+    // The curve is at (1/4, 3/4) at a quarter, and runs along (1, 2) there.
+    let beside = |by: f64| {
+        let l = 5.0_f64.sqrt();
+        [0.25 + by * 2.0 / l, 0.75 - by / l]
+    };
+    for (start, at, clear) in [
+        (net[0], beside(0.5 * e), false),
+        (net[0], beside(1.5 * e), true),
+        (net[0], [-1.5 * e, 0.0], true),
+        ([-0.8 * e, 0.0], [-1.5 * e, 0.0], false),
+    ] {
+        let rows = [Row {
+            pieces: 0..1,
+            edge: Edge {
+                carrier: carrier.clone(),
+                span: (0.0, 1.0),
+                ends: [over(start), over(net[2])],
+            },
+            forward: true,
+        }];
+        let loops = [Loop {
+            pieces: &pieces,
+            rows: &rows,
+        }];
+        let domain = Rect {
+            u: (-6.0, 6.0),
+            v: (-6.0, 6.0),
+        };
+        let sheet = Sheet::of(
+            &chart,
+            (domain, [0.0; 2]),
+            [None; 2],
+            &loops,
+            None,
+            witness(),
+        )
+        .unwrap();
+        let mut spent = super::Counter::new(super::Allowed::fixed(super::PIECES));
+        let read = sheet.stands_clear(&sheet.spot(at), witness(), &mut spent);
+        assert_eq!(read, Ok(clear), "{at:?} beside a vertex at {start:?}");
+    }
+}
+
+/// **How far a moved point's edge stands**: a vector's
 /// distance from the normal line, past the segment of it that a moved point
 /// can stand on.
+///
+/// *Breaks if* it is the plain distance, or the segment is not 2ε long.
 #[test]
 fn a_moved_point_reaches_twice_eps_up_the_normal() {
     let n = Vec3::new(0.0, 0.0, 1.0);
