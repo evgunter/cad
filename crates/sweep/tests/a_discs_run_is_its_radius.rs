@@ -184,3 +184,25 @@ fn a_lens_is_no_disc() {
         assert!(r > 5.0 && hi < 0.2 + 1e-12, "radius {r}, run {hi:e}");
     }
 }
+
+/// **A bend's end caps run the tube's radius**, though the wall past their
+/// rims is a torus, which a plane can meet in two circles: every arc of a
+/// cap's rim states the one circle, the seam of one half a turn on. Red (a
+/// run of 0) where only a quadric past the rim raises a cap.
+#[test]
+fn a_bends_caps_run_the_tubes_radius() {
+    let window = sweep::TubeWindow::Arc { t0: 0.0, t1: 1.0 };
+    let frame = geom_core::RigidMotion::identity();
+    let tube = sweep::tube_along_arc(frame, 2.0, window, 0.5, Tol::witness()).expect("a bend");
+    let rims: Vec<_> = runs(&tube.body)
+        .into_iter()
+        .filter(|(r, _)| (r - 0.5).abs() < 1e-12)
+        .collect();
+    assert!(rims.len() >= 2, "a rim at either end");
+    for (r, (lo, hi)) in rims {
+        assert!(
+            (lo - r).abs() < 1e-12 && lo <= hi,
+            "radius {r}, run {lo:e} {hi:e}"
+        );
+    }
+}
