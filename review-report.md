@@ -2,7 +2,6 @@
 
 Head read: `4dfd31b648`. The change was isolated as the diff from the merge of
 `ovoid/spheroid-kind` (`a13b0fc0f2`) and main (`d29b9aae75`) to that head: 178 files.
-Confidence is `sure`, `likely` or `unsure`.
 
 ## Verdict
 
@@ -48,7 +47,7 @@ round one, is confirmed as a clean touch.** `sure`
 
 **m1. A nearly round wall under a leaned cap is refused at import, with a false distance.** `sure`
 - Any wall stored as the stand-in, with a cap leaned off both its axes, refuses at every ratio I
-  tried from 0.1 to 0.4999 ε, at ε 1e-6, 1e-9 and 1e-12 and radii 0.01, 1 and 50 (one of the 54 bodies
+  tried from 0.1 to 0.4999 ε, at ε 1e-6, 1e-9 and 1e-12 and radii 0.01, 1 and 50 (two of the 90 bodies
   aside, which rounding stored elliptic). Past the threshold the same bodies import. So a body
   refuses for being slight, which PR 10337 decided it must not. A lean of 0.5 rad passes at 0.1 ε.
 - `crates/step-import/src/on_built.rs:421` (`bound_from`) pairs two ellipses by their axes only. The
@@ -66,8 +65,8 @@ round one, is confirmed as a clean touch.** `sure`
   whose text does not cover this pair. The PR's "What still refuses" does not say it.
 
 **m3. Three of the four silent fixes have no test that goes red without them.** `sure` for `extent.rs`,
-`winds.rs` and the conic-pair lever: the plants P3, P4 and P23 below reverted or spoiled each, and every
-test that builds the kind in geom-brep, topo and step-import stayed green.
+`winds.rs` and the conic-pair lever: the plants P3, P4 and P23 below reverted or spoiled each, and the
+tests that name the kind stayed green.
 
 **m4. An edge within ε of the wall is refused once the walls are far from round.** `sure`
 - `RoundWall` measures a miss on the stretched wall, so a miss across the short axis reads `a/b` times
@@ -107,7 +106,7 @@ test that builds the kind in geom-brep, topo and step-import stayed green.
 
 1. **Exact kind: held.** Outline and cap families from my own STEP generator: ratios 1 + 1e-9 to 1e4,
    radii 1e-3 to 1, random frames, full, thirds, quarters and partial walls from 0.6 to 6.0 rad, bores and tubes.
-   Volume within 2e-13 relative; area within 6e-14 (at 1e4 : 1 my quadrature, not the kernel, was
+   Volume within 5e-13 relative; area within 6e-14 (at 1e4 : 1 my quadrature, not the kernel, was
    short). Arc length and its two companion integrals: 144 checks against 30-digit values, none outside
    its enclosure, `f64` error at most 2.3e-15 of the size. Dual sweeps match closed forms from a lean of
    1e-6 to 1.2. At radius 1000 my bodies left the session box, so 1e3 is untested.
@@ -119,23 +118,22 @@ test that builds the kind in geom-brep, topo and step-import stayed green.
    the envelope's incidence terms, and the ruled region. The region reads "on an edge" on the wall itself.
    Containment was right on 108 bodies up to 1000 : 1 with a seam 0.1 to 300 ε off the chart's cut. The cost is m4.
 4. **Census: broken (M1, M2).** My sweep listed 823 matches and lets with no arm for the kind, by syntax and
-   not by the word `Cylinder`; I read those outside tests. A differential run of 40 shapes, round
-   against oval, found no other silent difference at the import gate.
+   not by the word `Cylinder`; I went through the list and read about 40 of them in the code. A differential
+   run of 45 shapes, round against oval, found no other silent difference at the import gate.
 5. **Refusals: mostly held.** m2, n2 and m4 are the unsaid ones.
 6. **STEP: held** for six ways of stating the sweep (oblique, wound back, axes swapped, a slanted
-   circle), both senses, metres, millimetres and inches, vectors of 25.4 and 0.039. All round trips
-   but those of m1 and m2.
+   circle), both senses, metres, millimetres and inches, vectors of 25.4 and 0.039. Round trips
+   held but for m1, m2 and, at ε 1e-12, seven bodies within rounding of a threshold.
 7. **Shared code: cylinders held by reading** (the round path is the same operations in the same
    order; I did not run a base build). **Spheroids are not bit-identical**: `implicit_gradient` off
    the surface differs in the last bits at 713 of 4000 points, worst 4.6e-16 relative, because
    `under_metric` (`implicit.rs:232`) now sums over a frame. Harmless, but the claim is false.
-8. **Planted faults**: next section.
 
 ## Planted faults
 
-24 faults behind a run-time switch, one at a time, against every test that builds the kind in geom-brep,
-topo, mesh and step-import. The envelope fuzz ran for P9 to P12 and P14 only. "Alive" means that nothing
-in that set went red.
+24 faults behind a run-time switch, one at a time, against tests that name the kind (geom-brep 85,
+topo 16, mesh 1, step-import 8), and the envelope fuzz for P9 to P12 and P14. "Alive" means that none
+of those went red; a suite that I did not run could still catch one.
 
 | Fault | Result |
 |---|---|
@@ -167,13 +165,13 @@ it round changes nothing a test sees. One row per bound on a 10 : 1 section woul
 
 ## Style
 
-Asked: Q1 to Q8. The two that matter most are marked **(!)**.
+Asked: Q1 to Q7. The two that matter most are marked **(!)**.
 
 - **(!) Q1, Q7. "Which kinds does this lane serve" is written by hand in many places, and a pair off
   the list is dropped in silence.** `locus.rs:175`, `census.rs:9672`, `:5753`, `step-import/entities.rs:2498`,
   `one_record.rs` (`joinable`), `snap.rs` (`candidates`), `normalize.rs` (`wall_inversion`). A `bool` or a
   `return false` cannot say "not read". This is the shape of M1 and M2, and the next kind meets it again.
-  I would look at every `matches!(…kind…)` whose `false` leads to `continue`. `sure`
+  Look at every `matches!(…kind…)` whose `false` leads to `continue`. `sure`
 - **(!) Q1. The form `x/a, y/b` is written out about nine times**: `implicit.rs` (`StretchedForm::elliptic`),
   `elliptic_wall.rs` (`Wall::line_form`), `props/elliptic.rs` (`Wall::scaled`), `curvature_arm.rs`
   (`section_rate`), `line_quadric.rs` (`elliptic_quadratic`), `line_incidence.rs`, `mesh/cert.rs`,
@@ -188,20 +186,13 @@ Asked: Q1 to Q8. The two that matter most are marked **(!)**.
   cylinder's edges, so a log names a cone that is not there. `sure`
 - Q3. `an_elliptic_cylinder_face.rs:242` and `:272` allow an enclosure to miss the true value by 1e-10,
   under a doc that says it "holds the quadrature". A degraded enclosure passes. My strict check found none. `sure`
-- Q2, Q4. `wall_comes_back`'s doc gives the reason that a cone answers `false`, which now reads as if it
-  covered every kind not named. `sure`
-- Q6. The "circular or elliptic" reading at import is on the file's ε_in. With ε_in 1e-5 m, a wall 4.5 µm out of
-  round is stored round and its volume moves by 2e-6 relative. The ledger does report the moves. Worth a
-  sentence in the PR. `unsure` that it needs more.
-- Q8. `pcurve_cache.rs` gains two more functions near 16 000 lines; `elliptic_wall.rs` is the better home
-  for `cylinder_class`' stretched branch. `unsure`
+- Q6. The "circular or elliptic" reading at import is on the file's ε_in, so with ε_in 1e-5 m a wall 4.5 µm out
+  of round is stored round. The ledger reports the moves. Worth a sentence in the PR. `unsure`
 
 ## Not done
 
 - The full suites, the slow set, clippy, the source gates and a base build. I ran the kind's own tests, green
   at ε 1e-9.
-- `Interval`, `Sym` and `Dual` on whole bodies; a radius of 1e3; a spheroid beside an elliptic cylinder in one body.
-- The viewer, Python and the demos, beyond reading their diffs.
-- P3 to P24 against suites in `sweep` and `editor-core`; few tests there name the kind.
-- 47 of 81 patterns inside `injective.rs` and `clearance.rs` were not followed, since both refuse the kind
-  at the door (`by_kind`, `window_of`).
+- The viewer, Python and the demos, beyond their diffs; `Interval`, `Sym` and `Dual` on whole bodies; a radius of 1e3; a spheroid beside an elliptic cylinder in one body.
+- The census hits inside `injective.rs` and `clearance.rs`, which refuse the kind at the door (`by_kind`,
+  `window_of`): not followed.
