@@ -10,7 +10,7 @@ cost: E
 
 `rim_dim_boolean_twins::boolean_margin_streams_scale_linearly_with_the_model`
 (`crates/topo/tests/rim_dim_boolean_twins.rs`, a row that only the nightly's
-probe features build) is red on main at `6cc55dc8e3e`. It wants the millimetre twin
+probe features build) is red on main at `e28ccfcdf6c`. It wants the millimetre twin
 and the metre twin of two box subtracts to decide at margins that scale by a
 thousand. Two do not, and `KNOWN_NONLINEAR` names neither:
 
