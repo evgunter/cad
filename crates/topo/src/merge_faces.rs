@@ -1157,11 +1157,20 @@ mod continuation {
         /// The face-pair door's verdict on two faces as a continuation:
         /// one carrier facing the same way; none for two carriers or a
         /// slit.
-        pub(super) fn read(verdict: PairVerdict<T>) -> Option<Self> {
-            verdict
+        ///
+        /// # Errors
+        ///
+        /// Why, where two splines' nets and points decide nothing.
+        pub(super) fn read(
+            verdict: PairVerdict<T>,
+        ) -> Result<Option<Self>, geom_brep::one_net::NetsUndecided> {
+            if let PairVerdict::NetsUndecided(why) = verdict {
+                return Err(why);
+            }
+            Ok(verdict
                 .one()
                 .filter(SameCarrier::aligned)
-                .map(|same| Self(Grounds::Read(same)))
+                .map(|same| Self(Grounds::Read(same))))
         }
 
         /// Two faces of one glued class: they continue where their
@@ -3077,10 +3086,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         }
         let [f1, f2] = faces;
         match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
-            Ok(Ok(crate::boolean::PairVerdict::NetsUndecided(why))) => {
-                Err(ContinuationUnread::Nets(faces, why))
+            Ok(Ok(verdict)) => {
+                Continuation::read(verdict).map_err(|why| ContinuationUnread::Nets(faces, why))
             }
-            Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
             Err(crate::boolean::PairUnread::Extent(side)) => {
