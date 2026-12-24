@@ -103,7 +103,25 @@ fn pair(pose: Pose, sink: f64, slope: f64, sense: geom_brep::FaceSense, named: [
     }
 }
 
+/// The upper rod's cells, and the lower's, over which a rod on a rod decides:
+/// two that bend against each other leave a wider enclosure of the bend.
+const ON_A_ROD: [(f64, f64); 2] = [(-0.1, 0.1), (0.0, 0.2)];
+const UNDER: ChartRect = ((-0.1, 0.1), (0.0, 1.0));
+
 impl Pair {
+    /// The plate a rod of radius 0.7 under the line, its axis along it.
+    fn on_a_rod(self, pose: Pose) -> Self {
+        let plate = Surface::Cylinder {
+            frame: geom::Frame::new(
+                pose.point(0.0, 0.0, -0.7),
+                pose.vector(0.0, 1.0, 0.0),
+                pose.vector(0.0, 0.0, 1.0),
+            ),
+            radius: geom::Radius::fixture(at(0.7), Tol::witness()),
+        };
+        Self { plate, ..self }
+    }
+
     /// Whether the plate's whole cell and the rod's cell `u × v` are read
     /// apart, asked both ways round, which must agree.
     fn apart(&self, u: (f64, f64), v: (f64, f64)) -> bool {
@@ -179,17 +197,9 @@ fn a_rod_on_a_rod_parts_beside_the_line() {
     let eps = Tol::witness().eps();
     for pose in POSES {
         for (sink, parts) in [(0.0, true), (0.5 * eps, true), (3.0 * eps, false)] {
-            let mut on = pair(pose, sink, 0.0, ON, [PLATE, ROD]);
-            on.plate = Surface::Cylinder {
-                frame: geom::Frame::new(
-                    pose.point(0.0, 0.0, -0.7),
-                    pose.vector(0.0, 1.0, 0.0),
-                    pose.vector(0.0, 0.0, 1.0),
-                ),
-                radius: geom::Radius::fixture(at(0.7), Tol::witness()),
-            };
-            for u in [(-0.1, 0.1), (0.0, 0.2)] {
-                let got = on.apart_over(((-0.1, 0.1), (0.0, 1.0)), (u, (0.0, 1.0)));
+            let on = pair(pose, sink, 0.0, ON, [PLATE, ROD]).on_a_rod(pose);
+            for u in ON_A_ROD {
+                let got = on.apart_over(UNDER, (u, (0.0, 1.0)));
                 assert_eq!(got, parts, "{pose:?}, sunk {sink}, {u:?}");
             }
         }
@@ -199,16 +209,23 @@ fn a_rod_on_a_rod_parts_beside_the_line() {
 /// **A rod that leans off the plate by part of ε along the line is read with
 /// its lean**: sunk half an ε where the line starts and 0.3 ε more a metre on
 /// it is read apart over the metre; 0.8 ε more, it is within ε at the middle
-/// and past it at the end, and is not. Red where the part of the ruling across
-/// the plate is dropped with the rest.
+/// and past it at the end, and is not. The same of one lying on another rod,
+/// leaning off its ruling. Red where the part of the ruling across the plate,
+/// or square to the other rod's axis, is dropped with the rest.
 #[test]
 fn a_rod_that_leans_by_part_of_the_band_keeps_its_lean() {
     let eps = Tol::witness().eps();
-    for (pose, u) in POSES.into_iter().flat_map(|p| p.cells().map(|u| (p, u))) {
+    for pose in POSES {
         for (lean, parts) in [(0.3, true), (0.8, false)] {
-            let leaning = pair(pose, 0.5 * eps, lean * eps, ON, [PLATE, ROD]);
-            let got = leaning.apart(u, (0.0, 1.0));
-            assert_eq!(got, parts, "{pose:?}, leaning {lean} ε, {u:?}");
+            let leaning = || pair(pose, 0.5 * eps, lean * eps, ON, [PLATE, ROD]);
+            for u in pose.cells() {
+                let got = leaning().apart(u, (0.0, 1.0));
+                assert_eq!(got, parts, "{pose:?}, leaning {lean} ε, {u:?}");
+            }
+            for u in ON_A_ROD {
+                let got = leaning().on_a_rod(pose).apart_over(UNDER, (u, (0.0, 1.0)));
+                assert_eq!(got, parts, "{pose:?}, on a rod, {lean} ε, {u:?}");
+            }
         }
     }
 }
