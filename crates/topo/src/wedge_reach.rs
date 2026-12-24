@@ -1387,7 +1387,7 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some(geom_brep::ContactRead::Crossing.key()),
+                Some(geom_brep::ContactRead::Crossing.erased()),
                 "refused by the contact's reader"
             ),
             other => panic!("the contact's reader refuses, got {other:?}"),
@@ -1438,7 +1438,7 @@ mod wedge_reach_rows {
                         .verdicts
                         .iter()
                         .filter(|v| {
-                            v.predicate == crate::cover::CoverRead::HoldsPoint.key()
+                            v.predicate == crate::cover::CoverRead::HoldsPoint.erased()
                                 && v.sign == sign
                         })
                         .count()
@@ -1597,7 +1597,7 @@ mod wedge_reach_rows {
             log.recorded()
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == crate::cover::CoverRead::HoldsPoint.key())
+                .filter(|v| v.predicate == crate::cover::CoverRead::HoldsPoint.erased())
                 .count()
         };
         let (finished, log) = read(super::WedgeReach::new(&body, band()));

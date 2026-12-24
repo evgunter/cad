@@ -3517,12 +3517,49 @@ mod smooth_arm_rows {
                     (escalation.rung(), escalation.diag().predicate),
                     (
                         geom_brep::WedgeRung::Sign,
-                        Some(geom_brep::WedgeRead::Sign.key())
+                        Some(geom_brep::WedgeRead::Sign.erased())
                     ),
                     "the corner's sign, read along an edge square to its crease: {escalation:?}"
                 );
             }
             other => panic!("a corner off the crease refuses at its sign, got {other:?}"),
+        }
+    }
+
+    /// **A neighbour just off tangent beside its own tight bend refuses as
+    /// a sliver.** A cylinder of radius `r = 1e6·ε` along the edge, leaned
+    /// `1e-4` off the section plane: the two part by `sin²θ·r/2 = ε/200`,
+    /// no crease, and their normals are not parallel, so the edge has no
+    /// tangency's description either. The refusal is typed, in the wedge's
+    /// own rung.
+    #[test]
+    fn a_neighbour_just_off_tangent_on_a_small_radius_refuses_as_a_sliver() {
+        let SectionEdge {
+            mut body,
+            face,
+            edge,
+            s_other,
+            mid,
+            along,
+            ..
+        } = section_edge();
+        let r = 1e6 * tol().eps();
+        let (sin, cos) = 1e-4_f64.sin_cos();
+        let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
+        *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
+            frame: geom::Frame::new(mid - lean * r, along, lean),
+            radius: geom::Radius::fixture(r, tol()),
+        };
+        let band = Band::linear(tol()).unwrap();
+        match super::describe_section_boundary(&mut body, face, band, tol()) {
+            Err(SplitFinishError::WedgeEscalated {
+                edge: refused,
+                escalation,
+            }) => {
+                assert_eq!(refused, edge, "the refusal names the edge");
+                assert_eq!(escalation.rung(), geom_brep::WedgeRung::Wedge);
+            }
+            other => panic!("a sliver refuses, got {other:?}"),
         }
     }
 
@@ -3700,7 +3737,7 @@ mod escalation_endings {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = 3e-9_f64.sign_within(band).unwrap_err();
         let straddle = geom_core::k_stats::straddle(
-            "finish_straddle",
+            geom_core::test_support::StandIn::Reading,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
@@ -3710,7 +3747,8 @@ mod escalation_endings {
                 margin: MarginDiag::value(3e-8),
             },
             band,
-        );
+        )
+        .erased();
         let poisoned = Indeterminate {
             margin: MarginDiag::INVALID,
             ..read
@@ -3797,11 +3835,11 @@ mod edge_on_faces_rows {
         for (check, predicate) in [
             (
                 CertCheck::SurfaceResidual { surface },
-                geom_brep::CertifyRead::OnSurface1.key(),
+                geom_brep::CertifyRead::OnSurface1.erased(),
             ),
             (
                 CertCheck::ChartResidual,
-                geom_brep::EnvelopeRead::MapResidual.key(),
+                geom_brep::EnvelopeRead::MapResidual.erased(),
             ),
         ] {
             for refusal in keyed_or_minted(escalated(check, predicate)) {
@@ -3847,13 +3885,16 @@ mod edge_on_faces_rows {
             },
             escalated(
                 CertCheck::WitnessSurfaceResidual { surface },
-                geom_brep::CertifyRead::WitnessOnSurface1.key(),
+                geom_brep::CertifyRead::WitnessOnSurface1.erased(),
             ),
             escalated(
                 CertCheck::EndpointEnd,
-                geom_brep::CertifyRead::EndpointEnd.key(),
+                geom_brep::CertifyRead::EndpointEnd.erased(),
             ),
-            escalated(CertCheck::Transversality, geom_brep::WedgeRead::Wedge.key()),
+            escalated(
+                CertCheck::Transversality,
+                geom_brep::WedgeRead::Wedge.erased(),
+            ),
         ];
         for error in kernels {
             for refusal in keyed_or_minted(error) {
@@ -3966,7 +4007,7 @@ mod whole_body_side_rows {
         };
         assert_eq!(
             diag.predicate,
-            Some(crate::splitting::finish::SplitFinishRead::EdgeSide.key()),
+            Some(crate::splitting::finish::SplitFinishRead::EdgeSide.erased()),
             "{diag:?}"
         );
         let tilted = plane(Vec3::new(0.0, 1.0, 0.1), in_band, tol);
@@ -4177,7 +4218,12 @@ mod desync_rows {
             ),
             "a stale shell: {stale:?}"
         );
-        let normal = UnitVec3::new(Vec3::unit_z(), "desync_rows_normal", band).unwrap();
+        let normal = UnitVec3::new(
+            Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let section = |below_loop| CompletedSection {
             face: seed.face,
             above_loop: seed.r#loop,

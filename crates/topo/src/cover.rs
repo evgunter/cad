@@ -1303,7 +1303,10 @@ pub(crate) fn face_run_above<T: geom_brep::ScalarLanes>(
                 axis,
                 radius,
             }));
-            (d - radius).select_le_zero(d, T::integer(2) * radius + d)
+            // A disc's cover stands exactly the radius off, at the centre,
+            // and its section crosses: so a rounding under it counts as it.
+            let short = radius * (T::one() - T::from_f64(crate::section_run::ROUNDING));
+            (short - d).select_le_zero(T::integer(2) * radius + d, d)
         }
         _ => {
             let at = carrier.mid_point(t0, t1);
@@ -3754,7 +3757,9 @@ pub(crate) mod face_support_rows {
     /// may stand past a face cut short of the apex.
     #[test]
     fn every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it() {
-        let unit = |v| geom_core::UnitVec3::new(v, "a row's axis", band()).unwrap();
+        let unit = |v| {
+            geom_core::UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).unwrap()
+        };
         let pose = |axis: Vec3<f64>, angle: f64, by: Vec3<f64>| {
             geom_core::RigidMotion::translation(by)
                 .unwrap()

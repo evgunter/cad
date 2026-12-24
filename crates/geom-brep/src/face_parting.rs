@@ -548,7 +548,7 @@ mod rows {
         let read = decide_parting(sin, bend, reach, Over::Runs(&station), band());
         matches!(
             read,
-            Err(e) if e.source().predicate == Some(DIHEDRAL_WEDGE_ROWS.straddle.key())
+            Err(e) if e.source().predicate == Some(DIHEDRAL_WEDGE_ROWS.straddle.erased())
         )
     }
 

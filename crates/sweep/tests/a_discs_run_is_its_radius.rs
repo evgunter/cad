@@ -150,7 +150,8 @@ fn a_run_from_above_holds_the_chord_across_the_face() {
     );
     for (key, _) in brick.edges() {
         let edge = brick.edge(key).expect("live");
-        let along = edge.certified().expect("certified").carrier().tangent(0.0);
+        let line = edge.certified().expect("certified").carrier();
+        let along = line.eval(1.0) - line.eval(0.0);
         let along = [along.x, along.y, along.z];
         let width = (0..3)
             .filter(|&k| along[k].abs() < 0.5)

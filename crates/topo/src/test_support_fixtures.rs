@@ -511,9 +511,6 @@ pub fn plane<T: geom_core::Decide>(corners: &[Point3<T>], tol: Tol) -> Surface<T
     newell_plane(corners, corners[1] - corners[0], Band::linear(tol).unwrap()).unwrap()
 }
 
-/// The K funnel name a fixture's split-plane normal is decided under.
-const FIXTURE_SPLIT_NORMAL: &str = "fixture_split_normal";
-
 /// **`mef` of a self-loop at `site` on the unit circle stated from `at`**,
 /// the site's one vertex's point ([`unit_circle_from`]), on the parent's
 /// surface: a circular face whose edge has a carrier.
@@ -571,7 +568,7 @@ pub fn split_plane<T: geom_core::Decide>(
     let band = Band::linear(tol).expect("the fixture's tolerance forms a band");
     crate::SplitPlane {
         origin,
-        normal: geom_core::UnitVec3::new(normal, FIXTURE_SPLIT_NORMAL, band)
+        normal: geom_core::UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
             .expect("the fixture's split normal has a length"),
     }
 }
@@ -3003,7 +3000,7 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {
                     surface: plane,
-                    image: Some(bezier_arc_image(mx, h)),
+                    image: Some(Box::new(bezier_arc_image(mx, h))),
                     wrap: false,
                     declared: None,
                 },

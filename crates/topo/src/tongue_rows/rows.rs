@@ -639,7 +639,7 @@ fn the_pair_read(
         crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| built = Some(build())))
     {
         let named = [
-            (geom_brep::WedgeRead::Wedge.key(), Unbuilt::DihedralWedge),
+            (geom_brep::WedgeRead::Wedge.erased(), Unbuilt::DihedralWedge),
             (
                 geom_brep::NewellRead::PlaneResidual.key(),
                 Unbuilt::NewellPlaneResidual,
