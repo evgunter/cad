@@ -7451,8 +7451,8 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             (periodic, meet)
         });
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
-        // A span and a slit are read on a plane alone; a puncture, on a
-        // plane or a cylinder (`census::puncturable`, tier 3′'s own); a cut,
+        // A span is read on a plane alone; a puncture and a slit, on a
+        // plane or a cylinder (`census::reads_inside`, tier 3′'s own); a cut,
         // on a plane or on a cylinder where the cut rim is one of its
         // coordinate lines (`census::cut_on_its_face`, tier 3′'s own).
         let plane = crate::census::planar(body, face);
@@ -7511,13 +7511,13 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             })
         };
         let slits: Vec<_> = ties.slits.iter().filter(|s| s.face == face).collect();
-        if !slits.is_empty() && !plane {
+        if !slits.is_empty() && !crate::census::reads_inside(body, face) {
             return None;
         }
         let mut start = pieced.clone();
         start.extend(slits.iter().map(|s| s.edge));
         let pieces = Pieces::of(ties, &start, line_of)?;
-        if ties.punctures.contains_key(&face) && !crate::census::puncturable(body, face) {
+        if ties.punctures.contains_key(&face) && !crate::census::reads_inside(body, face) {
             return None;
         }
         for (lk, members, role) in f.boundary_by_loop() {
@@ -7884,7 +7884,10 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 // (`record_ties::a_slit_reads_as_its_records_say`): a cell
                 // reading the slit as a one-sided wall reads the face's far
                 // side vacuous, but every point off the slit is read again
-                // in smaller cells clear of it.
+                // in smaller cells clear of it. On a cylinder, where the slit
+                // is a ruling, the chart's reading leaves a rim of two uses
+                // out, as the chart's own seam, and the pair is parted along
+                // it by the cylinder (`injective::first_order`).
                 let side = |plus| Use {
                     plus,
                     image: None,

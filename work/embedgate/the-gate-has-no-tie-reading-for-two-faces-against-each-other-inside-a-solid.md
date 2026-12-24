@@ -53,7 +53,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - `FaceFaceEndUnrecorded`;
   - `FaceFaceNotOneTouch` (the line runs through both faces in more than one stretch, or has more than two ends);
   - `FaceFaceCurvedLocus` (a circle, torus or spline locus; a kernel limit);
-  - `FaceFacePoint` (a point touch on a curved face; a kernel limit. A cylinder face is punctured at a vertex resting inside it, `census::ties::puncturable`, but a point touch inside both faces has no vertex, and what rests there leaves the carrier at second order, not at first);
+  - `FaceFacePoint` (a point touch on a curved face; a kernel limit. A cylinder face is punctured at a vertex resting inside it, `census::ties::reads_inside`, but a point touch inside both faces has no vertex, and what rests there leaves the carrier at second order, not at first);
   - `FaceFaceOnTiedEdge`.
   - An area patch stays `TouchesItself`.
 - **The measured bodies.** The face–face-only halves of the two `face_face_touch` tests drop the bottom cap circle's edge–face record (the `keeping` helper), so they are under-recorded and refuse `FaceFaceEndUnrecorded`. The tests carry every record to build. The geometry is valid on main; the records are not complete.

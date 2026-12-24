@@ -3166,24 +3166,24 @@ pub enum UnreadTie {
     /// one, but no record of their own states: a tie is never inferred
     /// from two others.
     EdgeUnrecordedPair,
-    /// A line edge along a planar face's interior that is not one
+    /// A line edge along a plane or cylinder face's interior that is not one
     /// overlap with one name at each end: it lies in the face over more or
     /// fewer than one cell (an edge leaving and entering the face again,
     /// across a notch of its rim), or the records name two points at one
     /// end that no record or key joins. One overlap is read.
     EdgeFace,
     /// An edge along part of a face's interior where the edge is no line
-    /// between planar faces or the face is not planar.
+    /// between planar faces, or the face is neither a plane nor a cylinder.
     EdgeFaceOffPlanes,
-    /// A line edge along part of a planar face's interior where an end of
+    /// A line edge along part of a plane or cylinder face's interior where an end of
     /// the overlap is named by no record or key. A tie is never inferred
     /// from where a vertex lies.
     EdgeFaceEndUnrecorded,
-    /// A line edge along part of a planar face's interior whose overlap
+    /// A line edge along part of a plane or cylinder face's interior whose overlap
     /// ends where it crosses an edge of the face's boundary, a point
     /// inside both, with no record of the two edges meeting there.
     EdgeFaceAcrossRim,
-    /// A line edge along part of a planar face's interior, a piece of
+    /// A line edge along part of a plane or cylinder face's interior, a piece of
     /// which another tie already names as one with another edge's (end to
     /// end, or along a span not shown to lie beside the overlap). One tie
     /// is read per piece.
@@ -3234,7 +3234,7 @@ impl UnreadTie {
             Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
             Self::EdgeFace => "an edge on a face that is not one overlap",
             Self::EdgeFaceOffPlanes => {
-                "an edge on a face where the edge is no line between planar faces or the face is curved"
+                "an edge on a face where the edge is no line between planar faces or the face is curved and no cylinder"
             }
             Self::EdgeFaceEndUnrecorded => "an edge on a face where no record names an end of it",
             Self::EdgeFaceAcrossRim => {

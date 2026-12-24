@@ -224,7 +224,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 }
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexFace(v, f) => {
-                    if puncturable(body, f) {
+                    if reads_inside(body, f) {
                         out.ties.on_faces.push((v, f));
                         pointwise.push(row.clone());
                         None
@@ -489,10 +489,10 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
     .map(|zero| !zero)
 }
 
-/// **The one cell of line edge `e` in planar face `f`'s interior, and the
+/// **The one cell of line edge `e` in face `f`'s interior, and the
 /// sides along it** (`[topology.tiers]`: tier 3′ reads the sides of every
 /// record it confirms): the cells of the edge in the face's interior
-/// ([`super::ef_overlap_cells`]), and the edge against its face at the
+/// ([`cells_in`]), and the edge against its face at the
 /// one cell's middle, as the census's discovery direction reads an edge
 /// lying in a face of its own solid ([`super::edge_in_own_face`]). A
 /// crossing or unread verdict there is the census's own finding.
@@ -513,7 +513,10 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
 /// vertex and a meeting are never joined, nor are two meetings.
 ///
 /// A meeting ends the cell only where `e` crosses the rim, and only as the
-/// meeting with the very edge crossed there.
+/// meeting with the very edge crossed there. On a cylinder the reading of the
+/// cells does not say which edge that is ([`BoundAt::Unsaid`]). The meeting
+/// says it: it is `e`'s own, with an edge of the rim, read where the two
+/// edges meet, and it lies at the bound.
 ///
 /// # Errors
 ///
@@ -522,7 +525,7 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
 /// pick. [`SlitUnread::Kind`] with:
 ///
 /// - [`UnreadTie::EdgeFaceOffPlanes`] where the snapshot holds `e` as no
-///   line or `f` as no plane;
+///   line, or `f` is neither a plane nor a cylinder;
 /// - [`UnreadTie::EdgeFace`] where the cells are not exactly one, or two
 ///   names that are not one point lie at a bound;
 /// - [`UnreadTie::EdgeFaceAcrossRim`] where no name lies at a bound of the
@@ -537,15 +540,10 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     pairs: &[[VertexKey; 2]],
     band: Band,
 ) -> Result<([TiePoint; 2], Vec<ValidationError>), SlitUnread> {
-    let (Some(line), Some(plane)) = (super::line_edge(geo, e), super::planar_face(geo, f)) else {
+    let Some(line) = super::line_edge(geo, e) else {
         return Err(SlitUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
     };
-    let mut undecided = Vec::new();
-    let cells = super::ef_overlap_cells(body, line, plane, geo, band, &mut undecided);
-    if !undecided.is_empty() {
-        return Err(SlitUnread::Undecided(undecided));
-    }
-    let [cell] = &cells[..] else {
+    let [[lo, hi]] = cells_in(body, geo, line, f, band)?[..] else {
         return Err(SlitUnread::Kind(UnreadTie::EdgeFace));
     };
     // Each name with its place, a meeting's with its edges.
@@ -557,13 +555,13 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         .chain(across.map(|&(i, m)| (TiePoint::Meeting(i), m.at)))
         .collect();
     let one = |x: TiePoint, y: TiePoint| one_tie_point(body, pairs, x, y);
-    let end_at = |bound: &super::Cut<T>| {
+    let gap = |p: geom_core::Point3<T>, s: T| Margin::of((p - line.p0).dot(line.dir.get()) - s);
+    let end_at = |(s, at): (T, BoundAt)| {
         // The names at the bound, and those not decided to be there or not.
         let (mut here, mut open) = (Vec::new(), Vec::new());
         for &(name, p) in &named {
-            let gap = Margin::of((p - line.p0).dot(line.dir.get()) - bound.s);
             let mut cause = Vec::new();
-            match super::signed_is_zero_as("pm_census_span_gap", gap, band, &mut cause) {
+            match super::signed_is_zero_as("pm_census_span_gap", gap(p, s), band, &mut cause) {
                 Some(true) => here.push(name),
                 Some(false) => {}
                 None => open.push((name, cause)),
@@ -578,28 +576,115 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         if let Some((_, cause)) = open.into_iter().find(changes) {
             return Err(SlitUnread::Undecided(cause));
         }
-        let crossed = match bound.at {
-            super::CutAt::Crossing(g) | super::CutAt::CurvedCrossing(g) => Some(g),
-            super::CutAt::Vertex => None,
+        let at_the_crossing = |i: usize| match at {
+            BoundAt::Vertex => false,
+            BoundAt::Crossing(g) => met.iter().any(|&(j, m)| j == i && m.edges.contains(&g)),
+            BoundAt::Unsaid => true,
         };
-        let at_the_crossing = |i: usize| {
-            let mut with = met.iter().filter(|&&(j, _)| j == i);
-            crossed.is_some_and(|g| with.any(|(_, m)| m.edges.contains(&g)))
+        // Whether the bound is a vertex, of the edge or of the face's rim.
+        let at_a_vertex = || match at {
+            BoundAt::Vertex => true,
+            BoundAt::Crossing(_) => false,
+            BoundAt::Unsaid => {
+                let own = <[VertexKey; 2]>::from(crate::query::edge_ends(body, e));
+                let rim = body.face(f).into_iter().flat_map(|f| f.boundary());
+                let mut all = own.into_iter().chain(rim.map(|m| m.vertex()));
+                all.any(|v| {
+                    geo.vmap.get(&v).is_some_and(|&p| {
+                        let off = Margin::norm3(p - (line.p0 + line.dir.get() * s));
+                        super::decide("pm_census_bound_vertex", off, band) == Ok(Sign::Zero)
+                    })
+                })
+            }
+        };
+        let unnamed = || {
+            if at_a_vertex() {
+                UnreadTie::EdgeFaceEndUnrecorded
+            } else {
+                UnreadTie::EdgeFaceAcrossRim
+            }
         };
         Err(SlitUnread::Kind(match end {
-            Some(TiePoint::Meeting(i)) if !at_the_crossing(i) => match crossed {
-                Some(_) => UnreadTie::EdgeFaceAcrossRim,
-                None => UnreadTie::EdgeFaceEndUnrecorded,
-            },
+            Some(TiePoint::Meeting(i)) if !at_the_crossing(i) => unnamed(),
             Some(end) => return Ok(end),
             None if !here.is_empty() => UnreadTie::EdgeFace,
-            None if crossed.is_some() => UnreadTie::EdgeFaceAcrossRim,
-            None => UnreadTie::EdgeFaceEndUnrecorded,
+            None => unnamed(),
         }))
     };
-    let ends = [end_at(&cell.lo)?, end_at(&cell.hi)?];
-    let sides = super::edge_in_own_face(body, geo, line, f, (cell.lo.s, cell.hi.s), band);
+    let ends = [end_at(lo)?, end_at(hi)?];
+    let sides = super::edge_in_own_face(body, geo, line, f, (lo.0, hi.0), band);
     Ok((ends, sides.into_iter().collect()))
+}
+
+/// What sits at a bound of an edge's cell in a face ([`cells_in`]).
+#[derive(Clone, Copy, Debug)]
+enum BoundAt {
+    /// An end of the edge or a vertex of the face's rim.
+    Vertex,
+    /// This edge of the rim, crossed inside both.
+    Crossing(EdgeKey),
+    /// Either: the reading does not say.
+    Unsaid,
+}
+
+/// **The cells of line edge `e` in face `f`'s interior**, each as its two
+/// bounds along the edge: on a plane the census's overlap cells
+/// ([`super::ef_overlap_cells`]); on a cylinder, whose rulings are the only
+/// lines on it, the runs the face holds of an edge read to lie on it
+/// ([`super::runs_in_curved_face`]), which is how the edge–face record on a
+/// curved face is confirmed.
+///
+/// # Errors
+///
+/// [`UnreadTie::EdgeFaceOffPlanes`] on any other face, and
+/// [`SlitUnread::Undecided`] where a cut, a run, or whether the edge lies on
+/// the cylinder does not read. An edge decided off the cylinder has no cell.
+fn cells_in<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    geo: &super::Geo<T>,
+    e: &super::EdgeGeo<T>,
+    f: crate::FaceKey,
+    band: Band,
+) -> Result<Vec<[(T, BoundAt); 2]>, SlitUnread> {
+    let mut undecided = Vec::new();
+    let cells = if let Some(plane) = super::planar_face(geo, f) {
+        let at = |cut: super::Cut<T>| {
+            let at = match cut.at {
+                super::CutAt::Vertex => BoundAt::Vertex,
+                super::CutAt::Crossing(g) | super::CutAt::CurvedCrossing(g) => BoundAt::Crossing(g),
+            };
+            (cut.s, at)
+        };
+        super::ef_overlap_cells(body, e, plane, geo, band, &mut undecided)
+            .into_iter()
+            .map(|cell| [at(cell.lo), at(cell.hi)])
+            .collect()
+    } else if cylindrical(body, f) {
+        let on = body.face(f).and_then(|f| f.surface().ok()).and_then(|on| {
+            super::line_on_quadric_carrier(on, e.p0, e.p1, "pm_census_ef_curved_residual", band)
+        });
+        match on {
+            Some(Ok(true)) => {
+                let whole = (T::zero(), e.len);
+                super::runs_in_curved_face(body, e, f, whole, (band, true), &mut undecided)
+                    .into_iter()
+                    .map(|(lo, hi)| [(lo, BoundAt::Unsaid), (hi, BoundAt::Unsaid)])
+                    .collect()
+            }
+            Some(Err(cause)) => {
+                undecided.push(ValidationError::CensusEscalated { cause });
+                Vec::new()
+            }
+            Some(Ok(false)) | None => Vec::new(),
+        }
+    } else {
+        return Err(SlitUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
+    };
+    if undecided.is_empty() {
+        Ok(cells)
+    } else {
+        Err(SlitUnread::Undecided(undecided))
+    }
 }
 
 /// Why an edge–face record reads as no slit ([`one_overlap`]).
@@ -732,9 +817,9 @@ pub(crate) fn bounds_face<T: geom_core::Real>(
     })
 }
 
-/// **Whether the question reads `f` punctured at a vertex resting inside
-/// it**: a plane, or a cylinder. The one spelling tier 3′ and the question
-/// (`clearance::boundary_of`) read.
+/// **Whether the question reads a tie inside `f`**, a vertex resting there
+/// or a line edge lying along it: a plane, or a cylinder. The one spelling
+/// tier 3′ and the question (`clearance::boundary_of`) read.
 ///
 /// The puncture is a vertex of the face's lifted boundary on no rim, given
 /// by its class and its point in space (`boundary_of` lifts no chart point
@@ -745,9 +830,16 @@ pub(crate) fn bounds_face<T: geom_core::Real>(
 /// the face's rim, on a cylinder as at any fan's vertex
 /// (`Tier3Facts::keep_record_ties`).
 ///
+/// A slit is a rim on no loop, given by its edge's carrier in space, and on
+/// a cylinder it is a ruling. The same separator parts the pair along it: the
+/// face lies on its cylinder on both sides of the slit, and each face of the
+/// slit's edge is a plane, which leaves the cylinder at first order from a
+/// ruling unless it is tangent there. A tangent one has its side undecided or
+/// decided at second order by tier 3′, and none is certified here at first.
+///
 /// A sphere, a cone and a torus have carriers of the same use, but a pole
 /// or an apex inside them, or no row here: none is read.
-pub(crate) fn puncturable<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {
+pub(crate) fn reads_inside<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {
     planar(body, f) || cylindrical(body, f)
 }
 
@@ -809,8 +901,8 @@ fn span_ends<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **The vertices that can end the part of line edge `e` lying in planar
-/// face `f`'s interior**, each named by a record or a key, never by where
+/// **The vertices that can end the part of line edge `e` lying in face
+/// `f`'s interior**, each named by a record or a key, never by where
 /// it lies: an end of `e` that a confirmed vertex–face record ties to `f`'s
 /// interior (`on_faces`), an end of `e` that a confirmed vertex–edge record
 /// ties inside an edge of `f`'s boundary (`resting`), an end of `e` that is
@@ -835,7 +927,7 @@ fn span_ends<T: crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// [`UnreadTie::EdgeFaceOffPlanes`] where `e` is no line between planar
-/// faces or `f` is not planar.
+/// faces, or `f` is neither a plane nor a cylinder.
 fn slit_ends<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (e, f): (EdgeKey, crate::FaceKey),
@@ -843,7 +935,7 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
     resting: &[(VertexKey, EdgeKey)],
     on_faces: &[(VertexKey, crate::FaceKey)],
 ) -> Result<Vec<VertexKey>, UnreadTie> {
-    if !line_between_planes(body, e) || !planar(body, f) {
+    if !line_between_planes(body, e) || !reads_inside(body, f) {
         return Err(UnreadTie::EdgeFaceOffPlanes);
     }
     let rim: Vec<VertexKey> = body

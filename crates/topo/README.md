@@ -712,8 +712,9 @@ of both faces:
   cavity, has the vertex untied, and the question refuses.
 - **Two line edges between planar faces** are one edge over the span that
   they share. Each is cut where the other ends inside it.
-- **A line edge along a planar face's interior** is a slit of that face:
-  a rim on no loop, used once each way. An edge that lies in the face
+- **A line edge along the interior of a plane or cylinder face** is a slit
+  of that face: a rim on no loop, used once each way. The edge's own faces
+  are planes, and on a cylinder it lies along a ruling. An edge that lies in the face
   over more than one cell refuses. Each end is a vertex inside the face, a
   corner of the face, a vertex resting inside an edge of its rim, or the
   recorded point where the edge crosses one, and it has to be where the

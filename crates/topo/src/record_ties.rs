@@ -4338,6 +4338,173 @@ fn an_edge_along_a_drums_ruling_is_not_read_by_its_corners_tie() {
     );
 }
 
+/// What [`along_a_ruling`]'s records leave out.
+#[derive(Clone, Copy, PartialEq)]
+enum LeftOut {
+    Nothing,
+    /// What names the edge's upper end.
+    TheUpperEnd,
+}
+
+/// **A part with an edge along a ruling of the drum's wall**, from height
+/// 1/2 up by `up`, its other two edges `b` and `c`, `(out, around, up)`:
+/// inside the wall, to its top rim at `up = 1/2`, or on past it. `beside` is
+/// grafted in too. The body; what the confirm finds amiss in the records of
+/// the edge on the wall and its two ends, but what `without` leaves out; and
+/// the gate's reading of them.
+fn along_a_ruling(
+    up: f64,
+    [b, c]: [[f64; 3]; 2],
+    beside: Option<Part>,
+    without: LeftOut,
+) -> (Body<f64>, usize, crate::census::SelfTies<f64>) {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let part = on_the_wall(0.0, [[0.0, 0.0, up], b, c]);
+    let mut parts = vec![part];
+    parts.extend(beside);
+    let (body, corners, top) = drum_and_parts(&parts);
+    let wall = drum_wall(&body);
+    let low = corners[0];
+    let [x, y, z] = part.0;
+    let far = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::new(x, y, z + up)))
+        .map(|(v, _)| v)
+        .expect("the edge's upper end");
+    let edge = edge_between(&body, low, far);
+    let mut pairs = vec![(Edge(edge), Face(wall)), (Vertex(low), Face(wall))];
+    if without == LeftOut::Nothing {
+        pairs.push(if up < 0.5 {
+            (Vertex(far), Face(wall))
+        } else if up == 0.5 {
+            (Vertex(far), Edge(top))
+        } else {
+            (Edge(edge), Edge(top))
+        });
+    }
+    let records = decided(&pairs);
+    let confirm = crate::census::confirm_only(&body, &records, band(), None);
+    let ties = crate::census::self_ties(&body, &records, false, band());
+    (body, confirm.refused.len() + confirm.no_lane.len(), ties)
+}
+
+/// **A line edge along a cylinder's ruling is a slit of its face**, where
+/// records say so: a part standing off the drum's wall with an edge on a
+/// ruling of it, ending inside the wall, on its top rim, and across it.
+///
+/// - Every record confirms, the gate reads one slit and no record refuses:
+///   embedded. Across the rim the finish still refuses, by the sides where
+///   the line crosses the circle, which are undecided: the slit's own end is
+///   named there and the question reads it.
+/// - With a block through the wall beside the ruling: crossing.
+/// - With no record naming the edge's upper end: `EdgeFaceEndUnrecorded`,
+///   or `EdgeFaceAcrossRim` where it crosses the rim; no slit read.
+#[test]
+fn an_edge_along_a_ruling_is_a_slit_of_the_wall() {
+    use crate::UnreadTie as U;
+    let off = [[0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
+    for (up, unnamed) in [
+        (0.3, U::EdgeFaceEndUnrecorded),
+        (0.5, U::EdgeFaceEndUnrecorded),
+        (0.8, U::EdgeFaceAcrossRim),
+    ] {
+        for blocked in [false, true] {
+            // Through the wall at 0.8, a tenth from the ruling at 0.7.
+            let (s, c) = 0.8_f64.sin_cos();
+            let block = (
+                [0.9 * c, 0.9 * s, 0.6],
+                [0.2 * c, 0.2 * s, 0.0],
+                [-0.02 * s, 0.02 * c, 0.0],
+                [0.0, 0.0, 0.1],
+            );
+            let (body, amiss, got) =
+                along_a_ruling(up, off, blocked.then_some(block), LeftOut::Nothing);
+            assert_eq!(amiss, 0, "up {up}: the records confirm");
+            assert!(
+                got.unread.is_empty() && got.ties.slits.len() == 1,
+                "up {up}, one slit, no record refuses: {got:?}"
+            );
+            let undecided = matches!(
+                got.sides[..],
+                [crate::ValidationError::BoundaryCrossesItselfUndecided { .. }]
+            );
+            assert!(
+                if up > 0.5 {
+                    undecided
+                } else {
+                    got.sides.is_empty()
+                },
+                "up {up}, the sides: {got:?}"
+            );
+            let verdict = verdict_tied(&body, got.ties);
+            assert!(
+                match verdict {
+                    Embedding::Embedded => !blocked,
+                    Embedding::Crosses(_) => blocked,
+                    Embedding::Refused(_) => false,
+                },
+                "up {up}, blocked {blocked}: {verdict:?}"
+            );
+        }
+        let (_, _, got) = along_a_ruling(up, off, None, LeftOut::TheUpperEnd);
+        let kinds: Vec<_> = got.unread.iter().map(|u| u.2).collect();
+        assert!(
+            got.ties.slits.is_empty() && kinds == [unnamed],
+            "up {up}, the upper end unnamed: {got:?}"
+        );
+    }
+}
+
+/// **The sides along a ruling are read at the gate, and the question is not
+/// asked to find them** ([`crate::census::self_ties`]'s sides, which the gate
+/// reads first): the part of [`along_a_ruling`] with
+///
+/// - one face off the wall and one into the drum: crossing sides;
+/// - both faces into the drum's own material: crossing sides, where the
+///   question alone, which asks where surfaces meet and not what they bound,
+///   reads the solid embedded;
+/// - one face on the wall's tangent plane, a body that is valid: the sides
+///   at the edge's two ends undecided, which refuses, so the question is not
+///   asked of it.
+#[test]
+fn the_sides_along_a_ruling_are_read_at_the_gate() {
+    use crate::ValidationError as E;
+    let crossing = |f: &E| matches!(f, E::FaceThroughEdgeWedge { .. });
+    let undecided = |f: &E| matches!(f, E::BoundaryCrossesItselfUndecided { .. });
+    let cases: [(&str, [[f64; 3]; 2], &dyn Fn(&E) -> bool); 3] = [
+        (
+            "one face in",
+            [[0.3, -0.1, 0.0], [-0.3, 0.1, 0.0]],
+            &crossing,
+        ),
+        (
+            "wholly in the material",
+            [[-0.3, 0.1, 0.0], [-0.3, -0.1, 0.0]],
+            &crossing,
+        ),
+        (
+            "a face on the tangent plane",
+            [[0.3, 0.0, 0.0], [0.0, 0.3, 0.0]],
+            &undecided,
+        ),
+    ];
+    for (what, legs, side) in cases {
+        let (body, _, got) = along_a_ruling(0.3, legs, None, LeftOut::Nothing);
+        assert!(
+            got.sides.iter().any(side),
+            "{what}: the sides refuse: {got:?}"
+        );
+        if what == "wholly in the material" {
+            let verdict = verdict_tied(&body, got.ties);
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{what}, the question alone: {verdict:?}"
+            );
+        }
+    }
+}
+
 /// **A vertex inside a face that is neither a plane nor a cylinder is no
 /// tie**, at the gate or at the question: a part cornered inside a sphere's,
 /// a cone's and a torus's face, standing off it. The gate refuses its record
