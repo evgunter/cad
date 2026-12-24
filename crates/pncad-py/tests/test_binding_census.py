@@ -716,6 +716,10 @@ BOUND_AS = {
     # outcome up in place, answering its `Measured`.
     "measure": "Doc.measure",
     "MeasureOutcome": "Doc.measure",
+    # A measure of two entities asked with no node of its own: Python
+    # writes the measure and reads its output, and the number is the
+    # same one, since the two ask the kernel by one door.
+    "entity_measure": ("Doc.measure", "Evaluation.reading"),
     # A measured value outside an assertion is read through
     # `Evaluation.reading`, which raises the refusal rather than
     # answering it.
@@ -1063,6 +1067,10 @@ BOUND_AS = {
     # exclusions — ellipse, helix, open arcs — each land here when
     # their follow-up does.
     "PromotedCurveKind": "CurvePromotion.kind",
+    # `ReadbackError::NoCanonicalFrame`'s payload, at the same rule: the
+    # kind of the carrier that stores no frame, as text ("nurbs
+    # surface") at the exception's `carrier`, `None` on every other arm.
+    "CarrierKind": "ReadbackError.carrier",
     # THE OP FAMILIES' REFUSALS, at the same spelling and under the
     # same rule, applied at the carrier that holds the most of them.
     # `EvaluationError.kind` says WHICH DOOR refused (`revolve`,
@@ -2073,8 +2081,8 @@ FAMILIES: dict[str, str] = {
 #:   `surface_census.rs` is where each reason is written and decayed. A
 #:   PERFORMANCE door — "evaluate this in parallel" — would be a new
 #:   unit and a new entry, not this one.
-#: - *Recourse sentences.* `CONTACT_RECOURSE`, `SEL_PLANE_DISTANCE`
-#:   and `REGENERATE_RECOURSE` are the prose a Rust refusal cites;
+#: - *Recourse sentences.* `CONTACT_RECOURSE` and
+#:   `REGENERATE_RECOURSE` are the prose a Rust refusal cites;
 #:   Python's refusals carry theirs in the exception's message.
 #:
 #:   `UNDER_RECOURSE` left this bullet at LIB-G18b and is bound
@@ -2563,6 +2571,9 @@ NOT_BOUND = {
     # carry, and writes one as a `NodeId` or a `Var` argument.
     "SlotKind": SHAPE,
     "OperandSlot": SHAPE,
+    # A slot's dimension as its document answers it: Python reads it off
+    # a refusal, as `EditError.expected` beside `.found`.
+    "SlotDimension": SHAPE,
     # A union's or an intersect's members argument: Python writes it as
     # a sequence of operands or as one family read (`Node.union`'s
     # `members`), and the kernel's two arms are those two shapes.
@@ -2695,11 +2706,6 @@ NOT_BOUND = {
     "node_text": SHAPE,
     "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
-    # The names a deciding predicate's decisions are recorded under:
-    # each `Settle` constructor fixes its own, which its docstring
-    # gives, so a Python caller states the question and not the name.
-    "SignNames": SHAPE,
-    "RoleNames": SHAPE,
     "VarRef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "node_kind_noun": SHAPE,
     # A direction refusal before it is spelled as a node error: which
@@ -2927,8 +2933,9 @@ NOT_BOUND = {
     "RolePath": SHAPE,
     "RoleSeg": SHAPE,
     "RunLine": SHAPE,
-    "ASSERT_BOUND": SHAPE,
-    "SEL_PLANE_DISTANCE": SHAPE,
+    # The names their readings are decided under.
+    "AssertionRead": SHAPE,
+    "SelectionRead": SHAPE,
     # A crossing's sense: a field of a `RoleSeg`, the inside of a name,
     # for `RoleSeg`'s reason.
     "Sense": SHAPE,
@@ -3096,6 +3103,7 @@ NOT_BOUND = {
     # itself behind a door.
     "Reached": INTERIOR,
     "MemberEnv": INTERIOR,
+    "KeptMember": INTERIOR,
     # A document's binders read once (D10 `[repetition]`), the memo a
     # pass that spells many list entries reads (`Binders::spell`): no
     # value a Python caller holds.

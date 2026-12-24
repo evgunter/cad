@@ -14,14 +14,14 @@ Found by PR 10038's review, where main and the gate met.
 a normal at the vertex, as a sagitta at the tie's arm:
 
 - `tied_vertex::parting_along`, main's, asked by `injective::arc_pencil`;
-- `injective::held_to_ties`, the gate's, which takes the separator's rate over
+- `injective::held_to_facts`, the gate's, which takes the separator's rate over
   its gradient and turns it by the tie's order itself.
 
 The reviewer compared them 80,000 times at each ε, and they never decided
 opposite sides. So this is a second copy to keep true, and not a wrong answer.
 
 **They ask different ties.** `arc_pencil` takes the first tie between its two
-edges, and `held_to_ties` asks all of an end's. `arc_pencil`'s two edges are
+edges, and `held_to_facts` asks all of an end's. `arc_pencil`'s two edges are
 not closed (`one_arc_node`), so each leaves the vertex once and there is one
 tie to find. That premise is in a comment and in no check.
 

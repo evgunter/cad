@@ -1,6 +1,6 @@
 //! **The blend doors' size** — rows on the one mint both doors run
 //! on the request's radius or setback (`Size::given`), and on the band
-//! decision that follows it (`fillet3_size`), both refusing
+//! decision that follows it (`sweep::blend::BlendDecision::Size`), both refusing
 //! `BlendError::Size`, written against the public doors and the public
 //! refusal type only.
 //!
@@ -24,7 +24,7 @@
 //!    arc of a rim, no edges), which read `Size` for it.
 //! 5. **Nothing is metered first** — at the recording scalar, a size
 //!    the mint refuses leaves the `k_stats` sink EMPTY, and a size the
-//!    band refuses meters `fillet3_size` alone. Runs only under
+//!    band refuses meters `sweep::blend::BlendDecision::Size` alone. Runs only under
 //!    `--features probe`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -149,7 +149,7 @@ fn both_doors_mint_one_refusal_for_one_value_that_is_no_size() {
 
 /// **A positive size the band decides zero refuses at the door, at both
 /// doors, naming what it was judged by.** The mint admits it (it is
-/// above zero), and `fillet3_size` decides it zero on the run's band:
+/// above zero), and `sweep::blend::BlendDecision::Size` decides it zero on the run's band:
 /// the refusal carries that reading and that band, and ends on the
 /// size's lever. It reaches no predicate that quotes the size, so the
 /// fillet does not read predicate 1's headroom sentence (`r − r²/arm`
@@ -175,7 +175,11 @@ fn a_positive_size_under_the_bands_zero_refuses_at_both_doors() {
         else {
             panic!("{door}: the band refuses {size} at the door: {e:?}")
         };
-        assert_eq!(margin.predicate, "fillet3_size", "{door}: {margin:?}");
+        assert_eq!(
+            margin.predicate,
+            sweep::blend::BlendDecision::Size.key(),
+            "{door}: {margin:?}"
+        );
         assert_eq!(margin.sign, Sign::Zero, "{door}: {margin:?}");
         assert_eq!(
             margin.reading,
@@ -198,7 +202,7 @@ fn a_positive_size_under_the_bands_zero_refuses_at_both_doors() {
     );
     assert!(
         ft.contains("the requested radius or setback is not larger than the run's zero")
-            && ft.contains("fillet3_size decided zero")
+            && ft.contains("sweep::BlendDecision::Size decided zero")
             && ft.contains(FILLET3_SIZE_RECOURSE),
         "the refusal names the size, what judged it, and its lever: {ft}"
     );
@@ -209,7 +213,7 @@ fn a_positive_size_under_the_bands_zero_refuses_at_both_doors() {
 }
 
 /// **A size in band escalates at the door**, at both doors, as
-/// `fillet3_size` over the chain: the band cannot tell it from zero, nor
+/// `sweep::blend::BlendDecision::Size` over the chain: the band cannot tell it from zero, nor
 /// call it one.
 #[test]
 fn a_size_in_band_escalates_at_both_doors() {
@@ -230,7 +234,7 @@ fn a_size_in_band_escalates_at_both_doors() {
                     site: BlendSite::Chain,
                     decision: BlendDecision::Size,
                     source,
-                } if source.predicate == Some("fillet3_size")
+                } if source.predicate == Some(sweep::blend::BlendDecision::Size.key())
                     && source.margin == MarginDiag::value(size)
             ),
             "{door}: the size escalates at the door: {:?}",
@@ -361,7 +365,7 @@ mod certified {
     }
 
     fn z_of(body: &topo::Body<Interval>, v: topo::VertexKey) -> f64 {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         topo::readback::vertex_point(body, v)
             .expect("a live vertex")
             .z
@@ -393,7 +397,7 @@ mod certified {
     /// **A setback or radius whose enclosure straddles zero is decided at
     /// the door, whatever geometry it was asked of.** The mint admits
     /// it, since it is not at or below zero at every point (DESIGN
-    /// `[sizes]`); `fillet3_size` then reads it on the band. A wide
+    /// `[sizes]`); `sweep::blend::BlendDecision::Size` then reads it on the band. A wide
     /// straddle the band cannot sign escalates as the size, and a
     /// straddle inside the band's zero is decided zero — so no predicate
     /// downstream reads an unsided size and blames the geometry for it:
@@ -445,7 +449,7 @@ mod certified {
                             decision: BlendDecision::Size,
                             source,
                             ..
-                        } if source.predicate == Some("fillet3_size")
+                        } if source.predicate == Some(sweep::blend::BlendDecision::Size.key())
                             && source.margin == MarginDiag::enclosure(-1e-3, 1e-3)
                     ),
                     "{door} on {what}, a wide straddle escalates as the size: {:?}",
@@ -613,7 +617,7 @@ mod recorded {
         );
     }
 
-    /// **A size the band refuses meters `fillet3_size` and nothing
+    /// **A size the band refuses meters `sweep::blend::BlendDecision::Size` and nothing
     /// else**: the band decision is the first thing either door meters,
     /// and its refusal stops the request before any predicate that
     /// quotes the size.
@@ -638,7 +642,7 @@ mod recorded {
             );
             assert_eq!(
                 samples.iter().map(|s| s.predicate).collect::<Vec<_>>(),
-                ["fillet3_size"],
+                [sweep::blend::BlendDecision::Size.key()],
                 "{door} at {size}: the size alone is metered"
             );
         }

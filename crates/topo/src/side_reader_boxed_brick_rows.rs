@@ -518,7 +518,10 @@ fn member(top: f64) -> Body<f64> {
 /// Whether the enclosure of `x` holds `value` and is no wider than
 /// `width`, as the reason it does not.
 fn held(x: Boxed, value: f64, width: f64) -> Result<(), String> {
-    let (lo, hi) = (geom_core::Bounds::lo(x), geom_core::Bounds::hi(x));
+    let (lo, hi) = (
+        geom_core::test_support::RawEnds::lo(x),
+        geom_core::test_support::RawEnds::hi(x),
+    );
     if lo <= value && value <= hi && hi - lo <= width {
         Ok(())
     } else {
@@ -561,7 +564,7 @@ fn a_moving_caps_turn_is_as_narrow_as_a_members() {
         }
         for half in HALVES {
             let turn = over_lined(half, |body, _| {
-                let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+                let (face, normal) = top_cap(body, geom_core::test_support::RawEnds::lo);
                 let height = crate::face_normal::face_plane(body, face)
                     .expect("a cap is planar")
                     .origin
@@ -601,7 +604,7 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
     );
     for half in HALVES {
         let aim = over_lined(half, |body, _| {
-            let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+            let (face, normal) = top_cap(body, geom_core::test_support::RawEnds::lo);
             loop_aim(body, face, normal).expect("a brick's cap aims")
         });
         for (axis, got, want, width) in [
@@ -621,12 +624,10 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
 /// ([`lined_brick`]): all six aims read `Out` at `1 ± 0.25`, the walls'
 /// included, whose aims hang a fixed step under their moving top edges.
 ///
-/// **Red where the loops' turn is read on all three components**
-/// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
-/// neither cap's ray reads. **Red where the read door's first-order
-/// form's remainder is not bounded by its range** (the remainder a
-/// clamp grows outlives the clamp's sharp range): the walls' rays stop at
-/// the top cap's turn.
+/// **Red where the read door's first-order form's remainder is not
+/// bounded by its range** (`sym::read`'s `make` in `geom-core`; the
+/// remainder a clamp grows outlives the clamp's sharp range): the walls'
+/// rays stop at the top cap's turn.
 #[test]
 fn a_lined_boxed_brick_reads_by_every_faces_own_ray() {
     let own = over_lined(0.25, each_aim_report);

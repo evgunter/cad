@@ -10,7 +10,8 @@ use core::f64::consts::{PI, TAU};
 use geom_core::scalar_map::Included as _;
 
 use geom::Curve3;
-use geom_core::{Bounds, Point3, Real, Vec3, interval::Interval};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Point3, Real, Vec3, interval::Interval};
 
 /// The `f64` carrier and its componentwise lift — the SAME circle at
 /// two scalars, which is what makes the enclosure comparison

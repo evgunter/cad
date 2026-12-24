@@ -189,11 +189,7 @@ fn tier3_admits_the_rational_wall_body_and_its_volume_brackets_the_extrusion() {
     )
     .expect("extrude");
     let want = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&oracle.body),
-            Tol::witness(),
-        ),
+        &oracle.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

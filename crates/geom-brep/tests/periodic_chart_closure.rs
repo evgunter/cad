@@ -966,7 +966,11 @@ fn circles_just_past_the_axis_class_threshold_measure() {
         want: f64,
     ) -> Result<(), PropsError> {
         got.map(|fc| {
-            let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
+            let (lo, hi) = fc
+                .area
+                .certified_bracket()
+                .expect("a certified area")
+                .pair();
             let slack = 1e-7 * want;
             assert!(
                 lo <= want + slack && want - slack <= hi && hi - lo <= slack,
@@ -1159,7 +1163,11 @@ fn the_cone_decides_closure_as_the_periodic_charts_do() {
     ) -> Result<f64, PropsError> {
         let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
         curved_face_loops(&cone::<T>(), &refs, geom_brep::FaceSense::ALONG, band()).map(|fc| {
-            let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
+            let (lo, hi) = fc
+                .area
+                .certified_bracket()
+                .expect("a certified area")
+                .pair();
             assert!(hi - lo <= 1e-9 * hi.abs(), "area bracket [{lo}, {hi}]");
             0.5 * (lo + hi)
         })
@@ -1374,7 +1382,7 @@ fn face_on<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
     )
     .map(|fc| {
         let mid = |x: T| {
-            let (lo, hi) = x.certified_bracket().expect("a certified enclosure");
+            let (lo, hi) = x.certified_bracket().expect("a certified enclosure").pair();
             assert!(
                 hi - lo <= 1e-9 * hi.abs().max(lo.abs()),
                 "bracket [{lo}, {hi}]"
@@ -1713,7 +1721,11 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
             ),
         };
         curved_face_loops(&s, &[&l], geom_brep::FaceSense::ALONG, band()).map(|fc| {
-            let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
+            let (lo, hi) = fc
+                .area
+                .certified_bracket()
+                .expect("a certified area")
+                .pair();
             assert!(hi - lo <= 1e-9 * hi, "bracket [{lo}, {hi}]");
             0.5 * (lo + hi)
         })

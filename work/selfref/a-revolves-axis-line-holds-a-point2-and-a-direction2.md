@@ -2,11 +2,10 @@
 id: a-revolves-axis-line-holds-a-point2-and-a-direction2
 kind: unit
 title: A revolve's axis is one Axis2 read in its profile's coordinates, so it can turn about a piece of its own profile
-status: parked
+status: open
 opened: 2026-11-02
 priority: P1
 cost: M
-blocked_on: [a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading]
 parent: a-profile-cannot-refer-to-its-own-earlier-parts
 ---
 
@@ -39,3 +38,22 @@ line moved by a spin also needs
 `a-profile-point-has-no-2d-spin-move`. The GUI half (the drawn axis,
 the pick, **Flip**) is `work/ux/the-revolve-axis-is-not-drawn.md`.
 Cut by the VSEAM orchestrator.
+
+## 2026-12-23: worked before U1, U3 and U4 (UX orchestrator, cross-program sitting)
+
+The order was U1 → U3 → U4 → U7. U7 does not need the three before it:
+
+- A revolve reads its profile from outside. It needs no step-order rule
+  inside one program, which is what U3 adds.
+- `Along { piece }` reads the straight piece's start and ray. U2's
+  record (`profile::prefix_emission`) already answers both.
+- The other form, the profile's x or y axis moved by two slides and a
+  spin, holds two `Length`s and an `Angle`, which exist. It reads no
+  `Point2` and no `Direction2`, so it does not wait for
+  `a-profile-point-has-no-2d-spin-move` either.
+
+So the `Axis2` kind is built here on its own, in the shape that U1's
+`Pose2Def` can later sit beside. A person asked for it
+(`work/ux/the-revolve-axis-is-not-drawn.md`), and nobody was on the
+chain. If the build shows a dependency that this misses, the lane stops
+and says so.

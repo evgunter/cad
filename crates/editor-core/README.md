@@ -7,6 +7,14 @@ is a value, so every client is a consumer of the same few doors.
 - **The document** (`Doc<P>`, `src/doc.rs`) is the recipe (the DAG of
   `Node`s, DESIGN D8), its variables, the tolerance ε, witness data,
   appearance and metadata.
+- **A document answers for one node out of a table of all of them**
+  (`src/kept.rs`): which variables a node defines, whose space it is in,
+  what reads it, what a variable's value is, which members a family has.
+  Each table is built the first time it is asked of, so a client may ask
+  of every node on every frame. A write of the nodes, the variables or
+  their names goes through a door that drops them all. Outside the crate
+  there is no other way to write one. Inside it a whole map could be put
+  in another's place, which drops none, and no code does that.
 - **Every change is a `DocEdit`** through `apply` (`src/edit.rs`), which
   is pure. It returns the new document and what the edit maintained on
   the way. Undo is keeping the old value.

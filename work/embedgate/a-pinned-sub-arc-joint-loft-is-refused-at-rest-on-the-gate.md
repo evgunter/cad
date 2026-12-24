@@ -43,4 +43,4 @@ place it on the departure row that owns its shape.
 
 ## Closed (2026-12-23)
 
-The Departure pair is the two caps `1v1 × 2v1`, which share the pinned vertex alone and are tangent there. The order-two reading at a vertex two faces share alone (`tangent_at`, `held_to_ties` in `crates/topo/src/injective.rs`; `the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget`) certifies it, and the test builds in 2.3 s at the default ε, 1e-6 and 1e-12.
+The Departure pair is the two caps `1v1 × 2v1`, which share the pinned vertex alone and are tangent there. The order-two reading at a vertex two faces share alone (`tangent_at`, `held_to_facts` in `crates/topo/src/injective.rs`; `the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget`) certifies it, and the test builds in 2.3 s at the default ε, 1e-6 and 1e-12.

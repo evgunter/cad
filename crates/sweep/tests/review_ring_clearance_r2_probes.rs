@@ -29,7 +29,7 @@
 //!   route. The EXTRUDE door does reach it, on a bored cylinder whose
 //!   two lattices are misaligned by construction:
 //!   `review_ring_clearance_r1_probes::r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_door`
-//!   and its ladder twin read `fillet3_ring_clearance` at `−0.01` for
+//!   and its ladder twin read `sweep::blend::BlendDecision::RingClearance` at `−0.01` for
 //!   each of the two relations.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -162,13 +162,13 @@ fn a_non_coaxial_ring_carries_through_the_hostless_annulus_trim() {
 /// **The BOOLEAN route to the exact containment backstop is blocked**,
 /// and this row is what says so. It is a statement about ONE door, not
 /// about the backstop: the extrude door reaches
-/// `fillet3_ring_clearance` for both relations on a bored cylinder
+/// `sweep::blend::BlendDecision::RingClearance` for both relations on a bored cylinder
 /// (`review_ring_clearance_r1_probes::r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_door`
 /// and its ladder twin), so the backstop is reachable — just not this
 /// way.
 ///
 /// With the ring `0.01` outside the trim circle the request refuses,
-/// but under `fillet3_face_clearance`, predicate 2's sampled screen.
+/// but under `sweep::blend::BlendDecision::FaceClearance`, predicate 2's sampled screen.
 /// The reason is the door: the split-join mints this pip only at
 /// azimuth 0 (and π) — every other azimuth refuses
 /// `Join(SectionLoopMixed)` — and at azimuth 0 the ring's closest point
@@ -198,7 +198,10 @@ fn the_boolean_route_to_the_exact_containment_backstop_is_blocked() {
     let BlendError::FaceClearanceUncertified { margin, .. } = err else {
         panic!("the sampled screen answers first on this pair, got {err:?}");
     };
-    assert_eq!(margin.predicate, "fillet3_face_clearance");
+    assert_eq!(
+        margin.predicate,
+        sweep::blend::BlendDecision::FaceClearance.key()
+    );
     assert_eq!(margin.sign, Sign::Negative);
     let read = margin
         .reading

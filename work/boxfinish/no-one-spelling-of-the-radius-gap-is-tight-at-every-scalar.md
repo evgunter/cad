@@ -97,3 +97,25 @@ row schedules a re-spelling, so it waits for the door and is re-judged
 with it: whether the defect is still there with the door on, and
 whether what remains is the door's or the site's
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
+
+## Re-judged with the read door on (2026-12-23): still there, and the site's
+
+Measured on PR 9973 by a scratch probe at `Sym<Interval>` with one
+parameter boxed: the value's own interval, the read door's enclosure
+(`door_bracket`, what a decision's sign is read on) and the members'
+range at `f64` (401 samples).
+
+| gap | box | members | door, `n − r` | door, the quotient |
+|---|---|---|---|---|
+| a point `r = 0.3 ± h` from an axis, built on it | `1e-3` | `0` | `±6.68e-6` | `±6.73e-6` |
+| the same | `0.1` | `0` | `±0.0938` | `±0.1875` |
+| a point at `0.5(1 + t)` against `0.3(1 + t)` | `1e-3` | `[0.1998, 0.2002]` | the members' | the members' |
+| the same | `0.1` | `[0.18, 0.22]` | `[0.169, 0.231]` | `[0.149, 0.251]` |
+
+The door does not read `s/s` as one either, so past a box about a tenth
+of the radius the quotient reads up to twice as wide, and it is the
+spelling's cost and not the door's. The quotient stays: put back to
+`n − r`, seven of `geom-brep`'s rows lose the proven zero of a point or
+ruling built on a cylinder or sphere over a box on the radius, which
+the door measures and cannot prove. At a value nothing moves the two
+are as wide as each other to `1 + O(u)`.

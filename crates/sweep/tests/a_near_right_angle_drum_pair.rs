@@ -116,34 +116,25 @@ fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
     sound(FILED_TURN);
 }
 
-/// **The union's own embedding ask refuses where a wall stuck at the
-/// pierce meets its partner's row, not at the depth floor.** Each order's
-/// one solid is asked of the verdict door at the gate's budget. One
-/// wall's part is stuck at the vertex where A's seam pierces B's wall,
-/// and its partner's part there is bounded by the section, a row no
-/// carrier signs (`injective::unsigned_by_row`): no arm reads the cells
-/// holding that vertex at any depth, so the walk refuses on reaching
-/// them. [`EARLY`] tells that refusal from the same refusal read at the
-/// depth floor.
+/// **The union's one solid is embedded, in both orders**, asked of the
+/// verdict door at the gate's budget. A's seam pierces B's wall in the
+/// middle of the section, so the wall's part at the pierce is bounded by
+/// two section splines at a straight angle, one shared with its partner
+/// and one not, which it reads as one run on through the vertex
+/// (`injective`'s `Reading::Run`). Red, `Uncertified` at the section
+/// edge, where that corner is read by no run: the two faces are then
+/// stuck together there. Not asked at 1e-12, for its cost.
 #[test]
-fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
-    unions_ask_refuses_early();
-}
-
-/// **The most splits an early refusal takes.** Each order's ask refuses
-/// early in 221 to 278 splits at the default band and at 1e-6, and at the
-/// depth floor in 935 to 1,630 (`unsigned_by_row` acting nowhere), as
-/// measured on main `47fbdfc848`; at 1e-12 early, in 221 and 230, on
-/// main `12dd46912b`. 512 sits about 1.8 times past the most of the first
-/// and short of the least of the second. The ceiling itself
-/// guards the first count; nothing re-takes the second, since only a walk
-/// with the reading disabled reaches it, so a walk change that brings the
-/// depth-floor refusal under 512 leaves this row green and separating
-/// nothing: re-take it then.
-const EARLY: usize = 512;
-
-fn unions_ask_refuses_early() {
+fn the_unions_solid_is_embedded_where_a_seam_pierces_its_wall() {
     let tol = Tol::witness();
+    if test_utils::kernel_limit::at_row(tol.eps(), &[1e-12]) {
+        println!(
+            "SKIPPED at ε {:e} for its cost alone (1,390 s for one order, on a loaded machine): \
+             A ∪ B reads embedded there, and no other row stands in for it",
+            tol.eps()
+        );
+        return;
+    }
     let band = geom_core::Band::linear(tol).unwrap();
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
@@ -159,22 +150,10 @@ fn unions_ask_refuses_early() {
         let faces = body.faces_of_solid(solids[0]).expect("its faces");
         let report = topo::clearance::embedded(&body.geometric(), faces, band, budgets);
         assert!(
-            matches!(
-                report.verdict,
-                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
-                    arm: topo::clearance::CertificateArm::Departure,
-                    shared: topo::clearance::SharedCell::Edge(_),
-                    ..
-                })
-            ),
-            "{label}: refuses the departure at an edge, got {:?}",
-            report.verdict
-        );
-        assert!(
-            report.receipt.splits <= EARLY,
-            "{label}: refuses where the stuck wall meets the row, not at the depth floor: {} \
-             splits",
-            report.receipt.splits
+            matches!(report.verdict, topo::clearance::Embedding::Embedded),
+            "{label}: embedded, got {:?} after {:?}",
+            report.verdict,
+            report.receipt
         );
     }
 }

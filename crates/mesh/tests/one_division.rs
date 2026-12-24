@@ -35,8 +35,7 @@ fn torus_less(quarters: bool, r: f64, c: f64, ylo: f64) -> topo::AtRestBody<f64>
     } else {
         vec![(Point2::new(1.0, -r), 1.0), (Point2::new(1.0, r), 1.0)]
     };
-    let torus = sweep::test_support::revolved_about_y(profile, sweep::Revolution::Full, tol);
-    let torus = sweep::test_support::finished("the torus", torus, tol);
+    let torus = sweep::test_support::revolved_at_rest(profile, sweep::Revolution::Full, tol);
     let x = sweep::test_support::finished(
         "the box",
         sweep::test_support::brick::<f64>((c, 2.0), (ylo, 2.0), (-2.0, 2.0), tol),

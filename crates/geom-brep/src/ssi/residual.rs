@@ -42,9 +42,10 @@
 
 use geom::{Surface, SurfaceKind};
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::Magnitude;
 use geom_core::spline::compose::CanonicalSurface;
-use geom_core::{Band, Bounds, Indeterminate, Interval, Margin, Point3, Vec3};
+use geom_core::{Band, Bounds, Ends, Indeterminate, Interval, Margin, Point3, Vec3};
 
 use super::enclose::Box3;
 use crate::dihedral::decide_magnitude;
@@ -105,6 +106,16 @@ pub(crate) enum Form {
         /// Its minor radius `r`.
         minor: Interval,
     },
+}
+
+/// What of a curved partner turns with it ([`ImplicitForm::turns_with`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Turns {
+    /// The partner's origin: a sphere's or a torus's centre, a cone's
+    /// apex, a point of a cylinder's axis.
+    pub(crate) centre: [Interval; 3],
+    /// Its axis, a unit vector; `None` for a sphere, which has none.
+    pub(crate) axis: Option<[Interval; 3]>,
 }
 
 impl Form {
@@ -255,6 +266,39 @@ impl ImplicitForm {
     /// `lift` ([`ImplicitForm::lifted`]).
     pub(crate) fn lift(&self) -> Interval {
         self.lift
+    }
+
+    /// **What of this partner turns with it**, which the frame a wall is
+    /// read against it in stands on ([`super::enclose::Seat`]): a
+    /// cylinder's, a cone's or a torus's axis, and of a sphere its centre
+    /// alone: its three stored axes are a choice, as the others' reference
+    /// direction is. `None` for a plane, whose readings are the world's.
+    pub(crate) fn turns_with(&self) -> Option<Turns> {
+        let [_, _, axis] = self.frame.map(|v| [v.x, v.y, v.z]);
+        let axis = match self.form {
+            Form::Plane => return None,
+            Form::Sphere { .. } => None,
+            Form::Cylinder { .. } | Form::Cone { .. } | Form::Torus { .. } => Some(axis),
+        };
+        Some(Turns {
+            centre: [self.origin.x, self.origin.y, self.origin.z],
+            axis,
+        })
+    }
+
+    /// **This partner written in `seat`**, a frame that stands on what
+    /// [`Self::turns_with`] names: the canonical form on the coordinate
+    /// axes, which a wall written there is read against.
+    pub(crate) fn in_seat(&self, seat: &super::enclose::Seat) -> Self {
+        let (o, i) = (Interval::point(0.0), Interval::point(1.0));
+        let [x, y, z] = seat.point([self.origin.x, self.origin.y, self.origin.z]);
+        Self {
+            surface: self.surface.clone(),
+            origin: Vec3::new(x, y, z),
+            frame: [Vec3::new(i, o, o), Vec3::new(o, i, o), Vec3::new(o, o, i)],
+            form: self.form,
+            lift: self.lift,
+        }
     }
 
     /// The form.
@@ -418,8 +462,7 @@ impl ImplicitForm {
     /// so the frame's coordinates carry the world length.
     pub(crate) fn gradient_sup(&self, q: Vec3<Interval>) -> f64 {
         let g = self.frame_gradient(q);
-        let n = (g.x.sqr() + g.y.sqr() + g.z.sqr()).sqrt();
-        if n.is_certified() { n.hi() } else { f64::NAN }
+        certified_hi((g.x.sqr() + g.y.sqr() + g.z.sqr()).sqrt())
     }
 
     /// **How far the frame box `q` stands from the partner's singular
@@ -453,8 +496,8 @@ impl ImplicitForm {
     /// finite upper bound.
     pub(crate) fn floor_metres(&self, f: Interval, q: Vec3<Interval>) -> Interval {
         let divisor = self.form.meters().divisor(q);
-        let sup = divisor.lo().abs().max(divisor.hi().abs());
-        if !(divisor.is_certified() && sup > 0.0 && sup.is_finite()) {
+        let sup = divisor.ends().map_or(f64::NAN, Ends::mag);
+        if !(sup > 0.0 && sup.is_finite()) {
             return Interval::refused();
         }
         f / Interval::point(sup)
@@ -472,20 +515,24 @@ impl ImplicitForm {
             _ => q.x.sqr() + q.y.sqr(),
         }
         .sqrt();
-        if !(reach.is_certified() && q.z.is_certified() && mag.is_finite() && mag >= 0.0) {
+        let (Some(reach), Some(z), true) =
+            (reach.ends(), q.z.ends(), mag.is_finite() && mag >= 0.0)
+        else {
             return f64::INFINITY;
-        }
+        };
         let rho = (
             Interval::point(reach.lo().max(0.0)),
             Interval::point(reach.hi()),
         );
         self.form
             .meters()
-            .certified(Interval::point(mag), rho, (q.z.lo(), q.z.hi()), |lever| {
-                lever.is_certified() && lever.lo() > 0.0
+            .certified(Interval::point(mag), rho, z.pair(), |lever| {
+                certified_lo(lever) > 0.0
             })
-            .filter(|d| d.is_certified() && d.hi().is_finite())
-            .map_or(f64::INFINITY, |d| d.hi().max(0.0))
+            .and_then(|d| d.ends())
+            .map(Ends::hi)
+            .filter(|d| d.is_finite())
+            .map_or(f64::INFINITY, |d| d.max(0.0))
     }
 
     /// The partner's residual at `p` in metres
@@ -753,7 +800,7 @@ pub(crate) mod polar_truth {
     /// a double-double difference errs by less than itself, so its sign
     /// is the exact difference's.
     pub(crate) fn holds(i: Interval, x: Dd) -> bool {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         (x - Dd::of(i.lo())).hi() >= 0.0 && (x - Dd::of(i.hi())).hi() <= 0.0
     }
 
@@ -787,7 +834,8 @@ pub(crate) mod polar_truth {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use geom::Surface;
-    use geom_core::{Bounds, Interval, Point3, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Vec3};
 
     use super::ImplicitForm;
 

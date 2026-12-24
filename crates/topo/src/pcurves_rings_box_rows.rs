@@ -301,44 +301,45 @@ fn no_member_of_a_random_spline_chain_parts_from_its_side() {
     }
 }
 
+/// A unit torus-like chart, closed in both channels.
+fn torus<T: Decide>() -> Surface<T> {
+    let x = T::from_f64;
+    Surface::Torus {
+        frame: geom::Frame::new(
+            Point3::new(x(0.0), x(0.0), x(0.0)),
+            Vec3::new(x(0.0), x(0.0), x(1.0)),
+            Vec3::new(x(1.0), x(0.0), x(0.0)),
+        ),
+        ring: geom::RingTorus::fixture(x(3.0), x(1.0), Tol::witness()),
+    }
+}
+
+/// The deck that puts the ring's point `at` in the chain of segments
+/// through `c`, or why none does.
+fn deck<T: Decide>(c: &[Point2<T>], at: Point2<T>, turn: T) -> Result<(i32, i32), &'static str> {
+    let surface = torus::<T>();
+    let n = c.len();
+    let pieces = (0..n)
+        .map(|i| Piece::Segment(c[i], c[(i + 1) % n]))
+        .collect();
+    let period = Period::new(turn);
+    Outer::from_pieces(pieces, &surface, Some(period))
+        .place(at, [Some(period), Some(period)], band())
+        .map(|shift| (shift.deck.u, shift.deck.v))
+        .map_err(|m| match m {
+            RingMiss::NoShift => "none",
+            RingMiss::Shifts => "two",
+            RingMiss::Copies => "copies",
+            RingMiss::Undecided(_) => "undecided",
+        })
+}
+
 /// **The deck read over a box is every member's**: rectangles and slanted
 /// quadrilaterals on a unit torus-like chart closed in both channels,
 /// astride the seam, their corners and the ring's point wide.
 #[test]
 fn no_member_parts_from_the_deck_its_box_reads() {
     use core::f64::consts::TAU;
-    fn chart<T: Decide>() -> Surface<T> {
-        let x = T::from_f64;
-        Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(x(0.0), x(0.0), x(0.0)),
-                Vec3::new(x(0.0), x(0.0), x(1.0)),
-                Vec3::new(x(1.0), x(0.0), x(0.0)),
-            ),
-            ring: geom::RingTorus::fixture(x(3.0), x(1.0), Tol::witness()),
-        }
-    }
-    fn deck<T: Decide>(
-        c: &[Point2<T>],
-        at: Point2<T>,
-        turn: T,
-    ) -> Result<(i32, i32), &'static str> {
-        let surface = chart::<T>();
-        let n = c.len();
-        let pieces = (0..n)
-            .map(|i| Piece::Segment(c[i], c[(i + 1) % n]))
-            .collect();
-        let period = Period::new(turn);
-        Outer::from_pieces(pieces, &surface, Some(period))
-            .place(at, [Some(period), Some(period)], band())
-            .map(|shift| (shift.deck.u, shift.deck.v))
-            .map_err(|m| match m {
-                RingMiss::NoShift => "none",
-                RingMiss::Shifts => "two",
-                RingMiss::Copies => "copies",
-                RingMiss::Undecided(_) => "undecided",
-            })
-    }
     let mut r = start("ring_side_decks");
     for case in 0..scaled(60) {
         let (w, h) = (1.0 + 4.0 * r.unit(), 1.0 + 4.0 * r.unit());
@@ -610,6 +611,87 @@ fn a_ring_undecided_by_its_boxs_width_is_no_sliver() {
             "{what}: a sliver, which E6 never bisects: {first:?}"
         );
     }
+}
+
+/// **Each kind of shape the random rows draw is read on both sides over
+/// real width**, so those rows compare sides and do not only pass over
+/// undecided ones: an outline of straight rows and a round one, a chain
+/// of rational arcs, and a quadrilateral astride no seam asked from two
+/// periods off, every corner a tenth wide.
+#[test]
+fn every_shape_drawn_is_decided_on_both_sides_over_real_width() {
+    use core::f64::consts::{FRAC_PI_2, TAU};
+    let i = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
+    let wide = |x: f64| (x - 0.05, x + 0.05);
+    // Both shapes hold `[0, 4]²` and bulge past its right side.
+    let asked = [(2.0, 2.0, true), (8.0, 2.0, false), (-2.0, 2.0, false)];
+
+    let zero = (0.0, 0.0);
+    let line = |from: [f64; 2], l: [f64; 2]| Row {
+        ch: [0, 1].map(|k| [wide(from[k]), zero, zero, (l[k], l[k])]),
+        span: [(0.0, 0.0), (1.0, 1.0)],
+        plus: true,
+    };
+    let rows = [
+        line([0.0, 0.0], [4.0, 0.0]),
+        Row {
+            ch: [
+                [wide(4.0), (2.0, 2.0), zero, zero],
+                [wide(2.0), zero, (2.0, 2.0), zero],
+            ],
+            span: [
+                (3.0 * FRAC_PI_2, 3.0 * FRAC_PI_2),
+                (5.0 * FRAC_PI_2, 5.0 * FRAC_PI_2),
+            ],
+            plus: true,
+        },
+        line([4.0, 4.0], [-4.0, 0.0]),
+        line([0.0, 4.0], [0.0, -4.0]),
+    ];
+    let boxed: Vec<_> = rows.iter().map(|row| row_at(row, i)).collect();
+    let (lift, chart) = (lift_of(&boxed), plane::<Interval>());
+    let outer = Outer::of(&lift, &chart, None);
+
+    let node = |u: f64, v: f64| [i(wide(u)), i(wide(v)), i((0.99, 1.01))];
+    let chain: Vec<crate::spline_trim::Piece<Interval>> = [
+        vec![node(0.0, 0.0), node(4.0, 0.0)],
+        vec![node(4.0, 0.0), node(6.0, 2.0), node(4.0, 4.0)],
+        vec![node(4.0, 4.0), node(0.0, 4.0)],
+        vec![node(0.0, 4.0), node(0.0, 0.0)],
+    ]
+    .into_iter()
+    .map(|net| crate::spline_trim::Piece { net })
+    .collect();
+
+    for (u, v, inside) in asked {
+        let want = |side: &Side| match side {
+            Side::In => inside,
+            Side::Out => !inside,
+            Side::Near(_) => false,
+        };
+        let side = outer.side(Point2::new(i(wide(u)), i(wide(v))), band());
+        assert!(want(&side), "the outline at ({u}, {v}): {side:?}");
+        let rect = crate::spline_trim::Rect {
+            u: wide(u),
+            v: wide(v),
+        };
+        let arm = InfSpeed::new(Interval::one());
+        let side = ray_parity_as(
+            "test_ring_side",
+            &chain,
+            rect,
+            (arm, arm),
+            PIECE_VISITS,
+            band(),
+        );
+        assert!(want(&side), "the chain at ({u}, {v}): {side:?}");
+    }
+
+    let at = |u: f64, v: f64| Point2::new(i(wide(u)), i(wide(v)));
+    let corners = [at(0.0, 0.0), at(3.0, 0.0), at(3.0, 3.0), at(0.0, 3.0)];
+    let read = |u: f64, v: f64| deck(&corners, at(u, v), Interval::tau());
+    assert_eq!(read(1.5 + 2.0 * TAU, 1.5 - TAU), Ok((-2, 1)));
+    assert_eq!(read(4.5, 1.5), Err("none"));
 }
 
 /// **A wall over a box is read by its box's outer ends**: the wall

@@ -19,7 +19,8 @@ use geom::{Curve3, Surface};
 use geom_brep::{Pcurve, PcurveCertifyError, chart_pcurve};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Tol, Vec3};
 
 /// The right circular cone of half-angle `alpha` about `+z` with its
 /// apex at the origin.
@@ -448,14 +449,14 @@ fn a_plane_chart_box_covers_every_span_of_its_net() {
         Interval::from_f64,
         |x: Interval| {
             if x.is_certified() {
-                geom_core::Bounds::lo(x)
+                geom_core::test_support::RawEnds::lo(x)
             } else {
                 f64::NAN
             }
         },
         |x: Interval| {
             if x.is_certified() {
-                geom_core::Bounds::hi(x)
+                geom_core::test_support::RawEnds::hi(x)
             } else {
                 f64::NAN
             }

@@ -928,12 +928,8 @@ fn assert_hollow_lune(label: &str, body: &Body<f64>, r: f64, t: f64) {
         .unwrap_or_else(|e| panic!("{label}: the hollow builds, got {e:?}"))
         .body;
     assert_eq!(topo::validate_geometric(&hollow, tol()), Ok(()), "{label}");
-    let volume = topo::test_support::pinned_volume(
-        "the cavity's lens measures",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol()),
-        tol(),
-    )
-    .volume;
+    let volume =
+        topo::test_support::pinned_volume("the cavity's lens measures", &hollow, tol()).volume;
     let exact = core::f64::consts::PI * r * r * r / 3.0 - lune_cavity_volume(r, t);
     assert!(
         (volume - exact).abs() / exact < 1e-9,

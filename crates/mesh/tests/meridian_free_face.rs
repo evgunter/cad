@@ -144,12 +144,7 @@ fn the_seamed_twins_of_the_refused_caps_mesh_watertight() {
     ] {
         // Raw door: the measured body is construction state whose joinable vertices tier 3 refuses (JoinableVertexAtRest).
         let (a, b) = (
-            topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished("the measured body", (seamed).clone(), tol),
-                tol,
-            )
-            .volume,
+            topo::test_support::pinned_volume("the measured body", seamed, tol).volume,
             topo::test_support::measure_unvalidated(
                 &rim_only,
                 tol,

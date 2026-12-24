@@ -237,11 +237,7 @@ fn a_band_narrower_than_its_clearance_meshes_within_its_certificate() {
         let whole = finished("the rod", rod(0.5, -1.0, 2.0), tol());
         let cut = |at: f64| topo::test_support::split_plane(Point3::origin() + n * at, n, tol());
         let above = topo::splitting::split(&whole, &cut(0.0), tol()).expect("the rod splits");
-        let above = finished(
-            "the half above",
-            above.above.body().expect("a body").clone().into_body(),
-            tol(),
-        );
+        let above = above.above.body().expect("a body").clone();
         let band = topo::splitting::split(&above, &cut(w), tol()).expect("the half splits");
         let band = band.below.body().expect("a body");
         for &delta in deltas {

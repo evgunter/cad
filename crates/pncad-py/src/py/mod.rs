@@ -581,8 +581,8 @@ pyo3::create_exception!(
      as `lo` and `hi`); the document declares no such continuous \
      parameter (`not_a_continuous_param`, `param`); it has no such node \
      (`unknown_node`, `node`) or the node carries no such slot \
-     (`unknown_slot`, `node` and `slot`); the slot is a count, which \
-     selects between shapes and has no interval (`structural_slot`); or \
+     (`unknown_slot`, `node` and `slot`); the slot holds a count, \
+     which has no interval (`count_slot`); or \
      the slot reads a variable defined by a formula, which has no \
      interval of its own (`slot_is_defined`). A `built` evaluation of \
      another document is `evaluation_of_another_document` at the \

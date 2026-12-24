@@ -8,7 +8,8 @@
 use geom::NurbsSurface;
 use geom_core::Point3;
 use geom_core::scalar_map::Included as _;
-use geom_core::{Bounds, Interval, Point2, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Real};
 use profile::SketchPlane;
 use sweep::skin::{loft_geometry, loft_parameters, segment_curve, sweep_geometry};
 use sweep::test_support::bulge_arc;

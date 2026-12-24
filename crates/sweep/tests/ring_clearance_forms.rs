@@ -70,7 +70,7 @@ fn carve(name: &str, body: &Body<f64>, rims: &[Vec<EdgeKey>], r: f64) -> (f64, B
     validate_geometric(&out.body, tol())
         .unwrap_or_else(|e| panic!("{name} is tier-3 valid, got {e:?}"));
     let after = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -329,7 +329,8 @@ fn a_ladder_boundary_nested_inside_its_trim_circle_refuses() {
         .error,
     );
     assert_eq!(
-        predicate, "fillet3_face_clearance",
+        predicate,
+        sweep::blend::BlendDecision::FaceClearance.key(),
         "the sampled screen answers first on this coaxial pair"
     );
     assert_eq!(
@@ -396,7 +397,8 @@ fn a_hostless_annulus_ring_in_the_excised_strip_refuses() {
         .error,
     );
     assert_eq!(
-        predicate, "fillet3_face_clearance",
+        predicate,
+        sweep::blend::BlendDecision::FaceClearance.key(),
         "the sampled screen answers first on this coaxial pair"
     );
     // `0.9 - 0.92` as a literal is five ulps from the screen's own

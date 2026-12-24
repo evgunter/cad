@@ -124,8 +124,9 @@
 //! ([`super::SsiLane::marched`], at `f64` alone).
 
 use geom::{NurbsSurface, Surface};
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
-use geom_core::{Band, Bounds, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
+use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
@@ -134,7 +135,7 @@ use super::{
 use crate::ExtentBall;
 use crate::intersect::SectionError;
 use crate::ssi::boundary::BoundaryPass;
-use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
+use crate::ssi::enclose::{Box3, NurbsBoxes, Seat, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
@@ -512,7 +513,7 @@ impl Pivot {
     /// every distance to the plane moves by at most this, so the
     /// reading's band is padded by it.
     fn shift(&self) -> f64 {
-        self.lift.abs().hi()
+        certified_hi(self.lift.abs())
     }
 
     /// The reading's band: `band` padded by the shift.
@@ -555,7 +556,7 @@ impl Bracketed<'_> {
     /// steps along.
     fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>) {
         (
-            crate::implicit_residual(self.surface, p).abs() + self.form.lift().abs().hi(),
+            crate::implicit_residual(self.surface, p).abs() + certified_hi(self.form.lift().abs()),
             crate::implicit_gradient(self.surface, p),
         )
     }
@@ -1391,9 +1392,19 @@ fn ray_at(
         predicate: NODE_RAY,
     };
     let last = before_node(b, end)?;
+    // A sector is the points on one side of each of two lines, the
+    // sum's and the difference's of two neighbouring rays, which are
+    // square: the box is taken in the frame of the two, where each is a
+    // coordinate, so the reading turns with the pair.
+    let [r, s, ..] = node.rays();
+    let seat = Seat::along(node.point, r + s, r - s);
     let image = UvWindow::new(last.u.0, last.u.1, last.v.0, last.v.1)
-        .map(|r| NurbsBoxes::new(net).rect_box(r))
+        .map(|r| NurbsBoxes::written_in(net, seat).rect_box(r))
         .ok_or_else(pinched)?;
+    let along = |d: Vec3<f64>| {
+        let [x, y, z] = seat.turn(&[d.x, d.y, d.z].map(Interval::from_certified));
+        image.x * x + image.y * y + image.z * z
+    };
     // The end tangent, leaving the node.
     let (t, sense) = if end == 0 {
         (b.params.0, 1.0)
@@ -1401,7 +1412,7 @@ fn ray_at(
         (b.params.1, -1.0)
     };
     let tangent = b.carrier.ders1(t).1 * sense;
-    named_ray(image, tangent, node, extent, band)
+    named_ray(along, tangent, node, extent, band)
 }
 
 /// The window of an arc's certified chart tube, laid as the certificate
@@ -1457,15 +1468,16 @@ fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
 }
 
 /// **The ray an arc end names at its node** (C5), by index in
-/// [`SectionNode::RAYS`], from `image`, a box holding the last box of the
-/// arc's tube before the node's, and `tangent`, the carrier's end tangent
+/// [`SectionNode::RAYS`], from `along`, an enclosure of `(p − node)·d` for a
+/// direction `d` over the last box of the arc's tube before the node's
+/// ([`along_box`] of a world box), and `tangent`, the carrier's end tangent
 /// leaving the node ([`ray_at`]'s rule, on any lane's tube).
 ///
 /// # Errors
 ///
 /// As [`ray_at`], but for an unread tube.
 pub(super) fn named_ray(
-    image: Box3,
+    along: impl Fn(Vec3<f64>) -> Interval,
     tangent: Vec3<f64>,
     node: &SectionNode<f64>,
     extent: geom_core::Lever<Interval>,
@@ -1475,22 +1487,12 @@ pub(super) fn named_ray(
         predicate: NODE_RAY,
     };
     let rays = node.rays();
-    let off = |c: Interval, p: f64| c - Interval::from_certified(p);
-    let q = [
-        off(image.x, node.point.x),
-        off(image.y, node.point.y),
-        off(image.z, node.point.z),
-    ];
-    let lead = |i: usize, j: usize| {
-        let d = rays[i] - rays[j];
-        let along = |c: Interval, x: f64| c * Interval::from_certified(x);
-        along(q[0], d.x) + along(q[1], d.y) + along(q[2], d.z)
-    };
+    let lead = |i: usize, j: usize| along(rays[i] - rays[j]);
     let sector = (0..4)
         .find(|&i| {
             (0..4)
                 .filter(|&j| j != i)
-                .all(|j| lead(i, j).is_certified() && lead(i, j).lo() > 0.0)
+                .all(|j| certified_lo(lead(i, j)) > 0.0)
         })
         .ok_or_else(pinched)?;
     let dots = rays.map(|r| tangent.dot(r) / tangent.norm());
@@ -1518,6 +1520,18 @@ pub(super) fn named_ray(
             geom_core::SizedPass::NonZero,
         ))),
     }
+}
+
+/// [`named_ray`]'s reading over the world box `image`, about `node`.
+pub(super) fn along_box(image: Box3, node: Point3<f64>) -> impl Fn(Vec3<f64>) -> Interval {
+    let off = |c: Interval, p: f64| c - Interval::from_certified(p);
+    let q = [
+        off(image.x, node.x),
+        off(image.y, node.y),
+        off(image.z, node.z),
+    ];
+    let along = |c: Interval, x: f64| c * Interval::from_certified(x);
+    move |d| along(q[0], d.x) + along(q[1], d.y) + along(q[2], d.z)
 }
 
 #[cfg(test)]

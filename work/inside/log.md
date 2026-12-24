@@ -232,4 +232,6 @@ Process notes for a successor:
   - INSIDE P3s (from the lanes): `a-slit-is-not-paired-at-the-symbolic-scalar`, `seams-and-slits-are-two-homes-for-an-edge-the-face-lies-on-both-sides-of`, `the-planar-loop-walk-reads-an-ellipses-unplaced-reading-as-off-the-edge`;
   - INSIDE P2 (from PR 8921): `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi`;
   - ONEROUND P3: `a-lever-folded-about-one-point-is-consumed-about-another` (the class from PR 8916's review).
+
+- 2026-12-23: `inside/ruled-face-spline-bounds` closes `point-in-solid-refuses-a-ruled-face-a-spline-bounds` (P0). The cone's region reads splines, and `region::meetings` no longer lets an unread crossing off the leg, or past the closest one, set the path aside (`MeetSide`; SCALAR's composite-end-run gate row and this program's `the-region-landing-reader-skips-a-whole-span-escalated-window-off-its-centre` close with it). Filed: `a-cones-tip-severed-inside-the-rays-apex-shell-refuses-its-sort` (P3). EMBEDWALK's `the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds` is met by it.
 - 2026-12-23 — (EMBEDGATE) **Seam note.** EMBEDGATE built the cone's spline edge at the same time as PR 9891 and dropped its own; `a-spline-through-a-cones-apex-is-answered-on-one-nappe-reading` hands over a row on the walk's door and a question for 9891's review.

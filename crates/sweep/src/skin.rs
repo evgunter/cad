@@ -81,8 +81,8 @@
 //! scalar ([`make_compatible`], C6 S4), and its result enters through
 //! the same door. No topology decision is made here. A path sweep's
 //! decisions read their margins against the band through `k_stats`,
-//! under `sweep_path_tangent`, `sweep_path_chord` and `sweep_path_turn`
-//! for the carry, and `sweep_station_roll` and `sweep_station_still`
+//! under `PathCarryRead::Tangent`, `PathCarryRead::Chord` and `PathCarryRead::Turn`
+//! for the carry, and `PathCarryRead::StationRoll` and `PathCarryRead::StationStill`
 //! for each station minted ([`sweep_places`]); the raw `f64`
 //! comparisons below are structure selection under C6.
 
@@ -192,8 +192,8 @@ pub enum SegmentError {
     /// points sweeping a full turn or more, or an arc back to its own
     /// start that is not one full turn. A section's validation decides
     /// its segments' degeneracy under the band before a loft or sweep
-    /// converts them (`profile::validate`'s `vertex_separation`,
-    /// `segment_straightness` and `arc_diameter_clearance`), and this
+    /// converts them (`profile::validate`'s `profile::Gate::VertexSeparation`,
+    /// `profile::Gate::SegmentStraightness` and `profile::Gate::ArcDiameterClearance`), and this
     /// arm names the same recourse those doors do.
     Degenerate {
         /// What was degenerate.
@@ -1020,7 +1020,7 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
                 which,
                 margin: MarginDiag::enclosure(lo, hi),
             };
-            let Some((lo, hi)) = theta.abs().structure_bracket() else {
+            let Some((lo, hi)) = theta.abs().structure_ends().map(geom_core::Ends::pair) else {
                 return Err(degenerate("zero or non-finite sweep"));
             };
             // A sweep with no finite member, or none but zero, is
@@ -1051,13 +1051,18 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
             // sweep is nearer one turn than none or two. An arc between
             // two points stops short of a turn. Both read the true 2π's
             // bracket.
-            let Some((tau_lo, tau_hi)) = T::tau().structure_bracket() else {
+            let Some((tau_lo, tau_hi)) = T::tau().structure_ends().map(geom_core::Ends::pair)
+            else {
                 unreachable!("τ is a number at every scalar")
             };
             let chord = a.distance(b);
             let between = chord.structure_positive();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "domain: a distance, read for a refusal's margin"
+            )]
             if !between
-                && let Some((chord_lo, chord_hi)) = chord.structure_bracket()
+                && let Some((chord_lo, chord_hi)) = chord.unasked_ends()
                 && chord_hi > 0.0
             {
                 return Err(undecided(ArcSweepDecision::Endpoints, chord_lo, chord_hi));
@@ -2216,7 +2221,7 @@ fn skin_strips<T: SpanLocate>(
 /// end is its evaluation ([`segment_curve`]): a constructed arc lands on
 /// its vertex to the rotation's rounding, and a table arc validated under
 /// `Consistency::Decide` lands within the tolerance band of it (its
-/// `arc_landing` margin is Zero at the band), so the share moves the end
+/// `profile::Gate::ArcLanding` margin is Zero at the band), so the share moves the end
 /// by up to ε. The wall stays within ε of its segment: a clamped curve's
 /// last control point is its end point, and moving one control point
 /// moves every point of the curve by at most that distance, since a
@@ -2558,27 +2563,27 @@ pub fn sweep_geometry<L: SectionLoop>(
     )
 }
 
-/// The K funnel name of a path sweep's station tangent: the path's
-/// derivative decided into a direction witness.
-pub(crate) const SWEEP_PATH_TANGENT: &str = "sweep_path_tangent";
-
-/// The K funnel name of a path sweep's chord: the step from one
-/// station to the next decided into a direction witness.
-pub(crate) const SWEEP_PATH_CHORD: &str = "sweep_path_chord";
-
-/// The K funnel name of a path sweep's step turn: the pole verdict of
-/// the least turn carrying `m`, the tangent `tᵢ` mirrored in the chord,
-/// onto `tᵢ₊₁` ([`RigidMotion::least_turn_selected`]).
-pub(crate) const SWEEP_PATH_TURN: &str = "sweep_path_turn";
-
-/// The K funnel name of a station's roll: the residual of the station's
-/// reference across its tangent read at the lane scalar, decided into
-/// a direction witness ([`RigidMotion::from_aim_and_reference`]).
-pub(crate) const SWEEP_STATION_ROLL: &str = "sweep_station_roll";
-
-/// The K funnel name of a still station's check at the lane scalar:
-/// each component of its tangent less its predecessor's, decided zero.
-pub(crate) const SWEEP_STATION_STILL: &str = "sweep_station_still";
+geom_core::decisions! {
+    /// What a path sweep's carry decides at its stations.
+    pub enum PathCarryRead {
+        /// A station's tangent: the path's derivative has a direction.
+        Tangent,
+        /// A chord: the step from one station to the next has a
+        /// direction.
+        Chord,
+        /// A step's turn: the pole verdict of the least turn carrying
+        /// `m`, the tangent `tᵢ` mirrored in the chord, onto `tᵢ₊₁`
+        /// ([`RigidMotion::least_turn_selected`]).
+        Turn,
+        /// A station's roll: the residual of its reference across its
+        /// tangent, read at the lane scalar, has a direction
+        /// ([`RigidMotion::from_aim_and_reference`]).
+        StationRoll,
+        /// A still station's check at the lane scalar: each component of
+        /// its tangent less its predecessor's is zero.
+        StationStill,
+    }
+}
 
 /// **The path's carry**: for each station, where the path is and the
 /// rotation carrying the start frame there — `crates/sweep/README.md`
@@ -2639,12 +2644,12 @@ impl PathCarry {
     ///
     /// Three decisions, each under the band:
     ///
-    /// - **the tangent** at each station (`sweep_path_tangent`): a
+    /// - **the tangent** at each station (`PathCarryRead::Tangent`): a
     ///   vanishing, overflowed or poisoned derivative has no direction;
     /// - **the chord** into each station after the first
-    ///   (`sweep_path_chord`): coincident stations have no chord to
+    ///   (`PathCarryRead::Chord`): coincident stations have no chord to
     ///   reflect in;
-    /// - **the fold-back** (`sweep_path_turn`): the chord `|m + tᵢ₊₁|`
+    /// - **the fold-back** (`PathCarryRead::Turn`): the chord `|m + tᵢ₊₁|`
     ///   levered over the session box past the band. The step decides no
     ///   conditioning: its turn selects a roll no claim consumes.
     ///   Where `tᵢ₊₁` is `tᵢ` mirrored in the plane normal to the
@@ -2695,7 +2700,7 @@ impl PathCarry {
         for (i, pair) in samples.windows(2).enumerate() {
             let station = i + 1;
             let ((p, t), (q, next)) = (pair[0], pair[1]);
-            let chord = UnitVec3::new(q - p, SWEEP_PATH_CHORD, band)
+            let chord = UnitVec3::new(q - p, PathCarryRead::Chord, band)
                 .map_err(|e| direction_refusal(e, station, PathDirection::Chord))?;
             let b = next.get();
             // The least turn's own identity predicate (`+0` and `−0`
@@ -2716,7 +2721,7 @@ impl PathCarry {
                     next,
                     o,
                     Lever::session_box(),
-                    SWEEP_PATH_TURN,
+                    PathCarryRead::Turn,
                     band,
                 )
                 .map_err(|e| match e {
@@ -2774,11 +2779,11 @@ impl PathCarry {
     /// the path alone, so a constant of the model as the path is, and
     /// entered as one)
     /// ([`RigidMotion::from_aim_and_reference`], under
-    /// `sweep_station_roll`), and its rotation is `Cᵢ = Fᵢ∘F₀⁻¹`. A
+    /// `PathCarryRead::StationRoll`), and its rotation is `Cᵢ = Fᵢ∘F₀⁻¹`. A
     /// station the `f64` carry selected on one straight span with its
     /// predecessor is still where its tangent is its predecessor's at
     /// `T`: each component of the difference decides zero under
-    /// `sweep_station_still`, and the predecessor's tangent encloses the
+    /// `PathCarryRead::StationStill`, and the predecessor's tangent encloses the
     /// `f64` one. A still station reuses its predecessor's rotation, one
     /// expression; any other is minted.
     fn minted<T: Decide>(&self) -> Result<Vec<Station<T>>, SkinError> {
@@ -2816,8 +2821,14 @@ impl PathCarry {
             //   reference, selected at f64 from that path alone (PathCarry::of), so a constant of
             //   the model as the path is; and stated_knots: the averaged v knots of a path sweep's
             //   station shares, a function of the station count alone
-            RigidMotion::from_aim_and_reference(o, t, r.map(T::from_f64), SWEEP_STATION_ROLL, band)
-                .map_err(|e| direction_refusal(e.error, station, PathDirection::Roll))
+            RigidMotion::from_aim_and_reference(
+                o,
+                t,
+                r.map(T::from_f64),
+                PathCarryRead::StationRoll,
+                band,
+            )
+            .map_err(|e| direction_refusal(e.error, station, PathDirection::Roll))
         };
         let first = &self.stations[0];
         let (p0, t0) = read(0, first.at)?;
@@ -2878,7 +2889,7 @@ impl PathCarry {
 type Station<T> = (Point3<T>, Option<RigidMotion<T>>);
 
 /// Station `station`'s point on `path` at the parameter `at` and its
-/// tangent, decided into a direction under `sweep_path_tangent`: the
+/// tangent, decided into a direction under `PathCarryRead::Tangent`: the
 /// path's point ([`NurbsCurve3::eval`]) and its derivative through the
 /// hodograph ([`NurbsCurve3::derivative_at`]). The `f64` carry and every
 /// lane read this one expression.
@@ -2892,7 +2903,7 @@ fn read_tangent<T: Decide>(
     //   station's parameter, its uniform share of the path's domain selected at f64: the point the
     //   carry samples
     let t = T::from_f64(at);
-    UnitVec3::new(path.derivative_at(at), SWEEP_PATH_TANGENT, band)
+    UnitVec3::new(path.derivative_at(at), PathCarryRead::Tangent, band)
         .map(|d| (path.eval(t), d))
         .map_err(|e| direction_refusal(e, station, PathDirection::Tangent))
 }
@@ -2928,18 +2939,19 @@ fn still<T: Decide>(kept: UnitVec3<T>, t: UnitVec3<T>, selected: Vec3<f64>, band
     let encloses = [(k.x, selected.x), (k.y, selected.y), (k.z, selected.z)]
         .into_iter()
         .all(|(x, s)| {
-            x.structure_bracket()
+            x.structure_ends()
+                .map(geom_core::Ends::pair)
                 .is_some_and(|(lo, hi)| lo <= s && s <= hi)
         });
     encloses
         && [d.x, d.y, d.z].into_iter().all(|c| {
-            match geom_core::k_stats::decide_flagged(SWEEP_STATION_STILL, c, band, "F42") {
+            match geom_core::k_stats::decide_flagged(PathCarryRead::StationStill, c, band, "F42") {
                 Ok(Sign::Zero) => true,
                 Ok(Sign::Positive | Sign::Negative) => false,
                 // Not provably still: the station is re-minted from its
                 // own tangent, the conservative branch, so the
                 // escalation has nothing to refuse.
-                Err(Indeterminate { .. }) => false,
+                Err(_) => false,
             }
         })
 }

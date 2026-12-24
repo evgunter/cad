@@ -426,7 +426,8 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole() {
 #[test]
 fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
     use crate::common::interval::{iv, p2, p3, v3};
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let lp = bulge_loop(vec![(p2(-0.5, 0.0), iv(1.0)), (p2(0.5, 0.0), iv(1.0))]);
     let vp = Profile::new(SketchPlane::<Interval>::xy(), vec![lp])
         .validate(Tol::witness())

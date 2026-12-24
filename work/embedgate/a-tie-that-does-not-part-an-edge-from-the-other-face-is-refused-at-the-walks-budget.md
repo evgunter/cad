@@ -9,7 +9,7 @@ opened: 2026-12-23
 
 ## Finding
 
-At a vertex two faces share alone, an edge of one leaves along the other's plane, tied by tier 3 to an edge of that face. `held_to_ties` (`crates/topo/src/injective.rs`) asks how much of the tie's parting stands off the plane, and refuses to certify where that is not past the band. No smaller cell changes that answer: it is read off the tie and the vertex. The pair still splits, to the walk's pair budget.
+At a vertex two faces share alone, an edge of one leaves along the other's plane, tied by tier 3 to an edge of that face. `held_to_facts` (`crates/topo/src/injective.rs`) asks how much of the tie's parting stands off the plane, and refuses to certify where that is not past the band. No smaller cell changes that answer: it is read off the tie and the vertex. The pair still splits, to the walk's pair budget.
 
 Body: `blade_over_an_edge` in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`, a blade that hugs the floor for 3 m over a floor cut away along an arc. At a hug of 1e-4 ε and of 0.3 ε it refuses `Budget { Pairs 65,536 }` after 106 s and 107 s (default ε, local, opt 1, before main was merged into the gate). The refusal names the two faces and not the tangency, which is what the user could act on.
 

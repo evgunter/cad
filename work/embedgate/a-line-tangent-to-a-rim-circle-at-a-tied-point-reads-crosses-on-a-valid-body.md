@@ -2,10 +2,16 @@
 id: a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body
 kind: issue
 title: A line tangent to a rim circle at a tied point refuses typed (EdgeMeetingTangent): the faces part to second order, and the shared-vertex departure reads first order
-status: open
+status: closed
 opened: 2026-12-17
 priority: P1
+closed: 2026-12-23
+branch: embedgate/tangent-tie
 ---
+
+**Closed by `embedgate/tangent-tie`.** The tie brings how the two edges part each way along their tangent (`tied_vertex::read_meeting`, `rest_facts::MeetingPart`), with the distance between their two points at the meeting counted against it, and each face takes the two as ordinary ties between the cut pieces (`clearance::boundary_of`). The first witness reads `Embedded` (`record_ties::a_tangent_on_a_drums_rim_is_shared_by_its_parting`). The finding below is as it stood.
+
+**What the census's 15 tests do now.** Every tangent meeting in them ties, and none is freed by this alone. All 15 next refuse `BoundaryCrossesItselfUndecided { why: Curved(Unreadable) }`: tier 3′'s link at a planar face that holds both edges at the point (`tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face`). Behind that each holds a `FaceFace` record, and `a_bridges_minted_edges_meeting_is_quiet_under_its_gap` an edge along a curved face too (`EdgeFaceOffPlanes`).
 
 ## Finding
 
@@ -42,10 +48,32 @@ Past it they would meet their other blockers (`FaceFace`, the edge–face
 point, and tier 3′'s link where the bridge's floor holds both edges:
 `work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`).
 
-## Next
+## Spec
 
-Spec a second-order reading at a shared vertex where the two faces'
-tangent cones meet along a line: the faces' curvature across it, the
-cusp reading's analogue at a point. Then grant the tangent tie
-(drop `crosses_at_first_order`'s refusal for it) and pin the tangent
-drum `Embedded`.
+The second-order reading this waited for exists: the question reads a face tangent to another's surface at a vertex they share alone at order two (`injective::tangent_at`, PR 10025), and holds it to a fact of tier 3's (`held_to_facts`). At a meeting inside both edges there is no vertex of the body, so tier 3 kept no fact. The tie has to bring it.
+
+**What the record states.** A confirmed edge–edge record of a decided point meeting: the two edges meet at one point inside both. It says nothing of how they part. Unchanged.
+
+**The fact it is built from.** How the two edges part at that point, decided one order down, exactly as a tied vertex's is (`tied_vertex::read_tie`): the difference of their curvature vectors square to their one tangent, as a sagitta at the shorter extent, read at that extent from below and from above and acted on only where the two agree. The extents are from the meeting's parameter to each edge's ends, so there are two arms, one each way along the tangent.
+- `census::ties::meeting_of` reads it where `crosses_at_first_order` is not `Some(true)`. A `MeetingTie` holds either the crossing or this parting, so none can be made with a tangency unread.
+- `clearance::PointTies` cuts each rim at the meeting's parameter already. Each face's facts then get two ties at the cut's name, one for each way along the tangent, between the two cut pieces that leave it that way, with each piece's end (`injective::Tie`).
+
+**What must refuse**
+- a parting in band, or read apart by the two bounds; two edges that curve alike there: `EdgeMeetingTangent`, as today;
+- a meeting whose tangency is undecided (`crosses_at_first_order` `None`) and whose parting is undecided;
+- a tie whose parting lies within one face's own surface, for that face's pair: `held_to_facts` already reads the part along `∇ψ` alone;
+- two faces that do cross at the tangent point: tier 3′'s sides, and the question's bend and depth over the cell.
+
+**First witness.** `record_ties::tangent_wedge` on the unit drum: tier 3′ ties the decided tangent, and the question reads `Embedded`. Granted unread, the same body reads a false `Crosses`. Its must-refuse neighbours: the wedge's edge bent to hug the rim within the band, and the wedge sunk so that it cuts the drum.
+
+**Mutants:** the tie granted with its parting unread; one of the two arms used both ways; a piece's end swapped; the parting's sign turned over.
+
+**What comes after, on the census's bodies.** Tier 3′'s link at a planar face that holds both edges at the point refuses `Curved(Unreadable)` (`tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face`), and the `face_face_touch` bodies also hold a `FaceFace` record. The census's 15 tests are counted at their first refusal, so how many this alone frees is not known.
+
+**A second body waits on a fact for that reading** (PR 10239's review, 2026-12-23): a part
+cornered inside a drum's wall, one edge tangent to the wall square to its ruling. The
+corner's tie is granted, since a cylinder face is punctured, and the edge leaves the
+wall at second order. The question still refuses it `Uncertified { Departure }` with PR
+10025's reading in, after 11 to 13 s alone in CI's build settings. The gate refused
+`VertexCurvedFace` at once before. Which fact the vertex's tie would have to bring was not
+traced.

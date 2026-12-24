@@ -1778,7 +1778,8 @@ mod subdivision_guard_rows {
     /// width is the whole line and the first refuses too.
     #[test]
     fn at_interval_a_root_slope_holding_zero_is_metered_on_the_piece() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real};
         let eps = 1e-9;
         let a = Interval::from_f64(0.3);
         let zero = Interval::zero();
@@ -1895,8 +1896,8 @@ mod subdivision_guard_rows {
                 let value = |t: f64| a * (1.0 - (t - t0).cos()).powi(2) - c;
                 // The nearest roots stand `0.16` apart, so a coarser grid
                 // than `sign_changes`' reads them.
-                let truth = (0..=20_000_u32)
-                    .map(|k| value(-PI + 2.0 * PI * f64::from(k) / 20_000.0))
+                let truth = (0..=2_000_u32)
+                    .map(|k| value(-PI + 2.0 * PI * f64::from(k) / 2_000.0))
                     .collect::<Vec<_>>()
                     .windows(2)
                     .filter(|w| (w[0] < 0.0) != (w[1] < 0.0))

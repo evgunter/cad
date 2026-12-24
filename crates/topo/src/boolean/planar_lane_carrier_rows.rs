@@ -70,7 +70,7 @@ pub(super) fn sweep_a(
         &super::SweepKnobs::default(),
         None,
         &mut Vec::new(),
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )?;
     Ok((x, acc.finish().0))

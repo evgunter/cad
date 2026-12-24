@@ -66,6 +66,7 @@
 
 use geom::Surface;
 use geom_brep::OutwardNormal;
+use geom_core::interval::certified_lo;
 use geom_core::{Band, Bounds, Decide, Margin, OrthonormalizeError, Point3, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, VertexKey};
 
@@ -420,7 +421,7 @@ fn repeated_meet_gate(meets: &[Meet]) -> Result<(), BlendError> {
 
 /// **Both doors' size**: the request's number minted once, through the
 /// one mint as given ([`Size::given`]), then decided positive on the
-/// band (`fillet3_size`, [`BlendDecision::Size`]), before anything else
+/// band (`BlendDecision::Size`, [`BlendDecision::Size`]), before anything else
 /// is metered. A number that is no size refuses
 /// [`BlendError::Size`] with [`BlendSizeRefusal::Size`]; a size the band
 /// decides zero refuses it with [`BlendSizeRefusal::Band`], carrying the
@@ -441,7 +442,7 @@ fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
             band,
         )))),
         Sign::Negative => unreachable!(
-            "fillet3_size decided a minted size negative: the mint admits only a size above \
+            "the size gate decided a minted size negative: the mint admits only a size above \
              zero somewhere"
         ),
     }
@@ -563,7 +564,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
         // The third support of the corner — the one this edge does not
         // touch.
         let n_c = planar(third)?;
-        let score = n_c.cross(n_a.cross(n_b).normalize()).norm().lo().abs();
+        let score = certified_lo(n_c.cross(n_a.cross(n_b).normalize()).norm()).abs();
         // The feet's directions, the one fold; a concave corner's chart
         // also swaps the first two to keep its handedness.
         let foot = |n: Vec3<T>| sided(ball_side(convexity, geom_brep::FaceSense::ALONG), n);

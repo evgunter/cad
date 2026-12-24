@@ -90,9 +90,9 @@ fn quadrature(cb: bool, p: Point3<f64>, n: Vec3<f64>) -> [f64; 2] {
     [below, above]
 }
 
-fn volume(h: &Body<f64>) -> (f64, f64) {
+fn volume(h: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> (f64, f64) {
     let m = topo::mass_properties(
-        &topo::test_support::finished("the measured body", Body::clone(h), tol()),
+        &topo::test_support::finished("the measured body", h.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

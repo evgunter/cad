@@ -18,7 +18,8 @@
 
 use crate::common;
 
-use geom_core::{Bounds, Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol, UnitVec3, Vec3};
 use topo::{AtRestBody, AtRestPolicy, Body, BooleanResult, Built};
 
 /// A brick a few centimetres off the `z` axis.

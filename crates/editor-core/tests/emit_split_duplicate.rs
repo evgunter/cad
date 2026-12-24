@@ -41,11 +41,7 @@ fn volume(side: &SplitSide<f64>) -> Option<f64> {
         SplitSide::Body(b) => Some(
             topo::test_support::pinned_volume(
                 "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(b.body()),
-                    Tol::witness(),
-                ),
+                b.holding().at_f64(),
                 Tol::witness(),
             )
             .volume,

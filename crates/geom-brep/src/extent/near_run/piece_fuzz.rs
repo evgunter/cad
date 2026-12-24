@@ -13,7 +13,8 @@ test_utils::gated_to![
     "crates/geom-core/src/linalg/unit_vec.rs",
 ];
 
-use geom_core::{Bounds as _, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz::{self, Rng};
 
 use super::rows::{cut_to_the_floor, held, is_bare, lifted, shifted};

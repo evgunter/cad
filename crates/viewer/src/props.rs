@@ -218,56 +218,24 @@ pub enum SlotValue {
     Count(i64),
 }
 
-/// `2^63`: one past the greatest `i64`, and the least `i64`'s magnitude.
-const COUNT_BOUND: f64 = 9_223_372_036_854_775_808.0;
-
 impl SlotValue {
     /// **The one rule for which arm a widget's `f64` becomes.**
     ///
     /// The DIMENSION decides, and nothing else: a `Count` dimension
-    /// takes the value truncated toward zero, everything else takes it
-    /// as-is. Not the widget, not the arm the value currently has, and
-    /// not the slot's structurality read separately — `SlotId::
-    /// is_structural` is itself defined as "the dimension is Count", so
-    /// deciding on the dimension is deciding on the same thing in one
-    /// place instead of three.
-    ///
-    /// Three call sites wanted this and two of them had spelled it
-    /// differently, which is why it is a function.
+    /// takes the count that the value is, as the kernel says it
+    /// ([`Formula::count_of`]), and everything else takes it as-is. Not
+    /// the widget, not the arm the value currently has, and not the
+    /// slot's structurality read separately: `SlotId::is_structural` is
+    /// itself defined as "the dimension is Count".
     ///
     /// # Errors
     ///
-    /// [`DimensionError::NonFiniteLiteral`] for a non-finite value in
-    /// a `Count` dimension — **the same refusal, by name, that
-    /// `Formula::literal` raises for the continuous half**, which is what
-    /// makes [`field_edit`]'s promise true. That door admits `inf` and
-    /// `NaN` as Numbers on the stated ground that the refusal
-    /// downstream names the problem; downstream of a `Count` dimension
-    /// there is no literal to refuse, because `Formula::count` takes an
-    /// integer. `f64 as i64` is a SATURATING cast, not a conversion —
-    /// `NaN` is `0` and `inf` is `i64::MAX` — so without this the word
-    /// the user typed leaves as an ordinary count that no one asked
-    /// for, and every guard downstream of it sees a number.
-    ///
-    /// [`DimensionError::CountOutOfRange`] for a finite value in a
-    /// `Count` dimension that no `i64` holds, which the same cast would
-    /// otherwise saturate to `i64::MAX` or `i64::MIN`.
-    ///
-    /// The continuous arm refuses nothing here: its value reaches
-    /// `Formula::literal` intact and is refused there, which is the
-    /// arrangement this arm is being brought into line with rather
-    /// than a second one.
+    /// Those of [`Formula::count_of`], for a value in a `Count` dimension
+    /// that is no count. The continuous arm refuses nothing here: its
+    /// value reaches `Formula::literal` intact and is refused there.
     pub fn of(dimension: Dimension, value: f64) -> Result<Self, DimensionError> {
         if dimension == Dimension::Count {
-            if !value.is_finite() {
-                return Err(DimensionError::NonFiniteLiteral);
-            }
-            // `as` truncates toward zero, and saturates only outside
-            // `[i64::MIN, -i64::MIN)`, whose ends are both exact doubles.
-            if !(-COUNT_BOUND..COUNT_BOUND).contains(&value) {
-                return Err(DimensionError::CountOutOfRange);
-            }
-            Ok(Self::Count(value as i64))
+            Formula::count_of(value).map(Self::Count)
         } else {
             Ok(Self::Continuous(value))
         }
@@ -1340,7 +1308,7 @@ fn slot_row(
         return SlotRow {
             slot,
             label: node.slot_label(slot),
-            dimension: slot.expr_dimension(),
+            dimension: slot_dimension(doc, id, slot),
             structural: slot.is_structural(),
             // No expression to classify. Reported as driven, which is
             // the refusing direction: nothing here should be
@@ -1354,25 +1322,48 @@ fn slot_row(
             source: None,
         };
     };
-    formula_row(doc, slot, node.slot_label(slot), &expr)
+    formula_row(
+        doc,
+        (slot, slot_dimension(doc, id, slot)),
+        node.slot_label(slot),
+        &expr,
+    )
 }
 
-/// **The row of `slot` were it written as `expr`**, read under `doc`'s
-/// variables: what a slot's row is of the expression it holds, and
-/// what a profile editor's field is of an argument its draft holds.
+/// **The dimension of a value written at `slot` on `node`**: the
+/// document's answer ([`Doc::slot_dimension`]), which for a
+/// requirement's bound is that of the value it bounds. Where the document
+/// fixes none ([`SlotDimension::Unfixed`]) a bare number is a plain
+/// number, and one typed with a unit is what the unit says. An address
+/// the document does not hold has none but its own: the edit door
+/// refuses the address, whatever is offered there.
+///
+/// [`SlotDimension::Unfixed`]: pncad::document::SlotDimension::Unfixed
+#[must_use]
+pub fn slot_dimension(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Dimension {
+    doc.slot_dimension(node, slot)
+        .dimension()
+        .or_else(|| slot.dimension())
+        .unwrap_or(Dimension::Scalar)
+}
+
+/// **The row of `slot`, of `dimension`, were it written as `expr`**,
+/// read under `doc`'s variables: what a slot's row is of the expression
+/// it holds, and what a profile editor's field is of an argument its
+/// draft holds.
 pub(crate) fn formula_row(
     doc: &Doc<ProfileProgram>,
-    slot: SlotId,
+    (slot, dimension): (SlotId, Dimension),
     label: String,
     expr: &Formula,
 ) -> SlotRow {
     SlotRow {
         slot,
         label,
-        dimension: slot.expr_dimension(),
+        dimension,
         structural: slot.is_structural(),
         driver: SlotDriver::of(doc, expr),
-        value: reading(doc, expr, slot.expr_dimension()),
+        value: reading(doc, expr, dimension),
         unit: expr.display_unit(),
         // As shown and as an edit opens on it: a variable the document
         // no longer declares reads `?`, never its id (G4).
@@ -1408,7 +1399,7 @@ fn reading(
     };
     let chain = match doc.expr_reach(expr) {
         Reached::Chain(chain) if chain.is_empty() => {
-            return at(&doc.var_env())
+            return at(doc.nominal_env())
                 .map(Reading::One)
                 .map_err(SlotFault::Eval);
         }
@@ -1424,6 +1415,16 @@ fn reading(
         chain.iter().map(|&index| doc.spoken_var(index)).collect(),
         members,
     )))
+}
+
+/// **What `formula` reads now**, its names read as `doc`'s variables;
+/// `None` where it names one `doc` does not hold.
+pub(crate) fn formula_reading(
+    doc: &Doc<ProfileProgram>,
+    formula: &Formula,
+    dimension: Dimension,
+) -> Option<Result<Reading, SlotFault>> {
+    Some(reading(doc, &doc.resolve(formula).ok()?, dimension))
 }
 
 /// **What a reading nobody wrote shows**: its one value
@@ -1549,28 +1550,6 @@ impl<'a> Equation<'a> {
         }
         (cut(fitting), true)
     }
-
-    /// **What is said around a field holding the written formula** —
-    /// the expression where one drives the value, the value where it is
-    /// literal: the words ahead of it (`<name> =`) and after it
-    /// (`= <value>`, where an expression drives the value).
-    #[must_use]
-    pub fn around_written(&self) -> (Option<String>, Option<String>) {
-        let held = if self.expression.is_some() {
-            Part::Expression
-        } else {
-            Part::Value
-        };
-        let words = self.words();
-        let at = words
-            .iter()
-            .position(|(part, _)| *part == held)
-            .unwrap_or(words.len());
-        (
-            Self::said(&words[..at]),
-            Self::said(words.get(at + 1..).unwrap_or_default()),
-        )
-    }
 }
 
 impl core::fmt::Display for Equation<'_> {
@@ -1690,8 +1669,7 @@ fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
 
 /// **A formula said with what it reads under `doc`** ([`Equation`]),
 /// `written` as the person reads it and named `name`
-/// ([`value_equation`], `written` its source). What a text field holding a formula as typed says beside it
-/// ([`Equation::around_written`]).
+/// ([`value_equation`], `written` its source).
 ///
 /// The formula is read with its names resolved under `doc`
 /// (`Doc::resolve`; a name it does not hold reads nothing), and
@@ -1929,6 +1907,23 @@ pub fn field_edit(text: &str) -> FieldEdit {
     match trimmed.parse::<f64>() {
         Ok(number) => FieldEdit::Number(number),
         Err(_) => FieldEdit::Expression(trimmed.to_owned()),
+    }
+}
+
+/// **What refuses `text`, where it is a number alone, as a value of
+/// `dimension`**: every value is finite, and a count is a count
+/// ([`SlotValue::of`]). `None` for a number it takes, and for any other
+/// text, which is the expression door's to answer.
+pub(crate) fn number_fault(
+    dimension: Dimension,
+    text: &str,
+) -> Option<pncad::document::DimensionError> {
+    match field_edit(text) {
+        FieldEdit::Number(number) if !number.is_finite() => {
+            Some(pncad::document::DimensionError::NonFiniteLiteral)
+        }
+        FieldEdit::Number(number) => SlotValue::of(dimension, number).err(),
+        FieldEdit::Expression(_) | FieldEdit::Empty => None,
     }
 }
 
@@ -2192,7 +2187,7 @@ pub fn slot_edit(
     {
         return Ok(variable_edit(var, value));
     }
-    slot_typed_edit(node, slot, value, unit)
+    slot_typed_edit(doc, node, slot, value, unit)
 }
 
 /// **The edit a value TYPED at `slot` on `node` writes**: the slot
@@ -2226,6 +2221,7 @@ pub fn slot_edit(
 /// mismatched unit means the caller's idea of the slot disagrees with
 /// the slot's own.
 pub fn slot_typed_edit(
+    doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     slot: SlotId,
     value: SlotValue,
@@ -2234,7 +2230,7 @@ pub fn slot_typed_edit(
     Ok(slot_formula_edit(
         node,
         slot,
-        typed_formula(slot, value, unit)?,
+        typed_literal(slot_dimension(doc, node, slot), value, unit)?,
     ))
 }
 
@@ -2251,33 +2247,39 @@ pub fn is_lone_zero(value: SlotValue) -> bool {
     matches!(value, SlotValue::Continuous(0.0) | SlotValue::Count(0))
 }
 
-/// **The literal a number typed at `slot` writes**, remembering `unit`
-/// — what [`slot_typed_edit`] puts in a slot the document holds and a
-/// profile editor's held field puts in its draft, so a typed number
-/// means one formula at both.
+/// **The literal a number typed at `dimension` writes**, remembering
+/// `unit`: what [`slot_typed_edit`] puts in a slot the document holds,
+/// and a field over a draft (a profile editor's, a placement's value, a
+/// mate's offset) in its draft, so a typed number means one formula at
+/// every field.
 ///
 /// # Errors
 ///
-/// [`slot_typed_edit`]'s.
-pub fn typed_formula(
-    slot: SlotId,
+/// `Formula::literal`'s: a number that is not finite, or a unit of
+/// another dimension.
+pub fn typed_literal(
+    dimension: Dimension,
     value: SlotValue,
     unit: Option<UnitDef>,
 ) -> Result<Formula, pncad::document::DimensionError> {
     Ok(match (value, unit) {
         (SlotValue::Count(count), _) => Formula::count(count),
-        (SlotValue::Continuous(v), None) => Formula::literal(v, slot.expr_dimension())?,
-        (SlotValue::Continuous(v), Some(unit)) => {
-            Formula::literal_with_unit(v, slot.expr_dimension(), unit)?
-        }
+        (SlotValue::Continuous(v), None) => Formula::literal(v, dimension)?,
+        (SlotValue::Continuous(v), Some(unit)) => Formula::literal_with_unit(v, dimension, unit)?,
     })
 }
 
 /// **The edit that makes `slot` on `node` read `var`** — the slot-write
 /// gesture an accepted offer emits ([`equal_variables`]). The kind is
 /// the door's to check (`EditError::SlotVarKind`).
-pub fn slot_read_edit(node: RecipeNodeId, slot: SlotId, var: VarId) -> DocEdit<ProfileProgram> {
-    slot_formula_edit(node, slot, Formula::var(var, slot.expr_dimension()))
+pub fn slot_read_edit(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+    var: VarId,
+) -> DocEdit<ProfileProgram> {
+    let dimension = slot_dimension(doc, node, slot);
+    slot_formula_edit(node, slot, Formula::var(var, dimension))
 }
 
 /// `expr` at `slot`, through the edit the slot's side of the
@@ -2353,8 +2355,7 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
     if doc.lowers_to_constant(own) {
         return Vec::new();
     }
-    let env = doc.var_env::<f64>();
-    let value_of = |var: VarId| value_in(doc, &env, var);
+    let value_of = |var: VarId| value_in(doc, doc.nominal_env(), var);
     let Some(value) = value_of(own) else {
         return Vec::new();
     };
@@ -2376,10 +2377,10 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
 /// what its definition evaluates to; `None` where the document holds no
 /// such variable or it does not evaluate.
 pub fn variable_value(doc: &Doc<ProfileProgram>, var: VarId) -> Option<SlotValue> {
-    value_in(doc, &doc.var_env::<f64>(), var)
+    value_in(doc, doc.nominal_env(), var)
 }
 
-/// [`variable_value`] against an environment built once for a scan.
+/// [`variable_value`] in the environment `env`.
 fn value_in(doc: &Doc<ProfileProgram>, env: &VarEnv<f64>, var: VarId) -> Option<SlotValue> {
     let dimension = doc.var(var)?.kind().dimension()?;
     let expr = Expr::var(var, dimension);
@@ -2701,7 +2702,7 @@ pub fn slot_unit_edit(
     unit: UnitDef,
 ) -> Result<DocEdit<ProfileProgram>, SlotUnitFault> {
     let value = slot_literal(doc, node, slot)?;
-    let expr = Formula::literal_with_unit(value, slot.expr_dimension(), unit)
+    let expr = Formula::literal_with_unit(value, slot_dimension(doc, node, slot), unit)
         .map_err(|source| SlotUnitFault::Dimension { slot, source })?;
     // The slot's own written value is re-noted in place, keeping the
     // variable (Q6); the check above has refused anything else.
@@ -3116,35 +3117,21 @@ mod equation_shape {
 
     /// **The one shape, arm by arm**: driven and literal, named and
     /// named beside — the head a field draws ahead of its number, the
-    /// whole a line says, and what a field holding the written formula
-    /// has said around it.
+    /// whole a line says.
     #[test]
     fn each_arm_says_the_one_shape() {
-        for (equation, head, whole, around) in [
+        for (equation, head, whole) in [
             (
                 said(Some("x"), Some("w/2")),
                 Some("x = w/2 ="),
                 "x = w/2 = 0.05 m",
-                (Some("x ="), Some("= 0.05 m")),
             ),
-            (
-                said(Some("x"), None),
-                Some("x ="),
-                "x = 0.05 m",
-                (Some("x ="), None),
-            ),
-            (
-                said(None, Some("w/2")),
-                Some("= w/2 ="),
-                "= w/2 = 0.05 m",
-                (Some("="), Some("= 0.05 m")),
-            ),
-            (said(None, None), None, "0.05 m", (None, None)),
+            (said(Some("x"), None), Some("x ="), "x = 0.05 m"),
+            (said(None, Some("w/2")), Some("= w/2 ="), "= w/2 = 0.05 m"),
+            (said(None, None), None, "0.05 m"),
         ] {
             assert_eq!(equation.head().as_deref(), head, "{equation:?}");
             assert_eq!(equation.to_string(), whole, "{equation:?}");
-            let (ahead, after) = equation.around_written();
-            assert_eq!((ahead.as_deref(), after.as_deref()), around, "{equation:?}");
         }
     }
 
