@@ -78,7 +78,8 @@ const STRADDLE: &str = "split_knife_edge_straddle";
 /// # Errors
 ///
 /// [`SectorReading::Escalated`] where the wedge reads neither a corner
-/// nor a tangency, or whether the sector extends to its side is in band;
+/// nor a tangency, or whether the sector or a point known on the face
+/// stands on its side is in band;
 /// [`SectorReading::KnifeEdgeUnread`] where no point known on the face
 /// gives the run from below.
 pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
@@ -186,7 +187,7 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
         }
         let at = known.ok_or(SectorReading::KnifeEdgeUnread)?;
         let run = self
-            .run_on(side, at, along())
+            .run_on(side, at, along())?
             .ok_or(SectorReading::KnifeEdgeUnread)?;
         let (dihedral, below) = self.wedge(at, run)?;
         match dihedral {
@@ -210,17 +211,22 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
     ///
     /// A point the band reads level with the edge counts for both sides.
     /// On a wall that closes round, such a point is the one across from
-    /// the edge, and the wall reaches it either way. A point in band is
-    /// passed over: the run is a bound from below, and one point fewer
-    /// only makes it less. `None` where no point off the edge is known on
-    /// that side.
-    fn run_on(&self, side: UnitVec3<T>, at: Point3<T>, along: UnitVec3<T>) -> Option<Lever<T>> {
+    /// the edge, and the wall reaches it either way. `None` where no point
+    /// off the edge is known on that side.
+    ///
+    /// # Errors
+    ///
+    /// [`SectorReading::Escalated`] where a point's side is in band.
+    fn run_on(
+        &self,
+        side: UnitVec3<T>,
+        at: Point3<T>,
+        along: UnitVec3<T>,
+    ) -> Result<Option<Lever<T>>, SectorReading> {
         self.reach.region().known_run_from_line(at, along, |p| {
-            let past = Margin::of((p - at).dot(side.get()));
-            matches!(
-                decide(POINT, past, self.band),
-                Ok(Sign::Positive | Sign::Zero)
-            )
+            decide(POINT, Margin::of((p - at).dot(side.get())), self.band)
+                .map(|sign| sign != Sign::Negative)
+                .map_err(SectorReading::Escalated)
         })
     }
 

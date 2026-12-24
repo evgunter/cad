@@ -2315,26 +2315,28 @@ impl<T: SpanLocate> Reach<T> {
     /// the farthest of them from the line. `None` where none that counts
     /// stands off the line: the run is then not read, and zero would be a
     /// reading.
-    #[must_use]
-    pub fn known_run_from_line(
+    ///
+    /// # Errors
+    ///
+    /// The first refusal of `counts`.
+    pub fn known_run_from_line<E>(
         &self,
         at: Point3<T>,
         along: UnitVec3<T>,
-        counts: impl Fn(Point3<T>) -> bool,
-    ) -> Option<Lever<T>> {
-        let across = self
-            .known()
-            .iter()
-            .map(|p| p.point())
-            .filter(|&p| counts(p));
-        let run = points_lever_from(
-            at,
-            across.map(|p| p - along.get() * (p - at).dot(along.get())),
-        );
-        run.length()
+        counts: impl Fn(Point3<T>) -> Result<bool, E>,
+    ) -> Result<Option<Lever<T>>, E> {
+        let mut across = Vec::new();
+        for p in self.known().iter().map(|p| p.point()) {
+            if counts(p)? {
+                across.push(p - along.get() * (p - at).dot(along.get()));
+            }
+        }
+        let run = points_lever_from(at, across);
+        Ok(run
+            .length()
             .structure_bracket()
             .is_some_and(|(lo, _)| lo > 0.0)
-            .then_some(run)
+            .then_some(run))
     }
 }
 
