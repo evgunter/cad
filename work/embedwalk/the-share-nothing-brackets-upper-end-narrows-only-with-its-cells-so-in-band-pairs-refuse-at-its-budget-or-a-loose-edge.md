@@ -70,3 +70,16 @@ whole-body verdicts name that pair. Asked alone at `f64` the caps still
 refuse as above but for the slab's lean, now `0.9ε`: `BracketBudget`
 turned and mirrored at `f = 1.002`, `Budget(Pairs)` at `f = 1.002` and
 `BandGap` at `f = 1.1` a hundred units out (the review's probe).
+
+## Measured: the turned dip stalls at ε 1.37e-12 (2026-12-24)
+
+`narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance`
+is red on main `e9cd8c59b6` at `CAD_TOLERANCE_EPS=1.37e-12`, at `f64`,
+`Turned`. The base's wall and the dip's, asked alone, refuse
+`BandGap { separation: (9.589969122652576e-12, 3.125e-4) }`, where the row
+wants `BracketBudget`. The lower end is the `0.7Kε` dip. So which of the
+two refusals a turned dip gets moves with ε, and the row's "at every ε the
+rows run at" holds only for 1e-6, 1e-9 and 1e-12, where it passes on the
+same main. Both refusals are sound. 1.37e-12 is the least ε that the
+admission floor (PR 9580) admits, so once that lands CI runs the row
+there. Not traced further.
