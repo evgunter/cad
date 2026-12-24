@@ -409,10 +409,8 @@ jobs:
             echo "::error title=teapot wall 3 reversed::red at eps$red"
             exit 1
           fi
-      # The rim-tangent loft's joins with the Klein bulb stop on readings
-      # near the band, which is ε's (the union has another stop at the
-      # least one, `.config/least-eps`);
-      # the suite step runs these rows at the default ε only.
+      # The rim-tangent loft's joins with the Klein bulb rest on readings
+      # near the band, which is ε's; the suite step runs these rows at the default ε only.
       - name: the rim-tangent loft at the other ε rows
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
@@ -422,7 +420,7 @@ jobs:
           for eps in 1e-6 "$(cat ../../.config/least-eps)"; do
             echo "== the rim-tangent loft's rows at eps = $eps"
             CAD_TOLERANCE_EPS=$eps cargo nextest run --release --no-fail-fast \
-              -E 'test(=rim_tangent_loft::the_bulb_and_the_loft_stop_at_the_tangent_rim) | test(=rim_tangent_loft::the_bulb_less_the_loft_stops_past_the_rim) | test(=rim_tangent_loft::the_loft_is_valid_meshes_and_round_trips)' \
+              -E 'test(=rim_tangent_loft::the_bulb_and_the_loft_join_at_the_tangent_rim) | test(=rim_tangent_loft::the_bulb_less_the_loft_is_cut_where_the_loft_passes_through_it) | test(=rim_tangent_loft::the_loft_is_valid_meshes_and_round_trips)' \
               || red="$red $eps"
           done
           if [ -n "$red" ]; then

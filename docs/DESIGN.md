@@ -852,14 +852,20 @@ tiers".
   back along is left out first: an edge that it runs both ways, or two
   edges that the operation holds as one place. A loop with nothing left
   encloses nothing, and any order it needs is the record's. *Today's
-  means* is the reading of a shell's role ([coincidence.booleans]): off a
-  ray in the face's surface aimed at one of the loop's edges, and where
-  no ray reads, off the certified sign of its area, widened by what such
-  a movement can change as a claim on a volume is ([tolerance.measure]).
-  Where neither reads, the reading refuses, naming two edges that the
-  movement could bring together. It does not ask how thin the loop is:
-  the finished body's pairs are asked that ([topology.census]). *Not
-  yet:* the turn is read off the loop's mean width
+  means* is the certified sign of its area, where that is more than such a
+  movement can change; and where it is not, a point that the loop winds
+  round and that every edge of it stands ε or farther from, searched for
+  from its edges. Of a loop that does not cross itself, such a point
+  exists just where no such movement reverses the turn. Where neither
+  reads, the reading refuses and says why: two edges that such a movement
+  could bring together, no point found clear of the edges, or a loop that
+  crosses itself. It does not ask how thin the loop is: the finished
+  body's pairs are asked that ([topology.census]). *Not yet:* the search
+  misses such a point in some thin loops, which are then refused
+  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
+  on a curved face's chart the turn is read off the loop's mean width;
+  `certify_section_area` and the sweep's `loop_turn` keep copies of the
+  sum; and check 6 passes a loop whose turn is not read
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it

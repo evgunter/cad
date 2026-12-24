@@ -28,9 +28,9 @@
 //! the sketch plane's normal `n = u × v` (the placement's third linear
 //! column). The sweep owns how that winding meets 3-space:
 //!
-//! - **Extrusion direction.** The extrusion vector `w` must be
-//!   trilean-parallel to `n` (M2 restriction: oblique extrusion is a
-//!   typed error — see [`ExtrudeError::ObliqueExtrusion`]). The signed
+//! - **Extrusion direction.** The extrusion vector `w` must leave the
+//!   sketch plane; how far it may lean off `n` depends on the profile
+//!   ([`Extrusion::Vector`]). The signed
 //!   normal component `w · n` classifies through the named predicate
 //!   `ExtrusionRead::NormalComponent` (margin in meters — it *is* the
 //!   displacement): definitely positive or negative proceeds; zero

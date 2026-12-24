@@ -486,6 +486,11 @@ mod payloads {
         }
     }
 
+    /// A loop whose turn is not read, its two edges [`diag`] apart.
+    pub(super) fn loop_turn() -> topo::LoopTurnUnread {
+        topo::LoopTurnUnread::fixture(diag())
+    }
+
     /// [`diag`] under a predicate name a door raises it with.
     pub(super) fn named(predicate: geom_core::Predicate) -> Indeterminate {
         Indeterminate {
@@ -916,7 +921,7 @@ mod kernel {
             RingHomingAmbiguous, UnpairedLooseEnds, SingleSiteSectionLoop,
             SectionLoopMixed, SectionLoopUndecided, CutInvariant, Corrupt, LineageRow,
             Band, Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
-            SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
+            SectionInvariant, LoopTurn, SectionUnwalked, SectionUnarmed, RunImageNotYet,
             SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
             TangentChordEscalated, TangentChordBendEscalated, TangentChordUnspanned,
@@ -2834,6 +2839,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             (
+                "LoopTurn",
+                J::LoopTurn {
+                    face,
+                    unread: loop_turn(),
+                },
+            ),
+            (
                 "RingIslandUnread",
                 J::RingIslandUnread {
                     face,
@@ -3114,7 +3126,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             "SectionWindingUndecided",
             F::SectionWindingUndecided {
                 face,
-                diag: Some(diag()),
+                unread: Some(loop_turn()),
             },
         ),
         (

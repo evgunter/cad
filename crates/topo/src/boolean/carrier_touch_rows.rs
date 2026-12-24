@@ -1488,6 +1488,29 @@ fn an_arc_with_both_ends_on_the_edge_is_no_ends() {
     );
 }
 
+/// **A short arc in the edge's zero from end to end is its end's, off the
+/// face**: both ends of a circular arc on the lamina's top edge, bulging into
+/// the face by less than the zero. It meets the edge once, along itself, so no
+/// second meeting stands in that stretch. The same arc bulging past the
+/// escalation is no end's ([`an_arc_with_both_ends_on_the_edge_is_no_ends`]).
+/// Red where a meeting at the span's other end is not joined to this one: the
+/// edge's reading then refuses, and nothing says the arc is off the face.
+#[test]
+fn a_short_arc_in_the_edges_zero_is_its_ends() {
+    let (body, face, surface) = kinked_lamina();
+    let (h, a) = (0.5 * band().zero(), Point3::new(0.5, 0.0, 0.0));
+    for len in [60.0, 600.0, 6000.0].map(|n| n * band().zero()) {
+        let r = len * len / (8.0 * h) + h / 2.0;
+        let centre = Point3::new(0.5 - len / 2.0, r - h, 0.0);
+        let seam = (a - centre) * (1.0 / (a - centre).norm());
+        let alpha = 2.0 * f64::asin(len / (2.0 * r));
+        let c = Curve3::circle(centre, -Vec3::unit_z(), geom_core::Size::fixture(r), seam);
+        assert!(c.eval(alpha / 2.0).y < 0.0, "the arc bulges into the face");
+        let read = off_face(&body, face, &surface, &c, (0.0, alpha), band());
+        assert!(matches!(read, Ok(true)), "{len:e} long: {read:?}");
+    }
+}
+
 /// **A run the span shares with a boundary edge takes no side, and lends
 /// none.** A line in the lamina's plane within the band's zero of the top
 /// edge over their overlap, 20 mm, past the edge's end leaving its line:
