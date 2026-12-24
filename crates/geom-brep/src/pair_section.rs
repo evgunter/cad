@@ -110,7 +110,7 @@
 pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
-use geom_core::k_stats::{Pick, choose, choose_at};
+use geom_core::k_stats::{Pick, steer, steer_at};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
@@ -204,8 +204,9 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
-    /// **What a section's reading picks between sound candidates**: no
-    /// answer rests on a pick, so each is read off the log (ledger row F72
+    /// **What steers a section's listing**: a component listed past the
+    /// region is on both surfaces all the same, and one is left out only
+    /// where it is shown clear, so each is read off the log (ledger row F72
     /// in `docs/predicate-dimension-audit.md`).
     pub enum SectionChoice {
         /// Which side of a region an occupant stands on, so which listing
@@ -215,27 +216,27 @@ geom_core::decisions! {
         GeneratorSpan,
         /// Whether a cone × cylinder circle is clear of the region.
         CircleReach,
-        /// Which way an apex's second ruling is turned to stand
-        /// counterclockwise of its first.
-        ApexTurn,
         /// Which surface an apex node says is above in its sector 0.
         ApexAbove,
-        /// Which of an apex's two rulings an arc's azimuth is nearer.
-        ApexRuling,
-        /// Which nappe an arc through an apex lies on.
-        ApexNappe,
     }
 }
 
 impl SectionChoice {
     /// The pick by a length against `band`.
     pub(crate) fn by_length<T: Decide>(self, length: T, band: Band) -> Pick {
-        choose_at(self, Margin::of(length), "F72", band)
+        steer_at(self, Margin::of(length), "F72", band)
+    }
+
+    /// Whether some member may hold more of `length` than the band's
+    /// escalation: `false` only where none does.
+    fn held_past<T: Decide>(self, length: T, band: Band) -> bool {
+        let past = Margin::of(length).less(band.escalate());
+        steer(self, past, "F72") != Pick::Negative
     }
 
     /// The pick by the sign of a quantity that is no length.
     fn by_sign<T: Decide>(self, quantity: T) -> Pick {
-        choose(self, Margin::sign_of(quantity), "F72")
+        steer(self, Margin::sign_of(quantity), "F72")
     }
 }
 

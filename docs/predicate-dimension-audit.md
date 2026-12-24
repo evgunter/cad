@@ -2788,7 +2788,7 @@ Flagged, NOT fixed here (dispositions):
   `torus_region::crest_leg_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`
   and `ruled_region::cone_stand_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`.
 
-- **F72** (added by SCALAR's one-meeting unit)
+- **F74** (added by SCALAR's one-meeting unit)
   `geom-brep/src/curve_face/store.rs` `Stored::part_about`, under the
   `curve_face_end_run_at` as `Stored::until` asks it: how far along its
   span a crossing is read against the face's trim. A point's distance from
@@ -3120,30 +3120,34 @@ Flagged, NOT fixed here (dispositions):
   `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
 
 - **F72** (added by ONECOPY's easy-rows unit)
-  `geom_brep::SectionChoice` — `geom-brep/src/pair_section.rs`: seven
-  picks of a closed-form section's reading, none of which an answer rests
-  on.
-  - `Listing` (`cylinders::placement`), `GeneratorSpan`
-    (`plane_cone.rs`) and `CircleReach` (`intersect.rs`
-    `cone_cylinder_section`): what to list against the region, each a
-    length on the run's band. A component listed past the region is on
-    both surfaces all the same, and is flagged cut; one dropped is read
-    clear of the region by more than the band's escalation.
-  - `ApexTurn`: which way an apex's second ruling is turned, by the sine
-    of two rulings that the pose has decided apart.
+  `geom_brep::SectionChoice` — `geom-brep/src/pair_section.rs`: what
+  steers the listing of a closed-form section's components against the
+  region, and one label.
+  - `Listing` (`cylinders::placement`) and `CircleReach` (`intersect.rs`
+    `cone_cylinder_section`), each a length on the run's band: a component
+    is dropped where it is clear of the region by more than the band's
+    escalation, and listed otherwise.
+  - `GeneratorSpan` (`plane_cone.rs`), a length less the band's escalation:
+    a ray from a cone's apex is left out where the region holds no more
+    than that of it at any member, and listed otherwise.
   - `ApexAbove`: the label on the sectors about an apex, which no reader
     reads (`SectionNode::above`).
-  - `ApexRuling`: which of those two rulings an arc's azimuth is nearer,
-    by the difference of two cosines.
-  - `ApexNappe`: which nappe an arc's witness, a point of the arc inside
-    its span, is on, a length on the run's band. In the band the section
-    refuses (`SectionError::Unaccounted`), so a tie is no answer.
 
-  The three with no length are read for their sign alone. Logged, an
-  undecided pick would leave an escalation beside a section that was
-  read. **Carried as `k_stats::choose_at(.., "F72", band)`** for the
-  lengths and `k_stats::choose(.., "F72")` for the rest. Not a
+  **Kind: search.** A component is left out only where every member's is
+  clear of the region, and one listed past the region is on both surfaces
+  all the same, and is flagged cut. So a box lists all that any of its
+  members does.
+
+  Logged, an undecided pick would leave an escalation beside a section that
+  was read. **Carried as `k_stats::steer_at(.., "F72", band)`** for the
+  first two and `k_stats::steer(.., "F72")` for the rest. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+  Three that stood here are decisions, on the log under
+  `geom_brep::RulingRead`: which way an apex's second ruling turns
+  (`ApexTurn`), which of the two rulings an arc ends along (`ApexRuling`)
+  and which nappe it is on (`ApexNappe`). What an arc's end is named by
+  differs with each.
 
 - **F73** (added by ONECOPY's easy-rows unit)
   `geom_brep::PointOrder::Coordinate` — `geom-brep/src/props/mod.rs`
@@ -3313,7 +3317,7 @@ Notes (verified honest, kept for the design conversation):
   stored point reaches. The model-scale twin suites
   (`topo`'s `rim_dim_boolean_twins`) list both in `KNOWN_NONLINEAR`,
   citing this note.
-- **F73** (added by BOXFINISH's picks off the record, for a draft's wall)
+- **F75** (added by BOXFINISH's picks off the record, for a draft's wall)
   `topo/src/draft.rs` `Wall::turned_over`, under
   `DraftRead::FeatureSide`: which drafted wall turned over a point that did
   not move, on the sides of the wall's two planes that the point is on and
@@ -3322,6 +3326,6 @@ Notes (verified honest, kept for the design conversation):
   decide names none. So nothing that a leaf certifies rests on it, and
   logged, it would leave an escalation beside a refusal that is decided.
 
-  **Carried as `k_stats::unlogged("F73", ..)`**, the sides and then the
+  **Carried as `k_stats::unlogged("F75", ..)`**, the sides and then the
   face that holds the point. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.

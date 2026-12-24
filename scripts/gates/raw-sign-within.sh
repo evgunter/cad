@@ -12,7 +12,7 @@
 # registered here, beside why it is not a decision, or go through a door.
 #
 # A READ THAT DECIDES NOTHING HAS A DOOR TOO, and no comment excuses a raw
-# one: a choice between sound candidates is `k_stats::choose`'s (or
+# one: a pick off the record is `k_stats::steer`'s (or
 # `choose_at`'s, on a band the caller names), one that reads several
 # margins runs inside `k_stats::unlogged`, each under its ledger row, and a
 # run whose record is to be dropped whole is a `k_stats::detached` one.
