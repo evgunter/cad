@@ -7847,6 +7847,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 editor_core::CarriedAtRestFinding {
                     route: route(),
                     pin,
+                    read: read(1),
                     finding: AtRestEvidence::NoLane(undecided()),
                     held: part_held(),
                 },

@@ -244,6 +244,12 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
         self.assertEqual(len(carried), len(own), "one carried finding per part row")
         rows = [f.evidence.at_rest.carried for f in carried]
         self.assertEqual([row.finding for row in rows], own, "the part's own evidence")
+        self.assertEqual([f.node for f in carried], [instance] * len(own))
+        self.assertEqual(
+            [row.census.hex for row in rows],
+            [f.census.hex for f in at_rest(part, evaluate(part))],
+            "the part's own `⊔`",
+        )
         for row in rows:
             self.assertEqual(row.of, part.id)
             self.assertEqual(row.through, instance)

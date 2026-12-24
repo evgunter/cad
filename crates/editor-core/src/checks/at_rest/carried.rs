@@ -350,7 +350,10 @@ pub struct CarriedAtRestFinding {
     /// The pin of `route.of` the finding is of: two pins of one document
     /// are two part rows, and two findings.
     pub pin: crate::ident::ContentPin,
-    /// The part's own finding, keyed in its own product.
+    /// The body of `route.of` whose census found it, by its read there:
+    /// a `⊔`'s, in whatever space it is, or the product's.
+    pub read: crate::VarId,
+    /// The part's own finding, keyed in that body.
     pub finding: AtRestEvidence,
     /// The finding's nodes, as `route.of` holds them.
     pub held: Arc<HeldNodes>,
@@ -360,11 +363,14 @@ pub struct CarriedAtRestFinding {
 // its census found, as the part says it.
 impl crate::spoken::Say for CarriedAtRestFinding {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
+        let part = crate::spoken::Speaker::held(&self.held);
         say!(
             f,
             crate::spoken::Said(&self.route, by),
-            " reports what its own census could not look at: ",
-            crate::spoken::Said(&self.finding, crate::spoken::Speaker::held(&self.held))
+            " reports what its own census could not look at, in ",
+            part.read(self.read),
+            ": ",
+            crate::spoken::Said(&self.finding, part)
         )
     }
 }
@@ -377,6 +383,34 @@ impl core::fmt::Display for CarriedAtRestFinding {
     }
 }
 
+/// **What `ev`'s parts carried up**, each kind once per part row
+/// ([`once_per_part_row`]), in evaluation order: every evaluated value's
+/// ([`crate::Carry::findings`]), whether or not a `⊔` or the product
+/// reads it, since a finding is the part's whoever reads its copy. The
+/// at-rest check, the coincidence door and the seam below the next
+/// document all read this.
+pub(crate) fn carried_findings<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &crate::Evaluation<T>,
+) -> CarriedFindings {
+    let mut held = CarriedFindings::default();
+    for carry in ev
+        .order
+        .iter()
+        .filter_map(|&node| ev.stand(node).ok().map(crate::eval::Stand::carry))
+    {
+        // Destructured, so a kind added is read here or does not compile.
+        let CarriedFindings {
+            interference,
+            at_rest,
+            coincidences,
+        } = &*carry.findings;
+        once_per_part_row(&mut held.interference, interference.iter().cloned());
+        once_per_part_row(&mut held.at_rest, at_rest.iter().cloned());
+        once_per_part_row(&mut held.coincidences, coincidences.iter().cloned());
+    }
+    held
+}
+
 /// **A part's carried findings, each once per part row** (A5, *A part's
 /// own census findings*): `rows` appended to `held`, but for a row an
 /// earlier list already holds, the same finding of the same pinned
@@ -384,10 +418,7 @@ impl core::fmt::Display for CarriedAtRestFinding {
 /// in another space). Only an earlier list's row is the same row: one
 /// list is its part's, and two equal findings in it (escalations, which
 /// name no entity) are two findings.
-pub(crate) fn once_per_part_row<R: CarriedRow + Clone>(
-    held: &mut Vec<R>,
-    rows: impl IntoIterator<Item = R>,
-) {
+fn once_per_part_row<R: CarriedRow + Clone>(held: &mut Vec<R>, rows: impl IntoIterator<Item = R>) {
     let earlier = held.len();
     for row in rows {
         if !held[..earlier].iter().any(|h| h.same_row(&row)) {
@@ -406,16 +437,18 @@ pub(crate) trait CarriedRow {
 /// One [`CarriedRow`] for each carried finding type: the same document,
 /// at the same pin, with the same finding.
 macro_rules! carried_row {
-    ($body:ident: $($row:ty),+) => {$(
+    ($($body:ident),+: $row:ty) => {
         impl CarriedRow for $row {
             fn same_row(&self, other: &Self) -> bool {
-                (self.route.of, self.pin, &self.$body) == (other.route.of, other.pin, &other.$body)
+                (self.route.of, self.pin) == (other.route.of, other.pin)
+                    $(&& self.$body == other.$body)+
             }
         }
-    )+};
+    };
 }
 
-carried_row!(finding: CarriedInterference, CarriedAtRestFinding);
+carried_row!(finding: CarriedInterference);
+carried_row!(read, finding: CarriedAtRestFinding);
 carried_row!(rows: CarriedCoincidenceRows);
 
 /// **A carried census finding with the pin of the document it is of**,

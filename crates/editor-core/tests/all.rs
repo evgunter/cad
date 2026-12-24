@@ -968,6 +968,8 @@ mod a_range_stated_is_a_range_that_builds;
 mod a_refusals_record_is_its_own_sizes;
 #[path = "a_revolve_turns_about_a_line_of_its_profile.rs"]
 mod a_revolve_turns_about_a_line_of_its_profile;
+#[path = "a_space_other_than_the_world_is_checked.rs"]
+mod a_space_other_than_the_world_is_checked;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]

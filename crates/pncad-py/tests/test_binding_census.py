@@ -4094,6 +4094,7 @@ MEMBERS_BOUND_AS = {
     # carried coincidence's from the part's document it holds.
     "CarriedAtRestFinding::route": "CarriedAtRestFinding.of",
     "CarriedAtRestFinding::held": "CarriedAtRestFinding.finding",
+    "CarriedAtRestFinding::read": "CarriedAtRestFinding.census",
     "CarriedInterference::route": "CarriedInterference.of",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",

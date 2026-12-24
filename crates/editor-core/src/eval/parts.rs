@@ -124,13 +124,13 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     /// **The part's own at-rest census verdict**, its own rows first and
     /// then those it carried up: the overlaps between its copies,
     /// reported and never refused, as its own at-rest check reads them
-    /// (`checks::at_rest::reading`).
+    /// (`checks::at_rest::own_readings`).
     pub interference:
         Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::DocInterference>>>>,
-    /// The census findings its gate refuses, its own first: inner
-    /// at-rest health is the outermost gate's business.
+    /// What its censuses could not look at, its own first, each with the
+    /// body whose census it was.
     pub at_rest:
-        Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::AtRestEvidence>>>>,
+        Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::CouldNotLook>>>>,
     /// **The rows its coincidence door owes an answer about**, its own
     /// first and then those it carried up, each with the document it is
     /// of: unproven, since the door's replay runs at rest, over that
@@ -219,7 +219,8 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
                     a::CarriedAtRestFinding {
                         route,
                         pin: pinned.pin,
-                        finding: pinned.finding,
+                        read: pinned.finding.read,
+                        finding: pinned.finding.evidence,
                         held,
                     }
                 })
@@ -1286,112 +1287,95 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         // one row set.
         let parts = product.parts;
         let pieces = product.pieces.clone();
-        // Its door rows, quiet as its own assertions quiet them, and
-        // those its parts carried up; proven where a report asks.
+        // What crosses the seam with the product is the part's report of
+        // itself: its own rows, quiet as its own assertions quiet them
+        // and read as its own checks read them, then those its parts
+        // carried up. The coincidence rows are proven where a report
+        // asks.
+        use crate::checks::at_rest as a;
+        let pinned_doc = || a::PinnedDoc::new(Arc::clone(doc));
         let own = crate::checks::door_rows(
             &**doc,
             &evaluation,
             &crate::checks::Subject::Product(&product),
             tol,
         );
-        let door_rows = (!own.is_empty())
-            .then(|| {
+        let mut door_rows = Vec::new();
+        if !own.is_empty() {
+            let rows = a::DocRows {
+                doc: pinned_doc(),
+                sets: own.into(),
+            };
+            door_rows.push(PartRow::unspoken(
+                doc_ref.id,
+                a::Pinned {
+                    pin: doc_ref.pin,
+                    finding: rows,
+                },
+            ));
+        }
+        let mut interference = Vec::new();
+        let mut at_rest = Vec::new();
+        for (read, reading) in a::own_readings(&**doc, Some(&product), &product.assembles, tol) {
+            interference.extend(reading.interference.into_iter().map(|finding| {
                 PartRow::unspoken(
                     doc_ref.id,
-                    crate::checks::at_rest::Pinned {
+                    a::Pinned {
                         pin: doc_ref.pin,
-                        finding: crate::checks::at_rest::DocRows {
-                            doc: crate::checks::at_rest::PinnedDoc::new(Arc::clone(doc)),
-                            sets: own.into(),
+                        finding: a::DocInterference {
+                            doc: pinned_doc(),
+                            finding,
                         },
                     },
                 )
-            })
-            .into_iter()
-            .chain(
-                crate::checks::carried_coincidences(&evaluation)
-                    .into_iter()
-                    .map(|row| {
-                        PartRow::below(
-                            &**doc,
-                            row.route,
-                            crate::checks::at_rest::Pinned {
-                                pin: row.pin,
-                                finding: row.rows,
-                            },
-                            Arc::default(),
-                        )
-                    }),
-            )
-            .collect();
-        // The part's own verdict on what its censuses found, the
-        // product's and each door's, read as its own at-rest check reads
-        // them, so the document instantiating it reports each finding
-        // once, as the part's.
-        let crate::checks::at_rest::WholeReading {
-            reading: seam,
-            carried_interference,
-            carried_at_rest,
-        } = crate::checks::at_rest::whole_reading(doc, &product, tol);
+            }));
+            at_rest.extend(reading.could_not_look.into_iter().map(|evidence| {
+                PartRow::own(
+                    &**doc,
+                    doc_ref.id,
+                    a::Pinned {
+                        pin: doc_ref.pin,
+                        finding: a::CouldNotLook { read, evidence },
+                    },
+                )
+            }));
+        }
+        let a::CarriedFindings {
+            interference: carried_interference,
+            at_rest: carried_at_rest,
+            coincidences,
+        } = a::carried_findings(&evaluation);
+        interference.extend(carried_interference.into_iter().map(|row| {
+            let body = a::Pinned {
+                pin: row.pin,
+                finding: a::DocInterference {
+                    doc: row.doc,
+                    finding: row.finding,
+                },
+            };
+            PartRow::below(&**doc, row.route, body, Arc::default())
+        }));
+        at_rest.extend(carried_at_rest.into_iter().map(|row| {
+            let body = a::Pinned {
+                pin: row.pin,
+                finding: a::CouldNotLook {
+                    read: row.read,
+                    evidence: row.finding,
+                },
+            };
+            PartRow::below(&**doc, row.route, body, row.held)
+        }));
+        door_rows.extend(coincidences.into_iter().map(|row| {
+            let body = a::Pinned {
+                pin: row.pin,
+                finding: row.rows,
+            };
+            PartRow::below(&**doc, row.route, body, Arc::default())
+        }));
         Ok(Ok(PartValue {
             sym: Arc::default(),
-            interference: Arc::new(
-                seam.interference
-                    .into_iter()
-                    .map(|finding| {
-                        PartRow::unspoken(
-                            doc_ref.id,
-                            crate::checks::at_rest::Pinned {
-                                pin: doc_ref.pin,
-                                finding: crate::checks::at_rest::DocInterference {
-                                    doc: crate::checks::at_rest::PinnedDoc::new(Arc::clone(doc)),
-                                    finding,
-                                },
-                            },
-                        )
-                    })
-                    .chain(carried_interference.into_iter().map(|row| {
-                        PartRow::below(
-                            doc,
-                            row.route,
-                            crate::checks::at_rest::Pinned {
-                                pin: row.pin,
-                                finding: crate::checks::at_rest::DocInterference {
-                                    doc: row.doc,
-                                    finding: row.finding,
-                                },
-                            },
-                            Arc::default(),
-                        )
-                    }))
-                    .collect(),
-            ),
-            at_rest: Arc::new(
-                seam.could_not_look
-                    .into_iter()
-                    .map(|finding| {
-                        PartRow::own(
-                            doc,
-                            doc_ref.id,
-                            crate::checks::at_rest::Pinned {
-                                pin: doc_ref.pin,
-                                finding,
-                            },
-                        )
-                    })
-                    .chain(carried_at_rest.into_iter().map(|row| {
-                        PartRow::below(
-                            doc,
-                            row.route,
-                            crate::checks::at_rest::Pinned {
-                                pin: row.pin,
-                                finding: row.finding,
-                            },
-                            row.held,
-                        )
-                    }))
-                    .collect(),
-            ),
+            interference: Arc::new(interference),
+            at_rest: Arc::new(at_rest),
             door_rows: Arc::new(door_rows),
             refused,
             body: super::Framed::in_frame(Arc::new(product.body), product.frame),

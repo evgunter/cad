@@ -387,6 +387,14 @@ pub(crate) struct CarriedAtRestFinding(d::CarriedAtRestFinding, SpokenFrom);
 
 #[pymethods]
 impl CarriedAtRestFinding {
+    /// The body of `of` whose census found it, by its read there: a
+    /// `⊔`'s output, in whatever space it is, or what the product slot
+    /// reads. A variable of `of`, not of this document.
+    #[getter]
+    fn census(&self) -> Var {
+        Var(self.0.read, None)
+    }
+
     /// The part's own evidence, said as the part holds its nodes.
     #[getter]
     fn finding(&self) -> AtRestEvidence {
