@@ -169,6 +169,16 @@ mod refusal_side {
         face: FaceKey,
         kept: crate::SurfaceKey,
     ) -> Result<Option<OneRecord>, ClassUnheld> {
+        offered_at(body, face, kept, band())
+    }
+
+    /// [`offered`], read at `band`.
+    fn offered_at(
+        body: &Body<f64>,
+        face: FaceKey,
+        kept: crate::SurfaceKey,
+        band: geom_core::Band,
+    ) -> Result<Option<OneRecord>, ClassUnheld> {
         let f = body.get_face(face).unwrap();
         let class = [
             Wearer {
@@ -184,10 +194,10 @@ mod refusal_side {
                 moves: [face].into(),
             },
         ];
-        match mint(body, &class, band())? {
+        match mint(body, &class, band)? {
             Some(token) if token.kept() == kept => Ok(Some(token)),
             None => Ok(None),
-            Some(_) => Err(read_as_kept(body, &class, 0, band())
+            Some(_) => Err(read_as_kept(body, &class, 0, band)
                 .expect("the mint passed over the first listed, which did not hold")),
         }
     }
@@ -953,6 +963,192 @@ mod refusal_side {
         let refusal = offered(&body, wall, kept).expect_err("the vertex may stand 1.2ε off");
         assert_eq!(refusal.cell, crate::EntityId::Vertex(v), "{refusal}");
         assert!((off(&refusal) - 1.2).abs() < 1e-6, "{refusal}");
+    }
+
+    /// Every edge of `wall` with the key `of` gives for each its
+    /// description names, its certificate as it was.
+    fn rename(
+        body: &mut Body<f64>,
+        wall: FaceKey,
+        of: impl Fn(crate::SurfaceKey) -> crate::SurfaceKey,
+    ) {
+        for he in body.proven_face(wall).half_edges() {
+            let edge = body.get_half_edge(he).unwrap().edge;
+            let curve = body.proven_edge(edge).certified().unwrap();
+            let named = curve.with_remapped_surfaces_total(&of);
+            let curve = body.add_curve(named);
+            body.get_edge_mut(edge).unwrap().curve = curve;
+        }
+    }
+
+    /// A band a tenth of the rows' own, for a certificate that holds more
+    /// than its zero width.
+    fn fine() -> geom_core::Band {
+        geom_core::Band::new(0.1 * eps(), eps()).unwrap()
+    }
+
+    /// Whether `kept` holds `wall` at `band`, or else how many ε off the
+    /// worst cell reads and the cell.
+    fn holds(
+        body: &Body<f64>,
+        wall: FaceKey,
+        kept: crate::SurfaceKey,
+        band: geom_core::Band,
+    ) -> Result<(), (f64, crate::EntityId)> {
+        match offered_at(body, wall, kept, band) {
+            Ok(token) => {
+                assert!(token.is_some(), "two records");
+                Ok(())
+            }
+            Err(refusal) => Err((off(&refusal), refusal.cell)),
+        }
+    }
+
+    /// **Two splines: an edge is as far from the kept record as the
+    /// certificate that names it says.** The two nets stand 0.9ε apart with
+    /// the wall's edges midway, 0.45ε from each, as their certificates hold.
+    /// Named to the kept record, or to both, they hold; named to the wall's
+    /// own, they are charged the nets' gap and may stand 1.35ε off; named to
+    /// neither, with no row, nothing says where they are. Red where the kept
+    /// record's name is not read, or the gap is charged beside it.
+    #[test]
+    fn an_edge_that_names_the_kept_record_is_read_by_its_certificate() {
+        let built = || wall_on_nets(-0.45 * eps(), 0.45 * eps());
+        let (body, wall, kept) = built();
+        let own = key(&body, wall);
+        let (edge_off, cell) = holds(&body, wall, kept, band()).expect_err("the gap is charged");
+        assert!((edge_off - 1.35).abs() < 1e-6, "{edge_off}");
+        assert!(matches!(cell, crate::EntityId::Edge(_)), "{cell:?}");
+
+        let (mut body, ..) = built();
+        rename(&mut body, wall, |k| if k == own { kept } else { k });
+        assert_eq!(
+            holds(&body, wall, kept, band()),
+            Ok(()),
+            "named to the kept record"
+        );
+
+        let (mut body, ..) = built();
+        rename(&mut body, wall, |k| if k == own { k } else { kept });
+        assert_eq!(holds(&body, wall, kept, band()), Ok(()), "named to both");
+
+        let (mut body, ..) = built();
+        let third = body.add_surface(plane_y(0.0, 1.0));
+        rename(&mut body, wall, |k| if k == own { third } else { k });
+        let refusal = offered(&body, wall, kept).expect_err("nothing places the edges");
+        assert_eq!(
+            refusal.reading,
+            ClassReading::Unread(ClassUnread::EdgeUnread),
+            "{refusal}"
+        );
+    }
+
+    /// **The kept record's certificate is decided at the band, by both of
+    /// its numbers.** The wall's own net is the kept record's, so no gap
+    /// stands between them, and the edges name the kept one. Certified on
+    /// its plane they hold their distance as a residual, and certified on
+    /// the net itself as a limb. Read at a tenth of ε, half of it off holds,
+    /// and five times it off refuses, an edge named. Red where either number is dropped.
+    #[test]
+    fn the_kept_records_certificate_is_decided_by_both_its_numbers() {
+        for on_the_net in [false, true] {
+            for (d, want) in [(0.05, true), (0.5, false)] {
+                let (mut body, wall, spare) = wall_on_nets(d * eps(), d * eps());
+                let own = key(&body, wall);
+                // The write gate admits no record that no face wears.
+                let net = body.surfaces.remove(spare).unwrap();
+                for he in body.proven_face(wall).half_edges() {
+                    let edge = body.get_half_edge(he).unwrap().edge;
+                    if on_the_net {
+                        let (s1, s2) = crate::readback::edge_sides(&body, edge).unwrap().surfaces();
+                        let (a, b) = crate::query::edge_ends(&body, edge);
+                        let [a, b] =
+                            [a, b].map(|v| crate::readback::vertex_point(&body, v).unwrap());
+                        let mut spec = geom_brep::EdgeCurveSpec::line_between(a, b);
+                        spec.description = geom_brep::EdgeDescriptionSpec::Intersection {
+                            pair: geom_brep::SurfacePair::new(own, if s1 == own { s2 } else { s1 }),
+                            selector: geom_brep::CurveSelector::Witness(a.lerp(b, 0.5)),
+                        };
+                        body.set_edge_curve(edge, spec, tol()).unwrap();
+                    }
+                    let held = body.proven_edge(edge).certified().unwrap().certificate();
+                    let (carries, other) = if on_the_net {
+                        (held.limb_sup, held.max_residual)
+                    } else {
+                        (held.max_residual, held.limb_sup)
+                    };
+                    assert!((carries / eps() - d).abs() < 1e-3, "{held:?}");
+                    assert!(other < 0.01 * eps(), "{held:?}");
+                }
+                let kept = body.add_slot(net);
+                rename(&mut body, wall, |k| if k == own { kept } else { k });
+                let read = holds(&body, wall, kept, fine());
+                if want {
+                    assert_eq!(read, Ok(()), "{d} off, on the net: {on_the_net}");
+                } else {
+                    let (edge_off, cell) = read.expect_err("the edges stand 0.5ε off");
+                    assert!((edge_off - d).abs() < 1e-3, "{edge_off}");
+                    assert!(matches!(cell, crate::EntityId::Edge(_)), "{cell:?}");
+                }
+            }
+        }
+    }
+
+    /// **A vertex by how far it stands from the end of an edge that names
+    /// the kept record.** The edges lie on it, and one vertex is moved off
+    /// the ends that meet it. Read at a tenth of ε, half of it off holds, and
+    /// at five times it off the vertex is named. Red where the vertex is
+    /// read as its edge is.
+    #[test]
+    fn a_vertex_off_the_end_of_an_edge_on_the_kept_record_is_charged() {
+        for (d, want) in [(0.05, true), (0.5, false)] {
+            let (mut body, wall, kept) = wall_on_nets(0.0, 0.0);
+            let own = key(&body, wall);
+            rename(&mut body, wall, |k| if k == own { kept } else { k });
+            let v = body.face(wall).unwrap().boundary().next().unwrap().vertex();
+            let point = body.get_vertex(v).unwrap().point;
+            body.points.get_mut(point).unwrap().y += d * eps();
+            let read = holds(&body, wall, kept, fine());
+            if want {
+                assert_eq!(read, Ok(()));
+            } else {
+                let (vertex_off, cell) = read.expect_err("the vertex stands 0.5ε off");
+                assert!((vertex_off - d).abs() < 1e-6, "{vertex_off}");
+                assert_eq!(cell, crate::EntityId::Vertex(v));
+            }
+        }
+    }
+
+    /// **A key names nothing in another body** ([`mint_across`]). Two bodies
+    /// built alike hold their records under equal keys. The first keeps its
+    /// spare net, under the key by which the second's edges name a surface of
+    /// their own, so nothing says where those edges are from it. Red where
+    /// the kept key is read in the moved face's body.
+    ///
+    /// [`mint_across`]: crate::one_record::mint_across
+    #[test]
+    fn a_key_equal_to_the_kept_ones_in_another_body_names_nothing() {
+        let (first, wall, kept) = wall_on_nets(0.0, 0.0);
+        let (mut second, _, same) = wall_on_nets(0.0, 0.0);
+        assert_eq!(kept, same, "the two bodies' keys are equal");
+        let own = key(&second, wall);
+        rename(&mut second, wall, |k| if k == own { same } else { k });
+        let wearer = |record| Wearer {
+            record,
+            face: wall,
+            facing: true,
+            moves: [wall].into(),
+        };
+        let class = [(0, wearer(kept)), (1, wearer(own))];
+        let unheld = crate::one_record::mint_across(&[&first, &second], &class, band())
+            .expect_err("nothing places the second body's edges on the first's record");
+        assert_eq!([unheld.kept, unheld.member], [0, 1]);
+        assert_eq!(
+            unheld.refusal.reading,
+            ClassReading::Unread(ClassUnread::EdgeUnread),
+            "{}",
+            unheld.refusal
+        );
     }
 
     /// **Two splines whose nets do not compare are not read**: one surface

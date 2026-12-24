@@ -822,3 +822,11 @@ fn a_patch_raised_in_its_faces_hole_parts_nothing() {
         "the merge: {merged:?}"
     );
 }
+
+/// **A spline pair's answer that changes turns a verdict.**
+#[test]
+fn a_spline_pairs_answer_that_changes_is_a_turn() {
+    use super::SplinePair::{NoOneRecord, One};
+    let all = [One { aligned: true }, One { aligned: false }, NoOneRecord];
+    assert_eq!(geom_core::test_support::first_parting(&all), None);
+}
