@@ -429,3 +429,10 @@ Nothing dispatched.
   two walls that line up only at a variable's value are proven to be one.
   It is fixed in this PR if it is small, since the PR carries it to a draft
   and a split; if it is not, it is a P0 row on COINCIDE.
+- 2026-12-24 — **The lean selector's fix pass is in** (PR 10206 at
+  `f30902e58f`), and its reviewer reads it again. The run is one length
+  now, how far one steepest line moves sideways while it leans that way,
+  and both bounds are of it. The atom takes a *set* of leans, since a mould
+  seldom asks for one. The rules on SELECT-DESIGN go no further than DR3,
+  which gives that page's text to the unit that builds the selector, so
+  they are not a question for Ev.
