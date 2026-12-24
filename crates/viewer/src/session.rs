@@ -699,15 +699,23 @@ pub struct DocSession {
     /// the panel, the picture and the op's own landing ask it of one
     /// change, and a scratch solve is a whole evaluation.
     bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement>,
+    /// **The generation the committed document was last submitted at**:
+    /// what an answer read off that document is kept by. A gesture's
+    /// previews mint generations and leave it.
+    standing: Generation,
     /// **The combine last offered** ([`DocSession::combine_offer`]), kept
-    /// per generation, spec and display revision: the panel asks every
-    /// frame, and the answer is the op's whole run.
+    /// per committed document, spec and which operands are drawn apart:
+    /// the panel asks every frame, and the answer is the op's whole run.
     combines: crate::generation::GenerationMemo<(BooleanSpec, Vec<usize>), CombineOffer>,
     /// **What the open tool's creation was last refused with**
-    /// ([`DocSession::creation_refusal`]), kept per document, op and
-    /// landed run.
+    /// ([`DocSession::creation_refusal`]), kept per committed document, op
+    /// and, where the op's door reads it, landed run.
     rehearsals:
         crate::generation::GenerationMemo<(SessionOp, Option<Generation>), Option<Arc<Refusal>>>,
+    /// **The steps measured** ([`DocSession::step_clear_of`]), kept per
+    /// moment and body read: the pattern tool asks every frame, and each
+    /// is two meshes of the body.
+    steps: crate::generation::RunMemo<Operand, Result<f64, Arc<Refusal>>>,
     /// **The placement editor's bundle last derived**
     /// ([`DocSession::placement_proposal`]), kept per landed generation and
     /// the draft it reads: the panel draws its value rows every frame.
@@ -1576,8 +1584,10 @@ impl DocSession {
             repoints: crate::generation::RunMemo::default(),
             pairs: crate::generation::RunMemo::default(),
             bundles: crate::generation::GenerationMemo::default(),
+            standing: Generation::FIRST,
             combines: crate::generation::GenerationMemo::default(),
             rehearsals: crate::generation::GenerationMemo::default(),
+            steps: crate::generation::RunMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
             trials: Box::new(InlineTrier::new()),
             unanswered: std::sync::Mutex::default(),
@@ -5396,9 +5406,37 @@ impl DocSession {
         let operands = spec.operands();
         let relates = self.related(&operands, relates)?;
         let takeover = self.combine_in_world(&operands)?;
+        self.not_in_an_operand(&takeover, &operands)?;
         Ok(taking_over(takeover, move |run| {
             Ok(Wrote::one(insert_boolean(run, &spec, &relates)?))
         }))
+    }
+
+    /// **That no list `takeover` writes the result into is one the result
+    /// is built from**: the list would read itself. An operand is that
+    /// list (a `⊔` picked beside a body it holds), or is built from it.
+    fn not_in_an_operand(
+        &self,
+        takeover: &Takeover,
+        operands: &[pncad::document::BodyRead<Formula>],
+    ) -> Result<(), Refusal> {
+        let doc = self.committed_doc();
+        let taken = takeover.taken.and_then(|var| doc.operation_of(var));
+        for &(list, _) in &takeover.operands {
+            let built = doc.readers(list, false);
+            let from = operands
+                .iter()
+                .filter_map(|operand| Some(crate::world::read_output(doc, &operand.read)?.0))
+                .find(|node| *node == list || built.contains(node));
+            if let Some((held, from)) = taken.zip(from) {
+                return Err(Refusal::ListedInOperand {
+                    held: doc.spoken(held),
+                    list: Box::new(doc.spoken(list)),
+                    built: (from != list).then(|| Box::new(doc.spoken(from))),
+                });
+            }
+        }
+        Ok(())
     }
 
     /// Insert one split of an existing body ([`SessionOp::AddSplit`]):
@@ -6103,36 +6141,27 @@ impl DocSession {
     /// **The step that clears `input` along its space's `x`**
     /// ([`combine::step_clear_of`]), measured off the landed value of
     /// the current document: the spacing the pattern tool's row inserts
-    /// with.
+    /// with. Measured once per moment and body, and kept.
     ///
     /// # Errors
     ///
     /// [`Refusal::WrongNodeKind`] for a read that is no body, and
-    /// [`Refusal::StepClear`] where nothing current has landed or the
-    /// body has no width to measure.
-    pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Refusal> {
+    /// [`Refusal::StepClear`] where the run landed is not the committed
+    /// document's ([`Self::current`]) or the body has no width to
+    /// measure.
+    pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
         let input = as_body(self.committed_doc(), input.clone());
-        self.require_read(&input, NodeKindWanted::Body)?;
-        match self.landed_pair() {
-            None => Err(StepClearFault::NotLanded),
-            Some(_) if self.busy() => Err(StepClearFault::Stale),
-            Some((doc, eval)) => combine::step_clear_of(doc, eval, &input, self.tol),
-        }
-        .map_err(Refusal::StepClear)
-    }
-
-    /// **What [`Self::step_clear_of`] would refuse `input` with before
-    /// it measures**: `None` while nothing current has landed to ask, and
-    /// where only the measurement is left to fail.
-    pub(crate) fn step_refusal(&self, input: &Operand) -> Option<Refusal> {
-        let input = as_body(self.committed_doc(), input.clone());
-        if let Err(refusal) = self.require_read(&input, NodeKindWanted::Body) {
-            return Some(refusal);
-        }
-        let (doc, eval) = self.landed_pair().filter(|_| !self.busy())?;
-        combine::stepped(doc, eval, &input)
-            .err()
-            .map(Refusal::StepClear)
+        self.require_read(&input, NodeKindWanted::Body)
+            .map_err(Arc::new)?;
+        let Some((doc, eval)) = self.landed_pair().filter(|_| self.current().is_some()) else {
+            return Err(Arc::new(Refusal::StepClear(StepClearFault::Waits(
+                Waits::Run,
+            ))));
+        };
+        self.steps.get_or(self.moment(), &input, || {
+            combine::step_clear_of(doc, eval, &input, self.tol)
+                .map_err(|fault| Arc::new(Refusal::StepClear(fault)))
+        })
     }
 
     /// Insert one blend — fillet or chamfer — on a set of an existing
@@ -6409,15 +6438,37 @@ impl DocSession {
     /// `None` where it lands ([`Self::rehearsed`]): what a tool asks of
     /// the op it holds before it offers a commit.
     ///
-    /// Kept per document, landed run and op: a face picked as a plane is
-    /// read off the run, and the panel asks every frame.
+    /// A combine is asked by [`Self::combine_offer`] instead, whose answer
+    /// also reads what a free move draws.
+    ///
+    /// Kept per committed document and op, and per landed run where the
+    /// door reads one ([`Self::reads_the_run`]), since the panel asks
+    /// every frame: a value dragged elsewhere asks nothing again.
     pub fn creation_refusal(&self, op: &SessionOp) -> Option<Arc<Refusal>> {
-        let key = (op.clone(), self.landed_generation());
-        self.rehearsals.get_or(self.generation, &key, || {
-            self.rehearsed(self.creation_door(op.clone()))
-                .err()
-                .map(Arc::new)
-        })
+        let run = self.reads_the_run(op).then(|| self.landed_generation());
+        self.rehearsals
+            .get_or(self.standing, &(op.clone(), run.flatten()), || {
+                self.rehearsed(self.creation_door(op.clone()))
+                    .err()
+                    .map(Arc::new)
+            })
+    }
+
+    /// **Whether the door of `op` reads the landed run**: a plane picked on
+    /// a family's face is read in the member the run holds it on
+    /// ([`tool_plane`]). The other creations of the Combine menu read the
+    /// document alone, and any other op is said to read the run.
+    fn reads_the_run(&self, op: &SessionOp) -> bool {
+        match op {
+            SessionOp::AddSplit { plane, .. } | SessionOp::AddMirror { plane, .. } => {
+                tool_plane(self.committed_doc(), None, plane).is_err()
+            }
+            SessionOp::AddPattern { .. }
+            | SessionOp::AddFusedPattern { .. }
+            | SessionOp::AddPart { .. }
+            | SessionOp::AddBoolean { .. } => false,
+            _ => true,
+        }
     }
 
     /// **A subtract once per member of `family`**, carrying what brings
@@ -6592,7 +6643,7 @@ impl DocSession {
     /// every placement it writes ([`crate::combine::relating_words`]),
     /// and the op that writes them, or what is in the way of it.
     ///
-    /// Kept per generation, spec, and which operands a free move draws
+    /// Kept per committed document, spec, and which operands a free move draws
     /// apart, the one thing it reads off the display: the op's whole run
     /// is staged to answer it, and the panel asks every frame.
     pub fn combine_offer(&self, spec: &BooleanSpec) -> CombineOffer {
@@ -6600,7 +6651,7 @@ impl DocSession {
         let reads = boolean_reads(doc, spec);
         let operands = reads.operands();
         let key = (spec.clone(), self.drawn_apart(&operands));
-        self.combines.get_or(self.generation, &key, || {
+        self.combines.get_or(self.standing, &key, || {
             let homes = spaces_of(doc, &operands);
             let (relates, lands) = match (self.combine_seats(&reads), homes.first()) {
                 (Err(refusal), Some(&home)) => {
@@ -7877,6 +7928,9 @@ impl DocSession {
         self.derived.range = None;
         self.ranger.stop();
         self.generation = self.generation.next();
+        if self.derived.scratch.is_none() {
+            self.standing = self.generation;
+        }
         self.exhausted = None;
         // ONE clone of the shown document per request: into the
         // `Arc` the session keeps, then out of it into the request the
@@ -9777,8 +9831,10 @@ impl core::fmt::Debug for DocSession {
             repoints: _,
             pairs: _,
             bundles: _,
+            standing: _,
             combines: _,
             rehearsals: _,
+            steps: _,
             proposals: _,
             trials: _,
             unanswered: _,

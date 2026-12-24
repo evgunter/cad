@@ -3,8 +3,6 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
-use std::sync::Arc;
-
 use eframe::egui;
 use pncad::document::{
     Dimension, DimensionError, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker,
@@ -1593,42 +1591,6 @@ pub(crate) type ClickWork<'a> =
 fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork<'a>, CommitFault> {
     let op = op.map_err(Into::into)?;
     Ok(Box::new(move |_, _| Ok(op)))
-}
-
-/// **A creation commit's row, withheld over its fault**: live unless
-/// `fault` withholds it ([`CommitFault::withholds`]), and then saying
-/// that fault's words twice — on the disabled commit's hover, and in
-/// plain view under the row, drawn as the form asking
-/// ([`Tone::Advisory`]), so a reader with no hover is told too.
-/// `between` is drawn between the commit and Cancel, and is handed the
-/// withheld reason. With no `fault` to ask of there is no commit, and
-/// its room is kept. The one place a creation tool's gate is read.
-fn withheld_commit_row(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    commit: impl Into<egui::WidgetText>,
-    fault: Option<Option<&CommitFault>>,
-    between: impl FnOnce(&mut egui::Ui, Option<&str>),
-) -> crate::widgets::Closing {
-    let withheld = fault
-        .flatten()
-        .filter(|fault| fault.withholds())
-        .map(ToString::to_string);
-    let commit = match fault {
-        Some(_) => crate::widgets::Commit::Drawn(commit.into(), withheld.as_deref()),
-        None => crate::widgets::Commit::Room(commit.into()),
-    };
-    let closing = crate::widgets::commit_row_as(ui, commit, |ui| {
-        between(ui, withheld.as_deref());
-    });
-    // Under the row it is about, arriving and leaving as the picks do:
-    // a hold block of its own.
-    super::hold::block(ui, "tool withheld", |ui| {
-        if let Some(why) = &withheld {
-            crate::widgets::message_toned(ui, why.as_str(), theme, Tone::Advisory);
-        }
-    });
-    closing
 }
 
 /// **Why the revolve button cannot work out a default axis** for the
@@ -3528,7 +3490,7 @@ impl ViewerBehavior<'_> {
             return;
         };
         let held = Some((tool.picks().len(), Picked::Bodies));
-        // The commit names every placement it writes, and is there only
+        // The commit names every placement it writes, and is live only
         // where it lands (`crates/viewer/README.md`, *Place*).
         let clear = match tool.spec().map(|spec| self.session.combine_offer(&spec)) {
             Err(seat) => {
@@ -3540,15 +3502,10 @@ impl ViewerBehavior<'_> {
             }
             Ok(CombineOffer { commit, spaces, op }) => {
                 let commit = commit.unwrap_or_else(|| ToolKind::Boolean.commit());
-                let (work, refusal) = match op {
-                    Ok(op) => (Some(formed(Ok::<_, CommitFault>(op))), None),
-                    Err(refusal) => (None, Some(refusal)),
-                };
-                let clear = self.tool_commit_row_as(ui, ToolKind::Boolean, commit, held, work);
-                self.combine_spaces(ui, spaces, refusal.is_none());
-                if let Some(refusal) = refusal {
-                    self.combine_in_the_way(ui, &refusal);
-                }
+                let lands = op.is_ok();
+                let clear =
+                    self.tool_commit_row_as(ui, ToolKind::Boolean, commit, held, formed(op));
+                self.combine_spaces(ui, spaces, lands);
                 clear
             }
         };
@@ -3623,19 +3580,27 @@ impl ViewerBehavior<'_> {
         self.ops.extend(followed.map(SessionOp::Follow));
     }
 
-    /// **What is in the way of a combine with no commit**: the press
-    /// would leave something owed. Said under the closing row, its nodes
-    /// linked, with the ways on the refusal offers.
-    fn combine_in_the_way(&mut self, ui: &mut egui::Ui, refusal: &Refusal) {
+    /// **Why an open tool's commit is withheld**, in plain view under its
+    /// row, so a reader with no hover is told too: the fault's sentence,
+    /// its nodes linked, in the tone it has
+    /// ([`CommitFault::withheld_said`]), and where the session would
+    /// refuse the press, the ways on that refusal offers. Nothing where
+    /// the commit is live.
+    fn withheld_ui(&mut self, ui: &mut egui::Ui, fault: Option<&CommitFault>) {
         let doc = self.session.committed_doc();
-        let followed = super::hold::block(ui, "combine in the way", |ui| {
-            let said = refusal.said(Speaker::of(doc), None);
-            crate::widgets::sentence(ui, &said, doc, Some((&self.theme, Tone::Advisory)))
+        // Under the row it is about, arriving and leaving as the picks do:
+        // a hold block of its own.
+        let followed = super::hold::block(ui, "tool withheld", |ui| {
+            let (said, tone) = fault?.withheld_said(Speaker::of(doc));
+            crate::widgets::sentence(ui, &said, doc, Some((&self.theme, tone)))
         });
-        if let Some(followed) = followed {
-            self.ops.push(SessionOp::Follow(followed));
-        }
-        let offers = crate::recourse::offers(crate::recourse::Failure::Refused(refusal));
+        self.ops.extend(followed.map(SessionOp::Follow));
+        let offers = match fault {
+            Some(CommitFault::Refused(refusal)) => {
+                crate::recourse::offers(crate::recourse::Failure::Refused(refusal))
+            }
+            _ => crate::recourse::Offers::default(),
+        };
         // The editor stands in this tool's place, by a lead or by the held
         // target: one button for both, saying the tool comes back.
         let (edits, drawn): (Vec<_>, Vec<_>) = offers.drawn.into_iter().partition(|offer| {
@@ -3644,7 +3609,7 @@ impl ViewerBehavior<'_> {
                 crate::recourse::Offer::Lead(crate::recourse::Lead::EditPlacement { .. })
             )
         });
-        let (taken, edit) = super::hold::block(ui, "combine ways on", |ui| {
+        let (taken, edit) = super::hold::block(ui, "tool ways on", |ui| {
             let taken = crate::widgets::offer_controls(ui, &drawn, &self.theme, &|lead| {
                 self.leaving_loses(lead.way())
             });
@@ -3787,36 +3752,17 @@ impl ViewerBehavior<'_> {
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
     }
 
-    /// **A creation's commit row, offered only where its press lands**
-    /// ([`crate::session::DocSession::creation_refusal`]): where the door
-    /// would refuse it there is no commit, and what is in the way is said
-    /// under the row with the ways on, as a combine's is.
-    fn judged_commit_row(
-        &mut self,
-        ui: &mut egui::Ui,
-        kind: ToolKind,
+    /// **`op`, a creation, as a commit row's work**: withheld over what
+    /// the session would refuse its press with
+    /// ([`crate::session::DocSession::creation_refusal`]).
+    fn judged<'a>(
+        &self,
         op: Result<SessionOp, impl Into<CommitFault>>,
-    ) {
-        let refusal = op
-            .as_ref()
-            .ok()
-            .and_then(|op| self.session.creation_refusal(op));
-        self.refusable_commit_row(ui, kind, formed(op), refusal);
-    }
-
-    /// [`Self::tool_commit_row`] of `work`, whose press the session would
-    /// refuse with `refusal`.
-    fn refusable_commit_row(
-        &mut self,
-        ui: &mut egui::Ui,
-        kind: ToolKind,
-        work: Result<ClickWork<'_>, CommitFault>,
-        refusal: Option<Arc<Refusal>>,
-    ) {
-        let work = refusal.is_none().then_some(work);
-        self.tool_commit_row_as(ui, kind, kind.commit(), None, work);
-        if let Some(refusal) = refusal {
-            self.combine_in_the_way(ui, &refusal);
+    ) -> Result<ClickWork<'a>, CommitFault> {
+        let op = op.map_err(Into::into)?;
+        match self.session.creation_refusal(&op) {
+            Some(refusal) => Err(refusal.into()),
+            None => formed(Ok::<_, CommitFault>(op)),
         }
     }
 
@@ -3845,7 +3791,8 @@ impl ViewerBehavior<'_> {
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
         let op = tool.offered(self.session.evaluation());
-        self.judged_commit_row(ui, ToolKind::Split, op);
+        let work = self.judged(op);
+        self.tool_commit_row(ui, ToolKind::Split, None, work);
     }
 
     /// **The re-pick tool's panel**, in the inspector's first rows
@@ -3912,9 +3859,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Repick,
             tool.commit(),
             set,
-            Some(formed(
-                tool.op(self.session.committed_doc(), self.session.evaluation()),
-            )),
+            formed(tool.op(self.session.committed_doc(), self.session.evaluation())),
         ) {
             self.tools.clear_picks();
         }
@@ -3950,7 +3895,8 @@ impl ViewerBehavior<'_> {
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
         let op = tool.offered(self.session.evaluation());
-        self.judged_commit_row(ui, ToolKind::Mirror, op);
+        let work = self.judged(op);
+        self.tool_commit_row(ui, ToolKind::Mirror, None, work);
     }
 
     /// The pattern tool's panel: a body pick, the rule and output
@@ -3993,57 +3939,29 @@ impl ViewerBehavior<'_> {
             PatternOutputChoice::ALL,
             PatternOutputChoice::meaning,
         );
-        let session = self.session;
-        let refusal = self.pattern_refusal(&tool);
-        // The work is the body read its ops take, and the spacing is
-        // measured off that body only at the click.
-        let work = tool.read().map_err(CommitFault::from).map(|read| {
-            Box::new(
-                move |drafts: &Drafts, notation: Notation| match drafts.pattern_kind {
-                    PatternLayoutChoice::Linear => {
-                        let clears = session.step_clear_of(&read)?;
-                        Ok(tool.linear_op(
-                            drafts.pattern_output,
-                            crate::combine::PATTERN_COUNT,
-                            crate::session::PatternDirection::Axis(crate::combine::STEP_ALONG),
-                            crate::combine::row_spacing(clears, notation.length)?,
-                        )?)
-                    }
-                    PatternLayoutChoice::Circular => Ok(tool.circular_op(
-                        drafts.pattern_output,
-                        crate::combine::PATTERN_COUNT,
-                        crate::session::PatternDirection::Axis(crate::combine::RING_ABOUT),
-                        notation.angle_literal(crate::combine::RING_STEP)?,
-                    )?),
-                },
-            ) as ClickWork<'_>
-        });
-        self.refusable_commit_row(ui, ToolKind::Pattern, work, refusal);
+        let work = self.judged(self.pattern_op(&tool));
+        self.tool_commit_row(ui, ToolKind::Pattern, None, work);
     }
 
-    /// **What the press of the pattern `tool` holds would be refused
-    /// with**, short of what only measuring its body can tell: a row's
-    /// spacing is measured at the click, and the door is asked of a row
-    /// of any spacing.
-    fn pattern_refusal(&self, tool: &crate::combine::PatternTool) -> Option<Arc<Refusal>> {
+    /// **The pattern `tool`'s commit inserts**, at the defaults the code
+    /// owns: a row's spacing is measured off the body it repeats
+    /// ([`crate::session::DocSession::step_clear_of`]).
+    fn pattern_op(&self, tool: &crate::combine::PatternTool) -> Result<SessionOp, CommitFault> {
         let (output, notation) = (self.drafts.pattern_output, *self.notation);
         let count = crate::combine::PATTERN_COUNT;
         let axis = crate::session::PatternDirection::Axis;
-        let op = match self.drafts.pattern_kind {
+        let read = tool.read()?;
+        Ok(match self.drafts.pattern_kind {
             PatternLayoutChoice::Linear => {
-                let unmeasured = self.session.step_refusal(&tool.read().ok()?);
-                if let Some(refusal) = unmeasured {
-                    return Some(Arc::new(refusal));
-                }
-                let spacing = notation.length_literal(1.0).ok()?;
-                tool.linear_op(output, count, axis(crate::combine::STEP_ALONG), spacing)
+                let clears = self.session.step_clear_of(&read)?;
+                let spacing = crate::combine::row_spacing(clears, notation.length)?;
+                tool.linear_op(output, count, axis(crate::combine::STEP_ALONG), spacing)?
             }
             PatternLayoutChoice::Circular => {
-                let step = notation.angle_literal(crate::combine::RING_STEP).ok()?;
-                tool.circular_op(output, count, axis(crate::combine::RING_ABOUT), step)
+                let step = notation.angle_literal(crate::combine::RING_STEP)?;
+                tool.circular_op(output, count, axis(crate::combine::RING_ABOUT), step)?
             }
-        };
-        self.session.creation_refusal(&op.ok()?)
+        })
     }
 
     /// The projection tool's panel — [`crate::combine::PartTool`],
@@ -4084,7 +4002,8 @@ impl ViewerBehavior<'_> {
             .instance_op(self.drafts.part_instance)
             .map_err(CommitFault::from)
             .and_then(|op| self.drafts.shows_its_count(&of, INSTANCE).map(|()| op));
-        self.judged_commit_row(ui, ToolKind::Part, op);
+        let work = self.judged(op);
+        self.tool_commit_row(ui, ToolKind::Part, None, work);
     }
 
     /// The blend tool's panel: the steps, the live count of held edges,
@@ -4351,7 +4270,10 @@ impl ViewerBehavior<'_> {
     /// these picks".
     ///
     /// `work` is the tool's commit as its door forms it: the commit is
-    /// withheld over its fault, and says it ([`withheld_commit_row`]).
+    /// drawn greyed over a fault that withholds it
+    /// ([`CommitFault::withholds`]), saying it on its hover and under the
+    /// row ([`Self::withheld_ui`]): the one way a tool's commit is
+    /// withheld, whatever is missing or refused.
     /// `held` is a set-holding tool's count of picks and what they are,
     /// for the `Clear picks` drawn beside the commit; the answer is
     /// whether that was clicked.
@@ -4362,18 +4284,17 @@ impl ViewerBehavior<'_> {
         held: Option<(usize, Picked)>,
         work: Result<ClickWork<'_>, CommitFault>,
     ) -> bool {
-        self.tool_commit_row_as(ui, kind, kind.commit(), held, Some(work))
+        self.tool_commit_row_as(ui, kind, kind.commit(), held, work)
     }
 
-    /// [`Self::tool_commit_row`], its commit button reading `commit`; with
-    /// no `work` there is no commit, and its room is kept.
+    /// [`Self::tool_commit_row`], its commit button reading `commit`.
     pub(crate) fn tool_commit_row_as(
         &mut self,
         ui: &mut egui::Ui,
         kind: ToolKind,
         commit: String,
         held: Option<(usize, Picked)>,
-        work: Option<Result<ClickWork<'_>, CommitFault>>,
+        work: Result<ClickWork<'_>, CommitFault>,
     ) -> bool {
         let noun = self.tool_noun(kind);
         if let Some(noun) = noun.filter(|_| kind.offers_label()) {
@@ -4381,21 +4302,18 @@ impl ViewerBehavior<'_> {
         }
         let mut clear = false;
         let loses = self.leaving_loses(Way::Close);
-        let closing = withheld_commit_row(
-            ui,
-            &self.theme,
-            commit,
-            work.as_ref().map(|work| work.as_ref().err()),
-            |ui, withheld| {
-                if let Some((count, picked)) = held {
-                    clear = clear_picks_button(ui, count, picked, withheld);
-                }
-            },
-        );
+        let withheld = work.as_ref().err().filter(|fault| fault.withholds());
+        let doc = self.session.committed_doc();
+        let why = withheld
+            .map(|fault| crate::nodes::said_in(doc, &fault.withheld_said(Speaker::of(doc)).0));
+        let closing = crate::widgets::commit_row(ui, commit, why.as_deref(), |ui| {
+            if let Some((count, picked)) = held {
+                clear = clear_picks_button(ui, count, picked, why.as_deref());
+            }
+        });
+        self.withheld_ui(ui, withheld);
         crate::widgets::take_keyboard(ui.ctx(), commit_of(kind), closing.live);
-        if closing.commit
-            && let Some(work) = work
-        {
+        if closing.commit {
             match work.and_then(|work| work(self.drafts, *self.notation)) {
                 Ok(op) => self.push_tool_op(noun, op),
                 Err(error) => {

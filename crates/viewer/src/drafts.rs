@@ -16,8 +16,8 @@ use std::sync::{Arc, Weak};
 
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
-    ProfileProgram, RecipeNodeId, RecordedProgramError, SlotId, Speaker, StepArg, StepId, VarId,
-    VarName, slot_admits,
+    ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
+    VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target, Verb};
@@ -27,6 +27,7 @@ use pncad::topo::BooleanOp;
 use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
+use crate::frame::Tone;
 use crate::loss::Goes;
 use crate::nodes::HeldPick;
 use crate::offer::{DropWhy, Dropped, Editor, Lost, TextGone, TextWent};
@@ -3446,26 +3447,38 @@ pub(crate) enum CommitFault {
     Program(RecordedProgramError),
     /// A traced path does not lower.
     Traced(sketch::TracedLoopError),
-    /// The session refused what a default is read off: a pattern's
-    /// spacing, measured off its body.
-    Refused(Box<Refusal>),
+    /// The session would refuse the press, or refused what a default is
+    /// read off (a pattern's spacing, measured off its body).
+    Refused(Arc<Refusal>),
     /// A pattern row's default spacing could not be written.
     Spacing(crate::combine::RowSpacingFault),
 }
 
 impl CommitFault {
     /// **Whether the commit is withheld over this fault** before the
-    /// click: a pick, a reading or a count it waits for, or one that rules
-    /// the choice out. A literal or a measure the click would be refused over
-    /// is said at the click.
+    /// click: a pick, a reading or a count it waits for, one that rules
+    /// the choice out, or the session's refusal of the press. A literal the
+    /// click would be refused over is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) | Self::Unmeasured(_) | Self::Unentered { .. } => true,
-            Self::Dimension(_)
-            | Self::Program(_)
-            | Self::Traced(_)
-            | Self::Refused(_)
-            | Self::Spacing(_) => false,
+            Self::Seat(_) | Self::Unmeasured(_) | Self::Unentered { .. } | Self::Refused(_) => true,
+            Self::Dimension(_) | Self::Program(_) | Self::Traced(_) | Self::Spacing(_) => false,
+        }
+    }
+
+    /// **Its sentence where the commit is withheld over it, and how loud**:
+    /// a refusal of what is picked in a refusal's tone, and what the form
+    /// asks for or waits for in the form's own.
+    pub(crate) fn withheld_said(&self, by: Speaker<'_>) -> (Sentence, Tone) {
+        match self {
+            Self::Refused(refusal) => (
+                refusal.withheld_said(by),
+                match **refusal {
+                    Refusal::StepClear(crate::combine::StepClearFault::Waits(_)) => Tone::Advisory,
+                    _ => Tone::Actionable,
+                },
+            ),
+            _ => (self.to_string().into(), Tone::Advisory),
         }
     }
 }
@@ -3488,9 +3501,9 @@ impl From<crate::combine::RowSpacingFault> for CommitFault {
     }
 }
 
-impl From<Refusal> for CommitFault {
-    fn from(refusal: Refusal) -> Self {
-        Self::Refused(Box::new(refusal))
+impl From<Arc<Refusal>> for CommitFault {
+    fn from(refusal: Arc<Refusal>) -> Self {
+        Self::Refused(refusal)
     }
 }
 

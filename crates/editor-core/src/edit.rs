@@ -4453,9 +4453,8 @@ impl EditError {
             Self::WouldCycle { at } => {
                 say!(
                     f,
-                    "the recipe graph would cycle (through ",
                     by.mention(at),
-                    ")"
+                    " would be built from itself: what it is to read is already built from it"
                 )?;
                 tail.recourse(
                     f,

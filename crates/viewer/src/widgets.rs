@@ -196,40 +196,12 @@ pub(crate) fn commit_row(
     blocked: Option<&str>,
     between: impl FnOnce(&mut egui::Ui),
 ) -> Closing {
-    commit_row_as(ui, Commit::Drawn(commit.into(), blocked), between)
-}
-
-/// A form's commit as its closing row holds it.
-pub(crate) enum Commit<'a> {
-    /// The button, and why it is withheld.
-    Drawn(egui::WidgetText, Option<&'a str>),
-    /// No button, its room kept: what stands beside it stays where it
-    /// is when the commit leaves.
-    Room(egui::WidgetText),
-}
-
-/// [`commit_row`], its commit as `commit` says.
-pub(crate) fn commit_row_as(
-    ui: &mut egui::Ui,
-    commit: Commit<'_>,
-    between: impl FnOnce(&mut egui::Ui),
-) -> Closing {
     row(ui, |ui| {
-        let commit = match commit {
-            Commit::Drawn(words, blocked) => {
-                Some(gated(ui, egui::Button::new(words), blocked, None))
-            }
-            Commit::Room(words) => {
-                ui.add_visible(false, egui::Button::new(words));
-                None
-            }
-        };
+        let commit = gated(ui, egui::Button::new(commit), blocked, None);
         between(ui);
         Closing {
-            commit: commit.as_ref().is_some_and(egui::Response::clicked),
-            live: commit
-                .filter(egui::Response::enabled)
-                .map(|commit| commit.id),
+            commit: commit.clicked(),
+            live: commit.enabled().then_some(commit.id),
             cancel: ui.button(CANCEL),
         }
     })
