@@ -7010,11 +7010,13 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
 
 /// Where two line edges' interiors meet.
 enum Meeting<T> {
-    /// At one point strictly inside both spans, with the reading of
-    /// the Zero that made the lines meet.
+    /// At one point strictly inside both spans, with the Zero it was
+    /// decided by: the lines' gap ([`ee_meeting`]), or the point's
+    /// distance from the first edge ([`curved::segments_meeting`]).
     Cross(MarginDiag),
-    /// Along `[lo, hi]` of the first edge's span, with the reading of
-    /// the Zero that put the two on one line.
+    /// Along `[lo, hi]` of the first edge's span, with the Zero it was
+    /// decided by: the reading that put the two on one line
+    /// ([`ee_meeting`]), or the run's own ([`curved::segments_meeting`]).
     Overlap((T, T), MarginDiag),
 }
 
@@ -14868,8 +14870,8 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// carry ([`RecordConfirm::edges_meet`], the boolean's placement, whose
 /// door takes the margin it read) read a recorded or minted pair through
 /// it. The census's own sweeps over pairs no record names (pass 5 and
-/// 5′) read the lanes for discovery, not through it. Two lines meet by the
-/// edge–edge lanes' own decisions ([`ee_meeting`]), and any pair holding
+/// 5′) read the lanes for discovery, not through it. Two lines meet as
+/// pass 5 reads them ([`lines_meeting`]), and any pair holding
 /// a curve by the curved lane's ([`curved::interior_meetings`]). The
 /// pair is read in canonical key order whatever order it is asked in, so
 /// a reading at the band's edge is one reading of the pair
@@ -18011,7 +18013,10 @@ mod tests {
                 found.sort();
                 let mut want: Vec<String> = [
                     ["escalated topo::ContainRead::Edge"; 4].as_slice(),
-                    ["escalated topo::CensusRead::EdgesSpan"; 4].as_slice(),
+                    // Two of the solids' side edges overlap by `20ε`, `ε/2`
+                    // off each other's lines at the ends: a run, whose middle
+                    // is `10ε` from a corner of each.
+                    &["escalated topo::ContainRead::Vertex"],
                     // The merge base reads a vertex-on-edge contact here,
                     // the vertex standing in band off the edge: the edge's
                     // halves now carry that offset as their gap, and the
@@ -25314,7 +25319,7 @@ mod curved_edge_edge {
     }
 }
 
-/// Pass 5's edge pairs read as segments ([`ee_meeting`]), never by
+/// Edge pairs read as segments by the chain ([`ee_meeting`]), never by
 /// their lines alone: JOIN's near-tangent census witnesses, by their
 /// exact coordinates, at the band they were measured in.
 #[cfg(test)]
@@ -28271,6 +28276,8 @@ mod edges_meet_rows {
         };
         let lanes = [
             "ee_meeting(",
+            "lines_meeting(",
+            "segments_meeting(",
             "interior_meeting",
             "interiors_meeting(",
             "interior_meetings(",
@@ -28300,4 +28307,213 @@ mod edges_meet_rows {
             );
         }
     }
+}
+
+/// **Two line edges whose lines cross at a shallow angle, within the
+/// band's zero of each other over the whole of a definitely positive
+/// overlap, share a run** at each reader of [`lines_meeting`]: pass 5, a
+/// record's confirm and the planar interiors' reading. The lines' one
+/// crossing point lies strictly inside both spans, and is no crossing: the
+/// whole overlap is within the zero, so it is one meeting, and the ends
+/// come first (C5, `crates/geom-brep/README.md`).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod shallow_runs {
+    use geom_core::{Band, Tol};
+
+    use super::{
+        CensusContact, EdgesMeeting, FaceKey, Facing, Meeting, ValidationError, edges_meet,
+        ee_meeting, on_one_plane_record, planar_face, planar_interiors_meet, snapshot,
+    };
+    use crate::ContactRecords;
+    use crate::body::Body;
+    use crate::entity::EdgeKey;
+    use crate::test_support_fixtures::{
+        FaceGeometry, describe_as_intersections, identity_map, prism_ops,
+    };
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Two prisms in one body, `z` the second's span: the first's top is
+    /// `[-1, 1] × [-1, 0]` at `z = 0`, and the second stands on the far
+    /// side of the line `y = 0` from it. Its near side leaves at `angle`
+    /// from a corner `overlap` zeros short of the first's corner `(1, 0)`,
+    /// and crosses `y = 0` at `at` of the overlap. Returns the body, the
+    /// two tops and the first's edge along `y = 0` at its top.
+    fn pair(
+        (angle, overlap, at): (f64, f64, f64),
+        z: (f64, f64),
+    ) -> (Body<f64>, [FaceKey; 2], EdgeKey) {
+        let tol = Tol::witness();
+        let run = overlap * band().zero();
+        let (sin, cos) = angle.sin_cos();
+        let (x, y) = (1.0 - run, -angle.tan() * at * run);
+        let corner = |u: f64, v: f64| (x + u * cos - v * sin, y + u * sin + v * cos);
+        let near = [(-1.0, -1.0), (1.0, -1.0), (1.0, 0.0), (-1.0, 0.0)];
+        let far = [
+            corner(0.0, 0.0),
+            corner(0.5, 0.0),
+            corner(0.5, 0.3),
+            corner(0.0, 0.3),
+        ];
+        let mut body = Body::new();
+        let low = prism_ops(
+            &mut body,
+            &near,
+            (-1.0, 0.0),
+            identity_map,
+            FaceGeometry::Certified,
+            tol,
+        );
+        let high = prism_ops(
+            &mut body,
+            &far,
+            z,
+            identity_map,
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        let along = snapshot(&body)
+            .edges
+            .iter()
+            .find(|e| [e.p0, e.p1].iter().all(|p| p.y == 0.0 && p.z == 0.0))
+            .expect("the first top's edge along y = 0")
+            .key;
+        (body, [low.seed.face, high.seed.face], along)
+    }
+
+    /// The second prism's edge along its near side at `z = 0`.
+    fn near_side(body: &Body<f64>, along: EdgeKey) -> EdgeKey {
+        let geo = snapshot(body);
+        let of = geo.line_edge(along).unwrap();
+        let mut near = geo.edges.iter().filter(|e| {
+            e.key != along
+                && (e.len - 0.5).abs() < 1e-3
+                && [e.p0, e.p1].iter().all(|p| p.z == 0.0)
+                && e.dir.get().dot(of.dir.get()).abs() > 0.9
+                && e.p0.y.abs().min(e.p1.y.abs()) < 0.1
+        });
+        let found = near.next().expect("the second prism's near side").key;
+        assert!(near.next().is_none(), "one near side");
+        found
+    }
+
+    /// The pose of the first two rows: an overlap of thirty zeros, crossed
+    /// at a milliradian in its middle, so the lines are `0.015` zeros apart
+    /// at its ends.
+    const SHALLOW: (f64, f64, f64) = (1e-3, 30.0, 0.5);
+
+    /// **Pass 5 reports the run as an overlap**, and no crossing. The chain
+    /// the pairs on one plane record take reads this pair a crossing,
+    /// asserted, so the row is red where pass 5 reads it.
+    #[test]
+    fn pass_5_reports_a_shallow_run_as_an_overlap() {
+        let (body, _, a) = pair(SHALLOW, (0.0, 1.0));
+        let b = near_side(&body, a);
+        let geo = snapshot(&body);
+        let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+        assert!(!on_one_plane_record(&body, ea, eb), "two plane records");
+        assert!(
+            matches!(
+                ee_meeting(ea, eb, band(), &mut Vec::new()),
+                Some(Some(Meeting::Cross(_)))
+            ),
+            "the chain reads a crossing"
+        );
+        let errors =
+            crate::validate_pseudomanifold(&body, &ContactRecords::default(), Tol::witness())
+                .unwrap_err();
+        let of_pair = |x: EdgeKey, y: EdgeKey| [x, y] == [a, b] || [y, x] == [a, b];
+        let found = |overlap: bool| {
+            errors.iter().any(|e| match e {
+                ValidationError::UnrecordedContact { contact, .. } => match *contact {
+                    CensusContact::EdgeEdgeOverlap { a, b } => overlap && of_pair(a, b),
+                    CensusContact::EdgeEdgeCross { a, b, .. } => !overlap && of_pair(a, b),
+                    _ => false,
+                },
+                _ => false,
+            })
+        };
+        assert!(found(true), "the run is an unrecorded overlap: {errors:?}");
+        assert!(!found(false), "and no crossing: {errors:?}");
+    }
+
+    /// **A record's confirm reads the run along the edges**, not at a
+    /// point, so it reads the sides a record never answers for.
+    #[test]
+    fn a_record_of_a_shallow_run_is_read_along_it() {
+        let (body, _, a) = pair(SHALLOW, (0.0, 1.0));
+        let b = near_side(&body, a);
+        let read = edges_meet(&body, &snapshot(&body), (a, b), band()).expect("the pair reads");
+        assert!(
+            matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+            "the pair meets along a run and nowhere else"
+        );
+    }
+
+    /// **Two tops that only lie along a shallow run are never read sharing
+    /// interior.** The second prism's near side crosses the first top's
+    /// edge line at `0.015` radians in the middle of an overlap of eighty
+    /// zeros, so the two tops share a sliver `0.6` zeros deep. The pair
+    /// lies along a run, and its corners in band leave the reading
+    /// undecided. Red where the lines' crossing inside both spans is read
+    /// as two half-planes sharing a quadrant.
+    #[test]
+    fn a_shallow_run_is_no_shared_interior() {
+        let (body, [ta, tb], _) = pair((-0.015, 80.0, 0.5), (-1.0, 0.0));
+        let geo = snapshot(&body);
+        let (fa, fb) = (
+            planar_face(&geo, ta).unwrap(),
+            planar_face(&geo, tb).unwrap(),
+        );
+        for (x, y) in [(fa, fb), (fb, fa)] {
+            let read = planar_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+            assert_ne!(read, Ok(true), "the tops share no interior past the zero");
+        }
+    }
+}
+
+/// **[`on_one_plane_record`] asks for one surface key**: two edges of one
+/// face are on one record, two edges of a block that share no face are
+/// not, and two coplanar tops of two blocks are two records.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[test]
+fn one_plane_record_is_one_surface_key() {
+    let tol = geom_core::Tol::witness();
+    let block = |x: f64| {
+        let square = [(x, 0.0), (x + 1.0, 0.0), (x + 1.0, 1.0), (x, 1.0)];
+        crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, tol)
+    };
+    let (one, two) = (block(0.0), block(3.0));
+    let mut body = one.body;
+    crate::graft_disjoint_all_keyed(&mut body, &two.body).unwrap();
+    let geo = snapshot(&body);
+    let edge = |p: [f64; 3], q: [f64; 3]| {
+        let of = |[x, y, z]: [f64; 3]| Point3::new(x, y, z);
+        let ends = [(of(p), of(q)), (of(q), of(p))];
+        geo.edges
+            .iter()
+            .find(|e| {
+                ends.iter()
+                    .any(|&(p, q)| e.p0.equals_exactly(p) && e.p1.equals_exactly(q))
+            })
+            .unwrap()
+    };
+    let top = edge([0.0, 0.0, 1.0], [1.0, 0.0, 1.0]);
+    let across = edge([0.0, 1.0, 1.0], [1.0, 1.0, 1.0]);
+    let skew = edge([0.0, 1.0, 0.0], [0.0, 1.0, 1.0]);
+    let other_block = edge([3.0, 1.0, 1.0], [4.0, 1.0, 1.0]);
+    assert!(
+        on_one_plane_record(&body, top, across),
+        "one top's two edges"
+    );
+    assert!(!on_one_plane_record(&body, top, skew), "no face of both");
+    assert!(
+        !on_one_plane_record(&body, top, other_block),
+        "one plane, two records"
+    );
 }
