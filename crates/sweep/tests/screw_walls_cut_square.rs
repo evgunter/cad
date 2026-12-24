@@ -365,11 +365,23 @@ fn a_step_beside_the_thread_is_not_met() {
     stands("step", &cut, area * thick - 3.0 * m6_climb());
 }
 
+/// A block a little past the thread's end takes nothing from it, and nothing
+/// of a wall is read for that.
+#[test]
+fn a_block_just_past_the_end_takes_nothing() {
+    let pose = Pose::leaning();
+    let thread = pose.thread((0.1 * P, 1.0), (0.0, 1.4 * P));
+    let block = pose.plate((1.4 * P + 1.4e-5, 3.0 * P));
+    let left = made("clear", || topo::subtract(&thread, &block, tol()));
+    stands("clear", &left, 1.4 * m6_climb());
+}
+
 /// What a square cut does not serve is refused by name before a wall is
 /// read along its turns: a plane that leans, a bore inside the thread or as
 /// wide as its crest, and a plane in the band of the thread's own end.
 #[test]
 fn what_is_not_cut_square_is_refused() {
+    const WIDER: &str = "a little wider than the thread's crest or thinner than its root";
     let pose = Pose::upright();
     let thread = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
     let leaning = Pose {
@@ -378,11 +390,24 @@ fn what_is_not_cut_square_is_refused() {
         ..Pose::upright()
     };
     let crosses = [
-        ("a plane that leans", leaning.plate((0.5 * P, 1.5 * P))),
-        ("a bore inside", pose.bar(R - 0.5 * DEPTH, (-P, 3.0 * P))),
-        ("a bore at the crest", pose.bar(R, (-P, 3.0 * P))),
+        (
+            "a plane that leans",
+            leaning.plate((0.5 * P, 1.5 * P)),
+            "are square to",
+        ),
+        (
+            "a bore inside",
+            pose.bar(R - 0.5 * DEPTH, (-P, 3.0 * P)),
+            WIDER,
+        ),
+        ("a bore at the crest", pose.bar(R, (-P, 3.0 * P)), WIDER),
+        (
+            "a shank at the crest",
+            pose.bar(R, (2.0 * P, 3.0 * P)),
+            WIDER,
+        ),
     ];
-    for (what, tool) in crosses {
+    for (what, tool, says) in crosses {
         let (refused, general) = general_routes_of(|| topo::subtract(&thread, &tool, tol()));
         assert!(general.is_empty(), "{what}: {general:?}");
         let why = refused.expect_err(what);
@@ -396,7 +421,7 @@ fn what_is_not_cut_square_is_refused() {
             ),
             "{what}: {why:?}"
         );
-        assert!(why.to_string().contains("square to the"), "{what}: {why}");
+        assert!(why.to_string().contains(says), "{what}: {why}");
     }
     let near = pose.plate((3.0 * tol().eps(), P));
     let why = topo::subtract(&near, &thread, tol()).expect_err("a plane in band of the end");

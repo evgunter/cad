@@ -7012,11 +7012,25 @@ impl BooleanError {
                 f,
                 "a screw's wall of the {} operand may meet the {} operand's {} face, and the \
                  Boolean can only cut such a wall square to the screw's axis so far. Recourse: \
-                 turn or trim the other part so that its flat faces at the thread are square to \
-                 the axis, or keep that face clear of the thread's whole length",
+                 {}",
                 operand_word(*operand),
                 operand_word(operand.other()),
                 other_kind.word(),
+                match other_kind {
+                    geom::SurfaceKind::Cylinder =>
+                        "draw a shank or a hole about the thread's axis a little wider than the \
+                         thread's crest or thinner than its root, and not as wide as the thread, \
+                         or keep it clear of the thread's whole length",
+                    geom::SurfaceKind::Plane
+                    | geom::SurfaceKind::Cone
+                    | geom::SurfaceKind::Sphere
+                    | geom::SurfaceKind::Torus
+                    | geom::SurfaceKind::Spindle
+                    | geom::SurfaceKind::Nurbs
+                    | geom::SurfaceKind::Approx =>
+                        "turn or trim the other part so that its flat faces at the thread are \
+                         square to the axis, or keep that face clear of the thread's whole length",
+                },
             ),
             Self::CurvedPairUnsupported {
                 op,
