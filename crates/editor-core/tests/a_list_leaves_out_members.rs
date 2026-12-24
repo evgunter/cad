@@ -447,7 +447,9 @@ fn a_family_whose_rank_changes_refuses_its_readers_of_a_member() {
             let keys = vec![one().at, vec![count(1)]];
             assemble(vec![Spell::less(BodyRead::plain(one().read), keys)])
         }),
-        ("a source", |one, _| fixture::stood(one())),
+        ("a source", |one, _| {
+            fixture::stood(BodyRead::plain(Operand::source(one())))
+        }),
         ("a selection", |one, edge| Node::Fillet {
             radius: fixture::len(0.1),
             selection: Operand::select(one(), vec![edge]),
@@ -472,15 +474,13 @@ fn a_family_whose_rank_changes_refuses_its_readers_of_a_member() {
         let (doc, _) = insert(doc, reader(&one, name));
         let refused = nested(&doc, k).err();
         let refused = refused.unwrap_or_else(|| panic!("{what}: the edit is refused"));
-        assert!(
-            matches!(
-                refused,
-                EditError::IndexedRead { .. }
-                    | EditError::SourceRead { .. }
-                    | EditError::SelectionShape { .. }
-            ),
-            "{what}: {refused:?}"
-        );
+        let by = match refused {
+            EditError::IndexedRead { .. } => "a list's member, one left out, two left out",
+            EditError::SourceRead { .. } => "a source",
+            EditError::SelectionShape { .. } => "a selection",
+            other => panic!("{what}: {other:?}"),
+        };
+        assert!(by.contains(what), "{what}, refused as {by}");
     }
     // Read whole, the family may be keyed otherwise, and the file opens.
     let (doc, _, _, k) = row_of(3);
