@@ -39,5 +39,9 @@ vertex along its conic, where the ruling leaves onto the arc's face side
 ## What it does not reach
 
 - A corner of two curves, or one that runs round its ruling.
-- The same corner on a plane is read too, but the kiss and the crossing rims,
-  which list this cause, have others as well and are not tried yet.
+- The crossing rims (`sheets_part_on_slanted_rims`), but where the lower rod is
+  cut flat: its rim is then straight in the wall's chart, and `A ∪ B` is
+  embedded at the three such tilts of nine. At the others the corner is of two
+  curves. `B ∖ A` is refused at all nine.
+- The same corner on a plane is read too, but the kiss, which lists this cause,
+  has others as well and is not tried yet.

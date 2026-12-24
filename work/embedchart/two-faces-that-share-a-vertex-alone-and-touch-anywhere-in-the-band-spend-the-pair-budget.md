@@ -113,7 +113,8 @@ kind holds in every pose.
 **The witness that is left**: `sweep::all
 sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`.
 Since PR 9557 its `A ∪ B` and its `B − A` each refuse `Uncertified { Vertex,
-Departure }` at all 9 tilts. The pairs are the two tangent walls (the inner
+Departure }` at all 9 tilts, but for `A ∪ B` at the three where `A` is cut
+flat, which `embedgate/rim-corner-at-a-tie` certifies. The pairs are the two tangent walls (the inner
 rod's and the outer's) and a cap against the other rod's wall, all tangent at
 the vertex to second order. The cylinder tests and
 `a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch`, the
