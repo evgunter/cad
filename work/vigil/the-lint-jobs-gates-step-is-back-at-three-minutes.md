@@ -2,11 +2,13 @@
 id: the-lint-jobs-gates-step-is-back-at-three-minutes
 kind: issue
 title: The lint job's gates step is back at three minutes, from one in November
-status: review
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: vigil/gates-step-1224
+closed: 2026-12-24
+pr: 10840
 ---
 
 PR 7439 took `gates (scripts/gates)` from about seven minutes to 1:06
@@ -70,7 +72,9 @@ side in turn, with `GATE_BASE` the commit itself:
 
 With a base 40 Rust files away, where three to five censuses read the base
 too: 184 s and 190 s before, 63 s and 60 s after (615 and 634 CPU seconds,
-then 230 and 215). The hosted runner is not measured.
+then 230 and 215). Hosted, the step
+took 100 s in PR 10840's run of 2026-12-24, against 235 s at the median of 21
+lint jobs that afternoon (174 to 325).
 
 What is left, in CPU seconds: `view-cache-agrees` 20 (it reads the tree twice
 by design), the cache 13, `bare-rounding-allowlist`
