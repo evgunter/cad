@@ -21,3 +21,5 @@ Found by PR 7389's review (GREEN, `green/editor-1e-12`, 2026-11-22). A row pinne
 `test_utils::pinned_red::EVERY_ROW` already names the three rows CI draws from. The fix is one door in `test-utils` (a per-ε value named by its ε, as `PerRow` is), used at each site.
 
 **What the grep above cannot see:** a site that branches on ε by `==` or by a match. A second pass for `eps() == 1e-6`-shaped comparisons lists about twenty more test files under `crates/{sweep,mesh,geom-brep,profile}/tests/` (for example `sweep/tests/ellipse_torus.rs`, `mesh/tests/newell_probes.rs`, `geom-brep/tests/m5_pr7_ssi.rs`). Some of those are an ε-gated arm and not a table lookup, so each needs reading before it joins the class.
+
+- 2026-12-24 — Fewer are left than listed. `crates/mesh/tests/split_rulings.rs` is gone, and the array idiom is in `sym11_far_placement_rows.rs` and `decide_6_read_cost_interval.rs` only, beside `revalue_corpus.rs` `PerRow`.

@@ -576,8 +576,14 @@ pub enum DisplayFault {
     WrongFreeMove,
 }
 
-impl core::fmt::Display for DisplayFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl DisplayFault {
+    /// The fault's words, a finding's ending read at `at`
+    /// ([`pncad::topo::NotFinished`] reads its own at rest).
+    fn write(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<pncad::geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
         match self {
             Self::Admission(fault) => write!(f, "{fault}"),
             Self::NonRigidFrame { determinant } => write!(
@@ -588,11 +594,13 @@ impl core::fmt::Display for DisplayFault {
             Self::PastSessionBox { findings } => write!(
                 f,
                 "the session box refuses the free-move, since nothing is moved outside it: \
-                 {findings}"
+                 {}",
+                pncad::geom_brep::recourse::read_at(findings, at)
             ),
             Self::UnmovablePicture { findings } => write!(
                 f,
-                "the free-move cannot be asked where it would draw the picture: {findings}"
+                "the free-move cannot be asked where it would draw the picture: {}",
+                pncad::geom_brep::recourse::read_at(findings, at)
             ),
             Self::NonFinitePlacement => write!(
                 f,
@@ -610,6 +618,8 @@ impl core::fmt::Display for DisplayFault {
         }
     }
 }
+
+pncad::geom_brep::ended_by_write!(DisplayFault);
 
 impl core::error::Error for DisplayFault {}
 
@@ -1282,13 +1292,16 @@ fn outline_reach_points(
 ) -> Result<Vec<pncad::geom_core::Point3<f64>>, BoxRefusal> {
     use crate::sketch::OutlineDrawing;
     use pncad::geom_core::{Point3, Vec3};
-    let arcs: Vec<pncad::geom_core::Arc2<f64>> = match &drawing.kind {
+    // Each arc's circle, or a circle that holds it: its centre and radius.
+    let circles: Vec<(pncad::geom_core::Point2<f64>, f64)> = match &drawing.kind {
         // A datum's square is sized on screen, not in the document
         // ([`crate::sketch::ShownDatum`]): only its origin is a place.
         OutlineDrawing::Datum => {
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
-        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.arcs.clone(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => (mark.arcs.iter())
+            .map(|arc| (arc.centre, arc.radius))
+            .collect(),
         OutlineDrawing::Profile => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
                 eval.value(drawing.node).map(|value| &value.payload)
@@ -1298,7 +1311,10 @@ fn outline_reach_points(
             (profile.validated.loops().iter())
                 .flat_map(|lp| lp.segments())
                 .filter_map(|segment| match segment.kind {
-                    pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                    pncad::profile::SegmentKind::Arc { arc, .. } => Some((arc.centre, arc.radius)),
+                    pncad::profile::SegmentKind::Ellipse { ellipse, .. } => {
+                        Some((ellipse.centre, ellipse.semi_max()))
+                    }
                     pncad::profile::SegmentKind::Line { .. } => None,
                 })
                 .collect()
@@ -1317,13 +1333,9 @@ fn outline_reach_points(
         .map(|p| map.transform_point(p))
         .collect();
     let plane = drawing.plane.frame();
-    for arc in arcs {
-        let centre = map.transform_point(plane.transform_point(Point3::new(
-            arc.centre.x,
-            arc.centre.y,
-            0.0,
-        )));
-        let r = arc.radius;
+    for (centre, r) in circles {
+        let centre =
+            map.transform_point(plane.transform_point(Point3::new(centre.x, centre.y, 0.0)));
         for axis in [
             Vec3::new(r, 0.0, 0.0),
             Vec3::new(0.0, r, 0.0),

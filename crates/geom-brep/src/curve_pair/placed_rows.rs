@@ -124,7 +124,7 @@ pub(super) fn touching(r: f64) -> [Curve3<f64>; 2] {
 /// meeting.
 #[test]
 fn a_spline_touch_across_planes_refuses_on_its_spread() {
-    for eps in [1e-6, 1e-12] {
+    for eps in [1e-6, test_utils::least_eps()] {
         let [x, y] = touching(100.0 * eps);
         both(&x, &y, eps, Expect::Unplaced);
     }
@@ -239,21 +239,22 @@ fn a_crossing_at_a_crease_refuses_on_its_spread() {
 /// stands on the plane of the ellipse `(1, 0.01)`, its foot at the ellipse's
 /// major vertex and its tangent there `s` from the ellipse's. It touches the
 /// plane and crosses the curve at the angle `s`, so its closest pair moves
-/// `1/s` of what the inputs do. Every input widened by `w`, at ε = 1e-12:
+/// `1/s` of what the inputs do. Every input widened by `w`, at the least ε,
+/// `s = 5·10⁻³`:
 /// - at `w = 10⁻¹⁷`, one meeting;
-/// - at `w = 10⁻¹⁶` it escalates on the spread;
-/// - `s = 6·10⁻³` at that `w` is one meeting.
+/// - at `w = 3·10⁻¹⁶` it escalates on the spread;
+/// - `s = 8·10⁻³` at that `w` is one meeting.
 ///
 /// Red where the plane's touch is not held: every one of them is one
 /// meeting.
 #[test]
 fn a_touch_of_the_others_plane_is_held_to_its_spread() {
-    let eps = 1e-12;
+    let eps = test_utils::least_eps();
     let r = 1e-4;
     for (s, w, expect) in [
-        (4e-3, 1e-17, Expect::One),
-        (4e-3, 1e-16, Expect::Spread),
-        (6e-3, 1e-16, Expect::One),
+        (5e-3, 1e-17, Expect::One),
+        (5e-3, 3e-16, Expect::Spread),
+        (8e-3, 3e-16, Expect::One),
     ] {
         let s: f64 = s;
         let stands = Curve3::circle(

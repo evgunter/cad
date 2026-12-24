@@ -40,7 +40,7 @@ the `N_RAYS` rays does the same.
 
 P3: a typed refusal of a valid profile whose loops sit within ε of
 each other's carriers, with no recourse but moving the geometry
-(`profile-ray-casting-exhaustion-is-a-copy-of-the-ray-walk` owes that
+(`both-planar-ray-walks-share-one-driver-beside-the-reader` owes that
 sentence). Reading the span before the graze, or casting from a point
 off every other carrier, would settle it.
 

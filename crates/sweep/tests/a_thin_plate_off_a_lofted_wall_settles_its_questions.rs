@@ -78,7 +78,8 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 "V ≥ 0",
                 Settle::AtLeast {
                     bound: 0.0,
-                    name: "thin_plate_at_least",
+                    tolerance: 0.0,
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
@@ -86,7 +87,8 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 "V ≥ V/2",
                 Settle::AtLeast {
                     bound: 0.5 * truth,
-                    name: "thin_plate_at_least",
+                    tolerance: 0.0,
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
@@ -95,7 +97,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 Settle::Contains {
                     lo: 0.5 * truth,
                     hi: 1.5 * truth,
-                    name: "thin_plate_contains",
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
@@ -120,7 +122,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
         );
         // The width asked for, 1024·ε of mean displacement over the
         // plate's two discs and rim, is a volume pad under 4000·ε. At
-        // 1e-12 the constant ends first, at the 8.3e-8 a plate a hundred
+        // the least ε the constant ends first, at the 8.3e-8 a plate a hundred
         // times as thick reaches too.
         let (width, stop) = if tol.eps() < 1e-9 {
             (1.5e-7, Stop::Wall)

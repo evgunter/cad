@@ -174,3 +174,32 @@ measured regression, the ruling it forced, and the shell grain).
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
 
 - 2026-12-23 — (survey session, on request in chat) Filed `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut` (P0, X, `design`): 100 holes cut one by one take 47 s.
+
+- 2026-12-24 — **A sitting opens** (PERF orchestrator). The slate is the P0 and the two P1s. What the first read found, and what it decided:
+  - **Day two's two branches land first**, as one PR from `perf/cut-cost`. They were reviewed and corrected on 2026-12-23 and had waited for no question of Ev's: agents merge their own PRs. Work on the chain stacks on it.
+  - **The carry is no fork for Ev.** `docs/DESIGN.md` `[one-way.places]` ("A body is finished once") already says that what a finish has shown is carried wherever its support is unchanged. Tier 3's per-entity checks and check 12's face-pair compare are more of that. What has to be worked out is what each check's support is. The comparison exists only on EMBEDGATE's unmerged `embedgate/gate` (`crates/topo/src/carry.rs`), so the unit puts that comparison on main with tier 3 as its first reader, and the gate branch then takes it from there.
+  - **The grouping may be a fork** (names, and which operation refuses). It waits for what the carry leaves.
+  - **`a-parts-verdicts-are-worked-out-again-for-every-copy-in-an-assembly`** has two halves. The connectedness half is `connectedness-counts-outer-shells-where-it-could-count-solids`, taken from COINCIDE today. The census half goes with the carry.
+  - Dispatched: `perf/one-table-of-facts` (the memory row; letter **M**; tier **single review, FULL**: a fact filed at the wrong key is a wrong verdict), `perf/count-solids` (the connectedness row; letter **M**; tier **single review, FULL**: it retires a refusal, so whether anything still needs it is worth trying to break), and a read-only lane that specifies the carry.
+- 2026-12-24 — **The carry's spec is in** (`analysis/perf/carry-spec`, `spec.md`; written from reading, nothing run), and it moves the plan:
+  - The unit of a carry is one check at one edge and not an unchanged face: both caps of a plate change at every cut.
+  - The carry, with the two scans removed, is worth at most about 1.9 times on the 99-hole cut. It does not meet the P0 row's "100 cuts in proportion to 10", since every operation still does work on the whole body.
+  - So **the scaling question is weighed as a design fork now**, and not after the carry (draw and mapping on `analysis/design-fork/perf-chain`).
+  - The spec's U1 and U2 (kinds before balls, a plan before a clone; the farthest-station read) are `perf/cut-quadratics`. Letter **M**; tier **single review, FULL**: a skipped station or an unread ball could change a verdict.
+  - Its U6 is `perf/census-once-per-part`. Letter **M**; tier **single review, FULL**: it skips a search that nothing else makes today.
+  - Its U3 to U5, the carry itself, wait for tier 3's cost by check, which `perf/cut-quadratics` is to post, and for RESTFRONT's PR 10099, which rewrites check 4's readings.
+- 2026-12-23 — **Daily speed-up, day two: two units on a cut's cost.** Both start from a profile of `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut`; that row stays open, with the profile on it.
+  - `perf/face-extent-once`: the merge scan, check 12 and three census loops read each face's extent ball once a sweep, where they read both faces' whole boundaries at every pair. Letter **M**. Tier **single review, FULL**: a stale or misplaced ball would change which faces merge.
+  - `perf/square-inlined`: an `f64` square is inlined, and `n == 2` is `self * self`. Closes `a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop`. Letter **S**. Tier **single review, STYLE**: one function, and its two tests compare the bits.
+  - **Territory.** `carrier_eq.rs`, `carrier_pair*` and `verdict.rs` are held by a dozen programs at rest, `merge_faces.rs` by TOPO, `real.rs` by SCALAR and READREACH. PRs 7948 (`carrier_pair`, `verdict`, `merge_faces`), 10021 and 10113 (`merge_faces`) are open drafts there; whichever lands second takes the overlap.
+  - **Together,** instructions on `main` at `c060071bba`: one more hole in a plate with 99 costs 8.98G to 2.29G; the union of two bricks 24.3M to 18.7M, `extrude` 8.28M to 6.77M, `validate` 9.02M to 8.20M, `revolve` 14.29M to 13.22M. A chain of 100 holes, four threads: 33 s to 14 s.
+  - **Left, on the row:** the whole-body copy for each curved merge group, and `BoundaryStations::run_from` reading every station of both faces for each edge. Both are quadratic, and next.
+  - The day's file is `days/2026-12-23.md` on `analysis/speed/daily`.
+- 2026-12-24 — **PR 10490 is merged** (`0a23bc65da`): day two's two units. 100 holes cut one by one take 14 s, from 33. It went in past three red checks that are not its own, each named on the PR.
+- 2026-12-24 — **The scaling question is with Ev, PR 10510**: an operation does work only for what it changed, and one that continues a body passes on the names of what it keeps. The fork's reports are on `analysis/design-fork/perf-chain`. Decided here, and not asked:
+  - **Grouping is not built.** It exists only because a door costs the whole body, and it would be a second way to compute what the chain defines.
+  - **Narrowing the tier-1 check at a door's end is not proposed.** Both designers recommended it, and it is quadratic along a chain as the rest is. But it walks keys only, Ev chose it once per door (PR 2305), and nothing has measured it on a long chain. `perf/cut-quadratics` measures it, and the storage copy.
+  - **The containers are means**: the index, and how storage is shared.
+- 2026-12-24 — **For whoever takes `a-unions-fold-of-a-family-grows-faster-than-its-members` (DOCTAIL):** a designer read the same two candidates and adds that the fold finishes its whole accumulation at every step, which `[operations.local]` in PR 10510 would end.
+
+- 2026-12-24 — **Ev, PR 10510, on question 1: "yes, absolutely!"** `[operations.local]` lands: an operation does work only for what it changed. Question 2, names, is still open, with a doubt of Ev's about eroding "the repointing [is] an explicit step". It is weighed again, and tried by experiment, before it is answered.

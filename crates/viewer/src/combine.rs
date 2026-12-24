@@ -1337,6 +1337,9 @@ impl Repicking {
             // source (`Source`, the body a `Place` places) by its
             // re-target.
             O::Side { .. } | O::Along { .. } | O::About { .. } | O::Space | O::Source => None,
+            // A revolve's line is picked by the tool that picks it for a
+            // new one (`crate::axispick::AxisTool`).
+            O::AxisLine => None,
             // No node's operand rows hold these.
             O::Input | O::Of | O::Axis | O::Face => None,
         }
@@ -3451,15 +3454,13 @@ pub const MEASURE_CHORD: f64 = 1.0 / 64.0;
 /// way the landed body can fail to be one thing with a width.
 #[derive(Debug)]
 pub enum StepClearFault {
-    /// Nothing has landed, so there is no body to measure yet.
-    NotLanded,
-    /// The picture on screen answers an OLDER document than the one
-    /// the step would be committed to — an edit has not landed
-    /// yet ([`crate::session::DocSession::busy`]). The landed value of
-    /// an edited node is its value BEFORE the edit, so a step measured
-    /// off it could be the old width, and after a document replacement
-    /// the same id may name a different node altogether (issue #1384).
-    Stale,
+    /// There is no run of the current document to measure off: none has
+    /// landed, or the one that has is of an earlier document. The landed
+    /// value of an edited node is its value BEFORE the edit, so a step
+    /// measured off it could be the old width, and after a document
+    /// replacement the same id may name a different node altogether
+    /// (issue #1384).
+    Waits(crate::generation::Waits),
     /// The picture on screen — which answers the current document —
     /// holds no value for the input, and the input's standing, as the
     /// rows draw it ([`crate::nodes::standing_as_drawn`]), says
@@ -3519,14 +3520,7 @@ impl StepClearFault {
         at: Option<pncad::geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
         match self {
-            Self::NotLanded => f.write_str(
-                "the document has not evaluated yet, so there is no body to measure a copy's \
-                 step off",
-            ),
-            Self::Stale => f.write_str(
-                "the picture is older than the document — wait for the latest edit to evaluate, \
-                 so the copy's step is measured off the body as it now is",
-            ),
+            Self::Waits(waits) => f.write_str(waits.words()),
             Self::NoValue { standing, held } => write!(
                 f,
                 "there is no body to copy: {}",
@@ -3570,8 +3564,7 @@ impl core::error::Error for StepClearFault {}
 ///
 /// **Read off `eval`, which the caller must hand in CURRENT** — an
 /// evaluation of the document the step will be committed to. The
-/// session door refuses [`StepClearFault::NotLanded`] and
-/// [`StepClearFault::Stale`] before calling this; a stale evaluation
+/// session door refuses [`StepClearFault::Waits`] before calling this; a stale evaluation
 /// would hand back an edited node's OLD value, and nothing here could
 /// tell.
 ///
@@ -3736,7 +3729,7 @@ impl StepClearFault {
             Self::NoExtent { input } => Self::NoExtent {
                 input: again(input),
             },
-            unspoken @ (Self::NotLanded | Self::Stale) => unspoken,
+            Self::Waits(waits) => Self::Waits(waits),
         }
     }
 }

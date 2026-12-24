@@ -2,8 +2,9 @@
 id: main-red-bounds-census-misses-reach-rs-crossing-and-separation-rs-misses
 kind: issue
 title: Main red: bounds_census reports blend/reach.rs's crossing and topo separation.rs's misses as sole-bracket-bound doors missing from its roster
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-24
 ---
 
 
@@ -33,3 +34,7 @@ On `origin/main` at `56fc46e64b` the row names one other door instead:
 `crates/sweep/src/blend/battery.rs`, `impl<T: Bounds> NotRegulated<T>`,
 which has no roster line on main. Hosted: PR 7537's slow-set job on
 head `91c47a8ca8`.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`bounds_census.rs` is gone. `scripts/gates/sole-bounds.sh` now holds a marker at each site.

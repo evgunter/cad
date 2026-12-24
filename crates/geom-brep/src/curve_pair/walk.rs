@@ -139,8 +139,6 @@ geom_core::decisions! {
         Basin,
         /// The least point stays where the span holds it.
         BasinHeld,
-        /// A carrier's least speed is above zero.
-        SpeedFloor,
         /// The speed about a parameter stays past half what it is there.
         SpeedNear,
         /// Two curves leave the band before they could turn parallel.
@@ -200,7 +198,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     }
 
     fn hi(&self) -> SupSpeed<T> {
-        self.span.speeds().1
+        self.span.speed_sup()
     }
 
     /// **A bound on the speed over the piece `p`**: on a spline the
@@ -230,7 +228,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// `u` along the carrier, on both sides of it ([`Arcs::Around`]) or on
     /// one ([`Arcs::Toward`]): over the
     /// parameters `reach` at the carrier's least speed covers
-    /// ([`geom::carrier_speed::speed_range`], the whole carrier's, since
+    /// ([`geom::carrier_speed::param_reach`], the whole carrier's, since
     /// `u` need not lie on the span), read by
     /// [`geom::carrier_speed::curvature_hi_over`], so a spline's crease
     /// costs only the windows that may hold it. One side is the arcs of a
@@ -252,20 +250,8 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// Both bound the same arcs, so the smaller stands. Where neither speed
     /// is proved, it reads the whole carrier's bound.
     fn curvature_near(&self, u: T, reach: T, arcs: Arcs) -> T {
-        let lo = self.floor();
-        let floor = proved(
-            PairWalkRead::SpeedFloor,
-            Margin::of(lo),
-            "the speed at the parameter is read too",
-        )
-        .then(|| {
-            let width = reach / lo;
-            if geom_core::is_finite_length(width) {
-                geom::carrier_speed::curvature_hi_over(self.curve(), arcs.run(u, width))
-            } else {
-                self.curvature
-            }
-        });
+        let floor = geom::carrier_speed::param_reach(self.curve(), reach)
+            .map(|width| geom::carrier_speed::curvature_hi_over(self.curve(), arcs.run(u, width)));
         let near = self.near(u, reach, arcs);
         let near = proved(
             PairWalkRead::SpeedNear,
@@ -278,11 +264,6 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             (Some(one), None) | (None, Some(one)) => one,
             (None, None) => self.curvature,
         }
-    }
-
-    /// A lower bound on the speed over the whole carrier.
-    fn floor(&self) -> T {
-        geom::carrier_speed::speed_range(self.curve()).0.get()
     }
 
     /// The speed at `u` against its change over `reach` metres of the arcs
@@ -521,7 +502,7 @@ fn near_runs<T: Decide>(
     span.carrier().point_walk(
         q,
         span.params(),
-        span.speeds().1,
+        span.speed_sup(),
         |p| -> PieceStep<core::convert::Infallible> {
             let (floor, ceiling) = (p.gap - p.reach, p.gap + p.reach);
             let clear = surely(PairWalkRead::FootClear, floor, band, Sign::Positive);
@@ -709,23 +690,17 @@ pub(super) fn angle_past_turning<T: Decide>(
 }
 
 /// **Whether two curves cross at the in-band pair `(s, t)`**, for a pair
-/// whose reading decided no angle (`super::kind`): they stand at an angle
-/// all the way out of the band.
+/// whose reading decided no angle (`super::kind`): `false` where that is not
+/// proved, which says nothing.
 ///
-/// With `g` the sine at the pair, `σ` the gap's part along the two tangents
-/// and `e` the band's escalation, the window read is the stretch within `r =
-/// 4(σ + e)/g` of the pair, and the proof is the one that every polished
-/// pair's window stands on ([`super::polish::bound`]): its basin over `r`,
-/// `g > 2K·r` with `K` the carriers' summed curvature there
-/// (`PairWalkRead::Crosses`), and its move. The two bound the reach by
-/// `2(σ + e)/s ≤ r`, with `s > g/2` the least sine. So every pair in the
-/// band on this stretch lies within `r`, where the sine stays past `s`: the
-/// curves are never parallel in the band, and pass each other once.
-///
-/// **No point of a touch's arc reads so.** The curves are parallel at its
-/// extremum, within the band and on the same stretch, which is the one
-/// thing the basin rules out. A sine merely past the turn within `e`
-/// ([`angle_past_turning`]) does not: at an arc's end it is about `√(2zκ)`.
+/// The proof is a polished pair's window ([`super::polish::bound`]) over
+/// `r = 4(σ + e)/g`: `g` the sine at the pair, `σ` the gap's part along the
+/// two tangents and `e` the band's escalation. The basin over `r`
+/// (`PairWalkRead::Crosses`) keeps the sine past `g/2`, so the curves leave
+/// the band within `2(σ + e)/(g/2) = r`: they are nowhere parallel in the
+/// band, and pass each other once. A touch's arc holds a parallel pair, so
+/// no point of it reads so, though its sine at the arc's ends is past the
+/// turn within `e` ([`angle_past_turning`]).
 pub(super) fn crosses<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -1002,20 +977,15 @@ fn floor<T: Decide>(a: &Read<'_, '_, T>, b: &Read<'_, '_, T>, band: Band) -> T {
 /// control points whose basis function lives over the interval within the
 /// band's zero (`PairWalkRead::OneSpline`).
 ///
-/// **Why the net decides it.** On one basis with one set of weights
-/// `wᵢ > 0`, `C(t) − D(t) = Σ Rᵢ(t)·(Pᵢ − Qᵢ)` with the rational basis
-/// `Rᵢ(t) = Nᵢ(t)·wᵢ / Σ Nⱼ(t)·wⱼ`, which is non-negative and sums to one.
-/// So `|C(t) − D(t)| ≤ maxᵢ |Pᵢ − Qᵢ|`, the largest over the `i` with
-/// `Nᵢ(t) ≠ 0`: over the interval the two curves stay within that distance
-/// of each other, at one parameter. `Nᵢ` lives on `[uᵢ, uᵢ₊ₚ₊₁]`, so a
-/// control point whose support is not decided clear of the interval is
-/// read. The converse does not hold (one curve has many nets), so a
-/// `false` claims nothing and the walk reads the pair.
+/// The bound is [`crate::one_net`]'s: over the interval the two curves stay
+/// within the farthest pair of each other, at one parameter. `Nᵢ` lives on
+/// `[uᵢ, uᵢ₊ₚ₊₁]`, so a control point whose support is not decided clear of
+/// the interval is read. The converse does not hold (one curve has many
+/// nets), so a `false` claims nothing and the walk reads the pair.
 ///
 /// # Errors
 ///
-/// The band's escalation, where no control point is decided off its
-/// partner and one is not decided on it.
+/// The band's escalation, where the farthest pair does not decide.
 fn one_spline_over<T: Decide>(
     (a, b): (&Curve3<T>, &Curve3<T>),
     (lo, hi): (T, T),
@@ -1032,17 +1002,14 @@ fn one_spline_over<T: Decide>(
         !(matches!(ends_before, Some(Sign::Negative | Sign::Zero))
             || matches!(starts_after, Some(Sign::Positive | Sign::Zero)))
     };
-    let read: Vec<_> = (p.control().iter().zip(q.control()).enumerate())
-        .filter(|&(i, _)| meets_the_interval(i))
-        .map(|(_, (&u, &v))| decide(PairWalkRead::OneSpline, Margin::norm3(u - v), band))
-        .collect();
-    let off = |r: &Result<Sign, _>| matches!(r, Ok(Sign::Positive | Sign::Negative));
-    if read.iter().any(off) {
-        return Ok(false);
-    }
-    let on: Result<Vec<Sign>, _> = read.into_iter().collect();
-    on.map_err(geom_core::decision::Escalation::erased)?;
-    Ok(true)
+    let far = crate::one_net::farthest_pair(
+        (p.control().iter().zip(q.control()).enumerate())
+            .filter(|&(i, _)| meets_the_interval(i))
+            .map(|(_, (&u, &v))| (u, v)),
+    );
+    let read = decide(PairWalkRead::OneSpline, Margin::of(far), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
+    Ok(read == Sign::Zero)
 }
 
 /// Whether two carriers are splines on one basis: one degree, equal knots
@@ -1162,7 +1129,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         for m in points {
             let m = if first { m } else { m.swapped() };
             match super::ring(super::points_of(&beside), m.point, band) {
-                super::Ring::In => {}
+                super::Ring::In(_) => {}
                 super::Ring::Out => beside.push(m),
                 super::Ring::Open(open) => {
                     fault = fault.or(Some(MeetFault::Escalated(open.stands())));
@@ -1439,9 +1406,61 @@ pub(super) fn meet<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    match one_spline_run(a, b, band)? {
-        Some(met) => Ok(met),
-        None => walked(a, b, band),
+    if let Some(met) = one_spline_run(a, b, band)? {
+        return Ok(met);
+    }
+    if let Some(met) = one_spline_run_back(a, b, band)? {
+        return Ok(met);
+    }
+    walked(a, b, band)
+}
+
+/// **[`one_spline_run`] of `a` and `b` run back** ([`Span::run_back`]): two
+/// halves of one cut hold its edge on one net, each running its own way.
+/// The net read backwards on its negated knots is exact
+/// ([`Curve3::reversed`]), so the reading is the one the two spans get on
+/// one basis. Each parameter on `b` is negated back, and each end of `b` is
+/// the other one.
+///
+/// # Errors
+///
+/// As [`one_spline_run`].
+fn one_spline_run_back<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Result<Option<Meetings<T>>, MeetRefusal<T>> {
+    if !matches!(b.carrier(), Curve3::Nurbs(_)) {
+        return Ok(None);
+    }
+    let back = b.carrier().reversed();
+    let forward = |m: Meeting<T>| Meeting {
+        on_b: match m.on_b {
+            super::Hit::On { t, margin } => super::Hit::On {
+                t: T::zero() - t,
+                margin,
+            },
+            super::Hit::End(super::SpanEnd::Start) => super::Hit::End(super::SpanEnd::Stop),
+            super::Hit::End(super::SpanEnd::Stop) => super::Hit::End(super::SpanEnd::Start),
+        },
+        ..m
+    };
+    let all = |points: Vec<Meeting<T>>| points.into_iter().map(forward).collect::<Vec<_>>();
+    // The run was read `Same` against `b` run back.
+    let turned = |shared: Option<super::Sense>| shared.map(|_| super::Sense::Opposite);
+    match one_spline_run(a, &b.run_back(&back), band) {
+        Ok(met) => Ok(met.map(|met| Meetings {
+            shared: turned(met.shared),
+            points: all(met.points),
+            beside: all(met.beside.into()).into(),
+        })),
+        Err(refusal) => Err(MeetRefusal {
+            fault: refusal.fault,
+            found: all(refusal.found),
+            unplaced: refusal.unplaced,
+            shared: turned(refusal.shared),
+            beside: all(refusal.beside.into()).into(),
+        }),
     }
 }
 
@@ -1550,8 +1569,62 @@ mod tests {
     use geom_core::k_stats::decide;
     use geom_core::{Band, Margin, Point3, Sign, Vec3};
 
-    use super::{Piece, Read, at_end, read_polished, step_taken, stop_log, window, witnesses};
+    use super::{
+        Arcs, ParamSide, Piece, Read, at_end, read_polished, step_taken, stop_log, window,
+        witnesses,
+    };
     use crate::curve_pair::Span;
+
+    /// **Where neither the least speed nor the speed at the parameter covers
+    /// a length, the whole carrier's curvature is read**, which nothing
+    /// bounds: a hairpin with no least speed, and a line that runs evenly to
+    /// a corner and then turns back, each read where it all but stops. Red
+    /// where such a length is read as no width, which reads no turning there
+    /// over no speed. Clear of that place the speed at the parameter covers
+    /// it, and bounds the curvature.
+    #[test]
+    fn a_curvature_with_no_least_speed_is_unbounded() {
+        use geom::NurbsCurve3;
+        use geom_core::spline::{KnotVector, Knots};
+        let spline = |knots: Vec<f64>, degree, points: &[[f64; 3]]| {
+            let knots = Knots::from(KnotVector::clamped(knots, degree).unwrap());
+            let net = points.iter().map(|&[x, y, z]| Point3::new(x, y, z));
+            let net = NurbsCurve3::new(knots, net.collect(), vec![1.0; points.len()]);
+            Curve3::Nurbs(std::sync::Arc::new(net.unwrap()))
+        };
+        let hairpin = spline(
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            2,
+            &[[-0.27, 0.0, 0.09], [0.63, 5e-4, -0.21], [-1.47, 1e-3, 0.49]],
+        );
+        let turning = spline(
+            vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+            2,
+            &[
+                [0.0; 3],
+                [0.5, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0; 3],
+                [1.0, 0.0, 0.0],
+            ],
+        );
+        for (label, c, slow) in [("hairpin", hairpin, 0.3), ("turning", turning, 0.75)] {
+            let floor = geom::carrier_speed::speed_inf(&c).get();
+            assert!(floor <= 0.0, "{label}: a least speed of {floor}");
+            let span = Span::new(&c, (0.0, 1.0));
+            let arcs = [
+                Arcs::Around,
+                Arcs::Toward(ParamSide::Above),
+                Arcs::Toward(ParamSide::Below),
+            ];
+            for arcs in arcs {
+                let bound = Read::of(&span).curvature_near(slow, 1e-3, arcs);
+                assert!(bound == f64::INFINITY, "{label}: {bound}");
+                let clear = Read::of(&span).curvature_near(0.2, 1e-3, arcs);
+                assert!(clear.is_finite(), "{label}, clear of it: {clear}");
+            }
+        }
+    }
 
     /// **The one-sided window's reach, checked against its pairs**: the
     /// window of the pieces `pa` of `a` and `pb` of `b`, held at `s` and
@@ -1627,8 +1700,8 @@ mod tests {
     /// quadratic arcs, the first turning back on itself, so that the whole
     /// carrier has no least speed, and a crease at `t = 2/3` from a slow arc
     /// that bends to a fast one. The bound below it holds the slow arc's
-    /// curvature there. Red where the speed is the plain derivative's, which
-    /// is the fast arc's.
+    /// curvature there, and is a bound. Red where the speed is the plain
+    /// derivative's, which is the fast arc's.
     #[test]
     fn a_window_held_at_a_crease_reads_its_own_sides_speed() {
         let third = 1.0 / 3.0;
@@ -1653,7 +1726,7 @@ mod tests {
         // `C′ = (0.6, 0.6)` and `C″ = (0, 1.8)` at the slow arc's end.
         let true_there = 0.6 * 1.8 / (0.6 * 2.0_f64.sqrt()).powi(3);
         assert!(
-            bound >= true_there && bound < 10.0 * true_there,
+            bound >= true_there && bound.is_finite(),
             "{bound} against {true_there}"
         );
     }

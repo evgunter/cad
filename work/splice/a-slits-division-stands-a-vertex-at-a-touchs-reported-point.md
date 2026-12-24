@@ -4,6 +4,7 @@ kind: issue
 title: A slit's division stands a vertex at a touch's reported point, and later corner readings take tangents there
 status: open
 opened: 2026-12-24
+priority: P2
 ---
 
 Found by OVOID's `ovoid/meeting-kind` lane (2026-12-24), in its audit of

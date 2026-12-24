@@ -58,7 +58,7 @@
 
 use geom_core::{Band, Decide, Point3, Vec3};
 
-use super::{Hit, Meeting, Root, Span};
+use super::{Hit, Meeting, Parting, Root, Span};
 
 /// The meeting at `point`, its places `on_a` and `on_b`, with the kind its
 /// candidate says (`super::kind`) and the tangents of what it solves
@@ -99,7 +99,11 @@ pub(super) fn meeting<T: geom::StoresFoot>(
             let t = beside_a_point(b, t, a.carrier().eval(a.at(Hit::End(end))));
             (on_a, Hit::On { t, margin })
         }
-        (Root::Contact { normal: n, .. }, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+        (
+            Root::Contact(Parting { normal: n, .. }),
+            Hit::On { t: s, margin },
+            Hit::On { t, margin: m },
+        ) => {
             let step = |[s, t]: [T; 2]| contact(a, b, (s, t), n);
             inside(T::carried([s, t], step), [margin, m])
         }
