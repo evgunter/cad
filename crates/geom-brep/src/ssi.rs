@@ -1649,16 +1649,12 @@ impl SsiError {
             Self::CertificateEscalated { limb, cause } => SsiDecision::Limb(*limb).end(cause),
             Self::CertificateLimb { limb, .. } => limb.check().end(RefusedArm::SignCertain(None)),
             // A carrier off its wall ends as limb 1's refusal of it does;
-            // an ambiguous branch in the tolerance's own lever; a seam in
-            // "not yet".
+            // an ambiguous branch in the tolerance's own lever.
             Self::WallImage(crate::WallImageStop::OffWall { .. }) => {
                 SsiLimb::OnLocus.check().end(RefusedArm::SignCertain(None))
             }
             Self::WallImage(crate::WallImageStop::AmbiguousBranch { .. }) => {
                 End::lever(crate::AMBIGUOUS_BRANCH_ENDING)
-            }
-            Self::WallImage(crate::WallImageStop::ClosedSide { .. }) => {
-                End::NotYet(RefusedArm::SignCertain(None))
             }
             // The search's one lever ([`OneArcRefusal::ending`]).
             Self::TubeNotOneArc { cause, .. } => cause.end(OneArcDoor::Search),
@@ -6110,10 +6106,6 @@ mod ending_tests {
                     t: 0.5,
                     apart: 7.8e-9,
                 }),
-            ),
-            (
-                "wall image, closed side",
-                SsiError::WallImage(crate::WallImageStop::ClosedSide { t: 0.25 }),
             ),
             (
                 "chart speed",
