@@ -240,12 +240,14 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     ///
     /// A spline's least speed is its net's over the whole carrier, so one
     /// place where it all but stops leaves none proved above zero anywhere.
-    /// There the arcs are read from the speed at `u`, `v`: over the
-    /// parameters `W = 2·reach/v` either side the speed changes by at most
-    /// `A·W`, `A` the bound on `|C″|` over them. Where that is under `v/2`
-    /// (`PairWalkRead::SpeedNear`) the speed is past `v/2` there, so they
-    /// cover `reach` metres, and the curvature is at most `A/(v/2)²`. Where
-    /// neither speed is proved, it reads the whole carrier's bound.
+    /// There the arcs are read from the speed at `u`, `v`, from the arcs' own
+    /// side: over the parameters `W = 2·reach/v` the speed changes by at most
+    /// `A·W`, `A` the bound on `|C″|` over them, since `C′` is continuous
+    /// across every knot that is no crease and `A` is not finite over one
+    /// that is. Where `A·W` is under `v/2` (`PairWalkRead::SpeedNear`) the
+    /// speed is past `v/2` over all of `W`, so `W` covers `reach` metres, and
+    /// the curvature is at most `A/(v/2)²` there. Where neither speed is
+    /// proved, it reads the whole carrier's bound.
     fn curvature_near(&self, u: T, reach: T, arcs: Arcs) -> T {
         let lo = geom::carrier_speed::speed_range(self.curve()).0.get();
         let run = |width: T| match arcs {
@@ -261,7 +263,12 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
                 self.curvature
             };
         }
-        let half = geom::carrier_speed::speed_at_any(self.curve(), u) * T::from_f64(0.5);
+        // From the arcs' own side: a crease at `u` turns the speed there.
+        let speed = match arcs {
+            Arcs::Around => geom::carrier_speed::speed_at_any(self.curve(), u),
+            Arcs::Toward(side) => self.curve().ders1_from(u, side).1.norm(),
+        };
+        let half = speed * T::from_f64(0.5);
         let width = reach / half;
         let bend = geom::carrier_speed::accel_hi_over(self.curve(), run(width));
         if prove(PairWalkRead::SpeedNear, Margin::of(half - bend * width)) == Ok(Sign::Positive) {
@@ -1538,6 +1545,41 @@ mod tests {
             );
         }
         bound.reach
+    }
+
+    /// **A window held at a crease reads its own side's speed**: three
+    /// quadratic arcs, the first turning back on itself, so that the whole
+    /// carrier has no least speed, and a crease at `t = 2/3` from a slow arc
+    /// that bends to a fast one. The bound below it holds the slow arc's
+    /// curvature there. Red where the speed is the plain derivative's, which
+    /// is the fast arc's.
+    #[test]
+    fn a_window_held_at_a_crease_reads_its_own_sides_speed() {
+        let third = 1.0 / 3.0;
+        let (one, two) = (third, 2.0 * third);
+        let knots = vec![0.0, 0.0, 0.0, one, one, two, two, 1.0, 1.0, 1.0];
+        let net = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (0.0, 0.0),
+            (0.1, 0.0),
+            (0.2, 0.1),
+            (5.0, 0.1),
+            (10.0, 0.0),
+        ];
+        let net = net.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+        let c = geom::NurbsCurve3::new(knots, net, vec![1.0; 7]).unwrap();
+        let c = Curve3::Nurbs(std::sync::Arc::new(c));
+        let span = Span::new(&c, (0.4, two));
+        let below = super::Arcs::Toward(geom::ParamSide::Below);
+        let bound = Read::of(&span).curvature_near(two, 1e-6, below);
+        // `C′ = (0.6, 0.6)` and `C″ = (0, 1.8)` at the slow arc's end.
+        let true_there = 0.6 * 1.8 / (0.6 * 2.0_f64.sqrt()).powi(3);
+        assert!(
+            bound >= true_there && bound < 10.0 * true_there,
+            "{bound} against {true_there}"
+        );
     }
 
     /// **A polished parameter within the band of its span's end is that
