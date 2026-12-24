@@ -640,7 +640,7 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
     others: &[EdgeKey],
     band: Band,
 ) -> bool {
-    use crate::{LoopTurnRead, loop_winding::CHOICES};
+    use crate::LoopTurnRead;
     use geom_core::k_stats::{Pick, steer};
     let read = |e| read(body, e, band, &mut Vec::new());
     let Some(own) = read(edge) else {
@@ -657,7 +657,7 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
     let after = |&a: &T, &b: &T| {
         let past = Margin::metered(a - b, speed);
         Ok::<_, core::convert::Infallible>(
-            steer(LoopTurnRead::Along, past, CHOICES) == Pick::Positive,
+            steer(LoopTurnRead::Along, past, "F65") == Pick::Positive,
         )
     };
     let Ok(()) = geom_brep::order::insertion_sort_by(&mut places, after);

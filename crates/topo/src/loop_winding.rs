@@ -129,7 +129,6 @@ use crate::null::EdgeExtent;
 
 pub(crate) mod turn;
 
-pub(crate) use turn::CHOICES;
 use turn::{LoopTurnEdge, LoopTurnUnread, Region, Side};
 
 geom_core::decisions! {

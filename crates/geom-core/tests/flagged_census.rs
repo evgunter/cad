@@ -109,13 +109,14 @@ struct Door {
 /// ledger row: each must be one ([`home_doors`] refuses a stale entry).
 /// `new` is the mark sites' constructors (`QuerySite`, `TestSite`), whose
 /// `words` say what a site asks; `one_sided`, `prove_one_sided`, `proved`,
-/// `step` and `supersede` take a site's `why`, an argument in words and no row.
-const NON_ROW_DOORS: [&str; 7] = [
+/// `reading`, `step` and `supersede` take a site's `why`, an argument in words and no row.
+const NON_ROW_DOORS: [&str; 8] = [
     "one_sided",
     "identity_pass_set",
     "new",
     "prove_one_sided",
     "proved",
+    "reading",
     "step",
     "supersede",
 ];
@@ -652,7 +653,8 @@ fn shipped_scanned() -> &'static [Scanned<'static>] {
 
 #[test]
 fn every_shipped_site_cites_a_ledger_row_that_exists() {
-    let hits = door_sites_in(shipped_scanned(), &shipped_doors());
+    let doors = shipped_doors();
+    let hits = door_sites_in(shipped_scanned(), &doors);
     let audit = crates_root()
         .parent()
         .expect("workspace root")
@@ -689,6 +691,7 @@ fn every_shipped_site_cites_a_ledger_row_that_exists() {
             rows
         );
     }
+    every_pick_is_of_the_kind_its_row_states(&doors, &text);
 }
 
 /// **The doors of a pick off the record, and the kind each says its pick
@@ -747,10 +750,9 @@ fn kinds_unmatched(sites: &[(&'static str, String)], ledger: &[(String, String)]
 /// row that a `respell` cites says that its candidates are one value, a row
 /// that a `steer` cites that its pick steers a search, and a row that says
 /// either is cited so. It checks that the claim is made, and not that it is
-/// true.
-#[test]
-fn every_pick_off_the_record_is_of_the_kind_its_row_states() {
-    let doors = shipped_doors();
+/// true. Asked by [`every_shipped_site_cites_a_ledger_row_that_exists`],
+/// which pays for the scan.
+fn every_pick_is_of_the_kind_its_row_states(doors: &[Door], ledger: &str) {
     let sites: Vec<(&'static str, String)> = PICK_KINDS
         .iter()
         .flat_map(|&(name, kind)| {
@@ -765,18 +767,8 @@ fn every_pick_off_the_record_is_of_the_kind_its_row_states() {
         sites.len() > PICK_KINDS.len(),
         "the picks' sites are read: {sites:?}"
     );
-    let audit = crates_root()
-        .parent()
-        .expect("workspace root")
-        .join("docs/predicate-dimension-audit.md");
-    let text = std::fs::read_to_string(&audit).expect("readable predicate-dimension audit");
-    let wrong = kinds_unmatched(&sites, &ledger_rows(&text));
-    assert!(
-        wrong.is_empty(),
-        "{}:\n{}",
-        audit.display(),
-        wrong.join("\n")
-    );
+    let wrong = kinds_unmatched(&sites, &ledger_rows(ledger));
+    assert!(wrong.is_empty(), "the ledger:\n{}", wrong.join("\n"));
 }
 
 /// The reading of the kinds, on a planted ledger: each way that a door and
