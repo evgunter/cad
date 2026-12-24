@@ -421,7 +421,7 @@ fn below_the_floor() -> Band {
 /// Limb 2's kernel limit on `got`: its operand, bound, stop and extent.
 fn kernel_limit(
     got: &Result<EdgeCurve<f64>, CertifyError>,
-) -> Option<(geom::SurfaceKind, f64, geom_brep::HullStop, f64)> {
+) -> Option<(geom::SurfaceKind, f64, geom_brep::BoundStop, f64)> {
     match got {
         Err(CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit {
             operand,
@@ -503,7 +503,7 @@ fn an_edge_across_the_box_refuses_as_the_kernel_limit_by_its_ends() {
         panic!("the kernel's limit: {got:?}");
     };
     assert_eq!(operand, geom::SurfaceKind::Plane);
-    assert_eq!(stop, geom_brep::HullStop::End);
+    assert_eq!(stop, geom_brep::BoundStop::End);
     assert!(
         bound > below_the_floor().zero(),
         "the bound does not clear the band: {bound:e}"
@@ -559,7 +559,7 @@ fn a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work() {
     );
     let got = certify(&torus, &bitangent, &outer, (0.25, 1.75), fine_band());
     let stop = kernel_limit(&got).map(|(_, _, stop, _)| stop);
-    assert_eq!(stop, Some(geom_brep::HullStop::Work), "{got:?}");
+    assert_eq!(stop, Some(geom_brep::BoundStop::Work), "{got:?}");
     let ending = got
         .unwrap_err()
         .ending(geom_brep::recourse::Reading::Build)

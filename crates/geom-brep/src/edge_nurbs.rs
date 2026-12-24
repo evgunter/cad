@@ -98,8 +98,8 @@ use geom_core::decision::Escalation;
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
-    Band, Bounds, Decide, Decided, Ends, Indeterminate, MarginDiag, Point2, Point3, Readable, Real,
-    Sign, Vec3,
+    Band, Bounds, Decide, Decided, Ends, ErrorTextReading, Indeterminate, MarginDiag, Point2,
+    Point3, Readable, Real, Sign, Vec3,
 };
 
 use crate::carrier_net::widest;
@@ -445,7 +445,7 @@ pub(crate) const PCURVE_FIT_REFUSAL: &str = "the chart image could not be interp
      chain's strictly ascending parameters the interpolation refuses only a foot it \
      cannot take (a non-finite one) or a collocation system it cannot solve";
 
-pub use crate::recourse::{CARRIER_DOMAIN_RECOURSE, HullStop};
+pub use crate::recourse::{BoundStop, CARRIER_DOMAIN_RECOURSE};
 
 /// The chart image could not be re-expressed on the carrier's own
 /// parameter domain `[lo, hi]`: the domain door
@@ -2693,38 +2693,37 @@ fn free_residual<T: Decide>(
     }
 }
 
-/// **A line's end not decided against a plane**, its enclosure reaching
-/// zero and past the band ([`crate::within_band`]'s reading of the pair):
-/// an upper bound, which says nothing about the input, told as limb 2 tells
-/// its own ([`limb2`]). At an enclosure scalar it is undecided at this input
+/// **A line's end not decided against a plane**, its enclosure holding zero
+/// and reaching past the band ([`crate::within_band`]'s reading of the
+/// pair): an upper bound, which says nothing about the input. At an
+/// enclosure scalar it is undecided at this input
 /// ([`AnalyticRung3Refusal::Stalled`]), and a smaller box is the remedy. At
-/// a point scalar it is the kernel's limit, by the end's own width: `reach`
-/// is the far side of the distance's enclosure, `width` the height's own
-/// width, and there is nothing to halve. An end with no finite enclosure
-/// there is no width of rounding: the line over `span` has none, and is
-/// refused as limb 2 refuses such a carrier.
+/// a point scalar it is the kernel's limit, by the end's own width, and
+/// there is nothing to halve. `cause` tells the end's distance, `height` its
+/// signed height, and `extent` the span's length.
 pub(crate) fn end_undecided<T: Decide>(
     operand: geom::SurfaceKind,
     cause: Indeterminate,
-    (reach, width): (f64, f64),
-    (span, extent): ((f64, f64), f64),
+    height: MarginDiag,
+    extent: f64,
 ) -> AnalyticRung3Refusal {
     match T::WITNESS {
         geom_core::Witness::Exact => AnalyticRung3Refusal::Stalled { operand, cause },
-        geom_core::Witness::Inexact if !reach.is_finite() => {
-            AnalyticRung3Refusal::CarrierEnclosure(crate::CarrierEnclosureRefusal {
-                kind: geom::CurveKind::Line,
-                span,
-            })
+        geom_core::Witness::Inexact => {
+            let (lo, hi) = match height.diagnostic_f64_for_error_text() {
+                ErrorTextReading::Value(at) => (at, at),
+                ErrorTextReading::Enclosure { lo, hi } => (lo, hi),
+                ErrorTextReading::Invalid => (f64::NAN, f64::NAN),
+            };
+            AnalyticRung3Refusal::KernelLimit {
+                operand,
+                bound: hi.max(-lo),
+                margin: cause.margin,
+                stop: BoundStop::End,
+                width: hi - lo,
+                extent,
+            }
         }
-        geom_core::Witness::Inexact => AnalyticRung3Refusal::KernelLimit {
-            operand,
-            bound: reach,
-            margin: cause.margin,
-            stop: HullStop::End,
-            width,
-            extent,
-        },
     }
 }
 
@@ -2761,7 +2760,7 @@ fn upper_bound<T: Decide>(
     operand: geom::SurfaceKind,
     bound: f64,
     size: crate::pcurve_cache::projected::NetSize,
-    stop: HullStop,
+    stop: BoundStop,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let limit = |margin| AnalyticRung3Refusal::KernelLimit {
@@ -2862,38 +2861,39 @@ fn edge_piece<T: SpanLocate>(
 }
 
 /// The limbs the analytic rung-3 certificate decides, so the ones its
-/// refusals can name: limb 2 on [`analytic_rung3`]'s own bound and on
-/// its value at a break, and limb 3, which it asks the SSI certificate
+/// refusals can name: limb 2 on the bound of the carrier's distance and on
+/// its value at a point, and limb 3, which it asks the SSI certificate
 /// for alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rung3Limb {
     /// Limb 2: the carrier's certified distance bound from an operand.
     HullSup,
-    /// Limb 2 at a break of its composite: a certified lower bound on
-    /// the carrier's distance from an operand there, past the band's
-    /// zero, so no bound over a part holding the break can clear.
+    /// Limb 2 at a point of the carrier, a break of its composite or a
+    /// line's end against a plane: the carrier's distance from an operand
+    /// there, measured off zero.
     HullValue,
     /// Limb 3: the uniqueness tube.
     Tube,
 }
 
 impl Rung3Limb {
-    /// The limb's name, as [`SsiLimb::name`] gives the SSI limb this
-    /// one is (its check is not that limb's: [`Rung3Limb::check`]).
+    /// The limb's name. Limb 2's say what was read and not how, which is
+    /// the composite's bound for most carriers and a line's end against a
+    /// plane; the SSI limb of the same number reads a composite alone
+    /// ([`SsiLimb::name`]).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Self::HullSup => SsiLimb::HullSup,
-            Self::HullValue => SsiLimb::HullValue,
-            Self::Tube => SsiLimb::Tube,
+            Self::HullSup => "limb 2 (the carrier's distance, bounded over the edge)",
+            Self::HullValue => "limb 2 (the carrier's distance, measured at a point of it)",
+            Self::Tube => SsiLimb::Tube.name(),
         }
-        .name()
     }
 
     /// The certification check a refusal of this limb is a refused arm
     /// of: limb 2 here is the carrier's certified distance bound from an
     /// analytic operand, not the plane × NURBS lane's, and its value at
-    /// a break is that distance itself, measured.
+    /// a point is that distance itself, measured.
     #[must_use]
     pub fn check(self) -> CertCheck {
         match self {
@@ -2917,7 +2917,7 @@ impl Rung3Limb {
 )]
 pub enum AnalyticRung3Refusal {
     /// Limb 2's measured miss: the carrier's certified distance from
-    /// the operand at a break lies past the band
+    /// the operand at a point of it lies past the band
     /// ([`Rung3Limb::HullValue`]), so the carrier is off that surface
     /// there. The one definite refusal limb 2 makes.
     Limb {
@@ -2934,7 +2934,7 @@ pub enum AnalyticRung3Refusal {
     /// ends past the band's zero with no measured miss past it. An upper
     /// bound shows no miss, so this says nothing of the input; it says
     /// the certificate cannot get under the tolerance here. Its story
-    /// names the stop that ended the rounds ([`HullStop`]) and claims no
+    /// names what the bound stopped at ([`BoundStop`]) and claims no
     /// cause ([`AnalyticRung3Refusal::ending`]).
     KernelLimit {
         /// The operand the bound is from.
@@ -2943,19 +2943,22 @@ pub enum AnalyticRung3Refusal {
         bound: f64,
         /// The bound as the classifier saw it.
         margin: MarginDiag,
-        /// What ended limb 2's rounds.
-        stop: HullStop,
-        /// The carrier's own enclosure width in the operand's frame, in
-        /// metres ([`crate::carrier_net::CarrierNet::width`]).
+        /// What the bound stopped at.
+        stop: BoundStop,
+        /// How wide the enclosure is that the bound was read from, in
+        /// metres: the carrier's own in the operand's frame
+        /// ([`crate::carrier_net::CarrierNet::width`]), or the height of a
+        /// line's end over a plane.
         width: f64,
-        /// The extent the bound was read over: the diagonal of the
-        /// carrier's net's control box, in metres.
+        /// The extent the bound was read over, in metres: the diagonal of
+        /// the carrier's net's control box, or the length of a line's span.
         extent: f64,
     },
     /// **Limb 2 undecided at this input** — at an enclosure scalar, the
-    /// composite's enclosure `[0, upper]` of the carrier's distance from
-    /// the operand neither clears the band nor shows a measured miss
-    /// ([`limb2_enclosure_as`]). It claims no cause and no terminality: over
+    /// enclosure `[0, upper]` of the carrier's distance from the operand
+    /// neither clears the band nor shows a measured miss: the composite's
+    /// ([`limb2_enclosure_as`]), or a line's end's against a plane
+    /// ([`crate::within_band`]). It claims no cause and no terminality: over
     /// a parameter box a smaller box is the remedy and the drive bisects
     /// it (E6), its escalation on the node's log. A floor measured inside
     /// the band is not this: it escalates on the measured value
@@ -3225,7 +3228,7 @@ impl core::fmt::Display for AnalyticRung3Refusal {
             Self::Limb { operand, margin } => write!(
                 f,
                 "{} puts the carrier at least {margin:e} m from the {}, past the run \
-                 tolerance — the carrier leaves that surface between the schedule's samples",
+                 tolerance — the carrier leaves that surface there",
                 Rung3Limb::HullValue.name(),
                 operand.name()
             ),
@@ -3237,10 +3240,10 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 ..
             } => write!(
                 f,
-                "{} bounds the carrier's distance from the {} by {bound:e} m over {extent:e} m \
-                 of it, which does not clear the run tolerance; the carrier's own enclosure \
-                 width there is {width:e} m, and an upper bound shows no miss, so the \
-                 certificate cannot show the carrier stays on that surface at this tolerance",
+                "{} is at most {bound:e} m from the {} over {extent:e} m of the carrier, which \
+                 does not clear the run tolerance; the enclosure it was read from is {width:e} m \
+                 wide, and an upper bound shows no miss, so the certificate cannot show the \
+                 carrier stays on that surface at this tolerance",
                 Rung3Limb::HullSup.name(),
                 operand.name()
             ),
@@ -4958,9 +4961,9 @@ mod tests {
     /// **Both ends of a line are asked.** The line crosses the plane at its
     /// origin at every member of the box, where its height is wide only as
     /// numbers, and leaves it by `1e-10` a metre: over 9 m it lies in the
-    /// plane, and at 11 m it is `1.1e-9` off, past the band's zero, whichever
-    /// end that is. Red with either end left out ([`crate::within_band`]'s
-    /// first stage).
+    /// plane, and at 11 m it is `1.1e-9` off at every member, in the band's
+    /// gap, whichever end that is. Red with either end left out, or with
+    /// the gap asked of the wide number ([`crate::within_band`]).
     #[test]
     fn a_line_leaving_its_plane_slowly_is_read_at_both_ends() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
@@ -4984,10 +4987,15 @@ mod tests {
         assert_eq!(along(1e-10, (0.0, 9.0)), Ok(()));
         for run in [(0.0, 11.0), (-11.0, 0.0)] {
             let far = along(1e-10, run);
-            assert!(
-                matches!(far, Err(AnalyticRung3Refusal::Stalled { .. })),
-                "{far:?}"
-            );
+            let Err(AnalyticRung3Refusal::Escalated {
+                limb: Rung3Limb::HullValue,
+                cause,
+                ..
+            }) = far
+            else {
+                panic!("{far:?}");
+            };
+            assert!(cause.terminal_sliver, "{cause:?}");
         }
     }
 

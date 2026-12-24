@@ -2784,7 +2784,8 @@ impl MarginDiag {
     /// **Whether the reading reaches zero**: a value at it, or an
     /// enclosure from at or below it to at or above it. A question of the
     /// reading's sign, never its number; `false` where it was poisoned.
-    pub(crate) fn holds_zero(self) -> bool {
+    #[must_use]
+    pub fn holds_zero(self) -> bool {
         match self.0 {
             Reading::Value(m, ..) => m == 0.0,
             Reading::Enclosure { lo, hi, .. } => lo <= 0.0 && 0.0 <= hi,
@@ -3093,6 +3094,14 @@ impl MarginDiag {
             below: lo <= -band.escalate,
             above: hi >= band.escalate,
         }
+    }
+
+    /// **Whether the reading is a number, or lies between two**: `false`
+    /// where it was poisoned, and where an enclosure's end is infinite, so
+    /// that nothing says how far off the quantity is.
+    #[must_use]
+    pub fn is_bounded(self) -> bool {
+        self.magnitudes().is_some_and(|(_, far)| far.is_finite())
     }
 
     /// The reading's nearer and farther distance from zero, or `None` for

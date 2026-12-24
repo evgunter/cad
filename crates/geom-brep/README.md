@@ -141,11 +141,15 @@ no tube is needed (`intersect::tube_bounds`).
   the same reason an enclosure that holds zero proves no bound, and is
   never read as a margin of zero.
 - **A line against a plane is asked at its two ends, and nowhere else.**
-  Its height over the plane is affine, so no point between the ends stands
-  further off than the further end. *Within*, *off* and every refusal are
-  read there, in certification arithmetic at every scalar. An end past the
-  band decides alone. Where the ends decide nothing, the refusal names the
-  end that no smaller box can decide, before one that a smaller box might.
+  At each member its height over the plane is affine, so no point between
+  the ends stands further off than the further end. *Within*, *off* and
+  every refusal are read there, in certification arithmetic at every
+  scalar. An end past the band decides alone. Where the ends decide
+  nothing, the refusal is final, one that no smaller box cures, only where
+  neither end can be past the band on a smaller box. Over a box the further end may
+  change from member to member. So a line that is *off* only at a point
+  between its ends may be refused over the whole box, and be answered over
+  a part of it.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.

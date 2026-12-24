@@ -1202,10 +1202,10 @@ pub const SSI_HULL_CUTS: usize = 1024;
 pub(crate) enum Subdivided<P = ()> {
     /// On the bound over the whole carrier, and what ended the rounds
     /// there: the bound cleared the band's zero
-    /// ([`crate::HullStop::Cleared`]), or the crate's stop rule ended
-    /// them first ([`crate::HullStop::Stall`], [`crate::HullStop::Work`]).
+    /// ([`crate::BoundStop::Cleared`]), or the crate's stop rule ended
+    /// them first ([`crate::BoundStop::Stall`], [`crate::BoundStop::Work`]).
     /// The hull is the round's with the lowest bound.
-    Bound(Hull<P>, crate::HullStop),
+    Bound(Hull<P>, crate::BoundStop),
     /// On a break whose value is certified past the band's zero.
     Value {
         hull: Hull<P>,
@@ -1231,7 +1231,7 @@ pub(crate) enum Subdivided<P = ()> {
 /// action of its own here: the next round halves the worst spans as any
 /// round does. Every round's bound is certified, so the limb is read on
 /// the lowest. That is a bound which stopped falling, not a floor; the
-/// stop that ended the rounds rides the result ([`crate::HullStop`]),
+/// stop that ended the rounds rides the result ([`crate::BoundStop`]),
 /// and a refusal on the bound names it.
 /// Every round's hull is the composite's own, cut from each Bézier segment's row
 /// ([`CurveCertData::with_breaks`], the surface residual's extra
@@ -1269,7 +1269,7 @@ pub(crate) fn subdivide<P, E>(
     hull: impl Fn(&[f64]) -> Result<Hull<P>, E>,
     band: Band,
 ) -> Result<Subdivided<P>, E> {
-    use crate::HullStop;
+    use crate::BoundStop;
     let mut cuts: Vec<f64> = Vec::new();
     let mut descent: Option<Descent<Hull<P>>> = None;
     let mut work = Counter::new(Allowed::fixed(Cap::new(
@@ -1282,7 +1282,7 @@ pub(crate) fn subdivide<P, E>(
     loop {
         let h = hull(&cuts)?;
         if clears(h.sup, band) {
-            return Ok(Subdivided::Bound(h, HullStop::Cleared));
+            return Ok(Subdivided::Bound(h, BoundStop::Cleared));
         }
         // Against a NURBS operand the value is the bound's own quantity
         // at a point, a bound on the miss and not the miss: past the
@@ -1308,8 +1308,8 @@ pub(crate) fn subdivide<P, E>(
         // rides the result for the refusal's story.
         if let Some(stop) = rounds.stop(exhausted, wall) {
             let stop = match stop {
-                Stop::Stall => HullStop::Stall,
-                Stop::Wall(()) => HullStop::Work,
+                Stop::Stall => BoundStop::Stall,
+                Stop::Wall(()) => BoundStop::Work,
             };
             return Ok(Subdivided::Bound(rounds.into_lowest().1, stop));
         }
@@ -5489,7 +5489,7 @@ mod tests {
     /// `bound(k)`, returning the bound it stopped on, how many hulls it
     /// built and the stop that ended the rounds.
     #[allow(clippy::panic)]
-    fn subdivided(bound: impl Fn(usize) -> f64) -> (f64, usize, crate::HullStop) {
+    fn subdivided(bound: impl Fn(usize) -> f64) -> (f64, usize, crate::BoundStop) {
         use super::{Subdivided, subdivide};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("{e}"));
         let calls = core::cell::Cell::new(0);
@@ -5513,7 +5513,7 @@ mod tests {
     /// a hull that clears says so.
     #[test]
     fn the_subdivision_stalls_on_two_idle_rounds_against_the_lowest_bound() {
-        use crate::HullStop::{Cleared, Stall};
+        use crate::BoundStop::{Cleared, Stall};
         assert_eq!(subdivided(|k| [1.0, 2.0, 1.5, 1e-12][k]), (1.0, 3, Stall));
         // One idle round is let pass.
         assert_eq!(
@@ -5535,7 +5535,7 @@ mod tests {
     fn a_run_of_unbounded_hulls_halves_until_the_cuts_are_spent() {
         assert_eq!(
             subdivided(|_| f64::INFINITY),
-            (f64::INFINITY, 12, crate::HullStop::Work)
+            (f64::INFINITY, 12, crate::BoundStop::Work)
         );
     }
 
@@ -8999,7 +8999,7 @@ mod tests {
             let mut at = super::Refused::default();
             let err = hull_limb::<Interval>(
                 arm,
-                Subdivided::Bound(hull, crate::HullStop::Stall),
+                Subdivided::Bound(hull, crate::BoundStop::Stall),
                 0.0,
                 band,
                 &mut at,
