@@ -422,3 +422,62 @@ fn moved_pieces<T: topo::AtRestPolicy + Decide>(
         pieces: moved,
     })))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Carry;
+    use crate::checks::at_rest as a;
+    use std::sync::Arc;
+
+    /// **A family's members' findings are put together by the rule a
+    /// report reads them by**: a part whose list holds two equal rows has
+    /// two in a family of its copies, and the members after the first add
+    /// none.
+    ///
+    /// Two equal rows are two findings of one census that name no entity,
+    /// or door rows; a document that yields them is not at hand, so the
+    /// rows are written here.
+    ///
+    /// *Breaks if* `of_family` drops a row for equalling one of its own
+    /// list.
+    #[test]
+    fn a_family_keeps_two_equal_findings_of_one_part() {
+        let doc = Arc::new(crate::ProfileDoc::empty_derived(
+            "two-equal-findings",
+            geom_core::Tol::witness(),
+        ));
+        let route = a::Route {
+            through: crate::RecipeNodeId::new(0, 1),
+            of: doc.id(),
+            via: Vec::new(),
+        };
+        let pin = crate::ContentPin([7; 32]);
+        let unread = a::CarriedAtRestFinding {
+            route: route.clone(),
+            pin,
+            read: crate::VarId::WORLD,
+            finding: a::AtRestEvidence::NoLane(topo::ValidationError::NegativeVolume {
+                solid: topo::SolidKey::default(),
+            }),
+            held: Arc::default(),
+        };
+        let rows = a::CarriedCoincidenceRows {
+            route,
+            pin,
+            rows: a::DocRows {
+                doc: a::PinnedDoc::forged(doc),
+                sets: Arc::from([]),
+            },
+        };
+        let member = Carry::<f64> {
+            findings: Arc::new(a::CarriedFindings {
+                interference: Vec::new(),
+                at_rest: vec![unread.clone(), unread],
+                coincidences: vec![rows.clone(), rows],
+            }),
+            ..Carry::default()
+        };
+        let family = Carry::of_family(vec![member.clone(), member.clone(), member.clone()]);
+        assert_eq!(family.findings, member.findings);
+    }
+}

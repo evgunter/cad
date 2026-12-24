@@ -313,8 +313,10 @@ fn part_two_pairs(kind: &str) -> ProfileDoc {
 /// an instance that is a family among them: a part of two `⊔`s over one
 /// pair, and a part of two pairs under one `⊔`.
 ///
-/// *Breaks if* two equal findings of one part are taken for one, in a
-/// document's report or where a family puts its members' together.
+/// *Breaks if* an overlap crosses without the `⊔` that found it and a
+/// family drops a finding equal to one it holds: the family of the part
+/// with two `⊔`s then reports one. (The family's rule alone is held by
+/// `eval::carry::tests::a_family_keeps_two_equal_findings_of_one_part`.)
 #[test]
 fn a_part_of_two_equal_findings_has_two_in_every_host() {
     let mut wrong = Vec::new();
