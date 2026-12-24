@@ -406,7 +406,11 @@ fn verb_spelling(verb: Verb) -> Spelling {
         Verb::Cusp => Bound(&["PathDirectedPoint.cusp"]),
         Verb::Turn => Bound(&["PathDirectedPoint.turn"]),
         Verb::Line => Bound(&["PathDirected.line"]),
-        Verb::LineTo => Bound(&["PathPoint.line_to", "PathDirectedPoint.line_to"]),
+        Verb::LineTo => Bound(&[
+            "PathPoint.line_to",
+            "PathDirectedPoint.line_to",
+            "PathDirected.line_to",
+        ]),
         // The declared point-target continuation reaches the Rust
         // authoring algebra and, since the seam's declared arrival
         // landed, the DOCUMENT and PERSISTED vocabularies too. What it

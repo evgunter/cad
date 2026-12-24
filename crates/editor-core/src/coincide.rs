@@ -1603,8 +1603,8 @@ fn swept_tangent(
 /// by its place in [`crate::DrawnOn::faces`]: the leg of the step after
 /// an [`crate::ProgramStep::AlongTrace`], at the crossing the step
 /// before that ran onto. The profile's lattice admits after a director
-/// only a leg that departs along it (a line, or an arc tangent to it),
-/// so the leg's heading at the crossing is the trace's tangent. `None`
+/// only a leg that departs along it, by construction or as the replay
+/// checks a leg aimed at a point, so the leg's heading at the crossing is the trace's tangent. `None`
 /// for any other piece.
 fn leaves_along_a_trace(
     program: &crate::ProfileProgram,

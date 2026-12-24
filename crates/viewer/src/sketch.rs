@@ -3647,8 +3647,9 @@ pub fn placed_step(
 ///   the open end of a chain, a quarter turn left off the leg it ends
 ///   and as long (along `+x` off a lone `at`), so legs picked one after
 ///   another draw a square — the last of them closing on the start,
-///   [`Target::Start`], where it lands there. A `continue_to` runs on
-///   along the heading, the one ray it may land on.
+///   [`Target::Start`], where it lands there. A `continue_to`,
+///   and a `line_to` after a direction, runs on along the heading, the
+///   one ray it may land on.
 /// - A chain's first `at`, and a complete loop: on the origin, or the
 ///   middle of `within` (the profile's drawn extent).
 /// - A length, a radius, a corner: the leg it sits on, or the loop's or
@@ -4044,7 +4045,11 @@ impl Site {
         let size = grid.size(placing.share * self.size());
         let left = placing.side > 0.0;
         let side = if left { ArcSide::Left } else { ArcSide::Right };
-        let ahead = matches!(step, Step::ContinueTo(_));
+        let ahead = match step {
+            Step::ContinueTo(_) => true,
+            Step::LineTo(_) => self.bound,
+            _ => false,
+        };
         let target = self.target(placing, ahead);
         // The end's coordinates, for what is placed against it.
         let point = |nth: usize, at: &mut Target<f64>| {
@@ -5208,6 +5213,49 @@ mod tests {
             "whole and valid: {:?}",
             drawn.hold().map(|h| h.to_string())
         );
+    }
+
+    /// **A `line to` picked after a direction lands on that direction's
+    /// ray**, wherever the heading points: a side that leaves an arc
+    /// smoothly, off the arc's level end and off a slanted one, and a leg
+    /// along a written angle. The chain draws to its end, the `line to`
+    /// where the pen heads.
+    #[test]
+    fn a_line_to_picked_after_a_direction_runs_along_it() {
+        let tol = Tol::witness();
+        let arc = |to: (f64, f64)| {
+            vec![
+                Step::At(Point2::new(0.0, 0.0)),
+                line_to(0.03, 0.0),
+                Step::Tangent,
+                Step::TangentArcTo(Target::Point(Point2::new(to.0, to.1))),
+                Step::Tangent,
+            ]
+        };
+        for mut steps in [
+            arc((0.03, 0.015)),
+            arc((0.04, 0.007)),
+            vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.7)],
+        ] {
+            let at = steps.len();
+            let state = super::tip_state_at(&steps, at, tol);
+            for notation in [Notation::CANONICAL, Notation::DEFAULT] {
+                steps.truncate(at);
+                steps.push(super::placed_step(
+                    (Verb::LineTo, state),
+                    None,
+                    (&steps, &[]),
+                    None,
+                    notation,
+                    tol,
+                ));
+                assert_eq!(
+                    super::tip_state_at(&steps, at + 1, tol),
+                    Some(TipState::DirectedPoint),
+                    "{steps:?}"
+                );
+            }
+        }
     }
 
     /// **A step whose verb is changed keeps every number both verbs

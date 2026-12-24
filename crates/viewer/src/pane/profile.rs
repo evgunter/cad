@@ -3377,7 +3377,7 @@ mod tests {
 
     /// **A chain with an unclosable tip draws the legs before it, and
     /// the editor says that tip's own sentence, quietly** — at every
-    /// state no `line_to` leaves, as the lattice table lists them. What
+    /// state no straight close leaves freely ([`test_support::unclosable_tips`]). What
     /// is painted under the step list is the end-of-program refusal at
     /// the tip, in the weak voice; never a close the tip cannot take.
     ///

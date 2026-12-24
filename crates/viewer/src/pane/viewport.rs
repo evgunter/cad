@@ -5955,8 +5955,8 @@ mod tests {
     }
 
     /// **A chain with an unclosable tip is painted as the legs before
-    /// it, going on** — at every state no `line_to` leaves, as the
-    /// lattice table lists them. The steps that put the tip there are
+    /// it, going on** — at every state no straight close leaves freely
+    /// ([`crate::test_support::unclosable_tips`]). The steps that put the tip there are
     /// not a leg anybody can draw yet, so what is painted is the two
     /// legs, not a leg back to the start, and the tip keeps its
     /// arrowhead: the chain is unfinished, not refused.
