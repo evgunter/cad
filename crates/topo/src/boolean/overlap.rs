@@ -368,15 +368,17 @@ pub enum RegionMeets {
     Area,
 }
 
-/// **What [`region_meeting`] read of two regions.**
+/// **What [`region_meeting`] read of two regions.** It is asked a question
+/// ([`Self::at_least`]) and shows no value to read past one: two regions of
+/// which nothing was decided are not two that are apart.
 #[derive(Clone, Debug)]
 pub struct RegionMeeting {
     /// The most that some reading decides.
-    pub least: RegionMeets,
+    pub(super) least: RegionMeets,
     /// The reading that might have said more and gave no verdict, the
     /// highest-ranked where several did
     /// ([`geom_core::ladder::Evidence`]).
-    pub undecided: Option<OverlapRefusal>,
+    pub(super) undecided: Option<OverlapRefusal>,
 }
 
 impl RegionMeeting {

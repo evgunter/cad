@@ -503,10 +503,20 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     ///   edge longer than the stretch, and a split leaves the old key to
     ///   one of its pieces.
     ///
-    /// An answer in band, or one the kernel cannot read, is left open. The
-    /// walls only grow as open answers are taken for yes, so they are read
-    /// with every one taken for no and with every one taken for yes, and an
-    /// open answer matters only where the two differ.
+    /// An answer in band, or one the kernel cannot read, is left open, and
+    /// matters only where the walls read with every open answer taken for no
+    /// and with every one taken for yes differ. Those two readings are enough
+    /// because a yes of either kind adds walls and takes none away:
+    ///
+    /// - A link joins two obstacles into one that borders every boundary that
+    ///   either did. So one that divided still divides, each boundary still
+    ///   meets it along the same edges, and one that did not may now.
+    /// - A border adds one boundary edge to what an obstacle meets. So the
+    ///   obstacle divides if it did before, and the walls that it gave stand
+    ///   beside the new one.
+    ///
+    /// So the walls under any mix of answers hold the first reading's and lie
+    /// within the second's, and where those two are equal every mix gives them.
     ///
     /// # Errors
     ///
@@ -876,9 +886,12 @@ fn group<W: Ord, I: Copy>(walls: Vec<BTreeSet<W>>, items: &[I]) -> BTreeMap<Vec<
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::Obstacles;
+    use geom_core::{Band, Tol};
     use std::collections::BTreeSet;
+    use topo::test_support::{brick, finished, prism_z};
     use topo::{EdgeKey, FaceKey};
 
     /// A stop that ends the walk at a key an earlier walk saw does not
@@ -892,5 +905,105 @@ mod tests {
         obstacles.split_from.extend([(e1, e2), (e2, e1)]);
         let mut seen = BTreeSet::new();
         obstacles.up_lineage(&topo::Body::<f64>::new(), e1, |up| !seen.insert(up));
+    }
+
+    /// **The order the discards are read in shows in no wall.** Two blocks
+    /// touch under a third, `m`, which is folded between them, and a U round
+    /// them makes their tops one face, cut in two by `m` and a bar. So one
+    /// obstacle is made of regions that several steps lost. The walls are
+    /// read with the discards rotated every way, and reversed.
+    #[test]
+    fn the_walls_do_not_depend_on_the_order_the_discards_are_read_in() {
+        let tol = Tol::witness();
+        let block = |x, y, z| finished("a block", brick::<f64>(x, y, z, tol), tol);
+        let ring = [
+            (-1.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 3.0),
+            (2.0, 3.0),
+            (2.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 4.0),
+            (-1.0, 4.0),
+        ];
+        let bodies = [
+            block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
+            block((0.5, 1.5), (-0.5, 1.5), (-0.5, 1.5)),
+            block((1.0, 2.0), (0.0, 1.0), (0.0, 1.0)),
+            finished("the U", prism_z::<f64>(&ring, 0.0, 1.0, tol).body, tol),
+            block((0.9, 1.1), (2.5, 4.5), (0.5, 1.5)),
+        ];
+        let members: Vec<topo::NaryMember<'_, f64>> = (0..)
+            .zip(&bodies)
+            .map(|(rank, body)| topo::NaryMember { body, rank })
+            .collect();
+        let run = topo::nary_boolean(
+            topo::NaryOp::Union,
+            &members,
+            topo::SweepStrategy::Realized,
+            tol,
+        );
+        assert!(matches!(run.end, topo::NaryEnd::Built), "{:?}", run.end);
+        let mut obstacles = Obstacles::<topo::MemberFace, f64>::new();
+        for step in &run.steps {
+            let lost = |row| Ok(step.holdings.lost(row).unwrap().faces().unwrap().clone());
+            let out = &step.body;
+            obstacles
+                .record(&out.naming, &out.lost, &out.body, lost)
+                .unwrap();
+        }
+        let last = run.steps.last().unwrap();
+        let body = &last.body.body;
+        // The two tops at z = 1: of the finished faces, those that hold area
+        // of the U's top.
+        let top = bodies[3]
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                matches!(bodies[3].face_surface(f), Ok(topo::Surface::Plane { frame, .. })
+                if frame.origin().z > 0.5 && frame.axis().z.abs() > 0.5)
+            })
+            .unwrap();
+        let held_by = |f| last.holdings.of(f).unwrap().faces().unwrap();
+        let tops: Vec<FaceKey> = body
+            .faces()
+            .map(|(f, _)| f)
+            .filter(|&f| held_by(f).contains(&(3, top)))
+            .collect();
+        assert_eq!(tops.len(), 2, "the top is in two pieces");
+        let held = tops.iter().flat_map(|&f| held_by(f)).copied().collect();
+        let band = Band::linear(tol).unwrap();
+        let walls = |obstacles: &Obstacles<_, _>| {
+            obstacles.held_walls(body, &held, &tops, band, Ok).unwrap()
+        };
+        let n = obstacles.discards.len();
+        assert!(
+            obstacles.lost_by(&held).len() >= 3,
+            "several steps lost region of the top"
+        );
+        let want = walls(&obstacles);
+        assert!(
+            want.iter().all(|w| w.len() == 2),
+            "each piece meets `m` and the bar: {want:?}"
+        );
+        for reversed in [false, true] {
+            if reversed {
+                obstacles.discards.reverse();
+                for at in obstacles.by_parent.values_mut().flatten() {
+                    *at = n - 1 - *at;
+                }
+            }
+            for turn in 0..n {
+                assert_eq!(
+                    walls(&obstacles),
+                    want,
+                    "reversed {reversed}, turned {turn}"
+                );
+                obstacles.discards.rotate_left(1);
+                for at in obstacles.by_parent.values_mut().flatten() {
+                    *at = (*at + n - 1) % n;
+                }
+            }
+        }
     }
 }
