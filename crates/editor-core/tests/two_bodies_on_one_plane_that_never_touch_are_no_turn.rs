@@ -1,9 +1,7 @@
 //! **Two bodies side by side on one plane, touching at no member**: a block
 //! and a three-sided prism beside its corner, their tops and floors on one
 //! carrier each, slid over a box of parameters at whose far end their
-//! bounding boxes miss. The glue door reads such a pair on its carriers
-//! alone, so where the boxes meet over a leaf and not at its nominal the
-//! pair is unread there, and the leaf is split: nothing turned.
+//! bounding boxes miss.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{desc, insert, len, slid, step};
@@ -72,16 +70,14 @@ fn side_by_side(gap: f64, half: f64) -> ProfileDoc {
     doc
 }
 
-/// **Slid by less than the gap, the box certifies whole. Slid past it, no
-/// leaf is a turn**: where the bounding boxes meet at every member of a leaf
-/// and miss at the nominal, the kernel does glue the pair, so the leaf's
-/// record is another than its witness's, and it is undecided at every width
-/// (`work/oneround/a-face-the-other-operand-never-touches-is-moved-onto-its-plane-where-their-boxes-meet.md`,
-/// whose cure certifies these too). Red where the glue door answers that such
-/// a pair stands: each leaf is then refused as a turn.
+/// **No leaf is a turn, and the box certifies on both sides of the slide at
+/// which the bounding boxes part.** What the budget takes is beside that
+/// slide, where a corner of the prism crosses the plane of a wall it stands
+/// clear of. Red where the glue door glues the two tops, whose faces never
+/// meet: each such leaf is then refused as a turn.
 #[test]
 fn two_bodies_that_never_touch_are_no_turn() {
-    for (half, certified, undecided) in [(5e-4, 1, 0), (5e-3, 3, 13)] {
+    for (half, certified, undecided) in [(5e-4, 1, 0), (5e-3, 7, 9)] {
         let doc = side_by_side(1e-3, half);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let config = DriveConfig {

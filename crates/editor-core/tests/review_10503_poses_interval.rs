@@ -124,8 +124,8 @@ fn an_intersect_whose_first_two_members_stand_apart_holds_its_record() {
 /// The slotted block and the arm of
 /// `work/oneround/a-face-the-other-operand-never-touches-…`, the arm's far
 /// corner past the slot by `by`: how many of the result's tops lie on the
-/// arm's plane, and the union's record.
-fn arm_on_a_slotted_block<T: AtRestPolicy + Decide + Bounds>(by: T) -> (usize, Recorded) {
+/// arm's plane.
+fn arm_on_a_slotted_block(by: f64) -> usize {
     let tol = Tol::witness();
     let block = [(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)];
     let slot = [(1.0, -1.0), (2.0, -1.0), (2.0, 4.0), (1.0, 4.0)];
@@ -136,10 +136,7 @@ fn arm_on_a_slotted_block<T: AtRestPolicy + Decide + Bounds>(by: T) -> (usize, R
     let Ok(BooleanResult::Body(block)) = topo::subtract(&block, &slot, tol) else {
         panic!("the slot is cut");
     };
-    let bracket = Bracket::open();
-    let built = topo::union(&arm, &block.body, tol);
-    let record = bracket.finish();
-    let moved = match built {
+    match topo::union(&arm, &block.body, tol) {
         Ok(BooleanResult::Body(union)) => {
             let mut tops: Vec<_> = union.body.face_views().collect();
             tops.retain(|f| match f.expect_plane_height() {
@@ -149,8 +146,7 @@ fn arm_on_a_slotted_block<T: AtRestPolicy + Decide + Bounds>(by: T) -> (usize, R
             tops.len()
         }
         _ => 0,
-    };
-    (moved, record)
+    }
 }
 
 /// The height of a level plane's origin.
@@ -168,16 +164,11 @@ impl<T: AtRestPolicy + Decide + Bounds> Height for topo::FaceView<'_, T> {
     }
 }
 
-/// **No leaf certifies over members of which one's untouched top is moved
-/// onto the arm's plane and another's is not**: at `f64` the second top moves
-/// as soon as the arm's box reaches it. A box that holds both is refused:
-/// the pair the glue door reads on one carrier stands in the leaf.
+/// **A top that the arm never touches stays on its own plane**, whichever
+/// side of the slide at which the arm's box comes to reach it. Red where the
+/// glue door glues two faces of one plane as soon as their boxes meet.
 #[test]
-fn a_leaf_over_a_face_the_glue_door_moves_is_not_its_witness() {
-    let (kept, short) = arm_on_a_slotted_block(-1e-7);
-    let (moved, _) = arm_on_a_slotted_block(1e-7);
-    assert_eq!((kept, moved), (1, 2), "the tops on the arm's plane");
-    // A leaf that holds both sides of the turn.
-    let leaf = over(-1e-7, 3e-7, |by| arm_on_a_slotted_block(by).1);
-    assert!(!leaf.escalations.is_empty() || row(&leaf) != row(&short));
+fn a_top_the_arm_never_touches_stays_on_its_plane() {
+    let tops = [-1e-7, 1e-7].map(arm_on_a_slotted_block);
+    assert_eq!(tops, [1, 1], "the tops on the arm's plane");
 }
