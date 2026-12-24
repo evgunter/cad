@@ -1,0 +1,39 @@
+---
+id: a-sketch-holds-text-in-a-font-that-the-document-carries
+kind: unit
+title: A sketch holds text: a string in a font that the document carries, drawn beside its other loops
+status: parked
+opened: 2026-12-24
+priority: P0
+cost: H
+parent: a-word-cannot-be-engraved-or-embossed
+blocked_on: [a-published-font-reader-runs-in-the-kernel-and-answers-alike-everywhere, a-word-sketched-as-one-profile-refuses-multiple-outer-loops]
+---
+
+`docs/DESIGN.md` `[variables.text]` and `[variables.kinds]`, and the
+profile README's V4: the kinds `Text` and `Font`, and an entry in a
+sketch's list of loops that stores the string, the font, the height of a
+capital and where it stands. It is drawn by the font reader
+(`a-published-font-reader-runs-in-the-kernel-and-answers-alike-everywhere`),
+in Rust, in a document and from Python.
+
+- **A font comes in through a door** that cuts it down to the characters
+  that its author asks for, and names the current reader. A font whose
+  own licence bits forbid embedding refuses, by name.
+- **Overlapping outlines within one word** are one filled region by the
+  font's rule (nonzero winding). Straight outlines alone are built here:
+  a letter with a curve refuses until
+  `a-letter-of-curves-is-drawn-as-its-font-states-it`.
+- **A font of straight lines** ships with the program, so that the first
+  words can be written before curves are.
+- Names of a letter's pieces hold when another letter of the string is
+  edited, as far as the string itself says which letter is which.
+
+## Done when
+
+A part number is engraved into a flat face and embossed on one, in Rust
+and from Python, saves and loads, and replays with no font on the
+machine. Editing the string rebuilds it, and a character that the font
+does not have refuses.
+
+**Review: single, full; letter H.**

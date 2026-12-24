@@ -231,6 +231,10 @@ mod part_product;
 mod part_product_carried;
 #[path = "part_product_review.rs"]
 mod part_product_review;
+#[path = "part_version.rs"]
+mod part_version;
+#[path = "part_version_review.rs"]
+mod part_version_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "path_steps.rs"]
@@ -357,6 +361,8 @@ mod web_files_review;
 mod whole_rim_pick;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "review_10254.rs"]
+mod review_10254;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

@@ -5,7 +5,7 @@
 //! ONE global chord direction (first→last control point), so any
 //! integral carrier whose tangent turns ≥ ~half a revolution away from
 //! its own chord reported a non-positive meter and every consumer
-//! (`nurbs_span_meter`, `split_edge`) escalated — the #222 frontier:
+//! (`geom_brep::CertifyRead::NurbsSpanMeter`, `split_edge`) escalated — the #222 frontier:
 //! helical sweep paths ≥ 0.5 turn refused while their speed never
 //! dropped. This suite is the unit's record:
 //!

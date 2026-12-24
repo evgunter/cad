@@ -1460,7 +1460,10 @@ class ClosedLoop:
     """A closed loop and the program that produced it."""
 
     @property
-    def vertex_count(self) -> int: ...
+    def vertex_count(self) -> int:
+        """How many vertices the drawn loop has. A loop written with a
+        formula is drawn only when the document evaluates it, and
+        raises ValueError."""
     @property
     def step_count(self) -> int: ...
     @property
@@ -1862,22 +1865,32 @@ class PathDirected:
 
 Start: Final[StartToken]
 
-def circle(centre: tuple[Length, Length], radius: Length) -> ClosedLoop: ...
+def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
+    """The whole circle as one step. Written in `Length`s it is drawn
+    here, and a refusal is raised here. With a `Var` or a `Formula`
+    among its arguments it is drawn when the document evaluates it, at
+    the values its variables hold then, so a radius that reads a
+    parameter follows every edit of it; `Node.profile` checks each
+    argument against its slot."""
 def circle_split(
-    centre: tuple[Length, Length],
-    radius: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    radius: _LengthArg,
     n: int,
-    phase: Angle,
-) -> ClosedLoop: ...
+    phase: _AngleArg,
+) -> ClosedLoop:
+    """The circle as `n` arcs of equal sweep, the first vertex at
+    `phase` from x. Its arguments are read as `circle`'s are; `n` is
+    structural, a plain integer."""
 def rectangle(
-    centre: tuple[Length, Length],
-    width: Length,
-    height: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    width: _LengthArg,
+    height: _LengthArg,
 ) -> ClosedLoop:
     """The axis-aligned rectangle as written: one step keeping its
     centre, width and height, lowered to four legs counterclockwise
     from the lower-left corner. Its sides are `Role.piece(0)` to
-    `Role.piece(3)`: bottom, right, top, left."""
+    `Role.piece(3)`: bottom, right, top, left. Its arguments are read
+    as `circle`'s are."""
 
 # --- a profile drawn on a frame, tracing faces --------------------------
 # A chain written in the document's own vocabulary: the document replays

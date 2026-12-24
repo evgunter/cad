@@ -75,7 +75,7 @@ fn stations(degree: usize) -> Vec<f64> {
 
 /// The ring's `(x, y)` control points as rows of a net closed in both
 /// channels: a tube of the ring's section swept round the ring at radius 3.
-fn doughnut() -> NurbsSurface<f64> {
+pub(crate) fn doughnut() -> NurbsSurface<f64> {
     let tube = tube();
     let ring: Vec<_> = tube.control().iter().step_by(2).copied().collect();
     let control = ring
@@ -90,7 +90,7 @@ fn doughnut() -> NurbsSurface<f64> {
 }
 
 /// The tube with its last column `gap` metres off its first, along `y`.
-fn tube_apart(gap: f64) -> NurbsSurface<f64> {
+pub(crate) fn tube_apart(gap: f64) -> NurbsSurface<f64> {
     let tube = tube();
     let mut control = tube.control().to_vec();
     for p in &mut control[16..] {
@@ -194,7 +194,7 @@ fn certify_enclosed(
 }
 
 /// The channels of a chart exchanged, and of a point in it.
-fn exchanged(
+pub(crate) fn exchanged(
     wall: &NurbsSurface<f64>,
     image: &NurbsCurve2<f64>,
 ) -> (NurbsSurface<f64>, NurbsCurve2<f64>) {
@@ -640,7 +640,7 @@ fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
 }
 
 /// The tube with its `u` over `[lo, hi]`, its bends at the quarters of it.
-fn tube_over((lo, hi): (f64, f64)) -> NurbsSurface<f64> {
+pub(crate) fn tube_over((lo, hi): (f64, f64)) -> NurbsSurface<f64> {
     let tube = tube();
     let at = |&x: &f64| if x == 1.0 { hi } else { lo + x * (hi - lo) };
     NurbsSurface::new(

@@ -1323,7 +1323,11 @@ fn a_cut_along_a_cylinders_axis_refuses_its_rims_tie_at_interval() {
     else {
         panic!("the join order refuses, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("split_join_order_u"), "{err:?}");
+    assert_eq!(
+        diag.predicate,
+        Some(topo::SplitOrderRead::OrderU.key()),
+        "{err:?}"
+    );
 }
 
 /// **A cut parallel to a cylinder's axis answers whichever axis the
@@ -1555,7 +1559,7 @@ fn the_anchors_interval_loss(scalar: &str, refusal: &impl core::fmt::Debug) -> b
     scalar == "Interval"
         && tol().eps() == 1e-12
         && text.contains("EndpointEnd")
-        && text.contains("carrier_endpoint_end")
+        && text.contains(geom_brep::CertifyRead::EndpointEnd.key())
         && text.contains("hi: 1.1102627088379286e-12")
 }
 

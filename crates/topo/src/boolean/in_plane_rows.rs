@@ -312,7 +312,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
 /// superseded by what it decides, so the frame's log holds none of them.
 ///
 /// Mutants: reading every piece by its midpoint refuses
-/// `bool_contact_vertex` `w/2` from a corner; splicing the corner read
+/// `ContainRead::Vertex` `w/2` from a corner; splicing the corner read
 /// with its escalations logs that `w/2`.
 #[test]
 fn a_short_piece_reads_at_its_corner() {

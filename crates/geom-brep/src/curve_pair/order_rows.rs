@@ -11,6 +11,7 @@ test_utils::gated_to![
     "crates/geom/src/carrier_speed.rs",
 ];
 
+use crate::curve_pair::pose::EdgePairPose;
 use core::f64::consts::{PI, TAU};
 
 use geom::Curve3;
@@ -381,7 +382,7 @@ fn a_gap_swing_beside_a_level_conic_reads_one_answer_in_either_order() {
 /// symmetrically, at `Interval`: the two `(A² − c₀²)/r²` tie, so their
 /// difference straddles zero. The choice is between two sound readings,
 /// taken off the log (ledger row F33); logged, it put
-/// `curve_pair_pose_across` in the escalation record on every run.
+/// `EdgePairPose::Across` in the escalation record on every run.
 #[test]
 fn a_tied_across_choice_records_no_escalation() {
     use geom_core::{Interval, k_stats::Bracket};
@@ -408,7 +409,7 @@ fn a_tied_across_choice_records_no_escalation() {
     assert!(
         rec.escalations
             .iter()
-            .all(|e| e.predicate() != "curve_pair_pose_across"),
+            .all(|e| e.predicate() != EdgePairPose::Across.key()),
         "the across choice recorded an escalation: {got:?}"
     );
 }
@@ -1232,7 +1233,7 @@ fn the_needle_tilted_on_a_half_decade_grid_reads_its_oracle_in_either_order() {
 /// circle's distance is read from the ellipse's harmonics posed about the
 /// circle's centre: their rounding charge, `ε·((|w| + a + b)² + r²)` with
 /// `|w| ≈ 10²`, is past the zero band per metre of the unit radius, and
-/// every piece about the touch refuses (`curve_pair_coplanar_sub_side`).
+/// every piece about the touch refuses (`EdgePairPose::CoplanarSubSide`).
 #[test]
 fn a_thin_ellipse_and_a_small_circle_touching_at_its_vertex_meet_once() {
     let at = needle_band();

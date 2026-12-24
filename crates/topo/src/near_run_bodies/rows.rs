@@ -102,7 +102,7 @@ const POSES: [Pose; 5] = [
 /// **The poses a row reads**: all of [`POSES`], and the body as built
 /// alone at an ε under `1e-9`. There a Newell plane through corners a
 /// hundred units out does not close within the band at `Interval`
-/// (`newell_plane_residual` is indeterminate at `1e-12`), so the posed
+/// (`geom_brep::NewellRead::PlaneResidual` is indeterminate at `1e-12`), so the posed
 /// body is not built at all.
 fn poses() -> Vec<Pose> {
     if tol().eps() < 1e-9 {

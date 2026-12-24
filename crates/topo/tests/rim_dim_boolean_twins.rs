@@ -10,9 +10,9 @@
 //! (`MarginSample::reads_sign_only`) has no scale, so only its verdicts
 //! are compared (`geom_core::test_support::twins` reads both). A bare
 //! cosine/sine (the audited class
-//! (c) defects fixed in this unit: `bool_join_facing`,
-//! `germ_order`, `plane_eq_orient`, `pm_census_ee_parallel`,
-//! `point_in_loop_arm`, `split_join_frame_arm`) is scale-INVARIANT
+//! (c) defects fixed in this unit: `topo::GermJoinRead::Facing`,
+//! `germ_order`, `geom_brep::PlaneEqRead::Orient`, `topo::CensusRead::EdgesParallel`,
+//! `topo::LoopRead::PolygonArm`, `topo::SplitOrderRead::FrameArm`) is scale-INVARIANT
 //! and an area/volume is scale-QUADRATIC/CUBIC — both break the
 //! elementwise ratio this suite asserts.
 //!
@@ -29,7 +29,7 @@
 //! This suite's ε-row structure used to encode a deferred finding. It
 //! is now FIXED, and the pin moved with it:
 //!
-//! - **F4** (`bool_ring_run_winding`): the mm twin's ring-winding AREA
+//! - **F4** (`topo::LoopWindingRead::RingRun`): the mm twin's ring-winding AREA
 //!   margins (measured 2e-6/6e-6/8e-6 here) landed INSIDE
 //!   `Band{ε, Kε}` on coarse rows, and at ε = 1e-6 the pocket subtract
 //!   REFUSED typed — a real mm-scale boolean refusal on a hosted CI
@@ -40,7 +40,7 @@
 //!   decisively out of every band in the matrix, and at the mm twin's
 //!   own feature scale instead of quadratically below it. The refusal
 //!   arm and the `Option` return that carried it are GONE: the pocket
-//!   subtract computes on every row, and `bool_ring_run_winding` is
+//!   subtract computes on every row, and `topo::LoopWindingRead::RingRun` is
 //!   pinned LINEAR below.
 //!
 //! **The nightly executes this suite; the PR gate only builds it.** It is
@@ -74,18 +74,18 @@ use topo::{BooleanResult, subtract};
 const KNOWN_NONLINEAR: &[&str] = &[
     // A length against the fixed session-box extent, not the model's
     // geometry (`docs/predicate-dimension-audit.md` note N10).
-    "session_box_reach",
+    geom_brep::SessionBoxRead::Reach.key(),
     // A known defect, listed until its fix: the cosine of two unit
     // directions (a carrier's normal at a vertex and the face's outward
     // normal), read against the length band unlevered, 1 at both scales
     // (`work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`).
     // Its fix takes it off this list.
-    "bool_departure_sense",
+    topo::SectorPairRead::DepartureSense.key(),
 ];
 
 /// Predicates whose DECISION COUNT may differ between the twins.
 /// EMPTY since the F3 fix: the only entry was
-/// `witness_at_mid_parameter`, whose 102-vs-103 mismatch was not its
+/// `geom_brep::CertifyRead::WitnessAtMid`, whose 102-vs-103 mismatch was not its
 /// own — it was the volume backstop's bypassed decisions riding under
 /// its name (module docs). With the bypass routed through the funnel,
 /// every predicate's twin counts must match, and a mismatch is a
@@ -128,7 +128,7 @@ fn margins_at(scale: f64) -> Streams {
     };
     // The pseudomanifold census over the result (empty declarations):
     // the pm_census_* sweeps — including the fixed
-    // `pm_census_ee_parallel` — decide every entity pair.
+    // `topo::CensusRead::EdgesParallel` — decide every entity pair.
     topo::validate_pseudomanifold(&rb.body, &topo::ContactRecords::default(), Tol::witness())
         .expect("corner census");
     // The pocket is the configuration whose mm twin refused in-band on
@@ -215,8 +215,8 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     assert!(
         nonconforming
             .iter()
-            .any(|n| n.starts_with("bool_departure_sense")),
-        "bool_departure_sense scales with the model now: take it off \
+            .any(|n| n.starts_with(topo::SectorPairRead::DepartureSense.key())),
+        "topo::SectorPairRead::DepartureSense scales with the model now: take it off \
          KNOWN_NONLINEAR and close its row"
     );
     // The fixed class-(c) sites this suite exists to pin: they must
@@ -224,25 +224,25 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     // refactor stops one from firing, the pin goes vacuous — fail
     // loudly instead so the pin moves with the code.
     //
-    // `bool_ring_run_winding` (F4) is on this list BECAUSE of this
+    // `topo::LoopWindingRead::RingRun` (F4) is on this list BECAUSE of this
     // unit: its presence here is what makes its absence from
     // KNOWN_NONLINEAR a claim rather than a silence — it fires, and it
     // scales. So is
-    // `bool_point_in_solid_denom` (F2): the plane arm's cosine, levered
+    // `topo::SolidPointRead::Denom` (F2): the plane arm's cosine, levered
     // by the selection's reach.
     //
-    // `bool_join_chord` is here for the ASSIGNMENT, not the metering:
+    // `topo::GermJoinRead::Chord` is here for the ASSIGNMENT, not the metering:
     // it decides the germ-chord LENGTH, so its samples are the join
-    // family's model-scale distances, while `bool_join_nearest`
+    // family's model-scale distances, while `topo::GermJoinRead::Nearest`
     // decides a DIFFERENCE of two such lengths and on these fixtures
     // every incumbent comparison ties at exactly 0. Swap the two names
     // and the nonzero-margin assertion below goes red.
     for fixed in [
-        "bool_join_chord",
-        "bool_join_facing",
-        "pm_census_ee_parallel",
-        "bool_ring_run_winding",
-        "bool_point_in_solid_denom",
+        topo::GermJoinRead::Chord.key(),
+        topo::GermJoinRead::Facing.key(),
+        topo::CensusRead::EdgesParallel.key(),
+        topo::LoopWindingRead::RingRun.key(),
+        topo::SolidPointRead::Denom.key(),
     ] {
         assert!(
             mm.contains_key(fixed),

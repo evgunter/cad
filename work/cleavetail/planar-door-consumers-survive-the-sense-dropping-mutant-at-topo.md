@@ -42,7 +42,7 @@ For contrast, the sites a row now reds: `merge_faces.rs`
 and `m3_pr5_boolean_ops::stacked_union_merges_a_side_wall_…`),
 `boolean/rest.rs` `face_carrier`
 (`stacked_union_rests_on_a_contact_face_…`), `boolean/join.rs`
-`ring_run_ccw` (`pocket_subtract_into_a_top_…`), `sector_face.rs`
+`ring_run_turn` (`pocket_subtract_into_a_top_…`), `sector_face.rs`
 (both stacked rows), `validate.rs` check 6, and `face_normal.rs`'s
 `face_outward_normal_at` plane arm.
 

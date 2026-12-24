@@ -41,6 +41,39 @@ use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
 
+geom_core::decisions! {
+    /// Whether an edge's span lies on a surface within the band.
+    pub enum WithinBandRead {
+        /// The span lies on the surface: the verdict the stages
+        /// answer.
+        Within,
+        /// A conic's plane is parallel to the plane.
+        PlaneParallel,
+        /// A conic's plane does not stand off the plane.
+        PlaneOffset,
+        /// A circle's plane is square to the torus's axis.
+        TorusTilt,
+        /// A circle's centre is on the torus's axis.
+        TorusOffset,
+        /// A coaxial circle's one distance from the torus is zero.
+        TorusConstant,
+        /// A circle is one of the torus's tube circles.
+        Meridian,
+        /// The residual has no second harmonic.
+        SecondHarmonic,
+        /// The residual's rounding is within the band.
+        Noise,
+        /// The residual has no first harmonic.
+        Coaxial,
+        /// The residual's constant is zero.
+        Constant,
+        /// A conic on a cone has no residual.
+        ConeOnSurface,
+        /// A measured point stands off the surface.
+        Miss,
+    }
+}
+
 #[cfg(test)]
 mod rows;
 
@@ -105,7 +138,7 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
         }));
     }
     // Two channels see the stages differently. The `k_stats` verdict
-    // log holds the answer only: one `within_band` verdict, Zero within,
+    // log holds the answer only: one `WithinBandRead::Within` verdict, Zero within,
     // Positive off, so it is the same at every scalar that answers alike
     // (the invariant a replay over a box is checked by, verdict for
     // verdict); a refusal splices every stage reading back, escalations
@@ -116,7 +149,7 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
         geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
     match answer {
         Ok(reading) => geom_core::k_stats::answered(
-            "within_band",
+            WithinBandRead::Within,
             match reading {
                 BandReading::Within { .. } => geom_core::Sign::Zero,
                 BandReading::Off { .. } => geom_core::Sign::Positive,
@@ -222,8 +255,8 @@ fn closed_form_lies<T: Decide>(
     let conic = carrier.conic()?;
     match surface {
         geom::Surface::Plane { frame, .. } => match pose::plane_conic_offset_as(
-            "within_band_plane_parallel",
-            "within_band_plane_offset",
+            WithinBandRead::PlaneParallel,
+            WithinBandRead::PlaneOffset,
             &conic,
             (frame.origin(), frame.axis()),
             band,
@@ -239,10 +272,10 @@ fn closed_form_lies<T: Decide>(
             };
             match pose::circle_torus_shape_as(
                 (
-                    "within_band_torus_tilt",
-                    "within_band_torus_offset",
-                    "within_band_torus_constant",
-                    "within_band_meridian",
+                    WithinBandRead::TorusTilt.key(),
+                    WithinBandRead::TorusOffset.key(),
+                    WithinBandRead::TorusConstant.key(),
+                    WithinBandRead::Meridian.key(),
                 ),
                 &circle,
                 surface,
@@ -260,14 +293,14 @@ fn closed_form_lies<T: Decide>(
         // cannot stand in for it on a cylinder: at ε = 1e-12 it refuses
         // circular edges there at the kernel limit that this constant
         // reads Lies (`topo`'s `boxes` rows, `sweep`'s
-        // `session_box_reach`, red without this arm).
+        // `SessionBoxRead::Reach`, red without this arm).
         geom::Surface::Sphere { .. }
         | geom::Surface::Cylinder { .. }
         | geom::Surface::Cone { .. } => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
                 pose::QuadricHarmonics::Lane { h, cone } => {
-                    match pose::lane_first_as("within_band_second_harmonic", &h, band) {
+                    match pose::lane_first_as(WithinBandRead::SecondHarmonic, &h, band) {
                         Ok(Some(first)) => (first, cone),
                         Ok(None) | Err(_) => return None,
                     }
@@ -275,10 +308,10 @@ fn closed_form_lies<T: Decide>(
             };
             match pose::harmonic_constant_as(
                 (
-                    "within_band_noise",
-                    "within_band_coaxial",
-                    "within_band_constant",
-                    "within_band_cone_on_surface",
+                    WithinBandRead::Noise.key(),
+                    WithinBandRead::Coaxial.key(),
+                    WithinBandRead::Constant.key(),
+                    WithinBandRead::ConeOnSurface.key(),
                 ),
                 &first,
                 cone,
@@ -360,11 +393,11 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     /// A floor decided against `band` under `predicate`: at the
     /// enclosure scalar, whatever `T` is, so every scalar that measures
     /// one floor records one verdict.
-    pub(crate) fn decide(
-        predicate: &'static str,
+    pub(crate) fn decide<N: geom_core::decision::Names>(
+        predicate: N,
         floor: f64,
         band: Band,
-    ) -> Result<geom_core::Decided, Indeterminate> {
+    ) -> Result<geom_core::Decided, N::Escalation> {
         decide_reported(
             predicate,
             Margin::of(Interval::from_bounds(floor, floor)),
@@ -380,7 +413,7 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         band: Band,
     ) -> Option<MarginDiag> {
         points.into_iter().find_map(|p| {
-            match Self::decide("within_band_miss", self.floor(p)?, band) {
+            match Self::decide(WithinBandRead::Miss, self.floor(p)?, band) {
                 Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
                 Ok(_) | Err(_) => None,
             }

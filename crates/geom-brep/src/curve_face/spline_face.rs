@@ -105,6 +105,26 @@ use crate::krawczyk::{
 use crate::roots::{Unsettled, unadmitted};
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
 
+geom_core::decisions! {
+    /// What an edge's crossings of a spline face read, box by box.
+    pub enum SplineFaceRead {
+        /// A box stands off the face.
+        PastTheBand,
+        /// A solution in an end's box is the end's.
+        AtTheEnd,
+        /// A box lies past an end of the span.
+        PastTheEnd,
+        /// An end's foot on the chart is stationary.
+        EndFoot,
+        /// A crossing found is on the face.
+        RootOn,
+        /// A crossing is at an end of the edge.
+        RootAtEnd,
+        /// Two crossings stand apart.
+        RootsApart,
+    }
+}
+
 /// Why [`isolate`] or [`settle`] gave no answer.
 #[derive(Clone, Copy, Debug)]
 pub enum SplineFaceRefusal {
@@ -157,18 +177,6 @@ pub struct ChartMeeting<T: Real> {
     /// The carrier's point at `t`.
     pub point: Point3<T>,
 }
-
-/// K name: a box of the state read against the band, as definitely
-/// apart or not.
-const PAST_THE_BAND: &str = "spline_face_past_the_band";
-
-/// K name: how far a solution in an end's box can lie from the end, read
-/// against the band.
-const AT_THE_END: &str = "spline_face_at_the_end";
-
-/// K name: whether a box past an end of the span stands past the band
-/// of that end's point.
-const PAST_THE_END: &str = "spline_face_past_the_end";
 
 /// How far past each end of the span that no sector holds the walk reads
 /// the carrier, in escalation lengths at the span's pace (a lower bound
@@ -596,7 +604,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let (c, e) = (self.path.at(x.interval(0)), self.path.at(exact(end)));
         let gap = norm(core::array::from_fn(|k| c[k] - e[k]));
         matches!(
-            decide(PAST_THE_END, Margin::of(gap), band),
+            decide(SplineFaceRead::PastTheEnd, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     }
@@ -628,7 +636,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 along: b.along.map(middle),
             }),
         };
-        let foot = crate::stopped_foot::foot(run, band, "spline_face_end_foot").ok()?;
+        let foot = crate::stopped_foot::foot(run, band, SplineFaceRead::EndFoot).ok()?;
         let (u, v) = (foot.iterate().u, foot.iterate().v);
         let at = [end, u, v];
         Some(End {
@@ -646,7 +654,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             e.at.within(x)
                 && solution_reach(e.f, jac, self.speeds).is_some_and(|r| {
                     matches!(
-                        decide(AT_THE_END, Margin::of(Interval::from_bounds(0.0, r)), band),
+                        decide(
+                            SplineFaceRead::AtTheEnd,
+                            Margin::of(Interval::from_bounds(0.0, r)),
+                            band
+                        ),
                         Ok(Sign::Zero)
                     )
                 })
@@ -818,7 +830,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             }
             if matches!(
                 decide(
-                    AT_THE_END,
+                    SplineFaceRead::AtTheEnd,
                     Margin::of(Interval::from_bounds(0.0, far)),
                     band
                 ),
@@ -1029,7 +1041,7 @@ pub fn isolate<T: CertifiedBounds>(
         };
         if matches!(
             // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            decide(PAST_THE_BAND, Margin::of(norm(f)), band),
+            decide(SplineFaceRead::PastTheBand, Margin::of(norm(f)), band),
             Ok(Sign::Positive)
         ) {
             return Step::Settled;
@@ -1254,7 +1266,7 @@ impl MeetingBox {
     /// **The check a meeting's stored parameter is admitted by**
     /// ([`settle`]): `candidate` lies in the box, and the carrier's point
     /// there is within the band's zero of `foot`, the chart's point at the
-    /// box's middle (`spline_face_root_on`). The admitted parameter leaves
+    /// box's middle (`SplineFaceRead::RootOn`). The admitted parameter leaves
     /// with the box's length along the span for its reach, beside the
     /// carrier's point there.
     pub(super) fn admit<T: geom_core::Certifies>(
@@ -1264,7 +1276,7 @@ impl MeetingBox {
         candidate: f64,
         band: Band,
     ) -> Result<(Admitted<T>, Point3<T>), Unadmitted> {
-        decide_admit("spline_face_root_on", candidate, &self, band, |t| {
+        decide_admit(SplineFaceRead::RootOn, candidate, &self, band, |t| {
             let point = carrier.eval(t);
             Checked {
                 residual: Margin::of((point - foot).norm()),
@@ -1325,14 +1337,14 @@ pub fn settle<T: geom_core::Certifies>(
         let along = reach.along();
         let mut at_end = false;
         for end in ends {
-            at_end |= gap_as("spline_face_root_at_end", point, end, along)? == Sign::Zero;
+            at_end |= gap_as(SplineFaceRead::RootAtEnd, point, end, along)? == Sign::Zero;
         }
         if at_end {
             continue;
         }
         if let Some(before) = out.last()
             && gap_as(
-                "spline_face_roots_apart",
+                SplineFaceRead::RootsApart,
                 point,
                 before.point,
                 along + before.reach.along(),

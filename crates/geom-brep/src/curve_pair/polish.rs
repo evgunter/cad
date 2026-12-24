@@ -28,7 +28,8 @@
 //! vertex's residual (`coincidence_door::two_copies_on_one_axis_glue_their_walls_on_one_axis`
 //! names the recourse that residual's form gives). What a consumer reads
 //! at the pair (its points, `contact`'s certified parameter) is
-//! evaluated at `T` there.
+//! evaluated at `T` there, and a meeting's own tangent is read after the
+//! search, from the equations it solves (`super::tangent`).
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::prove;
@@ -36,11 +37,16 @@ use geom_core::{Decide, Lever, Margin, Point3, Sign, Vec3};
 
 use super::pose::WindowBound;
 
+geom_core::decisions! {
+    /// What a polished meeting's bound stands on.
+    pub enum PolishRead {
+        /// The step's premise holds.
+        Move,
+    }
+}
+
 /// The steps each polish takes.
 const STEPS: usize = 4;
-
-/// The row the bound's move reads its premise on.
-const MOVE: &str = "curve_pair_pose_move";
 
 /// A parameter run a polish is held to, `None` for none.
 pub(super) type Hold<T> = Option<(T, T)>;
@@ -243,7 +249,7 @@ impl<T: Decide> Along<T> {
 /// move's larger root. `None` where the basin is not proved. Otherwise
 /// the floor `|w·n̂| − bend` (`−∞` where no direction across is read),
 /// the reach `m₋` and the bend; all three undecided (`−∞`, `+∞`, `+∞`)
-/// where the move's quadratic has no real root (`curve_pair_pose_move`
+/// where the move's quadratic has no real root (`PolishRead::Move`
 /// not proved positive).
 pub(super) fn bound<T: Decide>(
     (row, lever): (&'static str, Option<Lever<T>>),
@@ -260,7 +266,7 @@ pub(super) fn bound<T: Decide>(
     let excess = along.slack + e;
     let two = T::from_f64(2.0);
     let disc = sine.powi(2) - two * curvature * excess;
-    if prove(MOVE, Margin::of(disc)) != Ok(Sign::Positive) {
+    if prove(PolishRead::Move, Margin::of(disc)) != Ok(Sign::Positive) {
         return Some(undecided());
     }
     // `m₋ = (sin − √disc)/K`, written without the division by `K` so

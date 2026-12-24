@@ -45,6 +45,8 @@ use crate::session::SessionOp;
 pub enum NodeKindWanted {
     /// A `Node::Profile`.
     Profile,
+    /// A `Node::Path`.
+    Path,
     /// A read of ONE body — the combining seats' kind: a node whose one
     /// output is a body, or a split's half read by its port
     /// ([`admits_read`]).
@@ -92,7 +94,7 @@ pub fn admits(doc: &Doc<ProfileProgram>, node: RecipeNodeId, wanted: NodeKindWan
                     .read_of_node(node)
                     .is_some_and(|var| doc.family_through_sources(var))
         }
-        NodeKindWanted::Profile => held.and_then(seat_kind) == Some(wanted),
+        NodeKindWanted::Profile | NodeKindWanted::Path => held.and_then(seat_kind) == Some(wanted),
     }
 }
 
@@ -115,7 +117,7 @@ pub fn admits_read(doc: &Doc<ProfileProgram>, read: &Operand, wanted: NodeKindWa
         NodeKindWanted::Body => holds_body(doc, var),
         // A member is read of a family a binder yields.
         NodeKindWanted::Instances => var.is_some_and(|var| doc.family_through_sources(var)),
-        NodeKindWanted::Profile => false,
+        NodeKindWanted::Profile | NodeKindWanted::Path => false,
     }
 }
 
@@ -134,15 +136,15 @@ fn holds_body(doc: &Doc<ProfileProgram>, var: Option<VarId>) -> bool {
 }
 
 /// **Which seat kind a node is by its kind alone**, or `None` for a
-/// node no profile seat takes — the one
+/// node no profile or path seat takes — the one
 /// classification [`admits`] reads for every kind but the two read off
 /// the variable a node named alone defines ([`NodeKindWanted::Body`],
 /// [`NodeKindWanted::Instances`]).
 pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
     match node {
         Node::Profile(_) => Some(NodeKindWanted::Profile),
-        Node::Path(_)
-        | Node::Split { .. }
+        Node::Path(_) => Some(NodeKindWanted::Path),
+        Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Extrude { .. }
         | Node::Revolve { .. }
@@ -172,6 +174,7 @@ impl NodeKindWanted {
     pub fn name(self) -> &'static str {
         match self {
             Self::Profile => "a profile",
+            Self::Path => "a path",
             Self::Body => "a body",
             Self::Instances => "a pattern",
         }

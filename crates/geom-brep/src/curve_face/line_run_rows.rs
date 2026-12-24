@@ -399,7 +399,7 @@ fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
         panic!("one window, got {:?}", refused.windows);
     };
     assert!(
-        format!("{:?}", window.why).contains("curve_pair_span_end_side"),
+        format!("{:?}", window.why).contains(crate::SpanRead::EndSide.key()),
         "{:?}",
         window.why
     );

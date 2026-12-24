@@ -4805,7 +4805,7 @@ fn the_edge_joins_refusal_is_spelled_alike_at_every_door() {
         reading: JoinReading::Regularity(Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: Band::linear(Tol::witness()).expect("the witness band"),
-            predicate: Some("join_regular_point"),
+            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.key()),
             terminal_sliver: false,
         }),
     });

@@ -1046,7 +1046,7 @@ fn x_is(cell: &str) -> topo::Operand {
 /// 9336 built C5's end rule (agree or escalate, `[ev]` PR 9359), at
 /// 1e-12 with the seams off the nodes the three cells as built with the
 /// rod first escalate `Crossing(OnEdge)` on the end's chord in the band
-/// instead (`curve_pair_span_end_chord`, margin `1.0002e-12` against the
+/// instead (`geom_brep::SpanRead::EndChord`, margin `1.0002e-12` against the
 /// `1e-12` zero). Never a margin read from a line that is not there.
 #[test]
 fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
@@ -1090,7 +1090,7 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                         && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
                             .contains(&cell.as_str())
                         && *decision == on_edge
-                        && said.contains("curve_pair_span_end_chord");
+                        && said.contains(geom_brep::SpanRead::EndChord.key());
                     (*decision == want || end_chord) && !said.contains("Invalid")
                 }
                 Err(topo::BooleanError::NodeUnbuilt {
@@ -1699,6 +1699,51 @@ fn a_trace_between_two_edges_in_one_sector_answers_as_seams_off() {
                     assert_eq!(s0, s1, "{cut}: its solids");
                 }
                 (off, at) => panic!("{cut}: seams off {off:?}, at the nodes {at:?}"),
+            }
+        }
+    }
+}
+
+/// **Two flat faces whose rims both run on through a node they share
+/// alone are embedded**: on each of three bodies above, every pair of
+/// plane faces, asked alone (`topo::clearance::embedded`). Such a pair's
+/// planes meet along `x`, square to both rims, and one rim bends across
+/// the plane that holds both tangents, so each face is parted from the
+/// other in pieces cut at the node (`topo::injective`). Red if either is
+/// read there whole.
+#[test]
+fn flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let half = || fin(across(&rod(0.0, 4.0)));
+    for (what, built) in [
+        ("foot ∖ rod", topo::subtract(&fin(foot()), &half(), tol)),
+        (
+            "mouth ∪ rod",
+            topo::union(&fin(square_mouth()), &half(), tol),
+        ),
+        (
+            "mouth ∪ oblique rod",
+            topo::union(&fin(square_mouth()), &fin(oblique_rod()), tol),
+        ),
+    ] {
+        let b = fin(body(built, what));
+        let flat: Vec<_> = b
+            .faces()
+            .filter(|(_, face)| {
+                matches!(b.get_surface(face.surface), Ok(geom::Surface::Plane { .. }))
+            })
+            .map(|(f, _)| f)
+            .collect();
+        for (i, &f) in flat.iter().enumerate() {
+            for &g in &flat[i + 1..] {
+                let got = embedded(&b.geometric(), vec![f, g], band, budgets).verdict;
+                assert_eq!(got, Embedding::Embedded, "{what}: {f:?} and {g:?}");
             }
         }
     }

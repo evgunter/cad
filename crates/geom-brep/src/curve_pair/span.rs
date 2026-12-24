@@ -33,13 +33,13 @@
 //!
 //! **The place.** The foot's parameter is first named about the middle.
 //! Each end is read by the point's raw chord
-//! to the end's own point (`curve_pair_span_end_chord`): zero puts the
+//! to the end's own point (`SpanRead::EndChord`): zero puts the
 //! point at that end ([`Place::End`]), whatever the foot. Past the band,
 //! the side of each end is the sign of the foot's parameter distance `m`
 //! from it, inside the span positive, metered by the carrier's greatest
-//! speed (`curve_pair_span_end_side`). A side that reads zero beside a
+//! speed (`SpanRead::EndSide`). A side that reads zero beside a
 //! chord past the band escalates as their straddle
-//! (`curve_pair_span_end_straddle`).
+//! (`SpanRead::EndStraddle`).
 //!
 //! **The end rule** ([`Span::place_root`], C5's curve × face clause,
 //! `crates/geom-brep/README.md`), the one statement of what an end owns,
@@ -81,7 +81,7 @@
 //!
 //! A span of a whole turn leaves no gap: a root at its seam is inside,
 //! beside its two ends, one point. Whether a closed span is a whole turn
-//! is the turn rule's (`Period::whole_turn`, `curve_pair_span_whole_turn`),
+//! is the turn rule's (`Period::whole_turn`, `SpanRead::WholeTurn`),
 //! asked only where an undecided side would open a gap region.
 //!
 //! Where a side is undecided, the root is read in each region that side
@@ -111,7 +111,7 @@
 //! member's, and a line's or a circle's says where along the carrier the
 //! point is, near the span or not. Of a point at no end:
 //! - inside where the span is proved not past the band's escalation `Kε`
-//!   from it (`curve_pair_span_near`, DESIGN `[verdicts]`, the band);
+//!   from it (`SpanRead::Near`, DESIGN `[verdicts]`, the band);
 //! - past where the whole span is decided past the band from it, past an
 //!   end along the carrier or beside the span alike;
 //! - undecided otherwise.
@@ -182,20 +182,74 @@
 //! over a box a little wider than the zero, and the point is past the
 //! span in both. So each records its answer once, through the reader door
 //! (ERROR-DESIGN E6), and no reading of it: on or off
-//! (`curve_pair_span_on`), within the ends or past them
-//! (`curve_pair_span_within`), and where on it (`curve_pair_span_at`).
+//! (`SpanRead::On`), within the ends or past them
+//! (`SpanRead::Within`), and where on it (`SpanRead::At`).
 //! The parameter and the margin handed back beside it are values: the
 //! foot is the search's, the same whichever reading answers, and a
 //! parameter that is a restart's instead (`geom`'s `Foot::on_carrier`) is said to be
-//! (`curve_pair_span_restarted`).
+//! (`SpanRead::Restarted`).
 
 use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
 use crate::curve_face::carrier_distance::Run;
+
+geom_core::decisions! {
+    /// Where a point of an edge's carrier stands on the edge's span.
+    pub enum SpanRead {
+        /// A piece is the wider half, and is split.
+        WindowHalve,
+        /// The carrier's speed is bounded.
+        WindowSpeed,
+        /// A piece stands off the point.
+        WindowClear,
+        /// A point lies on the span, whichever reading answers.
+        On,
+        /// A point stands within the span's ends or past them, whichever
+        /// reading answers.
+        Within,
+        /// Where on the span the point stands: at its start, inside or at
+        /// its end.
+        At,
+        /// The parameter a point is read on at is a restart's.
+        Restarted,
+        /// The question ended where a walk could not run.
+        Unwalked,
+        /// The span is proved near a point.
+        Near,
+        /// The whole span stands off a point.
+        Clear,
+        /// A point's nearest point of a circle stands on an arc of it,
+        /// whichever reading answers.
+        ArcNearest,
+        /// A point stands off a circle's axis, where every parameter is
+        /// as near.
+        ArcNoAngle,
+        /// Which side of the span's end a parameter lies.
+        EndSide,
+        /// A parameter's side of the end and its chord to it
+        /// disagree.
+        EndStraddle,
+        /// A point stands off the span's end.
+        EndChord,
+        /// A point past the end stands within the band of the span.
+        PastStraddle,
+        /// A run past the end stands off it.
+        PastReach,
+        /// A run's end lies past the span's.
+        RunEnd,
+        /// A run's reach past the end and its chord to it disagree.
+        PastReachStraddle,
+        /// The span is a whole turn.
+        WholeTurn,
+        /// The span's two bounds decide its turn apart.
+        WholeTurnStraddle,
+    }
+}
 
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
@@ -203,7 +257,7 @@ use crate::curve_face::carrier_distance::Run;
 /// row F37), not a `<`: either answer is sound, since a kept piece only
 /// widens the window. **At a tie the piece is kept**.
 pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
-    match k_stats::choose("curve_pair_window_halve", Margin::of(piece - reach), "F37") {
+    match k_stats::choose(SpanRead::WindowHalve, Margin::of(piece - reach), "F37") {
         k_stats::Pick::Positive => true,
         k_stats::Pick::Negative | k_stats::Pick::Tie => false,
     }
@@ -232,7 +286,7 @@ pub struct Span<'a, T: Real> {
 ///
 /// A chord or a side in the band's gap; and where `q`'s direction about the
 /// axis has no angle to read, `q`'s distance from the circle, which is
-/// every point's (`curve_pair_arc_no_angle`).
+/// every point's (`SpanRead::ArcNoAngle`).
 pub fn place_nearest<T: Decide>(
     circle: geom::Circle<T>,
     params: (T, T),
@@ -249,16 +303,17 @@ pub fn place_nearest<T: Decide>(
         match carrier.nearest(q, geom::mid_param(params.0, params.1)) {
             geom::Nearest::At(t) => Ok(span.param_place(t, chords, band)?.into()),
             geom::Nearest::Every { clearance } => {
-                let row = "curve_pair_arc_no_angle";
-                let off = decide_reported(row, Margin::of(clearance), band)?;
+                let row = SpanRead::ArcNoAngle;
+                let off = decide_reported(row, Margin::of(clearance), band)
+                    .map_err(Escalation::erased)?;
                 let passes = geom_core::SizedPass::Negative;
-                Err(k_stats::gate_rejection(row, off, band, passes))
+                Err(k_stats::gate_rejection(row, off, band, passes).erased())
             }
             geom::Nearest::Unread => unreachable!("a circle's nearest point is in closed form"),
         }
     };
     Span::<T>::asked(
-        "curve_pair_arc_nearest",
+        SpanRead::ArcNearest,
         || steps().map(Answered::<_, ()>::bare),
         |why: &Indeterminate| CarrierRefusal::from(*why),
     )
@@ -309,7 +364,7 @@ pub enum PastBy {
     /// Past the span, and the whole run clear of both ends.
     Clear,
     /// Past the span, the run's reach to an end in the band's gap of the
-    /// chord to it (`curve_pair_span_past_reach_straddle`), or that reach
+    /// chord to it (`SpanRead::PastReachStraddle`), or that reach
     /// itself undecided.
     Near(Indeterminate),
 }
@@ -369,12 +424,12 @@ impl Spot {
 }
 
 /// A point's place on a span: `Zero` on it, `Positive` off it.
-const SPAN_ON: &str = "curve_pair_span_on";
+const SPAN_ON: SpanRead = SpanRead::On;
 /// A foot's place against a span's ends: `Zero` within them, `Positive`
 /// past them.
-const SPAN_WITHIN: &str = "curve_pair_span_within";
+const SPAN_WITHIN: SpanRead = SpanRead::Within;
 
-/// Where on a span a point stands (`curve_pair_span_at`): `Negative` at
+/// Where on a span a point stands (`SpanRead::At`): `Negative` at
 /// its start, `Zero` inside it (`None`), `Positive` at its stop.
 const fn at_verdict(end: Option<SpanEnd>) -> Option<(&'static str, Sign)> {
     let at = match end {
@@ -382,7 +437,7 @@ const fn at_verdict(end: Option<SpanEnd>) -> Option<(&'static str, Sign)> {
         None => Sign::Zero,
         Some(SpanEnd::Stop) => Sign::Positive,
     };
-    Some(("curve_pair_span_at", at))
+    Some((SpanRead::At.key(), at))
 }
 
 impl Answer for Place {
@@ -403,7 +458,7 @@ impl Answer for Place {
 
 impl Answer for Spot {
     /// The place's verdicts, and whether the parameter is a restart's
-    /// (`curve_pair_span_restarted`).
+    /// (`SpanRead::Restarted`).
     fn says(self) -> Says {
         let Says {
             sign,
@@ -411,7 +466,7 @@ impl Answer for Spot {
         } = self.place.says();
         let restarted = self
             .restarted
-            .then_some(("curve_pair_span_restarted", Sign::Positive));
+            .then_some((SpanRead::Restarted.key(), Sign::Positive));
         Says {
             sign,
             beside: [at, restarted],
@@ -907,13 +962,13 @@ impl<'a, T: Decide> Span<'a, T> {
         let reach = radius + band.escalate_width().at::<T>();
         let positive = |row, m: T| matches!(k_stats::prove(row, Margin::of(m)), Ok(Sign::Positive));
         if !geom_core::is_finite_length(self.hi.get())
-            || !positive("curve_pair_window_speed", self.hi.get())
+            || !positive(SpanRead::WindowSpeed, self.hi.get())
         {
             return (lo, hi);
         }
         let mut kept: Option<(T, T)> = None;
         let walked = self.carrier.point_walk(centre, (lo, hi), self.hi, |p| {
-            if positive("curve_pair_window_clear", p.gap - p.reach - reach) {
+            if positive(SpanRead::WindowClear, p.gap - p.reach - reach) {
                 return geom::PieceStep::Settled;
             }
             if halves(p.reach, reach) {
@@ -963,12 +1018,13 @@ impl<'a, T: Decide> Span<'a, T> {
     ) -> Result<bool, Indeterminate> {
         let extent = geom_core::period::Extent::between(self.t0, self.t1);
         let read = period.whole_turn(
-            crate::rows::CURVE_PAIR_SPAN_WHOLE_TURN.rows(),
+            crate::rows::CURVE_PAIR_SPAN_WHOLE_TURN,
             extent,
             geom::carrier_speed::turn_defect_rate(self.carrier, self.t0, extent),
             band,
         );
         read.map_err(|undecided| undecided.diag)
+            .map_err(Escalation::erased)
     }
 
     /// **`t` on the turn from the start**, `[t0, t0 + P)` on a closed
@@ -1066,13 +1122,14 @@ impl<'a, T: Decide> Span<'a, T> {
         let ends = (self.t0, self.t1);
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::proved("curve_pair_span_near", Margin::of(spare), why)
+            k_stats::proved(SpanRead::Near, Margin::of(spare), why)
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
             if within(distance, "a span not proved near is read past the band") {
                 return Ok(Place::Inside);
             }
-            let clear = decide_reported("curve_pair_span_clear", Margin::of(distance), band)?;
+            let clear = decide_reported(SpanRead::Clear, Margin::of(distance), band)
+                .map_err(Escalation::erased)?;
             return Ok(match clear.sign {
                 Sign::Positive => Place::Past,
                 // An identity is decided over a box that the proof above
@@ -1101,11 +1158,12 @@ impl<'a, T: Decide> Span<'a, T> {
             (Clearance::Near(Err(diag)), _) => Err(diag.into()),
             // The piece is within the zero, and no foot by it is proved so.
             (Clearance::Near(Ok(kept)), _) => Err(k_stats::gate_rejection(
-                "curve_pair_span_near",
+                SpanRead::Near,
                 kept,
                 band,
                 geom_core::SizedPass::Positive,
             )
+            .erased()
             .into()),
         }
     }
@@ -1115,9 +1173,9 @@ impl<'a, T: Decide> Span<'a, T> {
     /// so a box that proves it by another reading than its witness records
     /// alike. A refusal is the one `readings` gives, ranked by `refused`,
     /// and the record holds one escalation, `name`'s, on its margin, or
-    /// says that a walk could not run (`curve_pair_span_unwalked`).
+    /// says that a walk could not run (`SpanRead::Unwalked`).
     fn asked<A: Answer, V: k_stats::Value, E>(
-        name: &'static str,
+        name: SpanRead,
         readings: impl FnOnce() -> Result<Answered<A, V>, E>,
         refused: impl Fn(&E) -> CarrierRefusal,
     ) -> Result<Answered<A, V>, E> {
@@ -1128,7 +1186,7 @@ impl<'a, T: Decide> Span<'a, T> {
         })
         .map_err(|k_stats::Refused { refusal, escalated }| {
             if !escalated {
-                k_stats::answered("curve_pair_span_unwalked", Sign::Zero);
+                k_stats::answered(SpanRead::Unwalked, Sign::Zero);
             }
             refusal
         })
@@ -1231,8 +1289,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **A parameter of the carrier against the span's ends**, read as
     /// [`Self::place`] reads a foot (module docs, "The place"): the
     /// carrier's point at `t` within the band of an end's point is that
-    /// end, by its raw chord (`curve_pair_span_end_chord`); otherwise the
-    /// parameter's side of each end decides (`curve_pair_span_end_side`).
+    /// end, by its raw chord (`SpanRead::EndChord`); otherwise the
+    /// parameter's side of each end decides (`SpanRead::EndSide`).
     /// The point is the carrier's own at `t`, so past the span is off it,
     /// with no nearest foot to stand on. An endless span holds every
     /// parameter. It is the end rule with no object to join a run on
@@ -1264,7 +1322,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// # Errors
     ///
     /// The undecided side's straddle where the regions disagree; the turn
-    /// rule's undecided reading (`curve_pair_span_whole_turn`) where an
+    /// rule's undecided reading (`SpanRead::WholeTurn`) where an
     /// undecided side asks whether a closed span leaves a gap; an end's
     /// chord in the band's gap where the root is not that end's.
     #[expect(
@@ -1291,16 +1349,14 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut undecided = Vec::new();
         let mut side = |m: T, chord: &Result<Decided, Indeterminate>| {
             let (read, record) = k_stats::detached(|| {
-                let side = decide_reported(
-                    "curve_pair_span_end_side",
-                    Margin::metered_sup(m, self.hi),
-                    band,
-                )?;
+                let side =
+                    decide_reported(SpanRead::EndSide, Margin::metered_sup(m, self.hi), band)
+                        .map_err(Escalation::erased)?;
                 match (side.sign, chord) {
                     (Sign::Positive, _) => Ok(Side::Clear),
                     (Sign::Negative, _) => Ok(Side::Past),
                     (Sign::Zero, Ok(chord)) => {
-                        Err(straddle("curve_pair_span_end_straddle", side, *chord, band))
+                        Err(straddle(SpanRead::EndStraddle, side, *chord, band).erased())
                     }
                     (Sign::Zero, Err(why)) => Err(*why),
                 }
@@ -1552,7 +1608,7 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **The end rule's chords** (module docs), of a point `q` against the
     /// span's two ends: `q`'s raw chord to each end's point
-    /// (`curve_pair_span_end_chord`), start then stop, and the first that
+    /// (`SpanRead::EndChord`), start then stop, and the first that
     /// decides zero is the end `q` is at. Otherwise the chords as they
     /// read: which gap chord escalates is the reader's, by the end its
     /// answer stands on. A root's runs are [`Self::place_root`]'s.
@@ -1561,7 +1617,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut chords = [None, None];
         for (which, chord) in ENDS.into_iter().zip(&mut chords) {
             let read = decide_reported(
-                "curve_pair_span_end_chord",
+                SpanRead::EndChord,
                 Margin::norm3(q - self.end(which).1),
                 band,
             );
@@ -1578,7 +1634,10 @@ impl<'a, T: Decide> Span<'a, T> {
         let [Some(start), Some(stop)] = chords else {
             unreachable!("both chords are read above")
         };
-        EndRule::Apart([start, stop])
+        EndRule::Apart([
+            start.map_err(Escalation::erased),
+            stop.map_err(Escalation::erased),
+        ])
     }
 
     /// **Past the span on the walk's certificate**: `q` clear of the span itself, `chord` its
@@ -1601,7 +1660,7 @@ impl<'a, T: Decide> Span<'a, T> {
             // decides no carrier membership of its own (module docs).
             Clearance::Near(Ok(near)) => {
                 Err(CarrierRefusal::Escalated(CarrierEscalation::Straddle(
-                    straddle("curve_pair_span_past_straddle", near, chord, band),
+                    straddle(SpanRead::PastStraddle, near, chord, band).erased(),
                 )))
             }
             Clearance::Near(Err(diag)) => Err(diag.into()),
@@ -1612,15 +1671,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// inside the span from the end and `chord` the point's chord to the
     /// end's point, decided past the band (module docs).
     fn side(&self, m: T, chord: Decided, band: Band) -> Result<(Side, Decided), Indeterminate> {
-        let side = decide_reported(
-            "curve_pair_span_end_side",
-            Margin::metered_sup(m, self.hi),
-            band,
-        )?;
+        let side = decide_reported(SpanRead::EndSide, Margin::metered_sup(m, self.hi), band)
+            .map_err(Escalation::erased)?;
         match side.sign {
             Sign::Positive => Ok((Side::Clear, side)),
             Sign::Negative => Ok((Side::Past, side)),
-            Sign::Zero => Err(straddle("curve_pair_span_end_straddle", side, chord, band)),
+            Sign::Zero => Err(straddle(SpanRead::EndStraddle, side, chord, band).erased()),
         }
     }
 
@@ -1658,13 +1714,13 @@ impl<'a, T: Decide> Span<'a, T> {
     /// cannot reach or cannot cross:
     ///
     /// - **out of reach**: its chord to `q` less `reach` reads positive
-    ///   (`curve_pair_span_past_reach`). A chord is at most the arc it
+    ///   (`SpanRead::PastReach`). A chord is at most the arc it
     ///   spans, so the arc from `q` to the end is longer than `reach`;
     /// - **the run arm**, where `run` names the other carrier and the
     ///   window's bend, given only where the polished pair is itself in
     ///   the run: the end's closed-form clearance from the other carrier
     ///   less twice the bend reads past the band
-    ///   (`curve_pair_span_run_end`). Any pair of the run beyond the end
+    ///   (`SpanRead::RunEnd`). Any pair of the run beyond the end
     ///   would put the end within the escalation plus twice the bend of
     ///   the other carrier.
     pub fn past_by(
@@ -1682,11 +1738,8 @@ impl<'a, T: Decide> Span<'a, T> {
         }
         for (_, end) in self.ends() {
             let chord = q - end;
-            let lower = decide_reported(
-                "curve_pair_span_past_reach",
-                Margin::of(chord.norm() - reach),
-                band,
-            );
+            let lower =
+                decide_reported(SpanRead::PastReach, Margin::of(chord.norm() - reach), band);
             if matches!(
                 lower,
                 Ok(Decided {
@@ -1698,11 +1751,8 @@ impl<'a, T: Decide> Span<'a, T> {
             }
             if let Some((other, bend)) = run
                 && let Some(clear) = other.clearance(end)
-                && k_stats::decide(
-                    "curve_pair_span_run_end",
-                    Margin::of(clear - bend - bend),
-                    band,
-                ) == Ok(Sign::Positive)
+                && k_stats::decide(SpanRead::RunEnd, Margin::of(clear - bend - bend), band)
+                    == Ok(Sign::Positive)
             {
                 continue;
             }
@@ -1712,18 +1762,15 @@ impl<'a, T: Decide> Span<'a, T> {
                     // on this carrier, this chord from `q` itself: where
                     // the two disagree on the band's side no straddle is
                     // claimed, and the reach clears nothing.
-                    match decide_reported("curve_pair_span_end_chord", Margin::norm3(chord), band) {
-                        Ok(upper) if lower.sign < upper.sign => PastBy::Near(straddle(
-                            "curve_pair_span_past_reach_straddle",
-                            lower,
-                            upper,
-                            band,
-                        )),
+                    match decide_reported(SpanRead::EndChord, Margin::norm3(chord), band) {
+                        Ok(upper) if lower.sign < upper.sign => PastBy::Near(
+                            straddle(SpanRead::PastReachStraddle, lower, upper, band).erased(),
+                        ),
                         Ok(_) => PastBy::Not,
-                        Err(diag) => PastBy::Near(diag),
+                        Err(diag) => PastBy::Near(diag.erased()),
                     }
                 }
-                Err(diag) => PastBy::Near(diag),
+                Err(diag) => PastBy::Near(diag.erased()),
             };
         }
         PastBy::Clear
@@ -1732,7 +1779,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **What `q` is against the span**: the end rule, then the two
     /// readings at its foot over the span found from `near`
     /// ([`Self::foot`]), composed (module docs), deciding nothing of its
-    /// own, and recorded once ([`Self::asked`], `curve_pair_span_on`).
+    /// own, and recorded once ([`Self::asked`], `SpanRead::On`).
     ///
     /// # Errors
     ///

@@ -244,7 +244,7 @@ mod undecided_text {
 
     /// **The evaluation's direction length is a gauge**, and ends in
     /// the lever alone. A pose's direction length, the
-    /// same arithmetic under `pose_unit_norm`, keep their held sentence
+    /// same arithmetic under `topo::PoseQueryRead::UnitNorm`, keep their held sentence
     /// (`NodeErrorKind::PoseDirectionEscalated`), so the two end two ways
     /// while D10's pose ground is held.
     #[test]

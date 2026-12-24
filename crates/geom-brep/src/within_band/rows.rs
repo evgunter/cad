@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::print_stdout)]
 
+use crate::within_band::WithinBandRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Dual64, Interval, Point3, Real, Sign, Tol, Vec3};
 
@@ -138,7 +139,7 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     assert!(
         base_trail
             .iter()
-            .any(|&(p, s)| p == "within_band" && s == Sign::Zero),
+            .any(|&(p, s)| p == WithinBandRead::Within.key() && s == Sign::Zero),
         "the reader read the circle within the band: {base_trail:?}"
     );
     let iv = <Interval as Real>::from_f64;
@@ -229,7 +230,7 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     );
     assert_eq!(
         decided,
-        [("within_band", Sign::Positive)],
+        [(WithinBandRead::Within.key(), Sign::Positive)],
         "the trail is the reader's answer"
     );
     println!("the measured miss ruled the crossing circle out in {took:?}");

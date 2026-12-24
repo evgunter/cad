@@ -8,6 +8,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
@@ -300,7 +301,7 @@ fn a_node_lists_its_lines_side_and_four_arcs() {
         assert_eq!(s.node_sets()[0].arcs, [0, 1, 2, 3]);
         assert!(
             s.tangency()
-                .is_some_and(|z| z.decision.name() == "spline_critical_value"),
+                .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.key()),
             "{:?}",
             s.tangency()
         );
@@ -451,7 +452,7 @@ fn a_touch_beside_an_arc_is_listed_with_it() {
     assert!(s.nodes().is_empty());
     assert!(
         s.tangency()
-            .is_some_and(|z| z.decision.name() == "spline_critical_value"),
+            .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.key()),
         "{:?}",
         s.tangency()
     );
@@ -500,7 +501,7 @@ fn listing(
 
 /// **A node not placed within the band refuses by name.** The cross
 /// saddle's node, its point enclosure read wider than the band's zero, or
-/// not certified (its width NaN): the listing refuses `spline_node_box`
+/// not certified (its width NaN): the listing refuses `NurbsSectionRead::NodeBox`
 /// rather than list a node it has not placed. Red against the width left
 /// unread, and against a NaN width read as within the zero.
 #[test]
@@ -512,12 +513,7 @@ fn a_node_not_placed_within_the_band_refuses() {
         }
         let got = listing(pose, &decided, out);
         assert!(
-            matches!(
-                got,
-                Err(SectionError::Pinched {
-                    predicate: "spline_node_box"
-                })
-            ),
+            matches!(got, Err(SectionError::Pinched { predicate }) if predicate == NurbsSectionRead::NodeBox.key()),
             "{width}: {got:?}"
         );
     }
@@ -525,7 +521,7 @@ fn a_node_not_placed_within_the_band_refuses() {
 
 /// **A node whose rays are not each claimed once refuses by name.** The
 /// cross saddle's reading with one of its arcs listed twice: two ends
-/// claim one ray, and the listing refuses `spline_node_ray`; with one arc
+/// claim one ray, and the listing refuses `NurbsSectionRead::NodeRay`; with one arc
 /// dropped, a ray is unclaimed, and it refuses the same. Red against a
 /// doubled claim kept, and against the four-claim check skipped.
 #[test]
@@ -543,12 +539,7 @@ fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
         }
         let got = listing(pose, &decided, out);
         assert!(
-            matches!(
-                got,
-                Err(SectionError::Pinched {
-                    predicate: "spline_node_ray"
-                })
-            ),
+            matches!(got, Err(SectionError::Pinched { predicate }) if predicate == NurbsSectionRead::NodeRay.key()),
             "{edit}: {got:?}"
         );
     }
@@ -698,7 +689,7 @@ fn a_generic_node_is_listed() {
 /// claimed once, each end naming the ray toward its own arc. Red at
 /// ε 1e-6 against a point decided over a box the operator was still
 /// narrowing at its round limit (the node's frame reads wider than the
-/// band places, `spline_node_box`).
+/// band places, `NurbsSectionRead::NodeBox`).
 #[test]
 fn a_unit_scale_node_is_listed() {
     for (what, wall) in [
@@ -761,9 +752,8 @@ fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
         matches!(
             got,
             Err(SectionError::Pinched {
-                predicate: super::CRITICAL_TUBE
-            })
-        ),
+                predicate
+            }) if predicate == crate::SectionLimbRead::TubeTransversality.key()),
         "{:?}",
         got.map(|s| s.nodes().len())
     );
@@ -1194,7 +1184,7 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
     if eps >= 1e-6 {
         assert!(
             matches!(&read, Err(SectionError::Escalated(e))
-                if e.predicate == Some("ssi_tube_transversality")),
+                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.key())),
             "at {eps:e} the arcs cross within the band: {read:?}"
         );
         return;
@@ -1444,9 +1434,13 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
     };
     let escalated = matches!(read, Err(SectionError::Escalated(_)));
     let expected = match eps {
-        e if e >= 3e-7 => Some(("ssi_boundary_crossing", false)),
-        e if (5e-8..=2e-7).contains(&e) => Some(("ssi_tube_transversality", true)),
-        e if (1e-9..=1e-8).contains(&e) => Some(("ssi_tube_transversality", false)),
+        e if e >= 3e-7 => Some((crate::BoundaryRead::Crossing.key(), false)),
+        e if (5e-8..=2e-7).contains(&e) => {
+            Some((crate::SectionLimbRead::TubeTransversality.key(), true))
+        }
+        e if (1e-9..=1e-8).contains(&e) => {
+            Some((crate::SectionLimbRead::TubeTransversality.key(), false))
+        }
         e if e <= 3e-10 => Some(("the loop's start", false)),
         _ => None,
     };
@@ -1661,13 +1655,13 @@ fn flat() -> (NurbsSurface<f64>, SectionNode<f64>) {
 /// box, its last box before it in the `+x` ray's sector. A carrier
 /// coming in along `+x` names that ray; one whose end tangent leaves the
 /// node along `+y` though its tube lies along `+x` refuses
-/// `spline_node_ray`; and a chain of two windows, both node boxes, holds
+/// `NurbsSectionRead::NodeRay`; and a chain of two windows, both node boxes, holds
 /// no box of its own to read a sector from, and refuses as unread.
 ///
 /// Red against: the end tangent's check dropped (the hooked carrier
 /// names `+x`), and the window before the node's box read though it is
 /// itself a node's (a two-box chain reads a sector off a node's box and
-/// refuses as a ray, `spline_node_ray`).
+/// refuses as a ray, `NurbsSectionRead::NodeRay`).
 #[test]
 fn an_ends_ray_is_its_last_boxs_sector_and_its_tangent_agrees() {
     use geom::NurbsCurve3;
@@ -1711,7 +1705,7 @@ fn an_ends_ray_is_its_last_boxs_sector_and_its_tangent_agrees() {
     assert_eq!(
         differ,
         Err(SectionError::Pinched {
-            predicate: super::NODE_RAY
+            predicate: NurbsSectionRead::NodeRay.key()
         }),
         "a tangent leaving along +y with its tube along +x"
     );

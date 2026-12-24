@@ -115,7 +115,7 @@ fn r1_coincidence_radius_equals_distance_at_nominal_only() {
 /// algebra folds atoms that appear in the residual, not atoms nested
 /// inside another atom's argument. So this decides NUMERICALLY, at a
 /// point where the numeric channel answers Zero — which is exactly what
-/// the real two-hole plate shows: `carrier_endpoint_start` is not
+/// the real two-hole plate shows: `geom_brep::CertifyRead::EndpointStart` is not
 /// discharged by any rule and remains the plate's ceiling. The clean
 /// `sqrt(r²) − r` shape (next test) IS reached; this nested one is not.
 #[test]

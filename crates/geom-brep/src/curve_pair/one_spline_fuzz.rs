@@ -16,6 +16,10 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_pair.rs",
 ];
 
+use crate::curve_pair::MeetRead;
+use crate::curve_pair::pose::EdgePairPose;
+use crate::curve_pair::span::SpanRead;
+use crate::curve_pair::walk::PairWalkRead;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, StoresFoot};
@@ -165,17 +169,17 @@ fn crossings((a, sa): (&Curve3<f64>, Run), (b, sb): (&Curve3<f64>, Run)) -> Vec<
 const IN_BAND: [&str; 13] = [
     geom::CarrierRead::Gap.key(),
     geom::CarrierRead::PieceClear.key(),
-    "curve_pair_meet_stretch",
-    "curve_pair_meet_window",
-    "curve_pair_pose_closest",
-    "curve_pair_span_end_chord",
-    "curve_pair_span_end_side",
-    "curve_pair_span_end_straddle",
-    "curve_pair_walk_foot_clear",
-    "curve_pair_walk_one_spline",
-    "curve_pair_walk_pair_gap",
-    "curve_pair_walk_part",
-    "curve_pair_walk_return",
+    MeetRead::Stretch.key(),
+    MeetRead::Window.key(),
+    EdgePairPose::Closest.key(),
+    SpanRead::EndChord.key(),
+    SpanRead::EndSide.key(),
+    SpanRead::EndStraddle.key(),
+    PairWalkRead::FootClear.key(),
+    PairWalkRead::OneSpline.key(),
+    PairWalkRead::PairGap.key(),
+    PairWalkRead::Part.key(),
+    PairWalkRead::Return.key(),
 ];
 
 /// Two copies of one net over two spans, and what the grid finds of them.
@@ -348,7 +352,7 @@ impl Pair {
                 predicate.is_none() || self.class() != Class::Clear,
                 "{label}: spans clear of each other refused on {predicate:?}"
             );
-            let by_net = predicate == Some("curve_pair_walk_one_spline");
+            let by_net = predicate == Some(PairWalkRead::OneSpline.key());
             assert!(by_net || !between, "{label}: refused on {predicate:?}");
             let gap = hi > lo && self.lift == 5e-9;
             assert!(!by_net || gap, "{label}: refused by the nets");

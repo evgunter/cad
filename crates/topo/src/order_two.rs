@@ -33,8 +33,8 @@ use crate::validate::decide;
 ///   function stands for over the piece (a chart's speed along it): a lower
 ///   one would concede a depth the body does not have. A speed that is not
 ///   positive reads no depth, so a degenerate chart concedes nothing.
-pub(crate) fn depth_within(
-    site: &'static str,
+pub(crate) fn depth_within<N: geom_core::decision::Names>(
+    site: N,
     first: Interval,
     least_second: f64,
     metres_per_unit: f64,

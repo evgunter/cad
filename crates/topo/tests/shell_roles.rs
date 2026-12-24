@@ -140,7 +140,7 @@ fn role_read_is_the_aimed_ray() {
     assert_eq!(classes.len(), 2);
     assert_eq!(
         read,
-        ["side_read", "side_read"],
+        [topo::SideAtInfinityRead::Side.key(); 2],
         "each shell's side, once, and no ray's or volume's step"
     );
     // A shell's faces are its first attempts and its volume its last: a

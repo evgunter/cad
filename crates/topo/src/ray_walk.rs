@@ -214,7 +214,7 @@ enum Kept<E> {
 /// - **`read` hands out nothing but what it returns.**
 ///
 /// Each ray runs in a check scope, as the side reader's do
-/// ([`crate::side_reader::SIDE`] says why). An undecided reading the
+/// ([`crate::side_reader::SideAtInfinityRead::Side`] says why). An undecided reading the
 /// answering ray itself read past stands on the record beside the
 /// answer, as the door keeps it.
 ///
@@ -228,7 +228,7 @@ enum Kept<E> {
 /// nothing**: a caller that goes on from one as from a side takes an
 /// answer the record does not hold.
 pub(crate) fn walk<R, E: AttemptRefusal>(
-    question: &'static str,
+    question: impl geom_core::decision::Names,
     rays: impl IntoIterator<Item = R>,
     mut read: impl FnMut(R) -> Result<Strict, RayFault<E>>,
     exhausted: impl FnOnce() -> E,
@@ -397,9 +397,9 @@ impl<T: Decide, H> Crossings<T, H> {
     /// # Errors
     ///
     /// [`RayFault::Graze`], or `apart`'s fault.
-    pub(crate) fn closest<E>(
+    pub(crate) fn closest<N: geom_core::decision::Names, E>(
         self,
-        order: &'static str,
+        order: N,
         band: Band,
         apart: impl FnOnce(Option<geom_core::solved::Unreached>, &H, &H) -> RayFault<E>,
     ) -> Result<Option<H>, RayFault<E>> {
@@ -472,9 +472,9 @@ impl<T: Decide, H> Crossings<T, H> {
     /// # Errors
     ///
     /// [`RayFault::Graze`] or [`RayFault::InBand`].
-    pub(crate) fn first_count_as<E>(
+    pub(crate) fn first_count_as<N: geom_core::decision::Names, E>(
         self,
-        order: &'static str,
+        order: N,
         band: Band,
         count: impl Fn(&H) -> i32,
         mut pair: impl FnMut(&H, &H) -> Result<(), RayFault<E>>,
@@ -486,7 +486,7 @@ impl<T: Decide, H> Crossings<T, H> {
         // decided once per ordered pair.
         let mut before = |k: usize, b: usize| {
             *spanned[k * n + b].get_or_insert_with(|| {
-                decide(order, Margin::of(self.span(k).1 - self.span(b).0), band)
+                decide(order, Margin::of(self.span(k).1 - self.span(b).0), band).map_err(N::erase)
             }) == Ok(Sign::Negative)
         };
         let mut left: Vec<usize> = (0..n).collect();
@@ -631,10 +631,10 @@ impl<T: Decide> RaySpace<T> for Point2<T> {
 /// returned rather than wrapped: the caller's own
 /// `.map_err(escalate)` stays visible at the call site, and this
 /// module has no way to drop the diagnostic on the way out.
-pub(crate) fn on_boundary<T, P>(
+pub(crate) fn on_boundary<N: geom_core::decision::Names, T, P>(
     verts: &[P],
     q: P,
-    rows: &ParityRows,
+    rows: &ParityRows<N>,
     band: Band,
 ) -> Result<bool, Indeterminate>
 where
@@ -664,11 +664,11 @@ where
 /// # Errors
 ///
 /// As [`on_boundary`].
-pub(crate) fn on_segment<T, P>(
+pub(crate) fn on_segment<N: geom_core::decision::Names, T, P>(
     a: P,
     b: P,
     q: P,
-    rows: &SegmentRows,
+    rows: &SegmentRows<N>,
     band: Band,
 ) -> Result<bool, Indeterminate>
 where
@@ -684,11 +684,11 @@ where
 /// # Errors
 ///
 /// As [`on_segment`].
-pub(crate) fn on_segment_margin<T, P>(
+pub(crate) fn on_segment_margin<N: geom_core::decision::Names, T, P>(
     a: P,
     b: P,
     q: P,
-    rows: &SegmentRows,
+    rows: &SegmentRows<N>,
     band: Band,
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate>
 where
@@ -699,13 +699,14 @@ where
     // door (`Margin::norm2`/`norm3`); a span's is its line's home
     // (`segment_distance`), a length upstream geometry states in metres,
     // which `Margin::of` admits. The two are the same norm, bit for bit.
-    let gap = match decide(rows.segment(), P::length_margin(b.disp(a)), band)? {
+    let gap = match decide(rows.segment(), P::length_margin(b.disp(a)), band).map_err(N::erase)? {
         Sign::Zero => P::length_margin(q.disp(a)),
         _ => Margin::of(P::segment_distance(a, b, q)),
     };
     // Zero ⇒ on boundary; Positive (Negative unreachable for a
     // distance) ⇒ strictly off this segment.
-    let decided = geom_core::k_stats::decide_reported(rows.boundary(), gap, band)?;
+    let decided =
+        geom_core::k_stats::decide_reported(rows.boundary(), gap, band).map_err(N::erase)?;
     Ok((decided.sign == Sign::Zero).then_some(decided.margin))
 }
 
@@ -722,12 +723,12 @@ where
 /// The raw [`Indeterminate`] of an in-band margin on the
 /// [`ParityRows::side`] or [`ParityRows::advance`] row — see
 /// [`on_boundary`] on why it is not wrapped here.
-pub(crate) fn ray_verdict<T, P>(
+pub(crate) fn ray_verdict<N: geom_core::decision::Names, T, P>(
     verts: &[P],
     q: P,
     d: P::Disp,
     side_axis: P::Disp,
-    rows: &ParityRows,
+    rows: &ParityRows<N>,
     band: Band,
 ) -> Result<Option<bool>, Indeterminate>
 where
@@ -747,12 +748,12 @@ where
 /// # Errors
 ///
 /// As [`ray_verdict`].
-pub(crate) fn ray_crossings<T, P>(
+pub(crate) fn ray_crossings<N: geom_core::decision::Names, T, P>(
     verts: &[P],
     q: P,
     d: P::Disp,
     side_axis: P::Disp,
-    rows: &ParityRows,
+    rows: &ParityRows<N>,
     band: Band,
     counted: impl Fn(usize) -> bool,
 ) -> Result<Option<usize>, Indeterminate>
@@ -773,7 +774,7 @@ where
         ys.push(y);
         // question-mark: not-a-search — ray_crossings is a crossing count over every vertex and
         // edge.
-        match decide(rows.side(), Margin::of(y), band)? {
+        match decide(rows.side(), Margin::of(y), band).map_err(N::erase)? {
             Sign::Zero => return Ok(None), // vertex on the ray line
             s => sides.push(s),
         }
@@ -789,7 +790,7 @@ where
         let advance = Margin::over_lever(xs[i] * ys[j] - xs[j] * ys[i], ys[j] - ys[i]);
         // question-mark: not-a-search — ray_crossings is a crossing count over every vertex and
         // edge.
-        match decide(rows.advance(), advance, band)? {
+        match decide(rows.advance(), advance, band).map_err(N::erase)? {
             Sign::Positive => crossings += 1,
             Sign::Negative => {}
             // A crossing at q itself contradicts the boundary
@@ -805,8 +806,8 @@ where
 mod tests {
     use super::*;
 
-    const ROWS: ParityRows = crate::rows::TEST_RAY_WALK;
-    const READ: &str = "test_ray_walk_read";
+    const ROWS: ParityRows<crate::rows::TestRead> = crate::rows::TEST_RAY_WALK;
+    const READ: crate::rows::TestRead = crate::rows::TestRead::RayWalkRead;
 
     /// The rows' scripted refusals: none carries a margin, so a ray ends
     /// undecided on what its own frame caught.
@@ -889,7 +890,7 @@ mod tests {
         ] {
             assert_eq!(
                 recorded(rays),
-                (Ok(side), vec![(READ, side.sign())], vec![]),
+                (Ok(side), vec![(READ.key(), side.sign())], vec![]),
                 "{rays:?}"
             );
         }
@@ -963,7 +964,7 @@ mod tests {
     fn a_walk_no_ray_decides_escalates_once_under_its_question() {
         assert_eq!(
             recorded(&[5e-9, 0.0, 6e-9]),
-            (Err("in band"), vec![], vec![READ])
+            (Err("in band"), vec![], vec![READ.key()])
         );
         assert_eq!(recorded(&[0.0, 0.0]), (Err("exhausted"), vec![], vec![]));
     }

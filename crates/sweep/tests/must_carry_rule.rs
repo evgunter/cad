@@ -289,7 +289,7 @@ fn is_bore_circle(r_bore: f64) -> impl Fn(&Curve3<f64>) -> bool {
 fn assert_in_band_payload(source: geom_core::Indeterminate) {
     assert_eq!(
         source.predicate,
-        Some("tangent_second_order"),
+        Some(geom_brep::WedgeRead::SecondOrder.key()),
         "the escalation must name the must-carry rule's one metered predicate"
     );
     let b = band();
@@ -677,7 +677,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
                 );
                 assert_eq!(
                     escalation.diag().predicate,
-                    Some("dihedral_wedge"),
+                    Some(geom_brep::WedgeRead::Wedge.key()),
                     "{order}: the sliver is the first-order wedge's escalation"
                 );
             }
@@ -713,7 +713,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
 /// classifies that arm before any angle: an in-band arm escalates
 /// in-band, a definitely-zero arm with the zero it decided (the arm is
 /// a length, and a smaller tolerance decides it). Either way the rule
-/// answers `InBand` under `"dihedral_arm"`, never the conventional
+/// answers `InBand` under `geom_brep::WedgeRead::Arm`, never the conventional
 /// `UnderDetermined` a sagitta over such an arm would read.
 #[test]
 fn a_tangency_over_a_collapsed_arm_escalates_at_the_arm_in_both_orders() {
@@ -734,7 +734,7 @@ fn a_tangency_over_a_collapsed_arm_escalates_at_the_arm_in_both_orders() {
             let source = escalation.diag();
             assert_eq!(
                 source.predicate,
-                Some("dihedral_arm"),
+                Some(geom_brep::WedgeRead::Arm.key()),
                 "{order}, extent {extent:e}: the escalation is the first-order arm's"
             );
             assert_eq!(
@@ -808,14 +808,14 @@ fn every_edge_the_two_fixtures_mint_presents_the_rule_a_lane_admitted_triple() {
 
 /// **What the rule itself costs the K stream**, isolated from every
 /// other site that meters the same predicate: a jet-determinate pair
-/// spends `CERT_SAMPLES − 2` samples of `tangent_second_order`, an
+/// spends `CERT_SAMPLES − 2` samples of `geom_brep::WedgeRead::SecondOrder`, an
 /// under-determined one spends the deciding station's index — one here,
 /// where the first station decides (the walk exits there) — and an
 /// out-of-lane one is metered exactly as in lane: the lane gates the
 /// demand, not the reading, so its smooth pair spends every interior
 /// station second-order and its crossing none. The first-order reading
-/// is metered like any pair's, one `dihedral_arm` and one
-/// `dihedral_wedge` per interior station, a crossing's included: every
+/// is metered like any pair's, one `geom_brep::WedgeRead::Arm` and one
+/// `geom_brep::WedgeRead::Wedge` per interior station, a crossing's included: every
 /// station is classified first-order before the walk decides.
 #[cfg(feature = "probe")]
 #[test]
@@ -825,7 +825,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
     let count = |samples: Vec<geom_core::k_stats::MarginSample>| {
         samples
             .iter()
-            .filter(|s| s.predicate == "tangent_second_order")
+            .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
             .count()
     };
 
@@ -900,8 +900,11 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
     // station for the smooth pair and the crossing alike, and the
     // second-order pass read on the smooth pair only.
     let first_order = |samples: &[geom_core::k_stats::MarginSample]| {
-        ["dihedral_arm", "dihedral_wedge"]
-            .map(|name| samples.iter().filter(|s| s.predicate == name).count())
+        [
+            geom_brep::WedgeRead::Arm.key(),
+            geom_brep::WedgeRead::Wedge.key(),
+        ]
+        .map(|name| samples.iter().filter(|s| s.predicate == name).count())
     };
     for (label, (s1, s2, carrier), verdict, stations, second) in [
         (
@@ -945,7 +948,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
             (
                 after
                     .iter()
-                    .filter(|s| s.predicate == "tangent_second_order")
+                    .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
                     .count(),
                 after.len()
             ),
@@ -999,15 +1002,18 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
     .body;
     let metered = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == "tangent_second_order")
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
         .count();
     assert_eq!(
         intrinsic_edges(&body),
         SMOOTH_STRUTS,
         "the block's eight struts store the intrinsic tangency"
     );
-    let finish =
-        crate::contact_edge_must_carry::finish_spend(&body, "tangent_second_order", Tol::witness());
+    let finish = crate::contact_edge_must_carry::finish_spend(
+        &body,
+        geom_brep::WedgeRead::SecondOrder.key(),
+        Tol::witness(),
+    );
     assert_eq!(
         finish,
         2 * SMOOTH_STRUTS * interior,

@@ -94,7 +94,7 @@ fn members_that_answer_differently_hold_different_records() {
             let rows: Vec<_> = log
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == "bool_point_in_solid_read")
+                .filter(|v| v.predicate == topo::SolidPointRead::Read.key())
                 .map(|v| v.sign)
                 .collect();
             match side {
@@ -104,14 +104,16 @@ fn members_that_answer_differently_hold_different_records() {
                 Err(_) => assert!(rows.is_empty() && !log.escalations.is_empty(), "{q:?}"),
             }
             assert!(
-                log.verdicts.iter().all(|v| matches!(
-                    v.predicate,
-                    "bool_point_in_solid_plane"
-                        | "bool_point_in_solid_read"
-                        | "point_in_loop_segment"
-                        | "point_in_loop_boundary"
-                        | "point_in_loop_read"
-                )),
+                log.verdicts.iter().all(|v| {
+                    [
+                        topo::SolidPointRead::OnPlane.key(),
+                        topo::SolidPointRead::Read.key(),
+                        topo::LoopRead::PolygonSegment.key(),
+                        topo::LoopRead::PolygonBoundary.key(),
+                        topo::LoopRead::PolygonRead.key(),
+                    ]
+                    .contains(&v.predicate)
+                }),
                 "{q:?}: a ray's step reached the record: {log:?}"
             );
         }

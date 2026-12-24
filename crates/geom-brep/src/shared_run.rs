@@ -50,11 +50,17 @@
 
 use geom::Line;
 use geom::cover::{Around, Core, Cover};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-/// The predicate the run is decided on, as its refusal names it.
-pub const SHARED_RUN: &str = "contact_tangent_shared_run";
+geom_core::decisions! {
+    /// Whether two faces that touch share a run.
+    pub enum SharedRunRead {
+        /// The faces share a run of some length.
+        Run,
+    }
+}
 
 /// **The arm a face–face touch's second order is levered at**, minted
 /// only by [`shared_run()`]: the faces run beside each other a definite
@@ -1187,9 +1193,9 @@ fn run_on<T: Decide>(
     };
     let (near, near_raw) = at_end(|x| x.0, -T::one());
     let (far, far_raw) = at_end(|x| x.1, T::one());
-    let near = decide_reported("contact_tangent_shared_run", Margin::of(near), band);
-    let far = decide_reported("contact_tangent_shared_run", Margin::of(far), band);
-    let zero_run = |d: &Result<geom_core::Decided, Indeterminate>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
+    let near = decide_reported(SharedRunRead::Run, Margin::of(near), band);
+    let far = decide_reported(SharedRunRead::Run, Margin::of(far), band);
+    let zero_run = |d: &Result<geom_core::Decided, Escalation<SharedRunRead>>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
     let zeros = (zero_run(&near), zero_run(&far));
     match (near, far) {
         _ if zeros == (true, true) => SharedRun::Arm(SagittaArm(Beside::LocusOnly)),
@@ -1197,7 +1203,7 @@ fn run_on<T: Decide>(
             near: crate::extent::shared_run_lever(near_raw),
             far: crate::extent::shared_run_lever(far_raw),
         })),
-        (Err(_), Err(diag)) => SharedRun::InBand(diag),
+        (Err(_), Err(diag)) => SharedRun::InBand(diag.erased()),
         _ => SharedRun::Straddles,
     }
 }

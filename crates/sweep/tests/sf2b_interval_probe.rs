@@ -164,7 +164,7 @@ fn interval_offset_charts_together_partial_wedge() {
 }
 
 /// **The cone frustum at `T = Interval`** — the only fixture here whose
-/// corner reaches `offset_nappe` and `offset_axial_side`. The
+/// corner reaches `topo::OffsetNappeRead::Nappe` and `topo::OffsetAxialRead::Side`. The
 /// generator's branch is chosen from the corner's own side of the apex
 /// and the caller's distance is turned over for the mirror nappe, both
 /// DECIDED; at this scalar an ambiguous side escalates rather than
@@ -209,7 +209,7 @@ fn interval_offset_charts_together_cone_frustum() {
 
 /// **The drum at `T = Interval`** — the only fixture here with a
 /// CYLINDER generator seam, so the only one that reaches
-/// `offset_axial_seam_radial`. A partial revolve has no seam at all and
+/// `topo::OffsetAxialRead::SeamRadial`. A partial revolve has no seam at all and
 /// a sphere zone's seam is the concentric arc, not this.
 #[test]
 fn interval_offset_charts_together_drum() {

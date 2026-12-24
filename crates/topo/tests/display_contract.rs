@@ -148,9 +148,9 @@ fn readback_error_display_names_its_content_not_its_struct() {
 
 /// **`TogetherEdgeDisagreement`'s sentence is true at every meter that
 /// raises it** (VERBS-RIMCAP fix pass). THREE sites raise the variant:
-/// `offset_together_edge_agreement` and `offset_axial_edge_agreement`
+/// `topo::OffsetTogetherRead::EdgeAgreement` and `topo::OffsetAxialRead::EdgeAgreement`
 /// meter an independently solved ENDPOINT against the edge's carrier,
-/// while `offset_axial_edge_on_surface` meters the minted carrier's
+/// while `topo::OffsetAxialRead::EdgeOnSurface` meters the minted carrier's
 /// own MIDPOINT against a moved surface — no endpoint pair is compared
 /// there at all. The pre-fix text asserted the endpoint mechanism
 /// unconditionally ("two ends were solved {gap} m apart — the far
@@ -165,13 +165,13 @@ fn readback_error_display_names_its_content_not_its_struct() {
 /// three sites.
 #[test]
 fn together_edge_disagreement_display_is_true_at_all_three_meters() {
-    // As `offset_axial_edge_agreement` (param_on) raises it: the
+    // As `topo::OffsetAxialRead::EdgeAgreement` (param_on) raises it: the
     // endpoint's distance off the minted carrier.
     let endpoint_meter = ReplaceFaceError::<f64>::TogetherEdgeDisagreement {
         edge: EdgeKey::default(),
         gap: 1.25e-9,
     };
-    // As `offset_axial_edge_on_surface` raises it: the carrier
+    // As `topo::OffsetAxialRead::EdgeOnSurface` raises it: the carrier
     // midpoint's residual to a moved surface — the lune's old door,
     // gap = the whole wall thickness.
     let midpoint_meter = ReplaceFaceError::<f64>::TogetherEdgeDisagreement {

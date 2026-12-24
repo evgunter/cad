@@ -21,6 +21,8 @@
 //!   a reader of the chart's partials or lines there.
 //! - [`windows_in_domain`]: a window in the cover as windows of the
 //!   domain, and the normal's turn across the seams between them.
+//! - [`laps`]: a closed channel's laps numbered, for a reader that follows
+//!   an image across its seams or cuts it there.
 //! - [`placed_on_net`] and [`off_placement`]: the placed copy of an image,
 //!   and how far a stored one is from it, which refuses a lifted copy as a
 //!   row.
@@ -34,6 +36,8 @@
 //! meet so as to miss none, and moves the net's cells, not the coordinate.
 //! [`search_start`] is a number to start a search from, which decides
 //! nothing.
+
+pub(crate) mod laps;
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_core::period::{BranchMiss, Period, WalkStop};
@@ -100,7 +104,7 @@ impl<T: Decide> Past<T> {
     /// The whole periods from `from` to `x`, to the nearest.
     fn turns_from(&self, x: T, from: T, band: Band) -> Result<i32, WalkStop> {
         self.period().decide(
-            "pcurve_chart_placement",
+            crate::PlacementRead::ChartPlacement,
             x - from,
             |g| Margin::metered(g, InfSpeed::new(self.arm.get())),
             band,

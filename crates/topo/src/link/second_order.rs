@@ -15,18 +15,18 @@
 //! `crates/topo/README.md` beside the first-order link claim. Every
 //! reading here is a sign of that picture at the arm `l`, the Taylor
 //! term `Δκ·l²/2` in metres ([`Distance::departure`], `Parted`), under
-//! the K row [`LINK_SECOND_ORDER`]. Each reads a link of the direction
+//! the K row `LinkRead::SecondOrder`. Each reads a link of the direction
 //! picture ([`Dir`]): the arm is the least extent of the departures it
 //! reads, decided at both bounds of each ([`metric::settle_at_arm`],
 //! [`metric::settle_charged_at_arm`]).
 
 use super::metric::{self, Departure, Distance, Reading};
 use super::{
-    Band, Bound, CurvedUnread, Decide, Dir, FaceSector, LINK_PLANE, LINK_SECOND_ORDER, Link,
-    LinkFace, Material, Picture, Place, Sector, Sign, Tangent, TouchUnread, Vec3,
+    Band, Bound, CurvedUnread, Decide, Dir, FaceSector, Link, LinkFace, Material, Picture, Place,
+    Sector, Sign, Tangent, TouchUnread, Vec3,
 };
-use super::{LINK_PLANE_STRADDLE, LINK_SECOND_ORDER_STRADDLE};
 use crate::entity::EdgeKey;
+use crate::link::LinkRead;
 use geom_brep::LeverBounds;
 use geom_core::UnitVec3;
 use geom_core::ladder::{Climb, Rung, climb_agreeing};
@@ -37,7 +37,12 @@ type TangentLink<T> = Link<T, Dir<T>>;
 /// The side of the plane through the point of unit normal `n` that the
 /// unit direction `v` reaches at the arm `arm` ([`metric::rise_sign`]).
 fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>) -> Option<Sign> {
-    metric::rise_sign((LINK_PLANE, LINK_PLANE_STRADDLE), arm, (v, n), rd)
+    metric::rise_sign(
+        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+        arm,
+        (v, n),
+        rd,
+    )
 }
 
 /// A plane's normal or a sheet's direction the link holds as a bare
@@ -57,7 +62,7 @@ fn parting_sign<T: Decide>(
     band: Band,
 ) -> Option<Sign> {
     metric::settle_at_arm(
-        (LINK_PLANE, LINK_PLANE_STRADDLE),
+        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
         arm,
         |l| Distance::parting_at(u, w, n, l),
         Reading::plain(band),
@@ -76,7 +81,10 @@ fn second<T: Decide>(
     charge: impl Fn(geom_core::Lever<T>) -> Reading<T>,
 ) -> Result<Sign, metric::Refusal> {
     metric::settle_charged_at_arm(
-        (LINK_SECOND_ORDER, LINK_SECOND_ORDER_STRADDLE),
+        (
+            LinkRead::SecondOrder.key(),
+            LinkRead::SecondOrderStraddle.key(),
+        ),
         arm,
         rd.band,
         |l| (Distance::departure(Departure::Parted(x), n, l), charge(l)),
@@ -135,7 +143,7 @@ pub(super) fn cusp<T: Decide>(
 /// a polygon, its vertices the edges' points and its sides the horns'
 /// segments. It is read as one where every vertex off a side stands
 /// strictly on one side of that side's face, the same side for every
-/// side and vertex ([`LINK_SECOND_ORDER`], the band charged): then each
+/// side and vertex (`LinkRead::SecondOrder`, the band charged): then each
 /// side's line has every other vertex strictly on one side of it, so the
 /// polygon is convex and simple, and every face's outward normal points
 /// out of it (a thorn of material) or every one into it (a needle of
