@@ -242,7 +242,8 @@ fn reflect(v: V, n: V) -> V {
 }
 /// The rotation-minimizing frames `sweep_body` carries (double
 /// reflection), as `(origin, x, y, z)` in the first station's axes.
-fn stations(c: Coil) -> Vec<(V, [V; 3])> {
+/// With them, the first station itself in the coil's own axes.
+fn stations(c: Coil) -> (Vec<(V, [V; 3])>, (V, [V; 3])) {
     let path = c.path();
     let (t0, t1) = path.domain();
     let n = c.turns * c.per_turn;
@@ -266,7 +267,12 @@ fn stations(c: Coil) -> Vec<(V, [V; 3])> {
         (p, t) = (q, u);
         out.push((into(sub(q, p0)), [into(x), into(cross(u, x)), into(u)]));
     }
-    out
+    (out, (p0, [x0, y0, z0]))
+}
+
+/// `[a, b, c]` with `[x, y, z]` the columns of `Rz(c) Ry(b) Rx(a)`.
+fn euler([x, y, z]: [V; 3]) -> [f64; 3] {
+    [y[2].atan2(z[2]), (-x[2]).asin(), x[1].atan2(x[0])]
 }
 
 /// The spring as a document: one `Node::Loft` of the square wire through
@@ -280,14 +286,12 @@ fn spring_doc(id: &str, c: Coil, tol: Tol) -> ProfileDoc {
         vec![LoopProgram::rectangle(0.0, 0.0, w, w).unwrap()],
         tol,
     );
-    let then = stations(c)
+    let (all, home) = stations(c);
+    let then = all
         .into_iter()
         .skip(1)
         .map(|(o, [x, y, z])| {
-            // R = Rz(c) Ry(b) Rx(a), columns x, y, z.
-            let b = (-x[2]).asin();
-            let a = y[2].atan2(z[2]);
-            let cc = x[1].atan2(x[0]);
+            let [a, b, cc] = euler([x, y, z]);
             use pncad::document::Axis3::{X, Y, Z};
             LoftSection {
                 id: None,
@@ -313,7 +317,16 @@ fn spring_doc(id: &str, c: Coil, tol: Tol) -> ProfileDoc {
         },
         tol,
     );
-    let copy = place(&mut doc, loft, [0.0; 3], tol);
+    // Back into the coil's own axes: its axis on z, so copies are laid
+    // out across it and two coils of one part axis are coaxial.
+    let turns = TargetAxis::ALL.into_iter().zip(euler(home.1)).filter(|&(_, r)| r != 0.0);
+    let mut moves: Vec<_> = turns.map(|(x, r)| (Coord::spin(x), ang(r))).collect();
+    moves.extend(slides(home.0));
+    let copy = insert(
+        &mut doc,
+        Node::place(BodyRead::plain(loft), Operand::Var(VarId::WORLD), Placed::unmated(moves).bundle()),
+        tol,
+    );
     set_product(&mut doc, &[copy], tol);
     doc
 }
@@ -480,6 +493,19 @@ fn body_split(log: &Log, body: &Body<f64>) {
         whole - surf - curves - pcurves - points,
         body.faces().count(), body.edges().count(), body.vertices().count(),
         body.faces().map(|(f, _)| match body.face_surface(f) { Ok(pncad::geom::Surface::Nurbs(n)) => n.control().len(), _ => 0 }).sum::<usize>()));
+    // Where the spline walls lie, from the coil's axis: checks the axes.
+    let mut r = (f64::INFINITY, 0.0f64);
+    let mut z = (f64::INFINITY, f64::NEG_INFINITY);
+    for (f, _) in body.faces() {
+        if let Ok(pncad::geom::Surface::Nurbs(n)) = body.face_surface(f) {
+            for p in n.control() {
+                let q = p.x.hypot(p.y);
+                r = (r.0.min(q), r.1.max(q));
+                z = (z.0.min(p.z), z.1.max(p.z));
+            }
+        }
+    }
+    log.line("net.extent", &format!("\"radius\":\"{:.7}..{:.7}\",\"z\":\"{:.7}..{:.7}\"", r.0, r.1, z.0, z.1));
 }
 
 fn asm(kind: &str, n: usize, family: bool) {
@@ -661,16 +687,13 @@ fn near(n: usize, gap: f64, turns: u32) {
     let (ws, refs) = workspace(&[&a, &b], tol);
     let o = opts(&ws);
     let mut doc = ProfileDoc::empty(DocumentId::derive("probe-near"), tol);
-    // Each part document's own axes are its first station's, at its coil's
-    // start: a shift along the first station's x is the coil's radial x.
-    let dr = outer.r - inner.r;
     let made: Vec<_> = (0..n)
         .flat_map(|i| {
             let p = grid(i, n, 0.05);
-            // Both starts lie on the coil's +x; x of station 0 is the world x.
+            // Both parts carry their coil's axis on z through the origin.
             [
                 instance(&mut doc, refs[0], p, tol),
-                instance(&mut doc, refs[1], [p[0] + dr, p[1], p[2]], tol),
+                instance(&mut doc, refs[1], p, tol),
             ]
         })
         .collect();
