@@ -11,16 +11,16 @@
 //! **Stop 1 is what a user gets today, and E12 turned it from a
 //! refusal into an ANSWER.** ±0.05 mm on the hole spacing and σ =
 //! 0.01 mm on each radius — a real study — and the driver now certifies
-//! it. At the cell's 512-leaf budget (default ε): 211 leaves
-//! certified, 301 refused at the budget and none for any other reason,
-//! 94.9% of the study's mass certified; the certified worst case on the
+//! it. At the cell's 512-leaf budget (default ε): 215 leaves
+//! certified, 297 refused at the budget and none for any other reason,
+//! 95.7% of the study's mass certified; the certified worst case on the
 //! web is `[0.440, 0.760]` mm against the asserted floor of 0.500 mm,
 //! the nominal 0.600 mm sits in a certified chamber, and the
 //! requirement — read off the ASSERTION NODE over each certified leaf,
 //! the way stop 2 reads it — is MIXED, with its masses: it HOLDS on
-//! 0.9387 of the study's mass and is VIOLATED on 0.0104, certified —
+//! 0.9456 of the study's mass and is VIOLATED on 0.0111, certified —
 //! the corner where the spacing is short and both holes are large —
-//! with 0.0509 in leaves the budget left unresolved. That is the
+//! with 0.0433 in leaves the budget left unresolved. That is the
 //! study's answer, and it is a gating one: "with probability 1·10⁻²
 //! the web is under the floor" is now a sentence the kernel says.
 //! The hull is the exact affine range over the certified leaves,
@@ -195,7 +195,7 @@ use pncad::geom_core::Tol;
 use crate::plate::{Plate, RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB, WEB_BOUND, plate};
 
 /// The hull's padding below and above the true range over the
-/// certified leaves at stop 1's budget (512 leaves, 211 certified),
+/// certified leaves at stop 1's budget (512 leaves, 215 certified),
 /// MEASURED at the default ε in metres: `9.76e-19` below and `8.67e-19`
 /// above the exact affine range `[4.400e-4, 7.600e-4]`, rounding of a
 /// sub-millimetre length. Pinned at the CI row as a ceiling at
@@ -474,7 +474,7 @@ fn real_study(tol: Tol) {
             if at_the_ci_row(tol) {
                 assert_eq!(
                     (verdict.certified().len(), verdict.refused().len()),
-                    (211, 301),
+                    (215, 297),
                     "the header's leaf counts at 512 leaves: {:?}",
                     verdict.receipt()
                 );
