@@ -11,7 +11,7 @@ not built:
 
 | Rule | What the code does today | Tracker row |
 |---|---|---|
-| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, `ellipse_to`'s after `.tangent()` and `.cusp()` too, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | `arc_to(End { p })` | `tangent_arc_to` | `work/smooth/arc-to-gains-the-end-mode.md` |
 | a self-aiming leg from a `Directed` tip, checked | `ellipse_to` is. A straight one is `continue_to`, and `arc_to`'s modes and `arc_onto` have none | `work/smooth/a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
@@ -103,15 +103,10 @@ it.**
   - `line_to(q)` checks that `q` lies on the bound ray, by its distance
     from it, and refuses `ContinuationTargetOffRay`. The vertex is the
     written `q`, never its projection.
-  - An arc checks its start tangent, as an angle over an arm, and
-    refuses `DepartureOffDirection`, or `JunctionCusp` where it leaves in
-    reverse. **A joint has one reading, over the lesser of its two legs'
-    arms**, so what the walk accepts as smooth is smooth to validation,
-    and what it refuses is a corner to it. After `.tangent()` and
-    `.cusp()` the direction is the bearing of the leg before, so that
-    joint is what is read, over that arm. A direction that the author
-    wrote is no leg's, and is read over the arc's own arm (today the
-    lesser of its radius and chord).
+  - An arc checks its start tangent, as an angle levered by the arc's
+    own arm (the lesser of radius and chord), and refuses
+    `DepartureOffDirection`, or `JunctionCusp` where it leaves in
+    reverse.
 
 **`ArcData` is the family of arc specs**, and which are admitted at a
 tip follows from the split above:

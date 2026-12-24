@@ -7254,14 +7254,16 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
 /// angle over an arm. A zero turn is what the author said, and a definite
 /// one is authored data that disagree.
 ///
-/// **A joint has one reading, over the lesser of its two legs' arms.** So
-/// where the direction is the bearing of the leg before (`.tangent()`,
+/// Where the direction is the bearing of the leg before (`.tangent()`,
 /// `.cusp()`), the angle between them is the joint's own turn, and is read
-/// over that arm, as [`junction_check`], [`seam_arrival_check`] and
-/// validation ([`seg::joint_tangency`]) read it: what is accepted here as
-/// smooth is smooth to validation, and what is refused draws as a corner
-/// with the declaration left out. A direction that the author wrote is no
-/// leg's, and the angle to it is read over the leg's own arm.
+/// over the lesser of the two legs' arms, as [`junction_check`],
+/// [`seam_arrival_check`] and validation ([`seg::joint_tangency`]) read it:
+/// what is accepted here as smooth is smooth to validation, and what is
+/// refused draws as a corner with the declaration left out. A direction
+/// that the author wrote is no leg's, and the angle to it is read over the
+/// leg's own arm. *Not yet*: PATHS-DESIGN section 4 item 1 gives the
+/// leaving leg's arm at every joint
+/// (`work/repeat/the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two.md`).
 fn departure_check<T: Decide>(
     bound: BoundDeparture<T>,
     leaves: UnitVec2<T>,

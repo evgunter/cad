@@ -23,10 +23,13 @@ Of 1000 random legs at each distance from the origin, reversed and lifted:
 | 1 km | a circle | 982 | 0 | 1.4e-12 |
 
 The lift no longer calls such a loop a mismatch. It compares an ellipse
-arc's size and sweep by the points that they give (`ellipse_values`,
-`crates/profile/src/lift.rs`), which the loop does hold, and answers
-`ValueEqual`. The movement
-itself is what this row is for.
+arc's size and sweep by two points of the loop, the start's foot on it and
+its end (`ellipse_values`, `crates/profile/src/lift.rs`), each held as a
+vertex is, and answers `ValueEqual`. The movement itself is what this row
+is for. It bounds what `ValueEqual` says too: a start that stands off its
+stored ellipse by no more than the lift's allowance for a coordinate
+(1e-12 m, or 4096 ulps of it, which is 4.7e-10 m at 1 km) passes, with a
+semi-axis off by that over the factor.
 
 **Writing the stretch along the longer axis, by a factor over 1, does not
 do it as things stand.** The leg stores the axis that it was written along

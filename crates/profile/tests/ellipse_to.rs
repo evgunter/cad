@@ -1125,6 +1125,43 @@ fn a_stretch_direction_is_read_by_its_ratio() {
     }
 }
 
+/// **A stored ellipse whose start stands off it is not what the lift
+/// writes**, which is the ellipse through that start, however near its
+/// end comes back to its start: the lift says so and does not call the two
+/// equal.
+///
+/// Red if the lift compares the arc's end alone, which shows its size only
+/// in proportion to the chord.
+#[test]
+fn a_start_off_its_ellipse_is_no_lift() {
+    let eps = tol().eps();
+    // The lift reads a metre to 1e-12.
+    if 0.5 * eps < 2e-12 {
+        return;
+    }
+    for (semi_u, semi_v) in [(0.01, 1.0), (0.1, 1.0), (1.0, 2.0), (2.0, 1.0)] {
+        for gap in [1e-1, 1e-3, 1e-5, 1e2 * eps] {
+            let e = geom_core::Ellipse2 {
+                centre: O,
+                principal: geom_core::UnitVec2::exact_x(),
+                semi_u,
+                semi_v,
+                sweep: 2.0 * PI - gap / f64::max(semi_u, semi_v),
+            };
+            let end = e.on_phase(geom_core::UnitVec2::of_angle(e.sweep));
+            for off in [0.5, 0.9] {
+                let start = p(semi_u + off * eps, 0.0);
+                let table = RawLoop::new([(start, Segment::Ellipse(e)), (end, Segment::Line)]);
+                let got = lift_checked(&table, tol());
+                assert!(
+                    !matches!(got, LiftOutcome::Lifted { .. }),
+                    "{semi_u} by {semi_v}, {gap} short, {off} eps off: {got:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **A written direction is checked the same way**, at the entry and at a
 /// corner: `.angle`, `.toward` and `.turn` each name how the leg leaves.
 #[test]

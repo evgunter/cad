@@ -88,9 +88,12 @@ tip.
 
 What the unit's review then settled:
 
-- **A joint has one reading, over the lesser of its two legs' arms**, so
-  after `.tangent()` and `.cusp()` the departure is read over that arm. A
-  direction that the author wrote is read over the leg's own.
+- **After `.tangent()` and `.cusp()` the departure is read over the lesser
+  of the two legs' arms**, as every joint in the walk is today, and as
+  validation reads it. A direction that the author wrote is read over the
+  leg's own. PATHS gives the leg's own arm in every case, and the code
+  does not do that yet for this verb or any other: whether it should is
+  `the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two`.
 - **The factor is asked for its sign, and the size by the two semi-axes**,
   in metres, so an ellipse draws or refuses the same from every point of
   it and named along either axis.

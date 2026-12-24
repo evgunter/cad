@@ -704,8 +704,8 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     // values that say whether two are equal: a line stores none, an arc
     // its centre, radius and sweep, an ellipse arc its carrier's numbers
     // and sweep. The stored fields are what is compared, except that an
-    // ellipse arc's size and sweep are compared as the points they give
-    // ([`ellipse_values`]). Two loops whose segments differ in kind do
+    // ellipse arc's size and sweep are compared by what they do to the
+    // loop ([`ellipse_values`]). Two loops whose segments differ in kind do
     // not correspond.
     let rows = |vertices: &[Point2<f64>], segments: &mut dyn Iterator<Item = Segment<f64>>| {
         vertices
@@ -767,19 +767,25 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
 }
 
 /// **An ellipse arc's size and sweep, as what they do to the loop**: the
-/// ratio of its semi-axes, the way round it runs from `from`, and the
-/// point it ends at. With its centre and direction these fix it: one
-/// ellipse of that shape passes through that point, and its sweep is
-/// under a turn.
+/// ratio of its semi-axes, the point of it that its start `from` stands
+/// by, the way round it runs, and the point it ends at.
 ///
 /// `ellipse_to` states a ratio and no size, so a replay reads the size
 /// off the start, and undoing a stretch by `factor` divides that vertex's
 /// rounding by it. The loop holds its semi-axes no better than that, so
-/// they are ill-conditioned to compare, and these are not: a point of the
-/// arc is held as well as a vertex is.
-fn ellipse_values(from: Point2<f64>, e: geom_core::Ellipse2<f64>) -> [f64; 4] {
-    let end = e.landing(from);
-    [e.semi_u / e.semi_v, e.sweep.signum(), end.x, end.y]
+/// they are ill-conditioned to compare, and these are not: each point is
+/// held as a vertex is.
+///
+/// With its centre and direction these fix it. One ellipse of that shape
+/// passes through `from`, and the replay draws that one, so a stored
+/// ellipse is it where `from`'s foot on it is `from`. Its sweep is under a
+/// turn, so the way round and the end fix that. The end alone does not
+/// show the size: the arc is placed from `from`, so where it comes back
+/// near its start it ends there at any size.
+fn ellipse_values(from: Point2<f64>, e: geom_core::Ellipse2<f64>) -> [f64; 6] {
+    let (foot, end) = (e.on_phase(e.phase_at(from)), e.landing(from));
+    let ratio = e.semi_u / e.semi_v;
+    [ratio, foot.x, foot.y, e.sweep.signum(), end.x, end.y]
 }
 
 /// Distance in representable doubles, via the standard monotone
@@ -876,8 +882,8 @@ mod tests {
     /// further or runs the other way round to the same end is another
     /// loop.
     ///
-    /// Red if the comparator leaves out an ellipse arc's ratio, its end
-    /// or its way round.
+    /// Red if the comparator leaves out an ellipse arc's ratio, its
+    /// start, its end or its way round.
     #[test]
     fn an_ellipse_arc_compares_by_its_size_and_its_sweep() {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -908,6 +914,12 @@ mod tests {
             ("its width", (2.0, 1.0, PI), (2.0, 1.0 + 1e-6, PI)),
             ("its size", quarter, (2.0 + 2e-6, 1.0 + 1e-6, FRAC_PI_2)),
             ("its sweep", quarter, (2.0, 1.0, FRAC_PI_2 + 1e-6)),
+            // Its end is its start to within 1e-5, at any size.
+            (
+                "its size round a turn",
+                (2.0, 1.0, TAU - 1e-5),
+                (2.0 + 2e-9, 1.0 + 1e-9, TAU - 1e-5),
+            ),
             ("its way round", quarter, (2.0, 1.0, FRAC_PI_2 - TAU)),
         ] {
             assert!(!compared(drawn, replayed).equal, "{what}");
