@@ -124,9 +124,14 @@ meet 14. Halves that don't match were not run:
     contradiction. The round barrel's was not traced.
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
-    the twist, cut at two heights into three pieces. The first union
-    refuses, in steps from either end and as one n-ary union, at 1e-9. Not
-    looked into.
+    the twist, cut at two heights into three pieces
+    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`).
+16. **Two lofts built apart that share a wall**, in the join
+    (`EulerOpError::DescriptionUncertified` on a minted edge,
+    `CertifyError::Row` with `RowRefusal::Image`): the row that states the
+    edge on its two walls is not the edge on one of them. The two lofts of
+    `sweep`'s `lofts_sharing_a_wall_subtract_and_do_not_overlap` meet it,
+    without 1. No cut loft has met it. Not looked into.
 
 2 and 3 are answered, and 6, 7 and 9: `sectors::one_run`,
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
@@ -143,7 +148,7 @@ distance between their nets (`crates/topo/README.md`;
 cut edge is read by the certificate that names the kept record
 (`one_record::spline_cells_hold`). The crossing stage's use of
 it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
-dissolves the edge. 13 is answered by PR 10458. 12 is answered by PR 10489. 14 and 15 have no answer yet.
+dissolves the edge. 13 is answered by PR 10458. 12 is answered by PR 10489. 14, 15 and 16 have no answer yet.
 All of 4 and on are met only once 1 is answered.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
