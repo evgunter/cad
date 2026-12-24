@@ -9,7 +9,7 @@
 //! pictures ([`picture`]), and its readers are written once over either:
 //! real points, each ray fixed by its point at its reach (a link of planar
 //! faces), or directions read over extents ([`Dir`]: a link of tangent
-//! sectors, [`FaceSector::tangent`], and the boolean's gathered cone). A link of
+//! sectors, [`FaceSector::tangent_on`], and the boolean's gathered cone). A link of
 //! points is a cone whose wedges are its faces' real points, and it is
 //! read at their scale too:
 //! - [`Link::offset`]: a point's signed distance from the cone's
@@ -83,7 +83,7 @@
 //! own solid, as the half-plane through its chord across the edge, which
 //! stands in for it against that face ([`FaceSector::chord`]). Where a solid
 //! touches itself, a link with a curved face or edge in it is read once
-//! more as its faces' tangent cones ([`FaceSector::tangent`]), which
+//! more as its faces' tangent cones ([`FaceSector::tangent_on`]), which
 //! [`rest::one_material`] reads only where its first order decides; no
 //! other reading takes such a link ([`rest::judge`] and
 //! [`rest::by_round`] refuse it).
@@ -946,7 +946,7 @@ pub enum TouchUnread {
     /// face with an edge that is not a line where [`FaceSector::cleared`]
     /// does not read it — held at a corner, or bounded by a curve no
     /// clearance reads; and where the faces' tangent cones are read
-    /// ([`FaceSector::tangent`]), a face with no tangent plane at the
+    /// ([`FaceSector::tangent_on`]), a face with no tangent plane at the
     /// point (a cone's apex; [`CurvedUnread::NoTangentPlane`] where the census
     /// reads it at a corner), or a cusp corner or a bound or plane lying
     /// on another sheet's to first order only (a tangency) that the
@@ -1036,7 +1036,8 @@ impl TouchUnread {
     /// **The touch refusal a kept standing reads as**, for a reading whose
     /// standing has its home elsewhere ([`Refusal::of_apex`]): a reading
     /// in band, by margin or not, or unsettled, is [`Self::InBand`]; a
-    /// limit is [`Self::Unanalysed`]. **Lossy**, not an inverse of
+    /// limit, or a reached cap, which no arm here carries and no band
+    /// decided, is [`Self::Unanalysed`]. **Lossy**, not an inverse of
     /// [`Self::refusal`]: a margin's diagnostics are dropped (no arm here
     /// carries one), and an unsettled reading reads
     /// back as in band, ranked ahead of where it stood.
@@ -1044,7 +1045,7 @@ impl TouchUnread {
     pub const fn kept(standing: Refusal) -> Self {
         match standing {
             Refusal::Margin(_) | Refusal::InBand | Refusal::Unsettled => Self::InBand,
-            Refusal::Limit => Self::Unanalysed,
+            Refusal::Limit | Refusal::Capped(_) => Self::Unanalysed,
         }
     }
 
@@ -1126,12 +1127,12 @@ pub(crate) struct Sector<T: Real, R = Point3<T>> {
 /// wedges are real points of the face; the disc its edges clear
 /// ([`FaceSector::cleared`]), the face's own inside `clear` and carried
 /// past the face beyond it; or the face's tangent cone there
-/// ([`FaceSector::tangent`]), the face only to first order, which only
+/// ([`FaceSector::tangent_on`]), the face only to first order, which only
 /// [`rest::one_material`] reads ([`Tangent`]).
 ///
 /// Its fields are this module's: a face sector is built only by its
 /// builders off a face ([`FaceSector::of_face`], [`FaceSector::cleared`],
-/// [`FaceSector::tangent`]), so a cone that is no body's faces can be a
+/// [`FaceSector::tangent_on`]), so a cone that is no body's faces can be a
 /// [`Cone`] and never a [`Link`].
 pub(crate) struct FaceSector<T: Real, R = Point3<T>> {
     sector: Sector<T, R>,
@@ -1153,7 +1154,7 @@ pub(crate) struct LinkFace<T: Real> {
     /// do. `None` where every wedge is real points of the face.
     clear: Option<T>,
     /// Where the sector is the face's tangent cone at `p` rather than
-    /// real points of it ([`FaceSector::tangent`]): what
+    /// real points of it ([`FaceSector::tangent_on`]): what
     /// [`rest::one_material`] holds such a link to before it reads it.
     /// A chord is `None`: it is a planar sector whose cone reads as the
     /// face's at every scale out to `clear`, so every planar reader may
@@ -1161,7 +1162,7 @@ pub(crate) struct LinkFace<T: Real> {
     tangent: Option<Tangent<T>>,
 }
 
-/// **What a tangent sector keeps of its face** ([`FaceSector::tangent`]):
+/// **What a tangent sector keeps of its face** ([`FaceSector::tangent_on`]):
 /// whether its plane is the face's own, and the edges its bounds run
 /// along at the point.
 #[derive(Clone, Copy, Debug)]
@@ -1171,6 +1172,10 @@ pub(crate) struct Tangent<T: Real> {
     /// The edges along the sector's first ray and its last; `None` for
     /// a closed sector, which has no bound.
     bounds: Option<[Bound<T>; 2]>,
+    /// The face's carrier, by its key in the body: two faces that share it
+    /// lie on one surface by structure ([`second_order::joined`]). `None`
+    /// where the sector was not read off a body's face.
+    carrier: Option<crate::SurfaceKey>,
 }
 
 /// **The edge a tangent sector's bound runs along at the point**: its
@@ -1202,7 +1207,7 @@ impl<T: Real> Bound<T> {
 }
 
 /// **Where a face meets the point, to first order** — the shape
-/// [`FaceSector::tangent`] builds its sector in: directions from the
+/// [`FaceSector::tangent_on`] builds its sector in: directions from the
 /// apex in the face's tangent plane, each with the arm it is read at
 /// ([`Dir`]).
 pub(crate) enum TangentFan<T: Real> {
@@ -1918,8 +1923,9 @@ fn turn_unread<T>(why: Unsettled<T>) -> Undecided<TouchUnread> {
         Ok(Refusal::Margin(diag)) => Undecided::of(diag).map(|_| ()),
         // Band-dependent: a tighter band may part it.
         Ok(Refusal::InBand | Refusal::Unsettled) => Undecided::InBand(()),
-        // A limit no tolerance moves, or an abort, stops the argmin.
-        Ok(Refusal::Limit) | Err(Aborts) => Undecided::Aborts(()),
+        // A limit no tolerance moves, a reached cap, which no tighter band
+        // parts, or an abort, stops the argmin.
+        Ok(Refusal::Limit | Refusal::Capped(_)) | Err(Aborts) => Undecided::Aborts(()),
     };
     kept.map(|()| TouchUnread::PieceInBand)
 }
@@ -3305,7 +3311,7 @@ impl<T: Decide> FaceSector<T> {
 
 impl<T: Decide> Link<T, Dir<T>> {
     /// **A link of faces' tangent cones, horns and cone apices**
-    /// ([`FaceSector::tangent`], [`ApexLobe`]): [`Link::of`] over the
+    /// ([`FaceSector::tangent_on`], [`ApexLobe`]): [`Link::of`] over the
     /// sectors, and where every face is a horn or an apex, a cone of no
     /// sector, its material nowhere but theirs.
     pub(crate) fn of_tangent(
@@ -3376,8 +3382,11 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
     /// [`crate::CurvedUnread::Unreadable`]. A spur's tip, the loop back along the
     /// half-edge it came in by, is the whole turn. One whose turn, or
     /// whose bends' parting, reads in band is [`TouchUnread::InBand`].
-    pub(crate) fn tangent(
-        surface: geom::Surface<T>,
+    ///
+    /// `carrier` is the key of the face's surface ([`Tangent::carrier`]). A
+    /// horn keeps none: it is no sector, and nothing joins it.
+    pub(crate) fn tangent_on(
+        (carrier, surface): (Option<crate::SurfaceKey>, geom::Surface<T>),
         sense: geom_brep::FaceSense,
         outward: Vec3<T>,
         apex: Point3<T>,
@@ -3444,18 +3453,47 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 tangent: Some(Tangent {
                     plane_exact,
                     bounds,
+                    carrier,
                 }),
             },
         }))
     }
 }
 
-/// **A face's tangent cone at the point, or its horn** ([`FaceSector::tangent`]),
+/// **A face's tangent cone at the point, or its horn** ([`FaceSector::tangent_on`]),
 /// or a cone face's corner at its apex, which has none ([`ApexLobe`]).
 pub(crate) enum TangentPiece<T: Real> {
     Sector(FaceSector<T, Dir<T>>),
     Horn(Horn<T>),
     Apex(ApexLobe<T>),
+}
+
+#[cfg(test)]
+impl<T: Decide> FaceSector<T, Dir<T>> {
+    /// [`Self::tangent_on`] a carrier no other face of the row names.
+    pub(crate) fn tangent(
+        surface: geom::Surface<T>,
+        sense: geom_brep::FaceSense,
+        outward: Vec3<T>,
+        apex: Point3<T>,
+        fan_of: TangentFan<T>,
+        band: Band,
+    ) -> Result<TangentPiece<T>, TouchUnread> {
+        Self::tangent_on((None, surface), sense, outward, apex, fan_of, band)
+    }
+}
+
+#[cfg(test)]
+impl<T: Real> TangentPiece<T> {
+    /// This piece on the carrier `key` ([`Tangent::carrier`]), for a row.
+    pub(crate) fn on_carrier(mut self, key: crate::SurfaceKey) -> Self {
+        if let Self::Sector(s) = &mut self
+            && let Some(tangent) = &mut s.face.tangent
+        {
+            tangent.carrier = Some(key);
+        }
+        self
+    }
 }
 
 /// **A cone face's corner at the cone's apex**: no tangent plane, but
@@ -5408,7 +5446,7 @@ pub(crate) mod rest {
     }
 
     /// **Whether a link of tangent sectors reads its faces' germ**
-    /// ([`FaceSector::tangent`](super::FaceSector::tangent)): `None` where
+    /// ([`FaceSector::tangent_on`](super::FaceSector::tangent_on)): `None` where
     /// it does, the refusal otherwise. A face is its tangent sector only to
     /// first order, so a reading of the cone stands for the faces' only
     /// where it is stable: every coincidence it reads is one the faces
@@ -5588,6 +5626,8 @@ pub(crate) mod rest {
         if let Some(open) = held_closed(&[link], rd) {
             return open;
         }
+        let joined = super::second_order::joined(link, rd);
+        let link = joined.as_ref().unwrap_or(link);
         if slit(link, rd) {
             return TouchVerdict::Unread(TouchUnread::Degenerate);
         }

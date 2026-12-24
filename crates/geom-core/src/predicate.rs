@@ -515,7 +515,8 @@ impl Against {
 }
 
 /// **A width the run's tolerance fixes**: a band's zero or its
-/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
+/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the box
+/// it scales ([`Band::stored_extent_width`]), the
 /// run's ε ([`BandWidth::of_eps`]), or a combination of those with
 /// numbers the source wrote. The door a band enters a scalar by
 /// (the crate README, DL5.2). By type it is made only of a [`Band`]
@@ -888,6 +889,17 @@ impl Band {
     #[must_use]
     pub fn escalate_width(self) -> BandWidth {
         BandWidth(self.escalate)
+    }
+
+    /// **The half-extent of the box a carrier's stored extent is asked
+    /// against** at this band's `(ε, K)`
+    /// ([`crate::tolerance::stored_extent_bound`], the one formula), as a
+    /// width: a length the band alone fixes, so a margin against it is a
+    /// function of the extent alone at every scalar ([`BandWidth::at`]),
+    /// as one against the session box is ([`Lever::session_box`]).
+    #[must_use]
+    pub fn stored_extent_width(self) -> BandWidth {
+        BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
     }
 
     /// **The band read about a point known only within `pad` metres** of
@@ -3770,6 +3782,17 @@ impl Indeterminate {
     #[must_use]
     pub fn edge_reach(&self) -> EdgeReach {
         self.margin.edge_reach(self.band)
+    }
+
+    /// **Whether some value the reading holds may lie in the band's zero**.
+    /// A point margin the classifier left undecided lies past it, as does an
+    /// enclosure with both its ends on one side of it, whether or not it
+    /// reaches the escalation. A poisoned reading holds nothing, and may be
+    /// zero.
+    #[must_use]
+    pub fn may_be_zero(&self) -> bool {
+        let nearest = self.margin.magnitudes().map(|(near, _)| near);
+        nearest.is_none_or(|near| near <= self.band.zero)
     }
 
     /// **Whether the reading lies in the band**: a point margin the

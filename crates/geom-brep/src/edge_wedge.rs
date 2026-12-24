@@ -93,9 +93,8 @@ pub enum WedgeVerdict {
         /// Its sign.
         convexity: Convexity,
         /// The margin its sign was decided on at a point of the edge
-        /// (`WedgeRead::Sign`): the first station, or, where a
-        /// station reads no corner, the point the reader of the whole edge
-        /// decided the faces farthest past the band at.
+        /// (`WedgeRead::Sign`): the first station, or, where some station
+        /// reads no corner, the first of its stations and ends to read one.
         margin: geom_core::MarginDiag,
         /// Where its faces close toward the edge's ends, as the reading of
         /// the whole edge decided it; `None` where that reading does not
@@ -803,9 +802,15 @@ pub(crate) enum FirstOrder<'f, T: Real> {
     /// None of them is decided against the crease: that reader decides
     /// every point past the stretch at an end apart, and the lean within it
     /// against the crease within ε. Its crossing is taken only where a
-    /// station's own reading agrees, at the point where it decided the
-    /// faces farthest past the band: with no such point the edge has no
-    /// station that reads a corner anywhere, and the stations stand.
+    /// point of the edge reads the same corner ([`WedgeWalk::corner_of`]):
+    /// where none does the stations stand.
+    ///
+    /// What a station left undecided stays on the log beside the answer, as
+    /// the reader door keeps an answering attempt's
+    /// ([`geom_core::k_stats::read_in_turn`]). A member of a box may decide
+    /// that station a corner, and then its record holds the station's sign
+    /// where the box's holds none: with the escalation a drive splits such a
+    /// box, and without it would refuse the leaf as parted.
     Crease(ProvenCrease),
     /// The stations stand.
     Stations(StationClasses<'f, T>),
@@ -828,10 +833,6 @@ pub(crate) struct StationClasses<'f, T: Real> {
 }
 
 impl<'f, T: Decide> FirstOrder<'f, T> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, superseded: where the reader of the whole edge proves a crease, the stations' undecided readings beside its ends decide nothing; else they are spliced whole and the contact's recording is held for the reader that uses it, or dropped where none does"
-    )]
     pub(crate) fn read(
         walk: &WedgeWalk<'_, T>,
         stations: &[StationRead<'f, T>],
@@ -839,8 +840,7 @@ impl<'f, T: Decide> FirstOrder<'f, T> {
         band: Band,
         side: Role,
     ) -> Self {
-        use geom_core::k_stats::{detached, splice, splice_superseded};
-        let (classes, firsts) = detached(|| class_pass(stations.iter().copied(), reach, band));
+        let classes = class_pass(stations.iter().copied(), reach, band);
         let corners = classes.as_ref().is_ok_and(|classes| {
             classes
                 .iter()
@@ -852,10 +852,7 @@ impl<'f, T: Decide> FirstOrder<'f, T> {
             ..
         }) = held
         {
-            let (corner, station) = detached(|| walk.corner_at(crossed, reach, band, side));
-            if let Some(corner) = corner {
-                splice_superseded(firsts);
-                splice(station);
+            if let Some(corner) = walk.corner_of(crossed, reach, band, side) {
                 if let Some(held) = held {
                     let _read = held.take();
                 }
@@ -865,7 +862,6 @@ impl<'f, T: Decide> FirstOrder<'f, T> {
                 });
             }
         }
-        splice(firsts);
         Self::Stations(StationClasses { classes, held })
     }
 }
@@ -959,32 +955,62 @@ impl<T: Decide> WedgeWalk<'_, T> {
         }
     }
 
-    /// **A station's reading of a crossing the whole edge's reader proved**,
-    /// at the point that reader decided the faces farthest past the band
-    /// ([`Crossed::at`]): the corner's convexity, recorded as `side`, with
-    /// its margin. `None` where the faces read no corner there, or one of
-    /// the other sign.
-    fn corner_at(
+    /// **A point's reading of a crossing the whole edge's reader proved**:
+    /// the first corner read at the walk's stations, in schedule order, and
+    /// then at its two ends, with its convexity, recorded as `side`, and
+    /// margin. The points are the edge's own, and not that reader's, whose
+    /// cut no reading may turn on. `None` where no point reads a corner, or
+    /// the first is of the other sign.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a point that reads no corner is passed over, and the crossing it would confirm is proven already; the one that answers is spliced whole"
+    )]
+    fn corner_of(
         &self,
-        crossed: Crossed<T>,
+        crossed: Crossed,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
         side: Role,
     ) -> Option<(Convexity, geom_core::MarginDiag)> {
-        let station = Station::on(self.carrier, crossed.at);
+        let ends = match self.around {
+            None => vec![self.span.0, self.span.1],
+            Some(_) => vec![],
+        };
+        let ends = ends.into_iter().map(|t| Station::on(self.carrier, t));
+        let ((convexity, margin), recording) = self
+            .stations()
+            .map(|(_, station)| station)
+            .chain(ends)
+            .find_map(|station| {
+                let (read, recording) =
+                    geom_core::k_stats::detached(|| self.corner_at(&station, reach, band, side));
+                Some((read?, recording))
+            })?;
+        geom_core::k_stats::splice(recording);
+        (convexity == self.convexity_of(crossed.sign)).then_some((convexity, margin))
+    }
+
+    /// The corner the faces read at `station`, by every pair of normals they
+    /// have there ([`Self::faces_at`]): `None` where they read none, or two.
+    fn corner_at(
+        &self,
+        station: &Station<T>,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+        side: Role,
+    ) -> Option<(Convexity, geom_core::MarginDiag)> {
         let senses = [self.plus.sense, self.minus.sense];
-        let faces = self.faces_at(&station, reach.below().length(), band).ok()?;
-        let mut first = None;
+        let faces = self.faces_at(station, reach.below().length(), band).ok()?;
+        let mut first: Option<(Convexity, geom_core::MarginDiag)> = None;
         for [f1, f2] in faces {
             let (dihedral, _) = classify_faces(f1, f2, station.point(), reach, band).ok()?;
             let Dihedral::Corner(corner) = dihedral else {
                 return None;
             };
-            let read = recorded_as(side, || corner.convexity(&station, senses, band)).ok()?;
-            if read.0 != self.convexity_of(crossed.sign) {
+            let read = recorded_as(side, || corner.convexity(station, senses, band)).ok()?;
+            if first.get_or_insert(read).0 != read.0 {
                 return None;
             }
-            first.get_or_insert(read);
         }
         first
     }
@@ -1028,7 +1054,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         held: Option<HeldContact<T>>,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Result<Option<Crossed<T>>, ContactRefusal> {
+    ) -> Result<Option<Crossed>, ContactRefusal> {
         let span = |cause| {
             ContactRefusal::Wedge(WedgeRefusal::InBand(WedgeEscalation::at(
                 WedgeRung::Span,
@@ -3597,19 +3623,18 @@ mod tests {
     /// crease: the faces close flat, their outward normals one there. With
     /// one face turned they close folded at that corner, the vertex's tie,
     /// and the edge still reads its crease, never a turn: the vertex reads
-    /// the tie. Either way the crease says which end it closes at, at order
-    /// one, and names none at the other: the edge's end over the quarter up
-    /// to the corner, its start over the quarter past it.
+    /// the tie. Either way the crease says which end it closes at, and that
+    /// the other does not: the edge's end over the quarter up to the corner,
+    /// its start over the quarter past it.
     #[test]
     fn a_fillet_mitre_closes_flat_at_its_corner() {
         let (a, b, ellipse) = mitre();
         let quarter = core::f64::consts::FRAC_PI_2;
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let first = Some(crate::contact::CloseOrder::First);
         for (what, sense_b) in [("flat", true), ("folded", false)] {
             for (t0, t1, start, end) in [
-                (0.0, quarter, None, first),
-                (quarter, 2.0 * quarter, first, None),
+                (0.0, quarter, false, true),
+                (quarter, 2.0 * quarter, true, false),
             ] {
                 let walk = WedgeWalk::along_edge(
                     face(&a, crate::FaceSense::of_same_sense(true)),
@@ -3972,9 +3997,58 @@ mod a_crease_beside_its_ends {
         assert_eq!(creases::<T>(&pair, span), ([crease; 3], closes), "{what}");
     }
 
+    /// Whether the fold reads `pair` a crease over `span`, what it logs of
+    /// it, and whether it left a decision open.
+    fn logged<T: Decide>(
+        ([a, b], carrier): &Pair<T>,
+        (t0, t1): (T, T),
+    ) -> (bool, Vec<(geom_core::Predicate, geom_core::Sign)>, bool) {
+        let reach = crate::ReachBounds::exact(geom_core::test_support::fixture_lever(T::one()));
+        let side = |surface| crate::SideFace {
+            surface,
+            sense: crate::FaceSense::ALONG,
+        };
+        let walk = WedgeWalk::along_edge(side(a), side(b), carrier, t0, t1);
+        let bracket = geom_core::k_stats::Bracket::open();
+        let wedge = edge_wedge_over(&walk, reach, band());
+        let log = bracket.finish();
+        (
+            matches!(wedge, WedgeVerdict::Crease { .. }),
+            log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
+            !log.escalations.is_empty(),
+        )
+    }
+
+    /// **A box and its member that part leave a decision open**, so a drive
+    /// splits the box. Cylinders of rising tilt from their tangent point to
+    /// about a radian on, the far end a box a twentieth of a radian wide:
+    /// at some tilts the first stations are decided corners at the member
+    /// and not over the box, though it reads the crease too. Red where a
+    /// station's escalation leaves the log with the crease proven past it.
+    #[test]
+    fn a_box_whose_stations_stay_open_says_so() {
+        let tangent = core::f64::consts::FRAC_PI_2;
+        let (mut alike, mut open) = (0, 0);
+        for k in 0..16 {
+            let tilt = scaled(7.5e-8 * 1.015_f64.powi(k));
+            let at = (tangent, tangent + 1.05);
+            let (member, said, left) = logged(&cylinders::<f64>(tilt), at);
+            let far = Interval::from_bounds(tangent + 1.0, tangent + 1.05);
+            let (boxed, over, held) = logged(&cylinders::<Interval>(tilt), (c(tangent), far));
+            assert!(member && (boxed || held), "{tilt}: {member}, {boxed}");
+            assert!(
+                held || (said == over && !left),
+                "{tilt}: {said:?}, {over:?}"
+            );
+            alike += usize::from(!held);
+            open += usize::from(boxed && held && !left);
+        }
+        assert!(alike > 0 && open > 0, "{alike} alike, {open} open");
+    }
+
     const CLOSES: Option<CreaseCloses> = Some(CreaseCloses {
-        start: Some(crate::contact::CloseOrder::First),
-        end: None,
+        start: true,
+        end: false,
     });
 
     /// **Edges the same to within ε read the same** (PR 9884's case). Two

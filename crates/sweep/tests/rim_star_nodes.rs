@@ -281,7 +281,7 @@ struct Shape {
 /// A cell's valences off the seams' edges and its vertex–vertex and
 /// edge–edge records, with the seams at the nodes, and whether tier 3′
 /// then answers only a self-touch at each node unread
-/// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
+/// (`work/censusread/a-pair-with-a-mouth-on-each-sheet-is-unread.md`).
 #[derive(Clone, Copy, Debug)]
 struct Seamed {
     valences: &'static [usize],
@@ -618,7 +618,7 @@ fn straight_along_y(x: &Body<f64>, y: &Body<f64>) -> Vec<(String, [usize; 4])> {
 /// With the seams at the nodes the rod's seam lies in the brick's face
 /// along the trace and is the trace ([`assert_trace_is_the_seam`]); the
 /// rod's vertex there carries its vertex–vertex record where the mouth's
-/// stands beside it, and `∪`'s self-touch is unread at tier 3′.
+/// stands beside it, and `∪` touches itself there at tier 3′.
 #[test]
 fn a_bores_square_mouth_through_the_nodes_builds() {
     let s = 3.0 * PI - 8.0 / 3.0;
@@ -632,7 +632,7 @@ fn a_bores_square_mouth_through_the_nodes_builds() {
                 [s, s / 2.0, s / 2.0],
                 [
                     [
-                        unread_at_seams(one(&[2, 2]), &[2, 2], 2),
+                        at_seams(one(&[2, 2]), &[2, 2], 2, 0),
                         at_seams(two(&[3, 3]), &[3, 3], 2, 0),
                         one(&[4]),
                         one(&[6]),
@@ -737,7 +737,11 @@ fn a_rods_steep_end_through_the_nodes_builds() {
 /// germ, no vertex left on a node, and foot `∖` rod records the two
 /// rims' edge–edge touches. With the seams at the nodes each rim keeps
 /// its seam's vertex there: the foot's in `∪`, the rod's in `∩`, and in
-/// foot `∖` rod both, a vertex–vertex record each.
+/// foot `∖` rod both, a vertex–vertex record each. That last body's
+/// self-touch is unread at tier 3′: past the edge where each sheet of the
+/// pair ends the other runs on, so the wedge they share is a mouth at both
+/// ends, one on each sheet
+/// (`work/censusread/a-pair-with-a-mouth-on-each-sheet-is-unread.md`).
 #[test]
 fn a_rod_on_a_steep_slab_through_the_nodes_builds() {
     let inside = Shape {
@@ -890,8 +894,8 @@ fn the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build() {
 /// half and the other half of the bicylinder. Each answers as the square
 /// mouth and the foot do. With the seams at the nodes the rod's seam is
 /// its vertex at each node, so each touch there is two vertices and their
-/// vertex–vertex record, and the mouth `∪` rod's self-touch is unread at
-/// tier 3′.
+/// vertex–vertex record, and tier 3′ reads the mouth `∪` rod's self-touch
+/// across the seam.
 #[test]
 fn a_mouth_and_a_foot_at_half_slope_through_the_nodes_build() {
     let half = 0.5_f64.atan();
@@ -904,7 +908,7 @@ fn a_mouth_and_a_foot_at_half_slope_through_the_nodes_build() {
                 324.0 - 1.5 * r5 * PI,
                 4.0 * PI - 8.0 / 3.0,
                 [
-                    unread_at_seams(one(&[2, 2]), &[2, 2], 2),
+                    at_seams(one(&[2, 2]), &[2, 2], 2, 0),
                     at_seams(two(&[3, 3]), &[3, 3], 2, 0),
                     one(&[4]),
                     one(&[6]),
@@ -1090,7 +1094,7 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                     // `y ∖ x`), their seams off the nodes, read the rod's end
                     // chord in the band first and escalate on it.
                     let end_chord = !seams
-                        && tol.eps() == 1e-12
+                        && tol.eps() == test_utils::least_eps()
                         && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
                             .contains(&cell.as_str())
                         && decision == on_edge
@@ -1434,19 +1438,17 @@ fn turned_end(b: f64, c: f64) -> Body<f64> {
     )
 }
 
-/// **A rim through one node touching itself is read at tier 3′ off the
-/// seams.** The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over `y ≥ 0`, or less
+/// **A rim through one node touching itself passes tier 3′.** The turned
+/// end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over `y ≥ 0`, or less
 /// a rod about `y` kept above `z = −1.5y`, with the end first: one solid
 /// touching itself at `+x̂`, its two vertices there (valence 3 and 4) on
 /// one point key and named by one vertex–vertex record; one vertex at
 /// `−x̂`, valence 4. Tier 3 passes, and tier 3′ reads the two sheets that
-/// run on past the rim's and the partner's edges cut there. With the seams
-/// at the nodes it answers only `BoundaryCrossesItselfUndecided`,
-/// `Curved(Unreadable)`, at `+x̂`
-/// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
-/// As built and re-posed, the valences off the seams' edges.
+/// run on past the rim's and the partner's edges cut there, across the
+/// rod's seam where the seams stand at the nodes. As built and re-posed, the
+/// valences off the seams' edges.
 #[test]
-fn a_rim_through_one_node_touching_itself_is_read_off_the_seams() {
+fn a_rim_through_one_node_touching_itself_passes_tier_3_prime() {
     let tol = Tol::witness();
     seams_off_and_at(|seams| {
         let x = turned_end(-0.3, -1.2);
@@ -1528,20 +1530,7 @@ fn a_rim_through_one_node_touching_itself_is_read_off_the_seams() {
                 let three = topo::validate_geometric(body, tol);
                 assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
                 let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
-                if seams {
-                    let findings = prime.as_ref().map_err(Vec::as_slice);
-                    assert!(
-                        matches!(
-                            findings,
-                            Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, ref witness, .. }])
-                                if *why == topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable)
-                                    && witness_at(witness, nodes[0])
-                        ),
-                        "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
-                    );
-                } else {
-                    assert!(prime.is_ok(), "{cut}: tier 3′: {prime:?}");
-                }
+                assert!(prime.is_ok(), "{cut}: tier 3′: {prime:?}");
             }
         }
     });

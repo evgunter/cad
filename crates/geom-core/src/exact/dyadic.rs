@@ -208,12 +208,20 @@ impl Dyadic {
         signed(sign, magnitude_bounds(&a, false, self.e))
     }
 
+    /// **The end of [`Self::bounds`] away from zero**, with the value's
+    /// sign: zero only where the value is, and infinite past the greatest
+    /// `f64`.
+    #[must_use]
+    pub fn away_from_zero(&self) -> f64 {
+        let (lo, hi) = self.bounds();
+        if lo < 0.0 { lo } else { hi }
+    }
+
     /// **An `f64` at or above `|self|`**: the larger magnitude of
     /// [`Self::bounds`]' ends, as tight as they are.
     #[must_use]
     pub fn magnitude_above(&self) -> f64 {
-        let (lo, hi) = self.bounds();
-        lo.abs().max(hi.abs())
+        self.away_from_zero().abs()
     }
 
     /// **`f64` bounds on `num / den`** at every magnitude: the integer

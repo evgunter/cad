@@ -24,7 +24,7 @@ the header of the module that meets it.
 | Decisions | Lives in |
 |---|---|
 | C1 locus ladder | `crates/geom/src/curves.rs` (`Curve3`); `src/intersect.rs` (`Rung`), `src/intersect/conic_arc.rs` |
-| C2 certificate | `src/edge_nurbs.rs` (an edge at rest), `src/ssi/{certify,one_arc,enclose,four,crossing}.rs`, `src/intersect/section_bounds.rs`, `src/within_band.rs`, `src/carrier_image.rs`, `src/row_contact.rs`, `src/descent.rs` (when halving stops) |
+| C2 certificate | `src/edge_nurbs.rs` (an edge at rest), `src/ssi/{certify,one_arc,enclose,four,crossing}.rs`, `src/intersect/section_bounds.rs`, `src/within_band.rs`, `src/carrier_image.rs`, `src/row_contact.rs`, `crates/geom-core/src/descent.rs` (when halving stops) |
 | C3 surface–surface intersection | `src/ssi.rs`, `src/ssi/` |
 | C4 pcurves | `src/pcurve_cache.rs`, `src/pcurve.rs`; stored, made and walked in `crates/topo/src/pcurves.rs` |
 | C5 surface pairs | `src/intersect.rs` (`route`), `src/pair_section.rs` |
@@ -924,7 +924,8 @@ span, and each vertex's one stored point.
   never irreducible. A kind that does not yet read it so is a defect
   with a tracker row, and never a pad ([verdicts]). An area, too, is
   read over the face, and never divided by something that vanishes as
-  the face flattens.
+  the face flattens. *Not yet*: an oblique cut of a needle cone near
+  its apex (`work/nearpoint/a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine.md`).
 - **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
   flux, read through its record.** Its curvature term is zero. A face
   can stand slightly off its record, as one does that a union glued onto

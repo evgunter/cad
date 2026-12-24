@@ -124,7 +124,7 @@ impl Reach {
 
     /// The farthest a point of the region lies from `at`.
     pub(crate) fn from(&self, at: Point3<f64>) -> f64 {
-        self.0.distance_range(&Site::Point(at)).1
+        self.0.farthest_from(&Site::Point(at))
     }
 
     /// The least and greatest `q · dir` over the region's points `q`.
