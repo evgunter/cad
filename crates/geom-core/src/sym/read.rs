@@ -1488,8 +1488,8 @@ mod tests {
     #[test]
     fn an_invalid_values_bracket_is_its_expressions_where_that_is_defined() {
         use crate::real::CertifiedEnclosure as _;
-        type Expr = fn(S) -> S;
-        let rows: [(&str, Expr, fn(f64) -> f64); 2] = [
+        type Row = (&'static str, fn(S) -> S, fn(f64) -> f64);
+        let rows: [Row; 2] = [
             (
                 "1/(x − x/2)",
                 |x| lit(1.0) / (x - x * lit(0.5)),
