@@ -5780,7 +5780,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
         "the branch beside a close crossing",
         &[
             "gap 1e-4 at ε 1e-6",
-            "the uniqueness tube was a graph but not proved one arc",
+            "the uniqueness tube was a graph but at no rung proved one arc",
             "holds 4 boundary solutions, not two",
         ],
         a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,

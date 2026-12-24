@@ -295,6 +295,18 @@ impl ImplicitForm {
         })
     }
 
+    /// **What a reading over the window `w` seats the wall by**
+    /// ([`super::enclose::NurbsBoxes::seated_at`]), the one home of that
+    /// choice: a reading over a box is taken in the seat of what
+    /// [`Self::turns_with`] names, and a reading at a point in the world's
+    /// frame. A seat tightens a box that sits askew to the axes. A point
+    /// has no box to tighten, so the seat's turn would only add its
+    /// rounding, which a Newton step to a node can carry past ε.
+    pub(crate) fn seated_over(&self, w: super::enclose::UvWindow) -> Option<Turns> {
+        let point = w.u.start() == w.u.end() && w.v.start() == w.v.end();
+        self.turns_with().filter(|_| !point)
+    }
+
     /// **This partner written in `seat`**, a frame that stands on what
     /// [`Self::turns_with`] names: the canonical form on the coordinate
     /// axes, which a wall written there is read against.
