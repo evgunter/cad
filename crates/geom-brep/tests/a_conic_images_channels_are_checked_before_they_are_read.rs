@@ -83,7 +83,12 @@ fn a_conics_heights_offered_for_a_line_are_refused() {
     let image = geom_brep::chart_pcurve(&Curve3::Ellipse(e), &plane, band()).unwrap();
     let line = Curve3::line(
         Point3::new(1.3, -0.7, 0.4),
-        UnitVec3::new(e.derivative_at(0.0), "row", band()).unwrap(),
+        UnitVec3::new(
+            e.derivative_at(0.0),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap(),
     );
     let iv = <Interval as geom_core::Real>::from_f64;
     let (image, line, plane): (Pcurve<Interval>, Curve3<Interval>, Surface<Interval>) = (
