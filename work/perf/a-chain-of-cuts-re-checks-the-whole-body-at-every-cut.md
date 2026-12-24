@@ -94,18 +94,25 @@ exponent is the growth from 99 to 199 holes: 1 is linear, 2 the square.
 
 | | 24 | 99 | 199 | exponent |
 |---|---:|---:|---:|---:|
-| the cut | 492M | 1,932M | 4,094M | 1.08 |
+| the cut | 493M | 1,868M | 3,732M | 0.99 |
 | the at-rest gate | 226M | 900M | 1,822M | 1.01 |
-| `finish_output` | 81M | 396M | 1,007M | 1.34 |
-| of it, `describe_minted_edges` | 74M | 369M | 951M | 1.36 |
+| `finish_output` | 73M | 287M | 593M | 1.04 |
+| of it, `describe_minted_edges` | 66M | 260M | 537M | 1.04 |
 | `bool_connect` | 105M | 356M | 717M | 1.00 |
 | `contact_over`, the edge wedges' classes | 143M | 529M | 1,051M | 0.98 |
 | the merge scan and check 12's trial merge | 13M | 51M | 103M | 1.02 |
-| faces read for a wedge's reach | 9M | 110M | 418M | 1.91 |
 
-The last line is the one large square left, and lies inside
-`describe_minted_edges`
-(`every-cut-describes-every-recorded-skips-edges-again`). `contact_over`
+The first, third and fourth lines are counted after the description pass
+walks each face once, on a plate rebuilt from the text above; before that
+change it read within 2% of the counts that the other lines keep.
+
+Nothing large grows with the square now. `describe_minted_edges` describes
+the edges of every old hole again
+(`every-cut-describes-every-recorded-skips-edges-again`); it walked the
+plate's faces for each edge, 418M at 199 holes, and walks each once.
+What is left of that square is the fold over a face's points for each
+edge's reach, 28M at 199
+(`wedge-reach-folds-a-faces-whole-boundary-per-edge`, SHELL). `contact_over`
 is not the join's: tier 3 and the edges' certification call it, once for
 each edge's wedge. Nothing else past 1% of the 199-hole cut grows with an
 exponent over 1.5.

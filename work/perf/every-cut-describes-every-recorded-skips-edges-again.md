@@ -1,7 +1,7 @@
 ---
 id: every-cut-describes-every-recorded-skips-edges-again
 kind: issue
-title: every cut describes the edges of every curved run it leaves unmerged again, and reads the whole cap for each
+title: every cut describes the edges of every curved run it leaves unmerged again
 status: open
 opened: 2026-12-24
 priority: P1
@@ -25,23 +25,20 @@ every skipped run on the list of edges to describe, and
 every hole already there, which it did not move: 804 `restate_edge`
 calls for one cut at 199 holes.
 
-| | 24 | 99 | 199 | last exponent |
+| `describe_minted_edges` | 24 | 99 | 199 | last exponent |
 |---|---:|---:|---:|---:|
-| `describe_minted_edges` | 74M | 369M | 952M | 1.36 |
-| of it, reading faces for the wedge's reach (`WedgeReach::face`) | 9M | 110M | 418M | 1.91 |
+| each edge walking its two faces' boundaries | 74M | 367M | 946M | 1.35 |
+| each boundary walked once a pass | 66M | 260M | 537M | 1.04 |
 
-The second line grows with the square: `describe_edges` and
-`Body::certify_edge_spec` each build a reader for one edge
-(`wedge_reach`), and a rim's reader walks the whole cap.
+The walks were 416M of the 946M and grew with the square. A pass now
+holds what it has walked (`wedge_reach::Describing`), so what is left is
+in proportion to the holes already there. It is still 14% of the cut, for
+edges that the cut did not touch.
 
-## Two answers
+## What to do
 
-1. Describe an edge again only where something it was described from
-   changed: a skipped run that both operands' bodies already carried
-   unmerged keeps its descriptions. `describe_edges` already leaves a
-   smooth edge whose description is not stale. This removes both terms,
-   and is the carry that the chain-of-cuts row asks for.
-2. Read each face's vertices once for the whole list. A restated edge
-   changes no vertex, so the reading stays true across the list; the
-   body is borrowed mutably between the reads, so the reading has to be
-   held apart from it. This removes the square alone.
+Describe an edge again only where something it was described from
+changed: a skipped run that both operands' bodies already carried
+unmerged keeps its descriptions. `describe_edges` already leaves a
+smooth edge whose description is not stale. This is the carry that the
+chain-of-cuts row asks for.
