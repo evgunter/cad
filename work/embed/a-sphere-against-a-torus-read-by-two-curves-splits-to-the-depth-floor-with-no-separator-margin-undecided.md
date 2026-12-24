@@ -161,6 +161,9 @@ curve zero's parameters on a closed spline repeat by its span width
 ε 1e-9, gate profile, alone), is `Embedded` after 1,885 splits in 540 s.
 It is pinned in the slow set by
 `sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join`.
+At ε 1e-12 it had no answer after 2 h 27 min and 6.8 GB (2026-12-24, on
+PR 10135's head, two others beside it at first), when it was killed for
+memory.
 
 What remains of this row is the three unions that refuse at the root
 (`two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens`).

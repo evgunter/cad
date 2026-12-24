@@ -102,12 +102,13 @@
 //! and the extent alike, and an extent wraps where it spans a whole turn
 //! ([`whole_turn`]):
 //!
-//! - **the sheet's overlap** ([`sheets`]): a cell overlapping a copy of
-//!   the face's extent on a periodic axis by no more than
-//!   [`chart_slack`] meets none of it. A whole-turn window is a turn's
-//!   enclosure wide, so a cell at its end holds a sliver of the next copy
-//!   that is the window's start again. On an axis with no period the
-//!   overlap is read exactly. A span of boxes lies on a sphere's or a
+//! - **the sheet's overlap** ([`sheets`]): a cell over the end of a copy
+//!   of the face's extent on a periodic axis by no more than
+//!   [`chart_slack`], or than a strip ([`Strips`], below), meets none of
+//!   it. A whole-turn window is a turn's enclosure wide, so a cell at its
+//!   end holds a sliver of the next copy that is the window's start again.
+//!   On an axis with no period the overlap is read exactly. A span of
+//!   boxes lies on a sphere's or a
 //!   spindle's canonical sheet ([`on_canonical_sheet`]) to [`chart_slack`]
 //!   of its singular latitudes, as a box of a row reaching a pole runs
 //!   past it by its own width. [`vacuous`] reads the cell clipped to the
@@ -259,6 +260,83 @@
 //!   the depth, decided within the band on its own, beside the vertex's
 //!   gap and not summed with it, so a face point within the depth of the
 //!   separator there goes unread.
+//!
+//! **A dropped strip is the neighbouring cell's.** Of those eight, the
+//! sheet's overlap, the touch, the cover and the reach drop a strip of the
+//! face at a side of the cell, a few ulps of the chart wide, and may leave
+//! the cell vacuous, which certifies its pair whatever the other face
+//! does there. What keeps the pair of FACES from being certified by it:
+//!
+//! 1. The strip ends on a line of the face, or on the curve that ends its
+//!    extent. The cell the other side of that side holds the rest of the
+//!    face there, and is presented out past its own side to the line
+//!    ([`present_chart`]): a line past the side by no more than a strip
+//!    bounds it, and the cell is run on along that line to the end of the
+//!    line's edge where that is a strip or less past it, so that no cut
+//!    beside that end leaves the strip to neither. The cell past that end,
+//!    which the edge reaches only by what the reach concedes, is not taken
+//!    out to the line: at a reflex corner it would stand past the corner by
+//!    the same rounding at every depth, and no split would part it from a
+//!    face across the corner. To a curve it is presented over its columns
+//!    ([`present_curved`]), which no row of a strip asks. So its
+//!    presentation holds the strip. At a convex corner a cell may drop a
+//!    strip on each axis, and the cells beside it one each; the cell
+//!    diagonally across holds both.
+//!
+//!    *Not yet*: only the reading by the chart's lines takes a cell out to
+//!    them. A cell near a curve may be presented before those lines are
+//!    read ([`curved_walls`]), by the curve or by one line at its corner
+//!    with it, and is then taken out to no line beside what it is read by,
+//!    even one that shares a vertex with that. There neither cell holds
+//!    the strip
+//!    (`work/embedgate/a-cell-past-a-line-and-its-neighbour-can-both-leave-unread-the-strip-the-touch-drops.md`).
+//!
+//!    *Not yet*: a sphere's cell read in a pose ([`present_posed`]) drops a
+//!    strip beside the pose's line, which lies along no side of the walk's
+//!    cells, so nothing above gives that strip to another cell
+//!    (`work/embedgate/a-sphere-cell-read-in-a-pose-drops-a-strip-no-stored-cell-is-taken-out-over.md`).
+//! 2. That cell's pair is asked. The walk clears two cells by their
+//!    distance, read before any widening, and only where it is
+//!    [`Band::escalate`] or more. A meeting inside the strips lies within
+//!    their widths of the cells that hold them, one strip on each axis on
+//!    each face ([`STRIPS_AT_A_POINT`]). So each is dropped only where a
+//!    quarter of that distance holds it, by the chart's greatest speed in
+//!    the cell ([`Strips`]), and those cells are not cleared.
+//! 3. The line is in that cell's reach: a cell's local boundary is what
+//!    its ball is not decided clear of ([`Local::of`]), by the same
+//!    escalation, and the strip is narrower.
+//!
+//! **A strip adds nothing to a depth.** Beside a tangent contact a
+//! certificate concedes a crossing up to ε deep ([`contact_depth`], and
+//! [`bends_onto_face`] at a corner). A point in a strip is out of the cell
+//! that drops it, whose pair no depth is read for there, and in the
+//! presentation of the cell that holds it, whose reading concedes the depth
+//! alone. That reading asks its zero side's height, its rate and the bend by
+//! value over all of the side and the rectangle, the part past an edge's end
+//! that the cover grants among them ([`side_on`], [`curving`]), so the strip
+//! is no term of its bound. Where a strip is held by no cell (each *Not yet*
+//! above), a crossing conceded beside it may run on across it.
+//!
+//! A cell may be narrower than a strip: the walk stops at a share of its
+//! window's area, so a face a few millimetres across on a radius of 1e5
+//! has such cells. One inside the face and within a strip of its line is
+//! itself vacuous, by the touch, and so may a run of them be; the strip is
+//! then all of theirs together, no wider, and the first cell past it is
+//! widened over it however narrow it is. A thin cell's side is covered
+//! only where the line is ([`covered`]), and it meets the extent it lies
+//! in ([`sheets`]).
+//!
+//! So a reader that finds a cell vacuous on a line a rounding inside it
+//! has to take its slack from [`Strips`], and rests on the cell beside it
+//! being widened to that line. The sheet's extent past a pole
+//! ([`on_canonical_sheet`]) is held to the same share, and drops nothing:
+//! the cells and the extent run out to the rows' own end. (Where the face
+//! holds the pole as a vertex, its extent is first moved to the pole, by
+//! the band.)
+//!
+//! What a pole or a cluster of one row's copies concedes to the one-chart
+//! reading, below, no other cell reads back, so that is held to the band
+//! itself.
 //!
 //! The one-chart reading ([`one_sphere_meets_on_shared`]) presents no
 //! face, so it drops no point in those eight places; it concedes two of
@@ -6475,17 +6553,85 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
     ))
 }
 
-/// `want` with its ends taken [`few_ulps`] in, as a range placed by whole
-/// turns ([`wrap`]) is rounded outward: what [`covered`] and [`meets`]
-/// read a range against.
-fn inward(want: (f64, f64)) -> (f64, f64) {
-    (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
+/// **How wide a strip of its face a cell may drop beside a side**, in the
+/// chart, per axis `[u, v]`: [`Strips::of`]'s share of the walk's own
+/// clearing distance, over the chart's greatest speed in the cell. The
+/// readers that may leave a point of the face out of its cell's
+/// presentation, the module docs' four and the sheet's extent past a pole,
+/// grant the lesser of their slack ([`few_ulps`], [`chart_slack`]) and
+/// this, by [`Strips::cap`] alone. The other readers of those slacks drop
+/// nothing: they widen a rectangle, choose a cut or decline. The module
+/// docs ("A dropped strip is the neighbouring cell's") say why.
+#[derive(Clone, Copy, Debug)]
+struct Strips([f64; 2]);
+
+/// The strips that may lie side by side at one point. A point of one face
+/// is out of a cell that holds the strips it is in by at most one strip on
+/// each of the chart's two axes, and by both only at a corner, convex or
+/// reflex. The pair has two faces, and nothing else moves a point from its cell.
+const STRIPS_AT_A_POINT: f64 = 4.0;
+
+impl Strips {
+    /// No bound but the reader's own slack: a reader whose strip is no
+    /// other cell's to read, or is decided elsewhere.
+    const ANY: Self = Self([f64::INFINITY; 2]);
+
+    /// The strips a cell `u × v` of `surface` may drop, for a question at
+    /// `band`: together less than [`Band::escalate`], past which the walk
+    /// clears two cells by their distance. An axis whose speed does not
+    /// certify may drop none.
+    fn of(surface: &Surface<Interval>, (u, v): ChartRect, band: Band) -> Self {
+        let share = at(band.escalate()) / at(STRIPS_AT_A_POINT);
+        let greatest = match surface {
+            Surface::Nurbs(_) | Surface::Approx(_) => speeds(rect_jet(surface, u, v)),
+            // A carrier of revolution, its profile run at one speed, or a
+            // plane: its speed along `u` does not depend on `u`, and along
+            // `v` on neither, so neither is widened by the enclosure of
+            // the directions over the cell. A kind is named here only
+            // where that holds of it.
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. } => {
+                let one = |(lo, _): (f64, f64)| (lo, lo);
+                [
+                    speeds(rect_jet(surface, one(u), v))[0],
+                    speeds(rect_jet(surface, one(u), one(v)))[1],
+                ]
+            }
+        };
+        Self(greatest.map(|speed| {
+            let width = share / at(speed);
+            if speed == 0.0 {
+                return f64::INFINITY;
+            }
+            width.ends().map_or(0.0, |w| w.lo().next_down().max(0.0))
+        }))
+    }
+
+    /// `slack` on `axis`, no wider than a strip there.
+    fn cap(self, axis: Axis, slack: f64) -> f64 {
+        slack.min(self.0[axis.index()])
+    }
+}
+
+/// `want`, a span along the axis `on`, with its ends taken [`few_ulps`] in,
+/// or a strip where that is less ([`Strips::cap`]), as a range placed by
+/// whole turns ([`wrap`]) is rounded outward: what [`covered`] and
+/// [`meets`] read a range against.
+fn inward(want: (f64, f64), (on, strips): (Axis, Strips)) -> (f64, f64) {
+    (
+        want.0 + strips.cap(on, few_ulps(want.0)),
+        want.1 - strips.cap(on, few_ulps(want.1)),
+    )
 }
 
 /// Whether [`inward`] leaves any of `want`: where it leaves none, [`covered`]
-/// answers without reading a range.
-fn has_width(want: (f64, f64)) -> bool {
-    let want = inward(want);
+/// reads its middle alone, and says nothing of its ends.
+fn has_width(want: (f64, f64), drops: (Axis, Strips)) -> bool {
+    let want = inward(want, drops);
     want.0 < want.1
 }
 
@@ -6504,16 +6650,20 @@ fn turned_copies(r: Interval, near: f64, periodic: bool) -> impl Iterator<Item =
 
 /// Whether `want` lies in the union of `ranges`' [`turned_copies`]. Its ends
 /// are taken [`inward`]: an ε concession, since an edge that truly stops
-/// that short of the side reads as covering it.
-fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
-    let want = inward(want);
-    if want.0 >= want.1 {
-        return true;
-    }
-    let near = geom::mid_param(want.0, want.1);
+/// that short of the side reads as covering it. A span that they leave
+/// nothing of is covered where its middle is, which is no farther in than
+/// a strip.
+fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool, drops: (Axis, Strips)) -> bool {
+    let middle = geom::mid_param(want.0, want.1);
+    let want = inward(want, drops);
+    let want = if want.0 >= want.1 {
+        (middle, middle)
+    } else {
+        want
+    };
     let mut rs: Vec<(f64, f64)> = ranges
         .iter()
-        .flat_map(|&r| turned_copies(r, near, periodic))
+        .flat_map(|&r| turned_copies(r, middle, periodic))
         .map(|r| (certified_lo(r), certified_hi(r)))
         .collect();
     rs.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -6523,7 +6673,7 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
             break;
         }
         reach = reach.max(b);
-        if reach >= want.1 {
+        if b >= want.1 {
             return true;
         }
     }
@@ -6537,8 +6687,8 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
 /// opposite sense to [`covered`]'s: an edge that truly runs that little
 /// into the cell reads as not reaching it. A span no wider than that is
 /// reached by every range.
-fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
-    let want = inward(want);
+fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool, drops: (Axis, Strips)) -> bool {
+    let want = inward(want, drops);
     if want.0 >= want.1 {
         return true;
     }
@@ -6548,6 +6698,48 @@ fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
         .flat_map(|&r| turned_copies(r, near, periodic))
         // One that does not certify may reach it.
         .any(|r| !(certified_hi(r) <= want.0 || want.1 <= certified_lo(r)))
+}
+
+/// **`span` run on to each end of `ranges` that stands past it by no more than
+/// a strip** ([`chart_slack`], the widest a strip is): what a cell beside a line
+/// holds of the strip beside it, out to the end of the line's edge.
+fn run_to(span: (f64, f64), ranges: &[Interval], periodic: bool) -> (f64, f64) {
+    let middle = geom::mid_param(span.0, span.1);
+    let strip = chart_slack(&[span.0, span.1]);
+    ranges
+        .iter()
+        .flat_map(|&r| turned_copies(r, middle, periodic))
+        .filter_map(|r| Some(r.ends()?.pair()))
+        .fold(span, |(lo, hi), (a, z)| {
+            (
+                if span.0 - a <= strip { lo.min(a) } else { lo },
+                if z - span.1 <= strip { hi.max(z) } else { hi },
+            )
+        })
+}
+
+/// How far past a cell's side a line that has the cell on its face side
+/// stands, a line within the cell included in the first.
+#[derive(Clone, Copy, Debug)]
+enum Gap {
+    /// No more than a strip ([`chart_slack`]).
+    Strip,
+    /// No more than the cell's width.
+    Cell,
+    /// Farther.
+    Past,
+}
+
+/// A line that the cell's own side runs along ([`Gap::Strip`]), and how far the
+/// cell's rectangle is run on along it.
+struct SideRun {
+    /// The axis the line runs along.
+    along: Axis,
+    /// The cell's span on that axis, out to the ends of the line's edges that
+    /// lie a strip or less past it ([`run_to`]).
+    to: (f64, f64),
+    /// The edges on the line's side of the cell.
+    edges: Vec<usize>,
 }
 
 /// One line a presentation clips its rectangle by.
@@ -7822,7 +8014,13 @@ fn stuck_in_both(stored: Unpresented, posed: &Stuck, b: &Boundary) -> Unpresente
 /// stored chart's answer rather than try a pose.
 fn unplaced_line(piece: &Piece<'_>, band: Band) -> bool {
     let b = piece.boundary;
-    let Ok(Sheets::On(sheet)) = sheets(piece.surface, b, (piece.u, piece.v), band) else {
+    let Ok(Sheets::On(sheet)) = sheets(
+        piece.surface,
+        b,
+        (piece.u, piece.v),
+        Strips::of(piece.surface, (piece.u, piece.v), band),
+        band,
+    ) else {
         return false;
     };
     piece.local.edges.iter().any(|&i| {
@@ -7974,7 +8172,7 @@ fn face_extent(
         let regular = chart_has_no_singular_set(surface);
         let closed = if b.closes && on_nappe(surface, b, band, extent) {
             reaching_its_singular_points(surface, b, band, extent)
-                .filter(|e| on_canonical_sheet(surface, e[Axis::V.index()]))
+                .filter(|e| on_canonical_sheet(surface, *e, band))
         } else {
             None
         };
@@ -8034,7 +8232,8 @@ fn on_nappe(
 /// `true` on a chart whose `v` has no such range (a cone's runs through
 /// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
 /// singular latitude does not certify, so no hull is granted on it.
-fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
+fn on_canonical_sheet(surface: &Surface<Interval>, extent: [(f64, f64); 2], band: Band) -> bool {
+    let range = extent[Axis::V.index()];
     let singular = match surface {
         Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
         Surface::Spindle { sheet, .. } => {
@@ -8044,16 +8243,27 @@ fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
         }
         _ => return true,
     };
-    on_sheet(singular, range).is_some()
+    let strips = Strips::of(surface, extent.into(), band);
+    on_sheet_within(singular, range, strips).is_some()
 }
 
 /// [`on_canonical_sheet`] between the singular latitudes `(low, high)`:
 /// the slack the span lies on the sheet to, `None` where it does not.
-fn on_sheet((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> Option<f64> {
+fn on_sheet(poles: (Interval, Interval), range: (f64, f64)) -> Option<f64> {
+    on_sheet_within(poles, range, Strips::ANY)
+}
+
+/// [`on_sheet`], its slack no wider than `strips`' in `v`.
+fn on_sheet_within(
+    (low, high): (Interval, Interval),
+    (lo, hi): (f64, f64),
+    strips: Strips,
+) -> Option<f64> {
     if !(low.is_certified() && high.is_certified()) {
         return None;
     }
     let slack = chart_slack(&[lo, hi, certified_lo(low), certified_hi(high)]);
+    let slack = strips.cap(Axis::V, slack);
     (certified_lo(low) - slack <= lo && hi <= certified_hi(high) + slack).then_some(slack)
 }
 
@@ -8440,10 +8650,11 @@ enum Sheets {
 /// A copy is the extent moved by the enclosure of its whole turns
 /// ([`wrap_by`]), its ends outward, as [`placed`] moves a line, so a
 /// copy's end and the line it ends on are one value. A cell MEETS a copy
-/// on a periodic axis where their overlap is wider than [`chart_slack`],
-/// and meets the extent on an axis with no period where they overlap with
-/// any width. **That is an ε concession**: a cell overlapping a copy by
-/// less is [`Sheets::Missed`],
+/// on a periodic axis where their overlap is wider than [`chart_slack`]
+/// or than a strip may be ([`Strips`]), or where it lies within the copy,
+/// however narrow it is, and meets the extent on an axis with no period
+/// where they overlap with any width. **That is an ε
+/// concession**: a cell over a copy's end by less is [`Sheets::Missed`],
 /// and the face's points in the overlap, within a few ulps, in the chart,
 /// of the copy's end line, go unread by this pair.
 ///
@@ -8454,6 +8665,7 @@ fn sheets(
     surface: &Surface<Interval>,
     b: &Boundary,
     cell: ((f64, f64), (f64, f64)),
+    strips: Strips,
     band: Band,
 ) -> Result<Sheets, Unpresented> {
     let mut on = [Sheet::Free; 2];
@@ -8473,8 +8685,10 @@ fn sheets(
             continue;
         };
         let (clo, chi) = axis.of(cell);
-        let slack = chart_slack(&[lo, hi, clo, chi]);
-        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), slack);
+        let slack = strips.cap(axis, chart_slack(&[lo, hi, clo, chi]));
+        let meets = |copy: (f64, f64)| {
+            overlaps(copy, (clo, chi), slack) || (copy.0 <= clo && chi <= copy.1)
+        };
         if !periodic(surface, axis) {
             if !overlaps((lo, hi), (clo, chi), 0.0) {
                 return Ok(Sheets::Missed);
@@ -8614,8 +8828,9 @@ fn vacuous(
     surface: &Surface<Interval>,
     rect: ((f64, f64), (f64, f64)),
     outside: &[(Side, Interval, usize)],
-    beside: &[(Side, Interval, usize, bool)],
+    beside: &[(Side, Interval, usize, Gap)],
     posed: bool,
+    strips: Strips,
 ) -> bool {
     let lines = Lines::of(surface);
     outside.iter().any(|&(side, line, ei)| {
@@ -8634,9 +8849,9 @@ fn vacuous(
         let (near, far) = if side.low() { (near, far) } else { (far, near) };
         let x = if posed { far } else { near };
         let touches = if side.low() {
-            x <= hi + few_ulps(hi)
+            x <= hi + strips.cap(side.axis(), few_ulps(hi))
         } else {
-            x >= lo - few_ulps(lo)
+            x >= lo - strips.cap(side.axis(), few_ulps(lo))
         };
         let (held, axis) = (side.axis(), side.axis().other());
         let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
@@ -8649,8 +8864,14 @@ fn vacuous(
             .map(|(s, at, e)| Clip::line(s, at, vec![e]))
             .collect();
         touches
-            && run_on(b, lines, &c, &partners)
-                .is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]))
+            && run_on(b, lines, &c, &partners).is_some_and(|r| {
+                covered(
+                    axis.of(rect),
+                    &r,
+                    lines.periodic[axis.index()],
+                    (axis, strips),
+                )
+            })
     })
 }
 
@@ -8968,6 +9189,7 @@ fn sides_are_the_faces(
     merged: &[Clip],
     rect: ChartRect,
     cell: ChartRect,
+    strips: Strips,
 ) -> Option<Vec<bool>> {
     let other_axis = |c: &Clip, d: &Clip| {
         c.side.axis() != d.side.axis() && c.collapsed.is_none() && d.collapsed.is_none()
@@ -8986,7 +9208,12 @@ fn sides_are_the_faces(
             }
             let axis = c.side.axis().other();
             let covers = run_on(b, lines, c, merged).is_some_and(|ranges| {
-                covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
+                covered(
+                    axis.of(rect),
+                    &ranges,
+                    lines.periodic[axis.index()],
+                    (axis, strips),
+                )
             });
             match (covers, on_cell_side(c, cell)) {
                 (true, _) => Some(false),
@@ -9261,6 +9488,7 @@ fn present_chart_in<'a>(
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
     let cell = (piece.u, piece.v);
+    let strips = Strips::of(piece.surface, cell, band);
     let sheet = if piece.whole {
         [Sheet::Free; 2]
     } else if posed {
@@ -9268,13 +9496,16 @@ fn present_chart_in<'a>(
         // what it rests on), not the face's fact: where it is not granted,
         // or its lines contradict it ([`face_extent`]), the cell is placed
         // by itself, under a turn wide ([`posed_cell`]), never refused.
-        match b.extent.map(|_| sheets(piece.surface, b, cell, band)) {
+        match b
+            .extent
+            .map(|_| sheets(piece.surface, b, cell, strips, band))
+        {
             Some(Ok(Sheets::On(s))) => s,
             Some(Ok(Sheets::Missed)) => return Ok(Presentation::Vacuous),
             _ => [Sheet::Free; 2],
         }
     } else {
-        match sheets(piece.surface, b, cell, band)? {
+        match sheets(piece.surface, b, cell, strips, band)? {
             Sheets::On(s) => s,
             Sheets::Missed => return Ok(Presentation::Vacuous),
         }
@@ -9321,7 +9552,7 @@ fn present_chart_in<'a>(
     // face side: then no line it lies outside of can say the cell holds
     // none of the face.
     let mut inside = false;
-    let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
+    let mut beside: Vec<(Side, Interval, usize, Gap)> = Vec::new();
     // A whole patch keeps its cell, so a side its chart collapses to a
     // vertex in reach is a side of the rectangle, which no reading here
     // reads as the vertex: a null edge's, or one tier 3 placed with no
@@ -9375,17 +9606,30 @@ fn present_chart_in<'a>(
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
-            if within_touch(line, far, out, (few_ulps(far), f64::INFINITY)) {
+            let into = strips.cap(iso.held, few_ulps(far));
+            if within_touch(line, far, out, (into, f64::INFINITY)) {
                 outside.push((side, line, ei));
                 continue;
             }
             // A line the cell stops short of bounds nothing in it, unless
             // the gap is no wider than the cell: then the rectangle is
-            // widened to it, a superset still, so a side lies on it.
-            let reach = hi - lo;
-            let clips_it = !((sigma > 0.0 && certified_hi(line) < lo - reach)
-                || (sigma < 0.0 && certified_lo(line) > hi + reach));
-            beside.push((side, line, ei, clips_it));
+            // widened to it, a superset still, so a side lies on it. A
+            // cell narrower than a strip is widened over the strip all the
+            // same, which the cell across it may have dropped ([`Strips`]).
+            let ends = b.extent.map_or((lo, hi), |e| e[iso.held.index()]);
+            let strip = chart_slack(&[lo, hi, ends.0, ends.1]);
+            let within = |reach: f64| {
+                !((sigma > 0.0 && certified_hi(line) < lo - reach)
+                    || (sigma < 0.0 && certified_lo(line) > hi + reach))
+            };
+            let near = if within(strip) {
+                Gap::Strip
+            } else if within(hi - lo) {
+                Gap::Cell
+            } else {
+                Gap::Past
+            };
+            beside.push((side, line, ei, near));
         }
     }
     // A line bounds the cell, or has it on its face side, only along its
@@ -9393,27 +9637,47 @@ fn present_chart_in<'a>(
     // corner with a line the cell is outside of, reach the cell's span
     // along the line at most at an end bounds none of it.
     let lines = Lines::of(piece.surface);
-    for &(side, line, ei, clips_it) in &beside {
+    let mut run_ons: Vec<SideRun> = Vec::new();
+    for &(side, line, ei, gap) in &beside {
         let held = side.axis();
         let along = held.other();
         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
         let Some(ranges) = reaching_ranges(b, lines, &same, held, Some(ei), &outside) else {
             return Err(Unpresented::Local(None));
         };
-        if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
+        let turns = lines.periodic[along.index()];
+        if !meets(along.of((x, y)), &ranges, turns, (along, strips)) {
             continue;
         }
         inside = true;
-        if clips_it {
+        if !matches!(gap, Gap::Past) {
             clips.push(Clip::line(side, line, vec![ei]));
+        }
+        if matches!(gap, Gap::Strip) {
+            run_ons.push(SideRun {
+                along,
+                to: run_to(along.of(cell), &ranges, turns),
+                edges: same,
+            });
         }
     }
     if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
+        return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed, strips) {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local(None))
         };
+    }
+    // The cell across a line may have dropped the strip up to it, and the cell
+    // beside this one, past the end of the line's edge, reaches that edge by no
+    // more than the reach concedes: what of the strip lies between that end and
+    // this cell is this cell's, a superset of its own part still.
+    for on in &run_ons {
+        let r = match on.along {
+            Axis::U => &mut x,
+            Axis::V => &mut y,
+        };
+        *r = (r.0.min(on.to.0), r.1.max(on.to.1));
     }
     // Lines on one side are one line where they hold one common value,
     // or where their edges are joined end to end by key ([`joints`]),
@@ -9464,6 +9728,30 @@ fn present_chart_in<'a>(
             continue;
         }
         move_side(&mut x, &mut y, c.side, c.at);
+    }
+    // A clip that ends the rectangle short of where it was run on to cuts that
+    // part off again. Where the clip's edge ends at a vertex of the line's, the
+    // two readings of that vertex differ by the joint's concession;
+    // elsewhere it is another line of the face, which a smaller cell may part.
+    let ends = |i: &usize| b.edges.get(*i).map(|e| e.ends).into_iter().flatten();
+    let cut_off = |on: &SideRun| {
+        let r = on.along.of((x, y));
+        merged.iter().any(|c| {
+            c.side.axis() == on.along
+                && if c.side.low() {
+                    r.0 > on.to.0
+                } else {
+                    r.1 < on.to.1
+                }
+                && !c
+                    .edges
+                    .iter()
+                    .flat_map(ends)
+                    .any(|v| on.edges.iter().flat_map(ends).any(|w| v == w))
+        })
+    };
+    if run_ons.iter().any(cut_off) {
+        return Err(Unpresented::Local(None));
     }
     // A sphere's pole, a cone's apex and a spline chart's collapsed side
     // are collapsed sides of the chart: `v = ±π/2`, bounds of the
@@ -9552,7 +9840,7 @@ fn present_chart_in<'a>(
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
-        let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+        let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell, strips) else {
             return Err(Unpresented::Local(None));
         };
         for (c, open) in merged.iter_mut().zip(open) {
@@ -9571,6 +9859,7 @@ fn present_chart_in<'a>(
                     held.other().of((x, y)),
                     &ranges,
                     periodic(piece.surface, held.other()),
+                    (held.other(), strips),
                 )
             })
         })
@@ -9631,9 +9920,11 @@ fn present_chart_in<'a>(
                 // other is zero under the graph by its edges
                 // ([`Along::under_graph`]), and given parameters would be
                 // asked by them. Nor for a side no wider than [`inward`]
-                // takes off its ends: [`covered`] reads no edge there, and
-                // says so of a side on neither arc.
-                Some(&[e, o]) if on_edges && a.whole && has_width(range) => {
+                // takes off its ends: [`covered`] reads its middle alone
+                // there, and its ends may lie past both arcs.
+                Some(&[e, o])
+                    if on_edges && a.whole && has_width(range, (held.other(), strips)) =>
+                {
                     let params = b
                         .edges
                         .get(e)
@@ -10402,9 +10693,12 @@ fn present_posed<'h>(
 /// between `S` and `W` is read.
 ///
 /// **Why `S`'s line is asked apart.** `R` may reach past the cell: a
-/// line the cell stops short of by no more than its width widens `R`
-/// to it ([`present_chart_in`]), and `R`'s side on `S`'s line is the
-/// line's far bound, so `S`'s enclosure lies in `R`. Those are the
+/// line the cell stops short of by no more than its width, or than a
+/// strip, widens `R` to it ([`present_chart_in`]) where its edges reach
+/// the cell's span along it by more than the reach concedes ([`meets`]);
+/// where the line is within a strip, `R` is run on along it to its
+/// edges' end a strip or less past the cell; and `R`'s side on `S`'s line
+/// is the line's far bound, so `S`'s enclosure lies in `R`. Those are the
 /// points `R` claims past the cell, and its side on `S`'s line is its
 /// zero where `S` is shared. A point of `W` there would meet `S` with no
 /// vertex in reach, where no cell past `S` may hold it (the face's
@@ -28830,7 +29124,7 @@ fn signed(
 
 #[cfg(test)]
 mod rows {
-    use super::covered;
+    use super::{Axis, Strips, covered};
 
     /// Coverage reads a union of ranges, and a periodic range a turn
     /// away.
@@ -28839,11 +29133,21 @@ mod rows {
         use geom_core::interval::Interval;
         let r = |a: f64, b: f64| Interval::from_bounds(a, b);
         assert!(
-            covered((0.2, 0.8), &[r(0.0, 0.5), r(0.5, 1.0)], false),
+            covered(
+                (0.2, 0.8),
+                &[r(0.0, 0.5), r(0.5, 1.0)],
+                false,
+                (Axis::U, Strips::ANY)
+            ),
             "a joined union"
         );
         assert!(
-            !covered((0.2, 0.8), &[r(0.0, 0.4), r(0.5, 1.0)], false),
+            !covered(
+                (0.2, 0.8),
+                &[r(0.0, 0.4), r(0.5, 1.0)],
+                false,
+                (Axis::U, Strips::ANY)
+            ),
             "a gap"
         );
         let turn = core::f64::consts::TAU;
@@ -28851,12 +29155,18 @@ mod rows {
             covered(
                 (turn - 0.1, turn + 0.1),
                 &[r(0.0, 1.0), r(turn - 1.0, turn)],
-                true
+                true,
+                (Axis::U, Strips::ANY)
             ),
             "a periodic range through the seam"
         );
         assert!(
-            covered((5.5, 6.9), &[r(0.5, 6.0), r(5.9, 6.85)], true),
+            covered(
+                (5.5, 6.9),
+                &[r(0.5, 6.0), r(5.9, 6.85)],
+                true,
+                (Axis::U, Strips::ANY)
+            ),
             "a long range read at its nearest copy and a turn on"
         );
     }
@@ -28882,7 +29192,7 @@ mod rows {
 /// (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
 #[cfg(test)]
 mod corner_reach_rows {
-    use super::{few_ulps, meets, within_touch, wrap};
+    use super::{Axis, Strips, few_ulps, meets, within_touch, wrap};
 
     use geom_core::interval::Interval;
     use geom_core::test_support::RawEnds as _;
@@ -28903,12 +29213,12 @@ mod corner_reach_rows {
         );
         let floor = |end: f64| [Interval::from_bounds(1.5707963267948926, end)];
         assert!(
-            !meets(cell, &floor(seam.hi()), true),
+            !meets(cell, &floor(seam.hi()), true, (Axis::U, Strips::ANY)),
             "the reach reads the floor, ending at the seam, short of the cell"
         );
         let past = seam.hi().next_up();
         assert!(
-            meets(cell, &floor(past), true),
+            meets(cell, &floor(past), true, (Axis::U, Strips::ANY)),
             "an end an ulp past the corner reaches the cell"
         );
         assert!(
@@ -29417,7 +29727,7 @@ mod presentation_rows {
                 let placed = wrap(line, mid(line) + k * TURN);
                 let missed = |b: &Boundary, u: (f64, f64)| {
                     matches!(
-                        sheets(&surface, b, (u, (0.2, 0.3)), band()),
+                        sheets(&surface, b, (u, (0.2, 0.3)), Strips::ANY, band()),
                         Ok(Sheets::Missed)
                     )
                 };
@@ -30234,7 +30544,7 @@ mod presentation_rows {
         b: &Boundary,
         cell: ((f64, f64), (f64, f64)),
     ) -> Result<Option<[Sheet; 2]>, ()> {
-        match sheets(s, b, cell, band()) {
+        match sheets(s, b, cell, Strips::of(s, cell, band()), band()) {
             Ok(Sheets::On(on)) => Ok(Some(on)),
             Ok(Sheets::Missed) => Ok(None),
             Err(_) => Err(()),
@@ -30491,8 +30801,9 @@ mod presentation_rows {
             }
         };
         let on = |b: &Boundary, u: (f64, f64)| {
+            let cell = (u, (0.2, 0.3));
             matches!(
-                sheets(&s, b, (u, (0.2, 0.3)), band()).expect("read"),
+                sheets(&s, b, cell, Strips::of(&s, cell, band()), band()).expect("read"),
                 Sheets::On(_)
             )
         };
@@ -31071,13 +31382,591 @@ mod presentation_rows {
         let outside: Vec<(Side, Interval, usize)> =
             vec![(Side::YHi, iv0(0.5), 2), (Side::XHi, iv0(1.0), 3)];
         assert!(
-            vacuous(&b, &s, ((1.0, 2.0), (0.5, 1.0)), &outside, &[], false),
+            vacuous(
+                &b,
+                &s,
+                ((1.0, 2.0), (0.5, 1.0)),
+                &outside,
+                &[],
+                false,
+                Strips::ANY
+            ),
             "the clipped rectangle"
         );
         assert!(
-            !vacuous(&b, &s, cell, &outside, &[], false),
+            !vacuous(&b, &s, cell, &outside, &[], false, Strips::ANY),
             "the raw cell, past both lines' edges"
         );
+    }
+
+    /// The face `u × v` in its chart, its rims keyed from `11`.
+    fn chart_rect((u0, u1): (f64, f64), (v0, v1): (f64, f64)) -> Boundary {
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![
+                rim(11, [11, 12], Axis::V, v0, (u0, v0), (u1, v0)),
+                rim(12, [12, 13], Axis::U, u1, (u1, v0), (u1, v1)),
+                rim(13, [13, 14], Axis::V, v1, (u1, v1), (u0, v1)),
+                rim(14, [14, 11], Axis::U, u0, (u0, v1), (u0, v0)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(u0, u1), (v0, v1)]),
+            walk: None,
+            facts: None,
+        }
+    }
+
+    /// A strip that a cell of [`l_shape`] drops beside its low `u` side,
+    /// `u ∈ (1 − d, 1)`, or `(2 − d, 2)`, and the cell the other side of
+    /// that side.
+    struct Dropped {
+        what: &'static str,
+        /// The line the strip ends on, and the cells' common side.
+        line: f64,
+        side: f64,
+        /// The dropping cell's far end, and the neighbour's.
+        far: f64,
+        back: f64,
+        v: (f64, f64),
+        /// The rims in reach.
+        near: &'static [usize],
+        /// The dropping cell holds other parts of the face, so it is
+        /// presented, without the strip.
+        presented: bool,
+    }
+
+    /// One strip for each reader of a chart slack in [`present_chart_in`].
+    fn dropped() -> [Dropped; 5] {
+        let few = 1.0 - 1.5e-15;
+        let base = Dropped {
+            what: "the touch: the cell beside `u = 1`",
+            line: 1.0,
+            side: few,
+            far: 1.5,
+            back: 0.9,
+            v: (0.6, 0.9),
+            near: &[3],
+            presented: false,
+        };
+        [
+            Dropped {
+                what: "the cover: the line `v = 1/2` stops short of the side it covers",
+                v: (0.5, 0.6),
+                near: &[2, 3],
+                ..base
+            },
+            Dropped {
+                what: "the cover of a presented side: `v = 1/2` stops short of it",
+                v: (0.4, 0.6),
+                near: &[2, 3],
+                presented: true,
+                ..base
+            },
+            Dropped {
+                what: "the reach: the line `v = 1` runs into the cell by the strip",
+                v: (0.7, 1.0),
+                near: &[3, 4],
+                ..base
+            },
+            Dropped {
+                what: "the sheet's overlap: the extent ends in the cell",
+                line: 2.0,
+                side: 2.0 - 1e-14,
+                far: 2.3,
+                back: 1.7,
+                v: (0.2, 0.3),
+                near: &[1],
+                ..base
+            },
+            base,
+        ]
+    }
+
+    /// **A strip that one cell drops is read by the cell beside it.** Each
+    /// of [`dropped`]'s strips on the unit cylinder, a few ulps wide. The
+    /// dropping cell is vacuous, and its pair with a face lying over the
+    /// strip is certified; or it is presented without the strip. The cell
+    /// the other side of its side is presented out to the line, over the
+    /// strip, and its pair with that face is not certified.
+    ///
+    /// *Breaks if* a cell's rectangle is not taken out to a line just past
+    /// its side, or not where the cell is narrower than the strip: the
+    /// strip is then read by no cell.
+    #[test]
+    fn a_strip_one_cell_drops_is_read_by_the_cell_beside_it() {
+        let class = |b: Boundary, n| b.with_class(edge(n), crate::EdgeClass::Seam);
+        let x = (cylinder(), class(l_shape(), 1));
+        for d in dropped() {
+            let (cell, beside) = ((d.side, d.far), (d.back, d.side));
+            let over = ((d.side, d.far), d.v);
+            let y = (cylinder(), class(chart_rect(over.0, over.1), 11));
+            let certified = |u: (f64, f64)| {
+                let local = |edges: &[usize]| Local {
+                    edges: edges.to_vec(),
+                    vertices: vec![vertex(5)],
+                };
+                let (lx, ly) = (local(d.near), local(&[0, 1, 2, 3]));
+                let near = Near {
+                    edges: Vec::new(),
+                    vertices: vec![vertex(5)],
+                };
+                let (p, q) = (
+                    cell_keyed(1, &x, &lx, u, d.v),
+                    cell_keyed(2, &y, &ly, over.0, over.1),
+                );
+                matches!(
+                    certify_pair(&p, &q, &near, band()),
+                    Outcome::Certified { .. }
+                )
+            };
+            let read = |u| chart_near(&x.0, &x.1, d.near, &[], (u, d.v));
+            if d.presented {
+                assert!(
+                    matches!(read(cell), Read::Of(_, (_, top)) if top < d.v.1),
+                    "{}: presented without the strip, {:?}",
+                    d.what,
+                    read(cell)
+                );
+            } else {
+                assert_eq!(read(cell), Read::Vacuous, "{}", d.what);
+                assert!(certified(cell), "{}: the dropping cell's pair", d.what);
+            }
+            assert!(
+                matches!(read(beside), Read::Of((_, hi), v) if hi >= d.line && v == d.v),
+                "{}: the cell beside it holds the strip, {:?}",
+                d.what,
+                read(beside)
+            );
+            assert!(!certified(beside), "{}: the pair beside it", d.what);
+            let thin = (d.side - 4e-16, d.side);
+            let holds = match read(thin) {
+                Read::Of((_, hi), v) => hi >= d.line && v == d.v,
+                // Both lines reach a cell this narrow across the reflex
+                // corner, which no rectangle holds: it splits.
+                Read::Local => d.presented,
+                _ => false,
+            };
+            assert!(
+                holds,
+                "{}: a cell beside it narrower than the strip, {:?}",
+                d.what,
+                read(thin)
+            );
+        }
+    }
+
+    /// **The strips at a convex corner are read by the cell across it.**
+    /// The L-shape's corner `(2, 1/2)`: a cell a few ulps inside both its
+    /// lines drops a strip on each axis, and so do the cells beside it on
+    /// either axis, each one strip. The cell diagonally across is
+    /// presented out to both lines. So two strips of one face lie side by
+    /// side there ([`STRIPS_AT_A_POINT`]).
+    ///
+    /// *Breaks if* the rectangle is not taken out to the lines on both
+    /// axes.
+    #[test]
+    fn the_strips_at_a_convex_corner_are_read_by_the_cell_across_it() {
+        let (s, b) = (cylinder(), l_shape());
+        let (du, dv) = (2.0 - 1.5e-15, 0.5 - 1.5e-15);
+        let (u_past, u_within) = ((du, 2.3), (1.7, du));
+        let (v_past, v_within) = ((dv, 0.6), (0.4, dv));
+        let read = |u, v| chart_near(&s, &b, &[1, 2], &[], (u, v));
+        for (u, v) in [(u_past, v_past), (u_within, v_past), (u_past, v_within)] {
+            assert_eq!(read(u, v), Read::Vacuous, "{u:?} × {v:?}");
+        }
+        assert!(
+            matches!(read(u_within, v_within), Read::Of((_, u), (_, v)) if u >= 2.0 && v >= 0.5),
+            "across the corner: {:?}",
+            read(u_within, v_within)
+        );
+    }
+
+    /// **A strip is dropped only to its share of the walk's clearing
+    /// distance.** Each of [`dropped`]'s strips, on the cylinder whose
+    /// radius puts its width a hundredth within a quarter of the band's
+    /// escalation, and a hundredth past it: dropped at the first, and not
+    /// at the second. The cell beside it holds the strip at both.
+    ///
+    /// *Breaks if* the touch or the sheet's overlap takes its slack in the
+    /// chart alone, or the strip's share is not a quarter.
+    #[test]
+    fn a_strip_is_dropped_only_to_its_share_of_the_clearing_distance() {
+        let b = l_shape();
+        let share = band().escalate() / 4.0;
+        for d in dropped() {
+            for (part, drops) in [(0.99, true), (1.01, false)] {
+                let s = cylinder_of(part * share / (d.line - d.side));
+                let read = |u| chart_near(&s, &b, d.near, &[], (u, d.v));
+                let cell = read((d.side, d.far));
+                let dropped = match cell {
+                    Read::Vacuous => true,
+                    Read::Of(_, (_, top)) => top < d.v.1,
+                    _ => false,
+                };
+                assert_eq!(dropped, drops, "{}, {part} of its share: {cell:?}", d.what);
+                assert!(
+                    matches!(read((d.back, d.side)), Read::Of((_, hi), _) if hi >= d.line),
+                    "{}, {part} of its share: the cell beside it",
+                    d.what
+                );
+            }
+        }
+    }
+
+    /// **The cover and the reach take the share themselves.** The strips
+    /// that [`dropped`]'s rows for them drop lie at the line `u = 1` too,
+    /// whose touch is capped before they are read. Here only `v = 1/2` is
+    /// in reach,
+    /// which ends at `u = 1`: past it by the strip, on the cell's one side,
+    /// it stops short of the side it covers, and on the other it runs into
+    /// the cell. The first cell is vacuous, and the second is presented
+    /// whole, as if the line were not there, only where the strip is within
+    /// the share.
+    ///
+    /// *Breaks if* either reader takes its slack in the chart alone.
+    #[test]
+    fn the_cover_and_the_reach_drop_a_strip_only_to_its_share() {
+        let b = l_shape();
+        let share = band().escalate() / 4.0;
+        for (part, drops) in [(0.8, true), (1.25, false)] {
+            let s = cylinder_of(part * share / 1.5e-15);
+            let read = |u, v| chart_near(&s, &b, &[2], &[], (u, v));
+            let cover = read((1.0 - 1.5e-15, 1.5), (0.5, 0.6));
+            assert_eq!(
+                cover == Read::Vacuous,
+                drops,
+                "the cover, {part}: {cover:?}"
+            );
+            let reach = read((0.7, 1.0 + 1.5e-15), (0.3, 0.9));
+            let whole = matches!(reach, Read::Of(_, (0.3, 0.9)));
+            assert_eq!(whole, drops, "the reach, {part}: {reach:?}");
+        }
+    }
+
+    /// **A strip beside a reflex corner is read by the cell along its line,
+    /// whatever cuts lie a rounding either side of the corner.** About the
+    /// L-shape's corner `(1, 1/2)` four cells meet, cut a few ulps inside
+    /// `u = 1`, and in `v` a few ulps below the corner on one side of that cut
+    /// and above it on the other. The face's points in `u < 1` just above
+    /// `v = 1/2` are dropped by the cell they lie in, by the touch. The cell
+    /// beside it above the corner starts past them, and is run on down to the
+    /// corner, where its line ends: it holds them. The one below, which the
+    /// line reaches by no more than the reach concedes, is presented as the
+    /// walk cut it.
+    ///
+    /// *Breaks if* a cell beside a line is not run on to the end of the line's
+    /// edge, or the cell past that end is taken out to the line.
+    #[test]
+    fn a_strip_beside_a_reflex_corner_is_read_by_the_cell_along_its_line() {
+        let (s, b) = (cylinder(), l_shape());
+        let t = 1.5e-15;
+        let read = |u, v| chart_near(&s, &b, &[2, 3], &[], (u, v));
+        assert_eq!(read((1.0 - t, 1.5), (0.5 - t, 0.9)), Read::Vacuous);
+        let above = read((0.7, 1.0 - t), (0.5 + t, 0.9));
+        assert!(
+            matches!(above, Read::Of((_, hi), (lo, _)) if hi == 1.0 && lo == 0.5),
+            "above the corner, over the strip, and to the line's end: {above:?}"
+        );
+        assert_eq!(
+            read((0.7, 1.0 - t), (0.2, 0.5 + t)),
+            Read::Of((0.7, 1.0 - t), (0.2, 0.5 + t)),
+            "below it, the cell as cut"
+        );
+    }
+
+    /// **A face that crosses in a reflex corner's square alone is certified
+    /// apart by no cell that may hold the crossing.** The cells of
+    /// [`a_strip_beside_a_reflex_corner_is_read_by_the_cell_along_its_line`],
+    /// `t` the strip its cuts leave, and a face of the plane through the
+    /// cylinder's axis at `u = 1 − kt/2`, over `v ∈ (1/2, 1/2 + kt)`: it meets
+    /// the L-shape's carrier in a segment inside the square a strip wide at the
+    /// corner, or three. The cell across is vacuous, so its pair is certified,
+    /// and the crossing is left to the two cells beside it: neither certifies.
+    /// The control is that face turned clear of the line, `1e-3` past it, which
+    /// the cell below the corner is certified apart from.
+    ///
+    /// Neither cell certifies here with its rectangle left as cut, either, so
+    /// what holds the run-on to the edge's end is the rectangle that
+    /// [`a_strip_beside_a_reflex_corner_is_read_by_the_cell_along_its_line`]
+    /// asks, and not this row.
+    #[test]
+    fn a_face_crossing_in_a_reflex_corners_square_is_not_certified_apart() {
+        let class = |b: Boundary, n| b.with_class(edge(n), crate::EdgeClass::Seam);
+        let t = 1.5e-15;
+        let across = ((1.0 - t, 1.5), (0.5 - t, 0.9));
+        let along = ((0.7, 1.0 - t), (0.5 + t, 0.9));
+        let below = ((0.7, 1.0 - t), (0.2, 0.5 + t));
+        // The plane `z = 0`, and the cylinder about `x` turned to meet it in
+        // the ruling `u = at_u`.
+        let certified = |at_u: f64, k: f64, (u, v): ((f64, f64), (f64, f64))| {
+            let (sin, cos) = at_u.sin_cos();
+            let cylinder = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    origin(),
+                    Vec3::new(1.0, 0.0, 0.0).map(at),
+                    Vec3::new(0.0, cos, -sin).map(at),
+                ),
+                radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+            };
+            let x = (cylinder, class(l_shape(), 1));
+            let (lo, hi) = (0.5, 0.5 + k * t);
+            let (plane, face) = polygon_face(&[(lo, 0.9), (hi, 0.9), (hi, 1.1), (lo, 1.1)]);
+            let y = (plane, class(face, 11));
+            let local = |edges: &[usize]| Local {
+                edges: edges.to_vec(),
+                vertices: vec![vertex(5)],
+            };
+            let (lx, ly) = (local(&[2, 3]), local(&[0, 1, 2, 3]));
+            let near = Near {
+                edges: Vec::new(),
+                vertices: vec![vertex(5)],
+            };
+            let (p, q) = (
+                cell_keyed(1, &x, &lx, u, v),
+                cell_keyed(2, &y, &ly, (lo, hi), (0.9, 1.1)),
+            );
+            let got = certify_pair(&p, &q, &near, band());
+            matches!(got, Outcome::Certified { .. })
+        };
+        for k in [1.0, 3.0] {
+            let crossing = 1.0 - 0.5 * k * t;
+            assert!(certified(crossing, k, across), "{k} strips: vacuous");
+            assert!(!certified(crossing, k, along), "{k} strips: along the line");
+            assert!(!certified(crossing, k, below), "{k} strips: below it");
+            assert!(certified(1.0 + 1e-3, k, below), "{k} strips: the control");
+        }
+    }
+
+    /// **A cell that a farther line's strip touches is clipped by its own**, and
+    /// the cell along the farther line holds the strip. A face with a step:
+    /// `u < 19/20` below `v = 1/2`, and `u < 1` above. The cell a few ulps
+    /// inside `u = 1`, that the upper line reaches by no more than the reach
+    /// concedes, is presented to the lower line; the one above it is run on down
+    /// to the step.
+    #[test]
+    fn a_step_a_rounding_past_a_cells_end_is_read_by_the_cell_along_it() {
+        let b = Boundary {
+            edges: vec![
+                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (0.95, 0.0)),
+                rim(2, [2, 3], Axis::U, 0.95, (0.95, 0.0), (0.95, 0.5)),
+                rim(3, [3, 4], Axis::V, 0.5, (0.95, 0.5), (1.0, 0.5)),
+                rim(4, [4, 5], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+                rim(5, [5, 6], Axis::V, 1.0, (1.0, 1.0), (0.0, 1.0)),
+                rim(6, [6, 1], Axis::U, 0.0, (0.0, 1.0), (0.0, 0.0)),
+            ],
+            extent: Some([(0.0, 1.0), (0.0, 1.0)]),
+            ..l_shape()
+        };
+        let t = 1.5e-15;
+        let read = |v| chart_near(&cylinder(), &b, &[1, 2, 3], &[], ((0.96, 1.0 - t), v));
+        let above = read((0.5 + t, 0.9));
+        assert!(
+            matches!(above, Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo <= 0.5),
+            "{above:?}"
+        );
+        // The step's own line, read a rounding over the end of the one it
+        // meets: two readings of their vertex, and no other line of the face.
+        let mut apart = b.clone();
+        let step = 0.5 + 2.0 * f64::EPSILON;
+        apart.edges[2] = rim(3, [3, 4], Axis::V, step, (0.95, step), (1.0, step));
+        let cell = ((0.96, 1.0 - t), (0.5 + t, 0.9));
+        let above = chart_near(&cylinder(), &apart, &[1, 2, 3], &[], cell);
+        assert!(
+            matches!(above, Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo == step),
+            "the corner's two rows a rounding apart: {above:?}"
+        );
+        let below = chart_near(
+            &cylinder(),
+            &b,
+            &[1, 3],
+            &[],
+            ((0.7, 1.0 - t), (0.2, 0.5 + t)),
+        );
+        assert!(
+            matches!(below, Read::Of((_, hi), (_, top)) if hi == 0.95 && top == 0.5 + t),
+            "{below:?}"
+        );
+    }
+
+    /// **A cell another line cuts short of where it is run on to splits.** The
+    /// face lies left of `u = 1` above `v = 1/2`, and on past it below; and
+    /// left of `u = 4/5` it lies above a line two roundings over `v = 1/2`. The
+    /// cell above both, beside `u = 1`, is run on down to that line's end, and
+    /// the other line clips it a rounding short.
+    ///
+    /// *Breaks if* the clip is let cut the strip off.
+    #[test]
+    fn a_cell_a_clip_cuts_short_of_a_strip_splits() {
+        let (over, start) = (0.5 + 4.0 * f64::EPSILON, 0.5 + 8.0 * f64::EPSILON);
+        let b = Boundary {
+            edges: vec![
+                rim(1, [1, 2], Axis::V, over, (0.2, over), (0.8, over)),
+                rim(2, [2, 3], Axis::U, 0.8, (0.8, over), (0.8, 0.0)),
+                rim(3, [3, 4], Axis::V, 0.0, (0.8, 0.0), (2.0, 0.0)),
+                rim(4, [4, 5], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
+                rim(5, [5, 6], Axis::V, 0.5, (2.0, 0.5), (1.0, 0.5)),
+                rim(6, [6, 7], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+                rim(7, [7, 8], Axis::V, 1.0, (1.0, 1.0), (0.2, 1.0)),
+                rim(8, [8, 1], Axis::U, 0.2, (0.2, 1.0), (0.2, over)),
+            ],
+            extent: Some([(0.2, 2.0), (0.0, 1.0)]),
+            ..l_shape()
+        };
+        let read = |lo| {
+            let cell = ((lo, 1.0 - 1.5e-15), (start, 0.9));
+            chart_near(&cylinder(), &b, &[0, 1, 4, 5], &[], cell)
+        };
+        assert_eq!(read(0.7), Read::Local);
+        let parted = read(0.85);
+        assert!(
+            matches!(parted, Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo <= 0.5),
+            "{parted:?}"
+        );
+    }
+
+    /// **Each other reader of a strip takes the share itself**, asked with
+    /// one edge in reach, a strip a fifth within its share and a quarter
+    /// past it: a cell short of the line it is past, by the touch
+    /// ([`vacuous`]); one cut at `v = 1/2`, which stops the strip short of
+    /// the side it covers ([`sides_are_the_faces`]); and that line shared,
+    /// as a rectangle's side that runs on past its edge's end to the far
+    /// bound of the line `u = 2`, whose enclosure is the strip: it is on
+    /// its edge only where the edge covers it ([`Along::on_edges`]).
+    ///
+    /// *Breaks if* any one of the three takes its slack in the chart alone.
+    #[test]
+    fn a_vacuous_cells_touch_and_a_sides_cover_take_the_share() {
+        let b = l_shape();
+        // The L-shape mirrored in `u = 1`, whose line faces the other way.
+        let mirrored = Boundary {
+            edges: vec![
+                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (2.0, 0.0)),
+                rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 1.0)),
+                rim(3, [3, 4], Axis::V, 1.0, (2.0, 1.0), (1.0, 1.0)),
+                rim(4, [4, 5], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.5)),
+                rim(5, [5, 6], Axis::V, 0.5, (1.0, 0.5), (0.0, 0.5)),
+                rim(6, [6, 1], Axis::U, 0.0, (0.0, 0.5), (0.0, 0.0)),
+            ],
+            ..l_shape()
+        };
+        let share = band().escalate() / 4.0;
+        let t = 1.5e-15;
+        for (part, drops) in [(0.8, true), (1.25, false)] {
+            let s = cylinder_of(part * share / t);
+            let short = chart_near(&s, &b, &[3], &[], ((1.0 + t, 1.5), (0.6, 0.9)));
+            assert_eq!(
+                short == Read::Vacuous,
+                drops,
+                "the touch, {part}: {short:?}"
+            );
+            let short = chart_near(&s, &mirrored, &[3], &[], ((0.5, 1.0 - t), (0.6, 0.9)));
+            assert_eq!(
+                short == Read::Vacuous,
+                drops,
+                "below its line, {part}: {short:?}"
+            );
+            let cut = chart_near(&s, &b, &[2], &[], ((1.0 - t, 1.5), (0.4, 0.6)));
+            assert_eq!(
+                matches!(cut, Read::Of(_, (_, top)) if top < 0.6),
+                drops,
+                "a side's cover, {part}: {cut:?}"
+            );
+            let mut wide = l_shape();
+            let line = &mut wide.edges[1].uses[0].iso;
+            *line = line.map(|iso| Iso {
+                at: Interval::from_bounds(2.0, 2.0 + t),
+                ..iso
+            });
+            let on = presented_near(
+                &cylinder_of(part * share / ((2.0 + t) - 2.0)),
+                &wide,
+                &[1, 2],
+                (&[2], &[]),
+                ((1.5, 2.0), (0.2, 0.5)),
+                |p| match p {
+                    Ok(Presentation::Of(p)) => match &p.zero {
+                        Zero::Side(_, a) => Some(a.on_edges),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+            );
+            assert_eq!(on, Some(drops), "a side on its edge, {part}");
+        }
+    }
+
+    /// **A speed that does not certify drops nothing.** A cylinder so
+    /// wide that its speed along `u` overflows grants no strip there; along
+    /// `v` it grants one. A cell that a unit cylinder reads vacuous past a strip is
+    /// not read so there.
+    ///
+    /// *Breaks if* a width that does not certify grants the reader's own
+    /// slack.
+    #[test]
+    fn a_strip_whose_speed_does_not_certify_is_not_dropped() {
+        let s = cylinder_of(1e200);
+        let cell = ((1.0 - 1.5e-15, 1.5), (0.6, 0.9));
+        let Strips([u, v]) = Strips::of(&s, cell, band());
+        assert_eq!(u, 0.0, "no strip");
+        assert!(v > 0.0, "a strip along the rulings");
+        let read = |s: Surface<Interval>| chart_near(&s, &l_shape(), &[3], &[], cell);
+        assert_eq!(read(cylinder()), Read::Vacuous);
+        assert_ne!(read(s), Read::Vacuous);
+    }
+
+    /// **A cell narrower than its strips is covered only where the line
+    /// is.** The L-shape's line `v = 1/2` runs from `u = 1`: a cell over
+    /// it, one float wide, is past the face at `u = 3/2`, and at
+    /// `u = 3/10` it is in the face.
+    ///
+    /// *Breaks if* a span that the strips leave nothing of reads as
+    /// covered, or a cell within the face's extent as missing it because
+    /// it is narrower than the slack.
+    #[test]
+    fn a_cell_narrower_than_its_strips_is_covered_only_by_a_line_there() {
+        let (s, b) = (cylinder(), l_shape());
+        for (u, past) in [(1.5_f64, true), (0.3, false)] {
+            let read = chart_near(&s, &b, &[2], &[], ((u, u.next_up()), (0.5, 0.6)));
+            assert_eq!(read == Read::Vacuous, past, "at {u}: {read:?}");
+        }
+    }
+
+    /// **An extent past a pole is on the sheet only to the same share, and
+    /// the cell at its end holds what is past.** A sphere cap whose rows
+    /// pass the pole's latitude by nine tenths of the sheet's slack: read
+    /// on the canonical sheet, out to the rows' own end, where that is just
+    /// within a quarter of the band's escalation, and with no bound in `v`
+    /// where it is just past.
+    ///
+    /// *Breaks if* the sheet is read by its angle alone, or the extent is
+    /// cut at the pole.
+    #[test]
+    fn an_extent_past_a_pole_is_on_the_sheet_only_to_its_share() {
+        let past = 0.9 * chart_slack(&[]);
+        let top = core::f64::consts::FRAC_PI_2 + past;
+        let share = band().escalate() / 4.0;
+        for (part, on) in [(0.9, Sheet::Within(CAP_V, top)), (1.1, Sheet::Free)] {
+            let Surface::Sphere { frame, .. } = unit_sphere() else {
+                unreachable!("a sphere")
+            };
+            let s = Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(iv0(part * share / past), geom_core::Tol::witness()),
+            };
+            assert_eq!(
+                sheet_of(
+                    &s,
+                    &polar_cap((CAP_V, top), true),
+                    ((0.0, 3.0e-3), (1.5, top))
+                ),
+                Ok(Some([Sheet::Free, on])),
+                "{part} of it"
+            );
+        }
     }
 
     /// **The face's own clips leaving an axis no width refuse**: a
@@ -32933,7 +33822,8 @@ mod presentation_rows {
                 BELOW,
                 &[(Side::YLo, line, 0), (Side::YLo, line, 1)],
                 &[],
-                false
+                false,
+                Strips::ANY
             ),
             "the control: both edges with the face above"
         );
@@ -32943,7 +33833,8 @@ mod presentation_rows {
             BELOW,
             &[(Side::YLo, line, 0), (Side::YHi, line, 1)],
             &[],
-            false
+            false,
+            Strips::ANY
         ));
     }
 
@@ -78360,7 +79251,13 @@ mod lens_reading_rows {
         let Some(corner) = corner_of(piece.boundary, &[0, 1], &[shared], &near, &near) else {
             return (None, Err(Unpresented::Local(None)));
         };
-        let sheet = match sheets(piece.surface, piece.boundary, (piece.u, piece.v), band()) {
+        let sheet = match sheets(
+            piece.surface,
+            piece.boundary,
+            (piece.u, piece.v),
+            Strips::ANY,
+            band(),
+        ) {
             Ok(Sheets::On(s)) => s,
             _ => return (Some(corner.lens), Err(Unpresented::Local(None))),
         };
