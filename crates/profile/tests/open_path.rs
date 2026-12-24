@@ -26,7 +26,7 @@ fn tol() -> Tol {
 fn shapes(c: &PlanarChain<f64>) -> Vec<String> {
     c.legs()
         .map(|leg| match leg.segment.segment() {
-            Segment::Line => format!("line {}", leg.length()),
+            Segment::Line => format!("line {}", leg.length().expect("a line has a length")),
             Segment::Arc(arc) => format!(
                 "arc about ({}, {}) r {} sweep {}",
                 arc.centre.x, arc.centre.y, arc.radius, arc.sweep

@@ -1569,7 +1569,7 @@ fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     for (body, face) in [(body_a, face_a), (body_b, face_b)] {
         let cover = pair_cover(body, face, band)?;
         for (o, n) in [(o_a, n_a), (o_b, n_b)] {
-            let (lo, hi) = geom_brep::extent::cover_range_from(&cover, o, n);
+            let (lo, hi) = cover.range_along(o, n);
             worst = worst.max(lo.abs()).max(hi.abs());
         }
     }
@@ -3580,7 +3580,7 @@ const ROWS: ParityRows<ChartRegionRead> = crate::rows::CHART_REGION;
 /// Ray-parity containment of `q` in the (CCW, metred) `poly`.
 ///
 /// The walk is [`crate::ray_walk`]'s, shared with the 3-D
-/// `point_in_vertex_polygon`; what this function owns is the 2-D frame, which
+/// `polygon_walk`; what this function owns is the 2-D frame, which
 /// needs no arm gate (see [`SCHEDULE_2D`]).
 ///
 /// # Rows (margins re-derived for chart space; all metres because the

@@ -497,7 +497,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                                     _
                                 ),
                                 diag,
-                            )) if diag.predicate == Some(geom_brep::WallRead::Departure.erased())
+                            )) if diag.predicate == Some(topo::SectorPairRead::FaceDeparture.erased())
                                 && matches!(
                                     diag.margin.diagnostic_f64_for_error_text(),
                                     geom_core::ErrorTextReading::Value(m)

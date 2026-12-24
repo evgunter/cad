@@ -21,10 +21,11 @@ use editor_core::stackup::{
     Chamber, Rss, SensitivityOutcome, SensitivityRefusal, StackupRefusal, Unavailable,
     sensitivities, stackup,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, SitedRef, UnitSym, VarName, analysis::seed_env, evaluate, expr::ParamValue,
+    ProgramTarget, SitedRef, UnitSym, VarName, analysis::seed_env, expr::ParamValue,
 };
 use geom_core::{Dual64, Tol};
 

@@ -138,3 +138,9 @@ it reads the shared fixture's `sliver`
 excuses `split_ring_path_turn` alone. Remove the pin when this item
 lands: those items and `enclosure` and `CONIC` go from the test file,
 and the fixture is untouched.
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`).** At the least admitted
+ε, 1.37e-12, the end pin (`[0, 1.11e-12]`) is decided and the same split
+refuses on the edge's witness at mid-span instead, `WitnessMidpoint` over
+`[0, 1.6199e-12]`. Both `split_section_rings` rows pin that
+(`the_anchors_interval_loss`).

@@ -83,7 +83,8 @@ pub struct TakenOver {
     /// copy, and each copy of a copy down its placement chain. Empty
     /// where the door did not evaluate (nothing read a copy).
     pub moved: Moved,
-    /// The door's last evaluation, where it made one, with the document
+    /// The door's last evaluation, where it made one that nothing
+    /// stopped, with the document
     /// it answers ([`Answered`]): a run of the finished document can
     /// start from it, and it answers that document's names only where
     /// the two are one.
@@ -117,19 +118,23 @@ pub struct Answered {
 impl Answered {
     /// **`doc` evaluated**, from `prior` as its memo, under `opts`: the
     /// one way to make an `Answered`.
+    ///
+    /// # Errors
+    ///
+    /// The run as far as it got, where it stopped.
     pub fn evaluate(
         doc: Arc<Doc<ProfileProgram>>,
-        prior: Option<&Evaluation<f64>>,
+        prior: Option<&dyn crate::PriorRun<f64>>,
         cancel: &crate::CancelToken,
         opts: &EvalOptions,
         tol: Tol,
-    ) -> Self {
-        let evaluation = Arc::new(crate::evaluate(&doc, prior, cancel, opts, tol));
-        Self {
+    ) -> Result<Self, crate::Underway<f64>> {
+        let evaluation = Arc::new(crate::evaluate(&doc, prior, cancel, opts, tol)?);
+        Ok(Self {
             evaluation,
             doc,
             resolver: opts.resolver.clone(),
-        }
+        })
     }
 
     /// The evaluation.
@@ -279,10 +284,20 @@ impl Recording<'_, ProfileProgram> {
         // reads such a body the door evaluates once.
         // Each round takes the names it moved out of the document, so the
         // rounds end within the depth of the reads.
+        let prior = prior.map(|ev| ev as &dyn crate::PriorRun<f64>);
         let mut run = Answered::evaluate(Arc::new(doc.clone()), prior, cancel, opts, self.tol());
         loop {
             let doc = self.doc();
-            let ev = run.evaluation();
+            // Of a run that stopped, what settled: a name it did not get to
+            // is unchecked, as one in a body that did not evaluate is.
+            let settled;
+            let ev = match &run {
+                Ok(whole) => &**whole.evaluation(),
+                Err(stopped) => {
+                    settled = stopped.settled_alone();
+                    &settled
+                }
+            };
             let mut round = rebinds_of(doc, ev, &taken, intact, &chains, &bodies);
             // A pick held outside the document on a chain node is a
             // reader too: where the node's body did not evaluate, where
@@ -299,7 +314,10 @@ impl Recording<'_, ProfileProgram> {
             }
             run = Answered::evaluate(
                 Arc::new(self.doc().clone()),
-                Some(run.evaluation()),
+                Some(match &run {
+                    Ok(whole) => &**whole.evaluation() as &dyn crate::PriorRun<f64>,
+                    Err(stopped) => stopped,
+                }),
                 cancel,
                 opts,
                 self.tol(),
@@ -307,7 +325,7 @@ impl Recording<'_, ProfileProgram> {
         }
         // The last run answers the document it ran on, which the last
         // round's rebinds, where it wrote any, have moved on from.
-        taken.evaluation = Some(run);
+        taken.evaluation = run.ok();
         Ok(taken)
     }
 }
@@ -443,8 +461,8 @@ struct Round {
 
 /// **Every node that carries a re-pointed copy's names as they are**,
 /// by the re-pointed copy: each re-pointed copy itself, and each node
-/// down a chain of name-carrying edges from it — a copy of the copy, a
-/// mirror of it, a split of it — walked over the one census of those
+/// down a chain of name-carrying edges from it (a copy of the copy, a
+/// mirror, a split or a draft of it, today) walked over the one census of those
 /// edges (`names::verbatim_edge`), so a carrying node added there is
 /// followed here without being remembered. An instance's copy carries
 /// its part's names, read in no body of this document, and starts no
@@ -455,8 +473,8 @@ fn chains(doc: &Doc<ProfileProgram>, taken: &TakenOver) -> BTreeMap<RecipeNodeId
 
 /// **Every node that carries one of `roots`' names as they are**, by the
 /// root it carries them from: each root itself, and each node down a
-/// chain of name-carrying edges from it — a copy, a mirror, a split —
-/// over the one census of those edges (`names::verbatim_edge`). The
+/// chain of name-carrying edges from it (a copy, a mirror, a split, a
+/// draft, today) over the one census of those edges (`names::verbatim_edge`). The
 /// takeover's chains ([`chains`]) and a delete's hand-back
 /// (`continuation`) walk the same reach.
 pub(crate) fn carrying_chains<P: crate::program::ProfilePayload>(
@@ -475,7 +493,7 @@ pub(crate) fn carrying_chains<P: crate::program::ProfilePayload>(
             if !chains.contains_key(&node)
                 && doc
                     .node(node)
-                    .and_then(crate::names::verbatim_edge)
+                    .and_then(|held| crate::names::verbatim_edge(doc, held))
                     .and_then(|edge| edge.carried_read())
                     .is_some_and(|read| outs.contains(&doc.through_sources(read).read))
             {

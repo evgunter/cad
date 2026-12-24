@@ -272,6 +272,42 @@ fn each_form_is_asked_for_what_it_can_take() {
     }
 }
 
+/// **A section with an ellipse is refused for its wall**, whichever
+/// section it is in and whatever is opposite, before any vertex is
+/// counted: no loft of an ellipse builds yet
+/// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`).
+/// Drawn with circular arcs or with lines, as it asks, the loft builds.
+#[test]
+fn an_ellipse_is_refused_for_its_wall_and_not_its_vertices() {
+    let oval = || LoopProgram::ellipse([0.0, 0.0], [1.0, 0.0], 1.0, 0.5).unwrap();
+    let corner = -PI + FRAC_PI_2 / 2.0;
+    let eight = || poly(&regular(8, 1.0, corner));
+    // What is opposite, and the ellipse's section with arcs or lines.
+    let opposite: [(&str, Loop, Loop); 4] = [
+        ("an ellipse", split(1.0, 4, corner), split(1.0, 4, corner)),
+        ("a split circle", split(1.0, 5, 0.0), split(0.7, 5, 0.0)),
+        ("a rectangle", rect(2.0), split(1.0, 4, corner)),
+        ("a path", eight(), poly(&regular(8, 0.7, corner))),
+    ];
+    for (name, other, redrawn) in opposite {
+        let beside = if name == "an ellipse" {
+            oval()
+        } else {
+            other.clone()
+        };
+        for [first, this] in [[oval(), beside.clone()], [beside, oval()]] {
+            let text = of(vec![vec![first], vec![this]]);
+            assert!(
+                text.contains("is an ellipse arc, whose wall the kernel does not build yet")
+                    && text.ends_with("Recourse: draw that side with lines and circular arcs")
+                    && !text.contains("vertex by vertex"),
+                "{name}: {text}"
+            );
+        }
+        assert_eq!(of(vec![vec![redrawn], vec![other]]), "BUILDS", "{name}");
+    }
+}
+
 /// `text` with the tag after each label left out.
 fn untagged(text: &str) -> String {
     let mut out = String::new();

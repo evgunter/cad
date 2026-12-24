@@ -2,7 +2,8 @@
 id: a-face-whose-both-shared-run-the-carrier-signs-is-still-typed-stuck-by-unsigned-against
 kind: issue
 title: A face whose both-shared run the partner's carrier signs is still typed stuck at that corner by unsigned_against, which can refuse at once a pair a smaller cell would part
-status: review
+status: closed
+closed: 2026-12-24
 pr: 10174
 branch: embedgate/shared-run-not-stuck
 opened: 2026-12-16
@@ -52,8 +53,7 @@ This alone turns neither test green on `embedgate/gate`. With it, on
 `4fc26d2e47`, the cap and the outer wall pass and both tests stop at the body's
 two walls at the same touch: the tied-vertex arm reads no rim run on along a
 second arc
-(`embedgate/the-tied-vertex-arm-reads-no-rim-run-on-along-a-second-arc` on
-`embedgate/tangent-at-a-vertex`).
+(`embedgate/the-tied-vertex-arm-reads-no-rim-run-on-along-a-second-arc`).
 
 **`sweep`'s
 `a_wall_beside_a_pinched_cap::the_cap_between_two_tangent_rims_and_its_wall_are_embedded`

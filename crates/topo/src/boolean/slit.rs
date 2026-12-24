@@ -2524,10 +2524,7 @@ fn spiric_on_curved<T: Decide>(
         .map(|f| carrier.eval(t0 + (t1 - t0) * f))
         .collect();
     Ok(
-        match variety
-            .read_piece(&points, SlitRead::RiderOnCurved, band)
-            .map_err(refused)?
-        {
+        match variety.read_piece(&points, SlitRead::RiderOnCurved, band)? {
             Piece::Off => Placed::Off,
             Piece::Sampled => unread,
         },

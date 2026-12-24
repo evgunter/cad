@@ -663,6 +663,8 @@ pub enum EvalReason {
     /// node's `kind` carries its refusal's own tag; a poisoned one's
     /// `through` names the nearest failed ancestor.
     Standing(pncad::document::NodeStanding),
+    /// The run stopped before the node, so it has no standing.
+    Owed(pncad::document::Owed),
 }
 
 impl EvalReason {

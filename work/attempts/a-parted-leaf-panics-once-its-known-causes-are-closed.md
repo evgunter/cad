@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts, the-f64-cavity-gate-refuses-thirty-two-valid-shells, a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts, the-f64-cavity-gate-refuses-thirty-two-valid-shells]
 ---
 
 
@@ -99,3 +99,7 @@ two normals one direction. That is a true tilt under ε between them,
 turning or not (a driven size is enough), or a spent budget (`topo`
 `separating::face_axes`; pinned by
 `separating::tests::a_wide_box_keeps_axes_its_witness_merges`).
+
+**The re-chart's row closed (2026-12-24).** An edge's listing says whether it keeps its
+curve, so a re-chart keeps the same rows at every scalar. `axis_projection` records
+alike at the nominal.

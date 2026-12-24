@@ -113,6 +113,16 @@ geom_core::decisions! {
     }
 }
 
+/// Where on the rim the touch runs: the same question as whether the end is
+/// on the rim at all.
+impl super::refusal_routes::OneQuestion for crate::rim_wedge::TouchExtentRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::InExtent => BooleanDecision::JunctionEndOnRim,
+        }
+    }
+}
+
 impl super::refusal_routes::OneQuestion for JunctionRead {
     fn question(self) -> BooleanDecision {
         match self {
@@ -142,6 +152,9 @@ geom_core::decisions! {
         InPlaneCornerSide,
         /// A spline sheet's point is off the carrier.
         SplineSheetOffCarrier,
+        /// A short piece's midpoint is at its end: undecided, the piece
+        /// is read where it leaves a corner.
+        PieceMidpointAtEnd,
         /// Which end of an edge the junction is at.
         JunctionWhich,
         /// A boundary edge meets the junction at its end.
@@ -2224,7 +2237,10 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
             // does not hands the piece to the midpoint read, which logs
             // its own.
             let (at_corners, log) = geom_core::k_stats::detached(|| {
-                if plane.is_none() || super::one_vertex_at(mid, p0, band).is_ok() {
+                if plane.is_none()
+                    || super::one_vertex_at(ReduceUnraisedRead::PieceMidpointAtEnd, mid, p0, band)
+                        .is_ok()
+                {
                     return Ok(None);
                 }
                 let (Some(c0), Some(c1)) = (corner(w0), corner(w1)) else {
@@ -2951,10 +2967,9 @@ fn locus_window<T: Decide>(
     let dir = line.dir.get();
     // cover-reader: examines — an edge cover's range along a glued tangent line, widened by its ball's radius, bounds the stretch of the line its meetings with the edge are read over: a bigger cover reads more of the line, where the edge has no point, and finds the same meetings
     let cover = crate::cover::edge_cover_linked(x, view).ok()?;
-    let (lo, hi) = cover.range_along(dir);
+    let (lo, hi) = cover.range_along(line.origin, dir);
     let (_, radius) = cover.ball();
-    let at = (line.origin - Point3::origin()).dot(dir);
-    Some((lo - at - radius, hi - at + radius))
+    Some((lo - radius, hi + radius))
 }
 
 /// The one-sided covers an edge's parent faces hold against `face`
@@ -3422,10 +3437,9 @@ fn junction_end_held<T: Decide>(
     match geom_core::k_stats::decide(JunctionRead::OnRim, Margin::of(off), band)
         .map_err(JunctionEndUnsettled::asked)?
     {
-        // The same question, where on the rim the touch runs.
         Sign::Zero => touch
             .holds(rim, p, band)
-            .map_err(|diag| JunctionEndUnsettled::InBand(BooleanDecision::JunctionEndOnRim, diag)),
+            .map_err(JunctionEndUnsettled::asked),
         Sign::Positive | Sign::Negative => Ok(crate::rim_wedge::OnTouch::Off),
     }
 }
@@ -5088,14 +5102,7 @@ fn twin_edge<T: geom::StoresFoot>(
     use geom_brep::curve_face::BoundaryRefusal;
     use geom_brep::curve_pair::MeetKind;
     use geom_brep::curve_pair::{Span, meet};
-    let vertex = |p| {
-        super::vertex_at(y, p, band)
-            .map(|v| v.map(|(v, _)| v))
-            .map_err(|diag| BooleanError::Escalated {
-                decision: BooleanDecision::VertexOnVertex,
-                diag,
-            })
-    };
+    let vertex = |p| super::vertex_at(y, p, band).map(|v| v.map(|(v, _)| v));
     let (Some(wu), Some(wv)) = (vertex(pu)?, vertex(pv)?) else {
         return Ok(false);
     };
@@ -5655,7 +5662,7 @@ fn arc_chain_reaches<T: geom::StoresFoot>(
     let mut at = from;
     for _ in 0..y.edges().count() {
         // question-mark: not-a-search — arc_chain_reaches' walk reads each step from the last.
-        let steps = super::arcs::arcs_along(y, at, dir, band).map_err(escalated)?;
+        let steps = super::arcs::arcs_along(y, at, dir, band)?;
         let [step] = steps[..] else {
             return Ok(false);
         };
@@ -7716,12 +7723,7 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
     // answers are reported apart — a definite `Out` says "this face
     // has no incidence", a `None` says "no verdict at all" — and the
     // caller decides what each licenses.
-    if let Some((vy, on)) =
-        super::vertex_at(y, px, band).map_err(|diag| BooleanError::Escalated {
-            decision: BooleanDecision::VertexOnVertex,
-            diag,
-        })?
-    {
+    if let Some((vy, on)) = super::vertex_at(y, px, band)? {
         push_vv(contacts, x_is, vx, vy, Some(on));
         return Ok((Placement::Recorded, Some(vy)));
     }

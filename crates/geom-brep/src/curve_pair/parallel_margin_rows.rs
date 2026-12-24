@@ -534,10 +534,12 @@ const STEPS: [(f64, bool); 4] = [(-1.5, false), (-0.5, false), (0.5, true), (1.5
 /// - A line and an ellipse (semi-axes 2 and 1, in `z = 0`): a line
 ///   through `(0, 0, h)` at `θ` out of the plane along the major axis,
 ///   covering the ellipse's extent (overlap `4·cos θ`, height at the
-///   middle `h·cos²θ`, rate `sin θ`), over 5 angles.
+///   middle `h·cos²θ`, rate `sin θ`), over 5 angles. The router's own
+///   answer is read there: the spans' own bounds
+///   (`EdgePairPose::SpanClear`) may part a pair below `h*`.
 ///
-/// Below `h*` by half a step no scalar reads the pair apart, and from half a
-/// step above every scalar does. Red where the rate is taken below its
+/// Below `h*` by half a step no scalar's router reads the pair apart, and
+/// from half a step above every scalar's does. Red where the rate is taken below its
 /// own (`rate/2`: certified below `h*`), where the ellipse's overlap has
 /// its half read as a quarter, where the pad is `e` (below), and where the
 /// pad is `3e` (above, at the steeper angles).
@@ -588,7 +590,7 @@ fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
             );
             for (lane, read) in three_lanes(&pair) {
                 assert_eq!(
-                    read.pose == Ok("Apart"),
+                    read.apart == [Sign::Positive],
                     certified,
                     "a line and an ellipse, θ = {theta}, {k} steps from h*, at {lane}: {read:?}"
                 );

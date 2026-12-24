@@ -689,7 +689,7 @@ fn profile_refusals_are_typed_at_the_door() {
         let [profile] = degenerate.minted.as_slice() else {
             panic!("one profile minted: {:?}", degenerate.minted)
         };
-        let ev = pncad::document::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             session.committed_doc(),
             None,
             &pncad::document::CancelToken::new(),

@@ -17,7 +17,7 @@
 //! caller passes as text, check 7's or point containment's: a plain site,
 //! not a bundle.
 
-use crate::census::CensusRead;
+use crate::census::{CensusRead, LineWedgeRead};
 use crate::chart_region::ChartRegionRead;
 use crate::contain::ContainRead;
 use crate::containment::LoopRead;
@@ -103,7 +103,7 @@ impl<N: Copy> ParityRows<N> {
     }
 }
 
-/// The two of a [`ParityRows`] that [`on_segment`](crate::ray_walk::on_segment) reads, for a caller
+/// The two of a [`ParityRows`] that [`on_segment_margin`](crate::ray_walk::on_segment_margin) reads, for a caller
 /// that reads a segment's boundary and casts no ray through it, so
 /// mints no `side` or `advance`. A new value is a roster change, as a
 /// [`ParityRows`] value is.
@@ -326,7 +326,7 @@ impl<N: Copy> RayRows<N> {
 }
 
 /// The rows a caller reads a loop's boundary under: a straight edge's
-/// ([`ray_walk::on_segment`](crate::ray_walk::on_segment)'s two), a conic edge's, a spiric edge's and
+/// ([`ray_walk::on_segment_margin`](crate::ray_walk::on_segment_margin)'s two), a conic edge's, a spiric edge's and
 /// a spline edge's.
 #[derive(Clone, Copy)]
 pub(crate) struct BoundaryRows<N: 'static> {
@@ -622,14 +622,14 @@ pub(crate) const OVERLAP_CORNER: WedgeNames<CensusRead> = WedgeNames {
 /// never records: `strictly_inside` hands only exact departures, so no
 /// sign is read at two bounds; it names the row only because every
 /// `WedgeNames` carries one.
-pub(crate) const LINE_WEDGE: WedgeNames<CensusRead> = WedgeNames {
-    after_leaving: CensusRead::WedgeAfterLeaving,
-    before_arriving: CensusRead::WedgeBeforeArriving,
-    turn: CensusRead::WedgeTurn,
-    straight: CensusRead::WedgeStraight,
-    straddle: CensusRead::WedgeStraddle,
-    bend: CensusRead::WedgeBend,
-    bend_straddle: CensusRead::WedgeBendStraddle,
+pub(crate) const LINE_WEDGE: WedgeNames<LineWedgeRead> = WedgeNames {
+    after_leaving: LineWedgeRead::AfterLeaving,
+    before_arriving: LineWedgeRead::BeforeArriving,
+    turn: LineWedgeRead::Turn,
+    straight: LineWedgeRead::Straight,
+    straddle: LineWedgeRead::Straddle,
+    bend: LineWedgeRead::Bend,
+    bend_straddle: LineWedgeRead::BendStraddle,
 };
 
 /// The parting's pass of a face's loops an edge ending at a vertex they

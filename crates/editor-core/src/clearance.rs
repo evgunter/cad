@@ -1159,7 +1159,6 @@ impl SelectionRefusal {
         match self {
             Self::NodeDidNotBuild(standing) => {
                 let (word, node, through) = match *standing {
-                    NodeStanding::NotEvaluated { node } => ("not_evaluated", node, None),
                     NodeStanding::NotInDocument { node } => ("not_in_document", node, None),
                     NodeStanding::Members { .. } => {
                         unreachable!("a family that is no one value refuses as `NoBodies`")
@@ -2306,13 +2305,13 @@ fn verify_witness(
         resolver: resolver.cloned(),
         ..lane_opts(stop)
     };
-    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stop) = crate::Stopped::of(ev.outcome) {
+    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol).map_err(|run| {
         // Recorded for the query to refuse with; the engine's reading of
         // this `Err` is never reported.
+        let stop = crate::Stopped::from(run);
         let _ = stopped.set(stop);
-        return Err(format!("the f64 rebuild stopped: {stop}"));
-    }
+        format!("the f64 rebuild stopped: {stop}")
+    })?;
     // The SAME chart the interval pass subdivided in: the stored one.
     // A witness's `(u, v)` are coordinates in that chart, and the `f64`
     // replay of the same node mints the same frame, so reading them

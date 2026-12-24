@@ -31,7 +31,7 @@ State on 2026-12-24. Account outages have stopped every session four times; the 
 - **One record per set of faces: closed on this track.** TOPO built the rule on main (`crates/topo/README.md`'s `[topo.one-record]`, PR 8544).
 - **The session box:** landed (PRs 7225, 7272, 9413).
 - **What a stored direction means is decided** (PR 9965, approved 2026-12-23): one type, its vector stored as made, one read that returns the unit vector, a line's parameter untouched by a move. Its unit follows the one that steps a motion to its nearest rotation, which is in its review's fix pass on PR 9031's branch.
-- **With Ev:** nothing.
+- **With Ev:** PR 9031, whether this orchestrator may merge it and PR 9599, since the permission check of each one's own session refused the call.
 - **Ev's answers are read from state, not from a time window.** At each check-in, take the newest comment of Ev's on every open PR of the track and check that the body or a later comment of ours answers it. PR 9594's answer was missed for three days because each check looked only past the last check's time.
 - **Answered by Ev and merged:** PR 9594 (2026-12-19, into PR 7948's branch: a pose's arm is owed what its reader acts on, a claim where read as geometry and the divisor's budget where it only divides), PR 7523 (what a reader may ask a conic; its third decision is now on the re-posing row), PR 8274 (a memory correction), PR 8239 (into PR 7948's branch).
 - **Tail:** the P2 and P3 rows on the board.

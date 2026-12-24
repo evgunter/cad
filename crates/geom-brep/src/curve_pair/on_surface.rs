@@ -16,6 +16,10 @@
 //! plane the rule takes, and an edge is read across a surface square to
 //! the face along it instead ([`SurfaceCurve::square`]).
 //!
+//! On a plane record no plane of either crosses the surface along it, and
+//! the pair is met by the table's in-plane arms
+//! ([`InOnePlane`](super::InOnePlane)).
+//!
 //! A plane through a curve on the surface cuts the surface in that curve
 //! and a few others: a plane's square plane through a line of it in that
 //! line alone, a cylinder's plane through the axis in two rulings, a

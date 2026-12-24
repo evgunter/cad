@@ -7,9 +7,9 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, Node, NodeErrorClass, ProfileDoc, RecipeNodeId, RoleSeg,
-    evaluate,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;

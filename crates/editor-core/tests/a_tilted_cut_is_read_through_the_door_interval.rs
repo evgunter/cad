@@ -444,7 +444,8 @@ fn review_the_cuts_root_leaf_alone() {
 #[ignore = "reviewer instrument: prints where the cut's whole-box leaf stops"]
 fn review_where_the_cuts_whole_box_leaf_stops() {
     use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
+    use editor_core::test_support::evaluate;
+    use editor_core::{CancelToken, EvalOptions, Evaluation};
     for half in [0.025, 0.05, 0.1] {
         let doc = tilted_cut(0.5, half);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -512,7 +513,7 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
                             &x[..x.len().min(700)]
                         )
                     }
-                    Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+                    Err(NodeStanding::NotInDocument { .. }) => {
                         format!("node {i}: absent")
                     }
                     Err(_) => format!("node {i}: other"),
@@ -546,7 +547,8 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
 #[test]
 fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
     use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
+    use editor_core::test_support::evaluate;
+    use editor_core::{CancelToken, EvalOptions, Evaluation};
     let half = 0.05;
     let doc = tilted_cut(0.5, half);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
