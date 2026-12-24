@@ -58,6 +58,27 @@ Degree (2, 2), weights 1, 22 × 4 control points, flux −2.4273606088578.
 - Trim, a closed polygon of straight chart chords, `(u, v)`: (0.99, 0.51)
   (2.09, 0.8) (2.53, 0.8) (2.53, 0.2) (2.09, 0.2) (0.99, 0.49).
 
+## Bodies beside a seam read wider too, for another reason
+
+Measured on the way (2026-12-24, ε 1e-9): the half-width of the solid's
+volume. The bulging wall is degree 2 × 2, a ring of 16 parabolas, radius 1, cut into two
+faces at `u` = 0.2 and 0.7, and the half space is above `y = d`. "Before" has
+no PR 10039; the last column is main with PR 10496 merged in.
+
+| `d` | operation | before | main | with PR 10496 |
+| --- | --- | --- | --- | --- |
+| 1 mm | subtract | 1.4e-8 | 1.2e-6 | 1.2e-6 |
+| 1 mm | common | 1.2e-8 | 4.1e-6 | 4.1e-6 |
+| 1 mm | unite | 1.4e-8 | 4.6e-6 | 4.6e-6 |
+| 5 mm | subtract | 5.0e-8 | 1.5e-6 | 1.5e-6 |
+| 5 mm | common | 4.4e-8 | 1.3e-6 | 1.3e-6 |
+| 5 mm | unite | 5.0e-8 | 2.3e-5 | 2.3e-5 |
+
+PR 10496 stands a cut on a trim curve's corner, which gives the faces above
+their volume back and changes no digit of these. Where these spend their
+budget has not been traced. A straight wall's widths are the same in all
+three, 6e-9.
+
 ## Done when
 
 Walls of this shape finish as they did, or the wider answer is shown to be
