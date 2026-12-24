@@ -142,8 +142,9 @@ the family with no such question is split off.
 - `FanNappeRead::Nappe`: `Sectors`, with the caller's read or none.
 - `ReduceRead::VertexFaceSide`, each of its three.
 
-`ReduceRead::VertexFaceSide` waits for two of step 4's: `VertexRefusal`
-and `MintedRefusal::InBand` erase it before its site.
+`ReduceRead::VertexFaceSide` waited on two erasures below its site:
+`VertexRefusal`, which now carries it typed, and `MintedRefusal::InBand`,
+which is retyped with the split.
 
 **2b. Readings no site raises.** They move to an enum with no question, so
 `?` on one does not compile. What an undecided one becomes today:
@@ -183,12 +184,13 @@ escalation of the family that decided it.
 - topo's root: `TangentVerdict::InBand`, `RimUnread::InBand` and `rim_wedge`'s readings
   (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
   `GermLineFault::Undecided`, `OrderFault`, `same_sense`,
-  `StarFault::Cut`, `BoundSideFault` and `ReadFault`,
+  `StarFault::Cut`, `BoundSideFault` (and `VertexRefusal::Side`, which
+  carries it) and `ReadFault`,
   `ApexSectorRead::Within` (decided in `fan.rs` and `sectors.rs`, which
   erase it and state `Sectors` with the caller's read; its family is the
   root's, and its other readings are raised under a rung's question, so
   `Within` needs a family of its own),
-  `VertexRefusal`, `link::Unread`, `census::WedgeRefusal::Undecided` and
+  `link::Unread`, `census::WedgeRefusal::Undecided` and
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
 
@@ -233,7 +235,7 @@ Under way: steps 1 to 3.
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
    narrow ones first: `DepartureRefusal`, `RimUnread` with `rim_wedge`'s
-   readings, `StarFault`, `BoundSideFault`, `VertexRefusal`,
+   readings, `StarFault`, `BoundSideFault`, `VertexRefusal` (done but for its `Side`),
    `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. Then the ones read
    in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
    `MeetKind`, `PoseRefusal`, `ReadFault`, and `SectionError` last (40

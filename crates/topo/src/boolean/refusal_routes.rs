@@ -3870,6 +3870,28 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// The vertex section's readings ask one coincidence, with the read
+    /// their site hands over.
+    #[test]
+    fn a_vertex_section_reading_raises_under_its_own_question() {
+        use crate::VertexSectionRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for reading in [R::Side, R::Sine, R::SineStraddle] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::with_read(escalation, Some(spent)).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(Coincide::VertexOnSection, spent),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+    }
+
     /// The fan's readings ask three coincidences, each reading one, and
     /// its nappe's carries the read its site hands over.
     #[test]
