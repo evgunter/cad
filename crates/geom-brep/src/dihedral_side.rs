@@ -1361,7 +1361,7 @@ mod tests {
             uv,
             p,
             reach,
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -1373,7 +1373,7 @@ mod tests {
             uv,
             p.map(seeded).map(Real::without_tangent),
             reach,
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -1392,7 +1392,7 @@ mod tests {
             (Dual64::constant(uv.0), Dual64::constant(uv.1)),
             p.map(seeded),
             fixture_lever(Dual64::constant(1.0)),
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap()
