@@ -1236,6 +1236,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PoseDegenerate { construction } => Some(match construction {
             pncad::document::pose::PoseConstruction::Through => "through",
             pncad::document::pose::PoseConstruction::Meet => "meet",
+            pncad::document::pose::PoseConstruction::Cut => "cut",
             pncad::document::pose::PoseConstruction::Chart => "chart",
             pncad::document::pose::PoseConstruction::FaceChartBackwards { .. } => {
                 "face_chart_backwards"
@@ -3839,6 +3840,10 @@ pub fn pose_read_fault_tag(fault: &pncad::document::pose::PoseReadFault) -> &'st
         F::NotPlanar { .. } => "not_planar",
         F::NoAxis { .. } => "no_axis",
         F::NoCentre { .. } => "no_centre",
+        F::NoPivot { .. } => "no_pivot",
+        F::NotStraight { .. } => "not_straight",
+        F::NotOfTheFace { .. } => "not_of_the_face",
+        F::BothSides => "both_sides",
         F::Readback { .. } => "readback",
     }
 }

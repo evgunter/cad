@@ -333,6 +333,8 @@ mod fillet_step_walk;
 mod fix_loop_polygon_expr;
 #[path = "fix_pattern_mate_crossing.rs"]
 mod fix_pattern_mate_crossing;
+#[path = "flag_and_pivot_mates.rs"]
+mod flag_and_pivot_mates;
 #[path = "fork7_shared_is_named.rs"]
 mod fork7_shared_is_named;
 #[path = "g_family_of_booleans.rs"]

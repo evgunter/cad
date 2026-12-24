@@ -74,15 +74,15 @@ impl MateSide {
 /// the target plane along its own normal. A mate declares no contact:
 /// where the copies it places touch is the at-rest census's to record.
 ///
-/// `sense` is the contact's `MateSense`, held by a plane, an axis or a
-/// direction mate and by no other: `MateSense.Opposed` for two faces
+/// `sense` is the contact's `MateSense`, held by a plane, an axis, a
+/// pivot or a direction mate and by no other: `MateSense.Opposed` for two faces
 /// resting against each other, `MateSense.Same` for two laid flush, or two
-/// axes or directions running one way. It has no default: a plane, axis
-/// or direction mate written without one, or a point or frame mate
-/// written with one, refuses `mate_unoriented`. A frame turned over is a
-/// flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
-/// its plane, axis or direction reversed by an odd count of flips refuses
-/// `mate_reversed`, naming the sense to write: the mate holds the sense.
+/// axes or directions running one way. It has no default: a plane, axis,
+/// pivot or direction mate written without one, or a point, flag or
+/// frame mate written with one, refuses `mate_unoriented`. A flag or a
+/// frame turned over is a flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
+/// its plane, axis, pivot or direction reversed by an odd count of flips
+/// refuses `mate_reversed`, naming the sense to write: the mate holds the sense.
 ///
 /// `orient` is the mate's `Orientation`, where the copy's axes lie along
 /// the target space's, held beside the sense, so written only with one
@@ -121,8 +121,8 @@ impl Mate {
     ) -> PyResult<Self> {
         if sense.is_none() && orient.is_some() {
             return Err(pyo3::exceptions::PyValueError::new_err(
-                "a mate holds its orientation beside its sense: a plane, an axis or a \
-                 direction mate writes both, and a point or a frame mate neither",
+                "a mate holds its orientation beside its sense: a plane, an axis, a pivot \
+                 or a direction mate writes both, and a point, a flag or a frame mate neither",
             ));
         }
         Ok(Self(d::Mating {
@@ -183,8 +183,8 @@ impl Mate {
     }
 }
 
-/// **A mate's sense**: `Same`, the copy's plane, axis or direction the
-/// target's way, or `Opposed`, against it — two faces resting on each
+/// **A mate's sense**: `Same`, the copy's plane, axis, pivot or direction
+/// the target's way, or `Opposed`, against it — two faces resting on each
 /// other are a plane mate `Opposed`.
 #[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
