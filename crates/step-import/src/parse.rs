@@ -99,15 +99,15 @@ const NESTING_REFUSAL: &str = "a parameter nested at most 32 lists deep (this on
 
 /// Character cursor with 1-based line tracking.
 struct Cursor<'a> {
-    text: &'a [u8],
+    bytes: &'a [u8],
     pos: usize,
     line: usize,
 }
 
 impl<'a> Cursor<'a> {
-    fn new(text: &'a [u8]) -> Self {
+    fn new(bytes: &'a [u8]) -> Self {
         Self {
-            text,
+            bytes,
             pos: 0,
             line: 1,
         }
@@ -120,22 +120,32 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// Skips whitespace and `/* … */` comments.
-    fn skip_ws(&mut self) {
+    /// Skips whitespace and `/* … */` comments. A comment that never
+    /// closes refuses at the line that opened it.
+    fn skip_ws(&mut self) -> Result<(), StepImportError> {
         loop {
-            match self.text.get(self.pos) {
+            match self.bytes.get(self.pos) {
                 Some(b'\n') => {
                     self.line += 1;
                     self.pos += 1;
                 }
                 Some(c) if c.is_ascii_whitespace() => self.pos += 1,
-                Some(b'/') if self.text.get(self.pos + 1) == Some(&b'*') => {
+                Some(b'/') if self.bytes.get(self.pos + 1) == Some(&b'*') => {
+                    let opened = self.line;
                     self.pos += 2;
-                    while self.pos < self.text.len() {
-                        if self.text[self.pos] == b'\n' {
+                    loop {
+                        if self.pos >= self.bytes.len() {
+                            return Err(StepImportError::Syntax {
+                                line: opened,
+                                expected: "a terminated comment (the one opened on this line \
+                                           never closes)",
+                            });
+                        }
+                        if self.bytes[self.pos] == b'\n' {
                             self.line += 1;
                         }
-                        if self.text[self.pos] == b'*' && self.text.get(self.pos + 1) == Some(&b'/')
+                        if self.bytes[self.pos] == b'*'
+                            && self.bytes.get(self.pos + 1) == Some(&b'/')
                         {
                             self.pos += 2;
                             break;
@@ -143,19 +153,19 @@ impl<'a> Cursor<'a> {
                         self.pos += 1;
                     }
                 }
-                _ => break,
+                _ => return Ok(()),
             }
         }
     }
 
     fn peek(&self) -> Option<u8> {
-        self.text.get(self.pos).copied()
+        self.bytes.get(self.pos).copied()
     }
 
     /// Consumes `token` (exact bytes) after whitespace, or errors.
     fn expect(&mut self, token: &str, expected: &'static str) -> Result<(), StepImportError> {
-        self.skip_ws();
-        if self.text[self.pos..].starts_with(token.as_bytes()) {
+        self.skip_ws()?;
+        if self.bytes[self.pos..].starts_with(token.as_bytes()) {
             self.pos += token.len();
             Ok(())
         } else {
@@ -167,7 +177,7 @@ impl<'a> Cursor<'a> {
     /// standard keywords; user-defined `!` keywords are out of subset
     /// and fail as syntax).
     fn keyword(&mut self) -> Result<String, StepImportError> {
-        self.skip_ws();
+        self.skip_ws()?;
         let start = self.pos;
         while let Some(c) = self.peek() {
             if c.is_ascii_uppercase()
@@ -184,12 +194,12 @@ impl<'a> Cursor<'a> {
             return Err(self.syntax("an entity keyword"));
         }
         // The byte range is ASCII by construction.
-        Ok(String::from_utf8_lossy(&self.text[start..self.pos]).into_owned())
+        Ok(String::from_utf8_lossy(&self.bytes[start..self.pos]).into_owned())
     }
 
     /// An unsigned decimal integer (entity ids).
     fn integer(&mut self, expected: &'static str) -> Result<u64, StepImportError> {
-        self.skip_ws();
+        self.skip_ws()?;
         let start = self.pos;
         while self.peek().is_some_and(|c| c.is_ascii_digit()) {
             self.pos += 1;
@@ -197,7 +207,7 @@ impl<'a> Cursor<'a> {
         if self.pos == start {
             return Err(self.syntax(expected));
         }
-        String::from_utf8_lossy(&self.text[start..self.pos])
+        String::from_utf8_lossy(&self.bytes[start..self.pos])
             .parse()
             .map_err(|_| self.syntax(expected))
     }
@@ -208,7 +218,7 @@ impl<'a> Cursor<'a> {
     /// the string.
     fn skip_folds(&mut self) {
         loop {
-            match (self.peek(), self.text.get(self.pos + 1)) {
+            match (self.peek(), self.bytes.get(self.pos + 1)) {
                 (Some(b'\n'), _) => self.pos += 1,
                 (Some(b'\r'), Some(b'\n')) => self.pos += 2,
                 _ => return,
@@ -234,6 +244,9 @@ impl<'a> Cursor<'a> {
     /// whole, so that the `\` that ends one is not paired with the `\`
     /// that opens the next. A `\` that opens none of them is a byte like
     /// any other.
+    ///
+    /// That `\S\` takes an apostrophe is the grammar of ISO 10303-21:2016
+    /// (its `PAGE` directive) from memory: its text was not at hand.
     fn string_body(&mut self) -> Result<UndecodedString, StepImportError> {
         let (start, opened) = (self.pos, self.line);
         loop {
@@ -247,9 +260,11 @@ impl<'a> Cursor<'a> {
             };
             self.pos += 1;
             match byte {
-                b'\'' if self.peek() == Some(b'\'') => self.pos += 1,
                 b'\'' => {
-                    return Ok(UndecodedString(self.text[start..self.pos - 1].to_vec()));
+                    let end = self.pos - 1;
+                    if !self.string_byte(|c| c == b'\'') {
+                        return Ok(UndecodedString(self.bytes[start..end].to_vec()));
+                    }
                 }
                 b'\\' => {
                     if self.string_byte(|c| c == b'S') {
@@ -262,6 +277,8 @@ impl<'a> Cursor<'a> {
                     } else if self.string_byte(|c| c == b'P') {
                         self.string_byte(|c| c.is_ascii_uppercase());
                         self.string_byte(|c| c == b'\\');
+                    } else if self.string_byte(|c| matches!(c, b'N' | b'F')) {
+                        self.string_byte(|c| c == b'\\');
                     } else {
                         self.string_byte(|c| c == b'\\');
                     }
@@ -273,7 +290,7 @@ impl<'a> Cursor<'a> {
 
     /// One parameter value, inside `depth` enclosing parameter lists.
     fn value(&mut self, depth: usize) -> Result<Value, StepImportError> {
-        self.skip_ws();
+        self.skip_ws()?;
         match self.peek() {
             Some(b'$') => {
                 self.pos += 1;
@@ -301,7 +318,7 @@ impl<'a> Cursor<'a> {
                 {
                     self.pos += 1;
                 }
-                let name = String::from_utf8_lossy(&self.text[start..self.pos]).into_owned();
+                let name = String::from_utf8_lossy(&self.bytes[start..self.pos]).into_owned();
                 if name.is_empty() || self.peek() != Some(b'.') {
                     return Err(self.syntax("an enumeration value '.NAME.'"));
                 }
@@ -326,7 +343,7 @@ impl<'a> Cursor<'a> {
                     self.pos += 1;
                 }
                 Ok(Value::Number(
-                    String::from_utf8_lossy(&self.text[start..self.pos]).into_owned(),
+                    String::from_utf8_lossy(&self.bytes[start..self.pos]).into_owned(),
                 ))
             }
             Some(c) if c.is_ascii_uppercase() => {
@@ -348,14 +365,14 @@ impl<'a> Cursor<'a> {
             return Err(self.syntax(NESTING_REFUSAL));
         }
         let mut out = Vec::new();
-        self.skip_ws();
+        self.skip_ws()?;
         if self.peek() == Some(b')') {
             self.pos += 1;
             return Ok(out);
         }
         loop {
             out.push(self.value(depth)?);
-            self.skip_ws();
+            self.skip_ws()?;
             match self.peek() {
                 Some(b',') => self.pos += 1,
                 Some(b')') => {
@@ -376,14 +393,14 @@ impl<'a> Cursor<'a> {
 }
 
 /// Parses a whole exchange file (module docs).
-pub(crate) fn parse_file(text: &[u8]) -> Result<StepFile, StepImportError> {
-    let mut c = Cursor::new(text);
+pub(crate) fn parse_file(bytes: &[u8]) -> Result<StepFile, StepImportError> {
+    let mut c = Cursor::new(bytes);
     c.expect("ISO-10303-21;", "the 'ISO-10303-21;' exchange-file magic")?;
     c.expect("HEADER;", "the HEADER section")?;
     let mut header = Vec::new();
     loop {
-        c.skip_ws();
-        if c.text[c.pos..].starts_with(b"ENDSEC;") {
+        c.skip_ws()?;
+        if c.bytes[c.pos..].starts_with(b"ENDSEC;") {
             c.pos += "ENDSEC;".len();
             break;
         }
@@ -394,8 +411,8 @@ pub(crate) fn parse_file(text: &[u8]) -> Result<StepFile, StepImportError> {
     c.expect("DATA;", "the DATA section")?;
     let mut data = BTreeMap::new();
     loop {
-        c.skip_ws();
-        if c.text[c.pos..].starts_with(b"ENDSEC;") {
+        c.skip_ws()?;
+        if c.bytes[c.pos..].starts_with(b"ENDSEC;") {
             c.pos += "ENDSEC;".len();
             break;
         }
@@ -403,13 +420,13 @@ pub(crate) fn parse_file(text: &[u8]) -> Result<StepFile, StepImportError> {
         c.expect("#", "'#id = …;' or 'ENDSEC;' in the DATA section")?;
         let id = c.integer("an entity id after '#'")?;
         c.expect("=", "'=' after the entity id")?;
-        c.skip_ws();
+        c.skip_ws()?;
         let records = if c.peek() == Some(b'(') {
             // Complex (multi-record) instance.
             c.pos += 1;
             let mut records = Vec::new();
             loop {
-                c.skip_ws();
+                c.skip_ws()?;
                 if c.peek() == Some(b')') {
                     c.pos += 1;
                     break;
@@ -574,13 +591,18 @@ mod tests {
             br"\S\'''",
             br"\X2\00E9\X0\\S\'",
             br"\PA\\S\'",
+            br"\N\\S\'",
+            br"\F\\S\'",
             // And `\\` is one too, so these have no directive.
             br"\\S\\",
             br"\\S\''",
-            // An exporter's fold, in a word and in a directive.
+            // An exporter's fold, in a word, a directive and a doubled
+            // apostrophe.
             b"328 2500mAh batt\nery.step",
             b"asserted c\r\nonnectivities",
             b"\\S\n\\\r\n'",
+            b"o'\n'brien",
+            b"o'\r\n'",
             // Latin-1, UTF-8, and Shift-JIS whose last byte is a `\`.
             b"\xe9t\xe9",
             "フォ".as_bytes(),
@@ -601,6 +623,19 @@ mod tests {
             .render();
         // The literal opens on line 3 and folds three times.
         assert!(err.contains("line 7"), "got {err}");
+    }
+
+    /// A comment that never closes names the line that opened it, not the
+    /// end of the file, where the parser finds out.
+    #[test]
+    fn an_unterminated_comment_refuses_at_the_line_that_opened_it() {
+        let err = parse_file(header_only("FILE_NAME('a');\n/* open\nX();").as_bytes())
+            .unwrap_err()
+            .render();
+        assert!(
+            err.contains("line 4") && err.contains("terminated comment"),
+            "got {err}"
+        );
     }
 
     /// Fusion/ST-Developer annotate each argument slot with a comment

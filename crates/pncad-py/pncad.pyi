@@ -8482,10 +8482,9 @@ def import_step(
     solid, answering the whole report: `.body`, the gate's own
     `.enclosure` of it, and what the adoption changed.
 
-    Read a file from disk as bytes (`Path.read_bytes`): exporters write
-    part names in encodings they do not state, so a STEP file need not
-    be UTF-8, and the import reads no name. A `str` is for text already
-    in hand, such as `Evaluation.step_string` answers.
+    Read a file from disk as bytes (`Path.read_bytes`), since a STEP file
+    need not be UTF-8. A `str` is for text already in hand, such as
+    `Evaluation.step_string` answers.
 
     Reading `.enclosure` measures the import once — the gate already
     ran that quadrature. Raises StepImportError, typed.

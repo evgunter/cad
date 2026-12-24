@@ -199,8 +199,7 @@
 //!
 //! - **Lexical** ([`parse`]): a string literal folded across a raw
 //!   newline at column 72; CRLF; comments inside entity records. A
-//!   string is carried as the file wrote it and never decoded, so a
-//!   control directive (`\X2\`) or a raw byte in a name refuses nothing.
+//!   string is kept undecoded (`parse::UndecodedString`).
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
 //!   inch and degree both, never a table of what an inch is — and the
@@ -958,10 +957,8 @@ impl StepImport {
 /// Imports a Part 21 exchange file (crate docs for subset and
 /// pipeline).
 ///
-/// `file` is the file's bytes, as [`std::fs::read`] gives them: exporters
-/// write names in encodings that they do not state, so a STEP file need
-/// not be UTF-8. A name in any encoding is no obstacle, since the import
-/// reads none.
+/// `file` is the file's bytes, as [`std::fs::read`] gives them. They need
+/// not be UTF-8.
 ///
 /// # Errors
 ///
@@ -993,7 +990,7 @@ pub fn import_step(
 
 /// [`import_step`], compiled once whatever its caller holds the bytes in.
 fn import_bytes(
-    text: &[u8],
+    bytes: &[u8],
     options: &ImportOptions,
     tol: Tol,
 ) -> Result<StepImport, StepImportError> {
@@ -1002,7 +999,7 @@ fn import_bytes(
     {
         return Err(StepImportError::InvalidEpsOverride { value: eps });
     }
-    let file = parse::parse_file(text)?;
+    let file = parse::parse_file(bytes)?;
     let model = entities::resolve(&file, options.eps_in, tol)?;
     // What the import is reported as read at, and what the assembled body's
     // refusals are worded at: the coarsest of its parts'.

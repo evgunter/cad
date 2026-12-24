@@ -2941,15 +2941,29 @@ impl ImportReport {
 
 /// A STEP file as Python holds it: the bytes read from disk, or the `str`
 /// that `step_string` answers.
-#[derive(FromPyObject)]
-pub(crate) enum StepFile {
-    #[pyo3(transparent)]
+pub(crate) enum StepFileArg {
     Bytes(pyo3::pybacked::PyBackedBytes),
-    #[pyo3(transparent)]
     Text(pyo3::pybacked::PyBackedStr),
 }
 
-impl AsRef<[u8]> for StepFile {
+/// By hand, so that a refusal is in Python's words: a `str` that has no
+/// UTF-8 is Python's own `UnicodeEncodeError`.
+impl<'a, 'py> FromPyObject<'a, 'py> for StepFileArg {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        if obj.is_instance_of::<PyString>() {
+            return Ok(Self::Text(obj.extract()?));
+        }
+        obj.extract().map(Self::Bytes).map_err(|_| {
+            pyo3::exceptions::PyTypeError::new_err(
+                "import_step takes a STEP file as bytes, or its text as a str",
+            )
+        })
+    }
+}
+
+impl AsRef<[u8]> for StepFileArg {
     fn as_ref(&self) -> &[u8] {
         match self {
             Self::Bytes(bytes) => bytes,
@@ -2977,8 +2991,7 @@ impl AsRef<[u8]> for StepFile {
 /// positive is the importer's own `invalid_eps_override` refusal, not
 /// a check restated here.
 ///
-/// `file` is best passed as bytes: a STEP file need not be UTF-8, and
-/// decoding one to a `str` first can fail over a name nobody reads.
+/// `file` is best passed as bytes, since a STEP file need not be UTF-8.
 ///
 /// Its options are a literal naming every field, held to
 /// `ImportOptions` by the surface census's options roster.
@@ -2987,7 +3000,7 @@ impl AsRef<[u8]> for StepFile {
 #[allow(clippy::needless_pass_by_value)] // pyo3 hands an extracted argument over by value
 pub(crate) fn import_step(
     py: Python<'_>,
-    file: StepFile,
+    file: StepFileArg,
     eps_in: Option<Length>,
 ) -> PyResult<ImportReport> {
     let tol = Tol::witness();

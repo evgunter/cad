@@ -419,11 +419,6 @@ impl<'a> Resolver<'a> {
         let instance = self.instance(from, id)?;
         match instance.records.as_slice() {
             [(kw, args)] if kw == expected => Ok(args),
-            [(kw, _)] => Err(StepImportError::WrongEntityType {
-                id,
-                expected,
-                found: kw.clone(),
-            }),
             records => Err(StepImportError::WrongEntityType {
                 id,
                 expected,

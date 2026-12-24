@@ -347,9 +347,7 @@ fn cube_named(name: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-/// **A name costs no geometry, whatever encoding it is in.** The cube
-/// under each name is the plain cube, bit for bit. Most of these files
-/// are not UTF-8, which is why the door takes bytes.
+/// The cube under each name is the plain cube, bit for bit.
 #[test]
 fn a_name_in_any_encoding_leaves_the_geometry_untouched() {
     let import = |file: &[u8]| -> String {
@@ -379,8 +377,9 @@ fn a_name_in_any_encoding_leaves_the_geometry_untouched() {
     }
 }
 
-/// A string that never closes refuses at the line that opened it, not at
-/// the end of the file, where the parser finds out.
+/// A string with no apostrophe after it refuses at the line that opened
+/// it, not at the end of the file, where the parser finds out. (One with
+/// a later string after it closes there, and refuses at that string.)
 #[test]
 fn an_unterminated_string_refuses_at_the_line_that_opened_it() {
     let file = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1 = PLANE('caf\u{e9}, #2);\n\

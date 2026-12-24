@@ -991,6 +991,11 @@ class TestStepExport(unittest.TestCase):
             variants.append(caught.exception.variant)
         self.assertNotIn("syntax", variants)
         self.assertEqual(variants[0], variants[1])
+        # What is neither says so in Python's words.
+        with self.assertRaises(UnicodeEncodeError):
+            import_step("\udce9")
+        with self.assertRaisesRegex(TypeError, "as bytes"):
+            import_step(3)
 
     def test_a_parsed_file_with_no_body_refuses_under_its_own_tag(self):
         """The second tag, so the row above is pinning a MAP and not a
