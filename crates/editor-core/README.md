@@ -165,11 +165,7 @@ path, and it changes nothing about the answer:
 
 **What a run says does not depend on what finished first**: no result, no
 record and no refusal. That is the principle, and the rest of this
-section is how it is met today (`src/eval/crew.rs`). *Not yet:* a `⊔`'s
-census runs where a reader first asks for it, and what it asks of its own
-(the session's box, in checks) is in that reader's verdict log and not in
-the later ones', so which readers have it depends on what finished first
-(`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first.md`).
+section is how it is met today (`src/eval/crew.rs`).
 
 - **A node starts once everything it reads has its result**, and waits
   for nothing else. A referenced part is built the same way, as a step of
@@ -179,28 +175,38 @@ the later ones', so which readers have it depends on what finished first
 - **A node is handed what it reads and nothing more** (`Slots`, in
   `src/eval/results.rs`): asked for any other node, it is told that there
   is none, whether that node has settled or not.
+- **A result goes into its node's own place** and is read by its place, so
+  this is the first of the two shapes that DESIGN.md allows (the indexed
+  parallel map), with the reads as what starts each slot.
 - **What could leak the order is put back in it.** The member budget is
   charged in the document's order before anything starts, so it runs out
   at the same node on any number of threads. What a step records is held
   apart and joined in the document's order at the end. A refusal, and
   whether a node ran again or was reused, belong to the node, and a run
   reports them in the document's order.
-- **A cancel is the exception.** Which nodes had settled when a run was
-  canceled is a matter of timing, so nothing may read it as more than
-  that. What did settle is what the whole run would have made.
+- **What a value works out late is recorded by each of its readers**, the
+  first as the rest: a `⊔`'s census runs where one first asks for it, and
+  is kept with what running it decided (`product::Counted`).
+- **Two exceptions.** Which nodes had settled when a run was canceled is a
+  matter of timing, so nothing may read it as more than that. What did
+  settle is what the whole run would have made. And where two nodes
+  panic, the run hands on the panic that came first: a panic is a defect
+  of the program, and no answer about the document.
 - **No step waits inside another.** Steps that run at once run in
   separate thread pools. In a shared one, a short node waits behind a
   long node's own parallel work, or is held under it on one stack.
 - **The threads grow with the machine, and not with its square.** A run
   has as many seats as the caller's pool has threads, `n`. Each pool
   that it adds is half as wide as the last, down to one thread, and a
-  step takes the widest that is free. So the pools it adds have fewer
+  step starts in the widest that is free. So the pools it adds have fewer
   than `3n` threads together, each seat past the first is one thread
   more, and a long node beside short ones has a full pool. The pools are
   kept for the next run, as long as those kept have fewer threads
-  together than three for each that the machine runs at once; past that a
-  pool ends with its run. A node on one of them has the stack that rayon
-  gives a worker, as it would in the caller's pool.
+  together than three for each that the machine runs at once; past that
+  the ones kept longest end. A node on one of them has the stack that rayon
+  gives a worker, as it would in the caller's pool. A caller whose pool is
+  wider than the machine asks for more than are kept, and starts threads
+  at every run.
 - **Runs that go on at once each have their own threads.** Nothing in the
   crate starts one inside another: a part is evaluated on one thread, and
   so is each sample of a sweep.

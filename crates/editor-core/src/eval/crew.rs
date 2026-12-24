@@ -11,16 +11,16 @@
 //!
 //! **No step waits inside another.** The first seat's steps run on the
 //! calling thread, and the parallel work inside them in the pool that
-//! thread was in; every other step running has a rayon pool to itself,
-//! and runs there. A run that others are beside has the first seat's steps
-//! run so too ([`Seats::lent`]). Two steps on one pool would share its queue: a step's
+//! thread was in; every other seat has a rayon pool to itself while it
+//! runs steps, and runs them there. A run that others are beside has the
+//! first seat's steps run so too ([`Seats::lent`]). Two steps on one pool would share its queue: a step's
 //! inner map would then wait behind the other step, and a worker waiting
 //! on a map could take the whole other step onto its stack and finish it
 //! before returning.
 //!
 //! **The threads grow with the machine, and not with its square.** Each
 //! pool is half as wide as the one before it, down to one thread
-//! ([`width`]), and a step takes the widest that is free. So where the
+//! ([`width`]), and a step starts in the widest that is free. So where the
 //! caller's pool has `n` threads, the pools of a run have fewer than `3n`
 //! between them, and one long step beside many short ones has a full one.
 //!
@@ -106,7 +106,8 @@ impl Plan {
 }
 
 /// **The caller's account of the run**, told of each step under the
-/// board's lock, so one call at a time.
+/// board's lock, so one call at a time, on the seat that took the step and
+/// in its pool.
 pub(super) trait Account {
     /// What a step hands back.
     type Done;
@@ -157,17 +158,17 @@ struct Board {
     free: usize,
     /// Seats at the board, the calling thread's included.
     seated: usize,
-    /// The pools no step is running in: one for each seat that runs its
-    /// steps in one, less those that steps are in.
-    pools: Vec<Pool>,
+    /// The pools that no seat is in: one for each seat that runs its steps in
+    /// one, less those that such a seat is in. None once the run is stopped.
+    pools: Vec<Arc<Pool>>,
     stopped: bool,
     panicked: std::thread::Result<()>,
 }
 
 impl Board {
-    /// The widest pool that is free. There is one for every hired seat,
-    /// and a seat holds one while its step runs and no longer.
-    fn widest(&mut self) -> Option<Pool> {
+    /// The widest pool that is free. There is one for every hired seat, and
+    /// a seat that asks is in none.
+    fn widest(&mut self) -> Option<Arc<Pool>> {
         let at = (self.pools.iter().enumerate()).max_by_key(|(_, pool)| pool.width())?;
         let at = at.0;
         Some(self.pools.swap_remove(at))
@@ -319,7 +320,7 @@ where
             running: 0,
             free: 0,
             seated: 1,
-            pools: lent.into_iter().collect(),
+            pools: lent.into_iter().map(Arc::new).collect(),
             stopped: false,
             panicked: Ok(()),
         }),
@@ -414,10 +415,45 @@ where
                 board.free -= 1;
                 continue;
             }
+            let pool = match seat {
+                Seat::Caller => None,
+                Seat::Hired => match board.widest() {
+                    Some(pool) => Some(pool),
+                    // The run is stopped, and its pools are handed back. The
+                    // seat that ran a step runs what follows it.
+                    None => return,
+                },
+            };
+            drop(board);
+            match &pool {
+                None => self.steps(scope, None),
+                Some(pool) => {
+                    pool.install(|| self.spawner.run(|| self.steps(scope, Some(pool))));
+                }
+            }
+            board = self.desk.board();
+        }
+    }
+
+    /// Step after step, all in `pool`, which the seat hands back as it
+    /// leaves: when no step is ready, when the run is over, or when a wider
+    /// pool is free for the next step. To enter a pool costs as much as a
+    /// short step.
+    fn steps<'scope, 'env>(
+        &'env self,
+        scope: &'scope std::thread::Scope<'scope, 'env>,
+        pool: Option<&Arc<Pool>>,
+    ) {
+        let mut board = self.desk.board();
+        loop {
+            let wider = |mine: &Arc<Pool>| board.pools.iter().any(|p| p.width() > mine.width());
+            if board.panicked.is_err() || board.ready.is_empty() || pool.is_some_and(wider) {
+                break;
+            }
             if !board.stopped && (self.stop)() {
                 self.stopped(&mut board);
                 self.desk.bell.notify_all();
-                return;
+                break;
             }
             let follows = board.stopped;
             let Some(step) = board.take() else {
@@ -425,10 +461,6 @@ where
             };
             board.running += 1;
             self.account(&mut board).started(step);
-            let pool = match seat {
-                Seat::Caller => None,
-                Seat::Hired => board.widest(),
-            };
             let hire = (!follows
                 && !board.ready.is_empty()
                 && board.free == 0
@@ -439,17 +471,11 @@ where
             if let Some(hired) = hire {
                 self.hire(scope, hired - 1);
             }
-            let work = || {
-                (self.work)(Seated {
-                    step,
-                    follows,
-                    desk: &self.desk,
-                })
-            };
-            let done = match &pool {
-                None => work(),
-                Some(pool) => pool.install(|| self.spawner.run(work)),
-            };
+            let done = (self.work)(Seated {
+                step,
+                follows,
+                desk: &self.desk,
+            });
             board = self.desk.board();
             board.running -= 1;
             let after = self.account(&mut board).ran(step, done);
@@ -460,7 +486,6 @@ where
             if !board.stopped && (after == After::Stopped || asks && (self.stop)()) {
                 self.stopped(&mut board);
             }
-            board.pools.extend(pool);
             match after {
                 After::Settled => {
                     for &reader in &self.readers[step] {
@@ -481,7 +506,12 @@ where
                 }
                 After::Stopped => {}
             }
-            self.desk.bell.notify_all();
+            if board.free > 0 {
+                self.desk.bell.notify_all();
+            }
+        }
+        if !board.stopped {
+            board.pools.extend(pool.cloned());
         }
     }
 
@@ -492,7 +522,7 @@ where
         let Some(pool) = Pool::lent(width(self.threads, nth)) else {
             return;
         };
-        self.desk.board().pools.push(pool);
+        self.desk.board().pools.push(Arc::new(pool));
         let _unstarted = std::thread::Builder::new()
             .name("evaluator".to_owned())
             .spawn_scoped(scope, move || self.sit(scope, Seat::Hired));
@@ -504,7 +534,7 @@ where
 enum Seat {
     /// On the thread that called [`run`].
     Caller,
-    /// Each in a pool of the board's.
+    /// In a pool of the board's.
     Hired,
 }
 
@@ -515,15 +545,23 @@ struct Pool(Option<rayon::ThreadPool>);
 /// The pools no seat holds ([`keep`]).
 static UNLENT: Mutex<Vec<rayon::ThreadPool>> = Mutex::new(Vec::new());
 
-/// **`pool` joins the pools kept for later runs, unless they would then
-/// hold `most` threads**: runs at once, or in pools of many sizes, leave no
-/// more behind than one run in a pool as wide as the machine.
+/// **`pool` joins the pools kept for later runs, and those kept longest go
+/// until they hold fewer than `most` threads**: runs at once, or in pools of
+/// many sizes, leave no more behind than one run in a pool as wide as the
+/// machine, and a size that nothing asks for any more makes room. One that
+/// has as many alone is not kept.
 fn keep(kept: &mut Vec<rayon::ThreadPool>, pool: rayon::ThreadPool, most: usize) {
-    let held: usize = (kept.iter().chain([&pool]))
-        .map(rayon::ThreadPool::current_num_threads)
-        .sum();
-    if held < most {
-        kept.push(pool);
+    if pool.current_num_threads() >= most {
+        return;
+    }
+    kept.push(pool);
+    let threads = |pools: &[rayon::ThreadPool]| -> usize {
+        (pools.iter())
+            .map(rayon::ThreadPool::current_num_threads)
+            .sum()
+    };
+    while threads(kept) >= most {
+        kept.remove(0);
     }
 }
 
@@ -540,7 +578,7 @@ impl Pool {
             let mut unlent = UNLENT.lock().unwrap_or_else(PoisonError::into_inner);
             (unlent.iter())
                 .position(|pool| pool.current_num_threads() == threads)
-                .map(|at| unlent.swap_remove(at))
+                .map(|at| unlent.remove(at))
         };
         held.or_else(|| {
             rayon::ThreadPoolBuilder::new()
@@ -827,11 +865,12 @@ mod tests {
     }
 
     /// **The pools kept for later runs hold fewer than so many threads**,
-    /// however many are handed back. Red if every pool is kept.
+    /// however many are handed back, and are the last handed back. Red if
+    /// every pool is kept, or the first.
     #[test]
     fn idle_pools_are_kept_up_to_a_bound() {
         let mut kept = Vec::new();
-        for threads in [2, 1, 2, 1, 1, 1] {
+        for threads in [2, 1, 2, 1, 1, 1, 6] {
             let pool = rayon::ThreadPoolBuilder::new()
                 .num_threads(threads)
                 .build()
@@ -841,12 +880,53 @@ mod tests {
         let widths: Vec<usize> = (kept.iter())
             .map(rayon::ThreadPool::current_num_threads)
             .collect();
-        assert_eq!(widths, [2, 1, 2]);
+        assert_eq!(widths, [2, 1, 1, 1]);
+    }
+
+    /// **A seat that waits is woken for a step that becomes ready**: with 0
+    /// done, 1 and 2 run at once. Red (it never ends) if a step settles and
+    /// rings no bell.
+    #[test]
+    fn a_waiting_seat_takes_what_becomes_ready() {
+        let both = Barrier::new(2);
+        let waiting = Barrier::new(2);
+        let work = |step: usize| {
+            match step {
+                // Held until the other seat has done its own, and then for
+                // it to have found nothing ready.
+                0 => {
+                    waiting.wait();
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                1 => {
+                    waiting.wait();
+                }
+                _ => {
+                    both.wait();
+                }
+            }
+            true
+        };
+        let plan = Plan::new([vec![], vec![], vec![0], vec![0]]);
+        let log = go(plan, 2, Choice::Earliest, Log::default(), work, || false);
+        assert_eq!(log.said.len(), 8);
+    }
+
+    /// **A draw leaves the serial order**, on one seat too. Red if it takes
+    /// the earliest step whatever its seed.
+    #[test]
+    fn some_draw_on_one_seat_is_not_the_serial_order() {
+        let unlike = (0..20).filter(|&seed| {
+            let draw = Choice::Drawn(seed);
+            let log = go(chains(), 1, draw, Log::default(), |_| true, || false);
+            log.said.iter().step_by(2).map(|said| said.0).ne(0..7)
+        });
+        assert!(unlike.count() > 0);
     }
 
     /// **A step on a hired seat has the widest pool that is free**: once
     /// every other step has settled, the last has one as wide as the
-    /// caller's. Red if a seat keeps the pool it was hired with.
+    /// caller's. Red if a seat stays in its pool while a wider one is free.
     #[test]
     fn the_last_step_running_is_in_a_full_pool() {
         let pool = rayon::ThreadPoolBuilder::new()
