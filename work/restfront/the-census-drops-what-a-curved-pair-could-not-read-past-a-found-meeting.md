@@ -26,6 +26,16 @@ passes tier 3′ unreported. On one planar face tier 3's self-meeting arm
 now refuses such a second place (`loop_crossing`); on two faces nothing
 does. No body reaching it is known.
 
+**Two line edges reach it too**, where they lie on different plane records
+(`lines_meeting`, `crates/topo/src/census.rs`). Two sides `y = 0` and one
+leaving at `0.1` radians from a corner 25 ε short of the first's, crossing
+halfway: the table places the crossing, then refuses the end 1.2 ε off the
+other side, and pass 5 hears of the crossing alone. In 214 readings of this
+kind, on bodies undeclared or with the two faces declared a contact, the
+vertex passes read that end and the body stays undecided, so none is lost
+today (`shallow_runs::a_refused_reading_of_two_lines_is_never_lost`). That
+is another pass's reading, and not this one's.
+
 Owed: `interior_meeting` hands the flag on, and a caller whose pair is
 recorded refuses unless the two edges stand apart past the found meeting.
 `geom_brep::curve_pair::apart_past_ends` asks that of an end two edges
