@@ -206,3 +206,50 @@ Exercised: Q1 to Q5, Q7, Q8.
 
 ---
 
+# Review 2, continued: the body, and a correction that withdraws its finding 6
+
+# PR 10137 at c911669b1: point 7, and the correction finished
+
+**Point 7: the headline holds for `#v18`; for `#v19` it credits the PR with something that I could not see it do. In one place the body claims too little.** The verdict is unchanged: APPROVE-WITH-FIXES, with finding 1 of my second report to settle first.
+
+## The body's claims, taken again
+
+I built `4275ae3bbe` (it is c911669b1 merged with the deletion) and drove `kitchen_sink` in one leaf. "Off" is `line_along` answering nothing, so every reader takes the chord.
+
+| variable | half-width | reading on | reading off |
+|---|---|---|---|
+| `#v18` | 5e-5, 1e-4 | certifies | **refuses** |
+| `#v18` | 5e-4, 1e-3 | certifies | not run |
+| `#v19` | 6.25e-5, 1e-3 | certifies | **certifies** |
+| `#v19` | 1e-4, 6.25e-4 | certifies | not run |
+
+- **MINOR, demonstrated, sure: `#v19` does not need the planes' direction** at the two widths that I tried off. The first sentence says that the PR "lets `#v18` and `#v19` keep certifying". Either say `#v18` alone, or say what of the PR `#v19` needs. My switch leaves the new `edge_cover` in, so I have not ruled that part out.
+- **MINOR, demonstrated, sure: "no reader asks another question of one than of the other" is not true over a box.** That is finding 1 of my second report. The two draw tables (0 lost of 2,000 and of 1,289) are not in conflict with it, but their families do not reach the shape that loses: a wall whose plane is computed from corners that move, beside a flush block.
+- **MINOR, by inspection, sure: "Who reads what" is incomplete**, by the readers in finding 2 of my second report (the vertex star, `span_clear_as`'s sides, `held_at_corners`, `half_plane`, `curved_edge_at`).
+- **Not taken again:** both draw tables, the times, the suites, the 14 draws of 1,455. The *red with* column is empty as you said.
+
+## The four corners: the tracker's table measured the wrong box for two of them
+
+**MAJOR for the tracker row, MINOR for the PR; demonstrated, sure.** `BoxAxis::Varying` holds offsets, and the row's test spells `lo: x - w, hi: x + w` (line 102). For the corners with x = 2 that boxes the corner about x = 4. The union on c911669b1, with nothing else changed:
+
+| corner | offsets `± w` (right) | offsets `x ± w` (as spelled) | the tracker says |
+|---|---|---|---|
+| (0, 1) | whole | whole | whole |
+| (0, 0) | 2 open | the same | 2 open |
+| (2, 0) | **4 open** | nothing open, `Parallel` Negative against Positive | nothing open, Negative against Positive |
+| (2, 1) | **6 open** | 2 open, `SpanRead::On` Zero against Positive | 2 open, `SpanRead::On` Zero against Positive |
+
+- So the parting with nothing undecided, from which the row argues that "the two lanes ask in another order", and its advice to try PR 10372 first, come from the wrong box. All three are plain undecided readings, first at `EdgePairPose::Parallel`.
+- "One corner of four, where main has none" is right: on the base the four leave 4, 8, 8 and 4 open.
+- The committed test is right as it stands, because x is 0 there. It will mislead whoever extends it to four corners, which is what the row's *Done* asks for.
+
+## A gain that the body does not mention
+
+Demonstrated, sure. Two blocks flush on both long sides, with the **whole far side** of the outer one moving by ±1e-4: the union leaves 8 open on the base and takes the `f64` record whole on the head. That is a more ordinary dimension than one corner. The row is `review_10137_moving_side.rs` on `review/readers-2`, and it is green on the head.
+
+## My second report, corrected
+
+I made the same mistake with offsets, in that row.
+- **Finding 6 is withdrawn.** With the right box that union certifies whole on the head. It is the gain above.
+- **Finding 1 stands, and so does its limit, now measured properly.** Through the document, four pairs with a moving side or corner lose nothing on the head against the base. The loss is shown on bodies from the raw prism builder only.
+- `review_10137b.rs` is unaffected: it uses no `BoxAxis`.
