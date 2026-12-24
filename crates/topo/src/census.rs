@@ -30309,8 +30309,9 @@ mod shallow_runs {
 
     use super::{
         CensusContact, EdgesMeeting, FaceKey, Facing, Meeting, MeetingAsked, ValidationError,
-        edges_meet, ee_meeting, lines_meeting, on_edge_interior_reading, on_one_plane_record,
-        planar_face, planar_interiors_meet, snapshot,
+        collinear_overlaps, edges_meet, ee_meeting, line_holds_another_edge, line_overlap,
+        lines_meeting, on_edge_interior_reading, on_one_plane_record, planar_face,
+        planar_interiors_meet, snapshot,
     };
     use crate::ContactRecords;
     use crate::body::Body;
@@ -30547,6 +30548,29 @@ mod shallow_runs {
         assert!(matches!(read(&body), (false, Some(Meeting::Overlap(..)))));
         body.faces[tb].surface = body.faces[ta].surface;
         assert!(matches!(read(&body), (true, Some(Meeting::Cross(..)))));
+    }
+
+    /// **Who asks whether two edges overlap hears the run that pass 5
+    /// reads**: the boolean's own check, the sliver's and the tied corner's,
+    /// on two plane records. On one the chain answers all of them, and reads
+    /// none. Red where any of them reads a pair on two records by the chain.
+    #[test]
+    fn every_reader_of_an_overlap_reads_the_shallow_run_on_two_records() {
+        let (mut body, [ta, tb], a) = pair(SHALLOW, 0.3, (-1.0, 0.0));
+        let b = near_side(&body, a);
+        let read = |body: &Body<f64>| {
+            let found = collinear_overlaps(body, band()).expect("every pair reads");
+            [
+                found
+                    .iter()
+                    .any(|o| o.edges.contains(&a) && o.edges.contains(&b)),
+                line_holds_another_edge(body, [a, a], band()).expect("every pair reads"),
+                line_overlap(body, a, b, band()).is_some(),
+            ]
+        };
+        assert_eq!(read(&body), [true; 3], "two records");
+        body.faces[tb].surface = body.faces[ta].surface;
+        assert_eq!(read(&body), [false; 3], "one record");
     }
 
     /// **A record's confirm reads the run along the edges**, not at a

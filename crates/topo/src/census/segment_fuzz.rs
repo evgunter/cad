@@ -644,3 +644,114 @@ fn a_gap_straddle_on_lines_apart_escalates() {
         }
     }
 }
+
+fn point(v: V) -> Point3<f64> {
+    Point3::new(v[0], v[1], v[2])
+}
+
+/// Whether two segments no one plane record holds overlap along a length
+/// ([`edges_overlap`]).
+fn overlap(a: &EdgeGeo<f64>, b: &EdgeGeo<f64>, band: Band) -> Result<bool, Indeterminate> {
+    edges_overlap(&Body::new(), a, b, band).map(|span| span.is_some())
+}
+
+/// **Two edges overlap exactly where their meeting is a run**, in both
+/// directions, over segments drawn about every edge of the band: how long
+/// they lie beside each other, how far they stand apart and how far one
+/// turns from the other. Where the meeting is undecided the overlap may be
+/// decided, and is then none.
+#[test]
+fn two_segments_overlap_exactly_where_their_meeting_is_a_run() {
+    let mut r = test_utils::fuzz::start("census_overlap_is_the_run");
+    let mut bad = Vec::new();
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let la = r.log_uniform(3.0 * eps, 1e8 * eps);
+            let lb = r.log_uniform(3.0 * eps, 1e8 * eps);
+            let over = if r.unit() < 0.7 {
+                r.log_uniform(0.1 * eps, 1e6 * eps).min(la).min(lb)
+            } else {
+                r.range(-12.0 * eps, 0.0)
+            };
+            let phi = (eps / over.max(eps) * r.log_uniform(1e-2, 1e2)).min(0.5);
+            let (a, up) = (unit(&mut r), unit(&mut r));
+            let x = [r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)];
+            let b = turned(&mut r, a, phi);
+            let b0 = add(
+                add(x, a, la - over),
+                up,
+                r.range(-1.0, 1.0) * r.log_uniform(0.1, 12.0) * eps,
+            );
+            let (p, q) = (
+                segment((point(x), point(add(x, a, la)))),
+                segment((point(b0), point(add(b0, b, lb)))),
+            );
+            for (p, q) in [(&p, &q), (&q, &p)] {
+                let met = curved::segments_meeting(&Body::new(), p, q, band, &mut Vec::new())
+                    .map(|met| met.is_some_and(|m| m.overlap));
+                let run = overlap(p, q, band);
+                let agree = match met {
+                    Some(met) => run == Ok(met),
+                    None => run != Ok(true),
+                };
+                if !agree {
+                    bad.push(format!(
+                        "ε {eps:e} la {la:e} lb {lb:e} over {over:e} φ {phi:e}: overlap {run:?}, \
+                         meeting a run {met:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} pairs; {}:\n{}",
+        bad.len(),
+        test_utils::fuzz::replay(),
+        bad[..bad.len().min(8)].join("\n")
+    );
+}
+
+/// **An end in the band's gap off the other edge leaves a meeting
+/// undecided, and no overlap**: an edge standing square on another, its foot
+/// three zeros off it. Red where the overlap is read off the meeting.
+#[test]
+fn an_end_in_the_gap_leaves_no_overlap_undecided() {
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        let along = segment((point([0.0; 3]), point([1.0, 0.0, 0.0])));
+        let square = segment((point([0.5, 3.0 * eps, 0.0]), point([0.5, 1.0, 0.0])));
+        let met = curved::segments_meeting(&Body::new(), &along, &square, band, &mut Vec::new());
+        assert!(met.is_none(), "ε {eps:e}: the meeting is undecided");
+        assert_eq!(overlap(&along, &square, band), Ok(false), "ε {eps:e}");
+    }
+}
+
+/// **Edges too long for the tolerance keep their own reading**: at `10¹⁶`
+/// zeros the rounding of an end is as long as the band. Two that meet end to
+/// end do not overlap, and two that end thirty zeros apart either do not, or
+/// refuse by that precision, whose recourse is shorter edges
+/// ([`is_span_precision`]). Red where the table's refusal stands alone.
+#[test]
+fn edges_too_long_for_the_tolerance_read_none_or_the_precision() {
+    let mut r = Rng::from_seed(7); // A fixture: which directions round badly, fixed.
+    for eps in EPS {
+        let band = Band::new(eps, K * eps).unwrap();
+        let len = 1e16 * eps;
+        for _ in 0..40 {
+            let (x, a) = ([r.unit(), r.unit(), r.unit()], unit(&mut r));
+            let on = |t: f64| point(add(x, a, t));
+            let first = segment((on(0.0), on(len)));
+            let next = segment((on(len), on(2.0 * len)));
+            assert_eq!(overlap(&first, &next, band), Ok(false), "ε {eps:e}: {a:?}");
+            let past = segment((on(len + 30.0 * eps), on(2.0 * len)));
+            let read = overlap(&first, &past, band);
+            assert!(
+                matches!(read, Ok(false))
+                    || read.is_err_and(|why| is_span_precision(why.predicate)),
+                "ε {eps:e}: {a:?}: {read:?}"
+            );
+        }
+    }
+}
