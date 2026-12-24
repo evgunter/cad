@@ -9585,42 +9585,25 @@ fn on_both_sides(piece: &Piece<'_>, near_edges: &[usize]) -> Vec<usize> {
 /// line the cell holds, which it is cut at, else the first; and whether the
 /// cell holds its line.
 ///
-/// # Errors
-///
-/// `Local` where the cell holds the lines of two on one axis, apart by more
-/// than a rounding: a smaller cell holds one of them. Rims at one regular
-/// vertex are never two such, being on one line or on two axes.
+/// A cell that holds the lines of two is cut at one. About a point the chart
+/// collapses the other's line is then in a sector's way, which is `Local`
+/// ([`sector_on_its_side`]). Off the rims' ends the other is left in the middle
+/// of a part, as a rim held twice that the pair does not share is.
 fn rim_to_cut_at(
     piece: &Piece<'_>,
     rims: &[usize],
     sheet: [Sheet; 2],
     near_edges: &[usize],
-) -> Result<(usize, bool), Unpresented> {
-    let &[first, ..] = rims else {
-        return Err(Unpresented::Local(None));
-    };
+) -> Option<(usize, bool)> {
     // A rim with no line read may be in the cell, and cut at says why.
-    let line = |i: usize| {
-        let u = piece.boundary.edges.get(i)?.uses.first()?;
-        let (iso, _, line) = line_of_use(piece, (i, u), sheet, near_edges).ok()?;
-        Some((iso.held, line))
+    let held = |i: usize| {
+        let u = piece.boundary.edges.get(i).and_then(|e| e.uses.first());
+        let line = u.and_then(|u| line_of_use(piece, (i, u), sheet, near_edges).ok());
+        line.is_none_or(|(iso, _, at)| in_span(at, iso.held.of((piece.u, piece.v))))
     };
-    let mut held = Vec::new();
-    for &i in rims {
-        match line(i) {
-            Some((axis, at)) if !in_span(at, axis.of((piece.u, piece.v))) => {}
-            line => held.push((i, line)),
-        }
-    }
-    let lines: Vec<(Axis, Interval)> = held.iter().filter_map(|&(_, line)| line).collect();
-    let two = lines.iter().enumerate().any(|(k, &(axis, at))| {
-        let mut rest = lines[k + 1..].iter();
-        rest.any(|&(other, on)| axis == other && !rounds_to_one(at, on))
-    });
-    if two {
-        return Err(Unpresented::Local(None));
-    }
-    Ok(held.first().map_or((first, false), |&(i, _)| (i, true)))
+    let held = rims.iter().copied().find(|&i| held(i));
+    held.map(|i| (i, true))
+        .or_else(|| rims.first().map(|&i| (i, false)))
 }
 
 /// Whether the line `at` is not decided off the span `(lo, hi)`.
@@ -9689,7 +9672,9 @@ fn present_two_sides<'a>(
         Sheets::On(s) => s,
         Sheets::Missed => return Ok(Presentation::Vacuous),
     };
-    let (ei, held) = rim_to_cut_at(piece, rims, sheet, near_edges)?;
+    let Some((ei, held)) = rim_to_cut_at(piece, rims, sheet, near_edges) else {
+        return Err(Unpresented::Local(None));
+    };
     let mut parts: Vec<Presented<'a>> = Vec::new();
     // Where the cut on the rim's high side starts, and the low one's ends.
     let (mut from, mut to) = (f64::NEG_INFINITY, f64::INFINITY);
@@ -9882,7 +9867,7 @@ fn parts_by_use(
 /// The use a visit's step makes of its edge, its coordinate line, and which
 /// way it leaves the visit's vertex along the axis that line runs on. `None`
 /// where the edge is a curve in the chart, or its direction does not read.
-fn leaves<'b>(b: &'b Boundary, visit: Visit, k: usize) -> Option<(&'b Use, Iso, f64)> {
+fn leaves(b: &Boundary, visit: Visit, k: usize) -> Option<(&Use, Iso, f64)> {
     let (i, plus) = visit.steps[k];
     let u = b.edges.get(i)?.uses.iter().find(|u| u.plus == plus)?;
     let iso = u.iso?;
@@ -71257,8 +71242,8 @@ mod presentation_rows {
     #[test]
     fn a_ruling_whose_two_uses_round_apart_is_one_line() {
         let cylinder = unit_cylinder();
-        let (low, high) = (1.570_796_326_794_896_6_f64, 1.570_796_326_794_896_8_f64);
-        assert_eq!(low.next_up(), high, "an ulp apart");
+        let low = core::f64::consts::FRAC_PI_2;
+        let high = low.next_up();
         let mut ruling = line_on_cylinder(9, [1, 2], [(low, -4.0), (low, 0.0)], &[true, false]);
         // The use with the face at `u` above its line reads the line the higher.
         for u in ruling.uses.iter_mut().filter(|u| !u.plus) {
@@ -71591,6 +71576,39 @@ mod presentation_rows {
         }
     }
 
+    /// **A slit to a cone's apex whose two uses read its ruling an ulp apart
+    /// leaves out none of the face** ([`misses`]): the one visit goes the whole
+    /// way round, from the ruling to itself. By the two values alone it would
+    /// be a sector an ulp wide, or all but that, by which is the higher. In a
+    /// cell off the ruling, on either side, every point is in a part.
+    ///
+    /// Red if two lines a rounding apart are taken in the order of their values.
+    #[test]
+    fn a_slit_to_an_apex_read_an_ulp_apart_by_its_uses_leaves_out_no_sector() {
+        let cone = apex_cone();
+        for higher in [true, false] {
+            let mut b = slit_cone(&[0.3]);
+            for u in b.edges[0].uses.iter_mut().filter(|u| u.plus == higher) {
+                u.iso = u.iso.map(|iso| Iso {
+                    at: iv0(0.3_f64.next_up()),
+                    ..iso
+                });
+            }
+            let local = local_at_the_apex(&b);
+            for (lo, hi) in [(0.1, 0.2), (0.4, 0.5), (3.0, 3.1)] {
+                let piece = at_the_apex(&cone, &b, (&local, (lo, hi)));
+                let read = present_chart(&piece, &[0], &[vertex(1)], band()).expect("read");
+                for u in [lo, geom::mid_param(lo, hi), hi] {
+                    let holds = |q: &&Presented<'_>| q.x.0 <= u && u <= q.x.1;
+                    assert!(
+                        read.pieces().iter().any(holds),
+                        "the use {higher} the higher: {u} is in no part"
+                    );
+                }
+            }
+        }
+    }
+
     /// **The same face and one flat partner on two of its rulings**, the
     /// triangle that spans them, inside the cone: certified in the cells about
     /// each ruling, whichever of the two the cone's boundary lists first.
@@ -71815,8 +71833,8 @@ mod presentation_rows {
     /// The ruling at `0` is edge 9, at `0.3` edge 11, any other 20 on.
     fn slit_cone(rulings: &[f64]) -> Boundary {
         let key = |i: usize| match rulings[i] {
-            u if u == 0.0 => 9,
-            u if u == 0.3 => 11,
+            0.0 => 9,
+            0.3 => 11,
             _ => 20 + i as u64,
         };
         let ruling = |i: usize| {
