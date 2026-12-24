@@ -76,11 +76,13 @@ pub use pick::{
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
+pub(crate) use vdiff::record_in;
 pub use vdiff::{
     Comparison, FirstDifference, FirstTurn, FlipSet, NodeComparison, NodeVerdictDelta,
-    NodeVerdicts, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta, SummaryDiff,
-    SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary, VerdictVector,
-    VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts, verdict_summary,
+    NodeVerdicts, PairTurn, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta,
+    SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary,
+    VerdictVector, VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts,
+    verdict_summary,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -456,7 +458,8 @@ pub enum Diagnosis {
     },
     /// At a node on the name's derivation path, the two runs part where
     /// one pruning query handed on different candidates (or one marked
-    /// test answered otherwise), and no rung that names a cause found
+    /// test answered otherwise, or one search's candidate stands in one
+    /// run alone, [`vdiff::FirstTurn::Stood`]), and no rung that names a cause found
     /// one ([`vdiff::Parting::Mark`]). The log proves where the runs
     /// parted, not a turn: everything the node decided after `step` is
     /// about other candidates.
@@ -827,6 +830,11 @@ impl crate::spoken::Say for Diagnosis {
                     geom_core::k_stats::SiteKind::Query => {
                         write!(f, "the search for {} found other candidates", site.words)?;
                     }
+                    geom_core::k_stats::SiteKind::Search => write!(
+                        f,
+                        "the search for {} comes to another answer at one candidate",
+                        site.words
+                    )?,
                     geom_core::k_stats::SiteKind::Test => {
                         write!(f, "the test whether {} answered otherwise", site.words)?;
                     }

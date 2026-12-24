@@ -1053,9 +1053,18 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. }
             | Self::TogetherAxialMeetingLine { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            // A march or an image that reached a cap of the kernel's: a
+            // limit of its work, and no arm not built.
+            Self::EdgeSection {
+                verdict:
+                    crate::offset_derive::SectionVerdict::Ssi(e)
+                    | crate::offset_derive::SectionVerdict::FromMiddle(e),
+                ..
+            } if e.ran_out().is_some() => Ok(geom_core::ladder::Refusal::Unsettled),
             // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
             // offset's radius past the range, and a section's size past
-            // it, take the inner refusal's own standing. Every other
+            // it, take the inner refusal's own standing, as a section's
+            // sweep out of cells does. Every other
             // offset and section refusal mixes classes and aborts below.
             Self::Offset {
                 error:
@@ -1069,7 +1078,8 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::EdgeSection {
                 verdict:
                     crate::offset_derive::SectionVerdict::Closed(
-                        refused @ geom_brep::SectionError::Size { .. },
+                        refused @ (geom_brep::SectionError::Size { .. }
+                        | geom_brep::SectionError::Spent(_)),
                     ),
                 ..
             } => refused.refusal(),
@@ -3390,12 +3400,20 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         let reach = region_reach(edge, crate::cover::arc_cover(&carrier, (t0, t1)))?;
         let posed = pose_route(new_surface, other_surface, &reach, band).map_err(
             |e| match e {
-                geom_brep::SectionError::Escalated(source)
-                | geom_brep::SectionError::ApexStandOff(source) => {
+                geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                    source: margin.reading(),
+                },
+                geom_brep::SectionError::ApexStandOff(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
-                // `route_pose` returns only an escalation or a
-                // dispatch naming the wrong arm or seat — this
+                spent @ geom_brep::SectionError::Spent(_) => ReplaceFaceError::EdgeSection {
+                    edge,
+                    kind,
+                    other_kind,
+                    verdict: crate::offset_derive::SectionVerdict::Closed(spent),
+                },
+                // `route_pose` returns only an escalation, a sweep out
+                // of cells or a dispatch naming the wrong arm or seat — this
                 // kernel's own bug, not the body's (its `# Errors`);
                 // every other variant is answered inside it and
                 // never returned.
@@ -3412,7 +3430,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 | geom_brep::SectionError::NoMarch { .. }
                 | geom_brep::SectionError::Unaccounted { .. }
                 | geom_brep::SectionError::Spiric(_)) => unreachable!(
-                    "{edge:?}: `route_pose` answers only an escalation, a torus refusal or a misdispatch, and \
+                    "{edge:?}: `route_pose` answers only an escalation, a spent sweep, a torus refusal or a misdispatch, and \
                  returned {other:?}"
                 ),
             },
@@ -3928,10 +3946,13 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     // pose, over the edge's region.
     let region = region?;
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(source)
-        | geom_brep::SectionError::ApexStandOff(source) => {
+        geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+            source: margin.reading(),
+        },
+        geom_brep::SectionError::ApexStandOff(source) => {
             ReplaceFaceError::Escalated { source }
         }
+        spent @ geom_brep::SectionError::Spent(_) => refused(SectionVerdict::Closed(spent)),
         // As at `neighbour_section`: every other variant is answered
         // inside `route_pose` and never returned.
         other @ (geom_brep::SectionError::WrongLane { .. }
@@ -3947,7 +3968,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
                 | geom_brep::SectionError::NoMarch { .. }
                 | geom_brep::SectionError::Unaccounted { .. }
                 | geom_brep::SectionError::Spiric(_)) => unreachable!(
-            "{edge:?}: `route_pose` answers only an escalation, a torus refusal or a misdispatch, and returned \
+            "{edge:?}: `route_pose` answers only an escalation, a spent sweep, a torus refusal or a misdispatch, and returned \
              {other:?}"
         ),
     })?;
@@ -4645,10 +4666,15 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                 )?
             }
             // An image is asked the same, between the edge's faces.
-            chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => body
-                .reask_chart_on(edge, &carrier, (t0, t1), band)
-                .map_err(|refusal| crate::offset_restate::pair_refusal(edge, refusal))?
-                .unwrap_or(chart),
+            chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => Body::reask_chart_on(
+                &crate::wedge_reach::FacePoints::of(body),
+                edge,
+                &carrier,
+                (t0, t1),
+                band,
+            )
+            .map_err(|refusal| crate::offset_restate::pair_refusal(edge, refusal))?
+            .unwrap_or(chart),
             other @ (EdgeDescriptionSpec::Chart { .. } | EdgeDescriptionSpec::Scaffold(_)) => other,
         };
         // A line or a clamped spline has no turn to choose, so a span
@@ -5840,9 +5866,9 @@ fn pair_over_its_span<T: Decide>(
             what: "the plane meets the cone in a line pair over the old edge but not over \
                    the new one",
         })),
-        Err(geom_brep::SectionError::Escalated(source)) => {
-            Err(ReplaceFaceError::Escalated { source })
-        }
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(ReplaceFaceError::Escalated {
+            source: margin.reading(),
+        }),
         Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
     }
 }

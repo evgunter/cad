@@ -2,7 +2,9 @@
 id: a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget
 kind: issue
 title: A bore between one band and about 1.08 bands wide still spends the pair budget: the halves' part off a seam, cut 3π/8 from it, stands r·sin(3π/8) off the seams' plane, inside the band
-status: open
+status: closed
+closed: 2026-12-24
+pr: 10687
 opened: 2026-12-12
 priority: P2
 cost: M
@@ -43,4 +45,21 @@ reading as touching.
 - Read the separator off-plane: the plane through the seams tilted per
   cell.
 
+## 2026-12-24: read apart round the tube (PR 10687)
 
+**Traced.** Every stuck pair at `1.04` bands is a part holding a seam against
+a part of the other half off it. The kept run is not what refuses: with the
+length out of the first-order arms the bore refuses alike. Sampled on the
+bore's circle, the two parts stand at least `1.11 r` apart where they are
+nearest one seam, and `1.41 r` where not.
+
+**Neither candidate above.** The first would not free it: the piece that
+begins at `3π/8` still stands `0.92 r` off the seams' plane, however it is
+cut again. The second, a plane leaned between the two parts, is lost to the
+tube's own bend, about `9e-6` m over one cell's length.
+
+**What landed.** Both halves wear one stored torus, and two points of a ring
+torus stand at least `2r·|sin(Δv/2)|` apart, wherever they are along the
+tube. `clearance::one_torus` certifies a pair the departure splits where that
+is past the band. Bores at `1.01`, `1.04` and `1.07` bands are `Embedded`, and
+none of one band or less can be built (`WallBore`).

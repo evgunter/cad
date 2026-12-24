@@ -22,4 +22,20 @@ Found by a designer weighing C7's rule on two copies of one row (PR 9843's quest
 - degree 3: `3δ/h` and `6δ/h²`, so it is `¾δ`;
 - degree 1: no bend is counted, and the parting is `δ/h` times the run, a crease as before.
 
-The first two are within ε, so no crease. Not run in the kernel: the lane on PR 10036 runs all three. The whole-edge contact reader still takes a crossing at the longer folded arm (`work/restfront/the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting.md`, on PR 10099's branch), so it may refuse where the stations read a touch. Then what is left of this row is a wall of degree 1 across.
+The first two are within ε, so no crease. Not run in the kernel: the lane on PR 10036 runs all three. The whole-edge contact reader still takes a crossing at the longer folded arm (a row on PR 10099's branch, `the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting`), so it may refuse where the stations read a touch. Then what is left of this row is a wall of degree 1 across.
+
+## Run in the kernel (2026-12-23), with PR 10099's meter
+
+A stray of 0.9 ε, a first span of 1 mm, a run of 0.1 m, the wall beside a plane (on PR 10036's branch):
+
+| degree across | the stations | the whole edge |
+|---|---|---|
+| 1 | a crease, 90 ε | undecided: no class |
+| 2 | a seam, 0.90 ε | refused as a sliver |
+| 3 | a seam, 0.675 ε | refused as a sliver |
+
+With that meter the stations are right wherever the wall bends across, and no wall is given a wrong class. What is left is the whole-edge reader's crossing, which is `the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting`'s, and degree 1, where the lean is all there is to read.
+
+## Without the meter (2026-12-24)
+
+The edge rule is on main without PR 10099, and there degree 2 and 3 read a crease as they did before it: `a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease`, whose cure is that meter. This row keeps degree 1.

@@ -98,9 +98,13 @@
 //!   line: only a knot of full multiplicity has a control point at the
 //!   knot, which is what puts the image's point there on the line to
 //!   the bit. The feet are followed again, at most [`UNBROKEN_ROUNDS`]
-//!   times, and [`IMAGE_ROUNDS`] in a second build. Past the last build's
-//!   bounds the function refuses, on the last round's reading in limb 2's
-//!   words ([`ImageRefusal::Miss`]): a sampled reading, not a bound.
+//!   times, and [`IMAGE_ROUNDS`] in a second build. A last build that
+//!   still misses refuses, by which of two ends it met ([`Stuck`]). Where
+//!   no span can take a knot, more work reads nothing new, and it refuses
+//!   on the last round's reading in limb 2's words
+//!   ([`ImageRefusal::Miss`]): a sampled reading, not a bound. Where its
+//!   rounds or its knots ran out, it says that ([`ImageRefusal::Spent`]),
+//!   since what the finer image would miss by was not read.
 //!
 //! Everything here is the `f64` structure lane (C6): the feet, the
 //! knots and the miss are read at the middles of the caller's scalar's
@@ -113,6 +117,7 @@
 
 use geom::{Curve3, NurbsCurve2, NurbsSurface};
 use geom_core::spline::KnotVector;
+use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{Band, Bounds, Decide, Point2, Point3};
 
 use crate::chart_cover::laps::{Laps, laps};
@@ -143,35 +148,51 @@ pub(crate) const CLOSED_FORM_SPANS: usize = 8;
 /// reads the miss between those midpoints too, and over-reads it.
 pub(crate) const IMAGE_MISS: f64 = 1.0 / 16.0;
 
+/// What an image's rounds are counted in, whichever build spends them.
+const ROUNDS: Counted = Counted {
+    name: "image_rounds",
+    unit: "rounds of knot insertion in the wall's image",
+};
+
+/// What an image's knots are counted in, whichever build adds them.
+const KNOTS: Counted = Counted {
+    name: "image_knots",
+    unit: "knots added to the wall's image",
+};
+
 /// The most rounds of knot insertion (D9) in the first build, which takes
 /// no break where the path lands on a side. Each halves the spans that
 /// miss, so the last round's are `2⁻²⁴` of the chain's.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// where the path lands on a side, spending it picks the image that breaks
-/// at its landings, built under [`IMAGE_ROUNDS`]. That one waits because a
-/// break at every landing makes edges refuse that certify: limb 3 links no
-/// tube along a side of the wall
-/// (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
-/// A path that lands nowhere has no second build, and is refused here.
-pub(crate) const UNBROKEN_ROUNDS: usize = 24;
-
-/// The most knots the first build adds to its chain's (D9).
+/// **What spending it does is the path's to say**, and
+/// [`UNBROKEN_KNOTS`]'s alike (`docs/DESIGN.md` `[failure]`):
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// spent, it picks the image that breaks at its landings, as
-/// [`UNBROKEN_ROUNDS`] does.
-pub(crate) const UNBROKEN_KNOTS: usize = 4096;
+/// - Where the path lands on a side, it is part of the construction, and no
+///   cap: it picks the image that breaks at its landings, built under
+///   [`IMAGE_ROUNDS`]. That one waits because a break at every landing makes
+///   edges refuse that certify: limb 3 links no tube along a side of the
+///   wall
+///   (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
+/// - Where the path lands nowhere, there is no second build: it is a cap,
+///   and refuses as [`IMAGE_ROUNDS`] does.
+///
+/// So a factor may raise it on a path of the second kind alone
+/// (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
+pub(crate) const UNBROKEN_ROUNDS: Cap = Cap::new(&ROUNDS, 24);
+
+/// The most knots the first build adds to its chain's (D9): a
+/// construction's bound or a cap, by the path, as [`UNBROKEN_ROUNDS`] is.
+pub(crate) const UNBROKEN_KNOTS: Cap = Cap::new(&KNOTS, 4096);
 
 /// The most rounds of knot insertion (D9) in the second build, which
 /// breaks at the path's landings: a cap, since spending it refuses. Each
 /// halves the spans that miss, so the last round's are `2⁻²⁴` of the
 /// chain's.
-pub(crate) const IMAGE_ROUNDS: usize = 24;
+pub(crate) const IMAGE_ROUNDS: Cap = Cap::new(&ROUNDS, 24);
 
 /// The most knots the second build adds to its chain's (D9): a cap, as
 /// [`IMAGE_ROUNDS`] is.
-pub(crate) const IMAGE_KNOTS: usize = 4096;
+pub(crate) const IMAGE_KNOTS: Cap = Cap::new(&KNOTS, 4096);
 
 /// The unit fraction of the carrier's own extent the foot path is
 /// entered at (D9), its middle ([`entry_fraction`]): of a spline's knot
@@ -203,8 +224,8 @@ const CROSSING_HALVINGS: u32 = 60;
 const CREASE_SNAP: f64 = 1e-13;
 
 /// **Where and why a wall's image of a carrier stopped**, as every
-/// lane's refusal carries it: the carrier's parameter, and the length
-/// the reading turned on.
+/// lane's refusal carries it: the carrier's parameter and the length
+/// the reading turned on, or the bound on its work that ran out.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WallImageStop {
     /// The carrier stands off the wall past the tolerance band: no point
@@ -232,6 +253,10 @@ pub enum WallImageStop {
         /// The largest distance between two of them, in metres.
         apart: f64,
     },
+    /// The image was still being refined when its rounds or its knots ran
+    /// out: a limit of the kernel's, and no reading of where the carrier
+    /// lies ([`geom_core::ladder::Refusal::Unsettled`]).
+    Spent(RanOut),
 }
 
 impl core::fmt::Display for WallImageStop {
@@ -265,6 +290,10 @@ impl core::fmt::Display for WallImageStop {
                  of the carrier, {apart:e} m apart (sheets of the wall farther apart than the \
                  tolerance and nearer than its band's far edge reaches), so the carrier has no \
                  one image on it"
+            ),
+            Self::Spent(out) => write!(
+                f,
+                "the image was still being refined towards the carrier's path on the wall when {out}"
             ),
         }
     }
@@ -344,13 +373,16 @@ pub(crate) enum ImageRefusal {
     },
     /// The interpolation through the feet refused.
     Fit,
-    /// The image still missed the carrier's foot path at the cap. The
-    /// refusal is in limb 2's words
+    /// The image still missed the carrier's foot path where no span of it
+    /// could take a knot. The refusal is in limb 2's words
     /// ([`crate::ssi::certify::image_miss`]) and carries the largest
     /// miss the last round sampled midway between its feet: a sampled
     /// reading, not a bound on the image's miss, and not a verdict of
     /// the certificate's limb 2, which was never run.
     Miss(crate::ssi::SsiError),
+    /// The image still missed the carrier's foot path, and had spans to
+    /// refine, when the last build's rounds or knots ran out.
+    Spent(RanOut),
 }
 
 /// **A lane's vocabulary for an image's refusal**: the words every
@@ -363,16 +395,16 @@ pub(crate) trait ImageLane: Sized {
     /// The foot path stopped short of the carrier's parameter `t`, at
     /// the chain's foot `node`.
     fn foot(t: f64, node: u32, last_distance: f64) -> Self;
-    /// The image stopped where and why `stop` says: off the wall, or at an
-    /// ambiguous branch.
+    /// The image stopped where and why `stop` says: off the wall, at an
+    /// ambiguous branch, or with its work run out.
     fn stop(stop: WallImageStop) -> Self;
     /// The carrier's distance from the wall could not be read (poison):
     /// limb 1's refusal of the reading.
     fn unread(read: crate::ssi::SsiError) -> Self;
     /// The interpolation through the feet refused.
     fn fit() -> Self;
-    /// The image missed past the cap: the sampled reading, in limb 2's
-    /// words.
+    /// The image missed where it could be refined no further: the sampled
+    /// reading, in limb 2's words.
     fn miss(read: crate::ssi::SsiError) -> Self;
 }
 
@@ -411,6 +443,7 @@ impl ImageRefusal {
             }
             Self::Fit => E::fit(),
             Self::Miss(read) => E::miss(read),
+            Self::Spent(out) => E::stop(WallImageStop::Spent(out)),
         }
     }
 }
@@ -883,7 +916,6 @@ where
     let (t0, t1) = domain;
     let degree = chain_degree(carrier);
     let spans = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
-    let chain_knots = spans.len();
     let tol = IMAGE_MISS * band.zero();
     let lines = knot_lines(wall.net, degree);
     let enter = entry_fraction(carrier, domain);
@@ -912,16 +944,18 @@ where
         } else {
             (UNBROKEN_ROUNDS, UNBROKEN_KNOTS)
         };
+        let mut work = Work::new(rounds, most);
         let mut chain = spans.clone();
         on_line.clear();
-        // The last round's largest miss: a chain refined until its
+        // The last round's largest miss. A chain refined until its
         // collocation no longer solves (knots a rounding apart, at a
-        // tight tolerance) has reached its cap, and is refused as one
-        // that still misses there, not as a fit that failed.
+        // tight tolerance) is at the floor as one that no knot halves is:
+        // the `f64` grid ends it, and no bound buys it a round. So it is
+        // refused as one that still misses there, not as a fit that failed.
         let mut missed: Option<f64> = None;
         let stalled =
-            |missed: Option<f64>| missed.map_or(ImageRefusal::Fit, |worst| at_cap(worst, band));
-        for round in 0..=rounds {
+            |missed: Option<f64>| missed.map_or(ImageRefusal::Fit, |worst| at_floor(worst, band));
+        loop {
             let knots = KnotVector::clamped(chain.clone(), degree).map_err(|_| stalled(missed))?;
             // The chain on the carrier's own span, before any foot is read
             // at its parameters: knots that collide there are the span's
@@ -1053,14 +1087,14 @@ where
                     + add.iter().filter(|x| **x == k).count();
                 add.extend(core::iter::repeat_n(k, multiplicity.saturating_sub(held)));
             }
-            if capped(
-                add.len() + usize::from(named),
-                (round, rounds),
-                (chain.len() - chain_knots, most),
-            ) {
-                refused = at_cap(worst, band);
+            if let Some(stuck) = work.stuck(add.len() + usize::from(named)) {
+                refused = match stuck {
+                    Stuck::Floor => at_floor(worst, band),
+                    Stuck::Spent(out) => ImageRefusal::Spent(out),
+                };
                 break;
             }
+            work.spend(add.len());
             chain.extend(add);
             chain.sort_by(f64::total_cmp);
         }
@@ -1103,22 +1137,58 @@ fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], w
     }
 }
 
-/// Whether a round that still misses is its build's last: no span can take
-/// a knot, the build's `rounds` are spent, or the knots the round asks for
-/// would pass the `most` it may add with the `held` already added.
-pub(crate) fn capped(
-    asked: usize,
-    (round, rounds): (usize, usize),
-    (held, most): (usize, usize),
-) -> bool {
-    asked == 0 || round == rounds || held + asked > most
+/// **Why a build that still misses has no next round.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Stuck {
+    /// No span can take a knot: the image is as fine as its parameters
+    /// are, and more work reads nothing new.
+    Floor,
+    /// Spans can take one, and the build's rounds or its knots ran out.
+    Spent(RanOut),
 }
 
-/// **The image's refusal at the cap**, whatever the miss reads: a chain
-/// that still misses its path by more than [`IMAGE_MISS`] of the band's
-/// zero is no image, though the miss be inside the band. In limb 2's
-/// words, on the last round's sampled miss.
-pub(crate) fn at_cap(worst: f64, band: Band) -> ImageRefusal {
+/// What one build may spend: its rounds, and the knots they add.
+pub(crate) struct Work {
+    rounds: Counter,
+    knots: Counter,
+}
+
+impl Work {
+    /// A build of at most `rounds` rounds that add at most `knots` knots.
+    pub(crate) const fn new(rounds: Cap, knots: Cap) -> Self {
+        Self {
+            rounds: Counter::new(Allowed::fixed(rounds)),
+            knots: Counter::new(Allowed::fixed(knots)),
+        }
+    }
+
+    /// Why a round that still misses and asks for `asked` knots is the
+    /// build's last, `None` where another follows. The floor is asked
+    /// first: a build that ends at both could answer at no other bound.
+    pub(crate) const fn stuck(&self, asked: usize) -> Option<Stuck> {
+        if asked == 0 {
+            Some(Stuck::Floor)
+        } else if !self.rounds.admits(1) {
+            Some(Stuck::Spent(self.rounds.ran_out()))
+        } else if !self.knots.admits(asked) {
+            Some(Stuck::Spent(self.knots.ran_out()))
+        } else {
+            None
+        }
+    }
+
+    /// Another round, which adds `knots`.
+    pub(crate) const fn spend(&mut self, knots: usize) {
+        self.rounds.spend(1);
+        self.knots.spend(knots);
+    }
+}
+
+/// **The refusal of an image that can be refined no further**, whatever
+/// the miss reads: a chain that still misses its path by more than
+/// [`IMAGE_MISS`] of the band's zero is no image, though the miss be
+/// inside the band. In limb 2's words, on the last round's sampled miss.
+pub(crate) fn at_floor(worst: f64, band: Band) -> ImageRefusal {
     ImageRefusal::Miss(crate::ssi::certify::image_miss(worst, band))
 }
 

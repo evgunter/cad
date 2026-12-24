@@ -2,10 +2,12 @@
 id: the-viewers-product-readers-know-only-a-direct-read-or-a-union
 kind: issue
 title: the viewer's product readers (product_reads, is_seen, Takeover::of_var) read the slot by hand and know only a direct read or a ⊔, not a pick or a source
-status: open
+status: closed
 opened: 2026-11-17
 priority: P3
 cost: M
+closed: 2026-12-24
+pr: 10530
 ---
 
 
@@ -25,3 +27,15 @@ The viewer's own answers to "what does the product read" are spelled by hand, an
 One home for "the bodies the product reads" that resolves a pick to the piece it names and a source to the body it reads, used by those callers. Add a row in `crates/viewer/tests/` with a product set to a pick of one piece of a copy of a two-piece `⊔`, asserting that the picked piece is seen as the product and the other piece is not. The picture's own case is `a-pick-read-takes-the-whole-copy`.
 
 Moved from SPACES to CHROME on 2026-11-20, by `git mv`, when SPACES merged into CHROME: SPACES held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+Claimed by DOORS on 2026-12-24 (`git mv` from CHROME) for the unit `doors/lists-keep-their-entries`.
+
+## Closed by the unit
+
+The home is `lists::of_the_product` with `lists::shows` (`crates/viewer/src/lists.rs`): an entry answers its operation, which of its bodies, and the piece where it is a pick. A source answers the body it reads.
+
+- `world::product_reads` is that list's variables, for questions only. Nothing writes the product back from it.
+- `world::is_seen` and the takeover ask `lists::shows`, so a copy read through a pick or a source is seen and taken over.
+- `frame.rs`, `pane/properties.rs` and `session.rs` go through the same list. `in_the_product` resolved an output alone, and resolves a pick and a source now.
+
+The test is `lists_keep_their_entries::a_piece_in_the_product_is_the_piece_it_names`. The picture still draws the whole copy for one piece: `work/chrome/a-pick-read-takes-the-whole-copy.md`.

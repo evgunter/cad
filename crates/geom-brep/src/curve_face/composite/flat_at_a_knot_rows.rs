@@ -128,8 +128,8 @@ fn a_plane_touching_the_rail_at_its_knot_is_not_missed() {
 /// way, are answered alike, crossing by crossing and window by window,
 /// however far off the plane's own numbers stand.
 ///
-/// Red against: a halving with one condition where the row keeps a sign,
-/// and another where it does not.
+/// Red against: a slope that keeps its sign by rounding alone refused for
+/// it, or trusted.
 #[test]
 fn a_rail_is_read_alike_whatever_sign_rounding_gives_its_flat_end() {
     let alike = |a: f64, b: f64| (a - b).abs() < 1e-6;

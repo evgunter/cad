@@ -2781,3 +2781,7 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
   - The two parked P0s (`an-unread-rider…`, `curved-demo-joins-build`) wait on their own blockers. Left on the remote: probe branches `splice/*probe*`, `splice/gap-end-b2p-*`, `splice/gap-end-b2m-*` and `splice/review-*` (deleting them returns 403).
 
 - 2026-12-24 08:20Z — **Ev approved `[ev]` PR 10433** ("sounds good!"): a boundary meeting on a joined run is the span's meeting with that member, split there, in either orientation. The row `a-joined-runs-boundary-meeting-is-not-read-as-its-event` is open again (P1, no longer a design question) for the next SPLICE orchestrator to build; the design-fork row carries the decision and the label mapping. (SPLICE orchestrator)
+
+- 2026-12-24 19:00Z — **SPLICE picked up, together with CONESLOPE, by one orchestrator** (32 points of the two tracks' P0 and P1 work; the ground hardly overlaps). (SPLICE orchestrator)
+  - **SECTARMS has four of SPLICE's rows in hand**, all three open P0s among them, so they are marked `dispatched` with its PRs and nothing is built here on them: the ball cut by a rod, the loft cut in two, the smooth seam, the touch on a spline.
+  - **Two units dispatched**: `a-joined-runs-boundary-meeting-is-not-read-as-its-event` (dual, M: under every boolean, and silent in one orientation) and `an-end-refused-in-the-bands-gap-reads-the-crossing-lever-not-the-ends` (single, full: it changes a refusal's type and words in some dozen files). They share `face_reading.rs`, in different arms.

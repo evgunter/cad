@@ -36,7 +36,7 @@
 
 use std::collections::HashMap;
 
-use super::{SESSION, SymId};
+use super::{Beside, SESSION, SymId};
 use crate::predicate::MarginDiag;
 
 /// **The Zeros a value rests on**, as one word: a set the installed
@@ -55,9 +55,9 @@ impl core::fmt::Debug for Rests {
     }
 }
 
-/// One Zero a form was chosen on: its margin's node, and the certified
-/// enclosure its discharge is checked against.
-pub(super) type Zero = (SymId, Option<(f64, f64)>);
+/// One Zero a form was chosen on: its margin's node, and what its
+/// discharge is checked against.
+pub(super) type Zero = (SymId, Beside);
 
 /// The sets a deferring session holds, and the unions it has taken.
 #[derive(Default)]
