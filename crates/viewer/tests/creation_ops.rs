@@ -617,9 +617,9 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
     }
 }
 
-/// A profile's step order is the EDIT DOOR's to refuse, and its
-/// values are evaluation's (`[recipe.doors]`), so the sentence a
-/// hand-written program gets and the sentence the template gets are
+/// A split circle's written count is the EDIT DOOR's to refuse, and a
+/// profile's values are evaluation's (`[recipe.doors]`), so the sentence
+/// a hand-written program gets and the sentence the template gets are
 /// one sentence; no rule about them is restated in the session.
 #[test]
 fn profile_refusals_are_typed_at_the_door() {
@@ -627,13 +627,13 @@ fn profile_refusals_are_typed_at_the_door() {
     let mut session = session(tol);
     let states = session.history().len();
 
-    let unclosed = session.perform(SessionOp::AddProfile {
-        loops: vec![common::unclosed_loop()],
+    let one_arc = session.perform(SessionOp::AddProfile {
+        loops: vec![common::one_arc_circle()],
     });
     assert!(
-        matches!(unclosed.refusal, Some(Refusal::Edit(_))),
+        matches!(one_arc.refusal, Some(Refusal::Edit(_))),
         "{:?}",
-        unclosed.refusal
+        one_arc.refusal
     );
 
     // A non-finite field refuses at the literal door — which is now
@@ -707,7 +707,7 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
             name: String::new(),
         },
         SessionOp::AddProfile {
-            loops: vec![common::unclosed_loop()],
+            loops: vec![common::one_arc_circle()],
         },
         SessionOp::AddExtrude {
             profile: block,

@@ -53,3 +53,13 @@ No body built by a boolean is such a pair, since its faces do not cross,
 so the witness is a hand-built departure fixture with tier-3 facts
 (`presentation_rows`' `fat` module has the notch and its end square). It
 is kept at P3: nothing measured reaches the case.
+
+## On a cylinder both checks have one (2026-12-24)
+
+`present_notch` also reads a cylinder's corner, whose partner may be another
+cylinder. Two equal cylinders crossing square meet in a second conic, which
+passes the shared one where the two are tangent. Two faces that both hold it
+there cross. `cylinder_notch_rows`'
+`a_cylinders_notch_is_not_parted_from_a_partner_that_crosses_it` has such a
+pair for each check, certified without it: "the first piece" and "the second". `Pose::meet` finds the crossing by walking both conics. On a torus,
+this row's subject, nothing has changed.

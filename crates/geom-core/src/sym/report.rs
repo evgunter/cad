@@ -59,7 +59,7 @@ pub struct FormSize {
 #[derive(Clone, Debug)]
 pub struct DecisionShape {
     /// The funnel predicate that asked.
-    pub predicate: &'static str,
+    pub predicate: crate::decision::Predicate,
     /// How it was answered.
     pub outcome: ShapeOutcome,
     /// The residual's PLAIN normal form, for a decision the tier was
@@ -293,7 +293,7 @@ fn explain_node(sess: &mut Session, id: SymId, depth: usize) -> String {
             .is_some_and(|(m, _)| m.as_slice() == [(id.bits(), 1)]);
     let payload = match node.op {
         SymOp::Lit => format!(" {}", f64::from_bits(node.payload)),
-        SymOp::Place => node
+        SymOp::Numbered(_) => node
             .held_number()
             .map_or_else(String::new, |x| format!(" @{x}")),
         SymOp::Powi => format!(" ^{}", node.payload as u32 as i32),
@@ -866,7 +866,7 @@ pub fn explain_frozen(node: SymId, levels: usize) -> Vec<String> {
                             stack.extend(atom.args.iter().flatten().cloned());
                         } else if sess
                             .node_of(SymId(x))
-                            .is_some_and(|n| !matches!(n.op, SymOp::Param | SymOp::Place))
+                            .is_some_and(|n| !matches!(n.op, SymOp::Param | SymOp::Numbered(_)))
                         {
                             hits.push(SymId(x));
                         }
