@@ -420,3 +420,35 @@ fn a_walk_that_runs_out_answers_nothing() {
         None
     );
 }
+
+/// **A weighted piece is read where its weights put it**: the arc with a
+/// middle weight of nine rises to `v = 0.66`, and without its weights to
+/// `0.5`. A line at `0.64` crosses it, and one at `0.68` is `0.02` clear.
+///
+/// Red against: the weights dropped as the pieces become nets.
+#[test]
+fn a_weighted_piece_is_read_where_its_weights_put_it() {
+    let (trim, cells, _) = trimmed(METRE, &[outline()]);
+    let apart = LoopsApart {
+        trim: &trim,
+        cells: &cells,
+        band: band(),
+        whole: trim.domain_arms(&cells, band()),
+    };
+    let node = |[u, v]: P, w: f64| [w * u, w * v, w];
+    let arc = Piece {
+        net: vec![
+            node([0.3, 0.3], 1.0),
+            node([0.5, 0.7], 9.0),
+            node([0.7, 0.3], 1.0),
+        ],
+    };
+    let arc = tree(&[arc]).unwrap();
+    let clear = |v: f64| {
+        let line = tree(&[curve(&[[0.4, v], [0.6, v]])]).unwrap();
+        apart.clear(band().escalate(), &arc, &line, 1 << 12)
+    };
+    assert_eq!(clear(0.64), None);
+    let way = clear(0.68).unwrap();
+    assert!(way > 0.0 && way <= 0.02 + 1e-12, "{way}");
+}
