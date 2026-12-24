@@ -23960,7 +23960,7 @@ mod two_carrier_records {
                                 match verdict {
                                     crate::contact::ContactVerdict::Tangent(
                                         crate::contact::TangentRuling::Row { row, .. },
-                                    ) => row.predicate().key(),
+                                    ) => row.predicate(),
                                     crate::contact::ContactVerdict::NotTangent { .. } => {
                                         "not tangent"
                                     }
