@@ -2417,3 +2417,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:03Z **d2's budget losses (32) traced: thin fillets on a turned cube.** The band's cell is halved across once, the presentation widens it back to the near line, and the next halvings all go along the band. Unturned it passes by the rounding of pi/2 alone. Neither the kept length nor PR 8634 changes it. Prototype: the undecided second-order arm names the axis across the contact, as PR 10333's rule then takes it. The two others (a plane and a sphere at a four-edge vertex) go to the plane-vertex lane.
 
 2026-12-24 17:05Z **V-TANGENT: the tilted round certifies on the gate with PR 10518 in**, with no new code (PR 10284 brought the reading at the zero-angle corner). One body is left, tilt 0.4 A∪B, two faces in one plane: to be asked on PR 10468's code. PR 10713 pins ARC-RETURN's refusal; it goes in after PR 10524.
+
+2026-12-24 17:09Z **PR 10402 (a rim read on past a corner) frozen** at 617155aebe on the gate's tip; one review, queued on the host after 10612.
