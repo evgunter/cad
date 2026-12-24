@@ -328,7 +328,7 @@ Three kernel changes that neither side had.
 - Mutants, of 12 rows: `moved-proof-rounds` reds 1, `a_proof_off_the_worlds_grid_or_pair_is_not_moved`; `world-coordinates` reds 5.
 - Not run: `pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height` (integration file), stopped past 33 minutes; the other crates' suites, the viewer's story and the doc gate.
 
-**Main merged again, at `a3dcbbe94e`:** one conflict, in the slow-set list's comments. On it, clippy over the workspace (all targets and features) and every gate pass; geom-brep and topo's fast set is 10,246/10,246 at 1e-9; and the far rows, the osculating node, the very large sphere and the `ssi::pose`, `ssi::boundary` and `locus_certificate` rows are 136/136 at the least ε. Main moved once more before landing; that merge is checked by clippy alone, over the workspace's every target.
+**Main merged again, at `a3dcbbe94e`:** one conflict, in the slow-set list's comments. On it, clippy over the workspace (all targets and features) and every gate pass; geom-brep and topo's fast set is 10,246/10,246 at 1e-9; and the far rows, the osculating node, the very large sphere and the `ssi::pose`, `ssi::boundary` and `locus_certificate` rows are 136/136 at the least ε. Main moved once more before landing. On that merge every target of the workspace type-checks (`cargo check --workspace --all-targets --all-features`) and no test was run. Clippy stops there on main's own line, `crates/topo/src/census.rs:30174` (`clone_on_copy` in a test), which this PR does not touch.
 
 ## Local runs before this merge
 
