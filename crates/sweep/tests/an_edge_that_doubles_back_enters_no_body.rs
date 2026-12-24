@@ -13,7 +13,7 @@
 //! and no tube. With the sides' images minted anew nothing at rest sees
 //! the reversal either.
 //!
-//! A lens lies between two spline patches, its rim two edges of the
+//! A lens lies between two spline patches, its rim three edges of the
 //! circle they cross in. Neither patch has a period, so nothing but the
 //! edge's own certificate counts how often an edge goes round.
 //!
@@ -197,24 +197,31 @@ fn a_pairs_edge_that_doubles_back_enters_no_body() {
     }
 }
 
-/// The lens under the flat patch and over the bowl, its rim from
-/// `(1, 0, 0)` round `turn` to `(-1, 0, 0)` and back round a half turn.
-fn lens(turn: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
-    use core::f64::consts::PI;
+/// The lens under the flat patch and over the bowl, its rim three edges
+/// counter-clockwise from `(1, 0, 0)`, a third of the circle each and the
+/// first `more` radians on top.
+fn lens(more: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
+    let third = core::f64::consts::TAU / 3.0;
     let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
-    let at = |t: f64| Point3::origin() + x * t;
+    let out = |k: usize| {
+        let (sin, cos) = (third * k as f64).sin_cos();
+        x * cos + y * sin
+    };
+    let at = |k: usize| Point3::origin() + out(k);
+    let line = |from: usize, to: usize| EdgeCurveSpec::line_between(at(from), at(to));
     let mut b = Body::<f64>::new();
-    let seed = b.mvfs(at(1.0), FaceSense::ALONG)?;
-    let line = EdgeCurveSpec::line_between;
+    let seed = b.mvfs(at(0), FaceSense::ALONG)?;
     let site = MevSite::Lone {
         r#loop: seed.r#loop,
     };
-    let out = b.mev(site, at(-1.0), line(at(1.0), at(-1.0)), tol)?;
+    let first = b.mev(site, at(1), line(0, 1), tol)?;
+    let tip = first.he_minus;
+    let second = b.mev(MevSite::Fan { he1: tip, he2: tip }, at(2), line(1, 2), tol)?;
     let site = MefSite::Chords {
-        he1: out.he_minus,
-        he2: out.he_plus,
+        he1: second.he_minus,
+        he2: first.he_plus,
     };
-    let back = b.mef(site, line(at(-1.0), at(1.0)), FaceSurface::Inherit, tol)?;
+    let last = b.mef(site, line(2, 0), FaceSurface::Inherit, tol)?;
     // Each patch goes in on a solid of its own, so that the rim's
     // descriptions can name it.
     let mut patches = Vec::new();
@@ -228,8 +235,9 @@ fn lens(turn: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
     let [(flat, _), (bowl, _)] = patches[..] else {
         unreachable!("two patches")
     };
-    let rim = |x: Vec3<f64>, y: Vec3<f64>, turn: f64| {
-        let net = rounds(Point3::origin(), (x, y), 1.0, turn, 24);
+    let rim = |from: usize, turn: f64| {
+        let ahead = Vec3::unit_z().cross(out(from));
+        let net = rounds(Point3::origin(), (out(from), ahead), 1.0, turn, 24);
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(flat, bowl),
@@ -240,14 +248,18 @@ fn lens(turn: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
             param_end: 1.0,
         }
     };
-    // The face the lens grew from runs both edges forward, counter-clockwise
+    // The face the lens grew from runs its edges forward, counter-clockwise
     // from above.
     b.set_face_surfaces_describing(
         vec![
             Rechart::shared(flat, seed.face, FaceSense::ALONG),
-            Rechart::shared(bowl, back.face, FaceSense::AGAINST),
+            Rechart::shared(bowl, last.face, FaceSense::AGAINST),
         ],
-        &[(out.edge, rim(x, y, turn)), (back.edge, rim(-x, -y, PI))],
+        &[
+            (first.edge, rim(0, third + more)),
+            (second.edge, rim(1, third)),
+            (last.edge, rim(2, third)),
+        ],
         tol,
     )?;
     for (_, solid) in patches {
@@ -258,12 +270,11 @@ fn lens(turn: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
 
 #[test]
 fn an_edge_that_goes_round_twice_enters_no_body() {
-    use core::f64::consts::PI;
     let tol = Tol::witness();
-    let once = lens(PI, tol).expect("the lens is described");
+    let once = lens(0.0, tol).expect("the lens is described");
     topo::finish(Built::of(once), tol).expect("the lens finishes");
-    let e = lens(3.0 * PI, tol)
+    let e = lens(core::f64::consts::TAU, tol)
         .map(drop)
-        .expect_err("the rim's first edge goes round once and a half");
+        .expect_err("the rim's first edge goes round once more");
     assert!(turns_back(&e), "{e:?}");
 }
