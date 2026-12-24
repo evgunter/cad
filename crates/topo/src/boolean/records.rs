@@ -87,6 +87,18 @@ pub enum CarryRefusal {
         /// The pair of images.
         cells: [Cell; 2],
     },
+    /// What the op made of `cell`, a face input record `record` names,
+    /// could not be read: whether a cut runs inside the face or along its
+    /// boundary turns on whether the cut's edge and another edge between
+    /// the same two points run one path, and the census's reading of that
+    /// pair escalated or did not settle. The boolean raises it, whose cuts
+    /// mint such edges.
+    DivisionUnread {
+        /// The record's index in the input's list.
+        record: u32,
+        /// The face, in the keys of the record's own body.
+        cell: Cell,
+    },
     /// Input record `record`'s two cells do not meet where the op put
     /// them, nor on a cell the op removed, and the op moved neither
     /// whole: a touch the op's lineage says is still there, and the
@@ -122,6 +134,7 @@ impl CarryRefusal {
             Self::Pair { .. } => "lands only on cells that are one or adjacent",
             Self::Parted { .. } => "lands on two bodies, parted off the cut: a lineage defect",
             Self::Unread { .. } => "could not be read where it divided the touch",
+            Self::DivisionUnread { .. } => "lies on a face it cut, along a line it could not read",
             Self::Stale { .. } => "no longer touches where it put the touch",
             Self::MintedMeeting { .. } => "meets where it minted cells it cannot back",
         }
@@ -152,6 +165,7 @@ impl CarryRefusal {
             | Self::Pair { record, .. }
             | Self::Parted { record }
             | Self::Unread { record, .. }
+            | Self::DivisionUnread { record, .. }
             | Self::Stale { record }
             | Self::MintedMeeting { record, .. } => record,
         }
@@ -166,7 +180,7 @@ impl CarryRefusal {
             }
         };
         match &mut self {
-            Self::Unmapped { cell, .. } => name(cell),
+            Self::Unmapped { cell, .. } | Self::DivisionUnread { cell, .. } => name(cell),
             Self::Unread { cells, .. } | Self::MintedMeeting { cells, .. } => {
                 cells.iter_mut().for_each(name);
             }
@@ -182,6 +196,7 @@ impl CarryRefusal {
             | Self::Pair { record, .. }
             | Self::Parted { record }
             | Self::Unread { record, .. }
+            | Self::DivisionUnread { record, .. }
             | Self::Stale { record }
             | Self::MintedMeeting { record, .. } => *record = index,
         }
@@ -220,6 +235,11 @@ impl core::fmt::Display for CarryRefusal {
                 f,
                 "whether record {record}'s touch is on {cells} could not be read",
                 cells = geom_core::prose::List(cells)
+            ),
+            Self::DivisionUnread { record, cell } => write!(
+                f,
+                "whether the cut through record {record}'s cell {cell} runs inside it or \
+                 along its boundary could not be read"
             ),
             Self::Stale { record } => write!(
                 f,

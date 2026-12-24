@@ -15734,14 +15734,6 @@ fn edges_meet<T: geom::StoresFoot>(
         return read(EdgesMeeting::Nowhere);
     }
     let mut errors = Vec::new();
-    let finding = |errors: Vec<ValidationError>| {
-        EdgesUnread::Finding(
-            errors
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
-        )
-    };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
         return match lines_meeting(body, ex, ey, band, &mut errors) {
             // A found crossing is the one point, whatever the table refused
@@ -15771,11 +15763,11 @@ fn edges_meet<T: geom::StoresFoot>(
                 alone: true,
             }),
             Some(None) => read(EdgesMeeting::Nowhere),
-            None => Err(finding(errors)),
+            None => Err(first_finding(errors)),
         };
     }
     match curved::interior_meetings(body, (x, y), asked, band, &mut errors) {
-        None => Err(finding(errors)),
+        None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
             // The run is listed first, by each point read inside both, and
@@ -15799,6 +15791,44 @@ fn edges_meet<T: geom::StoresFoot>(
             }
             Some(_) => Err(EdgesUnread::NotOne),
         },
+    }
+}
+
+/// The finding a lane that answered nothing pushed.
+fn first_finding(errors: Vec<ValidationError>) -> EdgesUnread {
+    EdgesUnread::Finding(
+        errors
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
+    )
+}
+
+/// **Whether two edges between the same two points are one path between
+/// them.** Two straight ones are. Any other pair is where the curved lane
+/// finds a run they share ([`curved::interior_meetings`]), so the halves
+/// of a circle are not.
+///
+/// # Errors
+///
+/// [`EdgesUnread::Finding`] for a decision that escalated or an edge the
+/// lane does not read; [`EdgesUnread::NotOne`] where it finds no run and
+/// did not settle that what it found is all of their meeting.
+pub(crate) fn edges_are_one_path<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> Result<bool, EdgesUnread> {
+    if edge_is_line(body, a) && edge_is_line(body, b) {
+        return Ok(true);
+    }
+    let [x, y] = ordered(a, b);
+    let mut errors = Vec::new();
+    match curved::interior_meetings(body, (x, y), MeetingAsked::Whether, band, &mut errors) {
+        None => Err(first_finding(errors)),
+        Some((all, _)) if all.iter().any(|m| m.overlap) => Ok(true),
+        Some((_, true)) => Ok(false),
+        Some((_, false)) => Err(EdgesUnread::NotOne),
     }
 }
 
@@ -29896,6 +29926,38 @@ mod edges_meet_rows {
             "an unsettled meeting names no point: {}",
             said(read, |e| if e == arc { "arc" } else { "line" })
         );
+        assert!(
+            matches!(
+                super::edges_are_one_path(&body, (arc, chord), band()),
+                Err(EdgesUnread::NotOne)
+            ),
+            "nor says whether the two are one path"
+        );
+    }
+
+    /// **One path, another, and neither known are three answers**
+    /// ([`super::edges_are_one_path`]): the two halves of a circle are two
+    /// paths, one half twice is one, in either order, and a pair with a key
+    /// the body does not hold is not read.
+    #[test]
+    fn the_halves_of_a_circle_are_two_paths_and_a_half_twice_is_one() {
+        use core::f64::consts::PI;
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let mut body = Body::<f64>::new();
+        let half = lone(&mut body, &circle, (0.0, PI));
+        let again = lone(&mut body, &circle, (0.0, PI));
+        let other = lone(&mut body, &circle, (PI, 2.0 * PI));
+        let read = |a, b| super::edges_are_one_path(&body, (a, b), band());
+        for (a, b, one) in [(half, again, true), (half, other, false)] {
+            assert_eq!(read(a, b).unwrap(), one);
+            assert_eq!(read(b, a).unwrap(), one);
+        }
+        assert!(read(half, EdgeKey::default()).is_err());
     }
 
     /// **A crossing is where the reading placed it.** Two lone edges
