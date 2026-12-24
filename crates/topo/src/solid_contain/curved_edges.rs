@@ -101,7 +101,7 @@ enum Folded<T> {
 /// In order: passages wholly behind the ray's start read nothing
 /// ([`super::edge_gap::start`]); passages past the band of each other are
 /// two places, a graze at each, and passages not read past or within it
-/// set the ray aside; one place straddling the start is a graze; an
+/// set the ray aside, on an unplaced gap where one has it; one place straddling the start is a graze; an
 /// unplaced gap sets the ray aside; and the edge is met, by a zero gap
 /// where one is.
 fn fold<N: geom_core::decision::Names, T: Decide>(
@@ -125,7 +125,10 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         match geom_core::k_stats::decide_past(rows.order(), spread, band) {
             Ok(BandSide::Past) => return Folded::Grazes(vec![lo, hi]),
             Ok(BandSide::Within(_)) => {}
-            Err(diag) => return Folded::SetAside(N::erase(diag)),
+            Err(spread) => {
+                let gap = found.iter().find_map(|(_, gap)| gap.as_ref().err());
+                return Folded::SetAside(gap.copied().unwrap_or_else(|| N::erase(spread)));
+            }
         }
     }
     let at = geom::mid_param(lo, hi);
