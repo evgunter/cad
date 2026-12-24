@@ -6068,6 +6068,16 @@ impl RegionMemo {
         if c.capped {
             return CellRegion::Undecided;
         }
+        #[cfg(test)]
+        if let Some(off) =
+            OFF_POSED_FACE.with_borrow(|off| off.as_ref().map(|f| f(w.face, (c.u, c.v))))
+        {
+            return if off {
+                CellRegion::Outside
+            } else {
+                CellRegion::Undecided
+            };
+        }
         let region = match w.region {
             Region::Whole => CellRegion::Inside,
             Region::Trimmed => match w.body.face(w.face).map(|f| f.surface()) {
@@ -11562,6 +11572,65 @@ mod image_end_rows {
             "and is the hull of the joint's three values, no wider"
         );
     }
+}
+
+/// Whether a chart rectangle holds no point of a posed face ([`walked`]).
+#[cfg(test)]
+type OffFace = Box<dyn Fn(FaceKey, ParamRect) -> bool>;
+
+#[cfg(test)]
+thread_local! {
+    /// What [`walked`] reads its posed faces' regions off, in place of the
+    /// body they have none of.
+    static OFF_POSED_FACE: core::cell::RefCell<Option<OffFace>> =
+        const { core::cell::RefCell::new(None) };
+}
+
+/// **The gate's walk over one pair of posed faces of one body**, each its
+/// carrier, its boundary and its window: the injectivity question under
+/// `budgets` and the gate's stall policy. No body stands behind them, so `off`
+/// says which rectangles hold no point of a face, as the region reader would
+/// of a body.
+#[cfg(test)]
+pub(crate) fn walked(
+    faces: [(FaceKey, Surface<Interval>, Boundary, ParamRect); 2],
+    off: OffFace,
+    budgets: Budgets,
+    band: Band,
+) -> BoundReport<()> {
+    OFF_POSED_FACE.set(Some(off));
+    let body = Body::<f64>::default();
+    let pair = (faces[0].0, faces[1].0);
+    let of = faces
+        .into_iter()
+        .map(|(face, surface, boundary, (u, v))| Window {
+            face,
+            record: crate::SurfaceKey::default(),
+            cap: None,
+            region: Region::Trimmed,
+            surface: surface.with_rect_memo(),
+            placed: None,
+            u,
+            v,
+            singular: Vec::new(),
+            body: &body,
+            boundary,
+            named: Named::default(),
+            allowance: crate::cover::RowAllowance::none(),
+            poses: injective::FacePoses::default(),
+        })
+        .collect();
+    let windows = Windows { of, asked: None }.asking([pair]);
+    let sweep = Sweep {
+        bound: ClearanceBound::StrictlyPositive,
+        band,
+        budgets,
+    };
+    let report = sweep.run_at(AtStall::Walks, &windows, &windows, true, |_| {
+        Err("no witness is sought".into())
+    });
+    OFF_POSED_FACE.set(None);
+    report
 }
 
 #[cfg(test)]
