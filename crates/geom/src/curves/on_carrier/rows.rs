@@ -339,7 +339,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == FootRead::Nearer.key()),
+            .any(|e| e.predicate() == FootRead::Nearer.erased()),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -348,7 +348,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
             .recorded()
             .escalations
             .iter()
-            .filter(|e| e.predicate().starts_with(CarrierRead::Piece.key()))
+            .filter(|e| e.predicate() == CarrierRead::Piece.erased())
             .count();
         assert_eq!(
             name(read),
@@ -459,7 +459,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
     let got = foot.on_carrier(band());
     assert!(
-        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.key())),
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.erased())),
         "{got:?}"
     );
 }
@@ -1178,7 +1178,7 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
         "off",
         "the centre is off the circle at Interval"
     );
-    let off = vec![(CarrierRead::On.key(), geom_core::Sign::Positive)];
+    let off = vec![(CarrierRead::On.erased(), geom_core::Sign::Positive)];
     assert_eq!(logged(&at_f64), off, "the answer, once, at f64");
     assert_eq!(logged(&at_box), off, "the answer, once, over a box");
     assert!(
@@ -1392,7 +1392,12 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
     let at = |x: Boxed, y: f64, z: f64| Point3::new(x, f(y), f(z));
     let up = Vec3::new(f(0.0), f(0.0), f(1.0));
     let along = Vec3::new(f(1.0), f(0.0), f(0.0));
-    let line = |origin, dir| Curve3::line(origin, UnitVec3::new(dir, "rows", band()).unwrap());
+    let line = |origin, dir| {
+        Curve3::line(
+            origin,
+            UnitVec3::new(dir, geom_core::test_support::StandIn::Reading, band()).unwrap(),
+        )
+    };
     let budget = SymBudget {
         max_terms: 64,
         max_degree: 8,
@@ -1481,7 +1486,11 @@ fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
 /// escalations' names.
 fn recorded<R>(
     work: impl FnOnce() -> R,
-) -> (R, Vec<(&'static str, geom_core::Sign)>, Vec<&'static str>) {
+) -> (
+    R,
+    Vec<(geom_core::Predicate, geom_core::Sign)>,
+    Vec<geom_core::Predicate>,
+) {
     let (got, run) = geom_core::scope::detached(work);
     let log = run.recorded();
     (
@@ -1505,15 +1514,15 @@ fn a_points_place_on_its_carrier_is_recorded_once() {
         Point3::new(0.0, 0.0, 0.0),
         crate::stated_direction(Vec3::unit_x()),
     );
-    let on = vec![(CarrierRead::On.key(), Sign::Zero)];
-    let off = vec![(CarrierRead::On.key(), Sign::Positive)];
+    let on = vec![(CarrierRead::On.erased(), Sign::Zero)];
+    let off = vec![(CarrierRead::On.erased(), Sign::Positive)];
     for (bands, answer, escalates) in [(0.5, on, 0), (30.0, off, 0), (5.0, vec![], 1)] {
         let q = Point3::new(2.0, bands * ZERO, 0.0);
         let (_, verdicts, escalations) = recorded(|| line.on_carrier(q, 0.0, band()));
         assert_eq!(verdicts, answer, "{bands} zeros off");
         assert_eq!(
             escalations,
-            vec![CarrierRead::On.key(); escalates],
+            vec![CarrierRead::On.erased(); escalates],
             "{bands} zeros off"
         );
     }
@@ -1527,14 +1536,18 @@ fn a_points_place_on_its_carrier_is_recorded_once() {
     let foot = boxed_slant.foot(boxed(q, 0.5 * ZERO), zero, band());
     let gap = geom_core::Margin::of(foot.gap());
     assert!(
-        geom_core::k_stats::decide("test_gap", gap, band()).is_err(),
+        geom_core::k_stats::decide(geom_core::test_support::StandIn::Reading, gap, band()).is_err(),
         "the gap is undecided over the box: {:?}",
         foot.gap()
     );
     let (got, verdicts, escalations) = recorded(|| foot.on_carrier(band()));
     assert_eq!(name(got), "off");
-    assert_eq!(verdicts, vec![(CarrierRead::On.key(), Sign::Positive)]);
-    assert_eq!(escalations, Vec::<&str>::new(), "no reading's escalation");
+    assert_eq!(verdicts, vec![(CarrierRead::On.erased(), Sign::Positive)]);
+    assert_eq!(
+        escalations,
+        Vec::<geom_core::Predicate>::new(),
+        "no reading's escalation"
+    );
 }
 
 /// **Two restarts of one question answer at one place, whatever pieces
@@ -1573,8 +1586,8 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
         assert_eq!(
             f64_log,
             [
-                (CarrierRead::On.key(), geom_core::Sign::Zero),
-                (CarrierRead::OnRestarted.key(), geom_core::Sign::Positive),
+                (CarrierRead::On.erased(), geom_core::Sign::Zero),
+                (CarrierRead::OnRestarted.erased(), geom_core::Sign::Positive),
             ],
             "the record says a restart answered"
         );
@@ -1728,7 +1741,7 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
     );
     assert_eq!(
         verdicts,
-        [(CarrierRead::Unwalked.key(), geom_core::Sign::Zero)]
+        [(CarrierRead::Unwalked.erased(), geom_core::Sign::Zero)]
     );
     assert!(escalations.is_empty(), "{escalations:?}");
 }
@@ -1742,8 +1755,8 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
 #[test]
 fn the_search_for_a_foot_leaves_nothing_on_the_record() {
     use geom_core::{Interval, Sign};
-    let on = [(CarrierRead::On.key(), Sign::Zero)];
-    let off = [(CarrierRead::On.key(), Sign::Positive)];
+    let on = [(CarrierRead::On.erased(), Sign::Zero)];
+    let off = [(CarrierRead::On.erased(), Sign::Positive)];
     for (c, t) in [(ellipse(3.0, 1.0), 1.2), (spiric(), 0.8), (spline(), 0.35)] {
         let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
         for (bands, want) in [(0.2, on), (30.0, off)] {

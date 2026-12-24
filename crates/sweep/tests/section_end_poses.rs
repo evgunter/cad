@@ -15,7 +15,7 @@
 //!
 //! (A frustum's rim vertex and a box face passing the seam vertex at the
 //! band's edge are read upstream now, against the section they end:
-//! `vertex_section_side`.)
+//! `topo::VertexSectionRead::Side`.)
 //!
 //! Each refuses typed with its lever, and the lever builds: the vertex
 //! moved onto the plane or clearly off it; the plane square or clearly
@@ -153,18 +153,15 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
             )) => {
                 let text = e.render(geom_brep::recourse::Reading::Build);
                 let pin = matches!(
-                    e,
-                    JoinError::SectionEndEscalated { ref diag, .. }
-                        if matches!(
-                            diag.predicate,
-                            Some(
-                                "carrier_endpoint_start"
-                                    | "carrier_endpoint_end"
-                                    | "carrier_on_surface_1"
-                                    | "carrier_on_surface_2"
-                            )
-                        )
-                );
+                                    e,
+                                    JoinError::SectionEndEscalated { ref diag, .. }
+                                        if matches!(
+                                            diag.decided::<geom_brep::CertifyRead>(),
+                 Some(
+                 geom_brep::CertifyRead::EndpointStart | geom_brep::CertifyRead::EndpointEnd | geom_brep::CertifyRead::OnSurface1 | geom_brep::CertifyRead::OnSurface2
+                )
+                                        )
+                                );
                 if !text.starts_with(SQUARE) || !text.ends_with(SQUARE_LEVER) || !pin {
                     wrong.push(format!("{tag}: reads otherwise: {e:?}: {text}"));
                 }
@@ -243,7 +240,7 @@ const OPS: [(&str, Op); 3] = [
 /// runs along, and that tilt, levered across the operation's region
 /// (about `2.03·t`), reads in band of the face holding the axis, so the
 /// pair's section, two rulings or a conic, is undecided
-/// (`pc_axis_plane_parallel`) before any end is read on the face read
+/// (`geom_brep::SectionPoseRead::PlaneCylinderParallel`) before any end is read on the face read
 /// square, with the margin each reads. Every other pose and order
 /// refuses as the face read square.
 const WALL_FIRST: [(f64, &str, &str); 6] = [
@@ -343,7 +340,8 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
                             ),
                         diag,
                     }) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
-                        && diag.predicate == Some("pc_axis_plane_parallel") => {}
+                        && diag.predicate
+                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key()) => {}
                     Err(e @ BooleanError::Join(_))
                         if wall_first.is_none()
                             && matches!(
@@ -436,7 +434,7 @@ fn axial_split(
 ///
 /// Their result's face meets the rim (`v` = 0 or 1) where the section
 /// ellipse's height channel, of amplitude `1/θ ≈ 3333`, ends in a
-/// cancellation of terms of `3e3`, and `props_chart_junction_closed`
+/// cancellation of terms of `3e3`, and `geom_brep::ChartLoopRead::JunctionClosed`
 /// charges both ends' widths as gap against the `3ε` slack. Until PR
 /// 10032 that gap's width put it in band and the result escalated there
 /// with its points agreeing
@@ -510,7 +508,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         topo::ValidationError::Pcurve { finding }
                             if crate::common::frame_cost::pcurve_escalates(
                                 finding,
-                                "pcurve_map_residual",
+                                geom_brep::EnvelopeRead::MapResidual.key(),
                                 margin,
                             )
                     ))
@@ -805,7 +803,7 @@ fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<
                 Err(BooleanError::Join(j))
                     if h == 0.0
                         && matches!(j.error(), JoinError::RingHoming(e)
-                            if format!("{e:?}").contains("point_in_loop_plane")) => {}
+                            if format!("{e:?}").contains(topo::LoopRead::Plane.key())) => {}
                 got => wrong.push(format!("{tag}: got {:?}", got.err())),
             }
         }

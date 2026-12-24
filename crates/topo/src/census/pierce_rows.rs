@@ -3,6 +3,7 @@
 //! arc, or through a boundary vertex; an edge in a far-origined plane;
 //! and the span's height and clearance.
 use super::*;
+use crate::census::CensusRead;
 use geom_core::Interval;
 
 /// The edge grazes the cap plane `z = 1` and crosses it at `x = 0.5`,
@@ -283,7 +284,7 @@ fn refused_by_the_span(got: Found, rows: &[&str]) -> bool {
         && !rows.is_empty()
         && rows
             .iter()
-            .all(|r| *r == "pm_census_ef_pierce_span_straddle")
+            .all(|r| *r == CensusRead::PierceSpanStraddle.key())
 }
 
 /// **A crossing far from a face's curved edge is read a pierce at both
@@ -404,7 +405,7 @@ fn a_curved_edge_meeting_one_half_of_the_span_is_not_read_clear() {
 /// the cap; the refusal is the price of a bound read from one point.
 ///
 /// The clearance is decided in band, so the refusal is that decision's
-/// own escalation (`pm_census_ef_pierce_curve_clear`), kept by
+/// own escalation (`CensusRead::PierceCurveClear`), kept by
 /// `span_clear_as`'s ladder (PR 6739's review, F1). Before, an undecided
 /// clearance read as "not clear", and the census refused on the span's
 /// straddle row instead.
@@ -440,7 +441,7 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     );
     let (got, rows) = half_disc_read::<f64>(centre, radius, origin, (x, y));
     assert!(
-        got == Found::Refused && rows == ["pm_census_ef_pierce_curve_clear"],
+        got == Found::Refused && rows == [CensusRead::PierceCurveClear.key()],
         "read {got:?}, refused by {rows:?}"
     );
 }
@@ -704,7 +705,7 @@ fn a_span_standing_past_its_reach_off_the_plane_is_refused_by_its_height() {
             && !rows.is_empty()
             && rows
                 .iter()
-                .all(|r| r.starts_with("pm_census_ef_pierce_height")),
+                .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
         "a span reaching {reach}ε read {got:?}, refused by {rows:?}"
     );
     let (reach, got, _) = read(21.0);
@@ -751,7 +752,7 @@ fn a_spans_reach_counts_the_band_and_the_slope() {
                 && !rows.is_empty()
                 && rows
                     .iter()
-                    .all(|r| r.starts_with("pm_census_ef_pierce_height")),
+                    .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
             "h = {height}ε, σ = {slope}: read {read:?}, refused by {rows:?}"
         );
     }

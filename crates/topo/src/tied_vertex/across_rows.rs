@@ -23,7 +23,7 @@ fn band() -> Band {
 fn about<T: Decide>(x: T, want: f64) -> bool {
     let band = Band::new(1e-3, 1e-2).unwrap();
     let off = geom_core::Margin::of(x - T::from_f64(want));
-    crate::validate::decide("tied_vertex_ray", off, band) == Ok(geom_core::Sign::Zero)
+    crate::validate::decide(super::TiedVertexRead::Ray, off, band) == Ok(geom_core::Sign::Zero)
 }
 
 /// `body` moved by `map`, a rigid motion.
@@ -449,7 +449,7 @@ fn a_tie_across_a_record_moves_with_the_body() {
     let mirror =
         crate::Reflection::across(Point3::new(0.1, 0.2, 0.3), Vec3::new(2.0, -1.0, 0.5), tol())
             .unwrap();
-    let mirrored = crate::mirror_body(&body, &mirror, tol()).unwrap();
+    let mirrored = crate::mirror_body(&body, &mirror, geom_core::Tol::witness()).unwrap();
     let reads = [
         ("turned", placed(&body, &turn), held.turned(&turn)),
         (

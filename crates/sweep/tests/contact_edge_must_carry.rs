@@ -426,7 +426,7 @@ fn in_band_refusal(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> B
             };
             assert_eq!(
                 source.predicate,
-                Some("tangent_second_order"),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "{what}: the escalation names the metered predicate"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
@@ -739,7 +739,7 @@ fn corner_arc_pairs(out: &Filleted<f64>) -> usize {
 
 /// **What the rule costs a contact edge on the K stream**: the
 /// description pass spends `CERT_SAMPLES − 2` samples of
-/// `tangent_second_order` per contact edge in the rule, and the
+/// `geom_brep::WedgeRead::SecondOrder` per contact edge in the rule, and the
 /// certification door then re-asks the same question at the same
 /// stations for the stored `TangentIntersection` — the rod's four
 /// trimlines spend `4 × (7 + 7)` beside the door's finish
@@ -769,15 +769,18 @@ fn each_contact_edge_spends_the_rules_stations_once_beside_the_certificates() {
     });
     let spent = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == "tangent_second_order")
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
     let contact = intrinsic_edges(&out.body);
     assert_eq!(
         contact, 4,
         "the rod's four trimlines store the intrinsic tangency"
     );
-    let finish =
-        crate::contact_edge_must_carry::finish_spend(&out.body, "tangent_second_order", tol());
+    let finish = crate::contact_edge_must_carry::finish_spend(
+        &out.body,
+        geom_brep::WedgeRead::SecondOrder.erased(),
+        tol(),
+    );
     assert_eq!(
         finish,
         contact * 2 * interior,
@@ -864,7 +867,7 @@ fn the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval() {
 #[cfg(feature = "probe")]
 pub(crate) fn finish_spend(
     body: &Body<geom_core::Probe>,
-    predicate: &str,
+    predicate: geom_core::Predicate,
     tol: geom_core::Tol,
 ) -> usize {
     geom_core::k_stats::start_recording();

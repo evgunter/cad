@@ -2,10 +2,16 @@
 id: a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body
 kind: issue
 title: A line tangent to a rim circle at a tied point refuses typed (EdgeMeetingTangent): the faces part to second order, and the shared-vertex departure reads first order
-status: open
+status: closed
 opened: 2026-12-17
 priority: P1
+closed: 2026-12-23
+branch: embedgate/tangent-tie
 ---
+
+**Closed by `embedgate/tangent-tie`.** The tie brings how the two edges part each way along their tangent (`tied_vertex::read_meeting`, `rest_facts::MeetingPart`), with the distance between their two points at the meeting counted against it, and each face takes the two as ordinary ties between the cut pieces (`clearance::boundary_of`). The first witness reads `Embedded` (`record_ties::a_tangent_on_a_drums_rim_is_shared_by_its_parting`). The finding below is as it stood.
+
+**What the census's 15 tests do now.** Every tangent meeting in them ties, and none is freed by this alone. All 15 next refuse `BoundaryCrossesItselfUndecided { why: Curved(Unreadable) }`: tier 3′'s link at a planar face that holds both edges at the point (`tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face`). Behind that each holds a `FaceFace` record, and `a_bridges_minted_edges_meeting_is_quiet_under_its_gap` an edge along a curved face too (`EdgeFaceOffPlanes`).
 
 ## Finding
 

@@ -24,6 +24,6 @@ Reported by the implementer of PR 9771, who ran the K sweep locally: the same th
 **Leads, none of them bisected.**
 - **`review_s2_probe`:** PR 9017 (merged 2026-12-19 12:15Z, inside the window) added `fillet_half_turn` to `crates/profile/src`, so the pin is probably stale. Whether the sequence is still the same for two radii is the row's real claim: the assertion before it, `c == d`, passes.
 - **`dump_k_samples`:** a decision reaches a shipped path without a name. The CSV's `shape` column would say which body; print it before the assertion.
-- **`must_carry_rule`:** three decisions more on the out-of-lane pair, from a merge in `crates/topo/src` or `crates/geom-brep/src` between the two heads.
+- **`must_carry_rule`:** three decisions more on the out-of-lane pair, from a merge in `crates/topo/src` or `crates/geom-brep/src` between the two heads. They are one `contact_touch` and two `contact_ruling_apex`, the contact reader's (`crates/geom-brep/src/contact.rs`); the arm, wedge and second-order counts are as pinned.
 
 **Done when** the three rows are green, or re-pinned with the reason, and the nightly's `k-lint (dev-probe)` row writes its dumps again.

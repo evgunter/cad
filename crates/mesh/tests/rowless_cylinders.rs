@@ -148,11 +148,7 @@ const BEYOND_THE_BOUNDARY: [(&str, f64, usize, &str); 4] = [
 fn a_cut_wall_is_its_boundary_points_alone() {
     for delta in [1e-1, 1e-2, 1e-3] {
         for (what, body) in walls() {
-            let counts = counts(
-                what,
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-                delta,
-            );
+            let counts = counts(what, &body, delta);
             holds(what, delta, &counts, |_| true);
             let want = BEYOND_THE_BOUNDARY
                 .iter()
@@ -166,20 +162,9 @@ fn a_cut_wall_is_its_boundary_points_alone() {
         }
         for tilt in [0.05, 0.3, 0.8, 1.25, 1.35] {
             let what = format!("a wall cut on a tilt {tilt}");
-            holds(
-                &what,
-                delta,
-                &counts(
-                    &what,
-                    &topo::test_support::finished(
-                        "the body",
-                        tilted(tilt),
-                        geom_core::Tol::witness(),
-                    ),
-                    delta,
-                ),
-                |p| p == 0,
-            );
+            holds(&what, delta, &counts(&what, &tilted(tilt), delta), |p| {
+                p == 0
+            });
         }
     }
 }
@@ -225,11 +210,7 @@ fn two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction() {
     ] {
         let what = format!("two holes, r {r}, h {h}, gap {gap}");
         let body = two_holes(r, h, gap, delta);
-        let counts = counts(
-            &what,
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            delta,
-        );
+        let counts = counts(&what, &body, delta);
         let total: usize = counts.iter().map(|c| c.p).sum();
         holds(&what, delta, &counts, |_| true);
         assert_eq!(

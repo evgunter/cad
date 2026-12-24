@@ -182,7 +182,7 @@ fn a_covered_cone_reads_its_pose() {
 /// plane touching the generator `x = z` of the cone of half-angle `π/4`
 /// from outside at `(1, 0, 1)`. Its form has a second harmonic, so the
 /// pose hands it to the ladder, whose walk reads its side in band at the
-/// touch (`conic_quadric_sub_side`); under the cover, which rules out a
+/// touch (`geom_brep::ConicQuadricRead::SubSide`); under the cover, which rules out a
 /// crossing, that is a touch, read by the covered rung's ends and interior.
 /// Mutant: a method's sign in band read as the coincidence's refusal, red.
 #[test]

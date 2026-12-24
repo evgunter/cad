@@ -297,7 +297,7 @@ fn posture(
         }
         Err(PcurveMintError::Escalated { cause, .. }) => {
             assert!(
-                cause.predicate.is_some_and(|p| p.contains("pcurve_iso")),
+                cause.decided::<geom_brep::IsoImageRead>().is_some(),
                 "{row}: only the iso picks may escalate here: {cause:?}"
             );
             MintPosture::Escalated

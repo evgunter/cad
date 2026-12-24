@@ -1329,6 +1329,16 @@ fn a_boss_typed_by_value_stays_when_the_radius_moves() {
 /// The largest coordinate `axis` of `node`'s vertices, at `f64`, of a
 /// profile's sweep `up` along its own `z`.
 fn swept_max(doc: ProfileDoc, profile: RecipeNodeId, axis: usize) -> f64 {
+    swept_max_by(eval, doc, profile, axis)
+}
+
+/// [`swept_max`] with the evaluation `run` makes.
+fn swept_max_by(
+    run: impl FnOnce(&ProfileDoc) -> Evaluation<f64>,
+    doc: ProfileDoc,
+    profile: RecipeNodeId,
+    axis: usize,
+) -> f64 {
     let (doc, swept) = fixture::insert(
         doc,
         Node::Extrude {
@@ -1336,7 +1346,7 @@ fn swept_max(doc: ProfileDoc, profile: RecipeNodeId, axis: usize) -> f64 {
             distance: len(0.125),
         },
     );
-    let ev = eval(&doc);
+    let ev = run(&doc);
     assert!(
         ev.node_error(swept).is_none(),
         "the swept profile builds: {:?}",
@@ -1545,6 +1555,8 @@ fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
     );
     let ev = eval(&doc);
     let tube = face(&ev, ring, SurfaceKind::Torus);
+    // Each profile is drawn on the one ring, read from this memo.
+    let over_ring = |doc: &ProfileDoc| fixture::run_with_prior(doc, &ev);
     let axial =
         editor_core::test_support::axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let across = |crossing| {
@@ -1570,7 +1582,7 @@ fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
             let (doc, profile) =
                 drawn_on(doc.clone(), ring, &frame, tube.clone(), across(crossing));
             near(
-                swept_max(doc, profile, 0),
+                swept_max_by(over_ring, doc, profile, 0),
                 x,
                 &format!("{plane}: {crossing:?}"),
             );
@@ -1578,7 +1590,7 @@ fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
         let third = nth(TracePassage::Enter, 3);
         let (doc, profile) = drawn_on(doc.clone(), ring, &frame, tube.clone(), across(third));
         assert_eq!(
-            trace_refusal(&eval(&doc), profile).fault,
+            trace_refusal(&over_ring(&doc), profile).fault,
             TraceStepFault::NoSuchCrossing {
                 crossing: third,
                 found: 2
