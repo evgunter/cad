@@ -5656,8 +5656,8 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
         let cover = crate::cover::face_cover(body, f, band).ok()?;
         let above = geom_brep::extent::cover_run_from(&cover, p, dir);
         // cover-reader: namesake — points of the face's own boundary, read off its edges and not its cover: a run it has, from below
-        let below = crate::cover::boundary_support_below(body, f, dir)?;
-        Some((below - dir.dot(p - Point3::origin()), above))
+        let below = crate::cover::boundary_support_below(body, f, p, dir)?;
+        Some((below, above))
     };
     type Run<T> = (T, geom_core::Lever<T>);
     let lesser = |a: Run<T>, b: Run<T>| (a.0.min(b.0), a.1.min(b.1));
@@ -8980,11 +8980,8 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
     // does not read as one carrier, so dropping it loses nothing.
     let axial = |f, origin: Point3<T>, axis: Vec3<T>| {
         // cover-reader: refuses — each cylinder face's cover's range along the first's axis is its axial span: a looser span overlaps where the faces are apart and sends the pair to Door 1
-        let (lo, hi) = crate::cover::face_cover(body, f, band)
-            .ok()?
-            .range_along(axis);
-        let base = (origin - Point3::origin()).dot(axis);
-        Some((lo - base, hi - base))
+        let cover = crate::cover::face_cover(body, f, band).ok()?;
+        Some(cover.range_along(origin, axis))
     };
     let mut out = CurvedSameSide::default();
     for (i, &fa) in cands.every_face.iter().enumerate() {
@@ -9951,8 +9948,8 @@ pub(crate) fn face_reach_in<T: geom_brep::ScalarLanes>(
         .map(|cover| cover.box_in(frame))
 }
 
-/// **How far a face reaches along `aim`**: bounds on `x·â` over the
-/// face, its cover met with its own range along the aim
+/// **How far a face reaches from `at` along `aim`**: bounds on
+/// `(x − at)·â` over the face, its cover met with its own range along the aim
 /// ([`crate::cover::face_cover_toward`]). `None` for a face with no
 /// cover.
 ///
@@ -9963,12 +9960,12 @@ pub(crate) fn face_reach_toward<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: crate::entity::FaceKey,
     band: Band,
-    aim: geom_core::UnitVec3<T>,
+    (at, aim): (Point3<T>, geom_core::UnitVec3<T>),
 ) -> Option<(T, T)> {
     // cover-reader: refuses — the face's aimed cover's range along its aim, which the split gate reads against its plane: a looser range reaches the plane and refuses the cut by kind, never a wrong clear
     crate::cover::face_cover_toward(body, f, band, aim)
         .ok()
-        .map(|cover| cover.range_along(aim.get()))
+        .map(|cover| cover.range_along(at, aim.get()))
 }
 
 /// The touch lane's recourse for a designed contact it cannot read yet.

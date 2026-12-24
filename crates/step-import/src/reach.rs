@@ -127,17 +127,16 @@ impl Reach {
         self.0.distance_range(&Site::Point(at)).1
     }
 
-    /// The least and greatest `q · dir` over the region's points `q`.
-    pub(crate) fn along(&self, dir: Vec3<f64>) -> (f64, f64) {
-        self.0.range_along(dir)
+    /// The least and greatest `(q − at) · dir` over the region's points `q`.
+    pub(crate) fn along(&self, at: Point3<f64>, dir: Vec3<f64>) -> (f64, f64) {
+        self.0.range_along(at, dir)
     }
 
     /// The two points of `line` (its direction unit) at the ends of the
     /// region's extent along it.
     pub(crate) fn ends_on(&self, line: geom::Line<f64>) -> [Point3<f64>; 2] {
-        let (lo, hi) = self.along(line.dir.get());
-        let at = |s: f64| line.at(s - line.dir.get().dot(line.origin - Point3::origin()));
-        [at(lo), at(hi)]
+        let (lo, hi) = self.along(line.origin, line.dir.get());
+        [line.at(lo), line.at(hi)]
     }
 
     /// **How far apart two axes stand where the region is**: the farthest
@@ -154,7 +153,7 @@ impl Reach {
     /// The middle of the region's box in the world axes.
     pub(crate) fn centre(&self) -> Point3<f64> {
         let mid = |dir: Vec3<f64>| {
-            let (lo, hi) = self.along(dir);
+            let (lo, hi) = self.along(Point3::origin(), dir);
             geom::mid_param(lo, hi)
         };
         Point3::new(
@@ -229,7 +228,7 @@ mod tests {
             band_seams: std::collections::BTreeSet::new(),
         };
         let reach = Reach::of(&solid, [0]).expect("the cap has a region");
-        let (_, top) = reach.along(z);
+        let (_, top) = reach.along(Point3::origin(), z);
         assert!(top >= 1.0 - 1e-12, "the pole is in the cap's region: {top}");
         let run = faces_run(&solid, &[0]).unwrap();
         let rim = 2.0 * 0.19_f64.sqrt();

@@ -204,7 +204,11 @@ pub(crate) fn printed_on_segment(spec: &EdgeSpec, (a, b): (Point3<f64>, Point3<f
     let site = geom::cover::Site::Line(geom::Line::chord(at(a), at(b)).0);
     let across = cover.distance_range(&site).1;
     let [dx, dy, dz] = sub(pt(b), pt(a));
-    segment_reach(across, cover.range_along(Vec3::new(dx, dy, dz)), (a, b))
+    segment_reach(
+        across,
+        cover.range_along(at(a), Vec3::new(dx, dy, dz)),
+        (a, b),
+    )
 }
 
 /// A certified upper bound on the distance of the exact point `p` from
@@ -213,15 +217,15 @@ pub(crate) fn printed_on_segment(spec: &EdgeSpec, (a, b): (Point3<f64>, Point3<f
 pub(crate) fn point_segment_sup(p: Point3<f64>, (a, b): (Point3<f64>, Point3<f64>)) -> f64 {
     let d = sub(pt(b), pt(a));
     let across = Interval::point(norm_sup(&cross(&sub(pt(p), pt(a)), &d)));
-    let along = geom_core::interval::dot(&pt(p), &d);
+    let along = geom_core::interval::dot(&sub(pt(p), pt(a)), &d);
     let length = geom_core::interval::norm_sq(&d).sqrt();
     segment_reach(across / length, (along, along), (a, b))
 }
 
 /// **The farthest a region stands from the segment `[a, b]`**: `hypot`
 /// of `across`, its farthest from the segment's line (metres), and how
-/// far its range `along` the unnormalized direction `b − a` runs past
-/// either end, outward. `NaN` where the segment is not certified to have
+/// far its range `along` the unnormalized direction `b − a`, read from
+/// `a`, runs past either end, outward. `NaN` where the segment is not certified to have
 /// a length.
 fn segment_reach(
     across: Interval,
@@ -233,10 +237,9 @@ fn segment_reach(
     if !length2.ends().is_some_and(|l| l.lo() > 0.0) {
         return f64::NAN;
     }
-    let start = geom_core::interval::dot(&pt(a), &d);
     let length = length2.sqrt();
-    let before = certified_hi((Interval::zero() - (lo - start)) / length);
-    let after = certified_hi((hi - start - length2) / length);
+    let before = certified_hi((Interval::zero() - lo) / length);
+    let after = certified_hi((hi - length2) / length);
     let past = max_bound(max_bound(before, after), 0.0);
     certified_hi((Interval::point(certified_hi(across)).sqr() + Interval::point(past).sqr()).sqrt())
 }

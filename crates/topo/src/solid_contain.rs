@@ -2415,7 +2415,6 @@ fn ray_passes_beside<N: geom_core::decision::Names, T: Decide>(
         .map_err(|e| RayFault::Fatal(PointInSolidError::Loop(e)))?;
     let m = normal.cross(d.get());
     let m = m.normalize();
-    let base = (q - Point3::origin()).dot(m);
     let (mut above, mut below) = (None::<T>, None::<T>);
     // Each part's least height above the plane, and least depth below it:
     // a vertex's own, an edge's cover's support either way.
@@ -2424,8 +2423,8 @@ fn ray_passes_beside<N: geom_core::decision::Names, T: Decide>(
         (h, T::zero() - h)
     };
     let edge = |c: &geom::cover::Cover<T>| {
-        let (lo, hi) = c.range_along(m);
-        (lo - base, base - hi)
+        let (lo, hi) = c.range_along(q, m);
+        (lo, T::zero() - hi)
     };
     for (a, b) in verts.into_iter().map(vertex).chain(covers.iter().map(edge)) {
         above = Some(above.map_or(a, |x| x.min(a)));

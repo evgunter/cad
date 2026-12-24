@@ -6336,9 +6336,8 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     // piece's support along `dir`, which holds the boundary and is tight
     // in any frame.
     let offset = |origin: Point3<Interval>, dir: Vec3<Interval>| -> Interval {
-        let (lo, hi) = cover.range_along(dir);
+        let (lo, hi) = cover.range_along(origin, dir);
         Interval::from_bounds(certified_lo(lo), certified_hi(hi))
-            - (origin - Point3::origin()).dot(dir)
     };
     // The boundary's range of a chart parameter that the carrier
     // evaluates as `origin + dir·v`: `Line::param`, correct for any `dir`.
@@ -8404,7 +8403,7 @@ impl Hull {
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
             Self::Part(ref pieces) => part_support(pieces, at),
             Self::Chart(ref cover) => {
-                let (lo, hi) = cover.range_along(n);
+                let (lo, hi) = cover.range_along(Point3::origin(), n);
                 Interval::from_bounds(certified_lo(lo), certified_hi(hi))
             }
             Self::Segment(ref ends) => {

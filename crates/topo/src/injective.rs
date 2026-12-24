@@ -20857,9 +20857,8 @@ fn plane_reading(
         Axis::U => frame.u_ref(),
         Axis::V => frame.v_ref(),
     };
-    let o = (frame.origin() - Point3::origin()).dot(reference);
-    let (lo, hi) = cover.range_along(reference);
-    bounds(lo - o, hi - o)
+    let (lo, hi) = cover.range_along(frame.origin(), reference);
+    bounds(lo, hi)
 }
 
 /// **An iso edge read on a column axis** ([`strip_empty`]): its held

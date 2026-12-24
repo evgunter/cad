@@ -193,7 +193,7 @@ fn a_one_band_sphere_faces_cover_is_its_zone_not_the_ball() {
         let cover = body.face_cover(*face, band).unwrap_or_else(|e| {
             panic!("{name}: the sphere face has a cover: {e:?}");
         });
-        let (below, above) = cover.range_along(Vec3::new(0.0, 1.0, 0.0));
+        let (below, above) = cover.range_along(Point3::origin(), Vec3::new(0.0, 1.0, 0.0));
         assert!(
             (lo - pad..=lo + pad).contains(&below) && (hi - pad..=hi + pad).contains(&above),
             "{name}: the face reads y ∈ [{below}, {above}], its zone is [{lo}, {hi}]"
@@ -278,7 +278,7 @@ fn a_one_band_sphere_faces_cover_holds_the_face_at_either_sense_and_near_its_pol
         ("rod cap", rod, rod_c, 1.0, Point2::new(0.05, 1.0), rod_pole),
     ] {
         let cover = one_sphere_face(name, &body);
-        let (below, above) = cover.range_along(Vec3::new(0.0, 1.0, 0.0));
+        let (below, above) = cover.range_along(Point3::origin(), Vec3::new(0.0, 1.0, 0.0));
         let (lo, hi) = (rim.y.min(pole.y), rim.y.max(pole.y));
         assert!(
             (lo - pad..=lo + pad).contains(&below) && (hi - pad..=hi + pad).contains(&above),
@@ -288,7 +288,10 @@ fn a_one_band_sphere_faces_cover_holds_the_face_at_either_sense_and_near_its_pol
             (rim.y - center.y).atan2(rim.x),
             (pole.y - center.y).atan2(pole.x),
         );
-        let ranges: Vec<_> = dirs.iter().map(|&d| (d, cover.range_along(d))).collect();
+        let ranges: Vec<_> = dirs
+            .iter()
+            .map(|&d| (d, cover.range_along(Point3::origin(), d)))
+            .collect();
         for i in 0..=16 {
             let a = a0 + (a1 - a0) * f64::from(i) / 16.0;
             let (rho, y) = (radius * a.cos(), center.y + radius * a.sin());

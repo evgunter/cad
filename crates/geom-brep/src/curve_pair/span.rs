@@ -999,13 +999,12 @@ impl<'a, T: Decide> Span<'a, T> {
         let Curve3::Line(geom::Line { origin, dir }) = self.carrier else {
             return self.pieces_near(cover, self.rising(), band);
         };
-        let (near, far) = cover.range_along(dir.get());
-        let base = (*origin - Point3::origin()).dot(dir.get());
+        let (near, far) = cover.range_along(*origin, dir.get());
         let reach = band.escalate_width().at::<T>() * dir.get().norm();
         let per = dir.get().norm_squared();
         (
-            self.hold((near - base - reach) / per),
-            self.hold((far - base + reach) / per),
+            self.hold((near - reach) / per),
+            self.hold((far + reach) / per),
         )
     }
 

@@ -3148,8 +3148,8 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         if super::classify::armed(kind) {
             continue;
         }
-        let reach = crate::census::face_reach_toward(body, key, band, plane.normal);
-        if !super::classify::reach_clears_on(reach, plane, side, band) {
+        let reach = crate::census::face_reach_toward(body, key, band, (plane.origin, plane.normal));
+        if !super::classify::reach_clears_on(reach, side, band) {
             return Err((EntityId::Face(key), HalfSpaceReading::Reach));
         }
     }

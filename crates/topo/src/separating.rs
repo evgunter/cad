@@ -348,7 +348,7 @@ fn span_by<T: Decide>(
     for item in items {
         // cover-reader: refuses — a face's cover's span along an axis: looser overlaps where the items are apart, refusing the grant
         let cover = cover(body, item, dir, face_cover)?;
-        let (lo, hi) = cover.range_along(d);
+        let (lo, hi) = cover.range_along(Point3::origin(), d);
         span = Some(span.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
     }
     span

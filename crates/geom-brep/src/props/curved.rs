@@ -3169,7 +3169,6 @@ pub fn require_cone_cap<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     let (sin_a, cos_a) = half_angle.sin_cos();
-    let at_apex = (apex - Point3::origin()).dot(axis.get());
     let mut ends = Vec::new();
     for &edges in loops {
         for e in edges {
@@ -3182,8 +3181,8 @@ pub fn require_cone_cap<T: Decide>(
                 .map_err(|_| PropsError::QuadratureUnsupported {
                     what: "a cone cap edge with no cover over its span",
                 })?
-                .range_along(axis.get());
-            ends.extend([(lo - at_apex) / cos_a, (hi - at_apex) / cos_a]);
+                .range_along(apex, axis.get());
+            ends.extend([lo / cos_a, hi / cos_a]);
         }
         require_cone_conic_spans(edges, band)?;
     }

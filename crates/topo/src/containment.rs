@@ -1874,14 +1874,12 @@ fn certify_plane<T: Decide>(
     // one read; its cause only names which.
     let mut data = Vec::new();
     let off = |p: Point3<T>| Margin::of(geom::plane_offset(origin, normal, p));
-    // Each edge's region off the plane, either way: its cover's range
-    // along the normal, from the plane's own offset.
-    let base = (origin - Point3::origin()).dot(normal);
     for step in &steps {
         let mut margins = vec![off(step.point)];
         if let Some(cover) = step_cover(body, r#loop, step)? {
-            let (lo, hi) = cover.range_along(normal);
-            margins.extend([Margin::of(lo - base), Margin::of(hi - base)]);
+            // The edge's region off the plane, either way.
+            let (lo, hi) = cover.range_along(origin, normal);
+            margins.extend([Margin::of(lo), Margin::of(hi)]);
         }
         let cause = OffPlaneCause::Loop { edge: step.edge };
         data.extend(margins.into_iter().map(|m| (LoopRead::Plane, m, cause)));

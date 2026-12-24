@@ -147,18 +147,10 @@ impl<T: SpanLocate> Chord<T> {
     /// Where the piece runs one way along its chord ([`runs_along`]), its
     /// points' feet on the chord's line lie between its two ends', and the
     /// segment is the chord itself, run on by nothing. Elsewhere the chord
-    /// is run on to where the piece may reach along it, the lesser of two
-    /// readings of its cover at either end:
-    /// - the cover's range along the chord, a difference of supports read
-    ///   from the world's origin. Its rounding is about the distance out
-    ///   times the direction's width, which grows as the piece shrinks, so
-    ///   alone it runs a short piece on past the gap to the edge beside it;
-    /// - how far the cover reaches from each of the piece's own two ends: a
-    ///   point within `R` of `p` lies no farther than `R` along any
-    ///   direction from it, and one within `R'` of `q` no less than `R'`
-    ///   short of it. A piece that turns little reaches from either end
-    ///   about as far as the other, so the two pass the chord's ends by the
-    ///   cube of its length, and by rounding of its own size.
+    /// is run on to its cover's range along it, read from the piece's own
+    /// start ([`Cover::range_along`]). The direction's width grows as the
+    /// piece shrinks, and there it multiplies the cover's own size, not
+    /// the distance to the world's origin.
     fn curved(carrier: &Curve3<T>, (t0, t1): (T, T), cover: Option<Cover<T>>) -> Self {
         let (p, q) = (carrier.eval(t0), carrier.eval(t1));
         let dir = UnitVec3::chord(q - p).0;
@@ -180,16 +172,10 @@ impl<T: SpanLocate> Chord<T> {
                 bulge,
             };
         }
-        let u = line.dir.get();
-        let base = (p - Point3::origin()).dot(u);
-        let (lo, hi) = cover.range_along(u);
-        let long = (q - p).norm();
-        let reach = |from: Point3<T>| cover.range_about(&Around::Point(from)).1;
-        let lo = (lo - base).max(long - reach(q));
-        let hi = (hi - base).min(reach(p));
+        let (lo, hi) = cover.range_along(p, line.dir.get());
         Self {
             a: line.at(lo.min(T::zero())),
-            b: line.at(hi.max(long)),
+            b: line.at(hi.max((q - p).norm())),
             dir,
             bulge,
         }

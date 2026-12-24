@@ -137,8 +137,8 @@ fn off_level(surface: &geom::Surface<Interval>, piece: &Cover<Interval>) -> f64 
 
 /// **How far the region `piece` stands off a plane, from below**: a
 /// plane's distance is affine (`carrier_distance::reach` unbounded), so
-/// over the piece it is the distance at `at` plus the piece's support
-/// along the normal less `at`'s (a line's ends, an arc's harmonic). Zero
+/// over the piece it is the distance at `at` plus the piece's range
+/// along the normal from `at` (a line's ends, an arc's harmonic). Zero
 /// for any other carrier.
 fn off_flat(
     surface: &geom::Surface<Interval>,
@@ -151,11 +151,10 @@ fn off_flat(
     ) else {
         return 0.0;
     };
-    let (down, up) = piece.range_along(n);
-    let base = n.x * at.x + n.y * at.y + n.z * at.z;
+    let (down, up) = piece.range_along(*at, n);
     // An affine form of the piece's points: a clamped bracket's ends are
     // a reading here, the exception `geom::cover::low_end` states.
-    let (low, high) = (lo_signed(d + down - base), hi(d + up - base));
+    let (low, high) = (lo_signed(d + down), hi(d + up));
     if low > 0.0 {
         low
     } else if high < 0.0 {

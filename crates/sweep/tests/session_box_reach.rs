@@ -621,7 +621,9 @@ fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out() {
     let x = Vec3::new(1.0, 0.0, 0.0);
     for (face, _) in home.faces() {
         let kind = topo::readback::face_carrier_kind(&home, face).unwrap();
-        let (lo, hi) = topo::face_cover(&home, face, band).unwrap().range_along(x);
+        let (lo, hi) = topo::face_cover(&home, face, band)
+            .unwrap()
+            .range_along(geom_core::Point3::origin(), x);
         match kind {
             geom::SurfaceKind::Torus => assert!(
                 (lo + 750.0).abs() < 1e-6 && (hi - 750.0).abs() < 1e-6,
@@ -782,7 +784,7 @@ fn an_approximated_cap_reads_its_fits_net() {
     let band = geom_core::Band::linear(tol).unwrap();
     let (lo, hi) = topo::face_cover(&home, cap, band)
         .unwrap()
-        .range_along(Vec3::new(1.0, 0.0, 0.0));
+        .range_along(geom_core::Point3::origin(), Vec3::new(1.0, 0.0, 0.0));
     assert!(
         lo.abs() < 1e-6 && (hi - 2.0).abs() < 1e-6,
         "the fit's net: [{lo}, {hi}]"
