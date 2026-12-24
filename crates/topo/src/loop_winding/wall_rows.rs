@@ -559,6 +559,32 @@ fn moved(rng: &mut Rng, radius: f64, poly: &[P], e: f64, worst: bool) -> Vec<P> 
     now
 }
 
+/// An island between two steep sections over one stretch of azimuth, whose
+/// crests stand a few ε apart along the axis for each unit of their slope:
+/// as far as a plane that holds both ends to ε can put its crest off
+/// another's. `None` as [`thin_island`].
+fn crests(rng: &mut Rng, e: f64) -> Option<Island> {
+    let radius = [1.0, rng.log_uniform(11.0 * e, 1000.0 * e)][rng.below(2)];
+    let half = radius * rng.range(0.01, 0.3);
+    let slope = rng.log_uniform(3.0, 100.0);
+    let rise = [-0.5, 0.5][rng.below(2)] * slope * half;
+    let apart = rng.range(-2.0, 2.0) * slope * e;
+    let island = Island::new(radius, &[[-half, 0.0], [half, 0.0]])
+        .bent(&[rise, rise + apart])
+        .at([rng.range(0.0, TAU), rng.range(-2.0, 2.0)]);
+    carried(&island, e).then(|| stand_off(rng, island, e))?
+}
+
+/// Whether no edge of `island` is a section steep or bent past what its
+/// coefficients hold to a thousandth of ε, which is no curve that a body
+/// carries.
+fn carried(island: &Island, e: f64) -> bool {
+    (0..island.corners.len()).all(|i| match island.edge(i) {
+        Edge::Tilted(Section { c, a, b }) => (c.abs() + a.abs() + b.abs()) * 1e-16 < 1e-3 * e,
+        Edge::Ruling | Edge::Rim => true,
+    })
+}
+
 /// An island with parts between a tenth of ε and thirty ε across, on a wall
 /// of eleven ε to a metre, along the axis or round it, two in three with
 /// vertices and a closing plane that stand off its curves ([`stand_off`]):
@@ -591,12 +617,7 @@ fn thin_island(rng: &mut Rng, e: f64) -> Option<Island> {
         let rises: Vec<f64> = corners.iter().map(|_| bend(rng)).collect();
         Island::new(radius, &corners).bent(&rises).at(at)
     };
-    // A section that is steep or bent past what its coefficients hold to a
-    // thousandth of ε is no curve that a body carries.
-    let held = (0..island.corners.len()).all(|i| match island.edge(i) {
-        Edge::Tilted(Section { c, a, b }) => (c.abs() + a.abs() + b.abs()) * 1e-16 < 1e-3 * e,
-        Edge::Ruling | Edge::Rim => true,
-    });
+    let held = carried(&island, e);
     island.turned = rng.below(2) == 0;
     if held && rng.below(3) > 0 {
         island = stand_off(rng, island, e)?;
@@ -659,17 +680,24 @@ fn is_simple(poly: &[P]) -> bool {
 /// points stand up to 2 ε off the wall and are moved by just under ε at
 /// random and by the worst movement found; where the reader read the island,
 /// the moved one still turns that way. Both readings and refusals are met,
-/// on narrow walls and with a closing that stands off too.
+/// on narrow walls and between two steep crests ([`crests`]) too.
 ///
-/// It reddens where the wall is laid out at its own size, and where the
-/// closing is laid through the run's end and not on its plane.
+/// It reddens where the closing is laid through the run's end and not on its
+/// plane. What the wall's size takes is held by
+/// [`a_narrow_walls_strip_is_held_to_how_far_a_movement_turns_it`].
 #[test]
 fn no_movement_within_eps_turns_over_an_island_that_is_read() {
     let mut rng = fuzz::start("wall_turn_promise");
-    let (mut read, mut narrow, mut off, mut refused) = (0, 0, 0, 0);
-    for i in 0..fuzz::scaled(1200) {
+    let (mut read, mut narrow, mut crested, mut refused) = (0, 0, 0, 0);
+    for i in 0..fuzz::scaled(1600) {
         let e = EPS[i % 3];
-        let Some(island) = thin_island(&mut rng, e) else {
+        let steep = i % 4 == 3;
+        let island = if steep {
+            crests(&mut rng, e).filter(|island| is_simple(&island.sampled(24)))
+        } else {
+            thin_island(&mut rng, e)
+        };
+        let Some(island) = island else {
             continue;
         };
         // The bends can carry an edge past the corner across from it, and
@@ -692,7 +720,7 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
         );
         read += 1;
         narrow += usize::from(island.radius < 20.0 * e);
-        off += usize::from(island.closed_on.is_some());
+        crested += usize::from(steep);
         for k in 0..6 {
             let to = moved(&mut rng, island.radius, &stood, e, k == 0);
             assert!(
@@ -703,8 +731,8 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
         }
     }
     assert!(
-        read > 0 && narrow > 0 && off > 0 && refused > 0,
-        "{read} read, {narrow} on a narrow wall, {off} closed off their ends, {refused} refused"
+        read > 0 && narrow > 0 && crested > 0 && refused > 0,
+        "{read} read, {narrow} on a narrow wall, {crested} between two crests, {refused} refused"
     );
 }
 
@@ -871,9 +899,9 @@ fn a_closing_of_no_length_leaves_the_run_read() {
 /// closed by a steep plane that holds both its end corners to half of ε and
 /// whose section climbs the strip's whole length over one ε of the wall. So
 /// the loop is nowhere 2 ε wide, and a movement by less than ε turns it over
-/// whichever way the section leans.
-/// Red where the section is laid from azimuth to azimuth of the two corners,
-/// which are one, so that it has no length.
+/// whichever way the section leans. Red where the section is laid from
+/// azimuth to azimuth of the two corners, which are one, and nothing joins
+/// it to them, so that the closing has no length.
 #[test]
 fn a_steep_closing_is_charged_its_whole_length() {
     for e in EPS {
