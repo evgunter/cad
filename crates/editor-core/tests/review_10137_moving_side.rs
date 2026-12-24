@@ -5,7 +5,9 @@
 //!
 //! Green on `c911669b1`. On its base `a8726a0f7` the union of the two blocks
 //! flush on both long sides leaves 8 readings open and parts, first at
-//! `EdgePairPose::Parallel`, so that case is a gain of the PR.
+//! `EdgePairPose::Parallel`, so that case was a gain of
+//! that head. At `0ac418388f4` it is red by that one case, as on its base
+//! `52cec5bb217`: 4 readings open there and 8 on the base.
 //!
 //! A `BoxAxis::Varying` holds offsets from the nominal, not values.
 
@@ -30,7 +32,7 @@ use crate::fixture::{insert, len, step};
 fn record<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<(&'static str, Sign, Role)> {
     node.verdicts
         .iter()
-        .map(|v| (v.predicate, v.sign, v.role))
+        .map(|v| (v.predicate.name(), v.sign, v.role))
         .collect()
 }
 

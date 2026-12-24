@@ -128,7 +128,11 @@ Ratings: idiom and structure 4, test quality 4, honesty of docs and comments 4
 
 ## What I ran, and what I didn't
 
-@@RAN@@
+- Both trees, dev profile: the 160 box draws, the 1,300 `f64` chains, and the
+  document row `review_10137_a_flush_block_certifies_over_a_moving_side`
+  (`editor-core`), which is red on both by the one case above.
+- Head only: the 200,000 poses, and `a_block_flush_on_one_whose_side_moves_certifies`,
+  which passes.
 - Rows are on `review/readers-2`, never to be merged, in
   `crates/topo/src/census/review_10137b.rs`: `draws_over_a_box` and
   `chains_at_f64` (ignored, by hand) and
