@@ -279,6 +279,11 @@ numbers with it (`Decide::resting_on`), only in a deferring session:
 - `sym::deferred::rests_or_why` discharges a value's marks, or names one
   that is no identity.
 
+A `Sym` carries a second mark, on which real its number is a reading of
+(`NumberOf`, `sym/scalar.rs`). A `Decide::free_identity` margin's number
+bounds another real than its node, and a value computed from one is read by
+its number alone.
+
 ## Choosing among spellings of one quantity (W1)
 
 **W1 — a spelling is chosen by what its width and its error scale

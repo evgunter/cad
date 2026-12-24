@@ -2950,9 +2950,10 @@ Flagged, NOT fixed here (dispositions):
     for all its copies, and a box scalar reads every copy
     (`finish::Parts::shared`), so on the log the two lanes would part and
     the drive would refuse good leaves.
-  - What it holds off is only definite verdicts that found nothing. An
-    arrival with a pair that found something or escalated is not clean,
-    and the sweeps read its pairs in place, on the log, at every copy. So
+  - What it holds off is only what a pair decided clear leaves off the log
+    anyway (F71). An arrival with a pair that stands, is unread or
+    escalated is not clean, and the sweeps read its pairs in place, on the
+    log, at every copy. So
     a box leaf that cannot decide an own pair still hands the driver its
     escalation, and a lane that called clean what the other did not still
     parts from it.
@@ -2997,6 +2998,43 @@ Flagged, NOT fixed here (dispositions):
   `a_run_through_the_apex_is_read_on_both_nappes`,
   `a_run_beside_the_apex_is_read_by_how_far_it_stands_off` and
   `a_run_on_a_cone_answers_at_interval`.
+
+- **F71** (added by BOXFINISH's clear candidates) every verdict and mark
+  a search takes in reading one candidate its box query handed it, where
+  the candidate is decided clear: the census's pair passes, its
+  backstop's face pairs, and its solid pairs where the box gate alone parts
+  them (`topo/src/census.rs`), the coincident-edge readings
+  a cut asks, check 9's ring pairs (`topo/src/validate.rs`), and the pairs
+  of one loop's edges (`topo/src/loop_crossing.rs`). Each
+  margin is a row of its own above, and still reaches the K stream. What
+  takes them off the log is WHAT the answer is.
+  - The box query passes a pair by without a word. A pair it hands on and
+    the pass then decides clear is the same answer, found later.
+  - Which pairs it hands on depends on the parameter box's width by
+    construction, so a clear pair's verdicts would be rows a wide leaf has
+    and its `f64` witness cannot.
+  - Over a leaf, clear is decided for every member. A pair clear at the
+    witness and not at some member is undecided or not clear over the leaf,
+    so it stays on the leaf's record.
+  - A pair that stands opens its verdicts with its name, which the
+    certificate compares. So a pair that stands in one run and is clear in
+    the other is a question that turned, and it is named as one.
+  - A pair no reading decided says so in its name. Unread over a leaf and
+    not at the witness, it splits the leaf, as an escalation does.
+
+  **Carried as `k_stats::read_candidate`**, which keeps the record wherever
+  the pass does not answer `CandidateRead::Clear` or an escalation was
+  recorded. Beside it, one reading goes off the log whole
+  (`k_stats::unlogged`): the faces' own reading of whether an opposed planar
+  pair whose area the region door does not read is apart
+  (`topo/src/census.rs`'s `opposed_area`). Where it is, the pair is clear
+  and leaves nothing; otherwise the pair's name says whether the reading
+  decided, and no finding rests on it. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `census::standing_rows`; `geom-core`
+  `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;
+  `editor-core`
+  `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
@@ -3144,10 +3182,13 @@ Notes (verified honest, kept for the design conversation):
   body's largest `|coordinate|` (the box bounds each coordinate,
   `[tolerance.units]`): two lengths in metres, so the margin is a length
   and the band is the linear one, as D4 asks. It
-  is the one decision measured against a FIXED extent, the session box
+  is a decision measured against a FIXED extent, the session box
   (DESIGN `[tolerance.epsilon]`), not against the model's own geometry.
   So it does not scale with the model: at a millimetre and at a metre
   it reads about `SESSION_BOX_EXTENT` both times, a twin ratio near 1.
-  That is its dimension, not a defect. The model-scale twin suites
-  (`topo`'s `rim_dim_boolean_twins`) list it in `KNOWN_NONLINEAR`,
+  That is its dimension, not a defect. `SessionBoxRead::StoredReach`
+  (`geom-brep/src/session_box.rs`, `stored_past_reach`) is the same of
+  what a carrier stores: the scaled box's half-extent less how far a
+  stored point reaches. The model-scale twin suites
+  (`topo`'s `rim_dim_boolean_twins`) list both in `KNOWN_NONLINEAR`,
   citing this note.
