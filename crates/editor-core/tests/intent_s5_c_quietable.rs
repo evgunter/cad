@@ -1164,3 +1164,83 @@ fn a_tilted_press_fit_is_quiet_and_its_axes_are_decided_in_band() {
         }
     }
 }
+
+/// A prism over the `(x, z)` polygon `points`, 0.6 long; [`upright`]
+/// stands it with its length along `y`, from -0.3 to 0.3.
+fn section(doc: ProfileDoc, points: &[(f64, f64)]) -> (ProfileDoc, RecipeNodeId) {
+    let points = points.iter().rev().map(|&(x, z)| (x, -z)).collect();
+    prism(doc, crate::fixture::desc(vec![points]).loops, 0.6)
+}
+
+/// Where [`section`]'s prism stands.
+fn upright() -> Frame {
+    Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]],
+        translation: [0.0, -0.3, 0.0],
+    }
+}
+
+/// **A touch on the overlap's edge that is no part of it keeps the
+/// finding loud.** One part is a foot sunk 0.1 into a plate and, beside
+/// it, a wedge whose edge rests on the plate's top along the line where
+/// the foot's side enters it. A bridge over both makes the part one
+/// pinched solid; without it the part is two. The wedge stands wholly
+/// above the top, and none of its faces bounds the overlap (D10
+/// `[assertions]`: "a touch of cells bounding those"), so a `Gap` between
+/// the top and the foot's underside says nothing of its contact.
+///
+/// *Breaks if* a touch is placed by its points alone.
+#[test]
+fn a_wedge_resting_beside_a_sunk_foot_keeps_it_loud() {
+    for bridged in [false, true] {
+        let doc = ProfileDoc::empty_derived("s5c-q-wedge", Tol::witness());
+        let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+        let (doc, foot) = section(doc, &[(-0.5, 0.9), (0.0, 0.9), (0.0, 1.5), (-0.5, 1.5)]);
+        let (doc, wedge) = section(doc, &[(0.0, 1.0), (0.4, 1.2), (0.2, 1.5)]);
+        let (mut doc, wedge) = slid(doc, foot, wedge, [0.0; 3]);
+        let mut members = vec![foot.into(), wedge.into()];
+        if bridged {
+            let (d, bridge) = section(doc, &[(-0.5, 1.4), (0.6, 1.4), (0.6, 1.6), (-0.5, 1.6)]);
+            let (d, bridge) = slid(d, foot, bridge, [0.0; 3]);
+            members.push(bridge.into());
+            doc = d;
+        }
+        let (doc, part) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(members),
+            },
+        );
+        let (doc, _) = place(doc, plate);
+        let (doc, _) = in_world(doc, part, &upright());
+        let [finding] = findings(&doc).try_into().expect("one finding");
+        assert!(finding.quieting.is_none(), "bridged {bridged}: {finding:?}");
+    }
+}
+
+/// **A face resting inside the overlap's rim keeps the finding loud**: a
+/// block sunk 0.1 into a plate, its underside recessed by the same 0.1,
+/// so that the recess's floor lies against the plate's top with the
+/// overlap all round it.
+///
+/// *Breaks if* two faces lying against each other are passed.
+#[test]
+fn a_face_resting_inside_the_overlaps_rim_keeps_it_loud() {
+    let doc = ProfileDoc::empty_derived("s5c-q-recess", Tol::witness());
+    let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+    let (doc, block) = prism(doc, vec![outline(0.6)], 0.6);
+    let (doc, tool) = prism(doc, vec![outline(0.3)], 0.4);
+    let (doc, tool) = slid(doc, block, tool, [0.0, 0.0, -0.3]);
+    let plain = |n| editor_core::BodyRead::plain(editor_core::Operand::Node(n));
+    let (doc, block) = insert(
+        doc,
+        Node::Subtract {
+            from: plain(block),
+            tool: Bodies::spelled(vec![plain(tool)]),
+        },
+    );
+    let (doc, _) = place(doc, plate);
+    let (doc, _) = in_world(doc, block, &Frame::translation([0.0, 0.0, 0.9]));
+    let [finding] = findings(&doc).try_into().expect("one finding");
+    assert!(finding.quieting.is_none(), "{finding:?}");
+}
