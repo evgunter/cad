@@ -2,13 +2,14 @@
 id: a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span
 kind: issue
 title: A chord's locus certificate is derived again at its join door: the carried component's SsiCertificate is taken on another net than the one the chord reads
-status: review
+status: closed
 opened: 2026-11-20
 priority: P1
 cost: H
 refs: [a-certificate-is-read-by-its-support]
 branch: sect/certificate-over-a-span
 pr: 10303
+closed: 2026-12-24
 ---
 
 
@@ -132,3 +133,12 @@ settled by neither of its options as written: a stored piece is the
   agreeing. Now something does.
 - `read_or_derive`'s doc credits Ev with the replay rule. It was the
   orchestrator's.
+
+## Closed
+
+Closed by PR 10303. A chord stores its component's whole curve and span,
+and reads that component's certificate; a split child and a curve run back
+read the same one. Two cases are left and marked *Not yet* at O5: a
+spline wall
+(`a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again`)
+and a cone (`a-marched-sections-edge-on-a-cone-is-proved-again`).

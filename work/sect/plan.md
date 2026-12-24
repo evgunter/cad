@@ -57,11 +57,13 @@ PR 7182, built in PR 7193).
 is parked on every stage over a tenth of the operation that has a row,
 and was measured again on 2026-12-23: about eight times slower than on
 11-21, most of it two regressions that SCALAR and EMBEDSMOOTH fix. The
-projected certificate is at two fifths of its cost (PR 10138). Here: an
-edge resting on the certificate of the curve it is cut from (the rule is
-PR 10000's, building), and the splines that an operation builds more than
-once
-(`a-boolean-builds-one-spline-again-and-computes-its-meters-again`).
+projected certificate is at two fifths of its cost (PR 10138), and an
+edge rests on the certificate of the curve it is cut from (PR 10303).
+Here: the splines that an operation builds more than once
+(`a-boolean-builds-one-spline-again-and-computes-its-meters-again`, PR
+10297), a net's speeds held by knot span (PR 10528), and a spline wall's
+chords, which still store a cut net
+(`a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again`).
 Elsewhere: LATHE's side reading and SSIARITH's
 one-arc walk and narrow rung.
 
