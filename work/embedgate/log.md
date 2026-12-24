@@ -2129,3 +2129,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 
 2026-12-24 11:55Z **Slow set, second half done** (gate be8ea023f5, 1e-9; `embedgate/slow-set-half-2` 7cf251060d): 1,102 tests: 1,066 pass, 29 red, 7 at the 900 s cap; 11 of the 36 are new to the census (four on the barrel's seam; three editor-core at the cap, to be rerun alone; two source scans). They run on the merge base and merge 5 after the seam's PR.
 **Main gives a false `Crosses`** where a spline wall's surface passes through its own face outside that face's trim (`station_region` places a station in space, not in the chart). P1 row and a PR of its own into main (M), gate lane, after PR 10576 is offered; to be confirmed on main first. 10576 (barrel seam) is being reworked in part.
+
+2026-12-24 11:58Z **PR 10383's delta read (62167bd793), all seven points in; it waits for its hosted kernel job.** With it the two donuts at placement 3 are embedded whole on main (TORUS-FITTED). PR 10586 (the spiric corner alone, M) is a draft; its review follows its slow rows.
