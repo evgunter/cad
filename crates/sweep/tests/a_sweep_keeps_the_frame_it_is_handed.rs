@@ -38,7 +38,10 @@ use geom_core::{
     UnitVec3, Vec2, Vec3,
 };
 use profile::test_support::bulge_loop;
-use profile::{ConstructedLoop, ConstructedProfile, Profile, ProfileLoop, RawLoop, SketchPlane};
+use profile::{
+    ConstructedLoop, ConstructedProfile, Profile, ProfileLoop, RawLoop, SketchPlane,
+    ValidatedProfile,
+};
 use sweep::{
     ExtrudeError, ExtrudeSide, Extruded, Extrusion, Revolution, RevolveAxis, RevolvedKind,
     SideWall, extrude, loft_body, revolve,
@@ -934,15 +937,9 @@ const SKEW: [[(f64, f64); 4]; 2] = [
     [(0.8, 0.6), (0.9, 1.1), (1.3, 1.2), (1.4, 0.7)],
 ];
 
-/// The holed skew quad on `plane`, extruded along the plane's frame
-/// turning `local`: a vector written in sketch coordinates. `flipped`
-/// writes both loops the other way round.
-fn skew_along<T: Decide + topo::AtRestPolicy>(
-    plane: SketchPlane<T>,
-    flipped: bool,
-    local: Vec3<T>,
-) -> Result<Extruded<T>, ExtrudeError> {
-    let v = plane.frame().transform_vec(local);
+/// The holed skew quad on `plane`. `flipped` writes both loops the other
+/// way round.
+fn skew<T: Decide>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
     let loops = SKEW
         .iter()
         .map(|corners| {
@@ -953,8 +950,18 @@ fn skew_along<T: Decide + topo::AtRestPolicy>(
             bulge_loop(chain)
         })
         .collect();
-    let profile = Profile::new(plane, loops).validate(tol()).unwrap();
-    extrude(&profile, Extrusion::Vector(v), tol())
+    Profile::new(plane, loops).validate(tol()).unwrap()
+}
+
+/// [`skew`] extruded along the plane's frame turning `local`: a vector
+/// written in sketch coordinates.
+fn skew_along<T: Decide + topo::AtRestPolicy>(
+    plane: SketchPlane<T>,
+    flipped: bool,
+    local: Vec3<T>,
+) -> Result<Extruded<T>, ExtrudeError> {
+    let v = plane.frame().transform_vec(local);
+    extrude(&skew(plane, flipped), Extrusion::Vector(v), tol())
 }
 
 /// A disc of two arcs on `plane`, extruded as [`skew_along`]'s quad.
@@ -1031,6 +1038,7 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
             _ => tilted(),
         };
         for flipped in [false, true] {
+            let profile = skew(sketch(), flipped);
             for (name, [a, b], (lo, _)) in skew_vectors() {
                 let what = format!("{name} on {on}, flipped {flipped}");
                 let frame = sketch().frame();
@@ -1055,13 +1063,15 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
                             n.dot(along)
                         );
                         assert!(n.dot(u).abs() <= ACROSS, "{tag}: u_ref lies in the wall");
+                        let [c] = wall.segments[..] else {
+                            panic!("{tag}: one segment per wall, got {:?}", wall.segments)
+                        };
+                        let segment = &profile.loops()[l].segments()[c];
+                        let side = segment.end - segment.start;
+                        let side = frame.transform_vec(Vec3::new(side.x, side.y, 0.0));
                         assert!(
-                            (0..4).any(|c| {
-                                let ((x0, y0), (x1, y1)) = (SKEW[l][c], SKEW[l][(c + 1) % 4]);
-                                let side = frame.transform_vec(Vec3::new(x1 - x0, y1 - y0, 0.0));
-                                u.cross(side * (1.0 / side.norm())).norm() <= ACROSS
-                            }),
-                            "{tag}: u_ref runs along one of the loop's segments"
+                            u.cross(side * (1.0 / side.norm())).norm() <= ACROSS,
+                            "{tag}: u_ref runs along the wall's own segment {c}"
                         );
                         // Out of the material: away from the quad's
                         // middle, and into the hole's.
@@ -1294,7 +1304,7 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds
         let refused = disc_along(tilted::<S>(), local()).expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.key())),
+                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())),
             "{refused:?}"
         );
     });
@@ -1452,11 +1462,16 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// edge (C7, `geom_brep::contact`), by the joint's wedge fold
 /// (`edge_wedge::fold`) and again by the certificate's crease check
 /// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872.
+/// only, the full washer 394 → 570 and the partial 640 → 872. A line is
+/// then read on a plane at its two ends (`geom_brep::WithinBandRead::LineEnd`,
+/// PR 10346) where it was read once, at a free parameter: one symbolic
+/// decision more for each of the partial washer's twelve such readings,
+/// its two caps' four edges each and the four of them that bound its flat
+/// walls, 497 → 509. The full washer has no line on a plane.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
-    assert_eq!(washer_counts(false), (true, 497, 872), "the partial washer");
+    assert_eq!(washer_counts(false), (true, 509, 872), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1709,7 +1724,11 @@ fn wide_box() -> f64 {
 /// ([`vertex_box`]) and what it does over a wide one ([`wide_box`]): a
 /// stage and a word its refusal carries.
 const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
-    ("circle", ["finished", ""], ["finish", "VolumeUncomputable"]),
+    (
+        "circle",
+        ["finished", ""],
+        ["finish", "LoopSelfMeetingUndecided"],
+    ),
     ("split circle", ["finished", ""], ["door", "ChartResidual"]),
     ("bulge", ["finished", ""], ["validation", "gate: ArcSpan"]),
     (
@@ -1773,8 +1792,10 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// at the door until the symbolic tier kept its forms in lowest terms
 /// (PR 8960); it now decides there, and the slab finishes.
 ///
-/// Over a wide box the circle alone passes the door, and its
-/// finish stops at the volume reading's rim premise
+/// Over a wide box the circle alone passes the door, and its finish
+/// stops at tier 3's reading of its wall's loop against itself, which
+/// the box leaves undecided (`topo`'s `loop_crossing`, PR 9830).
+/// Before that reading it stopped at the volume reading's rim premise
 /// (`work/boxfinish/the-volume-readings-interval-re-derivation-re-asks-a-closed-forms-premises-on-the-value-channel.md`).
 /// The split circle's door refuses (its recorded radials are rounded
 /// sines and cosines, a unit to rounding and not through the tier): at

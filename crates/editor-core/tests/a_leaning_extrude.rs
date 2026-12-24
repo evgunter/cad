@@ -218,12 +218,12 @@ fn a_lean_by_an_angle_is_a_formula_that_saves_and_replays() {
 /// anyone's to vary.
 #[test]
 fn a_slide_is_written_as_the_depth_is() {
-    use editor_core::Axis3::{X, Y};
+    use editor_core::SketchAxis::{X, Y};
     let (doc, node) = leaning(empty(), None, len(1.0), editor_core::straight());
-    for axis in [X, Y] {
+    for (axis, said) in [(X, "slide x"), (Y, "slide y")] {
         let slot = SlotId::Slide(axis);
         assert!(doc.lowers_to_constant(doc.slot(node, slot).expect("the slot")));
-        assert_eq!(slot.label(), format!("slide {}", axis.label()));
+        assert_eq!(slot.label(), said);
     }
     let edit = DocEdit::SetParam {
         node,
@@ -282,8 +282,8 @@ fn boss_slid(slide: impl FnOnce(&ProfileDoc) -> [Formula; 2]) -> Proof {
     let slide = slide(&doc);
     let scene = crate::intent_s6_c_trace::boss_on(doc, standing, frame, boss_steps());
     let written = slide.into_iter().zip([
-        SlotId::Slide(editor_core::Axis3::X),
-        SlotId::Slide(editor_core::Axis3::Y),
+        SlotId::Slide(editor_core::SketchAxis::X),
+        SlotId::Slide(editor_core::SketchAxis::Y),
     ]);
     let doc = written.fold(scene.doc, |doc, (value, slot)| {
         let edit = DocEdit::SetParam {

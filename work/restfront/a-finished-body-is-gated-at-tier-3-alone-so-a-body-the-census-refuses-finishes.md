@@ -60,20 +60,41 @@ witness: the census refused it `CensusEscalated` while the gate passed
 it. Since PR 5516, check 6 refuses it at tier 3
 (`SeamRegionOvercovered`). The old crown is a fixture.
 
-- **A verb-built one: a leaning extrusion** (2026-12-24). A
-  profile of lines extrudes along any vector out of its sketch plane, and
-  the walls stand closer than the profile's sides by the sine of the
-  vector's angle to the plane. The unit square at ε = 1e-9 along
-  `(60, 80, 3e-8)` stands two opposite walls 3.75e-10 apart: `extrude`
-  returns it finished, and `validate_pseudomanifold` with no contacts
-  refuses it with 14 findings, the first `UnrecordedContact { VertexOnFace }`
-  at margin −3.75e-10. Of 189 sweeps (three polygons, three headings, runs
-  of 1, 10 and 100 along the plane, heights from 11ε to 0.1), the door
-  finished 153. The census refused 22 of those, 7 of them on an unrecorded
-  contact and the rest on an escalation, all at runs of 10 or 100 and
-  heights of at most 1000ε. Others of the family do refuse at the finish
+- **A verb-built one: a leaning extrusion** (2026-12-24). A profile of
+  lines extrudes along any vector out of its sketch plane, and the walls
+  stand closer than the profile's sides the shallower the vector is against
+  the plane. The unit square at ε = 1e-9 along `(60, 80, 3e-8)` stands two
+  opposite walls 3.75e-10 apart: `extrude` returns it finished, and
+  `validate_pseudomanifold` with no contacts refuses it with 14 findings,
+  the first `UnrecordedContact { VertexOnFace }` at margin −3.75e-10.
+
+  One sample of 189 sweeps (three polygons, three headings) finished 153, of
+  which the census refused 22: 7 first on an unrecorded contact, 15 first on
+  an escalation. **All 22 belong to this row.** The least distance from a
+  vertex to a wall it is not on, computed in closed form, is under ε for the
+  7 and in `[ε, Kε]` for the 15, and for each of the 15 it is the margin of
+  the first finding. The sample bounds nothing. Each of these, outside its
+  runs and heights, is finished by `extrude` and refused by the census too
+  (ε = 1e-9; PR 10404's review):
+
+  | profile | heading (rad) | run along the plane | height | nearest approach of two walls |
+  |---|---|---|---|---|
+  | unit square | 0.6435 | 3 | 22ε | 9.2e-9 |
+  | 1 × 0.01 rectangle | 0.3 | 0.3 | 88ε | 9.9e-9 |
+  | 1 × 0.001 rectangle | 2.2 | 30 | 22 500ε | 9.3e-10 |
+
+  Others of the family do refuse at the finish
   (`UnrecordedContact { EdgeEdgeOverlap }`, `OrientationUndecided`,
   `MergeUndecidedAtRest`).
+
+## The census refuses correct bodies too
+
+**Putting the census into the finish as it stands would refuse correct
+bodies that finish today.** A leaning L whose walls stand more than 2000 `Kε`
+apart, right in volume, is refused by the census alone
+(`work/censusread/the-census-pierce-refuses-a-grazing-edge-within-its-placement-span-of-the-boundary.md`
+has the body). That row's fix, or a reading of how many such bodies the
+doors build, comes before this one's.
 
 ## Proposed
 

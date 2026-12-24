@@ -134,7 +134,7 @@ fn another_length_slot(doc: &ProfileDoc, not: RecipeNodeId) -> Option<Edit> {
             continue;
         }
         let n = doc.node(node)?;
-        for slot in n.slots() {
+        for slot in n.own_slots() {
             let Some(expr) = doc.slot_expansion(node, slot) else {
                 continue;
             };

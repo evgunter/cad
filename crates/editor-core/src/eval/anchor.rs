@@ -193,25 +193,8 @@ impl ProfilePieces {
                     anchor.len
                 )
             }
-            let mut refs = Vec::with_capacity(pieces.len());
-            for p in pieces {
-                let written_step = at.written_step(p.step);
-                let Some(&step) = steps.get(written_step as usize) else {
-                    unreachable!(
-                        "kernel step {} of kernel loop {kernel} draws written step \
-                         {written_step} of loop {}, which has only {} minted step ids: there \
-                         is one id per written step",
-                        p.step,
-                        at.loop_(),
-                        steps.len()
-                    )
-                };
-                refs.push(ProfileEdgeRef::Piece {
-                    step,
-                    role: p.role,
-                    member: at.member_of_step(p.step).clone(),
-                });
-            }
+            let refs: Vec<ProfileEdgeRef> =
+                pieces.iter().map(|p| at.piece(steps, p).into()).collect();
             // `segment` and `vertex` answer below `anchor.len`, which is
             // `refs.len()`.
             let piece = |kernel_segment: u32| refs[kernel_segment as usize].clone();
@@ -382,6 +365,9 @@ pub struct ProfileValue<T: geom_core::Real> {
     /// The piece every canonical segment and vertex is — what the
     /// sweeps over this profile name their entities by.
     pub pieces: ProfilePieces,
+    /// The line along each straight piece: what a revolve about one
+    /// turns about.
+    pub(crate) lines: PieceLines<T>,
     /// Per CANONICAL loop, how it is written and the number the
     /// profile's pane gives it, `None` where the profile is one written
     /// loop: what a refusal tells the author to change.
@@ -459,6 +445,17 @@ impl<T: geom_core::Real> ProfileValue<T> {
     #[must_use]
     pub fn drawn_frame(&self) -> Option<&geom_core::RigidMotion<T>> {
         self.frame.as_ref().map(|d| &**d.map())
+    }
+
+    /// **The line along `piece`**: where it starts and its ray, in the
+    /// profile's own coordinates, as a revolve about it reads them.
+    /// `None` for an arc, and for a piece the profile does not draw.
+    #[must_use]
+    pub fn line_along(
+        &self,
+        piece: &crate::DrawnPiece,
+    ) -> Option<(geom_core::Point2<T>, geom_core::UnitVec2<T>)> {
+        self.lines.along(piece)
     }
 }
 
@@ -547,6 +544,48 @@ fn swept_reach<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     )
 }
 
+/// **The line along each straight piece of an evaluated profile**: where
+/// the piece starts and its ray, as the replay constructed them for the
+/// finished outline (`profile::path::program::PrefixEmission`), so a
+/// piece the closing fillet trims is read after the trim. In the
+/// profile's own coordinates, along the way the piece was drawn. A
+/// straight piece the values draw as nothing has its line too; an arc
+/// has none.
+#[derive(Debug, Clone)]
+pub struct PieceLines<T: geom_core::Real>(
+    std::collections::BTreeMap<crate::DrawnPiece, (geom_core::Point2<T>, geom_core::UnitVec2<T>)>,
+);
+
+impl<T: geom_core::Real> PieceLines<T> {
+    /// The lines of the kernel loops `emitted` reports, in program order,
+    /// each piece named by the id `ids` holds for its written step.
+    pub(crate) fn of(
+        emitted: &[profile::path::program::PrefixEmission<T>],
+        written: &crate::WrittenAt,
+        ids: &[Vec<StepId>],
+    ) -> Self {
+        use profile::path::program::PieceCarrier;
+        let lines = emitted.iter().zip(written.loops()).flat_map(|(lp, at)| {
+            lp.pieces().iter().filter_map(move |(piece, emission)| {
+                let PieceCarrier::Straight { ray } = emission.carrier else {
+                    return None;
+                };
+                let steps = &ids[at.loop_() as usize];
+                Some((at.piece(steps, piece), (emission.start, ray)))
+            })
+        });
+        Self(lines.collect())
+    }
+
+    /// The line along `piece`, where it is drawn and straight.
+    pub(crate) fn along(
+        &self,
+        piece: &crate::DrawnPiece,
+    ) -> Option<(geom_core::Point2<T>, geom_core::UnitVec2<T>)> {
+        self.0.get(piece).copied()
+    }
+}
+
 /// The profile node's f64 PRECOMPUTE (LIB-SWITCH §4b): the replayed
 /// loops assembled into a `ConstructedProfile<f64>`, its validated
 /// form, and the derived naming anchor. Computed in `eval_node`'s resolution stage,
@@ -562,6 +601,8 @@ pub(crate) struct ProfilePre {
     /// The replayed profile's canonical form at f64, minted by the
     /// pre-pass's one validation, on the profile's own `xy` plane.
     pub validated_f64: ValidatedProfile<f64>,
+    /// The line along each straight piece, at f64.
+    pub lines_f64: PieceLines<f64>,
     /// The canonical ↔ program naming anchor.
     pub naming: ProfileNaming,
     /// The piece every canonical position is ([`ProfilePieces::publish`]).

@@ -19,7 +19,8 @@
 use geom_core::{Decide, Vec3};
 
 use crate::expr::{EvalError, VarEnv, eval_var, eval_var_count};
-use crate::node::{Axis3, Node, SlotId};
+use crate::node::{Node, SlotId};
+use crate::pose2::SketchAxis;
 use crate::var::VarId;
 
 /// An evaluated slot: continuous scalar or exact count.
@@ -32,7 +33,8 @@ pub(crate) enum SlotVal<T> {
     Count(i64),
 }
 
-/// All of a node's evaluated slots, in `Node::slots()` order.
+/// All of a node's evaluated slots, in `Doc::slots` order: the numbers
+/// of the line a revolve turns about among them.
 pub(crate) type SlotValues<T> = Vec<(SlotId, SlotVal<T>)>;
 
 /// Evaluates every slot; the first failure returns with its slot.
@@ -48,13 +50,14 @@ pub(crate) type SlotValues<T> = Vec<(SlotId, SlotVal<T>)>;
 /// `eval_node` reads them with the measured values bound
 /// (`super::measure::observe`), beside a value claim's payload.
 pub(crate) fn eval_slots<T: Decide, P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
     node: &Node<P>,
     env: &VarEnv<T>,
 ) -> Result<SlotValues<T>, (SlotId, EvalError)> {
     if matches!(node, Node::Profile(_) | Node::Path(_) | Node::Assertion(_)) {
         return Ok(Vec::new());
     }
-    eval_rows(node.rows(), env)
+    eval_rows(doc.slot_rows(node), env)
 }
 
 /// **The one loop that evaluates slot rows**, in the order given: a
@@ -98,8 +101,8 @@ pub(crate) fn scalar<T: Copy>(values: &SlotValues<T>, slot: SlotId) -> Option<T>
 /// extrude's.
 pub(crate) fn translation<T: geom_core::Real>(values: &SlotValues<T>) -> Option<Vec3<T>> {
     Some(Vec3 {
-        x: scalar(values, SlotId::Slide(Axis3::X))?,
-        y: scalar(values, SlotId::Slide(Axis3::Y))?,
+        x: scalar(values, SlotId::Slide(SketchAxis::X))?,
+        y: scalar(values, SlotId::Slide(SketchAxis::Y))?,
         z: scalar(values, SlotId::Distance)?,
     })
 }
@@ -116,7 +119,7 @@ pub fn extrude_translation<T: Decide, P: crate::program::ProfilePayload>(
     if !matches!(node, Node::Extrude { .. }) {
         return None;
     }
-    translation(&eval_slots(node, env).ok()?)
+    translation(&eval_rows(node.own_rows(), env).ok()?)
 }
 
 /// **Whether an extrude runs along its profile's normal by

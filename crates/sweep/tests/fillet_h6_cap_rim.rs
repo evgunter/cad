@@ -8,14 +8,13 @@
 //! `ObliqueExtrusion`, an in-band one escalates), and an arc leg's wall
 //! is a cylinder ruled in `n` exactly, so its dihedral with a cap is a
 //! right angle. A line leg's wall is a plane ruled in `w`, which an
-//! all-line profile leans as far as the vector does. The wedge is levered at the faces'
-//! extent (`topo::wedge_reach`), at least the wall's distance to its
-//! far rim, and that distance times the dihedral's sine is the
-//! extrusion's height, which the gate decides past `K·ε`: so
-//! `classify_dihedral` decides a corner at every rim and every K,
-//! and the last row measures that end to end on both sides of the
-//! crossover `K* = √φ` below which a rim levered at its own length
-//! would read smooth.
+//! all-line profile leans as far as the vector does. The wedge is
+//! levered at the faces' extent (`topo::wedge_reach`), at least the
+//! wall's distance to its far rim, and that distance times the
+//! dihedral's sine is the extrusion's height, which the gate decides
+//! past `K·ε`: so `classify_dihedral` decides a corner at every rim and
+//! every admitted K, and the last row measures that end to end at a K
+//! near the floor.
 //!
 //! Each row builds a body through the public door and reads BOTH
 //! instruments at every cap rim: the description the arm actually
@@ -302,24 +301,18 @@ fn every_extruded_cap_rim_is_transverse() {
             },
         ),
         (
-            // The direction gates admit an in-plane component up to
-            // the coincidence threshold against a normal component at
-            // the escalation one, so the WORST tilt any admitted
-            // extrusion can give the walls is 1/K — independent of ε.
-            // This row pairs that worst tilt with a COMFORTABLE lever
-            // arm (a 2 m square), which is not the worst admitted
-            // BODY: the wedge margin is `sin θ · arm`, so the tight
-            // case pairs the worst tilt with the shortest admitted rim
-            // — `review_fillet_h6_r1_probes` and
-            // `review_fillet_h6_r2_probes` carry those, and they do
-            // NOT all land transverse. Kept because it isolates the
-            // tilt from the arm.
-            "worst admitted tilt, comfortable arm (in-plane eps, height K*eps)",
+            // Both components at their gates' thresholds: a tilt of
+            // 1/K, the most a profile that holds an arc may take, at
+            // the least height any profile may. The lever arm here is a
+            // COMFORTABLE one (a 2 m square), which isolates the tilt
+            // from the arm: `review_fillet_h6_r1_probes` pairs the same
+            // vector with the shortest rim the profile door passes.
+            "a tilt of 1/K at the least height (in-plane eps, height K*eps)",
             validated(plane, vec![square()]),
             Extrusion::Vector(Vec3::new(tol.eps(), 0.0, tol.k() * tol.eps())),
         ),
         (
-            "admitted obliquity at unit height",
+            "an in-plane part of eps at unit height",
             validated(plane, vec![square()]),
             Extrusion::Vector(Vec3::new(tol.eps(), 0.0, 1.0)),
         ),
@@ -378,7 +371,8 @@ fn every_extruded_cap_rim_is_transverse() {
 /// refusals are asserted beside the rows that rest on them: under a
 /// profile that holds an arc a definite in-plane component is
 /// `ObliqueExtrusion` and an in-band one escalates typed under its own
-/// predicate, and a sliver height escalates under the other. Neither builds a body, so neither reaches the rim upgrade.
+/// predicate, and a sliver height escalates under the other. None builds
+/// a body, so none reaches the rim upgrade.
 #[test]
 fn the_direction_gates_refuse_before_the_arm() {
     let tol = Tol::witness();
@@ -424,7 +418,7 @@ fn the_direction_gates_refuse_before_the_arm() {
     );
 }
 
-/// **Only a LINE leg's wall carries the admitted tilt** — the premise
+/// **Only a LINE leg's wall carries the tilt** — the premise
 /// `upgrade_rim`'s smooth arm states for which pairs can reach it.
 /// Under a tilted admitted `w`, a line leg's wall is the plane through
 /// its quad swept along `w`, so its normal leans off the cap by the
@@ -478,13 +472,14 @@ fn only_line_walls_carry_the_admitted_tilt() {
 }
 
 // ---------------------------------------------------------------------
-// The arm on both sides of the crossover: unreachable.
+// The arm near K's floor: unreachable.
 // ---------------------------------------------------------------------
 
-/// The rectangle whose SHORT rim is the lever arm, extruded by the
-/// worst vector both direction gates admit: in-plane exactly ε against
-/// a height of exactly `K·ε`. Every quantity is at a threshold the
-/// doors call definite — nothing here is degenerate or in band.
+/// The rectangle whose SHORT rim is the lever arm, extruded by an
+/// in-plane part of exactly ε against a height of exactly `K·ε`: a tilt
+/// of `1/K` at the least height the height gate passes. Every quantity is
+/// at a threshold the doors call definite — nothing here is degenerate or
+/// in band.
 ///
 /// Printed rather than asserted, because the caller re-execs this
 /// binary with `CAD_AMBIGUITY_K` set and reads the lines back: K
@@ -501,9 +496,7 @@ fn print_the_arm_at_a_small_k() {
     println!("KPROBE k={k}");
     let w = Vec3::new(eps, 0.0, k * eps);
     // The short rim's arm, in units of the smallest the profile door
-    // admits. Which regime a given `f` lands in is K-dependent (the
-    // wedge margin is `f · K · sin θ` against a band of [ε, K·ε]), so
-    // the caller picks it per side of the crossover.
+    // admits.
     let f: f64 = std::env::var("H6_ARM_FACTOR")
         .expect("H6_ARM_FACTOR")
         .parse()
@@ -561,8 +554,8 @@ fn print_the_arm_at_a_small_k() {
     }
 }
 
-/// Runs [`print_the_arm_at_a_small_k`] in a child process at a K on
-/// each side of the crossover and reads the outcome back.
+/// Runs [`print_the_arm_at_a_small_k`] in a child process at `k` and
+/// reads the outcome back.
 fn at_k(k: &str, arm_factor: &str) -> String {
     let exe = std::env::current_exe().expect("this test binary's own path");
     // Name the probe by MODULE PATH: `tests/all.rs` aggregates every
@@ -588,21 +581,21 @@ fn at_k(k: &str, arm_factor: &str) -> String {
     text
 }
 
-/// **The `Smooth` arm is unreachable on both sides of the crossover.**
+/// **Every cap rim is transverse near K's floor.**
 ///
-/// The gates bound the cap–wall tilt by `sin θ ≥ K/√(K² + 1)` against
-/// a `Smooth` ceiling of `1/K`; levered at a rim's own length they
-/// close at `K⁴ = K² + 1`, the crossover `K* = √φ ≈ 1.272`, below which
-/// the shortest admitted rim under the worst admitted tilt read smooth.
-/// Levered at the faces' extent, at least the wall's distance to its
-/// far rim, the wedge is at least the extrusion's height, which the
-/// gate decides past `K·ε`: at K = 3 and at K = 1.1 alike this body —
-/// the worst admitted tilt on the shortest admitted arm — builds with
-/// every cap rim `Intersection` and is valid at rest.
+/// A tilt of `1/K` leaves the cap–wall dihedral `sin θ = K/√(K² + 1)`,
+/// so levered at its own length the shortest admitted rim under it reads
+/// in band at every admitted K. Levered at the faces' extent, at least
+/// the wall's distance to its far rim, the wedge is at least the
+/// extrusion's height, which the gate decides past `K·ε`: at K = 2.1 and
+/// at K = 3 this body — that tilt at the least height, on the shortest
+/// admitted arm — builds with every cap rim `Intersection` and is valid
+/// at rest. (At ε = 1e-12 the K = 2.1 child lacks the headroom and runs
+/// at the default ε.)
 #[test]
-fn the_cap_rim_arm_is_unreachable_on_both_sides_of_the_crossover() {
-    for (k, f) in [("3", "1.5"), ("1.1", "1.002")] {
-        let out = at_k(k, f);
+fn every_cap_rim_is_transverse_near_ks_floor() {
+    for k in ["2.1", "3"] {
+        let out = at_k(k, "1.002");
         for line in [
             "KPROBE extrude=Ok",
             "KPROBE non_intersection_rims=0",

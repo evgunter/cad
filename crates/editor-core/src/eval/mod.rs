@@ -52,7 +52,7 @@ pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
 pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
-pub(crate) use anchor::{derive_naming, validated_naming};
+pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
@@ -2279,14 +2279,11 @@ pub enum WrittenLoop {
 impl WrittenLoop {
     /// `steps` as read by [`profile::path::prefix::read_loop`].
     pub(crate) fn of(
-        read: Result<
-            (profile::ConstructedLoop<f64>, profile::ReplayStructure),
-            Box<profile::path::prefix::Short>,
-        >,
+        read: Result<profile::path::prefix::LoopRead, Box<profile::path::prefix::Short>>,
         steps: &[profile::Step<f64>],
     ) -> Self {
         match read {
-            Ok((lp, _)) => Self::Closed(lp),
+            Ok((lp, ..)) => Self::Closed(lp),
             Err(short) => Self::Cut {
                 drawn: short.prefix,
                 anchor: profile::path::prefix::loop_anchor(steps),
@@ -2695,6 +2692,15 @@ pub enum NodeErrorKind {
         /// operand reads it through.
         var: crate::VarId,
     },
+    /// **The piece a revolve's axis runs along is not drawn**: the
+    /// profile's program no longer holds its step, or the block it is a
+    /// member of has fewer members. The line follows its piece and is
+    /// never pointed at another (PATHS-DESIGN §1b); the repair is an edit
+    /// naming the axis again.
+    AxisPiece {
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
     /// **A name of a selection the node reads failed to resolve** (D10:
     /// the N5 ladder runs in the selection, [`crate::VarDef::Select`]).
     /// A selection is a commitment, so a name that no longer resolves
@@ -2930,7 +2936,7 @@ pub enum NodeErrorKind {
     /// The ambient tolerance could not form a classification band.
     Band(geom_core::BandError),
     /// A slot the wiring expected was absent from the node's evaluated
-    /// values, which only a kernel bug reaches (`Node::slots` and its
+    /// values, which only a kernel bug reaches (`Doc::slots` and its
     /// wire disagreeing). Raised by the slot readers of the patterns,
     /// the loft's stations and the instance picks; every other reader panics on the same state
     /// (`wire`'s `declared`).
@@ -3526,6 +3532,14 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
+            Self::AxisPiece { piece } => write!(
+                f,
+                "its axis runs along a {} that is no longer drawn. {}",
+                piece.role,
+                crate::sentence::Recourse(
+                    "turn it about another straight piece, or about the profile's x or y axis"
+                )
+            ),
             // What was read has gone, and an unnamed source of it has
             // nothing of its own to be called by. A document keeps no
             // word of what a deleted variable was, so a body seat says
@@ -4806,14 +4820,15 @@ impl ComputingTwist {
 /// `f64` where it answers). Sealed: no scalar outside this crate can
 /// claim it.
 pub trait ProfileLane: profile_lane::Sealed {
-    /// The first pass's validated form as this lane's, where this lane
+    /// The first pass's validated form, and the lines along its straight
+    /// pieces, as this lane's, where this lane
     /// is the first pass: `f64`, with `params` binding every variable
     /// to `nominal`'s bits. `None` on every other scalar.
     fn pass_one<'p>(
-        _validated: &'p profile::ValidatedProfile<f64>,
+        _first: (&'p profile::ValidatedProfile<f64>, &'p PieceLines<f64>),
         _params: &crate::expr::VarEnv<Self>,
         _nominal: &crate::expr::VarEnv<f64>,
-    ) -> Option<&'p profile::ValidatedProfile<Self>> {
+    ) -> Option<(&'p profile::ValidatedProfile<Self>, &'p PieceLines<Self>)> {
         None
     }
 
@@ -4876,11 +4891,11 @@ mod profile_lane {
 
 impl ProfileLane for f64 {
     fn pass_one<'p>(
-        validated: &'p profile::ValidatedProfile<f64>,
+        first: (&'p profile::ValidatedProfile<f64>, &'p PieceLines<f64>),
         params: &crate::expr::VarEnv<f64>,
         nominal: &crate::expr::VarEnv<f64>,
-    ) -> Option<&'p profile::ValidatedProfile<f64>> {
-        binds_nominal(params, nominal).then_some(validated)
+    ) -> Option<(&'p profile::ValidatedProfile<f64>, &'p PieceLines<f64>)> {
+        binds_nominal(params, nominal).then_some(first)
     }
 
     fn is_first_pass(
@@ -7636,14 +7651,25 @@ where
     // (D10): a deleted operation leaves its readers unresolved, and a
     // selection's or a pose definition's readers when it was what they
     // read.
-    if let Some((slot, var)) = node.operand_rows().into_iter().find_map(|(slot, read)| {
+    if let Some((slot, read, gone)) = node
+        .operand_rows()
+        .into_iter()
+        .find_map(|(slot, read)| Some((slot, read, doc.unresolved_read(read)?)))
+    {
+        let piece = doc.var(gone).and_then(|held| held.def().pose2()?.piece());
         // A named source whose body is gone is what a person wrote at
         // the seat, and the body has no name left to say it by.
         let named = |var: &crate::VarId| doc.source(*var).is_some() && doc.var_name(*var).is_some();
-        doc.unresolved_read(read)
-            .map(|gone| (slot, Some(read).filter(named).unwrap_or(gone)))
-    }) {
-        return fail(bracket, NodeErrorKind::UnresolvedRead { slot, var });
+        let kind = match piece {
+            Some(piece) => NodeErrorKind::AxisPiece {
+                piece: piece.clone(),
+            },
+            None => NodeErrorKind::UnresolvedRead {
+                slot,
+                var: Some(read).filter(named).unwrap_or(gone),
+            },
+        };
+        return fail(bracket, kind);
     }
     let stands = match upstream_stands(doc, (id, node), results) {
         Ok(stands) => stands,
@@ -7672,11 +7698,11 @@ where
     // them (`tag::slot`). A nominal that refuses refuses the NODE, in
     // the shape a lane refusal already has: no reader of that nominal
     // could have read it either.
-    let slot_values = match slots::eval_slots(node, env) {
+    let slot_values = match slots::eval_slots(doc, node, env) {
         Ok(v) => v,
         Err((slot, source)) => return fail(bracket, NodeErrorKind::Expr { slot, source }),
     };
-    let nominal_values = match slots::eval_slots(node, op_env.lane.nominal) {
+    let nominal_values = match slots::eval_slots(doc, node, op_env.lane.nominal) {
         Ok(v) => v,
         Err((slot, source)) => return fail(bracket, NodeErrorKind::Expr { slot, source }),
     };
@@ -7816,7 +7842,7 @@ where
             // does: otherwise two evaluations differing only in a profile
             // seed would hit each other's memo.
             let form = match op_env.lane.pass_one(&pre) {
-                Some(first) => wire::ProfileForm::FirstPass(first.clone()),
+                Some((first, lines)) => wire::ProfileForm::FirstPass(first.clone(), lines.clone()),
                 None => {
                     let lane_traces = crate::trace::Traces {
                         faces: drawn.as_ref().map(|d| d.faces.as_slice()),
@@ -8302,13 +8328,27 @@ mod tag {
         /// `z` lie), each read's role and tree in field order, then each scalar's value and its
         /// nominal under [`slot`]'s `NOMINAL`; `SOURCE` for a source of a
         /// member ([`crate::VarDef::Source`]), its number of indices and
-        /// each index's value.
+        /// each index's value; `LINE` for a line of a profile, and its
+        /// arm ([`line_arm`]).
         pose {
             READ = 1,
             OUTPUT = 2,
             SELECTION = 3,
             DEFINITION = 4,
             SOURCE = 5,
+            LINE = 6,
+        }
+        /// The line of its profile a revolve turns about
+        /// ([`crate::Pose2Def`]), after `LINE`: one of the profile's own
+        /// axes moved, whose numbers are slots, or the line along a
+        /// piece, with the piece's written loop and step, its role and
+        /// its member; `GONE` for a piece whose step the profile no
+        /// longer holds.
+        line_arm {
+            X = 1,
+            Y = 2,
+            ALONG = 3,
+            GONE = 4,
         }
         /// A pose definition's arm ([`crate::pose::PoseDef`]).
         pose_arm retires [4, 8, 9] {
@@ -9229,7 +9269,8 @@ where
         }
         // Fully expressed by tag plus slots: their whole recipe payload
         // is either an input edge (excluded from the key by design — the
-        // inputs' own keys carry it) or a slot expression, fed below.
+        // inputs' own keys carry it) or a slot expression, fed below. The
+        // line a revolve turns about is a pose word.
         Node::Extrude {
             profile: _,
             distance: _,
@@ -9237,8 +9278,7 @@ where
         }
         | Node::Revolve {
             profile: _,
-            axis_through: _,
-            axis_heading: _,
+            axis: _,
             angle: _,
         }
         | Node::Sweep {

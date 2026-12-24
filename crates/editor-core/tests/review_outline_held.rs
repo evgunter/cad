@@ -310,8 +310,12 @@ fn every_reader_makes_it_loud_until_it_is_deleted() {
             "revolve",
             Node::Revolve {
                 profile: open.into(),
-                axis_through: [len(-1.0), len(0.0)],
-                axis_heading: ang(core::f64::consts::FRAC_PI_2),
+                axis: editor_core::Pose2Def::moved(
+                    editor_core::SketchAxis::Y,
+                    [len(-1.0), len(0.0)],
+                    ang(0.0),
+                )
+                .into(),
                 angle: ang(1.0),
             },
             open,

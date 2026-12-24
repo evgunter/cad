@@ -165,14 +165,14 @@ const SPREAD: f64 = 0.05;
 /// Two unit blocks whose facing walls stand `0.4 + gap` apart, `gap`
 /// uniform over `±SPREAD`, and one clearance assertion between the two
 /// facing walls per entry of `bounds`, in order.
-fn facing(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
+pub(crate) fn facing(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
     let mut r = Recorder::new();
     declare_gap(&mut r);
     facing_in(r, gap_translation(), bounds, false)
 }
 
 /// `gap`, uniform over `±SPREAD`, as [`facing`] declares it.
-fn declare_gap(r: &mut Recorder) {
+pub(crate) fn declare_gap(r: &mut Recorder) {
     r.push(DocEdit::DeclareVar {
         name: name("gap"),
         def: editor_core::VarDecl::Free(FreeVar::Continuous {
@@ -188,7 +188,7 @@ fn declare_gap(r: &mut Recorder) {
 }
 
 /// [`facing`]'s translation of the second block: `1 + 0.4 + gap`.
-fn gap_translation() -> Formula {
+pub(crate) fn gap_translation() -> Formula {
     Formula::add(
         len(1.0 + NECK_GAP),
         Formula::named(name("gap"), Dimension::Length),
@@ -253,7 +253,7 @@ fn gap_box(doc: &ProfileDoc, lo: f64, hi: f64) -> ParamBox {
 }
 
 /// A box of `var` alone, `[lo, hi]` as offsets from its nominal.
-fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
+pub(crate) fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
     ParamBox::from_axes(
         [(var, editor_core::analysis::BoxAxis::Varying { lo, hi })]
             .into_iter()
@@ -262,16 +262,16 @@ fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
 }
 
 /// The document and its assertions' ids, in the order they were asked.
-struct Dumbbell {
-    doc: ProfileDoc,
-    assertions: Vec<RecipeNodeId>,
+pub(crate) struct Dumbbell {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) assertions: Vec<RecipeNodeId>,
     /// The two seats as the engine's selections, where the fixture
     /// names them ([`facing`]).
-    walls: Vec<editor_core::clearance::Selection>,
+    pub(crate) walls: Vec<editor_core::clearance::Selection>,
 }
 
 /// Evaluates over a box at the caller's scalar, through the public door.
-fn eval_over<T: editor_core::test_support::AnyEvaluate>(
+pub(crate) fn eval_over<T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
     box_: Option<ParamBox>,
 ) -> editor_core::Evaluation<T> {

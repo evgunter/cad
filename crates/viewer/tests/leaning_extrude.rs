@@ -71,7 +71,7 @@ test_utils::loud_skip_marker!(
 #[cfg(feature = "app")]
 mod driven {
     use egui::{Key, Modifiers};
-    use pncad::document::{Axis3, Node, SlotId, extrude_translation};
+    use pncad::document::{Node, SketchAxis, SlotId, extrude_translation};
     use viewer::app::drive::Driver;
 
     fn click(d: &mut Driver, label: &str) {
@@ -122,7 +122,7 @@ mod driven {
                 .into_iter()
                 .rfind(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
                 .expect("the extrude");
-            let slides = [Axis3::X, Axis3::Y]
+            let slides = [SketchAxis::X, SketchAxis::Y]
                 .map(|axis| doc.slot(node, SlotId::Slide(axis)).expect("a slot"));
             let held = doc.node(node).expect("held");
             let by = extrude_translation(held, doc.nominal_env()).expect("it reads");

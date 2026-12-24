@@ -2,8 +2,9 @@
 id: the-lane-fuzzers-draw-a-torus-whose-ring-is-inside-the-band
 kind: issue
 title: The circle and ellipse lane fuzzers draw a torus with major − minor inside the band at ε 1e-6, and its fixture refuses
-status: open
+status: closed
 opened: 2026-12-04
+closed: 2026-12-24
 priority: P3
 cost: C
 ---
@@ -73,3 +74,13 @@ No seed of this row draws a different input that is red: every red above has the
 main at `b5a964706`:
 `curve_face::ellipse_torus::torus_rows::certified_torus_answers_hold_against_the_true_distance`,
 `CAD_FUZZ_SEED=0xed28d96c37e27b7c`, `Indeterminate` at `9.83e-6`.
+
+## Clean-up (2026-12-24)
+
+Still so: `circle_lane_rows.rs` and `ellipse_lane_rows.rs` both draw
+`1 − log_uniform(1e-5, 0.5)`. The cone arm of the same draw was fixed by a
+cap at the draw, which is the shape to copy.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-near-locus-patch-fuzz-draws-a-fixture-torus-whose-ring-is-negative`
+
+One defect and one fix: a sweep draws a torus ring or a radius that the run's band cannot decide, and the fixture door panics. That row holds the draws from every sweep, and every seed here is carried there.

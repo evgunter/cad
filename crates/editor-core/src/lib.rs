@@ -58,6 +58,7 @@ pub mod part;
 pub mod persist;
 pub mod placement;
 pub mod pose;
+pub mod pose2;
 pub mod product;
 pub mod program;
 /// The certified locally-valid range of ONE field: a resumable search
@@ -214,8 +215,7 @@ pub use names::{
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
     LoftSection, Node, OutputPort, PortKind, RecipeNodeId, SectionId, SectionIdFault, SitedFace,
-    SitedRef, SlotDimension, SlotId, StationMove, StepArg, StepId, TubeWindow, VectorSlot,
-    straight,
+    SitedRef, SlotDimension, SlotId, StationMove, StepArg, StepId, TubeWindow, straight,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
@@ -226,6 +226,7 @@ pub use persist::{
     load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
+pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;
 pub use product::{

@@ -293,6 +293,8 @@ pub(crate) enum Held {
     },
     /// A pose definition, by its reads and scalars.
     Pose(crate::pose::PoseDef),
+    /// A 2-D pose definition, by its axis or its piece and its scalars.
+    Pose2(crate::pose2::Pose2Def),
     /// A pick: the copy read and the path.
     Pick(crate::var::Pick),
     /// A source: the body read.
@@ -316,6 +318,7 @@ impl Held {
                 names: select.names.clone(),
             },
             WrittenDef::Pose(_, def) => Self::Pose(def.clone()),
+            WrittenDef::Pose2(def) => Self::Pose2(def.clone()),
             WrittenDef::Pick(pick) => Self::Pick(pick.clone()),
             WrittenDef::Source(read) => Self::Source(read.clone()),
             WrittenDef::Index(index) => Self::Index(index.clone()),

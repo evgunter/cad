@@ -429,6 +429,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
@@ -551,8 +552,11 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         SessionOp::AddRevolve {
             profile,
             // An axis written in the profile's own frame.
-            axis_through: common::len2([0.03, 0.0]),
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                common::len2([0.03, 0.0]),
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(core::f64::consts::PI),
         },
         "turned",

@@ -5,8 +5,7 @@
 //! and cap planes with bit-identical origins and normals. A cap is its
 //! station's frame, so its `u_ref` is the placement's own first axis:
 //! bit-identical too however a loop is written, and turned with a
-//! placement that is rolled
-//! (`work/lathe/a-loft-caps-plane-is-summed-in-the-authored-vertex-order.md`).
+//! placement that is rolled.
 //!
 //! Each fixture is chosen so that the strips of one section set carry
 //! DIFFERENT chord shares (a flared or off-centre middle section), so a
@@ -151,12 +150,12 @@ fn a_loft_spelled_from_each_corner_builds_the_same_body() {
     }
 }
 
-/// An irregular pentagon on three stations of a tilted stack, written
-/// from three of its corners: no vertex, centroid or normal is a short binary
-/// number, so a cap fitted to its ring in the authored order rounds
-/// differently for each start.
-#[test]
-fn a_tilted_irregular_loft_keeps_its_caps_from_any_corner() {
+/// An irregular pentagon on three stations of a stack turned about two
+/// axes, written from corner `start` and in the opposite sense when
+/// `reversed`: no vertex, centroid or normal is a short binary number, so
+/// a cap fitted to its ring in the authored order rounds differently for
+/// each spelling.
+fn tilted_irregular_loft(start: usize, reversed: bool) -> Lofted<f64> {
     let pts = [
         (0.0, 0.1),
         (1.3, -0.2),
@@ -164,28 +163,36 @@ fn a_tilted_irregular_loft_keeps_its_caps_from_any_corner() {
         (0.6, 1.55),
         (-0.45, 0.8),
     ];
-    let places: Vec<SketchPlane<f64>> = [(0.0, 0.0), (0.17, 0.9), (0.4, 2.1)]
-        .map(|(x, z)| {
-            SketchPlane::from_frame(
-                RigidMotion::rotation(UnitVec3::exact_x(), 0.37)
-                    .unwrap()
-                    .translated(Vec3::new(x, 0.3 * x, z))
-                    .unwrap(),
-            )
-        })
-        .into();
-    let spelled = |start| {
-        let sections = [1.0, 1.21, 0.83].map(|k| {
-            let scaled = pts.map(|(x, y)| (k * x, k * y));
-            vec![poly(&scaled, start, false)]
-        });
-        build(&sections, &places)
-    };
-    let base = spelled(0);
-    for start in [1, 3] {
-        let (what, other) = (format!("written from corner {start}"), spelled(start));
-        assert_same_loft(&base, &other, start, &what);
-        assert_same_caps(&base.1, &other.1, &what);
+    let turned = RigidMotion::rotation(UnitVec3::exact_x(), 0.37)
+        .unwrap()
+        .compose(RigidMotion::rotation(UnitVec3::exact_y(), -0.81).unwrap())
+        .unwrap();
+    let places = [(0.0, 0.0), (0.17, 0.9), (0.4, 2.1)].map(|(x, z)| {
+        let at = turned.transform_vec(Vec3::new(x, 0.3 * x, z));
+        SketchPlane::from_frame(turned.translated(at).unwrap())
+    });
+    let sections = [1.0, 1.21, 0.83].map(|k| {
+        let scaled = pts.map(|(x, y)| (k * x, k * y));
+        vec![poly(&scaled, start, reversed)]
+    });
+    loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds")
+}
+
+#[test]
+fn a_tilted_irregular_loft_keeps_its_caps_from_every_corner() {
+    let base = tilted_irregular_loft(0, false);
+    for start in 1..5 {
+        let what = format!("written from corner {start}");
+        assert_same_caps(&base, &tilted_irregular_loft(start, false), &what);
+    }
+}
+
+#[test]
+fn a_tilted_irregular_loft_keeps_its_caps_in_the_other_sense_from_every_corner() {
+    let base = tilted_irregular_loft(0, false);
+    for start in 0..5 {
+        let what = format!("written from corner {start} in the other sense");
+        assert_same_caps(&base, &tilted_irregular_loft(start, true), &what);
     }
 }
 
@@ -404,8 +411,9 @@ fn an_arc_walled_loft_is_the_same_under_every_spelling() {
             .collect();
         vec![bulge_loop(chain)]
     };
-    // The geometry only: this body refuses at assembly under any
-    // parameterization (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
+    // The geometry only: the parameters and the walls are the claim.
+    // Lofts whose arc bulge varies per section are built whole in
+    // `degree1_loft_slabs`.
     let spelled = |start, reversed| {
         let sections = bulges.map(|b| section(b, start, reversed));
         let params = loft_parameters(&sections, &places, 2, Tol::witness())

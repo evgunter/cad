@@ -2,8 +2,9 @@
 id: the-raw-door-census-reads-nothing-after-a-files-first-gated-module
 kind: issue
 title: profile's raw_door_census cuts each file at its first gated module to the END OF FILE, so production code after it is never read: 93 src files, about 105k non-blank lines
-status: open
+status: closed
 opened: 2026-11-15
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -38,3 +39,9 @@ module of `crates/topo/src/census.rs` and run
 it passes.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `production-view-blankers-four-copies-with-four-rules`
+
+The same function in the same file, and the same fix: the shared
+`test_utils::source::test_only_extents`. The measurement and the
+reproduction are carried there.
