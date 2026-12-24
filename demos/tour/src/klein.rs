@@ -116,8 +116,7 @@
 //!    inner rim (`wall3_pinned`); the `subtract` sorts its pieces and
 //!    stops at the interior-loop guard, which cannot rule out a loop
 //!    between the neck's cylinder and a loop wall tangent to it along the
-//!    rim, or at ε 1e-12 at its volume (`wall4_pinned`). So the bottle
-//!    cannot be one body, and the
+//!    rim (`wall4_pinned`). So the bottle cannot be one body, and the
 //!    self-intersection — the neck piercing the bulb, the one place a
 //!    Klein bottle MUST cross itself in 3-space — cannot be trimmed.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
@@ -641,33 +640,21 @@ pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
         )
 }
 
-/// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined,
-/// described and sorted, and the interior-loop guard stops on the neck's
-/// cylinder and a spline wall of the loop, which touches that cylinder's
-/// carrier past the rim the neck's face ends at. At 1e-12 it is built, and
-/// its volume stops on a face under a trim image past the trimmed lane's
-/// span limit, once for each of its two solids: the bulb is a thin wall
-/// and the loop a hollow tube, so the cut takes a ring out of the wall and
-/// leaves the disc inside the tube's bore loose. A disc whose role is
-/// unread would stay filed under the bulb's solid, and stop once.
-pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
-    if tol.eps() <= 1e-12 {
-        let shown = format!("{e:?}");
-        matches!(e, BooleanError::ResultInvalid { .. })
-            && shown.matches("VolumeUncomputable").count() == 2
-            && shown.matches(crate::lily::SPAN_LIMIT).count() == 2
-    } else {
-        matches!(
-            e,
-            BooleanError::CurvedPairUnsupported {
-                op: Some(BooleanOp::Subtract),
-                site: PairRefusalSite::InteriorLoopGuard,
-                kind: SurfaceKind::Cylinder,
-                other_kind: SurfaceKind::Nurbs,
-                ..
-            }
-        )
-    }
+/// Wall 4's pinned refusal: the difference is joined, described and
+/// sorted, and the interior-loop guard stops on the neck's cylinder and a
+/// spline wall of the loop, which touches that cylinder's carrier past the
+/// rim the neck's face ends at.
+pub fn wall4_pinned(e: &BooleanError) -> bool {
+    matches!(
+        e,
+        BooleanError::CurvedPairUnsupported {
+            op: Some(BooleanOp::Subtract),
+            site: PairRefusalSite::InteriorLoopGuard,
+            kind: SurfaceKind::Cylinder,
+            other_kind: SurfaceKind::Nurbs,
+            ..
+        }
+    )
 }
 
 /// Every edge of `body` whose two faces are a cone and a cylinder
@@ -1131,7 +1118,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         4,
         "cut the flare where the descending neck passes through it",
         pncad::topo::subtract(&bulb_body, &top, tol),
-        |e| wall4_pinned(e, tol),
+        wall4_pinned,
         "trim the self-intersection instead of letting the walls interpenetrate",
     );
 

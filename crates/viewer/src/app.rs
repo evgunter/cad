@@ -9509,6 +9509,22 @@ mod properties_pane_tests {
         assert_eq!(refused, Some(said), "what the door answers the click");
     }
 
+    /// **A face of a feature the document no longer holds is not said to
+    /// carry no parameters**: it carries nothing because it is not there,
+    /// though the landed run still answers for the face.
+    #[test]
+    fn a_stale_faces_feature_is_not_said_to_carry_no_parameters() {
+        let (mut pane, _) = a_face_of_the_body(true);
+        pane.settled(index_answered, Some(Driven::ELSEWHERE));
+        let painted = pane.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        let said: Vec<&String> = painted.iter().map(|(run, _)| run).collect();
+        assert!(pane.app.session.standing().live(), "the face still stands");
+        assert!(
+            !said.iter().any(|run| run.contains("carries no parameters")),
+            "{said:?}"
+        );
+    }
+
     /// **The same face on a feature the document holds offers a live
     /// Delete whose hover is its cost and no refusal, and the click
     /// deletes** — the
@@ -20419,10 +20435,10 @@ mod properties_pane_tests {
     /// **Delta-4: a reader stranded by a delete is said without its
     /// read's id**: the plate's profile deleted by the document's door
     /// (the viewer's delete cascades) and the file opened leaves the extrude
-    /// reading a variable no live operation defines, refused
-    /// `NodeErrorKind::UnresolvedRead`, whose words format the read's
-    /// `VarId` through `Display` (`#<ordinal>:<16 hex>`). The extrude
-    /// selected, every frame is read by the harness's tag check; the
+    /// reading a profile that was deleted, refused
+    /// `NodeErrorKind::UnresolvedRead`, whose words with no document
+    /// format the read's `VarId` through `Display` (`#<ordinal>:<16
+    /// hex>`). The extrude selected, every frame is read by the harness's tag check; the
     /// status line and the node's error as the viewer speaks it are read
     /// here too.
     #[test]
@@ -20458,7 +20474,7 @@ mod properties_pane_tests {
         assert!(
             painted
                 .iter()
-                .any(|(run, _)| run.contains("no live operation defines")),
+                .any(|(run, _)| run.contains("reads a profile that was deleted")),
             "premise: the stranded extrude's refusal is said in plain view: {painted:?}"
         );
         let id = |text: &str| {
@@ -22744,12 +22760,12 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(1, StepArg::TargetX),
+                    slots: vec![outline(1, StepArg::TargetX)],
                     unit: pncad::quantity::MM.def(),
                 },
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(1, StepArg::TargetY),
+                    slots: vec![outline(1, StepArg::TargetY)],
                     unit: pncad::quantity::CM.def(),
                 },
                 SessionOp::Select(Selection::Node(profile())),
@@ -22882,7 +22898,7 @@ mod properties_pane_tests {
                 &mut driven,
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(0, StepArg::PointX),
+                    slots: vec![outline(0, StepArg::PointX)],
                     unit: pncad::quantity::MM.def(),
                 },
             );
@@ -24385,8 +24401,9 @@ mod properties_pane_tests {
         /// are the slot row's own operations.** The anchor's x is
         /// re-noted in millimetres first, so its point's coordinates
         /// disagree; picking centimetres at the unit door in the row's
-        /// menu writes both (`SetSlotUnit`), and the menu's first
-        /// `range…`, the x's, starts a run for that slot (`ProveRange`).
+        /// menu writes both (`SetSlotUnit`), as one action one Undo takes
+        /// back, and the menu's first `range…`, the x's, starts a run for
+        /// that slot (`ProveRange`).
         #[test]
         fn a_unit_change_and_a_range_run_at_the_field_reach_the_slot_ops() {
             let x = outline(0, StepArg::PointX);
@@ -24394,11 +24411,14 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: x,
+                    slots: vec![x],
                     unit: pncad::quantity::MM.def(),
                 },
                 SessionOp::Select(Selection::Node(profile())),
             ]);
+            let units = |driven: &Driven| [x, y].map(|slot| driven.row(profile(), slot).unit);
+            let before = units(&driven);
+            assert_ne!(before[0], before[1], "the coordinates disagree");
             // The unit and range doors are in the anchor row's menu.
             open_first_row_menu(&mut driven);
             driven.click(crate::widgets::UNIT_DOOR);
@@ -24431,6 +24451,8 @@ mod properties_pane_tests {
                 }),
                 "the run was started for the anchor's x"
             );
+            driven.perform(SessionOp::Undo);
+            assert_eq!(units(&driven), before, "one Undo takes back the one pick");
         }
 
         /// **What a held field's entry leaves behind**: the anchor's x

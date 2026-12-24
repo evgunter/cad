@@ -142,7 +142,7 @@ mod verbs_gate_r1_probes {
             .expect_err("the self-intersection still cannot be trimmed");
         println!("klein wall 4: {trimmed:?}");
         assert!(
-            wall4_pinned(&trimmed, tol),
+            wall4_pinned(&trimmed),
             "wall 4 must refuse at its pinned stop: {trimmed:?}"
         );
     }

@@ -14,10 +14,10 @@
 //!
 //! - **analytic operand**: the within-band reader's measured miss
 //!   ([`crate::within_band::MissMeter`]), the station's distance from
-//!   the surface read from below, through `ssi_on_locus`;
+//!   the surface read from below, through `SectionLimbRead::OnLocus`;
 //! - **NURBS operand**: no implicit form exists, so the residual is
 //!   `|C(t) − S(u*, v*)|` at a **certified foot point** from
-//!   `geom::surfaces::projection` (`ssi_on_locus_foot`). Any point of
+//!   `geom::surfaces::projection` (`SectionLimbRead::OnLocusFoot`). Any point of
 //!   the surface bounds the carrier's distance from it above, so the
 //!   foot is owed no limb of its own: a foot on the far sheet reads a
 //!   large distance and refuses, and no foot reads less than the true
@@ -135,6 +135,7 @@
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::decision::{Decision, Escalation};
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::algebra::{dehomogenize, domain_grid_points, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
@@ -159,6 +160,58 @@ use super::one_arc::{ChainEnd, Shortfall, dominant_axis, one_arc, one_arc_r3};
 use super::refine::{RefusedResidual, RoundMargin};
 use super::section::BandVerdict;
 use super::{SsiError, SsiOperand};
+
+geom_core::decisions! {
+    /// What the section certificate's three limbs read.
+    pub enum SectionLimbRead {
+        /// A sample is on both surfaces.
+        OnLocus,
+        /// A sample is at its foot on a chart.
+        OnLocusFoot,
+        /// A sample whose foot stopped short is on the surface.
+        OnLocusStoppedFoot,
+        /// A stopped foot shows the carrier on the surface.
+        ImageMissTell,
+        /// The carrier stays on an analytic surface between samples.
+        HullSup,
+        /// The carrier is on an analytic surface at a break.
+        HullValue,
+        /// The carrier stays on a chart between samples.
+        HullSupChart,
+        /// The carrier is on a chart at a break.
+        HullValueChart,
+        /// The image misses the carrier.
+        WallImageMiss,
+        /// The carrier is off the wall.
+        WallImageOffWall,
+        /// The image is inside the chart's domain.
+        ChartDomain,
+        /// The tube holds one arc.
+        TubeOneArc,
+        /// A cone's apex is off its partner.
+        ApexOnPartner,
+        /// The surfaces cross all along the tube.
+        TubeTransversality,
+        /// The crossing's enclosure straddles the band.
+        ///
+        /// **Limb 3's straddle row**: a transversality enclosure
+        /// that does not clear the band but reaches past it, its
+        /// two ends decided on either side of the band
+        /// ([`geom_core::k_stats::straddle`]). It proves no bound,
+        /// so it is the tube's failure to read the crossing, not a
+        /// reading in the band.
+        TubeTransversalityStraddle,
+        /// One end of an enclosure that holds zero.
+        ///
+        /// **Limb 3's enclosure ends**: the far end of an enclosure
+        /// whose near end does not clear the band, and each end of
+        /// one that holds zero, decided one at a time. An end left
+        /// inside the escalation band escalates under this name, so
+        /// that escalation too reads as the tube's failure to read
+        /// the crossing ([`tube_enclosure_undecided`]).
+        TubeTransversalityStraddleEnd,
+    }
+}
 
 /// The **largest** tube radius tried, as a fraction of the caller's
 /// named extent. The ladder halves from here.
@@ -593,7 +646,8 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         let station = crate::certify::held_station((t0, t1), (h0, h1), i, CERT_SAMPLES);
         let floor = meter.floor(carrier.eval(station)).ok_or_else(unread)?;
         worst = worst.max(floor);
-        let decided = crate::within_band::MissMeter::<T>::decide("ssi_on_locus", floor, band);
+        let decided =
+            crate::within_band::MissMeter::<T>::decide(SectionLimbRead::OnLocus, floor, band);
         if locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(read) = read.get_or_insert_with(reader) {
@@ -602,7 +656,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         }
         limb_verdict(
             SsiLimb::OnLocus,
-            decided,
+            decided.map_err(Escalation::erased),
             || RefusedResidual::Floor(floor),
             at,
         )?;
@@ -621,7 +675,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             at.spans.extend(read.uncleared.iter().copied());
             limb_verdict(
                 arm.value_limb,
-                decided,
+                decided.map_err(Escalation::erased),
                 || RefusedResidual::Floor(floor),
                 at,
             )?;
@@ -632,7 +686,12 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     if locatable(&decided) {
         at.spans.extend(read.uncleared.iter().copied());
     }
-    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(upper), at)?;
+    limb_verdict(
+        arm.sup_limb,
+        decided.map_err(Escalation::erased),
+        || RefusedResidual::Over(upper),
+        at,
+    )?;
     Ok((worst, sup))
 }
 
@@ -724,7 +783,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         let (proj, short) = match crate::stopped_foot::foot(
             surface.project_from_seed(c, u, v),
             band,
-            "ssi_on_locus_foot",
+            SectionLimbRead::OnLocusFoot,
         ) {
             Ok(foot) => (foot.into_iterate(), false),
             Err(run) => match run.best {
@@ -737,16 +796,20 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
                 }
             },
         };
-        let decided = decide_reported("ssi_on_locus_foot", Margin::of(proj.distance), band);
+        let decided = decide_reported(
+            SectionLimbRead::OnLocusFoot,
+            Margin::of(proj.distance),
+            band,
+        );
         // A best iterate that is no foot bounds the sample's distance
         // from the surface between zero and its own: past the zero that
         // straddles the band, so it shows no miss and ends as its
         // undecided sibling does, a located refusal.
         let decided = match (short, decided) {
             (true, Ok(upper)) if upper.sign != Sign::Zero => {
-                match decide_reported("ssi_on_locus_foot", Margin::of(T::zero()), band) {
+                match decide_reported(SectionLimbRead::OnLocusFoot, Margin::of(T::zero()), band) {
                     Ok(lower) => Err(geom_core::k_stats::straddle(
-                        "ssi_on_locus_stopped_foot",
+                        SectionLimbRead::OnLocusStoppedFoot,
                         lower,
                         upper,
                         band,
@@ -765,7 +828,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         }
         limb_verdict(
             SsiLimb::OnLocus,
-            decided,
+            decided.map_err(Escalation::erased),
             || RefusedResidual::Over(proj.distance.ends().map_or(f64::NAN, Ends::hi)),
             at,
         )?;
@@ -801,7 +864,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         foot.is_some_and(|proj| {
             matches!(
                 geom_core::k_stats::check_unlogged(
-                    "ssi_image_miss_tell",
+                    SectionLimbRead::ImageMissTell,
                     proj.distance,
                     band,
                     "F21"
@@ -932,7 +995,7 @@ fn chart_composite(
 }
 
 /// A limb's verdict on its residual: `Ok` where it is zero to tolerance
-/// (the `dihedral_wedge` convention), and otherwise the limb's refusal,
+/// (the `WedgeRead::Wedge` convention), and otherwise the limb's refusal,
 /// recorded in `at` as one [`LimbRefusal`] — `definite`, read off the
 /// residual's enclosure, as its residual on a definite refusal. A
 /// margin that is no number records nothing: no density of samples
@@ -974,10 +1037,10 @@ fn limb_verdict(
 /// definite one, or one undecided on a margin that is a number. A
 /// margin that is no number is no residual a denser carrier answers, so
 /// that refusal stands at once.
-fn locatable(decided: &Result<Decided, geom_core::Indeterminate>) -> bool {
+fn locatable<D: Decision>(decided: &Result<Decided, Escalation<D>>) -> bool {
     match decided {
         Ok(Decided { sign, .. }) => *sign != Sign::Zero,
-        Err(cause) => !cause.margin.is_invalid(),
+        Err(cause) => !cause.source().margin.is_invalid(),
     }
 }
 
@@ -1243,11 +1306,11 @@ pub(crate) fn subdivide<P, E>(
 /// at, and the limb a refusal on the value names.
 pub(crate) struct HullArm {
     /// The bound's predicate.
-    sup: &'static str,
+    sup: SectionLimbRead,
     /// The limb a refusal on the bound names.
     sup_limb: SsiLimb,
     /// The value's predicate.
-    value: &'static str,
+    value: SectionLimbRead,
     /// The limb a refusal on the value names.
     value_limb: SsiLimb,
 }
@@ -1255,18 +1318,18 @@ pub(crate) struct HullArm {
 /// Limb 2 against an analytic operand: its value at a break is the
 /// reader's lower bound on the carrier's distance there, in metres.
 const ANALYTIC_HULL: HullArm = HullArm {
-    sup: "ssi_hull_sup",
+    sup: SectionLimbRead::HullSup,
     sup_limb: SsiLimb::HullSup,
-    value: "ssi_hull_value",
+    value: SectionLimbRead::HullValue,
     value_limb: SsiLimb::HullValue,
 };
 
 /// Limb 2 against a NURBS operand: its value at a break is the bound's
 /// quantity at a point.
 pub(crate) const CHART_HULL: HullArm = HullArm {
-    sup: "ssi_hull_sup_chart",
+    sup: SectionLimbRead::HullSupChart,
     sup_limb: SsiLimb::HullSupChart,
-    value: "ssi_hull_value_chart",
+    value: SectionLimbRead::HullValueChart,
     value_limb: SsiLimb::HullValueChart,
 };
 
@@ -1288,7 +1351,7 @@ const CHART_IMAGE_HULL: HullArm = HullArm {
 ///
 /// The reading is read off the log (ledger row F56,
 /// `docs/predicate-dimension-audit.md`), under its own name and not limb
-/// 2's (`ssi_hull_value_chart`): it states nothing, the refusal being
+/// 2's (`SectionLimbRead::HullValueChart`): it states nothing, the refusal being
 /// made already, and logged it would put a verdict, or an escalation,
 /// beside the certificate's own, as F21's tell would.
 #[expect(
@@ -1297,20 +1360,17 @@ const CHART_IMAGE_HULL: HullArm = HullArm {
 )]
 pub(crate) fn image_miss(miss: f64, band: Band) -> SsiError {
     let limb = CHART_IMAGE_HULL.value_limb;
-    match geom_core::k_stats::check_unlogged(WALL_IMAGE_MISS, miss, band, "F56") {
+    match geom_core::k_stats::check_unlogged(SectionLimbRead::WallImageMiss, miss, band, "F56") {
         Ok(_) => SsiError::CertificateLimb {
             limb,
             margin: geom_core::MarginDiag::value(miss),
         },
-        Err(cause) => SsiError::CertificateEscalated { limb, cause },
+        Err(cause) => SsiError::CertificateEscalated {
+            limb,
+            cause: cause.erased(),
+        },
     }
 }
-
-/// The name [`image_miss`]'s reading is read under, off the log (F56).
-pub(crate) const WALL_IMAGE_MISS: &str = "ssi_wall_image_miss";
-
-/// The name [`off_wall`]'s reading is read under, off the log (F57).
-pub(crate) const WALL_IMAGE_OFF_WALL: &str = "ssi_wall_image_off_wall";
 
 /// **Whether a carrier's point stands off a wall past the band**, as
 /// limb 1 reads a foot ([`SsiLimb::OnLocus`]): `distance` is the
@@ -1321,7 +1381,7 @@ pub(crate) const WALL_IMAGE_OFF_WALL: &str = "ssi_wall_image_off_wall";
 ///
 /// A steering read, off the log (ledger row F57,
 /// `docs/predicate-dimension-audit.md`), under its own name and not limb
-/// 1's (`ssi_on_locus_foot`): it chooses where the image's path goes and
+/// 1's (`SectionLimbRead::OnLocusFoot`): it chooses where the image's path goes and
 /// whether the image is attempted, and limb 1 decides the image's feet
 /// again on the certificate's own predicate. A reading in the band goes
 /// on, and limb 1's own reading is the one a node keeps.
@@ -1331,15 +1391,21 @@ pub(crate) const WALL_IMAGE_OFF_WALL: &str = "ssi_wall_image_off_wall";
 )]
 pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
     let limb = SsiLimb::OnLocus;
-    match geom_core::k_stats::check_unlogged(WALL_IMAGE_OFF_WALL, distance, band, "F57") {
+    match geom_core::k_stats::check_unlogged(
+        SectionLimbRead::WallImageOffWall,
+        distance,
+        band,
+        "F57",
+    ) {
         Ok(Sign::Zero) => None,
         Ok(_) => Some(SsiError::CertificateLimb {
             limb,
             margin: geom_core::MarginDiag::value(distance),
         }),
-        Err(cause) if cause.margin.is_invalid() => {
-            Some(SsiError::CertificateEscalated { limb, cause })
-        }
+        Err(cause) if cause.source().margin.is_invalid() => Some(SsiError::CertificateEscalated {
+            limb,
+            cause: cause.erased(),
+        }),
         Err(_) => None,
     }
 }
@@ -1363,7 +1429,7 @@ pub(crate) fn hull_limb<T: Decide>(
             hull.uncleared(band, &mut at.spans);
             limb_verdict(
                 arm.value_limb,
-                decided,
+                decided.map_err(Escalation::erased),
                 || RefusedResidual::Floor(floor),
                 at,
             )?;
@@ -1381,7 +1447,12 @@ pub(crate) fn hull_limb<T: Decide>(
     if locatable(&decided) {
         hull.uncleared(band, &mut at.spans);
     }
-    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(bound), at)?;
+    limb_verdict(
+        arm.sup_limb,
+        decided.map_err(Escalation::erased),
+        || RefusedResidual::Over(bound),
+        at,
+    )?;
     Ok(bound)
 }
 
@@ -1538,7 +1609,7 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// **Limb 2's hold of the image to its chart's knot rectangle**: how far
 /// it leaves the rectangle in a channel the net does not close in, in
-/// metres, decided at `ssi_chart_domain` and refused under `arm`'s bound
+/// metres, decided at `SectionLimbRead::ChartDomain` and refused under `arm`'s bound
 /// limb; zero where it stays inside, and nothing decided. Off the
 /// rectangle in such a channel the composite reads the boundary cell's
 /// polynomial extension (`geom_core::spline::compose::tensor`, "Domain
@@ -1548,7 +1619,7 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
 /// the chart's sup arms, so it bounds how far the extension's point is
 /// from the chart's own, and an escape inside the band is the reach
 /// [`hull_limb`] adds to the hull bound, as the iso lanes'
-/// `pcurve_iso_domain` adds theirs. A closed channel holds nothing: the
+/// `IsoImageRead::Domain` adds theirs. A closed channel holds nothing: the
 /// composite reads the chart itself past its seam ([`ChartEscape::closed`]).
 /// A refusal refinement can locate is located on the pieces that escape,
 /// as the hull limb's is on its uncleared ones: the image shares the
@@ -1568,7 +1639,11 @@ pub(crate) fn chart_domain_limb<T: Decide>(
     if reach == 0.0 {
         return Ok(0.0);
     }
-    let decided = decide_reported("ssi_chart_domain", Margin::<T>::bound(reach), band);
+    let decided = decide_reported(
+        SectionLimbRead::ChartDomain,
+        Margin::<T>::bound(reach),
+        band,
+    );
     if locatable(&decided) {
         at.spans.extend(
             escape
@@ -1577,7 +1652,13 @@ pub(crate) fn chart_domain_limb<T: Decide>(
                 .map(|e| RefusedSpan { lo: e.lo, hi: e.hi }),
         );
     }
-    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(reach), at).inspect_err(|_| {
+    limb_verdict(
+        arm.sup_limb,
+        decided.map_err(Escalation::erased),
+        || RefusedResidual::Over(reach),
+        at,
+    )
+    .inspect_err(|_| {
         if let Some(refusal) = at.refusal.as_mut() {
             refusal.rectangle = true;
         }
@@ -4008,10 +4089,17 @@ fn climb_tube<T: Decide>(
         // records that as it records any unreadable one; an unreadable
         // margin never classifies positive.
         Shortfall::Undecided | Shortfall::EndUndecided(_) => {
-            match decide_positive("ssi_tube_one_arc", Margin::of(T::from_f64(f64::NAN)), band) {
+            match decide_positive(
+                SectionLimbRead::TubeOneArc,
+                Margin::of(T::from_f64(f64::NAN)),
+                band,
+            ) {
                 Err(cause) => match shortfall {
-                    Shortfall::EndUndecided(end) => OneArcRefusal::EndUndecided { end, cause },
-                    _ => OneArcRefusal::Undecided(cause),
+                    Shortfall::EndUndecided(end) => OneArcRefusal::EndUndecided {
+                        end,
+                        cause: cause.erased(),
+                    },
+                    _ => OneArcRefusal::Undecided(cause.erased()),
                 },
                 Ok(()) => {
                     return Err(SsiError::TubeProbeSilent {
@@ -4741,11 +4829,11 @@ impl CubeEnd {
 ///
 /// - **The end is at the node:** a cone operand's apex stands within
 ///   [`NODE_END_SEED`] escalations of the carrier's end, and the
-///   partner's value there is decided zero in metres (`ssi_apex_on_partner`):
+///   partner's value there is decided zero in metres (`SectionLimbRead::ApexOnPartner`):
 ///   the apex lies on both surfaces. Or, of two quadrics one of them a
 ///   cone, the cube of [`NODE_END_SEED`] escalations about the end holds
 ///   the pair's one tangency, on the partner and a node
-///   ([`super::crossing::tangency_in`], `ssi_crossing_on_partner`): a
+///   ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
 ///   crossing tangency, the Krawczyk zero of the pair's tangency system.
 ///   Where that cube's reading is not made (no zero isolated, or one whose
 ///   partner value or kind is not decided) the end may be at a crossing
@@ -4828,7 +4916,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
         value.ends().is_some_and(|value| {
             matches!(
                 crate::dihedral::decide_magnitude(
-                    "ssi_apex_on_partner",
+                    SectionLimbRead::ApexOnPartner,
                     Margin::of(value.mag()),
                     band,
                 ),
@@ -4894,27 +4982,19 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
-/// **Limb 3's straddle row**: a transversality enclosure that does
-/// not clear the band but reaches past it, its two ends decided on
-/// either side of the band ([`geom_core::k_stats::straddle`]). It proves
-/// no bound, so it is the tube's failure to read the crossing, not a
-/// reading in the band.
-pub const TUBE_STRADDLE: &str = "ssi_tube_transversality_straddle";
-
-/// **Limb 3's enclosure ends**: the far end of an enclosure whose near
-/// end does not clear the band, and each end of one that holds zero,
-/// decided one at a time. An end left inside the escalation band
-/// escalates under this name, so that escalation too reads as the
-/// tube's failure to read the crossing ([`tube_enclosure_undecided`]).
-pub const TUBE_STRADDLE_END: &str = "ssi_tube_transversality_straddle_end";
-
 /// Whether `cause` is limb 3's escalation of a transversality enclosure
-/// it could not decide ([`TUBE_STRADDLE`], [`TUBE_STRADDLE_END`]): the
+/// it could not decide (`SectionLimbRead::TubeTransversalityStraddle`, `SectionLimbRead::TubeTransversalityStraddleEnd`): the
 /// tube's failure to read the crossing, which a consumer reads as it
 /// reads a decided sliver, rather than an in-band clearance.
 #[must_use]
 pub fn tube_enclosure_undecided(cause: &Indeterminate) -> bool {
-    matches!(cause.predicate, Some(TUBE_STRADDLE | TUBE_STRADDLE_END))
+    matches!(
+        cause.decided::<SectionLimbRead>(),
+        Some(
+            SectionLimbRead::TubeTransversalityStraddle
+                | SectionLimbRead::TubeTransversalityStraddleEnd
+        )
+    )
 }
 
 /// Limb 3's verdict on the chosen rung, one rule for every enclosure:
@@ -4931,8 +5011,8 @@ pub fn tube_enclosure_undecided(cause: &Indeterminate) -> bool {
 /// on zero refuse as a sliver ([`SsiError::TubeStraddles`]), whose
 /// reporting margin is the enclosure's upper end. Two ends on either
 /// side of the band escalate with the enclosure as their margin
-/// ([`TUBE_STRADDLE`]), and an end inside the escalation band escalates
-/// on that end ([`TUBE_STRADDLE_END`]), its margin that end's value: a
+/// (`SectionLimbRead::TubeTransversalityStraddle`), and an end inside the escalation band escalates
+/// on that end (`SectionLimbRead::TubeTransversalityStraddleEnd`), its margin that end's value: a
 /// straddle's lower end reads there as a negative value (`−5e-9` for
 /// `[−5e-9, 0.5]` in the band `(1e-9, 1e-8)`). No end is refused as
 /// negative: a clearance is never negative, and a straddle's lower end
@@ -4954,10 +5034,19 @@ fn tube_transversality<T: Decide>(
     // rather than carry the enclosure as every other scalar does.
     let end = |x: f64| {
         if x.is_infinite() {
-            decide_reported(TUBE_STRADDLE_END, Margin::<f64>::bound(x), band)
+            decide_reported(
+                SectionLimbRead::TubeTransversalityStraddleEnd,
+                Margin::<f64>::bound(x),
+                band,
+            )
         } else {
-            decide_reported(TUBE_STRADDLE_END, Margin::bound_levered(x, arm), band)
+            decide_reported(
+                SectionLimbRead::TubeTransversalityStraddleEnd,
+                Margin::bound_levered(x, arm),
+                band,
+            )
         }
+        .map_err(Escalation::erased)
     };
     let ends = |lower: Result<Decided, _>, upper: Result<Decided, _>| match (lower, upper) {
         (Err(cause), _) | (_, Err(cause)) => BandVerdict::Undecided(cause),
@@ -4965,17 +5054,25 @@ fn tube_transversality<T: Decide>(
         // the two agree only on zero.
         (Ok(lower), Ok(upper)) => match crate::recourse::Refused::of(upper, band) {
             Some(verdict) if lower.sign == upper.sign => BandVerdict::Refused(verdict),
-            _ => BandVerdict::Undecided(straddle(TUBE_STRADDLE, lower, upper, band)),
+            _ => BandVerdict::Undecided(
+                straddle(
+                    SectionLimbRead::TubeTransversalityStraddle,
+                    lower,
+                    upper,
+                    band,
+                )
+                .erased(),
+            ),
         },
     };
     let verdict = match clearance {
         Clearance::Clear(i) => {
             let clearance = certified_lo(i);
             let transversality = Margin::bound_levered(clearance, arm);
-            match decide_reported("ssi_tube_transversality", transversality, band) {
+            match decide_reported(SectionLimbRead::TubeTransversality, transversality, band) {
                 Ok(near) if near.sign == Sign::Positive => return Ok(clearance),
                 Ok(near) => ends(Ok(near), end(certified_hi(i))),
-                Err(cause) => BandVerdict::Undecided(cause),
+                Err(cause) => BandVerdict::Undecided(cause.erased()),
             }
         }
         Clearance::Straddles(i) => ends(end(certified_lo(i)), end(certified_hi(i))),
@@ -5177,9 +5274,9 @@ mod tests {
     /// escalates as the tube's failure to read the crossing**, whichever
     /// shape it has: a zero-free one whose near end is decided zero
     /// escalates with the enclosure as its margin, as a straddle across
-    /// the band does ([`super::TUBE_STRADDLE`]), and one with an end
+    /// the band does (`SectionLimbRead::TubeTransversalityStraddle`), and one with an end
     /// inside the escalation band escalates on that end
-    /// ([`super::TUBE_STRADDLE_END`]). Each reads as
+    /// (`SectionLimbRead::TubeTransversalityStraddleEnd`). Each reads as
     /// [`SsiError::tube_enclosure_undecided`]. An in-band clearance's near
     /// end escalates under the tube's own name, and does not. Red on a
     /// zero-free enclosure decided by its near end alone, which refused
@@ -5187,7 +5284,7 @@ mod tests {
     #[test]
     #[allow(clippy::unwrap_used, clippy::panic)]
     fn an_enclosure_reaching_past_the_band_escalates_whatever_its_shape() {
-        use super::{Clearance, SsiError, TUBE_STRADDLE, TUBE_STRADDLE_END, tube_transversality};
+        use super::{Clearance, SsiError, tube_transversality};
         use crate::ssi::SsiLimb;
         use geom_core::{Band, Interval, MarginDiag};
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -5196,30 +5293,40 @@ mod tests {
         for (clearance, predicate, margin, undecided) in [
             (
                 clear(5e-10, 0.5),
-                TUBE_STRADDLE,
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(),
                 Some(MarginDiag::enclosure(5e-10, 0.5)),
                 true,
             ),
             (
                 straddle(-0.5, 0.5),
-                TUBE_STRADDLE,
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(),
                 Some(MarginDiag::enclosure(-0.5, 0.5)),
                 true,
             ),
             (
                 straddle(-1e-10, 5e-9),
-                TUBE_STRADDLE_END,
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
                 Some(MarginDiag::value(5e-9)),
                 true,
             ),
             (
                 straddle(-5e-9, 0.5),
-                TUBE_STRADDLE_END,
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
                 Some(MarginDiag::value(-5e-9)),
                 true,
             ),
-            (clear(5e-10, 5e-9), TUBE_STRADDLE_END, None, true),
-            (clear(5e-9, 0.5), "ssi_tube_transversality", None, false),
+            (
+                clear(5e-10, 5e-9),
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+                None,
+                true,
+            ),
+            (
+                clear(5e-9, 0.5),
+                crate::ssi::certify::SectionLimbRead::TubeTransversality.key(),
+                None,
+                false,
+            ),
         ] {
             let got = tube_transversality(clearance, 1.0, (4, None), band);
             let Err(
@@ -5246,11 +5353,11 @@ mod tests {
     /// escalates as a straddle with the enclosure as its margin at
     /// `Interval` as at `f64`. Red on an end levered at `Interval`, whose
     /// `arm · ∞` is poisoned and escalated as `MarginDiag(Invalid)` under
-    /// [`super::TUBE_STRADDLE_END`], a fault rather than the enclosure.
+    /// `SectionLimbRead::TubeTransversalityStraddleEnd`, a fault rather than the enclosure.
     #[test]
     #[allow(clippy::unwrap_used, clippy::panic)]
     fn an_unbounded_enclosure_carries_itself_at_the_interval_scalar() {
-        use super::{Clearance, SsiError, TUBE_STRADDLE, tube_transversality};
+        use super::{Clearance, SsiError, tube_transversality};
         use crate::ssi::SsiLimb;
         use geom_core::{Band, Interval, MarginDiag};
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -5276,7 +5383,11 @@ mod tests {
                 "Interval",
             );
             assert_eq!(at_interval, at_f64, "{clearance:?}");
-            assert_eq!(at_interval.predicate, Some(TUBE_STRADDLE), "{clearance:?}");
+            assert_eq!(
+                at_interval.predicate,
+                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()),
+                "{clearance:?}"
+            );
             assert_eq!(
                 at_interval.margin,
                 MarginDiag::enclosure(lo, inf),
@@ -6981,7 +7092,7 @@ mod tests {
             (cause.margin, cause.predicate, cause.terminal_sliver),
             (
                 MarginDiag::enclosure(-0.5, 0.5),
-                Some("ssi_tube_transversality_straddle"),
+                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()),
                 false
             ),
             "the escalation carries the straddling enclosure: {cause:?}"
@@ -7987,7 +8098,7 @@ mod tests {
 
     /// **An escape in the band is located as one past it is**: a dip of
     /// 1e-9 m on the band `(1e-10, 1e-8)` escalates at
-    /// `ssi_chart_domain`, and the refusal carries its runs, so
+    /// `SectionLimbRead::ChartDomain`, and the refusal carries its runs, so
     /// refinement halves there rather than returning the escalation at
     /// the first fit. Both dips are located, and nothing between them.
     ///
@@ -8008,7 +8119,10 @@ mod tests {
         let Err(SsiError::CertificateEscalated { cause, .. }) = &read else {
             panic!("in the band: {read:?}");
         };
-        assert_eq!(cause.predicate, Some("ssi_chart_domain"));
+        assert_eq!(
+            cause.predicate,
+            Some(crate::ssi::certify::SectionLimbRead::ChartDomain.key())
+        );
         assert!(
             matches!(
                 at.refusal.map(|r| r.residual),
@@ -8033,7 +8147,7 @@ mod tests {
     /// samples moves. The hold's refusal is located, so refinement
     /// halves once; the refused reach does not fall, so limb 3 is asked,
     /// and where it refuses, refinement returns the hold's own refusal,
-    /// its reach the dip (escalated at `ssi_chart_domain` in the band),
+    /// its reach the dip (escalated at `SectionLimbRead::ChartDomain` in the band),
     /// not limb 3's.
     ///
     /// Red against: refinement that certifies the dip once the hold's
@@ -8105,7 +8219,9 @@ mod tests {
             );
             let held = match &got {
                 Err(SsiError::CertificateEscalated { limb, cause }) => {
-                    *limb == SsiLimb::HullSupChart && cause.predicate == Some("ssi_chart_domain")
+                    *limb == SsiLimb::HullSupChart
+                        && cause.predicate
+                            == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.key())
                 }
                 Err(SsiError::CertificateLimb { limb, margin }) => {
                     let reach = MarginDiag::diagnostic_f64_for_error_text(*margin);
@@ -8161,34 +8277,35 @@ mod tests {
             )
             .expect_err("a bound in the band escalates");
             let SsiError::CertificateEscalated { ref cause, .. } = err else {
-                panic!("{}: not the escalation: {err:?}", arm.sup);
+                panic!("{}: not the escalation: {err:?}", arm.sup.key());
             };
-            assert_eq!(cause.predicate, Some(arm.sup));
+            assert_eq!(cause.predicate, Some(arm.sup.key()));
             let ErrorTextReading::Enclosure { lo, hi } =
                 MarginDiag::diagnostic_f64_for_error_text(cause.margin)
             else {
                 panic!(
                     "{}: limb 2's margin at Interval must read as an enclosure: {:?}",
-                    arm.sup, cause.margin
+                    arm.sup.key(),
+                    cause.margin
                 );
             };
             assert_eq!(
                 (lo.to_bits(), hi.to_bits()),
                 (sup.to_bits(), sup.to_bits()),
                 "{}: the escalation must carry the bound's own ends",
-                arm.sup
+                arm.sup.key()
             );
             let shown = err.to_string();
             assert!(
                 shown.contains("enclosure [") && !shown.contains("NaN"),
                 "{}: the text must render the enclosure: {shown}",
-                arm.sup
+                arm.sup.key()
             );
             assert_eq!(
                 at.spans.len(),
                 1,
                 "{}: the uncleared span is located",
-                arm.sup
+                arm.sup.key()
             );
         }
     }
@@ -8998,7 +9115,7 @@ mod node_cube_rows {
     }
 
     /// **A chain's end at a cone's apex is the node's only where the
-    /// partner holds the apex** (`cube_ends`, `ssi_apex_on_partner`): a
+    /// partner holds the apex** (`cube_ends`, `SectionLimbRead::ApexOnPartner`): a
     /// carrier into the apex of the 45° cone about `z` along its ruling
     /// `x = 0, y = z`, its last span inside the widest cube, ends at the
     /// node against the plane `x = 0`, which cuts the cone in two rulings
