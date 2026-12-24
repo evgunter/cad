@@ -103,10 +103,7 @@ impl Support {
     pub(super) fn normal(&self, x: Point3<f64>) -> Vec3<f64> {
         match self.shape {
             Shape::Flat { normal } => normal,
-            Shape::Round { axis, .. } => {
-                let q = self.off_axis(x, axis);
-                q * (1.0 / q.norm())
-            }
+            Shape::Round { axis, .. } => self.off_axis(x, axis).normalize(),
         }
     }
 

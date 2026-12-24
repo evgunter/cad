@@ -92,8 +92,9 @@
 //! # Once along the band
 //!
 //! `(s − c)·T(c) = 0`, so `s'·T = c'·T − (s − c)·T'`, and `s'` is a
-//! multiple of the spine's tangent. Where `|c'·T| > η|T'|`, with one sign
-//! on every cell, `s` runs one way along its branch and never stops.
+//! multiple of the spine's tangent. Where `|c'·T| > η|T'|` on every
+//! cell, its sign is one throughout, `c'·T` being continuous, and `s`
+//! runs one way along its branch and never stops.
 //! Within the first cell, and within the last of a closed fit, the
 //! tangent keeps to one side of a fixed plane, so `s` does not return
 //! there to a point it has passed. On every other cell `c` stands further
@@ -194,7 +195,8 @@ fn minus(a: &Channels, b: &Channels) -> Channels {
 /// **The contraction** (module docs): with the derivative's least
 /// singular value `sigma`, the residual `miss` and the second derivative
 /// `turning(ρ)` within `ρ`, how far the one zero nearby stands from the
-/// base point, at most `room`.
+/// base point, at most `room`. Each premise is read as holding, so that an
+/// enclosure that proves nothing (`NaN`) refuses.
 /// `None` where the contraction is not proved.
 fn contraction(
     sigma: Interval,
@@ -203,11 +205,13 @@ fn contraction(
     turning: impl Fn(Interval) -> Interval,
 ) -> Option<Interval> {
     let near = point(up(miss * point(2.0) / sigma));
-    if !(certified_hi(near - room) <= 0.0) {
+    let holds = certified_hi(near - room) <= 0.0;
+    if !holds {
         return None;
     }
     let q = turning(near) * near / sigma;
-    if !(certified_hi(q) <= 0.5) {
+    let contracts = certified_hi(q) <= 0.5;
+    if !contracts {
         return None;
     }
     let eta = point(up(miss / (sigma * (Interval::one() - q))));
@@ -532,7 +536,8 @@ impl BallSection {
         let one = Interval::one();
         let r = point(band.length);
         let light = lo(&self.weight, su);
-        if !(light > 0.0 && self.between.iter().all(|b| lo(b, su) > 0.0)) {
+        let covers = light > 0.0 && self.between.iter().all(|b| lo(b, su) > 0.0);
+        if !covers {
             return Err(BlendLimb::Cover);
         }
         let light = point(light);
@@ -654,7 +659,8 @@ fn chamfer_cell(
         let (n, o) = (spine.levels[i].length(su), spine.levels[1 - i].length(su));
         let toward = point(lo(&foot.toward, su)) / (n.sqr() * o);
         let clear = toward - a - s.eta - two * long * (s.turns[0] + s.turns[1]);
-        if !(certified_lo(clear) > 0.0) {
+        let on_its_side = certified_lo(clear) > 0.0;
+        if !on_its_side {
             return Err(BlendLimb::Cover);
         }
         rows[i] = a;
@@ -679,19 +685,14 @@ fn goes_once(
     let speed = centre.each_ref().map(PatchSpans::deriv_u);
     let going = dot_spans(&speed, &spine.tangent);
     let turning = spine.tangent.each_ref().map(PatchSpans::deriv_u);
-    let mut forwards = Vec::with_capacity(etas.len());
-    for (su, eta) in etas.iter().enumerate() {
+    // Neighbours share the value at their knot, so where no cell reaches
+    // zero they all have one sign.
+    let one_way = etas.iter().enumerate().all(|(su, eta)| {
         let hull = going.cell_hull(su, 0);
         let slip = up(*eta * sup(&turning, su));
-        if certified_lo(hull) > slip {
-            forwards.push(true);
-        } else if certified_hi(hull) < -slip {
-            forwards.push(false);
-        } else {
-            return false;
-        }
-    }
-    if forwards.windows(2).any(|w| w[0] != w[1]) {
+        certified_lo(hull) > slip || certified_hi(hull) < -slip
+    });
+    if !one_way {
         return false;
     }
     // Within one cell the tangent keeps to one side: read along the
@@ -743,7 +744,8 @@ fn on_the_witness_branch(
     loop {
         let (d, v) = (band.witness - c.eval(u), c.deriv(u));
         let next = (u + d.dot(v) / v.dot(v)).clamp(0.0, 1.0);
-        if !(far(next) < far(u)) {
+        let nearer = far(next) < far(u);
+        if !nearer {
             break;
         }
         u = next;

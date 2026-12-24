@@ -6,7 +6,7 @@ use geom::curves::fit::interpolate_columns;
 use geom::curves::{NurbsCurve3, PeriodicNurbs3, interpolate_periodic_columns};
 use geom::{BlendDescription, BlendForm, NormalSide, NurbsSurface};
 use geom_core::spline::{Built, KnotVector};
-use geom_core::{Point3, Vec3};
+use geom_core::{Point3, Real, Vec3};
 
 use super::support::Support;
 use super::{BlendFitError, SpineStretch, StretchEnd};
@@ -209,7 +209,7 @@ impl Band {
 /// parameter a plane to look for its spine point in.
 pub(super) enum Guide {
     Open(NurbsCurve3<f64>),
-    Closed(PeriodicNurbs3<f64>),
+    Closed(Box<PeriodicNurbs3<f64>>),
 }
 
 impl Guide {
@@ -222,7 +222,6 @@ impl Guide {
     /// within a step of that point.
     pub(super) fn follow(band: &Band, stretch: &SpineStretch<f64>) -> Result<Self, BlendFitError> {
         let lost = |x: Point3<f64>| BlendFitError::SpineLost { at: x.to_array() };
-        let unit = |v: Vec3<f64>| v * (1.0 / v.norm());
         let start = band
             .onto_spine(stretch.start)
             .ok_or_else(|| lost(stretch.start))?;
@@ -231,7 +230,7 @@ impl Guide {
         } else {
             1.0
         };
-        let tangent = |x: Point3<f64>| unit(band.tangent(x) * sense);
+        let tangent = |x: Point3<f64>| (band.tangent(x) * sense).normalize();
         let (end, closes) = match stretch.end {
             StretchEnd::Closes => (start, true),
             StretchEnd::At(p) => (band.onto_spine(p).ok_or_else(|| lost(p))?, false),
@@ -254,7 +253,7 @@ impl Guide {
             let t = tangent(x);
             let next = band
                 .in_plane(x + t * h, x + t * h, t)
-                .filter(|n| tangent(*n).dot(t) >= MARCH_TURN.cos());
+                .filter(|n| tangent(*n).dot(t) >= Real::cos(MARCH_TURN));
             let Some(next) = next else {
                 h *= 0.5;
                 halvings += 1;
@@ -271,7 +270,7 @@ impl Guide {
                 return Err(lost(x));
             }
             points.push(next);
-            if tangent(next).dot(t) >= MARCH_GROW.cos() {
+            if tangent(next).dot(t) >= Real::cos(MARCH_GROW) {
                 h *= 1.5;
             }
             halvings = 0;
@@ -286,7 +285,9 @@ impl Guide {
             }
         }
         if closes {
-            Ok(Self::Closed(PeriodicNurbs3::interpolate(&points)?))
+            Ok(Self::Closed(Box::new(PeriodicNurbs3::interpolate(
+                &points,
+            )?)))
         } else {
             // A cubic needs four points: a straight stretch marches in
             // fewer.

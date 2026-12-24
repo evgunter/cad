@@ -136,6 +136,12 @@ impl Exact {
 
     /// The two feet at `t`.
     fn feet(&self, t: f64) -> [Point3<f64>; 2] {
+        self.feet_leaning(t, [0.0, 0.0])
+    }
+
+    /// [`Self::feet`], a chamfer's each turned by its angle of `lean`
+    /// along the edge, still on its support and at the setback.
+    fn feet_leaning(&self, t: f64, lean: [f64; 2]) -> [Point3<f64>; 2] {
         let (c, signs, r) = (self.spine(t), self.signs(), self.d.length);
         let n = Self::normals(c);
         match self.d.form {
@@ -145,7 +151,9 @@ impl Exact {
             // equation.
             BlendForm::Chamfer => [0, 1].map(|k| {
                 let o = n[1 - k] * signs[1 - k];
-                let out = (o - n[k] * o.dot(n[k])).normalize();
+                let square = (o - n[k] * o.dot(n[k])).normalize();
+                let edge = n[0].cross(n[1]).normalize();
+                let out = square * lean[k].cos() + edge * lean[k].sin();
                 let at = |a: f64| c + out * (r * a.cos()) - n[k] * (r * a.sin());
                 let off = |p: Point3<f64>| match k {
                     0 => p.x.hypot(p.y) - self.radii[0],
@@ -365,8 +373,7 @@ fn a_fit_moved_past_eps_does_not_certify() {
 /// of the fit stays on the band: its section is the same arc, begun a
 /// little way in. Only the first row is wrong, and by a slip whose
 /// distance from the support is of second order. *Breaks if* the foot
-/// limb reads a distance to the support in place of a vector, or the
-/// cover limb is dropped.
+/// limb reads a distance to the support in place of a vector.
 #[test]
 fn a_fit_slipped_along_its_support_does_not_certify() {
     const EPS: f64 = 1e-6;
@@ -412,6 +419,76 @@ fn a_fit_slipped_along_its_support_does_not_certify() {
     );
 }
 
+/// **A fillet whose edges are right and whose arc is wrong does not
+/// certify**: its middle control point weighs too much, which bulges it
+/// off its circle. *Breaks if* the distance from the circle is left out
+/// of the section's error. An arc tilted along the spine is no such fit:
+/// to first order it lies on the sections beside it. Nor is one that
+/// fails the cover alone: an arc that does not run over the angle between
+/// its ends leaves the circle by the arc's own height.
+#[test]
+fn a_fillet_wrong_only_between_its_edges_does_not_certify() {
+    const EPS: f64 = 1e-6;
+    for (name, d, stretch) in [&witnesses()[0], &witnesses()[2]].map(Clone::clone) {
+        let fit = fit_to(&d, &stretch, EPS / 16.0).unwrap();
+        let exact = Exact::of(&d);
+        // The arc's middle stands `w/(1 + w)` of the chord's height, so a
+        // share `k` more of `w` lifts it by some `k/4` of that height.
+        let bulged = restated(&fit, |s| {
+            let chord = (s[0].0 + s[2].0) * 0.5;
+            let height = (s[1].0 * (1.0 / s[1].1) - chord).norm();
+            let k = 1.0 + 12.0 * EPS / height;
+            vec![s[0], (s[1].0 * k, s[1].1 * k), s[2]]
+        });
+        for u in [0.0, 0.21, 0.43, 0.68] {
+            let off = nearest(bulged.eval(u, 0.5), TAU, |t, v| exact.at(t, v));
+            assert!(off >= 1.2 * EPS, "{name}: {off}");
+        }
+        let e = certifies(&d, &bulged, EPS).unwrap_err();
+        assert!(matches!(e, BlendFitError::Bound { .. }), "{name}: {e:?}");
+    }
+}
+
+/// The closed fit of a chamfer through the feet `at` gives at `n` angles
+/// in even steps round.
+fn closed_chamfer(n: u32, at: impl Fn(f64) -> [Point3<f64>; 2]) -> NurbsSurface<f64> {
+    let params: Vec<f64> = (0..=n).map(|k| f64::from(k) / f64::from(n)).collect();
+    let rows: Vec<Vec<f64>> = params[..params.len() - 1]
+        .iter()
+        .map(|u| at(TAU * u).iter().flat_map(|p| p.to_array()).collect())
+        .collect();
+    let (ku, net) = geom::curves::interpolate_periodic_columns(&params, &rows).unwrap();
+    let control: Vec<_> = net
+        .iter()
+        .flat_map(|r| [Point3::new(r[0], r[1], r[2]), Point3::new(r[3], r[4], r[5])])
+        .collect();
+    let weights = vec![1.0; control.len()];
+    let kv = geom_core::spline::KnotVector::bezier(1, (0.0, 1.0)).unwrap();
+    NurbsSurface::new(ku, kv, control, weights).unwrap()
+}
+
+/// **A chamfer whose segments run aslant does not certify.** Each foot
+/// lies on its support and stands the setback from the edge's point, but
+/// the two lean opposite ways along the edge, so each is nearer to the
+/// edge than the setback. *Breaks if* the feet are not held to the plane
+/// square to the edge.
+#[test]
+fn a_chamfer_set_aslant_does_not_certify() {
+    const EPS: f64 = 1e-6;
+    const LEAN: f64 = 0.1;
+    for (name, d, _) in [&witnesses()[1], &witnesses()[3]].map(Clone::clone) {
+        let exact = Exact::of(&d);
+        let built = |lean: f64| closed_chamfer(96, |t| exact.feet_leaning(t, [lean, -lean]));
+        certifies(&d, &built(0.0), EPS).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let aslant = built(LEAN);
+        for (k, v) in [(0, 0.0), (1, 1.0)] {
+            let off = nearest(aslant.eval(0.21, v), TAU, |t, _| exact.feet(t)[k]);
+            assert!(off >= 1.5 * EPS, "{name}, row {k}: {off}");
+        }
+        assert!(certifies(&d, &aslant, EPS).is_err(), "{name}");
+    }
+}
+
 /// **A fit on the wrong side, or on the wrong branch, does not certify.**
 /// A side is the description's, so the true fit is read against each
 /// other choice of sides. The other branch is the band on the shaft's far
@@ -448,8 +525,10 @@ fn a_fit_on_another_side_or_another_branch_does_not_certify() {
 }
 
 /// **A fit that goes twice round does not certify**, though every section
-/// of it is right, nor does an open one that overlaps its own start.
-/// *Breaks if* the turn limb is dropped, or reads only the direction.
+/// of it is right, nor does an open one that overlaps its own start, nor
+/// one that goes once round but turns back twice on the way. *Breaks if*
+/// the turn limb is dropped, or reads only the direction or only the
+/// returns to the start.
 #[test]
 fn a_fit_that_goes_round_more_than_once_does_not_certify() {
     const EPS: f64 = 1e-6;
@@ -463,7 +542,9 @@ fn a_fit_that_goes_round_more_than_once_does_not_certify() {
                 .map(|k| exact.spine(many * TAU * f64::from(k) / f64::from(n)))
                 .collect();
             let guide = if closed {
-                Guide::Closed(geom::curves::PeriodicNurbs3::interpolate(&points).unwrap())
+                Guide::Closed(Box::new(
+                    geom::curves::PeriodicNurbs3::interpolate(&points).unwrap(),
+                ))
             } else {
                 Guide::Open(geom::curves::NurbsCurve3::interpolate(&points, 3).unwrap())
             };
@@ -483,6 +564,12 @@ fn a_fit_that_goes_round_more_than_once_does_not_certify() {
             );
             let unproved = (!certified).then_some(BlendLimb::Turn);
             assert_eq!(report.unproved, unproved, "{name}, {many} turns");
+        }
+        if d.form == BlendForm::Chamfer {
+            let there_and_back = |t: f64| exact.feet(t + 0.55 * (2.0 * t).sin());
+            let report = read(&d, &closed_chamfer(192, there_and_back));
+            assert!(report.certificate.hull_sup <= EPS, "{name}, turning back");
+            assert_eq!(report.unproved, Some(BlendLimb::Turn), "{name}");
         }
     }
 }
