@@ -2,9 +2,10 @@
 id: a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face
 kind: issue
 title: A join's finish drops an edge tier 3 found lying on a face of its own solid, and the question refuses the body for a tangency instead
-status: open
+status: closed
 branch: embedgate/a-join-refuses-an-unrecorded-coincidence
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -31,3 +32,5 @@ Tier 3's facts do not hold the difference either: a vertex where an edge was fou
 `a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap` asserts the same refusal at both finishes, for 0, 0.3 ε and 0.9 ε.
 
 **Left as it is:** tier 3's facts still do not say an edge was found lying on a face, since both finishes refuse such a body. `validate_pseudomanifold`, a check and not the gate, still reports no curved edge lying on a face (read from the code).
+
+**What it costs.** The import of the row's blade, `closed(arch(0))`, optimised, at 1e-9, refuses in 10 ms at both finishes: beside a second solid (10 to 48 ms, the first import of the process the slow one) and alone in its file (10 to 11 ms). Alone, it took 18 to 26 ms before, to be refused by the question for a tangency.
