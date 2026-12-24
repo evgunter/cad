@@ -222,6 +222,9 @@ fn a_spheroids_body_is_measured_crossed_and_compared_by_no_door_yet() {
     use topo::test_support as ts;
     let (body, faces) = restated(&dome(1.0, tol()));
     let face = faces[0];
+    // Raw door: tier 3 refuses a body with a spheroid face
+    // (EdgeCertification), and each measurement's own typed refusal of it
+    // is the subject.
     let measures = [
         ts::measure_unvalidated(&body, tol(), ts::pinned_resolution(tol()))
             .map(|_| ())
