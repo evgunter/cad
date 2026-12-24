@@ -1534,3 +1534,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 01:54Z **PR 10301** (a line edge that holds the touch inside it runs to its own vertex each way; into main; PR 10294 stands on it) frozen at fea58470c2. M, one full review, here.
 
 2026-12-24 01:55Z **PR 10239's delta read, right at ed2f7448b5**; into the gate after 10236, on a rerun. The seventh slow red is placed: PLANE-WALL-INTERVAL, red on the gate's plain tip, green on main; PR 10266 re-pins it, its row stays open.
+
+2026-12-24 01:57Z **Sliver: aca1245e8d6 is unsound (an edge stored with no carrier was skipped); do not build on it**, fix drafted. Its big side: a cell holding two copies of the chart is cut by copy and each part read in its own lift, instead of my earlier refusal; allowed if the parts cover the cell and each concession is within one ε. Near-coaxial fixed for turned poses (97201fe62bc), suites owed. The flat cap against the cut at the same tip is another pair: to be run on the gate and on PR 10284.
