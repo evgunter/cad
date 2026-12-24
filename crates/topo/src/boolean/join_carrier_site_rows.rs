@@ -1,7 +1,6 @@
 //! **The join's sites refuse a spiric or spline edge typed, naming the
 //! edge and the face** ([`BooleanError::EdgeCarrierUnsupported`]): the
-//! germ frame along an edge of one solid, or along a spiric edge of
-//! both, and the ring run.
+//! germ frame along an edge of one solid, and the ring run.
 //!
 //! The rows drive each site directly on the sweep rows' sheets
 //! (`test_support_fixtures`): a planar sheet in `z = 0`
@@ -53,9 +52,10 @@ fn assert_site(
 }
 
 /// **A germ along a spline or spiric edge of one solid alone has no
-/// frame, nor has one along a spiric edge of both; along a spline edge
-/// of both it runs from end to end** ([`super::GermLocus::Ends`]). Read for the face pair instead, a coplanar pair's
-/// straight-chord test would take a curved edge for its chord. Each
+/// frame; along one of both it runs from end to end**
+/// ([`super::GermLocus::Edge`]). Read for the face pair instead, a
+/// coplanar pair's straight-chord test would take a curved edge for its
+/// chord. Each
 /// sheet stands as the edge's solid on each side, the other sheet as
 /// its partner.
 #[test]
@@ -132,19 +132,10 @@ fn a_germ_along_a_curved_edge_refuses_at_the_germ_frame() {
             },
             band(),
         );
-        if name == "spline" {
-            assert!(
-                matches!(both, Ok(super::GermLocus::Ends)),
-                "a {name} edge of both: {both:?}"
-            );
-        } else {
-            assert_site(
-                both,
-                (Operand::A, edge, face),
-                EdgeCarrierSite::GermFrame,
-                &format!("a {name} edge of both"),
-            );
-        }
+        assert!(
+            matches!(both, Ok(super::GermLocus::Edge(None))),
+            "a {name} edge of both: {both:?}"
+        );
     }
 }
 
@@ -211,7 +202,7 @@ fn a_ring_run_along_a_spline_edge_refuses_at_the_ring_run() {
     }
 }
 
-/// **A germ along conic edges of both solids rides the edge's conic, and
+/// **A germ along conic edges of both solids carries the edge's conic, and
 /// one whose mint named a carried section's component is a desync**
 /// ([`germ_locus`]): such a germ was minted against another reading of
 /// its face pair's section, so its foot must not be read on the edge's
@@ -248,7 +239,7 @@ fn a_germ_along_conic_edges_naming_a_carried_component_is_a_desync() {
     let table = super::super::section_table::SectionTable::default();
     let read = |branch| germ_locus(&table, (&a, &b), &germ(branch), band());
     assert!(
-        matches!(read(SectionPick::Only), Ok(super::GermLocus::Edge(_))),
+        matches!(read(SectionPick::Only), Ok(super::GermLocus::Edge(Some(_)))),
         "a germ along the rims rides A's rim's conic: {:?}",
         read(SectionPick::Only)
     );

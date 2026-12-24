@@ -1,8 +1,9 @@
-//! **A germ along a spline edge of both solids is matched with the germ at
-//! the edge's other end** ([`super::ends_facing`]), read off which of the
-//! edge's ends each site holds ([`super::locus_end`]).
+//! **A germ along an edge is matched with the germ at the edge's other
+//! end** ([`super::ends_facing`]), read off which of the edge's ends each
+//! site holds ([`super::locus_end`]).
 //!
-//! No operand reaches the join along a spline edge of both solids: the
+//! The rows stand on spline edges of both solids, where nothing else
+//! could order the germs. No operand reaches the join along a spline edge of both solids: the
 //! sectors refuse the pair first. So the rows reduce a box stacked on a
 //! box, or a drum on a drum, whose rims' germs run along edges of both,
 //! and restate those edges on splines of the same points before the join
@@ -13,7 +14,8 @@
 
 use super::super::{BooleanError, BooleanOp, BooleanReduction, on_splines};
 use super::{
-    Ahead, EdgeEnd, PartnerDistance, along_sign, ends_facing, matched_records, nearest_of,
+    Ahead, EdgeEnd, PartnerDistance, along_sign, edges_of_both, ends_facing, locus_end,
+    matched_records, nearest_of,
 };
 use crate::VertexKey;
 use crate::chord_join::JoinError;
@@ -73,19 +75,68 @@ fn each_spline_edges_two_ends_are_one_segment() {
     assert_eq!(sites(&stacked()).unwrap(), [[o, y], [o, x], [y, x]]);
 }
 
-/// **Only opposite ends on both solids are a segment**: any other pair of
-/// ends is a desync, on either solid.
+/// **A germ's site is an end of the very edge its germ runs along, or it
+/// is a desync**: at each corner of the triangle the two edges that meet
+/// there answer with an end each, and the third, whose ends are the two
+/// neighbouring corners, refuses. It refuses as well with the corner's
+/// point moved onto the middle of that edge: the reading is of the
+/// site's vertices, not of where they stand.
+#[test]
+fn a_site_that_is_no_end_of_the_germs_edge_is_a_desync() {
+    let mut red = stacked();
+    let edges = edges_of_both(&red).unwrap()[0].clone();
+    let corners = [(0.0, 0.0), (3.0, 0.0), (0.0, 4.0)].map(|(x, y)| Point3::new(x, y, 1.0));
+    for (k, corner) in corners.into_iter().enumerate() {
+        let he = super::open_records(&red)
+            .unwrap()
+            .iter()
+            .map(|rec| rec.a[0].0.he)
+            .find(|&he| (red.a.half_edge_start_point(he).unwrap() - corner).norm() < 1e-3)
+            .unwrap();
+        let read = |red: &BooleanReduction<f64>| {
+            let ends = edges.iter().map(|&e| {
+                match locus_end(&red.a, super::super::Locus::OnEdge(e), he) {
+                    Ok(Some(EdgeEnd::Start | EdgeEnd::End)) => true,
+                    Err(BooleanError::JoinDesync { what }) => {
+                        assert_eq!(what, "an OnEdge germ's edge is not incident to its site");
+                        false
+                    }
+                    other => panic!("{other:?}"),
+                }
+            });
+            ends.collect::<Vec<_>>()
+        };
+        let standing = read(&red);
+        assert_eq!(standing.iter().filter(|&&end| end).count(), 2, "{corner:?}");
+        let (p, q) = (corners[(k + 1) % 3], corners[(k + 2) % 3]);
+        move_site(&mut red, corner, p.mid(q));
+        assert_eq!(read(&red), standing, "{corner:?} on the far edge's middle");
+        move_site(&mut red, p.mid(q), corner);
+    }
+}
+
+/// **Only the two ends of the edge are a segment**, on each solid whose
+/// edge the germs run along: any other pair of ends is a desync, on
+/// either solid, and so is a pair along no edge.
 #[test]
 fn two_sites_that_are_not_an_edges_two_ends_are_a_desync() {
     use EdgeEnd::{Both, End, Start};
     let all = [None, Some(Start), Some(End), Some(Both)];
     let opposite = |x, y| matches!((x, y), (Some(Start), Some(End)) | (Some(End), Some(Start)));
-    let mut faced = 0;
+    let mut faced = [0; 3];
     for (a1, b1) in all.into_iter().flat_map(|a| all.map(|b| (a, b))) {
         for (a2, b2) in all.into_iter().flat_map(|a| all.map(|b| (a, b))) {
             let got = ends_facing([a1, b1], [a2, b2]);
-            if opposite(a1, a2) && opposite(b1, b2) {
-                faced += 1;
+            let (on_a, on_b) = (opposite(a1, a2), opposite(b1, b2));
+            let in_face = |x: Option<EdgeEnd>, y: Option<EdgeEnd>| x.is_none() && y.is_none();
+            let kind = match (on_a, on_b) {
+                (true, true) => Some(0),
+                (true, false) if in_face(b1, b2) => Some(1),
+                (false, true) if in_face(a1, a2) => Some(2),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                faced[kind] += 1;
                 assert!(got.is_ok(), "{a1:?} {b1:?} / {a2:?} {b2:?}");
             } else {
                 assert!(
@@ -95,7 +146,7 @@ fn two_sites_that_are_not_an_edges_two_ends_are_a_desync() {
             }
         }
     }
-    assert_eq!(faced, 4, "each solid's edge either way round");
+    assert_eq!(faced, [4, 2, 2], "an edge of both, of A alone, of B alone");
 }
 
 /// **An edge's other end is one site**: two partners read there tie, and
