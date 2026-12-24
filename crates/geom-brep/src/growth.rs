@@ -162,6 +162,25 @@ pub struct Section {
     pub contacts: [Point3<Interval>; 2],
 }
 
+/// **A piece of the region a growth swept**: a run of stations over a range
+/// of sizes ([`Growth::swept`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Piece {
+    /// A box about every section of the blend it covers.
+    pub bounds: Point3<Interval>,
+    /// The sizes it covers.
+    pub sizes: Interval,
+    /// Its place along the edge among the pieces of its own sizes, from
+    /// nought at the edge's start. A place in one range of sizes says
+    /// nothing of the same place in another, which is cut up afresh.
+    pub place: usize,
+    /// Whether it may hold the section at the edge's start, and at its
+    /// end, at any of its sizes. The blend's region at each end is within
+    /// the pieces so marked; both are `false` all round a closed edge. A
+    /// marked piece may run a little past the end it holds.
+    pub ends: [bool; 2],
+}
+
 /// **A blend that its edge grows into**, minted by [`grow`] alone.
 #[derive(Clone, Debug)]
 pub struct Growth {
@@ -170,7 +189,7 @@ pub struct Growth {
     chord: Reading,
     fold: Reading,
     sections: Vec<Section>,
-    swept: Vec<Point3<Interval>>,
+    swept: Vec<Piece>,
 }
 
 impl Growth {
@@ -205,17 +224,24 @@ impl Growth {
     /// the edge, every station in some section, each section's path running
     /// into the next. A centre that rests on both supports is this blend's
     /// where it is on the path through one of them, and any one of them
-    /// says which path that is.
+    /// says which path that is. The first and the last may run a little past
+    /// an open edge's ends.
     #[must_use]
     pub fn sections(&self) -> &[Section] {
         &self.sections
     }
 
-    /// **The region the growth swept**, in boxes: every point that lies in
-    /// the blend's section at any size from nothing to the final one is in
-    /// one of them, so what the blend takes off or fills is too.
+    /// **The region the growth swept**, in pieces: every point that lies in
+    /// the blend's section at any size from nothing to the final one, at any
+    /// station of the edge, is in a piece whose sizes hold that size, so
+    /// what the blend takes off or fills is in their union.
+    ///
+    /// Pieces of one range of sizes stand together, the smallest sizes
+    /// first, and among them in order along the edge from its start, as
+    /// [`Self::sections`] is ordered: the growth never carries one station
+    /// past another.
     #[must_use]
-    pub fn swept(&self) -> &[Point3<Interval>] {
+    pub fn swept(&self) -> &[Piece] {
         &self.swept
     }
 }
@@ -393,9 +419,14 @@ impl Run {
             );
             match tried {
                 Ok(layer) => {
-                    for cell in &layer.cells {
+                    for (place, cell) in layer.cells.iter().enumerate() {
                         let x = cell.over(&self.pair, cell.stations(), cell.radii());
-                        swept.push(boxed(padded(x, to)));
+                        swept.push(Piece {
+                            bounds: boxed(padded(x, to)),
+                            sizes: Interval::from_bounds(reached, to),
+                            place,
+                            ends: layer.beside_the_ends(place, cell.stations()),
+                        });
                     }
                     reached = to;
                     track = layer.top.clone();

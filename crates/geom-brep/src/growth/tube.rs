@@ -319,10 +319,20 @@ impl Cell {
             }
         }
         start.iter().all(|x| {
-            let [s, y1, y2] = self.coordinates_of(x);
-            let past = |x: Interval, r: f64| least(x) > r || greatest(x) < -r;
-            past(s, self.h) || past(y1, self.reach) || past(y2, self.reach) || greatest(s) < first
+            !self.may_hold(x, self.stations()) || greatest(self.coordinates_of(x)[0]) < first
         })
+    }
+
+    /// Whether any of the points `x` may be the cell's own, at its
+    /// stations `among`.
+    fn may_hold(&self, x: &Spot, among: Interval) -> bool {
+        let [s, y1, y2] = self.coordinates_of(x);
+        let apart = |x: Interval, y: Interval| {
+            let d = x - y;
+            least(d) > 0.0 || greatest(d) < 0.0
+        };
+        let across = both(self.reach);
+        !(apart(s, among) || apart(y1, across) || apart(y2, across))
     }
 
     /// Whether the path leaves this cell into `next`, at every radius of
@@ -410,6 +420,19 @@ pub(super) struct Track {
 pub(super) struct Layer {
     pub(super) cells: Vec<Cell>,
     pub(super) top: Track,
+    /// An open edge's start and end, everywhere the layer takes them.
+    pub(super) ends: Option<[Vec<Spot>; 2]>,
+}
+
+impl Layer {
+    /// Whether the cell `i`, over its stations `s`, may hold a point of the
+    /// path of the edge's start, and of its end: never for a closed edge.
+    pub(super) fn beside_the_ends(&self, i: usize, s: Interval) -> [bool; 2] {
+        self.ends.as_ref().map_or([false; 2], |ends| {
+            ends.each_ref()
+                .map(|x| x.iter().any(|x| self.cells[i].may_hold(x, s)))
+        })
+    }
 }
 
 /// Chain the cells of one layer, the radii `from` to `to`, over the path
@@ -452,7 +475,7 @@ pub(super) fn layer(
             Some((vec![x.clone()], x.clone()))
         }
     };
-    let ends = match &track.end {
+    let mut ends = match &track.end {
         Some(end) => {
             let (starts, start) = pass(&track.start).ok_or(origin)?;
             let (ends, end) = pass(end).ok_or(goal)?;
@@ -496,13 +519,16 @@ pub(super) fn layer(
         let ahead = goal - last.c;
         let to_goal = ahead.dot(last.t);
         let beside = ahead.norm() < 2.0 * (to_goal.abs() + last.h);
-        match &ends {
+        match &mut ends {
             Some((starts, ends, _, end)) => {
                 if last.reaches(starts, ends) {
-                    let end = Some(end.clone());
                     return Ok(Layer {
                         cells,
-                        top: Track { start, end },
+                        top: Track {
+                            start,
+                            end: Some(end.clone()),
+                        },
+                        ends: Some([core::mem::take(starts), core::mem::take(ends)]),
                     });
                 }
             }
@@ -517,6 +543,7 @@ pub(super) fn layer(
                     return Ok(Layer {
                         cells,
                         top: Track { start, end: None },
+                        ends: None,
                     });
                 }
             }
