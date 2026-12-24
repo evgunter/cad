@@ -28,6 +28,18 @@ Each witness below is pinned to the typed refusal this row owes, and moves when 
   - `the_spline_count_reads_a_joined_end_through_the_trim`: a cubic over the same edge, started `18K·ε` outside it (`SplineCrossingUnsettled`).
   - `a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build`: the same cubic at `Dual64`, which refuses as its base build does.
 - Bodies: the tilted needle of `topo::a_corner_reads_only_its_own_sectors::an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt`, tilt `(0.6, −0.8)`, span `(30°, 60°)`: its three `A`-first cells (`A ∪ B`, `A ∩ B`, `A ∖ B`) at every θ the row reads. `A`'s far long edge ends in band of `B`'s top off the face and stays in band past `B`'s `60°` edge into it. Each refuses `CurvedPierceUnsupported { operand: A }` (`assert_the_far_edges_run_refused`). On main they answer the corner's crossing refusal, as the `B`-first cells still do.
+- A block's edge ending at a cone's wall, at ε 1e-9: `B ∖ A` of the frustum `A` (1 m in radius at the bottom, 1 m tall, its wall leaning in by the angle below) and the block `B` (0.3 × 0.3 × 0.4 m). `B`'s 0.4 m edge comes down the wall in the ruling's plane at the sine below, ends half a zero band outside (+) or inside (−) the wall, and ends as far past the bottom rim as it runs from its crossing of the cone, so the rim lies between the two. `B` is turned about that edge by 0.4 rad and the quarter turns below. The six, all right on main before a cone's runs were read (their volumes match an integration by chords), where the crossing was split at its own place:
+
+  | wall | sine | end | quarter turns |
+  |---|---|---|---|
+  | 0.2 rad | 1e-3 | +0.5ε | 1 |
+  | 0.2 rad | 1e-3 | −0.5ε | 3 |
+  | 0.7 rad | 1e-2 | +0.5ε | 1 |
+  | 0.7 rad | 1e-2 | −0.5ε | 3 |
+  | 0.7 rad | 1e-3 | +0.5ε | 1 |
+  | 0.7 rad | 1e-3 | −0.5ε | 3 |
+
+  On a cylinder (the wall leaning by nothing) the same poses refuse the same way, as they did there already. The two at 0.7 rad and a sine of 1e-2 are lost at ε 1e-6 and 1e-12 as well; main refused the others there. The first of those two is pinned by `sweep`'s `a_block_edge_ending_at_a_cones_wall_beside_its_rim::a_rim_between_the_crossing_and_the_edges_end_refuses_typed`.
 
 ## The mirror case, silent
 

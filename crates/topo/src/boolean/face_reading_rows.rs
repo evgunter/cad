@@ -2384,6 +2384,33 @@ fn a_crossing_joined_to_the_spans_end_reads_alike_on_every_carrier() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// **A run on a cone well clear of the face's boundary is clear of it by its
+/// ball** ([`super::run_clear_of_boundary`]), as a cylinder's is, and one at
+/// the apex is not: there the cone has no reach for the ball to stand in,
+/// however far the boundary.
+///
+/// Mutants: a cone's run given no foot, red; no reach, red.
+#[test]
+fn a_run_on_a_cone_is_clear_of_a_far_rim_but_not_at_the_apex() {
+    let (y, face) = cone_cap(core::f64::consts::FRAC_PI_4, 1.0, tol());
+    let surface = y.proven_face(face).expect_described().clone();
+    let ruling = (Vec3::unit_x() + Vec3::unit_z()).normalize();
+    let line = Curve3::line(Point3::origin(), geom::stated_direction(ruling));
+    let boxed = |edge| crate::boxes::edge_box(&y, edge, crate::boxes::sweep_pad(band()));
+    let rim = 2.0f64.sqrt();
+    let run = 200.0 * band().zero();
+    for (label, from, want) in [
+        ("half way out", 0.5 * rim, true),
+        ("at the rim", rim - 0.5 * run, false),
+        ("over the apex", -0.5 * run, false),
+        ("from the apex", 0.0, false),
+    ] {
+        let run = (from, from + run);
+        let read = super::run_clear_of_boundary(&y, face, &surface, &line, run, boxed, band());
+        assert_eq!(read.unwrap(), want, "{label}");
+    }
+}
+
 /// **Nor is an end the search beside an unread edge comes to**: a line
 /// ending on a plane face's trim edge, half a zero band over it, its
 /// crossing some five hundred zero bands before, with the face's opposite

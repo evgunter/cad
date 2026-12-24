@@ -555,7 +555,7 @@ fn a_dip_in_the_gap_under_a_needle_cone_is_not_on() {
 ///   that far off, one way or both: on, neither, off;
 /// - level `0.5ε` over the plane, whose ends are on the cone: on.
 ///
-/// Mutant: a level line split at its crossing, a quotient by nothing, red.
+/// Mutant: a line with no nearest point read as one with, red.
 #[test]
 fn a_line_square_to_the_axis_or_along_it_is_read() {
     let eps = band().zero();
@@ -672,6 +672,127 @@ fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
                     assert!(lo > 0.0 || rho <= 0.0, "{label}: {rho}");
                 }
             }
+        }
+    }
+}
+
+/// **A line exactly level with the apex's plane, or enclosed about level,
+/// is read by its ends where they bound it, and by its closed form where
+/// not**, at `f64` and at `Interval`, over a cone about `z`:
+///
+/// - in the plane, passing the apex `0.5ε` aside, to `0.8ε` off or back: on;
+/// - `8ε` over the plane, across the cone from `0.9ε` in to `0.9ε` out: on;
+/// - `8ε` over it, a chord from the cone to the cone: neither, its middle
+///   being in the gap;
+/// - at 1.5 rad, enclosing a line that comes in to the apex's plane from one
+///   nappe and ends on the other, each end within `ε` of the cone at every
+///   line enclosed and the crossing `1.14ε` off it at one: neither.
+///
+/// Mutants: a level line split without its ends' bounds, red; either bound
+/// unread, red; the bounds alone read, red at `8ε`.
+#[test]
+fn a_line_level_with_the_apexs_plane_is_read() {
+    let eps = band().zero();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let along_z = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let read = |half_angle: f64, from: Point3<f64>, dir: (f64, (f64, f64)), end: f64| {
+        let surface = Surface::Cone {
+            frame: along_z,
+            half_angle: geom::HalfAngle::fixture(half_angle),
+        };
+        let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
+        let (across, (low, high)) = dir;
+        let up = Interval::from_bounds(low, high);
+        let dir = UnitVec3::squared(Vec3::new(point(across), point(0.0), up));
+        let over = run_reading(
+            &boxed,
+            &Curve3::line(from.map(point), dir),
+            Run {
+                root: point(0.0),
+                end: point(end),
+            },
+            band(),
+        );
+        let level = Curve3::line(from, UnitVec3::squared(Vec3::new(across, 0.0, 0.0)));
+        let exact = run_reading(&surface, &level, Run { root: 0.0, end }, band());
+        (exact, over)
+    };
+    let neither = |read: &RunReading| matches!(read, RunReading::Uncertified(Some(_)));
+    let level = (1.0, (0.0, 0.0));
+    for half_angle in HALF_ANGLES {
+        let label = format!("{half_angle} rad");
+        let far = 0.6 * eps / half_angle.cos();
+        for (x, end) in [(0.0, far), (far, -far), (-far, 2.0 * far)] {
+            let got = read(half_angle, Point3::new(x, 0.5 * eps, 0.0), level, end);
+            assert_eq!(
+                got,
+                (RunReading::On, RunReading::On),
+                "{label}, {x} to {end}"
+            );
+        }
+        let (over, wall) = (8.0 * eps, 8.0 * eps * half_angle.tan());
+        let from = |x: f64| Point3::new(x, 0.0, over);
+        let short = 0.9 * eps / half_angle.cos();
+        for (x, end) in [(wall - short, 2.0 * short), (wall, short)] {
+            let (exact, _) = read(half_angle, from(x), level, end);
+            assert_eq!(exact, RunReading::On, "{label}, {x} to {end}");
+        }
+        let (exact, over) = read(half_angle, from(-wall), level, 2.0 * wall);
+        assert!(
+            neither(&exact) && neither(&over),
+            "{label}: {exact:?}, {over:?}"
+        );
+    }
+    // In `ε` of elevation: the distance from the axis falls from 1.28 to
+    // 0.97 along the run, and the height goes from 0.3 to between 0.98 and
+    // −0.38. The cone is nearly flat, so the direction is nearly level and
+    // its length nearly one all over the box.
+    let (sin, cos) = 1.5f64.sin_cos();
+    let from = Point3::new(1.28 * eps / cos, 0.0, 0.3 * eps / sin);
+    let end = 0.31 * eps / cos;
+    let up = 0.68 * eps / sin / end;
+    let (_, over) = read(1.5, from, (-1.0, (-up, up)), end);
+    assert!(neither(&over), "{over:?}");
+}
+
+/// **A line not told from as steep as the cone is read by its falls, not its
+/// rises**, at `Interval`: ten metres from a point of the cone a metre out,
+/// its direction enclosed from that point's ruling to the chord that comes
+/// to the cone as far round the other side. Every line enclosed dips `0.9ε`
+/// at most, but neither tangent shows it. So the run is neither on nor off,
+/// from either end.
+///
+/// Mutant: the distance's rate read with its sign turned, red (on).
+#[test]
+fn a_line_not_told_from_a_ruling_is_read_by_its_falls() {
+    let eps = band().zero();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    // A box of directions is made of unit length again, which widens a rate
+    // on a cone by its half angle's sine squared: a narrow cone's by less
+    // than the band.
+    for half_angle in [0.1, 0.2] {
+        let surface = Surface::Cone {
+            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(half_angle),
+        }
+        .fixture_at(geom_core::lift::Stated(&point));
+        let (sin, cos) = half_angle.sin_cos();
+        let round = (0.763 * eps / (sin * cos)).sqrt();
+        for (from, run) in [(1.0, 10.0), (11.0, -10.0)] {
+            let ruling = Vec3::new(sin * round.cos(), sin * round.sin(), cos);
+            let (own, other) = (ruling.y, -(2.0 * from + run) / run * ruling.y);
+            let aside = Interval::from_bounds(own.min(other), own.max(other));
+            let dir = geom::stated_direction(ruling);
+            let boxed = |x: f64| if x == dir.get().y { aside } else { point(x) };
+            let c = Curve3::Line(geom::Line {
+                origin: Point3::origin() + (ruling * from).map(point),
+                dir: dir.fixture_at(boxed),
+            });
+            let got = between(&surface, &c, (point(0.0), point(run)), band());
+            assert!(
+                matches!(got, Between::Undecided(Some(_))),
+                "{half_angle} rad, {run}: {got:?}"
+            );
         }
     }
 }

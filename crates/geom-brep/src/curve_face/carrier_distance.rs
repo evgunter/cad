@@ -593,7 +593,10 @@ impl<T: Decide> ConeLine<T> {
     /// (`curve_face_end_run_apex`), and what rests on it is ledger row F63.
     ///
     /// A line level with the plane, or not told from one, names no
-    /// crossing: [`Self::level`].
+    /// crossing, and is read by its ends where they bound it
+    /// ([`Self::level`]). One lying in the plane always is. Otherwise a
+    /// level line crosses beyond the run, and stands to one side of the
+    /// run's nearer end; over an enclosure the crossing is the whole run.
     fn run(
         &self,
         (run, root): (Run<T>, Root),
@@ -614,8 +617,8 @@ impl<T: Decide> ConeLine<T> {
             _ => {}
         }
         let crossing = T::zero() - self.height / self.along;
-        if !crossing.is_bounded() {
-            return self.level(run, open, band);
+        if !crossing.is_bounded() && self.level(run, band) {
+            return as_the_ends(open);
         }
         let (lo, hi) = run.ascending();
         let at = crossing.max(lo).min(hi);
@@ -637,14 +640,14 @@ impl<T: Decide> ConeLine<T> {
         }
     }
 
-    /// **A run whose crossing of the apex's plane is not placed**, the line
-    /// level with the plane or not told from one that is. The elevation is
-    /// `ρ·cos α − |h|·sin α`, and `ρ` is convex along a line. So it is
-    /// nowhere over the greater `ρ·cos α` of the run's ends, less the least
-    /// `|h|·sin α`, and nowhere under the cone by more than the greatest;
-    /// and nowhere farther from the end's than the run is long. The run
-    /// stays where both bounds are within the band's zero, neither end off.
-    fn level(&self, run: Run<T>, open: Option<geom_core::Indeterminate>, band: Band) -> Between {
+    /// **Whether the ends of a run hold it on the cone, its crossing of the
+    /// apex's plane not placed**: the line level with the plane or not told
+    /// from one that is. The elevation is `ρ·cos α − |h|·sin α`, and `ρ` is
+    /// convex along a line. So it is nowhere over the greater `ρ·cos α` of
+    /// the run's ends, less the least `|h|·sin α`, and nowhere under the cone
+    /// by more than the greatest; and nowhere farther from the end's than the
+    /// run is long.
+    fn level(&self, run: Run<T>, band: Band) -> bool {
         let [from, to] = [run.root, run.end].map(|t| (self.from_axis(t).rho, self.height_at(t)));
         let (length, end) = ((run.end - run.root).abs(), self.dist(run.end));
         let most = from.1.abs().max(to.1.abs());
@@ -653,10 +656,8 @@ impl<T: Decide> ConeLine<T> {
         let under = T::zero() - most * self.sin;
         let over = run_piece(over.min(end + length), band);
         let under = run_piece(under.max(end - length), band);
-        match (over, under) {
-            (Ok(Sign::Zero | Sign::Negative), Ok(Sign::Zero | Sign::Positive)) => as_the_ends(open),
-            (over, under) => Between::Undecided(open.or(over.err()).or(under.err())),
-        }
+        matches!(over, Ok(Sign::Zero | Sign::Negative))
+            && matches!(under, Ok(Sign::Zero | Sign::Positive))
     }
 
     /// `√(s²cos²α − climb²sin²α)`, which the line's elevation turns on: of
