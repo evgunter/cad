@@ -220,3 +220,12 @@ Nothing dispatched.
   asked for one rule more: a later reader may answer what an earlier one
   refused. Text that runs both ways refuses, digits inside Hebrew or
   Arabic included; several scripts that run one way are served.
+- 2026-12-24 — **The draft kernel goes back for fixes** (PR 10205). Its
+  reviewer's random drafts, checked by a winding number, found wrong
+  bodies returned as good: a wall that passes a post's corner makes a face
+  whose own loop crosses itself, and a solid may move whole into another.
+  Both show that a finished body is not checked for crossing itself, so
+  the verb's own reading has to be complete. The fuzz joins the suite.
+  `shell` uses the same reading of plane pairs, and the lane tries it for
+  the same blind spot. The angle's meaning goes on the design page as what
+  the verb does.
