@@ -732,3 +732,11 @@ Next: the donut and general-pose rows are timed on main, to close or keep
 
 - 2026-12-24: closed `the-whole-edge-contact-readers-turn-bound-…`: nightly 51517239357's 1e-12 legs all ran to their end. BOXFINISH's PR 10036 takes the boxed-loft flip row, so that is not mine to dispatch. The nightly's attribution of new reds is still running, and is read next.
 - 2026-12-24: read nightly 51517239357's new reds by their messages (its attribution named no merge: 603 commits, over its cap of 200). Ours are the eight `revalue` rows, in hand, and `the_lanes_record_alike…::loft_prism`, which rides on PR 10036. I saw no sign of the contact reader in the others whose messages I found. I found none for `the_lanes_record_alike…::cut_cylinder`, and `a_tilted_cut_with_a_pocket_…` counts its parted and budget leaves otherwise for a cause not traced. The sorting is GREEN's.
+
+## 2026-12-24 — corner-arms handed back, in review (PR 10554)
+
+Tier: single, full. The bounds it adds would certify silently if wrong,
+so it gets claims to falsify; no decision in it is hard to change later.
+Its first row holds at `f64` only: at `Interval` the struts' rows wait
+on PR 10036, so whoever merges second runs
+`a_twisted_loft_holds_along_its_seams_at_both_scalars`.
