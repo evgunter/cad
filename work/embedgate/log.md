@@ -2403,3 +2403,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 16:34Z **P0 fix changed before its draft:** two parts mated along a spline rim would have become undecided at `curved_edge_at` (STEP import, assemblies), so there too the direction is read off the faces and its error charged (`8e²·l` on the wedge: a point for the reviewers). New head to come.
 
 2026-12-24 16:39Z **The cones' closed form waits for PR 10264:** on main alone it frees 3 of 14 and makes ten refuse after 15 to 198 s; with 10264 it frees 10 (two more with 10463/10452, two are refused by main's rest asks: to EMBED). Not held for 10463/10452: two bodies at 21 and 24 s, a P2 row.
+
+2026-12-24 16:44Z **Six of the seven tests that pass over a refused body with a body of doubt are judged:** three pyramids valid (volumes balance to 4e-15 over 1,065 ops; for the meetings lane), two plates with two tangent holes invalid (the tangent line owes two cusp edges, Ev on PR 5395: the gate is right), one loft matrix invalid (LATHE). One left, the viewer's corpus. ARC-RETURN is listed in known-losses.tsv.
