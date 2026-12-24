@@ -1,0 +1,34 @@
+You are the reviewer of a pull request in evgunter/cad, a B-rep CAD kernel in Rust. You work alone. Write no fix to the unit's branch, and post nothing on GitHub.
+
+THE UNIT. PR 10798, "A spline's speed and bend are read over the stretch in hand, not the whole curve". Branch shell/piece-bounds, frozen head 0f935e0236506916d9d40d6cdd37e655c7192e4c. Review exactly that head: `git fetch origin shell/piece-bounds`, then check out the commit. Read the PR body, its comments, the diff (against its merge base with main), and as much of the surrounding files as you need. A full review: claims and style.
+
+READ FIRST, in full: CLAUDE.md, docs/prompts/reviewer-style-lane.md (the second half of this brief), docs/prompts/implementer-discipline.md (sections 2, 3 and 8 are what you hold the tests to), and in crates/geom/README.md and crates/geom-brep/README.md the parts on carriers, their speeds, the curve-pair walk and sections' tubes that the diff touches or cites.
+
+BACKGROUND. A curve pair's meeting is found by halving pieces until bounds on speed and curvature prove what each piece holds. A section between two surfaces states a floor on its crossing angle and speed (`tube_bounds`), which later certificates rely on. Both read those bounds over a whole spline. This PR reads them over the piece. The bounds are proofs: one that is too tight gives a wrong verdict somewhere else, with no error.
+
+CLAIMS TO FALSIFY. These are the author's beliefs and mine. Correcting the framing is a finding too.
+1. `speed_inf_between`, `speed_sup_between` and `curvature_hi_over` are true bounds over the whole run asked for: runs that begin or end on a knot, or a rounding away from one; multiple knots; runs outside the curve's domain, empty, reversed or of zero width; a reversed or negated knot vector; weights far from 1 (say 1e-3 to 1e3); a closed spline over its wrap; at Interval with a wide parameter, and at the dual and symbolic scalars. Test against dense sampling on random splines, and count how tight they are too. `geom::spans_met` finds each span that the run meets, by bisection: attack its ends.
+2. The curvature bound held per piece is right where the speed's floor is zero or cannot be read (a cusp, a near-zero control leg). It answers no bound there, and every caller takes that as "not proved" and not as zero.
+3. The walk (`curve_pair/walk.rs`) still visits everything. Halving the longer piece first, and stopping at a size read per piece, loses no meeting and proves no meeting that is not there. Read each verdict's proof again with the per-piece bounds in it: is each bound taken over all of the region that the argument speaks of, and not only over the piece it was read from? Uniqueness and "clear" are the places to look. Compare with a method of your own on random pairs, tangent and near-tangent ones, and pairs with very uneven speed.
+4. The walk ends, for every input, within its budget, and the new order does not make a pair that main answers run out. The author compared 1,348 walks from the suites. Compare on random pairs that no suite has.
+5. `tube_bounds` states a true floor for the whole span: the settled pieces cover it, and "at least half of the floor at the middle" never lets a piece settle whose floor is not one. Attack a floor that falls between the middle and the ends, a span that ends at a touch, a pair of cones or tori near tangency, and an arc far from the origin. A stated floor above the true least is a MAJOR. Check by dense sampling.
+6. The plane's angle to a cone's generators is a true floor on the crossing angle wherever that arm runs: the plane through the apex, parallel to a generator, across both nappes, near the axis.
+7. The three walks whose answer changed changed for the reason given. The three rows moved from slope 0.02 to 0.01 still test what their names say, and `many_feet_on_a_spline_read_its_net_no_more_than_one` still catches a foot that reads the net again each time. Show it with a mutant.
+8. Reads that build on the whole-curve bounds elsewhere (search the workspace for the old readers and for `param_reach`) are still sound with the new ones, and none was left on the old when the text says otherwise.
+9. The cost: a pair that was cheap on main is not made dear. The author saw a walk of a few milliseconds take two to three times as long before the last fix, and did not measure the totals again after it.
+10. The rows go red when the code is wrong. Mutate each of the changes separately (a span dropped at either end of a run, a curvature read on the neighbouring piece, the settling rule, the order of halving), and report which rows catch it.
+
+METHOD. Execute: write probes and mutants, and measure. Check volumes against references that do not come from the code under review. Use your own CARGO_TARGET_DIR outside the checkout, and build only the crates that you need. Do not repeat the whole battery that the body lists: spend the time on what it did not try. Put probes on a branch of your own, which your prompt names, and push it. Your commits carry no Co-Authored-By trailer. About one and a half to two and a half hours is a normal length. Send what you have by then, and say what you did not reach.
+
+ISOLATION. Until you have sent your report, do not fetch, open or read any `shell/review-*` branch, anything under `analysis/`, `docs/opus-first-log/`, `docs/dual-review-log/` or `docs/OPUS-FIRST-LOG.md`, or another session's transcript. If you glimpse any of it, say so in the report. Do not name your own model anywhere, and do not speculate about who or what wrote the code.
+
+THE REPORT, at most 250 lines, sent as one message with the claude-code-remote `send_message` tool to session session_01VyvYnLKk5qkbVKjPSsczhp (load it with ToolSearch if needed), and also committed to your branch as REPORT.md:
+- Verdict: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS or REJECT.
+- MAJOR, MINOR and NOTE findings, each with file and function, the failing input or the argument, DEMONSTRATED (say what you ran and what it gave) or BY-INSPECTION, and a confidence (sure, likely, unsure). A MAJOR is a defect that should block the merge.
+- For each claim above: held, fell or not settled, and by what.
+- Deviations from what the PR and its tracker rows say: reported or silent.
+- The rubric, each 1 to 5 with one line of evidence: idiom and structure; test quality (do the tests pin the real contract?); doc and comment honesty.
+- A `## Style` section, as the style brief asks, naming the questions you exercised and the few findings that matter most.
+- What you executed, what you did not, start and end time in UTC, and your token totals (input, output, cache write, cache read) summed from your own session transcript under ~/.claude/projects, counting each message id once. Write "missing" if you cannot read them.
+
+Your branch is the one your prompt names.
