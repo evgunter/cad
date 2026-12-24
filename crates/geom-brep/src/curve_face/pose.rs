@@ -53,7 +53,8 @@ geom_core::decisions! {
     /// How an edge's carrier stands to a face's: apart, on it, touching
     /// it, or crossing it.
     pub enum EdgeFacePose {
-        /// The two stand apart over the span.
+        /// The two stand apart over the span: the ball cull's reading, and
+        /// the arm's answer where its rungs show the same.
         Clearance,
         /// A line is parallel to the face's axis.
         AxisParallel,
@@ -414,8 +415,87 @@ pub fn pose<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
+    let (read, cull) = posed(span, surface, band);
+    cull.settle(matches!(
+        read,
+        Ok(Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_))
+    ));
+    read
+}
+
+/// **[`pose`], and the ball cull where it did not show the conic clear**
+/// ([`Cull`]), for its caller to settle.
+///
+/// **`Apart` is one answer on the record** (`EdgeFacePose::Clearance`),
+/// whether the cull shows it or the arm's rungs do: over a box the rungs may
+/// answer where a member is culled. The rungs are definite where nothing is
+/// left open on their record, so there `Apart` holds of every member and the
+/// record says it once. A rung left open stays, the cull beside it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the arm's rungs, whose record gives way to the one answer where they read `Apart` with nothing left open, and is spliced whole anywhere else"
+)]
+pub(super) fn posed<T: ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> (Result<Pose<T>, Undecided<T, PoseRefusal>>, Cull) {
+    let way = route(span.carrier().kind(), surface.kind());
+    let conic = match way.door {
+        Door::ConicQuadric | Door::ConicTorus if way.implemented => span.carrier().conic(),
+        _ => None,
+    };
+    let Some(clear) = conic.and_then(|conic| clearance(span, conic, surface, band)) else {
+        return (arm(span, surface, way, band), Cull(None));
+    };
+    if clear.shows_positive() {
+        // The reading just shown: its one verdict goes on the record.
+        let _ = clear.rests();
+        return (Ok(Pose::Apart), Cull(None));
+    }
+    let (read, record) = geom_core::k_stats::detached(|| arm(span, surface, way, band));
+    if matches!(read, Ok(Pose::Apart)) && record.recorded().escalations.is_empty() {
+        geom_core::k_stats::step(
+            "the rungs show the span apart, which the record says once",
+            || geom_core::k_stats::splice(record),
+            |()| true,
+        );
+        geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
+        return (read, Cull(None));
+    }
+    geom_core::k_stats::splice(record);
+    (read, Cull(Some(clear)))
+}
+
+/// **The ball cull where it did not show the conic clear** ([`clearance`]):
+/// off the record until the answer behind it is known ([`Cull::settle`]).
+/// `None` where nothing was read, or nothing is left to settle.
+#[must_use = "a cull that did not show may be what a member answered by"]
+pub(super) struct Cull(Option<geom_core::k_stats::OneSided>);
+
+impl Cull {
+    /// **Whether anything rests on the cull, once the span is answered.**
+    /// Shown, it says that the whole conic stands past `Kε` of the surface.
+    /// Where the answer has a point of the conic on the surface (`meets`: the
+    /// span lies on it, touches it or holds a meeting with it), no member of
+    /// the box can have been culled, so nothing rests on the reading and it
+    /// leaves nothing. Anywhere else a member may have been, and the reading
+    /// goes on the record: undecided there, it is the box's cue to split.
+    pub(super) fn settle(self, meets: bool) {
+        if !meets && let Some(clear) = self.0 {
+            let _ = clear.rests();
+        }
+    }
+}
+
+/// The arm [`route`] names, read by its rungs.
+fn arm<T: ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    way: Route,
+    band: Band,
+) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
     let carrier = span.carrier();
-    let way = route(carrier.kind(), surface.kind());
     let read = if way.implemented {
         match way.door {
             Door::PlaneCrossing => plane(span, surface, band),
@@ -450,9 +530,10 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 // ------------------------------------------------------------- the cull
 
 /// **`Apart`'s first stage on the conic arms: the ball cull**
-/// (`EdgeFacePose::Clearance`). `true` where the span is decided
-/// apart from `surface` past the band; `false` hands on to the arm's
-/// rungs, in band and short of clear alike, never refusing alone.
+/// (`EdgeFacePose::Clearance`), one-sided. Shown, the span is apart from
+/// `surface` past the band; not shown, in band and short of clear alike, it
+/// hands on to the arm's rungs, which answer whole ([`posed`]). `None` where
+/// the surface has no such bound.
 ///
 /// The whole conic lies in the ball about its centre `m` whose radius
 /// `ℓ` is its larger semi-axis, so the cull is the carrier's, sound for
@@ -512,12 +593,12 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 /// ulp of 3.46 km is 4.5e-13 m), 7.3e-12 m, against `Kε` = 1e-11 m at
 /// `ε` = 1e-12, the least `ε` the kernel runs. So the true bound stands
 /// past `2Kε − 7.3e-12 > Kε`, and the conic past `Kε`.
-pub(super) fn culled<T: Decide>(
+pub(super) fn clearance<T: Decide>(
     span: &Span<'_, T>,
     conic: &dyn Conic<T>,
     surface: &geom::Surface<T>,
     band: Band,
-) -> bool {
+) -> Option<geom_core::k_stats::OneSided> {
     let (t0, t1) = span.params();
     let (a, b) = conic.semi_axes();
     let reach = a.abs().max(b.abs());
@@ -557,16 +638,25 @@ pub(super) fn culled<T: Decide>(
                 T::one(),
             )
         }
-        _ => return false,
+        _ => return None,
     };
-    matches!(
-        decide(
-            EdgeFacePose::Clearance,
-            Margin::of(g.abs() - reach * lipschitz - band.escalate_width().at::<T>()),
-            band
-        ),
-        Ok(Sign::Positive)
-    )
+    Some(geom_core::k_stats::one_sided(
+        EdgeFacePose::Clearance,
+        Margin::of(g.abs() - reach * lipschitz - band.escalate_width().at::<T>()),
+        band,
+        "the arm's rungs read the pair whole",
+    ))
+}
+
+/// Whether the ball cull shows `span` clear of `surface` ([`clearance`]).
+#[cfg(test)]
+pub(super) fn culled<T: Decide>(
+    span: &Span<'_, T>,
+    conic: &dyn Conic<T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> bool {
+    clearance(span, conic, surface, band).is_some_and(|clear| clear.shows_positive())
 }
 
 // ------------------------------------------------------------- shared
@@ -2214,9 +2304,6 @@ fn conic_quadric<T: ScalarLanes>(
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
-    if culled(span, conic, surface, band) {
-        return Ok(Pose::Apart);
-    }
     match quadric_harmonics(span, &conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))? {
         QuadricHarmonics::First(first) => {
             first_harmonic(span, on, &conic, first, None, surface, band)
@@ -2748,11 +2835,10 @@ fn conic_torus<T: ScalarLanes>(
         ));
     };
     let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
-    let conic = span.carrier().conic().ok_or(PoseRefusal::Fault(
-        "the conic × torus arm was handed a carrier that is not a conic",
-    ))?;
-    if culled(span, conic, surface, band) {
-        return Ok(Pose::Apart);
+    if span.carrier().conic().is_none() {
+        return Err(PoseRefusal::Fault(
+            "the conic × torus arm was handed a carrier that is not a conic",
+        ));
     }
     let walk = || -> Result<Pose<T>, PoseRefusal> {
         Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::TorusWalk))))
