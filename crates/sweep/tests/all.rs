@@ -1685,6 +1685,8 @@ mod review_6002_needle_join;
 mod review_6020_seam_probes;
 #[path = "review_r1_roots_split.rs"]
 mod review_r1_roots_split;
+#[path = "a_cross_drilled_rod_is_embedded.rs"]
+mod a_cross_drilled_rod_is_embedded;
 #[path = "small_turned_parts_are_embedded.rs"]
 mod small_turned_parts_are_embedded;
 #[path = "the_football_revolves.rs"]
