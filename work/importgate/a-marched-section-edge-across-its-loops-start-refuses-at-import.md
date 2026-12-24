@@ -5,6 +5,7 @@ title: step-import: TAIL_TURBINE's cylinder × sphere section edges refuse once 
 status: closed
 opened: 2026-11-19
 priority: P2
+cost: M
 closed: 2026-12-23
 pr: 10265
 branch: importgate/curved-rings
