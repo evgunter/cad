@@ -1007,19 +1007,19 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [4016, 3527, 2457, 2617],
+        [3985, 7298, 2522, 2648],
         (
             PerRow {
-                at_1e6: 2828,
-                at_1e9: 2846,
-                at_least: 2835,
+                at_1e6: 2796,
+                at_1e9: 2814,
+                at_least: 2803,
             },
             &[(
-                "topo::SideAtInfinityRead::Side",
+                "F73",
                 PerRow {
-                    at_1e6: 36,
-                    at_1e9: 36,
-                    at_least: 36,
+                    at_1e6: 1,
+                    at_1e9: 1,
+                    at_least: 1,
                 },
                 PerRow::default(),
             )],
@@ -1049,12 +1049,12 @@ fn revalue_plate_param_apart_to_its_parting() {
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2534, 3931, 2926, 4618],
+        [2523, 3926, 2970, 4696],
         (
             PerRow {
-                at_1e6: 1710,
-                at_1e9: 1705,
-                at_least: 1740,
+                at_1e6: 1699,
+                at_1e9: 1694,
+                at_least: 1726,
             },
             &[(
                 "F54",
@@ -1125,16 +1125,20 @@ rows! {
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 #[test]
 fn revalue_cut_cylinder() {
+    // Every predicate whose margin differs, as the row prints them.
+    let differ = format!("left: {:?}", BTreeSet::from(CUT_CYLINDER_DIFFERS));
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[geom_core::tolerance::DEFAULT_EPS],
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the predicates whose margin re-values away from the p1 build",
-            "compared: 2501,",
-            "geom_brep::PlacementRead::ChartPlacement",
+            "compared: 2498,",
             "flips: [], mode: Some(Apart)",
-            "unread: {\"F54\": 98, \"topo::SideAtInfinityRead::Side\": 136},",
+            "\"F54\": Left { unread: 98, opaque: 308 }",
+            "\"topo::SideAtInfinityRead::Side\": Left { unread: 136, opaque: 46 }",
+            "records: [],",
+            &differ,
             "right: {}",
         ],
         || {
@@ -1147,11 +1151,15 @@ fn revalue_cut_cylinder() {
                         (
                             "F54",
                             PerRow {
-                                at_1e6: 4,
+                                at_1e6: 0,
                                 at_1e9: 98,
                                 at_least: 16,
                             },
-                            PerRow::default(),
+                            PerRow {
+                                at_1e6: 308,
+                                at_1e9: 308,
+                                at_least: 308,
+                            },
                         ),
                         (
                             "topo::SideAtInfinityRead::Side",
@@ -1160,7 +1168,11 @@ fn revalue_cut_cylinder() {
                                 at_1e9: 136,
                                 at_least: 11,
                             },
-                            PerRow::default(),
+                            PerRow {
+                                at_1e6: 46,
+                                at_1e9: 46,
+                                at_least: 46,
+                            },
                         ),
                     ],
                     ..Owes::default()
@@ -1169,6 +1181,43 @@ fn revalue_cut_cylinder() {
         },
     );
 }
+
+/// The predicates of [`revalue_cut_cylinder`]'s pin.
+const CUT_CYLINDER_DIFFERS: [&str; 33] = [
+    "geom::CarrierRead::Gap",
+    "geom_brep::CertifyRead::EndpointEnd",
+    "geom_brep::CertifyRead::EndpointStart",
+    "geom_brep::CertifyRead::OnSurface1",
+    "geom_brep::CertifyRead::OnSurface2",
+    "geom_brep::CertifyRead::WitnessOnSurface1",
+    "geom_brep::CertifyRead::WitnessOnSurface2",
+    "geom_brep::ContactRead::Crossing",
+    "geom_brep::ContactRead::Touch",
+    "geom_brep::EndRunRead::At",
+    "geom_brep::EnvelopeRead::MapResidual",
+    "geom_brep::IntervalSpan::Forward",
+    "geom_brep::IntervalSpan::Winding",
+    "geom_brep::PcurveInterval::Forward",
+    "geom_brep::PlacementRead::ChartPlacement",
+    "geom_brep::SpanRead::EndChord",
+    "geom_brep::SpanRead::EndSide",
+    "geom_brep::WedgeRead::Sign",
+    "geom_brep::WedgeRead::Wedge",
+    "geom_core::PeriodRow::NearMark",
+    "geom_core::PeriodRow::RunBehind",
+    "geom_core::PeriodRow::WindowEnd",
+    "topo::AttachRead::RechartBoundary",
+    "topo::CensusSpeedRead::Floor",
+    "topo::CensusSpeedRead::Highest",
+    "topo::LoopRead::ArcArm",
+    "topo::LoopRead::ConicSpan",
+    "topo::LoopTurnRead::Area",
+    "topo::PcurveJointRead::Branch",
+    "topo::PcurveMintRead::RowInterval",
+    "topo::RuledRegionRead::ArcSpan",
+    "topo::SplitFinishRead::EdgeSide",
+    "topo::TiedVertexRead::Ray",
+];
 
 /// In step: moved apart, the builds part
 /// (`revalue_boss_union_apart_to_its_parting`).
