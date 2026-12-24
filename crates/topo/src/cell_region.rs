@@ -915,6 +915,72 @@ fn clear_of_stop(stop: &BoundaryStop, ball: Ball, band: Band) -> bool {
 /// spends without passing the part's own.
 const NEAR_CUTS: u32 = 64;
 
+/// Probe: the mutant this run asks for, by `STOPS_MUT`.
+fn mutant(k: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("STOPS_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == k
+}
+
+/// Main's form (4207433480).
+#[cfg(test)]
+pub(crate) fn clears_every_stop_old(
+    piece: &NearPiece,
+    boundary: &[BoundaryStop],
+    Reach {
+        within,
+        apart,
+        runs,
+    }: Reach,
+    band: Band,
+) -> bool {
+    use geom_brep::{NearRun, RunPart};
+    let reach = Interval::from_bounds(within, within);
+    let apart = Interval::from_bounds(apart, apart);
+    let clear = |target: RunPart<'_, Interval>, error: StopError| {
+        // The caller's own distance first: a stop it clears is not run to.
+        if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
+            return true;
+        }
+        if !runs {
+            return false;
+        }
+        let Some(mut run) = NearRun::of(piece.run_from(), &[target]) else {
+            return false;
+        };
+        loop {
+            if stop_clear(CellRegionRead::NearGap, run.low(), reach, error, band) {
+                return true;
+            }
+            // A point of the stop found within the set's reach of the piece
+            // is in the set, and no cut parts them.
+            let met = run
+                .high()
+                .and_then(|(h, _)| h.ends())
+                .is_some_and(|h| h.hi() <= within);
+            if met || run.cuts() >= NEAR_CUTS || !run.step() {
+                return false;
+            }
+        }
+    };
+    // A stop's vertex within the set's reach of the piece's middle is in
+    // the set: read first, for it is what most sets that do not clear hold.
+    let middle = piece.middle();
+    let held = runs
+        && boundary.iter().any(|stop| {
+            matches!(stop, BoundaryStop::Vertex(p, _)
+            if (*p - middle).norm().ends().is_some_and(|far| far.hi() <= within))
+        });
+    if held {
+        return false;
+    }
+    boundary.iter().all(|stop| match stop {
+        BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
+        BoundaryStop::Arc(edge, error) => clear(RunPart::Edge(edge), *error),
+        BoundaryStop::Unreadable => false,
+    })
+}
+
+
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's
 /// carrier over a span, or a point.
 #[derive(Clone, Debug)]
@@ -1005,15 +1071,16 @@ impl NearPiece {
         let far = match self {
             Self::Span(edge) => {
                 // cover-reader: refuses — the piece's cover's far distance is taken off what the ball's stops stand from its middle: a looser cover widens the ball and clears less, never a wrong clear
-                crate::cover::run_edge_cover(edge)?
-                    .distance_range(&geom::cover::Site::Point(centre))
-                    .1
+                let r = crate::cover::run_edge_cover(edge)?
+                    .distance_range(&geom::cover::Site::Point(centre));
+                if mutant(12) { r.0 } else { r.1 }
             }
             Self::Point(_) => Interval::from_bounds(0.0, 0.0),
         };
+        let zero = Interval::from_bounds(0.0, 0.0);
         Some(Ball {
             centre,
-            reach: far + within,
+            reach: if mutant(1) { zero } else { far } + if mutant(2) { zero } else { within },
         })
     }
 }
@@ -1185,12 +1252,18 @@ pub(crate) fn clears_every_stop(
         if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
             return true;
         }
-        if !runs {
+        if !runs && !mutant(13) {
             return false;
         }
-        if ball
-            .get_or_init(|| piece.ball(reach))
-            .is_some_and(|ball| clear_of_stop(stop, ball, band))
+        let bare = match stop {
+            BoundaryStop::Vertex(p, _) if mutant(3) => Some(BoundaryStop::Vertex(*p, StopError::Certified(0.0))),
+            BoundaryStop::Arc(e, _) if mutant(3) => Some(BoundaryStop::Arc(e.clone(), StopError::Certified(0.0))),
+            _ => None,
+        };
+        if !mutant(7)
+            && ball
+                .get_or_init(|| piece.ball(reach))
+                .is_some_and(|ball| clear_of_stop(bare.as_ref().unwrap_or(stop), ball, band))
         {
             return true;
         }
@@ -1206,6 +1279,15 @@ pub(crate) fn clears_every_stop(
             let met = run
                 .high()
                 .is_some_and(|(h, _)| !stop_clear(CellRegionRead::NearGap, h, reach, error, band));
+            let met = if mutant(4) {
+                false
+            } else if mutant(6) {
+                run.high().and_then(|(h, _)| h.ends()).is_some_and(|h| h.hi() <= within)
+            } else if mutant(8) {
+                true
+            } else {
+                met
+            };
             if met || run.cuts() >= NEAR_CUTS || !run.step() {
                 return false;
             }
@@ -1215,6 +1297,7 @@ pub(crate) fn clears_every_stop(
     // for it is what most sets that do not clear hold.
     let middle = piece.middle();
     let held = runs
+        && !mutant(5)
         && boundary.iter().any(|stop| {
             matches!(stop, BoundaryStop::Vertex(p, error)
                 if !stop_clear(CellRegionRead::NearGap, (*p - middle).norm(), reach, *error, band))
@@ -3169,3 +3252,7 @@ pub(crate) mod margin_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "stops_near_probe.rs"]
+mod stops_near_probe;
