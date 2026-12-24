@@ -2648,7 +2648,8 @@ impl<T: Decide> EdgeCurve<T> {
             stated,
             kept,
         })?;
-        Ok(minted.holding(certificate))
+        let line = minted.planes_line((start, end), band)?;
+        Ok(minted.holding(certificate, line))
     }
 
     /// **The edge door at rest**: what [`EdgeCurve::attach`] gives an
@@ -2770,6 +2771,22 @@ impl<T: Decide> MintedEdge<T> {
     }
 }
 
+impl<T: Decide> MintedEdge<T> {
+    /// PROBE (BF_CARRIER): the two planes' line, where it holds the edge.
+    fn planes_line(&self, (a, b): (Point3<T>, Point3<T>), band: Band) -> Result<Option<Curve3<T>>, CertifyError> {
+        if std::env::var("BF_CARRIER").is_err() { return Ok(None); }
+        let (Resolved::Intersection { surfs: [(_, Surface::Plane { frame: x }), (_, Surface::Plane { frame: y })], .. }, Curve3::Line(_)) = (&self.resolved, &self.spec.carrier) else { return Ok(None) };
+        let (n, m, e) = (x.axis(), y.axis(), b - a);
+        let across = n.cross(m);
+        let miss = (n * e.dot(m) - m * e.dot(n)).norm() / across.norm();
+        let spare = Margin::of(T::from_f64(band.zero()) - miss);
+        let holds = geom_core::k_stats::prove("edge_planes_line_holds", spare).map_err(|cause| CertifyError::Escalated { check: CertCheck::WitnessMidpoint, sample: NOT_A_SAMPLE, cause })?;
+        if holds != Sign::Positive { return Ok(None); }
+        let dir = geom_core::UnitVec3::squared(across).turned_toward(e);
+        Ok(Some(Curve3::Line(geom::Line { origin: a - dir.get() * self.spec.param_start, dir })))
+    }
+}
+
 impl<T: Real> MintedEdge<T> {
     /// The spec every check reads: on a periodic loop's view where the
     /// edge is on one, else the spec as stated.
@@ -2778,7 +2795,7 @@ impl<T: Real> MintedEdge<T> {
     }
 
     /// The edge, holding what the scalar's bridge gave it to carry.
-    fn holding(self, certificate: T::Carries<Certificate<T>>) -> EdgeCurve<T> {
+    fn holding(self, certificate: T::Carries<Certificate<T>>, line: Option<Curve3<T>>) -> EdgeCurve<T> {
         let Self {
             spec,
             on_view,
@@ -2789,7 +2806,7 @@ impl<T: Real> MintedEdge<T> {
         EdgeCurve {
             authority: authority_of(&spec.description),
             description,
-            reading: on_view.map(|view| view.carrier),
+            reading: on_view.map(|view| view.carrier).or(line),
             stored: spec.carrier,
             param_start: spec.param_start,
             param_end: spec.param_end,
@@ -3062,7 +3079,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ) -> Result<Self, CertifyError> {
         let minted = MintedEdge::of(spec, (start, end), &surfaces, band)?;
         let certificate = run_checks(&minted, start, end, reach, lane, stated, band, &[])?;
-        Ok(minted.holding(T::carried(certificate)))
+        let line = minted.planes_line((start, end), band)?;
+        Ok(minted.holding(T::carried(certificate), line))
     }
 
     /// Re-runs the full certification of this carrier at `band`. Same
@@ -4213,6 +4231,11 @@ impl<T: Real> EdgeCurve<T> {
     /// or a map of the edge carries on, and the one two edges of one
     /// curve share. It differs from [`Self::carrier`] on a periodic
     /// cubic, the whole loop the edge is a span of.
+    /// PROBE: the two planes' line this straight edge is read on.
+    pub fn read_line(&self) -> Option<&Curve3<T>> {
+        self.reading.as_ref().filter(|_| self.stored.as_line().is_some())
+    }
+
     pub fn stored_carrier(&self) -> &Curve3<T> {
         &self.stored
     }
@@ -4452,6 +4475,7 @@ impl<T: Real> EdgeCurve<T> {
     pub fn carried(
         &self,
         carrier: Curve3<T>,
+        line: Option<Curve3<T>>,
         stretch: T,
         description: EdgeDescription<T>,
         authority: EdgeAuthority<T>,
@@ -4464,7 +4488,7 @@ impl<T: Real> EdgeCurve<T> {
             description,
             authority,
             reading: match reading_of(&carrier, (param_start, param_end)) {
-                Ok(reading) => reading,
+                Ok(reading) => reading.or(line),
                 // A map keeps the carrier's kind, its knots and the
                 // interval, so the view this edge was certified on
                 // exists on the image.

@@ -44,6 +44,15 @@ struct Read<T: Real> {
     ends: Option<[StoredEnd<T>; 2]>,
 }
 
+impl<T: Decide> Read<T> {
+    /// PROBE (BF_VTX): a straight edge's span ends at its vertices.
+    fn at_vertices<'s>(&self, span: Span<'s, T>) -> Span<'s, T> {
+        let (Some([(_, a), (_, b)]), true) = (self.ends, super::vtx() && self.curve.as_line().is_some()) else { return span };
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        span.joined(SpanEnd::Start, a, band).joined(SpanEnd::Stop, b, band)
+    }
+}
+
 impl<T: Real> Read<T> {
     /// **A fixture's span no body holds**: `curve` over `span`, with no
     /// stored ends, so it joins nothing ([`joined`]).
@@ -159,7 +168,7 @@ pub(super) fn may_rest_on<T: geom::StoresFoot>(
     };
     let (carrier, (t0, t1)) = super::carrier_read(body, e, curve);
     !matches!(
-        Span::new(&carrier, (t0, t1)).contact(q, geom::mid_param(t0, t1), band),
+        super::at_vertices(Span::new(&carrier, (t0, t1)), body, e, band).contact(q, geom::mid_param(t0, t1), band),
         Ok(None)
     )
 }
@@ -394,7 +403,7 @@ impl<T: Decide> EdgeSpan<T> {
 
     /// Its span, read as the census reads it.
     pub(crate) fn span(&self) -> Span<'_, T> {
-        let span = Span::new(&self.read.curve, self.read.span);
+        let span = self.read.at_vertices(Span::new(&self.read.curve, self.read.span));
         if self.endless { span.endless() } else { span }
     }
 
@@ -466,7 +475,7 @@ pub(super) fn span_of<T: Decide>(
 /// vertex: that vertex has no identity of its own, so its point is the
 /// edge's interior too.
 fn span<'r, T: Decide>(body: &Body<T>, r: &'r Read<T>) -> Span<'r, T> {
-    let span = Span::new(&r.curve, r.span);
+    let span = r.at_vertices(Span::new(&r.curve, r.span));
     if on_conventional_vertex(body, r) {
         span.endless()
     } else {

@@ -410,6 +410,7 @@ fn placed_edge<T: Decide>(
     let (carrier, stretch) = crate::transform::map_carrier_stretched(iso, curve.stored_carrier())?;
     Ok(curve.carried(
         carrier,
+        curve.read_line().map(|l| crate::transform::map_carrier_stretched(iso, l)).transpose()?.map(|(l, _)| l),
         stretch,
         curve.description().clone(),
         curve.authority(),

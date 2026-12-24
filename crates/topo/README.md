@@ -150,7 +150,8 @@ the ties between them ([topology.tiers]). *Not yet*: the gate does not
 ask it (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 Between two solids, the census asks of each pair of faces in reach:
 
-- whether a direction or a depth separates them (`separating.rs`,
+- unless a touch it found already says that they meet, whether a
+  direction or a depth separates them (`separating.rs`,
   `census::depth_gap`), or, for two planar faces, a reading in the plane
   of one of them (`census::in_plane`);
 - and where they do meet, which side of the meeting each solid is on.

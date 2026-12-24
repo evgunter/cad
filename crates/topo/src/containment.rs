@@ -1379,7 +1379,7 @@ pub(crate) fn carrier_loop<T: Decide>(
                     unreachable!("a circle or an ellipse is a conic arc above")
                 }
                 // A line: its segment is its two end vertices'.
-                geom::Curve3::Line(line) => { let t = curve.params(); let (p, q) = (line.at(t.0), line.at(t.1)); let l = crate::census::faces_line(body, step.edge, (p, q)); LoopEdge::Chord(Some(l.unwrap_or(line))) }
+                geom::Curve3::Line(line) => { let t = curve.params(); let (p, q) = (line.at(t.0), line.at(t.1)); let l = crate::census::faces_line(body, step.edge, (p, q)).filter(|_| std::env::var("BF_NOCONT").is_err()); LoopEdge::Chord(Some(l.unwrap_or(line))) }
                 geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
                     SpiricOval::of(curve.carrier()).ok_or_else(corrupt)?,
                     curve.params(),

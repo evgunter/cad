@@ -852,7 +852,7 @@ pub(crate) fn map_isometry<T: Decide>(
             }
         };
         out.curves[curve_key] =
-            CurveGeom::Certified(old.carried(carrier, stretch, description, authority));
+            CurveGeom::Certified(old.carried(carrier, old.read_line().map(|l| map_carrier_stretched(iso, l)).transpose()?.map(|(l, _)| l), stretch, description, authority));
         rewritten.insert(curve_key, ());
     }
     if out.curves.iter().any(|(k, _)| !rewritten.contains_key(k)) {

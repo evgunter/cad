@@ -463,7 +463,11 @@ pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms>(
     margin: Margin<T, A>,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    geom_core::k_stats::decide(name, margin, band)
+    let got = geom_core::k_stats::decide(name, margin, band);
+    if std::env::var("BF_MET").is_ok() && (name.starts_with("bool_pair") || name.starts_with("census_backstop")) {
+        println!("DEC {} {name} {:?}", if core::any::type_name::<T>() == "f64" { "f64" } else { "box" }, got.as_ref().map_err(|e| e.margin));
+    }
+    got
 }
 
 /// Whether `margin` (metres) is definitely positive on `name` — a
