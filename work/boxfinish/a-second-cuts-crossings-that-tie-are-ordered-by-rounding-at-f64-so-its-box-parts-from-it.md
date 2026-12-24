@@ -2,10 +2,11 @@
 id: a-second-cuts-crossings-that-tie-are-ordered-by-rounding-at-f64-so-its-box-parts-from-it
 kind: issue
 title: A second cut's crossings that tie along the cut are ordered by rounding at f64 and as a tie over a box, so the box's record parts from the nominal's
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
 Found by the certification draws (`probe/leaf-draws` on
