@@ -238,8 +238,9 @@ impl Short {
     }
 
     /// **Whether the chain is only unfinished**: every step follows the
-    /// one before it, and nothing in them is wrong whatever is written
-    /// next. One that is not is wrong.
+    /// one before it and can be drawn, or waits for the next one to be.
+    /// One that is not is wrong. Whether its sides cross is not asked
+    /// here: validation asks it of the closed loop.
     #[must_use]
     pub fn is_unfinished(&self) -> bool {
         self.refused.is_unfinished()

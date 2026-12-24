@@ -47,9 +47,11 @@ through-point stays a point, and the bulge is derived at replay.
   being one. `Path(PathError)` is a well-typed chain whose geometry
   refuses at these values.
 - **A chain is judged once** (`path::prefix::Short`): *wrong* where a
-  step cannot follow, or the geometry of its steps already refuses
-  whatever is written next, else *unfinished*, with how far it draws.
-  Evaluation and the profile editor both read that one answer.
+  step cannot follow, or cannot be drawn whatever is written next, else
+  *unfinished*, with how far it draws. Evaluation and the profile editor
+  both read that one answer. Whether an open chain's sides cross is
+  asked once it closes, by validation
+  ([said sooner](../../work/ux/a-crossing-in-an-open-outline-is-said-only-at-its-close.md)).
 - **A step order is said to a person in one set of words**
   (`path::words::Order`), with the phrases of the editor's menu.
   `ReplayError`'s own `Display` keeps the table's names, for a reader of

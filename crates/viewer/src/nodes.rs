@@ -177,8 +177,7 @@ pub enum RowStatus {
         site: Vec<SiteSaid>,
     },
     /// **An outline that is only unfinished, and that nothing reads**
-    /// (`Evaluation::unfinished`): nothing is wrong, and `line` says what
-    /// it still needs.
+    /// (`Evaluation::unfinished`): `line` says what it still needs.
     Unfinished {
         /// What it still needs, in the profile editor's words
         /// ([`crate::sketch::replay_refusal`]).

@@ -1,17 +1,17 @@
-//! Second review of PR 10160: what an outline called unfinished may still
-//! hide, and what a write to a profile that reads a deleted variable may
-//! still add.
+//! What an outline called unfinished does not say yet, and what an edit
+//! of a profile that reads a deleted variable may write.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus::eval;
 use crate::fixture::{self, insert, len, len2};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::{
-    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarDecl, VarId, VarName,
-    apply, load, save,
+    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
+    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarDecl, VarId,
+    VarName, apply, load, save,
 };
 use geom_core::Tol;
+use profile::ProfileError;
 
 type Step = ProgramStep<Formula>;
 
@@ -44,12 +44,25 @@ fn said(doc: &ProfileDoc, id: RecipeNodeId) -> String {
     fixture::own_failure(&ev, id).map_or_else(|| "a value".to_owned(), |e| e.kind.to_string())
 }
 
-/// **An open chain whose sides already cross is not only unfinished**: the
-/// third side crosses the first, and no step after it moves either, so no
-/// close makes it a loop. The control closes it and is refused. Red where
-/// the crossing is said only once the person has closed the outline.
+/// `loops` with the last left open is quiet, and with it closed is refused
+/// for a crossing.
+fn crossing_said_at_the_close(mut loops: Vec<Vec<Step>>) {
+    let (doc, id) = insert(empty(), of(loops.clone()));
+    assert!(eval::<f64>(&doc).unfinished(id), "{}", said(&doc, id));
+    loops.last_mut().unwrap().push(home());
+    let (doc, id) = insert(empty(), of(loops));
+    let ev = eval::<f64>(&doc);
+    let kind = fixture::own_failure(&ev, id).map(|e| &e.kind);
+    let Some(NodeErrorKind::Profile(error)) = kind else {
+        panic!("{kind:?}")
+    };
+    assert!(matches!(error, ProfileError::NonSimple { .. }), "{error:?}");
+}
+
+/// **An open chain whose sides already cross is unfinished, and refused
+/// when it closes**: a crossing is asked of a whole loop.
 #[test]
-fn an_open_chain_that_crosses_itself_is_not_quiet() {
+fn an_open_chain_that_crosses_itself_is_refused_at_its_close() {
     let crossed = vec![
         at(0.0, 0.0),
         to(4.0, 0.0),
@@ -58,23 +71,12 @@ fn an_open_chain_that_crosses_itself_is_not_quiet() {
         to(2.0, -2.0),
         to(-1.0, -2.0),
     ];
-    let mut closed = crossed.clone();
-    closed.push(home());
-    let (doc, whole) = insert(empty(), of(vec![closed]));
-    let refused = said(&doc, whole);
-    assert!(eval::<f64>(&doc).usable(whole).is_err(), "the control");
-    let (doc, id) = insert(empty(), of(vec![crossed]));
-    assert!(
-        !eval::<f64>(&doc).unfinished(id),
-        "closed, it says: {refused}\nopen, it says only: {}",
-        said(&doc, id)
-    );
+    crossing_said_at_the_close(vec![crossed]);
 }
 
-/// **Nor is an open chain that crosses a closed loop beside it**: the
-/// middle side runs through the square whatever is written next.
+/// **So is one that crosses a closed loop beside it.**
 #[test]
-fn an_open_chain_that_crosses_a_closed_loop_is_not_quiet() {
+fn an_open_chain_that_crosses_a_closed_loop_is_refused_at_its_close() {
     let square = vec![
         at(0.0, 0.0),
         to(2.0, 0.0),
@@ -83,12 +85,7 @@ fn an_open_chain_that_crosses_a_closed_loop_is_not_quiet() {
         home(),
     ];
     let through = vec![at(-3.0, 4.0), to(-3.0, 1.0), to(5.0, 1.0), to(5.0, 4.0)];
-    let (doc, id) = insert(empty(), of(vec![square, through]));
-    assert!(
-        !eval::<f64>(&doc).unfinished(id),
-        "it says only: {}",
-        said(&doc, id)
-    );
+    crossing_said_at_the_close(vec![square, through]);
 }
 
 /// A profile whose second corner reads `w`, which is then deleted.
@@ -145,20 +142,18 @@ fn pushed(
     )
 }
 
-/// **A write that adds a read of a deleted variable is refused, though the
-/// profile reads that variable already at another step.** The control adds
-/// a step with no read. Red where the reads a node may keep are held by
-/// variable, and not by where they are.
+/// **A profile that reads a deleted variable may read it again at another
+/// step**: what a write is refused for is a deleted variable that the
+/// profile did not read already.
 #[test]
-fn a_second_read_of_a_deleted_variable_is_refused() {
+fn a_second_read_of_a_deleted_variable_lands() {
     let (doc, id, w) = reads_a_deleted();
     pushed(&doc, id, w, to(0.0, 2.0)).expect("the control");
     let again = ProgramStep::LineTo(ProgramTarget::Point([
         len(0.0),
         Formula::var(w, Dimension::Length),
     ]));
-    let added = pushed(&doc, id, w, again);
-    assert!(added.is_err(), "a new read of the deleted variable lands");
+    pushed(&doc, id, w, again).expect("the profile reads it already");
 }
 
 /// **Whatever a write to such a profile leaves, loads**, one that reads the

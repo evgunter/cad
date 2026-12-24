@@ -18,10 +18,13 @@
 //!   one where nothing is wrong ([`owed`]);
 //! - it is quiet exactly while it is unfinished and nothing reads it, and
 //!   the extrude that reads it has no value where it has none;
-//! - the checks run over it.
+//! - the checks run over it;
+//! - a chain called unfinished can be ended ([`can_be_ended`]).
 //!
-//! The run asserts that it reached each of these ends, so a change to the
-//! generator cannot leave it vacuous.
+//! Halfway, each run closes its chains ([`closed`]), and goes on editing
+//! them. One run in four has a chain with nothing beside it, which then
+//! has a value. The states that a run may miss are written down in
+//! [`each_state_is_said_of_a_written_outline`].
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 test_utils::gated_to![
@@ -166,7 +169,11 @@ fn any_pen(r: &mut Rng, traces: bool) -> Written {
 }
 
 fn any_step(r: &mut Rng) -> Written {
-    let step = any_recorded(r);
+    written(any_recorded(r))
+}
+
+/// `step` as the document writes it.
+fn written(step: Step<f64>) -> Written {
     match LoopProgram::from_recorded(&[step]).expect("a step of finite numbers") {
         LoopProgram::Chain(steps) => Written(steps[0].clone(), Some(step)),
         other => panic!("a chain's step records as {other:?}"),
@@ -373,19 +380,23 @@ fn owed(shape: Shape, chains: &Chains) -> Option<(Owed, ClosedLoops)> {
     Some((owed, closed))
 }
 
-/// What the states reached, over a run.
-#[derive(Debug, Default)]
-struct Reached {
-    drawn: usize,
-    unfinished: usize,
-    out_of_order: usize,
-    geometry: usize,
+/// What a state of the document is, by what evaluation says of its
+/// outline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// It has a value.
+    Drawn,
+    /// Its closed loops cross, or do not nest.
+    Crossed,
+    Unfinished,
+    /// A step cannot follow the one before it.
+    OutOfOrder,
+    /// A step's geometry refuses.
+    Geometry,
     /// Closed loops wrong among themselves beside an unfinished one.
-    beside: usize,
-    /// States whose steps the oracle does not replay.
-    from_the_pen: usize,
-    shells: usize,
-    stranded: usize,
+    Beside,
+    /// A step is found from the pen, so the oracle does not replay it.
+    FromThePen,
 }
 
 /// Whether `error` is the refusal `owed`, at the same step.
@@ -407,8 +418,7 @@ fn answers(
     kind: Option<&NodeErrorKind>,
     path: bool,
     (owed, closed): (Owed, ClosedLoops),
-    reached: &mut Reached,
-) -> Result<(), String> {
+) -> Result<State, String> {
     // What refuses the closed loops, and which written loops it names.
     let among = |loops: &[(u32, ConstructedLoop<f64>)]| {
         let of = loops.iter().map(|(_, lp)| lp.clone()).collect();
@@ -440,11 +450,8 @@ fn answers(
     };
     match (owed, validated) {
         (Owed::Whole, said) => match (said, kind, among(&closed)) {
-            (Some(said), _, Some(owed)) if same(said.clone(), &owed) => Ok(()),
-            (None, None, None) => {
-                reached.drawn += 1;
-                Ok(())
-            }
+            (Some(said), _, Some(owed)) if same(said.clone(), &owed) => Ok(State::Crossed),
+            (None, None, None) => Ok(State::Drawn),
             (_, kind, owed) => Err(format!("whole, it says {kind:?}, and owes {owed:?}")),
         },
         (Owed::Chain(at, short), Some(said)) => {
@@ -453,8 +460,7 @@ fn answers(
                 && !matches!(said.0, ProfileError::MultipleOuterLoops { .. })
                 && owed.as_ref().is_some_and(|owed| same(said.clone(), owed))
             {
-                reached.beside += 1;
-                return Ok(());
+                return Ok(State::Beside);
             }
             Err(format!(
                 "it says {said:?}, the closed loops {owed:?}, and loop {at} owes {}",
@@ -481,12 +487,11 @@ fn answers(
             {
                 return Err(format!("it is unfinished only, and its closed loops: {e}"));
             }
-            match (short.is_unfinished(), &error.kind) {
-                (true, _) => reached.unfinished += 1,
-                (false, ReplayErrorKind::Transition { .. }) => reached.out_of_order += 1,
-                (false, ReplayErrorKind::Path(_)) => reached.geometry += 1,
-            }
-            Ok(())
+            Ok(match (short.is_unfinished(), &error.kind) {
+                (true, _) => State::Unfinished,
+                (false, ReplayErrorKind::Transition { .. }) => State::OutOfOrder,
+                (false, ReplayErrorKind::Path(_)) => State::Geometry,
+            })
         }
     }
 }
@@ -497,8 +502,7 @@ fn holds(
     (outline, reader): (RecipeNodeId, Option<RecipeNodeId>),
     (shape, chains): (Shape, &Chains),
     aside: bool,
-    reached: &mut Reached,
-) -> Result<(), String> {
+) -> Result<State, String> {
     let tol = Tol::witness();
     let text = save(doc, tol).map_err(|e| format!("the save door: {e}"))?;
     let loaded = load(&text, tol).map_err(|e| format!("the load door: {e}"))?;
@@ -523,10 +527,10 @@ fn holds(
         editor_core::run_checks(doc, &ev, &config, &editor_core::Stop::default(), tol)
             .map_err(|e| format!("the checks: {e:?}"))?;
     }
-    match owed(shape, chains) {
-        Some(owed) => answers(kind, shape.path, owed, reached)?,
-        None => reached.from_the_pen += 1,
-    }
+    let state = match owed(shape, chains) {
+        Some(owed) => answers(kind, shape.path, owed)?,
+        None => State::FromThePen,
+    };
     let quiet = kind.is_some_and(NodeErrorKind::is_unfinished);
     // A block's index is bound by the block, so nothing yields the node.
     if ev.unfinished(outline) != (quiet && reader.is_none()) {
@@ -541,7 +545,7 @@ fn holds(
     {
         return Err(format!("its reader answers {:?}", ev.stand(reader)));
     }
-    Ok(())
+    Ok(state)
 }
 
 /// A shell on a wall `extrude` has as `outline` is structured, where the
@@ -569,27 +573,181 @@ fn shelled(
         .map(|taken| taken.doc)
 }
 
+/// How a chain reads: `None` where it is a loop, or a path.
+fn short(path: bool, steps: &[Step<f64>]) -> Option<Box<Short>> {
+    let tol = Tol::witness();
+    if path {
+        read_path(steps, tol).err()
+    } else {
+        read_loop(steps, tol).err()
+    }
+}
+
+/// The steps a chain is ended with: each that closes first, then points
+/// all round, near and far.
+fn ends(path: bool) -> Vec<Step<f64>> {
+    let mut ends = Vec::new();
+    if !path {
+        ends.extend([
+            Step::LineTo(Target::Start),
+            Step::CloseTo,
+            Step::ContinueTo(Target::Start),
+            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::Bulge {
+                target: Target::Start,
+                b: 0.4,
+            }),
+            Step::ArcOnto(Target::StartArriving),
+        ]);
+    }
+    ends.extend([Step::Line(1.5), Step::Line(20.0), Step::Tangent]);
+    for side in [ArcSide::Left, ArcSide::Right] {
+        for r in [0.7, 6.0, 40.0] {
+            ends.push(Step::ArcTo(ArcData::Sweep {
+                r,
+                side,
+                angle: 1.0,
+            }));
+            ends.push(Step::ArcTo(ArcData::Radius { r, side }));
+        }
+    }
+    for far in [0.9, 3.3, 9.0, 40.0] {
+        for eighth in 0..8 {
+            let at = f64::from(eighth) * core::f64::consts::FRAC_PI_4 + 0.3;
+            let to = Point2::new(far * at.cos(), far * at.sin());
+            ends.extend([
+                Step::LineTo(Target::Point(to)),
+                Step::FarEndTo(to),
+                Step::At(to),
+            ]);
+            if far < 1.0 {
+                ends.push(Step::Angle(at));
+            }
+        }
+    }
+    ends
+}
+
+/// **Steps that end `steps`**, at most `deep` of them, of the kinds
+/// [`ends`] lists: `steps` with the shortest such list.
+fn ended(path: bool, steps: &[Step<f64>], deep: usize) -> Option<Vec<Step<f64>>> {
+    let pool = ends(path);
+    let mut open = vec![steps.to_vec()];
+    for _ in 0..=deep {
+        let mut next = Vec::new();
+        for chain in open {
+            match short(path, &chain) {
+                None => return Some(chain),
+                Some(short) if short.is_unfinished() => next.extend(pool.iter().map(|&step| {
+                    let mut longer = chain.clone();
+                    longer.push(step);
+                    longer
+                })),
+                _ => {}
+            }
+        }
+        open = next;
+    }
+    None
+}
+
+/// Whether `steps` hold a fillet or an arc onto a point that is not drawn
+/// yet: the side it waits for may be one that no value of it can take.
+fn waits(path: bool, steps: &[Step<f64>]) -> bool {
+    let drawn = short(path, steps)
+        .and_then(|short| short.prefix)
+        .map_or(0, |prefix| prefix.steps);
+    (1..).zip(steps).any(|(end, step)| match step {
+        Step::Fillet { .. } | Step::FilletArc { .. } | Step::ArcOnto(_) => end > drawn,
+        // The last step drawn may be one of these by its arc alone.
+        Step::ArcFillet { .. } | Step::ArcFilletArc { .. } => end >= drawn,
+        _ => false,
+    })
+}
+
+/// How many steps past an unfinished chain [`ended`] looks.
+const DEEP: usize = 3;
+
+/// `steps`, cut back as far as it must be and then ended: a loop that
+/// stands alone, or a path.
+fn made_whole(path: bool, steps: &[Written]) -> Vec<Written> {
+    for kept in (0..=steps.len()).rev() {
+        let Some(chain) = recorded(&steps[..kept]) else {
+            continue;
+        };
+        if waits(path, &chain) {
+            continue;
+        }
+        let Some(whole) = ended(path, &chain, DEEP) else {
+            continue;
+        };
+        if path || stands(&whole) {
+            let added = whole[kept..].iter().map(|&step| written(step));
+            return steps[..kept].iter().cloned().chain(added).collect();
+        }
+    }
+    unreachable!("a chain of no steps can be ended")
+}
+
+/// Whether the loop `whole` replays to is valid alone.
+fn stands(whole: &[Step<f64>]) -> bool {
+    let tol = Tol::witness();
+    let (lp, _) = read_loop(whole, tol).expect("the chain closes");
+    ConstructedProfile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol)
+        .is_ok()
+}
+
+/// `chains`, each made whole ([`made_whole`]), with each kept step's id.
+fn closed(path: bool, chains: &mut Chains, ids: &mut [Vec<Option<StepId>>]) {
+    for (steps, ids) in chains.iter_mut().zip(ids) {
+        let whole = made_whole(path, steps);
+        let kept = (steps.iter().zip(&whole))
+            .take_while(|(was, is)| was.0 == is.0)
+            .count();
+        ids.truncate(kept);
+        ids.resize(whole.len(), None);
+        *steps = whole;
+    }
+}
+
+/// **A chain called unfinished can be ended**, but for one that
+/// [`waits`].
+fn can_be_ended(shape: Shape, chains: &Chains) -> Result<(), String> {
+    for steps in chains.iter().filter_map(|steps| recorded(steps)) {
+        let unfinished = short(shape.path, &steps).is_some_and(|short| short.is_unfinished());
+        if unfinished && !waits(shape.path, &steps) && ended(shape.path, &steps, DEEP).is_none() {
+            return Err(format!("unfinished, and nothing ends it: {steps:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// The turn at which every run closes its chains.
+const CLOSES: usize = 4;
+
 #[test]
 fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
     let mut r = test_utils::fuzz::start("outline-held-random");
     let runs = test_utils::fuzz::scaled(24);
     let base = base();
-    let mut reached = Reached::default();
     for run in 0..runs {
+        // One chain with nothing beside it, which has a value once closed.
+        let alone = run % 4 == 0;
         let path = r.below(5) == 0;
         let traces = !path && r.below(5) == 0;
         let shape = Shape {
             path,
             pen: traces || r.below(5) == 0,
             traces,
-            block: !path && r.below(5) == 0,
-            circles: if path {
+            block: !alone && !path && r.below(5) == 0,
+            circles: if alone || path {
                 &[]
             } else {
                 CIRCLES[r.below(CIRCLES.len())]
             },
         };
-        let many = if path { 1 } else { 1 + r.below(2) };
+        let many = if alone || path { 1 } else { 1 + r.below(2) };
         let mut chains: Chains = (0..many)
             .map(|_| {
                 let mut steps = Vec::new();
@@ -615,16 +773,18 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
             if let Some(extrude) = reader.filter(|_| turn % 4 == 0)
                 && let Some(with) = shelled(&mut r, &doc, (outline, extrude))
             {
-                (doc, reached.shells) = (with, reached.shells + 1);
+                doc = with;
             }
             let aside = (run + turn) % 4 == 0;
-            let held = holds(
-                &doc,
-                (outline, reader),
-                (shape, &chains),
-                aside,
-                &mut reached,
-            );
+            let held = holds(&doc, (outline, reader), (shape, &chains), aside).and_then(|state| {
+                if alone && turn == CLOSES + 1 && state != State::Drawn {
+                    return Err(format!("closed and alone, it is {state:?}"));
+                }
+                if aside {
+                    can_be_ended(shape, &chains)?;
+                }
+                Ok(())
+            });
             if let Err(what) = held {
                 panic!(
                     "{what}\n{shape:?} {chains:?}\n{}",
@@ -635,7 +795,11 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
                 panic!("the outline is held")
             };
             let mut ids = program.kept_in_place();
-            edited(&mut r, shape, &mut chains, &mut ids);
+            if turn == CLOSES {
+                closed(path, &mut chains, &mut ids);
+            } else {
+                edited(&mut r, shape, &mut chains, &mut ids);
+            }
             let put = DocEdit::SetProgram {
                 node: outline,
                 loops: base.loops(shape, &chains),
@@ -643,10 +807,7 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
                 fresh: Vec::new(),
             };
             doc = match doc.apply(&put, Tol::witness()) {
-                Ok(applied) => {
-                    reached.stranded += fixture::without_anonymous(&applied.maintenance).len();
-                    applied.doc
-                }
+                Ok(applied) => applied.doc,
                 Err(refused) => panic!(
                     "the edit door: {refused}\n{shape:?} {chains:?}\n{}",
                     test_utils::fuzz::replay()
@@ -654,20 +815,93 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
             };
         }
     }
-    eprintln!("[outline-held-random] {reached:?} over {runs} runs");
-    let rare = [
-        reached.geometry,
-        reached.from_the_pen,
-        reached.beside,
-        reached.stranded,
+}
+
+/// **Each state that [`holds`] tells apart**, written down: the search
+/// above need not reach the rare ones.
+#[test]
+fn each_state_is_said_of_a_written_outline() {
+    let to = |x, y| written(Step::LineTo(Target::Point(Point2::new(x, y))));
+    let at = |x, y| written(Step::At(Point2::new(x, y)));
+    let home = || written(Step::LineTo(Target::Start));
+    let square = || {
+        vec![
+            at(0.0, 0.0),
+            to(2.0, 0.0),
+            to(2.0, 2.0),
+            to(0.0, 2.0),
+            home(),
+        ]
+    };
+    let open = || square()[..4].to_vec();
+    let from_the_pen = Written(ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))), None);
+    let shape = Shape {
+        path: false,
+        pen: false,
+        traces: false,
+        block: false,
+        circles: &[],
+    };
+    let crossing = Shape {
+        circles: CIRCLES[4],
+        ..shape
+    };
+    let bowtie = vec![
+        at(0.0, 0.0),
+        to(2.0, 2.0),
+        to(2.0, 0.0),
+        to(0.0, 2.0),
+        home(),
     ];
-    // The seed is random, so a short run is asked only for the states that
-    // every one reaches many times over.
-    assert!(
-        reached.unfinished > 0
-            && reached.out_of_order > 0
-            && reached.shells > 0
-            && (runs < 240 || rare.iter().all(|&times| times > 0)),
-        "the run no longer reaches each state: {reached:?} over {runs} runs"
+    let base = base();
+    for (state, shape, steps) in [
+        (State::Drawn, shape, square()),
+        (State::Crossed, shape, bowtie),
+        (State::Unfinished, shape, open()),
+        (
+            State::OutOfOrder,
+            shape,
+            vec![at(0.0, 0.0), written(Step::Line(1.0))],
+        ),
+        (State::Geometry, shape, vec![at(0.0, 0.0), to(0.0, 0.0)]),
+        (State::Beside, crossing, open()),
+        (State::FromThePen, shape, vec![at(0.0, 0.0), from_the_pen]),
+    ] {
+        let chains = vec![steps];
+        let (doc, outline) = insert(base.doc.clone(), base.node(shape, &chains));
+        let said = holds(&doc, (outline, None), (shape, &chains), true);
+        assert_eq!(said, Ok(state), "{chains:?}");
+    }
+
+    // A shell on a wall of the square, whose last side is then taken out.
+    let mut chains = vec![square()];
+    let (doc, outline) = insert(base.doc.clone(), base.node(shape, &chains));
+    let (doc, extrude) = insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(1.0),
+        },
     );
+    let mut r = Rng::from_seed(1);
+    let doc = shelled(&mut r, &doc, (outline, extrude)).expect("a wall to open");
+    let Some(Node::Profile(program)) = doc.node(outline) else {
+        panic!("the outline is held")
+    };
+    let mut ids = program.kept_in_place();
+    ids[0].truncate(1);
+    chains[0].truncate(1);
+    let put = DocEdit::SetProgram {
+        node: outline,
+        loops: base.loops(shape, &chains),
+        ids,
+        fresh: Vec::new(),
+    };
+    let taken = doc.apply(&put, Tol::witness()).expect("the edit door");
+    assert!(
+        !fixture::without_anonymous(&taken.maintenance).is_empty(),
+        "the wall's name is stranded"
+    );
+    let said = holds(&taken.doc, (outline, Some(extrude)), (shape, &chains), true);
+    assert_eq!(said, Ok(State::Unfinished));
 }

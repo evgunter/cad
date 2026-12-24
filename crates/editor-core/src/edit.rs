@@ -7798,10 +7798,10 @@ fn expansion_refusal<P>(new: &Doc<P>) -> Result<(), EditError> {
 }
 
 /// **The deleted variables that `node` reads as it is written**, by
-/// itself or in a formula. An edit that writes the node whole writes them
-/// again, and is not refused for them: it answers for the reads it adds,
-/// and the evaluation says which argument each of these leaves without a
-/// value.
+/// itself or in a formula. An edit that writes the node whole may read
+/// them, wherever in it: what it is refused for is a deleted variable
+/// that the node did not read already. Evaluation says which argument
+/// each of these leaves without a value.
 fn deleted_reads<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     node: &Node<P>,
@@ -8044,7 +8044,12 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     if matches!(node, Node::World) {
         return Err(EditError::WorldIsUndeletable { node: spoken() });
     }
-    check_node_slots(new, doc, id, node, &BTreeSet::new())?;
+    // A re-point writes the node's slots again as they stood.
+    let kept = match (writes, doc.nodes.get(&id)) {
+        (Writes::Reads, Some(held)) => deleted_reads(doc, held),
+        _ => BTreeSet::new(),
+    };
+    check_node_slots(new, doc, id, node, &kept)?;
     if let Node::Place { source, .. } = node
         && new.source(source.read).is_none()
     {

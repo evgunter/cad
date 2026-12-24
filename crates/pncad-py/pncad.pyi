@@ -6588,9 +6588,10 @@ class Evaluation:
     def unfinished(self, node: NodeId) -> bool:
         """Whether `node` is an outline that is only unfinished and that
         nothing reads: a profile or a path whose steps all follow one
-        another and have not made a loop, or a path, yet. It has no
-        value (`value` raises, and `succeeded` answers `False`), and
-        nothing in it is wrong. A profile with no loops is one as well,
+        another, can each be drawn, and have not made a loop, or a path,
+        yet. It has no value (`value` raises, and `succeeded` answers
+        `False`). Whether its sides cross is asked once it closes. A
+        profile with no loops is one as well,
         though it has a value, the empty region. Once a node reads it,
         it answers `False`, and the reader refuses."""
     def order(self) -> list[NodeId]:

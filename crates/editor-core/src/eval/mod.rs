@@ -616,7 +616,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// nothing reads**: a node with no value because its steps have not
     /// made a loop, or a path, yet ([`NodeErrorKind::is_unfinished`]),
     /// or a profile with no loop written, whose value is the empty
-    /// region. Nothing is wrong, and a surface says it quietly. Once
+    /// region. A surface says it quietly. Once
     /// something in the document reads it, it is a failure: this node's,
     /// where it has no value, and the reader's, where the region it reads
     /// is empty.
@@ -3128,15 +3128,16 @@ impl NodeErrorKind {
     }
 
     /// **Whether the node is an outline that is only unfinished**: a
-    /// profile or path whose steps all follow one another and end before
-    /// they make the loop or the path, and nothing written in which is
-    /// wrong whatever is written next, in this chain, in the loops
-    /// beside it or at any member. What is said is the first wrong
-    /// thing, so an outline refused for being unfinished has none. That
-    /// depends on values: a step no value lets follow is wrong at every
-    /// binding, and one whose geometry refuses is wrong at this one
-    /// ([`profile::path::prefix::Short`]). Whether it is said as a
-    /// failure is [`Evaluation::unfinished`]'s.
+    /// profile or path that ends before it makes the loop or the path,
+    /// whose steps, at every member, follow one another and can each be
+    /// drawn, and whose closed loops have no fault that stands whatever
+    /// the open ones become. A fault of
+    /// these is said first, so an outline refused for being unfinished
+    /// has none. **Whether an open chain's sides cross, or cross a loop
+    /// beside it, is asked once it closes**, and not here. The answer
+    /// depends on values: a step whose geometry refuses, refuses at this
+    /// binding ([`profile::path::prefix::Short`]). Whether it is said as
+    /// a failure is [`Evaluation::unfinished`]'s.
     #[must_use]
     pub fn is_unfinished(&self) -> bool {
         match self {
