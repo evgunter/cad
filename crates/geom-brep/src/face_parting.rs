@@ -67,7 +67,9 @@
 
 use crate::extent::{bent_run_lever, past_twice};
 use geom_core::k_stats::{decide_reported, detached, splice, splice_superseded};
-use geom_core::{Band, Decide, Decided, Escalation, Lever, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{
+    Band, Decide, Decided, Escalation, Lever, Margin, Point3, Real, Sign, Vec3, structure_ascends,
+};
 
 use crate::dihedral::{DIHEDRAL_WEDGE_ROWS, FaceJet, Station, WedgeRead};
 use crate::reach::ReachBounds;
@@ -195,8 +197,19 @@ impl<T: Decide> AcrossBend<T> {
 }
 
 /// The lever the sine is metered over at the run `run`: `R·g(q)`
-/// (module docs). Where the sine may be zero, `q = x / sin θ`,
-/// `x = |κ_rel|·R`, is not read, and `g` is
+/// (module docs), `q = x / sin θ`, `x = |κ_rel|·R`.
+///
+/// `sin θ·R·g(q)` is zero wherever the sine is, and is to be proved so
+/// where the sine is zero as an expression, whatever number it rounds to
+/// ([`at_run`]). So the sine is divided by only where it is the greater:
+///
+/// - no bend, `g = 1`: the parting is `sin θ·R`;
+/// - a bend past the sine turns the faces back first, `g = sin θ / 2x`:
+///   the parting is `sin²θ / 2|κ_rel|`;
+/// - else the run ends first, `g = 1 − x / 2 sin θ`. It meets the last at
+///   `x = sin θ`, each a half there.
+///
+/// Where the sine may be zero, or the two are not told apart, `g` is
 /// `(sin θ − ½·min(x, sin θ)) / max(x, sin θ)`, the same value with the
 /// sine read twice, held to the `[0, 1]` it lies in.
 ///
@@ -210,7 +223,13 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
     if turn.is_poison() {
         return None;
     }
-    let kept = if sin.structure_positive() {
+    let certain = sin.structure_positive();
+    if certain && turn.point_value() == Some(0.0) {
+        return Some(run);
+    }
+    let kept = if structure_ascends(sin, turn) {
+        sin / (two * turn)
+    } else if certain {
         let q = turn / sin;
         (one - q.min(one) / two) / q.max(one)
     } else {
@@ -221,6 +240,20 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
         ((sin - turn.min(sin) / two) / most).max(T::zero()).min(one)
     };
     Some(bent_run_lever(run, kept))
+}
+
+/// **Whether the first order, `sin θ·R`, reads zero by its numbers**. The
+/// faces part by no more, so where it does it stands for the parting.
+///
+/// A choice between two readings that each bound the parting, and no
+/// verdict: the one chosen is decided.
+fn first_order_is_nothing<T: Decide>(sin: T, run: Lever<T>, band: Band) -> bool {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a choice between two sound readings, right at any ends"
+    )]
+    let ends = (sin * run.length()).unasked_ends();
+    ends.is_some_and(|(_, hi)| hi <= band.zero())
 }
 
 /// **The sine of the angle between two faces' normals**, unsigned: from
@@ -239,9 +272,17 @@ pub(crate) fn sine<T: Decide>(n1: Vec3<T>, n2: Vec3<T>) -> T {
     sin.min(one).max((one - cos.powi(2)).max(T::zero()).sqrt())
 }
 
-/// The parting at `run`, decided, with its lever. Where the sine and the
-/// bend may both be zero none is proven; its lever is the run's where the
-/// first order over the run reads zero too.
+/// The parting at `run`, decided, with its lever.
+///
+/// **Where the first order over the run reads zero it is the reading**,
+/// before any bend is asked: the parting is no more, and `sin θ·R` is a
+/// product of the sine, proved zero wherever the sine is. A bend divides
+/// by the sine or by itself, and where both are zero as expressions, two
+/// faces of one curvature meeting smooth, their rounded numbers would
+/// choose a form that is `0/0`, which nothing proves zero
+/// (`crates/topo/src/one_record.rs` rests a kept plane on this margin).
+///
+/// Where the sine and the bend may both be zero no parting is proven.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the first order where the bend's turning point is 0/0: spliced where it reads zero, superseded where the least parting stands for it"
@@ -259,11 +300,14 @@ fn at_run<T: Decide>(
             lever,
         ))
     };
+    let turn = bend * run.length();
+    if !turn.is_poison() && first_order_is_nothing(sin, run, band) {
+        return read(run);
+    }
     if let Some(lever) = lever_over(sin, bend, run) {
         return read(lever);
     }
     // Unread, not zero: refused as poison.
-    let turn = bend * run.length();
     if sin.is_poison() || turn.is_poison() {
         return read(bent_run_lever(run, turn));
     }
@@ -441,6 +485,140 @@ mod rows {
             parting(1.0, f64::INFINITY, 1.0).to_bits(),
             0.0_f64.to_bits()
         );
+    }
+
+    /// **The reading is the closed form's to rounding, on both sides of
+    /// where it changes over**, and so is its verdict: against
+    /// `R·(1 − ½·min(q, 1)) / max(q, 1)`, the sine divided by throughout,
+    /// over drawn sines, runs and bends, the bend about the sine as often
+    /// as far from it. The two forms meet at `x = sin θ`.
+    #[test]
+    fn the_reading_is_the_closed_form_on_both_sides_of_its_changeover() {
+        let mut rng = test_utils::fuzz::start("the parting's closed form");
+        let band = band();
+        let (mut past, mut short, mut verdicts) = (0, 0, [0; 3]);
+        for i in 0..test_utils::fuzz::scaled(20_000) {
+            let sin = rng.log_uniform(1e-12, 1.0);
+            let run = rng.log_uniform(1e-6, 1e3);
+            let turn = sin
+                * match i % 4 {
+                    0 => 1.0,
+                    1 => rng.range(0.999, 1.001),
+                    _ => rng.log_uniform(1e-6, 1e6),
+                };
+            let bend = if i % 40 == 2 { 0.0 } else { turn / run };
+            let q = bend * run / sin;
+            if q > 1.0 {
+                past += 1;
+            } else {
+                short += 1;
+            }
+            let closed = sin * run * (1.0 - q.min(1.0) / 2.0) / q.max(1.0);
+            let read = parting(sin, bend, run);
+            assert!(
+                (read - closed).abs() <= 8.0 * f64::EPSILON * closed,
+                "sin {sin:e}, bend {bend:e}, run {run:e}: {read:e} against {closed:e}"
+            );
+            // A reading within rounding of a band's edge may fall to either side.
+            let near = |edge: f64| (closed / edge - 1.0).abs() < 1e-12;
+            if near(band.zero()) || near(band.escalate()) {
+                continue;
+            }
+            let read = decide_parting(
+                sin,
+                AcrossBend {
+                    below: bend,
+                    above: bend,
+                },
+                ReachBounds::exact(fixture_lever(run)),
+                Over::Reach,
+                band,
+            );
+            let owed = if closed <= band.zero() {
+                0
+            } else if closed < band.escalate() {
+                1
+            } else {
+                2
+            };
+            verdicts[owed] += 1;
+            assert_eq!(
+                match &read {
+                    Ok((d, _)) if d.sign == Sign::Zero => 0,
+                    Ok(_) => 2,
+                    Err(_) => 1,
+                },
+                owed,
+                "sin {sin:e}, bend {bend:e}, run {run:e}, parting {closed:e}: {read:?}"
+            );
+        }
+        assert!(
+            past > 1000 && short > 1000 && verdicts.iter().all(|&n| n > 100),
+            "{past} past the changeover, {short} short, verdicts {verdicts:?}"
+        );
+    }
+
+    /// **A sine that is zero as an expression proves the parting zero,
+    /// whatever number it rounds to.** The sine of a half turn, `1.2e-16`
+    /// as a number, and a zero written as one: over flat faces, over
+    /// faces that bend apart, and over faces of one curvature, whose bend
+    /// is zero as an expression too and rounds to less than the sine. The
+    /// sine of an angle that may move proves nothing.
+    ///
+    /// Red where the sine is divided by there: the margin is then `0/0`,
+    /// a tangency by its number that no proof reaches, and the plane two
+    /// faces are merged onto by it rests on it.
+    #[test]
+    fn a_sine_that_is_zero_proves_the_parting_zero_whatever_it_rounds_to() {
+        use geom_core::sym::deferred::{discharge_or_why, with_deferred_session};
+        use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
+        type S = Sym<f64>;
+        let budget = SymBudget {
+            max_terms: 512,
+            max_degree: 128,
+        };
+        let ((), _) = with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+            let lit = S::from_f64;
+            let p = |name: &str, v| S::param(ParamSymbol::new(test_utils::symbol_id(name)), v);
+            let (x, y, z) = (p("x", 0.1), p("y", 0.2), p("z", 0.3));
+            let one_curvature = (((x + y) + z) - (x + (y + z))).abs();
+            let half_turn = S::pi().sin();
+            let run = p("run", 0.5);
+            assert!(
+                structure_ascends(lit(0.0), half_turn),
+                "it rounds past zero"
+            );
+            assert!(
+                structure_ascends(lit(0.0), one_curvature)
+                    && structure_ascends(one_curvature, half_turn),
+                "and the bend to less"
+            );
+            let proven = |sin: S, bend: S| {
+                let (read, _) = decide_parting(
+                    sin,
+                    AcrossBend {
+                        below: bend,
+                        above: bend,
+                    },
+                    ReachBounds::exact(fixture_lever(run)),
+                    Over::Reach,
+                    band(),
+                )
+                .expect("a tangency");
+                assert_eq!(read.sign, Sign::Zero);
+                discharge_or_why(read.margin).is_ok()
+            };
+            for (what, bend) in [
+                ("flat", lit(0.0)),
+                ("bent", lit(2.0)),
+                ("of one curvature", one_curvature),
+            ] {
+                assert!(proven(half_turn, bend), "{what}, at a half turn");
+                assert!(proven(lit(0.0), bend), "{what}, at zero");
+                let moving = p("t", core::f64::consts::PI).sin();
+                assert!(!proven(moving, bend), "{what}, at an angle that may move");
+            }
+        });
     }
 
     /// **The lesser of `sin θ·R` and `sin²θ/2κ` is not the parting**: at
