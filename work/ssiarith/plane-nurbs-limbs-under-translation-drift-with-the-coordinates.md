@@ -2,8 +2,9 @@
 id: plane-nurbs-limbs-under-translation-drift-with-the-coordinates
 kind: issue
 title: under a translation the plane × NURBS limbs drift with the coordinates' magnitude (limb 2 at 5.6-8.2 floors under 1 km), so the rigid-map row covers rotations about the origin only
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [limb-2-frame-drift-is-a-third-of-its-floor-and-hides-sub-floor-frame-reading-at-eps-1e-12, project-eps-point-is-absolute-so-a-km-model-refuses-off-geometry, 3964]
@@ -47,3 +48,7 @@ enclosure (`limb-2-frame-drift-is-a-third-of-its-floor-and-hides-sub-floor-frame
 Once that drift is stated as a function of the coordinate scale, add
 translations of `10·s` and larger to the row, with both limbs' widths
 read from the image.
+
+## Closed (2026-12-24, tracker clean-up): merged into `limb-2-frame-drift-is-a-third-of-its-floor-and-hides-sub-floor-frame-reading-at-eps-1e-12`
+
+Three readings of one thing, the rounding floor of limb 2, on one fixture (`crates/topo/tests/rigid_map_near_eps_plane_nurbs.rs`). One lane would measure and state all three.

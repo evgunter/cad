@@ -46,3 +46,13 @@ viewer — most reach it through `NodeErrorKind`'s forwarding arms
 (feature tree fault line, status line) or through the checks window —
 and a `Display` written outside `impl Display` (a helper returning a
 `String`) is not seen.
+
+## 2026-12-23: two more, by PR 10231's reviewer
+
+- An interpretation refusal prints its decision's key, such as
+  `(step_import::Reading::BuiltSense)`, to the reader of a file
+  (`Refusal::payload`, `crates/step-import/src/interpret.rs`).
+- `TierInvalid` joins its findings with "; ", and each ends in its own full
+  sentence, so an inside-out cube says "There is no way through: the file is
+  damaged; report it to the program that wrote it" six times in one line.
+  Findings that end alike could share one ending.

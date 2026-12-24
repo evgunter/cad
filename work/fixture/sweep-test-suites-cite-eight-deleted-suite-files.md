@@ -2,8 +2,9 @@
 id: sweep-test-suites-cite-eight-deleted-suite-files
 kind: issue
 title: sweep tests: sixteen tests→tests citations across thirteen suites, eight naming suite files that no longer exist
-status: open
+status: closed
 opened: 2026-09-08
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -96,3 +97,7 @@ declares *"The corpus is `crates/sweep/src/**` citing
 why they could rot again. **Recommend: keep open, rewrite the body** —
 the census is stale (0, not 8) and the live ask is the one-path corpus
 widening.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+No citation of a `tests/*.rs` file under `crates/sweep/tests` names a file that is missing. The rest of the row was to widen the resolver row to the test corpus, which guards a comment that has not gone stale again.

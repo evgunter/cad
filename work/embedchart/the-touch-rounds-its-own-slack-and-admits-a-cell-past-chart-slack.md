@@ -2,8 +2,9 @@
 id: the-touch-rounds-its-own-slack-and-admits-a-cell-past-chart-slack
 kind: issue
 title: The touch compares a line against a cell side less few_ulps rounded, so it admits a gap half an ulp past few_ulps; a turn out that is past chart_slack, and the cell keeps a one-ulp sliver of the extent's copy
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -54,3 +55,7 @@ cylinder rows: `work/oneround/the-touch-reach-and-cover-read-a-corners-two-readi
 `a_cell_touching_a_line_misses_the_copy_of_an_extent_ending_on_it`
 replaces the two rows that pinned this. The touch still reads its
 `few_ulps` rounded.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon`
+
+`the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon` now carries this finding, its evidence and what its fix needs.

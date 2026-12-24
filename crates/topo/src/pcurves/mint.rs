@@ -256,12 +256,15 @@ impl PcurveMintError {
 
     /// This refusal's text, a nested certification refusal ended at `at`
     /// ([`PcurveCertifyError::render`]) and its payload alone where `at`
-    /// is `None`. Every other arm reads alike at every door.
+    /// is `None`. Every other arm reads alike at every run door; at the
+    /// import door, an arm whose way through is the builder's (to finish
+    /// or repair the body it changed) ends in the file's defect.
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
+        let builders = |recourse: &'static str| geom_brep::recourse::builders_ending(recourse, at);
         match self {
             Self::Stale { role, key } => write!(
                 f,
@@ -270,8 +273,11 @@ impl PcurveMintError {
             Self::NoCarrier { half_edge } => write!(
                 f,
                 "the edge of half-edge {half_edge} is null scaffolding with no carrier yet, \
-                 so it has no chart image. Recourse: describe the edge \
-                 (`Body::set_edge_curve`), then ask again"
+                 so it has no chart image{}",
+                builders(
+                    "Recourse: describe the edge \
+                     (`Body::set_edge_curve`), then ask again"
+                )
             ),
             Self::Certify { half_edge, error } => write!(
                 f,
@@ -281,10 +287,12 @@ impl PcurveMintError {
             Self::LoopDiscontinuity { half_edge } => write!(
                 f,
                 "the pcurve of half-edge {half_edge} does not meet its predecessor's in \
-                 its face's chart. \
-                 Recourse: drop the face's rows if it was edited after they were stored, \
-                 for the finish to derive them again; if that derivation refuses too, repair \
-                 the face's boundary"
+                 its face's chart{}",
+                builders(
+                    "Recourse: drop the face's rows if it was edited after they were stored, \
+                     for the finish to derive them again; if that derivation refuses too, repair \
+                     the face's boundary"
+                )
             ),
             Self::FitGap { half_edge } => write!(
                 f,
@@ -296,9 +304,12 @@ impl PcurveMintError {
             Self::LoopNotClosed { face } => write!(
                 f,
                 "the pcurves of a loop of face {face} do not close in its chart (the \
-                 azimuth advance is neither zero nor one full period). Recourse: drop the \
-                 loop's rows after any surgery, for the finish to derive them again; if that \
-                 derivation refuses too, repair the loop"
+                 azimuth advance is neither zero nor one full period){}",
+                builders(
+                    "Recourse: drop the \
+                     loop's rows after any surgery, for the finish to derive them again; if that \
+                     derivation refuses too, repair the loop"
+                )
             ),
             Self::JointWithoutRoom {
                 face,
@@ -314,21 +325,30 @@ impl PcurveMintError {
             Self::MissingCache { half_edge } => write!(
                 f,
                 "half-edge {half_edge} carries no pcurve although its face's chart mints \
-                 them: the body changed after its rows were completed. Recourse: finish the \
-                 body, which completes its rows, and report the op that returned it"
+                 them: the body changed after its rows were completed{}",
+                builders(
+                    "Recourse: finish the \
+                     body, which completes its rows, and report the op that returned it"
+                )
             ),
             Self::Unminted { .. } => write!(
                 f,
                 "a face stores no pcurve although its chart mints them and every one \
                  derives and certifies: the body was not finished after it was built or \
-                 edited. Recourse: finish the body, which completes its rows, and report the \
-                 op that returned it"
+                 edited{}",
+                builders(
+                    "Recourse: finish the body, which completes its rows, and report the \
+                     op that returned it"
+                )
             ),
             Self::RowInterval { half_edge } => write!(
                 f,
                 "the pcurve of half-edge {half_edge} is stated over a carrier interval that \
-                 is not its edge's: the body changed after minting. Recourse: re-mint the \
-                 body, and report the op that returned it"
+                 is not its edge's: the body changed after minting{}",
+                builders(
+                    "Recourse: re-mint the \
+                     body, and report the op that returned it"
+                )
             ),
             Self::Escalated { half_edge, cause } => {
                 write!(f, "the pcurve at half-edge {half_edge} escalated: {cause}")
@@ -662,10 +682,10 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
 /// **A transverse seam's `Intersection`, its selector chosen by D2's
 /// question: is the curve known in advance?** Where both faces are spline
 /// walls and the edge's image on each ([`picked_pcurve_of`]) is a row on
-/// its chart's domain side, the curve is that shared row
-/// ([`geom_brep::IntersectionDraft::shared_row`]), whose certificate then
-/// checks it where the description is written; otherwise the draft's
-/// witness. Built for boundary rows (the reader's scope, not D2's rule).
+/// its chart's domain side, the curve is that shared row, straight or
+/// curved ([`geom_brep::IntersectionDraft::shared_row`]), whose
+/// certificate then checks it where the description is written; otherwise
+/// the draft's witness. Built for boundary rows (the reader's scope, not D2's rule).
 /// `sides` are the seam's two half-edges, each with its face's surface
 /// key and surface.
 pub(crate) fn seam_intersection<T: AtRestPolicy>(
@@ -692,7 +712,13 @@ pub(crate) fn seam_intersection<T: AtRestPolicy>(
         })
         .flatten();
     match row {
-        Some(selector) => draft.into_selected(pair, selector),
+        // The images were read on the edge's own carrier and interval.
+        Some(selector) => {
+            geom_brep::DraftedIntersection::Kept(geom_brep::EdgeDescriptionSpec::Intersection {
+                pair,
+                selector,
+            })
+        }
         None => draft.into_intersection(pair),
     }
 }

@@ -21,7 +21,7 @@ Found by E1e (PR "PCERT E1e: a refusal's Display carries only its payload"). Bef
 - The finding lists of a build's result (`validate::write_result_not_at_rest`, `SplitFinishError::ResultInvalid`) end at rest inside a build's refusal; that one is arguably right (they are the at-rest gate's findings).
 - `step_import::StepImportError` (`crates/step-import/src/error.rs`, `write`): `TierInvalid` ends the at-rest gate's findings at rest and `Instance` ends the graft's Boolean refusal at a build, at the import door, where a damaged file is the culprit (`ReadAt::File`).
 - `step_export::StepExportError::ShellUnclassified`: the shell door's refusal at a build, at the export door, which reads a body at rest.
-- editor-core's component-count check (`crates/editor-core/src/checks.rs`, `evidence_story`) and pncad-py's check payload (`crates/pncad-py/src/check_payload.rs`) end a `ShellClassifyError` at a build over a body at rest.
+- editor-core's component-count check (`crates/editor-core/src/checks.rs`, `evidence_story`) and pncad-py's check payload (`crates/pncad-py/src/check_payload.rs`) end a `ShellClassifyError` at a build over a body at rest. *Gone since PR 10517*: the check classifies no shell, and neither site is left.
 - `topo::props::MassPropsError::Face` ends its `PropsError` at rest inside a build's refusal (a shell classification).
 
 ## The question

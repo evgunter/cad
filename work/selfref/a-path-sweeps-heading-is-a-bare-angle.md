@@ -5,6 +5,7 @@ title: a path sweep's heading is a bare angle, not a read of a direction in its 
 status: open
 priority: P2
 opened: 2026-12-11
+cost: M
 ---
 
 

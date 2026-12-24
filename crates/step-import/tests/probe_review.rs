@@ -31,7 +31,7 @@ fn a3_cone_trunc_all_tiers_green_at_1e7_landing_retired() {
         return;
     }
     let imp = import_step(
-        &fixture("cone_trunc"),
+        fixture("cone_trunc"),
         &ImportOptions::default(),
         Tol::witness(),
     )
@@ -66,7 +66,7 @@ fn a3_sweep_all_tiers() {
         "twobody_importexport",
     ];
     for name in names {
-        match import_step(&fixture(name), &ImportOptions::default(), Tol::witness()) {
+        match import_step(fixture(name), &ImportOptions::default(), Tol::witness()) {
             Ok(StepImport::Solid { body, .. }) => {
                 let t1 = topo::validate(&*body).is_ok();
                 let t2 = topo::validate_closed(&*body).is_ok();
@@ -221,7 +221,7 @@ fn a1_double_flipped_torus() {
 #[test]
 fn a1_flipped_torus_body_sense() {
     let Ok(StepImport::Solid { body, .. }) =
-        import_step(&fixture("torus"), &ImportOptions::default(), Tol::witness())
+        import_step(fixture("torus"), &ImportOptions::default(), Tol::witness())
     else {
         panic!("the stated torus imports")
     };
@@ -536,7 +536,7 @@ fn review_f5_cylinder_refusal_predicate() {
         return;
     }
     let got = import_step(
-        &fixture("cylinder"),
+        fixture("cylinder"),
         &ImportOptions::default(),
         Tol::witness(),
     );

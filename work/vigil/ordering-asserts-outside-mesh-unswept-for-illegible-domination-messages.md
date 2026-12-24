@@ -2,8 +2,9 @@
 id: ordering-asserts-outside-mesh-unswept-for-illegible-domination-messages
 kind: issue
 title: The domination-message sweep read only crates/mesh in full: 457 message-less and 2129 unspecced ordering asserts elsewhere are unread
-status: open
+status: closed
 opened: 2026-09-18
+closed: 2026-12-24
 priority: P4
 cost: M
 ---
@@ -58,3 +59,11 @@ messages assembled by `format!` into a variable first. And criterion (a),
 unlabelled-ness, is a reader's judgement and not a match.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It asks for a hand read of 2,586 asserts for messages that would hide a last-bit
+red. One such message cost time once, in `crates/mesh`, which was read in
+full. The hits of the class outside it are held by
+`enclosure-asserts-print-too-few-digits-to-show-a-last-bit-red`. A message that turns out
+to be illegible is fixed when it reds, for less than the read costs.

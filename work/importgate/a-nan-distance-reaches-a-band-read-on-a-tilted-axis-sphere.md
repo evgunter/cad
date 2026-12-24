@@ -1,7 +1,7 @@
 ---
 id: a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere
 kind: issue
-title: a tilted-axis sphere's import reads a distance of NaN in the band: a NaN reaches a band decision
+title: a tilted-axis sphere's import computes a NaN distance, and an overflowing spline section refuses as a missing construction
 status: open
 opened: 2026-11-25
 ---
@@ -36,3 +36,19 @@ reads refusing a non-finite input distinctly.
   in the band …": the NaN reaches the `step_built_sense` read. Pinned red
   at every ε by `crates/step-import/tests/wrap_tip_review_witnesses.rs`,
   `a_hole_on_a_tilted_axis_sphere_imports_at_its_closed_form`.
+
+- 2026-12-23 (PR 10231): **narrowed to the producer.** An interpretation
+  refusal whose distance is not finite now says so: the file's numbers are too
+  large or too degenerate to measure, with no ε_in or tolerance offered
+  (`Refusal::unmeasured`, `crates/step-import/src/interpret.rs`). A box, a
+  cylinder and a sphere reach it with an overflowing coordinate
+  (`freecad/box_hole.step`, `1.` to `1.E160` at byte 3875, pinned by
+  `a_distance_that_overflows_offers_no_epsilon`), and there it is the right
+  end. It is the wrong one for the tilted sphere above, whose file is valid:
+  the NaN is the import's own arithmetic, the producer is not found, and the
+  row stays pinned red on the new words.
+- 2026-12-23 (PR 10231's reviewer, N4): the same cause ends as another thing
+  where a spline section overflows: "which the kernel does not yet construct",
+  with the lane that would build it. 20 of some 12,500 mutants, for example
+  `m7-8-cube/m7_8_cube.step` with `0.0` to `1.E160` at byte 3419: "the
+  domain's half-extent reads inf". The refusal should name the file's number.

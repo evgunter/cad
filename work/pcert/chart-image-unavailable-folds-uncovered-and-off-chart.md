@@ -2,8 +2,9 @@
 id: chart-image-unavailable-folds-uncovered-and-off-chart
 kind: issue
 title: EdgeCurve certification folds every chart_pcurve refusal into one ChartImageUnavailable worded 'wrong locus' and drops its why
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -90,3 +91,7 @@ refusals. Still owed: carry `why`, or nest the whole
 Still owed: carry `why` (and `OffMargin`) or nest the whole `PcurveCertifyError`, and re-check each arm's routing in `decision()`.
 
 Moved from `work/issues/` to `work/pcert/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `wrappers-that-flatten-a-pcurve-certify-error-end-it-by-their-own-decision`
+
+The uncovered and off-chart halves are gone: an off-chart carrier is `CertifyError::Incidence` with its `why` and margin. The fold that is left is that row's first wrapper.

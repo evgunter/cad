@@ -2,8 +2,9 @@
 id: no-row-retakes-the-three-scalar-standing-of-the-traced-fillets
 kind: issue
 title: The fillet node's standing at f64, Interval and Sym<Interval> on the ten traced fillet files was measured once, by the M30 instrument, and no row re-takes it
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -33,3 +34,7 @@ cost the unit's two rows already pay once on one such fillet
 **What a fix has to supply**: either a slow-set row over the ten
 documents at the three scalars (asserting the standing above), or a
 nightly re-run of the instrument's count with its figures pinned.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The measurement was taken and recorded. Taking it again on every run would cost ten `Sym<Interval>` replays of 100 to 200 s each, and `a_fillets_spine_token_reads_alike_at_every_scalar` already holds the property on one such fillet in the slow set. The five fillets that still escalate have their own row (`five-fillets-past-the-spine-token-hold-a-span-end-chord-escalation-at-sym-at-the-nominal`).

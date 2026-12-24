@@ -4,6 +4,8 @@ kind: issue
 title: A saddle cut by its tangent plane refuses UnpairedLooseEnds: its four node arcs have no germ at the node, which the node pass mints for two cylinder walls only
 status: open
 opened: 2026-11-23
+priority: P3
+cost: H
 ---
 
 
@@ -52,10 +54,15 @@ them.
 ## Done when
 
 The saddle cut by its tangent plane builds at its closed forms (the
-block `8`, its part above the plane `1/2`), which
-`work/splice/a-saddle-cut-by-its-tangent-plane-builds-at-its-closed-form.md`
-asks for, or refuses at a typed stop past the pairing. The node pass
+block `8`, its part above the plane `1/2`), or refuses at a typed stop
+past the pairing. The node pass
 reads a spline wall's node with a plane (a ring vertex in each face at
 the node, a germ per arc end), or the join refuses such a pair typed as
 a node it does not build (`BooleanError::NodeUnbuilt`) before it counts
 loose ends.
+
+## Merged from `a-saddle-cut-by-its-tangent-plane-builds-at-its-closed-form` (2026-12-24, tracker clean-up)
+
+**The closed forms, every op.** The block holds `8` and its part above the plane `1/2`, so `∩ = 0.5`, `s ∖ h = 7.5`, `h ∖ s = 255.5`, `∪ = 263.5`. Membership is held at the lattice, at ε 1e-6, 1e-9 and 1e-12.
+
+**Past the pairing.** The section is two lines, `x = 0` and `z = 0`, crossing at a point where the two smooth faces are tangent: a singular point, which the section does not mint. The join pairs its germs by the line each rides (`Branch::Line`), and today only the plane × cone apex pair mints those line ids. A spline × plane section of crossing lines would mint them the same way.

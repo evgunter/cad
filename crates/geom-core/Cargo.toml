@@ -94,6 +94,12 @@ sym-profile-testing = []
 # for the reason the profile above is: with it off, the hook in
 # `Sym::sign_within` does not exist.
 sym-revalue-testing = []
+# **THE AGREEMENT PIN of a held value** (`k_stats::replay_or_derive`): a
+# value replayed from its derivation's record is derived again and must
+# agree. On in every workspace crate's tests through geom-brep's feature
+# of the same name, and off in every normal build, release included,
+# where a replay costs its caller's comparison alone.
+read-pins-testing = []
 
 [dependencies]
 # `#[derive(MapScalar)]` (`scalar_map`).
@@ -144,7 +150,7 @@ num-dual = { workspace = true }
 # integration tests under `cargo test -p` (scripts/gates/test-support-self-edge.sh),
 # and `sym-revalue-testing` for the contradiction instrument's planted
 # rows (`sym::contradiction`), which read the recorder.
-geom-core = { path = ".", features = ["test-support", "sym-revalue-testing", "identity-pass-testing", "sym-profile-testing"] }
+geom-core = { path = ".", features = ["test-support", "sym-revalue-testing", "read-pins-testing", "identity-pass-testing", "sym-profile-testing"] }
 
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.

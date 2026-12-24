@@ -106,3 +106,13 @@ the coincidence, or move the geometry") rather than its decision's own lever;
 the decision each reading asks is now in hand at the site.
 
 - 2026-11-02 — moved from CARVETAIL to LATHE by `git mv` when CARVETAIL merged into LATHE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and CARVETAIL had fallen far under it).
+
+## Merged from `sweep-arms-the-weld-renders-fall-short-of-the-shape-guard`
+
+`RevolveError::PinnedRunStation` ("loop 0 vertex 2 joins two walls of one run but lies on the axis, so the run's wall has no strut there") states no recourse, and is on `FILED_NO_RECOURSE` under this row's id. Its other half, keys rendered as `EdgeKey(null)`, is fixed (PR 9505).
+
+## Merged from `a-partial-revolves-pinch-refusal-names-a-full-revolve`
+
+An arc that runs from its circle's cusp on the axis round to it again refuses `RevolveError::NonManifoldAxisContact` for a partial revolve too (`classify_segment`, `crates/sweep/src/revolve/axis.rs`), in the full revolve's words: "a full revolve of loop 0 would pinch at vertex 0 ... or use a partial revolve". The revolve is already partial. That site wants its own sentence: the face pinches at the cusp however far it turns; end the arc short of the cusp, or move the circle clear of the axis.
+
+**2026-12-24 (tracker clean-up):** What is left, read off `crates/editor-core/tests/refusal_concision_chains.rs`: `FILED` holds `Revolve/VoidInsertion` and `Blend/SurgeryInvariant`; `FILED_NO_RECOURSE` holds those two and `Loft/SectionStructure`, `Revolve/FullRangeAngle`, `Skin/BadDegree`, `Skin/DomainNotUnit`, `Skin/Profile/Invalid`, `Skin/Section/Invalid`, `Tube/DegenerateWindow` and `Tube/FullRangeWindow`. The extrude and revolve escalations still end in `COINCIDENCE_RECOURSE`.

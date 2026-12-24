@@ -2,8 +2,9 @@
 id: the-kernel-takes-any-count-has-four-homes-in-the-viewer
 kind: issue
 title: The circle_split count rule -- kernel takes any count, document admits any -- is restated at four viewer sites, one of them eight lines above its own refutation
-status: open
+status: closed
 opened: 2026-09-22
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -94,3 +95,7 @@ four when they are unified.
 The CHROME `chrome/split-circle-eps` fix pass, from a style review that
 noticed the test's own doc comment restating the sentence the new
 fixture comment refines.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-circle-split-cap-offers-counts-the-document-refuses`
+
+Both ask for the same rule about a split circle's count to be said truly in one place, and the bound that row adds is what makes the sentence here false. Two of the four homes remain.

@@ -74,7 +74,7 @@ fn dropped(
 fn ends(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<(BoundEnd, VarId)> {
     doc.node(node)
         .expect("live")
-        .slots()
+        .own_slots()
         .into_iter()
         .map(|slot| {
             let SlotId::ClearanceBound(end) = slot else {

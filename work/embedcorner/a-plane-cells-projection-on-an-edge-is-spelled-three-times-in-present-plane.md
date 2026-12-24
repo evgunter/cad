@@ -1,7 +1,7 @@
 ---
 id: a-plane-cells-projection-on-an-edge-is-spelled-three-times-in-present-plane
 kind: issue
-title: present_plane spells a cell's projection on an edge three times: along, the two-line corner's quadrant, and cone's onto
+title: injective.rs spells a planar frame's solve and a cell's projection on an edge several times, with no shared frame type
 status: open
 opened: 2026-12-07
 priority: P3
@@ -31,3 +31,12 @@ code beyond docs. A related spelling, "short of the far end", appears four
 times (`short_of_the_far_end`, `cone`'s `(1 − x)·l`, `corner`'s
 `(1 − x)·la`, `along`'s `inside`), each with its own `Along::over` flag
 (review B's S2).
+
+## Merged from `a-planar-frames-cramer-solve-is-spelled-four-times-in-injective` (2026-12-24)
+
+From PR 8910's review. A chart point is solved into an affine frame `o + x·a + y·b` by
+Cramer's rule in four places in `injective.rs`: `present_plane`'s `coords` closure; its
+strip-end `corner` closure, with the solve inlined; `quadrant`'s `lin`; and `clip_to_cell`'s
+own-frame clip. Beside them `present_plane`'s `lean` and `clip_to_cell`'s `dot(·, e)` read
+one projection two ways. One small frame type (origin, two axes, `coords`, `lean`) would
+serve these and the projections above. It is a refactor: no reading changes.

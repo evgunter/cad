@@ -28,9 +28,9 @@
 //! the sketch plane's normal `n = u × v` (the placement's third linear
 //! column). The sweep owns how that winding meets 3-space:
 //!
-//! - **Extrusion direction.** The extrusion vector `w` must be
-//!   trilean-parallel to `n` (M2 restriction: oblique extrusion is a
-//!   typed error — see [`ExtrudeError::ObliqueExtrusion`]). The signed
+//! - **Extrusion direction.** The extrusion vector `w` must leave the
+//!   sketch plane; how far it may lean off `n` depends on the profile
+//!   ([`Extrusion::Vector`]). The signed
 //!   normal component `w · n` classifies through the named predicate
 //!   `ExtrusionRead::NormalComponent` (margin in meters — it *is* the
 //!   displacement): definitely positive or negative proceeds; zero
@@ -168,7 +168,7 @@ pub use revolve::tube::{
 pub use revolve::{
     BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, PathTurnRead, Revolution,
     RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError, WedgeFrames,
-    revolve, revolved_caps,
+    revolve, revolve_admits, revolved_caps,
 };
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path

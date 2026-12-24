@@ -59,3 +59,7 @@ index for `FittedMagnitude::EndpointFootDistance`, which carries none;
 the lane's own vocabulary still says "schedule sample 0". The same fork
 as above decides it (a parameter, or no position, rather than an index
 standing in for one).
+
+## Merged from plane-nurbs-not-transverse-says-coincident-on-a-zero-arm
+
+The same file's `Display`s for `PlaneNurbsRefusal` and `AnalyticRung3Refusal` print lengths with `{:e}` (`TubeStraddles`, `Limb`), so a zero reads "0e0 m". Print them through `geom_core::Readable`, as certification's payloads do.

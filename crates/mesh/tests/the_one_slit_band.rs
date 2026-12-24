@@ -282,8 +282,7 @@ fn a_revolved_bands_meridians_chord_to_its_rows() {
 /// lays two rows, and its slit's two chords meet the row at its middle: no
 /// slit point lies between rows. The row holds the band's relation where
 /// they meet (a triangle beside the slit reaches one row gap). A
-/// meridian point between rows has no witness among these doors
-/// (`work/tesslane/the-curved-lanes-triangles-beside-an-off-lattice-chord-point-have-no-containment-bound.md`).
+/// meridian point between rows has no witness among these doors.
 #[test]
 fn a_filleted_holes_one_slit_band_meshes_with_its_slit_points_on_its_row() {
     let three = filleted_plate(0.3, 1e-3, 3);

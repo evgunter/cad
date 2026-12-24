@@ -19,10 +19,9 @@ use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{AtRestPolicy, Body};
 
-/// The cap with its rim turned `−phi` and its meridian `+phi` about the
-/// pole axis: every carrier end then sits `phi·r` off its vertex (`r`
-/// the rim's radius), both circles still exactly on the sphere.
-fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, String> {
+/// The unit ball's half cap over `z ≥ 0.5`: half the rim, and a meridian
+/// arc back over the north pole.
+fn half_cap<T: Real + SpanLocate + AtRestPolicy>() -> Result<Body<T>, String> {
     let tol = Tol::witness();
     let f = T::from_f64;
     let z = 0.5_f64;
@@ -34,15 +33,15 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
         p(0.0, 0.0, z),
         v(0.0, 0.0, 1.0),
         geom_core::Size::fixture(f(r)),
-        v(phi.cos(), -phi.sin(), 0.0),
+        v(1.0, 0.0, 0.0),
     );
     // Oriented as `mesh`'s witness body orients its pole-crossing half
     // cap (`mesh/tests/common/witness_bodies.rs`).
     let g = Curve3::circle(
         p(0.0, 0.0, 0.0),
-        v(-phi.sin(), phi.cos(), 0.0),
+        v(0.0, 1.0, 0.0),
         geom_core::Size::fixture(f(1.0)),
-        v(-r * phi.cos(), -r * phi.sin(), z),
+        v(-r, 0.0, z),
     );
     let t_end = f(2.0 * core::f64::consts::FRAC_PI_3);
     let mut body = Body::<T>::new();
@@ -125,33 +124,29 @@ fn twins<T: Real + SpanLocate + AtRestPolicy + Bounds>(body: &Body<T>) -> usize 
 
 #[test]
 fn the_walk_stores_one_joint_as_the_twin() {
-    assert_eq!(twins(&half_cap::<f64>(0.0).unwrap()), 2, "at f64");
-    assert_eq!(twins(&half_cap::<Interval>(0.0).unwrap()), 2, "at Interval");
+    assert_eq!(twins(&half_cap::<f64>().unwrap()), 2, "at f64");
+    assert_eq!(twins(&half_cap::<Interval>().unwrap()), 2, "at Interval");
 }
 
 #[test]
 fn the_pole_crossing_half_cap_mints_at_f64_and_at_interval() {
-    let at_f64 = half_cap::<f64>(0.0).map(|_| ());
-    let at_iv = half_cap::<Interval>(0.0).map(|_| ());
+    let at_f64 = half_cap::<f64>().map(|_| ());
+    let at_iv = half_cap::<Interval>().map(|_| ());
     assert!(
         at_f64.is_ok() && at_iv.is_ok(),
         "f64 {at_f64:?} / Interval {at_iv:?}"
     );
 }
 
-/// **The twin holds at a tight K, and tier 3 refuses the wrong sheet.**
-/// The cap is turned so every carrier end sits `0.99ε` off its vertex,
-/// and the run's K is `1.5` (`Tolerance::init`, this process only): the
-/// joint across the pole then sits `≈ 2ε` in metres off the twin's
-/// exact azimuth, past `K·ε`. The walk still stores the same two twin
-/// joints, and the body reads clean. Restating the row after that
-/// joint on its OTHER sheet (its own twin) leaves the stored element
-/// naming a sheet the row is no longer on, which tier 3 refuses as a
-/// discontinuity.
-fn tight_k<T: Real + SpanLocate + AtRestPolicy + Bounds>(lane: &str, eps: f64) {
+/// **Tier 3 refuses the wrong sheet.** The minted cap reads clean.
+/// Restating the row after its twin joint on its OTHER sheet (its own
+/// twin) leaves the stored element naming a sheet the row is no longer
+/// on, which tier 3 refuses as a discontinuity. (That the lift takes the
+/// twin with the joint past `K·ε` too is
+/// `pcurves::lift_rows::a_twin_joint_is_the_twin_at_every_k`'s.)
+fn other_sheet_refuses<T: Real + SpanLocate + AtRestPolicy + Bounds>(lane: &str) {
     use geom_brep::PcurveCache;
-    let r = 0.75_f64.sqrt();
-    let mut body = half_cap::<T>(0.99 * eps / r).unwrap_or_else(|e| panic!("{lane}: {e}"));
+    let mut body = half_cap::<T>().unwrap_or_else(|e| panic!("{lane}: {e}"));
     assert_eq!(twins(&body), 2, "{lane}: the walk stores the twin joints");
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     assert_eq!(
@@ -194,23 +189,9 @@ fn tight_k<T: Real + SpanLocate + AtRestPolicy + Bounds>(lane: &str, eps: f64) {
 }
 
 #[test]
-fn a_turned_half_cap_at_a_tight_k_keeps_its_twin() {
-    let eps = std::env::var(geom_core::tolerance::ENV_EPS)
-        .ok()
-        .and_then(|e| e.parse::<f64>().ok())
-        .unwrap_or(geom_core::tolerance::DEFAULT_EPS);
-    let k = 1.5;
-    // K = 1.5 admits no ε below its own floor: a finer row commits that.
-    let eps = eps.max(geom_core::tolerance::eps_min(k));
-    if geom_core::Tolerance::init(geom_core::Tolerance { eps, k }).is_err() {
-        assert_eq!(
-            Tol::witness().k(),
-            k,
-            "this row commits K = 1.5 for its own process; run it under nextest"
-        );
-    }
-    tight_k::<f64>("f64", eps);
-    tight_k::<Interval>("Interval", eps);
+fn a_row_restated_on_its_other_sheet_is_a_discontinuity() {
+    other_sheet_refuses::<f64>("f64");
+    other_sheet_refuses::<Interval>("Interval");
 }
 
 /// **A split at the pole carries the face's turn.** The half cap's
@@ -227,7 +208,7 @@ fn split_meridian<T: Real + SpanLocate + AtRestPolicy + Bounds>(
     lane: &str,
     t: f64,
 ) -> (Body<T>, topo::construction::SplitEdgeCreated) {
-    let mut body = half_cap::<T>(0.0).unwrap_or_else(|e| panic!("{lane}: {e}"));
+    let mut body = half_cap::<T>().unwrap_or_else(|e| panic!("{lane}: {e}"));
     let meridian = body
         .edges()
         .find_map(|(key, edge)| {

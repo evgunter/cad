@@ -49,3 +49,8 @@ passes.
 - Band P3: the tolerance offer at K < 2 does not get through in one step: library usability: the refusal names the wrong cause, recourse or payload, P3 by `work/README.md` Priority.
 - Priced `M`, the effort the body describes.
 - Moved to CLEAVETAIL (`work/cleavetail/`) by `git mv`, id and body unchanged: the track opened for CLEAVE's P3 and P4 tail: refusal stories, guards that cannot go red, latent soundness and hygiene. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
+
+- 2026-12-24 — (ONECOPY) a run's K is admitted strictly above 2 now
+  (`ks-admitted-floor-rises-above-2`), so no run reaches this row's case:
+  it needs K < 2. The row can close unless its first open question is
+  wanted for its own sake.

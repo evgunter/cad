@@ -3,6 +3,8 @@ id: a-paths-lane-refusal-says-profile-loop
 kind: issue
 title: A path's lane refusal says "profile loop 0"
 status: open
+priority: P3
+cost: E
 opened: 2026-12-06
 ---
 
@@ -42,3 +44,5 @@ Two more things were recorded at that unit's review, for later:
 
 Done when a path's lane refusal names the path, not a profile loop, and a
 row pins the sentence.
+
+- 2026-12-24, tracker clean-up: P3, from unbanded: a wrong noun in a refusal that a user reads.

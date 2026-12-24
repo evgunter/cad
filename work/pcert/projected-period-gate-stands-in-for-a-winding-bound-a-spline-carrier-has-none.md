@@ -1,10 +1,10 @@
 ---
 id: projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none
 kind: issue
-title: The projected lane's period gate is the only one-period statement for a spline carrier's image, which the edge certificate does not bound
+title: The projected lane's period gate is a spline image's only one-period statement, and it escalates a headroom that lies between two passing readings
 status: open
 opened: 2026-10-17
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -41,6 +41,21 @@ One rule, in one of two shapes:
   stops paying for it (it reads the swept box, an enclosure, so it can
   refuse a circle whose true sweep is under a turn).
 
-Either way the box's clearance is
-`work/cleave/azimuth-period-gate-escalates-between-two-pass-readings.md`'s
-remaining subject.
+Either way the box's clearance is what is left of
+`azimuth-period-gate-escalates-between-two-pass-readings`, merged below.
+
+## Merged from `azimuth-period-gate-escalates-between-two-pass-readings` (P2, now this row's band)
+
+The gate passes a headroom that is positive or zero and escalates one in
+the band between them. Here the headroom is a swept box's clearance and
+not the edge's own near-closure, so there is nothing true for the band to
+say. The gate is `period_gate` over `Period::not_over` in
+`crates/geom-brep/src/pcurve_cache/projected.rs`.
+
+One pose reads it: `mesh`'s `chords::tests::spun_pair(1e-4, 0.0)` at ε
+1e-12. The union refuses `Escalated { check: AzimuthPeriod }` with margin
+1.25e-12 in the band (1e-12, 1e-11); the same pose spun three sixteenths
+of a turn builds. PR 8331's rows pin that refusal.
+
+If the gate stays, it must not refuse an in-band headroom; if the edge
+certificate takes the statement, the escalation goes with the gate.

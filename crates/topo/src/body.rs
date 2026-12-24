@@ -1901,8 +1901,8 @@ impl<T: Real> Body<T> {
     ///
     /// [`crate::pcurves::RingPlacementError`]: a loop has no lift, the
     /// outer loop or a ring does not close in the chart, the face has no
-    /// outline (its outer loop is one vertex), or a ring has no one
-    /// decided place. A lone-vertex ring bounds no area and is no ring
+    /// outline (its outer loop is one point), or a ring has no one
+    /// decided place. A point ring bounds no area and is no ring
     /// of the lift.
     ///
     /// # Panics

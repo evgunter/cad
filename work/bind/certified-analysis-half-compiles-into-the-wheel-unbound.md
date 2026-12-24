@@ -1,11 +1,11 @@
 ---
 id: certified-analysis-half-compiles-into-the-wheel-unbound
 kind: issue
-title: The certified analysis half compiles into the wheel on every build and no Python door binds it
+title: No Python door evaluates at a certified scalar, so most of the analysis half and three EvalOptions fields ship unbound in the wheel
 status: open
 opened: 2026-09-24
 priority: P3
-cost: D
+cost: H
 ---
 
 ## What
@@ -40,3 +40,11 @@ which is a design question, not a mechanical one.
 - `crates/pncad-py/tests/test_binding_census.py` — the analysis family's
   `NOT_BOUND` block ("THEY ANSWER AT A SCALAR THIS BINDING NEVER EVALUATES
   AT").
+
+## Merged from `python-has-no-evaluation-door-that-carries-a-box-with-width` (2026-12-24)
+
+Three `EvalOptions` fields are unbound for want of the same thing, a Python evaluation at a scalar that carries a bracket or a tangent: `param_box` (E6), `seed` (E4) and `profile_lift` (M10-P). `crates/pncad-py/src/surface_census.rs` records the three reasons, and `the_not_bound_roster_decays` notices when one is retired. The point sample is reachable already, through `monte_carlo`.
+
+## Where it stands (2026-12-24, tracker clean-up)
+
+The certified range got its door (`RangeSeed` in `pncad.pyi`; `certified-range-has-no-python-door`, closed 2026-11-22). The subdivision driver, the sensitivity and stackup readings and `assertion_at` have none.

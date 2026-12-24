@@ -4,6 +4,8 @@ kind: issue
 title: topo: merge_coplanar_faces reads a plane face whose normal or offset is not finite as an undecided escalation, with its own door as the lever
 status: open
 opened: 2026-12-06
+priority: P3
+cost: M
 ---
 
 
@@ -68,3 +70,5 @@ text names a Nurbs net only and would need widening.
 
 Pin the text with a row on a NaN-normal half of a split brick top
 (`boolean::refusal_routes` `top_split_redescribed` builds one).
+
+**2026-12-24, tracker clean-up:** banded P3, M: a wrong refusal text on a damaged body, not a wrong answer. Still live: `PoisonedSurfaceDescription` screens spline nets only.

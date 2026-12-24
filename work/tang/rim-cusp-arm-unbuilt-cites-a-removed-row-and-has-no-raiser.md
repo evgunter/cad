@@ -16,3 +16,5 @@ Found by the circle-kiss designers (2026-11-30), off their question.
 - The `NoCarrier::Tangent` doc points readers to two locus doors for one fact.
 
 If PR 7882 is approved, the circle-locus build changes these sites anyway. Fold this row into it.
+
+2026-12-24: confirmed that nothing raises `RimCuspArmUnbuilt`; its own doc in `boolean/mod.rs` now says so, and still cites the removed contacthold row.

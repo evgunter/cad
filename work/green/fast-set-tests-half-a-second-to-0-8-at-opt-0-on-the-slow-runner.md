@@ -2,8 +2,9 @@
 id: fast-set-tests-half-a-second-to-0-8-at-opt-0-on-the-slow-runner
 kind: issue
 title: 50 fast-set tests run 0.5-0.8 s on the slow runner with integration binaries at opt 0 (24 of them under 0.5 s at opt 1), one runner-ratio from the 1 s bar
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -128,3 +129,7 @@ twice on each of two runners (run 45050967584, two attempts). Scripts in
   0.2-0.46 s alone.
 
 Left open: PR 7397 decides the policy.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The bar it watched has gone. `scripts/check-fast-set-times.py` holds a new or edited test to 0.25 s and every other to 1 s, timed alone and scaled by the runner, so a slow runner no longer flaps a test.

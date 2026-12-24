@@ -4,7 +4,7 @@
 //! [`BossOfArcs`], [`PocketOfArcs`]) where that one returns the body
 //! alone. The name carries no suffix of its own: `keyed::waisted_at`
 //! is [`crate::test_support::waisted_at`] with its rims, whatever `_at` means there
-//! (`work/fixture/sweep-test-support-two-wrapper-conventions.md`).
+//! (`work/fixture/test-support-has-become-four-modules.md`).
 //!
 //! A record derefs to its body, so a suite that wants both calls this
 //! door once.

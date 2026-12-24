@@ -2,8 +2,9 @@
 id: derived-frame-guided-boss-residue-after-rules-e-and-f
 kind: issue
 title: Three derived-frame documents still refuse under Guided after rules E and F: tilt-UV at every width, two stacked frames, and the boss on a revolved cap
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P2
 cost: H
 ---
@@ -51,3 +52,7 @@ gate's own enclosure, or nothing answers it. FRAME's
 `a-widened-derived-placement-normalises-a-straddling-newell-sum` (the
 clause-1 Newell refusal) is a different predicate, and none of these
 three refuses on it.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+There is no Guided lift to refuse under: INTENT stage 3 deleted the datum kinds these three documents are built from, and `ProfileLift` is gone with its dial. The header of `crates/editor-core/tests/m10_derived_frame_tilted_interval.rs` says those rows went with the datum.

@@ -2,8 +2,9 @@
 id: under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop
 kind: issue
 title: Under the guided lift, the ray walk's schedule axes meet axis-aligned geometry exactly at the nominal (plate_param's point_in_loop_arm gate, boss_union's point_in_arc_loop_side graze), so the revalue apart move flips them and the builds part
-status: open
+status: closed
 opened: 2026-10-17
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -29,3 +30,7 @@ declared_tangency's exact-zero flips, once described here as a second instance, 
 **Pinned (2026-10-19, PATHS #5068's fix pass).** `revalue_corpus::revalue_plate_param_apart_to_its_parting` holds plate_param under the apart move over the 5,939 decisions before the `point_in_loop_arm` flip (5,079 moved, nothing laundered), and pins the parting there. A fix here moves that pin, and returns `revalue_plate_param` to the apart move.
 
 - 2026-12-23 — **`plate_param`'s parting named here is cured** (PR 9850): the schedule's gate is a step of an attempt of the reader door now, not a choice of the build, so `point_in_loop_arm` no longer parts the apart move. It goes on to 4,415 decisions in step and parts at another exact zero, `under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal`. The second instance's `point_in_arc_loop_side` is a step of the same walk and leaves the choices with it (read, not run on that branch). Closing is INLANE's. (BOXFINISH solid-rays lane)
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 9850 made the ray schedule's gate and its crossings steps of the reader's own attempt, so neither `point_in_loop_arm` nor `point_in_arc_loop_side` is a choice of the build any more. `revalue_plate_param_apart_to_its_parting` now runs past them to an `EntersRead::Enters` that is exactly zero at the nominal, which `under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane` carries with the other documents that part that way.

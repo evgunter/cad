@@ -1,7 +1,7 @@
 ---
 id: offset-axial-classify-reads-a-stored-origin-against-the-body-axis
 kind: issue
-title: offset_axial's classify reads a cylinder's and a plane's stored origin against the body's axis after a tilt levered at the body's extent
+title: offset_axial's classify reads a stored origin against the body's axis, and decides tilt and centre one at a time
 status: open
 opened: 2026-10-07
 priority: P2
@@ -12,33 +12,46 @@ refs: [cylinder-offsets-read-at-a-stored-origin-off-the-reach]
 
 ## What
 
-`classify` (`crates/topo/src/offset_axial.rs`) admits a face's carrier
-as axial by a tilt levered at `frame.extent` (`offset_axial_alignment`),
-then reads its STORED position against the body's frame axis:
+`classify` (`crates/topo/src/offset_axial.rs`) admits a carrier as axial on
+two separate decisions, both read at the carrier's STORED origin: the
+sine of its axis against the frame's (`offset_axial_alignment`), and the
+origin's distance from the frame's axis (`centre_on_axis`).
 
-- the cylinder arm: `on_axis(*origin)`, the cylinder's stored origin
-  (any point of its axis) against the frame axis. A tilt `θ` in the band
-  moves that reading by `θ` times the origin's distance along the axis
-  from the body, which `extent` does not bound: a coaxial wall whose
-  origin is stored 1000 m along reads off the axis and refuses
-  `TogetherNotAxial`, and one whose origin happens to sit on the axis
-  far away reads on it while the wall stands off it at the body.
-- the plane arm (normal ∥ axis): `Constraint::Station(frame.station(
-  *origin))`, the plane's stored origin (any point of the plane) given
-  an axial coordinate; the error is `θ` times the origin's RADIAL
-  distance from the axis, again unbounded by `extent`.
-- `mint_carrier`'s cylinder seam line: `frame.radial(*origin)`, the
-  seam line's stored origin against the frame axis, sets the direction
-  the seam is translated along.
-- `surface_residual`'s cylinder arm measures `p` about the frame axis,
-  which is only as good as the classify read above.
+The sine is levered at the reach of the scope from that origin
+(`frame.region.reach_from(origin)`), with a straddle row, so a carrier
+that stands off the axis at the body is no longer accepted because its
+origin happens to sit on it. Two things are left.
 
-The fix's shape is PR 4118's and this item's sibling: read each at the
-foot of the body's own points on the axis (`geom_brep::Reach::foot_on`),
-the stored origin never. The cone arms' `on_axis(*apex)` read a fixed
-point and are not this defect.
+- **A coaxial wall whose origin is stored far along the axis refuses.**
+  A tilt far under the band at the body is levered at the origin's whole
+  distance, and `on_axis(origin)` moves by the same amount, so the wall
+  reads `TogetherNotAxial` or escalates. The stored origin is any point
+  of the axis, so it should not matter.
+- **Two readings in the band add up.** Tilt and centre can each sit just
+  inside the zero band, so the `Wall`, `Generator`, `Ball` or `Torus`
+  served stands up to about 2ε off. `latitude_posture` does the same with
+  `centre_on_axis` and `OffsetAxialRead::LatitudeTilt`, and
+  `latitude_circle` mints from it.
 
-Found by `tang/cylinder-offsets-at-the-reach`'s sweep (refs). Read, not
-probed.
+`mint_carrier`'s cylinder seam line reads `frame.radial(*origin)`, the
+seam line's stored origin again, for the direction it is translated
+along.
 
-- 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+## The shape of a fix
+
+Read each carrier at the foot of the scope's own points on its axis
+(`geom_brep::Reach::foot_on`), never at the stored origin. Decide the
+served verdict on one margin with both terms, as `decide_across`
+(`crates/geom-brep/src/intersect.rs`) and `carrier_cyl_reach`
+(`crates/topo/src/boolean/carrier_eq.rs`) do: the zero side on
+`|datum| + tilt·lever`, a definite side on the datum shrunk toward zero
+by the tilt, and the tilt row kept only to route. A cone's apex and a
+sphere's centre are fixed points, so for them only the second half
+applies.
+
+Read, not probed: no row has been built for either half.
+
+## Merged from offset-axial-decides-alignment-and-centre-one-at-a-time
+
+The second half above, found by the sweep of the TANG unit that closed
+`cylinder-axis-rows-decide-tilt-and-gap-one-at-a-time`.

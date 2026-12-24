@@ -3,7 +3,7 @@ id: python-closure-cross-checks-pass-on-a-mesh-with-no-triangles
 kind: issue
 title: The guide's and test_mesh.py's caller-written closure checks pass on a mesh with no triangles
 status: open
-priority: P2
+priority: P3
 cost: E
 opened: 2026-09-22
 ---
@@ -59,3 +59,5 @@ asserts it in five other rows). The docstring prose is the part that
 matters more than the code.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+- 2026-12-24, tracker clean-up: P3, from P2: a weak check in a guide example and a test helper; no door hands back an empty mesh today.

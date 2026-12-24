@@ -54,6 +54,8 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "a_cap_reached.rs"]
+mod a_cap_reached;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
 mod a_conic_images_channels_are_checked_before_they_are_read;
 #[path = "a_duals_edge_door_reads_no_stated_image.rs"]
@@ -70,6 +72,8 @@ mod a_plane_is_read_wherever_it_is_stated;
 mod a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever;
 #[path = "a_plane_torus_closed_pose_is_built_on_the_section_value.rs"]
 mod a_plane_torus_closed_pose_is_built_on_the_section_value;
+#[path = "a_ray_and_a_torus_turned_together.rs"]
+mod a_ray_and_a_torus_turned_together;
 #[path = "a_sections_curve_rests_on_its_class.rs"]
 mod a_sections_curve_rests_on_its_class;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
@@ -119,8 +123,12 @@ mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
 
+#[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
+mod a_cone_face_reads_no_datum_at_a_lever;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
+#[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
+mod a_torus_face_reads_no_datum_at_a_lever;
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
 #[path = "certify_turn_rule.rs"]
@@ -409,6 +417,8 @@ mod one_sum_differential;
 mod pcurve_spiric;
 #[path = "r2_mesh7_door_probes.rs"]
 mod r2_mesh7_door_probes;
+#[path = "review_boundary_move.rs"]
+mod review_boundary_move;
 #[path = "span_reach_hunt.rs"]
 mod span_reach_hunt;
 #[path = "sphere_loop_junctions.rs"]
@@ -417,6 +427,8 @@ mod sphere_loop_junctions;
 mod tangent_gap_hull_reads_the_signed_separation;
 #[path = "tangent_witness_reads_limb_2.rs"]
 mod tangent_witness_reads_limb_2;
+#[path = "the_cone_poses_read_elsewhere_are_listed_through_their_door.rs"]
+mod the_cone_poses_read_elsewhere_are_listed_through_their_door;
 #[path = "tori_coincide.rs"]
 mod tori_coincide;
 #[path = "torus_chart_guards.rs"]

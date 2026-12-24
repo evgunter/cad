@@ -73,7 +73,7 @@
 //!
 //! Far-from-origin operands meet the projection and exhaustiveness
 //! machinery's own representation floors
-//! (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`),
+//! (`work/sectarms/a-sphere-against-a-spline-wall-a-kilometre-across-settles-no-foot.md`),
 //! each a loud, typed refusal, never a silent miscertification.
 //!
 //! **Why cylinder×sphere first**: both operands' composites convert
@@ -136,6 +136,7 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Real, SizedPass};
 
 use crate::certify::CertCheck;
+use crate::locus_certificate::{LocusCertificate, fitted_span, net_over};
 use crate::recourse::{
     DoorCheck, End, ReadAt, Refused, RefusedArm, RefusedSide, SizedDecision, Unsized,
 };
@@ -552,9 +553,9 @@ pub enum SsiError {
     /// seeding floor is an extent's sixty-fourth (`m5_pr7_ssi.rs`'s
     /// `a_marched_door_reaches_an_empty_tube_ladder`); so does
     /// [`certify_rung3`] with a declared carrier. The
-    /// pcurve cache reports it in a sentence of its own; the plane ×
-    /// NURBS edge lane folds it into `Unsupported` through its wildcard
-    /// (`work/isotail/plane-nurbs-refusal-arms-with-no-ending.md`).
+    /// pcurve cache reports it in a sentence of its own, and the plane ×
+    /// NURBS edge lane carries it through as its own arm
+    /// (`edge_nurbs`'s `LadderEmpty`).
     TubeLadderEmpty {
         /// The extent the ladder was scaled from (meters): the caller's
         /// extent at [`certify_rung3`], the domain's
@@ -614,8 +615,8 @@ pub enum SsiError {
     TubeNotOneArc {
         /// How many rungs were read whole, as graphs over their chain, and
         /// not proved one arc: a measure of the work, not of the ladder. A
-        /// rung passed by, for a window over a stretch one of them refused,
-        /// is not counted.
+        /// rung is read no further than the first thing that refuses it, and
+        /// one so passed by is not counted unless it is the one reported.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -2230,16 +2231,12 @@ impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
 /// One certified rung-3 branch of an intersection locus.
 #[derive(Clone, Debug)]
 pub struct SsiBranch {
-    /// The fitted carrier (C1 rung 3): a `Curve3::Nurbs`, or the
-    /// `Curve3::Periodic` of an ℝ³ branch that closed.
-    pub carrier: Curve3<f64>,
-    /// The carrier's parameter span.
-    pub params: (f64, f64),
+    /// The fitted carrier (C1 rung 3), its span and the three-limb
+    /// certificate over it: one value, so no branch holds a certificate
+    /// beside another carrier, and none is built without one.
+    locus: LocusCertificate<f64>,
     /// How the branch ends.
     pub end: BranchEnd,
-    /// The three-limb certificate. An `SsiBranch` cannot be built
-    /// without one.
-    pub certificate: SsiCertificate,
     /// The witness, `carrier(mid)` — unchanged from M2
     /// (`WitnessMidpoint`; S2 stays discharged).
     pub witness: Point3<f64>,
@@ -2259,8 +2256,102 @@ pub struct SsiBranch {
 }
 
 impl SsiBranch {
+    /// The branch `locus` certifies, its witness the carrier's middle.
+    fn of(
+        locus: LocusCertificate<f64>,
+        end: BranchEnd,
+        (pcurve_a, pcurve_b): (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>),
+        march_tol: f64,
+    ) -> Self {
+        let (t0, t1) = locus.span();
+        Self {
+            witness: locus.carrier().mid_point(t0, t1),
+            locus,
+            end,
+            pcurve_a,
+            pcurve_b,
+            march_tol,
+        }
+    }
+
+    /// **A row's hand-built branch** on `carrier` over its unit domain,
+    /// imaged by `pcurve` on its wall: `limbs` beside a carrier they were
+    /// not read off, for a row on a reader of the numbers.
+    #[cfg(test)]
+    pub(crate) fn stand_in(
+        carrier: NurbsCurve3<f64>,
+        pcurve: NurbsCurve2<f64>,
+        limbs: SsiCertificate,
+        at: f64,
+    ) -> Self {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+        Self {
+            witness: carrier.eval(at),
+            locus: LocusCertificate::stand_in(
+                carrier,
+                (0.0, 1.0),
+                [&plane, &plane],
+                Band::new(1e-9, 1e-8).unwrap_or_else(|e| unreachable!("a stated band: {e:?}")),
+                Some(limbs),
+            ),
+            end: BranchEnd::Closed,
+            pcurve_a: None,
+            pcurve_b: Some(pcurve),
+            march_tol: 1e-9,
+        }
+    }
+
+    /// **A row's tampered branch**: this one with `limbs` for the numbers
+    /// its certificate left.
+    #[cfg(test)]
+    pub(crate) fn relimb(&mut self, limbs: SsiCertificate) {
+        let [a, b] = self.locus.pair();
+        self.locus = LocusCertificate::stand_in(
+            self.locus.carrier().clone(),
+            self.locus.span(),
+            [a, b],
+            self.locus.band(),
+            Some(limbs),
+        );
+    }
+
+    /// The fitted carrier (C1 rung 3): a `Curve3::Nurbs`, or the
+    /// `Curve3::Periodic` of a branch that closed.
+    #[must_use]
+    pub fn carrier(&self) -> &Curve3<f64> {
+        self.locus.carrier()
+    }
+
+    /// The carrier's parameter span.
+    #[must_use]
+    pub fn params(&self) -> (f64, f64) {
+        self.locus.span()
+    }
+
+    /// What the three limbs left.
+    #[must_use]
+    pub fn certificate(&self) -> &SsiCertificate {
+        self.locus
+            .limbs()
+            .unwrap_or_else(|| unreachable!("a branch's certificate is its search's"))
+    }
+
+    /// The certificate itself: the carrier, the span, the pair and the
+    /// band it was proved at.
+    #[must_use]
+    pub fn locus(&self) -> &LocusCertificate<f64> {
+        &self.locus
+    }
+
     /// **The clamped net the branch's certificate was taken on**: a
-    /// clamped carrier's own, and a closed ℝ³ branch's base opening
+    /// clamped carrier's own, and a closed branch's base opening
     /// ([`geom::PeriodicNurbs3::base_opening`]), the whole loop over
     /// [`Self::params`].
     ///
@@ -2270,11 +2361,7 @@ impl SsiBranch {
     /// builds a branch leaves.
     #[must_use]
     pub fn net(&self) -> std::sync::Arc<NurbsCurve3<f64>> {
-        match self.carrier.clamped_net(self.params) {
-            Some(Ok(net)) => net,
-            Some(Err(e)) => unreachable!("a branch's carrier over its own span: {e}"),
-            None => unreachable!("a branch's carrier is a fitted spline (C1 rung 3)"),
-        }
+        self.locus.net()
     }
 }
 
@@ -2689,10 +2776,10 @@ fn fit_loop(points: &[Point3<f64>]) -> Result<geom::PeriodicNurbs3<f64>, SsiErro
 /// the long span the fit leaves at the node.
 const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
 
-/// An ℝ³ branch's fitted carrier: a clamped cubic where the march left
-/// the domain, a periodic one where it closed.
+/// A branch's fitted carrier: a clamped cubic where the branch has ends,
+/// a periodic one where it closed (C11).
 #[derive(Clone)]
-struct FittedR3 {
+struct Fitted {
     /// The clamped net the certificate reads, the whole branch: an open
     /// branch's carrier, and a loop's base opening, taken once at the
     /// loop's own base knot.
@@ -2701,7 +2788,7 @@ struct FittedR3 {
     periodic: Option<geom::PeriodicNurbs3<f64>>,
 }
 
-impl FittedR3 {
+impl Fitted {
     fn of(points: &[Point3<f64>], closed: bool) -> Result<Self, SsiError> {
         if closed {
             let periodic = fit_loop(points)?;
@@ -2710,15 +2797,16 @@ impl FittedR3 {
                 periodic: Some(periodic),
             })
         } else {
-            Ok(Self {
-                net: fit_branch(points)?,
-                periodic: None,
-            })
+            Ok(Self::open(fit_branch(points)?))
         }
     }
 
-    fn net(&self) -> &NurbsCurve3<f64> {
-        &self.net
+    /// An open branch's: the clamped net `net`.
+    fn open(net: NurbsCurve3<f64>) -> Self {
+        Self {
+            net,
+            periodic: None,
+        }
     }
 
     /// An open branch's carrier graded toward its node ends at grade
@@ -2761,10 +2849,7 @@ impl FittedR3 {
             .map_err(|_| SsiError::UnsupportedCertificate {
                 what: "the node grading's knot insertion refused distinct interior knots",
             })?;
-        Ok(Self {
-            net,
-            periodic: None,
-        })
+        Ok(Self::open(net))
     }
 
     fn carrier(self) -> Curve3<f64> {
@@ -2780,12 +2865,12 @@ impl FittedR3 {
 /// only makes the accounting harder.
 pub(crate) fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
     let (Some(Ok(c)), SsiTube::Spatial { radius, nodes, .. }) = (
-        branch.carrier.clamped_net(branch.params),
-        branch.certificate.tube,
+        branch.carrier().clamped_net(branch.params()),
+        branch.certificate().tube,
     ) else {
         return Vec::new();
     };
-    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes), nodes)
+    certify::counted_chain(&c, pair, (radius, branch.certificate().tube_boxes), nodes)
         .map(|chain| chain.into_iter().map(|(b, _, _)| b).collect())
         .unwrap_or_default()
 }
@@ -2806,7 +2891,7 @@ fn branch_chart_tubes(branch: &SsiBranch) -> Vec<UvRect> {
             layout,
             ..
         },
-    ) = (&branch.pcurve_b, branch.certificate.tube)
+    ) = (&branch.pcurve_b, branch.certificate().tube)
     else {
         return Vec::new();
     };
@@ -4379,7 +4464,7 @@ where
         };
         let branch = finish_r3(&sys, &trace, a, b, &domain, &ctx, band)?;
         let chain = branch_tubes(&branch, (a, b));
-        let cubes = match branch.certificate.tube {
+        let cubes = match branch.certificate().tube {
             SsiTube::Spatial { nodes, .. } => nodes.map(|h| h.is_some()),
             _ => [false; 2],
         };
@@ -4442,10 +4527,10 @@ fn finish_r3(
     use system::LocalSystem as _;
     let march_tol = seam_tol(ctx.tol, band)?;
     let closed = trace.end == BranchEnd::Closed;
-    let (carrier, cert) =
+    let locus =
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-            let fitted = FittedR3::of(&points, closed)?;
+            let fitted = Fitted::of(&points, closed)?;
             // A node end's carrier is graded toward the node as the chart
             // lane's is (`ends::node_grades`), climbing while limb 3 cannot
             // read the tube there (`grades_on_r3`), up to
@@ -4457,17 +4542,12 @@ fn finish_r3(
             let mut level = 0;
             loop {
                 let carrier = fitted.graded((trace.end, level), (&points, deep))?;
-                match certify::certify_located(
-                    carrier.net(),
-                    certify::Lane::Spatial {
-                        pair: (a, b),
-                        slab: domain.slab(),
-                    },
-                    domain.extent,
-                    band,
-                    limbs,
-                ) {
-                    Ok(cert) => return Ok((carrier, cert)),
+                let lane = certify::Lane::Spatial {
+                    pair: (a, b),
+                    slab: domain.slab(),
+                };
+                match branch_limbs(carrier.carrier(), lane, domain.extent, band, limbs) {
+                    Ok(locus) => return Ok(locus),
                     Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
                         if level + 1 < ends::NODE_GRADE_LEVELS {
                             level += 1;
@@ -4485,19 +4565,37 @@ fn finish_r3(
                 }
             }
         })?;
-    let params = carrier.net().domain();
-    let carrier = carrier.carrier();
-    let witness = carrier.mid_point(params.0, params.1);
-    Ok(SsiBranch {
-        carrier,
-        params,
-        end: trace.end,
-        certificate: cert,
-        witness,
-        pcurve_a: None,
-        pcurve_b: None,
+    Ok(SsiBranch::of(
+        proved(locus),
+        trace.end,
+        (None, None),
         march_tol,
-    })
+    ))
+}
+
+/// **What refinement asks of a fitted `carrier`**
+/// ([`refine::refine_by_certificate`]): its certificate, or, where limb 3
+/// is asked alone, only that it holds, which certifies nothing.
+fn branch_limbs(
+    carrier: Curve3<f64>,
+    lane: certify::Lane<'_, f64>,
+    extent: f64,
+    band: Band,
+    limbs: certify::Limbs,
+) -> Result<Option<LocusCertificate<f64>>, certify::Located> {
+    match limbs {
+        certify::Limbs::All => LocusCertificate::searched(carrier, lane, extent, band).map(Some),
+        certify::Limbs::Tube => {
+            let net = net_over(&carrier, fitted_span(&carrier));
+            certify::certify_located(&net, lane, extent, band, limbs).map(|_| None)
+        }
+    }
+}
+
+/// The certificate refinement returned: it returns only what the three
+/// limbs passed, and never the answer of limb 3 asked alone.
+fn proved(locus: Option<LocusCertificate<f64>>) -> LocusCertificate<f64> {
+    locus.unwrap_or_else(|| unreachable!("refinement returns a carrier all three limbs passed"))
 }
 
 /// **The quadric lane's readout**, at every door that marches an

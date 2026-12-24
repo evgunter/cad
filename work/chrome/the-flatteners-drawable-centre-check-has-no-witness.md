@@ -1,7 +1,7 @@
 ---
 id: the-flatteners-drawable-centre-check-has-no-witness
 kind: issue
-title: viewer: the flattener's drawable(centre) check has no row that can fail
+title: viewer: sketch::flatten's refusals of an arc (a centre or a far side that is not drawable) have no row that can fail
 status: open
 opened: 2026-09-30
 priority: P3
@@ -26,3 +26,9 @@ vertices — a table through the fixture door, since no construction now
 mints one — and asserts the `Unflattenable` refusal names that vertex.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Merged from `viewer-flattens-arc-arms-have-no-path-witness-after-the-door-read-back` (2026-12-24, tracker clean-up)
+
+The arc's minted-coordinate check (a far side past the range) has no witness either. Since PR 5449 the path door reads every arc back against its end, so `path_authoring.rs`'s `an_arc_whose_centre_overflows_refuses_at_the_preview` and `an_arcs_far_side_past_the_range_refuses_though_its_frame_is_finite` pin the door's refusal, and not `PreviewError::Unflattenable`.
+
+One in-crate test of `flatten` on a hand-built `ProfileLoop` covers both arms. The other way out is a line in `flatten`'s docs that the door makes them defensive.

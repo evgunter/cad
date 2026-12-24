@@ -2,8 +2,9 @@
 id: pcert-refusal-prose-outgrows-the-viewer
 kind: issue
 title: geom-brep: PcurveCertifyError::FittedCertificate is over 50 words (Ev's concision request)
-status: open
+status: closed
 opened: 2026-09-22
+closed: 2026-12-24
 refs: [error-and-check-text-overflows-its-region]
 cost: E
 priority: P4
@@ -53,3 +54,10 @@ longer by this row. This row's subject is unchanged: the sentence
 itself, as the callers that hold a `PcurveCertifyError` (through `PcurveMintError::Certify`) directly still read it.
 
 - 2026-11-02 — moved from PCTAIL to PCERT by `git mv` when PCTAIL merged into PCERT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and PCTAIL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`FittedCertificate`'s sentence in `crates/geom-brep/src/pcurve_cache.rs` is
+now "the fitted lane's certificate refused at <limb> — <what>" with the
+measured number, well under the budget (75 words in
+`crates/editor-core/tests/refusal_concision.rs`).

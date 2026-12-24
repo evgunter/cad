@@ -2,8 +2,9 @@
 id: main-red-the-endpoint-census-moved-in-offset-meters-patch-bound-ssi-certify-and-injective
 kind: issue
 title: Main red (slow set): the certified endpoint census moved in offset_meters, patch_bound, ssi/certify and injective
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -25,3 +26,7 @@ row's message asks: `is_certified()` by name, or an argument at the site and
 in its file's note, and only then a new pin.
 `work/green/main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193.md`
 holds an earlier drift of the last file.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+PR 9946 deleted the census (`crates/geom-core/tests/certified_endpoint_census.rs` is gone), so no count is pinned that a merge could move.

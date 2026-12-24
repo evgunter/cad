@@ -2,8 +2,9 @@
 id: reader-census-shared-disposition-survives-partial-reversion
 kind: issue
 title: A Shared ledger row is checked by one substring, so a site that keeps the import and re-adds hand-rolled helpers stays green
-status: open
+status: closed
 opened: 2026-09-07
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -246,3 +247,7 @@ The audit above says 57 `Shared`. Fifteen of them are now `all.rs` files
 that satisfy the check through the macro door rather than the original
 substring — a subset worth knowing when the unit re-derives the
 population, because they answer to a different door and always will.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`Shared` is gone from `crates/test-utils/tests/reader_census.rs`. Reach is read off the code by `reaches_the_shared_lexer`, and `fns_spelling_a_delimiter_unlexed` reports a function that spells a comment delimiter without the lexer, which is the partial reversion this row described.

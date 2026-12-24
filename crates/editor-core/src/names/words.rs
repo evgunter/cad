@@ -195,6 +195,20 @@ pub enum Spelled {
     Part(RecipeNodeId),
 }
 
+/// **Whose a name is**, where it is read ([`crate::doc::ReadIn::whose`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whose {
+    /// The document's own.
+    Here,
+    /// A part's: through this instance's copy, or `None` where the read
+    /// does not say through which.
+    Part(Option<RecipeNodeId>),
+    /// Not known: nothing where it is read says, and the document has
+    /// minted the id it is spelled with. A door holds it to the document's
+    /// own rules.
+    Unknown,
+}
+
 /// Where a cited name sits in a sentence: the index of each citation on
 /// the way down from the name said, the name itself at `[]`. Numbered by
 /// the name's structure, so one position means the same citation at

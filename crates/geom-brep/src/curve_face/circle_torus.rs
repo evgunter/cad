@@ -260,10 +260,10 @@ fn torus_data<T: geom_core::Real>(
 /// axis), its centre's height along that axis, and its centre's offset
 /// across it.
 pub(crate) struct Axes<T: geom_core::Real> {
-    pub(super) tilt: T,
-    pub(super) h0: T,
-    pub(super) w_perp: Vec3<T>,
-    pub(super) offset: T,
+    pub(crate) tilt: T,
+    pub(crate) h0: T,
+    pub(crate) w_perp: Vec3<T>,
+    pub(crate) offset: T,
 }
 
 /// [`Axes`] of `circle` against the torus `(center, axis)`.
@@ -271,7 +271,7 @@ pub(crate) struct Axes<T: geom_core::Real> {
     clippy::disallowed_methods,
     reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
-pub(super) fn axes<T: Decide>(
+pub(crate) fn axes<T: Decide>(
     circle: &geom::Circle<T>,
     (t_center, t_axis): (Point3<T>, UnitVec3<T>),
 ) -> Axes<T> {
@@ -380,7 +380,7 @@ pub(super) fn meridian<T: Decide>(
 /// The sum is then no bound, but it is never Zero, because its centre
 /// term alone is at least `R/2`, which is past the band.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn meridian_deviation<T: geom_core::Real>(
+pub(crate) fn meridian_deviation<T: geom_core::Real>(
     axis: Vec3<T>,
     radius: T,
     w_perp: Vec3<T>,
@@ -1012,7 +1012,7 @@ mod tests {
     }
 
     /// **A near-coaxial carrier whose in-band offset and tilt carry its
-    /// residual across zero is never a miss**, at any admissible `K`.
+    /// residual across zero is never a miss**, at any `K`.
     /// The circle is coaxial to within `0.99·zero` of offset and of tilt,
     /// at a tube distance `δ = −8.2e-10` inside, and `θ = 0` is turned to
     /// where its residual is lowest, past the escalation threshold at

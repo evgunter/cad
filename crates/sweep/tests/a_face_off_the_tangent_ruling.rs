@@ -45,10 +45,9 @@ fn said(r: &Result<(), topo::BooleanError>) -> String {
         Ok(()) => "Ok".into(),
         Err(e) => {
             let (key, _) = topo::test_support::offer_key(e);
-            let pred = match e {
-                topo::BooleanError::Escalated { diag, .. } => format!("{:?}", diag.predicate),
-                _ => String::new(),
-            };
+            let pred = e
+                .escalated()
+                .map_or_else(String::new, |(_, diag)| format!("{:?}", diag.predicate));
             format!("{key} {pred}")
         }
     }

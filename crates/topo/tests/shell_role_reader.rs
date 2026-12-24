@@ -88,7 +88,7 @@ fn roles(what: &str, body: &Body<f64>, tol: Tol) -> Vec<ShellRole> {
 
 /// `refusal` is the near-coincidence of a pair of cells `t` apart.
 fn assert_refuses_on_a_pair(what: &str, t: f64, refusal: Result<BooleanResult<f64>, BooleanError>) {
-    let Err(BooleanError::Escalated { decision, diag }) = &refusal.map(|_| ()) else {
+    let Some((decision, diag)) = refusal.as_ref().err().and_then(BooleanError::escalated) else {
         panic!("{what}: refuses Escalated");
     };
     assert!(
@@ -642,11 +642,11 @@ fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Wan
             Want::Corner => {
                 assert!(
                     matches!(
-                        &run,
-                        Err(BooleanError::Escalated {
-                            decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
+                        run.as_ref().err().and_then(BooleanError::escalated),
+                        Some((
+                            BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
                             diag,
-                        }) if diag.predicate == Some(topo::FanRead::Parallel.erased())
+                        )) if diag.predicate == Some(topo::FanRead::Parallel.erased())
                             && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
                     ),
                     "{what}: refuses on the corner's crossing question, got {:?}",

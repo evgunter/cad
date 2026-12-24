@@ -2,8 +2,9 @@
 id: arc-rim-gate-reports-a-degenerate-carrier-as-an-infinite-residual
 kind: issue
 title: step-import RimOffWallBoundary's residual is a measurement type carrying a non-measurement sentinel
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 refs: [2406]
 priority: P3
 cost: E
@@ -99,3 +100,7 @@ sentinel:
 ## Reference note (DOOR's sweep, 2026-09-21)
 
 `step-adopt-let-ok-iso-discards` was dropped from this row's `refs` because the row closed with **DOOR**, which left the tracker at sweep 19 — `work/door/` is deleted and `docs/DOC-LEDGER.md` is its done-state of record. The finding is unchanged and still readable: `git show 284ca7e9889f:work/door/step-adopt-let-ok-iso-discards.md`.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`RimOffWallBoundary` and `arc_rim_on_wall_boundary`, which carried the infinite residual, no longer exist. The degenerate carrier is refused where the file states it: the `CIRCLE` arm of `crates/step-import/src/entities.rs` reads its radius through `root_length` under `CIRCLE_RADIUS`, "a circle's radius, which must be positive".

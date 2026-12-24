@@ -4,6 +4,8 @@ kind: issue
 title: With a wall crossing's root bounded, the winding about it still reads its chart point tens of metres wide, so side_at_infinity_winding stays undecided on a boxed hole
 status: open
 opened: 2026-11-24
+priority: P2
+cost: M
 ---
 
 
@@ -57,3 +59,5 @@ the wall's own turn is held.
 Re-taken with the pose disc's `c` also held (same branch, over
 `origin/main` `f21ca495ca`): undecided 12,178, ladder 457 s, and 14,352
 `[-π, π]` angles.
+
+- 2026-12-24 — P2, cost M, where it had no band: interval width that leaves a drive's winding undecided. The first step is to trace which operation widens the point.

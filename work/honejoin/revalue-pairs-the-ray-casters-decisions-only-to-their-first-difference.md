@@ -5,6 +5,7 @@ title: revalue_corpus pairs the ray caster's decisions only up to their first di
 status: open
 priority: P3
 opened: 2026-10-19
+cost: M
 ---
 
 Review R1 of PR 5119's second delta (item 5 of fix pass 3, `likely`,

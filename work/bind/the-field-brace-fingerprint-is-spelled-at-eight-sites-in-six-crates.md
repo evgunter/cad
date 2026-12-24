@@ -2,8 +2,9 @@
 id: the-field-brace-fingerprint-is-spelled-at-eight-sites-in-six-crates
 kind: issue
 title: the Display-vs-Debug field-brace fingerprint is spelled at seven executable sites in five crates outside the file that states the rule (the id says eight/six; read it as a name)
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -105,3 +106,7 @@ identifier-only shape is the live blind spot — it is how
 sweep.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The rule over the tree is `scripts/gates/prose-no-debug.sh` now, which reads source and not this needle. What repeats is `" { "` in a few test assertions, each a check of one message.

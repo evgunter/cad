@@ -237,6 +237,11 @@ pub fn pulled_back(wall: &NurbsSurface<f64>, d: f64) -> NurbsSurface<f64> {
 /// It ends with a whole-body mint: every cap edge's row derives and
 /// certifies on the fit's chart, so the body is valid at rest and weighs.
 pub fn box_with_approx_cap(d: f64, target: f64) -> (Body<f64>, FaceKey) {
+    box_with_spline_cap(approx_cap(d, target))
+}
+
+/// [`box_with_approx_cap`]'s cap: the plane `z = 1` over `[0, 2]²`.
+pub fn approx_cap(d: f64, target: f64) -> topo::SurfaceSlot<f64> {
     let approx = geom_brep::approx_offset_surface_at(
         Arc::new(pulled_back(&planar_patch(1.0), d)),
         d,
@@ -249,7 +254,7 @@ pub fn box_with_approx_cap(d: f64, target: f64) -> (Body<f64>, FaceKey) {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    box_with_spline_cap(fitted(&approx, target))
+    fitted(&approx, target)
 }
 
 /// A plain slot on `surface`, which is not an approximating one.
@@ -281,8 +286,19 @@ pub fn fitted(approx: &geom_brep::CertifiedOffset, target: f64) -> topo::Surface
 /// parameterization: a [`planar_patch`] at `z = 1` as plain `Nurbs`, or
 /// its certified `Approx`.
 pub fn box_with_spline_cap(chart: topo::SurfaceSlot<f64>) -> (Body<f64>, FaceKey) {
-    let mut body = unit_box();
-    let face = top_face(&body);
+    let body = unit_box();
+    let cap = top_face(&body);
+    (with_spline_cap(body, cap, chart), cap)
+}
+
+/// `body`, its `z = 1` face `face` wearing `chart` as [`box_with_spline_cap`]'s
+/// does: a cap of straight edges, each a row or a column of the chart,
+/// its rings' edges too.
+pub fn with_spline_cap(
+    mut body: Body<f64>,
+    face: FaceKey,
+    chart: topo::SurfaceSlot<f64>,
+) -> Body<f64> {
     // Lifts RechartStrandsDescriptions: the spline chart goes on first; the edges are re-described on it after.
     let surface = body
         .set_face_surface_unvouched_for_tests(
@@ -300,15 +316,18 @@ pub fn box_with_spline_cap(chart: topo::SurfaceSlot<f64>) -> (Body<f64>, FaceKey
         .and_then(Surface::spline_chart)
         .expect("the cap wears a spline chart")
         .clone();
-    let outer = body.get_face(face).unwrap().outer;
-    let topo::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
-        panic!("the cap's outer loop is a cycle");
-    };
+    let mut halves = Vec::new();
+    for (_, l, _) in body.face(face).unwrap().loops() {
+        let topo::LoopBoundary::Cycle { first } = l.boundary else {
+            panic!("the cap's loops are cycles");
+        };
+        halves.extend(body.loop_cycle(first).unwrap());
+    }
     // Built first, attached second: attaching one edge does not change
     // another's curve, and a single pass would stop at the first
     // refusal with the others unexamined.
     let mut specs = Vec::new();
-    for he in body.loop_cycle(first).unwrap() {
+    for he in halves {
         let edge = body.get_half_edge(he).unwrap().edge;
         let curve = body
             .get_curve_geom(body.get_edge(edge).unwrap().curve)
@@ -355,7 +374,7 @@ pub fn box_with_spline_cap(chart: topo::SurfaceSlot<f64>) -> (Body<f64>, FaceKey
             });
     }
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the cap's rows derive on its chart");
-    (body, face)
+    body
 }
 
 /// **The unit box under a curved spline cap, at rest**:

@@ -234,27 +234,6 @@ fn a_run_from_the_runners_start_over_a_gap_joins_nothing() {
     }
 }
 
-/// **At `K` under 2 two ends in one meeting's zero can read apart, and that is
-/// the band's and no kernel fault.** The run admits such a `K`
-/// (`work/onecopy/ks-admitted-floor-rises-above-2.md`). A closed circle's seam
-/// stands inside a short arc of it, `0.9 ε` from each end. Red where two ends
-/// both in the zero are held to be one point.
-#[test]
-fn two_ends_in_one_zero_are_no_contradiction_at_a_low_k() {
-    let size = geom_core::Size::fixture(0.5);
-    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
-    let half = 0.9 * eps() / 0.5;
-    let whole = Span::new(&c, (0.0, core::f64::consts::TAU));
-    let short = Span::new(&c, (-half, half));
-    for low in [1.2, 1.5, 1.7] {
-        let low = Band::new(eps(), low * eps()).unwrap();
-        for met in [meet(&whole, &short, low), meet(&short, &whole, low)] {
-            let fault = met.unwrap_err().fault;
-            assert!(matches!(fault, MeetFault::Escalated(_)), "{fault:?}");
-        }
-    }
-}
-
 /// **Two ends apart in one ring are refused**, whichever of them reads in the
 /// gap and whichever in the zero. The seam of a closed circle inside a short
 /// arc of it, `0.98 K·ε` from one end and `0.9 ε` from the other. Red where a
@@ -559,6 +538,42 @@ fn the_first_spans_end_stands_for_its_stretch() {
                 panic!("one stretch, {past:e} past: {points:?}")
             };
             assert_eq!(m.on_a, Hit::End(end), "{past:e} past");
+        }
+    }
+}
+
+/// **A short arc wholly in the other curve's zero meets it once**, its two ends
+/// one stretch: beside a line, and a circle on either side, that touch it at an
+/// end, between its ends, or a little past one. In either order, and the arc's
+/// own start is listed where it comes first. Red where a run is asked of what
+/// lies inside its span alone, which leaves the two ends two meetings of one
+/// stretch, and refuses.
+#[test]
+fn a_short_arc_in_the_others_zero_meets_it_once() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(R),
+        Vec3::unit_x(),
+    );
+    let long = 0.4 * eps().sqrt();
+    for bend in [0.0, 0.5 / R, 3.0 / R, -1.0] {
+        let own = Runner {
+            bend,
+            span: (-0.1, 0.1),
+        };
+        let l = own.carrier();
+        let own = Span::new(&l, (own.param(-0.1), own.param(0.1)));
+        for (from, to) in [(0.0, 1.0), (-0.5, 0.5), (-1.0, 0.0), (0.1, 1.0)] {
+            let arc = Span::new(&c, (from * long / R, to * long / R));
+            for (first, second, short) in [(&arc, &own, true), (&own, &arc, false)] {
+                let met = meet(first, second, band()).unwrap();
+                let [m] = &*met.points else {
+                    panic!("bend {bend}, from {from} to {to}: {:?}", met.points)
+                };
+                let at = if short { m.on_a } else { m.on_b };
+                assert_eq!(at, Hit::End(SpanEnd::Start), "bend {bend}, from {from}");
+            }
         }
     }
 }

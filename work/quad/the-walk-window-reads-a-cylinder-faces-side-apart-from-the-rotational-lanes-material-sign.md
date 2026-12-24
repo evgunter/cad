@@ -27,9 +27,9 @@ face lies on, against its sense:
     `props/quad/rotational.rs`, through `topo::props::quad_lane::material_sign`).
 - **The walk's window** (`bounded_side_loops`, `crates/topo/src/cover.rs`):
   the shoelace of the loop's stored chart images, taken about the loop's
-  first corner. A curved harmonic image is read through 16 pieces, each
-  adding a bound on its area from its chord (`curved_piece_slack`), and
-  the sign is decided band-free against the sense. The face cover's torus
+  first corner (`cover`'s `stretches::area_sense`). A curved image is cut
+  into stretches, each adding a bound on its area from its chord off its
+  rate, and the sign is decided band-free against the sense. The face cover's torus
   arm and `chart_boundary` read it too.
 
 **What keeps them apart today.**

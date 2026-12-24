@@ -1,7 +1,7 @@
 ---
 id: the-sweep-preamble-and-the-cone-extreme-read-are-copied
 kind: issue
-title: sweep_split is a third copy of the gate → clone → sweep_and_settle preamble, and conic_clearance's cone arm re-spells first_harmonic_arm's extreme read
+title: The gate → clone → sweep_and_settle preamble is written three times in boolean/mod.rs
 status: open
 opened: 2026-10-06
 priority: P4
@@ -10,22 +10,12 @@ refs: [4135]
 ---
 
 
-Left by the last fix pass of PR 4135 (the cone root lane), from its
-first review (r1 Q1).
+Left by the last fix pass of PR 4135, from its first review. Trimmed
+2026-12-24 to what remains: the row's other half, `conic_clearance`'s copy
+of `first_harmonic_arm`'s extreme read, went when both were removed.
 
-## What
+`sweep_traces_with_pad`, `sweep_split` and `sweep_records`
+(`crates/topo/src/boolean/mod.rs`, all behind `sweep-testing`) each write
+the same preamble: gate the operands, clone them, `sweep_and_settle`.
 
-- `boolean::sweep_split`
-  (`crates/topo/src/boolean/mod.rs:3944`) is a third copy of the gate →
-  clone → `sweep_and_settle` preamble, beside `sweep_traces_with_pad`
-  (`mod.rs:3879`) and `sweep_records` (`mod.rs:3989`).
-- `reduce::conic_clearance`'s cone arm
-  (`crates/topo/src/boolean/reduce.rs:2655-2671`) re-spells
-  `conic_quadric::first_harmonic_arm`'s extreme read
-  (`crates/geom-brep/src/curve_face/conic_quadric.rs`):
-  `c₀ ∓ (A₁ + A₂ + noise)`.
-
-## The fix owed
-
-One preamble the three sweeps share, and one reading of a cone
-harmonic's extremes that both the clearance rung and the door call.
+The fix owed: one preamble the three share.

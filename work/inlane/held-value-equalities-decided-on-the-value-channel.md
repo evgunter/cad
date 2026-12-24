@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-11
 priority: P2
 refs: [4708, 4628]
+cost: H
 ---
 
 

@@ -1,10 +1,11 @@
 //! **A loft's v-parameters are a function of its section SET**: every
 //! spelling of the same sections — which vertex each loop is written
 //! from, which sense it runs, which way its placement is rolled by one
-//! of its own symmetries — builds bit-identical parameters and walls.
-//! (The cap planes are fitted in the authored vertex order, so they
-//! can differ by ulps:
-//! `work/lathe/a-loft-caps-plane-is-summed-in-the-authored-vertex-order.md`.)
+//! of its own symmetries — builds bit-identical parameters and walls,
+//! and cap planes with bit-identical origins and normals. A cap is its
+//! station's frame, so its `u_ref` is the placement's own first axis:
+//! bit-identical too however a loop is written, and turned with a
+//! placement that is rolled.
 //!
 //! Each fixture is chosen so that the strips of one section set carry
 //! DIFFERENT chord shares (a flared or off-centre middle section), so a
@@ -19,7 +20,7 @@ use geom_core::Point3;
 use profile::SketchPlane;
 
 use geom::NurbsSurface;
-use geom_core::{Mat3, Point2, Tol, Vec3};
+use geom_core::{Mat3, Point2, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{RawLoop, test_support::bulge_loop};
 use sweep::skin::{LoftGeometry, Section, loft_geometry, loft_parameters};
 use sweep::test_support::stacked_at;
@@ -53,6 +54,33 @@ fn same_bits(a: &NurbsSurface<f64>, b: &NurbsSurface<f64>) -> bool {
             .iter()
             .zip(b.control())
             .all(|(p, q)| p.equals_exactly(*q))
+}
+
+/// A cap's plane as stored: its origin, normal and `u_ref`.
+fn cap(lofted: &Lofted<f64>, face: topo::FaceKey) -> [[f64; 3]; 3] {
+    let Ok(geom::Surface::Plane { frame }) = lofted.body.face_surface(face) else {
+        panic!("a cap is a plane")
+    };
+    let (o, n, u) = (frame.origin(), frame.axis(), frame.u_ref());
+    [[o.x, o.y, o.z], [n.x, n.y, n.z], [u.x, u.y, u.z]]
+}
+
+/// Both caps' planes, near then far.
+fn caps(lofted: &Lofted<f64>) -> [[[f64; 3]; 3]; 2] {
+    [lofted.bottom, lofted.top].map(|f| cap(lofted, f))
+}
+
+/// Asserts that `other`'s caps are `base`'s, bit for bit.
+fn assert_same_caps(base: &Lofted<f64>, other: &Lofted<f64>, what: &str) {
+    let bits = |l| caps(l).map(|c| c.map(|v| v.map(f64::to_bits)));
+    assert_eq!(
+        bits(other),
+        bits(base),
+        "{what}: the caps' (origin, normal, u_ref) must not move with the spelling: {:?} \
+         against {:?}",
+        caps(other),
+        caps(base)
+    );
 }
 
 /// The loft's walls at its own parameters, and its body.
@@ -116,12 +144,55 @@ fn a_loft_spelled_from_each_corner_builds_the_same_body() {
     };
     let base = spelled(0);
     for start in 1..4 {
-        assert_same_loft(
-            &base,
-            &spelled(start),
-            start,
-            &format!("written from corner {start}"),
-        );
+        let (what, other) = (format!("written from corner {start}"), spelled(start));
+        assert_same_loft(&base, &other, start, &what);
+        assert_same_caps(&base.1, &other.1, &what);
+    }
+}
+
+/// An irregular pentagon on three stations of a stack turned about two
+/// axes, written from corner `start` and in the opposite sense when
+/// `reversed`: no vertex, centroid or normal is a short binary number, so
+/// a cap fitted to its ring in the authored order rounds differently for
+/// each spelling.
+fn tilted_irregular_loft(start: usize, reversed: bool) -> Lofted<f64> {
+    let pts = [
+        (0.0, 0.1),
+        (1.3, -0.2),
+        (1.7, 0.9),
+        (0.6, 1.55),
+        (-0.45, 0.8),
+    ];
+    let turned = RigidMotion::rotation(UnitVec3::exact_x(), 0.37)
+        .unwrap()
+        .compose(RigidMotion::rotation(UnitVec3::exact_y(), -0.81).unwrap())
+        .unwrap();
+    let places = [(0.0, 0.0), (0.17, 0.9), (0.4, 2.1)].map(|(x, z)| {
+        let at = turned.transform_vec(Vec3::new(x, 0.3 * x, z));
+        SketchPlane::from_frame(turned.translated(at).unwrap())
+    });
+    let sections = [1.0, 1.21, 0.83].map(|k| {
+        let scaled = pts.map(|(x, y)| (k * x, k * y));
+        vec![poly(&scaled, start, reversed)]
+    });
+    loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds")
+}
+
+#[test]
+fn a_tilted_irregular_loft_keeps_its_caps_from_every_corner() {
+    let base = tilted_irregular_loft(0, false);
+    for start in 1..5 {
+        let what = format!("written from corner {start}");
+        assert_same_caps(&base, &tilted_irregular_loft(start, false), &what);
+    }
+}
+
+#[test]
+fn a_tilted_irregular_loft_keeps_its_caps_in_the_other_sense_from_every_corner() {
+    let base = tilted_irregular_loft(0, false);
+    for start in 0..5 {
+        let what = format!("written from corner {start} in the other sense");
+        assert_same_caps(&base, &tilted_irregular_loft(start, true), &what);
     }
 }
 
@@ -161,12 +232,17 @@ fn a_loft_whose_sections_are_rolled_by_their_own_symmetry_builds_the_same_body()
     // The rolled frame carries sketch vertex `j` to the world point the
     // unrolled frame carries vertex `j + 1` to, so rolled wall `j` is
     // unrolled wall `j + 1`.
-    assert_same_loft(
-        &base,
-        &build(&sections, &placed(true)),
-        1,
-        "every section rolled a quarter turn",
-    );
+    let rolled = build(&sections, &placed(true));
+    assert_same_loft(&base, &rolled, 1, "every section rolled a quarter turn");
+    // Each cap is its station's frame: the same origin and normal, and
+    // the first axis the roll turns with the placement.
+    for (near, ([o, n, u], [ro, rn, ru])) in [true, false]
+        .into_iter()
+        .zip(caps(&base.1).into_iter().zip(caps(&rolled.1)))
+    {
+        assert_eq!((ro, rn), (o, n), "near cap {near}: one origin and normal");
+        assert_eq!(ru, [-u[1], u[0], u[2]], "near cap {near}: u_ref rolls");
+    }
 }
 
 /// Asserts that `walls` is `base` cyclically shifted, bit for bit, at
@@ -284,6 +360,7 @@ fn a_loft_with_holes_is_the_same_under_every_spelling_and_its_holes_do_not_move_
                 other.1.section_params, base.1.section_params,
                 "{what}: the parameters must not move with the spelling"
             );
+            assert_same_caps(&base.1, &other.1, &what);
             for (l, walls) in other.0.walls.iter().enumerate() {
                 assert_cyclic_shift(&base.0.walls[l], walls, &format!("{what}, loop {l}"));
             }
@@ -334,8 +411,9 @@ fn an_arc_walled_loft_is_the_same_under_every_spelling() {
             .collect();
         vec![bulge_loop(chain)]
     };
-    // The geometry only: this body refuses at assembly under any
-    // parameterization (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
+    // The geometry only: the parameters and the walls are the claim.
+    // Lofts whose arc bulge varies per section are built whole in
+    // `degree1_loft_slabs`.
     let spelled = |start, reversed| {
         let sections = bulges.map(|b| section(b, start, reversed));
         let params = loft_parameters(&sections, &places, 2, Tol::witness())

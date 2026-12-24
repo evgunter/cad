@@ -2,12 +2,12 @@
 id: ellipse-to-draws-the-stretched-circle-from-a-point-tip
 kind: unit
 title: ellipse_to(Stretched { c, along, factor, winding, p }) draws the stretched circle from a Point tip, lowers to the ellipse segment and lifts back
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-profile-segment-is-an-ellipse-arc]
+branch: ovoid/ellipse-to
 ---
 
 
@@ -40,10 +40,12 @@ fits as written, beside `arc_to`'s `Center { c, winding, p }`.
   datum is `p`, checked on the stretched circle as `Center` checks
   equidistance (PATHS-DESIGN §3 "The arc about a centre": checked,
   never repaired), refusing typed with both readings named.
-- A `factor` within the band of 1 refuses typed with the recourse
-  "write `arc_to`" (the ruling). `factor ≤ 0` and a non-unit or zero
-  `along` refuse typed. The refusals carry recourse sentences in the
-  shape `crates/profile/README.md` "The refusal envelope" requires.
+- No `factor` refuses for being near 1: the leg is stored as an arc of
+  a circle where one stands in for it to within ε, and as an ellipse arc
+  everywhere else, in band included (DESIGN `[verdicts.consumers]`).
+  `factor ≤ 0` and a non-unit or zero `along` refuse typed. The refusals
+  carry recourse sentences in the shape `crates/profile/README.md` "The
+  refusal envelope" requires.
 - `p` takes the targets `Center`'s `p` takes (a point, or `Start` to
   close). This is the analogue with `Center`, not a ruling; if the
   spec finds a reason it should not close, ask.

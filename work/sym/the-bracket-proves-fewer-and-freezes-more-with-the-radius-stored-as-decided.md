@@ -2,8 +2,9 @@
 id: the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided
 kind: issue
 title: The filleted bracket proves 19 fewer theorems and freezes 321 more forms with arcs' radii stored as decided, and the kept-atom ladder recovers none of them
-status: open
+status: closed
 opened: 2026-11-28
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -91,3 +92,7 @@ pins `[1399, 1557, 0, 4]` and `[1397, 1559, 0, 20]` under every
 setting of the ladder). In `decide_3_split_rows_interval` the bracket's
 `carrier_matches_mapped_source` reads `[333, 0]` and
 `carrier_on_surface_1` `[243, 0]` on both columns.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The line-to-line fillet records its radials from its legs' directors (BOXFINISH, PR 9119). `crates/editor-core/tests/sym11_exact_channel_rows.rs` now pins the bracket at 1,399 symbolic and 4 frozen, past both of the row's targets (1,329 symbolic, 53 frozen on the old main).

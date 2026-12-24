@@ -4,7 +4,8 @@ kind: issue
 title: check 6's cover census leaves a sphere's seam region unread where a face holds a wrap tip import minted: an over-cover there is never named
 status: open
 opened: 2026-11-25
-priority: P1
+priority: P2
+cost: M
 ---
 
 
@@ -52,3 +53,11 @@ counts it, and the pinned row passes and has its pin removed.
 ## Seam note: the witness moves to the meridian file (STRUT U2, PR 7941, 2026-12-02)
 
 Import now ends with `merge_coplanar_faces` (Ev's PR 7891 ruling 1). It glues `side_cut_equator_split.step`'s two sphere halves into one face, recorded as `MergedFaces`. That region is claimed once when flipped and has no over-cover to read. The pinned-red row `poles_inside_a_seam_region::the_cover_census_reads_a_seam_region_holding_a_wrap_tip` now stops on `side_cut_meridian_split.step`, whose three faces the merge leaves standing. Its census reads no over-cover either (measured on the PR branch), so the defect keeps a witness.
+
+## Merged from `a-seam-region-holding-a-wrap-tip-is-never-read` (2026-12-24)
+
+Where the read stops: `topo::props::read_seam_regions` parses each member's whole loop with `geom_brep::props::seam_loops`; `sphere_loop` reads the turn at the tip as a cusp (`props_sphere_loop_cusp`), and the region keeps `loops: None`. So the region's side (`sphere_region_material_sign`) goes unread as well as its cover (`sphere_region_cover`).
+
+What a fix owes besides: read a member's loop as its chart image, and keep the tips it drops as points the region holds, the datum the face reader already takes, so that the "pole on an interior edge" arm sees a held pole through the datum and not through the spur's arc.
+
+2026-12-24 (tracker clean-up): P1 to P2. No wrong body ships: each flipped face is still refused under its own name, by the body's own account above, so this is one reader blind behind others and not architecture that entrenches. Priced M.

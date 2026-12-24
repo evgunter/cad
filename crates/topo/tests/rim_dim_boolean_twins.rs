@@ -24,24 +24,13 @@
 //! reported, and any new nonconformer fails the suite (a finding, not
 //! noise).
 //!
-//! # The F4 flip — THIS UNIT is the one the old comments promised
+//! # F4, which way a loop turns
 //!
-//! This suite's ε-row structure used to encode a deferred finding. It
-//! is now FIXED, and the pin moved with it:
-//!
-//! - **F4** (`topo::LoopWindingRead::RingRun`): the mm twin's ring-winding AREA
-//!   margins (measured 2e-6/6e-6/8e-6 here) landed INSIDE
-//!   `Band{ε, Kε}` on coarse rows, and at ε = 1e-6 the pocket subtract
-//!   REFUSED typed — a real mm-scale boolean refusal on a hosted CI
-//!   row, which this suite pinned as F4's live signature with a
-//!   three-outcome match. The predicate now decides `2A/P` (the run's
-//!   MEAN WIDTH, a length) at all three of its sites, so at mm scale
-//!   those margins are 5e-4 / 7.5e-4 / 1e-3 m (measured here) —
-//!   decisively out of every band in the matrix, and at the mm twin's
-//!   own feature scale instead of quadratically below it. The refusal
-//!   arm and the `Option` return that carried it are GONE: the pocket
-//!   subtract computes on every row, and `topo::LoopWindingRead::RingRun` is
-//!   pinned LINEAR below.
+//! - **F4** (`topo::LoopTurnRead`): a loop's turn is a sign, read off a point the
+//!   loop winds round or off its area for the sign alone
+//!   (`topo`'s `loop_winding::turn`), so no margin of it is held to a
+//!   band and none scales. The mm pocket subtract computes on every ε
+//!   row, where an area held to the band would refuse it at 1e-6.
 //!
 //! **The nightly executes this suite; the PR gate only builds it.** It is
 //! rostered in `scripts/gates/probe-suite-census.sh` (`RUN_FLOOR`) and run
@@ -132,9 +121,9 @@ fn margins_at(scale: f64) -> Streams {
     topo::validate_pseudomanifold(&rb.body, &topo::ContactRecords::default(), Tol::witness())
         .expect("corner census");
     // The pocket is the configuration whose mm twin refused in-band on
-    // F4's area comparand at ε = 1e-6; with the winding metered to a
-    // mean width it computes at every ε row, so ANY refusal here is now
-    // a finding.
+    // F4's area comparand at ε = 1e-6. Which way a loop turns is read
+    // wherever ε cannot reverse it, so it computes at every ε row, and ANY
+    // refusal here is a finding.
     match subtract(&a2, &b2, Tol::witness()) {
         Ok(BooleanResult::Body(_)) => {}
         Ok(other) => panic!("pocket: expected a body, got {other:?}"),
@@ -224,12 +213,8 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     // refactor stops one from firing, the pin goes vacuous — fail
     // loudly instead so the pin moves with the code.
     //
-    // `topo::LoopWindingRead::RingRun` (F4) is on this list BECAUSE of this
-    // unit: its presence here is what makes its absence from
-    // KNOWN_NONLINEAR a claim rather than a silence — it fires, and it
-    // scales. So is
-    // `topo::SolidPointRead::Denom` (F2): the plane arm's cosine, levered
-    // by the selection's reach.
+    // `topo::SolidPointRead::Denom` (F2) is the plane arm's cosine,
+    // levered by the selection's reach.
     //
     // `topo::GermJoinRead::Chord` is here for the ASSIGNMENT, not the metering:
     // it decides the germ-chord LENGTH, so its samples are the join
@@ -241,7 +226,6 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
         topo::GermJoinRead::Chord.erased(),
         topo::GermJoinRead::Facing.erased(),
         topo::CensusRead::EdgesParallel.erased(),
-        topo::LoopWindingRead::RingRun.erased(),
         topo::SolidPointRead::Denom.erased(),
     ] {
         assert!(

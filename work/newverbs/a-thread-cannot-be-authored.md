@@ -28,7 +28,7 @@ path sweep's section turns 19° a turn against the axis at M6 proportions.
   the rotation-minimizing frame, which rolls against a helix's axis, so a
   V-thread's flanks would turn as it climbs. This is
   `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`
-  (CARVEREST).
+  (LOFTMATCH).
 - **A helix in the document**: `the-klein-loop-sweep-has-no-document-spelling`
   (PYDOOR).
 - **The cut**: a helical spline face against the coaxial cylinder it is

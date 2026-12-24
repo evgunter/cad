@@ -33,5 +33,5 @@ Rows: sweep `a_rod_crossing_a_cones_side_at_a_tangency.rs`, eleven rows (since t
 - The crossing on the cone's seam refuses at the seam's touch, before the node pass (`a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled`, P2).
 - A sphere's crossing refuses `Pinched` at the pose (`a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose`, existing).
 - The narrow cone less `K` refuses at its shell probe, `PartialConeFace` (`work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`, existing). At ε 1e-6 the narrow cone escalates `ruling_tangency` (existing).
-- At ε 1e-12 the moved rods and the rod at `π/3` escalate `ruling_tangency` in the section (`a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12`, P2). The rows pin a build or that escalation there.
+- At ε 1e-12 the moved rods and the rod at `π/3` escalate `ruling_tangency` in the section (`a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band`). The rows pin a build or that escalation there.
 - A crossing `10⁻³` inside `K`'s base rim refuses at a minted edge's end-endpoint description at the default ε (`a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description`, P2, second fix pass). Nearer a rim the rim's pierce refuses first, so no measured pose reaches `NodeUnbuilt { UntaggedBoundary }` for a cone node.

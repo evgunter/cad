@@ -1,7 +1,7 @@
 ---
 id: test-support-has-become-four-modules
 kind: issue
-title: sweep's test_support is four modules in one file, with six f64/_at twin pairs
+title: sweep's test_support is several modules in one file, with f64/_at twin pairs of which three are avoidable
 status: open
 opened: 2026-09-08
 priority: P4
@@ -78,3 +78,16 @@ from 1191 to about 1400 lines. The header now names the seams; the
 split above is where the N-arc family and the seam would land.
 
 - 2026-12-23 — moved from STRUT to FIXTURE by `git mv` when STRUT closed (`docs/doc-ledger/strut-leaves-the-tracker.md`), id and body unchanged.
+
+## State (2026-12-24, tracker clean-up)
+
+The file is 3136 lines, with `cut_trace`, `keyed`, `lens` and `rims` already split out as submodules. The rim selectors the row lists by name are gone. The twin pairs below all still exist.
+
+## Merged from `sweep-test-support-two-wrapper-conventions`
+
+The extrusion family is generic in place, and five revolve fixtures are an `f64` wrapper over an `_at<T>` twin. The reason given for the wrappers, that the scalar cannot be inferred, holds for two of them:
+
+- `waisted` and `bowl`: only the return type pins the scalar, so the `f64` name is needed.
+- `revolved_about_y`, `ball_poled_z` and `hemisphere_on_flat_base`: an argument pins it, so the wrapper is avoidable.
+
+`_at` also means two things here: "at scalar `T`" on the five pairs, and "at a placement" on `prism_at`, `loft_prism_at` and `arcs_at`. The fix is one rule in the module header (generic in place where an argument pins the scalar; `_at` means the placement) and the three avoidable wrappers deleted, done with the split. `crates/sweep/src/test_support/keyed.rs` cites the merged row by id.

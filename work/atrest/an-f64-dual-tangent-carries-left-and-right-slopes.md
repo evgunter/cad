@@ -29,3 +29,25 @@ The two designers' sections on #8890 carry the rules, the cost estimate and the 
 - In the same change, every link site that builds a signed distance as a magnitude and re-signs it computes the signed value directly. That covers `Link::wedge`'s `plane = m.dot(q - c).abs()` and `crossing`'s `±oq.abs()` in `crates/topo/src/link.rs`, plus whatever a sweep for other such sites finds. Under the uniform `abs` rule these would report a kink at exact contact that the geometry does not have.
 
 Follow-ons get their own rows: jumps (`select_le_zero`, `copysign`, `floor`), and a norm at zero as its own operation.
+
+## Merged from link-lowest-on-a-least-at-two-candidates-or-an-end-on-a-tie-reads-an-order-chosen-tangent
+
+Three measured shapes in which `Link::lowest_on` reads one side, chosen
+by candidate order. Each is a row this unit owes (values from PR 8797's
+probe `r3_valuetie`, alike at 1e-6, 1e-9 and 1e-12):
+
+- **A plateau whose ends move apart.** On a block's corner, a segment
+  parallel to a face, one end moved along `z` and the other along
+  `−z/2`: forward −0.5, backward 1.0. The Dual reads 1.0, and −0.5 with
+  the ends swapped. `face_reads_edge`
+  (`crates/editor-core/src/eval/measure.rs`) folds a line edge's two end
+  readings the same way.
+- **An end standing on a two-face tie.** On a 90° knife, an end in the
+  bisector plane keeps the tie's tangent through the `on_segment` clamp:
+  forward 0.919, backward 0.0354, and the Dual reads 0.0354.
+- **A plateau tied only to rounding.** With the block turned (the
+  `cone_oracle` row `where_the_least_has_two_sides_it_reads_one`,
+  turn 2), the plateau's inner candidate reads an ulp below its ends,
+  wins the fold and carries its own motion, −0.2: between the two sides
+  and neither of them. Per-side `min` does not by itself settle this one,
+  since the values are not equal.

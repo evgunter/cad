@@ -32,3 +32,9 @@ deleted, and its three callers go through `k_stats::decide_positive`.
 That leaves three of the five shipped mints: `bound_side.rs`,
 `invalid_margin.rs` and `validate.rs`. `chart_region.rs` spells no
 `Indeterminate` literal outside its test module.
+
+- 2026-12-24 (tracker clean-up): `invalid_margin.rs` is gone from
+  `crates/topo/src` too. The two sites left to re-check are
+  `bound_side.rs` and `validate.rs`; the census for `topo` is still not
+  written (`geom-brep/tests/kstats_escalation_channel.rs` is the only
+  one).

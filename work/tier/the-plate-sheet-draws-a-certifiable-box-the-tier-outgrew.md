@@ -34,3 +34,5 @@ Moved from `work/issues/` to `work/tier/` on 2026-11-03, when the `work/issues/`
 - 2026-12-23 — P1, from P3: the committed sheet states a figure that is
   false by more than five orders of magnitude, and `demos/README.md` has
   to say so.
+
+**2026-12-24 (tracker clean-up):** The true figure has moved again: the plate certifies whole up to its real flip, 0.625 of the study (`m10_10_the_plates_ceiling_is_the_flip`, `crates/editor-core/tests/m10_10_pins_interval.rs`). So `tolerance.rs`'s header and stop-1 narration (0.2368 and 0.2631) are stale too, beside `plate.rs`'s `CERTIFIABLE_FRACTION`. That test already drives the ceiling, so the constant can be pinned to it.

@@ -197,40 +197,12 @@ pub(crate) fn commit_row(
     blocked: Option<&str>,
     between: impl FnOnce(&mut egui::Ui),
 ) -> Closing {
-    commit_row_as(ui, Commit::Drawn(commit.into(), blocked), between)
-}
-
-/// A form's commit as its closing row holds it.
-pub(crate) enum Commit<'a> {
-    /// The button, and why it is withheld.
-    Drawn(egui::WidgetText, Option<&'a str>),
-    /// No button, its room kept: what stands beside it stays where it
-    /// is when the commit leaves.
-    Room(egui::WidgetText),
-}
-
-/// [`commit_row`], its commit as `commit` says.
-pub(crate) fn commit_row_as(
-    ui: &mut egui::Ui,
-    commit: Commit<'_>,
-    between: impl FnOnce(&mut egui::Ui),
-) -> Closing {
     row(ui, |ui| {
-        let commit = match commit {
-            Commit::Drawn(words, blocked) => {
-                Some(gated(ui, egui::Button::new(words), blocked, None))
-            }
-            Commit::Room(words) => {
-                ui.add_visible(false, egui::Button::new(words));
-                None
-            }
-        };
+        let commit = gated(ui, egui::Button::new(commit), blocked, None);
         between(ui);
         Closing {
-            commit: commit.as_ref().is_some_and(egui::Response::clicked),
-            live: commit
-                .filter(egui::Response::enabled)
-                .map(|commit| commit.id),
+            commit: commit.clicked(),
+            live: commit.enabled().then_some(commit.id),
             cancel: ui.button(CANCEL),
         }
     })
@@ -1766,7 +1738,7 @@ struct OpenEdit {
 pub(crate) enum FieldRoom {
     /// The room a field over a number has, its literal head ahead of
     /// it ([`NumberField::room`]): a row of several fields that does
-    /// not wrap (a vector's components).
+    /// not wrap (a point's coordinates).
     Number,
     /// What the row leaves the field, where that is more than
     /// [`Self::Number`]: a row whose field is all it holds besides its
@@ -3186,7 +3158,7 @@ pub(crate) fn path_step_fields(
     let at = |i: usize| Some((state?, *forms.get(i)?));
     // **Every field says which quantity it is**, and which argument
     // it is: its role, the document's own name for it (the slot walk's
-    // order, `Node::slots`). The arms below are split further than the
+    // order, `Node::own_slots`). The arms below are split further than the
     // step's shapes would need — `line` and `fillet` both carry one
     // Length — because what a number MEANS is the thing a row has to
     // say, and a shared arm can only give two different quantities one
@@ -4635,7 +4607,7 @@ mod tests {
     };
     use crate::session::{SessionOp, ValueGestureName};
     use eframe::egui;
-    use pncad::document::{Axis3, Frame, RecipeNodeId, SlotId};
+    use pncad::document::{Frame, LineMove, RecipeNodeId, SlotId};
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
@@ -4812,8 +4784,8 @@ mod tests {
         /// `instance_ui`, which wires its three components as ONE
         /// gesture.
         FreeMove,
-        /// The value gesture's document triple over a vector slot's
-        /// three components, through [`drag_gesture_ops`] directly —
+        /// The value gesture's three components, each a document slot of
+        /// its own, through [`drag_gesture_ops`] directly —
         /// `crate::pane::properties`'s `slot_value_ui`, which reads its
         /// own text and so does not want the typed arm.
         Slot,
@@ -4886,7 +4858,7 @@ mod tests {
                         vec3_row_ops(ui, writing, (mm, over), gesture, typed, ops_ref);
                     }
                     Vocabulary::Slot => {
-                        // Three components, three SLOTS, three
+                        // Three numbers, three SLOTS, three
                         // gestures: the value drag's identity is the
                         // field, so each box spells its own triple and
                         // the sibling case is refused at the door
@@ -4899,7 +4871,7 @@ mod tests {
                                 crate::forms::FieldWriting::millimetres(),
                                 over,
                             ));
-                            let slot = SlotId::Origin(Axis3::ALL[axis]);
+                            let slot = SlotId::AxisLine(LineMove::ALL[axis]);
                             drag_gesture_ops(
                                 &widget,
                                 *component,

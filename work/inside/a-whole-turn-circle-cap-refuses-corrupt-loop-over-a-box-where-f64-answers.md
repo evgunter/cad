@@ -19,7 +19,7 @@ doors over a parameter box (a cylinder with a boxed radius or height, a
 cone frustum with its apex or top boxed, a sphere cap with its radius
 or plane boxed; boxes 1e-7 to 0.1; ε 1e-9) close each cap on ONE
 whole-turn circle. For a ray or a point query that reaches such a cap,
-`splitting::containment::loop_points` refuses
+`containment::loop_points` refuses
 `Limit(Loop(CorruptLoop))` ("a whole-turn scaffold circle"), so the
 cap's own trim (`point_in_face`) never runs over a box. Over 24,000 of
 the review's seam-adjacent rays end there. At `f64` the same bodies
@@ -44,7 +44,7 @@ sweep doors build, does not build by hand over a box (`mef` refuses its
 `EndpointEnd` certification on the boxed radius), so the review could
 not compare.
 
-**Where to look:** `crates/topo/src/splitting/containment.rs`
+**Where to look:** `crates/topo/src/containment.rs`
 `loop_points`; the review's probes, `crates/topo/tests/review_curved_straddle_probes.rs`
 on branch `boxfinish/review-curved-straddle` (commit `ec9035f4`).
 

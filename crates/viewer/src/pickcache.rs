@@ -33,9 +33,9 @@
 //! type it is built around — [`PickCache`] here, `PickIndex` there —
 //! so a reader asking how a pick WORKS opens `pickindex` and one
 //! asking when an index EXISTS opens this file. That is a description
-//! of these two modules and not a rule that decides a name:
-//! `work/view/a-module-named-for-its-spine-type-is-unfalsifiable`
-//! holds why it cannot be one.
+//! of these two modules and not a rule that decides a name: any module
+//! can be said to be named for its main type, so the rule would refuse
+//! nothing.
 //!
 //! # Why the index is not here
 //!
@@ -155,8 +155,20 @@ impl<'a> IndexInputs<'a> {
 /// (an older picture), the chrome says a build is under way
 /// (`crate::frame::progress`), and a pick made meanwhile is refused
 /// typed ([`NotIndexed`]) rather than answered from something older.
+///
+/// **An index the cache has moved past is still a picture**, and may be a
+/// newer one than the window has: in a drag every run can land before the
+/// index of the one before it is in. So it is handed on, once, to be drawn
+/// ([`PickCache::take_arrived`]), and answers no pick.
 pub struct PickCache {
-    index: Option<PickIndex>,
+    index: Option<Arc<PickIndex>>,
+    /// The newest index that came in and nobody has taken to draw
+    /// ([`PickCache::take_arrived`]): the held one, or one of an earlier
+    /// run of the same document.
+    arrived: Option<Arc<PickIndex>>,
+    /// The first run asked for since the cache last forgot: an index of
+    /// one before it is of a document that is gone.
+    since: Option<Generation>,
     /// The one attempt this cache is holding, and how far it has got.
     /// `Some` after any attempt is SUBMITTED, answered or not — which
     /// is what stops the retry loop — and dropped only by
@@ -217,6 +229,8 @@ impl core::fmt::Debug for PickCache {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
             index,
+            arrived,
+            since,
             attempt,
             error,
             seam: _,
@@ -229,7 +243,9 @@ impl core::fmt::Debug for PickCache {
             ),
             None => out.field("index", &Option::<()>::None),
         };
-        out.field("attempt", attempt)
+        out.field("arrived", &arrived.as_ref().map(|index| index.generation()))
+            .field("since", since)
+            .field("attempt", attempt)
             .field("error", error)
             .finish_non_exhaustive()
     }
@@ -277,7 +293,11 @@ pub enum IndexLanding {
     /// The build refused; the error is on the cache and will NOT be
     /// retried until the generation or δ moves.
     Refused,
-    /// The answer was for a picture the cache has moved past,
+    /// The answer was the wanted picture of an earlier run: it answers
+    /// no pick, and is there to be drawn
+    /// ([`PickCache::take_arrived`]).
+    Superseded,
+    /// The answer was for any other picture the cache has moved past,
     /// so it was dropped. Restart-without-cancel produces exactly
     /// this: the superseded build was allowed to finish.
     Stale,
@@ -288,6 +308,8 @@ impl PickCache {
     pub fn new(seam: Box<dyn IndexService>) -> Self {
         Self {
             index: None,
+            arrived: None,
+            since: None,
             attempt: None,
             error: None,
             seam,
@@ -364,6 +386,7 @@ impl PickCache {
             Some(Attempt::Asked(_) | Attempt::Answered(_)) | None => {}
         }
         self.attempt = Some(Attempt::Asked(wanted.clone()));
+        self.since.get_or_insert(generation);
         // **Dropped before the answer, not after it.** What is held
         // from here describes a run nobody is looking at any more, and
         // the one thing this cache must never do is answer a pick from
@@ -392,6 +415,33 @@ impl PickCache {
         CacheStep::Submitted
     }
 
+    /// Whether an index of `run` may still come in
+    /// ([`IndexService::builds`]).
+    pub fn builds(&self, run: Generation) -> bool {
+        self.seam.builds(run)
+    }
+
+    /// Keep `index` to be drawn, where it is the picture `wanted` of an
+    /// earlier run of this document. The newest is kept.
+    fn supersede(&mut self, index: PickIndex, wanted: &PictureKey) -> IndexLanding {
+        let of = index.generation();
+        let drawable = index.key().is_before(wanted)
+            && self.since.is_some_and(|since| since <= of)
+            && (self.arrived.as_ref()).is_none_or(|kept| kept.generation() < of);
+        if !drawable {
+            return IndexLanding::Stale;
+        }
+        self.arrived = Some(Arc::new(index));
+        IndexLanding::Superseded
+    }
+
+    /// **The newest index that came in since the last call**, for the
+    /// picture to be drawn from: the held one, or, while the wanted one is
+    /// still being built, one of an earlier run, which answers no pick.
+    pub fn take_arrived(&mut self) -> Option<Arc<PickIndex>> {
+        self.arrived.take()
+    }
+
     /// Drop everything that describes a picture: the held index, the
     /// attempt that produced it or is producing it, and its refusal.
     ///
@@ -407,30 +457,33 @@ impl PickCache {
     /// key to match on arrival, and it would install — an index of a
     /// document nobody is looking at, over a scene of a third one,
     /// with nothing running and nothing said. Dropping the attempt is
-    /// what turns that answer into [`IndexLanding::Stale`]; the other
-    /// two fields go with it because all three describe the same
-    /// vanished picture.
+    /// what turns that answer into [`IndexLanding::Stale`]; the held
+    /// index, the one still to be drawn, the first run asked for and the
+    /// refusal go with it because each describes a vanished picture.
     ///
     /// **Exhaustive by destructuring, like the walk above.** A field
-    /// added to [`PickCache`] is an unbound-pattern error here, so a
-    /// fourth thing describing the picture cannot outlive the picture
-    /// by being forgotten at the declaration and not here. `seam` is
-    /// the one `_` arm and must be: it is the service, not the
-    /// picture.
-    fn forget(&mut self) {
+    /// added to [`PickCache`] is an unbound-pattern error here, so
+    /// another thing describing the picture cannot outlive the picture
+    /// by being forgotten at the declaration and not here. The `_` arm
+    /// is the service, which outlives the picture.
+    pub(crate) fn forget(&mut self) {
         let Self {
             index,
+            arrived,
+            since,
             attempt,
             error,
             seam: _,
         } = self;
         *index = None;
+        *arrived = None;
+        *since = None;
         *attempt = None;
         *error = None;
     }
 
-    /// Take whatever the seam has finished, discarding answers for
-    /// pictures the cache has moved past.
+    /// Take whatever the seam has finished; an answer for a picture the
+    /// cache has moved past answers no pick ([`IndexLanding`]).
     ///
     /// Returns one entry per answer handled, so a caller can assert on
     /// what was discarded rather than infer it.
@@ -452,12 +505,18 @@ impl PickCache {
     /// a wrong generation is, because the document is right and only
     /// the tessellation is not.
     pub fn land(&mut self, done: IndexDone) -> IndexLanding {
-        if self.attempt.as_ref().map(Attempt::key) != Some(&done.key) {
-            return IndexLanding::Stale;
+        let wanted = self.attempt.as_ref().map(Attempt::key).cloned();
+        if wanted.as_ref() != Some(&done.key) {
+            return match (done.index, wanted) {
+                (Ok(index), Some(wanted)) => self.supersede(index, &wanted),
+                _ => IndexLanding::Stale,
+            };
         }
         self.attempt = Some(Attempt::Answered(done.key));
         match done.index {
             Ok(index) => {
+                let index = Arc::new(index);
+                self.arrived = Some(Arc::clone(&index));
                 self.index = Some(index);
                 self.error = None;
                 IndexLanding::Built
@@ -472,13 +531,19 @@ impl PickCache {
     /// The held index, if the last attempt produced one — `None` for
     /// every frame between a submit and its answer.
     pub fn index(&self) -> Option<&PickIndex> {
+        self.index.as_deref()
+    }
+
+    /// The held index, for a picture to be drawn from.
+    pub fn held(&self) -> Option<&Arc<PickIndex>> {
         self.index.as_ref()
     }
 
     /// The held index, for a whole-app row to plant a fault in.
     #[cfg(all(test, feature = "app"))]
     pub(crate) fn index_mut(&mut self) -> Option<&mut PickIndex> {
-        self.index.as_mut()
+        self.arrived = None;
+        self.index.as_mut().and_then(Arc::get_mut)
     }
 
     /// Whether a build is outstanding: the cache's own record, one of

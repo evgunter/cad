@@ -314,7 +314,7 @@ fn the_ball_room_recourse_is_followed_by_a_ball_that_fits() {
         matches!(
             err,
             BlendError::BallDoesNotFit { margin, .. }
-                if margin.predicate == sweep::blend::BlendDecision::BallRoom.key() && margin.sign == Sign::Negative
+                if margin.predicate == sweep::blend::BlendDecision::BallRoom.erased() && margin.sign == Sign::Negative
         ),
         "a ball past half the sphere does not fit, got {err:?}"
     );
@@ -339,7 +339,7 @@ fn the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent() {
                 margin,
                 refusal: KnifeRefusal::NoRoom { .. },
                 ..
-            } if margin.predicate == sweep::blend::BlendDecision::KnifeRoom.key() && margin.sign == Sign::Negative
+            } if margin.predicate == sweep::blend::BlendDecision::KnifeRoom.erased() && margin.sign == Sign::Negative
         ),
         "a ball wider than the crescent has no room, got {err:?}"
     );
@@ -748,6 +748,12 @@ fn fillet_turn_recourse_at_a_box_corner() {
 /// larger blend size, and the tolerance the ending offers.
 #[test]
 fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
+    // At the least ε the offered tolerance (its value and following it)
+    // stands down; the escalation and the other two levers still run.
+    let offers = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_corner_independence_recourse_is_followed_by_each_of_its_levers",
+    );
     let vertex = topo::VertexKey::default();
     let band = Band::linear(tol()).unwrap();
     let k = band.k();
@@ -777,6 +783,10 @@ fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
         .expect("an orthonormal corner passes");
     // A larger size, which the margin grows with.
     corner_independence(vertex, near, 2.0 * k, band).expect("the same corner at a larger size");
+    if !offers {
+        assert!(!text.contains("tighten the tolerance"), "{text}");
+        return;
+    }
     // The tolerance the ending names, at the margin's own value.
     let offered: f64 = text
         .split_once("tighten the tolerance below ")

@@ -2,8 +2,9 @@
 id: body-hash-census-misses-rename-only-duplicates
 kind: issue
 title: the body-hash duplicate census misses rename-only twins
-status: open
+status: closed
 opened: 2026-09-03
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -126,3 +127,7 @@ files the row names, since running the normalized census IS the unit.
 
 **Recommendation (orchestrator's call).** Keep open, unchanged in shape;
 add `point_width` to the instance list when a unit is cut.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It asks for a normalized-hash census over every crate to find test helpers that differ only in a name. The instances it names are one-line `width` helpers, which `crates/geom-brep/tests/shared/mod.rs` documents as kept apart on purpose. The tool would cost more than the duplicates it finds.

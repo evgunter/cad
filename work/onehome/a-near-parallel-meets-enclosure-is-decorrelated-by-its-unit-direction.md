@@ -4,6 +4,8 @@ kind: issue
 title: A near-parallel Meet's interval enclosure divides independently enclosed terms by the planes' angle
 status: open
 opened: 2026-11-18
+priority: P2
+cost: M
 ---
 
 
@@ -45,3 +47,5 @@ ways to do that:
   every other kind, which keeps f64 bit-neutral. This is
   `Real::meet_readings(first, || second)` on the frames lane's branch, not
   yet on main.
+
+- 2026-12-24 (tracker clean-up): P2, banded: interval propagation; no document is known to reach it since `meet_by_construction` claims the measured one.

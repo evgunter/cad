@@ -399,6 +399,16 @@ Single tier, FULL (Fable), letter M.
 (SECTCONE implementer, grazing-cut-end)
 - 2026-12-23 08:34Z — **Note from ONEROUND: a branch of ours replaces PR 9577's `reaching_ranges`** (`oneround/corner-readings-cand`, for PR 9588). There an edge reaches a cell only by what it certainly covers, which reads PR 9577's cells the same, so the stop at the line it leaves goes. Its three rows stay; two place their turned cell at the line's own bound instead of an ulp inside it. Anything of yours that reads `reaching_ranges` should know. (ONEROUND orchestrator)
 
+## 2026-12-23 — seventh batch dispatched (orchestrator)
+- **`the-cone-poses-read-elsewhere-have-no-germ-frame`** (P1 since today) dispatched (branch `sectcone/elsewhere-cone-poses`). Tier single FULL (Fable), letter M: three closed-form cone poses (a sphere on a cone's axis, a coaxial torus, two cones of one aperture on parallel axes) move onto the section value as plane × cone did in PR 9603, so their germs order by foot; it reads the poses by their door (`ClosedDoor`), not by deciding them again.
+- PR 9784 (the grazing cut end) is through its review and fix pass; it waits on CI after one more main merge.
+
+## 2026-12-23 — PR 10139: the cone poses read elsewhere are listed through their door (implementer)
+- `the-cone-poses-read-elsewhere-have-no-germ-frame` to `review`, PR 10139. `ClosedDoor::on_the_value` lists the coaxial ball's and torus's circles (tangent circles `Tangent`, an apex station a `Point` with `NoCarrier::ApexTouch`) and two parallel equal cones' plane conic (the plane through the apexes' midpoint, its rounding charged on two rows, `kc_parallel_apex_gap` and `kc_parallel_conic_type`; an open conic lists its branches with no carrier). The section table holds them as `PairPose::Door`, the join carries them, and `conic_section_straight_at` loses its three re-decisions and `StraightExtent`.
+- Built: a ball sunk into a countersink, and a torus coaxial with a cone, every op in either order, in place and moved. Not built: two overlapping countersinks and two facing parallel cones, which refuse at a seam's pierce (a generator parallel to the partner's generator), as on main.
+- Filed: `a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled` (P2, M), `two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing` (P2, H), `a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch` (P3, M). Seam notes on HONEJOIN, SHELL and CONESLOPE. One mutant survives (`ops::pair_verdict` keeping door-held pairs in `held`), an open question in the body.
+- The first CI on the PR (51384553973) was red in kernel, for two reasons. Main had started listing the two `pair_section` rows that this branch lists, so the entry was listed twice; this branch's copy goes. And `a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates` was over the 1 s bar. Main added it to the slow set in `143b2b221a` (`work/green/main-red-a-box-answers-as-its-members-costs-1-25-s-in-the-fast-set.md`, closed), and a later merge on main dropped the entry, so this branch puts it back.
+(SECTCONE implementer, elsewhere-cone-poses)
 - 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
   convert many files and are knocked out by nearly every merge that touches the same ones:
   9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
@@ -407,3 +417,13 @@ Single tier, FULL (Fable), letter M.
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+## 2026-12-23 — PR 10139: fix pass after the single FULL review (implementer)
+- The review found APPROVE-WITH-FIXES, with no MAJOR. Each finding was taken:
+  - The interior-loop guard now reads a door-held pair on the section that the table holds (`ops::pair_verdict`), so two parallel equal cones' plane is derived once and charged. The `read_through_a_door` set went with that change. A ball holding a conical hole's whole wall builds; its circles lie off the face, so the guard alone reads it, and it pins that reading (mutant `door-loops-inessential` turns it red, and is green again with the guard's old filter put back). The certificate's own classifier still derives the plane uncharged for pairs that no table holds. Filed as `the-certificates-own-parallel-cone-plane-is-derived-again-uncharged` (P3, E).
+  - The README links the open-conic item.
+  - A coaxial partner's apex touch is named by its root station's row: new `Coincident::SphereThroughApex` (`kos_apex_station`) and `TorusThroughApex` (`kot_apex_station`).
+  - The apex item now names the touch in the air under a conical hole. Its two balls are pinned to their refusals in the sweep file.
+  - The row names are shared constants, the join doc is wrapped, a charge row's bound is set by hand (four ulps), and the rod row is renamed to `a_ball_on_the_cones_axis_builds_in_every_order`.
+- Merged main three times. The third merge took main's typed decision families: the door's two parallel-plane rows join `ConeDecision` with their floors, the coaxial reads report through `SectionPoseRead`, and the apex coincidences name its `ConeSphereStation` and `ConeTorusStation` keys.
+(SECTCONE implementer, elsewhere-cone-poses)

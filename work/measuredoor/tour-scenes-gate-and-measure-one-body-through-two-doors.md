@@ -2,8 +2,9 @@
 id: tour-scenes-gate-and-measure-one-body-through-two-doors
 kind: issue
 title: tour scenes gate a body and measure it through two doors, the spelling the certificate door exists to replace
-status: open
+status: closed
 opened: 2026-09-24
+closed: 2026-12-24
 ---
 
 
@@ -40,3 +41,7 @@ certificate, as `run_body` does) or a deliberate demonstration of the
 separate doors is the owner's call.
 
 Moved from `work/issues/` to `work/measuredoor/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `mass-properties-on-a-finished-body-reruns-the-quadrature-its-finish-holds`
+
+The scenes now measure through `booleans::at_rest`, a finished body, so what they re-pay is exactly what that row's change to `mass_properties` removes.

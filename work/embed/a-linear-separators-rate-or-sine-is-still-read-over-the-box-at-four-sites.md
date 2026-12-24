@@ -2,8 +2,9 @@
 id: a-linear-separators-rate-or-sine-is-still-read-over-the-box-at-four-sites
 kind: issue
 title: On a spline chart, two sites in topo::injective (the corner's mixed sine and the second-order curving) still read a linear separator over the interval box; the other two of the four now read through rates_on
-status: open
+status: closed
 opened: 2026-12-09
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -68,3 +69,7 @@ it. In `crates/topo/src/injective.rs`:
 
 What remains is that spline residue, and the measurement this row asked
 for on the apex census, which was not taken.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient`
+
+`a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient` now carries this finding, its evidence and what its fix needs.

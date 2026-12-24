@@ -18,4 +18,4 @@ Filed by the ONEROUND orchestrator (2026-11-19) from the two designers who weigh
 
 **Candidates, neither chosen.** (a) The only way to make a value stood by a map is a constructor that asks, which retires the list and the paragraph for one more read per operation under a frame. (b) A gate on the class. Both designers leaned to (a) and both were unsure, for one reason: its cost on the box-scalar lanes is unmeasured, and they report PR 7088 as saying the placing door's ask starved `m10_3_driver_interval`'s `a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined` (also not re-checked). Measure that first.
 
-Related: `a-gathers-box-ask-reads-each-image-in-its-computing-frame`, `an-operation-over-far-apart-copies-has-no-conditioned-computing-frame`.
+Related: `an-operation-over-far-apart-copies-has-no-conditioned-computing-frame`.

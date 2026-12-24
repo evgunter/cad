@@ -2,8 +2,9 @@
 id: a-definite-outcome-is-a-sign-whose-zero-its-doc-excludes
 kind: issue
 title: ShapeOutcome::Definite and SampleOutcome::Definite hold a Sign whose doc says definite non-zero (candidates by doc only)
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -28,3 +29,7 @@ row 0 is a two-valued payload (`geom_core::NonzeroSign`); where a
 decided `Zero` does reach it (a definite decision of zero is a
 definite outcome in the K stream's vocabulary), the doc is what is
 wrong, and says so.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Traced: neither doc is wrong. `sym::report::record` gives a decided Zero its own arm (`ShapeOutcome::NumericZero`) before `Definite`, so `Definite` holds only a non-zero sign, as its doc says. `k_stats::SampleOutcome::Definite` holds any decided sign, Zero among them, and its doc says "A definite sign" and no more.

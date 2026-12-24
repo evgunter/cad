@@ -31,3 +31,7 @@ reads no spline edge. The row pins the refusal for B3.
 Settles when the quadric closing winds a run with a marched edge (the
 path parity reading the spline edge's crossings), and B3 builds to its
 volume.
+
+## Merged from `a-quadric-or-wall-ring-closing-refuses-a-spline-run-edge-it-may-read` (2026-12-24)
+
+The same guard, filed before a witness was known: `boolean::join::ring_run_sign` refuses a spline run edge on the `Quadric` closing (a sphere, cone or torus face) and on the `Wall` closing, before any winding is read. The carried closing already reads such an edge through `SplineArc::of_edge`, and `chord_join::path_island_winding` reads one on a sphere and a torus, so the `Quadric` closing may only need the guard narrowed. The `Wall` closing is `chart-island-winding-is-a-second-reader-of-a-spline-walls-island-side`.

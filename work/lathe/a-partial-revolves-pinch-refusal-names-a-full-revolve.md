@@ -2,8 +2,9 @@
 id: a-partial-revolves-pinch-refusal-names-a-full-revolve
 kind: issue
 title: A partial revolve of an arc running cusp to cusp refuses with the full revolve's pinch sentence, whose recourse is the partial revolve it already is
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -30,3 +31,7 @@ is the input as written. The arc-arm site wants its own sentence (the
 arc runs from its circle's cusp on the axis round to it again, so its
 face pinches there however far it turns; recourse: end the arc short
 of the cusp, or move the circle clear of the axis), or its own variant.
+
+## Closed (2026-12-24, tracker clean-up): merged into `carve-refusals-short-of-the-shape-guard`
+
+One change would do both; what this row asks for is carried under its own heading in `carve-refusals-short-of-the-shape-guard`.

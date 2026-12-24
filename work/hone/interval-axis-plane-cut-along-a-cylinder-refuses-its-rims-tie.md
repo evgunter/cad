@@ -2,8 +2,9 @@
 id: interval-axis-plane-cut-along-a-cylinder-refuses-its-rims-tie
 kind: issue
 title: plane_section at Interval refuses OrderEscalated (split_join_order_u) on an axis-plane cut along a cylinder's axis: the two rims' crossings share y in truth
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -52,3 +53,7 @@ forbids). The oblique frame's own residual is
 - Moved to HONEPOSE (`work/honepose/`) by `git mv`, id and body unchanged: the P2 track opened for in-band refusals at measured poses: a reading that lands in band where the pose is not near a decision. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPOSE to HONE on 2026-11-20, by `git mv`, when HONEPOSE merged into HONE: HONEPOSE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `interval-oblique-join-frame-ties-on-its-own-circles`
+
+One lane would do both in one change. What this row asks is carried there.

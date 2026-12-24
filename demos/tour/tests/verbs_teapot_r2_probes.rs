@@ -178,6 +178,7 @@ fn r2_my_own_revolve_opens_at_a_chart_they_never_touch() {
         0.021,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("shell_open returns a body")
     .body;
@@ -239,6 +240,7 @@ fn r2_revolved_tube_separates_seam_from_axis() {
         0.05,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!(
             "[r2-2] REFUSED: {e_at}",
@@ -302,6 +304,7 @@ fn r2_partial_revolve_one_cap_face() {
             .expect("a finished operand"),
         0.05,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!("[r2-3] SEALED refuses: {}", offset_refusal(&e)),
         Ok(pncad::topo::Shelled { body: b, .. }) => println!(
@@ -317,6 +320,7 @@ fn r2_partial_revolve_one_cap_face() {
             0.05,
             &chart,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         ) {
             Err(e) => println!(
                 "[r2-3] OPEN refuses: {e_at}",
@@ -364,6 +368,7 @@ fn r2_ring_anatomy_on_a_drum() {
         t,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the drum opens")
     .body;
@@ -485,6 +490,7 @@ fn r2_box_control_is_right() {
         t,
         &top,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("a box opens at its top")
     .body;
@@ -584,6 +590,7 @@ fn r2_oblique_plane_prisms_outside_their_table() {
                 .expect("a finished operand"),
             0.02,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         ) {
             Err(e) => println!("[r2-6] {what}: REFUSES {}", offset_refusal(&e)),
             Ok(pncad::topo::Shelled { body: h, .. }) => println!(
@@ -624,6 +631,7 @@ fn r2_tangent_bullet_which_door() {
             .expect("a finished operand"),
         1.0 / 128.0,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!("[r2-7] bullet: {}", offset_refusal(&e)),
         Ok(pncad::topo::Shelled { body: h, .. }) => {
@@ -661,6 +669,7 @@ fn r2_tangent_bullet_which_door() {
         &pncad::topo::finish(pncad::topo::Built::of(b2.clone()), tol).expect("a finished operand"),
         1.0 / 128.0,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     ) {
         Err(e) => println!(
             "[r2-7] NON-tangent dome (Center arc): {}",
@@ -720,6 +729,7 @@ fn r2_acceptance_corpus_sits_inside_the_class() {
                 .expect("a finished operand"),
             t,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         ) {
             Ok(pncad::topo::Shelled { body: h, .. }) => println!(
                 "[r2-8] {what} hollows (shells {}, genus {})",
@@ -843,6 +853,7 @@ fn r2_annular_mouth_anatomy() {
             .expect("a finished operand"),
         t,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the tube hollows")
     .body;
@@ -864,6 +875,7 @@ fn r2_annular_mouth_anatomy() {
         t,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the tube opens")
     .body;
@@ -928,6 +940,7 @@ fn r2_a_sealed_hollow_pot_round_trips_through_step() {
         &pncad::topo::finish(pncad::topo::Built::of(pot.clone()), tol).expect("a finished operand"),
         0.1,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("hollows")
     .body;
@@ -1006,6 +1019,7 @@ fn r2_the_scene_numbers() {
             .expect("a finished operand"),
         wall,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the pot hollows")
     .body;

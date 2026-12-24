@@ -1,6 +1,6 @@
 //! **The tour's rational walls against themselves**
 //! (`work/clear/rect-jet-forms-the-rational-derivative-in-the-absolute-frame.md`):
-//! `lily_leaf_a`'s lens blade and the Klein loop are lofted and swept
+//! `lily_leaf_a`'s lens blade and the rim-tangent loft are lofted and swept
 //! over rational section arcs, so the injectivity question's monotone
 //! arm reads each wall through a rational net's derivative over a cell
 //! (`NurbsSurface::rect_jet`). Each wall against itself holds within the
@@ -10,7 +10,7 @@
 
 use std::time::Instant;
 
-use demo_tour::klein::bottle;
+use crate::common::rim_tangent_loft::rim_tangent_loft;
 use demo_tour::lily::{leaf_a, leaf_a_plan};
 use demo_tour::scalar::Scalar;
 use pncad::geom_core::test_support::RawEnds as _;
@@ -99,8 +99,8 @@ fn class<W>(verdict: &BoundVerdict<W>) -> &'static str {
     }
 }
 
-/// At `f64`; at `Interval` the blade does not build, as the Klein
-/// loop's row below says. The `Interval` twin of its walls is
+/// At `f64`; at `Interval` the blade does not build, as the
+/// rim-tangent loft's row below says. The `Interval` twin of its walls is
 /// `self_intersection_proves_injectivity`'s lens walls row, on the `f64`
 /// body's carriers held as points.
 #[test]
@@ -121,18 +121,21 @@ fn refuses_its_carrier_weights<R>(build: impl FnOnce() -> R + std::panic::Unwind
         .is_some_and(|m| m.contains("CarrierWeightNotAPoint"))
 }
 
-/// At `f64`. At `Interval` the loop does not build: its arc section's
+/// At `f64`. At `Interval` the loft does not build: its arc section's
 /// carrier weights are not points, which
 /// `work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`
 /// owns; the refusal is pinned, so the row goes red when that lands and
 /// the `Interval` walls can be asked.
 #[test]
-fn the_klein_loops_walls_hold_against_themselves() {
-    each_wall_holds("the Klein loop", &bottle::<f64>(tol()).top.into_body());
-    let refused = refuses_its_carrier_weights(|| bottle::<Interval>(tol()));
+fn the_rim_tangent_lofts_walls_hold_against_themselves() {
+    each_wall_holds(
+        "the rim-tangent loft",
+        &rim_tangent_loft::<f64>(tol()).into_body(),
+    );
+    let refused = refuses_its_carrier_weights(|| rim_tangent_loft::<Interval>(tol()));
     assert!(
         refused,
-        "the Klein loop at Interval refuses its arc section's carrier weights; once it builds, \
+        "the rim-tangent loft at Interval refuses its arc section's carrier weights; once it builds, \
          ask its walls here"
     );
 }
@@ -209,7 +212,7 @@ fn the_lily_blade_moved_off_the_origin_reads_its_walls_alike() {
     }
 }
 
-/// **The whole bodies**, reported: `lily_leaf_a` and the Klein loop, each
+/// **The whole bodies**, reported: `lily_leaf_a` and the rim-tangent loft, each
 /// against itself at the default budget, at `f64` (neither builds at
 /// `Interval`, as the wall rows say). A report for the injectivity price
 /// row (`work/clear/injectivity-price-on-tour-lofts-exceeds-the-pair-budget.md`),
@@ -235,5 +238,8 @@ fn whole_bodies() {
         );
     }
     report("lily_leaf_a", &leaf_a::<f64>(leaf_a_plan(), tol()));
-    report("the Klein loop", &bottle::<f64>(tol()).top.into_body());
+    report(
+        "the rim-tangent loft",
+        &rim_tangent_loft::<f64>(tol()).into_body(),
+    );
 }

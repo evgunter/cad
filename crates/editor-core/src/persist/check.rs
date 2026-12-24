@@ -240,6 +240,11 @@ pub(crate) enum Walk {
     /// refused typed at evaluation. A step argument's kind is
     /// [`Walk::SlotRead`]'s, not a second spelling here.
     Program,
+    /// [`first_line_fault`] over the lines of profiles and the revolves
+    /// that turn about them ([`crate::LineFault`]): the predicates the
+    /// edit door asks of a revolve it writes. After [`Walk::Program`],
+    /// whose lattice says which pieces a program draws.
+    Line,
     /// [`validate_snapshot`] over the document's structural invariants
     /// — the ones `apply` maintains, re-checked because a parsed
     /// snapshot is not trusted and an in-memory one can be corrupted
@@ -260,7 +265,7 @@ impl Walk {
     /// Every walk, in the order [`validate_document`] runs them —
     /// which it runs them BY, so this is the order rather than a
     /// description of it.
-    pub(crate) const ORDER: [Walk; 16] = [
+    pub(crate) const ORDER: [Walk; 17] = [
         Walk::NonFinite,
         Walk::Distribution,
         Walk::DisplayUnit,
@@ -275,6 +280,7 @@ impl Walk {
         Walk::PayloadRead,
         Walk::OperandRead,
         Walk::Program,
+        Walk::Line,
         Walk::Snapshot,
         Walk::UnnamedReader,
     ];
@@ -345,6 +351,7 @@ impl Walk {
                     refusal: Box::new(refusal),
                 }
             }),
+            Walk::Line => first_line_fault(snapshot).map(super::PersistError::Snapshot),
             Walk::Snapshot => validate_snapshot(snapshot)
                 .err()
                 .map(super::PersistError::Snapshot),
@@ -685,6 +692,27 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     })
 }
+
+/// The first line of a profile, in id order, no door could have written,
+/// then the first revolve whose line is not in its profile's coordinates
+/// ([`Walk::Line`]). A line along a piece whose step was dropped since
+/// loads, and refuses at evaluation.
+fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
+    let shape = snapshot.vars.iter().find_map(|(&id, var)| {
+        Some(SnapshotError::LineShape {
+            var: snapshot.spoken_var(id),
+            fault: snapshot.line_shape_fault(var.def().pose2()?)?,
+        })
+    });
+    shape.or_else(|| {
+        let (id, fault) = snapshot.first_line_fault()?;
+        Some(SnapshotError::AxisLine {
+            node: snapshot.spoken(id),
+            fault,
+        })
+    })
+}
+
 /// The first selection, in id order, no door could have written
 /// ([`Walk::Selection`]).
 fn first_selection_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
@@ -1435,6 +1463,22 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::pose::PoseFault,
     },
+    /// A line of a profile no door could have written
+    /// ([`crate::LineFault`]).
+    LineShape {
+        /// The line's variable.
+        var: SpokenVar,
+        /// Why.
+        fault: crate::LineFault,
+    },
+    /// A revolve whose line is not in its profile's coordinates — the edit
+    /// doors' [`crate::EditError::AxisLine`].
+    AxisLine {
+        /// The revolve.
+        node: SpokenNode,
+        /// Why.
+        fault: crate::LineFault,
+    },
     /// A selection whose body read no door could have written.
     SelectionBody {
         /// The selection.
@@ -1869,6 +1913,26 @@ impl crate::Say for SnapshotError {
                 f,
                 by.var(var),
                 " is not a pose a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::LineShape { var, fault } => say!(
+                f,
+                by.var(var),
+                " is not a line of a profile a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::AxisLine { node, fault } => say!(
+                f,
+                by.mention(node),
+                " cannot turn about its line: ",
                 Said(fault, by),
                 format_args!(
                     ". {}",
@@ -2426,46 +2490,19 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // Every `StableName` the document holds, in ONE pass over the
     // carrier enumeration rather than a payload walk inside the node
     // loop above and a store walk down here, hundreds of lines apart
-    // and neither reading as half of one list. An id the mint log lacks
-    // inside a mate side, a fillet selection or an appearance key is
-    // as corrupt as one anywhere else, and as unrepairable
-    // by `Rebind` (whose source door refuses a never-minted id) if it
-    // loads. A carrier added to `Carrier` is checked here without
-    // being remembered into this door.
-    let holds_instance = doc.holds_instance();
+    // and neither reading as half of one list. A carrier added to
+    // `Carrier` is checked here without being remembered into this door.
     for carrier in doc.name_carriers() {
-        // A name read where an instance is may be its part's, or carry
-        // its part's at any depth, spelled in ids this mint log never
-        // held: the copy carries its part's names verbatim, and an
-        // operation over the copy carries them inside its own. Such a
-        // level is let through, and only it ([`Doc::part_spelled`], the
-        // edit doors' one predicate); every level around it is this
-        // document's and is held to every rule below, level by level as
-        // the edit doors hold it (`edit::check_name_steps`). "Where an
-        // instance is" is theirs too: for a selection or a store key, a
-        // body that reaches one; for a payload name (an instance
-        // record's outer among them), a document that holds one.
-        let parted = match carrier {
-            NameCarrier::Store { body, .. } => doc.reaches_instance(body),
-            NameCarrier::Select { var, .. } => doc
-                .selection(var)
-                .is_some_and(|select| doc.reaches_instance(select.body.read)),
-            NameCarrier::Payload { .. } => holds_instance,
-        };
-        let part = |n: &crate::names::StableName| doc.part_spelled(parted, n);
-        if part(carrier.name()) {
-            continue;
-        }
-        // The ids the name spells in this document: every level's, but
-        // a part's where an instance is (`part`, constantly false
-        // elsewhere). One walk for both (`StableName::spelled_outside`),
-        // so the two cannot read different embedded names.
-        let spelled = carrier.name().spelled_outside(&part);
-        let (nodes, reads, steps) = (spelled.nodes, spelled.reads, spelled.steps);
-        for n in nodes {
-            check_id(n)?;
-        }
-        // And every read it carries, against the mint log: the entity
+        // A level spelled in a part's ids is let through, and only it
+        // ([`crate::doc::ReadIn`], the edit doors' one question), whether
+        // or not the part's copy is still here: a node the mint log lacks
+        // is a part's, and what reads its name says so. Every level around
+        // it is this document's and is held to every rule below, level by
+        // level as the edit doors hold it (`edit::check_name_steps`).
+        let spelled = doc.read_of(carrier).spells(carrier.name());
+        let steps = spelled.steps();
+        let reads = spelled.reads;
+        // Every read it carries, against the mint log: the entity
         // derives from that input, and a read is an id no embedded name
         // states.
         // An appearance key's body read is one too (NAMES N1, the scope).
@@ -2628,6 +2665,7 @@ mod tests {
             OutputSignature,
             Selection,
             Pose,
+            Line,
             DefinitionRead,
             ObservedRead,
             DefinitionCycle,
@@ -2653,6 +2691,7 @@ mod tests {
             | Walk::OutputSignature
             | Walk::Selection
             | Walk::Pose
+            | Walk::Line
             | Walk::DefinitionRead
             | Walk::ObservedRead
             | Walk::DefinitionCycle
@@ -2684,6 +2723,8 @@ mod tests {
             SelectionShape,
             SelectionBody,
             PoseShape,
+            LineShape,
+            AxisLine,
             ReadCycle,
             WitnessSite,
             WitnessOnMissingNode,
@@ -2736,6 +2777,7 @@ mod tests {
                 Walk::Selection
             }
             SnapshotError::PoseShape { .. } => Walk::Pose,
+            SnapshotError::LineShape { .. } | SnapshotError::AxisLine { .. } => Walk::Line,
             // An operand's kind is the operand walk's; the expression
             // walks raise the rest, and the slot walk runs first.
             SnapshotError::SlotVarKind {
@@ -2882,6 +2924,16 @@ mod tests {
             SnapshotError::PoseShape {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
                 fault: crate::pose::PoseFault::DoubleFlip,
+            },
+            SnapshotError::LineShape {
+                var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
+                fault: crate::LineFault::Unminted {
+                    step: crate::StepId::new(0, 8),
+                },
+            },
+            SnapshotError::AxisLine {
+                node: node(),
+                fault: crate::LineFault::OtherCoordinates { of: at(9).id() },
             },
             SnapshotError::ReadCycle { at: at(9) },
             SnapshotError::WitnessSite { node: node() },
@@ -3377,9 +3429,9 @@ mod tests {
     /// needs in-crate reach for the same reason.
     ///
     /// The twin on the payload side is
-    /// `asm_r2a_mate_solve::row6i_the_load_check_refuses_a_mate_head_the_mint_never_minted`.
+    /// `asm_r2a_mate_solve::row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded`.
     #[test]
-    fn rv_an_appearance_key_the_mint_never_minted_refuses_typed() {
+    fn rv_an_appearance_key_read_in_a_body_the_mint_never_minted_refuses_typed() {
         let mut doc = ProfileDoc::empty_derived("rv-store-id", Tol::witness());
         assert!(
             doc.mint.log().is_empty(),
@@ -3393,10 +3445,12 @@ mod tests {
             crate::appearance::AppearanceRecord::default(),
         );
         match save(&doc, Tol::witness()) {
-            Err(PersistError::Snapshot(SnapshotError::NodeNotMinted { id })) => {
-                assert_eq!(id, crate::SpokenNode::absent(RecipeNodeId::new(0, 7)));
+            Err(PersistError::Snapshot(SnapshotError::NameReadNotMinted { read, .. })) => {
+                assert_eq!(read, crate::VarId::new(0, 1));
             }
-            other => panic!("an appearance key the mint never minted must refuse, got {other:?}"),
+            other => panic!(
+                "an appearance key in a body the mint never minted must refuse, got {other:?}"
+            ),
         }
     }
 }

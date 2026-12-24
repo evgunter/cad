@@ -529,7 +529,12 @@ fn a_count_disagreement_blocks_the_ray_and_says_so() {
             assert!(text.contains(&want), "{want}: {text}");
         }
         let census = crate::census::Undecided::of_point_in_solid(&e).what();
-        let at_rest = crate::validate::classify_point_in_solid(&e).1.into_owned();
+        let at_rest = crate::validate::classify_point_in_solid(
+            &e,
+            geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
+        )
+        .1
+        .into_owned();
         for (door, ending) in [
             ("solid", text.as_str()),
             ("census", census),
