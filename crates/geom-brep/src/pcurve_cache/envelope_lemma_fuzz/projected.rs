@@ -286,8 +286,7 @@ fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
 
 /// A seed whose draws hold a torus spline the `Interval` certificate
 /// reaches at ε 1e-12 only on the chart as stored: on its frame squared
-/// again ([`super::super::orthonormal_chart`]) it escalates
-/// `pcurve_envelope`.
+/// again it escalates `pcurve_envelope`.
 const EXACTNESS_WIDE_FRAME_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
 
 /// **The exactness sweep at the seed that draws the width an enclosure
@@ -1476,8 +1475,8 @@ fn a_line_near_a_ruling_certifies_and_its_envelope_dominates() {
 }
 
 /// A seed whose draws hold a line the `Interval` certificate reaches at
-/// ε 1e-12 only on the chart as stored: on its frame squared again
-/// ([`super::super::orthonormal_chart`]) it escalates `pcurve_envelope`.
+/// ε 1e-12 only on the chart as stored: on its frame squared again it
+/// escalates `pcurve_envelope`.
 const LINE_WIDE_FRAME_SEED: u64 = 0x2464_932a_c03c_aa76;
 
 /// **The line-near-a-ruling sweep at the seed that draws the width an
@@ -2487,19 +2486,18 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
     let FramedCarrier::Net(net) = &image.carrier else {
         unreachable!("a spline carrier")
     };
-    let twin = super::super::orthonormal_chart(&cylinder);
     let hull = lane
         .projected_hull(
             &image,
             net,
-            &twin,
+            &cylinder,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
             &[],
         )
         .unwrap();
     let edge = (0.0, 0.5);
     let read = |hull: &super::super::projected::ProjectedHull| {
-        super::super::projected::net_incidence(hull, edge, image.chart.locus(), &twin, 0.0, b)
+        super::super::projected::net_incidence(hull, edge, image.chart.locus(), &cylinder, 0.0, b)
     };
     let (clean, _) = read(&hull).expect("the clean hull");
     assert!(clean <= b.zero(), "{clean:e}");
@@ -2537,12 +2535,11 @@ fn an_uncertified_sector_bound_escalates() {
     let FramedCarrier::Net(net) = &image.carrier else {
         unreachable!("a spline carrier")
     };
-    let twin = super::super::orthonormal_chart(&torus);
     let hull = lane
         .projected_hull(
             &image,
             net,
-            &twin,
+            &torus,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
             &[],
         )
@@ -2608,12 +2605,11 @@ fn the_hull_lane_reads_an_uncertified_control_as_escalating() {
     )
     .unwrap();
     image.carrier = FramedCarrier::Net(Arc::new(corrupt.clone()));
-    let twin = super::super::orthonormal_chart(&torus);
     let hull = lane
         .projected_hull(
             &image,
             &corrupt,
-            &twin,
+            &torus,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
             &[],
         )
@@ -2665,12 +2661,11 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
     )
     .unwrap();
     image.carrier = FramedCarrier::Net(Arc::new(corrupt.clone()));
-    let twin = super::super::orthonormal_chart(&cylinder);
     let hull = lane
         .projected_hull(
             &image,
             &corrupt,
-            &twin,
+            &cylinder,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
             &[],
         )

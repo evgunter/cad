@@ -4,7 +4,7 @@ kind: issue
 title: A margin that dips into the band between an edge's ends is refused, though the edge is a crease to within ε
 status: open
 opened: 2026-12-23
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -21,4 +21,18 @@ refuses more than the rule does.
 down from its vertex. A dip between the ends has no vertex, and a
 station that reads smooth there does not tell a dip from a stretch of
 real tangency. Reading it needs a bound on how far the faces lean across
-the dip. No body that needs it is known.
+the dip. An ordinary
+one needs it, below.
+
+**A square lofted to a circle and back to a square needs it** (2026-12-24,
+measured on `loftmatch/turning-seam-build`). At v-degree 2, on each of the
+four seams, the sine of the dihedral goes 0.97, 0 at the middle section, and
+0.97 again (radius 1 between squares of side 2; the same at radius 0.5 and
+1.3). Both walls' normals stay clear of zero and aligned. The walls lie flat
+at one point, where the circle's own joint is smooth, and come back to the
+same side. Tier 3 refuses it as `MixedDihedral`. The vertex of PR 10571 is no
+cure: such a crease has not changed, and has no vertex there
+(`crates/geom-brep/README.md`, C7). Any smooth loft through a section whose
+joint is smooth, between sections with corners there, is of this shape.
+Raised from P3 to P1 on this: it is a verb refusing the next loft that a
+person tries. (LOFTMATCH orchestrator)

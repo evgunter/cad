@@ -2,8 +2,9 @@
 id: the-plane-split-reads-no-crossing-of-a-spline-edge
 kind: issue
 title: The plane split refuses a spline edge its box cannot clear (CurvedEdgeUnsupported) though the ring-composite arm finds its crossings
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -28,3 +29,10 @@ inserts a conic's.
 ## Slate triage
 
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). PARTING holds the parting's reading of edges lying in faces and the cuts on spline faces; id and body unchanged. (CLEAVE orchestrator)
+
+## Closed (2026-12-24)
+
+By `sectarms/a-plane-splits-no-loft-its-wall-reaches`: the gate passes
+every edge carrier and `insert_crossings` cuts a spline edge at each
+crossing `geom_brep::curve_face::cross` finds.
+`SplitReduceError::CurvedEdgeUnsupported` is gone.
