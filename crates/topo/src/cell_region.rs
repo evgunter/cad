@@ -775,9 +775,9 @@ impl EdgeErrors {
     ) -> Self {
         let certificate = T::held(curve.certificate());
         let lifted = geom_core::scalar_map::Reads::read_brackets(surface);
-        // Whether the edge's certificate took this reading: its support is
-        // this edge, its carrier as stored (a periodic spline's whole loop),
-        // and this face, value for value, at this band.
+        // Whether the edge's certificate took this reading: it covers this
+        // edge, its carrier as stored (a periodic spline's whole loop), on
+        // this face, value for value, at this band.
         let own = certificate.locus().is_some_and(|locus| {
             let [s1, s2] = locus.pair();
             [[surface, s2], [s1, surface]]

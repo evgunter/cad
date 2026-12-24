@@ -7486,9 +7486,14 @@ impl<T: Decide> PcurveCache<T> {
         };
         crate::locus_certificate::read_or_derive(
             Certified::Row,
-            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some())),
+            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some()))
+                .map(|(held, recorded)| crate::locus_certificate::Held::own(held, recorded)),
             derive,
-            PcurveCertificate::same_as,
+            |held| match derive() {
+                Ok(again) if held.same_as(&again) => None,
+                Ok(_) => Some("another certificate".to_owned()),
+                Err(_) => Some("a refusal".to_owned()),
+            },
         )
     }
 }

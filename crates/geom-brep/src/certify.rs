@@ -9,8 +9,8 @@
 //! typed [`CertifyError`] (operation-time enforcement, D4 ¶3). The
 //! tier-3 validator runs the same checks at rest
 //! ([`EdgeCurve::recertify`]), reading check 6's locus certificate where
-//! its support is the edge's as it stands
-//! ([`crate::LocusCertificate`]).
+//! it covers the edge as it stands
+//! ([`crate::LocusCertificate::covers`]).
 //!
 //! # The deterministic sampling schedule (D9)
 //!
@@ -2668,7 +2668,8 @@ impl<T: Real> EdgeCurveSpec<T> {
 /// where it ran. Byte-identical across
 /// replays of the same construction (D9) — under test via its `Debug`
 /// form, which prints the schedule, the residual and a bound that is
-/// not zero: the locus is a function of the edge's carrier, interval, surfaces and band.
+/// not zero. The locus is left out: it is the proof of a curve the edge
+/// lies on, whichever one covered the edge, and no number of the edge's.
 #[derive(Clone)]
 pub struct Certificate<T: Real> {
     /// The sample count of the schedule that ran ([`CERT_SAMPLES`]).
@@ -2910,7 +2911,7 @@ impl<T: Decide> EdgeCurve<T> {
     /// `band`. A certifying scalar mints the edge's spec again
     /// ([`EdgeCurve::restated_spec`]) and runs every check over it, as
     /// [`EdgeCurve::recertify_stated`] does, reading the edge's own
-    /// locus certificate where its support is unchanged; a scalar that
+    /// locus certificate where it still covers the edge; a scalar that
     /// never certifies runs nothing.
     ///
     /// # Errors
@@ -3350,9 +3351,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// [`CertifyError::StatedInterval`] — an arc minted at a coarser band,
     /// whose headroom to a full turn that band read as zero, reads past
     /// one at a finer band. Check 6 reads the locus of the edge's own
-    /// certificate ([`Certificate::locus`]) where its support is the
-    /// edge's as it stands at `band`, and derives it again otherwise; every
-    /// other check runs.
+    /// certificate ([`Certificate::locus`]) where it covers the edge as it
+    /// stands at `band` ([`LocusCertificate::covers`]: one curve, pair and
+    /// band, over a span that holds the edge's interval), and derives it
+    /// again otherwise; every other check runs.
     ///
     /// # Errors
     ///
@@ -4718,10 +4720,12 @@ impl<T: Real> EdgeCurve<T> {
     /// the description and its carrier at the schedule's parameters, and
     /// the turn is the interval against one period. An isometry keeps
     /// both. The certificate's locus ([`Certificate::locus`]) keeps its
-    /// own support, this edge's carrier, interval and surfaces: check 6
-    /// reads it only where that support is the image's by value, and
-    /// derives the image's again wherever the map moved it. Under a stretch the schedule's parameters are the same
-    /// points, read on the stretched parameter, so both are the image's.
+    /// own support, the curve and surfaces it was proved on and the span
+    /// first proved: check 6 reads it only where that covers the image by
+    /// value ([`LocusCertificate::covers`]), and derives the image's again
+    /// wherever the map moved it. Under a stretch the schedule's
+    /// parameters are the same points, read on the stretched parameter, so
+    /// both are the image's.
     /// That holds only where the arguments are this edge's data under one
     /// isometry, or under the family of isometries a boxed motion
     /// encloses: then the data encloses the edge's image under each
@@ -6464,12 +6468,14 @@ fn mint_refusal<T: Real>(
 
 /// **A periodic carrier's clamped view over `span`**, as the carrier a
 /// reader reads ([`geom::PeriodicNurbs3::clamped_view`]); `None` for
-/// every other kind.
+/// every other kind, which is read as it is stored. The one cutter: an
+/// edge's checks, a search's limbs and a certificate proved again read a
+/// carrier over a span through it, so they read one net.
 ///
 /// # Errors
 ///
 /// [`CertifyError::PeriodicView`] where the span has no view.
-fn reading_of<T: SpanLocate>(
+pub(crate) fn reading_of<T: SpanLocate>(
     carrier: &Curve3<T>,
     span: (T, T),
 ) -> Result<Option<Curve3<T>>, CertifyError> {
@@ -7216,8 +7222,15 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 (surf1, surf2)
             };
             Some(
-                LocusCertificate::of_edge(kept, stored, (t0, t1), [surf1, surf2], band, lane)
-                    .map_err(CertifyError::AnalyticRung3)?,
+                LocusCertificate::of_edge(
+                    kept,
+                    (stored, &spec.carrier),
+                    (t0, t1),
+                    [surf1, surf2],
+                    band,
+                    lane,
+                )
+                .map_err(CertifyError::AnalyticRung3)?,
             )
         }
         _ => None,

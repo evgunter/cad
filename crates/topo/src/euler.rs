@@ -4304,9 +4304,9 @@ impl<T: Decide> Body<T> {
     /// certificate is still true of the edge it is about to make —
     /// through [`EdgeCurve::recertify`], the same door `split_edge`
     /// certifies its children through, which runs every check again and
-    /// reads the edge's locus certificate only where its support is the
-    /// edge's as it stands. Where it holds the certificate
-    /// is carried untouched (the coincident-point case: no endpoint
+    /// reads the edge's locus certificate only where that covers the edge
+    /// as it stands ([`geom_brep::LocusCertificate::covers`]). Where it
+    /// holds the certificate is carried untouched (the coincident-point case: no endpoint
     /// moved, so nothing is re-minted and no byte changes); where it
     /// fails because of the move the operator refuses
     /// [`EulerOpError::RebasedCarrier`] naming the edge.
