@@ -1,0 +1,106 @@
+//! **A joint a hair off tangent comes back as the row it was written
+//! from.** A line into an arc whose corners were rounded meets it at an
+//! angle that decides neither a crossing nor a tangency. A native body
+//! states the row both walls share there and is certified on it by incidence
+//! alone (DESIGN `[edges]`), and its file reads back as the same.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_brep::{CurveSelector, EdgeDescription};
+use geom_core::{Arc2, Point2, Tol, Vec2};
+use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
+use step_import::{ImportOptions, StepImport};
+use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
+use topo::{AtRestBody, Body};
+
+/// A line up into an arc of radius 1 through 0.7 rad, and two lines home,
+/// `x` off the axis: the line leans off the arc's tangent by `lean`.
+fn sketch(lean: f64, x: f64, tol: Tol) -> ValidatedProfile<f64> {
+    let (l, r, s) = (0.5_f64, 1.0_f64, 0.7_f64);
+    let joint = Point2::new(x, l);
+    let centre = Point2::new(x - r, l);
+    let far = Point2::new(centre.x + r * s.cos(), centre.y + r * s.sin());
+    Profile::new(
+        SketchPlane::xy(),
+        vec![ProfileLoop::new(vec![
+            (Point2::new(x + l * lean, 0.0), Segment::Line),
+            (
+                joint,
+                Segment::Arc(Arc2 {
+                    centre,
+                    radius: r,
+                    sweep: s,
+                }),
+            ),
+            (far, Segment::Line),
+            (Point2::new(far.x - 0.3, 0.0), Segment::Line),
+        ])],
+    )
+    .validate(tol)
+    .expect("the sketch validates")
+}
+
+/// How many edges of `body` state a row of both their walls' charts.
+fn rows(body: &Body<f64>) -> usize {
+    body.edges()
+        .filter(|(e, _)| {
+            matches!(
+                body.edge(*e).unwrap().certified().unwrap().description(),
+                EdgeDescription::Intersection {
+                    selector: CurveSelector::Structural(_),
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
+fn round_trips(label: &str, body: &AtRestBody<f64>, tol: Tol) {
+    let text = step_export::step_string(body, &step_export::StepOptions::default(), tol)
+        .expect("a finished body exports");
+    let back = match step_import::import_step(&text, &ImportOptions::default(), tol) {
+        Ok(StepImport::Solid { body, .. }) => body,
+        Ok(StepImport::Wireframe { .. }) => panic!("{label}: a solid's file imports a solid"),
+        Err(e) => panic!("{label}: the file reads back: {e}"),
+    };
+    topo::validate_geometric(&back, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+    assert_eq!(rows(&back), rows(body), "{label}: the rows it states");
+}
+
+/// The leans asked: tangent, a few inside and about the band, and a corner.
+fn leans(tol: Tol) -> [f64; 6] {
+    [0.0, 3.0, 5.0, 10.0, 100.0, 1e4].map(|times| times * tol.eps())
+}
+
+#[test]
+fn an_extruded_joint_round_trips() {
+    let tol = Tol::witness();
+    for lean in leans(tol) {
+        let depth = Extrusion::Distance {
+            depth: 0.4,
+            side: ExtrudeSide::Along,
+        };
+        let body = extrude(&sketch(lean, 0.0, tol), depth, tol)
+            .unwrap_or_else(|e| panic!("{lean:e}: {e}"))
+            .body;
+        round_trips(&format!("extruded, {lean:e}"), &body, tol);
+    }
+}
+
+#[test]
+fn a_revolved_joint_round_trips() {
+    let tol = Tol::witness();
+    let axis = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    for lean in leans(tol) {
+        for revolution in [Revolution::Full, Revolution::Partial(1.0)] {
+            let label = format!("{revolution:?}, {lean:e}");
+            let body = revolve(&sketch(lean, 4.0, tol), axis, revolution, tol)
+                .unwrap_or_else(|e| panic!("{label}: {e}"))
+                .body;
+            round_trips(&label, &body, tol);
+        }
+    }
+}

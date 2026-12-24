@@ -2010,6 +2010,55 @@ mod tests {
         assert_eq!(phases, vec![0, 1, 2, 3, 4]);
     }
 
+    /// **Faces whose outward normals agree run on, at any angle short of
+    /// square, and no others.** Two planes on the x axis at an angle that the
+    /// class does not decide run on where their outward normals agree, and
+    /// where one is reversed, a thin blade or a slit, they do not. Two
+    /// cylinders along their shared ruling answer the same, and so does a
+    /// plane against a cylinder that it leaves at a hair off tangent along a
+    /// circle's turn.
+    #[test]
+    fn faces_whose_normals_agree_run_on_and_no_others() {
+        use crate::FaceSense;
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let axis = line(0.0, 1.0);
+        let runs = |a: &Surface<f64>, b: &Surface<f64>, reversed: bool| {
+            let sense = if reversed {
+                FaceSense::AGAINST
+            } else {
+                FaceSense::ALONG
+            };
+            WedgeWalk::along_edge(face(a, FaceSense::ALONG), face(b, sense), &axis, 0.0, 1.0)
+                .runs_on(reach, band())
+        };
+        let tilted = |angle: f64| plane(Vec3::new(0.0, -angle.sin(), angle.cos()));
+        let floor = tilted(0.0);
+        for angle in [0.0, 3.0 * band().zero(), 1e-3, 1.5] {
+            for turn in [angle, -angle] {
+                let other = tilted(turn);
+                assert!(runs(&floor, &other, false), "{turn}: agree");
+                assert!(!runs(&floor, &other, true), "{turn}: oppose");
+            }
+        }
+        assert!(!runs(&floor, &tilted(1.6), false), "past square");
+        let tube = |r: f64, angle: f64| {
+            let out = Vec3::new(0.0, -angle.sin(), angle.cos());
+            Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0) - out * r,
+                    Vec3::unit_x(),
+                    Vec3::unit_y(),
+                ),
+                radius: geom_core::Size::fixture(r),
+            }
+        };
+        for (a, b) in [(0.5, 2.0), (2.0, 0.5)] {
+            let (a, b) = (tube(a, 0.0), tube(b, 3.0 * band().zero()));
+            assert!(runs(&a, &b, false), "two walls on one ruling");
+            assert!(!runs(&a, &b, true), "one over the other");
+        }
+    }
+
     /// **A bracket names the first disagreeing neighbours** by their
     /// samples, each in its role, whichever side it lies on.
     #[test]

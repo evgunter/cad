@@ -376,6 +376,57 @@ fn a_joint_cut_across_and_joined_again_is_one_edge() {
     }));
 }
 
+/// Every sketch of [`few`] at every quantum whose joint's class is not
+/// decided, with that joint; at least one is.
+fn undecided(tol: Tol) -> Vec<(AtRestBody<f64>, EdgeKey)> {
+    let band = Band::linear(tol).unwrap();
+    let mut found = vec![];
+    let (_, refused) = over(&few(), tol, |sketch, _, body| {
+        let joint = joints(&body, sketch)[0];
+        let wedge = topo::edge_wedge(&body, joint, band).unwrap();
+        if matches!(wedge, geom_brep::WedgeVerdict::InBand(_)) {
+            found.push((body, joint));
+        }
+        Ok(())
+    });
+    assert!(refused.is_empty(), "{refused:?}");
+    assert!(!found.is_empty(), "every joint's class is decided");
+    found
+}
+
+/// **Whether the joint is a corner is asked by whoever needs it, and
+/// refused there.** A fillet of it refuses, saying what would let it answer,
+/// and so does a cap's loop read joint by joint, while the body is at rest.
+#[test]
+fn an_undecided_joint_refuses_the_reader_of_its_class_alone() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for (body, joint) in undecided(tol) {
+        let marks = topo::contact_marks(&body, tol).unwrap();
+        assert_eq!(
+            marks[joint],
+            topo::ContactMark::Unmarked,
+            "no class is told"
+        );
+        let refused = sweep::blend::fillet_edges(&body, &[joint], 1e-3, tol)
+            .map(|_| ())
+            .expect_err("a fillet needs the class")
+            .to_string();
+        assert!(
+            refused.contains(sweep::blend::FILLET3_WEDGE_RECOURSE),
+            "{refused}"
+        );
+        let cap = body.faces().map(|(f, _)| f).find(|&f| {
+            let [a, b] = topo::edge_faces(&body, joint);
+            f != a
+                && f != b
+                && body.face(f).unwrap().half_edges().len() == 4
+                && topo::face_loop_joints(&body, f, band).is_err()
+        });
+        assert!(cap.is_some(), "a cap's loop turns at the joint, undecided");
+    }
+}
+
 /// The sketch turned about an axis past its reach: a whole turn, and a part
 /// of one with its two caps.
 fn turned(sketches: &[Sketch], revolution: Revolution<f64>) {
