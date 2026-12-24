@@ -320,15 +320,15 @@ pub enum TangentRow {
 impl TangentRow {
     /// The row's name, as its reading was logged and as `Debug` shows it.
     #[must_use]
-    pub const fn predicate(self) -> &'static str {
+    pub const fn predicate(self) -> ContactVerifyRead {
         match self {
-            Self::SensesAligned => ContactVerifyRead::Opposed.key(),
-            Self::Independent => ContactVerifyRead::Independent.key(),
-            Self::Parallel => ContactVerifyRead::Parallel.key(),
-            Self::Overlap => ContactVerifyRead::Overlap.key(),
-            Self::Gap => ContactVerifyRead::Gap.key(),
-            Self::Off(geom_brep::PairSide::First) => ContactVerifyRead::OffFirst.key(),
-            Self::Off(geom_brep::PairSide::Second) => ContactVerifyRead::OffSecond.key(),
+            Self::SensesAligned => ContactVerifyRead::Opposed,
+            Self::Independent => ContactVerifyRead::Independent,
+            Self::Parallel => ContactVerifyRead::Parallel,
+            Self::Overlap => ContactVerifyRead::Overlap,
+            Self::Gap => ContactVerifyRead::Gap,
+            Self::Off(geom_brep::PairSide::First) => ContactVerifyRead::OffFirst,
+            Self::Off(geom_brep::PairSide::Second) => ContactVerifyRead::OffSecond,
         }
     }
 }
@@ -566,7 +566,7 @@ pub enum RestVerdict {
 /// that must act on which reading ruled the record out (a viewer drawing
 /// the tangent line for a tangent ruling and both faces for a `Rest`
 /// one); the carry is
-/// `work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md`.
+/// `work/bind/payload-rungs-behind-struct-payloads.md`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // The variant roster the sample-coverage row reads (test builds only).
 #[cfg_attr(
@@ -788,7 +788,7 @@ mod tests {
             },
             verdict: cases[0].0,
         }
-        .to_string();
+        .render(geom_brep::recourse::Reading::AtRest);
         assert_eq!(
             text,
             format!(

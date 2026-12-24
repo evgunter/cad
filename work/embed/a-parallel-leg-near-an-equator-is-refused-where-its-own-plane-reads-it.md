@@ -2,8 +2,11 @@
 id: a-parallel-leg-near-an-equator-is-refused-where-its-own-plane-reads-it
 kind: issue
 title: A torus's parallel leg gives no reading beside a spline in a window by each equator, where the leg's own plane would read it, and it costs twice the plane's reading
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+pr: 10170
+branch: embed/leg-by-the-cones-parallel
 priority: P2
 cost: M
 ---
@@ -62,3 +65,23 @@ is the term a torus needs. A border at 800 bands in place of 8 (its mutant
 **P2**: an answer is lost and none is wrong, on faces a few microradians
 high or stations beside an edge, and no body is known to meet it. The cost
 falls on every spline-bounded torus face.
+
+## Closed
+
+PR 10170: a torus's and a sheet's parallels take the two surfaces that a
+cone's and a sphere's do. The sphere stands until the torus's normals climb
+out of the leg's plane by less than one in 8, and then the leg's own plane,
+with what it leaves in the meeting's reach (`Square::reach`). The cone of
+the normals is gone, and the window by each equator with it.
+
+On the review's random faces, one binary, the same seed, the stations that
+the plane's reading alone places: on strips and annuli 1, from 11, and on
+slender quads 2, from 4, over about 3,500 stations each. Every one by an
+equator is read, the two named above among them, and no side is wrong. The
+rest are not by an equator. At named faces by the equators none of 49,312
+is lost.
+
+**What it costs is no window's.** One placement on the torus above costs
+1.7 times the plane's reading beside splines of 10 spans and twice it
+beside splines of 60, and the same beside circle arcs. That is the walk's
+price for a sphere over a plane, where the plane read a wrong side.

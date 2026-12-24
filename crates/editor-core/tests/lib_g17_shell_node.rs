@@ -612,7 +612,7 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
         "order kept, first occurrence kept"
     );
     assert_eq!(node.selected_names(), vec![&b, &a]);
-    assert_eq!(node.slots(), vec![SlotId::ShellThickness]);
+    assert_eq!(node.own_slots(), vec![SlotId::ShellThickness]);
     assert_eq!(
         SlotId::ShellThickness.dimension(),
         Some(editor_core::Dimension::Length)

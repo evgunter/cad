@@ -1,7 +1,7 @@
 ---
 id: test-files-copy-small-vector-helpers
 kind: issue
-title: Test files copy dot, cross and sub helpers over [f64; 3] instead of sharing one
+title: Test files copy small geometry helpers: dot, cross and sub in about twenty files, and the solid-angle winding of a planar body in three
 status: open
 opened: 2026-10-27
 priority: P4
@@ -46,3 +46,7 @@ shared test helper), and the copies gone.
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). ONEREAD holds the boolean questions read by two homes; id and body unchanged. (CLEAVE orchestrator)
 
 Moved from ONEREAD to HONEONE on 2026-11-20, by `git mv`, when ONEREAD merged into HONEONE: ONEREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+## Merged from `the-solid-angle-winding-is-copied-across-three-test-files` (2026-12-24, tracker clean-up)
+
+The Van Oosterom-Strackee winding of a planar body is also written three times: `crates/topo/tests/the_fin_crown_winds_as_a_solid.rs` (`solid_angle`, `winding`), `crates/sweep/tests/m5_pr12_fix_pass.rs` (about line 304) and `crates/sweep/tests/tangent_cover_on_cylinder_pairs.rs` (about line 228). Give it the same shared home as the vector helpers.

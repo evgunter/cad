@@ -1177,7 +1177,7 @@ fn logged<T: geom_brep::ScalarLanes>(
     pose: usize,
     radius: T,
     by: T,
-) -> Vec<(&'static str, geom_core::Sign)> {
+) -> Vec<(geom_core::Predicate, geom_core::Sign)> {
     let [torus, pipe] = clear_pipe(pose, radius, by);
     let (read, run) = geom_core::k_stats::detached(|| {
         CylinderTorusPose::decide(&pipe, &torus, band()).expect("a cylinder and a torus")
@@ -1388,7 +1388,7 @@ fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one
         matches!(
             read(1e-12),
             Err(TorusPoseRefusal::Undecided { diag, .. })
-                if diag.predicate == Some(geom_brep::TorusPairRead::ToriGapBudget.key())
+                if diag.predicate == Some(geom_brep::TorusPairRead::ToriGapBudget.erased())
         ),
         "{:?}",
         read(1e-12)
