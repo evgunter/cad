@@ -610,12 +610,73 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         }
     }
 
+    /// **How far `face` runs from this edge where the edge's own closed
+    /// curve is its whole boundary** (a disc on its rim, a sphere's cap or
+    /// the rest of the sphere, a tilted cut), from below; `None` for any
+    /// other face, which is not raised.
+    ///
+    /// **When the boundary is the whole curve.** The face has one loop, it
+    /// uses each edge of it once, and past every one of those edges lies one
+    /// and the same other surface. So the loop is a closed curve in the two
+    /// surfaces' meet. Of a plane and a cylinder, a cone or a sphere, where
+    /// the edge is an arc of a circle or an ellipse, that meet is the one
+    /// conic, so the loop is all of it, however many arcs it is cut into.
+    /// The body states each of these, so it is read alike at every scalar
+    /// and nothing is compared. An edge on a line or a spline is not raised.
+    ///
+    /// **How far it then runs.** The conic links the line through its centre
+    /// square to its plane once, so every surface it bounds meets that line,
+    /// flat or not and on either side. No point of the line is nearer the
+    /// conic than its centre is: a circle's radius.
+    fn spanned_run(&self, face: FaceKey) -> Option<Lever<T>> {
+        let body = self.reader.body;
+        let kind = |key| body.get_surface(key).ok().map(|s| s.kind());
+        let own = body.get_face(face)?.surface;
+        let mut loops = 0;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut across = None;
+        for (_, members, _) in body.proven_face(face).boundary_by_loop() {
+            loops += 1;
+            for member in members {
+                let BoundaryMember::Edge { edge, .. } = member else {
+                    return None;
+                };
+                if !seen.insert(edge.key()) {
+                    return None;
+                }
+                let [a, b] = edge_faces(body, edge.key());
+                let other = body.get_face(if a == face { b } else { a })?.surface;
+                if *across.get_or_insert(other) != other {
+                    return None;
+                }
+            }
+        }
+        let across = across.filter(|&key| loops == 1 && key != own)?;
+        use geom::SurfaceKind as K;
+        let quadric = |k| matches!(k, K::Cylinder | K::Cone | K::Sphere);
+        let one_conic = match (kind(own)?, kind(across)?) {
+            (K::Plane, k) | (k, K::Plane) => quadric(k),
+            _ => false,
+        };
+        match self.carrier {
+            _ if !one_conic => None,
+            Curve3::Circle(circle) => Some(geom_brep::face_run_lever(circle.radius())),
+            Curve3::Ellipse(_) => geom_brep::centre_line(self.carrier)
+                .and_then(|line| geom_brep::oval_clearance(self.carrier, line)),
+            _ => None,
+        }
+    }
+
     /// Each face's run from the edge's carrier
-    /// ([`WedgeReach::runs_from_edge`]), read once.
+    /// ([`WedgeReach::runs_from_edge`]), read once, a face the edge's own
+    /// closed curve bounds at that curve's centre ([`Self::spanned_run`]):
+    /// its stations all lie on the curve, and read no run.
     pub(crate) fn runs(&self) -> [Lever<T>; 2] {
         *self.runs.get_or_init(|| {
-            self.reader
-                .runs_from_edge(self.faces, self.carrier, self.interval)
+            let stations = self
+                .reader
+                .runs_from_edge(self.faces, self.carrier, self.interval);
+            [0, 1].map(|k| self.spanned_run(self.faces[k]).unwrap_or(stations[k]))
         })
     }
 

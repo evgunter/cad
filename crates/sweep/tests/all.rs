@@ -118,6 +118,8 @@ mod a_cut_by_a_curved_seat_refuses_its_material;
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
+#[path = "a_discs_run_is_its_radius.rs"]
+mod a_discs_run_is_its_radius;
 #[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
 mod a_dual_body_copies_out_to_its_plain_build;
 #[path = "a_face_across_a_wavy_corner.rs"]
