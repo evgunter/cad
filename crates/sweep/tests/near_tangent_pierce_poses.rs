@@ -502,9 +502,12 @@ fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
 const UNREAD: &str = "UNREAD ";
 
 /// Whether an op's refusal is the gate's reading of a self-touch whose
-/// side is in band, on a body the op built.
+/// side is in band, or whose face's piece there is, on a body the op built.
 fn side_in_band(refusal: &str) -> bool {
-    refusal.contains("BoundaryCrossesItselfUndecided") && refusal.contains("why: InBand }")
+    refusal.contains("BoundaryCrossesItselfUndecided")
+        && ["why: InBand }", "why: PieceInBand }"]
+            .iter()
+            .any(|why| refusal.contains(why))
 }
 
 /// How many runs of the poses' test read [`UNREAD`], by ε; none at any
@@ -566,7 +569,8 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
 /// union builds, pinched at the corner with the prism's edge along the
 /// cube's face. The tilt is ε exactly, so that edge stands ε off the face
 /// at its far vertex, a metre out, which reads on the face, and decidedly
-/// off it over the face's two metres. The op returns no body that tier 3′
+/// off it over the face's two metres. The face's piece at the corner does
+/// not build (`PieceInBand`). The op returns no body that tier 3′
 /// does not read (`work/embedgate/a-pinched-union-whose-side-reads-in-band-is-refused-at-the-ops-own-gate.md`).
 /// The other four runs build.
 const UNION_SIDE_IN_BAND: &[(f64, Pose)] = &[

@@ -19,7 +19,8 @@ builds, pinched at that corner.
 
 - **On main** the operation returns the body, sound at tier 3, and tier 3′ at
   rest reads the side of its self-touch in band
-  (`BoundaryCrossesItselfUndecided`, `InBand`). The poses' test counts it
+  (`BoundaryCrossesItselfUndecided`, `PieceInBand` at `(2, 1, 0)`: a planar
+  face's piece there does not build). The poses' test counts it
   unread.
 - **On the gate** the operation asks tier 3′ before it returns, so the same
   reading refuses the union, `ResultInvalid`, `NotFinished`.
