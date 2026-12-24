@@ -415,6 +415,30 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
             .unwrap_or_else(|| geom_brep::face_run_lever(T::zero()))
     }
 
+    /// PROBE: where `face`'s boundary may turn along `along`: its edges'
+    /// ends, and the range each covers.
+    fn boundary_marks(&self, face: FaceKey, along: Vec3<T>) -> Vec<Result<Point3<T>, T>> {
+        let stations = self.face_stations(face);
+        stations
+            .rim
+            .get_or_init(|| crate::section_run::Rim::of(self.body, face))
+            .as_ref()
+            .map_or_else(Vec::new, |rim| rim.marks(along))
+    }
+
+    /// PROBE: whether `face` uses `edge` an even number of times.
+    fn uses_twice(&self, face: FaceKey, edge: EdgeKey) -> bool {
+        let uses = self
+            .body
+            .proven_face(face)
+            .boundary_by_loop()
+            .into_iter()
+            .flat_map(|(_, members, _)| members)
+            .filter(|m| matches!(m, BoundaryMember::Edge { edge: e, .. } if e.key() == edge))
+            .count();
+        uses % 2 == 0
+    }
+
     /// [`wedge_reach`] of the edge on `carrier` over `interval` between
     /// `faces`.
     ///
@@ -568,6 +592,8 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     edge: Option<EdgeKey>,
     runs: OnceCell<[Lever<T>; 2]>,
     run_above: OnceCell<Option<Lever<T>>>,
+    widest_seven: OnceCell<Lever<T>>,
+    widest_dense: OnceCell<Lever<T>>,
 }
 
 impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
@@ -597,6 +623,8 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
             edge: None,
             runs: OnceCell::new(),
             run_above: OnceCell::new(),
+            widest_seven: OnceCell::new(),
+            widest_dense: OnceCell::new(),
         }
     }
 
@@ -687,20 +715,143 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
     }
 }
 
+/// PROBE: which run an edge's class is read over.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ProbeRule {
+    /// The head's: carrier distance, or across at the station.
+    Carrier,
+    /// Each face's widest station, the lesser of the two.
+    PerFace,
+    /// The station where the lesser of the two is widest.
+    Joint,
+    /// [`Self::PerFace`], [`Self::Joint`] at the seven stations alone.
+    PerFace7,
+    Joint7,
+}
+
+impl ProbeRule {
+    fn sparse(self) -> bool {
+        matches!(self, Self::PerFace7 | Self::Joint7)
+    }
+}
+
+/// PROBE: the rule where `METER_RUN` names none.
+const PROBE_DEFAULT: ProbeRule = ProbeRule::Joint;
+
+fn probe_rule() -> ProbeRule {
+    static RULE: std::sync::OnceLock<ProbeRule> = std::sync::OnceLock::new();
+    *RULE.get_or_init(|| match std::env::var("METER_RUN").as_deref() {
+        Ok("carrier") => ProbeRule::Carrier,
+        Ok("face") => ProbeRule::PerFace,
+        Ok("joint") => ProbeRule::Joint,
+        Ok("face7") => ProbeRule::PerFace7,
+        Ok("joint7") => ProbeRule::Joint7,
+        Ok(other) => panic!("METER_RUN {other}"),
+        Err(_) => PROBE_DEFAULT,
+    })
+}
+
+impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
+    /// PROBE: the widest run straight across the edge over its stations,
+    /// from below.
+    fn widest(&self, rule: ProbeRule, dense: bool) -> Lever<T> {
+        let cell = if dense {
+            &self.widest_dense
+        } else {
+            &self.widest_seven
+        };
+        *cell.get_or_init(|| {
+            let runs = self.runs();
+            let Some(edge) = self.edge else {
+                return runs[0].min(runs[1]);
+            };
+            let (t0, t1) = self.interval;
+            let mut at: Vec<T> = (1..geom_brep::CERT_SAMPLES - 1)
+                .map(|i| geom_brep::sample_param(t0, t1, i))
+                .collect();
+            if dense {
+                let span = t1 - t0;
+                let mut cuts = vec![0.0, 1.0];
+                if self.carrier.kind() == geom::CurveKind::Line {
+                    let base = self.carrier.eval(t0);
+                    let along = self.carrier.eval(t1) - base;
+                    let size = along.dot(along);
+                    for face in self.faces {
+                        for p in self.reader.boundary_marks(face, along) {
+                            let u = match p {
+                                Ok(p) => (p - base).dot(along) / size,
+                                Err(h) => (h - (base - Point3::origin()).dot(along)) / size,
+                            };
+                            if let Some((lo, hi)) = u.structure_bracket() {
+                                cuts.push(f64::midpoint(lo, hi));
+                            }
+                        }
+                    }
+                } else {
+                    cuts.extend((1..64).map(|i| f64::from(i) / 64.0));
+                }
+                cuts.retain(|u| (0.0..=1.0).contains(u));
+                cuts.sort_by(f64::total_cmp);
+                for w in cuts.windows(2) {
+                    let (a, b) = (w[0], w[1]);
+                    if b - a <= 1e-15 {
+                        continue;
+                    }
+                    for f in [1.0 / 64.0, 0.5, 63.0 / 64.0] {
+                        at.push(t0 + span * T::from_f64(a + (b - a) * f));
+                    }
+                }
+            }
+            let nothing = geom_brep::face_run_lever(T::zero());
+            let twice = self.faces.map(|face| self.reader.uses_twice(face, edge));
+            let mut best = [nothing; 2];
+            let mut joint = nothing;
+            for t in at {
+                let station = geom_brep::Station::on(self.carrier, t);
+                let [a, b] = [0, 1].map(|k| {
+                    // The face on both sides of the edge: nothing across is
+                    // read there, and the head's bound stands.
+                    if twice[k] {
+                        runs[k]
+                    } else {
+                        self.reader.run_across(self.faces[k], edge, &station)
+                    }
+                });
+                joint = joint.max(a.min(b));
+                best = [best[0].max(a), best[1].max(b)];
+            }
+            match rule {
+                ProbeRule::Joint | ProbeRule::Joint7 => joint,
+                _ => best[0].min(best[1]),
+            }
+        })
+    }
+}
+
 impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '_, T> {
     fn run(&self) -> Lever<T> {
-        let [a, b] = self.runs();
-        a.min(b)
+        match probe_rule() {
+            ProbeRule::Carrier => {
+                let [a, b] = self.runs();
+                a.min(b)
+            }
+            rule => self.widest(rule, false),
+        }
     }
 
     fn run_at(&self, station: &geom_brep::Station<T>) -> Lever<T> {
-        let [a, b] = [0, 1].map(|k| {
-            let run = self.runs()[k];
-            self.edge.map_or(run, |edge| {
-                run.max(self.reader.run_across(self.faces[k], edge, station))
-            })
-        });
-        a.min(b)
+        match probe_rule() {
+            ProbeRule::Carrier => {
+                let [a, b] = [0, 1].map(|k| {
+                    let run = self.runs()[k];
+                    self.edge.map_or(run, |edge| {
+                        run.max(self.reader.run_across(self.faces[k], edge, station))
+                    })
+                });
+                a.min(b)
+            }
+            rule => self.widest(rule, !rule.sparse()),
+        }
     }
 
     /// The lesser of the two faces' runs bounded by their covers: the

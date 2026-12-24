@@ -120,6 +120,24 @@ impl<T: Decide> Rim<T> {
         Self { edges }
     }
 
+    /// PROBE: each edge's ends, and the range along `along` it covers.
+    pub(crate) fn marks(&self, along: geom_core::Vec3<T>) -> Vec<Result<Point3<T>, T>> {
+        let mut marks = Vec::new();
+        for edge in &self.edges {
+            marks.push(Ok(edge.carrier.eval(edge.span.0)));
+            marks.push(Ok(edge.carrier.eval(edge.span.1)));
+            if edge.carrier.kind() != geom::CurveKind::Line {
+                let ranges = edge.pieces.range_along(along);
+                let ranges = ranges.into_iter().flatten();
+                if let Some((lo, hi)) = ranges.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))) {
+                    marks.push(Err(lo));
+                    marks.push(Err(hi));
+                }
+            }
+        }
+        marks
+    }
+
     /// **How far the face runs from `station` of its edge `own` straight
     /// across it**, from below (module docs). `None` where the face does not
     /// use `own` an odd number of times or the reading is poisoned.
