@@ -17,7 +17,6 @@ No row builds on another's output, so they have no order.
 |---|---|---|
 | `a-touch-point-read-across-planes-or-by-the-walk-carries-an-unheld-spread` | H | measure the spread first, then hold it |
 | `census-pass-5-reads-two-lines-through-its-own-reader-beside-the-tables-line-line-arm` | M | whether the table's answer carries all that pass 5 reads |
-| `the-canonical-composite-is-spelled-five-times` | M | the form has its home; the second PR folds the point's, the conics' and `injective`'s |
 
 The rows at P2 and below ride free. A cheap one goes with a lane that is
 already on its ground.
