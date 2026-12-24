@@ -238,3 +238,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10725 (glue)** frozen at 8df469591b and out for its one full review (session_01FZy7wnTrM1AkzJTsGBeBaG). A parted pair is kept as the bare fact that two faces lie on one carrier, since the crossing layer reads it (a peg in a bore refused without it). Two P2 rows filed there.
 - **PR 10501** back to its lane: the kernel rows pass (17,801 at each ε), and three `editor-core` rows are red. Two are main's by the glue lane's word, filed on `green` as `main-red-a-wide-leafs-shut-door-row-and-the-certifying-key-golden`; the third, a slab sliding across an angle's leg, is being traced.
 - **PR 10731**: kernel rows pass on 9ab0677583; two rows to list as slow, and its two measurements, are left.
+
+2026-12-24, 20:00Z
+
+- **PR 10731 merged (ef8feb3288): the P0 is closed.** Kernel rows pass hosted at the three ε; both new rows are red on the old order at two ε; the tilted cut has the same certified, refused and split counts as its merge base at every width.
+- Main's slow list named a test that PR 10790 had renamed, which turned `test (kernel)` red on every PR. Renamed with this log.
+- The plan now lists what is out, in landing order.
