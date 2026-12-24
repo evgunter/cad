@@ -1,0 +1,154 @@
+diff --git a/crates/step-import/examples/review_corrupt.rs b/crates/step-import/examples/review_corrupt.rs
+new file mode 100644
+index 000000000..82c2d90ca
+--- /dev/null
++++ b/crates/step-import/examples/review_corrupt.rs
+@@ -0,0 +1,127 @@
++//! Review probe (PR 10231): corrupt each fixture's numbers, senses and
++//! references, import it, and list every refusal whose text at the
++//! import door names the kernel.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
++use geom_core::Tol;
++use std::collections::BTreeMap;
++use std::fmt::Write as _;
++use step_import::{ImportOptions, import_step};
++
++/// Byte ranges of the numeric tokens of `s` past `DATA;`, and of `.T.`/`.F.`.
++fn tokens(s: &str) -> (Vec<(usize, usize)>, Vec<usize>, Vec<(usize, usize)>) {
++    let b = s.as_bytes();
++    let from = s.find("DATA;").unwrap_or(0);
++    let (mut nums, mut flags, mut refs) = (vec![], vec![], vec![]);
++    let mut i = from;
++    let mut quoted = false;
++    while i < b.len() {
++        if b[i] == b'\'' { quoted = !quoted; i += 1; continue; }
++        if quoted { i += 1; continue; }
++        if s[i..].starts_with(".T.") || s[i..].starts_with(".F.") { flags.push(i); i += 3; continue; }
++        if b[i] == b'#' {
++            let st = i; i += 1;
++            while i < b.len() && b[i].is_ascii_digit() { i += 1; }
++            if s[i..].trim_start().starts_with('=') { continue; }
++            refs.push((st, i)); continue;
++        }
++        if (b[i].is_ascii_digit() || b[i] == b'-') && matches!(b[i - 1], b'(' | b',' | b' ') {
++            let st = i; i += 1;
++            while i < b.len() && (b[i].is_ascii_digit() || matches!(b[i], b'.' | b'E' | b'e' | b'+' | b'-')) { i += 1; }
++            if s[st..i].contains('.') { nums.push((st, i)); }
++            continue;
++        }
++        i += 1;
++    }
++    (nums, flags, refs)
++}
++
++fn main() {
++    let mut args = std::env::args().skip(1);
++    let budget: usize = args.next().unwrap().parse().unwrap();
++    let eps: Option<f64> = std::env::var("EPSIN").ok().map(|e| e.parse().unwrap());
++    std::panic::set_hook(Box::new(|_| {}));
++    let mut seen: BTreeMap<String, (usize, String)> = BTreeMap::new();
++    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
++    let (mut runs, mut ok, mut panics) = (0, 0, 0);
++    for path in args {
++        let s = std::fs::read_to_string(&path).unwrap();
++        let (nums, flags, refs) = tokens(&s);
++        let mut muts: Vec<(String, String)> = vec![("as is".into(), s.clone())];
++        let step = (nums.len() * 8 / budget).max(1);
++        for (k, &(a, z)) in nums.iter().enumerate() {
++            let v: f64 = s[a..z].parse().unwrap_or(0.0);
++            for (j, new) in ["0.".to_owned(), format!("{:?}", -v), format!("{:?}", v + 1e-7), format!("{:?}", v * 1.01 + 0.01),
++                "1.E999".into(), "1.E300".into(), "1.E160".into(), "1.E-320".into()].into_iter().enumerate() {
++                if (k * 8 + j) % step != 0 { continue; }
++                let new = new.replace('e', "E");
++                let new = if new.contains('.') { new } else { new.replacen('E', ".E", 1) };
++                muts.push((format!("{} -> {new} @{a}", &s[a..z]), format!("{}{new}{}", &s[..a], &s[z..])));
++            }
++        }
++        for &a in &flags {
++            let f = if &s[a..a + 3] == ".T." { ".F." } else { ".T." };
++            muts.push((format!("flip @{a}"), format!("{}{f}{}", &s[..a], &s[a + 3..])));
++        }
++        if !flags.is_empty() {
++            muts.push(("flip all".into(), s.replace(".T.", ".X.").replace(".F.", ".T.").replace(".X.", ".F.")));
++        }
++        let rstep = (refs.len() / (budget / 8).max(1)).max(1);
++        for (k, &(a, z)) in refs.iter().enumerate() {
++            if k % rstep != 0 { continue; }
++            let (c, d) = refs[(k + 1) % refs.len()];
++            let (c2, d2) = refs[(k * 7 + 3) % refs.len()];
++            for (c, d) in [(c, d), (c2, d2)] {
++                muts.push((format!("{} -> {} @{a}", &s[a..z], &s[c..d]), format!("{}{}{}", &s[..a], &s[c..d], &s[z..])));
++            }
++        }
++        for (tag, text) in muts {
++            runs += 1;
++            let mut o = ImportOptions::default();
++            if eps.is_some() { o.eps_in = eps; }
++            let got = std::panic::catch_unwind(|| import_step(&text, &o, Tol::witness()));
++            if let Ok(log) = std::env::var("LOG") {
++                use std::io::Write as _;
++                // The verdict alone: what imported, or which variant refused,
++                // at which entity, with which findings.
++                let v = match &got {
++                    Err(_) => "PANIC".to_owned(),
++                    Ok(Ok(step_import::StepImport::Solid { body, normalizations, .. })) => format!("Solid {} {} {} {}", body.faces().count(), body.edges().count(), body.vertices().count(), normalizations.len()),
++                    Ok(Ok(_)) => "Other".into(),
++                    Ok(Err(step_import::StepImportError::TierInvalid { solid, errors, .. })) => format!("TierInvalid {solid:?} {:?}", errors.iter().map(|e| (format!("{e:?}").chars().take_while(|c| c.is_alphanumeric()).collect::<String>(), e.refusal())).collect::<Vec<_>>()),
++                    Ok(Err(e)) => format!("{e}"),
++                };
++                let mut f = std::fs::OpenOptions::new().append(true).create(true).open(log).unwrap();
++                writeln!(f, "{} {tag} | {v}", path.rsplit('/').next().unwrap()).unwrap();
++            }
++            match got {
++                Err(p) => {
++                    panics += 1;
++                    let m = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_owned())).unwrap_or_default();
++                    let key = format!("PANIC {}", m.chars().filter(|c| !c.is_ascii_digit()).take(120).collect::<String>());
++                    let e = seen.entry(key).or_insert((0, format!("{path} {tag}\n      {m}"))); e.0 += 1;
++                }
++                Ok(Ok(_)) => ok += 1,
++                Ok(Err(e)) => {
++                    let d = format!("{e:?}");
++                    let kind: String = d.chars().take_while(|c| c.is_alphanumeric()).collect();
++                    *kinds.entry(kind.clone()).or_default() += 1;
++                    let t = e.render();
++                    let own = t.replace(geom_core::DAMAGED_FILE_ENDING, "").replace(geom_core::to_the_files_writer!(), "");
++                    for w in ["kernel defect", "kernel bug", "kernel fault", "internal:", "report it", "report the op", "inf", "NaN"] {
++                        if own.contains(w) && !(w == "inf" && !own.contains(" inf") && !own.contains("(inf")) {
++                            let at = own.find(w).unwrap();
++                            let mut lo = at.saturating_sub(110); while !own.is_char_boundary(lo) { lo += 1; }
++                            let clip: String = own[lo..].chars().take(170).filter(|c| !c.is_ascii_digit()).collect();
++                            let en = seen.entry(format!("{w} [{kind}] {clip}")).or_insert((0, format!("{path} {tag}\n      {t}")));
++                            en.0 += 1;
++                        }
++                    }
++                }
++            }
++        }
++    }
++    let mut out = String::new();
++    writeln!(out, "runs {runs}, imported {ok}, panics {panics}\n{kinds:#?}").unwrap();
++    for (k, (n, ex)) in seen { writeln!(out, "x{n} {k}\n   e.g. {ex}\n").unwrap(); }
++    println!("{out}");
++}
+diff --git a/crates/step-import/examples/review_render.rs b/crates/step-import/examples/review_render.rs
+new file mode 100644
+index 000000000..35d58570d
+--- /dev/null
++++ b/crates/step-import/examples/review_render.rs
+@@ -0,0 +1,15 @@
++//! Review probe (PR 10231): what `{}` and `render()` say of each file.
++#![allow(clippy::unwrap_used, clippy::print_stdout)]
++use geom_core::Tol;
++use step_import::{ImportOptions, import_step};
++fn main() {
++    for p in std::env::args().skip(1) {
++        let t = std::fs::read_to_string(&p).unwrap();
++        let eps_in = std::env::var("EPSIN").ok().map(|e| e.parse().unwrap());
++        println!("== {p}");
++        match import_step(&t, &ImportOptions { eps_in }, Tol::witness()) {
++            Ok(_) => println!("imported"),
++            Err(e) => println!("RENDER  {}\nDISPLAY {e}\nDEBUG   {}", e.render(), format!("{e:?}").chars().take(300).collect::<String>()),
++        }
++    }
++}

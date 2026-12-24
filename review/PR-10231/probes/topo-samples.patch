@@ -1,0 +1,127 @@
+diff --git a/crates/topo/src/test_support_samples.rs b/crates/topo/src/test_support_samples.rs
+index a98b1e22a..57d35347f 100644
+--- a/crates/topo/src/test_support_samples.rs
++++ b/crates/topo/src/test_support_samples.rs
+@@ -3595,3 +3595,122 @@ mod tests {
+         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+     }
+ }
++
++// ---- review probe (PR 10231) ----
++#[cfg(test)]
++mod review_10231 {
++    use super::*;
++    use geom_brep::recourse::{Ended, ReadAt, Reading};
++    use std::fmt::{Debug, Display, Write as _};
++    type Row = (String, String, [String; 4]);
++    fn rows<E: Ended + Debug + Display>(fam: &str, all: Vec<E>, out: &mut Vec<Row>) {
++        for e in all {
++            let file = ReadAt::File(geom_core::FileCoincidence::new(1e-6));
++            out.push((
++                fam.to_owned(),
++                format!("{e:?}"),
++                [
++                    e.to_string(),
++                    e.ended(ReadAt::Run(Reading::AtRest)),
++                    e.ended(ReadAt::Run(Reading::Build)),
++                    e.ended(file),
++                ],
++            ));
++        }
++    }
++    fn all() -> Vec<Row> {
++        let mut out = Vec::new();
++        rows("validation", validation_error_samples().into_iter().map(|x| x.1).collect(), &mut out);
++        rows("mint", pcurve_mint_errors(), &mut out);
++        rows("mass", mass_props_errors(), &mut out);
++        rows("props", props_errors(), &mut out);
++        rows("certify", certify_errors(), &mut out);
++        rows("pcurve", pcurve_certify_errors(), &mut out);
++        rows("offset", offset_fit_errors(), &mut out);
++        rows("chart", chart_region_errors(), &mut out);
++        rows("contain", contain_errors(), &mut out);
++        rows("solid", point_in_solid_errors(), &mut out);
++        use crate::merge_faces::MergeCoplanarError as M;
++        use crate::EulerOpError as E;
++        use crate::boolean::BooleanError as B;
++        let edge = EdgeKey::default();
++        let face = FaceKey::default();
++        let mut euler = vec![E::SplitSmoothRefuted { edge, mixed: None }];
++        for diag in diags() {
++            euler.push(E::RestJoinUndecided { edge, diag });
++            euler.push(E::SplitSmoothEscalated { edge, diag });
++            euler.push(E::SplitSmoothBendEscalated { edge, diag });
++            euler.push(E::SplitSmoothUnspanned { edge, diag });
++            euler.push(E::SplitParamEscalated { edge, diag });
++        }
++        for error in certify_errors() {
++            euler.push(E::RebasedCarrier { edge, error });
++        }
++        for error in pcurve_certify_errors() {
++            euler.push(E::PcurveSplit { edge, half_edge: HalfEdgeKey::default(), error });
++        }
++        rows("euler", euler.clone(), &mut out);
++        let mut merge = vec![
++            M::InputNotClosed { errors: vec![] },
++            M::ResultNotClosed { errors: vec![] },
++            M::GroupNotClosed { errors: vec![] },
++            M::PoisonedSurfaceDescription { face },
++            M::PairExtentUnread { face },
++            M::KeptBoundaryMixed { face, edge, stations: None },
++        ];
++        for diag in diags() {
++            merge.push(M::KeptBoundaryOffFace { face, edge, diag });
++        }
++        for source in pcurve_mint_errors() {
++            merge.push(M::Pcurve { source });
++        }
++        for error in euler {
++            merge.push(M::Op { error: error.clone() });
++            merge.push(M::OneRecordUncertified { error });
++        }
++        for error in certify_errors() {
++            for fitted in [false, true] {
++                merge.push(M::KeptBoundaryUndescribed {
++                    face, edge, fitted,
++                    failure: crate::merge_faces::EdgeDescribeFailure::Intersection,
++                    cause: Some(Box::new(E::RebasedCarrier { edge, error: error.clone() })),
++                });
++            }
++        }
++        rows("merge", merge, &mut out);
++        rows("boolean", vec![B::JoinDesync { what: "w" }], &mut out);
++        out
++    }
++
++    #[test]
++    fn dump() {
++        let mut s = String::new();
++        for (fam, dbg, [d, r, b, _]) in all() {
++            writeln!(s, "{fam}\nDISPLAY {d}\nREST {r}\nBUILD {b}").unwrap_or_default();
++            let _ = dbg;
++        }
++        for (_, e) in validation_error_samples() {
++            writeln!(s, "STANDING {:?}", e.refusal()).unwrap_or_default();
++        }
++        std::fs::write(std::env::var("DUMP").expect("DUMP"), s).expect("write");
++    }
++
++    #[test]
++    fn at_the_file() {
++        let mut s = String::new();
++        let mut n = 0;
++        for (fam, dbg, [_, r, _, t]) in all() {
++            let own = t
++                .replace(geom_core::DAMAGED_FILE_ENDING, "")
++                .replace(geom_core::to_the_files_writer!(), "");
++            let blame = own.contains("kernel defect") || own.contains("kernel bug")
++                || own.contains("report the op") || own.contains("report it") || own.contains("kernel fault");
++            let resort = own.contains("may indicate a kernel bug");
++            if blame {
++                n += 1;
++                writeln!(s, "[{fam}] {} {}\n   FILE {t}\n   REST {r}", if resort {"NOTE"} else {"BLAME"}, dbg.chars().take(160).collect::<String>()).unwrap_or_default();
++            }
++        }
++        std::fs::write(std::env::var("DUMP").expect("DUMP"), format!("{n}\n{s}")).expect("write");
++    }
++}

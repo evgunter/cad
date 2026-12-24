@@ -1,0 +1,43 @@
+diff --git a/crates/geom-brep/src/recourse.rs b/crates/geom-brep/src/recourse.rs
+index 7caa43628..46b72be0a 100644
+--- a/crates/geom-brep/src/recourse.rs
++++ b/crates/geom-brep/src/recourse.rs
+@@ -903,7 +903,13 @@ impl SizedDecision {
+                 // At a build the refused side is the user's geometry,
+                 // which the lever moves.
+                 Culprit::Kernel => RefusedReading::AsShown,
+-                Culprit::Stored(stored) => RefusedReading::Defect(stored),
++                Culprit::Stored(stored) => {
++                    assert!(
++                        std::env::var("PLANT").as_deref() != Ok("words") || matches!(at, ReadAt::File(_)),
++                        "PLANTED at-rest panic"
++                    );
++                    RefusedReading::Defect(stored)
++                }
+             },
+         };
+         SizedWords {
+diff --git a/crates/topo/src/merge_faces.rs b/crates/topo/src/merge_faces.rs
+index 2a1803744..ba1718cd6 100644
+--- a/crates/topo/src/merge_faces.rs
++++ b/crates/topo/src/merge_faces.rs
+@@ -1468,6 +1468,7 @@ impl MergeCoplanarError {
+                  period, which the coplanar merge does not do: such a run keeps its cut{}",
+                 not_yet()
+             ),
++            Self::Op { .. } if std::env::var("PLANT").as_deref() == Ok("op") => write!(f, "x. {}", geom_core::KERNEL_DEFECT_ENDING),
+             Self::Op { error } => write!(f, "merge_coplanar_faces: {}", read_at(error, at)),
+             Self::OneRecordUncertified { error } => write!(
+                 f,
+diff --git a/crates/topo/src/props.rs b/crates/topo/src/props.rs
+index b59526677..c8ddacb2d 100644
+--- a/crates/topo/src/props.rs
++++ b/crates/topo/src/props.rs
+@@ -403,6 +403,7 @@ impl MassPropsError {
+                     ),
+                 }
+             }
++            Self::NoOutline(_) if std::env::var("PLANT").as_deref() == Ok("outline") => write!(f, "x. {}", geom_core::KERNEL_DEFECT_ENDING),
+             Self::NoOutline(_) => write!(
+                 f,
+                 "a face's outline is a single vertex, so the face bounds no region to \
