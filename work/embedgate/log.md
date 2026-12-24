@@ -2013,3 +2013,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:51Z **PR 10384 (a seam through a self-touch) read and accepted at 0f924b9b721**; marked ready. Merges into main when its hosted kernel tests are green and its 137 slow self-touch rows have run at 1e-12 (default: 135 pass, two are main's).
 
 2026-12-24 09:52Z **PR 10294 gets no hosted run:** GitHub calls it in conflict with main, though `git merge-tree` is clean here. Its lane merges main in (that commit alone) and pushes once more. A PR's `merge ref` check is to be read right after it is marked ready.
+
+2026-12-24 09:53Z **PR 10294:** 95 slow rows that name an unread touch run at default ε on 57f7ee0668: 93 pass, two are main's; no pinned refusal now rests. Main is merged locally, push to come. **Who hands the finish a short set of records:** no caller in the product. The STEP importer and the demos' STEP export hand none, so an imported body that touches itself can't be read on the gate (P2 row on the cap circle's branch). **For the landing PR:** say so there, with what main does with such a file today.
