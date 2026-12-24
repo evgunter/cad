@@ -20,6 +20,7 @@ The tool over `a-document-and-python-draft-a-parts-walls`, by
 
 `crates/viewer/src/drafttool.rs`: the neutral plane is picked first, then
 the walls, and the pull follows from the plane. The draft is inserted at two
-degrees with the cursor in its angle, so the first preview of the lean is
+degrees rounded to one figure of the notation (`0.01 pi rad`, 1.8 degrees,
+by default), with the cursor in its angle, so the first preview of the lean is
 the node itself (`crates/viewer/README.md`, *A create gesture commits the
 node*). Its walls, neutral plane and pull re-pick from its reads.

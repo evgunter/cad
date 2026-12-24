@@ -13,7 +13,7 @@ Found by the review of PR 8234 (style Q1). `FaceList` (`crates/viewer/src/faceli
 - `FaceListEvent` and `BlendEvent` (OtherTarget / TargetLost / *Lost);
 - `reconcile`;
 - `shell_tool_ui` and `blend_tool_ui` (`pane/create.rs`);
-- `FREEZE_NOTE`;
+- `FREEZE_NOTE`, and a third in the draft tool (`crates/viewer/src/drafttool.rs`);
 - the `Retold` arms in `frame.rs`.
 
 The prose says so itself ("the blend tool's two questions", "the blend door's shape"). The fix is one "body plus held entities" core that both tools read, with the entity kind (edge or face) and the order rule (set or sequence) as its parameters. The ordered-list sibling is `the-tools-ordered-pick-lists-each-reimplement-pick-survival`.
