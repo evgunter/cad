@@ -75,6 +75,8 @@ geom_core::decisions! {
     pub enum FaceReadingRead {
         /// A boundary edge is within the ball's reach.
         BallInReach,
+        /// A span has left the face's surface near its end.
+        EndLeft,
     }
 }
 
@@ -530,7 +532,7 @@ fn past_an_end<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     for end in [Some(end), closed.then_some(other)].into_iter().flatten() {
         let from = from(end);
         let read = decided_past(|| {
-            if !leaves_the_end_on(surface, span, &from, band) {
+            if leaves_at_the_end(surface, span, &from, band) {
                 return Ok(OnTheTrim::Apart);
             }
             on_the_trim(y, (face_is, face), surface, span, (&from, Whose::End), band)
@@ -542,16 +544,16 @@ fn past_an_end<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     Ok(OnTheTrim::Apart)
 }
 
-/// **Whether `span` is certified to stay on `surface` from its end `from`
-/// as far as the band's escalation**, the nearest a point decided apart from
-/// the end stands. Where it is not, the end's stretch holds no such point,
-/// and no member of a boundary is met on it: so for every end that a span
-/// leaves the surface from at more than a shallow angle, and no member is
-/// asked.
+/// **Whether `span` is proved past the band's zero from `surface` by the
+/// time it stands the band's escalation from its end `from`**, the nearest a
+/// point decided apart from the end stands: the end's stretch then holds no
+/// such point, and no member of a boundary is met on it. So for every end
+/// that the span leaves the surface from at more than a shallow angle, and no
+/// member is asked. Where it is not proved so, the stretch is read.
 ///
-/// The distance is metred at the end's own speed; a span with none there is
-/// read on.
-fn leaves_the_end_on<T: Decide>(
+/// The distance along the span is metred at the end's own speed; a span with
+/// none there is read.
+fn leaves_at_the_end<T: Decide>(
     surface: &geom::Surface<T>,
     span: &Span<'_, T>,
     from: &Stored<T>,
@@ -560,12 +562,15 @@ fn leaves_the_end_on<T: Decide>(
     let (t0, t1) = geom_brep::curve_face::ascending(span.params());
     let step = band.escalate_width().at::<T>() / span.carrier().deriv(from.at()).norm();
     if !step.is_bounded() {
-        return true;
+        return false;
     }
     // One of the two is past the span, and is held to the end itself.
-    [from.at() - step, from.at() + step].into_iter().all(|s| {
-        from.until(span, surface, s.max(t0).min(t1), band)
-            == geom_brep::curve_face::carrier_distance::Between::Stays
+    [from.at() - step, from.at() + step].into_iter().any(|s| {
+        let at = span.carrier().eval(s.max(t0).min(t1));
+        foot(surface, at).is_some_and(|(off, _, _)| {
+            let past = Margin::of(off.abs() - band.zero_width().at::<T>());
+            geom_core::k_stats::prove(FaceReadingRead::EndLeft, past) == Ok(Sign::Positive)
+        })
     })
 }
 
@@ -602,9 +607,9 @@ struct OnMember<T: Real> {
 
 /// **The boundary member of `face` the crossing `stored` is one meeting
 /// with** (`geom-core`'s README, DL5.2), or, where `stored` is an end of the
-/// span ([`Whose::End`]), the nearest the span meets past it: one the span comes within the band
-/// of, at a point of the crossing's own stretch, which is the part of the
-/// span about it nowhere decided off the surface
+/// span ([`Whose::End`]), the nearest the span meets past it: one the span
+/// comes within the band of, at a point of the crossing's own stretch, which
+/// is the part of the span about it nowhere decided off the surface
 /// ([`geom_brep::curve_face::Stored::until`]). A member the span meets past
 /// that stretch is another crossing's.
 ///
