@@ -15,9 +15,10 @@ test_utils::gated_to![
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::{CarrierRead, Curve3, Frame, NurbsCurve3, Radius, StoresFoot, Surface};
+use geom_core::k_stats;
 use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Point3, Real, Size, Tol, Vec3};
+use geom_core::{Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, Vec3};
 
 use super::on_surface::Charted;
 use super::pose::{Candidate, EdgePairPose, Root};
@@ -719,6 +720,42 @@ fn an_arc_of_no_turn_or_no_radius_is_no_span() {
         Some(SketchSpanRefusal::Radius(_))
     ));
     assert!(of(arc(1.0, FRAC_PI_2)).is_none());
+}
+
+/// **Coplanarity is never read**: no tilt of a line on a conic's plane,
+/// and no height of a conic over the other's, is decided. The 3-D door
+/// decides one of the two on each of these pairs.
+#[test]
+fn no_tilt_or_height_is_read() {
+    let line = Flat::Line(O, [3.0, 1.0]);
+    let round = Flat::Arc(O, 1.5, 0.0, 1.5);
+    let coplanarity = [EdgePairPose::Tilt, EdgePairPose::PlaneApart].map(EdgePairPose::erased);
+    let decided = |record: &k_stats::Detached| {
+        let record = record.recorded();
+        let verdicts = record.verdicts.iter().map(|v| v.predicate);
+        let escalations = record.escalations.iter().map(|e| e.predicate());
+        verdicts.chain(escalations).collect::<Vec<_>>()
+    };
+    let read = |rows: &[Predicate]| rows.iter().any(|p| coplanarity.contains(p));
+    for pair in [
+        [line, round],
+        [line, wide(0.0, 1.5)],
+        [round, Flat::Arc([1.0, 0.0], 1.0, 0.0, 2.0)],
+        [round, wide(0.0, 1.5)],
+        [
+            wide(0.0, 1.5),
+            Flat::Ellipse(O, (2.0, 1.0), 1.0, (-1.5, 0.0)),
+        ],
+    ] {
+        let e = edges(Place::Tilted, pair);
+        let held = e.in_one_plane();
+        let (got, record) = k_stats::detached(|| held.meet(band()));
+        let rows = decided(&record);
+        assert!(got.is_ok(), "{pair:?}: {got:?}");
+        assert!(!rows.is_empty() && !read(&rows), "{pair:?}: {rows:?}");
+        let (_, record) = k_stats::detached(|| meet(&e.span(0), &e.span(1), band()));
+        assert!(read(&decided(&record)), "{pair:?}: the 3-D door");
+    }
 }
 
 /// **A root is a meeting only where both places name one point**: the gap
