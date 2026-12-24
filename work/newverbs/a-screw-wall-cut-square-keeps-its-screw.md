@@ -2,12 +2,12 @@
 id: a-screw-wall-cut-square-keeps-its-screw
 kind: unit
 title: A screw wall cut square to its axis keeps its screw, so a tap and a die cut in about a second
-status: parked
+status: dispatched
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P0
 cost: H
-blocked_on: [a-section-sweeps-along-a-screw]
+branch: newverbs/screw-cut-square
 ---
 
 A boolean between a body with screw walls and one with planes square to the

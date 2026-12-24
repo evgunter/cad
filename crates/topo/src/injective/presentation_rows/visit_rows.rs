@@ -81,7 +81,7 @@ fn passed(visits: &[Face], loops: Loops, key: u64) -> (Surface<Interval>, Bounda
 }
 
 fn with_facts(b: Boundary) -> Boundary {
-    b.with_runs().with_vertex_runs(&[vertex(1)])
+    b.with_tier_3_read()
 }
 
 fn walls_and_vertex_1(n: usize) -> Local {
