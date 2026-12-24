@@ -6429,7 +6429,6 @@ Blocked: no orchestrator, and no row that can be picked up.
 | 34 | `a-family-member-read-alone-has-no-toggle-of-its-own` | chrome | open | a family member read alone has no toggle of its own |
 | 34 | `a-far-walls-junctions-and-ruling-incidence-escalate-at-the-interval-scalar` | nearpoint | open | A far legal cylinder or torus wall's junction closure, ruling incidence and meridian fit escalate at Interval at eps 1e-12, on the width of points read hundreds of metres out |
 | 34 | `a-fields-open-edit-and-a-held-draft-are-as-wide-as-their-text` | chrome | open | viewer: a value field's open keyboard edit, and the draft a refused expression leaves in it, are as wide as their text |
-| 34 | `a-finished-body-is-gated-at-tier-3-alone-so-a-body-the-census-refuses-finishes` | restfront | open | A finished body is gated at tier 3 alone, so a body the census refuses finishes and reaches every door as an operand |
 | 34 | `a-flush-pairs-rim-point-is-spelled-two-ways-by-fold-order` | borders | open | union_pinch_member_order's flush pair spells the point x=0.5 as Vertex@m1 with m0 folded last and Edge@m1 with m2 last: one fact, two spellings (DM4) |
 | 34 | `a-fourth-conic-arc-spelling-beside-three` | tang | open | bound_side's ConicArc is a fourth spelling of a conic edge's arc, and ArcConic repeats Curve3's arms |
 | 34 | `a-frame-turned-by-a-radian-angle-is-spelled-as-its-columns` | scalar | open | A frame that is a world frame turned by an authored angle is spelled as its columns and decided, where a rotation mint needs no decision |
