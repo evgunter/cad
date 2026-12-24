@@ -1,22 +1,26 @@
-//! **An edge's class, at the doors that move its carrier.** A strip `w`
-//! wide beside a unit wall, turned off it by 500·ε, parts from it by
-//! `500·ε·w` whatever the doors do to the faces beside the two. The doors
-//! that write the crease on a moved carrier read its faces' runs off the
-//! boundary that has not moved yet.
+//! **An edge's class where a door changes how wide its faces are.** A
+//! strip `w` wide beside a unit wall, turned off it by 500·ε, parts from
+//! it by `500·ε·w`: smooth under 2 mm wide, a corner past 20 mm. The
+//! crease between the two is read at rest over the narrower face, so a
+//! door that moves the strip's far side moves the class of an edge that
+//! it never touches.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::{Dihedral, EdgeDescription, Station};
-use geom_core::{Band, Point3, Tol, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
 use topo::construction::Construct as _;
 use topo::test_support::{Prism, prism, split_plane};
-use topo::{Body, ChartMove, EdgeKey, FaceKey};
+use topo::{AtRestBody, Body, EdgeKey, SplitPart};
 
 const HEIGHT: f64 = 3.0;
 
-/// The wall, the strip and the room behind them; the crease is over the
-/// outline's second corner.
-fn walls(width: f64, tol: Tol) -> Prism<f64> {
+/// The wall, the strip and the room behind them, the crease described
+/// where it rests, with the crease's key.
+fn walls<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
+    width: f64,
+    tol: Tol,
+) -> (Prism<T>, EdgeKey) {
     let rise = width * 500.0 * tol.eps();
     let outline = [
         (-1.0, 0.0),
@@ -25,139 +29,58 @@ fn walls(width: f64, tol: Tol) -> Prism<f64> {
         (width, 1.0),
         (-1.0, 1.0),
     ];
-    prism::<f64>(&outline, HEIGHT, tol)
-}
-
-/// `walls`, its smooth crease described where it rests.
-fn at_rest(width: f64, tol: Tol) -> (Body<f64>, EdgeKey, Prism<f64>) {
-    let p = walls(width, tol);
-    let mut body = p.body.clone();
-    let crease = body
+    let mut p = prism::<T>(&outline, HEIGHT, tol);
+    let ends = [p.bottom[1], p.top[1]];
+    let (crease, _) = p
+        .body
         .edges()
-        .map(|(e, _)| e)
-        .find(|&e| {
-            let (a, b) = body.edge_vertices(e).unwrap();
-            [(p.bottom[1], p.top[1]), (p.top[1], p.bottom[1])].contains(&(a, b))
+        .find(|&(e, _)| {
+            let (a, b) = p.body.edge_vertices(e).unwrap();
+            [a, b] == ends || [b, a] == ends
         })
         .unwrap();
-    if matches!(kind(&body, crease).as_str(), "Scaffold") {
-        body.describe_at_rest(crease, tol).unwrap();
+    if matches!(description(&p.body, crease), EdgeDescription::Scaffold(_)) {
+        p.body.describe_at_rest(crease, tol).unwrap();
     }
-    topo::validate_geometric(&body, tol).expect("the walls stand at rest");
-    (body, crease, p)
+    topo::validate_geometric(&p.body, tol).expect("the walls stand at rest");
+    (p, crease)
 }
 
-fn kind(body: &Body<f64>, edge: EdgeKey) -> String {
-    let geom = body.get_curve_geom(body.get_edge(edge).unwrap().curve).unwrap();
-    match geom.certified().unwrap().description() {
-        EdgeDescription::Intersection { .. } => "Intersection",
-        EdgeDescription::TangentIntersection { .. } => "TangentIntersection",
-        EdgeDescription::OnPair { .. } => "OnPair",
-        EdgeDescription::Chart(_) => "Chart",
-        EdgeDescription::Scaffold(_) => "Scaffold",
-    }
-    .into()
+fn description<T: Decide>(body: &Body<T>, edge: EdgeKey) -> &EdgeDescription<T> {
+    body.get_curve_geom(body.get_edge(edge).unwrap().curve)
+        .unwrap()
+        .certified()
+        .unwrap()
+        .description()
 }
 
-/// The class tier 3 reads the stored edge under.
-fn rest_class(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> String {
+/// Whether the crease is stored as a corner, and whether it reads as one
+/// at rest.
+fn corner<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    tol: Tol,
+) -> (bool, bool) {
+    let stored = matches!(
+        description(body, edge),
+        EdgeDescription::Intersection { .. }
+    );
     let band = Band::linear(tol).unwrap();
-    let curve = body.get_curve_geom(body.get_edge(edge).unwrap().curve).unwrap();
-    let curve = curve.certified().unwrap();
+    let curve = body
+        .get_curve_geom(body.get_edge(edge).unwrap().curve)
+        .unwrap()
+        .certified()
+        .unwrap();
     let (t0, t1) = curve.params();
     let [a, b] = topo::edge_faces(body, edge).map(|f| body.face_surface(f).unwrap());
     let reach = topo::edge_wedge_reach(body, edge, band).unwrap();
     let station = Station::on(curve.carrier(), geom::mid_param(t0, t1));
-    match geom_brep::classify_dihedral_at(a, b, station, reach.bounds(), band) {
-        Ok(Dihedral::Tangent(_)) => "smooth".into(),
-        Ok(Dihedral::Corner(_)) => "corner".into(),
-        Err(e) => format!("in band {:?}", e.diag().predicate),
-    }
+    let read = geom_brep::classify_dihedral_at(a, b, station, reach.bounds(), band).unwrap();
+    (stored, matches!(read, Dihedral::Corner(_)))
 }
 
-/// Every face moved out by `d`, each its own chart.
-fn all_faces(body: &Body<f64>, d: f64) -> Vec<ChartMove<f64>> {
-    let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-    let mut seen = Vec::new();
-    let mut moves: Vec<ChartMove<f64>> = Vec::new();
-    for f in faces {
-        let s = body.get_face(f).unwrap().surface;
-        if let Some(k) = seen.iter().position(|&x| x == s) {
-            moves[k].faces.push(f);
-        } else {
-            seen.push(s);
-            moves.push(ChartMove { faces: vec![f], distance: d });
-        }
-    }
-    moves
-}
-
-#[test]
-fn probe_offsets() {
-    let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
-    for width in [1e-3, 1.0] {
-        for d in [0.0, 1e-4, 0.01, 0.1, 0.5, -0.01, -0.1] {
-            // Together.
-            let (mut body, crease, _) = at_rest(width, tol);
-            let moves = all_faces(&body, d);
-            let got = topo::offset_planes_together(&mut body, &moves, band, tol);
-            report(&format!("together all w={width} d={d}"), &body, crease, got.map(|_| ()), tol);
-            // The two faces of the crease alone move; the far wall holds.
-            let (mut body, crease, _) = at_rest(width, tol);
-            let mut moves = all_faces(&body, 0.0);
-            let pair = topo::edge_faces(&body, crease);
-            for m in &mut moves {
-                if m.faces.iter().any(|f| pair.contains(f)) {
-                    m.distance = d;
-                }
-            }
-            let got = topo::offset_planes_together(&mut body, &moves, band, tol);
-            report(&format!("together pair w={width} d={d}"), &body, crease, got.map(|_| ()), tol);
-            // The far wall of the strip alone.
-            let (mut body, crease, p) = at_rest(width, tol);
-            let far = p.side_faces[2];
-            let got = topo::replace_face_offset(&mut body, far, d, tol);
-            report(&format!("far wall w={width} d={d}"), &body, crease, got.map(|_| ()), tol);
-        }
-    }
-}
-
-fn report<E: std::fmt::Debug>(
-    what: &str,
-    body: &Body<f64>,
-    crease: EdgeKey,
-    got: Result<(), E>,
-    tol: Tol,
-) {
-    match got {
-        Ok(()) if body.get_edge(crease).is_none() => println!("{what}: joined away"),
-        Ok(()) => {
-            let rest = topo::validate_geometric(body, tol);
-            println!(
-                "{what}: stored {} rest {} valid {}",
-                kind(body, crease),
-                rest_class(body, crease, tol),
-                match rest {
-                    Ok(_) => "yes".to_string(),
-                    Err(e) => format!("NO {}", &format!("{e:?}")[..300.min(format!("{e:?}").len())]),
-                }
-            );
-        }
-        Err(e) => {
-            let e = format!("{e:?}");
-            println!("{what}: refused {}", &e[..260.min(e.len())]);
-        }
-    }
-}
-#[test]
-fn unused_imports_hold() {
-    let _ = (Point3::<f64>::origin(), Vec3::<f64>::unit_x());
-    let _ = split_plane::<f64>;
-}
-
-/// The stored creases on the axis of `body`, each with its class at rest.
-fn creases(body: &Body<f64>, tol: Tol) -> String {
+/// The creases on the axis of `body`, each stored and read at rest.
+fn creases(body: &Body<f64>, tol: Tol) -> Vec<(bool, bool)> {
     let on_axis = |p: Point3<f64>| p.x.hypot(p.y) < 1e-9;
     body.edges()
         .map(|(e, _)| e)
@@ -167,54 +90,114 @@ fn creases(body: &Body<f64>, tol: Tol) -> String {
                 .iter()
                 .all(|&v| on_axis(*body.get_point(body.get_vertex(v).unwrap().point).unwrap()))
         })
-        .map(|e| format!("{}/{}", kind(body, e), rest_class(body, e, tol)))
-        .collect::<Vec<_>>()
-        .join(", ")
+        .map(|e| corner(body, e, tol))
+        .collect()
 }
 
-fn cut<E: std::fmt::Debug>(e: &E) -> String {
-    format!("{e:?}").chars().take(330).collect()
+fn at_rest(body: Body<f64>, tol: Tol) -> AtRestBody<f64> {
+    topo::finish(topo::Built::of(body), tol).unwrap()
 }
 
-/// A corner's strip cut down to where it is no corner, and a smooth one
-/// widened to where it is one.
-#[test]
-fn probe_trims_and_widens() {
+fn a_far_wall_moved_out<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>() {
     let tol = Tol::witness();
-    for keep in [0.5, 0.1, 0.03, 0.01, 5e-3, 1.9e-3, 1e-3, 1e-4] {
-        let (body, _, _) = at_rest(1.0, tol);
-        let body = topo::finish(topo::Built::of(body), tol).unwrap();
+    for d in [0.1, 0.5] {
+        let (p, crease) = walls::<T>(1e-3, tol);
+        let mut body = p.body;
+        topo::replace_face_offset(&mut body, p.side_faces[2], T::from_f64(d), tol)
+            .expect("the door answers Ok");
+        assert_eq!(corner(&body, crease, tol), (false, true), "moved {d}");
+        assert!(
+            topo::validate_geometric(&body, tol).is_err(),
+            "moved {d}: the stale class is refused at rest"
+        );
+    }
+}
+
+/// **Pins a defect.** The strip's far wall moved out makes the crease a
+/// corner. The door returns `Ok` with the crease stored smooth, and tier 3
+/// refuses the body. It should store the corner.
+#[test]
+fn a_far_wall_moved_out_leaves_its_crease_stored_smooth() {
+    a_far_wall_moved_out::<f64>();
+}
+
+/// The same at `Interval`.
+#[test]
+fn a_far_wall_moved_out_leaves_its_crease_stored_smooth_at_interval() {
+    a_far_wall_moved_out::<Interval>();
+}
+
+/// **Pins a defect.** A corner's strip cut down to where the two part by
+/// less than ε. The crease is not touched and keeps its corner, so the
+/// result is refused at rest. It should be stored smooth and build.
+#[test]
+fn a_corners_strip_cut_down_refuses_at_rest() {
+    let tol = Tol::witness();
+    let body = at_rest(walls::<f64>(1.0, tol).0.body, tol);
+    for (keep, builds) in [
+        (0.5, true),
+        (0.03, true),
+        (1.9e-3, false),
+        (1e-3, false),
+        (1e-4, false),
+    ] {
         let plane = split_plane(Point3::new(keep, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), tol);
-        match topo::split(&body, &plane, tol) {
-            Ok(c) => {
-                let topo::SplitPart::Body(half) = c.below else { panic!() };
-                println!(
-                    "split keeps {keep}: {} valid {:?}",
-                    creases(&half, tol),
-                    topo::validate_geometric(&half, tol).map_err(|e| cut(&e)).err()
-                );
-            }
-            Err(e) => println!("split keeps {keep}: REFUSED {}", cut(&e)),
+        let cut = topo::split(&body, &plane, tol);
+        assert_eq!(cut.is_ok(), builds, "split at {keep}: {:?}", cut.err());
+        if let Ok(cut) = cut {
+            let SplitPart::Body(half) = cut.below else {
+                panic!("the strip's half")
+            };
+            assert_eq!(creases(&half, tol), [(true, true)], "split at {keep}");
         }
         let knife = topo::test_support::brick::<f64>((keep, 2.0), (-1.0, 2.0), (-1.0, 4.0), tol);
-        let knife = topo::finish(topo::Built::of(knife), tol).unwrap();
-        match topo::subtract(&body, &knife, tol) {
-            Ok(b) => println!("subtract keeps {keep}: {}", creases(&b.body().unwrap().body, tol)),
-            Err(e) => println!("subtract keeps {keep}: REFUSED {}", cut(&e)),
+        let less = topo::subtract(&body, &at_rest(knife, tol), tol);
+        assert_eq!(less.is_ok(), builds, "cut at {keep}: {:?}", less.err());
+    }
+}
+
+/// **A smooth strip widened by a union is a corner**, in either order.
+#[test]
+fn a_smooth_strip_widened_by_a_union_is_stored_a_corner() {
+    let tol = Tol::witness();
+    let turn = 500.0 * tol.eps();
+    for w in [0.5, 1e-3, 1e-4] {
+        let narrow = at_rest(walls::<f64>(w, tol).0.body, tol);
+        let outline = [(w, w * turn), (1.0, turn), (1.0, 1.0), (w, 1.0)];
+        let rest = at_rest(prism::<f64>(&outline, HEIGHT, tol).body, tol);
+        for (a, b) in [(&narrow, &rest), (&rest, &narrow)] {
+            let whole = topo::union(a, b, tol).unwrap();
+            assert_eq!(
+                creases(&whole.body().unwrap().body, tol),
+                [(true, true)],
+                "{w}"
+            );
         }
-        // Back again: the narrow piece and the rest of the strip.
-        if (1.9e-3..=0.02).contains(&keep) {
-            continue; // the narrow piece is itself in band
-        }
-        let narrow = topo::finish(topo::Built::of(at_rest(keep, tol).0), tol).unwrap();
-        let t = 500.0 * tol.eps();
-        let rest = prism::<f64>(&[(keep, keep * t), (1.0, t), (1.0, 1.0), (keep, 1.0)], HEIGHT, tol);
-        let rest = topo::finish(topo::Built::of(rest.body), tol).unwrap();
-        for (o, r) in [("narrow∪rest", topo::union(&narrow, &rest, tol)), ("rest∪narrow", topo::union(&rest, &narrow, tol))] {
-            match r {
-                Ok(b) => println!("{o} {keep}: {}", creases(&b.body().unwrap().body, tol)),
-                Err(e) => println!("{o} {keep}: REFUSED {}", cut(&e)),
-            }
-        }
+    }
+}
+
+/// **Pins a defect.** A cap moved up a corner keeps it. Moved up the
+/// narrow strip, whose crease is smooth and at rest on its two faces, the
+/// door refuses to redraw a straight line. It should build.
+#[test]
+fn a_cap_moved_up_a_smooth_crease_is_refused() {
+    let tol = Tol::witness();
+    for d in [0.5, 40.0, -0.5] {
+        let (p, crease) = walls::<f64>(1.0, tol);
+        let mut body = p.body;
+        topo::replace_face_offset(&mut body, p.top_face, d, tol).unwrap();
+        topo::validate_geometric(&body, tol).unwrap();
+        assert_eq!(corner(&body, crease, tol), (true, true), "by {d}");
+
+        let mut body = walls::<f64>(1e-3, tol).0.body;
+        let got = topo::replace_face_offset(&mut body, p.top_face, d, tol);
+        assert!(
+            matches!(
+                got,
+                Err(topo::ReplaceFaceError::CarrierLaneUnsupported { .. })
+            ),
+            "by {d}: {:?}",
+            got.err()
+        );
     }
 }
