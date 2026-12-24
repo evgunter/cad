@@ -2138,9 +2138,10 @@ mod coplanar_circle_rows {
     }
 
     /// **An edge that stands apart from the rim has no cut, though the
-    /// meeting reader does not say so**: half of an ellipse inside the rim,
-    /// whose own circle comes within ten zeros of it at a point the edge
-    /// stops 27 mm short of. The reader refuses the pair on that point.
+    /// meeting reader does not say so**: part of an ellipse inside the rim.
+    /// The whole ellipse comes within ten zeros of the rim at each end of
+    /// its long axis; the edge stops 7 mm short of the one and 27 mm short
+    /// of the other. The reader refuses the pair.
     #[test]
     fn an_ellipse_apart_from_the_rim_is_not_left_unread() {
         use geom_brep::curve_pair::{Span, meet};
