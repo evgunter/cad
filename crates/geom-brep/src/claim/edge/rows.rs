@@ -13,6 +13,7 @@ use super::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side};
 use crate::curve_pair::SpanEnd;
 
 mod any_seat;
+mod on_faces;
 mod stand_off;
 
 const ZERO: f64 = 1e-9;

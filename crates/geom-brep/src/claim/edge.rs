@@ -47,8 +47,11 @@
 //! the side is the side of the whole other edge, and the known point's
 //! distance is its distance from all of it. Where one is nearer, the point
 //! nearest the common point that is past the band is known instead, and
-//! where that will not do either the reading refuses. Against a wall this needs no
-//! reading: the whole other edge lies on its wall.
+//! where that will not do either the reading refuses. Against a wall the
+//! distance needs no such reading, since the whole other edge lies on its
+//! wall. The side does: a gap as long as the face's least turning radius
+//! can stand off the wall one way and beside the edge the other, so the
+//! known point is brought in until no gap up to it is.
 //!
 //! **Where the walk ends.** Each piece is accepted where its range proves
 //! it on a side still open, and halved where it does not. The walk refuses
@@ -601,17 +604,29 @@ impl<V: Decide<Value = V>> Normals<V> {
         })
     }
 
-    /// The normal at `q`, and the most it differs from it by, a unit
-    /// vector's chord, over the face within `ell` of `q`, `run` metres
-    /// along the face from the point at the farthest.
-    fn over(&self, q: Point3<V>, ell: V, run: V) -> Option<(Vec3<V>, V)> {
+    /// The face about `q`, a point of it `run` metres along it from the
+    /// common point at the farthest, within `ell` of `q`.
+    fn over(&self, q: Point3<V>, ell: V, run: V) -> Option<Turning<V>> {
         if let Some(arm) = self.arm {
-            return at_least(arm, run).then(|| (self.normal, run / arm));
+            // Over the arm the normal turns by at most a radian, so a chord
+            // is no shorter than half the way along the face, and leaves
+            // the tangent plane as if the face turned at a quarter of it.
+            return at_least(arm, run).then(|| Turning {
+                normal: self.normal,
+                turn: run / arm,
+                radius: Some(arm / V::integer(4)),
+            });
         }
         // The least distance over which a level set of the carrier turns
         // by a radian, at `q`.
         let radius = match &self.surface {
-            Surface::Plane { .. } => return Some((self.normal, V::zero())),
+            Surface::Plane { .. } => {
+                return Some(Turning {
+                    normal: self.normal,
+                    turn: V::zero(),
+                    radius: None,
+                });
+            }
             Surface::Sphere { frame, .. } => (q - frame.origin()).norm(),
             Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. } => off_axis(frame, q),
             Surface::Torus { frame, ring } => {
@@ -628,8 +643,24 @@ impl<V: Decide<Value = V>> Normals<V> {
             return None;
         }
         let own = implicit_outward_normal(&self.surface, crate::FaceSense::ALONG, q).vec();
-        Some((if self.along { own } else { -own }, ell / left))
+        Some(Turning {
+            normal: if self.along { own } else { -own },
+            turn: ell / left,
+            radius: Some(left),
+        })
     }
+}
+
+/// What a face does within some distance of a point of it
+/// ([`Normals::over`]).
+struct Turning<V: Real> {
+    /// Its normal at the point.
+    normal: Vec3<V>,
+    /// The most its normal differs from that by, a unit vector's chord.
+    turn: V,
+    /// The least radius it turns at: a point of the face `g` from another
+    /// is within `g²/2ρ` of the tangent plane there. `None` on a plane.
+    radius: Option<V>,
 }
 
 /// How far `q` is from the frame's axis.
@@ -655,19 +686,21 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
         foot_on(self.against, q, geom::mid_param(a, b), self.band)
     }
 
-    /// The sine the wall meets the face at, at the point `q` of the edge
-    /// read with the face's normal there: the wall's normal along the
+    /// The sine the wall meets the face at, at the `foot` of the point `q`
+    /// of the edge read, with the face's normal there: the wall's normal,
+    /// the same at the two, along the
     /// face's direction square to the other edge, positive where the
     /// wall's positive side is on that edge's left.
-    fn sine(&self, q: Point3<V>, normal: Vec3<V>) -> Option<V> {
+    fn sine(&self, q: Point3<V>, foot: &Foot<V>, normal: Vec3<V>) -> Option<V> {
         let (_, _, up) = distance(self.wall, q)?;
-        Some(up.dot(normal.cross(self.foot(q).heading)))
+        Some(up.dot(normal.cross(foot.heading)))
     }
 
     /// **Whether the edge read runs beside the other up to `t`**: within a
     /// right angle of it all the way, so its feet only move out. With
-    /// `sided`, the sign the sine has at the point, the wall is also shown
-    /// to meet the face at a sine of ½ or more all the way.
+    /// `sided`, the sign the sine has at the point, a point off the wall is
+    /// also shown to stand on that side of its foot all the way
+    /// ([`Self::square`]).
     fn beside_to(&self, t: V, sided: Option<NonzeroSign>) -> Result<(), Unread> {
         let (near, _) = self.part.outward();
         let two = V::integer(2);
@@ -682,17 +715,15 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
             if !at_least(ahead, V::zero()) {
                 return Step::Stop(Unread::ComesBack);
             }
-            // The foot moves at most twice as fast as the point while the
-            // point keeps to its neighbourhood, and its heading as fast as
-            // that times the bend. No pose is known that shows the
-            // neighbourhood: a point that far inside a circle is past the
-            // band long before.
+            // While the point keeps to the foot's neighbourhood the foot
+            // moves at most twice as fast as it does, and the foot's heading
+            // as fast as that times the bend. Outside it the foot may jump.
             let kept = at_least(half(), round * ((q - foot.at).norm() + ell));
             let bend = bend_over(&self.part.carrier, ascending((a, b)));
             let runs_out = kept && at_least(ahead, ell * (bend + two * round));
             let square = match sided {
                 None => Ok(true),
-                Some(sided) => self.square(sided, (near, b), q, ell, two * round),
+                Some(sided) => self.square(sided, (near, b), (q, &foot), ell, two * round),
             };
             match square {
                 Err(why) => Step::Stop(why),
@@ -707,40 +738,55 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
         }
     }
 
-    /// Whether the wall is shown to meet the face at a sine of ½ or more
-    /// within `ell` of `q`, a point of the edge read over `run` from the
-    /// point, the other edge's heading turning by at most `turning` a
-    /// metre.
+    /// **Whether a point off the wall is shown to stand on the side of its
+    /// foot that the wall's side is**, within `ell` of `q`, a point of the
+    /// edge read over `run` from the common point, the other edge's heading
+    /// turning by at most `turning` a metre. Two tests at the foot, over all
+    /// the feet of the piece:
+    ///
+    /// - the wall meets the face there at a sine of ½ or more;
+    /// - the point is no farther from its foot than the least radius `ρ` the
+    ///   face turns at. A gap `g` leaves the face's tangent plane at the
+    ///   foot by at most `g²/2ρ`, so its part along that plane is at least
+    ///   `g·√(1 − g²/4ρ²)`. The wall's normal and the gap are both square to
+    ///   the edge's heading, so to stand off the wall one way and beside the
+    ///   edge the other the first would have to outweigh the second by
+    ///   `tan 30°`, which takes `g ≥ ρ`.
     fn square(
         &self,
         sided: NonzeroSign,
         run: (V, V),
-        q: Point3<V>,
+        (q, foot): (Point3<V>, &Foot<V>),
         ell: V,
         turning: V,
     ) -> Result<bool, Unread> {
-        let run = V::integer(2) * half_length(&self.part.carrier, ascending(run));
+        // A foot has moved at most twice as far as its point.
+        let two = V::integer(2);
+        let run = two * two * half_length(&self.part.carrier, ascending(run));
+        let gap = (q - foot.at).norm();
+        let within = |radius: Option<V>, gap| radius.is_none_or(|radius| at_least(radius, gap));
         // At the middle itself: no halving mends it.
-        let (normal, turn) = self
+        let here = self
             .normals
-            .over(q, V::zero(), run - ell)
+            .over(foot.at, V::zero(), run)
             .ok_or(Unread::Wall)?;
-        let sine = self.sine(q, normal).ok_or(Unread::Wall)? * sided.unit::<V>();
-        if !at_least(sine - turn, half()) {
+        let sine = self.sine(q, foot, here.normal).ok_or(Unread::Wall)? * sided.unit::<V>();
+        if !at_least(sine - here.turn, half()) || !within(here.radius, gap) {
             return Err(Unread::Wall);
         }
-        let Some((_, turn)) = self.normals.over(q, ell, run) else {
+        let Some(about) = self.normals.over(foot.at, two * ell, run) else {
             return Ok(false);
         };
         let (off, _, _) = distance(self.wall, q).ok_or(Unread::Wall)?;
         let medial = reach(self.wall).ok_or(Unread::Wall)?;
-        // What the sine can lose within the piece. No pose is known that
-        // shows it: a piece whose middle is square enough and whose end is
-        // not is halved, and one of its halves' middles refuses. The wall's
-        // turn and the heading's are each bounded alone, though over a wall
-        // the two turn together.
+        // What the sine can lose within the piece: by the wall's turn, the
+        // heading's and the face's. The middle alone says nothing of the
+        // piece's ends, and nothing else asks for a piece to be halved until
+        // it does.
         let wall = piece_curl(medial, V::zero(), off, ell, |gap| at_least(gap, ell));
-        Ok(wall.is_some_and(|wall| at_least(sine - turn - ell * (wall + turning), half())))
+        Ok(within(about.radius, gap + ell)
+            && wall
+                .is_some_and(|wall| at_least(sine - about.turn - ell * (wall + turning), half())))
     }
 }
 
@@ -792,7 +838,7 @@ fn against_wall<T: crate::ScalarLanes>(
         band,
     };
     let sine = read
-        .sine(on.start(), read.normals.normal)
+        .sine(on.start(), &read.foot(on.start()), read.normals.normal)
         .ok_or(Unread::Wall)?;
     let sided = if at_least(sine, half()) {
         NonzeroSign::Positive
@@ -810,8 +856,7 @@ fn against_wall<T: crate::ScalarLanes>(
         && at_least(band.zero_width().at(), most)
     {
         // The part is cut where a station of it is past the other's end, and
-        // this shows it goes no further between two. No pose is known that
-        // shows it: the edge would turn back within the band's zero.
+        // stations are points: this shows it goes no further between two.
         read.beside_to(far, None)?;
         let found = together(most, band)?;
         return Ok(Walked::Read { upto, found });
@@ -941,8 +986,7 @@ fn stated_apart<V: Decide>(part: &EdgeRun<V>, against: &EdgeRun<V>) -> Option<(u
             (ends + rates * s.sin() + bends * (V::one() - s.cos())).norm()
         };
         let most = (0..=STATIONS).map(at).fold(V::zero(), V::max);
-        // No pose shows this term: it is a hundredth of the harmonic's own
-        // size. The bound needs it, since stations are points.
+        // Stations are points: between two the harmonic moves this much.
         let between = turn / V::integer(2 * STATIONS as i32);
         return Some((upto, most + between * (rates.norm() + bends.norm())));
     }
@@ -1031,24 +1075,23 @@ impl<V: StoresFoot<Value = V>> Pair<'_, V> {
     /// turns.
     ///
     /// The range bounds every point of the piece, whatever is known of its
-    /// ends. The walk is handed more: a piece starts where the last one was
-    /// proved, and its far end is read. That is why no pose of the walk is
-    /// known that shows the slope's term, or the foot's own error in `ℓ`,
-    /// which is zero but where the foot is held to an end of the edge.
+    /// ends. `ℓ` counts how far along the heading `mid` stands from its
+    /// foot, which is zero but where the foot is held to an end of the edge:
+    /// the line through that end is then read, from the foot on it.
     fn range(&self, mid: &Stands<V>, (lo, hi): (u64, u64), from: Point3<V>) -> Option<(V, V)> {
         let two = V::integer(2);
         let run = ascending((self.part.param(lo), self.part.param(hi)));
         let ell = half_length(&self.part.carrier, run) + mid.foot.along.abs();
         // The foot found is the one the walk has followed, and not another
-        // branch's. No pose is known that shows it: a foot is settled from
-        // the last one, and a jump would have to pass every other test.
+        // branch's: the distance from another says nothing of the points
+        // between.
         let slack = two * ell + self.band.escalate_width().at::<V>();
         if !at_least(slack, (mid.foot.at - from).norm()) {
             return None;
         }
         // The foot's neighbourhood on the other edge, its own least speed
-        // covering the metres the foot may move. No pose is known that
-        // shows that test.
+        // covering the metres the foot may move: a window narrower than
+        // that would miss some of the bend.
         let window = {
             let about = |w: V| (mid.foot.t - w, mid.foot.t + w);
             let here = self.against.carrier.deriv(mid.foot.t).norm();
@@ -1063,16 +1106,15 @@ impl<V: StoresFoot<Value = V>> Pair<'_, V> {
             bend_over(&self.part.carrier, run),
             bend_over(&self.against.carrier, window),
         ];
-        // The bound on the second derivative rests on this. No pose is
-        // known that shows it: a part this deep inside the other edge's
-        // bend is on one side of it.
+        // The bound on the second derivative rests on this: nearer the
+        // other edge's centre of bend the distance curls without bound.
         if !at_least(half(), bends[1] * (mid.off.abs() + ell)) {
             return None;
         }
         let curl = bends[0] + two * bends[1];
         // The foot only moves out over the piece, so where the part ends is
-        // read at its two ends. No pose is known that shows it: the edge
-        // read would have to turn back within one piece.
+        // read at its two ends. A piece that turned back could reach farther
+        // between them.
         if !at_least(mid.ahead, curl * ell) {
             return None;
         }
