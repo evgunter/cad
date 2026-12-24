@@ -4263,7 +4263,7 @@ pub(crate) fn classify_certify(
             CertifyError::Row {
                 refusal: geom_brep::RowRefusal::NoBand,
                 ..
-            } => (DEFECT.into(), Err(Aborts)),
+            } => (defect_ending(at).into(), Err(Aborts)),
             CertifyError::Unimplemented
             | CertifyError::Row {
                 refusal:
