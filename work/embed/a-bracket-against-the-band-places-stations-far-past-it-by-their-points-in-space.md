@@ -2,8 +2,9 @@
 id: a-bracket-against-the-band-places-stations-far-past-it-by-their-points-in-space
 kind: issue
 title: Two faces' bracket against the band places a station in space wherever it would lower the upper end, however far past the band
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -48,6 +49,5 @@ run each, so a second or two between columns may be the box.
 **The same stations cost memory at `Sym<Interval>`**:
 `a-faces-bracket-against-the-band-grows-the-symbolic-table-by-every-station-it-places`.
 
-**Done when** a bracket that places fewer is shown to cost less over the tour with
-every verdict unmoved, or the memory it takes at `Sym<Interval>` is mended by
-another means.
+**Closed: measured, and it does not pay.** The memory at `Sym<Interval>` is that
+row's.

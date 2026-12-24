@@ -346,7 +346,9 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// The meter over a window round `at`, the widest of [`Trim::windows`]
-    /// that has arms.
+    /// that has arms: a way is shown no longer than the window's way out, and
+    /// the loops may stand far apart. A query's window has only to be left
+    /// past the band, and is the narrowest ([`Trim::read_window`]).
     fn meter_about(&self, cells: &[Patch<S>], at: Rect, band: Band) -> Option<Meter> {
         let q = self.principal(at);
         let ((du, dv), (su, sv)) = (self.domain.size(), q.size());
@@ -360,7 +362,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             };
             let exit = self
                 .ways_out(q, window)
-                .map(|(room, channel)| certified_lo(point(room) * point(arm(channel))))
+                .map(|(room, channel, _)| certified_lo(point(room) * point(arm(channel))))
                 .fold(f64::INFINITY, f64::min);
             Some(Meter { arms, exit })
         })

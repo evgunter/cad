@@ -315,14 +315,15 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
 }
 
 /// The `u` of the point of `chart` on `v = ½` inside the side `u = ¾` by `off`
-/// metres as a trim meters them there: by the chart's speed along `u`, less
-/// what its two directions' skew may take off a way across
-/// (`chart_region::spline_chart_arms`). Read over a window of the point's own
-/// neighbourhood it is under a hundredth less.
+/// metres as a trim meters them there ([`crate::spline_trim::window_arms`]).
 fn inside_the_side(chart: &NurbsSurface<f64>, off: f64) -> f64 {
-    let j = chart.ders(0.75, 0.5);
-    let skew = j.du.normalize().dot(j.dv.normalize()).abs();
-    0.75 - off / (j.du.norm() * (1.0 - skew).sqrt())
+    let about = super::Rect {
+        u: (0.75 - 1e-3, 0.75 + 1e-3),
+        v: (0.5 - 1e-3, 0.5 + 1e-3),
+    };
+    let cells = bezier_cells(chart).unwrap();
+    let (arm, _) = crate::spline_trim::window_arms(&cells, about, band()).unwrap();
+    0.75 - off / arm.get()
 }
 
 /// **A trim a fit bounds is read clear of the boundary the fit stands
@@ -1083,6 +1084,125 @@ fn a_points_window_reads_the_cells_beside_it() {
         let read = || spline_chart_placement(&body, face, (0.5, v), bands);
         let (got, read) = crate::spline_trim::probe::cells_read_by(read);
         assert_eq!((got.unwrap(), read), (Some(want), cells), "at v = {v}");
+    }
+}
+
+/// A flat strip `u ∈ [0, 1]`, two metres across, on the `v` domain `[0, long]`
+/// of `n` even cells at a metre for each unit, of degree `p` in `v`.
+fn even_strip(n: usize, long: f64, p: usize) -> NurbsSurface<f64> {
+    let mut kv = vec![0.0; p + 1];
+    kv.extend((1..n).map(|i| long * (i as f64 / n as f64)));
+    kv.extend(vec![long; p + 1]);
+    // The Greville places, so that `y` is `v`.
+    let y: Vec<_> = (0..n + p)
+        .map(|i| kv[i + 1..=i + p].iter().sum::<f64>() / p as f64)
+        .collect();
+    let control = [-1.0, 1.0]
+        .into_iter()
+        .flat_map(|x| y.iter().map(move |&y| Point3::new(x, y, 0.0)))
+        .collect();
+    NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(kv, p).unwrap(),
+        control,
+        vec![1.0; 2 * (n + p)],
+    )
+    .unwrap()
+}
+
+/// The trim from `[lo, lo·long]` to `[hi, hi·long]` of such a strip, closed in
+/// `u` where `period` says.
+fn strip_trim<S: geom_core::Decide<Value = S>>(
+    (lo, hi): (f64, f64),
+    long: f64,
+    period: Option<f64>,
+) -> Trim<S> {
+    let p =
+        [(lo, lo), (hi, lo), (hi, hi), (lo, hi)].map(|(u, v)| super::Piece::vertex([u, v * long]));
+    let chain = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let domain = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, long),
+    };
+    let origin = [S::from_f64(0.0); 2];
+    let periods = [period.map(S::from_f64), None];
+    Trim::from_pieces(chain, domain, origin, periods, Caps::READ.pieces).unwrap()
+}
+
+/// The arms of a strip of 256 cells over `[0, 0.7]`, at `S`, over windows that
+/// end one ulp and two past a knot: two metres and one for each unit.
+fn slivers_read_as_their_cell<S: geom_core::Decide<Value = S>>(chart: &NurbsSurface<S>) {
+    let cells = bezier_cells(chart).unwrap();
+    for k in 60..90 {
+        let knot = 0.7 * (f64::from(k) / 256.0);
+        for past in [knot.next_up(), knot.next_up().next_up()] {
+            let window = super::Rect {
+                u: (0.4, 0.6),
+                v: (knot - 1e-3, past),
+            };
+            let arms = crate::spline_trim::window_arms(&cells, window, band());
+            let (u, v) = arms.unwrap_or_else(|e| panic!("no arms past knot {k}: {e:?}"));
+            for (arm, want) in [(u.get(), 2.0), (v.get(), 1.0)] {
+                let off = (arm - S::from_f64(want)).abs();
+                let off = off.structure_ends().unwrap().hi();
+                assert!(off < 1e-4, "past knot {k}: {arm:?} of {want}");
+            }
+        }
+    }
+}
+
+/// **A window that ends an ulp past a knot reads the next cell's speed, and
+/// not its rounding.** Red where a part is cut as thin as the window leaves
+/// it: the difference of two control points an ulp apart gives an arm of
+/// nothing at `f64`, and one in band at `Interval`.
+#[test]
+fn a_window_an_ulp_past_a_knot_reads_the_cells_speed() {
+    for degree in [1, 2] {
+        let chart = even_strip(256, 0.7, degree);
+        slivers_read_as_their_cell(&chart);
+        slivers_read_as_their_cell(&chart.fixture_at(lift));
+    }
+}
+
+/// The middle of each cell of [`slivers_read_as_their_cell`]'s strip, well
+/// inside the trim, is placed there.
+fn middles_are_inside<S: geom_core::Decide<Value = S>>(chart: &NurbsSurface<S>) {
+    let cells = bezier_cells(chart).unwrap();
+    let trim = strip_trim::<S>((0.1, 0.9), 0.7, None);
+    for k in 51..111 {
+        let v = 0.7 * ((f64::from(k) + 0.5) / 256.0);
+        let side = trim.place(&cells, super::Rect::point(0.37, v), band());
+        assert!(matches!(side, Side::In), "the middle of cell {k}: {side:?}");
+    }
+}
+
+/// **A cell's middle is placed where its narrowest window ends at a knot but
+/// for rounding.** Red where a window with no arms ends the search and a part
+/// is cut as thin as the window leaves it; each alone places them all.
+#[test]
+fn a_cells_middle_is_placed_though_its_window_ends_at_a_knot() {
+    for degree in [1, 2] {
+        let chart = even_strip(256, 0.7, degree);
+        middles_are_inside(&chart);
+        middles_are_inside(&chart.fixture_at(lift));
+    }
+}
+
+/// **A point on a closed channel's seam has the chart's own end for a way
+/// out, which no wider window lengthens**, so one window is read there and not
+/// all six. Red where the wider ones are tried.
+#[test]
+fn a_point_on_a_seam_reads_one_window() {
+    let cells = bezier_cells(&even_strip(199, 1.0, 1)).unwrap();
+    let trim = strip_trim::<f64>((0.1, 0.9), 1.0, Some(1.0));
+    for u in [0.0, 0.1 * band().escalate()] {
+        let q = super::Rect::point(u, 100.5 / 199.0);
+        let read = || trim.place(&cells, q, band());
+        let (side, read) = crate::spline_trim::probe::cells_read_by(read);
+        assert!(matches!(side, Side::Near(_)), "{side:?}");
+        assert_eq!(read, 1, "at u = {u:e}");
     }
 }
 
