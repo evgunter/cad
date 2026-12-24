@@ -31181,13 +31181,12 @@ mod presentation_rows {
         };
         for (what, far) in [("past", above(2, 0.4)), ("far off", below(2, 0.8))] {
             for by in [3.0 * eps, 30.0 * eps] {
-                let ends: [(&str, fn(u64, f64) -> Rim, f64, f64); 3] = [
-                    ("its far side", above, v.1, -1.0),
-                    ("its low end", before, u.0, 1.0),
-                    ("its high end", past, u.1, -1.0),
-                ];
-                for (side, line, end, into) in ends {
-                    let at = |d: f64| line(3, end + into * d);
+                for side in ["its far side", "its low end", "its high end"] {
+                    let at = |d: f64| match side {
+                        "its far side" => above(3, v.1 - d),
+                        "its low end" => before(3, u.0 + d),
+                        _ => past(3, u.1 - d),
+                    };
                     assert_ne!(
                         read(vec![below(1, 0.5), far.clone(), at(by)]),
                         Read::Vacuous,
