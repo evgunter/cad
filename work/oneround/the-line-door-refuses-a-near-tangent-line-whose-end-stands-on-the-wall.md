@@ -2,10 +2,11 @@
 id: the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall
 kind: issue
 title: the line door refuses a line near-tangent to a cylinder whose span end stands within the band of the wall, where it should find the end's meeting
-status: open
+status: dispatched
 opened: 2026-12-19
 priority: P1
 cost: M
+branch: oneround/near-tangent-line
 ---
 
 

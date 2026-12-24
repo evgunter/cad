@@ -32,3 +32,5 @@ Carry the certification in the type: a span type that only
 `boundary_of` (and a test constructor) can make, taken by `lens_runs`,
 `lens_leaves` and `lens_graph`. Or state the precondition at each site,
 in the form class (2)'s other members (`graph_pieces`) use.
+
+**2026-12-22**: the census is deleted, so the argument is written nowhere. The span is two `f64`s still; `geom_core::Ends`, which only a value that certifies yields, is the type that would carry it.

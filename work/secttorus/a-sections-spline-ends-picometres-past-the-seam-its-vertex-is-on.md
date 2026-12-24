@@ -4,7 +4,7 @@ kind: issue
 title: A torus/sphere section's spline is stored ending 3e-12 rad past the seam its vertex is on
 status: open
 opened: 2026-12-23
-priority: P3
+priority: P2
 ---
 
 

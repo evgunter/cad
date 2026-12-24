@@ -13,7 +13,8 @@
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom_core::lift::Embed;
-use geom_core::{Bounds as _, Interval, Point3, Real as _, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
 
 use crate::cover::{ParamWindow, Site};
 use crate::curves::boxes::ArcWindow;
