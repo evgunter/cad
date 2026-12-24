@@ -20,10 +20,11 @@ use crate::m10_3_driver_interval::{param, uniform, unit_square};
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_MAX_DEPTH, DriveConfig, drive};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, CheckEvidence, ChecksConfig, Dimension, DocEdit, EvalOptions, Evaluation,
     FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarName,
-    evaluate, run_checks,
+    run_checks,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -81,7 +82,7 @@ fn certified(doc: &ProfileDoc) -> usize {
 /// **The reviewer's probe**: a slab of depth `1 ± half` under a
 /// one-member union, so its leaf feeds a taker. It certifies in one
 /// leaf at both half-widths; a lane that logged tier 3 at the taker on
-/// one side only would refuse `FlipCrossing` (`topo::LoopWindingRead::RingRun`
+/// one side only would refuse `FlipCrossing` (`topo::LoopTurnRead::Turn`
 /// and the battery's rows diverging).
 #[test]
 fn a_slab_under_a_union_certifies_in_one_leaf() {

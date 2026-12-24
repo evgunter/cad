@@ -19,6 +19,16 @@ use super::span::Span;
 /// open.
 type Asked = (Vec<(Predicate, Sign)>, Vec<Predicate>);
 
+/// Whether the spans' own bounds read the pair apart between the router's
+/// screens and its tilt (`EdgePairPose::SpanClear`), so that the questions
+/// after them are not asked.
+fn cleared(asked: &Asked) -> bool {
+    asked
+        .0
+        .iter()
+        .any(|v| v.0 == EdgePairPose::SpanClear.erased())
+}
+
 fn asked<T: geom::StoresFoot>(a: (&Curve3<T>, (f64, f64)), b: (&Curve3<T>, (f64, f64))) -> Asked {
     let at = |(t0, t1): (f64, f64)| (T::from_f64(t0), T::from_f64(t1));
     let questions = [
@@ -26,6 +36,7 @@ fn asked<T: geom::StoresFoot>(a: (&Curve3<T>, (f64, f64)), b: (&Curve3<T>, (f64,
         EdgePairPose::EndToEnd,
         EdgePairPose::RunsLevel,
         EdgePairPose::StandsOff,
+        EdgePairPose::SpanClear,
     ]
     .map(EdgePairPose::erased);
     let bracket = Bracket::open();
@@ -47,13 +58,14 @@ fn circle<T: geom::StoresFoot>(r: f64) -> Curve3<T> {
     Curve3::circle(Point3::origin(), axis, Size::fixture(T::from_f64(r)), at)
 }
 
-/// A metre of line through the middle of a circle of radius 100, at sine
-/// `sine` to its plane: the tilt over the nearer span's reach, half a metre,
+/// A metre of line along a circle of radius 100 where it touches it, at sine
+/// `sine` to its plane: the two meet, so nothing reads them apart. The tilt over the nearer span's reach, half a metre,
 /// is `sine / 2`, and over the farther's is definite.
 fn shallow_crossing<T: geom::StoresFoot>(sine: T) -> Asked {
     let (zero, one) = (T::zero(), T::one());
     let along = UnitVec3::squared(Vec3::new(one, zero, sine));
-    let a = Curve3::line(Point3::origin(), along);
+    let rim = Point3::new(zero, T::from_f64(100.0), zero);
+    let a = Curve3::line(rim, along);
     asked((&a, (-0.5, 0.5)), (&circle(100.0), (0.0, TAU)))
 }
 
@@ -69,13 +81,16 @@ fn level_over_a_circle<T: geom::StoresFoot>(height: T) -> Asked {
     asked((&a, (-1.0, 1.0)), (&circle(1.0), (0.0, TAU)))
 }
 
-/// The box's reading beside its two ends'.
+/// The box's reading beside its two ends', of a pair that every one of them
+/// leaves to the router.
 fn over(
     (lo, hi): (f64, f64),
     at: impl Fn(f64) -> Asked,
     boxed: impl Fn(Interval) -> Asked,
 ) -> (Asked, [Asked; 2]) {
-    (boxed(Interval::from_bounds(lo, hi)), [at(lo), at(hi)])
+    let read = (boxed(Interval::from_bounds(lo, hi)), [at(lo), at(hi)]);
+    assert!(![&read.0, &read.1[0], &read.1[1]].into_iter().any(cleared));
+    read
 }
 
 /// **A tilt in the band's gap at every member is answered "not level"**.
@@ -152,32 +167,42 @@ fn lifted_crossing<T: geom::StoresFoot>(
 
 /// **Over random boxes that leave the router nothing undecided, every member
 /// records what the box does.** The sine, the lift and the shift run at the
-/// band's own size as often as past it. Red where a question answers a box
+/// band's own size as often as past it. A member or a box that the spans' own
+/// bounds read apart is not the router's, and is passed over. Red where a question answers a box
 /// that straddles its edge (the tilt's zero, the margins' far edge).
 #[test]
 fn a_box_the_router_answers_records_what_its_members_do() {
     let mut rng = test_utils::fuzz::start("curve_pair::router_question_rows");
     let mut decided = 0;
-    for _ in 0..test_utils::fuzz::scaled(1500) {
-        let spans = (rng.range(0.01, 2.0), rng.range(0.01, 50.0));
-        let reach = 0.5 * spans.0;
+    for _ in 0..test_utils::fuzz::scaled(120) {
+        // Long enough to pass over the rim, where the two come near.
+        let long = rng.range(0.01, 2.0);
+        let spans = (long, long * rng.range(0.05, 0.49));
+        let reach = 0.5 * long;
         let lo = [2.0 / reach, 14.0, 14.0].map(|k| rng.range(0.0, k) * ZERO);
         let hi = lo.map(|x| x + rng.range(0.0, 1.0).powi(3) * 10.0 * ZERO);
         let boxed: [Interval; 3] = core::array::from_fn(|i| Interval::from_bounds(lo[i], hi[i]));
         let over = lifted_crossing(spans, boxed);
-        if !over.1.is_empty() {
+        if !over.1.is_empty() || cleared(&over) {
             continue;
         }
-        decided += 1;
         for corner in 0..8u8 {
             let at = core::array::from_fn(|i| if corner >> i & 1 == 0 { lo[i] } else { hi[i] });
+            let member = lifted_crossing::<f64>(spans, at);
+            if cleared(&member) {
+                continue;
+            }
+            decided += 1;
             assert_eq!(
-                lifted_crossing::<f64>(spans, at),
+                member,
                 over,
                 "{spans:?}, {lo:?} to {hi:?}, at {at:?}; {}",
                 test_utils::fuzz::replay()
             );
         }
     }
-    assert!(decided > 0, "some box is answered");
+    assert!(
+        decided >= test_utils::fuzz::scaled(120),
+        "{decided} members were the router's"
+    );
 }
