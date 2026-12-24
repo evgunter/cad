@@ -145,6 +145,8 @@
 //! classifies a line before any carrier is checked.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+#[cfg(test)]
+mod admission_family_rows;
 // Double-double residuals for the test oracles.
 #[cfg(test)]
 mod dd;
