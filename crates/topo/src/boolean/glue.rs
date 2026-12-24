@@ -372,7 +372,14 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 ones.push((found.len(), fa, fb, verdict));
                 found.push(None);
             }
-            Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+            // Two spline faces not decided one are met like a kind the
+            // ladder does not describe: neither reading says they part.
+            Ok(Ok(
+                PairVerdict::Apart(_)
+                | PairVerdict::TwoKinds
+                | PairVerdict::NoOneRecord(_)
+                | PairVerdict::NetsUndecided(_),
+            ))
             | Err(PairUnread::OutsideInventory) => found.push(
                 distinct(a, fa, b, fb, band)?
                     .filter(|glue| !unglued(fa, fb, glue))
