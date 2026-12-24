@@ -1973,10 +1973,9 @@ impl EngineRefusal {
                      {predicate}'s ambiguity band, still undecided "
                 )?;
                 match stop {
-                    BracketBudget::Pairs { max_bracket_pairs } => write!(
-                        f,
-                        "when its bracket reached {max_bracket_pairs} cell pairs"
-                    ),
+                    BracketBudget::Pairs { max_bracket_pairs } => {
+                        write!(f, "when its bracket reached {max_bracket_pairs} cell pairs")
+                    }
                     BracketBudget::Depth { max_cell_depth } => at_the_depth(f, *max_cell_depth),
                 }
             }
@@ -2439,10 +2438,7 @@ impl StrangerPart {
 }
 
 /// A cell pair stopped at the depth budget, as every refusal of it says so.
-fn at_the_depth<W: core::fmt::Write + ?Sized>(
-    f: &mut W,
-    max_cell_depth: u32,
-) -> core::fmt::Result {
+fn at_the_depth<W: core::fmt::Write + ?Sized>(f: &mut W, max_cell_depth: u32) -> core::fmt::Result {
     write!(
         f,
         "with a cell at 2^-{max_cell_depth} of its window's area, the depth budget"
@@ -16042,11 +16038,11 @@ mod bracket_rows {
     use std::collections::BTreeMap;
 
     use super::{
-        AtRefusal, Bound, Budgets, Candidate, Cell, CellPair, CellReceipt, ClearanceBound,
-        DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, Floor,
-        Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared, Side, Sweep, Task, Walk, Which,
-        Window, WindowFaces, Windows, least_distance, lower_end, separation, split,
-        support_separation, window_of,
+        Against, AtRefusal, Bound, BracketBudget, Budgets, Candidate, Cell, CellPair, CellReceipt,
+        ClearanceBound, DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths,
+        EngineRefusal, Floor, Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared, Side,
+        Sweep, Task, Walk, Which, Window, WindowFaces, Windows, least_distance, lower_end,
+        separation, split, support_separation, window_of,
     };
     use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
@@ -16109,14 +16105,15 @@ mod bracket_rows {
     /// face of a brick `gap` past it, set `shift` along `y`, read with a
     /// budget of `max_pairs`.
     fn bracket(gap: f64, shift: f64, max_pairs: usize) -> Least {
+        bracket_at(gap, shift, budgets(DEFAULT_MAX_CELL_DEPTH, max_pairs))
+    }
+
+    /// [`bracket`] at both `budgets`.
+    fn bracket_at(gap: f64, shift: f64, budgets: Budgets) -> Least {
         let (a, [_, _, far]) = brick(0.0, 0.0);
         let (b, [_, near, _]) = brick(1.0 + gap, shift);
         let (wa, wb) = (window_of_face(&a, far), window_of_face(&b, near));
-        read(
-            &wa.of[0],
-            &wb.of[0],
-            budgets(DEFAULT_MAX_CELL_DEPTH, max_pairs),
-        )
+        read(&wa.of[0], &wb.of[0], budgets)
     }
 
     /// **The injectivity question's own `pair` on a root pair of two
@@ -16192,16 +16189,17 @@ mod bracket_rows {
     ///   ([`Least::AtBand`]);
     /// - `K·ε/2` apart and set `0.3` along `y`: no two centre stations
     ///   face each other, so the bracket straddles the band's edge, its
-    ///   lower end holding the gap. At a budget of one pair it is still
-    ///   straddling when the budget runs out ([`Least::Undecided`]); at
-    ///   the question's budget its upper end stops narrowing (at `0.05`,
+    ///   lower end holding the gap. At a budget of one pair, or with no depth
+    ///   to split in, it is still straddling when that budget runs out
+    ///   ([`Least::Undecided`], naming it); at
+    ///   the question's budgets its upper end stops narrowing (at `0.05`,
     ///   measured) and its lower end is in the band when it stalls
     ///   ([`Least::AtBand`]);
     /// - `2K·ε` apart, either way: [`Least::Parted`].
     ///
     /// Red where a bracket in the band or across its edge parts the pair,
-    /// where one undecided at its budget is read as in the band, or where
-    /// one past the band does not part.
+    /// where one undecided at a budget is read as in the band or names the
+    /// other, or where one past the band does not part.
     #[test]
     fn facing_faces_read_by_their_bracket_against_the_band() {
         let (zero, k) = (band().zero(), band().escalate());
@@ -16211,11 +16209,21 @@ mod bracket_rows {
             matches!(got, Least::AtBand((lo, hi)) if zero < lo && hi <= k),
             "aligned, K·ε/2 apart: wholly in the band: {got:?}"
         );
-        let got = bracket(half, 0.3, 1);
-        assert!(
-            matches!(got, Least::Undecided((lo, hi)) if zero < lo && lo <= k && k < hi),
-            "offset, K·ε/2 apart, one pair: undecided at the budget: {got:?}"
-        );
+        let pairs = BracketBudget::Pairs {
+            max_bracket_pairs: 1,
+        };
+        let depth = BracketBudget::Depth { max_cell_depth: 0 };
+        for (budgets, spent) in [
+            (budgets(DEFAULT_MAX_CELL_DEPTH, 1), pairs),
+            (budgets(0, DEFAULT_MAX_BRACKET_PAIRS), depth),
+        ] {
+            let got = bracket_at(half, 0.3, budgets);
+            assert!(
+                matches!(got, Least::Undecided(stop, (lo, hi))
+                    if stop == spent && zero < lo && lo <= k && k < hi),
+                "offset, K·ε/2 apart: undecided at {spent:?}: {got:?}"
+            );
+        }
         let got = bracket(half, 0.3, DEFAULT_MAX_BRACKET_PAIRS);
         assert!(
             matches!(got, Least::AtBand((lo, hi)) if zero < lo && lo <= k && k < hi),
@@ -16224,6 +16232,56 @@ mod bracket_rows {
         for shift in [0.0, 0.3] {
             let got = bracket(2.0 * k, shift, DEFAULT_MAX_BRACKET_PAIRS);
             assert_eq!(got, Least::Parted, "2K·ε apart, shift {shift}");
+        }
+    }
+
+    /// **A pair on the `f64` grid is what a stopped bracket says, ahead of
+    /// a budget**: a bracket straddling the band's edge from inside it,
+    /// stopped by its pairs or stalled over a pair the depth budget stopped,
+    /// is undecided at that budget, and at the band where a pair on the grid
+    /// holds it there ([`Against::gridded`]). No body is known whose bracket
+    /// meets the grid inside its budgets, so the rows are the reading's own.
+    /// Red where a budget is asked first.
+    #[test]
+    fn a_pair_on_the_grid_is_said_before_a_spent_budget() {
+        let (lo, hi) = (0.5 * band().escalate(), 0.05);
+        let bracket = (lo, hi);
+        let (max_bracket_pairs, max_cell_depth) = (4096, 40);
+        let read = |gridded, spent, deep| {
+            let mut against = Against {
+                keys: (0, 1),
+                predicate: ClearanceBound::StrictlyPositive.predicate(),
+                c: ClearanceBound::StrictlyPositive.lower().unwrap(),
+                band: band(),
+                lower: f64::NEG_INFINITY,
+                halved: f64::INFINITY,
+                descent: None,
+                max_cell_pairs: max_bracket_pairs,
+                spent,
+                gridded,
+                deep,
+                verdict: None,
+            };
+            // The same bracket level after level: it stalls.
+            (0..64)
+                .find_map(|_| against.after_level(lo, Some(hi), false))
+                .expect("a bracket that does not narrow stops")
+        };
+        let pairs = BracketBudget::Pairs { max_bracket_pairs };
+        let depth = BracketBudget::Depth { max_cell_depth };
+        let deep = Some((lo, max_cell_depth));
+        assert_eq!(read(false, true, None), Least::Undecided(pairs, bracket));
+        assert_eq!(read(false, false, deep), Least::Undecided(depth, bracket));
+        assert_eq!(read(false, false, None), Least::AtBand(bracket));
+        // One stopped past the bracket's lower end does not hold it.
+        let past = Some((2.0 * lo, max_cell_depth));
+        assert_eq!(read(false, false, past), Least::AtBand(bracket));
+        for (spent, deep) in [(true, None), (false, deep), (true, deep)] {
+            assert_eq!(
+                read(true, spent, deep),
+                Least::AtBand(bracket),
+                "on the grid, pairs spent {spent}, at depth {deep:?}"
+            );
         }
     }
 

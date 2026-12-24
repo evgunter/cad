@@ -327,6 +327,7 @@ fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
         b,
         arm: CertificateArm::Departure,
         shared: topo::clearance::SharedCell::Edge(_),
+        ..
     }) = verdict
     else {
         panic!("{what}: refuses uncertified across an edge, by the departure: {verdict:?}")

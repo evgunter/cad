@@ -616,6 +616,105 @@ mod tests {
         assert_eq!(read(1 << 10), ("out", 0), "the whole chain read");
     }
 
+    /// **A walk says its floor before a bound that ran out.** At an arm of
+    /// one, a query within ε of a piece's middle and not touching it is
+    /// within the band of it however often it is halved, so the halvings end
+    /// at the floor; so does a query whose loop is all within the band of it,
+    /// with no piece left to visit. Where the arm is so long that the last
+    /// piece is still wider than the band, or a piece reaches past the band
+    /// with no visit left, the bound ran out, and the word names which. A
+    /// piece whose box halving does not narrow is at its floor at any width.
+    ///
+    /// Red where a bound is asked first, or the floor is a piece that
+    /// touches the query alone.
+    #[test]
+    fn a_walk_says_its_floor_before_a_bound_that_ran_out() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |p: [[f64; 2]; 3], arm: f64, visits: usize| {
+            let chain: Vec<PlacedPiece> = (0..3)
+                .map(|i| PlacedPiece([p[i], p[i]], [p[(i + 1) % 3], p[(i + 1) % 3]]))
+                .collect();
+            let arm = InfSpeed::new(arm);
+            let side = ray_parity_as(
+                geom_core::test_support::StandIn::Reading,
+                &chain,
+                [0.0, 0.0],
+                (arm, arm),
+                visits,
+                band,
+            );
+            match side {
+                Side::Near(ChainSideUnread::Stopped(stop)) => stop,
+                other => panic!("the walk stops: {other:?}"),
+            }
+        };
+        let beside = [
+            [-1.0, 0.5 * band.zero()],
+            [2.0, 0.5 * band.zero()],
+            [0.0, 9.0],
+        ];
+        assert_eq!(read(beside, 1.0, 1 << 10), ChainSideStop::Within);
+        let small = [[1.0, 0.0], [0.0, 1.0], [-1.0, -1.0]].map(|p| p.map(|x| x * band.zero()));
+        assert_eq!(read(small, 1.0, 0), ChainSideStop::Within);
+
+        let spent = |stop| match stop {
+            ChainSideStop::Work(ran_out) => (ran_out.cap().name(), ran_out.allowed()),
+            other => panic!("a bound ran out: {other:?}"),
+        };
+        let through = [[-1.0, 0.0], [2.0, 0.0], [0.0, 9.0]];
+        assert_eq!(
+            spent(read(through, 1e9, 1 << 10)),
+            (HALVED.name, PIECE_DEPTH)
+        );
+        assert_eq!(spent(read(beside, 1.0, 3)), (VISITED.name, 3));
+    }
+
+    /// **A box halving does not narrow holds its floor at any width.** A
+    /// piece whose box is a metre wide however short it is, over the query:
+    /// the last visit is spent on it, and the floor is what is said.
+    #[test]
+    fn a_box_that_does_not_narrow_is_at_its_floor() {
+        #[derive(Clone)]
+        struct Wide;
+        impl ChainPiece<f64> for Wide {
+            type Query = [f64; 2];
+            fn ray(q: [f64; 2]) -> RayQuery {
+                PlacedPiece::ray(q)
+            }
+            fn boxed(&self, _: [f64; 2]) -> Option<PieceBox<f64>> {
+                Some(PieceBox {
+                    gap: [Gap::Bound(0.0); 2],
+                    extent: [Some((-0.5, 0.5)); 2],
+                })
+            }
+            fn ends(&self) -> ([f64; 2], [f64; 2]) {
+                ([0.0; 2], [0.0; 2])
+            }
+            fn halves(&self) -> (Self, Self) {
+                (Self, Self)
+            }
+        }
+        let band = Band::linear(Tol::witness()).unwrap();
+        let arm = InfSpeed::new(1.0);
+        for visits in [0, 1 << 10] {
+            let side = ray_parity_as(
+                geom_core::test_support::StandIn::Reading,
+                &[Wide],
+                [0.0, 0.0],
+                (arm, arm),
+                visits,
+                band,
+            );
+            assert!(
+                matches!(
+                    side,
+                    Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within))
+                ),
+                "{visits} visits: {side:?}"
+            );
+        }
+    }
+
     /// **A step dropped with nothing said of it stays on the frame**
     /// ([`Pending`]).
     #[test]

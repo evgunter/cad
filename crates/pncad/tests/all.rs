@@ -9252,10 +9252,14 @@ mod pattern_presets_are_recognised_as_themselves {
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
-        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths,
-        EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
+        BracketBudget, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal,
+        DischargeWidths, EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart,
+        TangentReading, Which,
     };
     fn budget(b: &CellBudget) -> String {
+        format!("{b:?}")
+    }
+    fn bracket(b: &BracketBudget) -> String {
         format!("{b:?}")
     }
     fn floor(f: &CellFloor) -> String {
@@ -9305,10 +9309,15 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                 EngineRefusal::Budget { stop: b, .. } => budget(b),
                 EngineRefusal::Floor { at, .. } => floor(at),
                 EngineRefusal::Uncertified {
-                    shared: c, arm: a, ..
+                    shared: c,
+                    arm: a,
+                    spent,
+                    ..
                 } => {
-                    format!("{} {}", shared(c), arm(a))
+                    let spent = spent.as_ref().map(budget);
+                    format!("{} {} {spent:?}", shared(c), arm(a))
                 }
+                EngineRefusal::BracketBudget { stop, .. } => bracket(stop),
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
                 EngineRefusal::TangentContact {
                     shared: c,

@@ -663,6 +663,7 @@ fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_ba
             b,
             shared: SharedCell::Edge(at),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         }) if tol().eps() >= 1e-7 => assert!(
             walls.contains(&a) && walls.contains(&b) && a != b && at == seam,
             "the fold is refused on its two walls {walls:?} at their seam {seam:?}: {a:?} {b:?} {at:?}"
@@ -6150,6 +6151,7 @@ fn refuses_across_a_planes_edge<T: Scalar>(body: &Body<T>) -> bool {
                 b,
                 shared: SharedCell::Edge(_),
                 arm: CertificateArm::Departure,
+                ..
             }) if [(a, b), (b, a)].iter().any(|&(p, w)| {
                 matches!(surface(body, p), Surface::Plane { .. })
                     && matches!(surface(body, w), Surface::Cylinder { .. })

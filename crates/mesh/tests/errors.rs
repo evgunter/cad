@@ -352,8 +352,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         name: "copies",
         unit: "copies",
     };
-    let ran_out =
-        geom_core::work::Allowed::fixed(geom_core::work::Cap::new(counted, 9)).ran_out(9);
+    let ran_out = geom_core::work::Allowed::fixed(geom_core::work::Cap::new(counted, 9)).ran_out(9);
     let stopped = |stop| R::Undecided {
         ring,
         cause: ChainSideUnread::Stopped(stop),

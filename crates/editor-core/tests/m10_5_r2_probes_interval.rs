@@ -690,8 +690,9 @@ fn self_intersection_over_a_sound_body_examines_every_face_pair() {
 /// finding.** The comb asked with no depth to split in: the first
 /// touching pair that would split refuses, naming its two faces, and
 /// the question ends there, one cell pair refused and the rest
-/// abandoned. Red where the walk reads on past a refusal: every
-/// touching pair refuses in its turn and nothing is abandoned.
+/// abandoned. The refusal says the depth budget stopped it. Red where the
+/// walk reads on past a refusal: every touching pair refuses in its turn
+/// and nothing is abandoned.
 #[test]
 fn self_intersection_ends_at_its_first_refusal() {
     let (doc, minted, _placed) = comb();
@@ -711,9 +712,12 @@ fn self_intersection_ends_at_its_first_refusal() {
     let report = clearance_at_dials(&doc, &box_of(&doc, "place"), &of, &of, &query);
     match report.verdict() {
         ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-            refusal: EngineRefusal::Uncertified { a, b, .. },
+            refusal: EngineRefusal::Uncertified { a, b, spent, .. },
             ..
-        }) => assert_ne!(a, b, "two faces"),
+        }) => {
+            assert_ne!(a, b, "two faces");
+            assert_eq!(*spent, Some(CellBudget::Depth { max_cell_depth: 0 }));
+        }
         other => panic!("the first touching pair refuses, got {other:?}"),
     }
     let r = report.receipt();
