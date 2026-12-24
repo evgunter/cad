@@ -3260,6 +3260,8 @@ failure-output = "immediate-final"
 #    2.0 s  geom-brep blend_fit::rows::a_fillet_wrong_only_between_its_edges_does_not_certify
 #    1.8 s  geom-brep blend_fit::rows::a_chamfer_set_aslant_does_not_certify
 #    1.7 s  geom-brep blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify
+#    0.388 s geom-brep contact::tests::a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms
+#      (main's row, under the 0.25 s bar here since the diff edits the crate's lib.rs)
 #    2.7 s  topo transform::approx_rows::a_carried_blend_slot_derives_on_its_image
 # A wedge that holds an apple's sheet, asked whole (a 4-core box, opt 1, eps 1e-9, alone, beside a build):
 #    0.80 s  sweep::all small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded
@@ -3449,7 +3451,7 @@ not (
   (binary_id(geom-brep) & test(=half_angle::subdivision_guard_rows::review_r1_the_recut_keeps_every_root)) |
   (binary_id(topo) & test(=link::dir_fuzz::a_cone_reads_alike_in_both_pictures)) |
   (binary_id(geom::all) & test(=curves_n3r2_probes::n3r2_interval_box_dominates_every_realization_ascending)) |
-  (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set)) |
+  (binary_id(geom-brep) & test(=contact::tests::a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms) | test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set)) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_loop_near_a_narrow_bands_edge_is_no_contradiction)) |
   (binary_id(geom-brep) & test(=curve_pair::meet_rows::a_crossing_before_an_end_is_met_though_the_carriers_cross_again)) |
