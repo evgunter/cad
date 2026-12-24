@@ -585,7 +585,7 @@ pub enum MergeCoplanarError {
         stations: Option<geom_brep::MixedStations>,
     },
     /// Whether a kept face's boundary edge lies on both faces it bounds
-    /// could not be decided at this tolerance: its line chord reads
+    /// could not be decided at this tolerance: its line reads
     /// within the band of one of their surfaces and not clearly on it
     /// ([`edge_on_faces_reading`]),
     /// so the edge has no certified description. Refused, never
@@ -698,7 +698,7 @@ pub(crate) enum DescribeRefusal {
         edge: EdgeKey,
         escalation: geom_brep::MustCarryEscalation,
     },
-    /// Its line chord reads within the band of one of its two faces'
+    /// Its line reads within the band of one of its two faces'
     /// surfaces, and not clearly on it ([`edge_on_faces_reading`]).
     OffFace { edge: EdgeKey, diag: Indeterminate },
     /// Read smooth at its witness, its faces meet at a corner at one
@@ -761,10 +761,12 @@ pub(crate) fn edge_on_plane_refusal(diag: &Indeterminate) -> String {
 /// faces**, the input's (D9 row 1), at every door that describes an edge
 /// between vertices an earlier reading placed: its carrier's residual
 /// against a surface it lies on, or its chart image's, read in band, on a
-/// line carrier. A line is the chord between those vertices, so its miss
-/// is their offset plus a few ulp of coordinates, within the share of
-/// the band K's headroom presumes (`crate::validate::resolved`'s
-/// premise). Limb 2 reads a line against a plane at the line's two ends,
+/// line carrier. A line the edge held is stored again only where it has
+/// half the band's zero to spare on each of those readings
+/// ([`geom_brep::edge_line`]), so one that reads in band here is the chord
+/// between those vertices. Its miss is their offset plus a few ulp of
+/// coordinates, within the share of the band K's headroom presumes
+/// (`crate::validate::resolved`'s premise). Limb 2 reads a line against a plane at the line's two ends,
 /// since its distance is affine along it: an end whose enclosure
 /// excludes zero is a measured value
 /// (`geom_brep::AnalyticRung3Refusal::Escalated` on its `HullValue`

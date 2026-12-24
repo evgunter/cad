@@ -4875,11 +4875,8 @@ pub struct IntersectionDraft<T: Real> {
     kept: bool,
 }
 
-/// **How much of the band's zero a held line may use and still be an
-/// edge's**: half of the zero each residual of the edge's certificate is
-/// read against, so what is stored passes that certificate with as much
-/// again to spare, for the rounding of the two readings and for a vertex
-/// that a later step places on it.
+/// How much of the band's zero a held line may use: half, so that the edge's
+/// certificate reads what is stored with as much again to spare.
 const HELD_SHARE: f64 = 0.5;
 
 /// **A straight edge's line, and where it ends on it** ([`edge_line`]).
@@ -4898,6 +4895,9 @@ pub struct EdgeLine<T: Real> {
 /// is worth their rounding over the edge's length, and over a parameter box
 /// the box's width over it. So an edge described again asks the line it
 /// has, and a joined edge its two pieces' in turn.
+///
+/// This is the one home of that rule; an edge described again and a joined
+/// edge both ask it.
 ///
 /// **What holds an edge** (`edge_line_holds`): each end within
 /// [`HELD_SHARE`] of the band's zero of the line, and the line within as
@@ -5140,7 +5140,7 @@ impl<T: Real> IntersectionDraft<T> {
 
     /// The `Intersection` of `pair` at this draft's witness: the
     /// description alone where the draft kept the edge's own carrier and
-    /// interval, the whole chord spec where it drew one.
+    /// interval, a whole spec on a straight edge.
     pub fn into_intersection(self, pair: SurfacePair) -> DraftedIntersection<T> {
         let witness = CurveSelector::Witness(self.witness);
         self.into_selected(pair, witness)
@@ -5157,7 +5157,7 @@ impl<T: Real> IntersectionDraft<T> {
         if self.kept {
             DraftedIntersection::Kept(description)
         } else {
-            DraftedIntersection::Chord(EdgeCurveSpec {
+            DraftedIntersection::Line(EdgeCurveSpec {
                 description,
                 carrier: self.carrier,
                 param_start: self.param_start,
@@ -5174,8 +5174,7 @@ impl<T: Decide> IntersectionDraft<T> {
     /// spline or both analytic, and each image a row of its wall's chart
     /// ([`pair_rows`]): on a spline wall an iso row along a domain side of
     /// its chart, on an analytic wall any row of its chart. `None`
-    /// otherwise, and for a draft that drew a chord: no row is stated over
-    /// one.
+    /// otherwise, and on a straight edge: no row is stated over one here.
     ///
     /// Asked of the geometry alone: the images are what the walls' charts
     /// state for this carrier, whoever built the edge. The answer is a
@@ -5307,8 +5306,9 @@ pub enum DraftedIntersection<T: Real> {
     /// The edge's own certified carrier and interval, kept: only the
     /// description, which restates them.
     Kept(EdgeDescriptionSpec<T>),
-    /// The chord drawn between the edge's ends: a spec of its own.
-    Chord(EdgeCurveSpec<T>),
+    /// A straight edge's line between its ends ([`edge_line`]): a spec of
+    /// its own, since its interval is new even where its line is not.
+    Line(EdgeCurveSpec<T>),
 }
 
 /// Folds a residual into the running max and classifies it: must be
@@ -8340,7 +8340,7 @@ mod tests {
                 let draft =
                     IntersectionDraft::of(existing, ends, [&walls[0], &walls[1]], band()).unwrap();
                 match draft.into_intersection(SurfacePair::new(keys[0], keys[1])) {
-                    DraftedIntersection::Chord(spec) => spec,
+                    DraftedIntersection::Line(spec) => spec,
                     DraftedIntersection::Kept(description) => EdgeCurveSpec {
                         description,
                         ..held.restated_spec()
