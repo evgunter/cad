@@ -248,3 +248,10 @@ and 7.3 s to 0.43 and 0.59 s, and the shaft with both rims filleted from 15.2
 to 1.2 s, in narrower enclosures. The volume lane had worked in one turn for
 five hours, so PR 10443's adjudication reached it only at 13:41Z; its fix
 pass and canal/rod-cap start now.
+
+PR 10488 (the reach of a grown band) reviewed: APPROVE-WITH-FIXES, five
+MINOR, no false clear found; fix pass out. Taken as a fix and not a row: a
+`GrownBand` made with a growth that does not cover its edges reads CLEAR.
+The reviewer also met three turned bodies whose void the coaxial reach of
+that branch reads CLEAR; that reach is older than PR 10369's, so PR 10369's
+reviewer puts them to its head before it merges.
