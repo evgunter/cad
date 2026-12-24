@@ -1750,9 +1750,12 @@ impl<T: Real> RigidMotion<T> {
     /// both are certified points of a plain enclosure
     /// ([`Real::stated_frame`]).
     fn squared_as_stated(origin: Point3<T>, w: Vec3<T>, u: Vec3<T>) -> Option<Self> {
-        let [u, v, w] = T::stated_frame([w.x, w.y, w.z], [u.x, u.y, u.z])?
-            .map(|[x, y, z]| UnitVec3::by_construction(Vec3::new(x, y, z)));
-        Some(Self { origin, u, v, w })
+        let [u, v, w] =
+            T::stated_frame([w.x, w.y, w.z], [u.x, u.y, u.z])?.map(|[x, y, z]| Vec3::new(x, y, z));
+        Some(Self {
+            origin,
+            axes: held::Axes::kept(u, v, w, Repair::SquareAboutW),
+        })
     }
 
     /// **[`RigidMotion::squared`] about a unit axis the caller holds**:
