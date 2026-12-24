@@ -102,6 +102,30 @@ use crate::live::proven;
 use crate::offset_together::{CornerMiss, corner_arms, solve_planar_corner};
 use crate::replace_face::ReplaceFaceError;
 
+geom_core::decisions! {
+    /// What a draft reads of its walls, edges and features.
+    pub enum DraftRead {
+        /// A wall rises over the neutral plane.
+        WallRise,
+        /// The neutral plane passes a wall by.
+        PivotGap,
+        /// The angle is below a right angle.
+        AngleRange,
+        /// The pivot line lets the wall reach the angle.
+        AngleReach,
+        /// The wall faces away from the pull's own direction.
+        WallFacing,
+        /// The drafted wall is clear of the neutral plane.
+        WallClearOfNeutral,
+        /// An edge climbed from the neutral plane.
+        EdgeClimb,
+        /// An edge keeps its length.
+        EdgeLength,
+        /// Which side of a wall a feature is on.
+        FeatureSide,
+    }
+}
+
 /// **The neutral plane**: a point of it and its unit normal (DR4). A
 /// draft reads the plane alone, so the normal may point either way.
 #[derive(Clone, Copy, Debug)]
@@ -840,15 +864,15 @@ fn turned<T: geom_brep::ScalarLanes>(
     let (low, high) = cover.range_along(m);
     let level = (o - Point3::origin()).dot(m);
     let (low, high) = (low - level, high - level);
-    match decide("draft_wall_rise", Margin::of(high - low), band) {
+    match decide(DraftRead::WallRise, Margin::of(high - low), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(DraftError::ParallelToNeutral { wall }),
-        Err(source) => return Err(undecided(DraftQuestion::Pivot)(source)),
+        Err(source) => return Err(undecided(DraftQuestion::Pivot)(source.erased())),
     }
     for past in [low, -high] {
         // question-mark: not-a-search — both sides of the plane are needed, and a refusal is the wall's
-        let side = decide("draft_pivot_gap", Margin::of(past), band)
-            .map_err(undecided(DraftQuestion::Pivot))?;
+        let side = decide(DraftRead::PivotGap, Margin::of(past), band)
+            .map_err(|source| undecided(DraftQuestion::Pivot)(source.erased()))?;
         if side == Sign::Positive {
             return Err(DraftError::PivotMissesWall { wall, gap: past });
         }
@@ -869,7 +893,7 @@ fn turned<T: geom_brep::ScalarLanes>(
             }),
         );
     }
-    let wall_clears = |name: &'static str, sine: T, question| {
+    let wall_clears = |name: DraftRead, sine: T, question| {
         clears_at_every_arm(name, sine, &arms, band).map_err(undecided(question))
     };
 
@@ -877,7 +901,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     let angle = draft.angle.get();
     if !geom_core::is_finite_length(angle)
         || !wall_clears(
-            "draft_angle_range",
+            DraftRead::AngleRange,
             T::pi() / T::integer(2) - angle.abs(),
             DraftQuestion::Angle,
         )?
@@ -890,7 +914,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     let q = p - t * along;
     let (q, rho) = q.direction_and_length();
     let (sin, _) = draft.angle.sin_cos();
-    if !wall_clears("draft_angle_reach", rho - sin.abs(), DraftQuestion::Reach)? {
+    if !wall_clears(DraftRead::AngleReach, rho - sin.abs(), DraftQuestion::Reach)? {
         return Err(DraftError::TooSteep {
             wall,
             steepest_sine: rho,
@@ -898,7 +922,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     }
     let h = q.cross(t);
     let faced = n.dot(h);
-    if !wall_clears("draft_wall_facing", faced.abs(), DraftQuestion::FacesPull)? {
+    if !wall_clears(DraftRead::WallFacing, faced.abs(), DraftQuestion::FacesPull)? {
         return Err(DraftError::FacesPull { wall });
     }
     let h = h.turned_toward(n);
@@ -907,7 +931,7 @@ fn turned<T: geom_brep::ScalarLanes>(
 
     // ---- It did not turn into the neutral plane or past it. ----
     if !wall_clears(
-        "draft_wall_clear_of_neutral",
+        DraftRead::WallClearOfNeutral,
         after.cross(m).dot(t),
         DraftQuestion::ClearOfNeutral,
     )? {
@@ -951,14 +975,17 @@ fn plane_frame<T: Real>(body: &Body<T>, face: FaceKey) -> geom::Frame<T> {
 ///
 /// The first escalation.
 fn clears_at_every_arm<T: Decide>(
-    name: &'static str,
+    name: DraftRead,
     sine: T,
     arms: &[Lever<T>],
     band: Band,
 ) -> Result<bool, Indeterminate> {
     for &arm in arms {
         // question-mark: not-a-search — every arm has to clear, and a refusal is the wall's
-        if decide(name, Margin::levered(sine, arm), band)? != Sign::Positive {
+        if decide(name, Margin::levered(sine, arm), band)
+            .map_err(geom_core::decision::Escalation::erased)?
+            != Sign::Positive
+        {
             return Ok(false);
         }
     }
@@ -1169,12 +1196,16 @@ fn runs_forward<T: Decide>(
     up: Vec3<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let kept = match decide("draft_edge_climb", Margin::of(old.dot(up)), band)? {
+    let kept = match decide(DraftRead::EdgeClimb, Margin::of(old.dot(up)), band)
+        .map_err(geom_core::decision::Escalation::erased)?
+    {
         Sign::Positive => now.dot(up),
         Sign::Negative => -now.dot(up),
         Sign::Zero => now.dot(UnitVec3::chord(old).0.get()),
     };
-    Ok(decide("draft_edge_length", Margin::of(kept), band)? == Sign::Positive)
+    Ok(decide(DraftRead::EdgeLength, Margin::of(kept), band)
+        .map_err(geom_core::decision::Escalation::erased)?
+        == Sign::Positive)
 }
 
 /// The two faces that pass each other where `edge` lost its length: one
@@ -1472,14 +1503,14 @@ fn passed_features<T: crate::props::CertifiedPolicy>(
         for wall in &plan.walls {
             let side = |n: Vec3<T>, x: Point3<T>| {
                 decide(
-                    "draft_feature_side",
+                    DraftRead::FeatureSide,
                     Margin::of(n.dot(x - wall.pivot)),
                     band,
                 )
                 .map_err(|source| DraftError::Undecided {
                     wall: Some(wall.faces[0]),
                     question: DraftQuestion::Interference,
-                    source,
+                    source: source.erased(),
                 })
             };
             if side(wall.was, was)? != side(wall.outward.get(), is)? {
