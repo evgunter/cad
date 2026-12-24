@@ -454,8 +454,10 @@ where
             board.running -= 1;
             let after = self.account(&mut board).ran(step, done);
             // Asked before what reads the step is ready, which a stopped run
-            // does not start.
-            if !board.stopped && (after == After::Stopped || (self.stop)()) {
+            // does not start. After a step that nothing reads, whoever takes
+            // the next one asks.
+            let asks = !self.readers[step].is_empty();
+            if !board.stopped && (after == After::Stopped || asks && (self.stop)()) {
                 self.stopped(&mut board);
             }
             board.pools.extend(pool);

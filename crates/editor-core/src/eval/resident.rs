@@ -26,7 +26,8 @@ use geom_core::{Decide, WorkAllowance};
 use super::kept::{self, Asked, Kept, RunOf, Wake};
 use super::parts::{Carried, PartValue};
 use super::{
-    ContentKey, EvalOptions, NamingKey, NodeResult, PriorRefusal, PriorSeat, ValuePayload,
+    ContentKey, EvalOptions, FamilyResult, NamingKey, NodeResult, PriorRefusal, PriorSeat,
+    ValuePayload,
 };
 use crate::doc::Doc;
 use crate::{DocRef, ProfileProgram, RecipeNodeId, VarId};
@@ -252,20 +253,23 @@ impl<T: topo::AtRestPolicy + Decide> Over<T> {
     pub(super) fn family(
         &self,
         id: RecipeNodeId,
-        keys: (ContentKey, NamingKey),
-        made: NodeResult<T>,
-    ) -> NodeResult<T> {
+        made: Arc<FamilyResult<T>>,
+    ) -> Arc<FamilyResult<T>> {
+        let keys = Some((made.content_key, made.naming_key));
         let held = self
             .run
-            .or_hold(&Place::Node(id, Vec::new()), Some(keys), || Made::Node {
-                result: made,
+            .or_hold(&Place::Node(id, Vec::new()), keys, || Made::Node {
+                result: NodeResult::Members(Arc::clone(&made)),
                 over: None,
                 allowance: self.allowance,
                 remedies: self.remedies,
             });
         match &*held {
-            Made::Node { result, .. } => result.clone(),
-            Made::Part(_) => unreachable!("a node's place holds no part"),
+            Made::Node {
+                result: NodeResult::Members(family),
+                ..
+            } if family.members.over == made.members.over => Arc::clone(family),
+            _ => made,
         }
     }
 

@@ -10204,6 +10204,8 @@ impl core::fmt::Debug for DocSession {
             requested_doc: _,
             requested_resolver: _,
             derived,
+            kept,
+            kept_of: _,
             backing,
             display: _,
             landed_withdrawals: _,
@@ -10254,6 +10256,7 @@ impl core::fmt::Debug for DocSession {
                 "gesture",
                 &gesture.held().map(|_| format_args!("<Gesture>")),
             )
+            .field("kept", kept)
             .field("backing", backing)
             .field(
                 "resolver",

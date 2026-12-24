@@ -671,12 +671,7 @@ impl Bench {
     }
 
     /// Whether `op` lands on the document, and answers `answers`.
-    fn does(
-        &self,
-        op: &SessionOp,
-        answers: Option<pncad::document::Answered>,
-        press: Press<'_>,
-    ) -> bool {
+    fn does(&self, op: &SessionOp, answers: Option<Answers>, press: Press<'_>) -> bool {
         match answers {
             // One that could not be tried is not offered, and is given no
             // reason.
@@ -1148,7 +1143,7 @@ impl DocSession {
 
     /// What the trial of `op` found. One the last run's trial found not
     /// to do it stays undrawn until this one's says otherwise.
-    fn found(&self, op: &SessionOp, answers: Option<pncad::document::Answered>) -> Found {
+    fn found(&self, op: &SessionOp, answers: Option<Answers>) -> Found {
         let asked = (Box::new(op.clone()), answers);
         let question = || Question::Act(asked.clone());
         match self.trial_of(&self.asked, &asked, question, false) {

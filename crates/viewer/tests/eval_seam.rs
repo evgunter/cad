@@ -825,7 +825,7 @@ fn the_seams_traffic_is_send() {
     assert_send::<EvalRequest>();
     assert_send::<EvalSeen>();
     assert_send::<Arc<pncad::document::Evaluation<f64>>>();
-    assert_send::<pncad::document::Doc<ProfileProgram>>();
+    assert_send::<pncad::document::ProfileDoc>();
 }
 
 // --- the index seam -------------------------------------------------

@@ -498,10 +498,6 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         Ok(result) => result,
         Err(kind) => return Ok(fail(kind)),
     };
-    let result = match prior {
-        super::FamilyPrior::Kept(over, _) => over.family(id, keys, result),
-        _ => result,
-    };
     Ok(NodeStep {
         result,
         reused,

@@ -1372,7 +1372,7 @@ mod threaded {
     use super::{
         CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
         ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService,
-        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo, Ran,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo,
         RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService,
         build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
     };
@@ -1946,9 +1946,11 @@ mod threaded {
             // Asked before the cell is read: a run that ended has written
             // its last word.
             let ended = newest.ended();
-            if let Some(last) = newest.latest.held().take_if(|seen| seen.is_last()) {
+            let seen = newest.latest.clone();
+            let last = seen.held().take_if(|seen| seen.is_last());
+            if last.is_some() {
                 self.newest = None;
-                return Some(last);
+                return last;
             }
             if ended {
                 newest.joined();
@@ -1956,7 +1958,6 @@ mod threaded {
             if newest.cancel.is_canceled() {
                 return None;
             }
-            let seen = newest.latest.clone();
             self.given_up().or_else(|| seen.take())
         }
 

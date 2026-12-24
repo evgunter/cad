@@ -17,9 +17,9 @@ use std::time::Duration;
 use crate::blocks::block;
 use crate::fixture::{self, on_pool};
 use editor_core::{
-    CancelToken, DocEdit, DocRef, EvalOptions, Evaluation, Halted, KeptResults, Mispaired, Owed,
-    PartResolver, PriorRefusal, ProfileDoc, RecipeNodeId, Rehearsal, ResolveFailure, RunOf, SlotId,
-    Underway, evaluate_kept,
+    Bodies, CancelToken, DocEdit, DocRef, EvalOptions, Evaluation, Halted, KeptResults, Mispaired,
+    Node, Owed, PartResolver, PriorRefusal, ProfileDoc, RecipeNodeId, Rehearsal, ResolveFailure,
+    RunOf, SlotId, Underway, evaluate_kept,
 };
 use geom_core::Tol;
 
@@ -28,11 +28,13 @@ type Ran = Result<Evaluation<f64>, Underway<f64>>;
 /// Past this a row that waits fails.
 const LONG: Duration = Duration::from_secs(60);
 
-/// `slow`, a block, and its copy in the world; `beside`, another block.
+/// `slow`, a block, its copy in the world and a `⊔` over that; `beside`,
+/// another block.
 struct Doc {
     doc: ProfileDoc,
     slow: RecipeNodeId,
     copy: RecipeNodeId,
+    over: RecipeNodeId,
     beside: RecipeNodeId,
 }
 
@@ -40,11 +42,16 @@ fn doc() -> Doc {
     let doc = ProfileDoc::empty_derived("an-operation-belongs", Tol::witness());
     let (doc, slow) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
     let (doc, copy) = fixture::insert(doc, fixture::stood(slow));
+    let joins = Node::Assemble {
+        members: Bodies::spelled(vec![copy.into()]),
+    };
+    let (doc, over) = fixture::insert(doc, joins);
     let (doc, beside) = block(doc, (3.0, 4.0), (0.0, 1.0), 0.5);
     Doc {
         doc,
         slow,
         copy,
+        over,
         beside,
     }
 }
@@ -134,6 +141,7 @@ fn an_edit_beside_an_operation_does_not_start_it_again() {
         doc,
         slow,
         copy,
+        over,
         beside,
     } = doc();
     let edited = deep(&doc, beside, 0.75);
@@ -169,14 +177,11 @@ fn an_edit_beside_an_operation_does_not_start_it_again() {
         let first = first.join().unwrap().expect_err("it was canceled");
         assert_eq!(first.halted(), Some(Halted::Canceled));
         assert!(first.stand(slow).is_ok(), "what ran, finished");
-        for id in doc.ids() {
-            assert!(
-                matches!(first.owed(id), None | Some(Owed::Stopped)),
-                "{id:?}: nothing goes on in a run that ended"
-            );
-        }
+        assert!(first.stand(copy).is_ok(), "and was placed");
+        assert_eq!(first.owed(over), Some(Owed::Stopped), "and no more");
     });
-    assert_eq!((starts.of(slow), starts.of(copy)), (1, 1));
+    let started = [slow, copy, over].map(|id| starts.of(id));
+    assert_eq!(started, [1, 1, 1]);
 }
 
 /// **Ten edits to what an operation reads start it three times**: the first,
@@ -241,7 +246,8 @@ fn ten_edits_to_what_an_operation_reads_start_it_three_times() {
     assert_eq!(starts.of(slow), 3);
 }
 
-/// Answers `parts`, once it is let go.
+/// Answers `parts`: the first run asks to price the part, and then to build
+/// it, which waits until it is let go.
 struct HeldPart {
     parts: fixture::resolver::PartStore,
     go: Mutex<Receiver<()>>,
@@ -256,9 +262,10 @@ impl core::fmt::Debug for HeldPart {
 
 impl PartResolver for HeldPart {
     fn resolve(&self, doc_ref: &DocRef, tol: Tol) -> Result<ProfileDoc, ResolveFailure> {
-        self.asked.fetch_add(1, Ordering::SeqCst);
-        let go = self.go.lock().unwrap();
-        go.recv_timeout(LONG).expect("what is beside it settles");
+        if self.asked.fetch_add(1, Ordering::SeqCst) == 1 {
+            let go = self.go.lock().unwrap();
+            go.recv_timeout(LONG).expect("what is beside it settles");
+        }
         self.parts.resolve(doc_ref, tol)
     }
 }
@@ -321,12 +328,13 @@ fn a_part_that_is_being_built_holds_only_its_instances() {
             assert!(run.stand(instance).is_ok());
         }
     });
-    assert_eq!(held.asked.load(Ordering::SeqCst), 1);
+    // Priced by each run, and built by one.
+    assert_eq!(held.asked.load(Ordering::SeqCst), 3);
 }
 
 /// **A run that is given up places what it had running, and begins nothing
-/// else**: the copy of the held block stands in it, and a block that reads
-/// nothing of it does not. Red if the copy is owed, which leaves a window
+/// else**: the copy of the held block stands in it, and the `⊔` over the copy
+/// does not. Red if the copy is owed, which leaves a window
 /// that draws copies nothing of a body that finished.
 #[test]
 fn a_given_up_run_places_what_it_had_running() {
@@ -334,7 +342,8 @@ fn a_given_up_run_places_what_it_had_running() {
         doc,
         slow,
         copy,
-        beside,
+        over,
+        ..
     } = doc();
     let starts = Starts::holding(slow);
     let kept = KeptResults::default();
@@ -351,7 +360,7 @@ fn a_given_up_run_places_what_it_had_running() {
         going.join().unwrap().expect_err("it was canceled")
     });
     assert!(ran.stand(copy).is_ok());
-    assert_eq!(ran.owed(beside), Some(Owed::Stopped));
+    assert_eq!(ran.owed(over), Some(Owed::Stopped));
 }
 
 /// **An undo after a drag runs nothing**, and neither does the redo.
@@ -364,7 +373,7 @@ fn an_undo_after_a_drag_runs_nothing() {
     let mut dragged = doc.clone();
     for step in 1..20u8 {
         dragged = deep(&doc, slow, 0.5 + 0.0625 * f64::from(step));
-        assert_eq!(whole(&dragged, &kept, RunOf::Preview).recomputed, 2);
+        assert_eq!(whole(&dragged, &kept, RunOf::Preview).recomputed, 3);
     }
     for doc in [&dragged, &doc, &dragged] {
         assert_eq!(whole(doc, &kept, RunOf::Committed).recomputed, 0);

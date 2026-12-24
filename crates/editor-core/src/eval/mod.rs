@@ -7687,6 +7687,10 @@ where
     // which opens the member's own inside it.
     let _mints = node_mints(op_env.mints, id, &[]).enter();
     let results = &results::Results::read_by(slots, id);
+    let kept = match prior {
+        Prior::Kept(over, _) => Some(over),
+        _ => None,
+    };
     let mut held = match prior {
         Prior::Held(p, _) => Some(p)
             .filter(|p| {
@@ -7787,6 +7791,10 @@ where
                 NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
                 NodeResult::Failed(error) => error.sym = Arc::new(record),
                 NodeResult::Poisoned { .. } => {}
+            }
+            // Its record written, it may be shared.
+            if let (Some(over), NodeResult::Members(made)) = (kept, &mut family.result) {
+                *made = over.family(id, Arc::clone(made));
             }
             family
         }
