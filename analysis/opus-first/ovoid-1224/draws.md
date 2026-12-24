@@ -40,3 +40,5 @@ Pre-note (orchestrator, unblinded). Bilateral, each MAJOR to one and MINOR to th
 PR 10462: h3 served claude-opus-5-6; output 72,492 tokens, cache read 8,965,200, cache write 269,050, cost $5.40. Blind coding done (`pr-10462/coding.md`): tally 0, eight defects bilateral, unilateral A (R2) 3 NOTE, unilateral B (R1) 2 MINOR and 1 NOTE. It agrees with the pre-note but for the reachable assertion, which it matches in part to h3's MINOR 5.
 
 PR 10340: R1 = k7, R2 = n6 (in m2's place). k7 reported at 2026-12-24 08:25Z, 41 min after the release (and about four minutes before the hold), report cc3974a8d0 on `ovoid/review-spans-apart-k7`. Its tokens are still to be read. Its findings are held until n6 has reported.
+
+PR 10480 (`ellipse_to`): single FULL as its row says, one Opus reviewer (d5, `session_01EdpJs5XZ5QAMhjbcRk2qcj`), no draw and no row. Head 8355b69054, brief 1845801224, running since 2026-12-24 08:30Z.
