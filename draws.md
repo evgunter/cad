@@ -7,3 +7,5 @@
 - Review 1 reported 14:55:22Z, 1 h 12 min. Opus 5.6 as served. Tokens: input 1,913, output 102,093, cache write 438,642, cache read 21,568,207. APPROVE-WITH-FIXES: MAJOR 1 (DEMONSTRATED), MINOR 4, NOTE 2; rubric 4/4/3. Executed: about 100k cuts, 13 mutants, rows on lever/split-face-review-10639 (the name lever/split-face-review was taken by PR 10108's).
 - A MAJOR, so the second review runs on the fix pass's head: arm OO, a fresh Opus.
 - Adjudicated 15:00Z (UNBLINDED): 1, 2, 4, 5, 6 TAKEN; 3 ARGUED DOWN as a fault (the run across the narrower face is the rule that the line hinge brings to tier 3; the refusal is kept, said and pinned); 7 to be answered. Style TAKEN but for the argument tuples, left to the lane.
+- Fix pass delivered 21:07:43Z (sent 14:57Z), head 4a535d3f308: +962 −207 in 21 files; all findings taken but 3 (kept, pinned) and 7 (answered: not covered).
+- Review 2 dispatched 21:08:19Z, session_013mPGJ2QxERotV2YHaitW83, a fresh Opus; brief `briefs/review-2-PR-10639.md` on lever/briefs. The PR body it reads names what the first review found, as the protocol allows for a sequential second.
