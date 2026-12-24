@@ -804,11 +804,12 @@ impl EdgeErrors {
                 .into_iter()
                 .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
         });
-        let within = own || reads_within(arc, &lifted, band);
-        let Some(miss) = within
-            .then(|| geom_brep::distance_within(&lifted, band.zero()))
-            .flatten()
-        else {
+        let miss = if own {
+            geom_brep::distance_within(&lifted, band.zero())
+        } else {
+            lies_within(arc, &lifted, band)
+        };
+        let Some(miss) = miss else {
             return Self::BAND;
         };
         let pin = if own {
@@ -834,25 +835,29 @@ impl EdgeErrors {
     }
 }
 
-/// **Whether the edge is read within the band's zero of the face's
-/// carrier, over its whole span**: the reading an edge certificate takes
-/// of each operand ([`geom_brep::edge_operand`]), over the brackets of
-/// the edge and the face as stored, so any rounding a move left between
-/// them is in it. `false` for every other answer: past the band, in its
-/// gap, not read, not certified.
+/// **How far any point of the edge may lie from the surface, from above**,
+/// where the edge is read within the band's zero of it over its whole span:
+/// the reading an edge certificate takes of each operand
+/// ([`geom_brep::edge_operand`]), over the brackets of the edge and the
+/// surface as stored, so any rounding a move left between them is in it, and
+/// that reading's own bound in metres ([`geom_brep::distance_within`]).
+/// `None` for every other answer: past the band, in its gap, not read, not
+/// certified.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the reading only picks the margin a stop is decided at, or how thick a part's feet are taken, and one that is not `within` leaves either as it was, so no answer rests on a reading in band; logged, it would tell an edge whose certificate was read from the same edge moved or never certified, whose answers are the same"
+    reason = "reader door, dropped: what is used is `within`, certified, and every other answer, one in the band's gap among them, leaves the caller without a bound; logged, it would tell an edge whose certificate was read from the same edge moved or never certified, whose answers are the same"
 )]
-pub(crate) fn reads_within(
+pub(crate) fn lies_within(
     arc: &RunEdge<Interval>,
     surface: &geom::Surface<Interval>,
     band: Band,
-) -> bool {
+) -> Option<f64> {
     let (read, _) = geom_core::k_stats::detached(|| {
         geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
     });
     matches!(read, Ok(geom_brep::BandReading::Within { .. }))
+        .then(|| geom_brep::distance_within(surface, band.zero()))
+        .flatten()
 }
 
 /// **Whether `distance` less `reach` is decided past the band** on

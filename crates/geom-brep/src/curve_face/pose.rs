@@ -2167,7 +2167,7 @@ pub(crate) enum QuadricHarmonics<T: Real> {
     /// second harmonic is zero by kind.
     First(super::circle_roots::FirstHarmonic<T>),
     /// The form the lane choice reads ([`lane_first_as`]), and on a cone
-    /// its floor on `|res|/|F|`.
+    /// its floor on `|F|/|res|`.
     Lane {
         h: crate::ConicForm<T>,
         cone: Option<T>,
@@ -2293,7 +2293,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// records nothing: either lane is
 /// sound on either reading (the forced-ladder row,
 /// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
-/// `|res|/|F|` where `F` is a cone's form.
+/// `|F|/|res|` where `F` is a cone's form.
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,

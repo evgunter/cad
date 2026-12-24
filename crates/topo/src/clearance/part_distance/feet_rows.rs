@@ -920,6 +920,115 @@ fn a_part_on_the_carrier_clears_in_one_piece() {
     );
 }
 
+/// **So is one a hair past the band from a trim known only to the band.** The
+/// patch's carrier is lifted `1.5ε` off its edges, so every stop is read at
+/// the band, and a tube circle's arc on the lifted carrier passes 1.02 bands
+/// from its side. Its set clears only at a fiftieth of a band or thinner. Red
+/// where the part is read against its carrier no closer than ε: it is then
+/// cut to pieces that short.
+#[test]
+fn a_part_on_the_carrier_is_read_as_close_as_its_trim_stands() {
+    let lift = 1.5 * band().zero();
+    let (mut wall, patch, beside) = tube_arc(1.02 * band().escalate(), lift, (-0.9, 0.9));
+    let geom::Surface::Torus { frame, ring } = *wall.face(patch).unwrap().surface().unwrap() else {
+        unreachable!("the wall is a torus's")
+    };
+    let lifted = geom::RingTorus::fixture(ring.major_radius(), ring.minor_radius() + lift, tol());
+    wall.set_face_surface_unvouched_for_tests(
+        patch,
+        crate::construction::FaceSurface::New {
+            surface: geom::Surface::Torus {
+                frame,
+                ring: lifted,
+            },
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &beside, &turned);
+    assert!(
+        matches!(got.feet, Some(Read::Clear)) && got.asks <= 6,
+        "{:?} in {} asks",
+        got.feet,
+        got.asks
+    );
+}
+
+/// **What is held of a part on its carrier is no less than it stands off
+/// it** ([`super::on_the_carrier`]), and no more than the band asked, but for
+/// the curvature: a line over a plane, and circles off a cylinder, a sphere
+/// and a ring torus, each at nine tenths of ε, and a circle 1.01 ε inside a
+/// cylinder of thirty, which the reading's residual puts within ε. Red where
+/// the bound is taken as less, and for the last where it is taken as the band
+/// asked.
+#[test]
+fn what_is_held_of_a_part_on_its_carrier_is_no_less_than_it_stands_off() {
+    use geom::Surface;
+    let eps = band().zero();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let frame = geom::Frame::new(Point3::origin(), z, x);
+    let near = 0.9 * eps;
+    let cylinder = |r: f64| Surface::Cylinder {
+        frame,
+        radius: geom::Radius::fixture(r, tol()),
+    };
+    let ring = |r: f64| Part::Arc(p(0.0, 0.0, 0.0), z, x, r, (0.1, 2.0));
+    let thin = 30.0 * eps;
+    let rows = [
+        (
+            "a line over a plane",
+            Surface::Plane { frame },
+            Part::Line(p(0.0, 0.0, near), p(1.0, 0.0, near)),
+            near,
+        ),
+        ("outside a cylinder", cylinder(1.0), ring(1.0 + near), near),
+        ("inside a cylinder", cylinder(1.0), ring(1.0 - near), near),
+        (
+            "inside a sphere",
+            Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(1.0, tol()),
+            },
+            ring(1.0 - near),
+            near,
+        ),
+        (
+            "out from a torus's tube circle",
+            Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(2.0, 0.5, tol()),
+            },
+            Part::Arc(
+                p(2.0, 0.0, 0.0),
+                -Vec3::new(0.0, 1.0, 0.0),
+                x,
+                0.5 + near,
+                (0.1, 2.0),
+            ),
+            near,
+        ),
+        (
+            "inside a thin cylinder",
+            cylinder(thin),
+            ring(thin - 1.01 * eps),
+            1.01 * eps,
+        ),
+    ];
+    for (what, surface, part, stands) in rows {
+        let surface = geom_core::scalar_map::Reads::read_brackets(&surface);
+        let PosedPart::Edge(edge) = part.at(&RigidMotion::identity()) else {
+            unreachable!("each part is an edge")
+        };
+        let held = super::on_the_carrier(&PartAt::Edge(&edge), &surface, 1.0, band());
+        assert!(
+            held.is_some_and(|off| stands * (1.0 - 1e-3) <= off && off < 1.1 * eps),
+            "{what}: {held:?} held, {stands:e} off"
+        );
+    }
+}
+
 /// **An edge that leaves a curved trim along the carrier is read in pieces
 /// that grow as it goes.** A tube circle of a thin bent rod, the ring torus
 /// `R = 1e-2, r = 1e-4`, on it, from 1.09 bands past a patch's side. The
