@@ -1904,7 +1904,7 @@ fn certify_plane<T: Decide>(
     match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
         IdentityLadder::Zero(_) => Ok(()),
         IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
-        IdentityLadder::Undecided(cause) => Err(escalate(cause)),
+        IdentityLadder::Undecided(cause) => Err(escalate(cause.erased())),
     }
 }
 

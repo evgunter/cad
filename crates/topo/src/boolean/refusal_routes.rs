@@ -3946,6 +3946,34 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// Every reading of a rim asks the rim's coincidence, with the
+    /// declaration the site read; where the touch runs on it, the junction
+    /// end's.
+    #[test]
+    fn a_rim_reading_raises_the_rims_coincidence() {
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for &reading in <crate::RimWedgeRead as geom_core::decision::Decision>::ALL {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::with_read(escalation, Some(spent)).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(Coincide::Rim, spent),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+        let escalation = crate::validate::decide(crate::TouchExtentRead::InExtent, mid, b)
+            .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::from(escalation).escalated(),
+            Some((BooleanDecision::JunctionEndOnRim, escalation.erased()))
+        );
+    }
+
     /// A junction end's two raised readings, and two touching sheets'
     /// parting, each ask the question their own name states.
     #[test]

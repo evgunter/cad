@@ -194,8 +194,8 @@ escalation of the family that decided it.
   `Span::place_root`, `directions_parallel`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
-- topo's root: `TangentVerdict::InBand`, `RimUnread::InBand` and `rim_wedge`'s readings
-  (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
+- topo's root: `TangentVerdict::InBand`, the rim routing's wedge
+  (`classify_shared_rim`, raised as `Rim`),
   `OrderFault`, `same_sense`,
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
@@ -221,8 +221,10 @@ struct with a private field, built only in the door's module from the
 `Escalation<D>` of the families the door reads, with no blanket
 `From<Indeterminate>`. The map lives in `boolean/`, total over the variants
 with no `_` arm. Two consumers that ask different questions each have a map;
-one consumer that asks two is a split. In order: `RimUnread` (reviewed, as
-the others copy it), `WedgeRefusal`, whose inputs arrive erased
+one consumer that asks two is a split. `RimUnread` is done: its in-band arm
+holds the door's own `RimWedgeRead` readings and the margin of one refusal of
+the containment door, and `Touch::holds`' reading, which asks the junction
+end's question, is `TouchExtentRead`. In order after it: `WedgeRefusal`, whose inputs arrive erased
 (`NormalAtError::Escalated`, `SectorFault::Rung`) and are typed first, and
 `SectionError`. `OrderFault` is not one of them: every reading it holds is
 a `GermOrderRead`, whose side and order ask how the sectors coincide and
@@ -262,8 +264,7 @@ Under way: steps 1 to 3.
    `VertexFaceSide` split with `reduce.rs`; `Parallel` and `ShareApex`
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
-   narrow ones first: `RimUnread` with `rim_wedge`'s
-   readings, `VertexRefusal` (done but for its `Side`),
+   narrow ones first: `VertexRefusal` (done but for its `Side`),
    `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. `BoundSideFault` and
    `ReadFault` are done but for what they hold of geom-brep's: `Bend`
    (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a

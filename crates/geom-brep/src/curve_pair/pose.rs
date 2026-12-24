@@ -2008,7 +2008,9 @@ fn one_line<T: Decide>(
         .flat_map(|((p0, p1), other)| {
             [p0, p1].map(|q| (EdgePairPose::Offset, Margin::of(other.distance(q))))
         });
-    read_identity(offsets, band).holds()
+    read_identity(offsets, band)
+        .holds()
+        .map_err(geom_core::Escalation::erased)
 }
 
 /// How two lines the screens left stand where they lie beside each other

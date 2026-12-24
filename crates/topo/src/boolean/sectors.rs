@@ -1381,7 +1381,7 @@ pub(super) fn junction_lump<T: Decide>(
         face: sector_face,
         kind: sector_kind,
     };
-    let in_band = |diag| BooleanError::coincidence(Coincide::Rim, read, diag);
+    let in_band = |why| BooleanError::with_read(why, Some(read));
     let rim = rim.ok_or_else(unplaced)?;
     if !crate::rim_wedge::on_rim(rim, p, band).map_err(in_band)? {
         return Err(unplaced());
@@ -1455,7 +1455,7 @@ pub(super) fn junction_bound_side<T: Decide>(
             what: "a junction site placed on no rim",
         });
     };
-    let in_band = |diag| BooleanError::coincidence(Coincide::Rim, read, diag);
+    let in_band = |why| BooleanError::with_read(why, Some(read));
     if let Some(circle) = support.circle()
         && crate::rim_wedge::circle_is_rim(circle, rim, band).map_err(in_band)?
     {

@@ -113,6 +113,16 @@ geom_core::decisions! {
     }
 }
 
+/// Where on the rim the touch runs: the same question as whether the end is
+/// on the rim at all.
+impl super::refusal_routes::OneQuestion for crate::rim_wedge::TouchExtentRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::InExtent => BooleanDecision::JunctionEndOnRim,
+        }
+    }
+}
+
 impl super::refusal_routes::OneQuestion for JunctionRead {
     fn question(self) -> BooleanDecision {
         match self {
@@ -3422,10 +3432,9 @@ fn junction_end_held<T: Decide>(
     match geom_core::k_stats::decide(JunctionRead::OnRim, Margin::of(off), band)
         .map_err(JunctionEndUnsettled::asked)?
     {
-        // The same question, where on the rim the touch runs.
         Sign::Zero => touch
             .holds(rim, p, band)
-            .map_err(|diag| JunctionEndUnsettled::InBand(BooleanDecision::JunctionEndOnRim, diag)),
+            .map_err(JunctionEndUnsettled::asked),
         Sign::Positive | Sign::Negative => Ok(crate::rim_wedge::OnTouch::Off),
     }
 }
