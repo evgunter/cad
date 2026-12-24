@@ -41,3 +41,7 @@ fixture the cylinder and the cone certify at 1e-12 at both slopes and both
 ends. The sphere still refuses at a slope of 2e-2 with its tangent end last,
 on the tube's transversality, which is
 [a-rims-tube-does-not-clear-beside-its-node-on-a-cone-or-a-drifting-row](a-rims-tube-does-not-clear-beside-its-node-on-a-cone-or-a-drifting-row.md).
+
+The witness is a test fixture since PR 10224, which sweeps the Klein scene's
+loop exactly: the fitted loop's union with the bulb
+(`demos/tour/tests/rim_tangent_loft.rs`), which gets past this edge.
