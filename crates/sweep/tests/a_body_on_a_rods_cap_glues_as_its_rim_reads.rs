@@ -462,6 +462,29 @@ fn a_flared_body_unions_with_the_rod_off_the_origin() {
     }
 }
 
+/// **The ball's seam is read against the wall once.** It runs into the rim
+/// tangent to the wall, and the stretch beside the rim is walked over the
+/// wall's trim, which leaves two of its pieces open. Whether the seam lies on
+/// the wall is its pose's to say, and takes no walk. Red (four pieces) where
+/// a look ahead for a lying arc walks the stretch as well.
+#[test]
+fn the_balls_seam_is_read_against_the_wall_once() {
+    for (what, a, b) in [
+        ("rod first", rod(), half_ball()),
+        ("ball first", half_ball(), rod()),
+    ] {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let built = topo::union(&a, &b, Tol::witness());
+        let open = bracket.finish().escalations;
+        assert!(built.is_ok(), "{what}: {:?}", built.map(|_| ()));
+        let walks = open
+            .iter()
+            .filter(|e| format!("{}", e.predicate()).ends_with("CarrierTouchRead::PieceClear"))
+            .count();
+        assert!(walks <= 2, "{what}: {walks} pieces left open");
+    }
+}
+
 /// **Every junction on the rim parts under ∖ and ∩**, in both member
 /// orders: the two bodies share only the rim (and the cap's disc), so each
 /// difference is its minuend whole, at tier 3 and 3′, and each ∩ is empty.
