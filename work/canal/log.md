@@ -96,3 +96,9 @@ Tiers, set before any draw: the fit and its certificate, difficulty H,
 **dual** (every later reader trusts it); the growth, H, **dual** (it says
 which body is built); the volume's cost, M, **single, full**. The machine
 is the limit, so these three run in cloud sessions of their own.
+
+The cloud sessions were refused a start (a limit on how many run at once),
+so the fit and the growth run on the orchestrator's machine, sharing its
+build slot with the coaxial arms. The volume's lane is a created session
+that waits for a start (branch `canal/fitted-volume`), and one message to
+it asks again.
