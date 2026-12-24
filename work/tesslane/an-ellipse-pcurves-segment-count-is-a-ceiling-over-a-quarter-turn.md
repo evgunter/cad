@@ -4,7 +4,7 @@ kind: issue
 title: an ellipse pcurve's segment count is a ceiling over a quarter turn: a quarter arc read one ulp long takes two segments
 status: open
 opened: 2026-12-07
-priority: P3
+priority: P4
 cost: C
 ---
 
@@ -21,3 +21,5 @@ No production caller in the tree: the function is public (`geom_brep` re-exports
 ## What closing it takes
 
 A segment width off the round fractions that still keeps every segment's weight `cos(Δ/2)` positive and its Book §7.3 shape (for example a third of a turn plus a margin, or the mesh's `turn·(N + 1)/N²` form at N = 4), or a decision that the function's representation need not agree across builds. Nothing reads it today, so the row is P3.
+
+2026-12-24 (tracker clean-up): P3 to P4. No production code calls the function and both counts are exact images, so this is code improvement.

@@ -2,12 +2,12 @@
 id: profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader
 kind: unit
 title: Profile validation reads line x ellipse, circle x ellipse and ellipse x ellipse pairs on the planar meeting reader
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P0
-cost: M
+cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-profile-segment-is-an-ellipse-arc, profile-validation-reads-its-pairs-through-the-plane-instance]
+branch: ovoid/ellipse-pairs
 ---
 
 
@@ -89,3 +89,46 @@ defects).
 - 2026-12-24 — From `a-profile-segment-is-an-ellipse-arc`, for whoever builds this:
   - The refusals to replace are `PairRefusal::EllipseUnbuilt` and `RayRefusal::EllipseUnbuilt` (`crates/profile/src/seg.rs`), which `validate` turns into `ProfileError::EllipsePairUnbuilt` and `ProfileError::EllipseContainmentUnbuilt`. The pair pass runs first, so no profile reaches the second today, and its row is an in-crate one.
   - An arc between two vertices that is within ε of a full turn refuses `NearFullArc` by the gap across its diameter (`Gate::ArcDiameterClearance`). An ellipse arc is not asked that: its slow end can hold a gap that its sweep reads as open. It cannot validate until its closing segment's pair is read, so the question is this unit's: ask it in the ellipse's metric beside the closing pair.
+
+## Taken before the other pairs move (2026-12-24)
+
+**This unit no longer waits for profile's lines and arcs to move onto the
+planar reader.** `seg` has no reader for a pair that holds an ellipse, so
+nothing there needs a differential for one, and PR 7290's order (delete
+`seg`'s readers only after the differential agrees) is not touched. Only
+such pairs go through `geom_brep::curve_pair::InOnePlane` (PR 10462).
+Lines and arcs stay on `seg` until
+`the-seg-differential-agrees-with-the-plane-instance` agrees.
+
+What this unit therefore also does:
+
+- **It gives `profile` its `geom-brep` dependency**, and measures what
+  that costs `profile`'s build and its suite. The Layering row already
+  says that `profile` reads through `geom-brep`'s curve-pair reading.
+- **It lowers a profile's `Segment` to `geom_brep::SketchSegment`** in one
+  function, for all three kinds, with the stored vertices verbatim. The
+  differential uses the same one. `SketchSpan::of` gains its ellipse arm.
+- **It says in one place which reader a pair goes to**, by its kinds, and
+  the README marks the two readers *Not yet*, linked to
+  `profile-validation-reads-its-pairs-through-the-plane-instance`.
+- **It maps the reader's answer to profile's**, for these pairs and for
+  the unit that moves the rest: a meeting's place and kind to a contact's,
+  an escalation to profile's escalation, and a meeting that the reader
+  could not settle to a refusal of its own that is not a verdict on the
+  profile. `Undecided` is no crossing and no touch.
+- **Two neighbours that share a vertex say so** (`Span::joined`), so a
+  boxed vertex is not read against itself.
+- **Containment is left out.** A loop that lies inside a loop with an
+  ellipse needs the ray driver
+  (`work/planar/both-planar-ray-walks-share-one-driver-beside-the-reader.md`),
+  and goes on refusing by name. No meridian here has two loops.
+- `NearFullArc` for an ellipse arc is answered here (the note above).
+
+**First check**, before building: the lily's meridian and the bud's, as
+tables, through the instance pair by pair, at `f64`, `Interval` and
+`Sym<Interval>`, at ε 1e-6, 1e-9 and 1e-12. If a pair of an ordinary
+drawing escalates or cannot be settled, stop and report it.
+
+Review: **dual**, and the letter becomes **H**: it is the first code to
+read a profile's validity off the new door, and its mapping of refusals is
+the one that every later pair takes.
