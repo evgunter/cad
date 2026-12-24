@@ -3023,7 +3023,7 @@ fn maintenance_display_says_what_the_edit_did() {
                 },
             },
             vec![
-                "Revolve 000000000005's axis runs along a leg that this edit took from \
+                "Revolve 000000000005's axis runs along the leg, which this edit took from \
                  Profile 000000000007",
                 "refuses until its axis is another line",
             ],
@@ -3041,7 +3041,7 @@ fn maintenance_display_says_what_the_edit_did() {
                 },
             },
             vec![
-                "Loft 000000000005's strut 2 ends on section 1 at a leg that this edit took from \
+                "Loft 000000000005's strut 2 ends on section 1 at the leg, which this edit took from \
                  Profile 000000000007",
                 "refuses until its match is written again",
             ],
