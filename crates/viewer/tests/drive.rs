@@ -638,6 +638,29 @@ mod inspector_surfaces {
         }
     }
 
+    /// **A revolve about a side of its profile has no number but its
+    /// angle**: the axis is the side, said in its row, so there is nothing
+    /// to slide or spin.
+    #[test]
+    fn a_revolve_about_a_side_lists_its_angle_alone() {
+        use pncad::document::{Pose2Def, SlotId};
+        let mut d = empty("inspector-revolve-axis");
+        let revolve = revolved(&mut d);
+        let doc = d.session().doc();
+        let (_, line) = doc
+            .axis_line(doc.node(revolve).expect("the revolve"))
+            .expect("a revolve reads a line");
+        assert!(matches!(line, Pose2Def::Along { .. }), "a side: {line:?}");
+        let rows = viewer::props::slot_rows(doc, revolve);
+        assert_eq!(
+            rows.iter().map(|row| row.slot).collect::<Vec<_>>(),
+            [SlotId::RevolveAngle]
+        );
+        assert!(d.scene().stats().triangles > 0, "it turns about its side");
+        assert!(d.shows("revolve angle"), "{}", d.dump());
+        assert!(!d.shows("axis slide x"), "{}", d.dump());
+    }
+
     /// **The Place tool opened on a node does not spell its tag**
     /// (GUI-DESIGN G4): the line naming what the placement is into
     /// says the space by its node's label.

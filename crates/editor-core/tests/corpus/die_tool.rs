@@ -50,7 +50,7 @@
 use super::PlacePart;
 use editor_core::{Coord, DocEdit, Formula, LoopProgram, Node, ProfileProgram, SlotId, TargetAxis};
 
-use crate::fixture::{ang, len, revolve_about};
+use crate::fixture::{ang, len};
 
 use super::die_pips::{DIE_L, PIP_H, PIP_R, half_disc_program};
 use super::{CorpusDoc, Recorder};
@@ -119,13 +119,19 @@ pub fn document() -> CorpusDoc {
         ids: Vec::new(),
         on: None,
     }));
-    // The pole axis is the meridian's own +y through (0, 0).
-    let ball = r.insert(revolve_about(
-        ball_p,
-        (0.0, 0.0),
-        crate::fixture::along_y(),
-        ang(std::f64::consts::TAU),
-    ));
+    // The pole axis is the meridian's own y axis.
+    let still = editor_core::Formula::zero;
+    let length = editor_core::Dimension::Length;
+    let ball = r.insert(Node::Revolve {
+        profile: ball_p.into(),
+        axis: editor_core::Pose2Def::moved(
+            editor_core::SketchAxis::Y,
+            [still(length), still(length)],
+            still(editor_core::Dimension::Angle),
+        )
+        .into(),
+        angle: ang(std::f64::consts::TAU),
+    });
 
     // ---- the master in the cube's space, its pole along +Z ----
     let own = r.corner_frame(cube, [0.0; 3], [0.0, 0.0, DIE_L], [DIE_L, 0.0, 0.0]);

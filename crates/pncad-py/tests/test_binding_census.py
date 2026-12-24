@@ -1151,6 +1151,9 @@ BOUND_AS = {
     # `StepIdFault` is what `EditError::StepIdsRefused` carries, and
     # its arms cross at the carrier's second word.
     "StepIdFault": "EditError.inner_variant",
+    # `LineFault` is what `EditError::AxisLine` carries, and its arms
+    # cross at the carrier's second word.
+    "LineFault": "EditError.inner_variant",
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
@@ -1187,6 +1190,12 @@ BOUND_AS = {
     "keep_grid": "DocEdit.set_program",
     "ProfileEdgeRef": "Piece",
     "PieceRole": "Role",
+    # The line of a revolve: the piece it runs along, and the axis and
+    # the moves of the other form, whose numbers cross as the revolve's
+    # `axis_slide_x`, `axis_slide_y` and `axis_spin` slots.
+    "DrawnPiece": "Pose2Def.piece",
+    "SketchAxis": "Pose2Def.axis",
+    "LineMove": "EditError.slot",
     # `MetaVersionError` is the same row one arm over, and it arrives
     # by the same reading failing. It was `NOT_CARRIED` under "the
     # curated face is a different shape", qualified: it is a nested
@@ -4164,6 +4173,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Pcurve": "ValidationFinding.variant",
     "ValidationError::RingMeetsOuter": "ValidationFinding.variant",
     "ValidationError::RingContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingContactUnread": "ValidationFinding.variant",
     "ValidationError::RingOutsideOuter": "ValidationFinding.variant",
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
@@ -4171,6 +4181,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingPairContactUnread": "ValidationFinding.variant",
     "ValidationError::RingInsideRing": "ValidationFinding.variant",
     "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",

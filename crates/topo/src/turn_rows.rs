@@ -69,8 +69,8 @@ fn chart_margin(error: ChartRegionError) -> Option<f64> {
 }
 
 /// **`chart_region`'s two excess forms agree with their old spellings,
-/// but for the listed delta**: `chart_region_cyl_wrap` (the excess
-/// `(span − τ)·r` within the zero band) and `chart_region_seam_span`
+/// but for the listed delta**: `ChartRegionRead::CylinderWrap` (the excess
+/// `(span − τ)·r` within the zero band) and `ChartRegionRead::SeamSpan`
 /// (the excess definitely positive).
 ///
 /// **The expected delta**, each site's: the margin is the headroom
@@ -81,21 +81,21 @@ fn chart_margin(error: ChartRegionError) -> Option<f64> {
 fn the_chart_region_excess_forms_agree_with_the_old_excess() {
     fn old_wrap<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
         decide(
-            "chart_region_cyl_wrap",
+            crate::chart_region::ChartRegionRead::CylinderWrap,
             Margin::metered(span - T::tau(), InfSpeed::new(radius)),
             band,
         )
         .map(|sign| sign == Sign::Zero)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     fn old_seam<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
         decide(
-            "chart_region_seam_span",
+            crate::chart_region::ChartRegionRead::SeamSpan,
             Margin::metered(span - T::tau(), InfSpeed::new(radius)),
             band,
         )
         .map(|sign| sign == Sign::Positive)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     let band = band();
     let radius = 0.6;
@@ -149,12 +149,12 @@ fn the_wrap_band_agrees_with_the_old_excess_through_its_forward_door() {
     use geom_core::k_stats::Bracket;
     fn old<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
         decide(
-            "chart_region_cyl_wrap",
+            crate::chart_region::ChartRegionRead::CylinderWrap,
             Margin::metered(span - T::tau(), InfSpeed::new(radius)),
             band,
         )
         .map(|sign| sign == Sign::Zero)
-        .map_err(margin)
+        .map_err(|e| margin(e.erased()))
     }
     let band = band();
     let radius = 0.8;

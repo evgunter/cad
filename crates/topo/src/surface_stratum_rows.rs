@@ -433,7 +433,7 @@ impl Leaving {
 /// `curve` over `[a, b]` as a piece.
 fn span(curve: Curve3<Interval>, a: f64, b: f64) -> NearPiece {
     let at = |x: f64| Interval::from_bounds(x, x);
-    NearPiece::Span(Box::new((curve, (at(a), at(b)))))
+    NearPiece::over(curve, (at(a), at(b)))
 }
 
 const SPHERE: Patch = Patch {

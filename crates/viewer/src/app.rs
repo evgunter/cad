@@ -2229,6 +2229,30 @@ impl ViewerApp {
         // notice shown.
         let mut notices = core::mem::take(&mut self.notices);
         let answered = self.tools.take_answered();
+        // An edge or a face a tool's set let go of is not left selected,
+        // since a person reads the selection's mark as the tool's own: the
+        // one body it is on is, a pattern's member or a split's half among
+        // them, which marks no edge and no face.
+        let let_go = self.tools.take_let_go();
+        let picked = ops.iter().rev().find_map(|op| match op {
+            // select-pick: admitted — reads what the frame's pick selects
+            SessionOp::Select(pick) => Some(pick),
+            _ => None,
+        });
+        let selected = picked.unwrap_or_else(|| self.session.selection());
+        if let_go.contains(selected)
+            && let Some(body) = crate::nodes::DrawnBody::of_selection(selected)
+        {
+            let alone = (self.picks.index())
+                .is_some_and(|index| index.only_body_of(body.node()) == Some(body));
+            let body = if alone {
+                Selection::Node(body.node())
+            } else {
+                Selection::Body(body)
+            };
+            // select-pick: admitted — the tool was fed this frame's picks
+            ops.push(SessionOp::Select(body));
+        }
         self.follow_the_placement_editor(&mut notices);
         // A tool opened, closed or swapped since the last batch — a
         // Cancel in its panel, the previous batch's commit — retires
@@ -9158,7 +9182,7 @@ mod properties_pane_tests {
     }
 
     /// **A driven slot's row stays inside the Properties pane however
-    /// long its expression** — drawn by the real `slot_group_ui`. The
+    /// long its expression** — drawn by the real `slot_row_ui`. The
     /// field says the expression ahead of its value, cut short to the
     /// field's room, and the value whole; the whole expression is never
     /// painted on the row.
@@ -15793,6 +15817,96 @@ mod properties_pane_tests {
         assert_eq!(kinds(&driven), [VarKind::Axis], "one undo gives it back");
     }
 
+    /// **What a tool lets go of leaves the one body it was on selected**: a
+    /// pattern's member, and each half of a split, marked alone, and
+    /// `Select all edges` still loads that member's. A node that draws one
+    /// body is selected itself. Red where the whole of the node is
+    /// selected, which draws several and so names none to load.
+    #[test]
+    fn a_let_go_edge_leaves_its_one_body_selected() {
+        use crate::nodes::DrawnBody;
+        use crate::session::{EdgeSelection, ToolPlane};
+        use crate::test_support::{block_section, row_of_copies, two_mating_bodies};
+        use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
+        use pncad::document::{Operand, TargetAxis};
+        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        let tol = pncad::tolerance::witness();
+        let block = |at| block_section(at, 0.04);
+        let (doc, bodies, copies) = two_mating_bodies([&block, &block], tol);
+        let (doc, row) = row_of_copies(&doc, copies[0], 3, (TargetAxis::Y, 0.1), tol);
+        let mut session = crate::session::DocSession::inline(doc, tol);
+        session.pump();
+        // The right body split across its middle.
+        let pose = |def| Operand::Pose(Box::new(def));
+        let bottom = StableName {
+            kind: EntityKind::Face,
+            node: bodies[1],
+            path: vec![RoleSeg::Cap(CapEnd::Start)],
+        };
+        let face = Operand::select(Operand::from(bodies[1]), vec![bottom]);
+        let inward = pose(PoseDef::Flip {
+            pose: RoleRead::plain(pose(PoseDef::Plane { face })),
+        });
+        let middle = pose(PoseDef::Slide {
+            pose: RoleRead::plain(inward.clone()),
+            along: RoleRead::through(inward, PoseRole::Normal),
+            by: crate::test_support::len_mm(crate::test_support::MATING_HEIGHT[1] / 2.0),
+        });
+        let made = session.perform(SessionOp::AddSplit {
+            target: bodies[1].into(),
+            plane: ToolPlane::Read(RoleRead::plain(middle)),
+        });
+        assert!(made.refusal.is_none(), "{:?}", made.refusal);
+        session.pump();
+        let doc = session.committed_doc();
+        let split = (doc.ids().into_iter())
+            .find(|&id| matches!(doc.node(id), Some(pncad::document::Node::Split { .. })))
+            .expect("the split");
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        let _ = driven.quiet();
+        for (node, body, alone) in [
+            (row, 2, false),
+            (split, 0, false),
+            (split, 1, false),
+            (copies[1], 0, true),
+        ] {
+            let edge = {
+                let index = driven.on_screen();
+                let first = index.edges_in(node, body)[0];
+                EdgeSelection {
+                    name: index.edge_name_of(first).expect("named").clone(),
+                    node,
+                    body,
+                }
+            };
+            driven.app.tools.open(crate::tools::ToolKind::Blend);
+            // Both clicks in one batch: a split's edges are held for no
+            // frame after the one they are picked in
+            // (`work/doctail/a-pick-on-a-splits-half-is-dropped-as-removed-by-an-edit.md`).
+            driven.click_through(vec![Selection::Edge(edge.clone()); 2]);
+            let on = DrawnBody::new(node, body);
+            let want = if alone {
+                Selection::Node(node)
+            } else {
+                Selection::Body(on)
+            };
+            assert_eq!(driven.app.session.selection(), &want);
+            let index = driven.on_screen();
+            let marked = crate::marks::focus(index, driven.app.session.doc(), &want);
+            if !alone {
+                let own = index.ids_in(node, body).iter().copied().collect();
+                assert_eq!(marked, own, "that body alone is marked");
+            }
+            let edges = index.edges_in(node, body).len();
+            if node != split {
+                driven.click("Select all edges");
+                let tool = driven.app.tools.blend().expect("open");
+                assert_eq!((tool.target(), tool.count()), (Some(on), edges));
+            }
+            driven.app.tools.close();
+        }
+    }
+
     /// Reviewer (9796): the tubes scene with the pair refused and the
     /// offer drawn, the target a pattern's member where `member`.
     /// Answers the app and where the pattern's copy is mated.
@@ -15875,14 +15989,30 @@ mod properties_pane_tests {
 
     const RV_BUTTON: &str = "replace mates 1 and 2 with one frame mate";
 
-    /// **A change the history would refuse gets no button, and is held
-    /// with its reason, not tried again every frame**: the pattern's
-    /// member (`work/doctail/a-mate-on-a-pattern-member-cannot-be-struck.md`).
+    /// The kinds of the mates `copy` holds in the document.
+    fn rv_kinds(driven: &Driven, copy: RecipeNodeId) -> Vec<pncad::document::VarKind> {
+        crate::placement::PlacementEditor::edit(driven.app.session.committed_doc(), copy)
+            .expect("a placement")
+            .rows()
+            .iter()
+            .map(crate::placement::MateRow::kind)
+            .collect()
+    }
+
+    /// **A mate on a pattern's member comes off as any other does**: by the
+    /// offer, which puts one frame mate in the place of two, and by
+    /// `remove`, which lets the mate it was refused over land. Red if there
+    /// is no button, or the draft is held.
     #[test]
-    fn rv_a_press_refused_where_it_lands_says_why_and_stops() {
-        let (mut driven, _) = rv_refused_tubes(true);
-        assert!(driven.each(RV_BUTTON).is_empty(), "no press would land");
-        // The landed mate taken off, which the history refuses.
+    fn rv_a_mate_on_a_patterns_member_comes_off() {
+        use pncad::document::VarKind;
+        let (mut driven, copy) = rv_refused_tubes(true);
+        driven.click(RV_BUTTON);
+        let _ = driven.quiet();
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Frame]);
+
+        let (mut driven, copy) = rv_refused_tubes(true);
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Axis], "the premise");
         let remove = driven.each(crate::pane::properties::REMOVE_CONSTRAINT)[0];
         driven.click_at(remove);
         let mut frames = Vec::new();
@@ -15893,8 +16023,9 @@ mod properties_pane_tests {
         }
         let _ = driven.quiet();
         let tool = driven.app.tools.placement().expect("open");
-        assert!(tool.pending().is_some(), "the draft says it is held");
-        assert!(!frames[5], "and is not landing for ever: {frames:?}");
+        assert!(tool.pending().is_none(), "held: {:?}", tool.pending());
+        assert!(!frames[5], "it is not landing for ever: {frames:?}");
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Plane]);
     }
 
     /// **The button stays through a drag, and the control under it stays
@@ -27336,7 +27467,7 @@ mod properties_pane_tests {
             "the pointer resting on the outline hovers the profile"
         );
         assert_eq!(
-            driven.marks().edges().hovered.len(),
+            driven.marks().edges().hovered_outline.len(),
             2 * 4,
             "the hovered profile's four sides are marked"
         );
@@ -27349,7 +27480,7 @@ mod properties_pane_tests {
             "a click on the outline selects the profile"
         );
         assert_eq!(
-            driven.marks().edges().selected.len(),
+            driven.marks().edges().selected_outline.len(),
             2 * 4,
             "the selected profile's four sides are marked"
         );

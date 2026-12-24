@@ -214,15 +214,11 @@ pub fn candidates(
     };
     let mut out = Vec::new();
     for (l, lp) in value.validated.loops().iter().enumerate() {
-        let vertices = lp.vertices();
-        for (k, segment) in lp.segments().iter().enumerate() {
+        for k in 0..lp.segments().len() {
             let piece = value.pieces.edge(l, k).and_then(|edge| edge.drawn())?;
-            let refused = match segment.kind {
-                pncad::profile::SegmentKind::Arc { .. } => Some(NoTurn::Arc),
-                pncad::profile::SegmentKind::Line { .. } => {
-                    let from = vertices[k];
-                    refusal(from, vertices[(k + 1) % vertices.len()] - from)
-                }
+            let refused = match value.line_along(&piece) {
+                None => Some(NoTurn::Arc),
+                Some((origin, dir)) => refusal(origin, dir.get()),
             };
             out.push(Candidate {
                 line: ProfileLine::Along(piece),

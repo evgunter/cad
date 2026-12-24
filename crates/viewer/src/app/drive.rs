@@ -2316,6 +2316,9 @@ mod axis_pick {
             driver.dump()
         );
         assert_eq!(angle(&driver, ball), whole, "its angle is kept");
+        for moved in ["axis slide x", "axis slide y", "axis spin"] {
+            assert!(driver.shows(moved), "{moved} is a row: {}", driver.dump());
+        }
         // A ring now, as wide as the half disc's far side reaches.
         let reach = extent(&driver)[1][0];
         assert!((reach - 0.03).abs() < 1e-3, "{reach}");
