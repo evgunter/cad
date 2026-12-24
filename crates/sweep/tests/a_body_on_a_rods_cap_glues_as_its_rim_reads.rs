@@ -785,8 +785,16 @@ fn a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order() {
                 tol,
             );
             let what = format!("a bar of {bar} radii, leaning {lean} of the zero");
-            door(&what, &collar, &peg, (Torus, Plane), RimDoor::Junction);
-            door(&what, &peg, &collar, (Plane, Torus), RimDoor::Junction);
+            // The two walls the junction is of, and no other pair: at the
+            // most lean a wall across the rim is in band of the collar's.
+            for (x, y, walls) in [
+                (&collar, &peg, (Torus, Plane)),
+                (&peg, &collar, (Plane, Torus)),
+            ] {
+                let mut read = topo::boolean::rim_door(x, y, tol);
+                read.retain(|(kinds, _)| *kinds == walls);
+                assert_eq!(read, [(walls, RimDoor::Junction)], "{what}, {walls:?}");
+            }
         }
     }
 }

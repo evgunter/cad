@@ -48,8 +48,10 @@
 //! the same circle carrier, decided on the carrier's own data.
 
 use geom_core::UnitVec3;
+#[cfg(test)]
+use geom_core::Vec3;
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real};
 
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::{Body, FaceKey};
@@ -472,22 +474,19 @@ impl From<Escalation<RimWedgeRead>> for RimUnread {
 }
 
 impl RimUnread {
-    /// What this refusal of one piece is to the reading of them all.
-    fn rung<A>(self) -> Rung<Result<A, Self>, Self> {
-        let standing = match &self {
-            Self::InBand(why) => Ok(geom_core::ladder::Refusal::Margin(why.erased())),
-            Self::ReaderInBand(margin) => Ok(geom_core::ladder::Refusal::Margin(margin.diag)),
-            Self::Unplaced {
-                why: Unplaced::Trim,
-                ..
-            } => Ok(geom_core::ladder::Refusal::Limit),
-            Self::Unplaced {
-                why: Unplaced::Door(refusal),
-                ..
-            } => refusal.refusal(),
-            Self::Fault(_) => Err(geom_core::ladder::Aborts),
-        };
-        geom_core::ladder::rung_or_abort(standing, self, Err)
+    /// What this refusal of one piece is to the reading of them all
+    /// ([`of_pieces`]).
+    fn standing(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
+        match self {
+            Self::InBand(why) => Ok(Refusal::Margin(why.erased())),
+            Self::ReaderInBand(margin) => Ok(Refusal::Margin(margin.diag)),
+            Self::Unplaced { why, .. } => match why {
+                Unplaced::Trim => Ok(Refusal::Limit),
+                Unplaced::Door(refusal) => refusal.refusal(),
+            },
+            Self::Fault(_) => Err(Aborts),
+        }
     }
 
     /// The containment door's refusal of a piece's midpoint on `side`'s
@@ -541,7 +540,7 @@ impl RimUnread {
 /// face with no edge there ([`Departure::NoEdge`]), or that two of them
 /// fit no one claim ([`Departure::Mixed`]), is true of the touch whatever
 /// the others read, so it answers past a piece left undecided. Any other
-/// answer is of the whole touch, and needs every piece.
+/// answer is of the whole touch, and needs every piece ([`of_pieces`]).
 ///
 /// **A pair meeting at a point only** is read at that point when both
 /// faces END there, their riding edges abutting: a declaration over
@@ -611,89 +610,136 @@ fn touch_of<T: geom_brep::ScalarLanes>(
         ra.placed(&places, 0, band)?,
         rb.placed(&places, ra_cuts, band)?,
     );
-    let (mut opposite, mut same, mut both_ways, mut no_edge) = (false, false, false, false);
-    let (mut unread, mut touched) = (false, false);
-    // Every piece passes, whatever it reads, so that all are read; the last
-    // rung is what the decided ones make true whatever the kept ones would
-    // have read.
-    // any-climb: pin — a_touch_at_an_arc_end_clear_of_its_corners_is_not_read
-    let settled = climb(
-        Answering::Any,
-        (0..places.stops.len()).map(Some).chain([None]),
-        |piece| {
-            let Some(piece) = piece else {
-                return if no_edge {
-                    Rung::Answers(Ok(Departure::NoEdge))
-                } else if both_ways || (opposite && same) {
-                    Rung::Answers(Ok(Departure::Mixed))
-                } else {
-                    Rung::Passes
-                };
-            };
-            let covers = ra
-                .at((a, fa, PairSide::First), &places, piece, band)
-                .and_then(|ca| Ok((ca, rb.at((b, fb, PairSide::Second), &places, piece, band)?)));
-            let (ca, cb) = match covers {
-                Ok(covers) => covers,
-                Err(why) => return why.rung(),
-            };
-            if !(ca.contains() && cb.contains()) {
-                return Rung::Passes;
-            }
-            touched = true;
-            match (ca, cb) {
-                (Cover::Unread, _) | (_, Cover::Unread) => unread = true,
-                (Cover::RidesBothWays, _) | (_, Cover::RidesBothWays) => both_ways = true,
-                (Cover::Rides(x), Cover::Rides(y)) if x == y => same = true,
-                (Cover::Rides(x), Cover::Rides(_)) => {
-                    opposite = true;
-                    held.pieces.push((places.stretch(piece), x));
-                }
-                _ => no_edge = true,
-            }
-            Rung::Passes
-        },
-    )
-    .into_reading()?;
-    if let Some(settled) = settled {
-        return Ok((settled?, held));
+    let mut read = Vec::with_capacity(places.stops.len());
+    for piece in 0..places.stops.len() {
+        let covers = ra
+            .at((a, fa, PairSide::First), &places, piece, band)
+            .and_then(|ca| Ok((ca, rb.at((b, fb, PairSide::Second), &places, piece, band)?)));
+        if let Ok((Cover::Rides(x), Cover::Rides(y))) = covers
+            && x != y
+        {
+            held.pieces.push((places.stretch(piece), x));
+        }
+        read.push(covers.map(|(ca, cb)| Piece::of(ca, cb)));
     }
-    if unread {
-        return Ok((Departure::Unread, held));
+    if let Some(departure) = of_pieces(read)? {
+        return Ok((departure, held));
     }
-    if !touched {
-        // No stretch in common: the faces may still meet at a POINT of
-        // the rim where both END, their riding edges abutting there
-        // (a half-wall and the half-cap across the rim's vertex). Each
-        // face ends at the rim right beside that point, so their
-        // traversals there compare the two banks locally.
-        for x in &ra.rides {
-            for y in &rb.rides {
-                let at = if x.to == y.from {
-                    x.to
-                } else if x.from == y.to {
-                    x.from
-                } else {
-                    continue;
-                };
-                touched = true;
-                if x.sign == y.sign {
-                    same = true;
-                } else {
-                    opposite = true;
-                    held.pieces
-                        .push((Stretch::Point(places.stops[at].at), x.sign));
-                }
+    let (mut opposite, mut same) = (false, false);
+    // No stretch in common: the faces may still meet at a POINT of
+    // the rim where both END, their riding edges abutting there
+    // (a half-wall and the half-cap across the rim's vertex). Each
+    // face ends at the rim right beside that point, so their
+    // traversals there compare the two banks locally.
+    for x in &ra.rides {
+        for y in &rb.rides {
+            let at = if x.to == y.from {
+                x.to
+            } else if x.from == y.to {
+                x.from
+            } else {
+                continue;
+            };
+            if x.sign == y.sign {
+                same = true;
+            } else {
+                opposite = true;
+                held.pieces
+                    .push((Stretch::Point(places.stops[at].at), x.sign));
             }
         }
     }
-    let departure = match (touched, opposite, same) {
-        (false, _, _) => Departure::Untouched,
-        (true, true, true) => Departure::Mixed,
-        (true, true, false) => Departure::Opposite,
-        (true, false, _) => Departure::Same,
+    let departure = match (opposite, same) {
+        (false, false) => Departure::Untouched,
+        (true, true) => Departure::Mixed,
+        (true, false) => Departure::Opposite,
+        (false, true) => Departure::Same,
     };
     Ok((departure, held))
+}
+
+/// What the two faces do over one piece of the rim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Piece {
+    /// One of them does not hold it: no part of the touch.
+    Off,
+    /// Both end on it, and leave it on opposite sides.
+    Opposite,
+    /// Both end on it, and leave it on one side.
+    Same,
+    /// The rim runs through the inside of one of them there.
+    NoEdge,
+    /// One of them ends on it from both sides.
+    BothWays,
+    /// Whether one of them holds it is not read.
+    Unread,
+}
+
+impl Piece {
+    fn of(a: Cover, b: Cover) -> Self {
+        match (a, b) {
+            (Cover::Contains(false), _) | (_, Cover::Contains(false)) => Self::Off,
+            (Cover::Unread, _) | (_, Cover::Unread) => Self::Unread,
+            (Cover::RidesBothWays, _) | (_, Cover::RidesBothWays) => Self::BothWays,
+            (Cover::Rides(x), Cover::Rides(y)) if x == y => Self::Same,
+            (Cover::Rides(_), Cover::Rides(_)) => Self::Opposite,
+            (Cover::Contains(true), _) | (_, Cover::Contains(true)) => Self::NoEdge,
+        }
+    }
+}
+
+/// **What the pieces say of the whole touch**, in an order of kinds and not
+/// of pieces; `None` where no piece is part of it.
+///
+/// - A fault is one wherever it is.
+/// - [`Piece::NoEdge`] anywhere is [`Departure::NoEdge`]: the rim runs
+///   through the inside of a face there, and nothing read or left open
+///   elsewhere makes it an edge of the face at that place.
+/// - Two pieces, or one, that fit no one claim are [`Departure::Mixed`], by
+///   the same argument.
+/// - Any other answer is of every piece, so one left open refuses, and one
+///   past a limit is [`Departure::Unread`].
+///
+/// An answer given past a piece left open leaves that piece's escalation
+/// live on the record: a box that leaves it open where a member decides it
+/// holds another record than that member, and its cue is to split.
+///
+/// # Errors
+///
+/// The ranked refusal of the pieces left open
+/// ([`geom_core::ladder::Evidence`]).
+fn of_pieces(
+    read: impl IntoIterator<Item = Result<Piece, RimUnread>>,
+) -> Result<Option<Departure>, RimUnread> {
+    let mut seen = Vec::new();
+    let mut open = geom_core::ladder::Evidence::default();
+    for piece in read {
+        match piece {
+            Ok(piece) => seen.push(piece),
+            // question-mark: not-a-search — every piece is read, and only a fault stops here.
+            Err(why) => open.keep_or_abort(why.standing(), why)?,
+        }
+    }
+    let any = |piece: Piece| seen.contains(&piece);
+    if any(Piece::NoEdge) {
+        return Ok(Some(Departure::NoEdge));
+    }
+    let (opposite, same) = (any(Piece::Opposite), any(Piece::Same));
+    if any(Piece::BothWays) || (opposite && same) {
+        return Ok(Some(Departure::Mixed));
+    }
+    if let Some(why) = open.refusal() {
+        return Err(why);
+    }
+    Ok(if any(Piece::Unread) {
+        Some(Departure::Unread)
+    } else if opposite {
+        Some(Departure::Opposite)
+    } else if same {
+        Some(Departure::Same)
+    } else {
+        None
+    })
 }
 
 /// **Where two faces leaving a rim on opposite sides touch along it**
@@ -1030,14 +1076,6 @@ enum Cover {
     /// piece (its midpoint on the face's boundary, or at an arc's end
     /// its corners disagree with).
     Unread,
-}
-
-impl Cover {
-    /// Whether the face may hold the piece: every reading but a
-    /// definite `Out`.
-    fn contains(self) -> bool {
-        !matches!(self, Self::Contains(false))
-    }
 }
 
 /// Where one face meets a rim: points of it, in no order yet
@@ -2329,8 +2367,9 @@ mod arc_end_rows {
     ///   which crosses the cap's arc just past it, and a block's top in
     ///   the cap's plane whose left edge stands the same distance before
     ///   it, so the point is the midpoint of the piece between.
-    /// - It leaves nothing open where the block runs on past the crossing:
-    ///   the rim is then inside both faces, and no edge of either.
+    /// - Where the block runs on past the crossing, the rim is inside both
+    ///   faces there and no edge of either, which answers whatever the piece
+    ///   at the arc's end is; its escalation stays live on the record.
     #[test]
     fn a_touch_at_an_arc_end_clear_of_its_corners_is_not_read() {
         let tol = Tol::witness();
@@ -2386,9 +2425,13 @@ mod arc_end_rows {
             "the touch piece at the arc's end escalates: {got:?}"
         );
         // Running on past it, with the rim inside both faces and an edge of
-        // neither: that is so whatever the piece at the arc's end is.
+        // neither: that is so whatever the piece at the arc's end is. What
+        // that piece left open stays open on the record.
+        let bracket = geom_core::k_stats::Bracket::open();
         let got = read(&[(cross + h, q.y - h), (cross + h, q.y + h)]);
+        let open = bracket.finish().escalations;
         assert_eq!(got, Ok(Departure::NoEdge), "past the arc's end");
+        assert_eq!(open.len(), 1, "{open:?}");
     }
 }
 
@@ -2751,7 +2794,7 @@ mod first_cut_rows {
     use geom_core::{Tol, k_stats};
 
     /// The face's reach with its cuts listed from the `k`th on.
-    fn from_cut(mut reach: FaceOnRim<f64>, k: usize) -> FaceOnRim<f64> {
+    fn from_cut<T: Real>(mut reach: FaceOnRim<T>, k: usize) -> FaceOnRim<T> {
         let n = reach.cuts.len();
         reach.cuts.rotate_left(k);
         for ride in &mut reach.rides {
@@ -2761,104 +2804,229 @@ mod first_cut_rows {
         reach
     }
 
+    /// Two caps on arcs of the unit circle, the second's about `z` or
+    /// against it, or a cap and a block with these corners.
+    #[derive(Debug)]
+    enum Pose {
+        Arcs((f64, f64), f64, (f64, f64)),
+        Block((f64, f64), [(f64, f64); 4]),
+    }
+
+    fn poses(n: usize, band: Band) -> Vec<Pose> {
+        let mut draws = test_utils::fuzz::start("rim_wedge::a_touch_rests_on_no_first_cut");
+        let mut arc = |from: Option<f64>| {
+            let lo = from.unwrap_or_else(|| draws.range(0.0, 6.0));
+            (lo, lo + draws.range(0.5, 5.5))
+        };
+        (0..n)
+            .map(|draw| {
+                let one = arc(None);
+                if draw % 2 == 0 {
+                    // One that starts where the first one stops, in band of
+                    // it, or anywhere, run the first one's way or the other.
+                    let start = [Some(one.1), Some(one.1 + 3.0 * band.zero()), None];
+                    let (lo, hi) = arc(start[draw / 4 % 3]);
+                    if draw % 4 == 0 {
+                        Pose::Arcs(one, 1.0, (lo, hi))
+                    } else {
+                        Pose::Arcs(one, -1.0, (-hi, -lo))
+                    }
+                } else {
+                    let off = [0.0, 20.0 * band.escalate(), 3.0 * band.zero()][draw / 2 % 3];
+                    let corner = |t: f64, r: f64| (r * t.cos(), r * t.sin());
+                    let (t, to) = arc(None);
+                    Pose::Block(
+                        one,
+                        [
+                            corner(t, 1.0 + off),
+                            corner(t + 1.5, 2.0),
+                            corner(t + 3.0, 1.0),
+                            corner(t + 4.5, 0.3 + 0.3 * (to - t)),
+                        ],
+                    )
+                }
+            })
+            .collect()
+    }
+
+    /// What a touch answers and what it leaves on the record, the two faces
+    /// in the order `flipped` says and the first one's cuts from its `k`th
+    /// on; `None` where a face's edges are not read against the rim, or it
+    /// has no such cut.
+    type Read = (
+        Result<(Departure, usize), &'static str>,
+        usize,
+        Vec<k_stats::Verdict>,
+    );
+    fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+        pose: &Pose,
+        flipped: bool,
+        k: usize,
+        band: Band,
+    ) -> Option<Read> {
+        let tol = Tol::witness();
+        let circle = |sense: f64| {
+            geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z() * T::from_f64(sense),
+                geom_core::Size::fixture(T::one()),
+                Vec3::unit_x(),
+            )
+        };
+        let cap = |sense, (lo, hi): (f64, f64)| {
+            let span = (T::from_f64(lo), T::from_f64(hi));
+            arc_cap(circle(sense), span, Vec3::zero(), tol)
+        };
+        let (one, other) = match pose {
+            Pose::Arcs(one, sense, other) => (cap(1.0, *one), cap(*sense, *other)),
+            Pose::Block(one, corners) => {
+                let block = prism_z::<T>(corners, -1.0, 0.0, tol);
+                (cap(1.0, *one), (block.body, block.top_face))
+            }
+        };
+        let (x, y) = if flipped { (other, one) } else { (one, other) };
+        let rim = Rim::of_circle(circle(1.0).as_circle().unwrap());
+        let reach = |(body, face): &(Body<T>, FaceKey)| reach_as(body, *face, rim, band);
+        let (Ok(Some(rx)), Ok(Some(ry))) = (reach(&x), reach(&y)) else {
+            return None;
+        };
+        (k < rx.cuts.len().max(1)).then_some(())?;
+        let bracket = k_stats::Bracket::open();
+        let got = touch_of([(&x.0, x.1, from_cut(rx, k)), (&y.0, y.1, ry)], rim, band);
+        let log = bracket.finish();
+        let got = got
+            .map(|(departure, touch)| (departure, touch.pieces.len()))
+            .map_err(|_| "refused");
+        Some((got, log.escalations.len(), log.verdicts))
+    }
+
     /// **A touch has one answer and one record, whichever cut the rim is read
-    /// round from**: a cap that rides the unit rim over an arc, drawn,
-    /// against a cap that rides it over another, the same way or the other,
-    /// and against a block across it, some of whose corners stand on the rim
-    /// or in the band of it. Read from each of the first face's cuts, with
-    /// the two faces in both orders. What the record holds of which place
-    /// comes first is the sort's own, and left out, as is what a refusal had
-    /// decided before the reading it stops on.
+    /// round from**: two caps that ride the unit rim, drawn, and a cap and a
+    /// block across the rim, some of whose corners stand on it or in band of
+    /// it. Read from each of the first face's cuts, with the two faces in
+    /// both orders. What the record holds of which place comes first is the
+    /// sort's own, and left out, as is what a refusal had decided before the
+    /// reading it stops on.
     #[test]
     fn a_touch_rests_on_no_first_cut() {
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        let rim = Rim::of_circle(&geom::Circle::new(
-            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            geom_core::Size::fixture(1.0),
-        ));
-        let mut draws = test_utils::fuzz::start("rim_wedge::a_touch_rests_on_no_first_cut");
+        let band = Band::linear(Tol::witness()).unwrap();
         let mut seen = std::collections::BTreeMap::<String, usize>::new();
-        for draw in 0..48 {
-            let arc = |draws: &mut test_utils::fuzz::Rng| {
-                let lo = draws.range(0.0, 6.0);
-                (lo, lo + draws.range(0.5, 5.5))
-            };
-            let (lo, hi) = arc(&mut draws);
-            let (a, fa) = arc_cap(rim.circle(), (lo, hi), Vec3::zero(), tol);
-            let (b, fb) = if draw % 2 == 0 {
-                // One that starts where the first one stops, in band of it, or
-                // anywhere, run the first one's way or the other.
-                let (from, to) = arc(&mut draws);
-                let start = [hi, hi + 3.0 * band.zero(), from][draw / 4 % 3];
-                let stop = start + to - from;
-                let (sense, span) = if draw % 4 == 0 {
-                    (Vec3::unit_z(), (start, stop))
-                } else {
-                    (-Vec3::unit_z(), (-stop, -start))
-                };
-                let circle = geom::Curve3::circle(
-                    Point3::origin(),
-                    sense,
-                    geom_core::Size::fixture(1.0),
-                    Vec3::unit_x(),
-                );
-                arc_cap(circle, span, Vec3::zero(), tol)
-            } else {
-                let off = [0.0, 20.0 * band.escalate(), 3.0 * band.zero()][draw / 2 % 3];
-                let corner = |t: f64, r: f64| (r * t.cos(), r * t.sin());
-                let t = draws.range(0.0, 6.0);
-                let block = prism_z::<f64>(
-                    &[
-                        corner(t, 1.0 + off),
-                        corner(t + 1.5, 2.0),
-                        corner(t + 3.0, 1.0),
-                        corner(t + 4.5, draws.range(0.3, 2.0)),
-                    ],
-                    -1.0,
-                    0.0,
-                    tol,
-                );
-                (block.body, block.top_face)
-            };
-            for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
-                let reach = |(body, face)| reach_as(body, face, rim, band);
-                let Ok(Some(rx)) = reach(x) else { continue };
-                let n = rx.cuts.len().max(1);
+        for pose in poses(48, band) {
+            for flipped in [false, true] {
                 let mut first = None;
-                for k in 0..n {
-                    let (rx, ry) = (reach(x).unwrap().unwrap(), reach(y));
-                    let Ok(Some(ry)) = ry else { continue };
-                    let bracket = k_stats::Bracket::open();
-                    let got = touch_of([(x.0, x.1, from_cut(rx, k)), (y.0, y.1, ry)], rim, band);
-                    let log = bracket.finish();
-                    let mut verdicts: Vec<_> = log
-                        .verdicts
+                for k in 0.. {
+                    let Some((got, open, verdicts)) = read::<f64>(&pose, flipped, k, band) else {
+                        break;
+                    };
+                    let mut verdicts: Vec<_> = verdicts
                         .iter()
+                        .filter(|v| got.is_ok() && v.predicate != RimWedgeRead::CoverOrder.erased())
                         .map(|v| format!("{v:?}"))
-                        .filter(|v| !v.contains("CoverOrder"))
                         .collect();
                     verdicts.sort_unstable();
-                    // A refusal stops at the reading it refuses on.
-                    if got.is_err() {
-                        verdicts.clear();
-                    }
-                    let got = (
-                        got.map(|(departure, touch)| (departure, touch.pieces.len()))
-                            .map_err(|_| "refused"),
-                        log.escalations.len(),
-                        verdicts,
-                    );
                     if first.is_none() {
-                        *seen.entry(format!("{:?}", got.0)).or_default() += 1;
+                        *seen.entry(format!("{got:?}")).or_default() += 1;
                     }
+                    let got = (got, open, verdicts);
                     let first = first.get_or_insert_with(|| got.clone());
-                    assert_eq!(&got, first, "draw {draw}, from cut {k}");
+                    assert_eq!(&got, first, "{pose:?}, from cut {k}");
                 }
             }
         }
         for want in ["Opposite", "Same", "NoEdge", "Untouched", "refused"] {
             assert!(seen.keys().any(|k| k.contains(want)), "{want}: {seen:?}");
+        }
+    }
+
+    /// **The two lanes read one touch**: the same poses at `Interval`. Where
+    /// it leaves nothing open it holds the answer `f64` gives, and its record,
+    /// verdict for verdict.
+    #[test]
+    fn a_touch_over_an_enclosure_has_its_members_record() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut answered = 0;
+        for pose in poses(48, band) {
+            for flipped in [false, true] {
+                let Some(boxed) = read::<geom_core::Interval>(&pose, flipped, 0, band) else {
+                    continue;
+                };
+                if boxed.1 == 0 {
+                    let member = read::<f64>(&pose, flipped, 0, band);
+                    assert_eq!(member.as_ref(), Some(&boxed), "{pose:?}, {flipped}");
+                    answered += 1;
+                }
+            }
+        }
+        assert!(answered >= 48, "{answered}");
+    }
+
+    /// **What the pieces say of the touch rests on their kinds and on no
+    /// order of theirs** ([`of_pieces`]): a face with no edge at one piece
+    /// answers past every other kind and past one left open, two pieces that
+    /// fit no one claim answer past the rest, one left open refuses any
+    /// other answer, and a fault is one wherever it is. Each list in every
+    /// order.
+    #[test]
+    fn the_kinds_of_pieces_answer_in_any_order() {
+        use Piece::{BothWays, NoEdge, Off, Opposite, Same, Unread};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mid = Margin::of(f64::midpoint(band.zero(), band.escalate()));
+        let open = || {
+            Err(RimUnread::from(
+                crate::validate::decide(RimWedgeRead::CoverPlace, mid, band).unwrap_err(),
+            ))
+        };
+        let fault = || Err(RimUnread::Fault("a fault"));
+        let all: [(
+            Vec<Result<Piece, RimUnread>>,
+            Result<Option<Departure>, RimUnread>,
+        ); 9] = [
+            (
+                vec![Ok(NoEdge), Ok(BothWays), Ok(Unread), open()],
+                Ok(Some(Departure::NoEdge)),
+            ),
+            (
+                vec![Ok(BothWays), Ok(Same), Ok(Unread), open()],
+                Ok(Some(Departure::Mixed)),
+            ),
+            (
+                vec![Ok(Opposite), Ok(Same), Ok(Unread), open()],
+                Ok(Some(Departure::Mixed)),
+            ),
+            (vec![Ok(Opposite), Ok(Unread), open()], open().map(|_| None)),
+            (
+                vec![Ok(Opposite), Ok(Unread), Ok(Off)],
+                Ok(Some(Departure::Unread)),
+            ),
+            (
+                vec![Ok(Opposite), Ok(Off), Ok(Opposite)],
+                Ok(Some(Departure::Opposite)),
+            ),
+            (vec![Ok(Same), Ok(Off)], Ok(Some(Departure::Same))),
+            (vec![Ok(Off), Ok(Off)], Ok(None)),
+            (
+                vec![Ok(NoEdge), open(), fault()],
+                Err(RimUnread::Fault("a fault")),
+            ),
+        ];
+        for (pieces, want) in all {
+            let mut orders = vec![Vec::new()];
+            for i in 0..pieces.len() {
+                orders = orders
+                    .into_iter()
+                    .flat_map(|order: Vec<usize>| {
+                        (0..=i).map(move |at| {
+                            let mut order = order.clone();
+                            order.insert(at, i);
+                            order
+                        })
+                    })
+                    .collect();
+            }
+            for order in orders {
+                let read = order.iter().map(|&i| pieces[i].clone());
+                assert_eq!(of_pieces(read), want, "{order:?} of {pieces:?}");
+            }
         }
     }
 }
