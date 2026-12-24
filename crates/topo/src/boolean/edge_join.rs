@@ -1000,7 +1000,7 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
     let mut class = Transverse;
     for (e, sides) in edges {
         let at_w = Piece::of(body, e, w).map(|piece| (piece.curve.carrier(), piece.at_w));
-        let tangent = at_w.map(|(carrier, t)| geom_brep::Station::on(carrier, t).tangent());
+        let tangent = None;
         let face = |side: crate::readback::EdgeSide| {
             let surface = body.proven_face(side.face).expect_described();
             crate::pcurves::seam_face_at(body, side.half_edge, surface, at_w, band)
