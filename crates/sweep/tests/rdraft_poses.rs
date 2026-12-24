@@ -1,0 +1,144 @@
+fn graft(a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
+    let mut out = a.clone(); topo::graft_disjoint(&mut out, b).unwrap(); out
+}
+#[test]
+fn poses() {
+    let g = &mut Rng(7);
+    let blk = || bx((0., 4.), (0., 3.), (0., 2.));
+    // A. sheared prism cut in two by a slot; its upper half slides into a third solid.
+    let shear = side(&[(0., 0.), (1., 0.), (11., 10.), (10., 10.)], (0., 1.));
+    let two = less(shear.clone(), bx((-5., 20.), (-1., 2.), (2., 8.)));
+    println!("A solids {} surfs {:?}", two.solids().count(), model(&two).faces.iter().map(|f| (f.surf.clone(), f.n)).collect::<Vec<_>>());
+    let big = bx((-3., 4.), (-2., 3.), (7., 12.));
+    let op = rest(graft(&two, &big));
+    let w = [at(&op, [-1., 0., 1.], [0., 0., 0.]), ];
+    let ws: Vec<FaceKey> = model(&op).faces.iter().filter(|f| f.n.x.abs() > 0.1 && f.n.x.abs() < 0.9).map(|f| f.key).collect();
+    println!("A walls {}", ws.len());
+    for z in [0.0, 1.0] { probe("A shear stands up inside a third solid", &op, &ws, lvl(z, 0.0), g, true); }
+    // C. a wall in two faces side by side
+    let c = rest(slab(&[&[(0., 0.), (2., 0.), (4., 0.), (4., 3.), (0., 3.)]], (0., 2.)));
+    println!("C faces {}", model(&c).faces.len());
+    probe("C collinear profile vertex, all walls", &c, &sides(&c), lvl(0., 2. * DEG), g, true);
+    // E. a square hole through a drafted wall
+    let e = rest(less(blk(), bx((-1., 5.), (1., 2.), (0.5, 1.5))));
+    probe("E hole through both x walls", &e, &[at(&e, [1., 0., 0.], [4., 0., 0.]), at(&e, [-1., 0., 0.], [0., 0., 0.])], lvl(1., 5. * DEG), g, true);
+    probe("E 85", &e, &[at(&e, [1., 0., 0.], [4., 0., 0.]), at(&e, [-1., 0., 0.], [0., 0., 0.])], lvl(1., 85. * DEG), g, true);
+    // a blind pocket in a drafted wall, 0.2 deep
+    let e2 = rest(less(blk(), bx((3.8, 5.), (1., 2.), (0.5, 1.5))));
+    for a in [5., 15., 25., -40.] { probe(&format!("E2 blind pocket {a}"), &e2, &[at(&e2, [1., 0., 0.], [4., 0., 0.])], lvl(0., a * DEG), g, true); }
+    // G. boss over pocket
+    let h = rest(less(plus(blk(), bx((0.5, 1.5), (1., 2.), (2., 3.))), bx((1.7, 2.7), (1.2, 1.8), (1., 3.5))));
+    let b = at(&h, [1., 0., 0.], [1.5, 0., 0.]);
+    probe("G boss overhangs pocket (neutral at foot)", &h, &[b], lvl(2., -30. * DEG), g, true);
+    probe("G boss foot reaches pocket (neutral at top)", &h, &[b], lvl(3., 30. * DEG), g, true);
+    probe("G boss foot swallows pocket", &h, &[b], lvl(3., 60. * DEG), g, true);
+    // two pockets growing
+    let t = rest(less(less(blk(), bx((1., 1.5), (1., 2.), (0.5, 3.))), bx((1.7, 1.8), (1.2, 1.8), (1.5, 3.))));
+    let b = at(&t, [-1., 0., 0.], [1.5, 0., 0.]);
+    for a in [2., 9., 15., 30.] { probe(&format!("T pocket grows over a shallower one {a}"), &t, &[b], lvl(0.5, a * DEG), g, true); }
+    // exact touches
+    let mut two = graft(&blk(), &bx((4.5, 6.), (1., 2.), (1., 2.)));
+    let x = rest(two);
+    probe("F wall touches an edge of another solid", &x, &[at(&x, [1., 0., 0.], [4., 0., 0.])], lvl(0., -(0.25f64.atan())), g, true);
+    probe("F' just short", &x, &[at(&x, [1., 0., 0.], [4., 0., 0.])], lvl(0., -(0.2499f64.atan())), g, true);
+}
+#[test]
+fn curved() {
+    let g = &mut Rng(7);
+    let hole = |z: (f64, f64)| extruded(sketch_at(z.0), vec![profile::test_support::bulge_loop(vec![(Point2::new(1.5, 1.5), 1.0), (Point2::new(2.5, 1.5), 1.0)])], z.1 - z.0, tol());
+    let blk = || bx((0., 4.), (0., 3.), (0., 2.));
+    let say = |n: &str, op: &D, w: &[FaceKey], a: f64| { let t = std::time::Instant::now(); match draft_faces(op, w, lvl(0., a * DEG), tol()) {
+        Ok(o) => println!("{n} {a}: Ok {:?} {:?}", topo::mass_properties(&o.body, tol(), topo::test_support::pinned_resolution(tol())).map(|v| v.enclosure.volume), t.elapsed()),
+        Err(e) => println!("{n} {a}: {}\n    {} {:?}", tag(&e), e.render(geom_brep::recourse::Reading::Build), t.elapsed()) } };
+    let bored = less(blk(), hole((-1., 3.)));
+    let op = rest(bored.clone());
+    let outer = |b: &Body<f64>| -> Vec<FaceKey> { [([1., 0., 0.], [4., 0., 0.]), ([-1., 0., 0.], [0., 0., 0.]), ([0., 1., 0.], [0., 3., 0.]), ([0., -1., 0.], [0., 0., 0.])].iter().map(|&(n, p)| at(b, n, p)).collect() };
+    say("bored", &op, &outer(&op), 2.);
+    let rims: Vec<EdgeKey> = op.edges().map(|(e, _)| e).filter(|&e| { let fs = topo::edge_faces(&op, e); let m = model(&op); fs.iter().any(|f| !m.faces.iter().any(|x| x.key == *f)) && fs.iter().any(|f| m.faces.iter().any(|x| x.key == *f && x.n.z > 0.5)) }).collect();
+    println!("rims {}", rims.len());
+    match fillet_edges(&op, &rims, 0.1, tol()) { Ok(b) => { say("bore with filleted rim", &b.body, &outer(&b.body), 2.); say("bore with filleted rim, one wall", &b.body, &outer(&b.body)[..1], 2.) } Err(e) => println!("fillet {:?}", e.error) }
+    match sweep::blend::build::chamfer_edges(&op, &rims, 0.1, tol()) { Ok(b) => say("bore with chamfered rim", &b.body, &outer(&b.body), 2.), Err(e) => println!("chamfer {:?}", e.error) }
+    // cylinder boss
+    let boss = rest(plus(blk(), hole((2., 3.))));
+    say("round boss", &boss, &outer(&boss), 2.);
+    let brims: Vec<EdgeKey> = boss.edges().map(|(e, _)| e).filter(|&e| { let fs = topo::edge_faces(&boss, e); let m = model(&boss); fs.iter().any(|f| !m.faces.iter().any(|x| x.key == *f)) && fs.iter().any(|f| m.faces.iter().any(|x| x.key == *f && x.n.z > 0.5 && x.o.z < 2.5)) }).collect();
+    match fillet_edges(&boss, &brims, 0.1, tol()) { Ok(b) => say("round boss, filleted foot", &b.body, &outer(&b.body), 2.), Err(e) => println!("fillet {:?}", e.error) }
+    // rect pocket with rounded uprights
+    let pk = rest(less(blk(), bx((1., 3.), (1., 2.), (0.5, 3.))));
+    let up: Vec<EdgeKey> = model(&pk).edges.iter().filter(|(_, a, b)| { let m = model(&pk); let (p, q) = (m.at[a], m.at[b]); (p.z - q.z).abs() > 0.1 && p.x > 0.5 && p.x < 3.5 }).map(|x| x.0).collect();
+    match fillet_edges(&pk, &up, 0.2, tol()) { Ok(b) => { println!("ups {}", up.len()); say("pocket with rounded uprights", &b.body, &outer(&b.body), 2.); } Err(e) => println!("fillet {:?}", e.error) }
+    // spherical dimple
+    let dim = rest(less(blk(), sweep::test_support::ball_poled_z(0.5, Vec3::new(2., 1.5, 2.), tol())));
+    say("ball dimple", &dim, &outer(&dim), 2.);
+    let dim = rest(less(blk(), sweep::test_support::ball_poled_z(0.5, Vec3::new(2., 1.5, 2.2), tol())));
+    say("shallow dimple", &dim, &outer(&dim), 2.);
+    // horizontal bore through y walls, x walls drafted
+    let hz = { let p = vec![profile::test_support::bulge_loop(vec![(Point2::new(1.5, 1.0), 1.0), (Point2::new(2.5, 1.0), 1.0)])]; less(blk(), extruded(sketch_from_axes(Point3::new(0., 4., 0.), Vec3::unit_x(), Vec3::unit_z(), tol()), p, 5.0, tol())) };
+    let hz = rest(hz);
+    say("bore along y, x walls drafted", &hz, &outer(&hz)[..2], 2.);
+    say("bore along y, x walls drafted hard", &hz, &outer(&hz)[..1], 40.);
+}
+#[test]
+fn poses2() {
+    let g = &mut Rng(9);
+    // A2. a sheared void in two halves; the upper leaves its solid.
+    let two = less(side(&[(0., 0.), (1., 0.), (11., 10.), (10., 10.)], (0., 1.)), bx((-5., 20.), (-1., 2.), (2., 8.)));
+    let host = side(&[(-1., -1.), (12., -1.), (12., 11.), (7., 11.), (7., 4.), (-1., 4.)], (-1., 2.));
+    let op = rest(less(host, two));
+    println!("A2 shells {}", op.shells().count());
+    let ws: Vec<FaceKey> = model(&op).faces.iter().filter(|f| f.n.x.abs() > 0.1 && f.n.x.abs() < 0.9).map(|f| f.key).collect();
+    probe("A2 void leaves its solid", &op, &ws, lvl(1.0, 0.0), g, true);
+    // H. the lever is the reach from a point of the pivot line, not from the line.
+    for len in [0.02, 1.0, 100.0] {
+        let bar = rest(bx((0., len), (0., 0.01), (0., 2.)));
+        let top = at(&bar, [0., 0., 1.], [0., 0., 2.]);
+        for lean in [1e-8, 1e-7, 1e-6] {
+            probe(&format!("H bar length {len} lean {lean}"), &bar, &[top], dr(Vec3::new(0., lean, 1.), Point3::new(0., 0.005, 0.), Vec3::unit_y(), 89. * DEG), g, true);
+        }
+    }
+    // J. a neutral plane a hair off level: level edges climb inside the band.
+    let b = rest(bx((0., 4.), (0., 3.), (0., 2.)));
+    for t in [1e-11, 5e-10, 1e-9, 2e-9, 1e-8] {
+        probe(&format!("J neutral tilted {t}"), &b, &sides(&b), dr(Vec3::unit_z(), Point3::new(0., 0., 1.), Vec3::new(t, 0., 1.), 2. * DEG), g, true);
+    }
+    // K. which wall a Pass names.
+    let l = slab(&[&[(0., 0.), (4., 0.), (4., 1.), (1., 1.), (1., 3.), (0., 3.)]], (0., 2.));
+    let op = rest(graft(&l, &bx((-0.2, -0.1), (1.1, 1.2), (1.4, 1.8))));
+    let (w1, w2) = (at(&op, [0., 1., 0.], [2., 1., 0.]), at(&op, [-1., 0., 0.], [0., 0.5, 0.]));
+    println!("K inner step wall {w1}, the wall that passes {w2}");
+    for (n, w) in [("both", vec![w1, w2]), ("other order", vec![w2, w1]), ("w1 alone", vec![w1]), ("w2 alone", vec![w2])] {
+        probe(&format!("K {n}"), &op, &w, lvl(0., -(0.5f64.atan())), g, true);
+    }
+    // I. one surface, both outward sides.
+    let s = plus(bx((0., 2.), (0., 1.), (0., 2.)), bx((2., 4.), (0., 1.), (1., 3.)));
+    let op = rest(s); let m = model(&op);
+    let xs: Vec<&F> = m.faces.iter().filter(|f| f.n.x.abs() > 0.9 && (f.o.x - 2.).abs() < 1e-9).collect();
+    println!("I {:?}", xs.iter().map(|f| (f.surf.clone(), f.n.x)).collect::<Vec<_>>());
+    for f in &xs { probe("I one", &op, &[f.key], lvl(if f.n.x > 0. { 0.5 } else { 2.5 }, 5. * DEG), g, true); }
+    // coplanar pieces: T split of a wall by an edge up it
+    let s = plus(bx((0., 2.), (0., 1.), (0., 2.)), bx((2., 4.), (0., 1.), (0., 2.)));
+    let op = rest(s); println!("union of two flush blocks: faces {}", model(&op).faces.len());
+    let q = rest(b.clone().into_inner_probe());
+}
+trait Inn { fn into_inner_probe(self) -> Body<f64>; }
+impl Inn for D { fn into_inner_probe(self) -> Body<f64> { let b: &Body<f64> = &self; b.clone() } }
+/// Angles and the pivot line on random leaning walls, an oblique plane, twice.
+#[test]
+fn angle_and_pivot() {
+    let mut g = Rng(3); let (mut ok, mut worst_a, mut worst_p, mut worst_t) = (0, 0.0f64, 0.0f64, 0.0f64);
+    for _ in 0..4000 {
+        let s = star(&mut g, (0., 1.), (1., 2.)); let op = rest(side(&s, (-1., 1.))); let m = model(&op);
+        let f = m.faces[g.n(m.faces.len())].clone();
+        let pull = unit(Vec3::new(g.r(-1., 1.), g.r(-1., 1.), g.r(-1., 1.))); let nn = unit(Vec3::new(g.r(-1., 1.), g.r(-1., 1.), g.r(-1., 1.)));
+        let o = m.at[&f.loops[0][0]].mid(m.at[&f.loops[0][1]]).mid(m.at[&f.loops[0][2]]);
+        let have = f.n.dot(pull.get()).asin(); let a = have + g.r(-10., 10.) * DEG; if a.abs() > 1.5 { continue }
+        let d = Draft { pull, neutral: NeutralPlane { origin: o, normal: nn }, angle: Angle::radians(a) };
+        let Ok(out) = draft_faces(&op, &[f.key], d, tol()) else { continue };
+        ok += 1; let r = model(&out.body); let q = r.faces.iter().find(|x| x.key == f.key).unwrap();
+        worst_a = worst_a.max((q.n.dot(pull.get()) - a.sin()).abs());
+        let t = f.n.cross(nn.get()); let t = t * (1. / t.norm());
+        for k in [-1., 1.] { worst_p = worst_p.max(((o + t * k) - q.o).dot(q.n).abs()); }
+        if let Ok(o2) = draft_faces(&out.body, &[f.key], d, tol()) { for (x, y) in out.body.vertex_points().zip(o2.body.vertex_points()) { worst_t = worst_t.max((x.1 - y.1).norm()); } } else { println!("twice refused {a}") }
+    }
+    println!("ANGLE ok {ok} worst angle {worst_a:e} pivot {worst_p:e} twice {worst_t:e}");
+}
