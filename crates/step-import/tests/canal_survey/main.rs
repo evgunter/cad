@@ -8,7 +8,7 @@
     dead_code
 )]
 mod consumers;
+mod cost;
 mod proxy;
 mod walls;
 mod witness;
-mod cost;
