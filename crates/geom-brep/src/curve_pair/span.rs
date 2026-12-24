@@ -992,7 +992,8 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// The carrier's least speed, read when asked: few readers of a span
-    /// ask it, and on a spline it is a pass over the net of its own.
+    /// ask it. On a spline it is read off the cuts that [`Self::speed_sup`]
+    /// took ([`geom::carrier_speed::speed_range`]).
     pub fn speed_inf(&self) -> InfSpeed<T> {
         geom::carrier_speed::speed_inf(self.carrier)
     }
