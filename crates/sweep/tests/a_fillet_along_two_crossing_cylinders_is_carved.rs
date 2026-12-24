@@ -218,16 +218,75 @@ fn assert_meshes(what: &str, body: &AtRestBody<f64>) {
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: the mesh closes: {e:?}"));
 }
 
-/// The blended body is at rest under every tier and holds `volume`; each run of `runs` (each of its edges in the source) has one
-/// band, whose edges are a trim on each wall, tangent there, and one slit.
-fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Vec<EdgeKey>], volume: f64) {
+/// One rim, and the ball rolled round it: its edges, the side of x that it
+/// is on, the side of the pipe's wall that the ball is on (+1 outside), and
+/// the radius of the wall about x, which the ball is outside.
+struct Rolled {
+    run: Vec<EdgeKey>,
+    x: f64,
+    side: f64,
+    small: f64,
+}
+
+/// How far `p` is from the path of the ball's centre.
+fn from_path(p: Point3<f64>, of: &Rolled) -> f64 {
+    let (far, near) = (PIPE + of.side * BALL, of.small + BALL);
+    let away = |a: f64| {
+        let (y, z) = (near * a.cos(), near * a.sin());
+        let x = of.x * (far * far - y * y).sqrt();
+        (p - Point3::new(x, y, z)).norm()
+    };
+    let steps = 360;
+    let step = TAU / f64::from(steps);
+    let near = (0..steps)
+        .map(|k| step * f64::from(k))
+        .min_by(|a, b| away(*a).total_cmp(&away(*b)))
+        .unwrap();
+    let (mut lo, mut hi) = (near - step, near + step);
+    for _ in 0..80 {
+        let third = (hi - lo) / 3.0;
+        if away(lo + third) < away(hi - third) {
+            hi -= third;
+        } else {
+            lo += third;
+        }
+    }
+    away(0.5 * (lo + hi))
+}
+
+/// The band's surface is within ε of the ball it stands for, measured to
+/// the centre's path at a grid of its points.
+fn assert_rolled(what: &str, band: &geom::ApproxSurface<f64>, of: &Rolled) {
+    let window = band.window();
+    let at = |(a, b): (f64, f64), i: i32, n: i32| a + (b - a) * f64::from(i) / f64::from(n);
+    let worst = (0..=96)
+        .flat_map(|i| (0..=8).map(move |j| (i, j)))
+        .map(|(i, j)| {
+            let p = band.fit().eval(at(window.u, i, 96), at(window.v, j, 8));
+            (from_path(p, of) - BALL).abs()
+        })
+        .fold(0.0, f64::max);
+    println!("{what}: the band is within {worst} of the ball");
+    // 1e-15 m is the arithmetic of the two readings.
+    let eps = tol().eps() + 1e-15;
+    assert!(
+        worst <= eps,
+        "{what}: the band strays {worst} from the ball"
+    );
+}
+
+/// The blended body is at rest under every tier and holds `volume`; each
+/// of `runs` has one band, on the ball, whose edges are a trim on each
+/// wall, tangent there, and one slit.
+fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Rolled], volume: f64) {
     let body = &of.body;
     assert_eq!(topo::validate(body), Ok(()), "{what}");
     assert_eq!(topo::validate_closed(body), Ok(()), "{what}");
     assert_eq!(topo::validate_geometric(body, tol()), Ok(()), "{what}");
     let marks = topo::contact_marks(body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 refuses the body: {e:?}"));
-    for run in runs {
+    for rolled in runs {
+        let run = &rolled.run;
         let mut wanted = run.clone();
         wanted.sort_unstable();
         let bands: Vec<FaceKey> = of
@@ -245,7 +304,11 @@ fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Vec<EdgeKey>], volume: 
             panic!("{what}: one band for the run {run:?}: {bands:?}");
         };
         assert!(of.band_faces.contains(&band));
-        assert!(body.face_surface(band).unwrap().approx().is_some());
+        assert_rolled(
+            what,
+            body.face_surface(band).unwrap().approx().unwrap(),
+            rolled,
+        );
         let around: Vec<EdgeKey> = body
             .edges()
             .map(|(e, _)| e)
@@ -273,8 +336,9 @@ fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Vec<EdgeKey>], volume: 
         read.volume,
         read.volume_pad
     );
-    // Under a quarter of the least band here, 4e-9 m³, so one left out or
-    // turned over is caught at every ε the suite runs.
+    // Under a quarter of the least band here, 4e-9 m³, so that one left out
+    // or turned over is caught at every ε. A band off by a few ε moves the
+    // volume by less than its pad, and `assert_rolled` is what catches it.
     assert!(read.volume_pad < 1e-9, "{what}: ± {}", read.volume_pad);
 }
 
@@ -289,7 +353,7 @@ fn a_tee_is_filleted_all_over() {
         b.edges()
             .filter(|(_, d)| {
                 let curve = b.get_curve_geom(d.curve).unwrap().certified().unwrap();
-                matches!(curve.carrier(), geom::Curve3::Circle(c) if c.radius.get() == on)
+                matches!(curve.carrier(), geom::Curve3::Circle(c) if c.radius() == on)
             })
             .map(|(e, _)| e)
             .collect()
@@ -302,8 +366,14 @@ fn a_tee_is_filleted_all_over() {
     };
     let all = [&run[..], &pipes, &branchs].concat();
     let sharp = pipe_volume() + PI * BRANCH * BRANCH * BRANCH_LONG - shared(PIPE, BRANCH);
+    let rolled = Rolled {
+        run: run.clone(),
+        x: 1.0,
+        side: 1.0,
+        small: BRANCH,
+    };
     let volume = sharp + between(PIPE, 1.0, BRANCH) - 2.0 * rounded_off(PIPE) - rounded_off(BRANCH);
-    assert_blended("the tee", &blended(&all), &[run.clone()], volume);
+    assert_blended("the tee", &blended(&all), &[rolled], volume);
     // The pipe's own ends are left sharp: a cap inside a tee's filleted end
     // circle does not mesh, whatever else is filleted
     // (`work/tesslane/a-filleted-rods-flat-cap-holds-its-closing-point-twice-and-does-not-mesh.md`).
@@ -316,9 +386,15 @@ fn a_tee_is_filleted_all_over() {
 #[test]
 fn a_shafts_cross_hole_is_filleted_at_both_rims() {
     let b = shaft();
-    let runs = [-1.0, 1.0].map(|side| rim(&b, side));
-    assert_eq!(runs.each_ref().map(Vec::len), [1, 3]);
-    let made = fillet_edges(&b, &runs.concat(), BALL, tol())
+    let runs = [-1.0, 1.0].map(|x| Rolled {
+        run: rim(&b, x),
+        x,
+        side: -1.0,
+        small: HOLE,
+    });
+    assert_eq!(runs.each_ref().map(|r| r.run.len()), [1, 3]);
+    let all = runs.each_ref().map(|r| &r.run[..]).concat();
+    let made = fillet_edges(&b, &all, BALL, tol())
         .unwrap_or_else(|e| panic!("the shaft fillets: {}: {:?}", e, e.error));
     let volume = pipe_volume() - 2.0 * shared(PIPE, HOLE) - 2.0 * between(PIPE, -1.0, HOLE);
     assert_blended("the shaft", &made, &runs, volume);

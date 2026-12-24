@@ -54,6 +54,7 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
 pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
@@ -323,17 +324,17 @@ pub use pair_section::{
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
     CoaxialTangent, Coincident, ComponentEnds, ComponentShape, Components, ConeTorusPose,
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
-    CylinderTorusPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance,
-    LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose,
-    PairSection, PairSide, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut,
-    PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
-    SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
-    SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
-    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
-    TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding,
-    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
-    coaxial_tangent_kinds, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
-    square_part, tori_coincide,
+    CylinderTorusPose, DoorForm, DoorPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow,
+    KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox,
+    PadsStop, PairPose, PairSection, PairSide, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose,
+    PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring,
+    SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot,
+    SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose,
+    SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence, TorusCoincidenceRead, TorusData,
+    TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose,
+    TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose,
+    coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds, line_tilt, pair_section,
+    plane_torus_closed_form, spline_pair_section, square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.

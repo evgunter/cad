@@ -34,8 +34,7 @@ meridian's belly along its own axis is the ovoid.
   lily is re-baselined on the new geometry.
 - `docs/KERNEL-VERBS.md`'s "spheroid / ellipsoid primitive" row says
   the spheroid is a kind (PR 7289) and the lily's bud is built from
-  it, and no longer cites wall 4. `work/meta/m6-carried-items-register.md`'s
-  "Lily walls 4 ..." item drops wall 4.
+  it, and no longer cites wall 4.
 - `an-ovoid-cannot-be-authored`'s parts 1 and 2 are done; the row
   stays open on SPLINEWALL's part 3.
 
@@ -49,7 +48,7 @@ something the ovoid breaks is a finding to report, not to re-pin.
 
 ## Rows and ground
 
-- Closes the part 1–2 bar's demo; changes `work/meta/m6-carried-items-register.md`.
+- Closes the part 1–2 bar's demo.
 - Crosses the tour (`demos/tour/src/lily.rs`) and `docs/KERNEL-VERBS.md`.
 - Review: **single (STYLE)**, with the render frames looked at before
   merge. Difficulty **M**.

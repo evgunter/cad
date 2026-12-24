@@ -11,7 +11,7 @@
 //! three trimline feet), the band's contact carrier (a fillet's
 //! trimline arc, a chamfer's straight chord), and the closed-rim
 //! band's sense (the torus folds the chain's convexity, the chamfer's
-//! frustum reads it off its rim, `arms::frustum_rim_side`). Everything else in this
+//! band of revolution reads it off its rim, `arms::chamfer_rim_side`). Everything else in this
 //! module — the splits, the excisions, the ring carry-through, the
 //! naming rows — is one shared walk. Prose below that speaks of the
 //! ball or the octant is describing the fillet's arm of a shared
@@ -940,22 +940,22 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         BlendKind::Fillet => blend_sense(convexity),
         BlendKind::Chamfer => geom_brep::FaceSense::ALONG,
     };
-    // A chamfer frustum has the cone's own chart normal, radially outward
-    // whichever side the material is, so its bit is read off the side of
-    // the generator the rim lies on, at the link's own middle on the
-    // source body (`arms::frustum_rim_side`).
+    // A coaxial chamfer has its surface's own chart normal, whichever
+    // side the material is, so its bit is read off the side of the
+    // generator the rim lies on, at the link's own middle on the source
+    // body (`arms::chamfer_rim_side`).
     let link_sense = |link: &Link<T>| -> Result<geom_brep::FaceSense, BlendError> {
         match kind {
-            BlendKind::Chamfer if link.arm == BlendArm::CylinderPlaneCone => {
+            BlendKind::Chamfer if link.arm == BlendArm::CoaxialChamfer => {
                 let (carrier, t0, t1) = super::battery::carrier_of(source, link.edge())?;
                 let at = carrier.eval(geom::mid_param(t0, t1));
-                let side = super::arms::frustum_rim_side(&link.blend, at)
+                let side = super::arms::chamfer_rim_side(&link.blend, at)
                     .and_then(|x| x.ends())
                     .filter(|x| x.mig() > 0.0)
                     .ok_or_else(|| {
                         unbuilt_geometry(
                             EntityId::Edge(link.edge()),
-                            "a chamfer frustum's side of its rim is not certain",
+                            "a chamfer's side of its rim is not certain",
                         )
                     })?;
                 let minted = blend_sense(link.convexity);
@@ -3525,7 +3525,8 @@ fn strip_clearance<T: Decide + Bounds>(
 /// strip's window along its spine. Side and reach are read through a
 /// LEVEL function of the support ([`StripLevel`]): a torus band's
 /// latitudes (the distance from the trim's centre on a PLANE, the height
-/// along the axis on a cylinder, cone or sphere), a plane–plane band's
+/// along the axis on a cylinder, cone or sphere, the place on the tube's
+/// circle on a torus), a plane–plane band's
 /// distance across its edge ([`strip_frame`]).
 ///
 /// A rim on one support pair reads one level per face, over the whole
@@ -3754,13 +3755,12 @@ pub(super) fn arc_pieces<T: Decide + Bounds>(t0: T, t1: T) -> Option<Vec<(T, T)>
 }
 
 /// **The strip one band takes off one support, as a level function**
-/// ([`support_boundary_clearance`]): `(centre, None)` the distance from
-/// the centre, `(origin, Some(u))` the reach along `u`; the trim's level
-/// and the rim's, which side of the trim the rim lies on, and the strip's
-/// window along its spine, if it has one.
+/// ([`support_boundary_clearance`]): the function from `centre`
+/// ([`Latitude`]), the trim's level and the rim's, which side of the trim
+/// the rim lies on, and the strip's window along its spine, if it has one.
 struct StripLevel<T: Real> {
     centre: Point3<T>,
-    direction: Option<Vec3<T>>,
+    latitude: Latitude<T>,
     at_trim: T,
     rim_at: T,
     rim_above: bool,
@@ -3768,6 +3768,101 @@ struct StripLevel<T: Real> {
     /// half-spaces `(origin, u)`, `(p − origin)·u ≥ 0`, it is the
     /// intersection of; empty where the strip is read whole.
     window: Vec<Vec<(Point3<T>, Vec3<T>)>>,
+}
+
+/// **What a support's latitudes are told apart by**, from
+/// [`StripLevel::centre`]; each is 1-Lipschitz over the support.
+#[derive(Clone, Copy)]
+enum Latitude<T: Real> {
+    /// The distance from the centre: a plane's.
+    Distance,
+    /// The height along this unit: a cylinder's, a cone's, a sphere's,
+    /// and a straight strip's reach across its edge.
+    Height(Vec3<T>),
+    /// How far outside the strip's arc of the tube's circle: a torus's,
+    /// where neither a height nor a distance tells two latitudes apart
+    /// ([`TubeStrip`]).
+    Tube(TubeStrip<T>),
+}
+
+/// **A strip on a torus, as the arc of the tube's circle it sweeps**, in
+/// the coordinates `(x, z)` of any meridian half-plane about the tube's
+/// centre: `x` off the axis, `z` along it.
+///
+/// The arc runs from the rim to the trim the short way round: a contact
+/// or a foot is on the rim's own side of the tube
+/// ([`super::arms::offset_room`]), so it turns less than a half turn.
+#[derive(Clone, Copy)]
+struct TubeStrip<T: Real> {
+    axis: Vec3<T>,
+    major: T,
+    minor: T,
+    /// The unit direction to the arc's middle.
+    middle: [T; 2],
+    /// Half the angle the arc turns through.
+    half: T,
+}
+
+/// The length of a vector of the meridian half-plane.
+fn length_of<T: Real>(x: T, z: T) -> T {
+    (x.powi(2) + z.powi(2)).sqrt()
+}
+
+impl<T: Real> TubeStrip<T> {
+    /// The arc between two points of the tube's circle.
+    fn between(axis: Vec3<T>, (major, minor): (T, T), rim: [T; 2], trim: [T; 2]) -> Self {
+        let sum = [rim[0] + trim[0], rim[1] + trim[1]];
+        let run = length_of(trim[0] - rim[0], trim[1] - rim[1]);
+        let length = length_of(sum[0], sum[1]);
+        Self {
+            axis,
+            major,
+            minor,
+            middle: [sum[0] / length, sum[1] / length],
+            half: run.atan2(length),
+        }
+    }
+
+    /// The angle, in `[0, π]`, a direction makes with the arc's middle.
+    fn away(&self, [x, z]: [T; 2]) -> T {
+        let [mx, mz] = self.middle;
+        (mx * z - mz * x).abs().atan2(mx * x + mz * z)
+    }
+
+    /// The arc's reach along a unit direction, least and most.
+    fn reach(&self, u: [T; 2]) -> (T, T) {
+        let away = self.away(u);
+        let near = (away - self.half).max(T::zero());
+        let far = (away + self.half).min(T::pi());
+        (self.minor * far.cos(), self.minor * near.cos())
+    }
+
+    /// **At most how far a piece on the torus lies from the arc**, its
+    /// distances from the torus's centre and its heights along the axis
+    /// in `distance` and `height`, and `at` one of its points: the larger
+    /// of two readings.
+    ///
+    /// - The piece's box in `(x, z)` clear of the arc's.
+    /// - The chord from `at` to the arc's nearer end, less how far the
+    ///   piece strays from `at`. On a circle about the axis, the piece's
+    ///   box is a point, so this is its distance from the arc.
+    ///
+    /// On the torus `|p − o|² = R² + r² + 2R·x`, which reads `x` off the
+    /// distance.
+    fn clearance(&self, distance: (T, T), height: (T, T), (o, at): (Point3<T>, Point3<T>)) -> T {
+        let off = |d: T| {
+            (d.powi(2) - self.major.powi(2) - self.minor.powi(2)) / (self.major + self.major)
+        };
+        let x = (off(distance.0), off(distance.1));
+        let (one, zero) = (T::one(), T::zero());
+        let gap = |piece: (T, T), arc: (T, T)| (piece.0 - arc.1).max(arc.0 - piece.1);
+        let boxed = gap(x, self.reach([one, zero])).max(gap(height, self.reach([zero, one])));
+        let here = [off((at - o).norm()), (at - o).dot(self.axis)];
+        let strays = |(lo, hi): (T, T), at: T| (hi - at).max(at - lo).max(zero);
+        let two = one + one;
+        let chord = two * self.minor * ((self.away(here) - self.half) / two).sin();
+        boxed.max(chord - length_of(strays(x, here[0]), strays(height, here[1])))
+    }
 }
 
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the strip
@@ -3780,7 +3875,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
     )]
     fn of(body: &Body<T>, l: &Link<T>, face: FaceKey, windowed: bool) -> Result<Self, BlendError> {
         let (rim_carrier, (t0, t1)) = stored_piece(body, l.edge())?;
-        let (centre, direction, at_trim, rim_at) = if l.arm.is_coaxial() {
+        let (centre, latitude, at_trim, rim_at) = if l.arm.is_coaxial() {
             let ((ci, si), _) = rim_trim_circles(l.edge(), &l.blend, l.face_a == face)?;
             let Some(rim_circle) = rim_carrier.as_circle() else {
                 return Err(unbuilt_geometry(
@@ -3792,28 +3887,47 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a rim's support"))?;
             match body.get_surface(fd.surface) {
-                Ok(Surface::Plane { .. }) => (ci, None, si.get(), rim_circle.radius()),
+                Ok(Surface::Plane { .. }) => {
+                    (ci, Latitude::Distance, si.get(), rim_circle.radius())
+                }
                 Ok(Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. }) => {
                     let u = rim_circle.axis();
                     (
                         ci,
-                        Some(u),
+                        Latitude::Height(u),
                         T::zero(),
                         (rim_circle.frame().origin() - ci).dot(u),
+                    )
+                }
+                Ok(&Surface::Torus { frame, ring }) => {
+                    let (o, axis, major) = (frame.origin(), frame.axis(), ring.major_radius());
+                    let at = |centre: Point3<T>, radius| [radius - major, (centre - o).dot(axis)];
+                    let rim = at(rim_circle.frame().origin(), rim_circle.radius());
+                    let trim = at(ci, si.get());
+                    (
+                        o,
+                        Latitude::Tube(TubeStrip::between(
+                            axis,
+                            (major, ring.minor_radius()),
+                            rim,
+                            trim,
+                        )),
+                        T::zero(),
+                        length_of(rim[0] - trim[0], rim[1] - trim[1]),
                     )
                 }
                 Ok(_) => {
                     return Err(unbuilt_geometry(
                         EntityId::Face(face),
-                        "a rim's support is not a plane, cylinder, cone or sphere, whose \
-                         latitudes the support-boundary meter reads",
+                        "a rim's support is not a plane, cylinder, cone, sphere or torus, \
+                         whose latitudes the support-boundary meter reads",
                     ));
                 }
                 Err(miss) => return Err(surface_missed(face, "a rim support's surface", miss)),
             }
         } else {
             let (o, m, across) = strip_frame(body, l, face)?;
-            (o, Some(m), T::zero(), -across)
+            (o, Latitude::Height(m), T::zero(), -across)
         };
         // The rim lies one setback off the trim, so this bracket read is
         // definite wherever the trim exists; it selects which end of an
@@ -3852,7 +3966,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
         }
         Ok(Self {
             centre,
-            direction,
+            latitude,
             at_trim,
             rim_at,
             rim_above,
@@ -3892,18 +4006,29 @@ impl<T: Decide + Bounds> StripLevel<T> {
     /// the trim's far side or beyond the rim's level — and whether it is
     /// a bound.
     fn level_margin(&self, carrier: &Curve3<T>, piece: (T, T)) -> Option<(T, bool)> {
-        let ((low, high), bounded) = match carrier {
-            Curve3::Line(_) | Curve3::Circle(..) => match self.direction {
+        let range = |u: Option<Vec3<T>>| match carrier {
+            Curve3::Line(_) | Curve3::Circle(..) => match u {
                 None => piece_distance(carrier, piece, self.centre),
                 Some(u) => piece_along(carrier, piece, self.centre, u),
             }
-            .map(|r| (r, false))?,
+            .map(|r| (r, false)),
             Curve3::Ellipse(..)
             | Curve3::Spiric { .. }
             | Curve3::Nurbs(_)
             | Curve3::Periodic(_) => {
                 let ends = (carrier.eval(piece.0), carrier.eval(piece.1));
-                boxed_reach(carrier, piece, ends, self.centre, self.direction).map(|r| (r, true))?
+                boxed_reach(carrier, piece, ends, self.centre, u).map(|r| (r, true))
+            }
+        };
+        let ((low, high), bounded) = match self.latitude {
+            Latitude::Distance => range(None)?,
+            Latitude::Height(u) => range(Some(u))?,
+            Latitude::Tube(tube) => {
+                let ((distance, _), (height, _)) = (range(None)?, range(Some(tube.axis))?);
+                let at = carrier.eval(geom::mid_param(piece.0, piece.1));
+                // A bound but on a circle about the axis, which it reads
+                // exactly; the refusal says the weaker of the two.
+                return Some((tube.clearance(distance, height, (self.centre, at)), true));
             }
         };
         let (trim_side, far_side) = if self.rim_above {
@@ -4751,7 +4876,8 @@ pub(super) fn retire_fragment(rec: &mut BlendNaming, dying: EdgeKey, source: Edg
 /// carrier: the link's band surface with its chart reference turned to
 /// the azimuth of `foot`, the host foot the slit starts at, which lies
 /// on the host trim circle `(centre, radius)`. A torus band's slit is
-/// its minor circle there, a frustum's its generator there. Certification
+/// its minor circle there, a cone's or a cylinder's its generator there
+/// (a plane band has no slit: [`rim_phase_annulus`]). Certification
 /// demands a seam lie in its surface's own `u_ref` half-plane, and the
 /// reference is conventional data (D2), so it is fixed here, where the
 /// closure is reached.
@@ -4799,9 +4925,19 @@ fn seamed_band<T: Decide>(
             },
             ContactCarrier::SeamLine,
         )),
+        Surface::Cylinder {
+            frame: carrier_frame,
+            radius,
+        } => Ok((
+            Surface::Cylinder {
+                frame: seamed(carrier_frame.origin(), carrier_frame.axis_unit())?,
+                radius,
+            },
+            ContactCarrier::SeamLine,
+        )),
         _ => Err(unbuilt_geometry(
             EntityId::Edge(link.edge()),
-            "a closed rim's band is neither a torus nor a cone",
+            "a closed rim's band is not a torus, a cone or a cylinder",
         )),
     }
 }
@@ -5327,6 +5463,33 @@ struct ArcPlan<T: Real> {
     at: (usize, usize),
 }
 
+/// **Which trim of a plane band is its inner circle**, by place among the
+/// supports ([`cycle::Cycle::ring`]), and `None` for a band that is no
+/// plane. It is the sign the band's form was decided on
+/// (`BlendDecision::ChamferForm`), read again off the trims.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
+fn flat_ring<T: Decide + Bounds>(
+    link: &Link<T>,
+    host: FaceKey,
+) -> Result<Option<usize>, BlendError> {
+    if !matches!(link.blend.surface, Surface::Plane { .. }) {
+        return Ok(None);
+    }
+    let ((_, host_radius), (_, mate_radius)) =
+        rim_trim_circles(link.edge(), &link.blend, link.face_a == host)?;
+    let outward = (mate_radius.get() - host_radius.get())
+        .ends()
+        .filter(|x| x.mig() > 0.0)
+        .ok_or_else(|| {
+            unbuilt_geometry(
+                EntityId::Edge(link.edge()),
+                "which edge of a flat chamfer is the inner one is not certain",
+            )
+        })?;
+    Ok(Some(usize::from(outward.lo() <= 0.0)))
+}
+
 /// **The annulus band** — the closed rim's surgery: [`super::cycle`]'s
 /// carve, with the trims the rim's arms state.
 ///
@@ -5343,6 +5506,11 @@ struct ArcPlan<T: Real> {
 /// meridians crossing it co-surface, dihedral zero by construction. A
 /// HOSTLESS crossing ([`HostFoot::Strut`]) is walked through on the same
 /// ground: its host side is one smooth face.
+///
+/// A PLANE band has no chart to seam and keeps no slit: the inner of its
+/// two trim circles is its ring ([`flat_ring`]). Only this phase meets one:
+/// the two feet of a chamfer with a plane support stand at two heights and
+/// two radii, so its band is a cone.
 ///
 /// Both supports keep their `FaceKey`, their surface, their sense bit and
 /// their rings; the surviving strip is the band. The trim arcs' and
@@ -5525,6 +5693,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
             closure: ann.closure,
             supports: rim.hosts.iter().chain(&rim.mates).copied().collect(),
             size,
+            ring: flat_ring(l0, rim.hosts[0])?,
         },
         sources,
         rec,
@@ -5542,12 +5711,18 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
              above were derived through that same correspondence"
         )
     };
-    let (band_surface, slit) = seamed_band(
-        l0,
-        arcs[closure_arc].host_circle,
-        feet_targets[ann.closure].host,
-        band,
-    )?;
+    let (band_surface, slit) = match &l0.blend.surface {
+        flat @ Surface::Plane { .. } => (flat.clone(), None),
+        _ => {
+            let (seamed, slit) = seamed_band(
+                l0,
+                arcs[closure_arc].host_circle,
+                feet_targets[ann.closure].host,
+                band,
+            )?;
+            (seamed, Some(slit))
+        }
+    };
     for side in 0..2 {
         for ((arc, l), trims) in arcs.iter().zip(rim.chain.links()).zip(&carved.trims) {
             let (curve, (t0, t1)) = [
@@ -5562,9 +5737,11 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         }
     }
     // The slit is the band's own seam; the arc the closure crossing
-    // starts is the link it belongs to.
-    let closing = feet_targets[ann.closure].named;
-    described.push((carved.slit, slit, LinkAt::edge(closing)));
+    // starts is the link it belongs to. A plane band keeps none.
+    if let (Some(edge), Some(slit)) = (carved.slit, slit) {
+        let closing = feet_targets[ann.closure].named;
+        described.push((edge, slit, LinkAt::edge(closing)));
+    }
     Ok((carved.face, band_surface, described))
 }
 
@@ -7020,7 +7197,7 @@ mod tests {
         use geom_core::{Band, Bounds, Decide, Interval};
 
         use super::super::BlendDecision;
-        use super::{Reading, StripLevel, ring_clearance};
+        use super::{Latitude, Reading, StripLevel, ring_clearance};
 
         // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a unit
         // row generic over the scalar StripLevel::clearance takes, reading brackets only for the
@@ -7032,7 +7209,7 @@ mod tests {
             let behind = vec![(p(0.0, 0.0), v(0.0, 1.0)), (p(0.0, 0.0), v(-1.0, 0.0))];
             let level = |window| StripLevel {
                 centre: p(0.0, 0.0),
-                direction: None,
+                latitude: Latitude::Distance,
                 at_trim: T::from_f64(0.25),
                 rim_at: T::from_f64(0.3),
                 rim_above: true,

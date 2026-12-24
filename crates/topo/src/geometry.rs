@@ -447,25 +447,42 @@ impl<T: Real> SurfaceSlot<T> {
     }
 }
 
-impl<T: Real> SurfaceSlot<T> {
+impl<T: geom_core::Certifies> SurfaceSlot<T> {
     /// **The certifying door**: the approximating surface `spec`
     /// describes, with the certificate the kernel's offset fit
     /// (`lane`) derives on its triple at the run's ε, held as the
-    /// scalar holds a record, beside where it was decided. A pass that
-    /// runs at every scalar holds `lane` as its scalar does, and a scalar
-    /// with no fit holds none to call this with.
+    /// scalar holds a record, beside where it was decided.
     ///
     /// # Errors
     ///
     /// The fit's refusal ([`geom_brep::OffsetFitLane::remap`]).
     pub fn certify(
         spec: SurfaceSpec<T>,
-        lane: impl geom_brep::OffsetFitLaneOf<T>,
+        lane: geom_brep::OffsetFitLane<T>,
         tol: geom_core::Tol,
     ) -> Result<Self, geom_brep::OffsetFitError> {
         Self::certify_by(spec, |description, fit, window| {
             lane.remap(description, fit, window, tol)
         })
+    }
+}
+
+impl<T: Real> SurfaceSlot<T> {
+    /// [`Self::certify`] for a pass that runs at every scalar and holds
+    /// `lane` as its scalar does; `None` where the scalar has no fit.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::certify`]'s, inside the `Some`.
+    pub fn certify_where_held(
+        spec: SurfaceSpec<T>,
+        lane: Option<impl geom_brep::OffsetFitLaneOf<T>>,
+        tol: geom_core::Tol,
+    ) -> Option<Result<Self, geom_brep::OffsetFitError>> {
+        let lane = lane?;
+        Some(Self::certify_by(spec, |description, fit, window| {
+            lane.remap(description, fit, window, tol)
+        }))
     }
 }
 

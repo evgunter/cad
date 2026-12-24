@@ -126,13 +126,13 @@ fn a_holes_rim_is_told_what_is_true_of_its_blend() {
         };
         assert_eq!(stop, GrowthEnd::BallDoesNotFit);
         assert_eq!(margin.sign, Sign::Negative);
-        assert_eq!(margin.predicate, BlendDecision::BallRoom.key());
+        assert_eq!(margin.predicate, BlendDecision::BallRoom.erased());
         assert!((caught.at.y.abs() - 0.0065).abs() < 5e-5, "{:?}", caught.at);
         let folded = ungrown(&b, &rim, 0.0034, BlendKind::Fillet);
         let UngrownWhy::Folds { margin } = folded.why else {
             panic!("{folded:?}");
         };
-        assert_eq!(margin.predicate, BlendDecision::SpineRegularity.key());
+        assert_eq!(margin.predicate, BlendDecision::SpineRegularity.erased());
     }
     assert_eq!(cut, [1, 3], "one rim whole and one that the seams cut");
 }
@@ -157,7 +157,7 @@ fn a_flat_at_a_holes_rim_is_told_what_is_true_of_it() {
         else {
             panic!("{out:?}");
         };
-        assert_eq!(margin.predicate, BlendDecision::SetbackRoom.key());
+        assert_eq!(margin.predicate, BlendDecision::SetbackRoom.erased());
         assert!(matches!(
             b.face_surface(face).unwrap(),
             geom::Surface::Cylinder { radius, .. } if radius.get() == 0.010

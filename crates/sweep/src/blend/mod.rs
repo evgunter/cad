@@ -323,12 +323,18 @@ geom_core::decisions! {
         /// its two contacts, or a chamfer its two feet, apart all along the
         /// edge.
         ContactsApart,
-        /// `BlendDecision::SetbackRoom`: a chamfer's setback is within what
-        /// each support reaches from the edge, square to it.
+        /// `BlendDecision::SetbackRoom`: an edge's supports leave a chamfer's
+        /// band between them, each reaching the setback from the edge, square
+        /// to it.
         SetbackRoom,
         /// `BlendDecision::SetbackFold`: a chamfer's flat does not fold
         /// where its edge bends.
         SetbackFold,
+        /// `BlendDecision::ChamferForm`: the feet of a chamfer of revolution
+        /// stand apart along their axis, and off it: a cone where both are
+        /// definite, a plane or a cylinder where one is zero. It escalates in
+        /// band.
+        ChamferForm,
         /// `BlendDecision::RingClearance`: a trimline clears a ring or edge in its
         /// support face.
         RingClearance,
@@ -448,17 +454,17 @@ impl BlendDecision {
     /// own where the blend decides it, and the key of the rung that
     /// decided it where the verdict is geom-brep's and the blend reads it.
     #[must_use]
-    pub const fn predicate(self) -> &'static str {
+    pub const fn predicate(self) -> geom_core::Predicate {
         match self {
-            Self::ConvexitySign => geom_brep::WedgeRead::Sign.key(),
-            Self::MaterialSide => geom_brep::WedgeRead::MaterialSide.key(),
-            Self::LinkBend | Self::ContactSecondOrder => geom_brep::WedgeRead::SecondOrder.key(),
-            Self::KnifeEnd => geom_brep::WedgeRead::CuspSide.key(),
-            Self::ContactArm => geom_brep::WedgeRead::Arm.key(),
-            Self::ContactWedge => geom_brep::WedgeRead::Wedge.key(),
-            Self::ContactSpan => geom_brep::WedgeChartRead::Span.key(),
-            Self::MitreSection => "cylinder_cylinder_section",
-            Self::Size
+            Self::ConvexitySign => geom_brep::WedgeRead::Sign.erased(),
+            Self::MaterialSide => geom_brep::WedgeRead::MaterialSide.erased(),
+            Self::LinkBend | Self::ContactSecondOrder => geom_brep::WedgeRead::SecondOrder.erased(),
+            Self::KnifeEnd => geom_brep::WedgeRead::CuspSide.erased(),
+            Self::ContactArm => geom_brep::WedgeRead::Arm.erased(),
+            Self::ContactWedge => geom_brep::WedgeRead::Wedge.erased(),
+            Self::ContactSpan => geom_brep::WedgeChartRead::Span.erased(),
+            Self::MitreSection
+            | Self::Size
             | Self::RadiusHeadroom
             | Self::FaceClearance
             | Self::SpineRegularity
@@ -469,6 +475,7 @@ impl BlendDecision {
             | Self::ContactsApart
             | Self::SetbackRoom
             | Self::SetbackFold
+            | Self::ChamferForm
             | Self::RingClearance
             | Self::ContactCapRing
             | Self::ContactCapsOnePlane
@@ -479,7 +486,7 @@ impl BlendDecision {
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
-            | Self::CarrierFrame => self.key(),
+            | Self::CarrierFrame => self.erased(),
         }
     }
 
@@ -515,10 +522,16 @@ impl BlendDecision {
             Self::ContactsApart => {
                 "whether the blend's two contact lines stay apart all along the edge"
             }
-            Self::SetbackRoom => {
-                "whether both faces reach the chamfer's setback from the edge, square to it"
-            }
             Self::SetbackFold => "whether the chamfer's flat folds where the edge bends",
+            Self::SetbackRoom => {
+                "whether both faces run the setback from the edge and leave the chamfer between \
+                 them"
+            }
+            Self::ChamferForm => {
+                "whether a chamfer round an axis is a cone, or the plane or the cylinder it \
+                 flattens to (the margin is the distance between its two edges along the axis, \
+                 or off it)"
+            }
             Self::RingClearance => "whether a trimline clears a hole in its support face",
             Self::SupportCoaxiality => "whether the two support faces share an axis or a ruling",
             Self::ContactArm => concat!(
@@ -609,7 +622,9 @@ impl BlendDecision {
             Self::KnifeRoom => FILLET3_KNIFE_RECOURSE,
             Self::BallRoom => FILLET3_BALL_ROOM_RECOURSE,
             Self::ContactsApart => GROWTH_CONTACTS_RECOURSE,
-            Self::SetbackRoom | Self::SetbackFold => GROWTH_SETBACK_RECOURSE,
+            Self::SetbackRoom => CHAMFER_ROOM_RECOURSE,
+            Self::SetbackFold => GROWTH_FOLD_RECOURSE,
+            Self::ChamferForm => CHAMFER_FORM_RECOURSE,
             Self::RingClearance => FILLET3_RING_RECOURSE,
             Self::SupportCoaxiality => FILLET3_SPINE_KIND_RECOURSE,
             Self::ContactArm => FILLET3_CONTACT_ARM_RECOURSE,
@@ -645,6 +660,8 @@ impl BlendDecision {
             }
             Self::ContactsApart => Some(("distance between the contacts", SizedPass::Positive)),
             Self::SetbackFold => Some(("room before the fold", SizedPass::Positive)),
+            // Either definite sign, and zero, picks a surface.
+            Self::ChamferForm => Some(("separation", SizedPass::AnySign)),
             // The levered sagitta between the two faces: a smaller
             // tolerance decides it a cusp or a slit.
             Self::KnifeEnd => Some(("opening", SizedPass::NonZero)),
@@ -692,7 +709,7 @@ impl BlendDecision {
     fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
-                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.key()) =>
+                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.erased()) =>
             {
                 Some(("wedge opening", SizedPass::Positive))
             }
@@ -852,7 +869,7 @@ pub struct ClassifiedMargin {
     /// The `k_stats` name of the predicate that classified it — the
     /// same name the telemetry corpus carries, and the same one an
     /// escalation out of that door reports.
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// What the classifier saw: the value at the `f64` scalar, the
     /// enclosure at the interval scalar. Never a projection to one end
     /// of a bracket.
@@ -894,7 +911,11 @@ impl fmt::Display for ClassifiedMargin {
 impl ClassifiedMargin {
     /// What `predicate` decided, judged against `band`: the one place
     /// this module's deciders turn a verdict into a refusal payload.
-    pub(crate) fn of(predicate: &'static str, decided: geom_core::Decided, band: Band) -> Self {
+    pub(crate) fn of(
+        predicate: geom_core::Predicate,
+        decided: geom_core::Decided,
+        band: Band,
+    ) -> Self {
         Self {
             predicate,
             reading: decided.margin,
@@ -1409,10 +1430,21 @@ pub const FILLET3_BALL_ROOM_RECOURSE: &str = "reduce the fillet radius until a b
 /// The lever of `BlendDecision::ContactsApart`.
 pub const GROWTH_CONTACTS_RECOURSE: &str =
     "reduce the radius or setback, or leave that edge out of the request";
-/// The lever of `BlendDecision::SetbackRoom` and
-/// `BlendDecision::SetbackFold`.
-pub const GROWTH_SETBACK_RECOURSE: &str =
+/// The lever of `BlendDecision::SetbackFold`.
+pub const GROWTH_FOLD_RECOURSE: &str =
     "reduce the chamfer setback, or leave that edge out of the request";
+/// The recourse for an edge whose supports leave a chamfer's band no room
+/// ([`BlendDecision::SetbackRoom`]). Where the faces meet at an angle a
+/// smaller setback always has some, since near the rim both are nearly
+/// flat. At a cusp they leave the rim together, and it is a larger one
+/// that parts the two feet.
+pub const CHAMFER_ROOM_RECOURSE: &str = "change the chamfer's setback until both faces run that \
+     far from the edge with the chamfer between them: a smaller one, or at a cusp a larger one; \
+     or leave that edge out of the request";
+/// The recourse for a chamfer round an axis too nearly flat, or too
+/// nearly a cylinder, to say which it is ([`BlendDecision::ChamferForm`]).
+pub const CHAMFER_FORM_RECOURSE: &str = "change the chamfer's setback so its two edges stand \
+     clearly apart along the axis and off it, or exactly level or one above the other";
 /// The recourse for a requested edge whose two faces lie against each
 /// other along it with their material on opposite sides, a lamina
 /// ([`UnsettledWedge::Lamina`]): no radius has room between them. Tier 3
@@ -1609,7 +1641,7 @@ pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane 
 /// sampled, so a carrier outside the covered shapes refuses rather than
 /// approximating.
 ///
-/// The support forms it names are the arm table's own four kinds
+/// The support forms it names are the arm table's own five kinds
 /// ([`arms::BlendArm::kinds`]). The shape the surgery objects to is not
 /// always one the caller requested: a support face's own ring has to be
 /// carried through the blend too, and rings are read as lines and circles
@@ -1618,8 +1650,8 @@ pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane 
 /// `review_fillet_e2_probes::the_geometry_recourse_reaches_the_front_door_at_an_elliptical_ring`,
 /// and followed to its build by
 /// `blend_recourse_followability::the_geometry_recourse_names_a_ring_and_an_order_that_builds`.
-pub const FILLET3_GEOMETRY_RECOURSE: &str = "the blend reads only planes, spheres, cylinders and cones \
-     whose edges are lines and circles \u{2014} a support face's own rings included; cut a \
+pub const FILLET3_GEOMETRY_RECOURSE: &str = "the blend reads only planes, spheres, cylinders, cones \
+     and tori whose edges are lines and circles \u{2014} a support face's own rings included; cut a \
      feature that leaves any other ring AFTER the blend rather \
      than before it";
 /// The recourse for a ring or edge in the part of a face the blend
@@ -1654,13 +1686,13 @@ pub const FILLET3_INSIDE_RECOURSE: &str = "delete the feature, which the band's 
 /// The sentence names the KINDS and then the FAMILIES, in the order the
 /// door tests them: kind membership first, then the shared-axis or
 /// shared-ruling hypothesis (`BlendDecision::SupportCoaxiality`). Leading with
-/// the symmetry would endorse a coaxial torus–plane rim, which is
-/// refused on kind. The admitted PAIRS stay in the one roster
+/// the symmetry would endorse a coaxial pair the table does not trace (a
+/// spindle sheet's), which is refused on kind. The admitted PAIRS stay in the one roster
 /// [`arm_roster`], which the payload carries where the kinds are the
 /// blocker.
 /// `verbs_arms2_arms::the_spine_kind_recourse_names_a_family_for_every_arm`
 /// ties the sentence to every fillet arm in [`arms::BlendArm::ALL`].
-pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder or cone supports; they must be coaxial surfaces of \
+pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder, cone or ring torus supports; they must be coaxial surfaces of \
      revolution sharing a rim, or planes or cylinders sharing a ruling; other pairs \
      need the canal-surface approximating blend (not implemented)";
 /// The recourse for a CHAMFER over a support pair its arms do not
@@ -1668,9 +1700,9 @@ pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder or co
 /// missing door is its band over other curved supports, not the canal
 /// surface, and the plane–sphere pair the fillet offers is not an
 /// alternative here.
-pub const CHAMFER_ARM_RECOURSE: &str = "chamfer edges whose two supports are both planes, or where a cylinder \
-     meets a plane square to its axis, round a whole rim or between the lines of a rounded \
-     outline; the chamfer over other curved supports is not implemented";
+pub const CHAMFER_ARM_RECOURSE: &str = "chamfer edges whose two supports are both planes, or are planes, \
+     spheres, cylinders, cones or ring tori about one axis that the edge runs round; the chamfer over \
+     other curved supports is not implemented";
 
 /// **The recourse a line contact's unbuilt band names**
 /// ([`BlendError::ContactUnbuilt`]).
@@ -1858,10 +1890,9 @@ pub enum BlendError {
     /// only where that crossing does not exist ([`KnifeRefusal::NoRoom`]);
     /// faces that never open at all are a lamina
     /// ([`UnsettledWedge::Lamina`]).
-    /// The chamfer does not reach this refusal: its arms are plane–plane
-    /// and a cylinder meeting a plane in a circle, neither a knife's pair,
-    /// so a knife meets [`BlendError::ChamferArmUnsupported`] as every
-    /// other curved pair does.
+    /// The chamfer does not reach this refusal: its band has no ball, so
+    /// a knife's room is read as any rim's is
+    /// ([`BlendError::SetbackDoesNotFit`]).
     /// (Zero with the normals aligned is the smooth seam, which the verb
     /// leaves as it is.) Distinct from [`BlendError::ConvexitySignFlip`]:
     /// a knife does not disagree with the chain's convexity — its side
@@ -1912,6 +1943,21 @@ pub enum BlendError {
         edge: EdgeKey,
         /// The fit's typed refusal, which words its own recourse.
         refusal: Box<geom_brep::OffsetFitError>,
+    },
+    /// **A chamfer of this setback does not fit between a rim's two
+    /// supports** (`BlendDecision::SetbackRoom` decided Zero or negative):
+    /// one of them, a circle in the plane square to the edge, has no
+    /// point as far from the edge as the setback, or the band between the
+    /// two feet has grown into one of them.
+    SetbackDoesNotFit {
+        /// Where the faces meet.
+        meet: Meet,
+        /// The supports' room, meters ([`arms::setback_room`]), as
+        /// `BlendDecision::SetbackRoom` classified it.
+        margin: ClassifiedMargin,
+        /// The setback, meters — the REQUEST quantity, a bare `f64` for
+        /// the reason [`BlendError::RadiusHeadroom`]'s radius is.
+        setback: f64,
     },
     /// **Predicate 3**: the spine (the rolling-ball centre locus, an
     /// offset locus) folds on itself at this radius.
@@ -2006,8 +2052,8 @@ pub enum BlendError {
         miss: PairMiss,
     },
     /// **The CHAMFER's arm table**: the link's support pair is neither
-    /// plane–plane, the strip's pair, nor a cylinder meeting a plane in
-    /// a circle about its axis, the frustum's. Its own variant rather than
+    /// plane–plane, the strip's pair, nor two surfaces of revolution about
+    /// the axis of the circle they meet in. Its own variant rather than
     /// [`BlendError::SpineUnsupported`] because the two name
     /// different missing doors — a chamfer over a curved support is
     /// VERBS-ARMS' machinery, not the canal-surface approximating
@@ -2535,6 +2581,7 @@ impl BlendError {
         let cited: Vec<EntityId> = match self {
             Self::KnifeEdge { meet, .. }
             | Self::BallDoesNotFit { meet, .. }
+            | Self::SetbackDoesNotFit { meet, .. }
             | Self::SpineUnsupported { meet, .. }
             | Self::ChamferArmUnsupported { meet, .. }
             | Self::Repeated { meet }
@@ -3036,6 +3083,14 @@ impl BlendError {
                     geom_brep::recourse::read_at(refusal.as_ref(), door)
                 )
             }
+            Self::SetbackDoesNotFit {
+                margin, setback, ..
+            } => write!(
+                f,
+                "a chamfer of setback {setback} m does not fit between the edge's two faces \
+                 ({margin}){}",
+                ended(door.map(|door| BlendDecision::SetbackRoom.recourse(margin.arm(), door)))
+            ),
             Self::SpineIrregular { margin, radius } => write!(
                 f,
                 "the rolling-ball spine folds at radius {radius} m ({margin} at lever \
@@ -3155,7 +3210,11 @@ impl BlendError {
                 }
             }
             Self::NotFinished { findings } => {
-                write!(f, "the blended body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the blended body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, door)
+                )
             }
             Self::Carry { refusal } => refusal.write_at_a_door(f),
             Self::SurgeryInvariant { at, detail } => write!(
@@ -3244,7 +3303,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 37] = [
+pub const ALL_RECOURSES: [(&str, &str); 39] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3258,6 +3317,8 @@ pub const ALL_RECOURSES: [(&str, &str); 37] = [
     ("wedge", FILLET3_WEDGE_RECOURSE),
     ("knife", FILLET3_KNIFE_RECOURSE),
     ("ball-room", FILLET3_BALL_ROOM_RECOURSE),
+    ("chamfer-room", CHAMFER_ROOM_RECOURSE),
+    ("chamfer-form", CHAMFER_FORM_RECOURSE),
     ("knife-end", FILLET3_KNIFE_END_RECOURSE),
     ("lamina", FILLET3_LAMINA_RECOURSE),
     ("wedge-turn", FILLET3_WEDGE_TURN_RECOURSE),
@@ -3274,7 +3335,7 @@ pub const ALL_RECOURSES: [(&str, &str); 37] = [
     ("assembly", FILLET3_ASSEMBLY_RECOURSE),
     ("geometry", FILLET3_GEOMETRY_RECOURSE),
     ("growth-contacts", GROWTH_CONTACTS_RECOURSE),
-    ("growth-setback", GROWTH_SETBACK_RECOURSE),
+    ("growth-fold", GROWTH_FOLD_RECOURSE),
     ("ring", FILLET3_RING_RECOURSE),
     ("inside", FILLET3_INSIDE_RECOURSE),
     ("spine-kind", FILLET3_SPINE_KIND_RECOURSE),
@@ -3442,6 +3503,9 @@ mod recourse_tests {
                 ..
             } => Recourse::Exactly(FILLET3_KNIFE_RECOURSE),
             BlendError::BallDoesNotFit { .. } => Recourse::Exactly(FILLET3_BALL_ROOM_RECOURSE),
+            BlendError::SetbackDoesNotFit { .. } => {
+                Recourse::Exactly(crate::blend::CHAMFER_ROOM_RECOURSE)
+            }
             BlendError::SpineIrregular { .. } => Recourse::Exactly(FILLET3_SPINE_RECOURSE),
             BlendError::Ungrown(ungrown) => {
                 ungrown.decision().map_or(Recourse::None, |(decision, _)| {
@@ -3664,6 +3728,15 @@ mod recourse_tests {
                         at: [0.0, 0.01, 0.0],
                     },
                 )),
+            },
+            BlendError::SetbackDoesNotFit {
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
+                margin: decided(
+                    crate::blend::BlendDecision::SetbackRoom,
+                    -0.2,
+                    Sign::Negative,
+                ),
+                setback: 0.6,
             },
             BlendError::SpineIrregular {
                 margin: decided(
@@ -4059,7 +4132,7 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 chain,
                 margin: ClassifiedMargin {
-                    predicate: crate::blend::BlendDecision::RingClearance.key(),
+                    predicate: crate::blend::BlendDecision::RingClearance.erased(),
                     reading: MarginDiag::value(-1e-3),
                     band: Band::new(1e-9, 1e-6).expect("a band"),
                     sign: Sign::Negative,
@@ -4082,7 +4155,7 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 chain: Convexity::Convex,
                 margin: ClassifiedMargin {
-                    predicate: crate::blend::BlendDecision::RingClearance.key(),
+                    predicate: crate::blend::BlendDecision::RingClearance.erased(),
                     reading: MarginDiag::value(-1e-3),
                     band: Band::new(1e-9, 1e-6).expect("a band"),
                     sign: Sign::Negative,
@@ -4188,7 +4261,7 @@ mod recourse_tests {
                 ..
             } => assert_eq!(
                 source.predicate,
-                Some(crate::blend::BlendDecision::CarrierFrame.key())
+                Some(crate::blend::BlendDecision::CarrierFrame.erased())
             ),
             other => panic!("an in-band seam escalates the carrier frame: {other:?}"),
         }

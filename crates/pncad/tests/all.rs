@@ -471,6 +471,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::ContactsApart => "contacts_apart",
         BlendDecision::SetbackRoom => "setback_room",
         BlendDecision::SetbackFold => "setback_fold",
+        BlendDecision::ChamferForm => "chamfer_form",
         BlendDecision::RingClearance => "ring_clearance",
         BlendDecision::ContactCapRing => "contact_cap_ring",
         BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
@@ -789,7 +790,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         ungrown_why_is_matchable(&UngrownWhy::Folds {
             margin: ClassifiedMargin {
-                predicate: BlendDecision::SpineRegularity.key(),
+                predicate: BlendDecision::SpineRegularity.erased(),
                 reading: MarginDiag::value(-1e-3),
                 band,
                 sign: Sign::Negative,
@@ -9424,8 +9425,12 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
         doc,
         Node::Revolve {
             profile: ring.into(),
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: Formula::literal(std::f64::consts::TAU, Dimension::Angle).expect("a turn"),
         },
     );

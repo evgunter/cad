@@ -17,6 +17,9 @@
 //!    stays, as the band's slit; at every other crossing it dies too,
 //!    merging the two sectors beside it.
 //!
+//! A plane band has no chart to seam: its slit dies last, and the inner of
+//! its two trims is the face's ring ([`Cycle::ring`]).
+//!
 //! So a support's seam ends on the band's trim at a vertex of its own, on
 //! the band, and the band is one face whatever the seams cut. A strut's
 //! foot off the closure is left on a trim between two pieces of one
@@ -91,6 +94,9 @@ pub(super) struct Cycle<T: Real> {
     pub(super) supports: Vec<FaceKey>,
     /// The size of the blend, for a scaffold's.
     pub(super) size: Size<T>,
+    /// The support whose trim is the inner circle of a plane band, which
+    /// keeps no slit; `None` for a band that keeps one.
+    pub(super) ring: Option<usize>,
 }
 
 /// What the carve made.
@@ -98,7 +104,8 @@ pub(super) struct CarvedCycle {
     pub(super) face: FaceKey,
     /// Each arc's trims, host and mate.
     pub(super) trims: Vec<[EdgeKey; 2]>,
-    pub(super) slit: EdgeKey,
+    /// The slit, where the band keeps one.
+    pub(super) slit: Option<EdgeKey>,
 }
 
 /// A crossing's foot once made, joined to the crossing by `near`.
@@ -239,6 +246,22 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
         ));
     }
 
+    // ---- A plane band's slit. `kemr`'s first argument's side becomes the
+    // ring, and the half arriving at the inner circle is followed by it.
+    // ----
+    if let Some(inner) = cycle.ring {
+        let foot = anchors[cycle.closure][inner].foot();
+        let (hp, hm) = halves_of(body, slit.near)
+            .ok_or_else(|| unresolved(EntityId::Edge(slit.near), "a flat band's slit"))?;
+        let (arriving, leaving) = if body.half_edge_end(hp) == Some(foot) {
+            (hp, hm)
+        } else {
+            (hm, hp)
+        };
+        body.kemr(arriving, leaving)
+            .map_err(|e| op("flat band slit kemr", e))?;
+    }
+
     // ---- The records. A seam's far piece is recorded at its split. A
     // strut is minted and killed here, so it is no source's and owes no
     // row. ----
@@ -251,14 +274,16 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
             rec.rim_trims.push((trim.edge, arc.edge, side));
         }
     }
-    rec.slits.push((slit.near, slit.source, run.clone()));
+    if cycle.ring.is_none() {
+        rec.slits.push((slit.near, slit.source, run.clone()));
+    }
     rec.dead.edges.extend(&run);
     for (ix, (c, at)) in cycle.crossings.iter().zip(&anchors).enumerate() {
         let (split, other) = spanning(at, c.vertex)?;
         if let Anchor::Seam(other) = other {
             retire_fragment(rec, other.near, other.source);
         }
-        if ix != cycle.closure {
+        if ix != cycle.closure || cycle.ring.is_some() {
             retire_fragment(rec, split.near, split.source);
         }
         rec.dead.vertices.push(c.vertex);
@@ -270,7 +295,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
             .iter()
             .map(|[host, mate]| [host.edge, mate.edge])
             .collect(),
-        slit: slit.near,
+        slit: cycle.ring.is_none().then_some(slit.near),
     })
 }
 

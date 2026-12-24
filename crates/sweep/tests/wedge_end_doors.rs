@@ -1050,9 +1050,9 @@ fn two_discs_kissing_externally_touch_at_every_op() {
 
 /// **The chamfer refuses the cusp strut typed, and the fillet builds
 /// it** — on the lune's cusp (wedge 0) and on a lune-shaped hole's slit
-/// (wedge 2π) alike. The supports meet tangentially: the chamfer's arms
-/// are plane–plane and a cylinder meeting a plane in a circle, so the
-/// kiss meets its refusal for a pair its arms do not cover
+/// (wedge 2π) alike. The supports meet tangentially along a ruling: the
+/// chamfer's arms are plane–plane and a pair meeting in a circle about
+/// their axis, so the kiss meets its refusal for a pair its arms do not cover
 /// (`ChamferArmUnsupported`), and the fillet's ball
 /// rests in the
 /// crescent away from the edge, which builds tier-3 valid

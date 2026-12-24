@@ -23,7 +23,7 @@ use sweep::ExtrudeSide;
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, BlendRefusal};
 use sweep::chamfer::chamfer_edges;
-use sweep::test_support::{cube, dome};
+use sweep::test_support::{cube, rod_creases, rod_with_flat};
 use sweep::{Extrusion, extrude};
 use topo::query;
 use topo::{Body, EdgeKey};
@@ -151,15 +151,15 @@ fn a_fillet_caller_reads_the_fillet_verb_once_over_the_same_shared_arm() {
 /// wrapper now, with the verb rendered exactly once.
 #[test]
 fn the_chamfers_own_arm_speaks_as_the_chamfer_once() {
-    let dome = dome(1.0, Tol::witness());
-    let edges = query::all_edges(&dome);
+    let rod = rod_with_flat(Tol::witness());
+    let edges = rod_creases(&rod);
     let err = chamfer_edges(
-        &sweep::test_support::at_rest(&dome, Tol::witness()),
+        &sweep::test_support::at_rest(&rod, Tol::witness()),
         &edges,
-        D,
+        0.02,
         Tol::witness(),
     )
-    .expect_err("a sphere support has no chamfer band");
+    .expect_err("a cylinder along a ruling has no chamfer band");
     assert!(
         matches!(err.error, BlendError::ChamferArmUnsupported { .. }),
         "the chamfer's own arm table is what refused: {err:?}"
@@ -357,7 +357,7 @@ fn a_chamfer_escalation_speaks_as_the_chamfer() {
         BlendError::Escalated { ref source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::FaceClearance.key())
+                Some(sweep::blend::BlendDecision::FaceClearance.erased())
             );
         }
         ref other => panic!("expected the clearance escalation, got {other:?}"),
@@ -365,28 +365,46 @@ fn a_chamfer_escalation_speaks_as_the_chamfer() {
     assert_speaks_as_the_chamfer(&err, "escalated");
 }
 
-/// **A chamfer on a plane–sphere rim refuses at the ARM TABLE** during
-/// resolution: the lantern's neck rim is plane–sphere, and a plane–sphere
-/// pair has no ruled strip. So the seam recourse's carve promise, which
-/// names the fillet's closed-rim band, is read by fillet callers alone on
-/// these fixtures.
+/// **The seam recourse's carve promise holds under the chamfer too**: it
+/// sends a caller to the whole rim, and the lantern's neck, a sphere
+/// meeting a plane, chamfers whole.
 #[test]
-fn a_chamfer_on_a_plane_sphere_rim_refuses_at_the_arm_table() {
+fn a_chamfer_on_a_whole_plane_sphere_rim_builds() {
     let body = sweep::test_support::keyed::lantern(Tol::witness());
     let rim = body.rim(0, sweep::test_support::lantern_rims::NECK);
     assert_eq!(rim.len(), 1, "the neck rim is one closed edge");
-    let err = chamfer_edges(
+    let out = chamfer_edges(
         &sweep::test_support::at_rest(&body, Tol::witness()),
         &rim,
         0.02,
         Tol::witness(),
     )
-    .expect_err("a plane–sphere rim has no ruled strip");
+    .expect("the whole neck rim chamfers");
+    topo::validate_geometric(&out.body, Tol::witness()).expect("tier-3 valid");
+}
+
+/// **A whole rim against a spindle sheet refuses at the arm table**: the
+/// crowned post's shoulder is about the post's own axis, and no arm traces
+/// it. Each verb's refusal speaks as that verb.
+#[test]
+fn a_rim_on_a_spindle_sheet_refuses_at_the_arm_table() {
+    let post = sweep::test_support::crowned_post(Tol::witness());
+    let rim = [post.one_edge_rim(0, 3)];
+    let body = sweep::test_support::at_rest(&post.body, Tol::witness());
+    let err = chamfer_edges(&body, &rim, 0.02, Tol::witness())
+        .expect_err("a spindle sheet has no chamfer band");
     assert!(
         matches!(err.error, BlendError::ChamferArmUnsupported { .. }),
         "the arm table refuses the pair: {err:?}"
     );
-    assert_speaks_as_the_chamfer(&err, "seam-rim-arc");
+    assert_speaks_as_the_chamfer(&err, "spindle rim");
+    let err = fillet_edges(&body, &rim, 0.02, Tol::witness())
+        .expect_err("a spindle sheet has no fillet band");
+    assert!(
+        matches!(err.error, BlendError::SpineUnsupported { .. }),
+        "the arm table refuses the pair: {err:?}"
+    );
+    assert_speaks_once_as_the_fillet(&err, "spindle rim");
 }
 
 /// Both of `edge`'s supports are spheres (a co-surface seam meridian

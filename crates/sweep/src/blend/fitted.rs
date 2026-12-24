@@ -136,7 +136,10 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
         }
         let closing = LinkAt::edge(plan.cycle.crossings[plan.cycle.closure].named);
         let slit = ContactCarrier::Column(plan.fit);
-        attach_contact(body, carved.slit, slit, closing, band, tol)?;
+        let Some(edge) = carved.slit else {
+            unreachable!("a fitted band's cycle is planned with a slit (`Cycle::ring`)")
+        };
+        attach_contact(body, edge, slit, closing, band, tol)?;
         faces.push(carved.face);
     }
     Ok(faces)
@@ -252,11 +255,11 @@ fn half_plane<T: Decide>(
     Ok(HalfPlane { frame, radial })
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a pick
 impl<T: Decide + Bounds> HalfPlane<T> {
     /// Whether `p`, a point of the whole plane, is on this half of it. A
     /// pick between two azimuths half a turn apart: a point not surely on
     /// this half is taken for the other's.
-    // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a pick
     fn holds(&self, p: Point3<T>) -> bool {
         certified_lo((p - self.frame.origin()).dot(self.radial)) > 0.0
     }
@@ -292,13 +295,14 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
         edge: named,
         refusal: Box::new(refusal),
     };
-    let Some(lane) = T::offset_fit_lane() else {
-        // The battery hands on a run only where the scalar holds the fit.
-        return Err(unbuilt_geometry(
+    // The battery hands on a run only where the scalar holds the fit.
+    let no_fit = || {
+        unbuilt_geometry(
             EntityId::Edge(named),
             "a band with no closed form at a scalar that derives no fit",
-        ));
+        )
     };
+    let lane = T::offset_fit_lane().ok_or_else(no_fit)?;
 
     // ---- The description, its witness the closure's centre. ----
     let support = |i: usize| -> Result<Surface<T>, BlendError> {
@@ -375,7 +379,9 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
         .fit_blend_spec(Arc::new(description), stretch, tol)
         .map_err(|e| unfitted(e.into()))?;
     let fit = spec.fit.clone();
-    let slot = SurfaceSlot::certify(spec, lane, tol).map_err(unfitted)?;
+    let slot = SurfaceSlot::certify_where_held(spec, Some(lane), tol)
+        .ok_or_else(no_fit)?
+        .map_err(unfitted)?;
     let row = |i: usize| -> Result<Curve3<T>, BlendError> {
         boundary_iso_v(&fit, i == 1)
             .map(|c| Curve3::Nurbs(Arc::new(c)))
@@ -484,6 +490,7 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
             closure: 0,
             supports: faces,
             size,
+            ring: None,
         },
         slot,
         sense,

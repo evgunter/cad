@@ -805,7 +805,7 @@ fn a_bar_through_a_ball_builds_under_every_boolean() {
 
 /// **The waist fillets through the sphere × sphere blend arm.** The
 /// union's waist is a concave crease between two spheres on distinct
-/// centres — the configuration `BlendArm::SphereSphereTorus` names —
+/// centres — the configuration `BlendArm::CoaxialTorus` names —
 /// and the ball rolling in it stays outside both, at `Rᵢ + r` from each
 /// centre. Its spine is level at `y = ((R1+r)² − (R2+r)² + D²)/2D` and
 /// has radius `√((R1+r)² − y²)`, derived here from the fixture.
@@ -853,7 +853,7 @@ fn the_snowman_waist_fillets() {
         !arms.is_empty()
             && arms
                 .iter()
-                .all(|a| *a == sweep::blend::BlendArm::SphereSphereTorus),
+                .all(|a| *a == sweep::blend::BlendArm::CoaxialTorus),
         "every waist link takes the sphere × sphere arm, got {arms:?}"
     );
     let out = sweep::blend::build::fillet_edges(

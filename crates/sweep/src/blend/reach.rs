@@ -29,7 +29,12 @@
 //! ball's centre through the feet, the outside of the ball and the disk
 //! through the edge point (a chamfer's: the supports and the strip's
 //! plane). Over plane supports these bounds ARE the cross-section; over
-//! a curved support they enclose it.
+//! a curved support they enclose it. A chamfer between coaxial supports
+//! adds the chord from the edge to its foot on each circle the band lies
+//! outside of, which cuts off what lies past the foot; and where its
+//! generator leaves a circle it is inside of behind the edge, that
+//! support bounds the region by the circle or the line across it at the
+//! edge, whichever a point is inside.
 //!
 //! - A straight link runs over the edge's window, closed at each end by
 //!   the plane of the face it runs into, and the window widens by the
@@ -108,7 +113,8 @@ use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, Ver
 use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
+    SupportPairs, ball_side, carrier_of, classified, face_clearance_margin, junction_pairs,
+    outward, sided,
 };
 use super::build::corner_missed;
 use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
@@ -275,6 +281,17 @@ enum SheetFn<T: Real> {
     /// `σ·(ρ·cos − |z − q|·sin)`, `|σ| = 1`: a cone about the axis with
     /// its apex at `z = q`, on both nappes.
     Cone { q: T, cos: T, sin: T, sigma: T },
+    /// `σ·min(|(ρ, z) − (p, q)| − r, α·ρ + β·z + γ)`, with `α² + β² = 1`
+    /// and `|σ| = 1`: inside a circle, or behind a line.
+    CircleOrBehind {
+        p: T,
+        q: T,
+        r: T,
+        alpha: T,
+        beta: T,
+        gamma: T,
+        sigma: T,
+    },
 }
 
 impl<T: Real> SheetFn<T> {
@@ -285,6 +302,18 @@ impl<T: Real> SheetFn<T> {
                 sigma * (((rho - p).powi(2) + (z - q).powi(2)).sqrt() - r)
             }
             Self::Cone { q, cos, sin, sigma } => sigma * (rho * cos - (z - q).abs() * sin),
+            Self::CircleOrBehind {
+                p,
+                q,
+                r,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => {
+                let circle = ((rho - p).powi(2) + (z - q).powi(2)).sqrt() - r;
+                sigma * circle.min(alpha * rho + beta * z + gamma)
+            }
         }
     }
 
@@ -292,6 +321,7 @@ impl<T: Real> SheetFn<T> {
     /// function is extreme at a corner, a distance from a point is
     /// nearest where the point clamps into the rectangle and farthest at
     /// a corner, and the cone's form is monotone in `ρ` and in `|z − q|`.
+    /// The lesser of two is enclosed by the lesser of their ends.
     fn range(&self, [r0, r1, z0, z1]: Rect<T>) -> (T, T) {
         let signed =
             |sigma: T, a: T, b: T| ((sigma * a).min(sigma * b), (sigma * a).max(sigma * b));
@@ -318,6 +348,20 @@ impl<T: Real> SheetFn<T> {
                 let z_far = a.abs().max(b.abs());
                 signed(sigma, r0 * cos - z_far * sin, r1 * cos - z_near * sin)
             }
+            Self::CircleOrBehind {
+                p,
+                q,
+                r,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => {
+                let rect = [r0, r1, z0, z1];
+                let (near, far) = rect_distance(rect, p, q);
+                let (lo, hi) = Self::Line { alpha, beta, gamma }.range(rect);
+                signed(sigma, (near - r).min(lo), (far - r).min(hi))
+            }
         }
     }
 
@@ -339,6 +383,23 @@ impl<T: Real> SheetFn<T> {
                 q,
                 cos,
                 sin,
+                sigma: sigma * w,
+            },
+            Self::CircleOrBehind {
+                p,
+                q,
+                r,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => Self::CircleOrBehind {
+                p,
+                q,
+                r,
+                alpha,
+                beta,
+                gamma,
                 sigma: sigma * w,
             },
         }
@@ -978,14 +1039,29 @@ fn centroid<T: Real>(pts: &[Point3<T>]) -> Point3<T> {
     Point3::origin() + sum / T::integer(pts.len())
 }
 
-/// The side bound of one support in space: its signed distance, signed
-/// so that the reference point `q` (inside the band's cross-section) is
-/// on the inside. A plane's is affine, so it is exact over a cell.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
-// meter, deciding only the meter's own question
-fn side<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
-    let fq = surface_distance(s, q)?;
-    let w = -sign(fq);
+/// **The side of a link's support its band lies on**, of the support's
+/// own chart: the ball's, which is the material's on a convex link and the
+/// void's on a concave one ([`ball_side`]). It is read off the link's
+/// verdict and the face's stored sense, never off a sampled point: a wedge
+/// between two curved supports may be thinner than either bends, and the
+/// mean of points of its band then lies outside it.
+fn support_side<T: Decide>(
+    body: &Body<T>,
+    convexity: Convexity,
+    face: FaceKey,
+) -> Result<geom_brep::SurfaceSide, BlendError> {
+    let sense = body
+        .get_face(face)
+        .map(|d| d.sense)
+        .ok_or_else(|| unresolved(EntityId::Face(face), "a band's support"))?;
+    Ok(ball_side(convexity, sense))
+}
+
+/// The side bound of one support in space: its signed distance, negative
+/// on the `side` the band lies on. A plane's is affine, so it is exact
+/// over a cell.
+fn side<T: Decide>(s: &Surface<T>, side: geom_brep::SurfaceSide) -> Option<Bound<T>> {
+    let w = sided(side, T::one());
     Some(match s {
         Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -995,6 +1071,7 @@ fn side<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
                 d: (origin - Point3::origin()).dot(n),
             }
         }
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
         _ => Bound::Side { s: s.clone(), w },
     })
 }
@@ -1088,9 +1165,11 @@ struct Station<T: Real> {
 }
 
 impl<T: Real> Station<T> {
-    /// A point inside the band's cross-section: the mean of the edge
-    /// point and the two feet.
-    fn inside(&self) -> Point3<T> {
+    /// The mean of the edge point and the two feet: inside every
+    /// half-space the three lie in, and so what orients a plane the band
+    /// ends at. It is not inside a curved support's side
+    /// ([`support_side`]).
+    fn middle(&self) -> Point3<T> {
         centroid(&[self.p, self.fa, self.fb])
     }
 }
@@ -1172,14 +1251,14 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     };
     let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
     let tau = UnitVec3::squared(end - start);
-    let q = st.inside();
+    let q = st.middle();
     let mut cross = Vec::new();
     let mut sides = Vec::new();
     let mut exact = true;
     for f in [link.face_a, link.face_b] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. });
-        if let Some(b) = side(&s, q) {
+        if let Some(b) = side(&s, support_side(body, link.convexity, f)?) {
             cross.push((Role::Side(f), b));
             sides.push(surface_key(body, f)?);
         }
@@ -1545,16 +1624,23 @@ fn circular_reach<T: Decide + Bounds>(
     band: Band,
 ) -> Result<Vec<Stretch<T>>, BlendError> {
     // The band's axis, the circle its cross-section revolves about (a
-    // torus's spine, through the ball's centre, or a frustum's rim,
+    // torus's spine, through the ball's centre, or a chamfer's rim,
     // through P), and how far the cross-section reaches from that circle.
     // The arm says which band it is; a torus with no spine point is a
-    // station that disagrees with its own arm.
-    let axis_line = link.blend.surface.axis_line().ok_or_else(|| {
-        disagrees(
-            EntityId::Edge(link.edge()),
-            "a circular link's band is not a surface of revolution",
-        )
-    })?;
+    // station that disagrees with its own arm. The axis is the trims',
+    // which a plane band's surface does not name.
+    let axis_line = link
+        .blend
+        .trim_a
+        .0
+        .as_circle()
+        .map(|trim| trim.frame().axis_line())
+        .ok_or_else(|| {
+            disagrees(
+                EntityId::Edge(link.edge()),
+                "a circular link's trimline is not a circle",
+            )
+        })?;
     let axis = axis_line.dir;
     let ball =
         if link.arm.is_coaxial_torus() {
@@ -1594,20 +1680,48 @@ fn circular_reach<T: Decide + Bounds>(
         slack,
     };
     let mut bounds = Vec::new();
-    // The supports, read about the band's axis.
-    let (qr, qz) = sheet(st.inside());
+    // The supports, read about the band's axis. A chamfer's generator may
+    // leave the circle of a support it is inside of behind the edge, where
+    // the support does not go on ([`super::arms::setback_room`]). There
+    // the band lies in the circle or behind the line across it at the
+    // edge, and a face on the support's surface is metered like any other,
+    // since it may stand in the band.
+    let ps = sheet(st.p);
     let mut exact = link.start() == link.end();
     let mut sides = Vec::new();
-    for f in [link.face_a, link.face_b] {
+    for (f, foot, other) in [(link.face_a, st.fa, st.fb), (link.face_b, st.fb, st.fa)] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
-        if let Some((g, slack)) = sheet_fn(&s, meridian, (lo, hi)) {
-            let at = g.at(qr, qz);
-            bounds.push((Role::Side(f), in_sheet(g.scaled(-sign(at)), slack)));
-            sides.push(surface_key(body, f)?);
+        let Some((g, slack)) = sheet_fn(&s, meridian, (lo, hi)) else {
+            continue;
+        };
+        let on = support_side(body, link.convexity, f)?;
+        let mut bound = g.scaled(sided(on, T::one()));
+        let past = {
+            let (r, z) = sheet(other);
+            ball.is_none() && certified_hi(bound.at(r, z)) >= 0.0
+        };
+        match bound {
+            SheetFn::Circle { p, q, r, .. } if past && on == geom_brep::SurfaceSide::Inner => {
+                // The circle's tangent at the edge, toward the foot.
+                let foot = sheet(foot);
+                let (dr, dz) = ((q - ps.1) / r, (ps.0 - p) / r);
+                let ahead = sign(dr * (foot.0 - ps.0) + dz * (foot.1 - ps.1));
+                let (alpha, beta) = (dr * ahead, dz * ahead);
+                bound = SheetFn::CircleOrBehind {
+                    p,
+                    q,
+                    r,
+                    alpha,
+                    beta,
+                    gamma: -(alpha * ps.0 + beta * ps.1),
+                    sigma: T::one(),
+                };
+            }
+            _ => sides.push(surface_key(body, f)?),
         }
+        bounds.push((Role::Side(f), in_sheet(bound, slack)));
     }
-    let ps = sheet(st.p);
     match ball {
         // A torus band: its spine circle through the ball's centre `c`, of
         // the ball's radius.
@@ -1645,19 +1759,35 @@ fn circular_reach<T: Decide + Bounds>(
                 bounds.push((role, in_sheet(circle, T::zero())));
             }
         }
-        // A frustum's cross-section is the triangle of the rim and its two
-        // feet: the supports above, and the generator's line on P's side.
+        // A chamfer's cross-section lies between the supports above and the
+        // generator, on P's side of it. A support that curves away from
+        // the band (its ball side outside a circle) bulges into the
+        // triangle of the rim and the two feet, so the chord from the rim
+        // to its foot bounds the cross-section too: past the foot the
+        // support turns off and bounds nothing.
         None => {
             let (pa, pb) = (sheet(st.fa), sheet(st.fb));
-            let (dr, dz) = (pb.0 - pa.0, pb.1 - pa.1);
-            let len = (dr.powi(2) + dz.powi(2)).sqrt();
-            let line = SheetFn::Line {
-                alpha: -dz / len,
-                beta: dr / len,
-                gamma: (dz * pa.0 - dr * pa.1) / len,
+            let half = |p: (T, T), q: (T, T), on: (T, T)| {
+                let (dr, dz) = (q.0 - p.0, q.1 - p.1);
+                let len = (dr.powi(2) + dz.powi(2)).sqrt();
+                let line = SheetFn::Line {
+                    alpha: -dz / len,
+                    beta: dr / len,
+                    gamma: (dz * p.0 - dr * p.1) / len,
+                };
+                in_sheet(line.scaled(-sign(line.at(on.0, on.1))), T::zero())
             };
-            let at = line.at(ps.0, ps.1);
-            bounds.push((Role::Band, in_sheet(line.scaled(-sign(at)), T::zero())));
+            bounds.push((Role::Band, half(pa, pb, ps)));
+            for (f, foot, other) in [(link.face_a, pa, pb), (link.face_b, pb, pa)] {
+                let round = matches!(
+                    surface_of(body, f)?,
+                    Surface::Sphere { .. } | Surface::Torus { .. }
+                );
+                if round && support_side(body, link.convexity, f)? == geom_brep::SurfaceSide::Outer
+                {
+                    bounds.push((Role::Other, half(ps, foot, other)));
+                }
+            }
         }
     }
     // An arc running between two sections of a mixed chain is taken over
@@ -1896,7 +2026,7 @@ fn corner_reach<T: Decide + Bounds>(
     }
     let mut bounds = Vec::new();
     let mut confine = None;
-    let (q, anchors, surface) = match kind {
+    let (anchors, surface) = match kind {
         BlendKind::Fillet => {
             let ball = corner_ball([pv; 3], normals, ball, links[0].convexity, band)
                 .map_err(corner_missed(v))?;
@@ -1933,7 +2063,7 @@ fn corner_reach<T: Decide + Bounds>(
                 frame: ball.frame,
                 radius: super::arms::ball_radius(ball.radius, EntityId::Vertex(v), band)?,
             };
-            (pv + (c - pv) * T::from_f64(0.25), vec![c], sphere)
+            (vec![c], sphere)
         }
         BlendKind::Chamfer => {
             // Each support's foot: where the two trimlines on it cross.
@@ -1977,15 +2107,12 @@ fn corner_reach<T: Decide + Bounds>(
                     })
                     .collect::<Vec<_>>(),
             );
-            (
-                centroid(&[pv, feet[0], feet[1], feet[2]]),
-                vec![pv, feet[0], feet[1], feet[2]],
-                patch,
-            )
+            (vec![pv, feet[0], feet[1], feet[2]], patch)
         }
     };
     for (f, s) in faces.iter().zip(&surfaces) {
-        bounds.extend(side(s, q).map(|b| (Role::Side(*f), b)));
+        let on = support_side(body, links[0].convexity, *f)?;
+        bounds.extend(side(s, on).map(|b| (Role::Side(*f), b)));
     }
     let kept: Vec<Bound<T>> = bounds
         .iter()

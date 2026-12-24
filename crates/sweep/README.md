@@ -25,7 +25,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
-| Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
+| Validity battery, per-verb predicate gating, arm dispatch (`classify_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
 | An edge that no arm covers, judged by the blend it grows into (`Ungrown`): the run of requested edges it is grown with, and what refuses first | `crates/sweep/src/blend/grown.rs` |
 | The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
 | The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
@@ -252,12 +252,14 @@ how a shared refusal names its verb.
 | Support pair | Band | Trims |
 |---|---|---|
 | plane and plane | a plane strip | two lines |
-| cylinder and plane, square to the axis | a cone frustum | two circles |
+| any two of plane (square to the axis), cylinder, cone, sphere and torus, about the axis of the circle they meet in | the cone through the two foot circles; a plane where the feet stand at one height, a cylinder where at one distance from the axis | two circles |
 
 Both are closed forms of the chamfer's definition ("What a blend means").
 *Not yet*: every other pair, which refuses `ChamferArmUnsupported`
-(`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`).
-Everything after the band is the fillet's own machinery.
+(`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`), and a
+torus whose circle crosses the axis
+(`work/canal/a-blend-against-a-spindle-sheet-refuses.md`). Everything
+after the band is the fillet's own machinery.
 
 ## What a blend means
 
@@ -343,6 +345,12 @@ meets another edge. From the ball that defines a fillet:
   radius the supports' offsets do not cross, and that refuses
   `BallDoesNotFit`. So no arm takes the root of a negative number, and
   no later predicate reads one's poison.
+- **A chamfer is decided to fit before its feet are read**, for the same
+  reason. A foot on a circle in the section stands no further from the
+  edge than the circle's diameter, and the band between the feet stays
+  between the supports. Where either fails the growth has stopped, and
+  it does not resume at a larger setback (`arms::setback_room` proves
+  it): that refuses `SetbackDoesNotFit`.
 - **A site is an edge, or a recorded line contact.** A contact has a
   crescent of void on each side, each blended as a slit's. What it does
   not yet take refuses `ContactUnbuilt` (`blend/contact.rs`).
@@ -412,6 +420,16 @@ against a far part of itself
 (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
 
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
+
+**Two coaxial supports are one row.** In the half-plane through the edge
+each support is a line (a plane, a cylinder, a cone) or a circle (a
+sphere, a torus). The ball's centre is where the two, each moved off by
+the radius, cross, and the band is the torus that crossing sweeps. Two
+such curves cross twice. The edge's own crossing is the one the arm
+takes, and it stays on its side of the pair until the two crossings
+meet, which is where `BallDoesNotFit` refuses. The row is chosen by the
+axis the supports share, not by the edge: a torus and a plane through
+its axis meet in a circle too, and refuse.
 
 **A3-1 — Two spheres are a row of the coaxial family.** They meet in a
 circle about the line through their centres, so the pair is coaxial by

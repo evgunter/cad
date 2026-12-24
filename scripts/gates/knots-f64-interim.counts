@@ -42,10 +42,12 @@ crates/geom 200
 # (curve_face/composite.rs's composite_rows) retire: the table's arm
 # cuts the carrier's held knots and weights at the scalar (INSIDE, the
 # face door's spline arm).
-# geom-brep 220 -> 222: a fitted blend's certificate reads its fit's two
+# geom-brep 220 -> 221: a fitted blend's certificate reads its fit's two
 # knot vectors once, for the tensor channels and the curves beside them
-# (blend_fit/certificate.rs's rows_of), as offset_fit's composite does.
-crates/geom-brep 222
+# (blend_fit/certificate.rs's rows_of), as offset_fit's composite does; and
+# patch_bound's composite nets take their row count from the net held and
+# not from the knots (SCALAR).
+crates/geom-brep 221
 crates/geom-core 18
 crates/mesh 27
 crates/step-export 9

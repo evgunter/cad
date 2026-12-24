@@ -70,11 +70,15 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     ),
     (
         BlendDecision::SetbackRoom,
-        sweep::blend::GROWTH_SETBACK_RECOURSE,
+        sweep::blend::CHAMFER_ROOM_RECOURSE,
     ),
     (
         BlendDecision::SetbackFold,
-        sweep::blend::GROWTH_SETBACK_RECOURSE,
+        sweep::blend::GROWTH_FOLD_RECOURSE,
+    ),
+    (
+        BlendDecision::ChamferForm,
+        sweep::blend::CHAMFER_FORM_RECOURSE,
     ),
     (
         BlendDecision::RingClearance,
@@ -144,7 +148,7 @@ fn offers(text: &str, exact: f64) -> bool {
 }
 
 /// An escalation carrying `name`, its margin inside the run's band.
-fn escalation(name: Option<&'static str>) -> Indeterminate {
+fn escalation(name: Option<geom_core::Predicate>) -> Indeterminate {
     let band = Band::linear(Tol::witness()).expect("the run's band forms");
     Indeterminate {
         margin: MarginDiag::value((band.zero() + band.escalate()) / 2.0),
@@ -156,7 +160,7 @@ fn escalation(name: Option<&'static str>) -> Indeterminate {
 
 /// Renders the blend door's refusal for `decision` escalating with a
 /// payload that names `name`.
-fn rendered(decision: BlendDecision, name: Option<&'static str>) -> String {
+fn rendered(decision: BlendDecision, name: Option<geom_core::Predicate>) -> String {
     BlendError::Escalated {
         site: BlendSite::Chain,
         decision,
@@ -205,7 +209,7 @@ fn the_payloads_name_does_not_route_the_refusal() {
     let own = rendered(decision, Some(decision.predicate()));
     for name in [
         Some(BlendDecision::ChainG1.predicate()),
-        Some("roster_unknown_probe"),
+        Some(geom_core::test_support::StandIn::Reading.erased()),
         None,
     ] {
         let text = rendered(decision, name);
@@ -251,12 +255,14 @@ const NO_TOLERANCE: &[BlendDecision] = &[
 
 /// The decisions that pass on a negative sign as well as a positive one:
 /// the convexity sign on either side, the material side either way, a
-/// knife's end either way (a cusp or a slit), and the second-order
-/// separation of a contact edge or a link on any definite sign.
+/// knife's end either way (a cusp or a slit), the way a chamfer round an
+/// axis leans, and the second-order separation of a contact edge or a link
+/// on any definite sign.
 const TWO_SIDED: &[BlendDecision] = &[
     BlendDecision::ConvexitySign,
     BlendDecision::MaterialSide,
     BlendDecision::KnifeEnd,
+    BlendDecision::ChamferForm,
     BlendDecision::ContactSecondOrder,
     BlendDecision::LinkBend,
 ];
@@ -267,7 +273,7 @@ const TWO_SIDED: &[BlendDecision] = &[
 fn a_decision_no_tolerance_decides_passing_is_offered_none() {
     for decision in NO_TOLERANCE {
         for (m, _) in in_band_readings() {
-            for name in [decision.predicate(), geom_brep::WedgeRead::Wedge.key()] {
+            for name in [decision.predicate(), geom_brep::WedgeRead::Wedge.erased()] {
                 let text = BlendError::Escalated {
                     site: BlendSite::Chain,
                     decision: *decision,
@@ -312,7 +318,7 @@ fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
     }
 }
 
-/// **`fillet3_chain_arm` tells one story on its band-decided arms**
+/// **`BlendDecision::ChainArm` tells one story on its band-decided arms**
 /// (D4 ¶1 (iv)): a junction arm decided zero ends as an in-band one
 /// does — the chain lever and the tolerance its own reading gives — and
 /// neither reads as an unreadable margin. The ending is pinned whole,
@@ -407,7 +413,7 @@ fn the_material_side_offer_names_the_margin_it_carries() {
     let below = mid / b.k();
     for (name, size) in [
         (BlendDecision::MaterialSide.predicate(), "length"),
-        (geom_brep::WedgeRead::PairingWedge.key(), "wedge opening"),
+        (geom_brep::WedgeRead::PairingWedge.erased(), "wedge opening"),
     ] {
         let text = rendered(BlendDecision::MaterialSide, Some(name));
         assert!(
@@ -434,7 +440,7 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
         site: "meridian split",
         source: Box::new(topo::EulerOpError::SplitParamEscalated {
             edge: topo::EdgeKey::default(),
-            diag: escalation(Some(geom_brep::SpanRead::EndChord.key())),
+            diag: escalation(Some(geom_brep::SpanRead::EndChord.erased())),
         }),
     }
     .render(geom_brep::recourse::Reading::Build);

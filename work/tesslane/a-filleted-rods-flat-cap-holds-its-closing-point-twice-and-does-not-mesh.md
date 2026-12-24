@@ -4,6 +4,8 @@ kind: issue
 title: The flat cap inside a tee's filleted end circle holds its closing point twice, 2e-18 m apart, and does not mesh
 status: open
 opened: 2026-12-24
+priority: P1
+cost: M
 ---
 
 

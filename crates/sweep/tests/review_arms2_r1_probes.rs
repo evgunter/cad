@@ -390,7 +390,7 @@ fn a_sphere_sphere_waist_reaches_its_arm_and_carves_as_a_concave_chain() {
     // The arm door itself is PASSED, and the roster says so: the pair
     // the refusal above no longer names is advertised as implemented.
     assert!(
-        sweep::blend::arm_roster().contains("sphere–sphere"),
+        sweep::blend::arm_roster().contains("coaxial surfaces of revolution"),
         "the sphere-sphere arm is advertised"
     );
 }
