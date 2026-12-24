@@ -135,3 +135,24 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   answer's only trace is a wrong certificate. In two parts, each its own
   PR: first every ladder and held run sorted by what its record is for,
   with `ladder`'s own door; then the sites, moved in groups.
+- 2026-12-24 — **a parting measured in `topo`, where neither build used what
+  they part on**: `stands::ladder`, the witnesses of a shell's side (PR 10137's
+  lane, traced on one draw of a build of its `c911669b1b`). A `subtract` asks for
+  it in `join::resolve_roles_geometric`, through `shell_witness::complex_side`.
+
+  | | the witness on the boundary | then |
+  |---|---|---|
+  | the nominal | the first face that holds it reads it on an edge: `Witness::On`, `Rung::Passes` | the next witness |
+  | the box | undecided at that edge, and again from the face across it: `Rung::InBand` | the same next witness |
+
+  Both take the side from one later witness. The nominal's `On` is a definite
+  answer that the ladder passes over, since it asks for a side. So the question
+  is which witness it rests on, and the records part on one that neither
+  build rested on, with nothing open: the leaf is refused and never split. 18
+  of 400 random pairs of blocks parted with nothing open there. In the eight
+  looked at, the first difference is
+  `LoopRead::PolygonBoundary` Zero at `f64` against
+  `SolidPointRead::OnPlane` over the box, and ten more on another family have
+  `LoopRead::PolygonSegment` in its place. That build read an edge wider than
+  main does. PR 10137 as it landed reads it narrower, and none of the 400 parts
+  so. PR 10267 cures the same shape at another reader. (BOXFINISH)

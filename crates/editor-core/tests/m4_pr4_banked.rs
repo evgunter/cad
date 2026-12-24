@@ -21,10 +21,11 @@ use crate::fixture;
 
 use std::collections::BTreeMap;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
-    names::Qualifier, resolve::Diagnosis, resolve::diff_verdicts,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, names::Entry, names::Qualifier,
+    resolve::Diagnosis, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
