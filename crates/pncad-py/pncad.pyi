@@ -20,7 +20,8 @@ the arrival builders, `Start`, `circle`,
 `circle_split`, `rectangle`) plus the straight-segment shortcut `Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
-`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`).
+`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
+`ellipse_to(Stretched(...))`.
 
 Selection is materialize-then-store: the `Evaluation.all_*` doors
 answer a whole kind, and `Evaluation.select` / `select_where` narrow
@@ -1572,6 +1573,22 @@ class Center(Generic[_T]):
         self, c: tuple[Length, Length], winding: ArcSweep, p: _T
     ) -> None: ...
 
+class Stretched(Generic[_T]):
+    """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
+    the circle about `c` through the tip, stretched by `factor` along
+    `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
+    is checked, never moved. A factor whose ellipse the tolerance reads
+    as a circle refuses: `arc_to` writes one."""
+
+    def __init__(
+        self,
+        c: tuple[Length, Length],
+        along: tuple[float, float],
+        factor: float,
+        winding: ArcSweep,
+        p: _T,
+    ) -> None: ...
+
 class Radius:
     """`Radius(r, side)` — centre DERIVED from the directed anchor."""
 
@@ -1762,6 +1779,12 @@ class PathPoint:
     @overload
     def arc_to(self, spec: _PointClose) -> ClosedLoop: ...
     @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
+    @overload
     def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
     @overload
     def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
@@ -1823,6 +1846,12 @@ class PathDirectedPoint:
     def arc_to(self, spec: _PointLeg) -> PathDirectedPoint: ...
     @overload
     def arc_to(self, spec: _PointClose) -> ClosedLoop: ...
+    @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
     @overload
     def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
     @overload
@@ -1904,6 +1933,12 @@ class PathDirected:
     def tangent_arc_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
     @overload
     def tangent_arc_to(self, target: _Close) -> ClosedLoop: ...
+    @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
 
 Start: Final[StartToken]
 
@@ -2355,8 +2390,8 @@ class Node:
     @staticmethod
     def path(path: OpenPath) -> Node:
         """The path an ended PATHS chain authors, drawn on its own xy:
-        one open chain of line and arc legs. Built from the chain's
-        RECORDED program, as `Node.profile` is from a closed loop's. A
+        one open chain of line, arc and ellipse arc legs. Built from the
+        chain's RECORDED program, as `Node.profile` is from a closed loop's. A
         path builds no body; `Node.sweep` reads it."""
     @staticmethod
     def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
