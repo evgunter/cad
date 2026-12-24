@@ -4,7 +4,7 @@ kind: issue
 title: geom-brep: a curve meeting a surface reads as missing it: a window on a span whose least speed is not positive is dropped
 status: review
 opened: 2026-12-24
-priority: P1
+priority: P0
 cost: M
 pr: 10377
 branch: sectarms/a-spline-end-on-a-plane-is-met
@@ -76,14 +76,30 @@ its middle.
   (`holdings_rows::a_corner_bounded_by_slow_edges_is_an_overlap`). Its
   callers (`holdings.rs`, `nary.rs` `lift`) take that as "holds no part
   of that member face" and leave the face out of the record.
-- **No union was made to finish with such a record.** Driven at the
-  three zeros, a union whose spline edge lies in another body's face
-  plane is refused, typed, at the pair's judgement
-  (`SplineCrossingUnsettled`, `Tangency`), at ordinary speed as at slow.
-  If that refusal is ever lifted, this reading is what stands behind it.
+- **A union finishes with such a record: P0.** See below. Its edges are
+  ellipses, each slowest at a tip that is its middle parameter.
+- A union whose edge in another body's face plane is a spline is refused,
+  typed, at the pair's judgement (`SplineCrossingUnsettled`, `Tangency`),
+  at ordinary speed as at slow. The branch
+  `sectarms/a-fitted-edge-lies-on-its-glued-face` lifts that.
 - `line_runs.rs` had the same metre, and its callers hand it lines only.
 
-## Whether a boolean finishes wrong by it
+### The union that finishes wrong
+
+Driven on main at `9461557061`, zero 1e-12: a block; a tile flush in its top, its rim an ellipse of semi-axes 8e-3 and 5e-6; and on the block a bar whose foot is two ellipses, 1 by 1e-3, crossed at 0.3. The bar covers the tile but for a corner 500 zeros wide and 38 deep, in the notch where its two ellipses cross.
+
+| union, in order | main | with PR 10377 |
+|---|---|---|
+| block, tile, bar | **finishes; the bare top holds the block's face only** | finishes; it holds the block's and the tile's |
+| block, bar, tile | finishes; that face's holdings refuse (`NotUnder`) | finishes; it holds both |
+
+Six such poses finish wrong on main in the first order. With the PR five of them hold both faces and one refuses its holdings, typed. What is wrong is the record of which members' faces the result's face holds; the solids' volumes were not compared.
+
+What is lost is an arc of at most the zero times the ellipse's axis
+ratio, and the section door mints an ellipse of semi-axes `a` and `b`
+only where `b²/a` is above about 20 zeros.
+
+## Whether a boolean finishes wrong by a dropped window
 
 Driven on `main` at `2f52809662`, ε 1e-6: a unit cylinder's top rim restated as a closed cubic with one slow stretch, against a box, by union, cut and common, beside the same rim as its exact circle.
 
@@ -92,6 +108,7 @@ Driven on `main` at `2f52809662`, ε 1e-6: a unit cylinder's top rim restated as
 | the edge's own view has no least speed (loop 2.0e-5, view -1.9e-5) | the edge certifies; **the body does not finish**: tier 3's chart-image check meters the same view and escalates (`ParamSpan`) |
 | the view has one, and the tool's side face splits the rim in the slow stretch, so that a piece's view has none | every one of 60 poses refuses, typed, two loops at 30 each: at the split's insertion on one, at the crossing itself on the other |
 
-P1 and not P0: no boolean was made to finish wrong by it. The second row
+No boolean was made to finish wrong by a dropped window, so that fault
+alone would be P1. The second row
 is what was driven and no proof: both refusals are other gates' and
 neither reads the dropped window.
