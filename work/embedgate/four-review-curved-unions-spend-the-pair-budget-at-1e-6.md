@@ -22,7 +22,8 @@ of every face, `Budget { Pairs }` at 65,536, in 190 to 270 s each on this box:
 | r 0.5, c 0.5, boss 0.4, θ −1e-4 | `6v1` / `7v3` | 65,520 |
 | r 0.5, c 0.5, boss 0.4, θ −1e-3 | `6v1` / `7v3` | 65,520 |
 
-Measured with `injective`'s `bows_off` in. The same poses embed or do not build
+Measured with `injective`'s `bows_off` in, and with it switched off: the same four
+at the same splits, so that reading does not touch them. The same poses embed or do not build
 at the default ε and at 1e-12.
 
 The thin sliver's row
