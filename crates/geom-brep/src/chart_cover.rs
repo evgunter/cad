@@ -401,7 +401,7 @@ pub fn eval_in_cover<T: Decide>(surface: &Surface<T>, at: Point2<T>, band: Band)
 /// seam is read on the side of the lap above it.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's stations
 // past a closed chart's seam, named in its domain as structure; the closure is the one rule's
-pub fn eval_at_in_cover<T: Decide + Bounds>(
+pub fn eval_at_in_cover<T: Decide<Value = T> + Bounds>(
     surface: &Surface<T>,
     (u, v): (f64, f64),
     band: Band,

@@ -6318,7 +6318,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         Ok(decks) => decks,
         Err(carrier) => return unsupported(carrier),
     };
-    let Some((cover, boundary)) = boundary_in(body, face, &decks) else {
+    let Some((cover, boundary)) = boundary_of(body, face, &decks) else {
         return unsupported("a face whose boundary carries no sound enclosure");
     };
     // The boundary's range of `(x − origin)·dir`: the hull of each
@@ -6865,7 +6865,7 @@ pub(crate) fn chart_extents(
     band: Band,
 ) -> Option<[[(f64, f64); 2]; 2]> {
     let stored = body.face(face)?.surface().ok()?;
-    let (_, boundary) = boundary_of(body, face)?;
+    let (_, boundary) = boundary_alone(body, face)?;
     let surface = certified_lift(|lift: Lift<'_, f64>| lift.brackets(stored))?;
     Some([boundary.extent?, boundary.chart_extent(&surface, band)?])
 }
@@ -6882,7 +6882,7 @@ pub(crate) fn posed_extents_holding(
     band: Band,
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
-    let (_, boundary) = boundary_of(body, face)?;
+    let (_, boundary) = boundary_alone(body, face)?;
     let surface = certified_lift(|lift: Lift<'_, f64>| lift.brackets(stored))?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
@@ -6893,34 +6893,15 @@ pub(crate) fn posed_extents_holding(
     ))
 }
 
-/// The face's boundary region, and the boundary itself lifted.
-///
-/// The region is the hull of every boundary edge's region — its
-/// lifted carrier's cover over its own span ([`crate::cover::arc_cover`],
-/// so a curved edge's bulge is enclosed rather than chorded away, and a
-/// spline edge's by its pieces' control nets) — together with the
-/// boundary's vertex points, each lifted through
-/// [`Interval::from_certified`]. `None` for a face that does not
-/// resolve, one of whose edges carries no certified curve or no cover,
-/// or one any of whose lifted values does not certify: an unclaimable
-/// extent, never a silently smaller one. The walk past the face is
-/// [`crate::live::FaceView::boundary_by_loop`]'s, every hop a link.
-///
-/// The lifted boundary carries each edge's carrier and span, its two
-/// end vertices, and each of the face's half-edges on it with that
-/// half-edge's chart image off the loop's lift
-/// ([`crate::pcurves::Lift::read`]): its two ends, each the enclosure
-/// of its joint ([`image_ends`]), and, where the image is a coordinate
-/// line ([`iso_of`]), which coordinate it holds. A loop with no lift
-/// carries no images, which leaves the face unpresented rather than
-/// misread.
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
-// (its own ledger paragraph in real.rs); no bracket of T is branched on
-fn boundary_of<T: Decide + CertifiedBounds>(
+/// [`boundary_of`] with every loop as its own lift reads it, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call boundary_of, which does
+#[cfg(any(test, feature = "test-support"))]
+fn boundary_alone<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Option<(Cover<Interval>, Boundary)> {
-    boundary_in(body, face, &BTreeMap::new())
+    boundary_of(body, face, &BTreeMap::new())
 }
 
 /// **How each ring of a face on a closed spline chart is moved into its
@@ -6956,11 +6937,31 @@ fn ring_decks<T: Decide>(
     }
 }
 
-/// [`boundary_of`], each ring's lift moved by its deck in `decks`
-/// ([`ring_decks`]).
+/// The face's boundary region, and the boundary itself lifted.
+///
+/// The region is the hull of every boundary edge's region — its
+/// lifted carrier's cover over its own span ([`crate::cover::arc_cover`],
+/// so a curved edge's bulge is enclosed rather than chorded away, and a
+/// spline edge's by its pieces' control nets) — together with the
+/// boundary's vertex points, each lifted through
+/// [`Interval::from_certified`]. `None` for a face that does not
+/// resolve, one of whose edges carries no certified curve or no cover,
+/// or one any of whose lifted values does not certify: an unclaimable
+/// extent, never a silently smaller one. The walk past the face is
+/// [`crate::live::FaceView::boundary_by_loop`]'s, every hop a link.
+///
+/// The lifted boundary carries each edge's carrier and span, its two
+/// end vertices, and each of the face's half-edges on it with that
+/// half-edge's chart image off the loop's lift
+/// ([`crate::pcurves::Lift::read`]): its two ends, each the enclosure
+/// of its joint ([`image_ends`]), and, where the image is a coordinate
+/// line ([`iso_of`]), which coordinate it holds. A loop with no lift
+/// carries no images, which leaves the face unpresented rather than
+/// misread. A ring in `decks` is lifted into its outer loop's lap by its deck
+/// there ([`ring_decks`]).
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
-fn boundary_in<T: Decide + CertifiedBounds>(
+fn boundary_of<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     decks: &BTreeMap<crate::LoopKey, crate::joint::Deck>,
@@ -7180,7 +7181,7 @@ pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Option<Boundary> {
-    boundary_of(body, face).map(|(_, b)| b)
+    boundary_alone(body, face).map(|(_, b)| b)
 }
 
 /// Each window's rims as the sweep reads them, `side`'s faces read
@@ -16780,7 +16781,7 @@ mod lens_pencil_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod loop_hull_rows {
-    use super::boundary_of;
+    use super::boundary_alone;
     use crate::live::BoundaryMember;
     use geom_core::{Interval, Tol};
 
@@ -16808,7 +16809,7 @@ mod loop_hull_rows {
     #[test]
     fn the_seamless_drums_wall_has_an_outer_loop_that_winds() {
         let (drum, wall) = drum_and_wall();
-        let (_, b) = boundary_of(&drum, wall).expect("the wall lifts");
+        let (_, b) = boundary_alone(&drum, wall).expect("the wall lifts");
         let [(lo, hi), _] = b.extent.expect("its outer loop lifts");
         assert!(crate::injective::whole_turn(lo, hi), "a turn: {lo}, {hi}");
         assert!(!b.closes, "it winds");
@@ -16823,8 +16824,9 @@ mod loop_hull_rows {
     #[test]
     fn the_drums_wall_hull_is_both_rims_and_none_with_a_rim_unlifted() {
         let (mut drum, wall) = drum_and_wall();
-        let loops =
-            |drum: &crate::Body<Interval>| boundary_of(drum, wall).expect("the wall lifts").1.loops;
+        let loops = |drum: &crate::Body<Interval>| {
+            boundary_alone(drum, wall).expect("the wall lifts").1.loops
+        };
         assert_eq!(loops(&drum), [None, Some((0.0, 2.0))], "both rims");
         let ring: Vec<_> = drum
             .face(wall)
@@ -16839,7 +16841,7 @@ mod loop_hull_rows {
             .collect();
         assert!(!ring.is_empty(), "the wall has a ring");
         drum.drop_rows(ring);
-        let (_, b) = boundary_of(&drum, wall).expect("the wall still lifts");
+        let (_, b) = boundary_alone(&drum, wall).expect("the wall still lifts");
         assert!(b.extent.is_some(), "the outer loop still lifts");
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
     }
