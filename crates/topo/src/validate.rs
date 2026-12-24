@@ -19555,7 +19555,7 @@ mod tests {
             .iter()
             .find(|(_, f)| f.rings.len() + 1 == loops.len())
             .map(|(k, f)| {
-                let keys: Vec<LoopKey> = [f.outer].into_iter().chain(f.rings.clone()).collect();
+                let keys: Vec<LoopKey> = f.loop_keys().collect();
                 (k, f.surface, keys)
             })
             .unwrap();
