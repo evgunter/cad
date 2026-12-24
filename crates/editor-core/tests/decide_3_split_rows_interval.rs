@@ -212,7 +212,7 @@ fn decide_3_which_dial_moves_the_links_split() {
         println!(
             "  {name}: total {:?}, geom_brep::CertifyRead::OnSurface2 {:?}",
             total(&t),
-            t.get(geom_brep::CertifyRead::OnSurface2.erased())
+            t.get(&geom_brep::CertifyRead::OnSurface2.erased())
                 .copied()
                 .unwrap_or([0; 2])
         );

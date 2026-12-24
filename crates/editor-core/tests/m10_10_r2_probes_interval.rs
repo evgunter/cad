@@ -67,7 +67,7 @@ fn signature(set: &[OverBand]) -> String {
         format!(
             "{{{}}}",
             set.iter()
-                .map(|e| e.predicate)
+                .map(|e| e.predicate.to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
         )

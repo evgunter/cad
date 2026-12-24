@@ -204,7 +204,7 @@ fn build(doc: &ProfileDoc, opts: &EvalOptions) -> Vec<Decision> {
 
 /// How far two builds' choices are compared.
 #[derive(Clone, Copy, Debug)]
-enum Until<'a> {
+enum Until {
     /// To the end: builds that take different decisions answer nothing.
     End,
     /// To where the builds take different decisions.
@@ -213,7 +213,7 @@ enum Until<'a> {
     /// with different signs, or to the parting if that comes first. Past
     /// a turned choice of what to read, the two read different things
     /// and pair by name alone.
-    Turn(&'a str),
+    Turn(Predicate),
 }
 
 /// The comparison under [`Move::Apart`], or under [`Move::InStep`]
@@ -266,7 +266,7 @@ fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
 fn compare_decisions(
     p0: &[Decision],
     p1: &[Decision],
-    until: Until<'_>,
+    until: Until,
     env0: &dyn Fn(ParamSymbol) -> Option<f64>,
     env: &dyn Fn(ParamSymbol) -> Option<f64>,
 ) -> Option<Found> {
@@ -284,7 +284,9 @@ fn compare_decisions(
     }
     let mut found = Found {
         parted: parts.then(|| {
-            let at = d0.get(common).map_or("<end>", |d| d.predicate);
+            let at = d0
+                .get(common)
+                .map_or(geom_core::UNNAMED_PREDICATE, |d| d.predicate);
             (common, d0.len(), at)
         }),
         ..Found::default()
@@ -373,7 +375,7 @@ fn tally(
 }
 
 /// The two builds of `doc` compared under `mode` as far as `until` says.
-fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until<'_>) -> Option<Found> {
+fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until) -> Option<Found> {
     let vars = continuous_vars(doc);
     let at_p1 = offsets(&vars, mode);
     let at_p0: BTreeMap<VarId, f64> = at_p1.keys().map(|id| (*id, 0.0)).collect();
@@ -1132,7 +1134,7 @@ fn revalue_mirrors_every_op_as_sym_builds_it() {
     };
     let p1 = session(|| decide_all(0.01));
     let names: Vec<&str> = ops(0.0).iter().map(|(n, _)| *n).collect();
-    let drifted: Vec<Predicate> = session(|| {
+    let drifted: Vec<&'static str> = session(|| {
         let p0 = decide_all(0.0);
         let env = |s: ParamSymbol| {
             Some(if s == x {

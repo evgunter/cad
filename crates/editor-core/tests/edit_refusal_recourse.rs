@@ -370,7 +370,7 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
         .collect();
     let unnamed = format!("the margin of {}", geom_core::UNNAMED_DECISION);
     let mut problems = Vec::new();
-    for predicate in &logged {
+    for &predicate in &logged {
         let text = UpstreamCause::PredicateFlip {
             predicate,
             at: RecipeNodeId::new(0, 1),
@@ -378,7 +378,9 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
             to: Sign::Positive,
         }
         .to_string();
-        let listed = WORDLESS.iter().find(|(_, names)| names.contains(predicate));
+        let listed = WORDLESS
+            .iter()
+            .find(|(_, names)| names.contains(&predicate));
         match (text.starts_with(&unnamed), listed) {
             (true, None) => problems.push(format!(
                 "{predicate} renders as the unnamed decision and is not listed: {text}"

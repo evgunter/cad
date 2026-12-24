@@ -241,7 +241,7 @@ pub(crate) fn split_at_the_nominal_retried(
 pub(crate) fn assert_split(
     name: &str,
     table: &BTreeMap<geom_core::Predicate, [u64; 2]>,
-    expected: &[(&str, [u64; 2])],
+    expected: &[(geom_core::Predicate, [u64; 2])],
 ) {
     // EVERY row that moved, in one panic. A per-row `assert_eq!` stops
     // at the first, so re-pinning a table that moved on six rows cost
@@ -257,7 +257,7 @@ pub(crate) fn assert_split(
     }
     let unlisted: Vec<String> = table
         .iter()
-        .filter(|(p, _)| !expected.iter().any(|(e, _)| e == *p))
+        .filter(|&(p, _)| !expected.iter().any(|(e, _)| e == p))
         .map(|(p, row)| format!("{p} {row:?}"))
         .collect();
     assert!(

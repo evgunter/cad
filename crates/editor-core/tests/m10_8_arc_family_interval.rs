@@ -205,7 +205,7 @@ fn m10_8_table_per_predicate_under_each_rule_set() {
             "== {name}: POINT replay at the nominal, per rule set \
              (symbolic/numeric)"
         );
-        let mut table: BTreeMap<&'static str, Vec<Split>> = BTreeMap::new();
+        let mut table: BTreeMap<geom_core::Predicate, Vec<Split>> = BTreeMap::new();
         for (_, rules) in rule_sets() {
             let (shapes, refusal, _) = replay(&doc, &nominal, rules, tol);
             assert!(
