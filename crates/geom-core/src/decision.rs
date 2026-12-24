@@ -169,9 +169,13 @@ mod sealed {
 pub(crate) use sealed::Mint;
 
 /// **What a decide door takes**: a [`Decision`], whose undecided reading
-/// comes back as its [`Escalation`], or, while the crates migrate, a
-/// `&'static str`, whose reading comes back as the bare
-/// [`Indeterminate`].
+/// comes back as its [`Escalation`], or a [`Handed`] one, whose reading
+/// comes back as the bare [`Indeterminate`]. Text is neither.
+///
+/// ```compile_fail,E0277
+/// let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+/// let _ = geom_core::k_stats::decide("a_name", geom_core::Margin::of(1.0), band);
+/// ```
 pub trait Names: Copy {
     /// What the door returns for an undecided reading.
     type Escalation: Copy;

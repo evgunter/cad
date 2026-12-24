@@ -526,6 +526,18 @@ onto its own decision. The text `<crate>::<Enum>::<Variant>` is derived
 from the type, is written only where a decision leaves the process, and
 routes nothing.
 
+**A decide door takes a decision and never text**, so a name no module
+declares does not compile. Where the question is the caller's own, or is
+read back from an earlier verdict, the door is handed the erased token as
+`geom_core::Handed` and returns the bare `Indeterminate`.
+
+**The key is held by the escalation, not by what is built from it.**
+`Indeterminate` has public fields, so one can be written by hand under a
+decision no door took. `topo::BooleanError::Escalated` also has public
+fields: a Boolean site can state an escalation under a question other than
+the one its reading was decided under, and nothing refuses it
+(`work/ciw/census-a-witness-yields-its-own-decision.md`).
+
 `Indeterminate` carries data and no recourse. The site that knows the
 decision adds the one ending.
 
