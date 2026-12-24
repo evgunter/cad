@@ -151,9 +151,11 @@ its state on the row (`= t`, `5..20 mm`).
   If the document comes to accept it, the line under the field says that
   it is not entered yet, and Enter enters it.
 - **A count is a whole number.** One typed with a fraction is refused, and
-  never cut to the whole number under it. `2.0` is `2`. *Not yet* in a
-  form's own count, as which copy of a pattern to read
-  ([its row](../../work/ux/a-count-in-a-form-cuts-its-fraction.md)).
+  never cut to the whole number under it. `2.0` is `2`. A form's own
+  count, as which copy of a pattern to read, is the same: it reads `1 + 1`
+  as `2`, holds a number and so reads no variable, and refuses a number
+  past its ends as well. A form is not committed over a count whose field
+  shows text that it refused.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -229,7 +231,17 @@ evaluation.
 **An instance wears `↻`** where its part's file holds another version
 than the one that it pins. **Accept updated version** moves every
 instance of that part, as one undo step. Until then the pinned version
-is drawn. The folder is read again on open, save, **Add part…**,
+is drawn. **The toolbar says so too, once for a part and with the
+accept beside it**, since a node may be off the picture or in a graph
+nobody has open: the part's file, how many copies, and what is so. It
+stands ahead of the reads, so the accept is in view whatever else the
+row says, and while the pointer rests on the row its coming or going
+moves nothing there.
+It says a part drawn from its kept version whose own file is gone or
+does not open in the same place, naming a copy where no file is left to
+name. Neither is an error: what is drawn is what the document pins. It
+says the parts this document adds, and not the parts of those, which
+are for their own documents to accept. The folder is read again on open, save, **Add part…**,
 **Rescan**, **Re-evaluate**, an insert and an accept, and wherever an
 evaluation finds a file that disagrees.
 
@@ -753,6 +765,12 @@ enough to fillet against would make the profile a speck. With nothing
 drawn, or one point, it frames the origin or the point at a default
 size. That is no error.
 
+**A part just added shows whole.** Where the picture cuts it, the camera
+draws straight back until it does not (`Camera::drawn_back_to_show`):
+its target and its angle stay, so what was in the middle still is. Where
+the part shows already the camera does not move. An undo or a redo that
+brings one back moves nothing.
+
 ## What the chrome says
 
 ### Two axes: which channel, and what retires it
@@ -767,8 +785,8 @@ state is a strong sign, and does not decide it. `frame`'s header has the
 hard cases.
 
 **Each carries its `Subject`**: the stream of events whose next event
-makes it the wrong answer, as the camera, the cursor, the document or
-the picture. The subject never decides the channel. A message is stored,
+makes it the wrong answer, as the camera, the cursor, the document, the
+picture or a drag's moves. The subject never decides the channel. A message is stored,
 so the chrome retires it: on the next event of its subject, or, whole,
 on the next act that the document accepts. A badge goes when what it
 reads does.
@@ -788,7 +806,7 @@ only `PrefsStore` value — three places read it, all in `app.rs`.
 `Actionable`), perhaps a detail for the hover, and what a click does.
 Each is a function of the value that it reads, so its silence can be
 tested. **The population is every
-`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve. The checks badge is
+`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — thirteen. The checks badge is
 always there. It counts the requirements that are not met before the
 findings, and is loud exactly while one is broken: the author asked for
 something, and the part does not have it. No finding makes it loud,
