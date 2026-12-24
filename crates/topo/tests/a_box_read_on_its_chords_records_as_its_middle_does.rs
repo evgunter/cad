@@ -1,7 +1,7 @@
 //! **Which line a straight edge is read on asks no other question.** An
 //! edge is read along its two planes' direction where that joins its
 //! vertices to rounding, and along its chord otherwise, and that pick is off
-//! the record (ledger row F63). So a box that cannot show the miss reads a
+//! the record (ledger row F64). So a box that cannot show the miss reads a
 //! chord where the build at its middle reads the planes, and the two must
 //! still record the same decisions.
 //!

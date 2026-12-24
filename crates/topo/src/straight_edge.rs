@@ -15,7 +15,7 @@
 //! edges as well, and have no direction to give one.
 //!
 //! **It is taken only where it joins the two vertices to rounding**
-//! ([`geom_brep::line_along`], ledger row F63). Two planes that cross at a
+//! ([`geom_brep::line_along`], ledger row F64). Two planes that cross at a
 //! small angle can have a line that passes an edge's vertices within the
 //! band's zero and no closer. That edge is read on its chord.
 //!
