@@ -43,8 +43,9 @@
 //!   ONLY the middle placement moves — driving the bulge to
 //!   half-width 1.853 at 38.5% of height: silhouette-obvious. Rendered
 //!   `LOFT_PAIR_GAP` along +x of its twin by `transform_rigid` on the
-//!   BUILT body — the walls are described NURBS nets, which the rigid
-//!   map carries by their control points.
+//!   BUILT body — the curved walls are described NURBS nets, which the
+//!   rigid map carries by their control points, and the flat ones are
+//!   planes, carried by their frames.
 //! - `s_duct` — standalone since montage-v2 (Ev, #218 follow-up:
 //!   the S SOLID is two glued partial revolves, shape for shape, so
 //!   as a cell it demonstrated the one-op path, not an unreachable
@@ -650,9 +651,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             .expect("the non-uniform loft builds")
             .body;
     // The pair is placed the way a user places anything: BUILD the
-    // body where its sections are authored, then MOVE it. The walls
-    // are described NURBS nets and `transform_rigid` maps them by
-    // their control points, so the rendered solid is the exact image
+    // body where its sections are authored, then MOVE it. The curved
+    // walls are described NURBS nets, which `transform_rigid` maps by
+    // their control points, and the flat ones are planes, so the rendered solid is the exact image
     // of the one every derivation below is stated about — the
     // placement is not part of the shape.
     let nonuniform = pncad::topo::transform_rigid(
@@ -826,8 +827,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     polyline quad sections — squares at the ends, a trapezoid between \
                     — skinned at v-degree 2. The middle section is NOT an affine image \
                     of the squares (affine maps preserve parallelism; the trapezoid has \
-                    a non-parallel pair), so the four walls are genuinely curved NURBS \
-                    patches, not ruled strips. LEFT: placements z = 0/1/2. RIGHT: the \
+                    a non-parallel pair), so the two side walls are genuinely curved \
+                    NURBS patches, not ruled strips; the front and back walls stay \
+                    flat, and are planes. LEFT: placements z = 0/1/2. RIGHT: the \
                     SAME sections, the SAME 2 m height, and ONLY the middle placement \
                     moved, to z = 0/0.15/2 — the degree-2 skin interpolates through the \
                     crowded spacing and OVERSHOOTS, bulging to half-width 1.853, wider \
@@ -852,8 +854,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  measured: the degree-2 skin through sections at (0, 1/2, 1) is the \
                  quadratic Lagrange interpolant, corner paths S + lambda(v)*D with \
                  lambda = 4v(1-v), z = 2v exactly, each slice a trapezoid of area \
-                 4 + 2*d*lambda (d = 0.375) -> V = 8 + 8d/3 = 9 m^3 exactly; the walls \
-                 RENDER through the trimmed-face NURBS tessellation lane (the M6-3 \
+                 4 + 2*d*lambda (d = 0.375) -> V = 8 + 8d/3 = 9 m^3 exactly; the \
+                 curved walls RENDER through the trimmed-face NURBS tessellation lane (the M6-3 \
                  frontier's second half).\n   \
                  [nonuniform_loft] the scene LEADS the corpus since montage-v2 (the \
                  s_duct/lily precedent) — the corpus fixture keeps z = 0/1/3 \
@@ -879,7 +881,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  ulp off 1.0 on non-uniform spacings and refuse at assembly (#207); \
                  BUILT at the origin like its twin and then MOVED {LOFT_PAIR_GAP} m \
                  along +x by transform_rigid, which maps the described NURBS walls by \
-                 their control points (knots and weights untouched), so the rendered \
+                 their control points (knots and weights untouched) and the flat walls \
+                 by their frames, so the rendered \
                  solid is the exact image of the body every number above is stated \
                  about.\n   \
                  [twisted_loft] the prism's sections at the prism's placements (the \

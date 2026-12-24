@@ -612,8 +612,23 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
         1,
         tol(),
     );
+    let sides = sides.err().expect("a turn of three widths is not decided");
     assert!(
-        sides.is_err(),
-        "side by side: a turn of three widths is not decided"
+        matches!(
+            sides,
+            LoftError::SliverSeam {
+                loop_index: 0,
+                segment: 1,
+                sub_arc: 0,
+                slab: 0,
+                ..
+            }
+        ),
+        "side by side: {sides:?}"
+    );
+    let said = sides.to_string();
+    assert!(
+        said.contains("wall that starts at") && said.contains("the wall that ends there"),
+        "both walls are named: {said}"
     );
 }
