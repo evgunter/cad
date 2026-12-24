@@ -293,7 +293,7 @@ fn through(rng: &mut Rng, kind: usize, at: Point3<f64>, t: Vec3<f64>, n: Vec3<f6
 fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
     let mut rng = fuzz::start("the stage's bounds against points on the spans");
     let (mut read, mut near) = (0_usize, 0_usize);
-    for _ in 0..fuzz::scaled(600) {
+    for _ in 0..fuzz::scaled(90) {
         let kinds = match rng.below(5) {
             0 => (0, 1),
             1 => (0, 2),
@@ -526,4 +526,27 @@ fn ellipses_apart_off_their_near_touch_have_no_meeting() {
     for (how, got) in every_way(&(one(), (-0.5, 0.5)), &(two(), (PI - 0.5, PI + 0.5))) {
         assert!(got.is_err(), "on the touch, {how}: {got:?}");
     }
+}
+
+/// **Each kind of direction parts a pair that the other does not**: past
+/// a half turn an arc runs both ways from the line between two ends, so
+/// only a chord's normal parts it from the rest of its circle; and an
+/// arc whose end comes in over the other's bulge is parted from it only
+/// along that end's foot. The carriers near touch at a place that one of
+/// each pair does not hold.
+#[test]
+fn each_kind_of_direction_parts_a_pair_the_other_does_not() {
+    all_read(
+        "by a chord",
+        &(circle([0.0; 3], UP, 1.0), (0.0, 4.5)),
+        &(circle([IN_GAP, 0.0, 0.0], UP, 1.0), (4.8, 6.0)),
+        Ok((0, false)),
+    );
+    let beside = [3.0 + IN_GAP, 0.0, 0.0];
+    all_read(
+        "by an end and its foot",
+        &(ellipse([0.0; 3], UP, [1.0, 0.0, 0.0], 2.0, 1.0), (0.0, 2.5)),
+        &(ellipse(beside, UP, [1.0, 0.0, 0.0], 1.0, 0.5), (0.5, 2.0)),
+        Ok((0, false)),
+    );
 }

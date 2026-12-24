@@ -22,10 +22,10 @@ pair then escalates as it did before, on the ellipse arm's row
 (`EdgePairPose::CoplanarSubSide`). It never answers wrongly.
 
 **The witness**, at ε = 10⁻⁹ and K = 10, in `z = 0`: the unit circle
-about the origin over `(π/2 + 0.3, 5π/2 − 0.3)`, and the ellipse of
-semi-axes `0.5` along `x` and `0.3` along `y` about
-`(0, 0.7 − 5.5·10⁻⁹)` over `(π, 2π)`. They come within the band's gap at
-`(0, 1)`, which neither span holds.
+about the origin over `(3, 7)`, and the ellipse of semi-axes `0.5` along
+`x` and `0.3` along `y` about `(0, 0.7 − 5.5·10⁻⁹)` over `(2, 5)`. The
+curves come within the band's gap at `(0, 1)`, which neither span holds.
+The spans are about 0.66 m apart, and the pair escalates.
 
 ## How often
 
