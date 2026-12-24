@@ -68,6 +68,7 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::TouchSheetsRead::Part.erased(),
     topo::TouchSheetsRead::Straddle.erased(),
     topo::ReduceUnraisedRead::SplineSheetOffCarrier.erased(),
+    topo::ReduceUnraisedRead::PieceMidpointAtEnd.erased(),
     topo::ConeNappeRead::Own.erased(),
     topo::SectorUnaskedRead::DividerSection.erased(),
     topo::DeclaredSectorRead::BoundSideOfLocus.erased(),

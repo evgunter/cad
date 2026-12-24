@@ -12,10 +12,10 @@ use super::super::{
     Piece, Presentation, Presented, Rim, Side, Surface, Unpresented, Use, VertexKey, Zero, at,
     between_splines, closing_crease, mid, second_order_edge,
 };
-use super::{Beside, JetFrame, Quadric, SplineRect, parted, parted_at};
+use super::{Beside, Quadric, SplineRect, parted, parted_at, world};
 
 /// `f`'s coefficients: `f = Σ c[i][j]·xⁱ·yʲ`.
-type Height = [[f64; 4]; 4];
+pub(in crate::injective) type Height = [[f64; 4]; 4];
 
 /// `κ·x²/2`, a wall of curvature `κ` across the edge.
 fn bent(kappa: f64) -> Height {
@@ -25,13 +25,13 @@ fn bent(kappa: f64) -> Height {
 }
 
 /// `c` with `value` added to the coefficient of `xⁱ·yʲ`.
-fn with(mut c: Height, (i, j): (usize, usize), value: f64) -> Height {
+pub(in crate::injective) fn with(mut c: Height, (i, j): (usize, usize), value: f64) -> Height {
     c[i][j] += value;
     c
 }
 
 /// The pose every wall is read in: as written, and turned and moved.
-fn poses() -> [Affine3<f64>; 2] {
+pub(in crate::injective) fn poses() -> [Affine3<f64>; 2] {
     let axis = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
     [
         Affine3::identity(),
@@ -46,7 +46,7 @@ fn knots(values: Vec<f64>, degree: usize) -> Knots<Interval> {
 /// **The graph of `c` over the unit square as a bicubic patch**, exact but
 /// for the control points' rounding: a power's Bernstein coefficients of
 /// degree 3 are `C(k, i)/C(3, i)`.
-fn wall(c: &Height, pose: &Affine3<f64>) -> Surface<Interval> {
+pub(in crate::injective) fn wall(c: &Height, pose: &Affine3<f64>) -> Surface<Interval> {
     wall_within(c, pose, 0.0)
 }
 
@@ -117,7 +117,11 @@ fn swept(x: [f64; 4], z: [f64; 4], pose: &Affine3<f64>) -> Surface<Interval> {
 }
 
 /// A spline surface of `u` knots `u`, bicubic in `v` over `[0, 1]`.
-fn net(u: Vec<f64>, degree: usize, points: Vec<Point3<Interval>>) -> Surface<Interval> {
+pub(in crate::injective) fn net(
+    u: Vec<f64>,
+    degree: usize,
+    points: Vec<Point3<Interval>>,
+) -> Surface<Interval> {
     let weights = vec![at(1.0); points.len()];
     let v = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
     Surface::Nurbs(std::sync::Arc::new(
@@ -600,11 +604,7 @@ fn an_edges_height_is_read_from_where_the_separator_was_chosen() {
 /// derivative the gradient's own turn.
 #[test]
 fn the_quadrics_value_and_derivatives_are_one_functions() {
-    let world = JetFrame::about(
-        Point3::origin(),
-        Vec3::new(0.0, 0.0, 1.0),
-        Vec3::new(1.0, 0.0, 0.0),
-    );
+    let world = world();
     let psi = Quadric {
         frame: world,
         tt: at(0.7),

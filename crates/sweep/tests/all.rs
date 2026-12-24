@@ -154,6 +154,8 @@ mod a_finished_revolved_body_moved_rigidly_stays_finished;
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
 mod a_flat_frustum_revolves;
+#[path = "a_flat_on_a_round_rimmed_disc_moves.rs"]
+mod a_flat_on_a_round_rimmed_disc_moves;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
@@ -222,6 +224,8 @@ mod a_pins_gate_decides_over_a_box;
 mod a_pits_apex_in_the_cut;
 #[path = "a_plane_across_a_one_face_wall.rs"]
 mod a_plane_across_a_one_face_wall;
+#[path = "a_plane_across_a_spline_wall_is_read_along_their_edge.rs"]
+mod a_plane_across_a_spline_wall_is_read_along_their_edge;
 #[path = "a_plane_along_an_elliptic_cut.rs"]
 mod a_plane_along_an_elliptic_cut;
 #[path = "a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling.rs"]
