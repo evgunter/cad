@@ -45,7 +45,7 @@ witness is
 `sweep::all a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form`.
 It shows only once PR 9422's `Form::Cap` lands. Before that, the same
 fixture refuses earlier, on its plane cap against the torus
-(`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
+(`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`, closed).
 
 Measured on main + `embedgate/gate` + PR 9422 (dev, local). The
 fixture's cut (`less`, the torus `(2, ½)` less the notch box) refuses

@@ -25,7 +25,8 @@
 //!    below the coincidence threshold (`|m| > ε / 10²`). **The zero
 //!    arm is a tally, not a finding** ([`zero_arm_usage`]): the CLI
 //!    prints how much of ε each such predicate uses, per file, and
-//!    fails nothing on it. The definite arm gates.
+//!    fails nothing on it; a zero past ε is a claim held on its allowed
+//!    side, and is not tallied. The definite arm gates.
 //! 3. **Below the baseline floor** — a definite non-zero margin
 //!    smaller than [`BASELINE_FLOOR_MARGIN`], the bottom edge of the
 //!    committed baseline's ε-INDEPENDENT distribution (see "Threshold
@@ -556,10 +557,20 @@ impl core::fmt::Display for Reason {
 /// on a metre-scale scene. Its usage of ε is a fact about the scene and
 /// the ε row, so the CLI prints it ([`Scan::zero_arm`]) and fails
 /// nothing on it. Rule (2)'s definite arm is a [`Reason`] and gates.
+///
+/// **A zero past `band_zero` is no reading of ε**, and is left out. Only
+/// a claim on a bound makes one (`geom_core`'s `decide_bound`): a margin
+/// between ε and K·ε on the allowed side holds its claim, and a claim's
+/// band stands on the failing side alone, so nothing was near a threshold
+/// there and no K moves the answer. Every other zero is `|m| ≤ band_zero`
+/// by the classifier. The row still counts in [`Scan::scanned`].
 #[must_use]
 pub fn zero_arm_usage(margin: f64, band_zero: f64, outcome: &str) -> Option<f64> {
     let m = margin.abs();
-    (outcome == "zero" && band_zero >= AMBIENT_BAND_MIN && m > band_zero / PROXIMITY_FACTOR)
+    (outcome == "zero"
+        && band_zero >= AMBIENT_BAND_MIN
+        && m > band_zero / PROXIMITY_FACTOR
+        && m <= band_zero)
         .then(|| m / band_zero)
 }
 

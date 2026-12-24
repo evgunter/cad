@@ -2,8 +2,9 @@
 id: a-moved-lofts-top-rim-refuses-its-at-rest-certificate
 kind: issue
 title: A shelled loft's top rim fails its at-rest plane x fit certificate at 1e-6: the degree-1 33-foot chart image's chord error is limb 2
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-wall-seam-between-two-fits-has-no-section]
@@ -59,3 +60,7 @@ band, read by the trace, the mint and rest alike. This row's
 measurements were taken on the deleted image and have not been taken
 again; it stays open until they are, or until its "done when" is read
 against the new image.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The degree-1 image this row measured is deleted (PR 7537), and the rim now certifies at rest. `shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three` (`crates/sweep/tests/encl_curved_loft_shell.rs`) shells the same `twisted_loft(0.3)` at 1e-6 and at the default ε and accepts only `VolumeUncomputable` findings on the assembled solid: every rim is past its certificate. What refuses next is the volume of a fitted face, which is QUAD's (`a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image`).
