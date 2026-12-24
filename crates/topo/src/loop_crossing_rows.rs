@@ -431,6 +431,90 @@ fn a_shared_run() {
     );
 }
 
+/// Redraws `edge`, a chord from `from` to `to` on the chart `chart` of the
+/// `z = 0` plane, on a spline along it: an edge the arm does not read.
+fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) {
+    let (from, to) = crate::query::edge_ends(body, edge);
+    let [p, q] =
+        [from, to].map(|v| body.linked_vertex_point(v, crate::EntityId::Edge(edge), "end"));
+    let geom::Surface::Plane { frame } = body.get_surface(chart).unwrap() else {
+        unreachable!("a planar chart")
+    };
+    let basis = || geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+    let poles = [p, p + (q - p) * 0.5, q];
+    let images = poles.map(|p| {
+        let (u, v) = frame.in_plane(p);
+        geom_core::Point2::new(u, v)
+    });
+    let carrier = geom::NurbsCurve3::new(basis(), poles.to_vec(), vec![1.0; 3]).unwrap();
+    let image = geom::NurbsCurve2::new(basis(), images.to_vec(), vec![1.0; 3]).unwrap();
+    body.set_edge_curve(
+        edge,
+        geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Chart {
+                surface: chart,
+                image: Some(Box::new(geom_brep::Pcurve::General(std::sync::Arc::new(
+                    image,
+                )))),
+                wrap: false,
+                declared: None,
+            },
+            carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)),
+            param_start: 0.0,
+            param_end: 1.0,
+        },
+        tol(),
+    )
+    .unwrap();
+}
+
+/// **A run beside an end left in band is undecided**: two arcs of the unit
+/// circle, the one over `(0, 4)` and the other back from just short of a
+/// turn to `3`, touch along `(3, 4)` and at the circle's start. With the
+/// second starting five zeros short of there, whether they touch there is
+/// undecided. The run does not answer it: another member may cross there.
+/// The two edges beside that place then lie on splines, which the arm does
+/// not read, so no other pair says so. Red where the end beside a run is
+/// passed over.
+#[test]
+fn a_run_beside_an_end_in_band() {
+    let at = |t: f64| (t.cos(), t.sin());
+    for (short, open) in [(0.0, false), (5.0, true)] {
+        let far = 2.0 * PI - short * tol().eps();
+        let outline = [
+            at(0.0),
+            at(4.0),
+            (0.0, -0.3),
+            at(far),
+            at(3.0),
+            (-2.0, 1.0),
+            (-2.0, 3.0),
+            (3.0, 3.0),
+            (3.0, 0.0),
+        ];
+        let arcs = [
+            (0, circle(0.0, 1.0, true, 1.0), (0.0, 4.0)),
+            (3, circle(0.0, 1.0, false, 1.0), (-far, -3.0)),
+        ];
+        let (mut body, _, e) = sheet(&outline, &arcs);
+        for edge in [e[2], e[8]].into_iter().filter(|_| open) {
+            let he = body.get_edge(edge).unwrap().he_plus;
+            let face = body.face_of_half_edge(he).unwrap();
+            let chart = body.get_face(face).unwrap().surface;
+            splined_chord(&mut body, edge, chart);
+        }
+        let label = format!("{short} zeros short");
+        if open {
+            undecided(&label, &body, &[e[0], e[3]].map(Cell::Edge), |why| {
+                matches!(why, SelfMeetingUnread::Escalated(_))
+            });
+        } else {
+            let (words, _) = arm(&body);
+            assert_eq!(words, vec![], "{label}: a touch is no refusal");
+        }
+    }
+}
+
 /// **A run along which the two edges tilt** within the band's zero: an
 /// arm's foot, `0.4` zeros over the slab's top at one end and as far under it
 /// at the other, a millimetre long and a metre. The slab's top runs on past
