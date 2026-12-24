@@ -1480,11 +1480,11 @@ mod tests {
     /// is inside every operation's domain, and none elsewhere**: over `x`
     /// in `[1, 3]`, `x − x/2` holds the value `[−½, 5/2]`, so
     /// `1/(x − x/2)` and `√(x − x/2)` read no valid value, while every
-    /// member has its number, `2/x` and `√(x/2)`. `√x` over `[−1, 1]` is
-    /// undefined at half its members, so its bracket would be another
-    /// function's. Red where an invalid value declines, or where its
-    /// expression is read as a valid value's ([`Domain::Held`]); and,
-    /// across a moved bracket, without the moved guard.
+    /// member has its number, `2/x` and `√(x/2)`. Over `[−1, 1]`, `√x` is
+    /// undefined at half its members and `x/x` at zero. Red where an
+    /// invalid value declines; where its expression is read as a valid
+    /// value's ([`Domain::Held`], `√x`); where its normal form answers for
+    /// it (`x/x`); and, across a moved bracket, without the moved guard.
     #[test]
     fn an_invalid_values_bracket_is_its_expressions_where_that_is_defined() {
         use crate::real::CertifiedEnclosure as _;
@@ -1522,8 +1522,22 @@ mod tests {
             });
             assert_eq!(moved, None, "{what}: across a moved bracket");
         }
-        let (undefined, _) = shipped(|| param("x", -1.0, 1.0).sqrt().door_bracket());
-        assert_eq!(undefined, None, "√x where some members have none");
+        // Undefined at some member: `√x`'s range inside its domain is
+        // `[0, 1]`, and `x/x`'s normal form is 1, a bracket each that some
+        // member does not have.
+        let undefined: [(&str, Expr); 2] = [("√x", |x| x.sqrt()), ("x/x", |x| x / x)];
+        for (what, f) in undefined {
+            let ((form, got), _) = shipped(|| {
+                let y = f(param("x", -1.0, 1.0));
+                let form = SESSION.with(|s| {
+                    let mut slot = s.borrow_mut();
+                    form_enclosure(slot.as_mut().expect("a session"), y.node())
+                });
+                (form, y.door_bracket())
+            });
+            assert!(what != "x/x" || form.is_some(), "{what}: the form encloses");
+            assert_eq!(got, None, "{what}: some member has none");
+        }
     }
 
     /// **A first bracket over a parameter minted bare is a move**: `x`
