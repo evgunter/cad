@@ -504,10 +504,12 @@ Nothing dispatched.
   the time in one read of a wall's least stretch that walks the whole net.
 - 2026-12-24 — **Walls are picked by how they lean** (PR 10206,
   `3ca1894142`): the lean selector is on main.
-- 2026-12-24 — Main overflows the stack of
-  `a_range_over_a_boolean_leaves_room_on_the_smallest_stack` at
-  `a3dcbbe94e`. I am finding which merge did it, since PR 10322 is one that
-  could have.
+- 2026-12-24 — `a_range_over_a_boolean_leaves_room_on_the_smallest_stack`
+  overflows in a plain local `cargo nextest` run, on every main since it
+  landed, because it measures `opt-level` 1 and a local run builds the
+  libraries at 0. It is no red. A test that measures the machine is run as
+  `ci.yml` builds it (`CARGO_PROFILE_DEV_OPT_LEVEL=1` and the lines beside
+  it).
 - 2026-12-24 — **A 20-turn M6 tap cuts in 1.1 s and a die in 1.4 s**
   (PR 10724), at 24 start angles, both hands and a leaning axis. A shank of
   the thread's own radius still refuses, so the coaxial cylinder is P0 and
