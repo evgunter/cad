@@ -1969,7 +1969,12 @@ mod composed {
                         Across::drafting(landed.0, &tool.clicked(landed.0, &over))
                     }),
                 ),
-                (None, None) => (None, None),
+                (None, None) => (
+                    tools
+                        .repick()
+                        .and_then(|tool| Across::pulling(landed.0, tool)),
+                    None,
+                ),
             };
             // The plane held already is drawn as held.
             let clicked = clicked
@@ -2036,11 +2041,30 @@ impl Across {
         Some(Self {
             plane: tool.neutral()?,
             arrow: tool.sense(),
-            body: tool.on().map(|on| {
-                let (at, port) = crate::world::seat_read(doc, on.node(), Some(on.body()));
-                (on.node(), crate::seats::Output::named(port).read(at))
-            }),
+            body: tool.on().map(|on| Self::whole(doc, on)),
         })
+    }
+
+    /// The face a draft's pull runs into, held to re-pick it; `None` at any
+    /// other slot, and while none is held.
+    fn pulling(doc: &Doc<ProfileProgram>, tool: &crate::combine::RepickTool) -> Option<Self> {
+        let face = (tool.slot() == pncad::document::OperandSlot::Pull)
+            .then(|| tool.face())
+            .flatten()?;
+        Some(Self {
+            plane: crate::session::ToolPlane::Face(face.clone()),
+            arrow: crate::session::PullSense::IntoTheFace,
+            body: Some(Self::whole(doc, crate::nodes::PickedEntity::on(face))),
+        })
+    }
+
+    /// The drawn body `on` as [`marks::plane_across`] takes one.
+    fn whole(
+        doc: &Doc<ProfileProgram>,
+        on: crate::nodes::DrawnBody,
+    ) -> (RecipeNodeId, pncad::document::Operand) {
+        let (at, port) = crate::world::seat_read(doc, on.node(), Some(on.body()));
+        (on.node(), crate::seats::Output::named(port).read(at))
     }
 }
 

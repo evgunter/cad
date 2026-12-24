@@ -6413,25 +6413,7 @@ impl DocSession {
         // canonical form is what makes two recipes over the same edges
         // bit-identical, and `persist`'s strict door treats a
         // non-canonical set on the wire as a corrupt file.
-        // A pick on a copy is read on that copy (Ev, PR 6353), under the
-        // names it carries verbatim from its body; any target is read as
-        // the body it defines: a revolve's body, not its axis.
-        let doc = self.committed_doc();
-        let read = as_body(doc, target.into());
-        // A family is read at the one member the picks name
-        // (`picked_selection`), so the gate takes a family here too.
-        if !admits_read(doc, &read, NodeKindWanted::Instances) {
-            match read {
-                // A node with no body output: the kind gate's own refusal.
-                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
-                _ => self.require_read(&read, NodeKindWanted::Body)?,
-            }
-        }
-        let takeover = self.takeover(&read)?;
-        let (body, selection) = picked_selection(doc, self.evaluation(), read, selection)
-            .ok_or_else(|| Refusal::PickedMember {
-                node: doc.spoken(target),
-            })?;
+        let (body, selection, takeover) = self.picked_on(target, selection)?;
         let node = match kind {
             BlendKindChoice::Fillet => Node::fillet(body, size, selection),
             BlendKindChoice::Chamfer => Node::chamfer(body, size, selection),
@@ -6491,8 +6473,10 @@ impl DocSession {
 
     /// **The body an insert over picked entities reads, and their names
     /// there** ([`picked_selection`]): `target` read as the body it
-    /// defines and gated by kind, a family among them, since the names may
-    /// pick one member. With it, what the insert takes over.
+    /// defines (a revolve's body, not its axis) and gated by kind, a family
+    /// among them, since the names may pick one member. A pick on a copy is
+    /// read on that copy (Ev, PR 6353), under the names it carries verbatim
+    /// from its body. With it, what the insert takes over.
     fn picked_on(
         &self,
         target: RecipeNodeId,

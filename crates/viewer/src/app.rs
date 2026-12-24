@@ -32099,8 +32099,8 @@ mod properties_pane_tests {
         }
     }
 
-    /// **The plane a split or a mirror takes, drawn**: across the body it is
-    /// taken for, held and before the click.
+    /// **The plane a split, a mirror or a draft takes, drawn**: across the
+    /// body it is taken for, held and before the click.
     mod plane_marks {
         use super::*;
         use crate::marks::EdgeLane;
@@ -32229,6 +32229,38 @@ mod properties_pane_tests {
                 );
                 assert!(normal.z > 0.0 && normal.x.hypot(normal.y) < 1.0e-6);
             }
+        }
+
+        /// **A draft's arrow is its pull**: into the body drafted from its own
+        /// face, hovered and held, and along the normal of a face of another
+        /// body, once a wall says which body is drafted.
+        ///
+        /// *Red if* the arrow is the plane's normal whatever is drafted, so
+        /// that the walls close in the way it does not point.
+        #[test]
+        fn a_drafts_arrow_is_its_pull() {
+            let (doc, [block, boss]) = bossed();
+            let mut driven = shown(doc, ToolKind::Draft);
+            let up = |driven: &Driven, lane| drawn(driven, lane).expect("drawn").1.z > 0.0;
+            let pos = window_pos_of(&driven, [0.0, 0.0, TOP]);
+            driven.hovered(pos);
+            assert!(!up(&driven, EdgeLane::OfferedFirst), "hovered");
+            driven.click_at(pos);
+            assert!(!up(&driven, EdgeLane::GivenFirst), "held");
+            assert_across(&driven, EdgeLane::GivenFirst, boss, "the boss's");
+
+            let wall = {
+                let mut face = top_of(&driven, block);
+                let run = driven.app.session.evaluation().expect("landed");
+                face.name = pncad::select::all_faces(run, face.name.node)
+                    .into_iter()
+                    .find(|name| matches!(name.path[..], [pncad::select::RoleSeg::Lateral(_)]))
+                    .expect("a side");
+                face
+            };
+            driven.select(Selection::Face(wall));
+            assert!(up(&driven, EdgeLane::GivenFirst), "off the block's");
+            assert_across(&driven, EdgeLane::GivenFirst, block, "the block's");
         }
 
         /// **The hover draws the plane the click then holds**, for the body

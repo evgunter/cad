@@ -37,9 +37,11 @@
 //! appended in skin order, said as [`Seat::LoftSection`]; it waits on
 //! [`SeatError::Empty`] while it holds none and [`SeatError::OnlyOne`]
 //! while it holds one. The shell tool's body is [`Seat::ShelledBody`],
-//! held beside an ordered list of its faces (`crate::shelltool`); it
+//! held beside an ordered list of its faces (`crate::facelist`); it
 //! waits on [`SeatError::Empty`] for the body alone, since a shell
-//! opening no face is the sealed hollow.
+//! opening no face is the sealed hollow. The draft tool's is
+//! [`Seat::DraftedBody`], held the same way beside its walls, and it waits
+//! on [`SeatError::NoFace`] for one.
 //!
 //! # The picks are ROLES
 //!
