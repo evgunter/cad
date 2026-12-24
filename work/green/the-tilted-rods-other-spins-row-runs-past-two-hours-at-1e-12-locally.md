@@ -92,7 +92,8 @@ Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GRE
 `sectarms/guard-two-implicit-faces` builds the poses that the row refused,
 and splits it: `a_rod_whose_seam_crosses_the_lens_builds_under_every_op`,
 `a_steeper_rod_…`, `the_steepest_rod_…` and
-`the_lens_beside_the_rods_seam_refuses_every_op`. At opt 1 on a loaded
-4-core box at 1e-12 each took 600 to 1300 s (the second alone 1294 s), so a
-shard can now carry them apart. All four are on the slow list and are
+`the_lens_beside_the_rods_seam_refuses_every_op`. At opt 1 on a 4-core
+box at 1e-12, side by side, they took 2753, 1263, 1281 and 753 s, so the
+first is still a shard's longest and could be split by spin. All four are on
+the slow list and are
 started early under the ci profile.
