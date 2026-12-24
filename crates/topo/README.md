@@ -51,7 +51,7 @@ Each module's header has its own rules and what it does not do yet.
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
-| The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_reach.rs` |
+| The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
 | A cell of a chart against a face | `cell_region.rs`, `pcurves/tier3.rs` |
@@ -783,7 +783,10 @@ it.
 - The rest is what the lower orders leave, which are zero only as well
   as the stored data is. The most by which it can win is one distance,
   and is conceded within ε. At second order that is the **depth**: (the
-  first derivative left over)² ÷ (2 × the least second derivative).
+  first derivative left over)² ÷ (2 × the least second derivative). Only
+  a first derivative that runs against the second can win. Between two
+  spline faces it is read so, and elsewhere by its size, which is no
+  less.
 - The error of the shared vertex or edge itself is held within ε
   separately.
 - Orders one and two are read. *Not yet*: a contact of order three
