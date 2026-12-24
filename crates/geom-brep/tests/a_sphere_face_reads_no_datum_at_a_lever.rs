@@ -8,9 +8,9 @@
 //! The faces here are caps of height `1e-2` to `1e-8` of the radius,
 //! caps and rings beside a chart pole, metre patches bounded by tilted
 //! circles on spheres of radius 10 m to 200 km, a patch with a small
-//! hole, and faces that span a share of their sphere. Each is read at
-//! home, its middle at the world origin, and again turned 1.3 rad about
-//! `(1, 2, 3)` and moved 600 m. The references are 50-digit mpmath
+//! hole, patches a micron wide, and faces that span a share of their
+//! sphere. Each is read at home, its middle at the world origin, and
+//! again turned 1.3 rad about `(1, 2, 3)` and moved 600 m. The references are 50-digit mpmath
 //! readings of each face's stored record
 //! (`scripts/oracles/sphere_face_mpmath.py`). Read as `R·Area + c·A⃗`, the
 //! shape term of a cap `1e-8` of its radius high missed by more than its
@@ -24,7 +24,7 @@ use core::f64::consts::TAU;
 use geom::{Curve3, Surface};
 use geom_brep::FaceSense;
 use geom_brep::props::{
-    FaceContribution, LoopEdge, curved_face_loops, loop_vector_area, loops_anchor, sphere_offset,
+    FaceContribution, LoopEdge, curved_face_loops, loop_vector_area, loops_anchor,
     state_vertex_points,
 };
 use geom_core::test_support::RawEnds as _;
@@ -63,13 +63,24 @@ enum Shape {
     /// A metre square of four arcs whose planes lean these angles off
     /// their great circles.
     Patch([f64; 4]),
-    /// That patch with a round hole of this radius (m) in its middle.
-    Holed([f64; 4], f64),
+    /// A square of this side (m) with those leans.
+    Chip([f64; 4], f64),
+    /// That square with a round hole of this radius (m) in its middle.
+    Holed([f64; 4], f64, f64),
     /// The belt a metre wide about a great circle, two whole rims.
     Belt,
+    /// A cap this share of the radius high whose rim is stored [`OFF`]
+    /// farther from the centre along every ray.
+    Grown(f64),
+    /// The same with its rim's plane [`OFF`] farther along its axis, and
+    /// its radius as it was.
+    Raised(f64),
 }
 
-use Shape::{Belt, Cap, CapByPole, Holed, Patch, Ring};
+use Shape::{Belt, Cap, CapByPole, Chip, Grown, Holed, Patch, Raised, Ring};
+
+/// How far off its sphere a stood-off rim is stored: inside [`band`].
+const OFF: f64 = 3e-10;
 
 const LEANS: [f64; 4] = [0.0, 0.5, -0.7, 0.2];
 
@@ -110,10 +121,16 @@ impl Ball {
     /// The whole circle at angular radius `th` about `d`, run
     /// counterclockwise about it where `forward`.
     fn rim(&self, th: f64, forward: bool) -> Vec<LoopEdge<f64>> {
+        self.circle(self.r * th.cos(), self.r * th.sin(), forward)
+    }
+
+    /// The whole circle of this radius about `d`, its plane this far
+    /// along it, run counterclockwise about it where `forward`.
+    fn circle(&self, along: f64, radius: f64, forward: bool) -> Vec<LoopEdge<f64>> {
         let circle = Curve3::circle(
-            self.c + self.d * (self.r * th.cos()),
+            self.c + self.d * along,
             self.d,
-            geom_core::Size::fixture(self.r * th.sin()),
+            geom_core::Size::fixture(radius),
             self.x,
         );
         let (a, b) = if forward { (0.0, TAU) } else { (TAU, 0.0) };
@@ -156,11 +173,24 @@ impl Ball {
                 turn(self.d, self.y, 1.5 * angle(hr)),
                 vec![self.rim(angle(hr), true), self.rim(0.5 * angle(hr), false)],
             ),
-            Patch(leans) => (self.x, vec![self.patch(leans)]),
-            Holed(leans, hole) => (
+            Patch(leans) => (self.x, vec![self.patch(leans, 1.0)]),
+            Chip(leans, side) => (self.x, vec![self.patch(leans, side)]),
+            Holed(leans, side, hole) => (
                 self.x,
-                vec![self.patch(leans), self.rim(hole / self.r, false)],
+                vec![self.patch(leans, side), self.rim(hole / self.r, false)],
             ),
+            Grown(hr) => {
+                let (s, c) = angle(hr).sin_cos();
+                let out = self.r + OFF;
+                (self.x, vec![self.circle(out * c, out * s, true)])
+            }
+            Raised(hr) => {
+                let (s, c) = angle(hr).sin_cos();
+                (
+                    self.x,
+                    vec![self.circle(self.r * c + OFF, self.r * s, true)],
+                )
+            }
             Belt => {
                 let half = 0.5 / self.r;
                 let quarter = core::f64::consts::FRAC_PI_2;
@@ -192,8 +222,8 @@ impl Ball {
         (surface, loops)
     }
 
-    fn patch(&self, leans: [f64; 4]) -> Vec<LoopEdge<f64>> {
-        let s = 0.5 / self.r;
+    fn patch(&self, leans: [f64; 4], side: f64) -> Vec<LoopEdge<f64>> {
+        let s = 0.5 * side / self.r;
         let corners = [(-s, -s), (s, -s), (s, s), (-s, s)]
             .map(|(x, y)| unit(self.d + self.x * x + self.y * y));
         (0..4)
@@ -225,15 +255,34 @@ fn faces() -> Vec<(Shape, f64, bool)> {
         for r in [10.0, 250.0, 1e4, 2e5] {
             out.push((Patch(LEANS), r, placed));
         }
-        for (r, hole) in [(10.0, 1e-3), (1e4, 0.05)] {
-            out.push((Holed(LEANS, hole), r, placed));
+        for (r, side, hole) in [
+            (10.0, 1.0, 1e-3),
+            (1e4, 1.0, 0.05),
+            (2e5, 1.0, 1e-3),
+            (2e5, 1e-2, 1e-3),
+        ] {
+            out.push((Holed(LEANS, side, hole), r, placed));
+        }
+        for r in [1.0, 1e3] {
+            out.push((Chip(LEANS, 1e-6), r, placed));
         }
         out.push((Belt, 10.0, placed));
-        // Either side of where a face is read about its anchor, and past
-        // it.
-        for hr in [0.04, 0.06, 0.9] {
+        // A one-rim cap is read about its rim's vertex, so it is near its
+        // anchor to about `0.067` of the radius high. These stand short of
+        // that, just past it, where its rim still lies within two radii,
+        // and far past it.
+        for hr in [0.04, 0.0651, 0.069, 0.2, 0.9] {
             out.push((Cap(hr), 10.0, placed));
         }
+    }
+    // Off the sphere, where the two forms part by `δ·R/h` of the area and
+    // more: small caps, and caps either side of that threshold.
+    for off in [Grown(1e-6), Raised(1e-6)] {
+        out.push((off, 50.0, false));
+    }
+    for hr in [0.0651, 0.069, 0.2] {
+        out.push((Grown(hr), 1.0, false));
+        out.push((Raised(hr), 1.0, false));
     }
     out
 }
@@ -255,8 +304,12 @@ fn slices<T: geom_core::Real>(loops: &[Vec<LoopEdge<T>>]) -> Vec<&[LoopEdge<T>]>
 
 /// A face's `f64` reading: its shape term (its flux less `a·A⃗`, both
 /// summed as the face sums them), its flux and its area.
-fn read((surface, loops): &Record) -> (f64, f64, f64) {
-    let f = curved_face_loops(surface, &slices(loops), FaceSense::ALONG, band()).unwrap();
+fn read(record: &Record) -> (f64, f64, f64) {
+    read_as(record, FaceSense::ALONG)
+}
+
+fn read_as((surface, loops): &Record, sense: FaceSense) -> (f64, f64, f64) {
+    let f = curved_face_loops(surface, &slices(loops), sense, band()).unwrap();
     let anchor = loops_anchor(loops).unwrap();
     let mut va = v3(0.0, 0.0, 0.0);
     for lp in loops {
@@ -270,52 +323,52 @@ fn read((surface, loops): &Record) -> (f64, f64, f64) {
 }
 
 /// A face's interval reading, its record read by its brackets.
-fn interval_read((surface, loops): &Record) -> FaceContribution<Interval> {
+fn interval_read((surface, loops): &Record, sense: FaceSense) -> FaceContribution<Interval> {
     use geom_core::scalar_map::Reads;
     let loops: Vec<Vec<LoopEdge<Interval>>> = loops
         .iter()
         .map(|lp| lp.iter().map(Reads::read_brackets).collect())
         .collect();
-    curved_face_loops(
-        &surface.read_brackets(),
-        &slices(&loops),
-        FaceSense::ALONG,
-        band(),
-    )
-    .unwrap()
+    curved_face_loops(&surface.read_brackets(), &slices(&loops), sense, band()).unwrap()
 }
 
 /// One face's record at 50 digits: its flux about the world origin, its
 /// area and its shape term about the anchor its record gives; the misses
 /// its `f64` shape term and area are held to, and the widths its interval
-/// flux and area are, relative to its area (four times those read,
-/// rounded up, and no tighter than four ulps of an area).
+/// flux and area are, relative to its area (four times those read in
+/// either sense, rounded up, and no tighter than four ulps of the value).
 type Reference = ([f64; 3], [f64; 2], [f64; 2]);
 
 /// [`faces`]'s references, in its order.
 #[allow(clippy::approx_constant)] // a cap's `2πRh` is `π/2` here
 #[rustfmt::skip]
-const REFERENCES: [Reference; 40] = [
-    ([0.0003141592653589792, 0.06283185307179585, 0.0009393362034233484], [2e-18, 9e-16], [3e-15, 2e-14]),
+const REFERENCES: [Reference; 60] = [
+    ([0.0003141592653589792, 0.06283185307179585, 0.0009393362034233484], [2e-17, 9e-16], [3e-15, 2e-14]),
     ([3.141592653589794e-08, 0.0006283185307179587, 9.424463801503329e-08], [2e-19, 9e-16], [3e-17, 2e-14]),
     ([3.141592653589794e-12, 6.283185307179586e-06, 9.424774819357403e-12], [3e-21, 9e-16], [3e-19, 2e-14]),
     ([3.1415926535897943e-16, 6.283185307179586e-08, 9.424777960924947e-16], [4e-23, 9e-16], [3e-21, 2e-14]),
-    ([39.2699081698724, 157.07963267948963, 117.41702542791849], [5e-16, 9e-16], [2e-13, 2e-14]),
+    ([39.2699081698724, 157.07963267948963, 117.41702542791849], [7e-16, 9e-16], [2e-13, 2e-14]),
     ([0.0039269908169872435, 1.5707963267948966, 0.011780579751884046], [2e-17, 9e-16], [2e-15, 1e-14]),
-    ([3.9269908169872417e-07, 0.015707963267948963, 1.1780968524231633e-06], [3e-20, 9e-16], [2e-17, 2e-14]),
+    ([3.9269908169872417e-07, 0.015707963267948963, 1.1780968524231633e-06], [7e-20, 9e-16], [2e-17, 2e-14]),
     ([3.926990816987244e-11, 0.00015707963267948965, 1.1780972503474212e-10], [2e-21, 9e-16], [2e-19, 2e-14]),
-    ([3.9269908169872417e-07, 0.015707963267948963, 1.1780968524231633e-06], [3e-20, 9e-16], [2e-17, 2e-14]),
+    ([3.9269908169872417e-07, 0.015707963267948963, 1.1780968524231633e-06], [7e-20, 9e-16], [2e-17, 2e-14]),
     ([3.681553829566288e-07, 0.011780971960087748, 7.363105358115175e-07], [9e-20, 9e-16], [2e-17, 3e-14]),
-    ([0.008280397867108552, 0.9967367489104356, 0.03308513648619086], [3e-17, 1e-15], [3e-14, 2e-13]),
-    ([0.00033331201836132754, 0.9999649085039698, 0.0013332695938471557], [4e-17, 2e-15], [2e-14, 3e-12]),
+    ([0.008280397867108552, 0.9967367489104356, 0.03308513648619086], [6e-17, 2e-15], [3e-14, 2e-13]),
+    ([0.00033331201836132754, 0.9999649085039698, 0.0013332695938471557], [3e-17, 2e-15], [2e-14, 3e-12]),
     ([8.333321632277521e-06, 0.999999220200648, 3.3333302167028284e-05], [1e-16, 8e-13], [2e-14, 2e-10]),
     ([4.166666375163437e-07, 0.9999999611331035, 1.6666542791744675e-06], [6e-17, 5e-11], [2e-14, 3e-9]),
-    ([0.008280397867030012, 0.9967336073177846, 0.028124107513658243], [3e-18, 9e-16], [3e-14, 3e-13]),
+    ([0.008280397867030012, 0.9967336073177846, 0.028124107513658243], [4e-17, 2e-15], [3e-14, 3e-13]),
     ([8.33283075539914e-06, 0.9921452385666899, 2.8200537580454748e-05], [1e-16, 8e-13], [3e-12, 2e-10]),
-    ([628.0567640531355, 62.80567640531355, 628.0567640531355], [9e-15, 9e-16], [1e-12, 3e-14]),
+    ([4.166666311580341e-07, 0.9999968195404499, 1.4166536092056182e-06], [5e-17, 5e-11], [1e-12, 3e-9]),
+    ([4.202334917711987e-15, 9.685840705763474e-05, 1.5438542280773203e-14], [2e-18, 6e-9], [1e-10, 3e-7]),
+    ([8.333333216073195e-26, 9.99999992187089e-13, 3.3330004420209683e-25], [5e-23, 2e-10], [2e-20, 2e-8]),
+    ([8.333323540777559e-29, 1.000000120500148e-12, -5.676009235703158e-26], [3e-21, 5e-8], [2e-18, 2e-5]),
+    ([628.0567640531355, 62.80567640531355, 628.0567640531355], [2e-14, 2e-15], [2e-12, 6e-14]),
     ([5.02654824574367, 25.13274122871834, 14.87858280740127], [2e-15, 9e-16], [2e-13, 3e-14]),
-    ([11.309733552923252, 37.69911184307752, 33.250616645594356], [8e-16, 9e-16], [3e-13, 4e-14]),
-    ([2544.6900494077327, 565.4866776461628, 5343.849103756238], [2e-15, 9e-16], [9e-14, 4e-15]),
+    ([13.314101081840088, 40.90353634973913, 39.07555526509246], [9e-16, 9e-16], [4e-13, 4e-14]),
+    ([14.95712262374111, 43.35397861953916, 43.839326410185045], [1e-15, 9e-16], [1e-12, 9e-14]),
+    ([125.66370614359172, 125.66370614359172, 351.85837720205683], [3e-15, 9e-16], [3e-13, 2e-14]),
+    ([2544.6900494077327, 565.4866776461628, 5343.849103756238], [9e-15, 9e-16], [9e-14, 4e-15]),
     ([25.20775031133055, 0.06283185307179594, 0.000939336203423621], [4e-14, 3e-15], [8e-12, 3e-12]),
     ([0.2533284312175104, 0.0006283185307179588, 9.42446380386933e-08], [4e-15, 9e-16], [6e-12, 9e-13]),
     ([0.002533409404985524, 6.283185307179587e-06, 9.424774977212e-12], [2e-13, 9e-16], [7e-12, 8e-13]),
@@ -325,148 +378,186 @@ const REFERENCES: [Reference; 40] = [
     ([6.33352389730891, 0.015707963267948963, 1.1780968517507375e-06], [8e-14, 9e-16], [6e-12, 4e-14]),
     ([0.06333526643632521, 0.00015707963267948965, 1.178097258106849e-10], [2e-13, 1e-15], [7e-12, 4e-14]),
     ([6.33352389730891, 0.015707963267948963, 1.1780968517507375e-06], [8e-14, 9e-16], [6e-12, 4e-14]),
-    ([4.750142204921921, 0.011780971960087748, 7.363105359817056e-07], [4e-14, 9e-16], [2e-11, 4e-12]),
+    ([4.750142204921921, 0.011780971960087748, 7.363105359817056e-07], [4e-14, 9e-16], [1e-11, 6e-14]),
     ([401.7292423470519, 0.9967367489103879, 0.033085136486161244], [1e-13, 6e-14], [2e-10, 6e-12]),
     ([403.19074638279506, 0.9999649085039438, 0.0013332695938505475], [9e-14, 2e-14], [4e-9, 2e-11]),
     ([403.20452452808, 0.9999992202015817, 3.333330064064149e-05], [8e-14, 1e-12], [2e-7, 5e-10]),
     ([403.2048155503589, 0.9999999611288284, 1.6666502216599761e-06], [6e-14, 2e-10], [3e-6, 1e-8]),
-    ([401.7279756417218, 0.996733607317737, 0.028124107513637], [2e-14, 6e-14], [2e-10, 7e-12]),
+    ([401.7279756417218, 0.996733607317737, 0.028124107513637], [2e-14, 6e-14], [2e-10, 6e-12]),
     ([400.03776119192895, 0.9921452385676236, 2.8200536479002706e-05], [7e-14, 1e-12], [2e-7, 5e-10]),
-    ([628.0567640531586, 62.805676405315864, 628.0567640531586], [7e-14, 7e-15], [6e-11, 2e-12]),
+    ([403.2035488450246, 0.9999968195361747, 1.416655218651265e-06], [4e-14, 2e-10], [3e-6, 1e-8]),
+    ([0.03905377782788397, 9.685840718455303e-05, 1.3527813889520235e-14], [2e-13, 2e-8], [3e-4, 1e-6]),
+    ([4.032048274024863e-10, 9.999999808648343e-13, 3.1189336256623896e-25], [7e-15, 3e-7], [2e-5, 6e-6]),
+    ([4.0320505093760744e-10, 1.0000002118805668e-12, -8.848112651196359e-26], [6e-14, 3e-8], [2e-2, 5e-5]),
+    ([628.0567640531588, 62.80567640531587, 628.0567640531588], [4e-14, 4e-15], [5e-11, 2e-12]),
     ([9935.996368958866, 25.13274122871837, 14.878582807402141], [2e-13, 9e-16], [2e-11, 6e-13]),
-    ([14755.759824509652, 37.69911184307752, 33.250616645595386], [4e-14, 3e-15], [2e-11, 9e-13]),
-    ([127948.51814259643, 565.4866776461649, 5343.849103756276], [2e-13, 9e-15], [4e-12, 2e-13]),
+    ([15968.986565966645, 40.90353634973909, 39.07555526509137], [4e-14, 9e-16], [2e-11, 1e-12]),
+    ([16892.412325965524, 43.35397861953886, 43.839326410181464], [2e-13, 2e-14], [2e-11, 2e-12]),
+    ([45727.05574003036, 125.66370614358974, 351.8583772020349], [3e-13, 3e-14], [1e-11, 6e-13]),
+    ([127948.51814259643, 565.4866776461649, 5343.849103756277], [2e-13, 9e-15], [4e-12, 2e-13]),
+    ([3.9269908168929934e-07, 0.015707963268137455, 1.1780921400640519e-06], [8e-20, 9e-16], [2e-17, 2e-14]),
+    ([3.926990816798747e-07, 0.015707963267948963, 1.1780921400452026e-06], [7e-20, 9e-16], [2e-17, 2e-14]),
+    ([0.013314101066383222, 0.40903536371936716, 0.03907555515410456], [2e-16, 9e-16], [4e-14, 4e-14]),
+    ([0.013314101051932587, 0.4090353634674837, 0.0390755551164686], [3e-16, 2e-15], [4e-14, 4e-14]),
+    ([0.014957120617697934, 0.433539784440498, 0.043839324304561014], [2e-16, 9e-16], [3e-13, 3e-13]),
+    ([0.014957120738785579, 0.4335397843104361, 0.04383932439965468], [3e-15, 3e-15], [3e-13, 3e-13]),
+    ([0.12566370395704288, 1.2566370599279524, 0.3518583748797911], [2e-15, 2e-15], [2e-14, 2e-14]),
+    ([0.1256637042586358, 1.2566370595509613, 0.3518583749778088], [2e-15, 9e-16], [2e-14, 2e-14]),
 ];
+
+/// `loops` run backwards, each edge's stored span as it was.
+fn backwards(loops: &[Vec<LoopEdge<f64>>]) -> Vec<Vec<LoopEdge<f64>>> {
+    loops
+        .iter()
+        .map(|lp| {
+            lp.iter()
+                .rev()
+                .map(|e| LoopEdge {
+                    forward: !e.forward,
+                    start: e.end,
+                    end: e.start,
+                    ..e.clone()
+                })
+                .collect()
+        })
+        .collect()
+}
 
 /// **Every face reads its record's shape term and area to its own
 /// digits, and its interval reading holds them**: at home, turned and
-/// moved, at every radius. A patch of a 200 km sphere, turned and moved,
-/// missed its shape term by `7.8e-2` of its area when it was read against
-/// the centre, its area by `3.9e-7`, and its interval flux read 130 times
-/// its area wide; a turned cap of height `1e-8` on a 50 m sphere read its
-/// interval flux `5.2e-2` of its area wide, where it now reads the lever
-/// to the world origin alone.
-#[test]
-fn a_sphere_face_reads_its_shape_term_to_its_own_digits() {
+/// moved, at every radius, and turned inside out, its loops run backwards
+/// under the other sense bit as `revert` writes it, where the flux and the
+/// shape term are the negatives and the area is the same. Its premises
+/// decide each of them, down to a chip a micron wide and a millimetre hole
+/// on a sphere of 200 km, at both scalars.
+fn faces_read_their_records(turned: bool) {
     let faces = faces();
     assert_eq!(faces.len(), REFERENCES.len());
     for (face, ([flux, area, shape], miss, width)) in faces.into_iter().zip(REFERENCES) {
         let (outline, r, placed) = face;
-        let record = Ball::new(r, placed).record(outline);
-        let (got_shape, _, got_area) = read(&record);
-        let i = interval_read(&record);
-        for (name, got, want, miss) in [
-            ("shape term", got_shape, shape, miss[0]),
-            ("area", got_area, area, miss[1]),
-        ] {
-            assert!(
-                (got - want).abs() <= miss * area,
-                "{}: the {name} {got:e} misses {want:e} by {:e} of the area",
-                what(face),
-                (got - want).abs() / area
-            );
+        if placed != turned {
+            continue;
         }
-        for (name, got, want, width) in [
-            ("flux", i.flux, flux, width[0]),
-            ("area", i.area, area, width[1]),
+        let along = Ball::new(r, placed).record(outline);
+        let against = (along.0.clone(), backwards(&along.1));
+        for (record, sense, sign) in [
+            (along, FaceSense::ALONG, 1.0),
+            (against, FaceSense::AGAINST, -1.0),
         ] {
-            let (lo, hi) = (got.lo(), got.hi());
-            // The reference is its real value rounded once.
-            let slack = f64::EPSILON * want.abs();
-            assert!(
-                lo.is_finite() && hi.is_finite() && lo - slack <= want && want <= hi + slack,
-                "{}: the interval {name} [{lo:e}, {hi:e}] must contain {want:e}",
-                what(face)
-            );
-            assert!(
-                hi - lo <= width * area,
-                "{}: the interval {name} reads {:e} of the area wide",
-                what(face),
-                (hi - lo) / area
-            );
+            let what = format!("{}, sign {sign}", what(face));
+            let (flux, shape) = (sign * flux, sign * shape);
+            let (got_shape, _, got_area) = read_as(&record, sense);
+            let i = interval_read(&record, sense);
+            for (name, got, want, miss) in [
+                ("shape term", got_shape, shape, miss[0]),
+                ("area", got_area, area, miss[1]),
+            ] {
+                assert!(
+                    (got - want).abs() <= miss * area,
+                    "{what}: the {name} {got:e} misses {want:e} by {:e} of the area",
+                    (got - want).abs() / area
+                );
+            }
+            for (name, got, want, width) in [
+                ("flux", i.flux, flux, width[0]),
+                ("area", i.area, area, width[1]),
+            ] {
+                let (lo, hi) = (got.lo(), got.hi());
+                // The reference is its real value rounded once.
+                let slack = f64::EPSILON * want.abs();
+                assert!(
+                    lo.is_finite() && hi.is_finite() && lo - slack <= want && want <= hi + slack,
+                    "{what}: the interval {name} [{lo:e}, {hi:e}] must contain {want:e}"
+                );
+                assert!(
+                    hi - lo <= width * area,
+                    "{what}: the interval {name} reads {:e} of the area wide",
+                    (hi - lo) / area
+                );
+            }
         }
     }
 }
 
-/// **A face turned inside out reads its shape term's negative and the
-/// same area**: its loops reversed and its sense bit flipped, as `revert`
-/// writes it.
 #[test]
-fn a_reversed_face_reads_its_negative() {
-    for (face, ([_, area, _], miss, _)) in faces().into_iter().zip(REFERENCES) {
-        let (outline, r, placed) = face;
-        let (surface, loops) = Ball::new(r, placed).record(outline);
-        let forward = curved_face_loops(&surface, &slices(&loops), FaceSense::ALONG, band());
-        let reversed: Vec<Vec<LoopEdge<f64>>> = loops
-            .iter()
-            .map(|lp| {
-                lp.iter()
-                    .rev()
-                    .map(|e| LoopEdge {
-                        forward: !e.forward,
-                        start: e.end,
-                        end: e.start,
-                        ..e.clone()
-                    })
-                    .collect()
-            })
-            .collect();
-        let back = curved_face_loops(&surface, &slices(&reversed), FaceSense::AGAINST, band());
-        let (f, b) = (forward.unwrap(), back.unwrap());
-        // The loops' order alone moves a rounding of the flux's own terms.
-        let distance = if placed { 600.0 } else { r.min(1.0) };
+fn a_sphere_face_at_home_reads_its_record_to_its_own_digits() {
+    faces_read_their_records(false);
+}
+
+#[test]
+fn a_sphere_face_turned_and_moved_reads_its_record_to_its_own_digits() {
+    faces_read_their_records(true);
+}
+
+/// **A face whose rim stands off its sphere reads the form its size
+/// picks**: its shape term and area meet the oracle's reading of that form
+/// ([`REFERENCES`]) to a thousandth of what the two forms part by, the
+/// least of which is `2δ` times the area. So the rows either side of the
+/// threshold red when it moves. Which of the two readings a face *should*
+/// give is open
+/// (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`),
+/// and no reference here says: the oracle states each form's own real.
+#[test]
+fn a_face_off_its_sphere_reads_the_form_its_size_picks() {
+    let mut read_off = 0;
+    for (face, ([_, area, shape], ..)) in faces().into_iter().zip(REFERENCES) {
+        let (outline @ (Grown(_) | Raised(_)), r, placed) = face else {
+            continue;
+        };
+        read_off += 1;
+        let (got_shape, _, got_area) = read(&Ball::new(r, placed).record(outline));
         assert!(
-            (f.flux + b.flux).abs() <= 8.0 * f64::EPSILON * (f.flux.abs() + distance * area)
-                && (f.area - b.area).abs() <= (2.0 * miss[1]).max(8.0 * f64::EPSILON) * area,
-            "{}: flux {:e} and {:e}, area {:e} and {:e}",
+            (got_shape - shape).abs() <= 1e-3 * OFF * area
+                && (got_area - area).abs() <= 1e-3 * OFF / r * area,
+            "{}: the shape term {got_shape:e} misses {shape:e} by {:e} of δ·A, the area \
+             {got_area:e} misses {area:e} by {:e} of δ·A/R",
             what(face),
-            f.flux,
-            b.flux,
-            f.area,
-            b.area
+            (got_shape - shape).abs() / (OFF * area),
+            (got_area - area).abs() * r / (OFF * area)
         );
     }
+    assert_eq!(read_off, 8);
 }
 
-/// **A rim stored off its sphere is read where it stands on it**
-/// (`[geom-brep.face-anchored.shape]`: the sphere's record is the
-/// surface). Two faces of one cap, its rim stored on the sphere and `δ`
-/// farther from the centre along every ray, well inside the band, bound
-/// the same region, so the shape term moves only by the rim's anchor:
-/// read about the foot of each anchor they agree to a thousandth of `δ`
-/// times the area, where a reading of the rim as it stands is off by
-/// about twice `δ` times it.
+/// **A loop is closed over its vertices' gaps**
+/// (`[geom-brep.face-anchored.closed]`): a cap's rim in three arcs, each
+/// stopping [`OFF`] short of the vertex the next one starts at, bounds the
+/// whole rim's region less three slivers of the third order in the gap.
+/// Its flux and area meet the whole rim's to a thousandth of what the
+/// strips from the gaps to the middle hold, where a shape term left open
+/// there misses all of them.
 #[test]
-fn a_rim_stood_off_its_sphere_moves_no_shape_term() {
-    let (r, hr, off) = (50.0, 1e-6, 5e-10);
-    let ball = Ball::new(r, false);
-    let (surface, on) = ball.record(Cap(hr));
-    let grown = Ball {
-        r: r + off,
-        ..Ball::new(r, false)
+fn a_loop_is_closed_over_its_vertices_gaps() {
+    let ball = Ball::new(1.0, false);
+    let whole = ball.record(Cap(0.04));
+    let rim = &whole.1[0][0];
+    let Curve3::Circle(circle) = rim.carrier else {
+        unreachable!("a circle")
     };
-    let (_, stood) = grown.record(Cap(hr));
-    // About the anchor's foot on the sphere: `S(a)` plus the anchor's
-    // offset times the vector area along its direction.
-    let about_foot = |loops: Vec<Vec<LoopEdge<f64>>>| {
-        let anchor = loops_anchor(&loops).unwrap();
-        let w = anchor.from(ball.c);
-        let va = loop_vector_area(&loops[0], anchor.lever).unwrap();
-        let offset = sphere_offset(&anchor, ball.c, r);
-        let record = (surface.clone(), loops);
-        let (shape, _, area) = read(&record);
-        (shape + offset * va.dot(w) / w.norm(), offset, area)
-    };
-    let (want, near, area) = about_foot(on);
-    let (got, far, _) = about_foot(stood);
+    let rho = circle.radius();
+    let short = OFF / rho;
+    let cuts = [0.0, 1.9, 4.1, TAU];
+    let arcs: Vec<LoopEdge<f64>> = (0..3u32)
+        .map(|i| {
+            let j = i as usize;
+            let end = cuts[j + 1] - short;
+            edge(rim.carrier.clone(), cuts[j], end, i, (i + 1) % 3)
+        })
+        .collect();
+    let points = arcs.iter().map(LoopEdge::traversal_start).collect();
+    let open = state_vertex_points(arcs, points).unwrap();
+    let ((_, flux, area), (_, closed_flux, closed_area)) =
+        (read(&whole), read(&(whole.0.clone(), vec![open])));
+    // Three strips `OFF` wide at the rim, `ρ` long, standing `ρ²/2` off the
+    // tangent plane at the middle by their ends: their share of `S`.
+    let strips = 3.0 * OFF * rho * (rho * rho / 2.0) / 4.0;
     assert!(
-        near.abs() < 1e-3 * off && (far - off).abs() < 1e-3 * off,
-        "the anchors stand on the sphere and {off:e} off it: {near:e}, {far:e}"
-    );
-    assert!(
-        (got - want).abs() <= 1e-3 * off * area,
-        "the stood-off rim reads {got:e} against {want:e}, {:e} of δ·A apart",
-        (got - want).abs() / (off * area)
+        (closed_flux - flux).abs() <= 1e-3 * strips
+            && (closed_area - area).abs() <= 1e-3 * OFF * rho,
+        "flux {closed_flux:e} against {flux:e}, {:e} of the strips; area {closed_area:e} against \
+         {area:e}, {:e} of them",
+        (closed_flux - flux).abs() / strips,
+        (closed_area - area).abs() / (OFF * rho)
     );
 }
 
@@ -516,9 +607,13 @@ fn dump_for_the_mpmath_oracle() {
     let v = |x: f64, y: f64, z: f64| format!("[{x:?},{y:?},{z:?}]");
     let p = |q: Point3<f64>| v(q.x, q.y, q.z);
     let w = |q: Vec3<f64>| v(q.x, q.y, q.z);
-    for face in faces() {
+    let both = |face| [(face, FaceSense::ALONG), (face, FaceSense::AGAINST)];
+    for (face, sense) in faces().into_iter().flat_map(both) {
         let (shape, r, placed) = face;
-        let record = Ball::new(r, placed).record(shape);
+        let mut record = Ball::new(r, placed).record(shape);
+        if !sense.same_sense() {
+            record.1 = backwards(&record.1);
+        }
         let (surface, loops) = &record;
         let Surface::Sphere { frame, radius } = surface else {
             unreachable!("a sphere")
@@ -547,11 +642,12 @@ fn dump_for_the_mpmath_oracle() {
             })
             .collect();
         let anchor = loops_anchor(loops).unwrap();
-        let (s, flux, area) = read(&record);
-        let i = interval_read(&record);
+        let (s, flux, area) = read_as(&record, sense);
+        let i = interval_read(&record, sense);
         println!(
-            "SPHDUMP {{\"name\":{:?},\"c\":{},\"R\":{:?},\"loops\":{:?},\"arcs\":[{}],\"lever\":{},\"offset\":{},\"shape\":{s:?},\"flux\":{flux:?},\"area\":{area:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
+            "SPHDUMP {{\"name\":{:?},\"along\":{},\"c\":{},\"R\":{:?},\"loops\":{:?},\"arcs\":[{}],\"lever\":{},\"offset\":{},\"shape\":{s:?},\"flux\":{flux:?},\"area\":{area:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
             what(face),
+            sense.same_sense(),
             p(frame.origin()),
             radius.size().get(),
             loops.iter().map(Vec::len).collect::<Vec<_>>(),
