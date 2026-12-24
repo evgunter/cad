@@ -1755,14 +1755,14 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
             let [was, is] = faces.get_or_insert_with(|| {
                 [before, after].map(|b| crate::SolidFaces::of_shell(b, around.shell))
             });
-            let stands = |body: &Body<T>, faces: &crate::SolidFaces| {
-                crate::point_in_solid_faces(body, faces, point_at(body, of.vertex), band, tol)
+            let stands = |faces: &crate::SolidFaces<'_, T>| {
+                crate::point_in_solid_faces(faces, point_at(faces.body(), of.vertex), band, tol)
                     .map_err(|error| DraftError::PassUnread {
                         feature: of.face,
                         error: Box::new(error),
                     })
             };
-            if stands(before, was)? != stands(after, is)? {
+            if stands(was)? != stands(is)? {
                 let wall = plan.passed_by(before, after, of.vertex, band);
                 // What was passed is on the other side from the wall.
                 let own = wall.map_or(!around.changed, |w| {
