@@ -855,14 +855,20 @@ tiers".
   back along is left out first: an edge that it runs both ways, or two
   edges that the operation holds as one place. A loop with nothing left
   encloses nothing, and any order it needs is the record's. *Today's
-  means* is the reading of a shell's role ([coincidence.booleans]): off a
-  ray in the face's surface aimed at one of the loop's edges, and where
-  no ray reads, off the certified sign of its area, widened by what such
-  a movement can change as a claim on a volume is ([tolerance.measure]).
-  Where neither reads, the reading refuses, naming two edges that the
-  movement could bring together. It does not ask how thin the loop is:
-  the finished body's pairs are asked that ([topology.census]). *Not
-  yet:* the turn is read off the loop's mean width
+  means* is the certified sign of its area, where that is more than such a
+  movement can change; and where it is not, a point that the loop winds
+  round and that every edge of it stands ε or farther from, searched for
+  from its edges. Of a loop that does not cross itself, such a point
+  exists just where no such movement reverses the turn. Where neither
+  reads, the reading refuses and says why: two edges that such a movement
+  could bring together, no point found clear of the edges, or a loop that
+  crosses itself. It does not ask how thin the loop is: the finished
+  body's pairs are asked that ([topology.census]). *Not yet:* the search
+  misses such a point in some thin loops, which are then refused
+  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
+  on a curved face's chart the turn is read off the loop's mean width;
+  `certify_section_area` and the sweep's `loop_turn` keep copies of the
+  sum; and check 6 passes a loop whose turn is not read
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
@@ -2141,15 +2147,16 @@ built from what a capped search had reached, and nothing is built
 differently because it was capped. So raising a cap can turn a refusal
 into an answer or narrow an enclosure, and can do nothing else. A bound
 whose spending picks a value, a route or a construction is part of the
-construction, and is no cap. For the same reason a question may be
-refused for what others spent before it, so questions may draw on one
-shared cap. Today's means: each cap is a constant of its own question,
-times one work factor, which the call states and the document does not
-record.
+construction, and is no cap: its docs say so, and no work factor scales
+it. For the same reason a question may be refused for what others spent
+before it, so questions may draw on one shared cap. Today's means: each
+cap is a constant of its own question, times one work factor, which the
+call states and the document does not record.
 *Not yet:* the offset surface's fit is the one question whose caps read
 the factor and whose refusal says that a cap was reached. The other caps
-are constants, each with a refusal of its own, and in a few places a
-spent bound starts another construction
+are constants, each with a refusal of its own, and some bounds whose docs
+do not say so can still pick what is built or decided once spent, though
+no input is known at which one does
 (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 
 **Every public mutation path preserves tier 1, checked at every
@@ -2550,7 +2557,7 @@ pages condense have notes in `docs/doc-ledger/`. Live work is on
 | `docs/LIBRARY-DESIGN.md` | L1–L7, usable as a library | #229 |
 | `docs/RECIPE-DOORS-DESIGN.md` | D2–D5, recipe doors for the surgery verbs | yes |
 | `docs/MIRROR-DESIGN.md` | P1–P6, patterns and mirror | #909 |
-| `docs/DRAFT-DESIGN.md` | DR1–DR6, draft; unbuilt | #908 |
+| `docs/DRAFT-DESIGN.md` | DR1–DR6, draft; its table says what is not built yet | #908 |
 | `docs/SELECT-DESIGN.md` | Selection | yes |
 | `scripts/gates/README.md` | The CI gate directory | 2026-09-06 |
 | `tools/README.md` | CC1–CC5, the instrument crates' shared rule | 2026-09-08 |
