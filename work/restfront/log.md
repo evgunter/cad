@@ -653,3 +653,9 @@ wrong answer was found from it, and BOXFINISH's PR 10036 waits. 10099
 marks the gap as "Not yet" beside the README's clause, with a P1 row
 (`a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end`),
 and that row is the meter lane's next unit.
+
+## 2026-12-24 — PR 9830 accepted; the spline unit dispatched (RESTFRONT orchestrator)
+
+- **The reviewer comparison has concluded** (`docs/doc-ledger/reviewer-compare-experiment-concludes.md`). PRs 9830 and 10099 were reviewed under it and record no row anywhere. From here a single review runs on the current Opus, with no draw.
+- **PR 9830's fix pass is accepted**: nine points of the re-review, and a tenth that CI found (a piece's reach read at the whole ellipse's speed). It merges with one share of the slow set without a result (`sweep` `a_[s-z]`, `an` to `f`), since hosted slow probes wait for hours. The alternative was to hold it for that share. The nightly runs the share, and a red of ours there is fixed first.
+- **Unit `restfront/spline-loops`** (row `the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`, P0), stacked on 9830. Letter H. Tier: single, FULL, for a wrong reading refuses every spline profile.
