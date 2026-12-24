@@ -114,10 +114,7 @@ In four of these the escalation is erased below the site, so the helper
 is retyped with the module. The doors that read at a lever's two bounds
 (`geom_brep::decide_at_lever` and its kin, `decide_levered`,
 `star::corner::corner_holds`) and `ops/interior_cuts.rs`'s helpers
-return the typed escalation. Two lower doors wait for step 4, and their
-one raise each states its question in full until then: `Period::decide`'s
-`BranchMiss` in `fate.rs`, and `Variety::read_piece` (over
-`ladder::read_identity`) in `slit.rs`. `join.rs`'s
+return the typed escalation. `join.rs`'s
 `FootRefusal::Heading` carries the typed one.
 
 **2. One variant, two questions**: each is split before its enum can map.

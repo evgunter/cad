@@ -414,6 +414,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::SplineCompositeBracket | R::NurbsFoot => None,
         };
     }
+    if predicate == VertexGlueRead::NodeCapsParallel.erased() {
+        return Some(Coincide::Sectors.subject());
+    }
     if predicate == geom_brep::CarrierEqRead::CylAxisParallel.erased() {
         return Some(refusal_routes::CYLINDER_AXES_PARALLEL);
     }

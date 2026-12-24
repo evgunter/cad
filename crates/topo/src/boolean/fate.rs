@@ -788,7 +788,7 @@ fn tip_wraps<T: Decide>(
     // times its sine), and the `h` of them sum to at most
     // `(π/2)·h·ε/L`, `L` the least of their levers. A mark stands a
     // quarter turn from every whole count, so the count is read
-    // (`Period::decide`) on the gap from each mark as a share of a
+    // (`Period::asked`) on the gap from each mark as a share of a
     // quarter turn among the `h` corners, levered at `L`: a side it
     // claims is past `K·ε` there, more than the sum can move it.
     let turn = Period::<T>::angle();
