@@ -416,7 +416,7 @@ pub fn decide_past_a_zero<N: Names, T: Decide, A: Acts>(
         lower.sign,
         Sign::Zero,
         "{}: a Zero to decide further",
-        rows.name.predicate().name()
+        rows.name.predicate()
     );
     if reach.is_exact() {
         return Ok(A::answer(lower));
