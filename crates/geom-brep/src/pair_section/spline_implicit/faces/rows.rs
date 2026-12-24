@@ -684,12 +684,47 @@ fn a_torus_face_held_far_past_its_images_declines() {
     }
 }
 
+/// **A torus's face that turns all the way round ends nowhere**, though the
+/// width of its turn round short of a turn: a flat wall through the axis at
+/// the angle the turn starts at cuts the tube in a circle, inside the face.
+/// Red with the width compared as it rounds: the start is read as an edge,
+/// and all the wall as at it.
+#[test]
+fn a_whole_turn_that_rounds_short_has_no_ends() {
+    let [frame, _] = frames();
+    let tau = core::f64::consts::TAU;
+    let short: Vec<f64> = (1..200)
+        .map(|k| 0.03 * f64::from(k))
+        .filter(|lo| (lo + tau) - lo < tau)
+        .collect();
+    assert!(short.len() > 3, "the widths that round short");
+    let along = Along::new(2, &[]);
+    let side = along.poly(&[-0.4, 0.8]);
+    for &lo in &short[..3] {
+        let (sin, cos) = lo.sin_cos();
+        let mut points = Vec::new();
+        for r in &side {
+            for z in &side {
+                points.push(Point3::new((1.0 + r) * cos, (1.0 + r) * sin, *z));
+            }
+        }
+        let wall = spline(&along, &along, points);
+        let face = |hi| ring((lo, hi), (0.0, tau), 0.0);
+        let turned = read(&torus(frame), &wall, &face(lo + tau));
+        assert!(declines(turned), "{lo}: {turned:?}");
+        // At an end the face has, the same circle is that edge's.
+        let ended = read(&torus(frame), &wall, &face(lo + 1.0));
+        assert!(clears(ended), "{lo}: {ended:?}");
+    }
+}
+
 /// **A face's range that is not two finite ends in order declines**, on a
 /// wall that meets the partner in a loop. Red with the ranges not checked,
 /// for each kind of partner: a fold drops the end that is no number and sets
-/// the wall aside, for a torus's wedge by its other half-plane; a crossed
-/// range has all the wall past one end or the other; and all of it is short
-/// of an endless one.
+/// the wall aside; a crossed range has all the wall past one end or the
+/// other, a torus's by its two half-planes; and all of it is short of an
+/// endless one. A torus's ends that are no number, and its tube's crossed,
+/// decline by its angles' own readings too.
 #[test]
 fn a_range_that_does_not_read_declines() {
     let [frame, _] = frames();
@@ -723,6 +758,7 @@ fn a_range_that_does_not_read_declines() {
     for face in [
         ring((0.2, nan), wide, 0.0),
         ring((nan, tau - 0.2), wide, 0.0),
+        ring((0.5, -0.5), wide, 0.0),
         ring(wide, (nan, 1.0), 0.0),
         ring(wide, (-1.0, nan), 0.0),
         ring(wide, (1.0, -1.0), 0.0),

@@ -153,12 +153,20 @@ const WORK: usize = 100_000;
 /// of them within the one budget.
 const AT_MOST: [f64; 2] = [1.0, 1.0 / 8.0];
 
-/// The decision of a cell against an end of the partner's face: how far
-/// past the end the wall over the cell stands at least, in metres.
-const PAST_AN_END: &str = "spline_sweep_past_an_end";
-
-/// The decision each attempt of [`PAST_AN_END`] takes: how far past one end.
-const PAST_AN_END_BY: &str = "spline_sweep_past_an_end_by";
+geom_core::decisions! {
+    /// What a cell of the wall is decided on against the ends of the
+    /// partner's face.
+    pub enum FaceEndRead {
+        /// How far past the ends of the face the wall over the cell stands
+        /// at least, how far an end stands from a pole, a crown, an apex or
+        /// the angles that hold the face, and how far short of a turn those
+        /// angles stop, in metres.
+        Past,
+        /// The decision each attempt of [`Self::Past`] takes: how far past
+        /// one end.
+        PastOne,
+    }
+}
 
 /// **A half-space a face lies out of**, as a reading of one coordinate.
 #[derive(Clone, Copy, Debug)]
@@ -202,7 +210,7 @@ impl Ends {
         let zero = Vec3::new(0.0, 0.0, 0.0);
         // Whether `m` metres are past the band.
         let positive = |m: f64| {
-            decide(PAST_AN_END, Margin::of(m), band)
+            decide(FaceEndRead::Past, Margin::of(m), band)
                 .map(|sign| sign == Sign::Positive)
                 .map_err(|_| FacesDeclined::Undecided)
         };
@@ -271,18 +279,20 @@ impl Ends {
                 // A point past an image and within the angles that hold the
                 // face is taken as at the edge there, so those angles may
                 // pass the images by no more than the band reaches, on the
-                // least circle each turns a point along. An angle held a
-                // whole turn ends nowhere.
+                // least circle each turns a point along.
                 let close = |(edge, held): ((f64, f64), (f64, f64)), r: f64| {
                     let room = [edge.0 - held.0, held.1 - edge.1];
-                    if held.1 - held.0 >= whole {
-                        return Ok(true);
-                    }
                     let most = r * room[0].max(room[1]);
                     Ok(room.iter().all(|&x| x >= 0.0) && positive(2.0 * band.escalate() - most)?)
                 };
-                if !close((edges.turn, holds.turn), ring.major_radius() - minor)?
-                    || !close((edges.tube, holds.tube), minor)?
+                // An angle ends somewhere only where it is held less than a
+                // turn by a gap past the band on that circle: a whole turn's
+                // width can round short of a turn.
+                let parts = |held: (f64, f64), r: f64| positive((whole - (held.1 - held.0)) * r);
+                let inner = ring.major_radius() - minor;
+                let (turn_ends, tube_ends) = (parts(holds.turn, inner)?, parts(holds.tube, minor)?);
+                if (turn_ends && !close((edges.turn, holds.turn), inner)?)
+                    || (tube_ends && !close((edges.tube, holds.tube), minor)?)
                 {
                     return Err(FacesDeclined::Unread);
                 }
@@ -303,7 +313,7 @@ impl Ends {
                     .max(apart([(at, edges.tube.1), (at, holds.tube.1)]));
                 let turns_to = |v: f64| {
                     let k = ((holds.tube.0 - v) / whole).ceil();
-                    v + k * whole <= holds.tube.1
+                    !tube_ends || v + k * whole <= holds.tube.1
                 };
                 let quarter = core::f64::consts::FRAC_PI_2;
                 let height = |v: f64| (partner.eval(at, v) - frame.origin()).dot(frame.axis());
@@ -318,7 +328,7 @@ impl Ends {
                 // face no wider than a half turn lies on one side of each; a
                 // wider one leaves the wedge that is past both. The face
                 // reaches farthest past an image on the ring's outside.
-                if holds.turn.1 - holds.turn.0 < whole {
+                if turn_ends {
                     dirs[1] = frame.tangential(edges.turn.0);
                     dirs[2] = frame.tangential(edges.turn.1);
                     let slack = apart([(edges.turn.0, 0.0), (holds.turn.0, 0.0)])
@@ -402,20 +412,24 @@ impl Ends {
         // Past some end first, and then at one.
         let past_one = self.ends.iter().map(|end| (end, true));
         let at_one = self.ends.iter().map(|end| (end, false));
-        let read = read_in_turn(PAST_AN_END, past_one.chain(at_one), |(end, wholly)| {
-            let metres = if wholly {
-                least(end, &|b| past(b) - b.slack)
-            } else {
-                least(end, &short)
-            };
-            let sign = match decide(PAST_AN_END_BY, Margin::of(metres), band) {
-                Ok(Sign::Positive) if wholly => Ok(Sign::Positive),
-                Ok(Sign::Zero | Sign::Positive) if !wholly => Ok(Sign::Zero),
-                Ok(_) => Err(AttemptEnd::Unread),
-                Err(why) => Err(why.into()),
-            };
-            Ok::<_, Infallible>(sign.map_err(|ending| Ended { ending, report: () }))
-        });
+        let read = read_in_turn(
+            FaceEndRead::Past,
+            past_one.chain(at_one),
+            |(end, wholly)| {
+                let metres = if wholly {
+                    least(end, &|b| past(b) - b.slack)
+                } else {
+                    least(end, &short)
+                };
+                let sign = match decide(FaceEndRead::PastOne, Margin::of(metres), band) {
+                    Ok(Sign::Positive) if wholly => Ok(Sign::Positive),
+                    Ok(Sign::Zero | Sign::Positive) if !wholly => Ok(Sign::Zero),
+                    Ok(_) => Err(AttemptEnd::Unread),
+                    Err(why) => Err(why.erased().into()),
+                };
+                Ok::<_, Infallible>(sign.map_err(|ending| Ended { ending, report: () }))
+            },
+        );
         match read {
             Ok(Ok(Sign::Positive)) => Stands::Past,
             Ok(Ok(_)) => Stands::AtEnd,

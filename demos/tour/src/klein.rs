@@ -115,9 +115,8 @@
 //!    it (`wall3_pinned`), so the bottle cannot be one body. The
 //!    `subtract` trims the self-intersection, the neck piercing the bulb,
 //!    the one place a Klein bottle MUST cross itself in 3-space
-//!    ([`wall4_measures`]); at ε 1e-12 its volume refuses
-//!    (`wall4_pinned`). The scene still draws the two bodies as they are
-//!    authored.
+//!    ([`wall4_measures`]). The scene still draws the two bodies as they
+//!    are authored.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
 //!    The sweep carries the annulus, two `circle`s, around the U-turn —
 //!    its stacking statement is the loft's fold over adjacent station
@@ -628,24 +627,12 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
         )
 }
 
-/// Wall 4's pinned refusal, at ε 1e-12: the difference is built, and its
-/// volume stops on a face under a trim image past the trimmed lane's span
-/// limit, once for each of its two solids ([`wall4_measures`] says which).
-/// A disc whose role is unread would stay filed under the bulb's solid, and
-/// stop once.
-pub fn wall4_pinned(e: &BooleanError) -> bool {
-    let shown = format!("{e:?}");
-    matches!(e, BooleanError::ResultInvalid { .. })
-        && shown.matches("VolumeUncomputable").count() == 2
-        && shown.matches(crate::lily::SPAN_LIMIT).count() == 2
-}
-
 /// What the bulb and the loop share, as certified at ε 1e-9 (centre, pad),
 /// m³: `intersect` of the two, measured once on 2026-12-23.
 const WALL4_SHARED: (f64, f64) = (0.004_039_279_9, 5.9e-8);
 
-/// **Wall 4 where its cut builds**, at ε 1e-6 and 1e-9: the bulb less the
-/// loop is two solids, since the bulb is a thin wall and the loop a hollow
+/// **Wall 4, retired**: the cut builds, and the bulb less the loop is two
+/// solids, since the bulb is a thin wall and the loop a hollow
 /// tube, so the cut takes a ring out of the wall and leaves the disc inside
 /// the tube's bore loose. Its volume is read against the bulb's own, less
 /// what the two share ([`WALL4_SHARED`]), and its mesh is closed and wound
@@ -657,13 +644,9 @@ const WALL4_SHARED: (f64, f64) = (0.004_039_279_9, 5.9e-8);
 /// solids, does not mesh closed and wound, or misses either volume.
 pub fn wall4_measures(bulb: &AtRestBody<f64>, top: &AtRestBody<f64>, tol: Tol) {
     const DELTA: f64 = 1e-3;
-    let rederive = format!(
-        "re-derive this probe, its walls::CURVED_JOIN_STOPS entry and {}'s table row with it",
-        crate::walls::UMBRELLA
-    );
     let cut = pncad::topo::subtract(bulb, top, tol).unwrap_or_else(|e| {
         panic!(
-            "wall 4 built at ε {:e} when last measured, and refuses again ({e:?}) — {rederive}",
+            "wall 4 built at ε {:e} when last measured, and refuses again ({e:?})",
             tol.eps()
         )
     });
@@ -1164,22 +1147,10 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     // Wall 4: the self-intersection. A Klein bottle immersed in
     // 3-space MUST cross itself once; the honest picture cuts the
     // flare where the neck goes through.
-    // It is cut at ε 1e-6 and 1e-9, and at 1e-12 refuses at its volume.
-    let wall4 = "cut the flare where the descending neck passes through it";
-    if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME
-        && tol.eps() >= 1e-9
-    {
+    // RETIRED, kept live: it is cut, and measured.
+    if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME {
         let Bottle { bulb, top, .. } = bottle::<f64>(tol);
         wall4_measures(&bulb, &top, tol);
-    } else {
-        crate::walls::join_wall(
-            "bottle",
-            4,
-            wall4,
-            pncad::topo::subtract(&bulb_body, &top, tol),
-            wall4_pinned,
-            "trim the self-intersection instead of letting the walls interpenetrate",
-        );
     }
 
     // Wall 5 — RETIRED. The scene's loop is swept with `circle`

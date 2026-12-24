@@ -115,9 +115,8 @@ mod verbs_gate_r1_probes {
     //! twenty-minute answer to a one-second question, and the walls
     //! are exactly what an operand-gate change moves.
     //!
-    //! Same pins as the walls themselves — one matcher each,
-    //! `wall3_pinned` and `wall4_pinned`, and one measure where wall 4
-    //! builds, `wall4_measures`, so the two cannot drift.
+    //! Same pin as wall 3's own, `wall3_pinned`, and the same measure where
+    //! wall 4 builds, `wall4_measures`, so the two cannot drift.
 
     use demo_tour::klein::*;
     use pncad::geom_core::Tol;
@@ -139,17 +138,7 @@ mod verbs_gate_r1_probes {
             "wall 3 must refuse to describe the neck's rim against the loop's wall: {joined:?}"
         );
 
-        if tol.eps() >= 1e-9 {
-            wall4_measures(&bulb_body, &top, tol);
-            return;
-        }
-        let trimmed = pncad::topo::subtract(&bulb_body, &top, tol)
-            .expect_err("the self-intersection still cannot be trimmed at 1e-12");
-        println!("klein wall 4: {trimmed:?}");
-        assert!(
-            wall4_pinned(&trimmed),
-            "wall 4 must refuse at its pinned stop: {trimmed:?}"
-        );
+        wall4_measures(&bulb_body, &top, tol);
     }
 }
 

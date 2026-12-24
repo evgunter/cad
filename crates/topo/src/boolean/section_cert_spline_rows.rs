@@ -11,6 +11,7 @@
 use super::search_kit::band;
 use super::section_cert_rows::{IN, OUT, at, p, plane, v};
 use super::*;
+use crate::boolean::section_cert::SectionCertRead;
 use geom::Surface;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3};
@@ -360,7 +361,7 @@ fn a_graze_is_refused_by_name() {
     let trough = net(&|i, j| g[i] - 0.25 * f64::from(u8::try_from(j).unwrap()));
     let s = read(&level(0.0), &trough);
     assert!(
-        matches!(s, Section::Tangent("ssi_boundary_crossing")),
+        matches!(s, Section::Tangent(read) if read == geom_brep::BoundaryRead::Crossing.key()),
         "the graze is a tangency: {s:?}"
     );
 }
@@ -377,7 +378,7 @@ fn a_wall_within_the_band_everywhere_is_refused_named() {
     let tilted = net(&|i, _| t * (f64::from(u8::try_from(i).unwrap()) - 1.0));
     let s = read(&level(0.0), &tilted);
     assert!(
-        matches!(s, Section::Tangent("pair_section_coincident")),
+        matches!(s, Section::Tangent(read) if read == SectionCertRead::PairCoincident.key()),
         "the wall on the plane: {s:?}"
     );
 }
@@ -602,7 +603,8 @@ fn a_spline_wall_touching_a_sphere_is_read_as_a_touch() {
         panic!("a touch: {s:?}");
     };
     assert!(
-        t.name == "spline_critical_value" && (t.at - p(0.5, 0.5, 0.0)).norm() <= 1e-6,
+        t.name == geom_brep::NurbsSectionRead::CriticalValue.key()
+            && (t.at - p(0.5, 0.5, 0.0)).norm() <= 1e-6,
         "the touch at the dome's top: {t:?}"
     );
 }

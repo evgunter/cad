@@ -1,12 +1,12 @@
 ---
 id: curved-demo-joins-build
 kind: issue
-title: The curved demo joins build: klein walls 3 and 4, lily wall 8, each tracked at the stop it reaches today
+title: The curved demo joins build: klein wall 3, tracked at the stop it reaches today
 status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description, a-trimmed-faces-round-cost-does-not-count-its-images-own-knots]
+blocked_on: [a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description]
 ---
 
 
@@ -39,8 +39,6 @@ the same change.
 | join | pin | stops today at | then, as far as is known |
 |---|---|---|---|
 | **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | past the join, describing the result: `EdgeUndescribed { edge: 59v3, Escalated { TransversalityTube, ssi_tube_transversality_straddle } }`, a quarter of the neck's rim whose spline wall is tangent to the neck's cylinder at one end, at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-22 on `sectarms/nurbs-cone-arm`, PR 9817), `sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description`. Its stop before, `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }`, is taken by that PR's cone partner | not known |
-| **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | at ε 1e-6 and 1e-9 it BUILDS (measured 2026-12-23, PR 10060), as two solids, the bulb with its hole and the disc loose inside the loop's bore, and the probe (`klein::wall4_measures`) holds its volume, 2.1227183 ± 2.2e-5 m³ at 1e-9, to the bulb's own less what the two share, and to its mesh's; at 1e-12 it is built, and each solid's volume refuses, on faces 6v3 and 15v3, past the trimmed lane's span limit, `sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`. Its stops before were the interior-loop guard, which read a touch past the end of the neck's face, the piece sort's `PartialConeFace`, and wall 3's cone × spline germ frame | not known |
-| **lily wall 8**: the lofted leaf grown out of the stem's tube | `demos/tour/src/lily.rs` `wall_probes` | measured 2026-12-22 on main `cef6ddf28e`. At ε 1e-9 it BUILDS, and the probe (`lily::wall8_measures`) holds the union's volume, 0.0579238 ± 1.7e-6 m³, to its mesh's at δ 3e-4. At 1e-6 it BUILDS too, and the probe holds its volume, 0.0579238 ± 6.4e-7 m³ (measured 2026-12-23, PR 9889), to its mesh's and to the 1e-9 value. At 1e-12 the union is built and its result gate stops at the volume: a leaf wall's face lies under a `General` trim image of more knot spans than the trimmed lane measures a face under, `ResultInvalid { NotFinished { [VolumeUncomputable { Face { 3v3, QuadratureUnsupported { "a General trim image of more knot spans than the trimmed lane measures a face under (1024) …" } } }] } }` (`TRIM_IMAGE_SPANS`), `sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots` | at 1e-12, nothing past the span limit: with it raised in a probe the union builds and measures 0.0579238 ± 1.7e-6 m³. |
 
 Not joins, so not on this row: the tour's other walls are other verbs
 (lily 3 and 4, an oblique extrude and a non-uniform scale), meshes
@@ -125,3 +123,5 @@ The same branch one merge of main earlier (`57dafdda579`, main at `a567e859fd9`)
 Teapot wall 2 (the handle's torus ∪ the vessel) builds, validates and meshes at every ε, so its table row is deleted, as this page's rule says; `teapot::wall_probes` holds it. Teapot walls 3 and 4 had been marked retired at every ε and are not at 1e-6, so their rows stand again. The chart-tube row leaves `blocked_on` and the trim-piece row joins it. Three stops are left: the cone partner of the NURBS × implicit arm, the trim-piece test, and the trimmed lane's span limit.
 
 **2026-12-23, the trim-piece test is retired (PR 9889).** At ε 1e-6, release, on the branch at `e30e37f0219`: teapot walls 3 and 4 build and their probes pass (181 s and 149 s), and lily wall 8 builds, meshes and measures 0.0579238 ± 6.4e-7 m³. Teapot wall 3 also builds at the default ε and at 1e-12. The teapot's rows are therefore deleted, as this page's rule says; `teapot::wall3_probe` and `teapot::wall_probes` hold them. Lily wall 8 still stops at 1e-12 on the trimmed lane's span limit, so its row stays. Two stops are left: the cone partner of the NURBS × implicit arm, and the span limit.
+
+**2026-12-23, lily wall 8 builds at every ε (`sectarms/first-reading-unbudgeted`).** Its last stop, the trimmed lane's span limit at 1e-12, is gone (`sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`), so its table row and its `walls::CURVED_JOIN_STOPS` entry are deleted. `lily::wall8_measures` holds the union's volume to its mesh's at every ε, and at 1e-6 and 1e-12 to the 1e-9 certificate: it reads 0.0579238 ± 6.4e-7 m³ at 1e-6, ± 1.7e-6 at 1e-9 and at 1e-12.
