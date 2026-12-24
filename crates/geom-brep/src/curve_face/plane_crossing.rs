@@ -10,11 +10,12 @@
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     //! DIRECT trilean rows for the conic crossing lane (M5 PR 5 fix
-    //! pass, review M3): `curve_face_pose_belly_graze` and
-    //! the span's end reading (`curve_pair_span_end_*`, through
+    //! pass, review M3): `EdgeFacePose::BellyGraze` and
+    //! the span's end reading (`SpanRead`'s end rows, through
     //! [`span_place`]) each get their definite /
     //! exactly-degenerate / in-band arms against a pure band (the
     //! geom-core test discipline: never `Band::linear` in a lib test).
+    use geom_core::test_support::RawEnds as _;
 
     use geom::Curve3;
     use geom_core::{Band, Point3, Vec3};
@@ -210,7 +211,7 @@ pub(crate) mod tests {
         (Point3::new(0.0, c, 0.0), Vec3::unit_y())
     }
 
-    /// `curve_face_pose_belly_graze`, all three arms: definitely-secant
+    /// `EdgeFacePose::BellyGraze`, all three arms: definitely-secant
     /// (two roots), definitely-missing (no roots), tangent within ε
     /// (one graze root), and in-band (typed escalation).
     #[test]
@@ -244,14 +245,17 @@ pub(crate) mod tests {
         }
         // In-band (margin −3ε): typed escalation, named.
         let diag = roots_of(on_plane(&c, 0.1, 6.0, &plane_y(1.0 + 3e-9), band())).unwrap_err();
-        assert_eq!(diag.predicate, Some("curve_face_pose_belly_graze"));
+        assert_eq!(
+            diag.predicate,
+            Some(crate::curve_face::pose::EdgeFacePose::BellyGraze.key())
+        );
     }
 
     /// Under `Interval` the graze root is the extremum to the phase's
     /// own width, with no acos of a ratio at ±1 widening it.
     #[test]
     fn an_interval_graze_root_is_as_tight_as_its_phase() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::{Interval, Real};
         let ex = Interval::from_f64;
         let c = Curve3::circle(
             Point3::new(ex(0.0), ex(0.0), ex(0.0)),
@@ -298,10 +302,13 @@ pub(crate) mod tests {
         // In-band: a root 5e-9 (meters, meter = r = 1) inside the
         // span end — typed escalation, named.
         let diag = roots_of(on_plane(&c, -5e-9, 2.0, &plane_y(0.0), band())).unwrap_err();
-        assert_eq!(diag.predicate, Some("curve_pair_span_end_chord"));
+        assert_eq!(
+            diag.predicate,
+            Some(crate::curve_pair::span::SpanRead::EndChord.key())
+        );
     }
 
-    /// `curve_face_pose_plane_parallel`'s `Zero` arm reads the conic's
+    /// `EdgeFacePose::PlaneParallel`'s `Zero` arm reads the conic's
     /// offset: a circle in the plane, where the belly graze cannot decide
     /// a miss, lies in it; a circle in a parallel plane clear of it is
     /// `Miss`, read before the gate.
@@ -333,7 +340,7 @@ pub(crate) mod tests {
     /// is only what the site's own margins need in order to run.
     #[test]
     fn a_root_on_the_span_start_reduces_at_input_width_under_the_midpoint_anchor() {
-        use geom_core::{Bounds, Interval, Real};
+        use geom_core::{Interval, Real};
 
         let ex = Interval::from_f64;
         let c = Curve3::circle(

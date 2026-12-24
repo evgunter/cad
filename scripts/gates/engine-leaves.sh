@@ -155,6 +155,13 @@ plant_module_through() {
 }
 plant_root_reexport_ambiguous() { append "$1" 'fn a(_: crate::Shared) {}' other.rs; }
 plant_fn_triggers() { append "$1" 'fn a() { union::<u8>(); mk!(); crate::union; }' other.rs; }
+# A decision enum: its name is an item (an engine's, named from outside,
+# is a site), and its variants are nobody's.
+plant_decisions_engine() {
+  append "$1" 'geom_core::decisions! { pub enum Asked { First } }' boolean/gear.rs
+  append "$1" 'fn a() { let _ = Asked::First; }' other.rs
+}
+plant_decisions_variant() { append "$1" 'geom_core::decisions! { pub enum Mine { Op, Inner } } fn a() { let _ = Mine::Op; }' reader.rs; }
 plant_capital_head() { append "$1" 'fn a() { Unknown::union(); }' other.rs; }
 
 plant_root_path_long()   { append "$1" 'use crate::Shared::{A, B}; fn a() { let _ = crate::Shared::A; }' other.rs; }
@@ -236,7 +243,7 @@ gate_selftest() {
   local p n
   for p in plant_glob_through_engine:3 plant_super_glob:2 plant_module_through:4 plant_root_reexport_ambiguous:1 \
       plant_fn_triggers:3 plant_capital_head:1 plant_root_path_long:3 plant_super_to_root:3 plant_topo_path:2 \
-      plant_local_const:2 plant_assoc_type:1; do
+      plant_local_const:2 plant_assoc_type:1 plant_decisions_engine:1; do
     n=${p#*:}
     gate_selftest_case --also "RAISED names-boolean crates/topo/src/other.rs: 0 -> $n" "Move the code" "${p%:*}"
   done
@@ -248,6 +255,7 @@ gate_selftest() {
   gate_selftest_case --also "RAISED crate-visible crates/topo/src/boolean/zip.rs: 0 -> 1" "private to the engine" plant_crate_visible
   gate_selftest_case --also "RAISED crate-visible crates/topo/src/splitting/mod.rs: 0 -> 1" "private to the engine" plant_super_from_mod
   gate_selftest_passes "a site gone, with nothing else edited" plant_site_gone
+  gate_selftest_passes "a decision enum whose variant shares an engine item's name" plant_decisions_variant
   gate_selftest_case --also "RAISED ambiguous Plane: 0 -> 1" "newly declared outside it" plant_ambiguous
   gate_selftest_case "declares a module named boolean" plant_mod_boolean
   gate_selftest_case --also "RAISED names-boolean crates/topo/src/reader.rs: 1 -> 2" "Move the code" add_site

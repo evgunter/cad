@@ -4,7 +4,6 @@ kind: issue
 title: chrome gates read session.doc() while the doors they stand in for read history.doc()
 status: open
 opened: 2026-09-20
-refs: [a-disabled-control-says-why-in-four-shapes]
 priority: P2
 cost: E
 ---

@@ -86,3 +86,7 @@ were found by review. Done when a gate or a census holds it, or a ruling
 says review is the guard.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+- 2026-12-23 (`boxes/one-chart-window`): the third successor is gone.
+  `cover::sphere_window` is deleted, and the window that replaced it
+  decides nothing at a band.
