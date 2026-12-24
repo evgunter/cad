@@ -112,3 +112,6 @@ PR 10614: n6 (R2) reported 15:58Z, a3ff3151d6, NOT-MERGEABLE-AS-IS 2/6/7 (dispat
 PR 10614: blind coding done. Tally 1, from B: the loop with no width (B-M2), kept apart from M1 by the coder and by the orchestrator (another line, an overlap, and the repair of M1 would not catch it by itself). Fair: both briefs were one file, which allowed both to read PR 10651's branch. Fix pass sent 16:03Z.
 
 PR 10328: u3 reported 16:44Z, 2ab25225ea, APPROVE-WITH-FIXES 0/4/4. All TAKEN, 16:46Z.
+
+PR 10651: letter H, tier **dual**, decided 18:25Z before any draw: it now holds the change to the reader (a joint's other root, `joined`) beside the differential, and a wrong silence there passes a wrong profile. It was to be a single review while it held the differential alone.
+PR 10743 (the nearly round leg): single, FULL, M; reviewer g8 from 17:43Z. No draw, no row.
