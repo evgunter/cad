@@ -191,8 +191,8 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         let Surface::Plane { frame } = plane.surface() else {
             return Err(PlanePairRefusal::NoPlane { record });
         };
-        let near = a.1.carrier().eval(a.1.params().0);
-        let chart = Chart(frame.with_origin(stood(near)));
+        let start = a.1.carrier().eval(a.1.params().0);
+        let chart = Chart(frame.with_origin(stood(start)));
         Ok(Self {
             a: chart.span(a.1)?,
             b: chart.span(b.1)?,
@@ -261,15 +261,15 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     }
 }
 
-/// **A point at `near`, for a chart to stand at**: `near` itself at a point
+/// **A point at `p`, for a chart to stand at**: `p` itself at a point
 /// scalar, and at an enclosure the middle of its box, taken for a point.
 /// Every point serves, since both spans are charted from it and only their
 /// differences are read; a box here would widen both by its own width.
 /// It is a place ([`Real::from_place`]): its tangent is zero, and the
 /// spans' own motion stays in the differences.
-fn stood<T: Decide>(near: Point3<T>) -> Point3<T> {
+fn stood<T: Decide>(p: Point3<T>) -> Point3<T> {
     let at = |x: T| x.middle().map_or(x, |m| T::from_place(m));
-    Point3::new(at(near.x), at(near.y), at(near.z))
+    Point3::new(at(p.x), at(p.y), at(p.z))
 }
 
 /// The point of the end `hit` names.
