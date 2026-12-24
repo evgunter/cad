@@ -20,6 +20,4 @@ Every test in that run passed, and the job is red on the time alone. PR
 The fix is a cheaper row, or its line in the slow set's filter
 (`.config/nextest.toml`, `docs/prompts/ci-and-merging.md` for the rule).
 
-Closed: the row is two. The fast one reads the loop one way round at `f64`, at
-each of `EPS`; `a_curved_edge_is_joined_to_its_vertices_every_way_round` is
-every way of `answers`, on the slow list.
+Closed: the row is on the slow list of `.config/nextest.toml`.

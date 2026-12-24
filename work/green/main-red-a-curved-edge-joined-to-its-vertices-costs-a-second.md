@@ -24,6 +24,4 @@ twelve arcs and a spike at each of `EPS`, every way `answers` turns it. Fewer
 of those ways in the fast set and all of them on the slow list would do. Which
 of them guards what is SCALAR's to say.
 
-Closed: the row is two. The fast one reads the loop one way round at `f64`, at
-each of `EPS`; `a_curved_edge_is_joined_to_its_vertices_every_way_round` is
-every way of `answers`, on the slow list.
+Closed: the row is on the slow list of `.config/nextest.toml`.
