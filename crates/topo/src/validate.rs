@@ -6001,11 +6001,11 @@ impl ValidationError {
             Self::LoopCrossesItself { .. } => write!(
                 f,
                 "a face's boundary crosses itself, so the face covers part of its surface \
-                 twice. {DEFECT}"
+                 twice{defect}"
             ),
             Self::LoopSelfMeetingUndecided { why, .. } => write!(
                 f,
-                "whether a face's boundary crosses itself{}. {}",
+                "whether a face's boundary crosses itself{}{}",
                 match why {
                     crate::SelfMeetingUnread::Escalated(_) => {
                         Cow::Borrowed(geom_core::undecided!())
@@ -6019,7 +6019,7 @@ impl ValidationError {
                     crate::SelfMeetingUnread::Unsided =>
                         Cow::Borrowed(" could not be read where two of its parts meet"),
                 },
-                at_rest(self_meeting_end(why))
+                tail(&self_meeting_end(why).render(door))
             ),
             Self::TiedVertexUnread { cause, .. } => match cause {
                 crate::TieRefused::InBand(_) => write!(
