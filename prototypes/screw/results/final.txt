@@ -1,0 +1,593 @@
+Thu Dec 24 01:40:27 UTC 2026
+##### pass 1
+--- mode=rod turns=1 exit=0
+BUILD 0.040s err=6.52e-11 poles=2523 (80736 bytes)
+FINISH 0.300s ok
+WALLS screws=4 plain splines=0 stored=80736 bytes
+VOLUME 0.001s 22.957204544 mm3 +- 2.8e-5 Met; exact 22.957204051, off +4.93e-7 mm3
+MESH 0.057s chord=0.1mm triangles=25558 volume off -2.40e-2 mm3, unpaired 0
+--- mode=rod turns=3 exit=0
+BUILD 0.047s err=6.52e-11 poles=6699 (214368 bytes)
+FINISH 0.214s ok
+WALLS screws=4 plain splines=0 stored=214368 bytes
+VOLUME 0.001s 68.871613632 mm3 +- 9.3e-5 Met; exact 68.871612154, off +1.48e-6 mm3
+MESH 0.105s chord=0.1mm triangles=76254 volume off -7.20e-2 mm3, unpaired 0
+--- mode=rod turns=10 exit=0
+BUILD 0.163s err=6.52e-11 poles=21315 (682080 bytes)
+FINISH 0.324s ok
+WALLS screws=4 plain splines=0 stored=682080 bytes
+VOLUME 0.002s 229.572045441 mm3 +- 5.1e-4 Met; exact 229.572040514, off +4.93e-6 mm3
+MESH 0.223s chord=0.1mm triangles=253676 volume off -2.40e-1 mm3, unpaired 0
+--- mode=rod turns=20 exit=0
+BUILD 0.236s err=6.52e-11 poles=42195 (1350240 bytes)
+FINISH 0.451s ok
+WALLS screws=4 plain splines=0 stored=1350240 bytes
+VOLUME 0.004s 459.144090883 mm3 +- 1.6e-3 Met; exact 459.144081028, off +9.85e-6 mm3
+MESH 0.465s chord=0.1mm triangles=507144 volume off -4.80e-1 mm3, unpaired 0
+--- mode=rod turns=40 exit=0
+BUILD 0.463s err=6.52e-11 poles=83955 (2686560 bytes)
+FINISH 0.686s ok
+WALLS screws=4 plain splines=0 stored=2686560 bytes
+VOLUME 0.007s 918.288181765 mm3 +- 5.7e-3 Met; exact 918.288162055, off +1.97e-5 mm3
+MESH 1.148s chord=0.1mm triangles=1014076 volume off -9.60e-1 mm3, unpaired 0
+--- mode=tap turns=1 exit=0
+BUILD 0.052s err=6.45e-11 poles=5046 (161472 bytes)
+FINISH 0.379s ok
+CUT 0.228s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.053s ok
+VOLUME 0.002s 77.042795786 mm3 +- 5.2e-5 Met; exact 77.042795949, off -1.63e-7 mm3
+MESH 0.072s chord=0.1mm triangles=26022 volume off +2.35e-2 mm3, unpaired 0
+--- mode=tap turns=3 exit=0
+BUILD 0.095s err=6.48e-11 poles=9222 (295104 bytes)
+FINISH 0.349s ok
+CUT 0.195s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.058s ok
+VOLUME 0.002s 231.128387325 mm3 +- 1.2e-4 Met; exact 231.128387846, off -5.21e-7 mm3
+MESH 0.129s chord=0.1mm triangles=77186 volume off +7.11e-2 mm3, unpaired 0
+--- mode=tap turns=10 exit=0
+BUILD 0.163s err=6.51e-11 poles=23838 (762816 bytes)
+FINISH 0.251s ok
+CUT 0.587s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.219s ok
+VOLUME 0.003s 770.427957651 mm3 +- 5.7e-4 Met; exact 770.427959486, off -1.83e-6 mm3
+MESH 0.247s chord=0.1mm triangles=256264 volume off +2.37e-1 mm3, unpaired 0
+--- mode=tap turns=20 exit=0
+BUILD 0.279s err=6.51e-11 poles=44718 (1430976 bytes)
+FINISH 0.375s ok
+CUT 0.894s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.363s ok
+VOLUME 0.004s 1540.855915240 mm3 +- 1.7e-3 Met; exact 1540.855918972, off -3.73e-6 mm3
+MESH 0.629s chord=0.1mm triangles=512088 volume off +4.75e-1 mm3, unpaired 0
+--- mode=tap turns=40 exit=0
+BUILD 0.576s err=6.52e-11 poles=86478 (2767296 bytes)
+FINISH 0.546s ok
+CUT 1.213s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 0.459s ok
+VOLUME 0.006s 3081.711830408 mm3 +- 5.8e-3 Met; exact 3081.711837945, off -7.54e-6 mm3
+MESH 1.049s chord=0.1mm triangles=1023732 volume off +9.50e-1 mm3, unpaired 0
+--- mode=inside turns=1 exit=0
+BUILD 0.061s err=6.34e-11 poles=5046 (161472 bytes)
+FINISH 0.294s ok
+JOIN 0.132s Seamed faces=9 edges=18
+JOIN 0.167s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.077s ok
+VOLUME 0.001s 135.215565499 mm3 +- 5.0e-5 Met; exact 135.215565342, off +1.57e-7 mm3
+MESH 0.083s chord=0.1mm triangles=25874 volume off -3.48e0 mm3, unpaired 0
+--- mode=inside turns=3 exit=0
+BUILD 0.066s err=6.37e-11 poles=9222 (295104 bytes)
+FINISH 0.266s ok
+JOIN 0.191s Seamed faces=9 edges=18
+JOIN 0.181s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.071s ok
+VOLUME 0.001s 179.452025469 mm3 +- 1.2e-4 Met; exact 179.452024967, off +5.02e-7 mm3
+MESH 0.118s chord=0.1mm triangles=76544 volume off -3.53e0 mm3, unpaired 0
+--- mode=inside turns=10 exit=0
+BUILD 0.181s err=6.40e-11 poles=23838 (762816 bytes)
+FINISH 0.231s ok
+JOIN 0.257s Seamed faces=9 edges=18
+JOIN 0.310s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.107s ok
+VOLUME 0.006s 334.279635424 mm3 +- 5.4e-4 Met; exact 334.279633656, off +1.77e-6 mm3
+MESH 0.357s chord=0.1mm triangles=253888 volume off -3.69e0 mm3, unpaired 0
+--- mode=inside turns=20 exit=0
+BUILD 0.251s err=6.40e-11 poles=44718 (1430976 bytes)
+FINISH 0.375s ok
+JOIN 0.436s Seamed faces=9 edges=18
+JOIN 0.435s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.112s ok
+VOLUME 0.004s 555.461935380 mm3 +- 1.6e-3 Met; exact 555.461931784, off +3.60e-6 mm3
+MESH 0.476s chord=0.1mm triangles=507238 volume off -3.92e0 mm3, unpaired 0
+--- mode=inside turns=40 exit=0
+BUILD 0.452s err=6.41e-11 poles=86478 (2767296 bytes)
+FINISH 0.493s ok
+JOIN 0.941s Seamed faces=9 edges=18
+JOIN 0.743s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 0.230s ok
+VOLUME 0.006s 997.826535299 mm3 +- 5.6e-3 Met; exact 997.826528038, off +7.26e-6 mm3
+MESH 1.125s chord=0.1mm triangles=1013936 volume off -4.39e0 mm3, unpaired 0
+--- mode=die turns=1 exit=0
+BUILD 0.060s err=6.45e-11 poles=5046 (161472 bytes)
+FINISH 0.356s ok
+DIE 0.185s Seamed faces=8 edges=18
+CUT 0.890s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.774s ok
+VOLUME 0.001s 22.957204214 mm3 +- 5.2e-5 Met; exact 22.957204051, off +1.63e-7 mm3
+MESH 0.075s chord=0.1mm triangles=26002 volume off -2.35e-2 mm3, unpaired 0
+--- mode=die turns=3 exit=0
+BUILD 0.081s err=6.48e-11 poles=9222 (295104 bytes)
+FINISH 0.291s ok
+DIE 0.287s Seamed faces=8 edges=18
+CUT 0.928s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.745s ok
+VOLUME 0.001s 68.871612675 mm3 +- 1.2e-4 Met; exact 68.871612154, off +5.21e-7 mm3
+MESH 0.109s chord=0.1mm triangles=77166 volume off -7.10e-2 mm3, unpaired 0
+--- mode=die turns=10 exit=0
+BUILD 0.141s err=6.51e-11 poles=23838 (762816 bytes)
+FINISH 0.234s ok
+DIE 0.446s Seamed faces=8 edges=18
+CUT 1.041s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.824s ok
+VOLUME 0.002s 229.572042349 mm3 +- 5.7e-4 Met; exact 229.572040514, off +1.83e-6 mm3
+MESH 0.315s chord=0.1mm triangles=256244 volume off -2.37e-1 mm3, unpaired 0
+--- mode=die turns=20 exit=0
+BUILD 0.324s err=6.51e-11 poles=44718 (1430976 bytes)
+FINISH 0.483s ok
+DIE 0.757s Seamed faces=8 edges=18
+CUT 1.179s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.751s ok
+VOLUME 0.004s 459.144084760 mm3 +- 1.7e-3 Met; exact 459.144081028, off +3.73e-6 mm3
+MESH 0.574s chord=0.1mm triangles=512068 volume off -4.75e-1 mm3, unpaired 0
+--- mode=die turns=40 exit=0
+BUILD 0.676s err=6.52e-11 poles=86478 (2767296 bytes)
+FINISH 0.589s ok
+DIE 1.109s Seamed faces=8 edges=18
+CUT 1.561s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 0.947s ok
+VOLUME 0.006s 918.288169592 mm3 +- 5.8e-3 Floor; exact 918.288162055, off +7.54e-6 mm3
+MESH 0.997s chord=0.1mm triangles=1023712 volume off -9.50e-1 mm3, unpaired 0
+##### pass 2
+--- mode=rod turns=1 exit=0
+BUILD 0.025s err=6.52e-11 poles=2523 (80736 bytes)
+FINISH 0.208s ok
+WALLS screws=4 plain splines=0 stored=80736 bytes
+VOLUME 0.001s 22.957204544 mm3 +- 2.8e-5 Met; exact 22.957204051, off +4.93e-7 mm3
+MESH 0.073s chord=0.1mm triangles=25558 volume off -2.40e-2 mm3, unpaired 0
+--- mode=rod turns=3 exit=0
+BUILD 0.048s err=6.52e-11 poles=6699 (214368 bytes)
+FINISH 0.209s ok
+WALLS screws=4 plain splines=0 stored=214368 bytes
+VOLUME 0.001s 68.871613632 mm3 +- 9.3e-5 Met; exact 68.871612154, off +1.48e-6 mm3
+MESH 0.096s chord=0.1mm triangles=76254 volume off -7.20e-2 mm3, unpaired 0
+--- mode=rod turns=10 exit=0
+BUILD 0.148s err=6.52e-11 poles=21315 (682080 bytes)
+FINISH 0.388s ok
+WALLS screws=4 plain splines=0 stored=682080 bytes
+VOLUME 0.003s 229.572045441 mm3 +- 5.1e-4 Met; exact 229.572040514, off +4.93e-6 mm3
+MESH 0.288s chord=0.1mm triangles=253676 volume off -2.40e-1 mm3, unpaired 0
+--- mode=rod turns=20 exit=0
+BUILD 0.265s err=6.52e-11 poles=42195 (1350240 bytes)
+FINISH 0.426s ok
+WALLS screws=4 plain splines=0 stored=1350240 bytes
+VOLUME 0.004s 459.144090883 mm3 +- 1.6e-3 Met; exact 459.144081028, off +9.85e-6 mm3
+MESH 0.503s chord=0.1mm triangles=507144 volume off -4.80e-1 mm3, unpaired 0
+--- mode=rod turns=40 exit=0
+BUILD 0.435s err=6.52e-11 poles=83955 (2686560 bytes)
+FINISH 0.509s ok
+WALLS screws=4 plain splines=0 stored=2686560 bytes
+VOLUME 0.007s 918.288181765 mm3 +- 5.7e-3 Met; exact 918.288162055, off +1.97e-5 mm3
+MESH 0.941s chord=0.1mm triangles=1014076 volume off -9.60e-1 mm3, unpaired 0
+--- mode=tap turns=1 exit=0
+BUILD 0.041s err=6.45e-11 poles=5046 (161472 bytes)
+FINISH 0.249s ok
+CUT 0.161s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.073s ok
+VOLUME 0.001s 77.042795786 mm3 +- 5.2e-5 Met; exact 77.042795949, off -1.63e-7 mm3
+MESH 0.076s chord=0.1mm triangles=26022 volume off +2.35e-2 mm3, unpaired 0
+--- mode=tap turns=3 exit=0
+BUILD 0.094s err=6.48e-11 poles=9222 (295104 bytes)
+FINISH 0.344s ok
+CUT 0.192s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.095s ok
+VOLUME 0.002s 231.128387325 mm3 +- 1.2e-4 Met; exact 231.128387846, off -5.21e-7 mm3
+MESH 0.126s chord=0.1mm triangles=77186 volume off +7.11e-2 mm3, unpaired 0
+--- mode=tap turns=10 exit=0
+BUILD 0.214s err=6.51e-11 poles=23838 (762816 bytes)
+FINISH 0.350s ok
+CUT 0.438s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.204s ok
+VOLUME 0.003s 770.427957651 mm3 +- 5.7e-4 Met; exact 770.427959486, off -1.83e-6 mm3
+MESH 0.289s chord=0.1mm triangles=256264 volume off +2.37e-1 mm3, unpaired 0
+--- mode=tap turns=20 exit=0
+BUILD 0.382s err=6.51e-11 poles=44718 (1430976 bytes)
+FINISH 0.466s ok
+CUT 0.800s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.329s ok
+VOLUME 0.005s 1540.855915240 mm3 +- 1.7e-3 Met; exact 1540.855918972, off -3.73e-6 mm3
+MESH 0.579s chord=0.1mm triangles=512088 volume off +4.75e-1 mm3, unpaired 0
+--- mode=tap turns=40 exit=0
+BUILD 0.454s err=6.52e-11 poles=86478 (2767296 bytes)
+FINISH 0.431s ok
+CUT 1.139s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 0.403s ok
+VOLUME 0.006s 3081.711830408 mm3 +- 5.8e-3 Met; exact 3081.711837945, off -7.54e-6 mm3
+MESH 0.855s chord=0.1mm triangles=1023732 volume off +9.50e-1 mm3, unpaired 0
+--- mode=inside turns=1 exit=0
+BUILD 0.059s err=6.34e-11 poles=5046 (161472 bytes)
+FINISH 0.287s ok
+JOIN 0.114s Seamed faces=9 edges=18
+JOIN 0.170s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.055s ok
+VOLUME 0.001s 135.215565499 mm3 +- 5.0e-5 Met; exact 135.215565342, off +1.57e-7 mm3
+MESH 0.064s chord=0.1mm triangles=25874 volume off -3.48e0 mm3, unpaired 0
+--- mode=inside turns=3 exit=0
+BUILD 0.096s err=6.37e-11 poles=9222 (295104 bytes)
+FINISH 0.244s ok
+JOIN 0.147s Seamed faces=9 edges=18
+JOIN 0.157s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.079s ok
+VOLUME 0.001s 179.452025469 mm3 +- 1.2e-4 Met; exact 179.452024967, off +5.02e-7 mm3
+MESH 0.112s chord=0.1mm triangles=76544 volume off -3.53e0 mm3, unpaired 0
+--- mode=inside turns=10 exit=0
+BUILD 0.141s err=6.40e-11 poles=23838 (762816 bytes)
+FINISH 0.229s ok
+JOIN 0.225s Seamed faces=9 edges=18
+JOIN 0.214s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.083s ok
+VOLUME 0.004s 334.279635424 mm3 +- 5.4e-4 Met; exact 334.279633656, off +1.77e-6 mm3
+MESH 0.310s chord=0.1mm triangles=253888 volume off -3.69e0 mm3, unpaired 0
+--- mode=inside turns=20 exit=0
+BUILD 0.285s err=6.40e-11 poles=44718 (1430976 bytes)
+FINISH 0.385s ok
+JOIN 0.447s Seamed faces=9 edges=18
+JOIN 0.455s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.128s ok
+VOLUME 0.004s 555.461935380 mm3 +- 1.6e-3 Met; exact 555.461931784, off +3.60e-6 mm3
+MESH 0.505s chord=0.1mm triangles=507238 volume off -3.92e0 mm3, unpaired 0
+--- mode=inside turns=40 exit=0
+BUILD 0.472s err=6.41e-11 poles=86478 (2767296 bytes)
+FINISH 0.503s ok
+JOIN 0.834s Seamed faces=9 edges=18
+JOIN 0.658s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 0.166s ok
+VOLUME 0.006s 997.826535299 mm3 +- 5.6e-3 Met; exact 997.826528038, off +7.26e-6 mm3
+MESH 1.013s chord=0.1mm triangles=1013936 volume off -4.39e0 mm3, unpaired 0
+--- mode=die turns=1 exit=0
+BUILD 0.061s err=6.45e-11 poles=5046 (161472 bytes)
+FINISH 0.364s ok
+DIE 0.266s Seamed faces=8 edges=18
+CUT 0.835s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.748s ok
+VOLUME 0.001s 22.957204214 mm3 +- 5.2e-5 Met; exact 22.957204051, off +1.63e-7 mm3
+MESH 0.061s chord=0.1mm triangles=26002 volume off -2.35e-2 mm3, unpaired 0
+--- mode=die turns=3 exit=0
+BUILD 0.093s err=6.48e-11 poles=9222 (295104 bytes)
+FINISH 0.332s ok
+DIE 0.226s Seamed faces=8 edges=18
+CUT 0.848s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.850s ok
+VOLUME 0.002s 68.871612675 mm3 +- 1.2e-4 Met; exact 68.871612154, off +5.21e-7 mm3
+MESH 0.110s chord=0.1mm triangles=77166 volume off -7.10e-2 mm3, unpaired 0
+--- mode=die turns=10 exit=0
+BUILD 0.149s err=6.51e-11 poles=23838 (762816 bytes)
+FINISH 0.242s ok
+DIE 0.379s Seamed faces=8 edges=18
+CUT 1.001s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.819s ok
+VOLUME 0.002s 229.572042349 mm3 +- 5.7e-4 Met; exact 229.572040514, off +1.83e-6 mm3
+MESH 0.305s chord=0.1mm triangles=256244 volume off -2.37e-1 mm3, unpaired 0
+--- mode=die turns=20 exit=0
+BUILD 0.248s err=6.51e-11 poles=44718 (1430976 bytes)
+FINISH 0.368s ok
+DIE 0.786s Seamed faces=8 edges=18
+CUT 1.207s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.701s ok
+VOLUME 0.003s 459.144084760 mm3 +- 1.7e-3 Met; exact 459.144081028, off +3.73e-6 mm3
+MESH 0.569s chord=0.1mm triangles=512068 volume off -4.75e-1 mm3, unpaired 0
+--- mode=die turns=40 exit=0
+BUILD 0.458s err=6.52e-11 poles=86478 (2767296 bytes)
+FINISH 0.468s ok
+DIE 1.124s Seamed faces=8 edges=18
+CUT 1.688s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 1.000s ok
+VOLUME 0.006s 918.288169592 mm3 +- 5.8e-3 Floor; exact 918.288162055, off +7.54e-6 mm3
+MESH 1.138s chord=0.1mm triangles=1023712 volume off -9.50e-1 mm3, unpaired 0
+##### pass 3
+--- mode=rod turns=1 exit=0
+BUILD 0.041s err=6.52e-11 poles=2523 (80736 bytes)
+FINISH 0.254s ok
+WALLS screws=4 plain splines=0 stored=80736 bytes
+VOLUME 0.001s 22.957204544 mm3 +- 2.8e-5 Met; exact 22.957204051, off +4.93e-7 mm3
+MESH 0.071s chord=0.1mm triangles=25558 volume off -2.40e-2 mm3, unpaired 0
+--- mode=rod turns=3 exit=0
+BUILD 0.055s err=6.52e-11 poles=6699 (214368 bytes)
+FINISH 0.267s ok
+WALLS screws=4 plain splines=0 stored=214368 bytes
+VOLUME 0.002s 68.871613632 mm3 +- 9.3e-5 Met; exact 68.871612154, off +1.48e-6 mm3
+MESH 0.118s chord=0.1mm triangles=76254 volume off -7.20e-2 mm3, unpaired 0
+--- mode=rod turns=10 exit=0
+BUILD 0.197s err=6.52e-11 poles=21315 (682080 bytes)
+FINISH 0.391s ok
+WALLS screws=4 plain splines=0 stored=682080 bytes
+VOLUME 0.003s 229.572045441 mm3 +- 5.1e-4 Met; exact 229.572040514, off +4.93e-6 mm3
+MESH 0.291s chord=0.1mm triangles=253676 volume off -2.40e-1 mm3, unpaired 0
+--- mode=rod turns=20 exit=0
+BUILD 0.255s err=6.52e-11 poles=42195 (1350240 bytes)
+FINISH 0.484s ok
+WALLS screws=4 plain splines=0 stored=1350240 bytes
+VOLUME 0.003s 459.144090883 mm3 +- 1.6e-3 Met; exact 459.144081028, off +9.85e-6 mm3
+MESH 0.494s chord=0.1mm triangles=507144 volume off -4.80e-1 mm3, unpaired 0
+--- mode=rod turns=40 exit=0
+BUILD 0.459s err=6.52e-11 poles=83955 (2686560 bytes)
+FINISH 0.505s ok
+WALLS screws=4 plain splines=0 stored=2686560 bytes
+VOLUME 0.007s 918.288181765 mm3 +- 5.7e-3 Met; exact 918.288162055, off +1.97e-5 mm3
+MESH 1.151s chord=0.1mm triangles=1014076 volume off -9.60e-1 mm3, unpaired 0
+--- mode=tap turns=1 exit=0
+BUILD 0.061s err=6.45e-11 poles=5046 (161472 bytes)
+FINISH 0.303s ok
+CUT 0.228s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.058s ok
+VOLUME 0.001s 77.042795786 mm3 +- 5.2e-5 Met; exact 77.042795949, off -1.63e-7 mm3
+MESH 0.069s chord=0.1mm triangles=26022 volume off +2.35e-2 mm3, unpaired 0
+--- mode=tap turns=3 exit=0
+BUILD 0.058s err=6.48e-11 poles=9222 (295104 bytes)
+FINISH 0.246s ok
+CUT 0.276s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.057s ok
+VOLUME 0.002s 231.128387325 mm3 +- 1.2e-4 Met; exact 231.128387846, off -5.21e-7 mm3
+MESH 0.111s chord=0.1mm triangles=77186 volume off +7.11e-2 mm3, unpaired 0
+--- mode=tap turns=10 exit=0
+BUILD 0.149s err=6.51e-11 poles=23838 (762816 bytes)
+FINISH 0.233s ok
+CUT 0.419s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.185s ok
+VOLUME 0.003s 770.427957651 mm3 +- 5.7e-4 Met; exact 770.427959486, off -1.83e-6 mm3
+MESH 0.300s chord=0.1mm triangles=256264 volume off +2.37e-1 mm3, unpaired 0
+--- mode=tap turns=20 exit=0
+BUILD 0.354s err=6.51e-11 poles=44718 (1430976 bytes)
+FINISH 0.444s ok
+CUT 1.065s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.371s ok
+VOLUME 0.004s 1540.855915240 mm3 +- 1.7e-3 Met; exact 1540.855918972, off -3.73e-6 mm3
+MESH 0.537s chord=0.1mm triangles=512088 volume off +4.75e-1 mm3, unpaired 0
+--- mode=tap turns=40 exit=0
+BUILD 0.725s err=6.52e-11 poles=86478 (2767296 bytes)
+FINISH 0.570s ok
+CUT 1.306s Seamed faces=10 edges=24
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 0.564s ok
+VOLUME 0.008s 3081.711830408 mm3 +- 5.8e-3 Met; exact 3081.711837945, off -7.54e-6 mm3
+MESH 1.356s chord=0.1mm triangles=1023732 volume off +9.50e-1 mm3, unpaired 0
+--- mode=inside turns=1 exit=0
+BUILD 0.049s err=6.34e-11 poles=5046 (161472 bytes)
+FINISH 0.304s ok
+JOIN 0.181s Seamed faces=9 edges=18
+JOIN 0.134s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.073s ok
+VOLUME 0.001s 135.215565499 mm3 +- 5.0e-5 Met; exact 135.215565342, off +1.57e-7 mm3
+MESH 0.069s chord=0.1mm triangles=25874 volume off -3.48e0 mm3, unpaired 0
+--- mode=inside turns=3 exit=0
+BUILD 0.070s err=6.37e-11 poles=9222 (295104 bytes)
+FINISH 0.245s ok
+JOIN 0.211s Seamed faces=9 edges=18
+JOIN 0.226s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.061s ok
+VOLUME 0.002s 179.452025469 mm3 +- 1.2e-4 Met; exact 179.452024967, off +5.02e-7 mm3
+MESH 0.131s chord=0.1mm triangles=76544 volume off -3.53e0 mm3, unpaired 0
+--- mode=inside turns=10 exit=0
+BUILD 0.232s err=6.40e-11 poles=23838 (762816 bytes)
+FINISH 0.376s ok
+JOIN 0.334s Seamed faces=9 edges=18
+JOIN 0.315s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.079s ok
+VOLUME 0.003s 334.279635424 mm3 +- 5.4e-4 Met; exact 334.279633656, off +1.77e-6 mm3
+MESH 0.310s chord=0.1mm triangles=253888 volume off -3.69e0 mm3, unpaired 0
+--- mode=inside turns=20 exit=0
+BUILD 0.251s err=6.40e-11 poles=44718 (1430976 bytes)
+FINISH 0.407s ok
+JOIN 0.519s Seamed faces=9 edges=18
+JOIN 0.605s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.145s ok
+VOLUME 0.003s 555.461935380 mm3 +- 1.6e-3 Met; exact 555.461931784, off +3.60e-6 mm3
+MESH 0.683s chord=0.1mm triangles=507238 volume off -3.92e0 mm3, unpaired 0
+--- mode=inside turns=40 exit=0
+BUILD 0.638s err=6.41e-11 poles=86478 (2767296 bytes)
+FINISH 0.568s ok
+JOIN 0.756s Seamed faces=9 edges=18
+JOIN 0.767s Seamed faces=12 edges=24
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 0.166s ok
+VOLUME 0.007s 997.826535299 mm3 +- 5.6e-3 Met; exact 997.826528038, off +7.26e-6 mm3
+MESH 0.882s chord=0.1mm triangles=1013936 volume off -4.39e0 mm3, unpaired 0
+--- mode=die turns=1 exit=0
+BUILD 0.060s err=6.45e-11 poles=5046 (161472 bytes)
+FINISH 0.356s ok
+DIE 0.178s Seamed faces=8 edges=18
+CUT 0.887s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=161472 bytes
+FINISH 0.719s ok
+VOLUME 0.001s 22.957204214 mm3 +- 5.2e-5 Met; exact 22.957204051, off +1.63e-7 mm3
+MESH 0.058s chord=0.1mm triangles=26002 volume off -2.35e-2 mm3, unpaired 0
+--- mode=die turns=3 exit=0
+BUILD 0.077s err=6.48e-11 poles=9222 (295104 bytes)
+FINISH 0.228s ok
+DIE 0.270s Seamed faces=8 edges=18
+CUT 0.858s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=295104 bytes
+FINISH 0.693s ok
+VOLUME 0.001s 68.871612675 mm3 +- 1.2e-4 Met; exact 68.871612154, off +5.21e-7 mm3
+MESH 0.109s chord=0.1mm triangles=77166 volume off -7.10e-2 mm3, unpaired 0
+--- mode=die turns=10 exit=0
+BUILD 0.133s err=6.51e-11 poles=23838 (762816 bytes)
+FINISH 0.255s ok
+DIE 0.504s Seamed faces=8 edges=18
+CUT 1.231s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=762816 bytes
+FINISH 0.675s ok
+VOLUME 0.002s 229.572042349 mm3 +- 5.7e-4 Met; exact 229.572040514, off +1.83e-6 mm3
+MESH 0.267s chord=0.1mm triangles=256244 volume off -2.37e-1 mm3, unpaired 0
+--- mode=die turns=20 exit=0
+BUILD 0.302s err=6.51e-11 poles=44718 (1430976 bytes)
+FINISH 0.350s ok
+DIE 0.803s Seamed faces=8 edges=18
+CUT 1.089s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=1430976 bytes
+FINISH 0.737s ok
+VOLUME 0.006s 459.144084760 mm3 +- 1.7e-3 Met; exact 459.144081028, off +3.73e-6 mm3
+MESH 0.591s chord=0.1mm triangles=512068 volume off -4.75e-1 mm3, unpaired 0
+--- mode=die turns=40 exit=0
+BUILD 0.551s err=6.52e-11 poles=86478 (2767296 bytes)
+FINISH 0.475s ok
+DIE 1.453s Seamed faces=8 edges=18
+CUT 1.932s Seamed faces=6 edges=12
+WALLS screws=4 plain splines=0 stored=2767296 bytes
+FINISH 1.011s ok
+VOLUME 0.006s 918.288169592 mm3 +- 5.8e-3 Floor; exact 918.288162055, off +7.54e-6 mm3
+MESH 1.114s chord=0.1mm triangles=1023712 volume off -9.50e-1 mm3, unpaired 0
+##### holes, one cut each
+CASE mode=holes holes=1 turns=6
+CUTS total 0.244s, last 0.244s; tools built and finished 0.333s
+WALLS screws=4 plain splines=0 stored=495552 bytes
+FINISH 0.058s ok
+VOLUME 0.002s 348.256774612 mm3 +- 2.8e-4 Met; exact 348.256775692, off -1.08e-6 mm3
+MESH 0.177s chord=0.1mm triangles=153936 volume off +1.42e-1 mm3, unpaired 0
+CASE mode=holes holes=10 turns=6
+CUTS total 8.667s, last 1.798s; tools built and finished 3.668s
+WALLS screws=40 plain splines=0 stored=4955520 bytes
+FINISH 0.806s ok
+VOLUME 0.010s 3482.567746118 mm3 +- 1.1e-2 Met; exact 3482.567756917, off -1.08e-5 mm3
+MESH 1.399s chord=0.1mm triangles=1539296 volume off +1.42e0 mm3, unpaired 0
+CASE mode=holes holes=50 turns=6
+CUTS total 250.138s, last 13.125s; tools built and finished 17.352s
+WALLS screws=200 plain splines=0 stored=24777600 bytes
+FINISH 7.990s ok
+VOLUME 0.047s 17412.838730591 mm3 +- 6.2e-2 Met; exact 17412.838784585, off -5.40e-5 mm3
+MESH 5.859s chord=0.1mm triangles=7695038 volume off +7.12e0 mm3, unpaired 0
+##### holes, one gathered tool
+CASE mode=holes holes=10 turns=6
+GATHER 4.503s
+CUT 4.003s Seamed faces=46 edges=132
+CUTS total 0.000s, last 0.000s; tools built and finished 3.308s
+WALLS screws=40 plain splines=0 stored=4955520 bytes
+FINISH 0.752s ok
+VOLUME 0.008s 3482.567746118 mm3 +- 1.1e-2 Met; exact 3482.567756917, off -1.08e-5 mm3
+MESH 1.176s chord=0.1mm triangles=1539296 volume off +1.42e0 mm3, unpaired 0
+CASE mode=holes holes=50 turns=6
+GATHER 35.588s
+CUT 59.008s Seamed faces=206 edges=612
+CUTS total 0.000s, last 0.000s; tools built and finished 15.853s
+WALLS screws=200 plain splines=0 stored=24777600 bytes
+FINISH 7.835s ok
+VOLUME 0.047s 17412.838730591 mm3 +- 6.2e-2 Met; exact 17412.838784585, off -5.40e-5 mm3
+MESH 5.763s chord=0.1mm triangles=7695038 volume off +7.12e0 mm3, unpaired 0
+mode=rod turns=3 angles=24 whole=24 refused=0 other=0
+  FINISH worst 0.222 s
+  CUT worst  s
+  DIE worst  s
+  JOIN worst  s
+  VOLUME worst 0.002 s
+  MESH worst 0.123 s
+  logs /tmp/tmp.OYcVuuJdtl
+mode=rod turns=20 angles=24 whole=24 refused=0 other=0
+  FINISH worst 1.131 s
+  CUT worst  s
+  DIE worst  s
+  JOIN worst  s
+  VOLUME worst 0.017 s
+  MESH worst 0.612 s
+  logs /tmp/tmp.h6t72MntEj
+mode=tap turns=3 angles=24 whole=24 refused=0 other=0
+  FINISH worst 0.233 s
+  CUT worst 0.265 s
+  DIE worst  s
+  JOIN worst  s
+  VOLUME worst 0.002 s
+  MESH worst 0.125 s
+  logs /tmp/tmp.lp8pa1Ut6M
+mode=tap turns=20 angles=24 whole=24 refused=0 other=0
+  FINISH worst 0.66 s
+  CUT worst 1.426 s
+  DIE worst  s
+  JOIN worst  s
+  VOLUME worst 0.016 s
+  MESH worst 0.596 s
+  logs /tmp/tmp.LZS32QCgdW
+mode=inside turns=3 angles=24 whole=24 refused=0 other=0
+  FINISH worst 0.232 s
+  CUT worst  s
+  DIE worst  s
+  JOIN worst 0.156 s
+  VOLUME worst 0.002 s
+  MESH worst 0.14 s
+  logs /tmp/tmp.ruWjTUoHib
+mode=inside turns=20 angles=24 whole=24 refused=0 other=0
+  FINISH worst 1.617 s
+  CUT worst  s
+  DIE worst  s
+  JOIN worst 0.807 s
+  VOLUME worst 0.015 s
+  MESH worst 0.593 s
+  logs /tmp/tmp.kyJsFMyiWm
+mode=die turns=3 angles=24 whole=24 refused=0 other=0
+  FINISH worst 0.806 s
+  CUT worst 0.96 s
+  DIE worst 0.648 s
+  JOIN worst  s
+  VOLUME worst 0.002 s
+  MESH worst 0.123 s
+  logs /tmp/tmp.FRpsWxFeis
+mode=die turns=20 angles=24 whole=24 refused=0 other=0
+  FINISH worst 1.104 s
+  CUT worst 1.468 s
+  DIE worst 2.445 s
+  JOIN worst  s
+  VOLUME worst 0.006 s
+  MESH worst 0.515 s
+  logs /tmp/tmp.8Qtn1cUfIF
+##### the general route, untagged
+--- mode=rod turns=1 exit=124
+BUILD 0.133s err=6.52e-11 poles=2523 (80736 bytes)
+FINISH 14.447s ok
+WALLS screws=0 plain splines=4 stored=80736 bytes
+--- mode=tap turns=1 exit=124
+BUILD 0.277s err=6.45e-11 poles=5046 (161472 bytes)
+FINISH 32.558s ok
+Thu Dec 24 01:56:36 UTC 2026
