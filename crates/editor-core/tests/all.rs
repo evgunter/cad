@@ -369,6 +369,8 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_unrelated_a.rs"]
+mod review_unrelated_a;
 #[path = "review_10171.rs"]
 mod review_10171;
 #[path = "review_10194.rs"]
