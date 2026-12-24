@@ -72,3 +72,31 @@ the piece at the pole.
 
 `splice/the-chart-curvature-bound-over-reads-a-flat-chart-at-uneven-speed` is
 the same bound read loose on a flat chart.
+
+## Answered in part (2026-12-24)
+
+**The first cure is built**, and part of the second:
+
+- A span cell at the points read is cut into quarters where it bounds no
+  curvature, and where its own bound lets the normal turn past a radian
+  (`ChartArmCells::arm_within`). A normal's floor is read along its hull's
+  point nearest zero as well as its mean direction, so far fewer cuts are
+  needed.
+- **Is the twisted loft's bend that sharp, or the bound loose?** Both, for
+  the skinned scene's walls. Its least radius of curvature on the top rim,
+  sampled, is 1.2 to 1.6 mm. The arm there now reads 0.4 to 0.8 mm at four
+  cuts, against the 5e-6 to 7e-5 m read here at 32.
+- **A pole on a wall ruled along its collapsed side** is read with the
+  vanishing factor divided out (`PatchCell::divided`), so it bounds a
+  curvature however near.
+
+**What is left:**
+
+- the poles that are apexes, whose curvature has no bound
+  (`the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`), and
+  the corners stored an ulp off
+  (`a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`);
+- the arm is still read once per edge, so an edge that ends at such a pole
+  takes the pole's cell for its whole length.
+
+The 308 pieces were not counted again.
