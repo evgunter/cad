@@ -60,7 +60,8 @@ impl Seat {
 fn seats() -> [(&'static str, Body<f64>, FaceKey, Seat); 2] {
     let block = brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), Tol::witness());
     let top = face_facing(&block, 1.0);
-    let (round, side) = wall(1.0, 1.0, 1.2, (-1.0, 1.0));
+    let (round, _) = wall(1.0, 1.0, 1.2, (-1.0, 1.0));
+    let side = first_face(&round);
     let up = core::f64::consts::FRAC_PI_2;
     [
         (
@@ -84,6 +85,13 @@ fn seats() -> [(&'static str, Body<f64>, FaceKey, Seat); 2] {
             },
         ),
     ]
+}
+
+/// The face of a sheet the sweep reads first: its two faces stand on one
+/// carrier.
+fn first_face(sheet: &Body<f64>) -> FaceKey {
+    let (face, _) = sheet.faces().next().expect("a face");
+    face
 }
 
 /// `body` with the vertex within `1e-6` of `corner` moved [`OFF`] of the
@@ -228,7 +236,12 @@ fn an_arcs_gap_end_is_its_vertexs() {
                 geom::Curve3::circle(centre, axis, geom_core::Size::fixture(1.0), -seat.normal);
             // The chord of the cap leaves the corner too, and its arc is
             // read first.
-            let (mut a, _) = arc_cap(circle, span, Vec3::unit_x() * 0.0, Tol::witness());
+            let (mut a, cap) = arc_cap(circle, span, Vec3::zero(), Tol::witness());
+            let back = a.faces().map(|(f, _)| f).find(|&f| f != cap).unwrap();
+            let key = a.get_face(cap).unwrap().surface;
+            let sense = geom_brep::FaceSense::AGAINST;
+            a.set_face_surface(back, crate::euler::FaceSurface::Shared { key, sense })
+                .unwrap();
             let v = stood_off(&mut a, seat.point(0.0, 0.0, gap), -seat.normal);
             assert_eq!(ends_at(&a, v)[0], end, "{what}: {t1:?}");
             assert_the_vertexs(&what, &a, (&b, face), v);
@@ -325,7 +338,7 @@ fn a_partner_edges_gap_end_off_a_bisector_plane_is_its_vertexs() {
         ..Default::default()
     };
     let err = sweep_under(&y, &other, &declared).expect_err("an end in the gap refuses");
-    assert_refused("the swept rim", &err, (Operand::A, v), side);
+    assert_refused("the swept rim", &err, (Operand::A, v), first_face(&other));
 }
 
 /// **An end that is no vertex's keeps the crossing's decision**: where a

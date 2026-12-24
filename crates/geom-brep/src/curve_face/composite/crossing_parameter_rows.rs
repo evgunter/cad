@@ -122,7 +122,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
                                 | MeetFault::Escalated(_)
                                 | MeetFault::Touch(_),
                             ..
-                        }
+                        } | CrossWhy::End { .. }
                     )),
                 "a refusal the reach makes: {refused:?}"
             );

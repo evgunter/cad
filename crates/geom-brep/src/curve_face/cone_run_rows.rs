@@ -923,7 +923,7 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
                     let over = run_reading(&boxed, &lifted, run, band());
                     for read in [exact, over] {
                         assert!(
-                            matches!(read, RunReading::Uncertified(Some(diag))
+                            matches!(read, RunReading::EndInGap(diag)
                                 if diag.predicate == Some(EndRunRead::Off.erased())),
                             "{label}: {read:?}"
                         );
@@ -1025,7 +1025,7 @@ fn a_level_run_whose_end_is_not_read_on_joins_neither_way() {
         end: p(0.208_926_275_690_300_37 * eps),
     };
     let read = run_reading(&surface, &Curve3::line(from, dir), run, band());
-    assert!(matches!(read, RunReading::Uncertified(Some(_))), "{read:?}");
+    assert!(matches!(read, RunReading::EndInGap(_)), "{read:?}");
 }
 
 /// **An end given a meeting on a cone is checked against its vertex**
