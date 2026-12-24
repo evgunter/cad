@@ -12,7 +12,7 @@ cost: M
 Found by `embed/near-region-singular-charts` on the body two tipped cones share, with the rest ask wired in a scratch merge.
 
 **The witness.** `a_cone_apex_meets_a_vertex::the_body_two_tipped_cones_share_is_refused_within_a_few_splits` (`crates/sweep/tests/a_cone_apex_meets_a_vertex.rs`), f64, ε 1e-9: edge `4v3` (a circle) against the cone face `6v5`, just past its head.
-- `near_region_lifted` (`crates/topo/src/cell_region.rs`) clears all of the face's stops of the set, and each stop carries a certified error, so the station is placed at the band `(ε/2, ε)`.
+- `near_is_free` (`crates/topo/src/cell_region.rs`) clears all of the face's stops of the set, and each stop carries a certified error, so the station is placed at the band `(ε/2, ε)`.
 - The station stands 9.18e-9 from the nearest vertex and 1.8e-9 from the plane `y = 0`.
 - The door (`crates/topo/src/ruled_region.rs`) refuses: `Escalated` on `bool_ruled_region_component`, its margin the enclosure `±7.4e-9`. At the band `(ε, K·ε)` it refuses sooner, on `bool_contact_vertex`.
 - Edge `6v3` against the same face, its mirror image, refuses on the same row at `±3.1e-9`.

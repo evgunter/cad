@@ -2,11 +2,13 @@
 id: a-curve-cloned-before-its-speed-meters-first-read-computes-them-again
 kind: issue
 title: A spline cloned before its speed meter's first read computes the meter again in every clone
-status: dispatched
+status: closed
 branch: sect/projected-certificate-cost
 opened: 2026-11-20
 priority: P1
 cost: C
+pr: 10138
+closed: 2026-12-23
 ---
 
 
@@ -44,3 +46,31 @@ fifth of ball ∪ rod once PRs 9957 and 9707 are in (that row's 2026-12-23
 section). This row is the part of them that repeats a value, and that
 part is to be counted again: its figure above is from 11-20. Built by
 SECT's lane with the projected certificate. (SECT orchestrator)
+
+## 2026-12-23: counted again, and clones share their cells
+
+Counted by the curve's exact numbers at each compute, with PR 9707 in, all
+threads (computes / distinct curves):
+
+| | ball ∪ rod | after | ball ∖ stub | after |
+|---|---|---|---|---|
+| `speed`, `f64` | 20 / 10 | 18 / 10 | 18 / 10 | 18 / 10 |
+| `speed_sup`, `f64` | 20 / 10 | 18 / 10 | 18 / 10 | 18 / 10 |
+| `speed_sup`, `Interval` | 16 / 4 | 16 / 4 | 16 / 4 | 16 / 4 |
+| `accel`, `f64` | 4 / 4 | 4 / 4 | 1 / 1 | 1 / 1 |
+| `accel_spans`, `f64` | 1 / 1 | 1 / 1 | 0 | 0 |
+
+Clones of a `NurbsCurve3` or `NurbsCurve2` share one cell for each memo
+(`Arc<Memo<_>>`, six cells in one allocation; `memo::session_memo`
+unchanged). On main's own ball ∪
+rod, without PR 9707, that takes `speed_pieces_by_span` at `f64` from 431
+calls to 417, 1.06 × 10⁹ of 78 × 10⁹ main-thread instructions; with it,
+45 to 41, 0.33 × 10⁹. Ball ∖ stub gains nothing.
+
+**Most of the repeats are not clones.** The 28 left on ball ∪ rod with
+PR 9707 in are curves built anew from the same numbers, each with cells of
+its own, which no sharing among clones reaches: each of the four
+`Interval` carriers four times, and six of the ten `f64` carriers two or
+three times. A compute is about 0.09 × 10⁹ at `f64` and 0.16 × 10⁹ at
+`Interval` on the 501-point carriers. Which doors rebuild them is not
+traced.

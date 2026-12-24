@@ -58,7 +58,7 @@
 use geom_core::interval::certification::Certification;
 use geom_core::predicate::{Band, Decide, Indeterminate, MarginDiag};
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
+use geom_core::{CertifiedEnclosure, Interval, Real};
 
 /// A domain violation with finite endpoints: `sqrt([−1, 4])` clamps to
 /// `[0, 2]` and records the violation only in the decoration.
@@ -93,7 +93,10 @@ fn band() -> Band {
 fn the_trv_fixture_is_nonempty_with_finite_endpoints() {
     let x = trv();
     assert!(!x.is_certified(), "fixture is not domain-violated");
-    let (lo, hi) = (Bounds::lo(x), Bounds::hi(x));
+    let (lo, hi) = (
+        geom_core::test_support::RawEnds::lo(x),
+        geom_core::test_support::RawEnds::hi(x),
+    );
     assert!(
         lo.is_finite() && hi.is_finite() && lo <= hi,
         "fixture is not a nonempty finite enclosure: [{lo}, {hi}]"
@@ -121,11 +124,26 @@ fn the_trv_fixture_is_nonempty_with_finite_endpoints() {
 /// answering the certification question.
 #[test]
 fn the_bracket_door_reports_stored_endpoints_and_never_refuses() {
-    assert_eq!((Bounds::lo(trv()), Bounds::hi(trv())), (0.0, 2.0));
-    assert_eq!((Bounds::lo(healthy()), Bounds::hi(healthy())), (1.0, 2.0));
+    assert_eq!(
+        (
+            geom_core::test_support::RawEnds::lo(trv()),
+            geom_core::test_support::RawEnds::hi(trv())
+        ),
+        (0.0, 2.0)
+    );
+    assert_eq!(
+        (
+            geom_core::test_support::RawEnds::lo(healthy()),
+            geom_core::test_support::RawEnds::hi(healthy())
+        ),
+        (1.0, 2.0)
+    );
     // Containment through `Bounds` holds for the violated value, which is
     // the shape `geom` asserts.
-    let (lo, hi) = (Bounds::lo(trv()), Bounds::hi(trv()));
+    let (lo, hi) = (
+        geom_core::test_support::RawEnds::lo(trv()),
+        geom_core::test_support::RawEnds::hi(trv()),
+    );
     for v in [0.0, 0.5, 1.0, 2.0] {
         assert!(lo <= v && v <= hi, "Trv bracket must still contain {v}");
     }
@@ -133,7 +151,8 @@ fn the_bracket_door_reports_stored_endpoints_and_never_refuses() {
     // through the bracket on their own — no decoration read involved.
     for (tag, x) in [("NaI", nai()), ("Empty", empty())] {
         assert!(
-            Bounds::lo(x).is_nan() && Bounds::hi(x).is_nan(),
+            geom_core::test_support::RawEnds::lo(x).is_nan()
+                && geom_core::test_support::RawEnds::hi(x).is_nan(),
             "{tag}: expected NaN bracket from storage"
         );
     }
@@ -149,7 +168,7 @@ fn the_certified_door_refuses_a_violated_decoration() {
         );
     }
     assert_eq!(
-        healthy().certified_bracket(),
+        healthy().certified_bracket().map(geom_core::Ends::pair),
         Some((1.0, 2.0)),
         "a certified enclosure must hand over its own endpoints unchanged"
     );
@@ -158,10 +177,15 @@ fn the_certified_door_refuses_a_violated_decoration() {
     // refusal. `certified_door.rs` sweeps both; these two pairs are here
     // so this row's `Def` threshold is not mistaken for the only way the
     // door can refuse.
-    assert_eq!(2.5_f64.certified_bracket(), Some((2.5, 2.5)));
+    assert_eq!(
+        2.5_f64.certified_bracket().map(geom_core::Ends::pair),
+        Some((2.5, 2.5))
+    );
     assert!(f64::NAN.certified_bracket().is_none());
     assert_eq!(
-        Interval::from_bounds(-1.0, 1.0).certified_bracket(),
+        Interval::from_bounds(-1.0, 1.0)
+            .certified_bracket()
+            .map(geom_core::Ends::pair),
         Some((-1.0, 1.0))
     );
     assert!(Interval::refused().certified_bracket().is_none());
@@ -218,7 +242,10 @@ fn the_hull_bound_refuses_exactly_where_the_decoration_degrades() {
 #[test]
 fn the_crossing_follows_the_certified_door_not_the_bracket() {
     let x = trv();
-    let bracket_answer = (Bounds::lo(x), Bounds::hi(x));
+    let bracket_answer = (
+        geom_core::test_support::RawEnds::lo(x),
+        geom_core::test_support::RawEnds::hi(x),
+    );
     assert_eq!(bracket_answer, (0.0, 2.0), "fixture drifted");
     assert!(x.certified_bracket().is_none(), "fixture drifted");
 
@@ -241,7 +268,10 @@ fn the_crossing_follows_the_certified_door_not_the_bracket() {
 /// something it deliberately did not.
 #[test]
 fn the_from_bounds_round_trip_still_launders_and_is_still_only_for_the_driver() {
-    let rebuilt = Interval::from_bounds(Bounds::lo(trv()), Bounds::hi(trv()));
+    let rebuilt = Interval::from_bounds(
+        geom_core::test_support::RawEnds::lo(trv()),
+        geom_core::test_support::RawEnds::hi(trv()),
+    );
     assert!(
         rebuilt.is_certified(),
         "the round trip is expected to scrub the decoration; if it no \
@@ -249,7 +279,10 @@ fn the_from_bounds_round_trip_still_launders_and_is_still_only_for_the_driver() 
     );
     // NaI and empty still cannot survive it: their brackets are NaN.
     for (tag, x) in [("NaI", nai()), ("Empty", empty())] {
-        let r = Interval::from_bounds(Bounds::lo(x), Bounds::hi(x));
+        let r = Interval::from_bounds(
+            geom_core::test_support::RawEnds::lo(x),
+            geom_core::test_support::RawEnds::hi(x),
+        );
         assert!(!r.is_certified(), "{tag}: rebuilt as certified");
     }
 }

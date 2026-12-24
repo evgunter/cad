@@ -111,3 +111,21 @@ narrow refuses at the edge door.
 pins the insertion; `geom-brep`'s `pair_section::a_seated_loop_has_no_start`
 pins that seats an ulp to each side of a knot read a simple-knotted view
 of the loop.
+
+## 2026-12-23: from SECT, the fourth route recommended (PR 10000)
+
+Ev approved that an edge cut from a proved curve rests on that curve's
+proof (O5), and asked of this refusal: "if it's not a
+running-out-of-budget thing, does it mean the method used there is not as
+strong as it could be?" It does. Every rung reads the one sliver span,
+whose direction is a difference of nearly coincident controls, so no
+rung answers and more work would not help.
+
+Once the build lands
+(`a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span`),
+a chord cut from a marched loop no longer meets this. What still proves
+an edge over its own span does: a moved body and an import.
+
+SECT recommends the fourth route above. It moves no end and names no
+rounding, and the direction it reads is the loop's own, which is well
+conditioned. It is not measured yet: the seats of the table are the test.

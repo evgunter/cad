@@ -296,14 +296,25 @@ P0 on a quiet track raises it. To move a program, re-band its rows.
 ## Track size
 
 **A track is sized to about one orchestrator session** (Ev, in chat,
-2026-09-20). The measure is a weighted count of the rows a sitting
-will actually dispatch: the dispatchable rows (`open` or `spec`) at P0
-or P1. A row in flight, not-now or closed is not a claim on the next
-sitting's attention, and while a sitting in general dispatches only P0
-and P1 rows (a sitting ends when they are done,
-`memories/orchestration-model.md`), neither is a row at P2 or below
-(Ev, in chat, 2026-11-02). So a track may carry any tail behind a
-P0 and P1 slate within budget; if the sitting rule changes, the
+2026-09-20). The measure is a weighted count of the P0 and P1 rows that
+the track will come to without waiting on anyone else (in chat,
+2026-12-24):
+
+- the dispatchable rows (`open` or `spec`);
+- the `parked` rows that the track's own work will unblock: every live
+  blocker is a row of the same program that is dispatchable, in flight,
+  or itself such a parked row. Finishing the first rows is certain to
+  make these dispatchable, so they are part of the same slate.
+
+Whatever the track cannot finish by itself is taken to stay as it is, so
+a row parked on another program's row, a program, a PR number, a
+deferred row or an open ruling is not counted, and neither is a row that
+waits on one of those through a chain. A row in flight, deferred or
+closed is not a claim on the next sitting's attention, and while a
+sitting in general dispatches only P0 and P1 rows (a sitting ends when
+they are done, `memories/orchestration-model.md`), neither is a
+row at P2 or below (Ev, in chat, 2026-11-02). So a track may carry any
+tail behind a P0 and P1 slate within budget; if the sitting rule changes, the
 measure changes with it (`SITTING_BANDS` in `scripts/work.py`). An
 unbanded row is counted, for the reason an unpriced one is charged
 as medium:
@@ -533,9 +544,10 @@ each check-in and before bringing main into its branch.
 
 - **Programs** — one row per program, in board order (Priority). The
   band columns count live rows; `load` is the weight of the track's
-  dispatchable P0, P1 and unbanded rows against its budget, bold when over
-  (Track size); the status columns count
-  rows per item status; `status` is the program's own.
+  P0, P1 and unbanded rows that are dispatchable, or that its own work
+  will unblock, against its budget, bold when over (Track size); the
+  status columns count rows per item status; `status` is the program's
+  own.
 - **One section per program** — its live rows, by band.
 - **Blocked** — every live row with a `blocked_on`, and what it
   waits on.

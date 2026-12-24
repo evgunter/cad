@@ -6,7 +6,8 @@
 //! the squares compare as integers.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Bounds, Dual, Interval, Real, Sym, plain_sphere_offset};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual, Interval, Real, Sym, plain_sphere_offset};
 use num_bigint::BigInt;
 use num_traits::{Signed, Zero};
 

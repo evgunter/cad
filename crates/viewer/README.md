@@ -110,6 +110,11 @@ it does not move when the selection changes.
   was open already included, and the field that a failure's button
   opens. The **View** tab can be put over it again, and stays there: a
   pick, an undo and a redo ask for nothing.
+- **A file dropped on the window is opened**, as **Open…** opens one:
+  asked about where work would be lost, and refused in the same words.
+  While it is held there, the picture says so, by name where the name
+  is known: a browser gives none before the drop. Of several dropped at
+  once none is opened, and the line under the toolbar says why.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made, and brings it into view in the graph once the pointer is off
   it. What an editor holds that the document does not is let go when the
@@ -145,6 +150,12 @@ its state on the row (`= t`, `5..20 mm`).
   until something else lands or Escape puts back the document's value.
   If the document comes to accept it, the line under the field says that
   it is not entered yet, and Enter enters it.
+- **A count is a whole number.** One typed with a fraction is refused, and
+  never cut to the whole number under it. `2.0` is `2`. A form's own
+  count, as which copy of a pattern to read, is the same: it reads `1 + 1`
+  as `2`, holds a number and so reads no variable, and refuses a number
+  past its ends as well. A form is not committed over a count whose field
+  shows text that it refused.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -220,7 +231,17 @@ evaluation.
 **An instance wears `↻`** where its part's file holds another version
 than the one that it pins. **Accept updated version** moves every
 instance of that part, as one undo step. Until then the pinned version
-is drawn. The folder is read again on open, save, **Add part…**,
+is drawn. **The toolbar says so too, once for a part and with the
+accept beside it**, since a node may be off the picture or in a graph
+nobody has open: the part's file, how many copies, and what is so. It
+stands ahead of the reads, so the accept is in view whatever else the
+row says, and while the pointer rests on the row its coming or going
+moves nothing there.
+It says a part drawn from its kept version whose own file is gone or
+does not open in the same place, naming a copy where no file is left to
+name. Neither is an error: what is drawn is what the document pins. It
+says the parts this document adds, and not the parts of those, which
+are for their own documents to accept. The folder is read again on open, save, **Add part…**,
 **Rescan**, **Re-evaluate**, an insert and an accept, and wherever an
 evaluation finds a file that disagrees.
 
@@ -394,7 +415,9 @@ does this is one value, `ViewerApp::page`.
   page only. It does not count as a save.
 - **Open…** reads the file that you choose, by the loader that a file on
   disk goes through. One that is damaged is refused, and the open
-  document stands.
+  document stands. So does a file dropped on the page. Of two given one
+  after the other the later opens, whichever is read first. A drop
+  before the app has started is refused, and the page stays.
 
 ### What serving it exposes
 
@@ -478,6 +501,7 @@ changes the rule above.
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
 | `app::page` | the file controls of a build that runs in a page |
@@ -665,6 +689,16 @@ Three things are not in it, since each is about something else:
   half an act. So there is never one to clear;
 - the file and its folder.
 
+### A frame costs what the document holds
+
+The panes ask their questions again on every frame, so **a question of
+one node is one the document answers without walking itself**: it keeps
+the table (`editor-core`'s `src/kept.rs`), and no pane keeps one of its
+own to be cleared. `tests/frame_steps.rs` holds that a frame of a
+document already drawn builds none of those tables and binds no
+environment of the variables. It does not see a plain loop over the
+nodes or the variables for each row.
+
 ### Work outstanding
 
 The session answers two questions: is the picture older than the
@@ -731,6 +765,12 @@ enough to fillet against would make the profile a speck. With nothing
 drawn, or one point, it frames the origin or the point at a default
 size. That is no error.
 
+**A part just added shows whole.** Where the picture cuts it, the camera
+draws straight back until it does not (`Camera::drawn_back_to_show`):
+its target and its angle stay, so what was in the middle still is. Where
+the part shows already the camera does not move. An undo or a redo that
+brings one back moves nothing.
+
 ## What the chrome says
 
 ### Two axes: which channel, and what retires it
@@ -745,8 +785,8 @@ state is a strong sign, and does not decide it. `frame`'s header has the
 hard cases.
 
 **Each carries its `Subject`**: the stream of events whose next event
-makes it the wrong answer, as the camera, the cursor, the document or
-the picture. The subject never decides the channel. A message is stored,
+makes it the wrong answer, as the camera, the cursor, the document, the
+picture or a drag's moves. The subject never decides the channel. A message is stored,
 so the chrome retires it: on the next event of its subject, or, whole,
 on the next act that the document accepts. A badge goes when what it
 reads does.
@@ -766,7 +806,7 @@ only `PrefsStore` value — three places read it, all in `app.rs`.
 `Actionable`), perhaps a detail for the hover, and what a click does.
 Each is a function of the value that it reads, so its silence can be
 tested. **The population is every
-`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve. The checks badge is
+`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — thirteen. The checks badge is
 always there. It counts the requirements that are not met before the
 findings, and is loud exactly while one is broken: the author asked for
 something, and the part does not have it. No finding makes it loud,
@@ -906,6 +946,27 @@ the widest number fits, and never inside a number. `app.rs`,
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
 that do not fit fold into a menu, and below the floor it scrolls.
+
+**What a press acts on is whole at any width**: a button, a choice, a
+picker with its arrow, a link, a value's `…`. A row of them takes as
+many lines as it needs (`widgets::row`), at the width that its pane has
+(`widgets::column`), so a long row does not carry the ones under it out
+of view. One place says what does not fit beside the last thing and
+starts a line, by the width the thing would have on a line of any length
+(`widgets::place`). A sentence that has no room beside its controls has
+a line of its own (`widgets::led`), and so have a value's range state
+and its `same value as`, under the row whose `…` they stand beside where
+there is room: neither lies over a number, and the `…` moves for
+neither. A value may be cut, and says itself whole on hover; a sentence
+in a pane narrower than its floor may be scrolled to.
+`tests/narrow_window.rs` walks every menu, every tool that one opens,
+every node's form, and a value with its range read and with an offer,
+and asks this of what egui would press there.
+
+**The side panel** starts no narrower than a sentence's floor, up to half
+the window (`side_share`), and follows the window until the user drags the
+divider between it and the picture. A divider inside it is no part of
+that.
 
 ### A button that answers a fault clears it
 
@@ -1047,6 +1108,15 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   Its bound opens at contact, `0` (a count of solids at `1`), with the
   keyboard in its field: what it must be is the person's to say, and a
   value measured off the part would be a requirement that nobody typed.
+  A gap or a distance is offered on two faces as the measure itself would
+  answer (`DocSession::pair_reads`): greyed in its own words where it
+  would refuse them, and waited for, not greyed, while the picture is
+  behind on a pick. A gap that is negative because the two faces look
+  away from each other says so, and that a distance says how far apart
+  they are, in the tool and beside the number.
+- **Each choice in a tool says on hover what a person would use it for**,
+  in one sentence. *Not yet* in the profile editor's arc menus
+  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
@@ -1054,7 +1124,8 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   rectangle are whole, and a path starts as one row with no verb. Such a
   row is the editor's alone, and never in the document.
 - **A datum** is a frame whichever button made it, and is drawn and
-  picked at one size on the screen.
+  picked at one size on the screen. It is placed as a copy is, in the
+  placement editor, which its Properties opens too.
 - **A picked body says which body, and never what the operation will do
   with it.** A family is read whole wherever a seat takes every member,
   until someone picks one. A body picked twice is let through, since `A
@@ -1092,16 +1163,18 @@ edit.
 **It opens on what the slot reads now**, held as if each part had been
 picked there, so a person changes the picks and does not make them all
 again. The picture lights what is held, as the inserting tool does. In a
-set, a second click on an entity lets it go, and the set has the
-inserting tool's own controls, a blend's `Select all edges` among them
-(`Tools::edges`); where the slot reads one thing, another pick takes its
-place. While what is held is what the slot reads there is nothing to
-commit, and closing loses nothing. What the slot reads is asked of the
-document each time: an Undo that changes it under the open tool changes
-what is held too, unless the person has changed the picks, which then
-stay. It opens with nothing held where no pick writes
-what is read: a selection of every member of a family, or a pose that
-was moved off its face. **After the commit the changed node is
+set, there as in the tool that made it, a second click on an entity lets
+it go and selects the one body it is on in its place, a pattern's member
+or a split's half among them, so that it is lit no longer than it is
+hovered. A set has the inserting tool's own controls, a blend's `Select
+all edges` among them (`Tools::edges`); where the slot reads one thing,
+another pick takes its place. While what is held is what the slot reads
+there is nothing to commit, and closing loses nothing. What the slot
+reads is asked of the document each time: an Undo that changes it under
+the open tool changes what is held too, unless the person has changed
+the picks, which then stay. It opens with nothing held where no pick
+writes what is read: a selection of every member of a family, or a pose
+that was moved off its face. **After the commit the changed node is
 selected**, since that is what the person is at, and not the last thing
 picked for it.
 
@@ -1162,6 +1235,10 @@ evaluated, and moving the strip by hand first calls that pan off. One
 made here does not pan, and one made elsewhere waits while the pointer
 is on the pane, so no box moves from under it.
 
+An arrow is as long as the graph needs, and only the part of it on the
+canvas is drawn. Its dashes are counted from its start, so they keep
+their places on it as the canvas moves.
+
 A box's status is a glyph, whose shape says which and whose tone says
 how loud. Every box can be reached by keyboard and screen reader, with
 its status as a word.
@@ -1199,6 +1276,10 @@ last run, and never stored. Shows and hides are display state on top.
   behind. Nothing is moved out of the session's box.
 - **A body that the product does not reach is tinted.**
 
+**A held edge looks held, whatever lies along it.** An outline that is
+selected or hovered is marked under the marks of edges, and a held edge's
+rails have the body's own colour, in shade, between them.
+
 **What a relation reads is lit by role**: one mark for a plane, an axis
 or a direction, and one for a point. Each looks the same on both bodies,
 and the two differ in shape as well as in colour. **What the relation
@@ -1206,13 +1287,27 @@ takes is drawn too**, since no part of a body is an axis, and a lit wall
 does not say what it gives. That drawing is solid for what a seat holds,
 and dashed for what a click would give.
 
+**The plane that a split or a mirror takes is drawn the same way, across
+the body that it is taken for** and a little past it, wherever the plane
+is, since the body is what it cuts or reflects. It is read as the commit
+reads it, off the document that the picture is of, so it goes with the
+body through a drag. A body that is drawn as its copies has it on each
+of them. It is not drawn where a face has no plane, or where the plane
+is in another space than the body. It is drawn about a pattern, though
+the commit refuses one, since it shows where the plane lies.
+
+**An arrowhead stands at the tip of a normal, as at the end of an axis**:
+the two sides of a plane are named by the way that it points.
+
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
 is selected, and cannot be picked.
 
 **The viewport carries its bearings.** The picture is fitted to what is
 drawn, so a small part and a large one look alike. So a triad shows the
-axes, and a bar shows a round length at the target's depth.
+axes, and a bar shows a round length at the target's depth. No callout
+is drawn over either, unless the window is so small that no callout
+would be drawn at all: a failure is worth more than the scale.
 
 **A space that is not the world is captioned where the picture can be
 misread**: "in the space of Extrude 1, not in the world", under its

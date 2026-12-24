@@ -107,7 +107,7 @@ fn a_cusp_is_refused() {
     assert_eq!(
         curved_face(&sphere(c), &cusp, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(geom_brep::props::PropsError::SphereLoop {
-            what: "props_sphere_loop_cusp",
+            what: geom_brep::SphereFaceRead::LoopCusp.key(),
         })
     );
 }
@@ -180,7 +180,7 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
 /// < 0 on the side its traversal claims, and `4π(1 − r)` less that on
 /// the other: no side of its loops has positive area. Each hole alone
 /// is positive and inside the cap, so only the face's own area,
-/// decided once (`props_sphere_face_area`), refuses it; the same loops
+/// decided once (`geom_brep::SphereFaceRead::FaceArea`), refuses it; the same loops
 /// reversed under the other bit are the same statement and refuse the
 /// same way, where the face used to measure a negative area.
 #[test]
@@ -219,7 +219,7 @@ fn holes_that_overlap_bound_no_face_under_either_bit() {
             )
             .map(|c| c.area),
             Err(geom_brep::props::PropsError::SphereLoop {
-                what: "props_sphere_face_area"
+                what: geom_brep::SphereFaceRead::FaceArea.key()
             }),
             "sense {sense}"
         );

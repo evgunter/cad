@@ -27,7 +27,8 @@ use geom_brep::props::{
     FaceContribution, LoopEdge, curved_face_loops, loop_vector_area, loops_anchor, sphere_offset,
     state_vertex_points,
 };
-use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 /// **The band the faces are read in: the default ε's, pinned to the
 /// records' scale rather than to the run's ε**, since a circle stored on a

@@ -2,10 +2,13 @@
 id: what-is-refused-in-a-drag-is-said-until-the-next-move
 kind: issue
 title: What is refused during a drag of a value is said only until the next move
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
+closed: 2026-12-24
+pr: 10235
 ---
 
 ## Finding
@@ -34,3 +37,7 @@ once more and finds the words still there.
 ## Band
 
 P3: nothing is lost, and the drag ends as it would have.
+
+## Closed (2026-12-24)
+
+PR 10235. It stands until the drag ends, and a move that lands clears only what an earlier move of the same drag was refused for.

@@ -317,29 +317,50 @@ impl<T: Real> Period<T> {
     /// the greater of `hi − t` and `(t − P) − lo`. Each is negative only
     /// where `t` is past that end on its own copy and before the other
     /// end on the copy a period away, so a box named whole on one copy
-    /// ([`Period::near`] about a span's middle, a box astride the
-    /// middle's antipode) whose other copy reaches into the span reads
-    /// no end decided past.
+    /// whose other copy reaches into the span reads no end decided past.
     ///
-    /// For a `t` within half a period of the span's middle, each copy's
-    /// margin is at most `t`'s own in ℝ (`hi − (t + P) − (t − lo)` is
-    /// `2(mid − t) − P`, at most `0`, and likewise at the stop), so on a
-    /// point named about the middle the margins are its own. They are
-    /// equal only at the tie, `t` half a period from the middle, the
-    /// antipode, which a point there is past on either copy: at or within
-    /// rounding of it the copy's rounding can move the margin's last bit,
-    /// never its sign past the band (measured over topo, sweep,
-    /// editor-core, step-import and mesh at ε 1e-9 and 1e-12: every moved
-    /// point reading is at or within rounding of such a tie). A reader
+    /// **In the gap that a span shorter than a period leaves, one margin
+    /// is negative and the other is not**, and which one is the copy's
+    /// doing: the stop's for a `t` past the stop, the start's for the copy
+    /// a period back. Either is the distance to the nearer end. So a
+    /// reader that puts both signs on its record names `t` by a rule that
+    /// no rounding decides ([`Period::at_or_above`] the start, where the
+    /// stop's is the negative one throughout), or reads [`Period::inside_by`],
+    /// which is one number for both copies.
+    ///
+    /// A `t` inside the span reads its own distance from either end on its
+    /// own copy, and the copy's reading is never above it. A reader
     /// takes the period from its carrier (`geom::Curve3::period`), never
     /// one of its own, and meters the margins itself.
     pub fn span_margins(self, t: T, (lo, hi): (T, T)) -> (T, T) {
         let p = self.length();
         ((t - lo).max(hi - (t + p)), (hi - t).max((t - p) - lo))
     }
+
+    /// **How far inside the span `(lo, hi)` `t` lies**, negative past it:
+    /// the lesser of [`Period::span_margins`]. In the gap it is the
+    /// distance to the nearer end, the same number for the copy past the
+    /// stop and the one before the start, so a tie between the two does
+    /// not show in it.
+    pub fn inside_by(self, t: T, span: (T, T)) -> T {
+        let (start, stop) = self.span_margins(t, span);
+        start.min(stop)
+    }
 }
 
 impl<T: Decide> Period<T> {
+    /// **Whether the stop's margin of [`Period::span_margins`] was read
+    /// against the start**, on `t`'s copy a period back: whether that copy
+    /// is nearer the start than `t` is the stop. It says whose chord to
+    /// quote beside the margin, and answers nothing. **A tie takes the
+    /// stop**: the two distances are then one, so the margin is as much the
+    /// stop's.
+    pub fn start_is_nearer(self, t: T, (lo, hi): (T, T)) -> bool {
+        use crate::k_stats::{Pick, choose};
+        let by = ((t - self.length()) - lo) - (hi - t);
+        choose(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
+    }
+
     /// **A branch, decided as structure**: the whole number of periods
     /// `k` with `|gap − k·length| < length/2`, as the integer it is. It
     /// is read off the half period of room a branch has, by sign
@@ -999,6 +1020,9 @@ crate::decisions! {
         WindowEnd,
         /// Whether a lifted copy lands on a window's excluded end.
         WindowOpenEnd,
+        /// Which end of a span a parameter in its gap is nearer
+        /// ([`Period::start_is_nearer`]).
+        NearerEnd,
     }
 }
 
@@ -1010,14 +1034,9 @@ crate::decisions! {
 /// two bounds on one quantity, so one row holds them, as the site's own
 /// spelling did.
 ///
-/// **Where its names are registered**: a reader that mints its own two
-/// names into one is a row bundle, registered in its crate's `rows`
-/// registry behind a type of that crate's (`topo::rows::ConicRows`,
-/// `geom_brep::rows::PeriodRows`), which alone can build one. A caller of
-/// [`TurnRows::exact`] with a name minted elsewhere (a parameter, a closed decision's `predicate()`, a
-/// shared site's const) is a plain site in this wrapper, whose uniqueness
-/// is the plain-site census's question
-/// (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
+/// A reader that reads both under names of its own holds them as a row
+/// bundle of its crate's (`topo`'s `rows::ConicRows`), which alone
+/// builds one.
 #[derive(Clone, Copy, Debug)]
 pub struct TurnRows<S, N = &'static str> {
     /// The headroom's row, `(period − extent)` at the rate.
@@ -1048,21 +1067,24 @@ impl<N: Copy> TurnRows<(), N> {
     }
 }
 
+impl<D: crate::decision::Decision> TurnRows<D, D> {
+    /// The rows of a [`Bounded`] site that decides under one family of
+    /// decisions: the reading's, and the straddle's.
+    #[must_use]
+    pub const fn straddling(turn: D, straddle: D) -> Self {
+        Self { turn, straddle }
+    }
+}
+
 impl TurnRows<&'static str> {
-    /// The rows of a [`Bounded`] site, two names of one reader's: a row
-    /// bundle. Crate-private: outside this crate a reader mints its two
-    /// names in its crate's `rows` registry ([`Self::registered`]).
+    /// The rows of a [`Bounded`] site, two names of one reader's.
     #[must_use]
     pub(crate) const fn bounded(turn: &'static str, straddle: &'static str) -> Self {
         Self { turn, straddle }
     }
 
-    /// **The rows of a [`Bounded`] site, minted by a crate's `rows`
-    /// registry alone**: the registry's own bundle type wraps it
-    /// (`topo::rows::ConicRows`, `geom_brep::rows::PeriodRows`), and
-    /// editor-core's tree-wide test refuses a call of this outside a
-    /// `rows.rs` in any crate's `src`. A test probe of the period door
-    /// calls it too.
+    /// The rows of a [`Bounded`] site named by text: a test probe's. A
+    /// reader's are its decisions ([`TurnRows::straddling`]).
     #[doc(hidden)]
     #[must_use]
     pub const fn registered(turn: &'static str, straddle: &'static str) -> Self {
@@ -1338,7 +1360,7 @@ mod period_rows {
     /// `t`.
     #[test]
     fn the_windows_from_an_end_hold_both_ends() {
-        use crate::Bounds;
+        use crate::test_support::RawEnds as _;
         let tau = f64::tau();
         let period = Period::new(tau);
         let a = 0.89_f64;
@@ -1527,7 +1549,7 @@ mod period_rows {
     /// `from + τ`, is astride `from`'s copy the same way.
     #[test]
     fn run_from_at_an_enclosure_astride_the_start_holds_both_runs() {
-        use crate::Bounds;
+        use crate::test_support::RawEnds as _;
         let period = Period::new(Interval::tau());
         let from = Interval::from_f64(1.0);
         let tau = f64::tau();
@@ -1568,7 +1590,7 @@ mod period_rows {
     /// rounding of that turn.
     #[test]
     fn near_keeps_an_enclosure_narrow_across_the_antipode() {
-        use crate::Bounds;
+        use crate::test_support::RawEnds as _;
         let tau = Interval::tau();
         let period = Period::new(tau);
         let r = Interval::from_f64(0.4);
@@ -2095,7 +2117,8 @@ mod turn_rows {
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod domain_rows {
-    use crate::{Bounds as _, Dual, Interval, ParamSymbol, Real, Sym};
+    use crate::test_support::RawEnds as _;
+    use crate::{Dual, Interval, ParamSymbol, Real, Sym};
 
     use super::{DomainEnd, Period, domain_end};
 
