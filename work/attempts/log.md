@@ -225,3 +225,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **Taken:** the rule, passed or met or unplaced, becomes one function over both ends of the interval, on `census::enclosure_reading` if it can be. The defect was an interval read by hand, and the first cure read it by hand again in two places.
 - **Not taken:** a pose built of 16 needles that now refuses (2 of 445); that an unplaced edge is never final where its width is only rounding; a second vertex asked by `shell_witness`, which would only have hidden this.
 - To check by the lane: `boolean/reduce.rs` near 4563, "not shown positive" taken as "no stretch between two windows".
+
+2026-12-24, 19:25Z
+
+- **PR 10731 (the P0)**: a start that straddles an edge now ends the ray unsettled, and only where the edge is not read as passed past its end. Every kernel row passes hosted at the three ε on 51cbc332d7. Its red was the fast-set bar alone: a diff to `census.rs` and `rows.rs` counts every row under a module of that name as edited, and five of main's cost over 0.25 s. They go on the slow list with this PR. To merge on a green kernel run, the two new rows shown red on the old order, and the tilted cut counted against its base.
+- **PR 10501 (ladders, part 1)** is ready with its row as the last commit. It merges on a green kernel run.
+- **PR 10725 (glue)** read as a draft at 17667f0da4: `census::one_carrier::stand` answers only on a proof either way. A full review follows when it is frozen.
+- BOXFINISH's PR 10267 merged. The pair walk (10503) waits on 10725 alone.
