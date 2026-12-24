@@ -1434,6 +1434,15 @@ fn a_rod_on_a_plate_as_two_solids_is_not_a_same_solid_touch() {
 /// ([`refused_unrecorded`]), and the material one refuses on its missing
 /// cusp edges, at each pose. Other arms may escalate far off the origin
 /// at a fine ε; this row reads only what the finish and the bore say.
+///
+/// The bridge handed its record is not read here, since it does not build:
+/// its floor's rim line and arc meet tangent inside one planar face, which
+/// tier 3′'s link does not read
+/// (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`,
+/// pinned by
+/// [`a_bridges_floor_pinched_at_the_rods_touch_refuses_typed_at_its_link`]).
+/// Once it builds, this row should read that body too, less its face–face
+/// record: the census then finds the one tangent-line touch.
 #[test]
 fn the_void_and_material_pinches_read_alike_at_every_pose() {
     for (s, d) in [(1.0e-2, 0.0), (1.0e2, 0.0), (1.0, 5.0e2)] {
