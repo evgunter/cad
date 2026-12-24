@@ -638,24 +638,33 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// the rest of the sphere, a tilted cut), from below; `None` for any
     /// other face, which is not raised.
     ///
-    /// **When the boundary is the whole curve.** The face has one loop and
-    /// uses each edge of it once, and this edge is an arc of a circle or an
-    /// ellipse. The loop is all of that conic, however many arcs it is cut
-    /// into, in either of two cases:
+    /// **When the boundary goes round the whole curve.** The face has one
+    /// loop, and this edge is an arc of a circle or an ellipse. Two things
+    /// put the loop round all of that conic, however many arcs it is cut
+    /// into.
     ///
-    /// - every edge states that one conic ([`stated_as_one`]), so the loop is
-    ///   a closed curve on it, whatever the surfaces are;
+    /// It lies on the one conic, in either of two cases:
+    ///
+    /// - every edge states that conic ([`stated_as_one`]), whatever the
+    ///   surfaces are;
     /// - past every edge lies one and the same other surface, and the two are
-    ///   a plane and a cylinder, a cone or a sphere, whose meet is one conic
-    ///   and holds the loop. A plane and a torus may meet in two circles that
+    ///   a plane and a cylinder, a cone or a sphere, whose meet is one conic.
+    ///   Arcs that each derive their circle, as a bulge's do, round apart and
+    ///   state no one conic. A plane and a torus may meet in two circles that
     ///   cross, whose arcs bound a lens, so they are read by the first case.
+    ///
+    /// And it is walked one way round ([`turns_ahead`]): a closed walk along a
+    /// closed curve that never turns back goes round it, once at least. A
+    /// loop that goes out along an arc and back along it bounds a face of no
+    /// width, and is not raised.
     ///
     /// An edge on a line or a spline is not raised.
     ///
     /// **How far it then runs.** The conic links the line through its centre
-    /// square to its plane once, so every surface it bounds meets that line,
-    /// flat or not and on either side. No point of the line is nearer the
-    /// conic than its centre is ([`oval_run`]).
+    /// square to its plane once, so the loop links it as often as it goes
+    /// round, and every surface the loop bounds meets that line, flat or not
+    /// and on either side. No point of the line is nearer the conic than its
+    /// centre is ([`oval_run`]).
     ///
     /// [`spanned`] answers for more faces, by counting how often the boundary
     /// crosses a half-plane, on boundary pieces lifted out of the body. The
@@ -668,7 +677,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         let kind = |key| body.get_surface(key).ok().map(|s| s.kind());
         let own = body.get_face(face)?.surface;
         let mut loops = 0;
-        let mut seen = std::collections::BTreeSet::new();
+        let mut way = None;
         let (mut stated_one, mut across_one) = (true, true);
         let mut across = None;
         for (_, members, _) in body.proven_face(face).boundary_by_loop() {
@@ -676,16 +685,16 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
             for member in members {
                 // loop-discard: audited — the face is not raised and keeps its
                 // stations' run: a lone vertex is no part of the edge's curve
-                let BoundaryMember::Edge { edge, .. } = member else {
+                let BoundaryMember::Edge { he, edge, .. } = member else {
                     return None;
                 };
-                if !seen.insert(edge.key()) {
+                let conic = edge.certified()?.carrier().conic()?;
+                let along = body.get_edge(edge.key())?.he_plus == he;
+                let ahead = turns_ahead(own_conic, conic)? == along;
+                if *way.get_or_insert(ahead) != ahead {
                     return None;
                 }
-                stated_one &= edge.certified().is_some_and(|curve| {
-                    let conic = curve.carrier().conic();
-                    conic.is_some_and(|conic| stated_as_one(own_conic, conic))
-                });
+                stated_one &= stated_as_one(own_conic, conic);
                 let [a, b] = edge_faces(body, edge.key());
                 let other = body.get_face(if a == face { b } else { a })?.surface;
                 across_one &= *across.get_or_insert(other) == other;
@@ -1035,6 +1044,18 @@ fn oval_run<T: Decide>(carrier: &Curve3<T>) -> Option<Lever<T>> {
     geom_brep::oval_clearance(carrier, geom_brep::centre_line(carrier)?)
 }
 
+/// **Whether `conic` runs the way `own` does**, for two arcs of one conic:
+/// their axes are one unit vector or its opposite, so the sign of their
+/// product tells which with no length to compare. `None` where an enclosure
+/// of it holds zero, and says neither.
+fn turns_ahead<T: Decide>(own: &dyn Conic<T>, conic: &dyn Conic<T>) -> Option<bool> {
+    let turn = own.axis().dot(conic.axis());
+    if turn.structure_positive() {
+        return Some(true);
+    }
+    (-turn).structure_positive().then_some(false)
+}
+
 /// **Whether two conics are stated as one locus**, either's seam a half turn
 /// on or run back ([`Conic::restates_by`]), each number the same real as the
 /// other's: one point at a scalar that holds one, or one expression. Two
@@ -1088,6 +1109,68 @@ mod wedge_reach_rows {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A loop out along an arc and back along it bounds no disc**: a plane
+    /// and a sphere's two faces between two edges on one half of their
+    /// circle, the second run back, its circle stated as the first's or with
+    /// its seam turned to round apart from it. Its run is 0 off either edge.
+    /// Red, at the circle's radius, where a loop is read by its curves alone
+    /// and not by the way it walks them.
+    #[test]
+    fn a_loop_out_and_back_along_one_arc_is_no_disc() {
+        use crate::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSurface, MefSite, MevSite};
+        use core::f64::consts::PI;
+        use geom::{Curve3, Frame, Surface};
+        use geom_brep::{FaceSense, ReadRun as _, SurfacePair};
+        let tol = Tol::witness();
+        let (z, r) = (-0.5, 0.75_f64.sqrt());
+        let centre = Point3::new(0.0, 0.0, z);
+        let at = |x: f64| Point3::new(x, 0.0, z);
+        for seam in [0.0, 0.3] {
+            let mut body = Body::<f64>::new();
+            let seed = body.mvfs(at(r), FaceSense::ALONG).unwrap();
+            let plane = body.add_surface(Surface::Plane {
+                frame: Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
+            });
+            let sphere = body.add_surface(Surface::Sphere {
+                frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(1.0, tol),
+            });
+            let on = |key| FaceSurface::Shared {
+                key,
+                sense: FaceSense::ALONG,
+            };
+            body.set_face_surface(seed.face, on(plane)).unwrap();
+            let arc = |axis: Vec3<f64>, u: Vec3<f64>, from: f64| EdgeCurveSpec {
+                description: EdgeDescriptionSpec::OnPair {
+                    pair: SurfacePair::new(sphere, plane),
+                    declared: None,
+                },
+                carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(r), u),
+                param_start: from,
+                param_end: from + PI,
+            };
+            let lone = MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            let out = arc(Vec3::unit_z(), Vec3::unit_x(), 0.0);
+            let e = body.mev(lone, at(-r), out, tol).unwrap();
+            // Turned about `-z`, the angle runs from `-x` over `+y` to `+x`.
+            let u = Vec3::new(seam.cos(), -seam.sin(), 0.0);
+            let back = arc(-Vec3::unit_z(), u, PI - seam);
+            let site = MefSite::Chords {
+                he1: e.he_minus,
+                he2: e.he_plus,
+            };
+            body.lifting_rechart_refusals_for_tests(|body| body.mef(site, back, on(sphere), tol))
+                .unwrap();
+            assert_eq!(body.edges().count(), 2, "out and back");
+            for (edge, _) in body.edges() {
+                let run = super::edge_wedge_reach(&body, edge, band()).unwrap().run();
+                assert!(run.length().abs() < 1e-12, "seam {seam}, {edge:?}: {run:?}");
+            }
+        }
     }
 
     /// **A face whose surface slot is pending bounds no reach from

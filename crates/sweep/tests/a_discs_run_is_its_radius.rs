@@ -6,10 +6,14 @@
 
 use geom::Curve3;
 use geom_brep::ReadRun;
-use geom_core::{Band, Decide, Interval, Point2, Tol};
+use geom_core::sym::with_session_rules;
+use geom_core::{
+    Band, Decide, Interval, ParamSymbol, Point2, RigidMotion, Sym, SymBudget, SymRules, Tol, Vec3,
+};
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{arc_polygon, extruded};
+use sweep::{TubeWindow, tube_along_arc};
 use topo::Body;
 
 const HEIGHT: f64 = 5.0;
@@ -187,22 +191,48 @@ fn a_lens_is_no_disc() {
 
 /// **A bend's end caps run the tube's radius**, though the wall past their
 /// rims is a torus, which a plane can meet in two circles: every arc of a
-/// cap's rim states the one circle, the seam of one half a turn on. Red (a
-/// run of 0) where only a quadric past the rim raises a cap.
+/// cap's rim states the one circle, the seam of one half a turn on. So they
+/// do on a frame turned off the axes with sizes that round, at `f64` and,
+/// the tube's radius over a box, at `Sym<Interval>`: one datum moved whole
+/// makes both arcs. Red (a run of 0) where only a quadric past the rim
+/// raises a cap.
 #[test]
 fn a_bends_caps_run_the_tubes_radius() {
-    let window = sweep::TubeWindow::Arc { t0: 0.0, t1: 1.0 };
-    let frame = geom_core::RigidMotion::identity();
-    let tube = sweep::tube_along_arc(frame, 2.0, window, 0.5, Tol::witness()).expect("a bend");
-    let rims: Vec<_> = runs(&tube.body)
-        .into_iter()
-        .filter(|(r, _)| (r - 0.5).abs() < 1e-12)
-        .collect();
-    assert!(rims.len() >= 2, "a rim at either end");
-    for (r, (lo, hi)) in rims {
-        assert!(
-            (lo - r).abs() < 1e-12 && lo <= hi,
-            "radius {r}, run {lo:e} {hi:e}"
-        );
+    fn at<T: Decide + topo::AtRestPolicy + geom_brep::ScalarLanes>(minor: T, half: f64) {
+        let num = T::from_f64;
+        let axis = Vec3::new(num(1.0), num(-2.0), num(0.7)).normalize();
+        let origin = geom_core::Point3::origin();
+        let turned = RigidMotion::rotation_about_normalized_axis(origin, axis, num(0.9));
+        let turned = turned.expect("a turn");
+        for (frame, major, turn) in [(RigidMotion::identity(), 2.0, 1.0), (turned, 1.9, 0.7)] {
+            let window = TubeWindow::Arc {
+                t0: T::zero(),
+                t1: num(turn),
+            };
+            let tube = tube_along_arc(frame, num(major), window, minor, Tol::witness());
+            let body = tube.expect("a bend").body;
+            let rims: Vec<_> = runs(&body).into_iter().filter(|(r, _)| *r < 1.0).collect();
+            assert_eq!(rims.len(), 4, "{}: two arcs at either end", T::NAME);
+            for (r, (lo, hi)) in rims {
+                let room = half + 1e-12;
+                assert!(
+                    (lo - r).abs() < room && (hi - r).abs() < room && lo <= hi,
+                    "{}: radius {r} ± {half}, run {lo:e} {hi:e}",
+                    T::NAME
+                );
+            }
+        }
     }
+    at::<f64>(0.37, 0.0);
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    with_session_rules(budget, SymRules::shipped(), || {
+        let half = Tol::witness().eps() / 16.0;
+        let (lo, hi) = (0.37 - half, 0.37 + half);
+        let symbol = ParamSymbol::new(test_utils::symbol_id("a_bends_tube_radius"));
+        let minor = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
+        at::<Sym<Interval>>(minor, half);
+    });
 }
