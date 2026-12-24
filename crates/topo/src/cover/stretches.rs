@@ -74,12 +74,13 @@ impl<T: SpanLocate> Stretch<T> {
         let rate = self.rate?;
         let (p, q) = self.ends;
         let dt = (self.span.1 - self.span.0).abs();
+        // `Δ·dt` on each channel, and the chord itself for `c·dt`.
         let (du, dv) = (
-            (rate.u_max - rate.u_min).abs(),
-            (rate.v_max - rate.v_min).abs(),
+            (rate.u_max - rate.u_min).abs() * dt,
+            (rate.v_max - rate.v_min).abs() * dt,
         );
         let chord = (q.x - p.x).abs() * dv + (q.y - p.y).abs() * du;
-        Some((chord + du * dv * dt) * dt * T::from_f64(0.25))
+        Some((chord + du * dv) * T::from_f64(0.25))
     }
 
     /// **The window the stretch spans**, from outside. A channel whose rate

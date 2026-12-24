@@ -189,9 +189,12 @@ fn a_torus_triangle_with_a_villarceau_side_lies_in_its_cover() {
                 );
             }
         }
+        // An image may stand the band `ε` off its edge, so the window is
+        // widened by the angle of that chord, at most `π·ε` along the tube.
+        let past = 1e-12 + 4.0 * tol.eps();
         let (lo, hi) = cover.range_along(z * family);
         assert!(
-            lo.abs() < 1e-6 && (hi - r * v.abs().sin()).abs() < 1e-6,
+            lo.abs() < past && (hi - r * v.abs().sin()).abs() < past,
             "family {family}: the triangle's cover runs {lo}..{hi} up the axis"
         );
         let whole = topo::face_cover(&body, rest, band).unwrap().range_along(z);
