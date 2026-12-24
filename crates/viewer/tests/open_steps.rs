@@ -14,9 +14,6 @@ use pncad::geom_core::Tol;
 
 use crate::frame_steps::{bodies, copies, members, patterns, variables};
 
-/// A document of `n` of something.
-type Shape = fn(u8, Tol) -> Doc<ProfileProgram>;
-
 /// What an open of `doc` derives of it whole: its evaluation's count, on
 /// this thread alone, and its gather's.
 fn derived(doc: &Doc<ProfileProgram>, tol: Tol) -> [usize; 2] {
@@ -37,21 +34,36 @@ fn derived(doc: &Doc<ProfileProgram>, tol: Tol) -> [usize; 2] {
     [evaluating, gathering]
 }
 
-/// **An open derives as much of a document twice the size, and no more**,
-/// over every shape a document grows in. Red where a node or a member
-/// asks one of these for itself: at five more nodes, five more at least.
-#[test]
-fn an_open_derives_as_much_of_a_document_twice_the_size() {
+/// **An open derives as much of a document twice the size, and no more.**
+/// Red where a node or a member asks one of these for itself: at five
+/// more nodes, five more at least.
+fn derives_no_more(name: &str, shape: fn(u8, Tol) -> Doc<ProfileProgram>) {
     let tol = pncad::tolerance::witness();
-    let shapes: [(&str, Shape); 5] = [
-        ("bodies", bodies),
-        ("copies", copies),
-        ("members", members),
-        ("patterns", patterns),
-        ("variables", variables),
-    ];
-    for (name, shape) in shapes {
-        let [small, large] = [5, 10].map(|n| derived(&shape(n, tol), tol));
-        assert_eq!(small, large, "{name}: [evaluation, gather] at 5 and at 10");
-    }
+    let [small, large] = [5, 10].map(|n| derived(&shape(n, tol), tol));
+    assert_eq!(small, large, "{name}: [evaluation, gather] at 5 and at 10");
+}
+
+#[test]
+fn an_open_derives_no_more_over_twice_the_bodies() {
+    derives_no_more("bodies", bodies);
+}
+
+#[test]
+fn an_open_derives_no_more_over_twice_the_copies() {
+    derives_no_more("copies", copies);
+}
+
+#[test]
+fn an_open_derives_no_more_over_twice_the_members() {
+    derives_no_more("members", members);
+}
+
+#[test]
+fn an_open_derives_no_more_over_twice_the_patterns() {
+    derives_no_more("patterns", patterns);
+}
+
+#[test]
+fn an_open_derives_no_more_over_twice_the_variables() {
+    derives_no_more("variables", variables);
 }
