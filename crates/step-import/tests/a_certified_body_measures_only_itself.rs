@@ -74,7 +74,7 @@ fn twins_built_alike_each_measure_their_own_volume() {
     let settle = || topo::test_support::pinned_resolution::<f64>(tol);
     let own = |b: &AtRestBody<f64>| b.measure(settle()).expect("a box measures").enclosure;
     let fresh = |b: &AtRestBody<f64>| {
-        let finished = topo::test_support::finished("the box", topo::Body::clone(b), tol);
+        let finished = topo::AtRestBody::clone(b);
         topo::mass_properties(&finished, tol, settle())
             .expect("a box measures fresh")
             .enclosure

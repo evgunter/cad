@@ -22,15 +22,15 @@ const PLATE: f64 = 3.0 * 0.2;
 /// What one hole takes out of the plate: 0.25 × 0.5 through its 0.2.
 const HOLE: f64 = 0.25 * 0.5 * 0.2;
 
-fn volume(b: &topo::Body<f64>) -> f64 {
-    let measured = topo::test_support::finished("the measured body", b.clone(), Tol::witness());
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
+    let measured = b.clone();
     topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume
 }
 
 /// The one body `id` holds, or a panic naming what it holds instead.
-fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::Body<f64> {
+fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::AtRestBody<f64> {
     match ev.value(id).map(|v| &v.payload) {
-        Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) => body.body(),
+        Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) => body.holding().at_f64(),
         _ => panic!("{id:?} is not one body: {:?}", ev.stand(id)),
     }
 }

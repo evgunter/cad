@@ -357,16 +357,8 @@ fn f6_reversed_face_unflip_is_not_healed() {
             let tier3 = topo::validate_geometric(&*body, Tol::witness());
             let out = export(&body, "washer");
             let flipped_back = out.contains(", #5, .F.);");
-            let v = topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    body.clone().into_body(),
-                    Tol::witness(),
-                ),
-                Tol::witness(),
-            )
-            .volume;
+            let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness())
+                .volume;
             let v0 = topo::test_support::pinned_volume(
                 "the measured body",
                 &topo::test_support::finished(
@@ -586,26 +578,8 @@ fn g7_nonunit_vector_rescales_without_moving_the_solid() {
         panic!("both are solids");
     };
     assert_eq!(
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                ((a).clone()).into_body(),
-                Tol::witness()
-            ),
-            Tol::witness()
-        )
-        .volume,
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                ((b).clone()).into_body(),
-                Tol::witness()
-            ),
-            Tol::witness()
-        )
-        .volume,
+        topo::test_support::pinned_volume("the measured body", &a, Tol::witness()).volume,
+        topo::test_support::pinned_volume("the measured body", &b, Tol::witness()).volume,
         "the line's parameter scale is not the line"
     );
     for bad in ["0.0", "-2.0"] {
@@ -714,16 +688,7 @@ fn h8_eps_in_not_consumed() {
         panic!("wireframe?")
     };
     assert_eq!(eps_in, eps);
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            body.clone().into_body(),
-            Tol::witness(),
-        ),
-        Tol::witness(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
     assert_eq!(
         v.to_bits(),
         1.0f64.to_bits(),

@@ -1989,11 +1989,11 @@ pub(super) fn op_of(a: &AtRestBody<f64>, b: &AtRestBody<f64>, op: &str) -> topo:
         .find(|(name, _)| *name == op)
         .expect("one of the six ops");
     let built = run.unwrap_or_else(|e| panic!("{op}: the op builds, got {e:?}"));
-    topo::test_support::finished(
-        "the body",
-        Body::clone(&built.body().unwrap_or_else(|| panic!("{op}: a body")).body),
-        geom_core::Tol::witness(),
-    )
+    built
+        .body()
+        .unwrap_or_else(|| panic!("{op}: a body"))
+        .body
+        .clone()
 }
 
 /// Each `(op, δ, want)`: op `op` of `a` and `b` answers `want` at `δ`;

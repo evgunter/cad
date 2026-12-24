@@ -99,11 +99,7 @@ fn the_chamfered_cube_round_trips_through_step() {
     )
     .expect("native props");
     let got = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            back.clone().into_body(),
-            Tol::witness(),
-        ),
+        &back,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

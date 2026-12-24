@@ -292,8 +292,8 @@ fn tilted_halves_of(r: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
         panic!("both sides of the oblique cut carry material");
     };
     (
-        topo::test_support::finished("the body", Body::clone(above), geom_core::Tol::witness()),
-        topo::test_support::finished("the body", Body::clone(below), geom_core::Tol::witness()),
+        topo::AtRestBody::clone(above),
+        topo::AtRestBody::clone(below),
     )
 }
 

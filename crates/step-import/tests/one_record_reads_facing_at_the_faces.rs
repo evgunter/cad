@@ -111,16 +111,7 @@ fn a_face_restated_on_an_antiparallel_record_joins_facing_the_same_way() {
         let StepImport::Solid { body, .. } = i else {
             panic!("a solid")
         };
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                body.clone().into_body(),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume
+        topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume
     };
     let (v, w) = (volume(&imported), volume(&plain));
     assert!(

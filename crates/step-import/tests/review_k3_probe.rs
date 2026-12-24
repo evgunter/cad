@@ -42,11 +42,7 @@ fn k3_scale_corruption_old_accepted_new_catches() {
         "tier 3 must pass"
     );
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            body.clone().into_body(),
-            Tol::witness(),
-        ),
+        &body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

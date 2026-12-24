@@ -84,17 +84,17 @@ fn permutations(items: &[RecipeNodeId]) -> Vec<Vec<RecipeNodeId>> {
     out
 }
 
-fn the_body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::Body<f64> {
+fn the_body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::AtRestBody<f64> {
     match ev.value(id).map(|v| &v.payload) {
         Some(ValuePayload::Boolean(BooleanValue::Body { body, .. }) | ValuePayload::Body(body)) => {
-            body.body()
+            body.holding().at_f64()
         }
         _ => panic!("{id:?} is not one body: {:?}", ev.stand(id)),
     }
 }
 
-fn volume(b: &topo::Body<f64>) -> f64 {
-    let measured = topo::test_support::finished("the measured body", b.clone(), Tol::witness());
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
+    let measured = b.clone();
     topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume
 }
 

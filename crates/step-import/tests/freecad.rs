@@ -611,16 +611,8 @@ fn cross_dialect_fixed_point() {
             Tol::witness(),
         )
         .volume;
-        let v2 = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                body2.clone().into_body(),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
+        let v2 =
+            topo::test_support::pinned_volume("the measured body", &body2, Tol::witness()).volume;
         // Bit-identity everywhere but ONE named fixture. Byte-identical
         // exports already prove both bodies carry the same stated
         // geometry, so any residue is arithmetic, not data — and the
@@ -653,14 +645,8 @@ fn cross_dialect_fixed_point() {
 /// A body's certified volume in mm³ — the comparable scalar for the
 /// S9 flip rows, where what matters is that two imports describe the
 /// same solid (or a stated multiple of it).
-fn volume_mm3(body: &topo::Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "mass properties",
-        &topo::test_support::finished("the measured body", (body).clone(), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
-        * 1e9
+fn volume_mm3(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("mass properties", &body, Tol::witness()).volume * 1e9
 }
 
 /// The least x over a body's points, in mm — the one scalar that

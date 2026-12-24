@@ -704,11 +704,7 @@ fn r1_a_wedge_in_band_only_at_its_apex_edges_length_ships_as_a_corner() {
             "alpha={alpha:e}: the wedge is valid at rest"
         );
         let mp = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                body.clone().into_body(),
-                Tol::witness(),
-            ),
+            &body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )

@@ -30,9 +30,9 @@ fn run(
 }
 
 /// The final boolean body of an evaluation.
-fn final_body(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> &Body<f64> {
+fn final_body(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> &topo::AtRestBody<f64> {
     match &ev.value(id).expect("final node evaluated").payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body.body(),
+        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body.holding().at_f64(),
         other => panic!("expected boolean body, got {}", other.kind_name()),
     }
 }
@@ -137,11 +137,7 @@ fn doc_param_edit_recomputes_the_param_cone() {
     assert_eq!((memo.recomputed, memo.reused), (48, 8));
     let vol = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(final_body(&memo, d.final_node)),
-            Tol::witness(),
-        ),
+        final_body(&memo, d.final_node),
         Tol::witness(),
     )
     .volume;
@@ -423,11 +419,7 @@ fn split_evaluates_both_parts_role_tagged() {
             assert_eq!(
                 topo::test_support::pinned_volume(
                     "the measured body",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(above.body()),
-                        Tol::witness()
-                    ),
+                    above.holding().at_f64(),
                     Tol::witness()
                 )
                 .volume,
@@ -436,11 +428,7 @@ fn split_evaluates_both_parts_role_tagged() {
             assert_eq!(
                 topo::test_support::pinned_volume(
                     "the measured body",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(below.body()),
-                        Tol::witness()
-                    ),
+                    below.holding().at_f64(),
                     Tol::witness()
                 )
                 .volume,

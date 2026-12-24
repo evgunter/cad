@@ -40,13 +40,13 @@ pub fn posed(what: &str, raw: Body<f64>, pose: Affine3<f64>) -> AtRestBody<f64> 
 /// `a ∖ b`, finished.
 pub fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     let cut = topo::subtract(a, b, tol()).unwrap();
-    finished("the cut", Body::clone(&cut.body().unwrap().body), tol())
+    cut.body().unwrap().body.clone()
 }
 
 /// `a ∩ b`, finished.
 pub fn meet(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     let cut = topo::intersect(a, b, tol()).unwrap();
-    finished("the cut", Body::clone(&cut.body().unwrap().body), tol())
+    cut.body().unwrap().body.clone()
 }
 
 /// A bar `x × (−w, w) × z` turned `turn` about the `z` axis.

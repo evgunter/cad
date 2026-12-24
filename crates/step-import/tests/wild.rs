@@ -560,16 +560,7 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
                 Tol::witness(),
             )
             .volume,
-            topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    again.clone().into_body(),
-                    Tol::witness(),
-                ),
-                Tol::witness(),
-            )
-            .volume,
+            topo::test_support::pinned_volume("the measured body", &again, Tol::witness()).volume,
         );
         assert!(
             (v1 - v2).abs() <= 4.0 * f64::EPSILON * v1.abs(),
