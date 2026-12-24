@@ -2773,6 +2773,122 @@ mod tests {
         }
     }
 
+    /// [`contact_over`] on analytic faces in a frame of its own, at a reach
+    /// of one: what it answers, and the escalations its log holds.
+    #[allow(clippy::type_complexity)]
+    fn logged<T: Decide>(
+        faces: [&Surface<T>; 2],
+        carrier: &Curve3<T>,
+        span: (f64, f64),
+        arm: Option<f64>,
+    ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
+        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)));
+        let (cell, get) = (core::cell::OnceCell::new(), || arm);
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = contact_over(
+            [(faces[0], None), (faces[1], None)],
+            carrier,
+            (c(span.0), c(span.1)),
+            ContactArms {
+                crossing: LazyArm::new(&cell, &get),
+                touching: crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                    T::one(),
+                )),
+            },
+            band(),
+        )
+        .expect("two analytic faces along a line or a conic");
+        let log = bracket.finish();
+        (got, log.escalations.iter().map(|e| e.source).collect())
+    }
+
+    /// NEVER-MERGE (review of PR 10275). **A touch left undecided is the
+    /// log's first escalation, and the cause handed back**; the crossing's
+    /// follows it. The driver reads the first alone. Red where the crossing
+    /// is recorded or handed back ahead of the touch.
+    #[test]
+    fn an_undecided_touch_leads_the_log() {
+        fn case<T: Decide + Debug>(at: &str) {
+            let s = 3.0 * band().zero();
+            let flat = plane::<T>([0.0; 3], [0.0, 0.0, 1.0]);
+            let near = plane::<T>([0.0; 3], [s, 0.0, (1.0 - s * s).sqrt()]);
+            let (got, log) = logged(
+                [&flat, &near],
+                &line([0.0; 3], [0.0, 1.0, 0.0]),
+                (-1.0, 1.0),
+                None,
+            );
+            let cause = got.expect_err("the sine is in band");
+            let named: Vec<_> = log.iter().map(|e| e.predicate).collect();
+            assert_eq!(
+                named,
+                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.key())),
+                "{at}"
+            );
+            assert_eq!(format!("{cause:?}"), format!("{:?}", log[0]), "{at}");
+        }
+        case::<f64>("f64");
+        case::<Interval>("Interval");
+    }
+
+    /// NEVER-MERGE (review of PR 10275). **The symbolic lane logs it too**:
+    /// a sphere cut by a plane, with no arm and with one in band.
+    #[test]
+    fn a_contact_left_undecided_is_on_the_symbolic_log() {
+        type S = geom_core::Sym<Interval>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let ((), _) = geom_core::sym::with_session(budget, || {
+            let ball = sphere::<S>([0.0; 3], 1.0);
+            let lid = plane::<S>([0.0, 0.0, 0.5], [0.0, 0.0, 1.0]);
+            for (arm, terminal) in [(None, false), (Some(3.0 * band().zero()), true)] {
+                let (got, log) = logged(
+                    [&ball, &lid],
+                    &circle(0.5, 0.75_f64.sqrt()),
+                    (0.1, 3.0),
+                    arm,
+                );
+                let cause = got.expect_err("no arm decides the crossing");
+                assert_eq!(format!("{log:?}"), format!("{:?}", [cause]));
+                assert_eq!(cause.terminal_sliver, terminal, "{arm:?}");
+            }
+        });
+    }
+
+    /// NEVER-MERGE, and RED at 3ba8623fba (review of PR 10275). **The cause
+    /// quotes the reading that left the crossing open**, whichever sign the
+    /// faces cross with. Two unit cylinders at right angles, along their
+    /// ellipse from `5e-9` short of a node: the sine at that end is in band.
+    /// Swapping the faces turns the crossing's sign and nothing else. With the
+    /// crossing negative, the cause quotes the positive attempt's rejected
+    /// margin (about -1.7e-4, past the band), and offers no tolerance.
+    #[test]
+    fn the_cause_quotes_the_reading_left_open_at_either_sign() {
+        let x = cylinder::<f64>([0.0; 3], [1.0, 0.0, 0.0], 1.0);
+        let z = cylinder::<f64>([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+        let carrier = Curve3::ellipse(
+            p([0.0; 3]),
+            v([1.0, 0.0, -1.0]),
+            geom_core::Size::fixture(2.0_f64.sqrt()),
+            geom_core::Size::fixture(1.0),
+            v([1.0, 0.0, 1.0]),
+        )
+        .unwrap();
+        let q = core::f64::consts::FRAC_PI_2;
+        let span = (q - 1.0, q - 5.0 * band().zero());
+        let says = |faces| {
+            let (got, log) = logged(faces, &carrier, span, Some(1.0));
+            let cause = got.expect_err("the end's sine is in band");
+            assert_eq!(log.len(), 1, "{log:?}");
+            cause
+                .ending("shorten the edge")
+                .contains("tighten the tolerance")
+        };
+        assert_eq!((says([&x, &z]), says([&z, &x])), (true, true));
+    }
+
     /// A row along `x` and an edge on it: its degree, its knots (each inner
     /// one simple), its control points' `x` and weights, and the row's
     /// parameters at the edge's two ends.
