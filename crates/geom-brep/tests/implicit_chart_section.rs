@@ -113,11 +113,11 @@ fn on_both(partner: &Surface<f64>, wall: &NurbsSurface<f64>, out: &SsiOutcome, w
             "{what} branch {k}: a pcurve on the partner"
         );
         let pc = b.pcurve_b.as_ref().expect("the wall's pcurve");
-        let (t0, t1) = b.params;
+        let (t0, t1) = b.params();
         let (mut off_partner, mut off_wall) = (0.0_f64, 0.0_f64);
         for i in 0..=200 {
             let t = t0 + (t1 - t0) * f64::from(i) / 200.0;
-            let p = b.carrier.eval(t);
+            let p = b.carrier().eval(t);
             off_partner = off_partner.max(geom_brep::implicit_residual(partner, p).abs());
             let uv = pc.eval(t);
             off_wall = off_wall.max(wall.eval(uv.x, uv.y).distance(p));
@@ -162,7 +162,7 @@ fn a_sphere_cuts_the_strip_in_two_arcs_across_it() {
             assert_eq!(end.side.fixed, ChartAxis::U, "an end on a u side: {end:?}");
         }
         assert_ne!(from.side.end, to.side.end, "the arc runs across the strip");
-        sides.push(b.carrier.eval(b.params.0).x.signum());
+        sides.push(b.carrier().eval(b.params().0).x.signum());
     }
     assert!(
         sides[0] * sides[1] < 0.0,
@@ -213,12 +213,15 @@ fn a_cylinder_cuts_a_bumped_plate_in_one_loop() {
         out.branches[0].end
     );
     on_both(&c, &w, &out, "cylinder × plate");
-    let Curve3::Nurbs(n) = &out.branches[0].carrier else {
-        panic!("a fitted carrier");
-    };
-    let rho = n
-        .control()
-        .iter()
+    // A loop has no start (C11): its carrier is periodic.
+    let carrier = out.branches[0].carrier();
+    assert!(
+        matches!(carrier, Curve3::Periodic(_)),
+        "a loop's fitted carrier"
+    );
+    let (t0, t1) = out.branches[0].params();
+    let rho = (0..64)
+        .map(|k| carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0))
         .map(|p| (p.x.hypot(p.y) - 0.5).abs())
         .fold(0.0, f64::max);
     assert!(rho < 0.05, "the loop rides the cylinder: {rho}");
@@ -239,7 +242,7 @@ fn a_torus_cuts_a_flat_plate_in_two_loops() {
         .iter()
         .map(|b| {
             assert!(matches!(b.end, BranchEnd::Closed), "{:?}", b.end);
-            let p = b.carrier.eval(b.params.0);
+            let p = b.carrier().eval(b.params().0);
             p.x.hypot(p.y)
         })
         .collect();
@@ -267,7 +270,7 @@ fn branch_at_answers_the_arc_its_seed_settles_on() {
     else {
         panic!("a branch, not a region");
     };
-    let at = b.carrier.eval(b.params.0);
+    let at = b.carrier().eval(b.params().0);
     assert!(at.x > 0.5, "the arc at x > 0: {at:?}");
     let out = section.all().expect("every branch");
     assert_eq!(out.branches.len(), 2, "the two arcs");
@@ -288,7 +291,7 @@ fn a_large_sphere_cuts_the_strip_in_two_arcs() {
     assert_eq!(out.branches.len(), 2, "two arcs");
     on_both(&s, &w, &out, "large sphere × strip");
     for b in &out.branches {
-        let x = b.carrier.eval(b.params.0).x.abs();
+        let x = b.carrier().eval(b.params().0).x.abs();
         assert!(
             (1.5..2.0).contains(&x),
             "an arc near an end of the strip: {x}"
@@ -413,7 +416,9 @@ fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
         let what = format!("ε {eps:e}");
         let on_both = |b: &geom_brep::SsiBranch, which: &str| {
             for t in [0.1, 0.5, 0.9] {
-                let q = b.carrier.eval(b.params.0 + (b.params.1 - b.params.0) * t);
+                let q = b
+                    .carrier()
+                    .eval(b.params().0 + (b.params().1 - b.params().0) * t);
                 let on_plane = geom_brep::implicit_residual(&plane, q).abs();
                 let on_wall = wall.project(q).best.expect("the foot").distance;
                 assert!(
@@ -497,7 +502,7 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
         seed,
     ) {
         Ok(Ok(geom_brep::SectionAt::Branch(b))) => {
-            let q = b.carrier.eval(0.5 * (b.params.0 + b.params.1));
+            let q = b.carrier().eval(0.5 * (b.params().0 + b.params().1));
             assert!(
                 geom_brep::implicit_residual(&plane, q).abs() <= 2.0 * eps(),
                 "the branch at the seed lies on the plane"

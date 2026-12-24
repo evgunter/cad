@@ -179,10 +179,8 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     // refuses one decision on: whether a sector enters material, its
     // enclosure measured at `[−4.03e-12, 4.02e-12]`, inside the band's
     // escalation, the rounding fringe again.
-    if let BooleanError::Escalated {
-        decision: topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _),
-        diag,
-    } = reposed
+    if let Some((topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _), diag)) =
+        reposed.escalated()
     {
         assert_eq!(
             diag.predicate,
@@ -234,7 +232,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     // so its shape is read off its rendering.
     if let geom_brep::CertifyError::Incidence(_) = error {
         assert!(
-            site_predicate == geom_brep::CertifyRead::MappedSource.key()
+            site_predicate == geom_brep::CertifyRead::MappedSource.erased()
                 && r.contains("Incidence(IncidenceRefusal(Undecided")
                 && r.contains("predicate: Some(\"geom_brep::ChartIncidence::Line\")"),
             "{what}: the only admitted incidence escape is the crossing insertion's line \
@@ -452,10 +450,12 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
             );
             assert_union(&out, "the re-posed Steinmetz pose");
         }
-        Err(BooleanError::Escalated {
-            decision: topo::BooleanDecision::SeamWedge,
-            diag,
-        }) => {
+        other => {
+            let Some((topo::BooleanDecision::SeamWedge, diag)) =
+                other.as_ref().err().and_then(BooleanError::escalated)
+            else {
+                panic!("the re-posed Steinmetz pose builds or escalates its fixture, got {other:?}")
+            };
             assert!(
                 narrowest,
                 "wider than the narrowest band the re-posed Steinmetz pose builds, got {diag:?}"
@@ -469,9 +469,6 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
                 "the escape admits its seam wedge's geom_brep::WedgeRead::Wedge in (1.05e-12, 1.25e-12] alone; \
                  got {diag:?}"
             );
-        }
-        other => {
-            panic!("the re-posed Steinmetz pose builds or escalates its fixture, got {other:?}")
         }
     }
 }

@@ -31,7 +31,9 @@
 //! ([`Anchor::snapped`]), the point about the anchor whose world point is
 //! stored exactly, and the certificate is read on that point; the world
 //! point is then `c + o`, which [`Anchor::written_back`] checks by a
-//! two-sum. Every door that reads about an anchor writes its results
+//! two-sum. A certified carrier is written back with its proof, which
+//! moves only where no number of its support rounds
+//! ([`crate::LocusCertificate::chart_proof_moved`]). Every door that reads about an anchor writes its results
 //! back through this module, and the snap is where a point the anchor
 //! cannot hold is refused (a fit's, [`super::ends::CARRIER_OFF_GRID`]).
 //!
@@ -46,7 +48,7 @@
 //! ([`super::system::ImplicitChartR2`], [`super::system::ParametricPairR4`]),
 //! and the points it emits stay the world operands' own.
 
-use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
+use geom::{Curve3, NurbsCurve3, NurbsSurface, PeriodicNurbs3, Surface};
 use geom_core::exact::two_sum;
 use geom_core::interval::Interval;
 use geom_core::{Bounds, Point3, Vec3};
@@ -185,14 +187,72 @@ impl Anchor {
         if self.is_world() {
             return Some(carrier.clone());
         }
-        let off = core::cell::Cell::new(false);
-        let snapped = carrier.map_points(|c| {
-            self.snapped(c).unwrap_or_else(|| {
-                off.set(true);
-                c
-            })
-        });
-        (!off.get()).then_some(snapped)
+        every_point(|p| self.snapped(p), |f| carrier.map_points(f))
+    }
+
+    /// `turn`, a loop read about the anchor, with each point it stores
+    /// [`Self::snapped`]: its cyclic control points and its two openings'
+    /// alike, so what a reader is handed of it is on the grid, and points
+    /// that were one stay one. `None` as [`Self::carrier_snapped`].
+    pub(crate) fn loop_snapped(self, turn: &PeriodicNurbs3<f64>) -> Option<PeriodicNurbs3<f64>> {
+        if self.is_world() {
+            return Some(turn.clone());
+        }
+        every_point(|p| self.snapped(p), |f| turn.map_points(f))
+    }
+
+    /// **`p`, read about the anchor, as the world's**: `p + o`, or `None`
+    /// where that rounds. The check stands in every build: a proof is moved
+    /// on it ([`crate::LocusCertificate::chart_proof_moved`]). Red under the
+    /// `moved-proof-rounds` mutant, which takes the sum as it rounds.
+    fn moved(self, p: Point3<f64>) -> Option<Point3<f64>> {
+        let mut world = [0.0; 3];
+        for (axis, w) in world.iter_mut().enumerate() {
+            let (s, e) = two_sum(p.to_array()[axis], self.o[axis]);
+            let rounds = e != 0.0 && !super::march::mutant("moved-proof-rounds");
+            if !s.is_finite() || rounds {
+                return None;
+            }
+            *w = s;
+        }
+        Some(Point3::from_array(world))
+    }
+
+    /// **`curve`, a search's fitted spline read about the anchor, as the
+    /// world's**: every point it stores by [`Self::moved`], its knots and
+    /// weights kept; `None` where one rounds, or for a closed form, which no
+    /// search fits.
+    pub(crate) fn curve_moved(self, curve: &Curve3<f64>) -> Option<Curve3<f64>> {
+        match curve {
+            Curve3::Nurbs(net) => every_point(|p| self.moved(p), |f| net.map_points(f))
+                .map(|net| Curve3::Nurbs(std::sync::Arc::new(net))),
+            Curve3::Periodic(turn) => every_point(|p| self.moved(p), |f| turn.map_points(f))
+                .map(|turn| Curve3::Periodic(std::sync::Arc::new(turn))),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                None
+            }
+        }
+    }
+
+    /// **Whether `posed`, read about the anchor, is `world`**: every number
+    /// of its position by [`Self::moved`] exactly the world's, and every
+    /// other number (a net's knots and weights, a frame's axes, a radius) the
+    /// world's as it stands. An approximating surface is no operand of a
+    /// search, which reads its fit's net, and answers no.
+    pub(crate) fn moves_onto(self, posed: &Surface<f64>, world: &Surface<f64>) -> bool {
+        let same = |a: f64, b: f64| a == b;
+        match (posed, world) {
+            (Surface::Nurbs(posed), Surface::Nurbs(world)) => {
+                every_point(|p| self.moved(p), |f| posed.map_points(f))
+                    .is_some_and(|moved| moved.same_values(world, same))
+            }
+            (posed, world) => {
+                let Some(origin) = posed.frame().and_then(|f| self.moved(f.origin())) else {
+                    return false;
+                };
+                with_origin(posed, origin).is_some_and(|m| m.shares_content_by(world, same))
+            }
+        }
     }
 
     /// **`p`, a point on the world's grid about the anchor
@@ -213,61 +273,57 @@ impl Anchor {
         Point3::from_array(world)
     }
 
-    /// `carrier`, a net on the world's grid about the anchor, written
-    /// back: each control point by [`Self::written_back`], its knots and
-    /// weights kept (a translation is affine, and the net is stored
-    /// Euclidean).
-    pub(crate) fn carrier_written_back(self, carrier: &NurbsCurve3<f64>) -> NurbsCurve3<f64> {
-        carrier.map_points(|c| self.written_back(c))
-    }
-
-    /// **`curve`, a carrier on the world's grid about the anchor, written
-    /// back**: a spline's control points each by [`Self::written_back`],
-    /// its knots and weights kept. A re-posed door's carriers are its
-    /// fitted splines and its wall's rows; a closed form is never one.
-    pub(crate) fn curve_written_back(self, curve: &Curve3<f64>) -> Curve3<f64> {
-        match curve {
-            Curve3::Nurbs(net) => {
-                Curve3::Nurbs(std::sync::Arc::new(self.carrier_written_back(net)))
-            }
-            Curve3::Periodic(p) => {
-                Curve3::Periodic(std::sync::Arc::new(p.map_points(|c| self.written_back(c))))
-            }
-            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
-                unreachable!("a re-posed door's carrier is a spline")
-            }
-        }
-    }
-
-    /// **A branch read about the anchor, written back**: its carrier by
-    /// [`Self::curve_written_back`], and its witness read on the world
-    /// carrier. Everything else a branch holds is a chart's or a
-    /// distance, which a translation leaves alone.
-    pub(crate) fn branch_written_back(self, b: super::SsiBranch) -> super::SsiBranch {
+    /// **A branch read about the anchor, written back**: its proof moved
+    /// onto the carrier the world stores, between `world`, the pair its door
+    /// was asked of ([`crate::LocusCertificate::chart_proof_moved`]), and its
+    /// witness read on that carrier. Everything else a branch holds is a
+    /// chart's or a distance, which a translation leaves alone.
+    ///
+    /// # Errors
+    ///
+    /// [`super::SsiError::UnsupportedCertificate`] ([`PROOF_NOT_MOVED`])
+    /// where the proof does not move exactly.
+    pub(crate) fn branch_written_back(
+        self,
+        b: super::SsiBranch,
+        world: [Surface<f64>; 2],
+    ) -> Result<super::SsiBranch, super::SsiError> {
         if self.is_world() {
-            return b;
+            return Ok(b);
         }
-        let carrier = self.curve_written_back(&b.carrier);
-        let witness = carrier.mid_point(b.params.0, b.params.1);
-        super::SsiBranch {
-            carrier,
-            witness,
+        let locus = b.locus.chart_proof_moved(self, world).ok_or(
+            super::SsiError::UnsupportedCertificate {
+                what: PROOF_NOT_MOVED,
+            },
+        )?;
+        let (t0, t1) = locus.span();
+        Ok(super::SsiBranch {
+            witness: locus.carrier().mid_point(t0, t1),
+            locus,
             ..b
-        }
+        })
     }
 
     /// **An outcome read about the anchor, written back**: each branch by
     /// [`Self::branch_written_back`]. Its regions are a chart's, which a
     /// translation leaves alone.
-    pub(crate) fn outcome_written_back(self, outcome: super::SsiOutcome) -> super::SsiOutcome {
-        super::SsiOutcome {
+    ///
+    /// # Errors
+    ///
+    /// The first branch's.
+    pub(crate) fn outcome_written_back(
+        self,
+        outcome: super::SsiOutcome,
+        world: &[Surface<f64>; 2],
+    ) -> Result<super::SsiOutcome, super::SsiError> {
+        Ok(super::SsiOutcome {
             branches: outcome
                 .branches
                 .into_iter()
-                .map(|b| self.branch_written_back(b))
-                .collect(),
+                .map(|b| self.branch_written_back(b, world.clone()))
+                .collect::<Result<_, _>>()?,
             ..outcome
-        }
+        })
     }
 
     /// Whether this anchor is the world's own, zero on every axis.
@@ -307,42 +363,76 @@ impl Anchor {
     /// ([`Self::of`]). A NURBS or approximating partner is a piece of its
     /// own and is never handed here.
     pub(crate) fn partner(self, partner: &Surface<f64>) -> Surface<f64> {
-        let mut posed = partner.clone();
-        if self.o == [0.0; 3] {
-            return posed;
+        if self.is_world() {
+            return partner.clone();
         }
-        match &mut posed {
-            Surface::Plane { frame, .. }
-            | Surface::Cylinder { frame, .. }
-            | Surface::Sphere { frame, .. }
-            | Surface::Cone { frame, .. }
-            | Surface::Torus { frame, .. }
-            | Surface::Spindle { frame, .. } => {
-                let origin = frame.origin();
-                assert!(
-                    (0..3).all(|axis| {
-                        let o = self.o[axis];
-                        o == 0.0 || exact(origin.to_array()[axis], o)
-                    }),
-                    "a partner's origin is re-posed exactly about its anchor: {:?} about {:?}",
-                    origin.to_array(),
-                    self.o
-                );
-                *frame = frame.with_origin(self.about(origin));
-            }
-            Surface::Nurbs(_) | Surface::Approx(_) => {
-                unreachable!("an implicit partner has a frame")
-            }
-        }
+        let Some(origin) = partner.frame().map(|f| f.origin()) else {
+            unreachable!("an implicit partner has a frame")
+        };
+        assert!(
+            (0..3).all(|axis| {
+                let o = self.o[axis];
+                o == 0.0 || exact(origin.to_array()[axis], o)
+            }),
+            "a partner's origin is re-posed exactly about its anchor: {:?} about {:?}",
+            origin.to_array(),
+            self.o
+        );
+        let Some(posed) = with_origin(partner, self.about(origin)) else {
+            unreachable!("an implicit partner has a frame")
+        };
         posed
     }
 }
 
+/// `surface` with its frame's origin at `origin`, its axes and radii kept;
+/// `None` for a surface of no frame.
+fn with_origin(surface: &Surface<f64>, origin: Point3<f64>) -> Option<Surface<f64>> {
+    let mut placed = surface.clone();
+    match &mut placed {
+        Surface::Plane { frame, .. }
+        | Surface::Cylinder { frame, .. }
+        | Surface::Sphere { frame, .. }
+        | Surface::Cone { frame, .. }
+        | Surface::Torus { frame, .. }
+        | Surface::Spindle { frame, .. } => *frame = frame.with_origin(origin),
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+    }
+    Some(placed)
+}
+
+/// What `map` makes of a net under `at`, or `None` where `at` has no answer
+/// for one of its points.
+fn every_point<C>(
+    at: impl Fn(Point3<f64>) -> Option<Point3<f64>>,
+    map: impl FnOnce(&dyn Fn(Point3<f64>) -> Point3<f64>) -> C,
+) -> Option<C> {
+    let missed = core::cell::Cell::new(false);
+    let mapped = map(&|p| {
+        at(p).unwrap_or_else(|| {
+            missed.set(true);
+            p
+        })
+    });
+    (!missed.get()).then_some(mapped)
+}
+
+/// The refusal of a branch whose proof does not move onto the world's
+/// numbers exactly ([`crate::LocusCertificate::chart_proof_moved`]).
+pub(crate) const PROOF_NOT_MOVED: &str = "a branch proved about its anchor whose curve or \
+     surfaces are not the world's exactly when moved back, so its proof is of another curve";
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use super::super::certify::Lane;
+    use super::super::{ChartedNurbs, ImplicitSection, SsiDomain};
     use super::*;
+    use crate::LocusCertificate;
+    use geom::Frame;
+    use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds;
+    use geom_core::{Band, Tol};
 
     /// **A far piece is read about a coordinate of its own, exactly; a
     /// piece reaching near zero is read about zero.** Along `y` the piece
@@ -393,6 +483,177 @@ mod tests {
             a.snapped(Point3::new(0.0, 1e20, 0.0)).is_none(),
             "past its reach"
         );
+    }
+
+    /// A bulged wall over the unit square, its corner 900 m out along `y`,
+    /// and the plane `x = 0.3` through it.
+    fn far_pair() -> (Surface<f64>, NurbsSurface<f64>) {
+        let kv = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let rise = [[0.0, 0.13, 0.05], [0.21, 0.37, 0.11], [0.02, 0.17, 0.09]];
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, n % 3);
+                Point3::new(0.5 * i as f64, 900.0 + 0.5 * j as f64, rise[i][j])
+            })
+            .collect();
+        let wall = NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap();
+        let frame = Frame::new(Point3::new(0.3, 900.0, 0.0), Vec3::unit_x(), Vec3::unit_y());
+        (Surface::Plane { frame }, wall)
+    }
+
+    /// The one branch of the far pair read about `anchor`, before it is
+    /// written back, and the pair its door was asked of; `snap` puts what it
+    /// certifies on the world's grid.
+    fn read_far(snap: bool) -> (Anchor, super::super::SsiBranch, [Surface<f64>; 2]) {
+        let (plane, wall) = far_pair();
+        let anchor = Anchor::of_net(&[&wall], plane.frame().map(|f| f.origin()));
+        assert_eq!(anchor.offset().to_array(), [0.0, 900.0, 0.0]);
+        let (posed_plane, posed_wall) = (anchor.partner(&plane), anchor.wall(&wall));
+        let domain = SsiDomain {
+            center: Point3::new(0.5, 0.5, 0.2),
+            extent: 4.0,
+            half_extent: 2.0,
+            floor_scale: 1.0,
+        };
+        let section = ImplicitSection::within(
+            &posed_plane,
+            (&posed_wall, ChartedNurbs::mint),
+            domain,
+            band(),
+            super::super::SSI_MAX_STEPS,
+        )
+        .unwrap();
+        let section = if snap {
+            section.on_grid(anchor)
+        } else {
+            section
+        };
+        let mut branches = section.all().unwrap().branches;
+        assert_eq!(branches.len(), 1);
+        let world = [plane, Surface::Nurbs(std::sync::Arc::new(wall))];
+        (anchor, branches.remove(0), world)
+    }
+
+    /// The rows' band: what moves a proof reads no tolerance, and a coarse
+    /// one keeps the march short.
+    fn band() -> Band {
+        Band::new(1e-6, 1e-5).unwrap()
+    }
+
+    /// **A moved proof covers the world carrier between the world pair, and
+    /// nothing else**: over its own span, not between the pair it was
+    /// proved on nor beside the carrier read about the anchor, whose point
+    /// for point sum it is. Its limbs and span are the proof's.
+    #[test]
+    fn a_moved_proof_covers_the_world_carrier_between_the_world_pair_alone() {
+        let (anchor, posed, world) = read_far(true);
+        let held = &posed.locus;
+        let moved = held
+            .chart_proof_moved(anchor, world.clone())
+            .expect("on the grid");
+        let (Curve3::Nurbs(here), Curve3::Nurbs(there)) = (held.carrier(), moved.carrier()) else {
+            panic!("an open branch's carrier is a net");
+        };
+        for (p, q) in here.control().iter().zip(there.control()) {
+            assert!(
+                (*q - anchor.offset()).same_bits(*p),
+                "exact: {p:?} at {q:?}"
+            );
+        }
+        let span = held.span();
+        let [a, b] = &world;
+        assert_eq!(moved.span(), span);
+        assert!(moved.covers(moved.carrier(), span, [a, b], band()));
+        let (pa, pb) = (anchor.partner(a), b);
+        assert!(!moved.covers(moved.carrier(), span, [&pa, pb], band()));
+        let posed_wall = match b {
+            Surface::Nurbs(net) => Surface::Nurbs(std::sync::Arc::new(anchor.wall(net))),
+            _ => unreachable!("the wall is a net"),
+        };
+        assert!(!moved.covers(moved.carrier(), span, [a, &posed_wall], band()));
+        assert!(!moved.covers(held.carrier(), span, [a, b], band()));
+        let before = format!("{:?}", posed.certificate());
+        let written = anchor.branch_written_back(posed, world.clone()).unwrap();
+        assert_eq!(before, format!("{:?}", written.certificate()), "the limbs");
+    }
+
+    /// **A proof moves only where no number of its support rounds.** The
+    /// far pair's branch left off the world's grid is not moved, and its
+    /// write-back refuses by name; and one on the grid is not moved onto a
+    /// pair with one number a float off, or in the other order. Red under
+    /// `SSI_MARCH_MUTANT=moved-proof-rounds`.
+    #[test]
+    fn a_proof_off_the_worlds_grid_or_pair_is_not_moved() {
+        let (anchor, posed, world) = read_far(false);
+        assert!(
+            posed
+                .locus
+                .chart_proof_moved(anchor, world.clone())
+                .is_none()
+        );
+        assert!(matches!(
+            anchor.branch_written_back(posed, world),
+            Err(super::super::SsiError::UnsupportedCertificate {
+                what: PROOF_NOT_MOVED
+            })
+        ));
+
+        let (anchor, posed, world) = read_far(true);
+        let [plane, wall] = world.clone();
+        let near = with_origin(&plane, Point3::new(0.3, 900.0_f64.next_up(), 0.0)).unwrap();
+        let Surface::Nurbs(net) = &wall else {
+            unreachable!("the wall is a net")
+        };
+        let bumped = net.map_points(|p| Point3::new(p.x, p.y, p.z.next_up()));
+        let bumped = Surface::Nurbs(std::sync::Arc::new(bumped));
+        for pair in [
+            [near, wall.clone()],
+            [plane.clone(), bumped],
+            [wall.clone(), plane.clone()],
+        ] {
+            assert!(posed.locus.chart_proof_moved(anchor, pair).is_none());
+        }
+        assert!(posed.locus.chart_proof_moved(anchor, world).is_some());
+    }
+
+    /// **No other proof moves**, on numbers that would each move exactly:
+    /// an ℝ³ search's, whose region stands where its march was, and an edge
+    /// door's.
+    #[test]
+    fn a_proof_that_is_no_chart_searchs_is_not_moved() {
+        let anchor = Anchor {
+            o: [0.0, 1024.0, 0.0],
+        };
+        let upright = Surface::Plane {
+            frame: Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+        };
+        let rod = Surface::Cylinder {
+            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let world = [&upright, &rod].map(|s| {
+            with_origin(s, Point3::new(0.0, 1024.0, 0.0)).expect("an analytic surface has a frame")
+        });
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ends = [-0.25, 0.25].map(|z| Point3::new(1.0, 0.0, z));
+        let ruling = NurbsCurve3::new(kv, ends.to_vec(), vec![1.0, 1.0]).unwrap();
+        let ruling = Curve3::Nurbs(std::sync::Arc::new(ruling));
+        let lane = Lane::Spatial {
+            pair: (&upright, &rod),
+            slab: Box3::around(Point3::new(0.875, 0.0, 0.125), 0.5),
+        };
+        let marched = LocusCertificate::searched(ruling.clone(), lane, 0.4, band())
+            .map_err(|refused| refused.error)
+            .unwrap();
+        assert!(marched.chart_proof_moved(anchor, world.clone()).is_none());
+        let pair = [&upright, &rod];
+        let stood = |limbs| {
+            LocusCertificate::stand_in(ruling.clone(), marched.span(), pair, band(), limbs)
+                .chart_proof_moved(anchor, world.clone())
+        };
+        assert!(stood(None).is_none(), "an edge door's");
+        // The same numbers under a chart search's proof do move.
+        assert!(stood(Some(*marched.limbs().unwrap())).is_some());
     }
 
     /// The unsnapped point of [`a_point_on_the_grid_writes_back_exactly`]

@@ -517,9 +517,16 @@ impl<'a> ImplicitSection<'a> {
         Ok(section
             .branch_at(anchor.about(seed))
             .map(owned)
-            .map(|at| match at {
-                SectionAt::Branch(b) => SectionAt::Branch(Box::new(anchor.branch_written_back(*b))),
-                region @ SectionAt::Region(_) => region,
+            .and_then(|at| match at {
+                SectionAt::Branch(b) => {
+                    let world = [
+                        partner.clone(),
+                        Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                    ];
+                    let b = anchor.branch_written_back(*b, world)?;
+                    Ok(SectionAt::Branch(Box::new(b)))
+                }
+                region @ SectionAt::Region(_) => Ok(region),
             }))
     }
 
@@ -862,9 +869,9 @@ mod tests {
             .clone()
             .expect("a side region has a row")
             .expect("the bottom row certifies");
-        assert_eq!(branch.params, (0.0, 1.0), "the row runs the whole side");
+        assert_eq!(branch.params(), (0.0, 1.0), "the row runs the whole side");
         for t in [0.0, 0.3, 1.0] {
-            let p = branch.carrier.eval(t);
+            let p = branch.carrier().eval(t);
             assert!(
                 p.z.abs() <= 1e-12,
                 "the row at {t} lies on the plane: {p:?}"

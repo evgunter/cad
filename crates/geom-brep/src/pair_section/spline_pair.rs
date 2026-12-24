@@ -195,7 +195,12 @@ pub(super) fn section(
         nets: [na, nb],
         known: pose.known.clone(),
     };
-    Ok(section_read(posed, grid, band)?.written_back(PairPose::SplinePair(Box::new(pose)), grid))
+    // As a search's certificate holds the pair: each operand's net.
+    let pair = pose
+        .nets
+        .clone()
+        .map(|n| Surface::Nurbs(std::sync::Arc::new(n)));
+    section_read(posed, grid, band)?.written_back(PairPose::SplinePair(Box::new(pose)), &pair, grid)
 }
 
 /// [`section`] on the pose as it is read, about `grid`.

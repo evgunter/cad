@@ -328,11 +328,21 @@ const MINT_UNITS: u32 = 32;
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
 /// let band = Band::linear(Tol::witness()).unwrap();
-/// let x = UnitVec3::new(Vec3::unit_x(), "doc", band).unwrap();
-/// let y = UnitVec3::new(Vec3::unit_y(), "doc", band).unwrap();
-/// let z = UnitVec3::new(Vec3::unit_z(), "doc", band).unwrap();
+/// let x = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
+/// let y = UnitVec3::new(Vec3::unit_y(), Asked::Axis, band).unwrap();
+/// let z = UnitVec3::new(Vec3::unit_z(), Asked::Axis, band).unwrap();
 /// let f: RigidMotion<f64> = RigidMotion { origin: Point3::origin(), u: x, v: y, w: z };
+/// ```
+///
+/// The lines before the last compile and run, so the last is what fails:
+///
+/// ```
+/// use geom_core::{Band, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
+/// let band = Band::linear(Tol::witness()).unwrap();
+/// let x: UnitVec3<f64> = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 ///
 /// and the one mint that takes perpendicularity on trust —
@@ -345,9 +355,10 @@ const MINT_UNITS: u32 = 32;
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
 /// let band = Band::linear(Tol::witness()).unwrap();
-/// let aim = UnitVec3::new(Vec3::unit_z(), "doc", band).unwrap();
-/// let f = RigidMotion::from_aim(Point3::origin(), aim, Vec3::unit_x(), "doc", band).unwrap();
+/// let aim = UnitVec3::new(Vec3::unit_z(), Asked::Axis, band).unwrap();
+/// let f = RigidMotion::from_aim(Point3::origin(), aim, Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct RigidMotion<T: Real> {
@@ -4028,25 +4039,17 @@ mod motion_rows {
     /// **An honest rotation is within its own rounding at every row**:
     /// 2000 `f64` rotations about random axes, by random angles, about
     /// random anchors in the box, read at `f64` and entered at
-    /// `Interval` as points, are admitted at ε = 1e-12, at the least ε
-    /// the default `K` admits, at `K = 2` and at `K = 1.1` at their own
-    /// least ε: none undecided, none not rigid. The band would charge
-    /// such a map its own rounding (the levered margin of a 12u defect
-    /// is past the zero at 1e-12): it is never asked.
+    /// `Interval` as points, are admitted at ε = 1e-12 and at the least ε
+    /// the default `K` admits: none undecided, none not rigid. The band
+    /// would charge such a map its own rounding (the levered margin of a
+    /// 12u defect is past the zero at 1e-12): it is never asked. (A smaller
+    /// `K`'s least ε is too wide for that charge to show.)
     #[test]
     fn an_honest_rotation_is_within_its_rounding_at_every_row() {
-        use crate::tolerance::{EPS_MIN, eps_min};
+        use crate::tolerance::EPS_MIN;
         let rows = [
             ("1e-12", Band::new(1e-12, 1e-11).unwrap()),
             ("EPS_MIN", Band::new(EPS_MIN, 10.0 * EPS_MIN).unwrap()),
-            (
-                "K = 2",
-                Band::new(eps_min(2.0), 2.0 * eps_min(2.0)).unwrap(),
-            ),
-            (
-                "K = 1.1",
-                Band::new(eps_min(1.1), 1.1 * eps_min(1.1)).unwrap(),
-            ),
         ];
         let mut seed = 0x5eed_u64;
         let mut next = || {

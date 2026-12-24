@@ -191,9 +191,13 @@ fn a0_alone() -> SymRules {
 /// The reader then asks each piece's touch before its crossing, so a
 /// cover that only touches never reads a spline face's arm: one touch
 /// more per crossing read, 440/577 → 440/601.
+/// Then a line against a plane is asked at its two ends where it was asked
+/// once along its length (`geom_brep::WithinBandRead::LineEnd` for
+/// `geom_brep::SectionLimbRead::HullSup`), at the slab's 12 edges against
+/// their two faces: 440/601 → 464/601.
 /// After its box, each certification asks the one length the edge's line
 /// carrier stores against the rounding reach (`geom_brep::SessionBoxRead::StoredReach`):
-/// 440/601 → 440/625.
+/// 464/601 → 464/625.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -224,12 +228,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=440 numeric=625 frozen=0",
+        "decisions symbolic=464 numeric=625 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=440 numeric=625 frozen=0",
+        "decisions symbolic=464 numeric=625 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );

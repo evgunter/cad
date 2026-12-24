@@ -70,7 +70,7 @@
 
 use std::cell::OnceCell;
 
-use geom::NurbsSurface;
+use geom::{NurbsSurface, Surface};
 use geom_core::{Band, Point3, SupSpeed};
 
 use super::boundary::{BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, Crossing};
@@ -453,9 +453,10 @@ impl Section<'_> {
             band,
         )?
         .on_grid(anchor);
-        Ok(section
-            .branch_at(anchor.about(seed))
-            .map(|b| anchor.branch_written_back(b.clone())))
+        Ok(section.branch_at(anchor.about(seed)).and_then(|b| {
+            let world = [s1, s2].map(|s| Surface::Nurbs(std::sync::Arc::new(s.clone())));
+            anchor.branch_written_back(b.clone(), world)
+        }))
     }
 }
 
@@ -747,9 +748,11 @@ impl Section<'_> {
     /// The tube a certified branch proved, as ℝ⁴ boxes: the product of
     /// its two pcurves' padded span windows, as limb 3 read them.
     fn tube_of(branch: &SsiBranch) -> Vec<Box4> {
-        let (Some(pa), Some(pb), SsiTube::TwoChart { pad_a, pad_b, .. }) =
-            (&branch.pcurve_a, &branch.pcurve_b, branch.certificate.tube)
-        else {
+        let (Some(pa), Some(pb), SsiTube::TwoChart { pad_a, pad_b, .. }) = (
+            &branch.pcurve_a,
+            &branch.pcurve_b,
+            branch.certificate().tube,
+        ) else {
             return Vec::new();
         };
         super::certify::pair_tube_chain((pa, pb), (pad_a, pad_b))
@@ -920,12 +923,14 @@ pub(crate) fn branch_witness(
     branch: &SsiBranch,
     grid: super::pose::Anchor,
 ) -> Option<(Point3<f64>, f64)> {
-    let (Some(pa), Some(pb), super::SsiTube::TwoChart { pad_a, pad_b, .. }) =
-        (&branch.pcurve_a, &branch.pcurve_b, branch.certificate.tube)
-    else {
+    let (Some(pa), Some(pb), super::SsiTube::TwoChart { pad_a, pad_b, .. }) = (
+        &branch.pcurve_a,
+        &branch.pcurve_b,
+        branch.certificate().tube,
+    ) else {
         return None;
     };
-    let mid = geom::mid_param(branch.params.0, branch.params.1);
+    let mid = geom::mid_param(branch.params().0, branch.params().1);
     let (at_a, at_b) = (pa.eval(mid), pb.eval(mid));
     let m = [at_a.x, at_a.y, at_b.x, at_b.y];
     let chain = super::certify::pair_tube_chain((pa, pb), (pad_a, pad_b))?;
@@ -1090,11 +1095,11 @@ mod tests {
             .expect("the loop's two crossings are read");
         let branches = lane.ends().branches(&pass.crossings).expect("the loop");
         assert_eq!(branches.len(), 1);
-        let (t0, t1) = branches[0].params;
+        let (t0, t1) = branches[0].params();
         let far = (0..=16)
             .map(|i| {
                 let t = t0 + (t1 - t0) * f64::from(i) / 16.0;
-                (branches[0].carrier.eval(t) - Point3::new(1.0, -1.0, 0.5)).norm()
+                (branches[0].carrier().eval(t) - Point3::new(1.0, -1.0, 0.5)).norm()
             })
             .fold(0.0, f64::max);
         assert!(

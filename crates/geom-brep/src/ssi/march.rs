@@ -170,7 +170,7 @@ const MUTANT: Option<&str> = option_env!("SSI_MARCH_MUTANT");
 /// `ssi::pose` and `ssi`'s endings, and the far-pose rows of
 /// geom-brep's `tests/m5_pr7_ssi.rs`, `tests/nurbs_nurbs_section.rs` and
 /// `tests/implicit_chart_section.rs` and topo's `tests/the_offset_door_reads_a_far_spline_pair_about_its_own_point.rs`.
-pub const MUTANT_SITES: [&str; 5] = [
+pub const MUTANT_SITES: [&str; 6] = [
     // The settle hands back its last state, not its lowest.
     "settle-keeps-last",
     // A state is kept on a residual within K·ε, not ε.
@@ -179,6 +179,8 @@ pub const MUTANT_SITES: [&str; 5] = [
     "settle-certain-in-band",
     // The door reads its operands where they are stored, unposed.
     "world-coordinates",
+    // A proof is moved to the world though a number of its support rounds.
+    "moved-proof-rounds",
     // The endings that stopped short stand sign-certain, no value read.
     "ending-certain-unread",
 ];

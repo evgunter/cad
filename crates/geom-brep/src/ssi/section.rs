@@ -31,16 +31,15 @@
 //!
 //! The SSI's boundary pass calls this on the four sides of a wall's
 //! knot rectangle (`super::boundary`). Limb 3's side arm reads any
-//! stretch of a side through [`SectionReader`]: the same pieces cut to
-//! the stretch ([`Stretch`]), its distance and its refined sign read as
-//! the whole side's are.
+//! stretch of a side through [`SectionReader`]: the same pieces, each cut
+//! to the stretch, and its distance read over them.
 
 use crate::ssi::boundary::BoundaryRead;
 use geom::NurbsCurve3;
 use geom_core::Bounds;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
-use geom_core::interval::max_bound;
+use geom_core::interval::{max_bound, middle_of};
 use geom_core::k_stats::decide;
 use geom_core::spline::compose::{CurveCertData, canonical_composite};
 use geom_core::spline::weight_scale::unit_scale_exact;
@@ -48,6 +47,7 @@ use geom_core::spline::{RingRefinement, restrict_segment};
 use geom_core::{Band, Decide, Ends, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
+use super::enclose::{ChartPhi, NurbsBoxes, UvWindow};
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
 use super::march::SettleStop;
 use super::residual::ImplicitForm;
@@ -167,6 +167,36 @@ struct Pieces {
 struct Scale {
     form: ImplicitForm,
     hull: Vec3<Interval>,
+    /// The curve itself in the partner's frame, piece by piece.
+    curve: Vec<Framed>,
+}
+
+/// One Bézier piece of a curve in a partner's frame.
+struct Framed {
+    /// Its parameter interval.
+    knots: (f64, f64),
+    /// The Bernstein coefficients of its three weighted coordinates.
+    coords: [Vec<Interval>; 3],
+    /// The Bernstein coefficients of its weight.
+    weight: Vec<Interval>,
+}
+
+impl Scale {
+    /// The curve's points over `[a, b]` in the partner's frame, enclosed.
+    fn over(&self, a: f64, b: f64) -> Vec3<Interval> {
+        let [x, y, z] = [0, 1, 2].map(|axis| {
+            let cut: Vec<_> = (self.curve.iter())
+                .filter_map(|piece| {
+                    let (lo, hi) = (a.max(piece.knots.0), b.min(piece.knots.1));
+                    let cut = |row: &[Interval]| restrict_segment(row, piece.knots, (lo, hi));
+                    (lo < hi || (lo == hi && a == b))
+                        .then(|| (cut(&piece.coords[axis]), cut(&piece.weight)))
+                })
+                .collect();
+            ratio_hull(cut.iter().map(|(h, w)| (h, w)))
+        });
+        Vec3::new(x, y, z)
+    }
 }
 
 impl Pieces {
@@ -242,11 +272,34 @@ impl Pieces {
             return None;
         }
         let hull = Vec3::new(hull(&coords[0]), hull(&coords[1]), hull(&coords[2]));
+        let refinement = to_beziers(kv)?;
+        let weighted = |row: &[Interval]| -> Vec<Interval> {
+            row.iter()
+                .zip(&weights)
+                .map(|(&c, &w)| Interval::point(w) * c)
+                .collect()
+        };
+        let [x, y, z] = coords.each_ref().map(|c| refinement.refine(&weighted(c)));
+        let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
+        let w = refinement.refine(&w);
+        let breaks: Vec<f64> = refinement.knots().breakpoints().collect();
+        let p = kv.degree();
+        let curve = (breaks.windows(2).enumerate())
+            .map(|(i, pair)| {
+                let cut = |row: &[Interval]| row.get(i * p..=i * p + p).map(<[_]>::to_vec);
+                Some(Framed {
+                    knots: (pair[0], pair[1]),
+                    coords: [cut(&x)?, cut(&y)?, cut(&z)?],
+                    weight: cut(&w)?,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
         Some(Self {
             pieces,
             scale: Some(Scale {
                 form: form.clone(),
                 hull,
+                curve,
             }),
             lift: form.lift(),
         })
@@ -258,6 +311,14 @@ impl Pieces {
         self.scale
             .as_ref()
             .map_or(sup, |s| s.form.ceiling_metres(sup, s.hull))
+    }
+
+    /// [`Pieces::metres`] over the stretch `[a, b]` alone, `|φ| ≤ sup`
+    /// along it, the form's divisor read over the curve's points there.
+    fn metres_over(&self, (a, b): (f64, f64), sup: f64) -> f64 {
+        self.scale
+            .as_ref()
+            .map_or(sup, |s| s.form.ceiling_metres(sup, s.over(a, b)))
     }
 
     /// An upper bound on `‖∇f‖` over the curve, which a slope of a
@@ -298,11 +359,7 @@ impl Pieces {
         // `W` from the same scaled weights as `h`: `φ = h/W` only when
         // both carry the one factor.
         let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
-        let add: Vec<f64> = kv
-            .interior_knots()
-            .flat_map(|(k, mult)| core::iter::repeat_n(k, p.saturating_sub(mult)))
-            .collect();
-        let refinement = RingRefinement::new(kv, &add).ok()?;
+        let refinement = to_beziers(kv)?;
         let (h, w) = (refinement.refine(&h), refinement.refine(&w));
         let knots = refinement.knots();
         let breaks: Vec<f64> = knots.breakpoints().collect();
@@ -376,6 +433,17 @@ impl Pieces {
             })
             .collect()
     }
+}
+
+/// The refinement that cuts a curve on `kv` into its Bézier pieces: every
+/// interior knot raised to multiplicity `p`.
+fn to_beziers(kv: &geom_core::spline::KnotVector) -> Option<RingRefinement> {
+    let p = kv.degree();
+    let add: Vec<f64> = kv
+        .interior_knots()
+        .flat_map(|(k, mult)| core::iter::repeat_n(k, p.saturating_sub(mult)))
+        .collect();
+    RingRefinement::new(kv, &add).ok()
 }
 
 /// The hull of the Bernstein ratios `h_i/W_i` of pieces (every weight
@@ -498,55 +566,22 @@ impl SectionReader {
         self.pieces.metres(sup)
     }
 
-    /// Whether `φ` is the plane's distance read by its origin and normal,
-    /// whose slope per metre is a sine, never above 1.
-    pub(crate) fn is_distance(&self) -> bool {
-        self.pieces.scale.is_none()
+    /// [`SectionReader::metres`] over the stretch `[a, b]` alone, where
+    /// `|φ| ≤ sup` along it. The divisor of a curved partner's form is
+    /// read over the points of the stretch, so on a short one this is
+    /// the distance itself, near enough. Over the whole curve's control
+    /// hull it is not: a quarter rim's hull reaches the axis, where half
+    /// of a cone's divisor is gone.
+    pub(crate) fn metres_over(&self, stretch: (f64, f64), sup: f64) -> f64 {
+        self.pieces.metres_over(stretch, sup)
     }
 
-    /// The stretch `[a, b]` of the curve: its pieces cut to it.
-    pub(crate) fn stretch(&self, (a, b): (f64, f64)) -> Stretch {
-        Stretch {
-            pieces: self.pieces.over(a, b),
-            lift: self.pieces.lift,
-        }
-    }
-
-    /// The plane distance `φ` over the stretch `[a, b]` of the curve,
-    /// enclosed.
-    pub(crate) fn over(&self, t: (f64, f64)) -> Interval {
-        self.stretch(t).distance()
-    }
-}
-
-/// A stretch of a curve, as the Bernstein coefficients of `h` and `W`
-/// over its pieces cut to it ([`SectionReader::stretch`]).
-pub(crate) struct Stretch {
-    pieces: Vec<(Vec<Interval>, Vec<Interval>)>,
-    /// The stored partner's `φ` less the one read ([`Pieces`]'s).
-    lift: Interval,
-}
-
-impl Stretch {
-    /// The plane distance `φ` over the stretch, enclosed as
-    /// [`Pieces::distance`] encloses the whole curve's.
-    pub(crate) fn distance(&self) -> Interval {
-        ratio_hull(self.pieces.iter().map(|(hc, wc)| (hc, wc)))
-    }
-
-    /// The sign of `φ` over the stretch, read on its refined hull as
-    /// [`boundary_section`] reads a whole side's, spending `budget`'s
-    /// halvings.
-    ///
-    /// # Errors
-    ///
-    /// As [`refined_sign`].
-    pub(crate) fn sign(&self, budget: &mut usize) -> Result<Option<bool>, SignBudget> {
-        stored_sign(
-            self.pieces.iter().map(|(hc, wc)| (hc, wc)),
-            self.lift,
-            budget,
-        )
+    /// The partner's `φ` over the stretch `[a, b]` of the curve, enclosed
+    /// over its pieces cut to it, as [`Pieces::distance`] encloses the
+    /// whole curve's.
+    pub(crate) fn over(&self, (a, b): (f64, f64)) -> Interval {
+        let pieces = self.pieces.over(a, b);
+        ratio_hull(pieces.iter().map(|(hc, wc)| (hc, wc)))
     }
 }
 
@@ -885,6 +920,49 @@ pub(crate) struct RootSettle {
     pub(crate) residual: f64,
     /// What ended the settle.
     pub(crate) stop: SettleStop,
+}
+
+/// **A settled root `t` placed as finely as the surfaces' numbers read
+/// it**: Newton on the wall's point at `uv(t)` and the partner's form past
+/// an `f64`'s resolution ([`ChartPhi::at_point`]), inside `bracket`, while
+/// each step leaves a smaller `|φ|`. It decides nothing: the point is held
+/// to the settling tolerance after, and the arc that ends there to its
+/// certificate. `t` itself where the wall's numbers are not read so.
+pub(crate) fn place_implicit_root(
+    (wall, curve): (&geom::NurbsSurface<f64>, &NurbsCurve3<f64>),
+    form: &ImplicitForm,
+    bracket: (f64, f64),
+    uv: &impl Fn(f64) -> (f64, f64),
+    t: f64,
+) -> f64 {
+    let boxes = NurbsBoxes::new(wall);
+    // `NaN` where nothing is known: no step from it is inside the bracket,
+    // and none to it is smaller.
+    let mid = middle_of;
+    let phi = |t: f64| {
+        let (u, v) = uv(t);
+        let w = UvWindow::new(u, u, v, v)?;
+        ChartPhi(form).at_point(&boxes, w).map(mid)
+    };
+    let rate = |t: f64| {
+        let g = form.gradient(form.framed_point(curve.eval(t))).map(mid);
+        g.dot(curve.deriv(t))
+    };
+    let Some(mut f) = phi(t) else {
+        return t;
+    };
+    let mut t = t;
+    for _ in 0..SECTION_SETTLE_ITERS {
+        let next = t - f / rate(t);
+        if !(next >= bracket.0 && next <= bracket.1) {
+            return t;
+        }
+        match phi(next) {
+            Some(g) if g.abs() < f.abs() => (t, f) = (next, g),
+            _ => return t,
+        }
+    }
+    t
 }
 
 /// [`settle_implicit_root`]'s safeguarded Newton on `phi`, its rate

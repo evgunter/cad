@@ -332,18 +332,22 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
                 .map(|&(_, _, margin)| format!("MarginDiag(Value({margin}, None, ZeroWord(0)))"));
             for (op, f) in OPS {
                 let tag = format!("{pose_tag} {op}");
-                match f(a, b, tol) {
-                    Err(BooleanError::Escalated {
-                        decision:
-                            topo::BooleanDecision::Coincidence(
-                                topo::Coincide::Section,
-                                topo::DeclarationRead::Moot,
-                            ),
+                let got = f(a, b, tol);
+                if matches!(
+                    got.as_ref().err().and_then(BooleanError::escalated),
+                    Some((
+                        topo::BooleanDecision::Coincidence(
+                            topo::Coincide::Section,
+                            topo::DeclarationRead::Moot,
+                        ),
                         diag,
-                    }) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
+                    )) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
                         && diag.predicate
-                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()) => {
-                    }
+                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
+                ) {
+                    continue;
+                }
+                match got {
                     Err(e @ BooleanError::Join(_))
                         if wall_first.is_none()
                             && matches!(
