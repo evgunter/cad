@@ -2,8 +2,11 @@
 id: a-crease-whose-face-leaves-its-tied-side-off-square-to-the-ray-is-read-by-no-bound
 kind: issue
 title: Two faces tied at a vertex are refused where a face's lines lean along the ray past the band, though the reading is sound there
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
+branch: embed/contact-depth
+pr: 8634
 priority: P2
 cost: M
 ---
@@ -111,3 +114,15 @@ skewed control, and the long-reach row, renamed
 `crease_rows::a_crossing_bridged_by_the_steeper_side_is_not_read_apart`
 is the bridge's witness past where the guard stood. The fix this row
 asks for is that change.
+
+## 2026-12-24: closed with PR 8634, on main's bodies
+
+With main `54d6d501f9a` merged, PR 9990's bodies read `Embedded` within 256
+pairs of cells at the ε rows 1e-6, 1e-9 and the least: two bosses and two
+holes, leaning by 0.05 across the rims' common tangent and by 1e-4, 0.05 and
+0.2 along it. `two_rods_leaning_along_the_rims_tangent_are_refused_at_once` is
+re-pinned as `two_rods_leaning_along_the_rims_tangent_are_embedded`. The
+bosses that cross from the vertex at leans of 0.05 and 0.25 are still not
+`Embedded` (`two_bosses_crossing_from_a_common_vertex_are_not_embedded`). The
+guard `injective::tied_at_a_limit` stays: it reads the lean through `opening`,
+so it admits these pairs with nothing changed in it.

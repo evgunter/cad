@@ -676,6 +676,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
+    `build_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -3758,8 +3759,10 @@ class NotDecided:
         (the search still had work here when it stopped), `"stalled"`
         (halvings past the proof's last move decided nothing), or the
         driver's own reason for the frontier interval: `"budget"`,
-        `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
-        does not read the field, so no halving settles it), `"parted"`
+        `"resolution"` (the interval has no midpoint on the float grid,
+        so no budget moves it), `"sliver_terminal"`,
+        `"reads_no_variable"` (the deciding node does not read the
+        field, so no halving settles it), `"parted"`
         (the replay's decisions part from the current build's with none
         answered the other way), `"flip_crossing"` (a flip at the current
         value: never a difference), `"bifurcation"` or `"infeasible"`."""
@@ -3773,9 +3776,8 @@ class NotDecided:
         `"stalled"`."""
     @property
     def budget(self) -> Optional[str]:
-        """Which bound a `"budget"` ran out of — `"depth"` (the
-        halvings one side may take) or `"resolution"` (the float grid)
-        — and `None` for another reason."""
+        """Which bound a `"budget"` ran out of, `"depth"` (the
+        halvings one side may take), and `None` for another reason."""
     @property
     def predicate(self) -> Optional[str]:
         """The predicate a `"sliver_terminal"` could not decide."""
@@ -6077,6 +6079,10 @@ class Body:
     def mass_properties(self, question: Question) -> MassMeasurement:
         """Volume and area enclosures of a FINISHED body under
         `question`, and why the measurement stopped.
+
+        Both are sums over the body's solids: material or a wall that two
+        solids share counts in both, and `run_checks` reports an overlap.
+        The measure of the merged material is the union's.
 
         The measurement reads a body that passes tier 3, so this IS
         `validate_geometric_measured(question)`: the gate runs, and its

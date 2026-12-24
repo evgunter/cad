@@ -3,7 +3,7 @@
 //! other entry as it was.
 //!
 //! There are two kinds of list, a `⊔`'s operands and the product
-//! ([`entries`], [`product`]), and an entry is more than a variable: a
+//! ([`entries`], [`of_the_product`]), and an entry is more than a variable: a
 //! member read, a family spliced in, less members or not, a piece of a
 //! copy, a source.
 //! So whoever rewrites a list keeps the [`Entry`]s it does not change,

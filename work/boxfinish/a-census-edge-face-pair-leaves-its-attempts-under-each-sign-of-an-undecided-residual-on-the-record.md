@@ -2,10 +2,12 @@
 id: a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record
 kind: issue
 title: The census's edge-face pair leaves the attempts it makes under each sign of an undecided residual on the node's record, at plain Interval
-status: open
+status: dispatched
 opened: 2026-12-13
-priority: P2
+priority: P1
 cost: M
+branch: boxfinish/the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
+parent: the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
 ---
 
 
