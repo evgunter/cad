@@ -42,22 +42,19 @@
 //! be discarded by generation.
 //!
 //! **Every implementation of every seam does this, and there are two
-//! mechanisms rather than six**: at most one request is ever
-//! outstanding, and a submit while one is outstanding REPLACES the
-//! waiting request rather than adding to it. An INLINE seam is a
-//! single `Option` and nothing else — `Option::replace` is
-//! latest-wins, `busy` is the slot, and there is no worker to be
-//! ahead of — so the rule holds there by the type rather than by a
-//! machine anyone maintains. A THREADED seam is that same `Option`
-//! in the handle plus a `running` flag, so the channel to the worker
-//! never holds more than one job; that half IS a machine, and it is
-//! written ONCE — the `Coalescing` handle in the native module below,
-//! which every threaded seam is built from and which is where the
-//! whole invariant, `busy` included, is stated. Making the worker
-//! drain a queue would have produced the same observable answer, but
-//! it would have left the handle's own accounting (what `busy`
-//! reports) describing a queue the caller cannot see; keeping the
-//! queue in the handle is why the implementations are the same shape
+//! mechanisms rather than six**: a submit while a request waits REPLACES
+//! it rather than adding to it. An INLINE seam is a single `Option` and
+//! nothing else — `Option::replace` is latest-wins, `busy` is the slot,
+//! and there is no worker to be ahead of — so the rule holds there by the
+//! type rather than by a machine anyone maintains. A THREADED seam is that
+//! same `Option`, lying where the worker takes from it the moment it is
+//! free; that half IS a machine, and it is written ONCE — the `Coalescing`
+//! handle in the native module below, which every threaded seam is built
+//! from and which is where the whole invariant, `busy` included, is
+//! stated. **The window's side puts a request and never starts one**: a
+//! request it started would start at a frame, and in a drag that frame's
+//! own move replaces it, at every frame after the first that slips. That
+//! both hold one slot is why the implementations are the same shape
 //! rather than merely the same outcome. The row that pins it drives
 //! [`InlineEvaluator`] and [`ThreadEvaluator`] both.
 //!

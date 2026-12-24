@@ -699,17 +699,34 @@ pending, as it reads the coincidence door that follows them, and a reader
 of the product says nothing of it (`DocSession::checking`) or, where it
 cannot do without, gathers for itself.
 
-**An index that a newer run overtakes is drawn where it is newer than
-the picture** (`PickCache::take_superseded`), so a drag whose runs land
-faster than their indexes are built draws at the pace of the index. It
-answers no pick: the cache holds an index only of the landed run.
+**A worker takes the newest request the moment it is free**
+(`evalseam`'s `Coalescing`). The window puts requests and never starts
+one, so a move that comes while a run is busy costs that run and none
+after it.
 
-**The two badges speak of the picture drawn.** A run lands a frame or
-more before its picture is up, and until then they say what the checks
-said of the picture still there (`ViewerApp::checks_of_the_picture`), so
-a check of a millisecond is never seen pending. Once the new picture is
-up they say its own, or that it is pending. That is words alone: all that
-acts on a finding reads the landed run.
+**What is drawn is one value** (`app::drawn::Drawn`): the index that the
+picture is made of, the run that it is of, and what that run's checks
+said. The picture, its marks, the placement preview, the badges and the
+words of the Checks window all read it, so they are of one run however
+far the landed one is ahead. What acts and what is picked reads the
+landed run, and only while that is the run drawn. It keeps one earlier
+evaluation alive while its picture is up, and those whose index is still
+being built, at most two.
+
+- An index that a newer run overtakes is drawn where it is newer than the
+  picture, so a drag whose runs land faster than their indexes are built
+  draws at the pace of the index. It answers no pick: the cache holds an
+  index only of the landed run.
+- An undo, a redo or a gesture given up goes back to a document there
+  was. An index of a run asked for before that is no step on the way
+  (`DocSession::forward_from`), and is not drawn.
+- What the checks said of the run before stands until the new run's are
+  in: the badges, and the Checks window's rows, whose acts stand in their
+  place and cannot be pressed, with a line that says they are of the
+  picture before.
+- **A mark of work under way comes once the work has taken long**, today
+  a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
+  "pending" from then on, and no sooner.
 
 Three things are not in it, since each is about something else:
 

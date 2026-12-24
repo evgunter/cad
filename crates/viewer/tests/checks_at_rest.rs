@@ -320,7 +320,8 @@ fn a_door_stopped_by_a_request_that_is_cancelled_is_asked_again() {
     );
 }
 
-/// **The threaded seam answers the newest landing**, whole, and one
+/// **The threaded seam answers the newest landing**, whole, and wakes the
+/// window that looks for it; and one
 /// dropped mid-job is not waited for.
 #[cfg(not(target_family = "wasm"))]
 #[test]
@@ -332,20 +333,22 @@ fn the_threaded_check_seam_answers_the_newest_landing() {
     session.pump();
     let requests = std::mem::take(&mut held.kept().requests);
     let newest = requests.last().expect("two landings").generation;
-    let mut seam = viewer::evalseam::ThreadChecker::spawn(std::sync::Arc::new(|| {}))
-        .expect("the worker starts");
+    let (woke, wakes) = std::sync::mpsc::channel();
+    let mut seam = viewer::evalseam::ThreadChecker::spawn(std::sync::Arc::new(move || {
+        let _ = woke.send(());
+    }))
+    .expect("the worker starts");
     for request in requests {
         seam.submit(request);
     }
+    // Looked at only when it wakes the window, as a window at rest does.
     let mut answers = Vec::new();
-    for _ in 0..60_000 {
+    while seam.busy() {
+        wakes
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("an answer wakes the window");
         answers.extend(seam.poll());
-        if !seam.busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    assert!(!seam.busy(), "the seam answered within a minute");
     let [done] = &answers[..] else {
         panic!("one answer, the newest landing's: {answers:?}")
     };
