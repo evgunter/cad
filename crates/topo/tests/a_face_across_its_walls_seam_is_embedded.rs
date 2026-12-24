@@ -140,7 +140,9 @@ fn each_face_of_a_closed_wall_is_embedded_beside_the_caps() {
 #[test]
 fn a_face_nearly_a_whole_turn_wide_is_embedded() {
     for axis in AXES {
-        let body = solid(&barrel(1.0, 0.0), axis, (0.3, 0.301));
+        // Cut on the seam: one rim over the whole of it certifies at no fine ε.
+        let wall = barrel(1.0, 0.0);
+        let body = barrel_solid_split_on_the_seam(&wall, axis, (0.3, 0.301), tol());
         let ([_, across], _) = walls(&body);
         assert_eq!(
             asked("wide", &body, vec![across]),
@@ -233,9 +235,9 @@ fn a_closed_wall_that_crosses_itself_beside_its_seam_is_read_crossing() {
     }
 }
 
-/// The columns of a wall that turns a corner at its closing line, about 77°
-/// at mid-height, and crosses itself nowhere.
-const CORNERED: [(usize, (f64, f64)); 2] = [(1, (0.4, -0.8)), (16, (0.4, 0.8))];
+/// The columns of a wall that turns a corner outward at its closing line,
+/// about 117° at mid-height, and passes through itself nowhere.
+const CORNERED: [(usize, (f64, f64)); 2] = [(1, (0.4, 0.35)), (16, (0.4, -0.35))];
 
 /// **A face that ends on a corner its wall turns at the seam is embedded**,
 /// on either side of it: the wall is cut along the seam, so the corner is
