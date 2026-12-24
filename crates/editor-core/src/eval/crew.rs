@@ -715,4 +715,80 @@ mod tests {
             "{names:?}"
         );
     }
+
+    /// Review: a seat that waits is woken for a step that becomes ready.
+    #[test]
+    fn a_waiting_seat_takes_what_becomes_ready() {
+        for _ in 0..20 {
+            let plan = Plan::new([vec![], vec![], vec![0], vec![0]]);
+            let met = Barrier::new(2);
+            let work = |step: usize| {
+                if step == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                if step >= 2 {
+                    met.wait();
+                }
+                true
+            };
+            run(plan, 2, Choice::Earliest, Log::default(), work, || false);
+        }
+    }
+    /// Review: every step of a hired seat has a pool of the crew's, not only its first.
+    #[test]
+    fn every_hired_step_is_in_a_pool_of_the_crews() {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .thread_name(|_| "callers".into())
+            .build()
+            .unwrap();
+        let names = Mutex::new(BTreeSet::new());
+        let met = Barrier::new(3);
+        let work = |step: usize| {
+            names
+                .lock()
+                .unwrap()
+                .insert(std::thread::current().name().map(str::to_owned));
+            if step % 3 != 9 {
+                met.wait();
+            }
+            true
+        };
+        pool.install(|| {
+            run(
+                Plan::new((0..12).map(|_| vec![])),
+                3,
+                Choice::Earliest,
+                Log::default(),
+                work,
+                || false,
+            )
+        });
+        let names = names.into_inner().unwrap();
+        assert!(
+            names
+                .iter()
+                .flatten()
+                .all(|n| n.starts_with("evaluator-") || n == "callers"),
+            "{names:?}"
+        );
+    }
+    /// Review: a draw leaves the serial order on one seat.
+    #[test]
+    fn some_draw_on_one_seat_is_not_the_serial_order() {
+        let left = (0..20)
+            .filter(|&seed| {
+                let log = run(
+                    chains(),
+                    1,
+                    Choice::Drawn(seed),
+                    Log::default(),
+                    |_| true,
+                    || false,
+                );
+                log.said.iter().step_by(2).map(|s| s.0).ne(0..7)
+            })
+            .count();
+        assert!(left > 0);
+    }
 }

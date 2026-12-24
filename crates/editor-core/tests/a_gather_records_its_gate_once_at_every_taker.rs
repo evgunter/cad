@@ -41,7 +41,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
 /// The gathered copies, `theta` uniform over `±half` about 0, and
 /// `takers` unions each of the gather alone. Returns the document, the
 /// gather and the takers.
-fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
+pub(crate) fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("theta"),
