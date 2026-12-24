@@ -736,7 +736,7 @@ impl ProbeRule {
 }
 
 /// PROBE: the rule where `METER_RUN` names none.
-const PROBE_DEFAULT: ProbeRule = ProbeRule::Joint;
+const PROBE_DEFAULT: ProbeRule = ProbeRule::PerFace;
 
 fn probe_rule() -> ProbeRule {
     static RULE: std::sync::OnceLock<ProbeRule> = std::sync::OnceLock::new();
