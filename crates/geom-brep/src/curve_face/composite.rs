@@ -204,6 +204,8 @@ mod flat_at_a_knot_rows;
 #[cfg(test)]
 mod flattening_end_rows;
 #[cfg(test)]
+mod knot_run_rows;
+#[cfg(test)]
 mod light_end_rows;
 
 #[cfg(any(test, feature = "test-support"))]

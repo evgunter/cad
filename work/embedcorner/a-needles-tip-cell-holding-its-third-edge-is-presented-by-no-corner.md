@@ -23,3 +23,11 @@ corner at `S1` or `Ga`, off the cell, and refused `Local` at every depth.
 The pair is refused before this on `embedcorner/tongue-needle`
 (`OpensWithinBand`), so no verdict rests on it; a sliver whose tip
 corner does part from its partner would meet it.
+
+## 2026-12-23: the pair certifies once no run gates a cell (`embed/no-run-gate`, PR 8537)
+
+`OpensWithinBand` is gone with the lever its argument rested on, and
+`B`, `G` is `Embedded` in 9 to 10 splits at both scalars, in every pose
+that builds, at ε 1e-6 and 1e-9. So the walk certifies the control
+tongue's tip without this corner. Whether a cell still meets the
+three-edge branch there was not traced.
