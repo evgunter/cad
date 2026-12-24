@@ -560,3 +560,94 @@ fn a_pin_resting_on_another_block_does_not_read_as_its_witness() {
     assert!(!equal, "the leaf certifies on the witness's record");
     assert!(read.turned(), "and a pair turned: {read:?}");
 }
+
+// SECOND READ of PR 10267: review rows, on a branch that never merges.
+
+/// A slab laid across a tee's bar, its two ends hanging over the tee's two
+/// notches, slid along itself by at most 1.5 mm. It touches the bar and
+/// nothing else at every slide, and by the same cells. Its ends start 1 mm
+/// inside the tee's box and pass out of it one way or the other.
+fn slab_over_a_tee() -> (ProfileDoc, RecipeNodeId) {
+    // The column's two ends are points at the far corner of it, so the tee's
+    // box ends where no plane of the tee stands beside the slab.
+    let tee = vec![
+        (0.0, 0.0),
+        (0.01, 0.006),
+        (0.01, 0.01),
+        (0.03, 0.01),
+        (0.03, 0.02),
+        (0.01, 0.02),
+        (0.01, 0.024),
+        (0.0, 0.03),
+    ];
+    // The slab ends in points too, so none of its planes passes the tee's.
+    let slab = vec![
+        (0.025, 0.001),
+        (0.035, 0.0055),
+        (0.035, 0.0245),
+        (0.025, 0.029),
+        (0.015, 0.0245),
+        (0.015, 0.0055),
+    ];
+    let slab = (slab, 0.006, [0.0, 0.0, 0.01]);
+    slid(
+        &[(tee, 0.01, [0.0; 3]), slab],
+        TargetAxis::Y,
+        0.0,
+        (-0.0015, 0.0015),
+    )
+}
+
+/// **A pair another record answers is no turn where only the boxes stop
+/// handing it on.** Two `f64` runs of the slab over the tee, 1.4 mm apart:
+/// every verdict of the one is the other's, and no corner of either part has
+/// crossed a plane of the other. The slab's tip has left the tee's box, and
+/// it is a vertex the vertex-face search never reads, since the confirmed
+/// pair of the two faces answers for it (`vf_face_backed`). Red while such a
+/// pair stands.
+#[test]
+fn a_tip_leaving_a_box_over_a_notch_turns_nothing() {
+    use editor_core::analysis::{BoxAxis, ParamBox};
+    let (doc, taker) = slab_over_a_tee();
+    let slide = doc.var_named("slide").expect("slide");
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let stop = editor_core::Stop::default();
+    let run = |s: f64| -> Evaluation<f64> {
+        let axes = std::collections::BTreeMap::from([(slide, BoxAxis::Varying { lo: s, hi: s })]);
+        let opts = EvalOptions {
+            param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
+            ..editor_core::drive::witness_options(&analyzed, &stop)
+        };
+        evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness())
+    };
+    let (here, there) = (run(0.0), run(0.0014));
+    let verdicts = |ev: &Evaluation<f64>| ev.stand(taker).expect("it builds").verdicts().to_vec();
+    assert_eq!(
+        verdicts(&here),
+        verdicts(&there),
+        "the premise: every decision is the witness's"
+    );
+    let read = editor_core::resolve::compare_at(&here, &there, taker)
+        .records
+        .expect("both runs hold a record");
+    assert!(!read.turned(), "nothing turned: {:?}", read.branch);
+}
+
+/// **A drive says it contains the chamber only where a decision turned at
+/// each end.** Over the slab's whole slide none does, so there is no wall.
+/// Red while a pair the boxes stop handing on reads as a turn, which
+/// `drive::contained` takes for one.
+#[test]
+fn a_slab_over_a_tee_has_no_wall_at_the_ends_of_its_slide() {
+    let (doc, _) = slab_over_a_tee();
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let config = DriveConfig {
+        max_leaves: 12,
+        ..DriveConfig::default()
+    };
+    let stop = editor_core::Stop::default();
+    let said = drive(&doc, &analyzed, &config, &stop, Tol::witness())
+        .expect("the witness builds")
+        .serialize();
+    assert!(said.contains("containment false"), "{said}");
+}

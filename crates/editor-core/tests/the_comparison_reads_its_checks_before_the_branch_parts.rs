@@ -528,3 +528,34 @@ fn a_checks_candidate_behind_an_earlier_difference_parts() {
     assert_eq!(c.branch, FirstTurn::Agree);
     assert_eq!(c.checks, FirstTurn::Parted(Parting::Step { step: 1 }));
 }
+
+/// SECOND READ of PR 10267: the solids' search probes a pair after it is
+/// closed (`census::backstop_instance_containment`), so two runs that differ
+/// in how many decisions the probe of `[0, 1]` takes differ between two
+/// candidates. The next pair stands in both, and neither run's answer to it
+/// turned.
+#[test]
+fn a_parting_after_a_candidates_close_is_not_the_next_ones_turn() {
+    const SEARCH: SearchSite = SearchSite::new("hand_search", "the solids whose extents meet");
+    let mark = |before, item| Mark {
+        before,
+        site: SEARCH.site(),
+        item,
+        role: Role::Choice,
+    };
+    let run = |probe: &[Asked]| -> Record {
+        let mut verdicts: Vec<_> = probe.iter().map(|&p| choice(p, true)).collect();
+        let n = verdicts.len();
+        verdicts.push(choice(Asked::J, true));
+        let marks = vec![
+            mark(0, MarkItem::Searched),
+            mark(0, MarkItem::Stands([0, 1])),
+            mark(0, MarkItem::Closed),
+            mark(n, MarkItem::Stands([0, 2])),
+            mark(n + 1, MarkItem::Closed),
+        ];
+        (verdicts, marks)
+    };
+    let c = compared(&run(&[Asked::A, Asked::B]), &run(&[Asked::A]));
+    assert!(!c.turned(), "[0, 2] stands in both runs: {:?}", c.branch);
+}
