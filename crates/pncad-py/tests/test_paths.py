@@ -167,9 +167,19 @@ class TestTheLatticeWalks(unittest.TestCase):
         centre, b = (0 * m, 1 * m), math.tan(math.pi / 8)
         half = math.sqrt(0.5)
         foot = Open.at(ORIGIN).angle(0 * deg)
-        across = (
-            foot.arc_to(End((1 * m, 1 * m))).tangent().arc_to(End((-1 * m, 1 * m)))
-        ).tangent()
+        # `Start` takes a corner at the seam, and a smooth one declared.
+        corner = (
+            Open.at(ORIGIN)
+            .line_to((0 * m, 1 * m))
+            .line_to((-1 * m, 1 * m))
+            .angle(-90 * deg)
+        )
+        smooth = (
+            foot.arc_to(End((1 * m, 1 * m)))
+            .tangent()
+            .arc_to(End((-1 * m, 1 * m)))
+            .tangent()
+        )
 
         def modes(mid, p):
             return {
@@ -187,10 +197,10 @@ class TestTheLatticeWalks(unittest.TestCase):
                 with self.assertRaises(pncad.PathError) as caught:
                     Open.at(ORIGIN).angle(20 * deg).arc_to(spec)
                 self.assertEqual(caught.exception.variant, "departure_off_direction")
-        for target in (Start, Start.arrives_tangent()):
+        for tip, target in ((corner, Start), (smooth, Start.arrives_tangent())):
             for name, spec in modes((-half * m, (1 - half) * m), target).items():
                 with self.subTest(mode=name, target=target):
-                    self.assertEqual(across.arc_to(spec).vertex_count, 3)
+                    self.assertEqual(tip.arc_to(spec).vertex_count, 3)
 
     def test_an_ellipse_arc_is_a_leg_of_its_own(self):
         # The 2:1 head from its pole down to the wall, whose departure is
