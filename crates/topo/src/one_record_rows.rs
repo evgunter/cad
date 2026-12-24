@@ -964,6 +964,218 @@ mod refusal_side {
             "{refusal}"
         );
     }
+
+    /// `body`'s wall `face` as one record of a class: its own record, with
+    /// the faces it moves, its chart facing as `facing`.
+    fn worn(body: &Body<f64>, face: FaceKey, facing: bool) -> Wearer {
+        Wearer {
+            record: key(body, face),
+            face,
+            facing,
+            moves: [face].into(),
+        }
+    }
+
+    /// **A class across bodies reads each cell too**
+    /// ([`crate::one_record::mint_across`]). Two members' walls stand on
+    /// nets 0.95ε apart, each member's edges 0.55ε and 0.4ε off its own
+    /// net, on the side of the other's. The nets alone hold the class on
+    /// either record. Refused whichever member is listed first, at the gap
+    /// and what the moved member's edges were, naming an edge of that member.
+    /// With every edge on its net the class holds. Red where only the nets
+    /// are read across bodies.
+    #[test]
+    fn a_class_across_bodies_charges_an_edge_off_its_own_net() {
+        use crate::one_record::mint_across;
+        let read = |own: [f64; 2], order: [usize; 2]| {
+            let members = own.map(|own| wall_on_nets(own * eps(), 0.0));
+            let class = order.map(|i| (i, worn(&members[i].0, members[i].1, true)));
+            mint_across(&[&members[0].0, &members[1].0], &class, band())
+                .map(|across| across.expect("two records").kept_member())
+        };
+        for (order, far) in [([0, 1], 1.35), ([1, 0], 1.5)] {
+            let unheld = read([0.55, -0.4], order).expect_err("an edge may stand past ε");
+            assert_eq!([unheld.kept, unheld.member], order);
+            let refusal = &unheld.refusal;
+            assert!((off(refusal) - far).abs() < 1e-6, "{refusal}");
+            assert!(
+                matches!(refusal.cell, crate::EntityId::Edge(_)),
+                "{refusal}"
+            );
+            assert_eq!(read([0.0, 0.0], order).map_err(|e| e.refusal), Ok(order[0]));
+        }
+    }
+
+    /// **The nets are read as the records' charts face**: a wall's net
+    /// offered its own turned over, 0.5ε off. Told that the two charts agree,
+    /// the class refuses, the nets being metres apart so; told that they
+    /// face apart, it holds. Red where the nearer of the two is read whatever
+    /// the class says.
+    #[test]
+    fn nets_facing_apart_are_read_so() {
+        let (mut body, wall, _) = wall_on_nets(0.0, 0.0);
+        let up = net_up(&body, wall);
+        let turned = body.add_surface(net_y(0.5 * eps(), -up));
+        let read = |facing: bool| {
+            let kept = Wearer {
+                record: turned,
+                face: wall,
+                facing,
+                moves: BTreeSet::new(),
+            };
+            read_as_kept(&body, &[kept, worn(&body, wall, true)], 0, band())
+        };
+        assert_eq!(read(false), None);
+        let refusal = read(true).expect("no map that keeps the normal carries one to the other");
+        assert_eq!(refusal.cell, crate::EntityId::Face(wall), "{refusal}");
+        assert!(off(&refusal) * eps() > 0.5, "{refusal}");
+    }
+
+    /// Which way the wall's net faces along `y`, as [`up`] reads a plane.
+    fn net_up(body: &Body<f64>, f: FaceKey) -> f64 {
+        let Surface::Nurbs(net) = body.get_surface(key(body, f)).unwrap() else {
+            panic!("the wall is on a net")
+        };
+        let from = net.eval(0.5, 0.5);
+        (net.eval(0.6, 0.5) - from)
+            .cross(net.eval(0.5, 0.6) - from)
+            .y
+            .signum()
+    }
+
+    /// [`wall_on_nets`], the wall moved to a new record of its own net, so
+    /// that its edges' descriptions name another.
+    fn wall_on_an_unnamed_record(own: f64, kept: f64) -> (Body<f64>, FaceKey, crate::SurfaceKey) {
+        let (mut body, wall, kept) = wall_on_nets(own, kept);
+        let net = body.get_surface(key(&body, wall)).unwrap().clone();
+        let record = body.add_surface(net);
+        body.get_face_mut(wall).unwrap().surface = record;
+        (body, wall, kept)
+    }
+
+    /// The row of `he` on its face's net, a line of the chart, certified.
+    fn row_on_the_net(body: &Body<f64>, he: crate::HalfEdgeKey) -> geom_brep::PcurveCache<f64> {
+        let half = body.get_half_edge(he).unwrap();
+        let wall = body.face_of_half_edge(he).unwrap();
+        let up = net_up(body, wall);
+        let curve = body.proven_edge(half.edge).certified().unwrap();
+        let (t0, t1) = curve.params();
+        // The net runs from −1 to 2 along x and z.
+        let foot = |t: f64| {
+            let p = curve.carrier().eval(t);
+            let u = (p.x + 1.0) / 3.0;
+            [if up < 0.0 { u } else { 1.0 - u }, (p.z + 1.0) / 3.0]
+        };
+        let (a, b) = (foot(t0), foot(t1));
+        let rate = [0, 1].map(|i| (b[i] - a[i]) / (t1 - t0));
+        let start = [0, 1].map(|i| a[i] - rate[i] * t0);
+        geom_brep::PcurveCache::certify(
+            geom_brep::Pcurve::iso_line_for_tests(start, rate).expect("a line along the chart"),
+            t0,
+            t1,
+            curve.carrier(),
+            body.get_surface(key(body, wall)).unwrap(),
+            band(),
+        )
+        .expect("the edge lies on its net")
+    }
+
+    /// **An edge that names another record is read off its row on the
+    /// face**, and with no row reads nothing. The wall's edges stand 0.6ε off
+    /// its net and the kept record 0.6ε off that. Red where such an edge is
+    /// skipped, or its row's reading is left out of the bound.
+    #[test]
+    fn an_edge_of_another_record_is_read_off_its_row() {
+        let (mut body, wall, kept) = wall_on_an_unnamed_record(0.6 * eps(), 1.2 * eps());
+        let refusal = offered(&body, wall, kept).expect_err("nothing says where the edges are");
+        assert!(
+            matches!(refusal.cell, crate::EntityId::Edge(_))
+                && refusal.reading == ClassReading::Unread(ClassUnread::EdgeUnread),
+            "{refusal}"
+        );
+        for he in body.proven_face(wall).half_edges() {
+            let row = row_on_the_net(&body, he);
+            body.attach_pcurve(he, row);
+        }
+        let refusal = offered(&body, wall, kept).expect_err("the edges may stand 1.2ε off");
+        assert!((off(&refusal) - 1.2).abs() < 1e-6, "{refusal}");
+        assert!(
+            matches!(refusal.cell, crate::EntityId::Edge(_)),
+            "{refusal}"
+        );
+        let nearer = net_y(0.9 * eps(), net_up(&body, wall));
+        let kept = body.add_surface(nearer);
+        assert_eq!(offered(&body, wall, kept).map(|t| t.is_some()), Ok(true));
+    }
+
+    /// **A vertex that no certified edge of the face reaches reads
+    /// nothing**: a lone vertex in the wall. Red where it is passed over.
+    #[test]
+    fn a_vertex_no_edge_reaches_reads_nothing() {
+        let (mut body, wall, spare) = wall_on_nets(0.0, 0.0);
+        body.surfaces.remove(spare);
+        let net = body.get_surface(key(&body, wall)).unwrap().clone();
+        let up = net_up(&body, wall);
+        *body.surface_mut(key(&body, wall)).unwrap() = plane_y(0.0, up);
+        let he = body.proven_face(wall).half_edges()[0];
+        let strut = body
+            .mev_line(
+                crate::euler::MevSite::Fan { he1: he, he2: he },
+                Point3::new(0.5, 0.0, 0.5),
+                tol(),
+            )
+            .expect("a strut into the wall");
+        body.kemr(strut.he_plus, strut.he_minus)
+            .expect("the strut killed into a ring");
+        *body.surface_mut(key(&body, wall)).unwrap() = net.clone();
+        let kept = body.add_surface(net);
+        let refusal = offered(&body, wall, kept).expect_err("nothing says where the vertex is");
+        assert_eq!(refusal.cell, crate::EntityId::Vertex(strut.vertex));
+        assert_eq!(
+            refusal.reading,
+            ClassReading::Unread(ClassUnread::EdgeUnread),
+            "{refusal}"
+        );
+    }
+
+    /// **An edge certified on the net itself is read by its limb**: its
+    /// certificate's residual holds nothing of the net, and the limb holds
+    /// the 0.6ε that the edge stands off it. Red where the limb is dropped.
+    #[test]
+    fn an_edge_certified_on_the_net_is_charged_its_limb() {
+        let (mut body, wall, spare) = wall_on_nets(0.6 * eps(), 0.0);
+        body.surfaces.remove(spare);
+        let net = key(&body, wall);
+        for he in body.proven_face(wall).half_edges() {
+            let edge = body.get_half_edge(he).unwrap().edge;
+            let (s1, s2) = crate::readback::edge_sides(&body, edge).unwrap().surfaces();
+            let (a, b) = crate::query::edge_ends(&body, edge);
+            let [a, b] = [a, b].map(|v| crate::readback::vertex_point(&body, v).unwrap());
+            let mut spec = geom_brep::EdgeCurveSpec::line_between(a, b);
+            spec.description = geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(net, if s1 == net { s2 } else { s1 }),
+                selector: geom_brep::CurveSelector::Witness(a.lerp(b, 0.5)),
+            };
+            body.set_edge_curve(edge, spec, tol()).unwrap();
+            let held = body.proven_edge(edge).certified().unwrap().certificate();
+            assert!(held.max_residual < 0.1 * eps(), "{held:?}");
+        }
+        for (kept, want) in [(1.2, false), (0.9, true)] {
+            let record = net_y(kept * eps(), net_up(&body, wall));
+            let kept = body.add_surface(record);
+            match offered(&body, wall, kept) {
+                Ok(token) => assert!(want && token.is_some()),
+                Err(refusal) => {
+                    assert!(!want, "{refusal}");
+                    assert!((off(&refusal) - 1.2).abs() < 1e-3, "{refusal}");
+                    assert!(
+                        matches!(refusal.cell, crate::EntityId::Edge(_)),
+                        "{refusal}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
