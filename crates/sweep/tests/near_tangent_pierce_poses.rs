@@ -567,7 +567,8 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
 /// cube's face. The tilt is ε exactly, so that edge stands ε off the face
 /// at its far vertex, a metre out, which reads on the face, and decidedly
 /// off it over the face's two metres. The op returns no body that tier 3′
-/// does not read. The other four runs build.
+/// does not read (`work/embedgate/a-pinched-union-whose-side-reads-in-band-is-refused-at-the-ops-own-gate.md`).
+/// The other four runs build.
 const UNION_SIDE_IN_BAND: &[(f64, Pose)] = &[
     (1e-9, ("Lbot", 0, 12.0, -1e-9)),
     (1e-6, ("Lbot", 0, 12.0, -1e-6)),
