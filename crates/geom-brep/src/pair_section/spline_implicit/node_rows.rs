@@ -1431,7 +1431,7 @@ fn smallest_placed() -> bool {
 /// [`beside_a_side`]'s ball (radius `r`) and wall meet in: each sample
 /// within ε of both, and the farthest at the lobe's tip, where `y` is
 /// zero, at `z = r/50.5`.
-fn is_the_figures_lobe(carrier: &geom::NurbsCurve3<f64>, (t0, t1): (f64, f64), r: f64) {
+fn is_the_figures_lobe(carrier: &geom::Curve3<f64>, (t0, t1): (f64, f64), r: f64) {
     let eps = band().zero();
     let mut far = 0.0_f64;
     for k in 0..=4000 {
@@ -1441,7 +1441,7 @@ fn is_the_figures_lobe(carrier: &geom::NurbsCurve3<f64>, (t0, t1): (f64, f64), r
         assert!(on_ball <= eps && on_wall <= eps, "off the pair at {q:?}");
         far = far.max(q.x / r);
     }
-    let z = 1.0 / 50.5;
+    let z = 1.0_f64 / 50.5;
     let tip = (z + 49.5 * z * z).sqrt();
     assert!(
         (far - tip).abs() <= 1e-6,
