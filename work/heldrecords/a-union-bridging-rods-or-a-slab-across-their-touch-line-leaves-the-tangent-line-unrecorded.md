@@ -29,5 +29,5 @@ in `crates/editor-core/tests/union_fold_face_face_touch.rs`
 
 The 2026-11-18 measurement named this class ("the bridged rods'
 unrecorded tangent line") and filed no row for it.
-`a-carried-line-contact-an-op-cuts-is-dropped.md` is the carried line
-an intersect or subtract cuts; this is the union's own.
+`a-carried-line-contact-an-op-cuts-is-dropped.md` (fixed by PR 10042) was the
+carried line an intersect or subtract cuts; this is the union's own.

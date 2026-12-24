@@ -2,9 +2,10 @@
 id: chord-join-serves-lines-where-the-whole-turn-reach-refuses
 kind: issue
 title: the agreement-gate fuzz finds chord_join serving parallel lines where the whole-turn reach refuses (eps 1e-12, seed 0x80e3604cc0517565)
-status: open
+status: closed
 priority: P3
 opened: 2026-10-09
+closed: 2026-12-24
 ---
 
 Filed by SHELL's `shell/inverted-body-at-rest` lane (PR 4403), whose
@@ -96,3 +97,7 @@ The PR's CI drew it, and it reproduces on `origin/main` at `db9d067c3` in its ow
 So the class is not the 1e-12 row's alone.
 
 Moved from TANGTAIL to TANG on 2026-11-20, by `git mv`, when TANGTAIL merged into TANG: TANGTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The property the fuzz row held, that a face's cover never serves where the rims' whole turn refuses, is no longer the contract, and the row (`the_agreement_gate_never_serves_on_the_span_alone`) and `face_reach_round_from` are gone. `chord_join::wall_section` reads a patch over its own cover by design. `a_rim_patchs_turn_is_levered_at_its_arcs_not_their_whole_turn` and `the_germ_join_reads_a_rim_patch_at_its_cover` pin that it serves the rulings on a short patch whose whole turn would read otherwise, which is the pose measured here.
