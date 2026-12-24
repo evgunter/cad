@@ -328,8 +328,8 @@ pub use crate::solid_contain::{
 pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
 pub use carrier_pair::{
     PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
-    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
-    seated_planes_over_ball,
+    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, held_pair_decided,
+    seated_pair_decided, seated_planes_over_ball,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
@@ -677,7 +677,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::JunctionReach
             | R::JunctionRimReach
             | R::JunctionWindowsApart
-            | R::ConeRootNappe => return None,
+            | R::ConeRootNappe
+            | R::TouchInStretch => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -2549,6 +2550,9 @@ enum CornerOn {
     /// slack hid, or a charge's Zero whose jet read the bound back on the
     /// face ([`sectors::OnReading`]).
     Tie(sectors::OnReading),
+    /// The glue's record that the corner's edge is on the face, through
+    /// the edge's other face ([`sectors::Rides`]).
+    Recorded,
     /// A bound's side reading that refused, reading no side: its refusal
     /// (a line cone's representative handed to the face on it).
     Refused(BooleanError),
@@ -2568,10 +2572,25 @@ enum CornerOn {
 ///   and up by the slack straddling the band
 ///   ([`crate::bound_side::Hidden::Across`]).
 /// - A side reading that refused: that refusal.
-fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
+/// - The glue's record: [`BooleanError::RecordedEdgeUngluedFace`], which
+///   quotes no margin, since nothing was measured.
+///
+/// `(operand, face, other)` is the corner's face and the other solid's.
+fn unglued_corner(
+    on: CornerOn,
+    (operand, face, other): (Operand, FaceKey, FaceKey),
+    band: Band,
+) -> BooleanError {
     use crate::bound_side::{Hidden, TiedBy};
     let diag = match on {
         CornerOn::Refused(refusal) => return refusal,
+        CornerOn::Recorded => {
+            return BooleanError::RecordedEdgeUngluedFace {
+                operand,
+                face,
+                other,
+            };
+        }
         CornerOn::Tie(sectors::OnReading {
             by: TiedBy::Slack(Hidden::Moved(diag)),
             ..
@@ -5729,6 +5748,21 @@ pub enum BooleanError {
         /// The edge it lies on both sides of.
         edge: crate::entity::EdgeKey,
     },
+    /// An edge of plane face `face` lies on the other operand's plane face
+    /// `other` by the glue of the edge's other face to it, a flank there
+    /// is read on `other` by that edge, and `face` and `other` are not
+    /// glued: whether they are one plane is the glue door's to say
+    /// ([`unglued_corner`]). Nothing was measured, so no margin is quoted.
+    ///
+    /// A limit: an unglued corner on a recorded edge is not read (row 2).
+    RecordedEdgeUngluedFace {
+        /// The operand `face` belongs to.
+        operand: Operand,
+        /// The corner's face.
+        face: FaceKey,
+        /// The other operand's face the edge lies on.
+        other: FaceKey,
+    },
     /// A chart cut's piece parts a sphere face bounded by section circles
     /// alone, and neither part has the chart's pole beyond one of its
     /// circles, so which part keeps the face's outline is not decided
@@ -6012,6 +6046,8 @@ pub enum BooleanErrorKind {
     SlitFaceGlued,
     /// [`BooleanError::CurvedFaceClosesAcrossSlit`].
     CurvedFaceClosesAcrossSlit,
+    /// [`BooleanError::RecordedEdgeUngluedFace`].
+    RecordedEdgeUngluedFace,
     /// [`BooleanError::CutOutlineUndecided`].
     CutOutlineUndecided,
     /// [`BooleanError::SlitFaceClosesMidSlit`].
@@ -6021,6 +6057,18 @@ pub enum BooleanErrorKind {
 }
 
 impl BooleanError {
+    /// The question an [`Self::Escalated`] refusal came from and the
+    /// reading that came out in band; `None` for every other refusal, one
+    /// that carries a reading of its own ([`Self::CurvedPierceEscalated`],
+    /// [`Self::CoplanarNeighbours`]) included.
+    #[must_use]
+    pub const fn escalated(&self) -> Option<(BooleanDecision, Indeterminate)> {
+        match self {
+            Self::Escalated { decision, diag } => Some((*decision, *diag)),
+            _ => None,
+        }
+    }
+
     /// An escalation of the coincidence `which` between parts of the two
     /// solids, at a site whose door read the pair's declaration as
     /// `read` ahead of it ([`BooleanDecision::Coincidence`]): the refusal
@@ -6272,6 +6320,7 @@ impl BooleanError {
             Self::SlitLineCrossed { .. } => BooleanErrorKind::SlitLineCrossed,
             Self::SlitFaceGlued { .. } => BooleanErrorKind::SlitFaceGlued,
             Self::CurvedFaceClosesAcrossSlit { .. } => BooleanErrorKind::CurvedFaceClosesAcrossSlit,
+            Self::RecordedEdgeUngluedFace { .. } => BooleanErrorKind::RecordedEdgeUngluedFace,
             Self::CutOutlineUndecided { .. } => BooleanErrorKind::CutOutlineUndecided,
             Self::SlitFaceClosesMidSlit { .. } => BooleanErrorKind::SlitFaceClosesMidSlit,
             Self::LineWedges { .. } => BooleanErrorKind::LineWedges,
@@ -6394,6 +6443,7 @@ impl BooleanError {
             | Self::SlitLineCrossed { .. }
             | Self::SlitFaceGlued { .. }
             | Self::CurvedFaceClosesAcrossSlit { .. }
+            | Self::RecordedEdgeUngluedFace { .. }
             | Self::CutOutlineUndecided { .. }
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
@@ -6425,6 +6475,17 @@ impl BooleanError {
             | Self::Merge(_)
             | Self::GraftRecertify(_)
             | Self::Pieces(_) => Err(Aborts),
+        }
+    }
+}
+
+/// The raise of a reading whose family asks one question: the question is
+/// its key's own ([`refusal_routes::OneQuestion`]).
+impl<D: refusal_routes::OneQuestion> From<geom_core::Escalation<D>> for BooleanError {
+    fn from(escalation: geom_core::Escalation<D>) -> Self {
+        Self::Escalated {
+            decision: escalation.decision().question(),
+            diag: escalation.erased(),
         }
     }
 }
@@ -7630,6 +7691,18 @@ impl BooleanError {
                  deleting such an edge with a free end from a curved face is not built. {}",
                 geom_core::NOT_YET_ENDING
             ),
+            Self::RecordedEdgeUngluedFace {
+                operand,
+                face,
+                other,
+            } => write!(
+                f,
+                "an edge of {}'s face {face} lies on the other solid's face {other}, because \
+                 the edge's other face is glued to it, and {face} and {other} are not glued to \
+                 each other: a corner there is not read. {}",
+                operand_word(*operand),
+                geom_core::NOT_YET_ENDING
+            ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
                 "a cut the Boolean made across sphere face {face} parts a face bounded by \
@@ -8543,8 +8616,11 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     for (i, c) in vv.iter().map(|c| c.record).enumerate() {
         // Each vertex's sectors, cut where the other's faces turn their
         // side along them ([`sectors::pair_sectors`]).
-        let [a_sectors, b_sectors] =
-            sectors::pair_sectors([(&a, c.a, &tips[0]), (&b, c.b, &tips[1])], band)?;
+        let [a_sectors, b_sectors] = sectors::pair_sectors(
+            [(&a, c.a, &tips[0]), (&b, c.b, &tips[1])],
+            |fa, fb| declared.verified_one_carrier(Operand::A, fa, Operand::B, fb),
+            band,
+        )?;
         // A touching vertex whose partner runs along the face, which
         // refuses should the pair read a sector pair on one plane.
         let mut along = None;
@@ -10798,7 +10874,10 @@ pub fn rim_door(
             // outside the carrier inventory (`glue::decided_glue`).
             if !matches!(
                 carrier_pair::carrier_pair_decided(a, fa, b, fb, band),
-                Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+                Ok(Ok(PairVerdict::Apart(_)
+                    | PairVerdict::TwoKinds
+                    | PairVerdict::NoOneRecord(_)
+                    | PairVerdict::NetsUndecided(_)))
                     | Err(PairUnread::OutsideInventory)
             ) {
                 continue;
@@ -11175,9 +11254,12 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     let bad = |operand, what| BooleanError::InvalidInput { operand, what };
     // THE C8 boundary, stated once: a declared face must sit on a
     // carrier the classification's certified ladder describes, its
-    // `INVENTORY`. Kinds outside it refuse typed at this door; undeclared touching
-    // refuses forever at the classification frontiers — the door only
-    // widens what a VERIFIED declaration can unlock. Per-class
+    // `INVENTORY`, or be one of two spline faces declared one carrier,
+    // which the face-pair door reads on their nets and refuses where they
+    // do not settle it (`contact_verify`). Kinds outside it refuse typed
+    // at this door; undeclared touching refuses forever at the
+    // classification frontiers — the door only widens what a VERIFIED
+    // declaration can unlock. Per-class
     // geometric admission (the `Tangent` witness lane) is
     // `verify_glued_contacts`' half of the door.
     //
@@ -11188,12 +11270,13 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     // can never be covered there either.
     // A declared face key is the caller's input, so a stale one refuses
     // typed; every later read of it is proven.
-    let inventory_face = |body: &Body<T>, f: FaceKey, operand| -> Result<(), BooleanError> {
-        let surface = body
-            .face(f)
-            .map(|f| f.expect_described())
-            .ok_or_else(|| bad(operand, "declared face key does not resolve"))?;
-        if geom_brep::carrier_eq::in_inventory(surface.kind()) {
+    let kind_of = |body: &Body<T>, f: FaceKey, operand| {
+        body.face(f)
+            .map(|f| f.expect_described().kind())
+            .ok_or_else(|| bad(operand, "declared face key does not resolve"))
+    };
+    let inventory_face = |kind, operand, glued_splines| -> Result<(), BooleanError> {
+        if geom_brep::carrier_eq::in_inventory(kind) || glued_splines {
             Ok(())
         } else {
             Err(bad(operand, geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY))
@@ -11215,8 +11298,11 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
                 "one face pair is declared twice under different contact classes",
             ));
         }
-        inventory_face(a, fa, Operand::A)?;
-        inventory_face(b, fb, Operand::B)?;
+        let kinds = (kind_of(a, fa, Operand::A)?, kind_of(b, fb, Operand::B)?);
+        let glued_splines =
+            class.is_one_carrier() && kinds == (geom::SurfaceKind::Nurbs, geom::SurfaceKind::Nurbs);
+        inventory_face(kinds.0, Operand::A, glued_splines)?;
+        inventory_face(kinds.1, Operand::B, glued_splines)?;
     }
     validate_carried(a, &decls.records_a, Operand::A)?;
     validate_carried(b, &decls.records_b, Operand::B)
@@ -13736,6 +13822,7 @@ mod tests {
                 BooleanErrorKind::SlitLineCrossed => "SlitLineCrossed",
                 BooleanErrorKind::SlitFaceGlued => "SlitFaceGlued",
                 BooleanErrorKind::CurvedFaceClosesAcrossSlit => "CurvedFaceClosesAcrossSlit",
+                BooleanErrorKind::RecordedEdgeUngluedFace => "RecordedEdgeUngluedFace",
                 BooleanErrorKind::CutOutlineUndecided => "CutOutlineUndecided",
                 BooleanErrorKind::SlitFaceClosesMidSlit => "SlitFaceClosesMidSlit",
                 BooleanErrorKind::LineWedges => "LineWedges",
