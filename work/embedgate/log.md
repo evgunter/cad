@@ -2451,3 +2451,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:36Z **Main's P0 (an edge's direction read off its faces): merged with PR 10384 before its reviews**, since that PR changed the same function and added two readers of the direction. The candidate without it is 43a644f393. Two reviews start as soon as the merged head is frozen.
 
 2026-12-24 17:37Z **PR 10609 merged locally with the gate's tip:** sweep's fast set has 18 reds, none new. It stays frozen for its reviews. The cap circle's draft waits for two rows in band at 1e-12.
+
+2026-12-24 17:37Z **Spline wall against a ball or a cylinder:** main's `wall_row` is widened from planes to any carrier with an implicit form, rather than a new fact in tier 3 (about ten lines against a new certified bound; PR 10438's fact stays for analytic rows). JUNCTION lane; to hold: distances and not the implicit form's value, ε conceded once.
