@@ -91,6 +91,7 @@ fn passes(b: &Body<f64>, l: Line, cell: Cell) -> Vec<f64> {
     };
     let s = |p: Point3<f64>| (p - l.o).dot(l.d);
     let mut at = Vec::new();
+    let along = |a: Point3<f64>, b: Point3<f64>| on(a) && on(b);
     match cell {
         Cell::Vertex(v) => {
             let (_, p) = b.vertex_points().find(|(k, _)| *k == v).unwrap();
@@ -102,6 +103,9 @@ fn passes(b: &Body<f64>, l: Line, cell: Cell) -> Vec<f64> {
             let (t0, t1) = c.params();
             let p = |t: f64| c.carrier().eval(t);
             at.extend([t0, t1].map(p).into_iter().filter(|&p| on(p)).map(s));
+            if along(p(t0 + 0.3 * (t1 - t0)), p(t0 + 0.6 * (t1 - t0))) {
+                return at;
+            }
             let y = |t: f64| (p(t) - l.o).dot(m);
             let k = 511;
             let step = (t1 - t0) / f64::from(k);
@@ -184,7 +188,8 @@ fn judge(what: &str, b: &S, l: Line) {
         (false, _) => "MISSING",
         _ => "extra",
     };
-    println!("== {what}: {mark} ends={want:.5?} recorded={got:.5?}");
+    let count = b.records().rows().len();
+    println!("== {what}: {mark} n={count} ends={want:.5?} recorded={got:.5?}");
     if mark != "ok" || std::env::var_os("RALL").is_some() {
         for r in records_of(b) {
             println!("      {r}");
@@ -687,4 +692,116 @@ fn r3_flush() {
             }
         }
     }
+}
+
+fn sides(what: &str, b: &S, l: Line, s: f64, n: Vec3<f64>) -> Vec<S> {
+    split(what, b, l, s, n);
+    let plane = topo::splitting::SplitPlane {
+        origin: l.o + l.d * s,
+        normal: UnitVec3::squared(n),
+    };
+    let Ok(cut) = topo::split(b, &plane, tol()) else {
+        return Vec::new();
+    };
+    [cut.above.body(), cut.below.body()]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect()
+}
+/// Splits of touches with seams on the ruling, one after another, beside
+/// subtracts, and through what is already in the plane.
+fn seams(name: &str, a: &S, b: &S, (lo, hi): (f64, f64)) {
+    let l = Z();
+    let (d, n, m) = (l.d, l.n, l.d.cross(l.n));
+    for (o, p, q) in [("ab", a, b), ("ba", b, a)] {
+        let name = format!("{name}/{o}");
+        let Some(u) = say(&name, topo::union(p, q, tol()), l) else {
+            continue;
+        };
+        let mid = 0.5 * (lo + hi);
+        for (w, s, k) in [
+            ("m", mid, d + m),
+            ("-m", 0.6, d - m),
+            ("n", 0.55, d + n * 0.5),
+            ("-n", 0.55, d - n * 0.5),
+            ("mn", 0.45, d + m * 0.7 + n * 0.3),
+            ("m-n", 0.45, d + m * 0.2 - n * 0.9),
+            ("steep", mid, d * 0.1 + m),
+            ("shallow", mid, d + m * 1e-3),
+            ("level", mid, d),
+            ("graze hi", hi, d),
+            ("graze lo", lo, d),
+            ("m hi", hi, d + m),
+            ("m lo", lo, d + m),
+            ("rim vertex", 0.6, d * 0.3 + m * 0.1),
+            ("near hi", hi - 1e-4, d + m),
+        ] {
+            let what = format!("{name} {w}");
+            let parts = sides(&what, &u, l, s, k);
+            if !["m", "steep", "n"].contains(&w) {
+                continue;
+            }
+            for (i, part) in parts.iter().enumerate() {
+                let s = if i == 0 { 0.5 * (s + hi) } else { 0.5 * (s + lo) };
+                split(&format!("{what} #{i} again m"), part, l, s, d - m * 0.6);
+                split(&format!("{what} #{i} again level"), part, l, s, d);
+                let t = half(l, s, d - m * 0.6);
+                say(&format!("{what} #{i} less"), topo::subtract(part, &t, tol()), l);
+                say(&format!("{what} #{i} meet"), topo::intersect(part, &t, tol()), l);
+            }
+        }
+        for (w, k) in [("level", d), ("m", d + m), ("n", d + n * 0.5), ("steep", d * 0.1 + m)] {
+            let t = half(l, 0.65, k);
+            for (op, got) in [("less", topo::subtract(&u, &t, tol())), ("meet", topo::intersect(&u, &t, tol()))] {
+                let what = format!("{name} {op} {w}");
+                if let Some(r) = say(&what, got, l) {
+                    let s = if op == "less" { 0.4 } else { 0.7 };
+                    split(&format!("{what} split"), &r, l, s, d - m * 0.6);
+                }
+            }
+        }
+        // A tool that takes no more than one wall's side of the cut.
+        for (w, x) in [("left", (-3.0, 1.0)), ("right", (1.0, 4.0)), ("left short", (-3.0, 0.5))] {
+            let t = prism(vec![rect(x.0, -4.0, x.1, 4.0)], 0.55, 2.0);
+            say(&format!("{name} less {w}"), topo::subtract(&u, &t, tol()), l);
+        }
+    }
+}
+fn rod(c: f64, r: f64, seam: f64) -> S {
+    prism(vec![circle((c, 0.0), r, seam)], 0.2, 0.6)
+}
+const ON: f64 = 0.0;
+const OFF: f64 = PI / 2.0;
+fn seamed(s: f64) -> S {
+    prism(vec![circle((0.0, 0.0), 1.0, s)], 0.0, 1.0)
+}
+#[test]
+fn r4_rods() {
+    for (w, s, t) in [("wall", ON, OFF), ("rod", OFF, ON), ("both", ON, ON), ("none", OFF, OFF)] {
+        seams(&format!("rod {w}"), &seamed(s), &rod(1.5, 0.5, t), (0.2, 0.8));
+    }
+}
+#[test]
+fn r4_bore() {
+    for (w, s, t) in [("bore", ON, OFF), ("rod", OFF, ON), ("both", ON, ON)] {
+        let ring = prism(vec![rect(-3.0, -3.0, 3.0, 3.0), circle((0.0, 0.0), 1.0, s)], 0.0, 1.0);
+        seams(&format!("inside {w}"), &ring, &rod(0.7, 0.3, t), (0.2, 0.8));
+    }
+}
+#[test]
+fn r4_block() {
+    let b = prism(vec![rect(1.0, -0.5, 1.8, 0.4)], 0.2, 0.6);
+    for (w, s) in [("on", ON), ("off", OFF)] {
+        seams(&format!("block {w}"), &seamed(s), &b, (0.2, 0.8));
+    }
+}
+#[test]
+fn r4_boss() {
+    for (w, s, t) in [("wall", ON, 0.0), ("both", ON, PI / 2.0), ("rim", OFF, PI / 2.0), ("none", OFF, 0.0)] {
+        let b = along_x(vec![circle((0.0, 0.0), 0.3, t)], 1.0, 0.5, 1.0);
+        seams(&format!("boss {w}"), &seamed(s), &b, (0.2, 0.8));
+    }
+    let b = along_x(vec![whole((0.0, 0.0), 0.3, 0.4)], 1.0, 0.5, 1.0);
+    seams("boss whole", &seamed(OFF), &b, (0.2, 0.8));
 }
