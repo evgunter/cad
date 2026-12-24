@@ -6646,9 +6646,9 @@ struct FoundDivision {
 /// op stated ([`stated_removed`]) a removed member read in the face's
 /// operand clone (`clones`) against the other cell where that operand
 /// holds it, and lands on every pair of images the census's record
-/// confirm reads as meeting; but a vertex that bounds one of the pieces is
-/// structure, and its row is consumed. A row whose every pair is structure
-/// is consumed, as structural sharing needs no record (D1,
+/// confirm reads as meeting; but a vertex on the boundary of one of the
+/// pieces is structure, and its row is consumed. A row whose every pair is
+/// structure is consumed, as structural sharing needs no record (D1,
 /// [`crate::Lineage::glued`]). None where the other cell left the
 /// result: a row of the reduction's own leaves with its cell.
 ///
@@ -6739,13 +6739,14 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let Some(other) = live(1 - i)? else {
                 return Ok(Vec::new());
             };
-            // A vertex that bounds a piece of the face now rests on none of
-            // it: the pieces are parts of one surface with no interior in
-            // common, so its point is inside no other. What else of the
-            // face is there is a pinch's other cone, which the point key
-            // ties.
+            // A vertex on the boundary of a piece of the face now rests on
+            // none of it: the pieces are parts of one surface with no
+            // interior in common, so its point is inside no other. It is a
+            // vertex of that boundary, or a merge took it into an edge
+            // there. What else of the face is there is a pinch's other
+            // cone, which the point key ties.
             let bounds = |&p: &Cell| super::records::incident(body, [other, p]);
-            if matches!(other, Cell::Vertex(_)) && pieces.iter().any(bounds) {
+            if matches!(ends[1 - i].1, Cell::Vertex(_)) && pieces.iter().any(bounds) {
                 return Ok(Vec::new());
             }
             // The row's cells as the lineage and the removed members key
