@@ -666,40 +666,47 @@
 //! is on the other span. Between `P` and `ρ`, `E` among them:
 //!
 //! 1. `R` is monotone, so `|R| ≤ max(|R_P|, |R_ρ|)`.
-//! 2. Where `H` is monotone too, `|H| ≤ max(|H_P|, |H_ρ|)`. Where it turns, it
-//!    passes that by `t` at most, and 3 to 6 bound `t`.
-//! 3. `H` turns at most once, where the conic runs square to the line's shadow
-//!    on its plane.
-//! 4. From the turn the conic goes at most `w = |R_P| + |R_ρ| ≤ e + g` across
-//!    the line.
-//! 5. A curve of bend at most `κ` that goes `w` across from there, `κw ≤ 1`,
-//!    goes at most `(1 − √(1 − κ²w²))/κ` along, as a circle of that bend does,
-//!    and that is at most `κw²`.
-//! 6. `H` moves by `σ` for each metre along. So `t ≤ σκ(e + g)²` where `κ(e + g)
-//!    ≤ 1`; and at any tip, however tight, `t` is no more than all that `H` runs
-//!    through on the conic, twice its swing. In the conic's own plane that is
-//!    nothing.
-//! 7. `R_P² + H_P² ≤ e²` and `R_ρ² + H_ρ² = g²`, so with 1 and 2 the two are at
-//!    most `B(g) = √(e² + g²) + t` apart.
+//! 2. `H` runs through twice its swing on the whole conic, `s`. A root, a found
+//!    meeting's reflection and a touch have `|R_ρ| ≤ z`. So the two are at most
+//!    `√(e² + z²) + s` apart.
+//! 3. Where `H` is monotone too, `|H| ≤ max(|H_P|, |H_ρ|)`. It turns at most
+//!    once, where the conic runs square to the line's shadow on its plane.
+//! 4. From the turn the conic goes at most `|R_P| + |R_ρ| ≤ w = e + g + z` across
+//!    the line. Of bend at most `κ`, `κw ≤ 1`, it then goes at most
+//!    `(1 − √(1 − κ²w²))/κ ≤ κw²` along, as a circle of that bend does, and `H`
+//!    moves by `σ` for each metre along: at most `t = σκw²` past 3.
+//! 5. `R_P² + H_P² ≤ e²` and `R_ρ² + H_ρ² = g²`, so with 1, 3 and 4 the two are at
+//!    most `√(e² + g²) + t` apart.
 //!
-//! **So a root is dropped only where every end of either span is proved**
-//! (`EdgePairPose::PastEnd`) **either within `e` of the other curve or farther
-//! than `B(g)` from it**, with `t` proved within the zero by either bound
-//! (`EdgePairPose::Bend`, `EdgePairPose::Turn`). One farther is not `E`. One
-//! within `e` does not read clear, so where it is `E` it is on the list or held,
-//! and a held end refuses the pair unless a found meeting's ring holds it. Where
-//! an end is shown neither, or `t` is not bounded so, the root is read through
-//! its window, as one on the spans is.
+//! **The way out is bounded by 2 where `s` is proved within the zero, and by 5
+//! where `κw ≤ 1` and `t` within the zero are** (`EdgePairPose::Turn`,
+//! `EdgePairPose::Bend`). The first asks nothing of the bend and holds at any
+//! tip, the line in the conic's plane among them. **A root is dropped only where
+//! every end of either span is proved** (`EdgePairPose::PastEnd`) **either within
+//! `e` of the other curve or farther than that bound from it.** One farther is
+//! not `E`. One within `e` does not read clear, so where it is `E` it is on the
+//! list or held, and a held end refuses the pair unless a found meeting's ring
+//! holds it. Otherwise the root is read through its window, as one on the spans
+//! is.
 //!
-//! **`P` is then on `E`'s stretch.** An `E` that answers is in the zero, or is
-//! in the ring of a meeting that is. The walk from `P` to such a point is 1 to 7
-//! again, with it for `ρ` and `z` for `g`, so on the way the two are at most
-//! `B(z) ≤ √(e² + z²) + z` apart, whatever the root's own `g`. A near miss that
-//! this last part of the walk takes past `e` is read as `E`'s. (Where the meeting
-//! whose ring holds `E` lies across the extreme from it, only `E`'s own gap
-//! bounds the walk, by `B(e)`.)
+//! **`P` is then on `E`'s stretch,** though a line's end can be within `e` of the
+//! conic at another branch than the walk's.
 //!
-//! No row tells the term `t` left out of `B(g)`: it is the proof's own.
+//! - By 2 its own partner is no farther than `√(e² + z²) + s`, so the walk from
+//!   `P` comes to a pair at `E` itself with the two no farther apart than that.
+//! - By 5 it is on no other branch. A conic of bend at most `κ` holds, being
+//!   convex, the hull of the two circles of radius `1/κ` that touch it at its
+//!   extremes. Were `E`'s nearest point across an extreme from its partner, either
+//!   the conic would come over `E` before that extreme, as it runs `sin φ/κ` along
+//!   while it turns from `φ` to level and `E` is `e·sin φ` off; or the partner
+//!   would lie across the hull, where `2/κ ≤ 2e + g + t < 2w`. So the walk from
+//!   `P` goes on to that nearest point, by 1 to 5 with it for `ρ`: at most
+//!   `√(e² + z²) + t` where `E` is met.
+//!
+//! A near miss that this last part of the walk takes past `e` is read as `E`'s.
+//! (Where `E` is held by the ring of a meeting across the extreme, only `E`'s own
+//! gap stands for `z` there.) No row tells `t` left out of the bound: it is the
+//! proof's own.
 //!
 //! # A found meeting need not be a root
 //!
@@ -792,9 +799,8 @@
 //! found: the distance at an extreme is proved within the zero, and the other
 //! extreme is past it. A pair on the carriers within `e` of each other lies to
 //! one side of that extreme, `R` monotone between, so the walk to it is the one
-//! of "A root past a span's end" with the extreme for `ρ`, `t` proved within the
-//! zero as there, and stays within `B(z)`: every root, every found meeting and
-//! every near miss is on the one stretch. Two circles' `H` is read at the touch,
+//! of "A root past a span's end" with the extreme for `ρ`, bounded as there: every
+//! root, every found meeting and every near miss is on the one stretch. Two circles' `H` is read at the touch,
 //! how far a point of the one is over the plane of the other. It turns by no
 //! more than the zero, since the arm reads circles of which one's swing over the
 //! other's plane is zero.
@@ -1942,9 +1948,8 @@ fn line_conic<T: geom::StoresFoot>(
     let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
         if past(a, line.param(point)) || past(b, theta) {
-            let gap = level.gap(theta);
-            let turn = level.turn(&k, den, gap, band);
-            if turn.is_some_and(|turn| an_end_answers((a, b), (gap, turn), band)) {
+            let farthest = level.way_out(&k, den, level.gap(theta));
+            if farthest.is_some_and(|farthest| an_end_answers((a, b), farthest, band)) {
                 return Ok(None);
             }
         }
@@ -1973,8 +1978,8 @@ fn line_conic<T: geom::StoresFoot>(
     };
     let alone = |j| level.found_run(j, (k.speed_hi(), swing), band);
     let touches = |extreme: T, at: T| {
-        let turn = || level.turn(&k, den, level.zero, band);
-        in_zero((extreme.powi(2) + level.big_h(at).powi(2)).sqrt(), band) && turn().is_some()
+        in_zero((extreme.powi(2) + level.big_h(at).powi(2)).sqrt(), band)
+            && level.way_out(&k, den, level.zero).is_some()
     };
     if flat && known.iter().any(alone) {
         return Ok(Pose::Generic(Vec::new()));
@@ -2044,19 +2049,17 @@ fn first_road<R: PartialEq>(
     answers
 }
 
-/// **Whether a root `gap` off, past an end of either span, leaves what the
-/// spans hold of its stretch to that end** (`EdgePairPose::PastEnd`, a proof's
-/// inequalities; module docs, "A root past a span's end"): every end of either
-/// is proved within the escalation of the other curve, or past the farthest
-/// that the way out to the root can pass one, `turn` the most that the height
-/// turns on it ([`Slant::turn`]).
+/// **Whether a root past an end of either span leaves what the spans hold of
+/// its stretch to that end** (`EdgePairPose::PastEnd`, a proof's inequalities;
+/// module docs, "A root past a span's end"): every end of either is proved
+/// within the escalation of the other curve, or past `farthest`, the most that
+/// the way out to the root parts the two ([`Slant::way_out`]).
 fn an_end_answers<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
-    (gap, turn): (T, T),
+    farthest: T,
     band: Band,
 ) -> bool {
     let e = band.escalate_width().at::<T>();
-    let farthest = (e.powi(2) + gap.powi(2)).sqrt() + turn;
     let settled = |s: &Span<'_, T>, other: &Span<'_, T>| {
         s.ends().all(|(_, end)| {
             let near = other.carrier().eval(foot(other, end, band));
@@ -2169,21 +2172,23 @@ impl<T: Decide> Slant<T> {
         })
     }
 
-    /// **The most that `H` rises past both ends of a walk** along the conic `k`
-    /// from a pair within the escalation to one `gap` off, where that is proved
-    /// within the zero (`EdgePairPose::Turn`, a proof's inequalities; module
-    /// docs, "A root past a span's end"): `σκ(e + gap)²` where the conic bends
-    /// gently enough for it (`EdgePairPose::Bend`), and otherwise all that `H`
-    /// runs through on the conic. `den` is the line's cosine with the axis.
-    fn turn(&self, k: &dyn Conic<T>, den: T, gap: T, band: Band) -> Option<T> {
-        let (bend, across) = (k.curvature_hi(), self.e + gap);
-        let held = |turn: T| proved(EdgePairPose::Turn, band.zero_width().at::<T>() - turn);
-        let by_bend = den.abs() * bend * across.powi(2);
-        if proved(EdgePairPose::Bend, T::one() / bend - across) && held(by_bend) {
-            return Some(by_bend);
+    /// **The most that the two are apart on the way out** from a pair within the
+    /// escalation, along the conic `k` to a root `gap` off, where a bound of it is
+    /// proved (`EdgePairPose::Bend` and `EdgePairPose::Turn`, proofs'
+    /// inequalities; module docs, "A root past a span's end"): `None` where the
+    /// line leans over a tip tighter than the band. `den` is the line's cosine
+    /// with the conic's axis.
+    fn way_out(&self, k: &dyn Conic<T>, den: T, gap: T) -> Option<T> {
+        let held = |turn: T| proved(EdgePairPose::Turn, self.zero - turn);
+        let apart = |off: T| (self.e.powi(2) + off.powi(2)).sqrt();
+        let whole = self.lean() + self.lean();
+        if held(whole) {
+            return Some(apart(self.zero) + whole);
         }
-        let all = self.lean() + self.lean();
-        held(all).then_some(all)
+        let (bend, across) = (k.curvature_hi(), self.e + gap + self.zero);
+        let turn = den.abs() * bend * across.powi(2);
+        (proved(EdgePairPose::Bend, T::one() / bend - across) && held(turn))
+            .then(|| apart(gap) + turn)
     }
 
     /// The residual's two roots, rising then falling: where `R` does not

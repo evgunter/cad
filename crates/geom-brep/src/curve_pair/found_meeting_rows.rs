@@ -1095,7 +1095,8 @@ fn a_near_miss_short_of_a_lines_end_is_not_passed_over() {
         Span::new(&l, (0.0, chord - 6e-9)),
     );
     for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
-        assert!(met.is_err(), "{met:?}");
+        let fault = met.unwrap_err().fault;
+        assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
     }
 }
 
@@ -1172,6 +1173,25 @@ fn two_circles_touch_counts_the_height_of_one_over_the_other() {
     assert!(flat.iter().all(Option::is_some), "in it: {flat:?}");
 }
 
+/// **So does a line's**: a line cuts a sliver `0.6 ε` deep off a circle and lies
+/// `0.9 ε` over its plane, so between their two crossings they are `1.08 ε`
+/// apart. The circle's arc comes round to a gap at one crossing. Red where the
+/// line's touch is read in the plane alone, which answers with the arc's ends.
+#[test]
+fn a_lines_touch_counts_its_height_over_the_plane() {
+    let (r, sag) = (0.5, 0.6 * Z);
+    let c = circle(0.0, 0.0, r);
+    let (at, half) = (((r - sag) / r).acos(), 15.0 * Z / r);
+    let arc = Span::new(&c, (at + half, at + TAU - half));
+    let over = |up: f64| {
+        let l = line(Point3::new(r - sag, 0.0, up), [0.0, 1.0, 0.0]);
+        counts(&arc, &Span::new(&l, (-0.2, 0.2)))
+    };
+    assert_eq!(over(0.9 * Z), [None; 2], "over the plane");
+    let flat = over(0.0);
+    assert!(flat.iter().all(Option::is_some), "in it: {flat:?}");
+}
+
 /// **Three found ends, two at one root and the third at the other, leave none
 /// owed.** Red where the first is compared with the second alone: the line's end
 /// stands `ε/sin` from its root, and the reflection lands beside it.
@@ -1223,6 +1243,7 @@ fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
     let arc = Span::new(&c, (0.0, 2.0 * turn - 6.0 * Z / r));
     let own = Span::new(&l, (-3e-5, chord + 3e-5));
     for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
-        assert!(met.is_err(), "{met:?}");
+        let fault = met.unwrap_err().fault;
+        assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
     }
 }
