@@ -4576,16 +4576,11 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
         // fails `WitnessMidpoint` at the very gate that re-attaches it.
         // The carrier did not move, so the new witness is that carrier
         // read at the new midpoint.
-        let mid = carrier.mid_point(t0, t1);
         description = match description {
-            EdgeDescriptionSpec::Intersection { pair, selector } => {
-                EdgeDescriptionSpec::Intersection {
-                    pair,
-                    selector: selector.repinned(&carrier, t0, t1),
-                }
-            }
-            EdgeDescriptionSpec::TangentIntersection { pair, .. } => {
-                EdgeDescriptionSpec::TangentIntersection { pair, witness: mid }
+            mut spec @ (EdgeDescriptionSpec::Intersection { .. }
+            | EdgeDescriptionSpec::TangentIntersection { .. }) => {
+                crate::offset_restate::repin(&mut spec, (&carrier, t0, t1));
+                spec
             }
             // The re-anchor changes the edge's extent, which the
             // must-carry verdict reads, so the pair is asked again over
@@ -5058,6 +5053,9 @@ fn jointly(a: Option<MarginDiag>, b: Option<MarginDiag>) -> Option<MarginDiag> {
 /// on both sides of the edge it was rooted along, and every MOVED
 /// surface at the corner must lie under at least one candidate, or the
 /// corner refuses naming it ([`ReplaceFaceError::CornerSection`]).
+///
+/// Where no surface gives a root along any edge, the corner is where its
+/// edges cross each other ([`edge_crossings`]).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn solve_corners<T: Decide>(
     body: &Body<T>,
@@ -5280,6 +5278,19 @@ fn solve_corners<T: Decide>(
                     }
                 }
             }
+            if points.is_empty() {
+                for crossing in edge_crossings(&incident, band).map_err(esc)? {
+                    points.push((crossing.at, 0.0));
+                    for s in crossing.on {
+                        if !covered.contains(&s) {
+                            covered.push(s);
+                        }
+                    }
+                    if let Some((edge, is_start, t)) = crossing.held {
+                        corners.solved.push((edge, is_start, t, d));
+                    }
+                }
+            }
             if let Some((_, edge, verdict)) = grazed
                 .iter()
                 .find(|(k, ..)| !covered.contains(k))
@@ -5377,6 +5388,53 @@ fn solve_corners<T: Decide>(
         }
     }
     Ok(corners)
+}
+
+/// Where an edge at a corner crosses a straight one ([`edge_crossings`]).
+struct EdgeCrossing<T: Real> {
+    at: Point3<T>,
+    /// The sides of both edges: the surfaces the point lies on.
+    on: [SurfaceKey; 4],
+    /// A held edge's end and its parameter there.
+    held: Option<(EdgeKey, bool, T)>,
+}
+
+/// **Where the edges at a corner cross its straight ones**
+/// ([`crate::offset_derive::line_crossing`]): what places a corner no
+/// surface gives a root on. That is a corner whose charts share one
+/// normal, as a floor does with two rounds that meet on it: each surface
+/// touches the edges it does not hold, and the edges cut each other. A
+/// surface the lane does not root (a spline) leaves a corner here too, and
+/// refuses it unless an edge that crosses lies on it. A pair that does not
+/// cross adds nothing, nor does a spline edge.
+fn edge_crossings<T: Decide>(
+    incident: &[Incident<T>],
+    band: Band,
+) -> Result<Vec<EdgeCrossing<T>>, Indeterminate> {
+    let mut out = Vec::new();
+    for beside in incident {
+        let Curve3::Line(line) = beside.carrier else {
+            continue;
+        };
+        for inc in incident {
+            if inc.edge == beside.edge || matches!(inc.carrier, Curve3::Nurbs(_)) {
+                continue;
+            }
+            for &(is_start, seed) in &inc.ends {
+                let crossing =
+                    crate::offset_derive::line_crossing(line, &inc.carrier, seed, inc.span, band)?;
+                if let Ok(t) = crossing {
+                    let ([a, b], [c, d]) = (inc.sides, beside.sides);
+                    out.push(EdgeCrossing {
+                        at: inc.carrier.eval(t),
+                        on: [a, b, c, d],
+                        held: (!inc.boundary).then_some((inc.edge, is_start, t)),
+                    });
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The edges meeting the vertex copies `group`, as [`solve_corners`]
@@ -5561,8 +5619,9 @@ fn read_ends<T: Decide>(
         |m, point, is_start| move_mapped_endpoint(m, point, is_start).map_err(|r| r.on(edge));
     let restated = |m| restate(restate(m, p_start, true)?, p_end, false);
     match &mut plan.spec.description {
-        EdgeDescriptionSpec::Intersection { selector, .. } => {
-            *selector = selector.repinned(&plan.spec.carrier, t0, t1);
+        spec @ (EdgeDescriptionSpec::Intersection { .. }
+        | EdgeDescriptionSpec::TangentIntersection { .. }) => {
+            crate::offset_restate::repin(spec, (&plan.spec.carrier, t0, t1));
         }
         EdgeDescriptionSpec::Chart {
             declared: Some(mc), ..
@@ -5571,8 +5630,7 @@ fn read_ends<T: Decide>(
             declared: Some(mc), ..
         } => *mc = restated(*mc)?,
         EdgeDescriptionSpec::Scaffold(mc) => *mc = restated(*mc)?,
-        EdgeDescriptionSpec::TangentIntersection { .. }
-        | EdgeDescriptionSpec::OnPair { declared: None, .. }
+        EdgeDescriptionSpec::OnPair { declared: None, .. }
         | EdgeDescriptionSpec::Chart { declared: None, .. } => {}
     }
     plan.ends = Some((p_start, p_end));
