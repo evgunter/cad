@@ -111,11 +111,10 @@ it lies in (`a_curved_keel_in_the_plane`, `a_curved_keel_on_the_floor_…`,
   sides are read at: a lip that comes back through the other, and a collar
   crossed part of the way round.
 
-Ten of the eleven tests pass. The eleventh,
-`a_rim_on_a_sphere_divides_its_face` with the keel turned 1.2, refuses past
-the tie: the ball's seam cuts its rim in two, and its two faces share two
-curved edges that meet at a vertex. PR 10278, on main, gives the question one
-plane for the two, and the test passes with it; it reaches the gate with main.
+The eleven tests pass. `a_rim_on_a_sphere_divides_its_face` with the keel
+turned 1.2 needed PR 10278 as well: the ball's seam cuts its rim in two, so
+its two faces share two arcs of one turned circle, and the question offered
+the circle's plane once per arc.
 
 Rows: `census::ties::kind_rows::two_arcs_are_one_edge_only_between_the_same_ends_one_way_round`;
 `crates/sweep/tests/two_rings_on_one_rim.rs`.
