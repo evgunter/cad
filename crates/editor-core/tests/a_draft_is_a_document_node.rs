@@ -577,15 +577,15 @@ fn a_wall_the_plane_misses_a_cap_and_a_right_angle_refuse() {
 // ---- What reads it. ----
 
 /// **A drafted part is one a mate can place**: a copy of it rests by its
-/// top on the floor, the top read by the box's name for it.
+/// base on the floor, the base read by the box's name for it.
 #[test]
 fn a_drafted_part_rests_by_a_face_the_box_named() {
     let (doc, draft) = drafted_block();
     let block = doc.selected_names_body(draft);
     let (doc, floor, _) = fixture::floor(doc, Vec::new());
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(draft, 0)));
-    let top = fixture::head_at(draft, fname(block, RoleSeg::Cap(CapEnd::End)));
-    let (doc, _) = fixture::constrain_at(doc, copy, fixture::opposed(fixture::plane(top), floor));
+    let base = fixture::head_at(draft, fname(block, RoleSeg::Cap(CapEnd::Start)));
+    let (doc, _) = fixture::constrain_at(doc, copy, fixture::opposed(fixture::plane(base), floor));
     let poses = fixture::solve(&doc, &EvalOptions::default(), Tol::witness());
     let placed = poses.placement(&doc, copy);
     assert!(placed.is_ok(), "{placed:?}");

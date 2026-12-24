@@ -163,9 +163,9 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
             // ([`crate::names::verbatim_edge`]) projects this body. A
             // split's intact pass-through or a mirror's image is a
             // different body, not this one placed. A drafted body is a
-            // construction, read below at its own identity. (A union is the head
-            // of every name it carries, so the walk meets it below, at
-            // the head.)
+            // construction, read below at its own identity. (A union is
+            // the head of every name it carries, so the walk meets it
+            // below, at the head.)
             match doc.node(at).and_then(crate::names::verbatim_edge) {
                 Some(
                     VerbatimEdge::Intact { .. }
