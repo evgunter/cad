@@ -42,3 +42,6 @@ PR 10462: h3 served claude-opus-5-6; output 72,492 tokens, cache read 8,965,200,
 PR 10340: R1 = k7, R2 = n6 (in m2's place). k7 reported at 2026-12-24 08:25Z, 41 min after the release (and about four minutes before the hold), report cc3974a8d0 on `ovoid/review-spans-apart-k7`. Its tokens are still to be read. Its findings are held until n6 has reported.
 
 PR 10480 (`ellipse_to`): single FULL as its row says, one Opus reviewer (d5, `session_01EdpJs5XZ5QAMhjbcRk2qcj`), no draw and no row. Head 8355b69054, brief 1845801224, running since 2026-12-24 08:30Z.
+
+PR 10332: fix pass 08:01Z to 10:29Z (2 h 28 min), new head 13eda1b0dc. w9 reads it from 10:31Z (points 1 and 2, and the argument that the witness needs no touch).
+PR 10355: single; second read APPROVE-WITH-FIXES at 3851567ec5 (a4efc6ae5d), last pass sent 10:06Z.
