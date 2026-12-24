@@ -82,6 +82,34 @@ fn a_face_across_its_walls_seam_is_embedded() {
     );
 }
 
+/// **A station past the seam is placed by its copy in the knot domain**: the
+/// face over `[0.95, 1.3]` holds `u = 1.1` as it holds `0.1`, and `1.5` no
+/// more than `0.5`.
+///
+/// *Breaks if* a station past the domain is read on the boundary cell's
+/// extension, which is no point of the wall.
+#[test]
+fn a_station_past_the_seam_is_placed_by_its_copy() {
+    use topo::FaceContainment::{In, Out};
+    let band = Band::linear(tol()).unwrap();
+    for axis in AXES {
+        let body = solid(&barrel(1.0, 0.0), axis, (0.3, 0.95));
+        let ([_, across], _) = walls(&body);
+        let placed = [0.1, 1.1, 0.5, 1.5].map(|u| {
+            let at = match axis {
+                ChartAxis::U => (u, 0.4),
+                ChartAxis::V => (0.4, u),
+            };
+            topo::cell_region::station_region(&body, across, at, band)
+        });
+        assert_eq!(
+            placed,
+            [Some(In), Some(In), Some(Out), Some(Out)],
+            "{axis:?}"
+        );
+    }
+}
+
 /// **Each face of a closed wall is embedded beside the caps, wherever it is
 /// cut**: across the seam, beside it, and along it on either side; closed in
 /// either channel; with a quarter of ε between the seam's two rows; and with

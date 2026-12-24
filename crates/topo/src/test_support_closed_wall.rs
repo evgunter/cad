@@ -511,7 +511,7 @@ pub fn barrel_solid_with_a_pocket(
     let mouth = [(c, LOW), (d, LOW), (d, HIGH), (c, HIGH)].map(|(u, z)| at(wall, u, z));
     let outward = {
         let p = at(wall, 0.5 * (c + d), 0.0);
-        let r = p.x.hypot(p.y);
+        let r = Vec3::new(p.x, p.y, 0.0).norm();
         Vec3::new(p.x / r, p.y / r, 0.0)
     };
     let floor = mouth.map(|p| {
@@ -532,7 +532,7 @@ pub fn barrel_solid_with_a_pocket(
         })
         .collect();
     let radial = |p: Point3<f64>, way: f64| {
-        let r = p.x.hypot(p.y);
+        let r = Vec3::new(p.x, p.y, 0.0).norm();
         Vec3::new(-way * p.y / r, way * p.x / r, 0.0)
     };
     let normals = [
