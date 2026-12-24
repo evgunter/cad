@@ -546,7 +546,7 @@ fn closed<T: geom::StoresFoot>(
             }
             found.finish(a, b, None, band)
         }
-        Pose::Concentric | Pose::Parallel | Pose::Apart => found.finish(a, b, None, band),
+        Pose::Concentric | Pose::Apart => found.finish(a, b, None, band),
     }
 }
 

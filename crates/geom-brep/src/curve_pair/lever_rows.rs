@@ -15,19 +15,21 @@ use geom_core::{Point3, Sign};
 use super::meet_rows::{band, circle, ellipse, line, over_an_arcs_far_side};
 use super::{MeetFault, Meetings, Span, meet};
 
-/// `meet(a, b, band)` and the signs its tilt reads decided.
+/// `meet(a, b, band)` and the signs its tilt is recorded with: the level
+/// question's (`EdgePairPose::RunsLevel`, Zero level), then the crossing's.
 fn meet_and_tilts<'a>(
     a: &Span<'a, f64>,
     b: &Span<'a, f64>,
     band: geom_core::Band,
 ) -> (Result<Meetings<f64>, super::MeetRefusal<f64>>, Vec<Sign>) {
+    let rows = [EdgePairPose::RunsLevel, EdgePairPose::Tilt].map(EdgePairPose::erased);
     let bracket = Bracket::open();
     let got = meet(a, b, band);
     let tilts = bracket
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == EdgePairPose::Tilt.erased())
+        .filter(|v| rows.contains(&v.predicate))
         .map(|v| v.sign)
         .collect();
     (got, tilts)

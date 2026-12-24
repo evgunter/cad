@@ -24,7 +24,7 @@
 //!   plane, from below).
 //!   **The parallel argument runs first, whatever the tilt reads**: where
 //!   `offset − rate·(L/2 + ρ + 2e)` decides positive
-//!   (`EdgePairPose::Parallel`), the pair is [`Pose::Parallel`], `ρ` the
+//!   (`EdgePairPose::Parallel`), the pair is [`Pose::Apart`], `ρ` the
 //!   overlap ends' rounding charge ([`OnOneLine`]), which by `one_line`'s
 //!   accounting outgrows the pad's spare `rate·(2e − z)` only beyond about
 //!   270 m of coordinates at the admission floor, so no row at a fixture's
@@ -33,9 +33,10 @@
 //!   line lies within `z < 2e` of the overlap (of its middle, where the
 //!   overlap is empty and the projections part by less than `z`), where
 //!   the offset is past `E > z`; the rest of either span is farther than
-//!   `2e` by its projection. Any pad of at least `e` is sound; `2e` is
-//!   chosen so a meeting pair's margin, `−2·rate·e`, is past the band
-//!   wherever `rate > ½`. At `f64` the rate's and the offset's own
+//!   `2e` by its projection. Any pad of at least `e` is sound. A pair that
+//!   meets at an end of its overlap has the margin `−rate·(ρ + 2e)`, in the
+//!   band's gap from about 3° to 30°, which is short of positive like any
+//!   other no. At `f64` the rate's and the offset's own
 //!   rounding, a few ulps of the coordinates (about `10⁻¹⁶` per metre),
 //!   draw on the spare `E − z`, which holds for coordinates under about
 //!   `(E − z)·10¹⁶` metres (`10⁷` at `z = 10⁻⁹`); the box scalars enclose
@@ -43,13 +44,15 @@
 //!   where both overlaps are non-empty a piece's margin is at least the
 //!   whole's; where a piece's overlap is empty its middle lies outside the
 //!   whole's overlap by half its gap, and its margin can fall short by up
-//!   to `rate` times that, so a pair read Parallel whole may read its
+//!   to `rate` times that, so a pair read apart whole may read its
 //!   crossing in a piece ending within the band of the whole's end (the
 //!   meet then finds no point on the spans).
 //!   **The gap between the projections reads next**
 //!   (`EdgePairPose::Gap`): projections apart by a gap that decides
 //!   positive hold no meeting, and the pair is [`Pose::Apart`]; a piece's
 //!   gap is at least the whole's. A gap read zero or in band says nothing.
+//!   **The two are one question** (`EdgePairPose::StandsApart`), answered
+//!   yes by either and no where both are short of the band's far edge.
 //!   Only where neither decides does the tilt route, levered at the
 //!   spans' reach from the overlap's middle (`EdgePairPose::Tilt`):
 //!   read zero at the nearer span's reach from above, which holds every
@@ -61,7 +64,16 @@
 //!   decides (`Offset`): a second line's distance escalates, and a line's
 //!   height above a conic's plane, only a lower bound on its distance
 //!   from the conic, is level, read by the arm in the plane with its
-//!   candidates read on both spans. A tilt in its band escalates.
+//!   candidates read on both spans. A tilt in its band over the farther
+//!   span escalates.
+//!   **What the router records** is its answers: whether the pair stands
+//!   apart (`EdgePairPose::StandsApart`), whether it runs level
+//!   (`EdgePairPose::RunsLevel`), the crossing's own tilt, and whether a
+//!   level line stands off the conic's plane (`EdgePairPose::StandsOff`).
+//!   A pair can stand apart and have a definite tilt too, so the tilt never
+//!   answers for the margins: it is read as a crossing where they are short
+//!   of the far edge at every member of a box. Where some member may be past
+//!   it, the question's escalation stays on the log, and the pair is read on.
 //! - **Two lines.** Crossing, the candidate is the first line's point
 //!   nearest the second. Level, the lines are [`Pose::Coincident`] only
 //!   where each span's two ends lie within the zero band of the other's
@@ -752,9 +764,8 @@
 //! ([`MeetFault::Escalated`]). A decision read as a screen, for the one
 //! verdict that lets the reading stop or take a shorter road, passes any
 //! other reading on, an escalation included, to the readings after it,
-//! which decide the pair or escalate on their own: the router's parallel
-//! margin (`EdgePairPose::Parallel`), its gap (`EdgePairPose::Gap`)
-//! and its tilt over the overlap (`EdgePairPose::Tilt`), the polish's
+//! which decide the pair or escalate on their own: the router's questions
+//! ("What the router records", above), the polish's
 //! clearance (`EdgePairPose::Clear`), and the like in the window's
 //! readings and the branch compares. A basin that is not proved refuses
 //! [`Unsettled::Meter`], but at a height's extreme in the gap, which
@@ -765,7 +776,7 @@ pub use window::PairWindowRead;
 
 use geom::{Azimuth, Curve3, CurveKind};
 use geom_core::UnitVec3;
-use geom_core::k_stats::{Pick, choose, decide, straddle};
+use geom_core::k_stats::{Answered, AttemptEnd, Pick, ask, choose, decide, step, straddle};
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 
@@ -790,6 +801,12 @@ geom_core::decisions! {
         Offset,
         /// Two parallel lines stand apart.
         Parallel,
+        /// The two stand apart over everywhere they can meet.
+        StandsApart,
+        /// The two run level over everywhere they can meet.
+        RunsLevel,
+        /// A level line stands off the conic's plane.
+        StandsOff,
         /// One conic stands off the other's plane.
         PlaneApart,
         /// The two stand apart where they pass.
@@ -967,12 +984,9 @@ pub enum Pose<T: geom_core::Real> {
     /// Two circles in one plane on one centre, their radii definitely
     /// apart: no point meets.
     Concentric,
-    /// Parallel lines, or a line parallel to a conic's plane, definitely
-    /// apart: no point meets.
-    Parallel,
-    /// Definitely apart otherwise: the spans' projections on a line
-    /// apart past the band, a conic wholly to one side of the other's
-    /// plane, or the residual's extremes one-signed.
+    /// Definitely apart otherwise: a line's span apart from the other over
+    /// every place they can meet (the router's), a conic wholly to one side
+    /// of the other's plane, or the residual's extremes one-signed.
     Apart,
     /// One touch: a double root the band cannot split, of the residual in
     /// one plane or of the height above the other's plane.
@@ -1077,7 +1091,6 @@ fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
         Pose::Tangent(c) => Pose::Tangent(flip(c)),
         Pose::Generic(cs) => Pose::Generic(cs.into_iter().map(flip).collect()),
         Pose::Concentric => Pose::Concentric,
-        Pose::Parallel => Pose::Parallel,
         Pose::Apart => Pose::Apart,
     }
 }
@@ -1568,10 +1581,8 @@ fn on_line<T: Decide>(
 /// Where the router sends a line's pair (module docs, "The router").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Route {
-    /// The projections definitely apart: no place to meet.
-    Apart,
     /// Definitely apart over every place they can meet.
-    Parallel,
+    Apart,
     /// Crossing: the tilt definite over the farther span's reach.
     Crossing,
     /// Level over where they can meet, the offset there read zero.
@@ -1587,15 +1598,17 @@ enum Route {
 /// the farther span's reach from the overlap's middle from below and
 /// `over` the nearer's from above ([`span_reaches`]).
 ///
-/// The parallel argument runs first: where the offset less `rate` times
-/// the overlap's half, its rounding and twice the escalation decides positive
-/// (`EdgePairPose::Parallel`), no point meets, whatever the
-/// tilt reads. Then the gap: where the projections are disjoint and
-/// their gap decides positive (`EdgePairPose::Gap`), no point meets.
-/// Only otherwise does the tilt route: zero over the nearer span's
-/// reach, level where the offset reads zero, and [`Unsettled::Meter`]
-/// where it does not, the parallel margin having not decided; otherwise
-/// definite over the farther span's reach, a crossing.
+/// Three questions, each recorded as its answer alone ([`asked`]), so the
+/// readings that part a box from its members leave nothing on the log:
+/// whether the pair stands apart over every place it can meet
+/// (`EdgePairPose::StandsApart`: the parallel margin or the gap decides
+/// positive, whatever the tilt reads); whether it is level there
+/// (`EdgePairPose::RunsLevel`: the tilt zero over the nearer span's
+/// reach); and, of a level line over a conic's plane, whether it stands off
+/// the plane (`EdgePairPose::StandsOff`). Between the last two a pair not
+/// level is a crossing where its tilt is definite over the farther span's
+/// reach. A level pair whose offset is definite is [`Unsettled::Meter`],
+/// the parallel margin having not decided.
 ///
 /// A tilt not Zero over `over` is never Zero over `lever`, for two
 /// reasons. The first span is a line for every caller, whose reach is
@@ -1620,13 +1633,30 @@ fn route<T: Decide>(
     let e = band.escalate_width().at::<T>();
     let half = length * T::from_f64(0.5) + at.noise + e * T::from_f64(2.0);
     let parallel = Margin::of(offset - tilt.abs() * half);
-    if decide(EdgePairPose::Parallel, parallel, band) == Ok(Sign::Positive) {
-        return Ok(Route::Parallel);
-    }
-    if decide(EdgePairPose::Gap, Margin::of(at.apart()), band) == Ok(Sign::Positive) {
+    let apart = asked(EdgePairPose::StandsApart, || {
+        let parallel = past_far_edge(EdgePairPose::Parallel, parallel, band);
+        if parallel == Ok(Sign::Positive) {
+            return parallel;
+        }
+        let gap = past_far_edge(EdgePairPose::Gap, Margin::of(at.apart()), band);
+        if gap == Ok(Sign::Positive) {
+            return gap;
+        }
+        parallel.and(gap)
+    });
+    if apart == Some(Sign::Positive) {
         return Ok(Route::Apart);
     }
-    if decide(EdgePairPose::Tilt, Margin::levered(tilt, over), band) != Ok(Sign::Zero) {
+    let level = asked(EdgePairPose::RunsLevel, || {
+        match decide(EdgePairPose::Tilt, Margin::levered(tilt, over), band) {
+            Ok(Sign::Zero) => Ok(Sign::Zero),
+            Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Positive),
+            // In the gap at every member, so zero at none.
+            Err(tilt) if tilt.erased().in_band() => Ok(Sign::Positive),
+            Err(tilt) => Err(tilt.erased()),
+        }
+    });
+    if level != Some(Sign::Zero) {
         return if definite_as(EdgePairPose::Tilt, Margin::levered(tilt, lever), band)? {
             Ok(Route::Crossing)
         } else {
@@ -1636,13 +1666,68 @@ fn route<T: Decide>(
             )
         };
     }
-    let offset = decide(EdgePairPose::Offset, Margin::of(offset), band);
-    match (offset, offset_is) {
-        (Ok(Sign::Positive | Sign::Negative), _) => Err(MeetFault::Unsettled(Unsettled::Meter {
+    let off = match offset_is {
+        Offset::Distance => definite_as(EdgePairPose::Offset, Margin::of(offset), band)?,
+        Offset::Height => {
+            asked(EdgePairPose::StandsOff, || {
+                past_far_edge(EdgePairPose::Offset, Margin::of(offset), band)
+            }) == Some(Sign::Positive)
+        }
+    };
+    if off {
+        return Err(MeetFault::Unsettled(Unsettled::Meter {
             row: EdgePairPose::Offset.erased(),
-        })),
-        (Ok(Sign::Zero), _) | (Err(_), Offset::Height) => Ok(Route::Level),
-        (Err(gap), Offset::Distance) => Err(MeetFault::Escalated(gap.erased())),
+        }));
+    }
+    Ok(Route::Level)
+}
+
+/// **A question of the router**, recorded as its answer and nothing of the
+/// readings that gave it: Positive yes, Zero no. Each parts the pairs at
+/// one edge of the band, so an answer is every member's, whichever of the
+/// readings gave it at which.
+///
+/// `None` where some member may stand on each side: the question's
+/// escalation is on the log, so no leaf certifies, and the pair is read on
+/// as one the question does not answer yes for, by readings that hold
+/// either way.
+fn asked(
+    question: EdgePairPose,
+    readings: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>,
+) -> Option<Sign> {
+    let why = "the question is answered on one side of its edge at every member, and a reading in the gap or past which another answers is no doubt of it";
+    ask(
+        question,
+        || step(why, readings, Result::is_ok).map(Answered::<Sign, ()>::bare),
+        |&open| AttemptEnd::Undecided(open),
+    )
+    .ok()
+    .map(|read| read.answer)
+}
+
+/// **Whether `margin` stands past the band's far edge**, the escalation:
+/// Positive past it, Zero short of it at every member of a box, the gap
+/// and either side of zero included.
+///
+/// # Errors
+///
+/// The reading, where a member may stand on each side.
+fn past_far_edge<T: Decide>(
+    row: EdgePairPose,
+    margin: Margin<T>,
+    band: Band,
+) -> Result<Sign, geom_core::Indeterminate> {
+    match decide(row, margin, band) {
+        Ok(Sign::Positive) => Ok(Sign::Positive),
+        Ok(Sign::Zero | Sign::Negative) => Ok(Sign::Zero),
+        Err(read) => {
+            let read = read.erased();
+            if read.edge_reach().above {
+                Err(read)
+            } else {
+                Ok(Sign::Zero)
+            }
+        }
     }
 }
 
@@ -1743,7 +1828,6 @@ fn line_line<T: Decide>(
     };
     match route(s, (off, Offset::Distance), at, (arm, over), band)? {
         Route::Apart => Ok(Pose::Apart),
-        Route::Parallel => Ok(Pose::Parallel),
         Route::Crossing => Ok(crossing()),
         Route::Level if one_line((ends_a, unit1), (ends_b, unit2), band)? => Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
@@ -1796,7 +1880,6 @@ fn line_conic<T: geom::StoresFoot>(
     let (arm, over) = span_reaches(a, b, mid);
     match route(den, (height.abs(), Offset::Height), at, (arm, over), band)? {
         Route::Apart => return Ok(Pose::Apart),
-        Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {
             if !known.is_empty() && one_stretch(k, den, band) {
                 return Ok(Pose::Generic(Vec::new()));
