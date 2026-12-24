@@ -852,10 +852,10 @@ mod rows {
         // overlap, under their own reading.
         for (bend, glued) in [(plane, rest), (fitted, None), (fitted, rest)] {
             let got = meet(1.2 * b.zero(), bend, glued);
-            let Err(refused) = &got else {
+            let Some((decision, diag)) = got.as_ref().err().and_then(BooleanError::escalated)
+            else {
                 panic!("{bend:?}, glued {glued:?}, read in band: {got:?}")
             };
-            let (decision, diag) = refused.escalated().expect("an escalation");
             assert_eq!(
                 (decision, diag.predicate),
                 (
