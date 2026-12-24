@@ -814,18 +814,12 @@ pub enum PropsError {
         /// Which structural expectation failed, with its blocker.
         what: &'static str,
     },
-    /// A rational spline face of a degree the quadrature does not spend
-    /// its time on. Its Taylor hulls are Bernstein rows of five times the
-    /// degree, and each round cuts them at the square of that. No table
-    /// ends here and no bound fails: the lane would answer, late.
+    /// A rational spline face whose degrees and knot spans ask more time
+    /// than the quadrature spends ([`crate::patch_bound::TooCostly`]). No
+    /// table ends here and no bound fails: the lane would answer, late.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
-    WallDegreeCostly {
-        /// The greater of the face's two degrees.
-        degree: usize,
-        /// The greatest degree the quadrature reads.
-        most: usize,
-    },
+    WallCostly(crate::patch_bound::TooCostly),
 }
 
 /// **What a props decision was deciding** — the closed type a refusal's
@@ -940,7 +934,7 @@ impl PropsError {
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
             | Self::QuadratureUnsupported { .. }
-            | Self::WallDegreeCostly { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            | Self::WallCostly(_) => Ok(geom_core::ladder::Refusal::Limit),
             Self::NappeSpanning
             | Self::HolesExceedFace
             | Self::SenseContradicted
@@ -1088,12 +1082,9 @@ impl PropsError {
                     at.map(|at| check.ending(RefusedArm::Undecided(cause), at)),
                 )
             ),
-            Self::WallDegreeCostly { degree, most } => write!(
-                f,
-                "a rational spline face of degree {degree} takes too long to measure: the \
-                 quadrature reads one up to degree {most}. Recourse: state the face at \
-                 such a degree"
-            ),
+            Self::WallCostly(costly) => {
+                write!(f, "{costly} to measure. Recourse: {}", costly.recourse())
+            }
             Self::QuadratureUnsupported { what } => write!(
                 f,
                 "a quadrature input is outside the certified inventory ({what}). Recourse: \

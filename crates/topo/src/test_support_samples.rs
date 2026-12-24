@@ -1189,10 +1189,10 @@ fn props_errors() -> Vec<PropsError> {
         PropsError::QuadratureUnsupported {
             what: "a NURBS face",
         },
-        PropsError::WallDegreeCostly {
-            degree: 200,
-            most: 64,
-        },
+        PropsError::WallCostly(geom_brep::patch_bound::TooCostly {
+            degrees: (29, 29),
+            spans: (2, 1),
+        }),
     ]
 }
 

@@ -474,32 +474,22 @@ fn read<T: crate::ScalarLanes>(
             if clear(&piece, &read) {
                 return Ok(Step::Settled);
             }
-<<<<<<< HEAD
             let slope = slope_row(&piece.num, &piece.den);
             // No cut brings a row back into the range: its degree is every
             // part's.
             if slope.as_deref().is_some_and(|row| !finite(row)) {
                 return Err(CompositeRefusal::Unread(PAST_THE_RANGE));
             }
-            let Some(slope) = slope.filter(|row| one_signed(row).is_some()) else {
-                return cut(piece, floor, &read).map(Step::Halve);
-            };
-            // The monotone verdict is read only where its own pose holds.
-            if !posed(slope_lever(&piece, &slope)) {
-                return Err(Unsettled::Meter {
-                    row: CompositeRead::Posed.erased(),
-=======
             // The monotone verdict, off the piece's own rows, and only where
             // its pose holds; off the knot span it is a part of where it is
             // too short for its own ([`way`]).
-            match slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some()) {
+            match slope.filter(|row| one_signed(row).is_some()) {
                 Some(slope) if posed(slope_lever(&piece, &slope)) => {}
                 Some(_) => {
                     return Err(Unsettled::Meter {
                         row: CompositeRead::Posed.erased(),
                     }
                     .into());
->>>>>>> origin/main
                 }
                 None if way(&piece).is_some() => {}
                 None => return cut(piece, floor, &read).map(Step::Halve),
@@ -830,34 +820,7 @@ fn pieces<T: Decide>(
         if !positive(&rows[3]) {
             return Err(unread("a weight of the carrier is not shown positive"));
         }
-<<<<<<< HEAD
-        let shadows = rows
-            .each_ref()
-            .map(|r| r.iter().map(|v| v.value_channel()).collect::<Vec<f64>>());
-        let pose = form.pose(
-            [&shadows[0], &shadows[1], &shadows[2]],
-            &shadows[3],
-            |v: T| v.value_channel(),
-        );
-        let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
-            .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
-            .ok_or(unread("a row of the carrier holds no coefficient"))?;
-        if !finite(num.iter().chain(&den).chain([&terms])) {
-            return Err(unread(PAST_THE_RANGE));
-        }
-        out.push(Piece {
-            a,
-            b,
-            shadow,
-            num,
-            den,
-            terms,
-            carrier: rows,
-        });
-=======
-        // The slope row `N′D − ND′` is the widest product the walk
-        // forms, of degree `2d − 1` on a composite of degree `d`: past the
-        // exact binomials no product weight is a constant.
+        // `None` where a row passes the range ([`PAST_THE_RANGE`]).
         let composed = |a: T, b: T, shadow: (f64, f64), rows: [Vec<T>; 4]| {
             let shadows = rows
                 .each_ref()
@@ -869,10 +832,7 @@ fn pieces<T: Decide>(
             );
             let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
                 .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
-                .filter(|rows| {
-                    2 * rows.num.len().saturating_sub(1)
-                        <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1
-                })?;
+                .filter(|rows| finite(rows.num.iter().chain(&rows.den).chain([&rows.terms])))?;
             Some(Piece {
                 a,
                 b,
@@ -884,14 +844,11 @@ fn pieces<T: Decide>(
                 whole: None,
             })
         };
-        let mut piece = composed(a, b, shadow, rows).ok_or(unread(
-            "the composite's degree passes the exact binomials' degree",
-        ))?;
+        let mut piece = composed(a, b, shadow, rows).ok_or(unread(PAST_THE_RANGE))?;
         if v0 < s0 || v1 > s1 {
             piece.whole = composed(k0, k1, (v0, v1), whole).map(Arc::new);
         }
         out.push(piece);
->>>>>>> origin/main
     }
     if out.is_empty() {
         return Err(unread("the span holds no piece"));

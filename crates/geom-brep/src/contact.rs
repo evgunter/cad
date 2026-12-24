@@ -424,9 +424,14 @@ impl<T: Real> Bern<T> {
     }
 
     /// The product, of degree the sum of the two
-    /// ([`geom_core::spline::derivative::row_product`]). `None` on an empty
-    /// row, which no form here is.
+    /// ([`geom_core::spline::derivative::row_product`]). `None` past degree
+    /// 56, a limit of cost: what a longer product is for, a cover's
+    /// crossing, is decided at a spline chart's curvature arm, which bounds
+    /// the whole chart. The contact is read there without the crossing.
     pub(crate) fn times(&self, o: &Self) -> Option<Self> {
+        if self.degree() + o.degree() > geom_core::spline::pieces::BINOMIAL_EXACT_MAX {
+            return None;
+        }
         geom_core::spline::derivative::row_product(&self.0, &o.0).map(Self)
     }
 
@@ -1147,8 +1152,8 @@ fn factors<'r, T: Decide>(
             touching: crate::ReachBounds::exact(r.arm),
             closes: Closes::Apex(r.apex),
         },
-        // A product with an empty row, which no form holds: the sine at
-        // the arm's bound from above decides no crossing.
+        // Past the product's degree limit the sine stands at the arm's
+        // bound from above, which decides no crossing.
         None => Factor {
             form: p.sine.clone(),
             crossing: CrossingArm::Unread,

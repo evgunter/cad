@@ -65,7 +65,6 @@ use super::{
 use crate::canonical_form::{CanonicalSurface, FormTerm, Over, TorusPose};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
-use std::borrow::Cow;
 
 /// One scalar channel of a tensor-product spline in per-cell Bernstein
 /// form: `cell(su, sv)` holds `(deg_u + 1)·(deg_v + 1)` ring
@@ -639,7 +638,7 @@ pub fn canonical_patch_composite(
 /// patch rather than once per cell (and not at all in an unpadded
 /// direction). Nothing about the arithmetic moves: the same rows and
 /// the same table entries reach the same fold in the same order.
-type ElevationPad = Option<(Vec<Interval>, Cow<'static, BernWeights>)>;
+type ElevationPad = Option<(Vec<Interval>, super::HeldWeights)>;
 
 /// The two directions' multipliers for one elevation.
 struct ElevationPads {

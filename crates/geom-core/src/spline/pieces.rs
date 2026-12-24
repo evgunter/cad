@@ -15,7 +15,7 @@ use crate::real::Real;
 /// `C(56, 28) < 2⁵³`, and `C(57, 25)` is the first that is not
 /// representable. It names a representation and no limit: a row past it
 /// is held as exact sums of `f64`s ([`BinomialRow`]).
-pub(super) const BINOMIAL_EXACT_MAX: usize = 56;
+pub const BINOMIAL_EXACT_MAX: usize = 56;
 
 /// The largest `n` whose every binomial is below the greatest `f64`:
 /// `C(1029, 514) ≈ 1.4·10³⁰⁸`. No scalar here holds the middle of a row

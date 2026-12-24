@@ -5165,7 +5165,10 @@ pub fn measure_with_unmet_width(
     let (stop, certificate) = measure_to(body, &faces, band, tol, question)?;
     let unmet = match (question.settle, stop) {
         (Settle::Resolution(_), Stop::Wall | Stop::Floor) => {
-            whole_width_len(&certificate.runs).ok()
+            // No length where no area is shown positive.
+            whole_width_len(&certificate.runs)
+                .ok()
+                .filter(|len| len.is_finite())
         }
         _ => None,
     };

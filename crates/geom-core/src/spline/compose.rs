@@ -60,7 +60,7 @@ use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use crate::linalg::Vec3;
 use crate::readable::Readable;
-use std::borrow::Cow;
+use std::sync::Arc;
 
 pub mod patch;
 pub mod tensor;
@@ -571,30 +571,86 @@ fn build_bern_weights(da: usize, db: usize) -> BernWeights {
 }
 
 /// The greatest degree of either factor whose weights [`bern_weights`]
-/// keeps: more than any composite of a kernel-sized spline reaches.
+/// keeps for the life of the process: more than any composite of a
+/// kernel-sized spline reaches.
 const MEMO_DEGREE_MAX: usize = 56;
 
+/// The most weights [`bern_weights`] keeps at once over the pairs past
+/// [`MEMO_DEGREE_MAX`]: 64 MiB of them. A table that would pass it empties
+/// the store first.
+const LARGE_WEIGHTS_MAX: usize = 1 << 22;
+
+/// A degree pair's weights as [`bern_weights`] hands them out.
+enum HeldWeights {
+    Kept(&'static BernWeights),
+    Shared(Arc<BernWeights>),
+}
+
+impl core::ops::Deref for HeldWeights {
+    type Target = BernWeights;
+    fn deref(&self) -> &BernWeights {
+        match self {
+            Self::Kept(w) => w,
+            Self::Shared(w) => w,
+        }
+    }
+}
+
 /// [`build_bern_weights`], memoized on the degree pair: the table is
-/// built on first ask and shared thereafter.
+/// built on first ask and shared thereafter, since a patch asks for one
+/// pair on every product of every cell.
 ///
 /// The slots reach degree [`MEMO_DEGREE_MAX`] on each side; a pair with
-/// a degree past it is built on each ask. That bounds the grid and says
-/// nothing of the values, which are the builder's either way.
+/// a degree past it is in a store of bounded size. That bounds what is
+/// kept and says nothing of the values, which are the builder's either
+/// way.
 ///
-/// **Retained memory**, all of it for the life of the process and
-/// never freed: `(MEMO_DEGREE_MAX + 1)² = 57 × 57` `OnceLock` slots,
-/// plus, for each pair actually asked for, that pair's table —
+/// **Retained memory**: `(MEMO_DEGREE_MAX + 1)² = 57 × 57` `OnceLock`
+/// slots, plus, for each pair actually asked for, that pair's table —
 /// `da + db + 1` rows holding `(da + 1)·(db + 1)` certification values in
-/// total. A structural memo of a pure function.
-fn bern_weights(da: usize, db: usize) -> Cow<'static, BernWeights> {
+/// total — never freed; and at most [`LARGE_WEIGHTS_MAX`] values past the
+/// slots. A structural memo of a pure function.
+fn bern_weights(da: usize, db: usize) -> HeldWeights {
     const N: usize = MEMO_DEGREE_MAX + 1;
     if da >= N || db >= N {
-        return Cow::Owned(build_bern_weights(da, db));
+        return HeldWeights::Shared(large_weights(da, db));
     }
     static GRID: std::sync::OnceLock<Vec<std::sync::OnceLock<BernWeights>>> =
         std::sync::OnceLock::new();
     let grid = GRID.get_or_init(|| (0..N * N).map(|_| std::sync::OnceLock::new()).collect());
-    Cow::Borrowed(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
+    HeldWeights::Kept(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
+}
+
+/// [`bern_weights`] past the slots, through the bounded store.
+fn large_weights(da: usize, db: usize) -> Arc<BernWeights> {
+    type Store = (
+        usize,
+        std::collections::BTreeMap<(usize, usize), Arc<BernWeights>>,
+    );
+    static STORE: std::sync::Mutex<Store> =
+        std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
+    // A panic elsewhere leaves no half-written entry: every write is one
+    // whole table.
+    let lock = || {
+        STORE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if let Some(held) = lock().1.get(&(da, db)) {
+        return Arc::clone(held);
+    }
+    // Built with the store open to other threads; two that build one pair
+    // build one table.
+    let table = Arc::new(build_bern_weights(da, db));
+    let size = (da + 1) * (db + 1);
+    let mut store = lock();
+    if store.0 + size > LARGE_WEIGHTS_MAX {
+        *store = (0, std::collections::BTreeMap::new());
+    }
+    if size <= LARGE_WEIGHTS_MAX && store.1.insert((da, db), Arc::clone(&table)).is_none() {
+        store.0 += size;
+    }
+    table
 }
 
 /// [`bern_mul_row`] over a weight table the caller already holds —

@@ -3,8 +3,9 @@
 //! quarter arc and its chord, risen `H`, the arc's wall one rational
 //! Bézier net. The net is the degree-2 arc's homogeneous net times
 //! positive polynomials, which move no point, so the volume is
-//! `(π/4 − 1/2)·H` whatever the bidegree. (Past degree 64 the lane
-//! refuses for its cost, `PropsError::WallDegreeCostly`.)
+//! `(π/4 − 1/2)·H` whatever the bidegree. (Past a
+//! price in both degrees and the spans, the lane refuses for its cost,
+//! `PropsError::WallCostly`.)
 //!
 //! The wall's quadrature reads its flux's second partials over the fifth
 //! power of the weight, `5p` in each direction: at bidegree (13, 2) that

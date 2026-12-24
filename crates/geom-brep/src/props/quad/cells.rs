@@ -14,7 +14,7 @@ use geom_core::spline::{
 };
 
 use super::net::{PatchNet, PatchRect, range_spans};
-use crate::patch_bound::RATIONAL_DEGREE_MAX;
+use crate::patch_bound::TooCostly;
 use crate::patch_bound::{certified_inf, certified_sup};
 use crate::props::PropsError;
 use crate::props::bracket::pt;
@@ -102,18 +102,13 @@ impl MeasureCells {
 
     /// # Errors
     ///
-    /// [`PropsError::WallDegreeCostly`] past [`RATIONAL_DEGREE_MAX`], before
-    /// anything of the degree's cost is formed, and
+    /// [`PropsError::WallCostly`] past the work spent on a patch
+    /// ([`TooCostly::check`]), before any of it is spent, and
     /// [`PropsError::QuadratureUnsupported`] for a degree-0 direction.
     pub(super) fn build<'n>(net: &'n PatchNet<'_>, rect: PatchRect) -> Result<Self, PropsError> {
         let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
-        let degree = kv_u.degree().max(kv_v.degree());
-        if degree > RATIONAL_DEGREE_MAX {
-            return Err(PropsError::WallDegreeCostly {
-                degree,
-                most: RATIONAL_DEGREE_MAX,
-            });
-        }
+        // The flux's second partials stand over `W⁵`.
+        TooCostly::check(kv_u, kv_v, 5).map_err(PropsError::WallCostly)?;
         let (u0, u1, v0, v1) = rect.corners();
         let held =
             |kv: &KnotVector| -> Vec<Interval> { kv.knots().iter().map(|k| pt(*k)).collect() };

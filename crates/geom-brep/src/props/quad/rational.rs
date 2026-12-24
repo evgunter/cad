@@ -1144,12 +1144,11 @@ mod tests {
         }
     }
 
-    /// **A wall past the greatest degree the lane spends its time on is
-    /// refused by name**, before anything of its cost is formed.
+    /// **A wall too costly to measure is refused by name**, its degrees in
+    /// the words, before anything of its cost is formed.
     #[test]
-    fn a_wall_too_costly_to_measure_names_its_degree() {
-        let p = crate::patch_bound::RATIONAL_DEGREE_MAX + 1;
-        let (_, ku, kv, net, weights) = raised_quarter_cylinder(p, 1);
+    fn a_wall_too_costly_to_measure_names_its_degrees() {
+        let (_, ku, kv, net, weights) = raised_quarter_cylinder(200, 1);
         let refused = nurbs_patch_face::<f64>(
             &patch(&ku, &kv, &net, &weights),
             (0.0, 1.0, 0.0, 1.0),
@@ -1159,9 +1158,11 @@ mod tests {
             &mut |_, _| Ok(true),
         )
         .unwrap_err();
-        assert!(
-            matches!(refused, PropsError::WallDegreeCostly { degree, most } if degree == p && most == p - 1),
-            "{refused:?}"
+        assert!(matches!(refused, PropsError::WallCostly(_)), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "a rational spline face of degree 200 by 1 takes too long to measure. Recourse: \
+             state the face at lower degrees"
         );
     }
 

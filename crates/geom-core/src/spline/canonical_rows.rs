@@ -29,8 +29,8 @@ pub struct PieceRows<S> {
 /// A Bernstein row at the scalar `S`, `v`, with the magnitude row `m` of
 /// the terms it is summed from: `v`'s coefficients are the function's, and
 /// `m`'s bound every term they were summed from. Empty where a product
-/// passed the exact binomials' degree
-/// ([`super::derivative::row_product`]), and so is every row made from it.
+/// has no row ([`super::derivative::row_product`]), and so is every row
+/// made from it.
 #[derive(Clone)]
 struct Row<S> {
     v: Vec<S>,

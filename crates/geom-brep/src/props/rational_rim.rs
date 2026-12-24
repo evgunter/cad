@@ -77,6 +77,10 @@ pub struct RationalSpanQ {
 /// area `2·10⁻¹¹` wide, at 16 `6·10⁻⁹` and at 29 `9·10⁻³`.
 const POWER_DEGREE_MAX: usize = 11;
 
+/// The degree each cut piece of a [`SpanForms::Bernstein`] span is as
+/// narrow as ([`RationalEdgeQ::cut`]).
+const CUT_DEGREE: usize = 7;
+
 /// How a span's four channels, `B`'s three and `w`, are held.
 #[derive(Clone, Debug)]
 enum SpanForms {
@@ -165,6 +169,21 @@ impl RationalEdgeQ {
     #[must_use]
     pub fn span_count(&self) -> usize {
         self.spans.len()
+    }
+
+    /// How many equal pieces each piece asked for is read as. One through
+    /// [`POWER_DEGREE_MAX`]. Past it a piece's width comes from the span's
+    /// own hull of the fifth coefficient ([`span_jets`]), which a high
+    /// degree makes large, as about `(degree·h)⁵` of the row's unevenness
+    /// on a piece `h` of the span wide: the cut keeps `degree·h` at what
+    /// degree [`CUT_DEGREE`] has, so a round starts as narrow at a high
+    /// degree as at a low one.
+    fn cut(&self) -> usize {
+        if self.degree <= POWER_DEGREE_MAX {
+            1
+        } else {
+            self.degree.div_ceil(CUT_DEGREE)
+        }
     }
 
     /// The carrier's degree, which a piece's cost grows with.
@@ -490,7 +509,7 @@ pub(super) fn rational_integrals_each<const N: usize>(
         e.spans
             .iter()
             .enumerate()
-            .map(|(i, s)| (s.a, s.b, s, pieces(i))),
+            .map(|(i, s)| (s.a, s.b, s, pieces(i) * e.cut())),
         |s, p, q| piece_form(s, p, q),
         |f, t| g(&piece_jets(f, t)),
     )
@@ -510,7 +529,7 @@ pub(super) fn rational_primitive_each<const N: usize>(
         e.spans
             .iter()
             .enumerate()
-            .map(|(i, s)| (s.a, s.b, s, pieces(i))),
+            .map(|(i, s)| (s.a, s.b, s, pieces(i) * e.cut())),
         start,
         |s, p, q| piece_form(s, p, q),
         |f, t| g(&piece_jets(f, t)),
@@ -550,7 +569,7 @@ pub(super) fn rational_rate_bound<const K: usize>(
 ) -> f64 {
     super::taylor::rate_bound_over(
         e.spans.iter().map(|s| (s.a, s.b, s)),
-        pieces,
+        pieces * e.cut(),
         |s, p, q| piece_form(s, p, q),
         |f, t| bound(&piece_jets(f, t)),
     )
@@ -962,11 +981,12 @@ mod tests {
     /// the one polynomial at every degree, so 64 pieces read it at the
     /// degree-2 arc's width, through the last degree held as power forms
     /// and past it. Raised by an uneven factor the row's high differences
-    /// are large, and the reading, wider, still holds the value.
+    /// are large: it starts a round at 16 pieces within ten times what
+    /// degree 11 does, and still holds the value.
     #[test]
     fn a_high_degree_rims_reading_is_as_tight_as_a_low_ones() {
         let exact = 0.5 * (core::f64::consts::FRAC_PI_2 - 1.0);
-        let read = |factor: &[f64]| {
+        let read = |factor: &[f64], pieces: usize| {
             let [x, y, z, w] = raised_quarter(factor);
             let about = |row: &[f64], start: f64| -> Vec<Interval> {
                 row.iter()
@@ -990,7 +1010,7 @@ mod tests {
                 degree,
                 forward: true,
             };
-            let area = rational_vector_area_split(&e, 64).0[2];
+            let area = rational_vector_area_split(&e, pieces).0[2];
             // The rows are `f64` products, each within a few ulps of the
             // raised net's own.
             assert!(
@@ -999,15 +1019,80 @@ mod tests {
             );
             area.width()
         };
-        let low = read(&[1.0]);
+        let low = read(&[1.0], 64);
         for degree in [POWER_DEGREE_MAX, POWER_DEGREE_MAX + 1, 29, 57, 200] {
-            let width = read(&vec![1.0; degree - 1]);
+            let width = read(&vec![1.0; degree - 1], 64);
             assert!(width <= 1.5 * low, "degree {degree}: {width:e}, {low:e}");
         }
-        for degree in [POWER_DEGREE_MAX, POWER_DEGREE_MAX + 1, 29] {
+        let uneven = |degree: usize| {
             let factor: Vec<f64> = (0..degree - 1).map(|i| [1.0, 1.25, 0.875][i % 3]).collect();
-            let width = read(&factor);
-            assert!(width <= 1e-2, "degree {degree}: {width:e}");
+            read(&factor, 16)
+        };
+        let low = uneven(POWER_DEGREE_MAX);
+        for degree in [POWER_DEGREE_MAX + 1, 14, 21, 29, 57] {
+            let width = uneven(degree);
+            assert!(width <= 10.0 * low, "degree {degree}: {width:e}, {low:e}");
+        }
+    }
+
+    /// **A span's jets enclose the exact ones over the whole of `t`**
+    /// ([`span_jets`]): a rough row of degree 13 and of 20 on a span two
+    /// long, its Taylor coefficients and its derivative's at five places
+    /// in each `t`, against exact rationals. Narrow and wide `t` both: at a
+    /// narrow one the mean-value step is what bounds a coefficient, at a
+    /// wide one its hull is. Red where the step's `k + 1` is left out.
+    #[test]
+    fn a_spans_jets_enclose_the_exact_ones() {
+        use crate::exact_q::Q;
+        use num_bigint::BigInt;
+        let choose = |n: usize, k: usize| {
+            (0..k).fold(BigInt::from(1), |c, j| {
+                c * BigInt::from(n - j) / BigInt::from(j + 1)
+            })
+        };
+        for p in [13_usize, 20] {
+            // The row in eighths.
+            let row: Vec<i32> = (0..=p)
+                .map(|i| i32::try_from((i * 7 + 3) % 11).unwrap())
+                .collect();
+            let held: Vec<Interval> = row.iter().map(|&x| iv(f64::from(x) / 8.0)).collect();
+            let rows = [&held, &held, &held, &held].map(|r| taylor_rows(r));
+            // Order `k`'s coefficient at `s = m/1024`, over `2ᵏ`.
+            let exact = |k: usize, m: i32| {
+                let mut c: Vec<BigInt> = row.iter().map(|&x| BigInt::from(x)).collect();
+                for _ in 0..k {
+                    c = c.windows(2).map(|w| &w[1] - &w[0]).collect();
+                }
+                let n = p - k;
+                let power = |x: i32, e: usize| BigInt::from(x).pow(u32::try_from(e).unwrap());
+                let sum: BigInt = c
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| c * choose(n, i) * power(m, i) * power(1024 - m, n - i))
+                    .sum();
+                Q::whole(sum * choose(p, k)).div(&Q::whole(power(1024, n) * power(2, k + 3)))
+            };
+            // `t = 2s`, so its ends in 512ths are `m`'s.
+            for (lo, hi) in [(384, 384), (384, 388), (128, 192), (0, 1024)] {
+                let at = |m: i32| f64::from(m) / 512.0;
+                let t = Interval::from_bounds(at(lo), at(hi));
+                let jets: RationalJets<ORDER> = span_jets(&rows, (iv(0.0), iv(0.5)), t);
+                for step in 0..=4 {
+                    let m = lo + (hi - lo) / 4 * step;
+                    let holds = |x: Interval, want: &Q, what: &str| {
+                        assert!(
+                            Q::of(x.lo()).le(want) && want.le(&Q::of(x.hi())),
+                            "degree {p}, t in {t:?}, at {}: {what} {x:?}",
+                            at(m)
+                        );
+                    };
+                    for k in 0..ORDER {
+                        holds(jets.w.0[k], &exact(k, m), "the row's");
+                        let next = exact(k + 1, m).mul(&Q::whole((k + 1).into()));
+                        holds(jets.dw.0[k], &next, "the derivative's");
+                    }
+                }
+            }
         }
     }
 

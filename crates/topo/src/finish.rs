@@ -3254,7 +3254,7 @@ pub(crate) mod standing_tests {
             "a chord past the reading's scale; shorter edges avoid it",
         ),
         (
-            "WallDegreeCostly",
+            "WallCostly",
             "a spline face whose measure takes too long; a lower degree avoids it",
         ),
         (

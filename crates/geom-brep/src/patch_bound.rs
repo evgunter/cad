@@ -77,8 +77,8 @@
 //! **No table of binomials refuses a degree.** Every quotient here is an
 //! exact Bernstein product or an enclosure of one
 //! (`geom_core::spline::derivative`'s module docs, "Binomials"). A high
-//! degree costs time, as its square, and a rational direction of degree
-//! above 64 refuses typed for that ([`PatchBoundError::DegreeCostly`]).
+//! degree costs time, and a rational patch whose degrees and spans ask too
+//! much of it refuses typed for that ([`PatchBoundError::TooCostly`]).
 //!
 //! **A wide weight spread at a high degree can refuse.** The
 //! weight power's coefficients are interval enclosures, and a spread
@@ -145,9 +145,10 @@ pub enum PatchBoundError {
     /// surface refuses these already, so a face reaching this bound
     /// carrying one is also a finding.
     NonPositiveWeight,
-    /// A rational direction of degree above 64: a limit of time, and of
-    /// nothing the bound can show.
-    DegreeCostly,
+    /// A rational patch whose degrees and knot spans take too long to
+    /// bound ([`TooCostly`]): a limit of time, and of nothing the bound can
+    /// show.
+    TooCostly,
     /// A refinement's knot-insertion chain refused: the narrow-span
     /// decision ([`NARROW_SPAN`](crate::recourse::NARROW_SPAN)), as [`Self::DerivedKnots`] is.
     RefinementFailed,
@@ -161,12 +162,90 @@ pub enum PatchBoundError {
     WideKnots,
 }
 
-/// The greatest degree in a direction that the quotient statement reads a
-/// patch at, here and for its volume (`crate::props::quad`). It is a limit
-/// of time and not of what the statement can show: a reading's cost grows as
-/// the degree's square, and at this degree a solid with one such wall
-/// takes a few seconds to finish.
-pub(crate) const RATIONAL_DEGREE_MAX: usize = 64;
+/// **The work of the quotient statement on a rational patch** of degrees
+/// `(p, q)` and `cells` span cells, as a solid with such a wall spends it
+/// from its bounds to its checked volume: `cells·P·Q·(P + 3Q)`, with
+/// `P = p + 1` and `Q = q + 1`. The restrictions of a hull's rows are most
+/// of it, over lines of `Q` and of `P` coefficients, and the `v` lines are
+/// cut again for every part of `u`.
+///
+/// **Measured** (release, the import of a solid with one elliptic wall, over
+/// nineteen walls from (29, 1) to (29, 29) and up to sixteen span cells):
+/// 0.4 to 0.7 ms of CPU a unit.
+fn quotient_work(p: usize, q: usize, cells: usize) -> usize {
+    let (p, q) = (p.saturating_add(1), q.saturating_add(1));
+    cells
+        .saturating_mul(p)
+        .saturating_mul(q)
+        .saturating_mul(p.saturating_add(q.saturating_mul(3)))
+}
+
+/// The most work ([`quotient_work`]) the statement is read at: about ten
+/// seconds of CPU. One Bézier wall comes to it at (100, 1), (24, 10) and
+/// (16, 16).
+const QUOTIENT_WORK_MAX: usize = 22_000;
+
+/// **A rational patch the quotient statement is not read on, for its
+/// time**: its degrees, its span cells and its work, past the most that is
+/// spent. No bound fails there and no table ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooCostly {
+    /// The patch's degrees in `u` and `v`.
+    pub degrees: (usize, usize),
+    /// Its knot spans, `u` by `v`.
+    pub spans: (usize, usize),
+}
+
+/// What the patch is: "a rational spline face of degree 29 by 29 takes too
+/// long".
+impl core::fmt::Display for TooCostly {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let ((p, q), (m, n)) = (self.degrees, self.spans);
+        write!(f, "a rational spline face of degree {p} by {q}")?;
+        if (m, n) != (1, 1) {
+            write!(f, ", in {m} by {n} knot spans,")?;
+        }
+        f.write_str(" takes too long")
+    }
+}
+
+impl TooCostly {
+    /// What the caller can do: a lower degree, and fewer spans where the
+    /// patch has several.
+    #[must_use]
+    pub fn recourse(&self) -> &'static str {
+        if self.spans == (1, 1) {
+            "state the face at lower degrees"
+        } else {
+            "state the face at lower degrees, or as several faces of fewer knot spans each"
+        }
+    }
+
+    /// The one stop on what the statement costs. A reader whose products
+    /// stand at `raise` times the degree spends whatever a patch asks while
+    /// they stay within the exact binomials' degree (56): what a wall of
+    /// ordinary degree costs is its spans', which are the model's own.
+    ///
+    /// # Errors
+    ///
+    /// The patch, where its work passes [`QUOTIENT_WORK_MAX`] and a product
+    /// passes that degree.
+    pub(crate) fn check(u: &KnotVector, v: &KnotVector, raise: usize) -> Result<(), Self> {
+        let (p, q) = (u.degree(), v.degree());
+        let spans = |kv: &KnotVector| kv.breakpoints().count().saturating_sub(1);
+        let spans = (spans(u), spans(v));
+        let ordinary =
+            raise.saturating_mul(p.max(q)) <= geom_core::spline::pieces::BINOMIAL_EXACT_MAX;
+        if ordinary || quotient_work(p, q, spans.0.saturating_mul(spans.1)) <= QUOTIENT_WORK_MAX {
+            Ok(())
+        } else {
+            Err(Self {
+                degrees: (p, q),
+                spans,
+            })
+        }
+    }
+}
 
 impl PatchBoundError {
     /// The refusal's prose — one spelling, shared by every consumer
@@ -185,10 +264,10 @@ impl PatchBoundError {
                 "NURBS face with a sharp crease inside it. Recourse: split the face at the \
                  crease"
             }
-            Self::DegreeCostly => {
-                "rational NURBS face of degree above 64 in a direction, whose derivative \
-                 bounds take too long to form. Recourse: describe the face at degree 64 or \
-                 below in each direction"
+            Self::TooCostly => {
+                "rational NURBS face whose degrees and knot spans together take too long to \
+                 bound. Recourse: describe the face at lower degrees, or, where it has \
+                 several knot spans, as a face for each few of them"
             }
             Self::NonPositiveWeight => {
                 "rational NURBS face with a non-positive or non-finite weight, which \
@@ -475,8 +554,8 @@ pub(crate) fn unit_scaled_weights(n: &NurbsSurface<f64>) -> Cow<'_, NurbsSurface
 /// # Errors
 ///
 /// [`PatchBoundError`] — a C⁰-creased or degree-0 direction, an
-/// illegal rational description, a rational direction of degree above 64
-/// ([`PatchBoundError::DegreeCostly`]).
+/// illegal rational description, a rational patch past the work
+/// spent on one ([`PatchBoundError::TooCostly`]).
 pub fn patch_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundError> {
     cells(&n.included())
 }
@@ -1058,12 +1137,11 @@ fn rational_cells(
 ///
 /// # Errors
 ///
-/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeCostly`].
+/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::TooCostly`].
 fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundError> {
-    let (u, v) = (n.knot_values_u(), n.knot_values_v());
-    if u.degree().max(v.degree()) > RATIONAL_DEGREE_MAX {
-        return Err(PatchBoundError::DegreeCostly);
-    }
+    // The second partials stand over `W³`.
+    TooCostly::check(n.knots_u_f64_interim(), n.knots_v_f64_interim(), 3)
+        .map_err(|_| PatchBoundError::TooCostly)?;
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
@@ -1092,7 +1170,7 @@ pub(crate) type SpanCell = ((usize, usize), (f64, f64), (f64, f64));
 ///
 /// # Errors
 ///
-/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeCostly`].
+/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::TooCostly`].
 fn quotient_cells_where(
     n: &NurbsSurface<Interval>,
     splits: usize,
@@ -1489,12 +1567,38 @@ pub(crate) mod tests {
         }
     }
 
-    /// **A rational degree past the greatest the statement is read at is
-    /// refused, and the refusal's words name it.** An integral patch of
-    /// that degree still reads.
+    /// **The stop is on the work, both degrees and the spans counted**: a
+    /// long thin patch reads where a square one of a third its degree does
+    /// not, spans count as degree does, and a patch of ordinary degree is
+    /// read however many spans it has.
     #[test]
-    fn a_rational_degree_too_costly_to_read_refuses() {
-        let p = RATIONAL_DEGREE_MAX + 1;
+    fn a_patch_is_stopped_for_its_work_and_not_its_degree() {
+        let kv = |p: usize, spans: u32| {
+            let inside = (1..spans).map(|k| f64::from(k) / f64::from(spans));
+            let mut knots = vec![0.0; p + 1];
+            knots.extend(inside);
+            knots.extend(vec![1.0; p + 1]);
+            KnotVector::clamped(knots, p).expect("kv")
+        };
+        let reads = |(p, m): (usize, u32), (q, n): (usize, u32), raise: usize| {
+            TooCostly::check(&kv(p, m), &kv(q, n), raise).is_ok()
+        };
+        assert!(reads((100, 1), (1, 1), 5) && reads((1, 1), (57, 1), 5));
+        assert!(reads((16, 1), (16, 1), 5) && !reads((29, 1), (29, 1), 5));
+        assert!(!reads((200, 1), (1, 1), 5) && !reads((1, 1), (100, 1), 5));
+        assert!(reads((29, 10), (1, 1), 5) && !reads((29, 20), (1, 1), 5));
+        // 5·11 and 3·18 are within 56, 5·12 and 3·19 are not.
+        assert!(reads((11, 40), (11, 40), 5) && !reads((12, 40), (11, 40), 5));
+        assert!(reads((18, 40), (18, 40), 3) && !reads((19, 40), (18, 40), 3));
+        let costly = TooCostly::check(&kv(29, 2), &kv(29, 1), 5).unwrap_err();
+        assert_eq!((costly.degrees, costly.spans), ((29, 29), (2, 1)));
+    }
+
+    /// **A rational patch too costly to bound refuses, and an integral one
+    /// of those degrees reads.**
+    #[test]
+    fn a_rational_patch_too_costly_to_bound_refuses() {
+        let p = 200;
         let kv = |p: usize| {
             KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).expect("kv")
         };
@@ -1510,12 +1614,7 @@ pub(crate) mod tests {
         };
         assert!(cells(&weights).is_ok());
         weights[7] = 1.5;
-        assert_eq!(cells(&weights).err(), Some(PatchBoundError::DegreeCostly));
-        assert!(
-            PatchBoundError::DegreeCostly
-                .note()
-                .contains(&format!("above {RATIONAL_DEGREE_MAX}"))
-        );
+        assert_eq!(cells(&weights).err(), Some(PatchBoundError::TooCostly));
     }
 
     /// **A high degree certifies on both arms, past the binomials an

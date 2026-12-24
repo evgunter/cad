@@ -4595,10 +4595,9 @@ pub(crate) fn classify_mass_props(
                 NOT_YET_ENDING.into(),
                 Ok(Refusal::Limit),
             ),
-            P::WallDegreeCostly { degree, most } => reading(
-                "a rational spline face's degree is too high to measure in reasonable time",
-                format!("Recourse: state the face, now of degree {degree}, at {most} or lower")
-                    .into(),
+            P::WallCostly(costly) => reading(
+                "a rational spline face's degrees and knot spans take too long to measure",
+                format!("Recourse: {}", costly.recourse()).into(),
                 Ok(Refusal::Limit),
             ),
             // An edge that does not lie on its own face's surface: a
