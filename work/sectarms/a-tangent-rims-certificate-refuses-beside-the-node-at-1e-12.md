@@ -40,3 +40,12 @@ loop is swept exactly now, so no demo join stops here. The fitted loop's
 union with the bulb still does, and `union_stop` in
 `demos/tour/tests/rim_tangent_loft.rs` (which was `klein::wall3_pinned`)
 holds it.
+
+## Where it is pinned
+
+The bottle's scene has an exact loop now. The pose is the fitted loop's
+union with the bulb, `demos/tour/tests/rim_tangent_loft.rs`
+(`the_bulb_and_the_loft_join_at_the_tangent_rim`), whose `union_stop` pins
+this refusal at ε 1e-12 and which measures the join at 1e-6 and 1e-9.
+It waits on PR 10054, which certifies a rim that is the wall's own row. The
+union may then build at 1e-12, and `union_stop` goes with it.
