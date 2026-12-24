@@ -1301,13 +1301,17 @@ fn tangent(
 
 /// **The section circle two legs of a pipe share, at the joint the file
 /// states**: the one the surfaces alone place
-/// ([`geom_brep::shared_section_circle`]) where the printed edge lies on
-/// it, so that a joint they place does not follow the printed one; else
-/// the one nearest the printed middle ([`geom_brep::section_circle_at`]),
-/// where rings too nearly equal to place it, or a lean that moves the
-/// place, hold one there. An edge whose gap from the first is undecided is
-/// asked there too, and whichever circle answers, its consumer reads the
-/// edge on it. A pair with none there answers as the surfaces alone do.
+/// ([`geom_brep::shared_section_circle`]) where the file states it there, so
+/// that a joint they place does not follow the printed one; else the one
+/// nearest the printed middle ([`geom_brep::section_circle_at`]), where
+/// rings too nearly equal to place it, or a lean that moves the place, hold
+/// one there. A pair with none there answers as the surfaces alone do.
+///
+/// **The whole of the one circle is read on the other, and not the edge
+/// alone**: the arcs of one joint stand off the surfaces' circle by
+/// different lengths, those on the inside of a bend by less, and one built
+/// there and one at the printed place would lie on two circles. So where
+/// the arcs do part, the circles are one at the file's band.
 fn pipe_joint(
     id: u64,
     spec: &EdgeSpec,
@@ -1315,15 +1319,31 @@ fn pipe_joint(
     (file, band): (FileBand, geom_core::Band),
 ) -> Result<Option<Curve3<f64>>, geom_core::Indeterminate> {
     let own = geom_brep::shared_section_circle(sa, sb, band);
+    let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+    let Some(stated) = geom_brep::section_circle_at(sa, sb, mid) else {
+        return own;
+    };
+    let on_edge = |circle: &Curve3<f64>| on_description(id, spec, circle, file).is_ok();
+    let round = EdgeSpec {
+        carrier: stated.circle().clone(),
+        t0: 0.0,
+        t1: core::f64::consts::TAU,
+        ..spec.clone()
+    };
     if let Ok(Some(circle)) = &own
-        && on_description(id, spec, circle, file).is_ok()
+        && on_edge(circle)
+        && on_description(id, &round, circle, file).is_ok()
     {
         return own;
     }
-    let mid = spec.carrier.mid_point(spec.t0, spec.t1);
-    match geom_brep::section_circle_at(sa, sb, mid, band)? {
-        Some(circle) => Ok(Some(circle)),
-        None => own,
+    match stated.shared(band) {
+        Ok(Some(circle)) => Ok(Some(circle)),
+        Ok(None) => own,
+        // The surfaces' own circle needs no other to hold the edge.
+        Err(undecided) => match own {
+            Ok(Some(circle)) if on_edge(&circle) => Ok(Some(circle)),
+            _ => Err(undecided),
+        },
     }
 }
 
