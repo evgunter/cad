@@ -755,3 +755,14 @@ fix pass: two guards of the divided frame had no test that could go red,
 and its search for a direction copied geom-core's min-norm search, more
 weakly. The class, for other lanes: a certified floor read along a
 searched direction has a home in `geom_core::linalg::min_norm`.
+
+## 2026-12-24 — wide-touch's review found a false touch (PR 10606)
+
+An identity asked at a free point whose expression does not hold that
+point was read as a number: the read door intersected a bound with the
+enclosure of another real and got a zero. Two planes hinged up to 22°
+apart read as touching over a box. Main refuses them. The fix goes at
+the door (`Decide::free_identity`): only a zero that the identity test
+proves may settle such a margin. The class: a margin whose number and
+expression are two different reals must never reach the read door.
+Expected order: wide-touch lands before crease-ends.
