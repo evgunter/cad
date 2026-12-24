@@ -29,7 +29,8 @@ use editor_core::{
     expr::ParamValue, inline, load, save,
 };
 use geom_core::predicate::{Band, Margin, Sign};
-use geom_core::{Bounds, Interval, Real, Sym, SymBudget, SymRules, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Sym, SymBudget, SymRules, Tol};
 
 /// The input's value, metres (dyadic, so `2·w` and `w + w` agree to
 /// the bit).

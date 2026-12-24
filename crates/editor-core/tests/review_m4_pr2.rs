@@ -812,7 +812,8 @@ fn wire_doors_refuse_typed() {
 /// bracketing the f64 result.
 #[test]
 fn interval_memo_reuses_and_invalidates_like_f64() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let (doc, s) = subtract_doc(false);
     let opts = EvalOptions::default();
     let e1 = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
