@@ -434,3 +434,23 @@ fn a_ringed_wall_misstated_refuses_typed() {
         assert!(said.contains(says), "{what}: {said}");
     }
 }
+
+/// **Two crossing rods read back**: a rod of radius 10 mm and one of
+/// radius 6 mm leaving it square from its axis, united. Their one marched
+/// edge rings the wide rod's wall, and the ball about it ends on the plane
+/// of the two axes, where the ruling sweep places a cut. Red if that cut is
+/// read on the ball's boundary: the edge then refuses at the band's own
+/// top, whatever the band.
+#[test]
+fn two_united_crossing_rods_read_back() {
+    let rod = |r: f64, y0: f64, y1: f64| {
+        turned_about_y(&[(0.0, y0), (r, y0), (r, y1), (0.0, y1)], Revolution::Full)
+    };
+    let branch = rotated(
+        &rod(0.006, 0.0, 0.040),
+        Vec3::new(1.0, 0.0, 0.0),
+        core::f64::consts::FRAC_PI_2,
+    );
+    let native = joined(&rod(0.010, -0.040, 0.040), &branch);
+    reads_back("two crossing rods", &native, &exported(&native));
+}

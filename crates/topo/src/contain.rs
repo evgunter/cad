@@ -27,6 +27,55 @@ use crate::region::RegionRefusal;
 use crate::validate::decide;
 use crate::{Escalation, LoopDecision, Uncrossable};
 
+geom_core::decisions! {
+    /// Where a point lies against a face, on the carriers a plane's
+    /// containment does not read.
+    pub enum ContainRead {
+        /// A disc's boundary is one circle.
+        DiscCarrier,
+        /// A curved edge's carrier ends at its vertex.
+        ///
+        /// The distance from a curved edge's carrier end to one of
+        /// the edge's stored vertices — a question about the body,
+        /// apart from `q`'s own distance to that end
+        /// (`ContainRead::ArcEndVertex`, `ContainRead::SpiricEnd`,
+        /// `ContainRead::SplineEnd`).
+        ArcEndVertex,
+        /// The point is on the face's carrier.
+        CurvedCarrier,
+        /// The point is a one-vertex loop's vertex.
+        Vertex,
+        /// A straight edge has a length.
+        EdgeLength,
+        /// The point is on a straight edge.
+        Edge,
+        /// Which side of the ray an edge's end is on.
+        EdgeSide,
+        /// An edge's crossing is ahead along the ray.
+        EdgeAdvance,
+        /// A conic edge's span holds the point.
+        ArcSpan,
+        /// A conic span's two readings disagree.
+        ArcStraddle,
+        /// The point is an end of a spiric edge.
+        SpiricEnd,
+        /// The point is clear of a piece of a spiric edge.
+        SpiricClear,
+        /// The point is on a spiric edge.
+        SpiricOn,
+        /// A piece of a spiric edge is a point within the band.
+        SpiricLeaf,
+        /// The point is an end of a spline edge.
+        SplineEnd,
+        /// The point is clear of a piece of a spline edge.
+        SplineClear,
+        /// The point is on a spline edge.
+        SplineOn,
+        /// A piece of a spline edge is a point within the band.
+        SplineLeaf,
+    }
+}
+
 /// The typed `contfp` verdict.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaceContainment {
@@ -308,7 +357,7 @@ impl ContainError {
 }
 
 /// **An arc's two carrier ends read against its edge's two stored
-/// corners** (`bool_contact_arc_end_vertex`), every one decided: what
+/// corners** (`ContainRead::ArcEndVertex`), every one decided: what
 /// [`ContainError::ArcEndClearOfCorners`] carries. The two passes of
 /// [`boundary_pre_pass`] part only by as much as an end sits off its
 /// corner: the boundary reading puts the point at an end on its raw
@@ -663,10 +712,10 @@ pub(crate) fn loop_circle<T: Decide>(
                 let d = (arc.frame().origin() - c0).norm()
                     + (arc.radius() - r0).abs()
                     + arc.axis().cross(a0).norm() * r0;
-                match decide("bool_face_disc_carrier", Margin::of(d), band) {
+                match decide(ContainRead::DiscCarrier, Margin::of(d), band) {
                     Ok(Sign::Zero) => Rung::Passes,
                     Ok(Sign::Positive | Sign::Negative) => Rung::Answers(()),
-                    Err(diag) => Refusal::Margin(diag).rung(diag),
+                    Err(diag) => Refusal::Margin(diag.erased()).rung(diag),
                 }
             }
             // A line, a non-circular conic, a spiric or a spline, or null
@@ -685,7 +734,7 @@ pub(crate) fn loop_circle<T: Decide>(
     match off {
         Climb::Answered { .. } => Ok(None),
         Climb::Passed => Ok(Some(c)),
-        Climb::Undecided(diag) => Err(ContainError::on(ContainDecision::OneCircle, diag)),
+        Climb::Undecided(diag) => Err(ContainError::on(ContainDecision::OneCircle, diag.erased())),
     }
 }
 
@@ -725,10 +774,9 @@ pub(super) fn curved_boundary_containment<T: geom::StoresFoot>(
 /// boundary reading the carrier walk runs too, so a point this pass
 /// places off an edge is off it for the walk. This is [`contfp`]'s ONE
 /// boundary pass: the walk after it trusts it and runs none of its own.
-/// Rows, one home: `bool_contact_vertex`, `bool_contact_edge{,_length}`,
-/// — for the conic disposition — `bool_contact_arc_{span,straddle,end_vertex}`,
-/// for the spiric `bool_contact_spiric{,_end,_clear,_leaf}`, and for the
-/// spline `bool_contact_spline{,_end,_clear,_leaf}`.
+/// Rows, one home: `ContainRead::Vertex`, `ContainRead::Edge`, `ContainRead::EdgeLength`,
+/// — for the conic disposition — [`ContainRead`]'s `Arc*` variants, for
+/// the spiric its `Spiric*` ones, and for the spline its `Spline*` ones.
 ///
 /// Which cell holds `q` is the answer (`OnVertex(v)`, `OnEdge(e)`: its
 /// consumers read the key), so a cell read in band may be the true
@@ -759,6 +807,7 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
         .map(|(v, _, p)| (v, p))
         .chain(lone.iter().map(|lone| (lone.vertex, lone.point)));
     for (v, p) in vertices {
+        // question-mark: which — the answer names which vertex holds the point.
         if let Some(margin) = one_vertex_at(q, p, band)
             .map_err(|diag| ContainError::on(LoopDecision::Boundary, diag))?
         {
@@ -792,7 +841,7 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
             // radius, an ellipse, a spiric or a spline as a distance from
             // `q`), so the two passes disagree only by as much as the
             // carrier's ends sit off the stored vertices, on its own row
-            // (`bool_contact_arc_end_vertex`). Certification pins each
+            // (`ContainRead::ArcEndVertex`). Certification pins each
             // carrier end within the run's zero band of its vertex
             // (`geom_brep`'s `carrier_endpoint_{start,end}` rows), and the
             // ends are read through the same `Curve3::eval`; [`ArcEndGaps`]
@@ -809,8 +858,8 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
                     lp.verts[(i + 1) % lp.verts.len()],
                 );
                 let gap = |c: Point3<T>, v: Point3<T>| {
-                    decide_magnitude_reported(END_VERTEX, Margin::norm3(v - c), band)
-                        .map_err(|diag| ContainError::on(ContainDecision::ArcEnd, diag))
+                    decide_magnitude_reported(ContainRead::ArcEndVertex, Margin::norm3(v - c), band)
+                        .map_err(|diag| ContainError::on(ContainDecision::ArcEnd, diag.erased()))
                 };
                 let gaps = [[gap(c0, v0)?, gap(c0, v1)?], [gap(c1, v0)?, gap(c1, v1)?]];
                 return Err(ContainError::ArcEndClearOfCorners(Box::new(ArcEndGaps {
@@ -834,14 +883,8 @@ enum PrePass<T: geom_core::Real> {
     Off(Vec<(LoopKey, OffLoop<T>)>),
 }
 
-/// The distance from a curved edge's carrier end to one of the edge's
-/// stored vertices — a question about the body, apart from `q`'s own
-/// distance to that end (`bool_contact_arc_end`,
-/// `bool_contact_spiric_end`, `bool_contact_spline_end`).
-const END_VERTEX: &str = "bool_contact_arc_end_vertex";
-
 /// The pre-pass's rows ([`crate::containment::LoopEdge::contact`]).
-const ROWS: BoundaryRows = crate::rows::CONTACT;
+const ROWS: BoundaryRows<ContainRead> = crate::rows::CONTACT;
 
 /// **Point-in-face containment on a CURVED face** — the face-level
 /// analog of the solid door's hit test, and the door the curved sweep
@@ -918,12 +961,12 @@ pub(crate) enum CurvedPlacement {
 ///
 /// [`PlacementError::OnPlane`] where the on-plane margin is in band, and
 /// [`PlacementError::Door`] carrying the containment door's own refusal.
-pub(crate) fn face_placement<T: geom_brep::ScalarLanes>(
+pub(crate) fn face_placement<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-    on_plane: &'static str,
+    on_plane: N,
 ) -> Result<CurvedPlacement, PlacementError> {
     face_placement_charted(body, face, q, band, on_plane).map(|(at, _)| at)
 }
@@ -935,12 +978,12 @@ pub(crate) fn face_placement<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// As [`face_placement`].
-pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
+pub(crate) fn face_placement_charted<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-    on_plane: &'static str,
+    on_plane: N,
 ) -> Result<(CurvedPlacement, Option<(f64, f64)>), PlacementError> {
     if let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() {
         let (origin, normal) = (frame.origin(), frame.axis());
@@ -951,7 +994,7 @@ pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
         ) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Ok((CurvedPlacement::OffCarrier, None)),
-            Err(diag) => return Err(PlacementError::OnPlane(diag)),
+            Err(diag) => return Err(PlacementError::OnPlane(N::erase(diag))),
         }
     }
     placement_unheld(body, face, q, band)
@@ -1175,13 +1218,13 @@ fn sphere_face_containment<T: geom_brep::ScalarLanes>(
     let SphereCarrier { center, radius } = carrier;
     if cut.is_none() {
         match decide(
-            "bool_curved_contain_carrier",
+            ContainRead::CurvedCarrier,
             Margin::of((q - center).norm() - radius),
             band,
         ) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
-            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
+            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
     let region = match crate::sphere_region::sphere_face_region(body, face) {
@@ -1311,10 +1354,10 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
 ) -> Result<CurvedPlacement, ContainError> {
     let elevation = carrier.elevation(q);
     if cut.is_none() {
-        match decide("bool_curved_contain_carrier", Margin::of(elevation), band) {
+        match decide(ContainRead::CurvedCarrier, Margin::of(elevation), band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
-            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
+            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
     let region = match crate::torus_region::torus_face_region(body, face) {
@@ -1348,10 +1391,10 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
     cut: Option<&[usize]>,
 ) -> Result<CurvedPlacement, ContainError> {
     if cut.is_none() {
-        match decide("bool_curved_contain_carrier", Margin::of(elevation), band) {
+        match decide(ContainRead::CurvedCarrier, Margin::of(elevation), band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Ok(CurvedPlacement::OffCarrier),
-            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
+            Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
     let region = match crate::ruled_region::ruled_face_region(body, face) {
@@ -1420,7 +1463,7 @@ fn loop_cycle_points<T: Decide>(
         .collect()
 }
 
-/// **Whether two points are one vertex** (`bool_contact_vertex`, the
+/// **Whether two points are one vertex** (`ContainRead::Vertex`, the
 /// distance between them): the margin that decided them one, `None`
 /// decided apart, the escalation when the band cannot say. A distance
 /// has no negative side: a magnitude.
@@ -1431,7 +1474,8 @@ pub(crate) fn one_vertex_at<T: Decide>(
 ) -> Result<Option<MarginDiag>, Indeterminate> {
     let distance = geom_core::Margin::norm3(p - q);
     let (magnitude, margin) =
-        geom_core::k_stats::decide_magnitude_reported("bool_contact_vertex", distance, band)?;
+        geom_core::k_stats::decide_magnitude_reported(ContainRead::Vertex, distance, band)
+            .map_err(geom_core::decision::Escalation::erased)?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero).then_some(margin))
 }
 
@@ -1572,8 +1616,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            // UNDECIDED-NAME: the margin's cause an escalation's ending is read for
-            predicate: Some("a_margin"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let above = diag(MarginDiag::value(5e-9));
@@ -1886,7 +1929,7 @@ mod tests {
     ///   corner at `K = 1.25` is clear of both, with its foot within the
     ///   zero band of the end along the arc, which the side of the end
     ///   cannot place beside a chord past the band: it escalates on that
-    ///   straddle (`curve_pair_span_end_straddle`). At the run's `K` the
+    ///   straddle (`geom_brep::SpanRead::EndStraddle`). At the run's `K` the
     ///   same point is the vertex reading's escalation.
     #[test]
     fn a_point_at_an_arc_end_clear_of_its_corners_is_a_finding() {
@@ -1914,7 +1957,7 @@ mod tests {
             assert_eq!(
                 log.verdicts
                     .iter()
-                    .filter(|v| v.predicate == END_VERTEX)
+                    .filter(|v| v.predicate == ContainRead::ArcEndVertex.erased())
                     .count(),
                 4,
                 "{what}: each end decided once against each corner"
@@ -1944,7 +1987,7 @@ mod tests {
             matches!(
                 contfp(&body, cap, Vec3::unit_z(), q, narrow),
                 Err(ContainError::Escalated { diag, .. })
-                    if diag.predicate == Some("curve_pair_span_end_straddle")
+                    if diag.predicate == Some(geom_brep::SpanRead::EndStraddle.erased())
             ),
             "the band's own parting escalates on the end's straddle"
         );
@@ -1961,7 +2004,7 @@ mod tests {
                         decision: Some(ContainDecision::Loop(LoopDecision::Boundary)),
                         escalation: Escalation::Margin,
                         diag,
-                    }) if diag.predicate == Some("bool_contact_vertex")
+                    }) if diag.predicate == Some(ContainRead::Vertex.erased())
                 ),
                 "at the run's K the corner gap is in band, and escalates"
             );

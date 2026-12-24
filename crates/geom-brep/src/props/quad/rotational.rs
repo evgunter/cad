@@ -221,6 +221,7 @@
 //! documented slack there, unchanged); a rational carrier's part is the
 //! curved rims' rule, per round.
 
+use crate::props::curved::FaceRead;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, min_bound};
 use geom_core::{Band, Bounds, Decide};
@@ -2112,7 +2113,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
 ///
 /// - **Cylinder**: the sign of the face's signed chart area
 ///   `A₀ = −Σ_loops ∮ G du` (module docs), whose traversal carries the
-///   side, metered as its mean width (`props_chart_area_side`).
+///   side, metered as its mean width (`FaceRead::AreaSide`).
 /// - **Sphere**: a loop bounds a region on each side, and the datum is
 ///   the poles the face holds. Every pole in a face's closure is a vertex
 ///   of it (DESIGN `[topology.tiers]`), so a face none of whose loops
@@ -2122,7 +2123,7 @@ pub fn rotational_cut_face_rounds<T: Decide>(
 ///   docs) for its side `s` and `q` those poles' count, in `(0, 4πr²]`:
 ///   holding neither pole the side is `A₀`'s sign, holding both the
 ///   opposite sign (`A₀` is less the complement's area), each metered as
-///   that region's mean width (`props_chart_area_side`); holding one, the
+///   that region's mean width (`FaceRead::AreaSide`); holding one, the
 ///   loops wind the azimuth `s` times about the north pole held, or `−s`
 ///   times about the south. A count that fits no side is `Unencoded`.
 ///
@@ -2243,7 +2244,7 @@ pub fn rotational_material_sign<T: Decide>(
             },
             removable,
         );
-        let reading = match mean_width_side("props_chart_area_side", (whole, total), band) {
+        let reading = match mean_width_side(FaceRead::AreaSide, (whole, total), band) {
             Ok(Sign::Zero) => Err(PropsError::DegenerateFace),
             Ok(side) => Ok(MaterialSign::Encoded(if both { side.flip() } else { side })),
             Err(e) => Err(e),
@@ -2436,8 +2437,8 @@ fn loop_length(entries: &[EdgeEntry]) -> Interval {
 /// closed forms' mean width `2·A/P`
 /// ([`crate::props::curved::require_holes_wound_against`]'s predicates):
 /// each loop's outside ([`sphere_outside`]) as a ring's hole
-/// (`props_ring_winding`), and the face's own area `face` as its whole
-/// (`props_chart_area_side`), each against its boundary's length. A
+/// (`FaceRead::RingWinding`), and the face's own area `face` as its whole
+/// (`FaceRead::AreaSide`), each against its boundary's length. A
 /// loop's outside read in `(0, whole)` and the face's area positive say
 /// the whole spheres each was read with are the true ones. One whose
 /// enclosure straddles a chart's multiple escalates, and a later round
@@ -2458,7 +2459,7 @@ fn require_sphere_sides(
         holes.push((outside - whole, length));
     }
     crate::props::curved::require_holes_wound_against(
-        "props_chart_area_side",
+        FaceRead::AreaSide,
         (face, total),
         &holes,
         band,
@@ -2748,7 +2749,7 @@ fn require_holes_wound_against(
         .filter(|&(i, (_, &winds))| !winds && (band_face || i > 0))
         .map(|(_, ((edges, &ring), _))| (ring, length(edges)))
         .collect();
-    crate::props::curved::require_holes_wound_against("props_chart_area_side", whole, &holes, band)
+    crate::props::curved::require_holes_wound_against(FaceRead::AreaSide, whole, &holes, band)
 }
 
 #[cfg(test)]
@@ -3072,7 +3073,7 @@ mod tests {
     /// **A ring the first converged round leaves undecided refines on.**
     /// A small hole far from the Green form's anchor level has a wide
     /// enclosure at round 0, where the face's flux already converges:
-    /// its mean width straddles the band there (`props_ring_winding`),
+    /// its mean width straddles the band there (`FaceRead::RingWinding`),
     /// and a window ending at round 0 escalates, while the whole
     /// schedule refines until the ring is decided and measures
     /// `2 − π·r²`, and not the island's `2 + π·r²`.
@@ -3135,7 +3136,7 @@ mod tests {
                 matches!(
                     &at0,
                     Err(PropsError::Escalated { cause, .. })
-                        if cause.predicate == Some("props_ring_winding")
+                        if cause.predicate == Some(FaceRead::RingWinding.erased())
                             && !cause.terminal_sliver
                 ),
                 "ring {r} at {level}: round 0's enclosure must straddle the band: {at0:?}"
@@ -3197,7 +3198,7 @@ mod tests {
     }
 
     /// **A ring wholly inside the band escalates at once**
-    /// (`props_ring_winding`), at any window: its enclosure lies inside
+    /// (`FaceRead::RingWinding`), at any window: its enclosure lies inside
     /// one open sliver band ([`geom_core::Indeterminate::terminal_sliver`]),
     /// so its true mean width is there and no round decides it, and the
     /// schedule is not spent on it. A ring of radius `(1 + K)·ε` at the
@@ -3218,7 +3219,8 @@ mod tests {
             &mut to_target(eps),
         ) {
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some("props_ring_winding") && cause.terminal_sliver =>
+                if cause.predicate == Some(FaceRead::RingWinding.erased())
+                    && cause.terminal_sliver =>
             {
                 cause.margin
             }
@@ -3269,7 +3271,7 @@ mod tests {
         );
     }
 
-    /// **A ring wound with its face refuses** (`props_ring_winding`)
+    /// **A ring wound with its face refuses** (`FaceRead::RingWinding`)
     /// rather than adding its area to the face's — at every round a
     /// window can return, not only at convergence: a sign walk settles on
     /// an open round's enclosure, and a ring wound with its face puts the

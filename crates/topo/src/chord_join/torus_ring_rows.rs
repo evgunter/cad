@@ -273,7 +273,7 @@ fn scaled_frames() -> Vec<Frame> {
 /// the run the reading missed would show on the paths that cross it.
 #[test]
 fn a_torus_ring_run_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(islands, 13_549);
+    winds_as_the_oracle(islands, 13_194);
 }
 
 /// The winding rows over the islands `islands` names in each frame.
@@ -364,9 +364,9 @@ fn winds_as_the_oracle(
     // a root read about a harmonic's centre the cut side of its crest's
     // angle (`geom::ConicRead::HarmonicCrest`), a root read beside a span's end
     // whether an end of the run joining it to the end is off the surface
-    // (`curve_face_end_run_off`, one per end-side read: the end rule),
+    // (`geom_brep::EndRunRead::Off`, one per end-side read: the end rule),
     // and a path's parallel and crest meet the direction they are placed
-    // on (`split_ring_path_parallel_seam`, `split_ring_path_crest_radial`),
+    // on (`RingPathRead::ParallelSeam`, `RingPathRead::CrestRadial`),
     // which differ by pose, so the record per run is a mean, read in
     // twentieths of a verdict; every scale records the same.
     assert_eq!(
@@ -485,7 +485,7 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
 /// into the island exactly when it lies inside.
 #[test]
 fn a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(spiric_islands, 13_879);
+    winds_as_the_oracle(spiric_islands, 13_556);
     re_homes_as_the_oracle(spiric_islands);
 }
 
@@ -539,6 +539,6 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
 /// it lies inside.
 #[test]
 fn a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(crest_islands, 13_455);
+    winds_as_the_oracle(crest_islands, 13_155);
     re_homes_as_the_oracle(crest_islands);
 }

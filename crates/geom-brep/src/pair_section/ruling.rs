@@ -116,48 +116,58 @@ fn off_a_zero(at: f64, width: f64) -> impl Iterator<Item = f64> {
         .map(move |f| at + f * width)
 }
 
-/// **The rows the sweep decides on.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Row {
-    /// `Δ`'s sign, as a margin in metres.
-    Discriminant,
-    /// `Δ`'s slope's sign.
-    Slope,
-    /// A meeting's side of the ball the march ends at.
-    Cut,
-    /// A sheet's monotonicity against that ball over a cell.
-    Monotone,
-    /// Both meetings' side of the ball over a branch point's cell.
-    Branch,
-    /// A piece of a loop clear of the partner's axis, and its turn about
-    /// it trusted or the loop's whole turns decided (`Sweeper::winds_about`).
-    Winds,
+geom_core::decisions! {
+    /// **The rows the sweep decides on.**
+    pub enum RulingRead {
+        /// `Δ`'s sign, as a margin in metres.
+        Discriminant,
+        /// [`RulingRead::Discriminant`]'s two bounds disagree.
+        DiscriminantStraddle,
+        /// `Δ`'s slope's sign.
+        Slope,
+        /// [`RulingRead::Slope`]'s two bounds disagree.
+        SlopeStraddle,
+        /// A meeting's side of the ball the march ends at.
+        Cut,
+        /// [`RulingRead::Cut`]'s two bounds disagree.
+        CutStraddle,
+        /// A sheet's monotonicity against that ball over a cell.
+        Monotone,
+        /// [`RulingRead::Monotone`]'s two bounds disagree.
+        MonotoneStraddle,
+        /// Both meetings' side of the ball over a branch point's
+        /// cell.
+        Branch,
+        /// [`RulingRead::Branch`]'s two bounds disagree.
+        BranchStraddle,
+        /// A piece of a loop clear of the partner's axis, and its
+        /// turn about it trusted or the loop's whole turns
+        /// decided (`Sweeper::winds_about`).
+        Winds,
+        /// A double root of `Δ` is a tangency.
+        Tangency,
+        /// Which way a crossing's second line turns from its first: their
+        /// sine (`crossing_turn`).
+        CrossingTurn,
+        /// Which side of a crossing's sector the section bends to: its
+        /// sagitta (`crossing_side`).
+        CrossingSide,
+    }
 }
 
-impl Row {
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Discriminant => "ruling_discriminant",
-            Self::Slope => "ruling_discriminant_slope",
-            Self::Cut => "ruling_cut",
-            Self::Monotone => "ruling_cut_monotone",
-            Self::Branch => "ruling_branch_cut",
-            Self::Winds => "ruling_partner_winding",
-        }
-    }
-
+impl RulingRead {
     /// The row's straddle row: a floor cell's two bounds straddling the
     /// band.
-    const fn straddle(self) -> &'static str {
+    const fn straddle(self) -> Self {
         match self {
-            Self::Discriminant => "ruling_discriminant_straddle",
-            Self::Slope => "ruling_discriminant_slope_straddle",
-            Self::Cut => "ruling_cut_straddle",
-            Self::Monotone => "ruling_cut_monotone_straddle",
-            Self::Branch => "ruling_branch_cut_straddle",
+            Self::Discriminant => Self::DiscriminantStraddle,
+            Self::Slope => Self::SlopeStraddle,
+            Self::Cut => Self::CutStraddle,
+            Self::Monotone => Self::MonotoneStraddle,
+            Self::Branch => Self::BranchStraddle,
             // A partner winding that does not settle claims nothing, so
             // it never escalates (`Sweeper::read_windings`).
-            Self::Winds => unreachable!(),
+            _ => unreachable!(),
         }
     }
 }
@@ -1444,7 +1454,7 @@ pub(crate) struct Pass {
 /// **A double root of `Δ` the sweep decided a tangency** (C5): `Δ` turns
 /// once over the cell, monotone either side of a core where its slope
 /// is in band, and the side's clearance ceiling over that core
-/// ([`Ruled::ceiling`]) is decided `Zero` on [`TANGENCY`]. Below zero
+/// ([`Ruled::ceiling`]) is decided `Zero` on [`RulingRead::Tangency`]. Below zero
 /// either side (a maximum), the rulings touch the partner at one point
 /// of the section; above it (a minimum), two arcs of the section cross
 /// there, a node of the section the arcs either side end at (C5: a
@@ -1460,9 +1470,6 @@ pub(crate) struct Touch<T: Real> {
     /// The core's middle, the ruling angle the double meeting is read at.
     pub(crate) phi: f64,
 }
-
-/// The row a double root of `Δ` is decided a tangency on.
-pub(crate) const TANGENCY: &str = "ruling_tangency";
 
 /// **What one sweep read**: the components inside the ball, and how
 /// many loops the discriminant's arcs make before the ball cuts them or
@@ -1889,10 +1896,10 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         let mut crossings = Vec::new();
         for t in self.touches.iter().filter(|t| t.crossing) {
             let past = self.past(V3::at(t.at));
-            match self.reads(Row::Cut, past) {
+            match self.reads(RulingRead::Cut, past) {
                 Some(Reads::Below) => crossings.push(t.phi),
                 Some(Reads::Above) => {}
-                None => return Err(self.escalate(Row::Cut, past)),
+                None => return Err(self.escalate(RulingRead::Cut, past)),
             }
         }
         self.crossings = crossings;
@@ -1986,7 +1993,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// **Which side of zero `reading` is decided on**: its lower end
     /// past the band above, or its upper end past it below. A reading
     /// that straddles zero, or reaches into the band, decides neither.
-    fn reads(&self, row: Row, reading: Iv<T>) -> Option<Reads> {
+    fn reads(&self, row: RulingRead, reading: Iv<T>) -> Option<Reads> {
         if self.positive(row, Margin::of(reading.lo)) {
             Some(Reads::Above)
         } else if self.positive(row, Margin::of(T::zero() - reading.hi)) {
@@ -1996,14 +2003,14 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         }
     }
 
-    fn positive(&self, row: Row, m: Margin<T>) -> bool {
-        matches!(decide(row.name(), m, self.band), Ok(Sign::Positive))
+    fn positive(&self, row: RulingRead, m: Margin<T>) -> bool {
+        matches!(decide(row, m, self.band), Ok(Sign::Positive))
     }
 
     /// The bounds of `reading` straddle the band: its lower end decided
     /// negative and its upper end positive, past both of the band's
     /// edges.
-    fn straddles(&self, row: Row, reading: Iv<T>) -> bool {
+    fn straddles(&self, row: RulingRead, reading: Iv<T>) -> bool {
         self.positive(row, Margin::of(T::zero() - reading.lo))
             && self.positive(row, Margin::of(reading.hi))
     }
@@ -2012,20 +2019,21 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// `reading`: bounds that straddle the band escalate as one straddle
     /// on the row's own straddle row, bounds both `Zero` as a `Zero` no
     /// side passes.
-    fn escalate(&self, row: Row, reading: Iv<T>) -> SweepRefusal {
-        let name = row.name();
+    fn escalate(&self, row: RulingRead, reading: Iv<T>) -> SweepRefusal {
+        let name = row;
         let bound_as = |m: T| decide_reported(name, Margin::of(m), self.band);
         SweepRefusal::Escalated(match (bound_as(reading.lo), bound_as(reading.hi)) {
-            (Err(e), _) | (_, Err(e)) => e,
+            (Err(e), _) | (_, Err(e)) => e.erased(),
             (Ok(lower), Ok(upper)) if lower.sign < upper.sign => {
-                straddle(row.straddle(), lower, upper, self.band)
+                straddle(row.straddle(), lower, upper, self.band).erased()
             }
             (Ok(_), Ok(upper)) if upper.sign == Sign::Zero => {
-                gate_rejection(name, upper, self.band, SizedPass::NonZero)
+                gate_rejection(name, upper, self.band, SizedPass::NonZero).erased()
             }
             (Ok(_), Ok(upper)) => unreachable!(
-                "`{name}` escalated an enclosure decided {:?} at both ends: the sweep \
+                "`{}` escalated an enclosure decided {:?} at both ends: the sweep \
                  escalates only a cell no test settled",
+                name.erased(),
                 upper.sign
             ),
         })
@@ -2033,8 +2041,11 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
 
     /// Whether `Δ`'s side decides at the single angle `phi`.
     fn discriminant_reads(&self, phi: f64) -> bool {
-        self.reads(Row::Discriminant, self.ruled.discriminant(&Cell::at(phi)))
-            .is_some()
+        self.reads(
+            RulingRead::Discriminant,
+            self.ruled.discriminant(&Cell::at(phi)),
+        )
+        .is_some()
     }
 
     /// Whether the ball's side of every meeting at the single angle `phi`
@@ -2042,10 +2053,12 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// does, no leaf ends there.
     fn sides_read(&self, phi: f64) -> bool {
         let at = Cell::at(phi);
-        !self.positive(Row::Discriminant, Margin::of(self.ruled.smooth(&at).lo))
-            || [Sheet::Plus, Sheet::Minus]
-                .into_iter()
-                .all(|sheet| self.reads(Row::Cut, self.side(&at, sheet)).is_some())
+        !self.positive(
+            RulingRead::Discriminant,
+            Margin::of(self.ruled.smooth(&at).lo),
+        ) || [Sheet::Plus, Sheet::Minus]
+            .into_iter()
+            .all(|sheet| self.reads(RulingRead::Cut, self.side(&at, sheet)).is_some())
     }
 
     /// **Where a cell of `Δ` is cut near `at`**, within a cell of `width`:
@@ -2110,9 +2123,9 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     ) -> Result<(), SweepRefusal> {
         let m = self.ruled.discriminant(&cell);
         self.spend();
-        let kind = if self.positive(Row::Discriminant, Margin::of(m.lo)) {
+        let kind = if self.positive(RulingRead::Discriminant, Margin::of(m.lo)) {
             Some(Disc::Positive)
-        } else if self.positive(Row::Discriminant, Margin::of(T::zero() - m.hi)) {
+        } else if self.positive(RulingRead::Discriminant, Margin::of(T::zero() - m.hi)) {
             Some(Disc::Negative)
         } else {
             self.branch(&cell)
@@ -2130,7 +2143,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             return Ok(());
         }
         if self.spent_on(&cell) {
-            return Err(self.escalate(Row::Discriminant, m));
+            return Err(self.escalate(RulingRead::Discriminant, m));
         }
         let at = self
             .cut_at(cell.mid(), cell.width())
@@ -2144,12 +2157,17 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// one simple zero, a branch point.
     fn branch(&self, cell: &Cell<T>) -> Option<Disc> {
         let slope = self.ruled.discriminant_slope(cell);
-        let monotone = self.positive(Row::Slope, Margin::of(slope.lo))
-            || self.positive(Row::Slope, Margin::of(T::zero() - slope.hi));
+        let monotone = self.positive(RulingRead::Slope, Margin::of(slope.lo))
+            || self.positive(RulingRead::Slope, Margin::of(T::zero() - slope.hi));
         if !monotone {
             return None;
         }
-        let end = |phi: f64| self.reads(Row::Discriminant, self.ruled.discriminant(&Cell::at(phi)));
+        let end = |phi: f64| {
+            self.reads(
+                RulingRead::Discriminant,
+                self.ruled.discriminant(&Cell::at(phi)),
+            )
+        };
         match (end(cell.lo), end(cell.hi)) {
             (Some(Reads::Below), Some(Reads::Above)) => Some(Disc::Rise),
             (Some(Reads::Above), Some(Reads::Below)) => Some(Disc::Fall),
@@ -2164,17 +2182,25 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// both ends; the core where the slope is in band found by bisection
     /// and widened by half its width either way; `Δ` monotone from each
     /// end to the core, every piece's slope decided; and the ceiling over
-    /// the core decided on [`TANGENCY`]. `Zero` is the tangency; past it,
+    /// the core decided on [`RulingRead::Tangency`]. `Zero` is the tangency; past it,
     /// or a cell of another shape, is none, and the cell is split; in
     /// band, it escalates.
     fn touch(&mut self, cell: &Cell<T>) -> Result<Option<Touch<T>>, SweepRefusal> {
         if self.ruled.ceiling(&Cell::at(cell.mid())).is_none() {
             return Ok(None);
         }
-        let disc =
-            |phi: f64| self.reads(Row::Discriminant, self.ruled.discriminant(&Cell::at(phi)));
-        let slope =
-            |phi: f64| self.reads(Row::Slope, self.ruled.discriminant_slope(&Cell::at(phi)));
+        let disc = |phi: f64| {
+            self.reads(
+                RulingRead::Discriminant,
+                self.ruled.discriminant(&Cell::at(phi)),
+            )
+        };
+        let slope = |phi: f64| {
+            self.reads(
+                RulingRead::Slope,
+                self.ruled.discriminant_slope(&Cell::at(phi)),
+            )
+        };
         let (left, right, crossing) =
             match (disc(cell.lo), disc(cell.hi), slope(cell.lo), slope(cell.hi)) {
                 (
@@ -2235,7 +2261,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         let Some(ceiling) = self.ruled.ceiling(&core) else {
             return Ok(None);
         };
-        match decide_reported(TANGENCY, Margin::of(ceiling), self.band) {
+        match decide_reported(RulingRead::Tangency, Margin::of(ceiling), self.band) {
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
@@ -2249,7 +2275,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
                 phi: geom::mid_param(a, b),
             })),
             Ok(_) => Ok(None),
-            Err(diag) => Err(SweepRefusal::Escalated(diag)),
+            Err(diag) => Err(SweepRefusal::Escalated(diag.erased())),
         }
     }
 
@@ -2263,7 +2289,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             }
             let cell = Cell::new(lo, hi);
             self.spend();
-            if self.reads(Row::Slope, self.ruled.discriminant_slope(&cell)) == Some(want) {
+            if self.reads(RulingRead::Slope, self.ruled.discriminant_slope(&cell)) == Some(want) {
                 continue;
             }
             if self.spent_on(&cell) {
@@ -2392,9 +2418,9 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             self.spend();
             // An arc with no cell clear of its branch points has no stretch
             // to witness it on: split until it has one.
-            let side = if self.positive(Row::Branch, Margin::of(T::zero() - both.hi)) {
+            let side = if self.positive(RulingRead::Branch, Margin::of(T::zero() - both.hi)) {
                 Some(true)
-            } else if self.positive(Row::Branch, Margin::of(both.lo)) {
+            } else if self.positive(RulingRead::Branch, Margin::of(both.lo)) {
                 Some(false)
             } else {
                 None
@@ -2404,23 +2430,30 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             }
             if self.spent_on(&cell) {
                 return Err(match side {
-                    None => self.escalate(Row::Branch, both),
-                    Some(_) => self.escalate(Row::Discriminant, self.ruled.discriminant(&cell)),
+                    None => self.escalate(RulingRead::Branch, both),
+                    Some(_) => {
+                        self.escalate(RulingRead::Discriminant, self.ruled.discriminant(&cell))
+                    }
                 });
             }
             // Cut where `Δ`'s side decides, off the middle where the zero
             // stands within the band of it.
             let cut = self.cut_at(cell.mid(), cell.width()).and_then(|at| {
-                self.reads(Row::Discriminant, self.ruled.discriminant(&Cell::at(at)))
-                    .map(|reads| (at, reads == Reads::Above))
+                self.reads(
+                    RulingRead::Discriminant,
+                    self.ruled.discriminant(&Cell::at(at)),
+                )
+                .map(|reads| (at, reads == Reads::Above))
             });
             let Some((at, positive)) = cut else {
                 // The branch point placed to within the band of the zero:
                 // where its side of the ball is still undecided, a
                 // boundary within band of it.
                 return Err(match side {
-                    None => self.escalate(Row::Branch, both),
-                    Some(_) => self.escalate(Row::Discriminant, self.ruled.discriminant(&cell)),
+                    None => self.escalate(RulingRead::Branch, both),
+                    Some(_) => {
+                        self.escalate(RulingRead::Discriminant, self.ruled.discriminant(&cell))
+                    }
                 });
             };
             let (l, r) = (Cell::new(cell.lo, at), Cell::new(at, cell.hi));
@@ -2454,7 +2487,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         let at_pass = loop {
             let h = self.side(&cell, Sheet::Plus);
             self.spend();
-            if self.positive(Row::Branch, Margin::of(T::zero() - h.hi)) {
+            if self.positive(RulingRead::Branch, Margin::of(T::zero() - h.hi)) {
                 // The cell's ends are points of the arcs either side,
                 // decided inside with it: an arc between two passes reads
                 // a point even where no leaf lies between them.
@@ -2469,18 +2502,21 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
                     },
                 };
             }
-            if self.positive(Row::Branch, Margin::of(h.lo)) {
+            if self.positive(RulingRead::Branch, Margin::of(h.lo)) {
                 break Event::Side(false, None);
             }
             if self.spent_on(&cell) {
-                return Err(self.escalate(Row::Branch, h));
+                return Err(self.escalate(RulingRead::Branch, h));
             }
             let cut = self.cut_at(cell.mid(), cell.width()).and_then(|at| {
-                self.reads(Row::Discriminant, self.ruled.discriminant(&Cell::at(at)))
-                    .map(|reads| (at, reads))
+                self.reads(
+                    RulingRead::Discriminant,
+                    self.ruled.discriminant(&Cell::at(at)),
+                )
+                .map(|reads| (at, reads))
             });
             let Some((at, reads)) = cut else {
-                return Err(self.escalate(Row::Branch, h));
+                return Err(self.escalate(RulingRead::Branch, h));
             };
             let (l, r) = (Cell::new(cell.lo, at), Cell::new(at, cell.hi));
             if reads == start {
@@ -2523,11 +2559,11 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         let x = self.ruled.meeting(&cell, sheet);
         let h = self.side(&cell, sheet);
         self.spend();
-        if self.positive(Row::Cut, Margin::of(T::zero() - h.hi)) {
+        if self.positive(RulingRead::Cut, Margin::of(T::zero() - h.hi)) {
             out.push(Leaf::Inside(cell));
             return Ok(());
         }
-        if self.positive(Row::Cut, Margin::of(h.lo)) {
+        if self.positive(RulingRead::Cut, Margin::of(h.lo)) {
             out.push(Leaf::Outside(cell));
             return Ok(());
         }
@@ -2536,10 +2572,10 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             return Ok(());
         }
         if self.spent_on(&cell) {
-            return Err(self.escalate(Row::Cut, h));
+            return Err(self.escalate(RulingRead::Cut, h));
         }
         let (l, r) = self.split(&cell, |phi| {
-            self.reads(Row::Cut, self.side(&Cell::at(phi), sheet))
+            self.reads(RulingRead::Cut, self.side(&Cell::at(phi), sheet))
                 .is_some()
         });
         self.leaf(l, sheet, out)?;
@@ -2556,7 +2592,10 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         sheet: Sheet,
         x: V3<T>,
     ) -> Result<Option<Leaf<T>>, SweepRefusal> {
-        if !self.positive(Row::Discriminant, Margin::of(self.ruled.smooth(cell).lo)) {
+        if !self.positive(
+            RulingRead::Discriminant,
+            Margin::of(self.ruled.smooth(cell).lo),
+        ) {
             return Ok(None);
         }
         let dx = self.ruled.velocity(cell, sheet);
@@ -2566,15 +2605,17 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         // `(x − c)·x′` over `|x − c|·|x′|`, the cosine between the sheet's
         // tangent and the ray from the centre, levered by the ruling's.
         let lever = self.ruled.lever();
-        let monotone = self.positive(Row::Monotone, Margin::levered(along.lo / scale, lever))
-            || self.positive(
-                Row::Monotone,
-                Margin::levered((T::zero() - along.hi) / scale, lever),
-            );
+        let monotone = self.positive(
+            RulingRead::Monotone,
+            Margin::levered(along.lo / scale, lever),
+        ) || self.positive(
+            RulingRead::Monotone,
+            Margin::levered((T::zero() - along.hi) / scale, lever),
+        );
         if !monotone {
             return Ok(None);
         }
-        let end = |phi: f64| self.reads(Row::Cut, self.side(&Cell::at(phi), sheet));
+        let end = |phi: f64| self.reads(RulingRead::Cut, self.side(&Cell::at(phi), sheet));
         Ok(match (end(cell.lo), end(cell.hi)) {
             (Some(Reads::Below), Some(Reads::Below)) => Some(Leaf::Inside(*cell)),
             (Some(Reads::Above), Some(Reads::Above)) => Some(Leaf::Outside(*cell)),
@@ -2609,12 +2650,12 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         for _ in 0..SETTLE {
             let mid = geom::mid_param(lo, hi);
             let past = self.side(&Cell::at(mid), sheet);
-            match (self.reads(Row::Cut, past), entering) {
+            match (self.reads(RulingRead::Cut, past), entering) {
                 // Outside at `mid`: the root lies on the inside's side.
                 (Some(Reads::Above), true) | (Some(Reads::Below), false) => lo = mid,
                 (Some(Reads::Above), false) | (Some(Reads::Below), true) => hi = mid,
-                (None, _) if self.straddles(Row::Cut, past) => {
-                    return Err(self.escalate(Row::Cut, past));
+                (None, _) if self.straddles(RulingRead::Cut, past) => {
+                    return Err(self.escalate(RulingRead::Cut, past));
                 }
                 (None, _) => return Ok(at(mid).mid()),
             }
@@ -2686,13 +2727,13 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             for (i, piece) in boxes.iter().enumerate() {
                 let (into, out) = (joint(i), joint(i + 1));
                 let clear = Margin::of(self.clearance(frame, piece.hull(into).hull(out)));
-                if !self.positive(Row::Winds, clear) {
+                if !self.positive(RulingRead::Winds, clear) {
                     unsettled = Some((i, UNCLEARED));
                     break;
                 }
                 let to = frame.azimuth(out.mid()).near(from);
                 let short = Margin::levered(trusted - (to - from).abs(), lever);
-                if !self.positive(Row::Winds, short) {
+                if !self.positive(RulingRead::Winds, short) {
                     unsettled = Some((i, UNTRUSTED));
                     break;
                 }
@@ -2734,7 +2775,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// rounding, and no closing check is read.
     fn whole_turns(&self, total: T, lever: geom_core::Lever<T>) -> Result<bool, &'static str> {
         match decide(
-            Row::Winds.name(),
+            RulingRead::Winds,
             Margin::levered(total.abs() - T::pi(), lever),
             self.band,
         ) {
@@ -2773,8 +2814,11 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             }
             Piece::Branch { rising, .. } => {
                 let cut = off_a_zero(cell.mid(), cell.width()).find_map(|at| {
-                    self.reads(Row::Discriminant, self.ruled.discriminant(&Cell::at(at)))
-                        .map(|reads| (at, reads == Reads::Above))
+                    self.reads(
+                        RulingRead::Discriminant,
+                        self.ruled.discriminant(&Cell::at(at)),
+                    )
+                    .map(|reads| (at, reads == Reads::Above))
                 });
                 let Some((at, positive)) = cut else {
                     return Err(UNCUT);
