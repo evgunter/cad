@@ -764,7 +764,10 @@ surface run on. It is refined until it answers.
 - *Split*, where a smaller cell could show either. Where none could, it
   refuses at once, and names the reading that it lacks. More budget
   would not help. The budget stops the rest: a touch from one side away
-  from both boundaries, and a crossing no deeper than the band.
+  from both boundaries, a crossing no deeper than the band, and some valid
+  pairs that open at a shallow angle from a vertex they share alone. *Not
+  yet*: a reading of the cells beside such a vertex
+  (`work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`).
 
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.

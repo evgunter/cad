@@ -45,6 +45,14 @@ plate, opening at 5°, 2.8° and 0.5°, hold at 1e-6 in at most 199 splits. The 
 and the oblique floor of a rod less a crossing one, cut off at 5° and 2.8°, hold
 too.
 
+**A wider narrow cell trades one cost for the other.** The ask reaches the band's
+width from the vertex. Reaching 0.027 instead, at ε 1e-6, the posed pairs at
+0.026, 0.018 and 0.01 rad are refused within one split, and those at 0.5 and
+0.0873 rad and all the leaning bosses and holes still hold. But it would refuse
+a valid pair that the walk does part: the wall and the oblique floor of that rod
+read no at 0.018 (ε 1e-6) and at 0.027 (ε 1e-9). So the band's width stays: it
+spends time on pairs that are refused in any case, and refuses none that hold.
+
 ## What a fix needs
 
 A reading of the cells beside the vertex. One that would serve: certify the pair

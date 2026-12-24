@@ -25677,45 +25677,26 @@ fn grown_to_arc(
 /// **Whether cells the band's width about the vertex `v` are parted where
 /// this pair is refused as stuck together** ([`stuck_together`]).
 ///
-/// That refusal says no split reaches a certificate, and it is argued from
-/// the first-order separators. The order-two reading off a curved carrier
-/// ([`tangent_at`]) is none of them: it encloses the bend over the whole
-/// cell, so a wide cell may leave undecided what a narrow one decides. Here
-/// the narrow cell is asked before the pair is refused.
+/// That refusal is argued from the first-order separators. The order-two
+/// reading off a curved carrier ([`tangent_at`]) encloses the bend over the
+/// whole cell, so a wide cell may leave undecided what a narrow one decides.
 ///
-/// **It certifies nothing.** Its one use is to split a pair that would be
-/// refused ([`departure`]), and the pair is then read as any
-/// split one is: it is asked whether the two faces are one sphere's chart
-/// (`clearance`'s `one_sphere`) and whether the cells cross
-/// ([`shown_to_cross`]), and its halves are read by the certificate. A wrong
-/// no refuses the pair, as it was before.
+/// **It certifies nothing.** A pair of cells it answers yes to is split
+/// ([`departure`]) and read as any split pair is.
 ///
-/// **A yes does not say the walk will part the two faces**: beside the
-/// vertex, distance alone parts them, and where they open at a shallow angle
-/// they are in the band of each other farther out than the cells at the vertex
-/// certify. The walk then ends at its pair budget
-/// (`work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`).
+/// - **A yes** says that this cell is certified, and not that the walk will
+///   part the two faces. Beside the vertex, distance alone parts them, and two
+///   that open at a shallow angle are in the band of each other farther out
+///   than the cells at the vertex certify. The walk then ends at its pair
+///   budget
+///   (`work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`).
+/// - **A no** says that this cell is not certified, and not that none is. The
+///   pair is refused, as it would be without the ask.
 ///
-/// **A no says that this cell is not certified, and not that none is.** Every
-/// separator levers its sine at the pair's own extent ([`extent_of`]), which
-/// no cell's size enters, so a sine that reads zero there reads zero in every
-/// cell. A sine past the band may still be read by none: a face's next edge at
-/// the vertex is read in [`STRIPS`] pieces of its whole span, whatever the
-/// cell, so how shallow an opening is read turns on how long that edge is. The
-/// unit disc of the rows below is read off the wall at 0.01 rad and not at
-/// 0.007, a sine 700,000 times the band at ε 1e-9.
-///
-/// It is asked once of each pair the walk would otherwise refuse, and
-/// [`first_order`] does not ask it again. Each cell reaches the band's width
-/// from `v` along each axis of its chart, read as a parameter: radians on a
-/// cylinder's turn, metres along its axis. That is a choice of a narrow cell
-/// and claims nothing. It need lie in neither cell of the pair, nor be one the
-/// walk will reach.
-///
-/// **A shared edge has the same shape and is not asked** ([`end_exit`],
-/// [`stuck_at_edge`]): a face stuck at a wedge-0/2π edge refuses the pair at
-/// once, by the same argument, and there too a smaller cell may decide what
-/// this one does not. No body is known refused for it.
+/// It is asked of every pair of cells stuck together so, at each depth of the
+/// walk. Its cells reach the band's width from `v` along each axis of their
+/// charts, read as a parameter: a choice, which claims nothing. They need lie
+/// in neither cell of the pair.
 fn parted_in_a_smaller(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -25740,33 +25721,27 @@ fn parted_in_a_smaller(
 
 /// **The face's vertex `v` in its chart**, on the copy nearest the cell: the
 /// end there of an edge the face runs once. `None` where the chart collapses
-/// a line to the vertex, a cone's apex or a sphere's pole: there each edge
-/// ends at a place of its own on that line, and none of them is the cell's.
+/// a line to the vertex ([`Boundary::collapsed`]), a cone's apex or a sphere's
+/// pole: there each edge ends at a place of its own on that line, and none of
+/// them is the cell's.
 fn chart_point_at(p: &Piece<'_>, v: VertexKey, band: Band) -> Option<[f64; 2]> {
+    if p.boundary.collapsed().contains(&v) {
+        return None;
+    }
     let to = [p.u, p.v].map(|(l, h)| at(geom::mid_param(l, h)));
-    p.boundary
-        .edges
-        .iter()
-        .find_map(|r| {
-            let [u] = r.uses.as_slice() else {
-                return None;
-            };
-            let c = if is_curved(p.surface, r) {
-                let (_, t, _) = end_param(r, v)?;
-                chart_curve(p.surface, r, u, band)?.at(t)
-            } else {
-                let (_, [near, _]) = straight(p.surface, r, v)?;
-                [near.x, near.y]
-            };
-            Some(shifted(c, turns_to(periodic_axes(p.surface), c, to)).map(mid))
-        })
-        .filter(|&[u, w]| {
-            let jet = p.surface.point_jet(u, w);
-            [jet.du, jet.dv]
-                .map(|d| certified_lo(d.norm()))
-                .iter()
-                .all(|&d| d > 0.0)
-        })
+    p.boundary.edges.iter().find_map(|r| {
+        let [u] = r.uses.as_slice() else {
+            return None;
+        };
+        let c = if is_curved(p.surface, r) {
+            let (_, t, _) = end_param(r, v)?;
+            chart_curve(p.surface, r, u, band)?.at(t)
+        } else {
+            let (_, [near, _]) = straight(p.surface, r, v)?;
+            [near.x, near.y]
+        };
+        Some(shifted(c, turns_to(periodic_axes(p.surface), c, to)).map(mid))
+    })
 }
 
 /// **A corner that opens within the band at every lever a pair below it
@@ -28302,23 +28277,22 @@ pub(crate) fn pencil_plane_read(
 /// it is stuck along, any vertex of a face stuck whole), or a shared
 /// edge the pair is near that each is stuck along.
 ///
-/// With such a point the sub-pair holding it on both sides exists at
-/// every depth and both its parts are stuck there again, so no split
-/// reaches a certificate and the walk would refuse at its depth floor.
-/// Without one, a split parts what the two are stuck at: a part that has
-/// shed its vertex may be presented, and the other's carrier then signs
-/// it. So this is a cost guard that refuses what the depth floor would, for
-/// every separator of first order,
-/// PROVIDED each part's locus is true: every cell of the face near it is
-/// unpresented against this partner, or presented and signed by no arm
-/// left ([`Stuck`]). A curve read on past a vertex the pair shares alone may be
-/// signed by the other's surface at order two ([`tangent_at`]): off a plane its
-/// bend is decided over every cell that reads it, short of a quarter turn, and
-/// off a curved surface a smaller cell may decide what this one does not. So at
-/// a vertex the pair shares alone [`departure`] asks a narrow cell before it
-/// takes this refusal ([`parted_in_a_smaller`]).
-/// A locus that is too large refuses a pair a split
-/// would decide; one too small costs the walk.
+/// **A yes says no split reaches a certificate of first order.** The sub-pair
+/// holding that point on both sides exists at every depth, and both its parts
+/// are stuck there again, so the walk would refuse at its depth floor. It is a
+/// cost guard, PROVIDED each part's locus is true: every cell of the face near
+/// it is unpresented against this partner, or presented and signed by no arm
+/// left ([`Stuck`]). A locus that is too large refuses a pair a split would
+/// decide; one too small costs the walk. Without a common point, a split parts
+/// what the two are stuck at: a part that has shed its vertex may be
+/// presented, and the other's carrier then signs it.
+///
+/// **The one exception is the order-two reading** of a curve read on past a
+/// vertex the pair shares alone, off the other's surface ([`tangent_at`]). Off
+/// a plane its bend is decided over every cell that reads it, short of a
+/// quarter turn. Off a curved surface a smaller cell may decide what this one
+/// does not, so there [`departure`] asks a narrow cell before it takes the
+/// refusal ([`parted_in_a_smaller`]).
 ///
 /// **Two arms are asked of a pair stuck together** ([`first_order`]), each
 /// resting on its own argument and not on the loci: the tied-vertex arm,
