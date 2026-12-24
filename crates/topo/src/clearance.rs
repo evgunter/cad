@@ -4512,7 +4512,7 @@ fn coincidence<T: Real>(
     let (start, mut p, mut q) = best?;
     let clamp = |(u, v): (f64, f64), c: Cell| (u.clamp(c.u.0, c.u.1), v.clamp(c.v.0, c.v.1));
     let mut gap = start;
-    for _ in 0..32 {
+    for _ in { static C: geom_core::capscale::Cap = geom_core::capscale::Cap::new("clearance::coincidence", 32); C.along(0..C.get() as usize) } {
         let (pa, au, av) = jet(&x.surface, p);
         let (pb, bu, bv) = jet(&y.surface, q);
         let f = pa - pb;

@@ -4234,8 +4234,14 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
     wall: &NurbsSurface<T>,
     band: Band,
 ) -> Result<NurbsCurve2<f64>, PcurveCertifyError> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("carrier_image", &(carrier,&params,wall,band)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<NurbsCurve2<f64>, PcurveCertifyError> = (move || -> Result<NurbsCurve2<f64>, PcurveCertifyError> {
     crate::carrier_image::carrier_image(carrier, params, wall, band)
         .map_err(crate::carrier_image::ImageRefusal::into_lane)
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// The image's refusal, in the mint's vocabulary
@@ -5811,6 +5817,9 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("M_pcurve_fitted_bound", &(carrier,image,(&t0,&t1),band)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<T, PcurveCertifyError> = (move || -> Result<T, PcurveCertifyError> {
     // The bound is over the image's domain, so the edge's interval must
     // lie inside it, for every carrier kind. Nothing upstream says so of
     // a spline: its evaluation clamps at its knot domain, so an edge's
@@ -5934,6 +5943,9 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
     // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — fitted_lane: a
     //   fitted image's envelope, a hull bound held as T in PcurveCertificate::envelope
     Ok(T::from_computed(bound))
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// The hull limb's refusal, reduced to the parts this module's closed

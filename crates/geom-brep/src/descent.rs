@@ -144,16 +144,26 @@ impl<T> Descent<T> {
 pub(crate) struct Work {
     budget: usize,
     spent: usize,
+    cap: Option<&'static geom_core::capscale::Cap>,
 }
 
 impl Work {
     /// A budget of `budget` units, none spent.
     pub(crate) const fn new(budget: usize) -> Self {
-        Self { budget, spent: 0 }
+        Self { budget, spent: 0, cap: None }
+    }
+
+    /// The budget, its spending recorded against `cap`.
+    pub(crate) const fn of(mut self, cap: &'static geom_core::capscale::Cap) -> Self {
+        self.cap = Some(cap);
+        self
     }
 
     /// Whether a round costing `cost` fits in what is left.
     pub(crate) fn admits(&self, cost: usize) -> bool {
+        if let Some(cap) = self.cap {
+            cap.spent(self.spent.saturating_add(cost) as u64);
+        }
         self.spent.saturating_add(cost) <= self.budget
     }
 

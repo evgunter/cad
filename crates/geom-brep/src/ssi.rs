@@ -4533,7 +4533,13 @@ pub fn plane_nurbs_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<f64>("plane_nurbs_ssi", &(plane,wall,&domain,band)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<SsiOutcome, SsiError> = (move || -> Result<SsiOutcome, SsiError> {
     plane_nurbs_ssi_within(plane, wall, domain, band, SSI_MAX_STEPS)
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// [`plane_nurbs_ssi`] under a step budget of `max_steps` a branch.

@@ -2037,7 +2037,13 @@ pub fn loft_profiles<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("loft", &(sections,v_degree,tol)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<Lofted<T>, LoftError> = (move || -> Result<Lofted<T>, LoftError> {
     loft_profiles_construction(sections, v_degree, tol)?.leaf(tol)
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// **[`loft_profiles`] before its finish**: the built body in construction

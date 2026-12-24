@@ -1669,7 +1669,13 @@ pub fn shell<F: crate::FinishedBody>(
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("shell", &(body.body(),&thickness,tol)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<Shelled<F::Scalar>, ShellError<F::Scalar>> = (move || -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>> {
     shell_open(body, thickness, &[], tol)
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored

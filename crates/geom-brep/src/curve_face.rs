@@ -391,12 +391,18 @@ pub fn located_stretched<T: geom::StoresFoot>(
     lone: &[Point3<T>],
     band: Band,
 ) -> Located<T> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("curve_boundary", &(span,edges,lone,band)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Located<T> = (move || -> Located<T> {
     let mut pass = pass(span, edges, lone, band, true);
     for i in 0..pass.reading.meetings.len() {
         let m = pass.reading.meetings[i];
         pass.reading.meetings[i].stretch = Some(stretch::stretch(span, edges, lone, &m, band));
     }
     pass
+    })();
+    if let Some(d) = __door { d.leave(true, &__r); }
+    __r
 }
 
 impl<T: Decide> Located<T> {

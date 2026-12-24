@@ -21,6 +21,7 @@
 extern crate self as geom_core;
 pub mod arc;
 pub mod bisect;
+pub mod capscale;
 pub mod bit_identity;
 pub mod certify_half;
 pub mod constant;

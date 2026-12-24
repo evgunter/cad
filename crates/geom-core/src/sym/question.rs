@@ -37,10 +37,12 @@ use crate::real::ProvedZero;
 /// zero by identity is a difference of two short forms. No row holds
 /// the budget against the document corpus: that measurement needs the
 /// documents, which live above this crate.
-pub(super) const BUDGET: SymBudget = SymBudget {
-    max_terms: 64,
+static QT: crate::capscale::Cap = crate::capscale::Cap::new("sym/question::max_terms", 64);
+#[allow(non_snake_case)]
+pub(super) fn BUDGET() -> SymBudget { SymBudget {
+    max_terms: QT.get() as usize,
     max_degree: 128,
-};
+}}
 
 /// The shipped algebra. The three rules that read a value are named off,
 /// a second guard behind the first: an ask's state has nothing for them
@@ -66,7 +68,7 @@ impl crate::real::expression_seal::Sealed for SymId {}
 impl crate::real::Expression for SymId {
     /// `None` outside a session: there is no graph to read.
     fn proves_zero(self) -> Option<ProvedZero> {
-        asked(self, BUDGET, RETRY).then(ProvedZero::by_the_tier)
+        asked(self, BUDGET(), RETRY).then(ProvedZero::by_the_tier)
     }
 }
 
@@ -327,7 +329,7 @@ mod tests {
                     .collect::<Vec<_>>()
             })
         };
-        let (small, large) = (at(BUDGET), at(shipped()));
+        let (small, large) = (at(BUDGET()), at(shipped()));
         let two_spellings = 1;
         for (k, (s, l)) in small.iter().zip(&large).enumerate() {
             if k == two_spellings {

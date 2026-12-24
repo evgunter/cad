@@ -488,10 +488,16 @@ pub fn meet<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("curve_meet", &(a,b,band)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<Meetings<T>, MeetRefusal<T>> = (move || -> Result<Meetings<T>, MeetRefusal<T>> {
     match method(a.carrier().kind(), b.carrier().kind()) {
         Method::Closed(arm) => closed(arm, a, b, band),
         Method::Walk => walk::meet(a, b, band),
     }
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// [`meet`] for a closed-form arm. The ends come first, so the pose

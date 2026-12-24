@@ -69,13 +69,14 @@ pub struct Exhausted;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
     left: usize,
+    cap: Option<(usize, &'static crate::capscale::Cap)>,
 }
 
 impl Budget {
     /// A wall of `pieces` reads.
     #[must_use]
     pub const fn new(pieces: usize) -> Self {
-        Self { left: pieces }
+        Self { left: pieces, cap: None }
     }
 
     /// **The reads a walk capped at `halvings` halvings in all can
@@ -98,6 +99,13 @@ impl Budget {
             None => usize::MAX,
         };
         Self::new(roots.saturating_mul(tree))
+    }
+
+    /// The budget, its spending recorded against `cap`.
+    #[must_use]
+    pub const fn of(mut self, cap: &'static crate::capscale::Cap) -> Self {
+        self.cap = Some((self.left, cap));
+        self
     }
 
     /// The reads left; a fresh budget's size.
@@ -168,6 +176,9 @@ fn walk<P, R>(
 ) -> Result<Option<R>, Exhausted> {
     let mut due: VecDeque<P> = roots.into_iter().collect();
     while let Some(piece) = due.pop_front() {
+        if let Some((of, cap)) = budget.cap {
+            cap.spent((of - budget.left + 1) as u64);
+        }
         if budget.left == 0 {
             return Err(Exhausted);
         }

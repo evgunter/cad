@@ -1464,6 +1464,9 @@ pub fn split<F: crate::FinishedBody>(
 where
     F::Scalar: geom_core::Decide,
 {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("split", &(operand.body(),plane,tol)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<SplitResult<F::Scalar>, SplitError> = (move || -> Result<SplitResult<F::Scalar>, SplitError> {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
     let records = crate::FinishedBody::records(operand);
     // The pipeline reads the operand as one solid; its pieces are kept
@@ -1573,6 +1576,9 @@ where
         naming,
         coincidences,
     })
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// **The operand's solids**, for an operand holding two or more: the

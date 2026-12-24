@@ -29,7 +29,7 @@ pub fn min_norm_point_iterates(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
     let mut w = vec![1.0];
     let mut x = points[first];
     let mut out = vec![x];
-    for _ in 0..64 {
+    for _ in { static C: crate::capscale::Cap = crate::capscale::Cap::new("min_norm::major", 64); C.along(0..C.get() as usize) } {
         let Some(j) =
             (0..points.len()).min_by(|&a, &b| dot(&points[a], &x).total_cmp(&dot(&points[b], &x)))
         else {
@@ -43,7 +43,7 @@ pub fn min_norm_point_iterates(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
         w.push(0.0);
         // Minor cycles: move toward the corral's affine minimizer,
         // dropping the points whose weight it drives to zero.
-        for _ in 0..8 {
+        for _ in { static C: crate::capscale::Cap = crate::capscale::Cap::new("min_norm::minor", 8); C.along(0..C.get() as usize) } {
             let Some(lambda) = affine_minimizer(points, &set) else {
                 break;
             };

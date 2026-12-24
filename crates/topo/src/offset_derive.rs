@@ -1241,6 +1241,9 @@ pub fn section_near<T: geom::StoresFoot>(
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("offset_section_near", &(&lane,&seed,&region,&extent,&band,)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> = (move || -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
     let unlaned = SectionVerdict::Unsupported {
         what: "a spline wall's section has no lane at this scalar",
     };
@@ -1258,6 +1261,9 @@ pub fn section_near<T: geom::StoresFoot>(
         Err(Some(escalated)) => Err(escalated),
         Err(None) => Ok(Err(unlaned)),
     }
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// **The root of `surface` along `carrier` nearest `seed`**, at `f64`:
@@ -1884,7 +1890,7 @@ fn bisect(
     if phi(b) == 0.0 {
         return b;
     }
-    for _ in 0..64 {
+    for _ in { static C: geom_core::capscale::Cap = geom_core::capscale::Cap::new("offset_derive::bisect", 64); C.along(0..C.get() as usize) } {
         let m = geom::mid_param(a, b);
         if m <= a || m >= b {
             break;

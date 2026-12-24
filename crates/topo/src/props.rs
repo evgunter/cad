@@ -641,7 +641,13 @@ pub fn mass_properties<F: crate::FinishedBody>(
 where
     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
 {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("M_mass", &(body.body(),tol,&question)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<MassMeasurement<F::Scalar>, MassPropsError> = (move || -> Result<MassMeasurement<F::Scalar>, MassPropsError> {
     measure_body(body, tol, question)
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 pub(crate) use raw_door::{

@@ -56,11 +56,17 @@ use crate::spline::SpanLocate;
 ///
 /// `Copy`, because the handle is an id and evaluation code is
 /// arithmetic-dense (the same reason [`Real`] demands it).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Sym<T> {
     value: T,
     node: SymId,
     rests: Rests,
+}
+
+impl<T: core::fmt::Debug> core::fmt::Debug for Sym<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "Sym({:?}, {:?})", self.value, self.node)
+    }
 }
 
 /// **Which posed reading a [`SymOp::Reading`] node is**: its payload.

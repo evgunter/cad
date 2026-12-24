@@ -1895,9 +1895,15 @@ pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     d: T,
     tol: Tol,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("replace_faces_offset", &(&body,&faces,&d,&tol,)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<OffsetOutcome, ReplaceFaceError<T>> = (move || -> Result<OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
     let joins = replace_faces_offset_staged(body, faces, d, tol, true)?;
     Ok(OffsetOutcome::of(source, joins))
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// **Each boundary edge's planned verdict** for moving one non-cone

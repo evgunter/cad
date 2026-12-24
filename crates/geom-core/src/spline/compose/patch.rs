@@ -771,7 +771,7 @@ fn frank_wolfe_iterates(points: &[[f64; 3]], start: [f64; 3]) -> Vec<[f64; 3]> {
     let dot = |p: &[f64; 3], q: &[f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
     let mut x = start;
     let mut out = Vec::new();
-    for _ in 0..64 {
+    for _ in { static C: crate::capscale::Cap = crate::capscale::Cap::new("compose/patch::frank_wolfe", 64); C.along(0..C.get() as usize) } {
         if !x.iter().all(|v| v.is_finite()) || dot(&x, &x) == 0.0 {
             break;
         }

@@ -245,7 +245,7 @@ fn monotone_roots(
 /// (`negative_at_a` its sign at `a`), to the last bit `f64` can place,
 /// in at most 200 halvings.
 fn bisect(g: &impl Fn(f64) -> f64, mut a: f64, mut b: f64, negative_at_a: bool) -> f64 {
-    for _ in 0..200 {
+    for _ in { static C: geom_core::capscale::Cap = geom_core::capscale::Cap::new("line_incidence::bisect", 200); C.along(0..C.get() as usize) } {
         let m = geom::bracket_mid((a, b));
         if m <= a || m >= b {
             return m;

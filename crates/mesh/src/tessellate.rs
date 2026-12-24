@@ -222,7 +222,13 @@ pub fn tessellate_with(
     tol: Tol,
     memo: &mut PatchMemo,
 ) -> Result<Tessellation, TessellateError> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<f64>("tessellate", &(body,chordal,tol)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<Tessellation, TessellateError> = (move || -> Result<Tessellation, TessellateError> {
     tessellate_impl(body, chordal, tol, Some(memo)).map(|(mesh, keys)| Tessellation { mesh, keys })
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// Which lane a face takes — the dispatch, named so the memo key can

@@ -451,6 +451,9 @@ impl<T: StoresCrossing> Place<T> {
         surface: &Surface<T>,
         band: Band,
     ) -> Result<Stored<T>, StoreRefusal> {
+        let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("crossing_stored", &(self,span,surface,band)) } else { None };
+        #[allow(clippy::redundant_closure_call)]
+        let __r: Result<Stored<T>, StoreRefusal> = (move || -> Result<Stored<T>, StoreRefusal> {
         match self {
             Self::Solved { t, point } => Ok(Stored::solved(*t, *point)),
             Self::Proposed(found) => {
@@ -462,6 +465,9 @@ impl<T: StoresCrossing> Place<T> {
                 })
             }
         }
+        })();
+        if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+        __r
     }
 }
 

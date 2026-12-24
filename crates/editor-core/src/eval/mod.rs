@@ -7434,6 +7434,12 @@ where
         None => record,
     };
     let step = recorded(id, step, record);
+    if geom_core::capscale::on() && !step.reused && let NodeResult::Ok(v) = &step.result {
+        let door = if matches!(v.payload, ValuePayload::Measure { .. }) { "M_node" } else { "node" };
+        if let Some(d) = geom_core::capscale::enter::<T>(door, &(id, at, &v.content_key, tol)) {
+            d.leave(true, &(&v.payload, &v.coincidences));
+        }
+    }
     // A result this leaf computed for the drive's store goes there with
     // its record (`store::Pending::settle`).
     if let Some(pending) = claim {

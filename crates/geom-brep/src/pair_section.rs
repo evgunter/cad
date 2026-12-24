@@ -1628,6 +1628,9 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("pair_section", &(a,b,&region,lane.is_some(),band)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<SectionRead<T>, SectionError> = (move || -> Result<SectionRead<T>, SectionError> {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
     let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
@@ -1722,6 +1725,9 @@ pub fn pair_section<T: Decide>(
             why: route(ka, kb).note,
         })),
     }
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// Which side of a cone pair the cone stands on, `ka` the first kind.
@@ -1802,7 +1808,13 @@ pub fn spline_pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<T>("spline_pair_section", &(a,b,lane.is_some(),band)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<PairSection<T>, SectionError> = (move || -> Result<PairSection<T>, SectionError> {
     spline_pair::classified(a, b, known, lane, band)
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// **Whether the value builds the section of kinds `a` and `b` by

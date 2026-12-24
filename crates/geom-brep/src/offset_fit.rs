@@ -1088,6 +1088,9 @@ pub fn fit_offset_at(
     tolerance: f64,
     band: Band,
 ) -> Result<(NurbsSurface<f64>, FitRecord), OffsetFitError> {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<f64>("offset_fit", &(base,d,tolerance,band)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<(NurbsSurface<f64>, FitRecord), OffsetFitError> = (move || -> Result<(NurbsSurface<f64>, FitRecord), OffsetFitError> {
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     if !d.is_finite() || d == 0.0 || !(tolerance > 0.0) || !tolerance.is_finite() {
         return Err(OffsetFitError::InvalidRequest { d, tolerance });
@@ -1126,6 +1129,9 @@ pub fn fit_offset_at(
             rounds: round as u32,
         },
     ))
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// The refinement loop `fit_offset_at` runs from the seed schedule

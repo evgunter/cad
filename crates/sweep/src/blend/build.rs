@@ -166,10 +166,16 @@ pub fn fillet_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
 where
     F::Scalar: Bounds,
 {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("fillet", &(body.body(),meets.iter().map(|&m|{let m:Meet=m.into();format!("{m:?}")}).collect::<Vec<_>>(),&radius,tol)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<Filleted<F::Scalar>, BlendRefusal> = (move || -> Result<Filleted<F::Scalar>, BlendRefusal> {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
     shown_at_the_door(BlendKind::Fillet, radius, |radius| {
         fillet_edges_inner(body, &meets, radius, tol)
     })
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// **A blend door's one run, and a size it builds where that is refused**:
@@ -692,10 +698,16 @@ pub fn chamfer_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
 where
     F::Scalar: Bounds,
 {
+    let __door = if geom_core::capscale::on() { geom_core::capscale::enter::<F::Scalar>("chamfer", &(body.body(),meets.iter().map(|&m|{let m:Meet=m.into();format!("{m:?}")}).collect::<Vec<_>>(),&distance,tol)) } else { None };
+    #[allow(clippy::redundant_closure_call)]
+    let __r: Result<Chamfered<F::Scalar>, BlendRefusal> = (move || -> Result<Chamfered<F::Scalar>, BlendRefusal> {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
     shown_at_the_door(BlendKind::Chamfer, distance, |distance| {
         chamfer_edges_inner(body, &meets, distance, tol)
     })
+    })();
+    if let Some(d) = __door { d.leave(__r.is_ok(), &__r); }
+    __r
 }
 
 /// [`chamfer_edges`] behind the door: the whole request, refusing
