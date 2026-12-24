@@ -835,6 +835,7 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
         (
             "JunctionCusp",
             P::JunctionCusp {
+                bound: None,
                 margin: l(1e-12),
                 arm: l(0.5),
             },

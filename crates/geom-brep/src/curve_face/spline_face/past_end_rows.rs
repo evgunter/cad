@@ -11,6 +11,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface};
+use geom_core::k_stats::Wanting;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -176,7 +177,8 @@ fn the_next_span_meets_the_crossing_on_the_boundary() {
 /// **The decision itself**, cell by cell: a box wholly past an end
 /// settles only where its carrier is decided past the band of THAT end's
 /// point; within the band of it, straddling an end, or inside the span,
-/// it does not.
+/// it does not. One past an end and not shown past its band leaves the
+/// reading, which a refusal of the box rests on.
 #[test]
 fn a_box_past_an_end_settles_only_past_the_band_of_that_ends_point() {
     let (curve, chart) = (arc(), flat());
@@ -219,7 +221,11 @@ fn a_box_past_an_end_settles_only_past_the_band_of_that_ends_point() {
         ("inside the span", cell((a + far, a + far + side)), false),
     ];
     for (what, x, settles) in cases {
-        assert_eq!(pair.past_an_end(x, span, band()), settles, "{what}: {x:?}");
+        let mut wanting = Wanting::default();
+        let past = pair.past_an_end(x, span, band(), &mut wanting);
+        assert_eq!(past, settles, "{what}: {x:?}");
+        let undecided = what.starts_with("within the band");
+        assert_eq!(wanting.undecided().is_some(), undecided, "{what}: {x:?}");
     }
 }
 

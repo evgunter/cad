@@ -18,10 +18,11 @@
 use crate::fixture;
 
 use editor_core::stackup::{Chamber, SensitivityOutcome, sensitivities};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram,
     MeasurePrimitive, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, UnitSym,
-    ValuePayload, VarName, evaluate,
+    ValuePayload, VarName,
 };
 use geom_core::Tol;
 

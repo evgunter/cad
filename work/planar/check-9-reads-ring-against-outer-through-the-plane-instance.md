@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P1
 cost: H
-blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms]
+blocked_on: [the-plane-instance-refuses-plain-crossings-at-interval-and-a-fine-band]
 ---
 
 

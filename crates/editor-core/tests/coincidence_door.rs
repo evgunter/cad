@@ -1451,7 +1451,7 @@ fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
         )
         .expect("the door reads no value");
     let id = applied.record.minted.expect("the insert mints the profile");
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &applied.doc,
         None,
         &editor_core::CancelToken::new(),
@@ -1658,7 +1658,7 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
     // dial asks for another: `TERMS=<n>` a budget, `NORETRY` no ladder.
     let dialled = std::env::var_os("TERMS").is_some() || std::env::var_os("NORETRY").is_some();
     let body = |opts: &editor_core::EvalOptions| {
-        let ev: Evaluation<Sym<f64>> = editor_core::evaluate(
+        let ev: Evaluation<Sym<f64>> = editor_core::test_support::evaluate(
             doc,
             None,
             &editor_core::CancelToken::new(),
@@ -2257,7 +2257,7 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
         ))),
         ..editor_core::EvalOptions::default()
     };
-    let ev: Evaluation<geom_core::Sym<f64>> = editor_core::evaluate(
+    let ev: Evaluation<geom_core::Sym<f64>> = editor_core::test_support::evaluate(
         &doc,
         None,
         &editor_core::CancelToken::new(),
@@ -2551,7 +2551,7 @@ fn fusions(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 /// **Two pierces one ring serves are an unproven vertex fusion.** The
 /// blocks' touching edges pierce the plate's top at (1.5, 1, 1), the
 /// second block's [`pierce_gap`] off the first's along x: two vertices of the
-/// blocks' union on two point keys, one point by `topo::ContainRead::Vertex`
+/// blocks' union on two point keys, one point by `topo::BooleanOpsRead::OneVertex`
 /// and not bit for bit. The plate's top mints one ring for both
 /// (`topo` `vtxfac::mint_ring`), and the intersection keeps both pierces
 /// as two vertices. It records the decision: one `VertexFusion`
@@ -3827,7 +3827,7 @@ fn measure_the_stage6_axis_identities() {
             ..editor_core::EvalOptions::default()
         };
         coincide::with_replay_session(opts, |opts| {
-            let ev: Evaluation<S> = editor_core::evaluate(
+            let ev: Evaluation<S> = editor_core::test_support::evaluate(
                 doc,
                 None,
                 &editor_core::CancelToken::new(),
@@ -4010,7 +4010,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
             editor_core::BodyRead::plain(Operand::output(instance, 0)),
         ]),
     });
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &r.doc,
         None,
         &editor_core::CancelToken::new(),
@@ -4514,7 +4514,7 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
             ..EvalOptions::default()
         };
         coincide::with_replay_session(opts, |opts| {
-            let ev: Evaluation<S> = editor_core::evaluate(
+            let ev: Evaluation<S> = editor_core::test_support::evaluate(
                 doc,
                 None,
                 &editor_core::CancelToken::new(),

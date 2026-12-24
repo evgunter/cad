@@ -2,11 +2,11 @@
 id: the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam
 kind: issue
 title: The loft door builds bodies with a mixed dihedral along a ruled seam, which tier 3 refuses
-status: open
+status: dispatched
 opened: 2026-12-14
 priority: P1
 cost: H
-design: true
+branch: loftmatch/turning-seam-build
 ---
 
 
@@ -125,3 +125,66 @@ dump
 ```
 
 Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
+
+**Radius 0.7 no longer avoids it** (2026-12-24, PR 10499's lane).
+`three_sections_of_different_counts_come_to_one`, with its hexagon at 0.7 as
+written, fails on main at `d29b9aae7` (`:801`): the order rectangle, circle,
+hexagon, drawn as outlines and followed as worded, is refused at rest, with
+four edges convex on one side and concave on the other. So the statement
+above that every order builds at 0.7 is false there. The row is in the slow
+set. The cause is unknown and it is not bisected.
+
+**Square to round to square at v-degree 2 refuses here** (2026-12-24, from
+both reviews of PR 10667, matched by struts): "along an edge, the faces
+meet at a corner at sample 3 and smoothly at sample 4 … too near to
+classify", six times. Round to square to round at v-degree 2 builds, and so
+does square to round to square at v-degree 1, unless the circle touches the
+square's sides. Measured the same day: its seams do not change. They lie
+flat at the middle section and come back to the same side, so no vertex
+belongs there, and what it waits on is
+`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`.
+
+## Weighed (2026-12-24)
+
+Ev approved it the same day (PR 10571). Two designers, one round, and a throwaway kernel probe. They agree, and
+what they agree on is in DESIGN `[topology.conventions]` ("An edge ends
+where…") and geom-brep's C7 ("A crease changes sign at a vertex…"). The
+reports are on the branch `analysis/design-fork/loft-mixed-seam`.
+
+**Three things can happen where the sign changes.** With `a` and `b` the
+derivatives round the section of the wall arriving at the strut and the
+wall leaving it: `a` and `b` point the same way (flat), opposite ways
+(fold), or one is zero (pinch). The 40 × 30 rectangle to a radius 8 circle
+of four arcs, 10 mm apart, by the angle of the circle's first joint, on
+the kernel's own walls:
+
+| | -30° (flat) | 0° (pinch) | 45° (fold) |
+|---|---|---|---|
+| where, as a fraction from the circle | 0.1565, 0.0535 | 0.2735, 0.2205 | 0.3185 |
+| today, uncut | 4 `MixedDihedral` | the same | the same |
+| cut there: tier 3 | passes | passes | **passes** |
+| cut there: the census | passes | not run | refuses, `EdgeEdgeCross` |
+| cut there: volume, mesh, one cut by a brick | all answer | not run | all answer, on a body that crosses itself |
+| self-intersection certificate | `Uncertified`, no arm for the departure at a strut that closes | not run | `Violated` |
+
+So the drive's case, a circle at 0°, is a pinch and goes on refusing. In a
+numpy model of the whole range, -180° to -60° does not turn, -45° to -15°
+is flat, 15° to 75° folds, 90° pinches, 105° to 135° is flat.
+
+**For the build.**
+- Decide flat before cutting: both walls' normals clear of zero, and
+  aligned. `MixedStations::Sign` does not tell flat from fold today, and
+  `MaterialPairing` reads what does. In band refuses.
+- One operation cuts, called by whichever door gives the edge its
+  description. The tilted D and the elbow turn on a cap's rim, so it is
+  not the loft's own.
+- The place need not be exact: at -30°, a cut 1e-5 of the strut away
+  passes, and one 1e-3 away refuses as `Turn` on the piece that holds the
+  true point.
+- A fold or a pinch refuses in the loft's words: the two sections, and the
+  side that runs opposite to the piece it is joined to. It offers a match
+  that would build. No sample number is shown.
+- The self-intersection certificate owes an arm for the departure at a
+  strut piece that closes at both ends.
+- Not reproduced: the circle, hexagon, square witness. See which edge
+  turns, and how, before it is pinned.

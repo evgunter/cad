@@ -930,8 +930,10 @@ fn a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face() {
 /// `tilt` with its top cap `height` from the origin, a datum flush on
 /// that cap under the backwards orientation, a cube of side `side` with
 /// its start cap centred on `centre`, and a mirror of the cube across
-/// the datum's `yz`, a split of it by that plane, or a measure from its
-/// corner to the datum's `x` axis. The document, the datum and the
+/// the datum's `yz`, a split of it by that plane, a draft of its wall
+/// facing `+y` that takes its neutral plane or its pull from the datum
+/// and the other from the cube, or a measure from its corner to the
+/// datum's `x` axis. The document, the datum and the
 /// reader.
 fn a_reader_of_a_datum(
     what: &str,
@@ -960,6 +962,32 @@ fn a_reader_of_a_datum(
                 tool: yz,
             },
         ),
+        "draft's neutral plane" | "draft's pull" => {
+            let wall = |i| {
+                let name = fixture::fname(source, fixture::wall(&doc, source, i));
+                fixture::plane(Operand::select(
+                    editor_core::BodyRead::plain(Operand::from(cube)),
+                    vec![name],
+                ))
+            };
+            // The cube's own plane halfway along `x`, and its normal.
+            let own_x = || RoleRead::through(wall(1), PoseRole::Normal);
+            let across = RoleRead::plain(Operand::Pose(Box::new(PoseDef::Slide {
+                pose: RoleRead::plain(wall(1)),
+                along: own_x(),
+                by: len(-side / 2.0),
+            })));
+            let (neutral, pull) = if what == "draft's pull" {
+                (across, RoleRead::through(Operand::Var(own), PoseRole::X))
+            } else {
+                (yz, own_x())
+            };
+            let face = fixture::fname(source, fixture::wall(&doc, source, 2));
+            fixture::insert(
+                doc,
+                Node::draft(Operand::from(cube), vec![face], neutral, pull, ang(0.05)),
+            )
+        }
         "measure" => {
             let corner = Operand::select(
                 editor_core::BodyRead::plain(Operand::from(cube)),
@@ -988,22 +1016,28 @@ fn a_reader_of_a_datum(
     (doc, datum, reader)
 }
 
-/// **A mirror, a split and a measure reading a datum's roll near its
-/// origin are levered about that origin**: a small cube standing at the
-/// origin of a datum flush on a cap, mirrored across and split by the
-/// datum's `yz`, and the distance from its corner to the datum's `x`
-/// axis measured. Every read is through the datum's roll. Each reader's reach about the datum's origin is about the
+/// **A mirror, a split, a draft and a measure reading a datum's roll
+/// near its origin are levered about that origin**: a small cube standing
+/// at the origin of a datum flush on a cap, mirrored across and split by
+/// the datum's `yz`, drafted about that plane and along the datum's `x`,
+/// and the distance from its corner to the datum's `x` axis measured. Every read is through the datum's roll. Each reader's reach about the datum's origin is about the
 /// cube's, so its arm is that and the cap's distance (twice over for the
-/// mirror), as a profile drawn there is levered; a reach measured about
+/// mirror and the draft), as a profile drawn there is levered; a reach measured about
 /// the space's origin and carried past the datum's would count the
 /// cap's distance three times over. The cap stands on the pole side of
 /// the band ([`pole_side_height`]), so at a tilt between the two each
 /// refuses naming the datum, and past the band each builds.
 #[test]
-fn a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it() {
+fn a_mirror_split_draft_and_measure_near_a_datums_origin_are_levered_about_it() {
     let height = pole_side_height();
     let side = height / 20.0;
-    for (what, times) in [("mirror", 2.0), ("split", 1.0), ("measure", 1.0)] {
+    for (what, times) in [
+        ("mirror", 2.0),
+        ("split", 1.0),
+        ("draft's neutral plane", 2.0),
+        ("draft's pull", 2.0),
+        ("measure", 1.0),
+    ] {
         let near = (times * height, times * (height + 3.0 * side));
         let tripled = (times * 3.0 * height, times * (3.0 * height + 3.0 * side));
         assert!(

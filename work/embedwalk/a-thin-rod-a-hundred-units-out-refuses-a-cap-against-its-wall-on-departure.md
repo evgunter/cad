@@ -48,3 +48,7 @@ Pinned, so a move is seen, by
 ## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
 
 Evidence only; the status is EMBEDWALK's. With the walk's depth floor read per cell on area (`clearance::at_floor`), `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`'s 100° rod of radius `1e-6` a hundred units out no longer refuses its cap against its wall on `Departure`. It spends the pair budget on that cap and wall, at both scalars: 65,527 splits at the default ε (hosted probes 48719401928 and 48724574109) and at `1e-12` (48719039110). PR 8930 re-pins the leg so.
+
+## 2026-12-13 — the 100° sector certifies once no run gates a cell (EMBED no-run-gate)
+
+Evidence only; the status is EMBEDWALK's. On `embed/no-run-gate` with main `7adcfa85a9` and near-run `7698d5dab5` merged, the 100° sector of radius `1e-6` a hundred units out is `Embedded` at both scalars at the default ε: 9 candidate pairs, 7 splits, 6 cells certified, 4 by kind. That is the as-built sector's receipt. `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned` re-pins it `Embedded`. The whole rod a hundred units out was not read here, and neither was the sector at `1e-12`.

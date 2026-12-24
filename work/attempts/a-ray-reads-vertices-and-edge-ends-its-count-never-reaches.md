@@ -2,11 +2,10 @@
 id: a-ray-reads-vertices-and-edge-ends-its-count-never-reaches
 kind: issue
 title: a ray reads vertices and edge ends its count never reaches
-status: parked
+status: open
 opened: 2026-12-13
 priority: P1
 cost: M
-blocked_on: [a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past]
 ---
 
 

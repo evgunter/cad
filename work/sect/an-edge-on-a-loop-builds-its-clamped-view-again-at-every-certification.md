@@ -52,7 +52,7 @@ about five sixths of it repeats.
 Two more readers of span speeds hold no table: `ring_path::spline_crossings`
 through `curve_pair::walk::Read::of` (5 passes, 2 distinct, 0.46 × 10⁹)
 and the ones of
-`work/tesslane/a-nets-speed-table-is-rebuilt-on-every-ask.md`.
+`work/sect/a-nets-speed-table-is-rebuilt-on-every-ask.md`.
 
 ## The choice
 
@@ -83,3 +83,28 @@ row's. For the view:
 
 Whichever is taken, check 0 and `ReadSpec::of` can share one view inside
 one certification: about half of the 0.54 × 10⁹.
+
+## The speeds are held (2026-12-24)
+
+None of the three was needed for the readings. A view is the loop's
+two-turn opening cut at two parameters, and a cut moves only the windows
+at its two ends: every other span has the opening's knots, controls and
+weights, value for value. So a view takes the opening's cell for each such
+span (`NurbsCurve3::sharing_speeds`, checked by value where it is taken),
+and what one view reads the next is served. What a loop holds is bounded by
+its own knot spans, however many views are asked. A view past the two turns
+has restated knots, and shares nothing.
+
+A loop run back holds its two openings turned
+(`geom::PeriodicNurbs3::reversed` shares them with every run-back copy of
+the loop), so a view over a whole turn is one of them and cuts nothing
+once it is read.
+
+`contact::RowSpans::of`, 66 calls either way: on ball ∪ rod its speeds were
+3.62 × 10⁹ instructions, and on cone ∪ rod, whose edges are not on loops,
+all of it goes from 11.74 to 0.05 × 10⁹.
+
+**What is left is the building of the views**, 82 of them on ball ∪ rod by
+the count above, 0.79 × 10⁹ of 30.1 × 10⁹ instructions. Of that 0.03 × 10⁹
+is the comparison that shares the cells. The choice above stands for it,
+and one view shared by check 0 and `ReadSpec::of` is the smaller part.

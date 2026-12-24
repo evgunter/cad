@@ -770,8 +770,8 @@ fn a_corner_bounded_by_slow_edges_is_an_overlap() {
 /// lies flush in a block's top, its two top edges to one corner splines,
 /// and a bar set on the block covers it but for that corner, its foot a
 /// spline there. The judgement of the block with the bar stops at the
-/// bar's foot, since no join is read along a spline edge
-/// (`EdgeCarrierSite::GermFrame`). Where one is, this union builds, its
+/// bar's foot, since no join is read along a spline edge of one solid
+/// alone (`EdgeCarrierSite::GermFrame`). Where one is, this union builds, its
 /// bare top holds the block's and the tile's
 /// ([`a_corner_bounded_by_slow_edges_is_an_overlap`]), and this row pins
 /// that and the solid's volume, 19.2.

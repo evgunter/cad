@@ -3248,6 +3248,21 @@ fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
     geom::NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
 }
 
+/// A biquadratic net over the unit square at `z = 1`, its middle control
+/// point `rise` over it.
+#[cfg(test)]
+pub(crate) fn raised_top(rise: f64) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = (0..9)
+        .map(|k| {
+            let z = if k == 4 { 1.0 + rise } else { 1.0 };
+            geom_core::Point3::new(f64::from(k / 3) / 2.0, f64::from(k % 3) / 2.0, z)
+        })
+        .collect();
+    geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap()
+}
+
 /// The unit cube with its top on `top`, a net whose boundary rows lie on
 /// the cube's top edges, minted, and the top face.
 #[cfg(test)]
@@ -3280,15 +3295,12 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
                 .get_loop(body.get_half_edge(mate).unwrap().parent_loop)
                 .unwrap()
                 .face;
-            let point = |he| {
-                let v = body.get_half_edge(he).unwrap().start;
-                *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
-            };
-            let mut spec =
-                geom_brep::EdgeCurveSpec::line_between(point(edge.he_plus), point(edge.he_minus));
-            spec.description =
+            let in_side =
                 geom_brep::EdgeDescriptionSpec::chart(body.get_face(side).unwrap().surface);
-            (h.edge, spec)
+            (
+                h.edge,
+                crate::construction::Redescription::KeepsCurve(in_side),
+            )
         })
         .collect();
     body.lifting_rechart_refusals_for_tests(|b| {

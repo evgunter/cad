@@ -24,11 +24,11 @@
 use crate::fixture;
 use test_utils::refusal::tagged;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, EvalOptions, Evaluation, GeomPred,
     NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
-    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, evaluate, names::Entry, select,
-    select_where,
+    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select, select_where,
 };
 
 // `table` panics on a node with no value rather than answering `None`,

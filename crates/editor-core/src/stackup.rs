@@ -125,9 +125,7 @@ use geom_core::{Dual64, Readable, Tol};
 use crate::analysis::{AnalyzedBox, MeasureUnavailable, ParamBox};
 use crate::doc::Doc;
 use crate::drive::{CertifiedLeaf, MeasureAccounting, ParamBoxVerdict, Receipt};
-use crate::eval::{
-    ContentKey, EvalOptions, EvalOutcome, Evaluation, NodeErrorKind, NodeStanding, evaluate,
-};
+use crate::eval::{ContentKey, EvalOptions, Evaluation, NodeErrorKind, NodeStanding, evaluate};
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
 use crate::resolve::VerdictVectorKey;
@@ -280,11 +278,12 @@ pub struct Sensitivity {
 /// of the validated build. Never a warning — the driver refuses.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BindingViolation {
-    /// The `f64` evaluation (or a pass) did not run to completion — a
-    /// canceled prefix validates nothing.
+    /// The `f64` evaluation (or a pass) was canceled before its end: a
+    /// run that stopped validates nothing.
     Incomplete,
     /// The `f64` evaluation (or a pass) ran out of its member budget
-    /// ([`EvalOutcome::Exhausted`]): a prefix validates nothing.
+    /// ([`crate::Halted::Exhausted`]): a run that stopped validates
+    /// nothing.
     Exhausted {
         /// The budget it ran out of.
         budget: u64,
@@ -335,13 +334,13 @@ impl crate::Say for BindingViolation {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Incomplete => f.write_str(
-                "the f64 build of record is a canceled prefix — an incomplete run \
+                "the f64 build of record was canceled before its end — a run that stopped \
                  validates nothing, so there is no build of record to differentiate",
             ),
             Self::Exhausted { budget } => write!(
                 f,
                 "the f64 build of record ran out of its member budget of {budget} listing steps \
-                 — a prefix validates nothing; {}",
+                 — a run that stopped validates nothing; {}",
                 crate::sentence::RAISE_THE_MEMBER_BUDGET
             ),
             Self::NotABuild => f.write_str(
@@ -646,6 +645,12 @@ fn driver(
             refusal: Some(refusal),
         })
     })?;
+    // A run of the driver's own that stopped validates nothing.
+    fn stopped<T: topo::AtRestPolicy + geom_core::Decide>(
+        run: crate::Underway<T>,
+    ) -> SensitivityRefusal {
+        SensitivityRefusal::Binding(crate::Stopped::from(run).into())
+    }
     // The build of record every dual pass is bound to (DUAL-DESIGN
     // DL3): a node it built no value at is refused in each pass before
     // it runs.
@@ -659,7 +664,8 @@ fn driver(
                 &stop.cancel,
                 &pass_opts(None, resolver, stop).of_record(),
                 tol,
-            );
+            )
+            .map_err(stopped)?;
             &own
         }
     };
@@ -704,7 +710,8 @@ fn driver(
             &stop.cancel,
             &pass_opts(None, resolver, stop),
             tol,
-        ),
+        )
+        .map_err(stopped)?,
         pin,
     );
     BuildIdentity::of(&base)
@@ -720,7 +727,8 @@ fn driver(
                 &stop.cancel,
                 &pass_opts(Some(*name), resolver, stop),
                 tol,
-            ),
+            )
+            .map_err(stopped)?,
             pin,
         );
         let outcome = record
@@ -908,13 +916,6 @@ impl From<crate::Stopped> for BindingViolation {
 impl BuildIdentity {
     /// `ev`'s identity, or why it has none to bind by.
     fn of<T: topo::AtRestPolicy + ValueBits>(ev: &Evaluation<T>) -> Result<Self, BindingViolation> {
-        match ev.outcome {
-            EvalOutcome::Completed => {}
-            EvalOutcome::Canceled => return Err(BindingViolation::Incomplete),
-            EvalOutcome::Exhausted { budget, .. } => {
-                return Err(BindingViolation::Exhausted { budget });
-            }
-        }
         if ev.refused_whole() {
             return Err(BindingViolation::NotABuild);
         }
@@ -1164,10 +1165,8 @@ fn bind_verdict(
             ..crate::eval::LeafRequest::default()
         },
         tol,
-    );
-    if let Some(stopped) = readback.stopped {
-        return Err(SensitivityRefusal::LeafStopped(stopped));
-    }
+    )
+    .map_err(SensitivityRefusal::LeafStopped)?;
     tie(doc, tied, &readback.keys)?;
     Ok(
         chamber.map_or(Chamber::LocalOnly, |leaf| Chamber::ChamberCertified {
@@ -2104,12 +2103,8 @@ fn worst_case(
                 ..crate::eval::LeafRequest::default()
             },
             tol,
-        );
-        if let Some(stopped) = readback.stopped {
-            return Err(StackupRefusal::Sensitivity(
-                SensitivityRefusal::LeafStopped(stopped),
-            ));
-        }
+        )
+        .map_err(|stopped| StackupRefusal::Sensitivity(SensitivityRefusal::LeafStopped(stopped)))?;
         tie(doc, leaf, &readback.keys).map_err(StackupRefusal::Sensitivity)?;
         readback
             .measure
@@ -2156,8 +2151,9 @@ mod tests {
         BindingViolation, BuildIdentity, Chamber, Drift, RSS_BLOCKER_LEAD, Record, RecordReading,
         Rss, SensitivityOutcome, Unavailable, Unread, pass_opts, render_rss, stamped,
     };
-    use crate::eval::{CancelToken, Evaluation, evaluate};
+    use crate::eval::{CancelToken, Evaluation};
     use crate::program::ProfileDoc;
+    use crate::test_support::evaluate;
     use crate::{VarId, VarName};
     use geom_core::{Dual64, Tol};
 

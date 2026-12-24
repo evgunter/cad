@@ -28,7 +28,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Arc2, Band, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3, WorkAllowance};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::construction::{Construct as _, FaceSurface};
+use topo::construction::{Construct as _, FaceSurface, Rechart, Redescription};
 use topo::{Body, ContactMark, EdgeKey, FaceKey, SurfaceSlot};
 
 /// The spans about the middle of [`net`], over which its feet cross their
@@ -538,8 +538,9 @@ fn a_separate_face_on_a_supports_plane_moves() {
             .expect("the wall past the notch");
         assert_ne!(past, support);
         let sense = of.body.get_face(past).unwrap().sense;
-        let charts = vec![topo::construction::Rechart::new(surface, past, sense)];
+        let charts = vec![Rechart::new(surface, past, sense)];
         let carried = of.body.carried_redescriptions(&charts).unwrap();
+        let carried = Redescription::keeping_curves(carried);
         of.body
             .set_face_surfaces_describing(charts, &carried, tol())
             .unwrap();
@@ -716,8 +717,9 @@ fn a_support_given_another_surface_refuses_and_names_the_blend() {
         };
         let mut body = of.body.clone();
         let describing = |body: &mut Body<f64>, by| {
-            let charts = vec![topo::construction::Rechart::new(along(by), support, sense)];
+            let charts = vec![Rechart::new(along(by), support, sense)];
             let carried = body.carried_redescriptions(&charts).unwrap();
+            let carried = Redescription::keeping_curves(carried);
             body.set_face_surfaces_describing(charts, &carried, tol())
         };
         names(describing(&mut body, 0.5).err());

@@ -340,7 +340,7 @@ fn a_parts_file_written_over_leaves_the_findings() {
     let (doc, _) = instance(doc, part, 1.0);
     let doc = fixture::assemble_world_copies(doc);
     let run = |opts: &EvalOptions, prior: Option<&Evaluation<f64>>| {
-        editor_core::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             &doc,
             prior,
             &editor_core::CancelToken::new(),
@@ -368,8 +368,8 @@ fn a_parts_file_written_over_leaves_the_findings() {
 }
 
 /// **A landing asks no row its own budget kept it from**: with a ring past
-/// the member budget before the blocks, the run stops at the ring and
-/// nothing after it decides a row. So a landing's door, held to the
+/// the member budget before the blocks, the run stops at the ring,
+/// nothing after it runs, and there is no evaluation to land. So a landing's door, held to the
 /// landing's budget, is never asked beside a ring that would exhaust it
 /// before a row's own nodes.
 #[test]
@@ -384,10 +384,17 @@ fn a_ring_past_the_budget_leaves_no_row_to_ask() {
     let ev = fixture::run(&doc, &EvalOptions::default());
     assert!(!every_row(&doc, &ev).is_empty(), "small, it asks");
     let doc = fixture::recount(doc, k, editor_core::Formula::count(i64::from(u32::MAX)));
-    let ev = fixture::run(&doc, &EvalOptions::default());
+    let run = editor_core::test_support::evaluate_to_a_stop::<f64>(
+        &doc,
+        None,
+        &editor_core::CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
     assert!(matches!(
-        ev.outcome,
-        editor_core::EvalOutcome::Exhausted { .. }
+        run.halted(),
+        Some(editor_core::Halted::Exhausted { .. })
     ));
-    assert_eq!(every_row(&doc, &ev), Vec::new());
+    let owed = |id| run.owed(id) == Some(editor_core::Owed::Stopped);
+    assert!(owed(a) && owed(b), "nothing after the ring ran");
 }

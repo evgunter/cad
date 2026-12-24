@@ -33,14 +33,6 @@ use crate::lineage::LineageRows;
 use crate::validate::ValidationError;
 use geom_core::Point3;
 
-fn of_cell(cell: Cell) -> EntityId {
-    match cell {
-        Cell::Vertex(v) => EntityId::Vertex(v),
-        Cell::Edge(e) => EntityId::Edge(e),
-        Cell::Face(f) => EntityId::Face(f),
-    }
-}
-
 /// A cited entity, the side whose body its key indexes, and a point on
 /// it in the operands' computing frame where the entity alone does not
 /// say where.
@@ -319,7 +311,8 @@ macro_rules! each_cited {
             BooleanError::CarryRefused { row, refusal } => match (row, refusal) {
                 (
                     RefusedRow::Carried(operand) | RefusedRow::RingTie(operand),
-                    CarryRefusal::Unmapped { cell, .. },
+                    CarryRefusal::Unmapped { cell, .. }
+                    | CarryRefusal::DivisionUnread { cell, .. },
                 ) => $c!(*operand, Cell, *cell),
                 // A found row indexes the run's working set, a parted one
                 // the result's records, and the other refusals' cells are
@@ -482,7 +475,7 @@ impl BooleanError {
         let mut s = Site(Vec::new());
         macro_rules! cite {
             ($side:expr, Cell, $p:expr) => {
-                s = s.cite($side, of_cell($p))
+                s = s.cite($side, $p.entity())
             };
             ($side:expr, $kind:ident, $p:expr) => {
                 s = s.cite($side, EntityId::$kind($p))

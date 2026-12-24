@@ -2811,6 +2811,17 @@ fn remap_node(
             thickness: *thickness,
             open: rd(crate::OperandSlot::Open, *open)?,
         },
+        Node::Draft {
+            walls,
+            neutral,
+            pull,
+            angle,
+        } => Node::Draft {
+            walls: rd(crate::OperandSlot::Walls, *walls)?,
+            neutral: neutral.try_map(|neutral| rd(crate::OperandSlot::Neutral, *neutral))?,
+            pull: pull.try_map(|pull| rd(crate::OperandSlot::Pull, *pull))?,
+            angle: *angle,
+        },
         Node::Split { target, tool } => Node::Split {
             target: br(crate::OperandSlot::Target, target)?,
             tool: tool.try_map(|tool| rd(crate::OperandSlot::Tool, *tool))?,
@@ -3401,10 +3412,8 @@ pub fn split(
     });
     // A placement's space is its target, read off the recipe (D10:
     // spaces are decided from the recipe, never from a value).
-    let evaluation = crate::eval::evaluate::<f64>(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stopped) = crate::Stopped::of(evaluation.outcome) {
-        return Err(SplitError::Stopped(stopped));
-    }
+    let evaluation = crate::eval::evaluate::<f64>(doc, None, &stop.cancel, &opts, tol)
+        .map_err(|run| SplitError::Stopped(run.into()))?;
     let poses = crate::mate::SolvedPoses::of(doc, &evaluation);
     let world = |placement: RecipeNodeId| {
         doc.node(placement)
@@ -6159,12 +6168,15 @@ fn seat_write(
         _ => None,
     }
     .is_some_and(|var| doc.family_through_sources(var));
+    if matches!(doc.node(node), Some(Node::Subtract { .. })) {
+        return set(value);
+    }
     let Some(members) = crate::continuation::spelled(doc, node) else {
         return set(value);
     };
     if members
         .get(i)
-        .is_none_or(|(stored, _)| stored.is_splice() == family)
+        .is_none_or(|entry| entry.reads.is_splice() == family)
     {
         return set(value);
     }
@@ -6175,11 +6187,11 @@ fn seat_write(
             members
                 .into_iter()
                 .enumerate()
-                .map(|(at, (_, written))| {
+                .map(|(at, held)| {
                     if at == i {
                         crate::Spell::of(entry.clone(), family)
                     } else {
-                        written
+                        held.kept
                     }
                 })
                 .collect(),

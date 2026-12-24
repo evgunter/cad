@@ -2309,6 +2309,7 @@ fn drawable_roles<S: std::fmt::Debug>(lp: &LoopProgram<S>) -> Vec<Vec<PieceRole>
             .collect(),
         LoopProgram::CircleSplit { n, .. } => vec![(0..*n).map(PieceRole::Piece).collect()],
         LoopProgram::Circle { .. } => panic!("the sweep authors no circle"),
+        LoopProgram::Ellipse { .. } => panic!("the sweep authors no ellipse"),
         LoopProgram::Rectangle { .. } => panic!("the sweep authors no rectangle"),
         LoopProgram::Each { .. } => panic!("the sweep authors no block"),
     }

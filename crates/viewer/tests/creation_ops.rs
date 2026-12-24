@@ -689,7 +689,7 @@ fn profile_refusals_are_typed_at_the_door() {
         let [profile] = degenerate.minted.as_slice() else {
             panic!("one profile minted: {:?}", degenerate.minted)
         };
-        let ev = pncad::document::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             session.committed_doc(),
             None,
             &pncad::document::CancelToken::new(),
@@ -1185,7 +1185,7 @@ fn the_product_is_what_the_author_adds_to_it() {
             .count()
     };
     assert_eq!(assembles(doc), 1, "one `⊔`, the product's");
-    let bodies = viewer::world::product_without(doc, big);
+    let bodies = vec![pncad::document::Operand::Var(small)];
     let outcome = session.perform(SessionOp::SetProduct { bodies });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let doc = session.committed_doc();

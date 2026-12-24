@@ -101,7 +101,7 @@ pub fn document() -> CorpusDoc {
     //
     // Read AT the node that holds it: the first hole's own extrude, and
     // the second's copy — spelled explicitly rather than assumed.
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &r.doc,
         None,
         &editor_core::CancelToken::new(),
