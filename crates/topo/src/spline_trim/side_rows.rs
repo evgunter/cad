@@ -1585,7 +1585,14 @@ fn a_gear_reads_whichever_corner_it_is_stated_from() {
                 [1.0 + r * t.cos(), 1.0 + r * t.sin()]
             })
             .collect();
-        let loops = [(polygon(&p), vec![])];
+        let over = |q: P| Point3::new(q[0], q[1], 0.0);
+        let rows = (0..p.len())
+            .map(|i| Row {
+                pieces: i..i + 1,
+                ..straight(over(p[i]), over(p[(i + 1) % p.len()]))
+            })
+            .collect();
+        let loops = [(polygon(&p), rows)];
         let read = On::open(&sheet).read([0.0; 2], &loops, witness(), |x| x);
         assert_eq!(read, Ok(Sign::Positive), "stated from {from}");
     }
