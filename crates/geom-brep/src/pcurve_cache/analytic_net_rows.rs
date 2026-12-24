@@ -4,7 +4,9 @@
 //! sphere or torus anywhere on the span, between every sample of the
 //! edge's schedule and of the sampled read alike, does not get an edge
 //! certificate. A definite miss ends read off the chart, one in the band
-//! ends in the read's lever, and a net on its chart still certifies.
+//! ends in the read's lever, and a net on its chart still certifies. A
+//! net that states no image is read so too: its image is derived from it,
+//! by a sampled read that does not see the bump.
 //!
 //! The ruled charts' carrier is a ruling (`Ruled`) as a polyline or a
 //! higher-degree net whose controls sit on the ruling at their Greville
@@ -204,6 +206,12 @@ impl Net {
 enum Stated {
     Iso,
     General,
+    /// It states none, and the certificate derives it from the carrier.
+    Derived,
+}
+
+impl Stated {
+    const ALL: [Self; 3] = [Self::Iso, Self::General, Self::Derived];
 }
 
 fn spec_of<T: Real>(
@@ -214,9 +222,12 @@ fn spec_of<T: Real>(
 ) -> EdgeCurveSpec<T> {
     let c = T::from_f64;
     let (_, _, _, p0, p1) = chart.ruling();
-    let image = match stated {
+    let description = match stated {
         // Each chart's ruling is a row or a column of it.
-        Stated::Iso => Pcurve::iso_line_for_tests(p0, [p1[0] - p0[0], p1[1] - p0[1]]).unwrap(),
+        Stated::Iso => EdgeDescriptionSpec::chart_image(
+            key,
+            Pcurve::iso_line_for_tests(p0, [p1[0] - p0[0], p1[1] - p0[1]]).unwrap(),
+        ),
         Stated::General => {
             let line = NurbsCurve2::new(
                 KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -224,11 +235,13 @@ fn spec_of<T: Real>(
                 vec![1.0, 1.0],
             )
             .unwrap();
-            Pcurve::General(Arc::new(line.fixture_at(T::from_f64)))
+            let image = Pcurve::General(Arc::new(line.fixture_at(T::from_f64)));
+            EdgeDescriptionSpec::chart_image(key, image)
         }
+        Stated::Derived => EdgeDescriptionSpec::chart(key),
     };
     EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(key, image),
+        description,
         carrier,
         param_start: c(0.0),
         param_end: c(1.0),
@@ -348,11 +361,12 @@ fn is_lever(got: &Result<(), CertifyError>) -> bool {
 }
 
 /// **The witness**: a net a millimetre off its plane, cylinder or cone
-/// between both sample sets, stated as an iso line or a degree-1 curve in
-/// UV, ends read off the chart; the same net on its chart certifies.
+/// between both sample sets, its image an iso line, a degree-1 curve in
+/// UV or derived from the net, ends read off the chart; the same net on
+/// its chart certifies.
 fn the_witness(door: Door) {
     for chart in Ruled::ALL {
-        for stated in [Stated::Iso, Stated::General] {
+        for stated in Stated::ALL {
             let got = (door.certify)(chart, &witness(1e-3), stated);
             assert!(
                 is_off(&got),
@@ -385,23 +399,26 @@ fn a_net_a_millimetre_off_its_analytic_chart_between_the_samples_ends_off_interv
 /// nor certified; under half the band's zero it certifies.
 fn narrowed(door: Door) {
     let b = band();
-    for chart in Ruled::ALL {
-        let off = (door.certify)(chart, &witness(4.0 * b.escalate()), Stated::Iso);
+    for (chart, stated) in Ruled::ALL
+        .into_iter()
+        .flat_map(|c| [Stated::Iso, Stated::Derived].map(|s| (c, s)))
+    {
+        let off = (door.certify)(chart, &witness(4.0 * b.escalate()), stated);
         assert!(
             is_off(&off),
-            "{chart:?} at {}: a bump four times the band's escalation ends off: {off:?}",
+            "{chart:?} {stated:?} at {}: a bump four times the band's escalation ends off: {off:?}",
             door.name
         );
-        let lever = (door.certify)(chart, &witness(in_band()), Stated::Iso);
+        let lever = (door.certify)(chart, &witness(in_band()), stated);
         assert!(
             is_lever(&lever),
-            "{chart:?} at {}: a bump in the band ends in the lever: {lever:?}",
+            "{chart:?} {stated:?} at {}: a bump in the band ends in the lever: {lever:?}",
             door.name
         );
-        let on = (door.certify)(chart, &witness(0.5 * b.zero()), Stated::Iso);
+        let on = (door.certify)(chart, &witness(0.5 * b.zero()), stated);
         assert!(
             on.is_ok(),
-            "{chart:?} at {}: a bump under the band's zero certifies: {on:?}",
+            "{chart:?} {stated:?} at {}: a bump under the band's zero certifies: {on:?}",
             door.name
         );
     }

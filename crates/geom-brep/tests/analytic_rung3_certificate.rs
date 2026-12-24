@@ -91,16 +91,30 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     s1: Surface<T>,
     s2: Surface<T>,
 ) -> Result<EdgeCurve<T>, CertifyError> {
+    let (d0, d1) = carrier.domain();
+    let at = carrier.eval(T::from_f64(0.5 * (d0 + d1)));
+    certify_as(carrier, [s1, s2], |[k1, k2]| {
+        EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(k1, k2),
+            selector: geom_brep::CurveSelector::Witness(at),
+        }
+    })
+}
+
+/// `EdgeCurve::certify` of `carrier` under the description `describe`
+/// makes of the keys of `surfaces`.
+fn certify_as<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+    carrier: &NurbsCurve3<T>,
+    surfaces: [Surface<T>; 2],
+    describe: impl FnOnce([SurfaceKey; 2]) -> EdgeDescriptionSpec<T>,
+) -> Result<EdgeCurve<T>, CertifyError> {
     let c = Curve3::Nurbs(Arc::new(carrier.clone()));
     let (d0, d1) = carrier.domain();
     let (t0, t1) = (T::from_f64(d0), T::from_f64(d1));
     let mut arena: SlotMap<SurfaceKey, Surface<T>> = SlotMap::with_key();
-    let (k1, k2) = (arena.insert(s1), arena.insert(s2));
+    let keys = surfaces.map(|s| arena.insert(s));
     let spec = EdgeCurveSpec {
-        description: EdgeDescriptionSpec::Intersection {
-            pair: SurfacePair::new(k1, k2),
-            selector: geom_brep::CurveSelector::Witness(c.eval(T::from_f64(0.5 * (d0 + d1)))),
-        },
+        description: describe(keys),
         carrier: c.clone(),
         param_start: t0,
         param_end: t1,
@@ -114,6 +128,67 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         band(),
         NurbsLane::certified(),
     )
+}
+
+/// [`bulged`] in its plane, each sub-arc's middle control moved out from
+/// the axis by the factor `1 + h`: on the plane `z = 0` throughout, on the
+/// cylinder at every knot, and about `h/2` off it between.
+fn bulged_outward(n: usize, h: f64) -> NurbsCurve3<f64> {
+    let flat = bulged(n, 0.0);
+    let control = flat
+        .control()
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let k = if i % 2 == 1 { 1.0 + h } else { 1.0 };
+            Point3::new(p.x * k, p.y * k, p.z)
+        })
+        .collect();
+    NurbsCurve3::new(
+        flat.knots_f64_interim().clone(),
+        control,
+        flat.weights().to_vec(),
+    )
+    .unwrap()
+}
+
+/// **A spline carrier on two analytic surfaces certifies as their pair
+/// ([`EdgeDescriptionSpec::OnPair`]), bounded on each between the
+/// samples.** On both surfaces at every sample, a carrier that leaves
+/// either of them between two refuses, on the surface it leaves; at `f64`
+/// and at `Interval`.
+#[test]
+fn a_spline_is_on_a_pair_where_it_is_on_both_surfaces_over_the_span() {
+    use geom::SurfaceKind::{Cylinder, Plane};
+    fn on_pair<T: Real>([k1, k2]: [SurfaceKey; 2]) -> EdgeDescriptionSpec<T> {
+        EdgeDescriptionSpec::on_pair(SurfacePair::new(k1, k2))
+    }
+    let h = 2e-3;
+    for (what, carrier, leaves) in [
+        ("on both", bulged(16, 0.0), None),
+        ("off the plane", bulged(16, h), Some(Plane)),
+        ("off the cylinder", bulged_outward(16, h), Some(Cylinder)),
+    ] {
+        for k in 0..=8 {
+            let p = carrier.eval(f64::from(k) / 8.0);
+            assert!(
+                p.z.abs() < 1e-15 && (p.x.hypot(p.y) - 1.0).abs() < 1e-14,
+                "{what}: sample {k} is on both"
+            );
+        }
+        let at_f64 = certify_as(&carrier, [plane(), cylinder_z()], on_pair).map(|_| ());
+        let at_iv = certify_as(&lift(&carrier), [plane(), cylinder_z()], on_pair).map(|_| ());
+        for (scalar, got) in [("f64", at_f64), ("Interval", at_iv)] {
+            let refused = match &got {
+                Ok(()) => None,
+                Err(CertifyError::AnalyticRung3(AnalyticRung3Refusal::Limb {
+                    operand, ..
+                })) => Some(*operand),
+                Err(e) => panic!("{what} at {scalar}: {e:?}"),
+            };
+            assert_eq!(refused, leaves, "{what} at {scalar}: {got:?}");
+        }
+    }
 }
 
 /// The import door's words on a measured miss of a fitted carrier that

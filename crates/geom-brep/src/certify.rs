@@ -664,8 +664,8 @@ pub enum CertifyError {
     },
     /// A described surface is the `Nurbs` kind (no implicit form —
     /// its residual story is the SSI foot-point machinery, not this
-    /// module's), or a `Nurbs` carrier arrived under a conventional
-    /// (`MappedCurve`/`Seam`) description.
+    /// module's), or a `Nurbs` carrier arrived under a description that
+    /// names no surface to bound it against.
     ///
     /// THREE `Intersection` rungs certify, and this variant is what is
     /// left over. The analytic rung: both operands analytic (M5 PR 9,
@@ -1202,8 +1202,8 @@ impl core::fmt::Display for CertifyError {
             Self::Incidence(refusal) => refusal.write_at::<CertCheck>(f),
             Self::Unimplemented => write!(
                 f,
-                "a Nurbs described surface, or a Nurbs carrier under a \
-                 conventional description, cannot be certified in this build — rung-3 \
+                "a Nurbs described surface, or a Nurbs carrier whose \
+                 description names no surface, cannot be certified in this build — rung-3 \
                  carriers certify as the Intersection of two analytic surfaces, or of \
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
                  two spline charts, through the declare-and-check lane"
@@ -5641,27 +5641,19 @@ fn resolve_spec<T: Decide>(
     surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
 ) -> Result<Resolved<T>, CertifyError> {
     // ---- Check 1: implementedness / description well-formedness. ----
-    // Rung-3 (`Nurbs`) carriers certify under an intrinsic description
-    // of two ANALYTIC surfaces — the class the curved boolean zip
-    // mints (M5 PR 9, C12.3; the fitted SSI branch) — and under a
-    // chart description whose image the CONSTRUCTION states (M6-3: the
-    // loft/sweep wall–wall seam class, whose residual is the genuinely
-    // metric `|C(t) − S(P(t))|`). A `Nurbs` carrier under a chart
-    // description whose image would have to be DERIVED stays refused,
-    // and so does one under the scaffolding door: nothing mints
-    // either, and neither has a certified meter — a derived image
-    // needs the analytic chart machinery, and a fitted carrier
-    // "matching" a mapped source states no residual at all. An `OnPair`
-    // passes here and is decided where its pair resolves: the plane ×
-    // NURBS lane's limb 2 bounds any carrier between its samples, and
-    // two analytic surfaces' per-sample residuals do not.
+    // A spline carrier certifies under every description that names a
+    // surface, since each has a bound of the carrier over the whole
+    // span: a pair's limb 2 against each operand, and a chart's image
+    // against its carrier ([`StatedChart`]), stated or derived. A
+    // description that names none (the scaffolding door's) states no
+    // residual a spline could be bounded by, so it refuses.
     if matches!(spec.carrier, Curve3::Nurbs(_))
         && !matches!(
             spec.description,
             EdgeDescriptionSpec::Intersection { .. }
                 | EdgeDescriptionSpec::TangentIntersection { .. }
                 | EdgeDescriptionSpec::OnPair { .. }
-                | EdgeDescriptionSpec::Chart { image: Some(_), .. }
+                | EdgeDescriptionSpec::Chart { .. }
         )
     {
         return Err(CertifyError::Unimplemented);
@@ -5777,12 +5769,6 @@ fn resolve_spec<T: Decide>(
                     declared,
                 }
             } else {
-                // Two analytic surfaces' `OnPair` holds no lane for a
-                // spline carrier yet
-                // (`work/select/onpair-on-two-analytic-surfaces-refuses-a-spline-carrier.md`).
-                if matches!(spec.carrier, Curve3::Nurbs(_)) {
-                    return Err(CertifyError::Unimplemented);
-                }
                 Resolved::OnPair {
                     surfs: [(k1, resolve(k1)?), (k2, resolve(k2)?)],
                     declared,
@@ -6090,9 +6076,12 @@ fn canonical_of<T: Decide>(
 /// **Where a description states its chart image**, decided once
 /// ([`StatedDoor`], by structure): bounded over the span by the door its
 /// class names ([`stated_bound`]); or not at all (a derived image, or any
-/// other description). On an analytic chart the certificate reads the
-/// carrier after the pins ([`stated_analytic_bound`]: the incidence read,
-/// or a spline net bounded over the span).
+/// other description). A spline carrier's derived image is bounded as a
+/// stated one: it is the chart's projection of the carrier, which says
+/// nothing of a carrier off the surface between samples. On an analytic
+/// chart the certificate reads the carrier after the pins
+/// ([`stated_analytic_bound`]: the incidence read, or a spline net bounded
+/// over the span).
 enum StatedChart<'a, T: Real> {
     Bounded {
         surface: &'a Surface<T>,
@@ -6102,14 +6091,18 @@ enum StatedChart<'a, T: Real> {
 }
 
 impl<'a, T: Real> StatedChart<'a, T> {
-    fn of(resolved: &'a Resolved<T>) -> Self {
-        let Resolved::Chart {
-            surface,
-            image: Some(image),
-            ..
-        } = resolved
-        else {
+    fn of(
+        resolved: &'a Resolved<T>,
+        carrier: &Curve3<T>,
+        canonical: &'a EdgeDescription<T>,
+    ) -> Self {
+        let Resolved::Chart { surface, image, .. } = resolved else {
             return Self::None;
+        };
+        let image = match (image, canonical.chart()) {
+            (Some(image), _) => image,
+            (None, Some(chart)) if carrier.kind() == geom::CurveKind::Nurbs => &chart.pcurve,
+            _ => return Self::None,
         };
         #[cfg(test)]
         if surface.spline_chart().is_some() && crate::pcurve_cache::mutants::stated_image_sampled()
@@ -6593,11 +6586,22 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 
     // A stated image's bound over the span, the description's sampled
     // checks and C2's limbs.
-    let chart_stated = StatedChart::of(resolved);
+    let chart_stated = StatedChart::of(resolved, &spec.carrier, canonical);
     if let Some(surface) = chart_stated.analytic() {
         stated_analytic_bound(spec, surface, band, |c, w, s, b| {
             crate::pcurve_cache::limb2_offset_sup(c, w, s, crate::pcurve_cache::Limb2Locus::Face, b)
         })?;
+    }
+    // An `OnPair`'s samples read a line or a conic on an analytic surface;
+    // a spline may leave it between them, so its distance from each
+    // operand is bounded over the span.
+    if let Resolved::OnPair { surfs, .. } = resolved
+        && spec.carrier.kind() == geom::CurveKind::Nurbs
+    {
+        for (_, operand) in surfs {
+            lane.tangent_witness(&spec.carrier, (t0, t1), operand, band)
+                .map_err(CertifyError::AnalyticRung3)?;
+        }
     }
     if let StatedChart::Bounded { surface, door } = chart_stated {
         let outer = crate::carrier_net::outer_ends((t0, t1));
@@ -9736,9 +9740,9 @@ mod tests {
     /// of a cylinder resting on it certifies as the pair (a tangency the
     /// certificate does not judge); lifted off the cylinder by `1e-3` it
     /// refuses on that surface's residual; one surface named twice is
-    /// no pair; and a spline carrier, whose between-sample bound only the
-    /// rung-3 lane states, refuses typed rather than certify on nine
-    /// samples.
+    /// no pair; and a spline along the generator certifies, its distance
+    /// from each surface bounded between the samples
+    /// (`tests/analytic_rung3_certificate.rs` has the one that leaves).
     #[test]
     fn on_pair_meters_incidence_on_both_surfaces() {
         let (keys, lookup) = table(vec![
@@ -9808,20 +9812,17 @@ mod tests {
         );
         let mut spline = on(p0, p1);
         spline.carrier = geom::test_support::nurbs_segment(p0, p1);
-        assert_eq!(
-            EdgeCurve::certify(
-                spline,
-                p0,
-                p1,
-                &lookup,
-                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-                band(),
-                NurbsLane::certified()
-            )
-            .unwrap_err(),
-            CertifyError::Unimplemented,
-            "a spline carrier on a pair refuses typed: no between-sample bound"
-        );
+        spline.param_end = 1.0;
+        EdgeCurve::certify(
+            spline,
+            p0,
+            p1,
+            &lookup,
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band(),
+            NurbsLane::certified(),
+        )
+        .expect("a spline along the generator is bounded on both surfaces");
     }
 
     #[test]
@@ -9840,7 +9841,7 @@ mod tests {
             )
             .unwrap_err()
         };
-        // A spline carrier outside an `Intersection` is not implemented.
+        // A spline carrier whose description names no surface has no bound.
         let mut spec = line_spec(p0, p1);
         spec.carrier = geom::test_support::nurbs_segment(p0, p1);
         assert_eq!(certify(spec, p0, p1), CertifyError::Unimplemented);

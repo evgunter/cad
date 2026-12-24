@@ -2,10 +2,12 @@
 id: onpair-on-two-analytic-surfaces-refuses-a-spline-carrier
 kind: issue
 title: OnPair on two analytic surfaces refuses a spline carrier, though incidence_limbs over two analytic operands bounds one
-status: open
+status: closed
 opened: 2026-10-15
 priority: P3
 cost: M
+branch: sectarms/a-fitted-edge-lies-on-its-glued-face
+closed: 2026-12-24
 ---
 
 Found by PR 5194's review (m4, and style S2).
@@ -21,3 +23,7 @@ The same refusal sits at two sites:
 ## What closing it needs
 
 Route an analytic-pair `OnPair` with a spline carrier through a lane function that calls `incidence_limbs` with two analytic operands, as `plane_nurbs_incidence` does with one. That needs a `NurbsLane` pointer, because certify's `T: Real` cannot call the `CertifiedEnclosure`-bounded limbs. Then retire the second `Unimplemented` site.
+
+## Closed (SECTARMS, 2026-12-24)
+
+An `OnPair` of two analytic surfaces takes a spline carrier, its distance from each operand bounded over the span by the lane's one-operand limb 2 (`NurbsLane::tangent_witness`), which already existed. Check 1 now admits a spline under every description that names a surface: a chart description that states no image has its derived one bounded over the span as a stated one is (`StatedChart`). Rows: `a_spline_is_on_a_pair_where_it_is_on_both_surfaces_over_the_span` (`tests/analytic_rung3_certificate.rs`) and `Stated::Derived` in `pcurve_cache/analytic_net_rows.rs`.
