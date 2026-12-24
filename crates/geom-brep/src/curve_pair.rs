@@ -545,13 +545,13 @@ fn closed<T: geom::StoresFoot>(
                 margin,
             };
             let sides = (at.point, on(a, at.ta), on(b, at.tb));
+            let middle = tangent::meeting((a, b), at.root, sides, band);
+            found.points.push(middle);
             Ok(Meetings {
                 shared: Some(sense),
-                points: vec![tangent::meeting((a, b), at.root, sides, band)],
+                points: vec![middle],
                 beside: Box::default(),
-                // Two lines share one stretch, and an end left undecided
-                // is beside it: no second place.
-                undecided: None,
+                undecided: first_unanswered(&found.held, &found.points, band),
             })
         }
         Pose::Coincident { sense, witnesses } => {
