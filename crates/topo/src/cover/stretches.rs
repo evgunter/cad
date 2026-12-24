@@ -398,7 +398,7 @@ const STRETCHES: usize = 256;
 mod rows {
     use geom::{Curve3, Surface};
     use geom_brep::Pcurve;
-    use geom_core::{Band, CertifiedEnclosure, Interval, Point2, Point3, Real, Tol, Vec2, Vec3};
+    use geom_core::{CertifiedEnclosure, Interval, Point2, Point3, Real, Tol, Vec2, Vec3};
 
     use geom_brep::FaceSense;
 
@@ -524,7 +524,8 @@ mod rows {
     /// of its circle of angular radius `0.7` about a point `tilt` from the
     /// north pole, which the parameter `0` is nearest.
     fn tilted(tilt: f64) -> Pcurve<f64> {
-        let band = Band::linear(Tol::witness()).unwrap();
+        // A band that a circle `1e-6` from the pole clears.
+        let band = geom_core::test_support::default_k_band(1e-9);
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, Tol::witness()),
