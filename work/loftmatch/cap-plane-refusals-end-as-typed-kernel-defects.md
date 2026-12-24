@@ -45,3 +45,5 @@ Re-check each `likely` or `unsure` argument before acting on it; one that fails 
 `section_slab` (`crates/sweep/src/skin.rs`) refuses a pole-count disagreement as `SkinError::NotCompatible { section: 1, .. }`, with the recourse "make the section curves compatible first". Its strips come from `compatible_strips`, which puts every curve of a strip on one degree and one knot vector, so only a kernel bug reaches the arm, and `section: 1` is the pair's second row whatever the pair. Answer it as the two sites above: `unreachable!` or an assertion. `skin_parameters` and `skin_with` make the same check behind public doors, and stay typed.
 
 **2026-12-24 (tracker clean-up):** The `CapPlaneError` sites are gone (2026-11-14 above); three sites remain, all in the loft and the skin.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
