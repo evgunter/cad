@@ -241,3 +241,10 @@ review. It files that nothing reads whether one band runs into a far part of
 itself, a miss that would be silent: no body is known where it happens, and
 the carve does not rely on this reach until that is settled, so the row is
 to be P1 and not P2.
+
+PR 10641 (the fillet's measure, stacked on PR 10443) is up and in its single
+full review at adf0c7abd05: a fitted fillet's reading at 1e-9 goes from 9.7
+and 7.3 s to 0.43 and 0.59 s, and the shaft with both rims filleted from 15.2
+to 1.2 s, in narrower enclosures. The volume lane had worked in one turn for
+five hours, so PR 10443's adjudication reached it only at 13:41Z; its fix
+pass and canal/rod-cap start now.
