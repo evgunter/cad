@@ -229,3 +229,13 @@ Nothing dispatched.
   `shell` uses the same reading of plane pairs, and the lane tries it for
   the same blind spot. The angle's meaning goes on the design page as what
   the verb does.
+- 2026-12-24 — **The screw prototype, first timings** (its lane's interim
+  report; one start angle, `f64`, M6 × 1). Twenty turns tapped through a
+  plate: the cut 1.19 s, and one turn 0.20 s, where today's kernel took
+  50 s for one turn and over an hour for ten. A rod open at both ends
+  builds in 0.68 s; plain bars joined on its two ends take 2.5 s and
+  1.9 s. Volumes are within 1e-5 mm³. **What a real build has to have:**
+  the split wall keeps its screw only because each place that re-derives
+  one was told of it, and a missed place is slow and still right, so
+  something has to notice a fall back to searching. Still to come: start
+  angles, 40 turns, many holes, a die. PR 10203's question waits for them.
