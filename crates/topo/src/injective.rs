@@ -306,6 +306,17 @@
 //!    its ball is not decided clear of ([`Local::of`]), by the same
 //!    escalation, and the strip is narrower.
 //!
+//! **A strip adds nothing to a depth.** Beside a tangent contact a
+//! certificate concedes a crossing up to ε deep ([`contact_depth`], and
+//! [`bends_onto_face`] at a corner). A point in a strip is out of the cell
+//! that drops it, whose pair no depth is read for there, and in the
+//! presentation of the cell that holds it, whose reading concedes the depth
+//! alone. That reading asks its zero side's height, its rate and the bend by
+//! value over all of the side and the rectangle, the part past an edge's end
+//! that the cover grants among them ([`side_on`], [`curving`]), so the strip
+//! is no term of its bound. Where a strip is held by no cell (each *Not yet*
+//! above), a crossing conceded beside it may run on across it.
+//!
 //! A cell may be narrower than a strip: the walk stops at a share of its
 //! window's area, so a face a few millimetres across on a radius of 1e5
 //! has such cells. One inside the face and within a strip of its line is

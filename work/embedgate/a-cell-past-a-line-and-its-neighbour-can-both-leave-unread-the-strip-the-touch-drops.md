@@ -40,6 +40,11 @@ certified apart. **No pair and no body that does is known**; the torus-meridian
 lane's 336 poses of two kinds of cell showed the gap in the rectangles and no
 crossing through it (PR 10452).
 
+Since PR 8634 a reading beside a tangent contact concedes a crossing up to ε
+deep. No one certificate concedes that and a strip at one point, but a crossing
+so conceded may run on across a strip that no cell holds, so there the two are
+met one after the other.
+
 **Fix:** take the cell out over its strips once, in `present_chart_in`, before
 any reading, by a line or by a curve, and hand every reading that cell alone, so
 that a new reading cannot leave the strip out. The review's configurations above
