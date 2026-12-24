@@ -31,7 +31,7 @@ disallowed-methods = [
     # `#[expect(clippy::disallowed_methods, reason = "reader door, <class>: <why>")]`.
     # Classes: `home` (the funnel's or the ladder's own), `whole` (the run
     # is spliced whole: nothing caught), `superseded` (a ladder's kept rung,
-    # work/boxfinish/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md),
+    # work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md),
     # `dropped` (a reading outside the log, its ledger row argued),
     # `refusal`, `assertion`, or an open work/ row's id.
     { path = "geom_core::k_stats::check_unlogged", reason = "a check whose outcome is NOT logged: say at the site why the census must not see it (its ledger row), and what is done with its Err" },
