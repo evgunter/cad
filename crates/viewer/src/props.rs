@@ -133,6 +133,8 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use std::collections::BTreeMap;
+
 use pncad::document::Formula;
 use pncad::document::{
     Dimension, DimensionError, Doc, DocEdit, EvalError, Expr, ExprTree, FreeValue, FreeVar,
@@ -2417,14 +2419,8 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
     if let Some(name) = doc.var_name(var) {
         return name.to_string();
     }
-    doc.ids()
-        .iter()
-        .find_map(|&node| {
-            let slot = doc
-                .node(node)?
-                .slots()
-                .into_iter()
-                .find(|&slot| doc.slot(node, slot) == Some(var))?;
+    (doc.reading::<FirstReader>().0.get(&var))
+        .and_then(|&(node, slot)| {
             Some(format!(
                 "the {} of {}",
                 doc.node(node)?.slot_label(slot),
@@ -2432,6 +2428,24 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
             ))
         })
         .unwrap_or_else(|| crate::nodes::said(&pncad::document::Speaker::of(doc).read(var)))
+}
+
+/// **The first slot that reads each variable**, in document order, once
+/// for a document ([`Doc::reading`]).
+struct FirstReader(BTreeMap<VarId, (RecipeNodeId, SlotId)>);
+
+impl pncad::document::KeptReading<ProfileProgram> for FirstReader {
+    fn of(doc: &Doc<ProfileProgram>) -> Self {
+        let mut first = BTreeMap::new();
+        for id in doc.ids() {
+            for slot in doc.node(id).into_iter().flat_map(|node| node.slots()) {
+                if let Some(var) = doc.slot(id, slot) {
+                    first.entry(var).or_insert((id, slot));
+                }
+            }
+        }
+        Self(first)
+    }
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the
