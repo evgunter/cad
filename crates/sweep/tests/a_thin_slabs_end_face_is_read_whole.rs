@@ -10,9 +10,17 @@
 //! band.
 //!
 //! Every slab is asked in five placements ([`Pose`]) at `f64` and at
-//! `Interval`, and every one is a finished body that reaches the question:
-//! the lean is `0.9ε`, under the extrude door's obliquity band whatever
-//! the rounding.
+//! `Interval`, and every one reaches the question: the lean is `0.9ε`,
+//! under the extrude door's obliquity band whatever the rounding. Every
+//! slab past the band is a finished body. At the band's edge the long edges
+//! of each long wall stand `Kε` apart, and where rounding leaves that under
+//! the band, or its enclosure straddles it, the slab may refuse at its
+//! finish, on those two walls or one of them and undecided
+//! ([`Slab::may_refuse`]). At `f64` it finishes as built, so do its
+//! turned and mirrored copies, and one refused elsewhere is not asked, no
+//! door handing on its body. At `Interval` it is asked all the same,
+//! through `ConstructionFacts::geometric_but_self_near`, but where it is
+//! placed at `ε = 1e-12`.
 //!
 //! **What "turned" is, slab by slab** ([`Pose::ExtrudedTurned`],
 //! [`Pose::Turned`]). Past the band at `f64` the slab is extruded in the
@@ -21,9 +29,9 @@
 //! - at the band's edge, the extrude door: the height in the turned frame
 //!   rounds to `9.999999999999998e-12` at `ε = 1e-12` and `f64`, under the
 //!   band, and its enclosure straddles the band at `Interval` at every
-//!   `ε`. Where the door does build it, at `f64` and the two other `ε`
-//!   rows, [`a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one`]
-//!   asks it;
+//!   `ε`. Where the door does take it, at `f64` and the two other `ε`
+//!   rows, its finish refuses it
+//!   ([`a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish`]);
 //! - past the band at `Interval`, the finish, which does not decide the
 //!   sign of its volume (the row
 //!   `a-turned-extrusion-one-band-thin-is-refused-orientation-undecided-at-interval`).
@@ -40,12 +48,17 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use geom_core::{Band, Interval, Point2, Point3, Real as _, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{ExtrudeError, Extrusion, extrude};
 use topo::clearance::{Budgets, CellBudget, Embedding, EngineRefusal, embedded};
-use topo::{AtRestBody, FaceKey, FinishedBody as _, Isometry, Reflection, VertexKey};
+use topo::validate::ConstructionFacts;
+use topo::{
+    AtRestBody, Body, FaceKey, Geometric, Isometry, LeafBody, NotFinished, Reflection,
+    ValidationError, VertexKey,
+};
 
 /// The pair budget the embedding question is asked at: the cavity door's
 /// and the document door's (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
@@ -112,6 +125,9 @@ enum Reads {
     Sliver,
     /// That edge's distance bracketed across the band's edge.
     BandGap,
+    /// Not at all: its finish refuses, and hands on no body
+    /// to ask ([`Placed::Refused`]).
+    Unfinished,
 }
 
 /// What one scalar's row asks and reads.
@@ -129,7 +145,7 @@ const AT_F64: Row = Row {
     at_the_band: [
         (Pose::AsBuilt, Reads::Embedded),
         (Pose::Turned, Reads::BandGap),
-        (Pose::Far, Reads::Sliver),
+        (Pose::Far, Reads::Unfinished),
         (Pose::OffGrid, Reads::Embedded),
         (Pose::Mirrored, Reads::BandGap),
     ],
@@ -171,15 +187,60 @@ impl Row {
     }
 }
 
+/// A slab as its doors leave it.
+enum Placed<T: topo::AtRestPolicy> {
+    Finished(AtRestBody<T>),
+    /// Its finish refuses, with these findings: the body, where the extrude
+    /// door hands one on that its taker finishes (`Interval`) and it can be
+    /// asked, and none where the door finishes it itself (`f64`).
+    Refused(Option<Body<T>>, Vec<ValidationError>),
+}
+
+impl<T: topo::AtRestPolicy> Placed<T> {
+    fn body(&self) -> Option<&Body<T>> {
+        match self {
+            Self::Finished(body) => Some(body),
+            Self::Refused(body, _) => body.as_ref(),
+        }
+    }
+
+    /// The finish's findings, none where it finished.
+    fn found(&self) -> &[ValidationError] {
+        match self {
+            Self::Finished(_) => &[],
+            Self::Refused(_, found) => found,
+        }
+    }
+}
+
+/// **A finish's findings, one or more, say each time that one of `faces`
+/// stands undecided against itself.**
+fn refused_on(faces: &[FaceKey], found: &[ValidationError]) -> bool {
+    let of = |finding: &ValidationError| {
+        matches!(
+            finding,
+            ValidationError::LoopSelfMeetingUndecided { face, .. } if faces.contains(face)
+        )
+    };
+    !found.is_empty() && found.iter().all(of)
+}
+
 /// **A slab in a placement**, at `$t`, an `f64` read into `$t` by `$c`.
-/// `Err` is the extrude door's refusal; any other door's panics.
+/// `Err` is the extrude door's refusal, and a slab at the band's edge
+/// extruded away from the origin may be [`Placed::Refused`]; any other
+/// door's refusal panics.
 macro_rules! placed {
     ($t:ty, $c:expr, ($f:expr, $height:expr), $pose:expr) => {{
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
         let c = $c;
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(c(x), c(y), c(z));
-        let axis = UnitVec3::new(v3(1.0, 2.0, 3.0), "a slab's placement", band).expect("an axis");
+        let axis = UnitVec3::new(
+            v3(1.0, 2.0, 3.0),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .expect("an axis");
         let turn = RigidMotion::<$t>::rotation(axis, c(0.7)).expect("a turn");
         let shift = |v| RigidMotion::<$t>::translation(v).expect("a shift");
         let pose: Pose = $pose;
@@ -204,25 +265,41 @@ macro_rules! placed {
         .validate(tol)
         .expect("the rectangle validates");
         let along = frame.transform_vec(v3(LEAN * tol.eps(), 0.0, h));
-        extrude(&profile, Extrusion::Vector(along), tol).map(|built| -> AtRestBody<$t> {
-            let body = topo::test_support::finished("the slab", built.body, tol);
-            match pose {
-                Pose::Turned => body
-                    .moved_by(&Isometry::Proper(turn), tol)
-                    .expect("a turn keeps it finished"),
-                Pose::Mirrored => {
-                    let through = Point3::new(c(0.1), c(-0.2), c(0.3));
-                    let mirror = Reflection::across(through, v3(1.0, 2.0, 3.0), tol);
-                    body.mirrored(&mirror.expect("a mirror"), tol)
-                        .expect("a mirror keeps it finished")
+        let through = Point3::new(c(0.1), c(-0.2), c(0.3));
+        let mirror = Reflection::across(through, v3(1.0, 2.0, 3.0), tol).expect("a mirror");
+        let motion = match pose {
+            Pose::Turned => Some(Isometry::Proper(turn)),
+            Pose::Mirrored => Some(Isometry::Improper(mirror)),
+            Pose::AsBuilt | Pose::ExtrudedTurned | Pose::Far | Pose::OffGrid => None,
+        };
+        let refused = |body, found: NotFinished| -> Placed<$t> {
+            assert_eq!(height, Height::AtTheBand, "{pose:?} finishes: {found:?}");
+            Placed::Refused(body, found.as_slice().to_vec())
+        };
+        match extrude(&profile, Extrusion::Vector(along), tol) {
+            Err(ExtrudeError::NotFinished { findings }) => Ok(refused(None, findings)),
+            Err(refusal) => Err(refusal),
+            Ok(built) => Ok(match topo::take::<$t>(&Arc::new(built.body.clone()), tol) {
+                Ok(body) => Placed::Finished(match motion {
+                    Some(to) => body.moved_by(&to, tol).expect("a move keeps it finished"),
+                    None => Arc::unwrap_or_clone(body),
+                }),
+                Err(findings) => {
+                    let leaf = match motion {
+                        Some(to) => LeafBody::moved_by(&built.body, &to, tol).expect("it moves"),
+                        None => built.body,
+                    };
+                    // At `ε = 1e-12` a placed slab's enclosures are a five-hundredth
+                    // of the band wide: how near a wall stands itself is not told.
+                    let told = pose == Pose::AsBuilt || tol.eps() > 1e-12;
+                    refused(told.then(|| LeafBody::into_body(leaf)), findings)
                 }
-                Pose::AsBuilt | Pose::ExtrudedTurned | Pose::Far | Pose::OffGrid => body,
-            }
-        })
+            }),
+        }
     }};
 }
 
-/// The question asked of `$faces` of a finished body, at the doors' budget.
+/// The question asked of `$faces` of a placed slab, at the doors' budget.
 macro_rules! asked {
     ($body:expr, $faces:expr) => {{
         let band = Band::linear(Tol::witness()).expect("the witness band");
@@ -230,13 +307,17 @@ macro_rules! asked {
             max_cell_pairs: MAX_CELL_PAIRS,
             ..Budgets::MIN_SEPARATION
         };
-        embedded(
-            &$body.geometric(),
-            $faces.into_iter().collect(),
-            band,
-            budgets,
-        )
-        .verdict
+        let ask = |of: &Geometric<'_, _>| {
+            embedded(of, $faces.into_iter().collect(), band, budgets).verdict
+        };
+        match &$body {
+            Placed::Finished(body) => Some(ask(&body.geometric())),
+            Placed::Refused(body, _) => body.as_ref().map(|body| {
+                let of = ConstructionFacts::geometric_but_self_near(body, Tol::witness());
+                let (of, _) = of.expect("tier 3 passes it but where a wall is near itself");
+                ask(&of)
+            }),
+        }
     }};
 }
 
@@ -263,6 +344,8 @@ struct Slab {
     caps: [FaceKey; 2],
     /// The long wall at `y = 0`.
     front: FaceKey,
+    /// The two long walls, whose long edges stand the slab's height apart.
+    walls: [FaceKey; 2],
     /// `h·Kε`: how far the caps stand apart, and the front wall's far edge
     /// from the top cap.
     apart: f64,
@@ -280,6 +363,7 @@ struct Slab {
 impl Slab {
     fn of(slab: (f64, Height)) -> Self {
         let body = placed!(f64, |x: f64| x, (slab.0, slab.1), Pose::AsBuilt).expect("it extrudes");
+        let body = body.body().expect("as built it has a body");
         let links = links!(body);
         let corners = |face: FaceKey| -> Vec<Point3<f64>> {
             body.vertex_points()
@@ -300,6 +384,7 @@ impl Slab {
         };
         let caps = [all(&|p| p.z > 0.5 * edge), all(&|p| p.z < 0.5 * edge)];
         let front = all(&|p| p.y < 0.5 * edge);
+        let walls = [front, all(&|p| p.y > 0.5 * edge)];
         let ends = [all(&|p| p.x < 1.0), all(&|p| p.x > 1.0)];
         let feet_outside = |cap: FaceKey, wall: FaceKey| {
             let (cap, wall) = (corners(cap), corners(wall));
@@ -320,10 +405,25 @@ impl Slab {
         Self {
             caps,
             front,
+            walls,
             apart: slab.1.in_bands() * edge,
             slant,
             links,
         }
+    }
+
+    /// The faces a slab at the band's edge may refuse its finish on: the
+    /// long walls. A hundred units out at `ε = 1e-12`, where a position's
+    /// rounding is a thousandth of the band, the caps too, `1.002·Kε` wide.
+    fn may_refuse(&self, pose: Pose) -> Vec<FaceKey> {
+        let coarse = pose == Pose::Far && Tol::witness().eps() == 1e-12;
+        let caps = self.caps.into_iter().filter(|_| coarse);
+        self.walls.into_iter().chain(caps).collect()
+    }
+
+    /// Every face.
+    fn all(&self) -> BTreeSet<FaceKey> {
+        self.links.values().flatten().copied().collect()
     }
 
     /// The front wall and the top cap: the first pair the question asks of
@@ -398,7 +498,8 @@ struct Reading<'a> {
     faces: &'a Slab,
     slab: (f64, Height),
     pose: Pose,
-    verdict: Embedding,
+    /// `None` where it is not asked ([`Reads::Unfinished`]).
+    verdict: Option<Embedding>,
 }
 
 /// The whole-body readings against what each slab may read at every `ε`
@@ -414,17 +515,27 @@ fn hold(got: &[Reading<'_>], row: &Row) {
     } in got
     {
         let what = format!("{slab:?} {pose:?}: {verdict:?}");
-        assert!(may_read(faces, slab.1, verdict), "it may not read {what}");
-        let read = reads(faces, verdict);
+        let read = match verdict {
+            None => Some(Reads::Unfinished),
+            Some(verdict) => {
+                assert!(may_read(faces, slab.1, verdict), "it may not read {what}");
+                reads(faces, verdict)
+            }
+        };
         if *pose == Pose::AsBuilt {
             assert_eq!(read, Some(Reads::Embedded), "as built it is whole: {what}");
         }
         if slab.1 == Height::AtTheBand {
             // Turned generically, a bracket a few ulps wide holds the band's
             // edge at every `ε`, and the reading that brackets it is the
-            // part's: the walk alone reads the caps, or nothing.
+            // part's: the walk alone reads the caps, or nothing. At
+            // `ε = 1e-12` its finish may refuse it unasked.
             if [Pose::Turned, Pose::Mirrored].contains(pose) {
-                assert_eq!(read, Some(Reads::BandGap), "the part is asked: {what}");
+                assert!(
+                    read == Some(Reads::BandGap)
+                        || (Tol::witness().eps() == 1e-12 && read == Some(Reads::Unfinished)),
+                    "the part is asked: {what}"
+                );
             }
             if default_eps {
                 let measured = row.at_the_band.iter().find(|(at, _)| at == pose);
@@ -439,15 +550,18 @@ fn hold(got: &[Reading<'_>], row: &Row) {
 /// embedded** ([`Slab::slant`]): `(width, pose, which pair, its verdict)`.
 /// Red where a straight edge is read as its box: the pair then stalls with
 /// its low end at the edge's height, or spends its cuts.
-fn the_slant_pairs(got: &[(f64, Pose, usize, Embedding)]) {
+///
+/// At `ε = 1e-12` a slab whose finish refuses is not asked.
+fn the_slant_pairs(got: &[(f64, Pose, usize, Option<Embedding>)]) {
     assert_eq!(
         got.len(),
         12,
         "two pairs of each slab at the band's edge, in two poses"
     );
     for (width, pose, which, verdict) in got {
+        let unasked = Tol::witness().eps() == 1e-12;
         assert!(
-            matches!(verdict, Embedding::Embedded),
+            matches!(verdict, Some(Embedding::Embedded)) || (unasked && verdict.is_none()),
             "slant pair {which} of the slab {width} wide, {pose:?}, reads {verdict:?}"
         );
     }
@@ -465,12 +579,19 @@ macro_rules! every_pose {
             for pose in row.poses(slab.1) {
                 let body = placed!($t, $c, (slab.0, slab.1), pose)
                     .unwrap_or_else(|e| panic!("{slab:?} {pose:?} extrudes: {e:?}"));
-                assert_eq!(links!(body), faces.links, "a face keeps its key");
+                if let Some(body) = body.body() {
+                    assert_eq!(links!(body), faces.links, "a face keeps its key");
+                }
+                let found = body.found();
+                assert!(
+                    found.is_empty() || refused_on(&faces.may_refuse(pose), found),
+                    "{slab:?} {pose:?} finishes, or refuses on its long walls: {found:?}"
+                );
                 got.push(Reading {
                     faces,
                     slab: *slab,
                     pose,
-                    verdict: asked!(body, body.faces().map(|(key, _)| key)),
+                    verdict: asked!(body, faces.all()),
                 });
                 if slab.1 == Height::AtTheBand && [Pose::Turned, Pose::Mirrored].contains(&pose) {
                     for (which, pair) in faces.slant.into_iter().enumerate() {
@@ -503,13 +624,13 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval() {
     every_pose!(Interval, Interval::from_f64, &AT_INTERVAL);
 }
 
-/// **A slab at the band's edge extruded in the turned frame reads as the
-/// one turned after it is finished**: the front wall and the top cap refuse
-/// at the band's edge, and each slant pair is embedded, though nothing moved
-/// the body. At `ε = 1e-12` the extrude door refuses this height, rounded
-/// under the band.
+/// **A slab at the band's edge extruded in the turned frame refuses at the
+/// door's finish**, a long wall undecided against itself: its long edges
+/// stand the band's edge apart, which the turned frame's rounding leaves
+/// under it. At `ε = 1e-12` the extrude door refuses this height first,
+/// rounded under the band.
 #[test]
-fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
+fn a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish() {
     let slab = SLABS[0];
     let faces = Slab::of(slab);
     let built = placed!(f64, |x: f64| x, (slab.0, slab.1), Pose::ExtrudedTurned);
@@ -520,14 +641,9 @@ fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
         );
         return;
     }
-    let body = built.expect("it extrudes");
-    assert_eq!(links!(body), faces.links, "a face keeps its key");
-    let verdict = asked!(body, faces.front_and_top());
-    assert_eq!(reads(&faces, &verdict), Some(Reads::BandGap), "{verdict:?}");
-    for pair in faces.slant {
-        let verdict = asked!(body, pair);
-        assert!(matches!(verdict, Embedding::Embedded), "{verdict:?}");
-    }
+    let built = built.unwrap_or_else(|e| panic!("it extrudes: {e:?}"));
+    let found = built.found();
+    assert!(refused_on(&faces.walls, found), "{found:?}");
 }
 
 /// **The admission is the band's edge alone**: a refusal the slab may read
@@ -537,7 +653,7 @@ fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
 fn a_refusal_is_admitted_only_at_the_bands_edge() {
     let gap = |[a, b]: [FaceKey; 2]| {
         Embedding::Refused(EngineRefusal::BandGap {
-            predicate: "self_intersection_gap",
+            predicate: topo::ClearanceRead::SelfGap.erased(),
             a,
             b,
             separation: (0.0, 1.0),

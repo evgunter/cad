@@ -167,7 +167,7 @@ const SMALLEST_ROUND_FEATURE_M: f64 = 2.5e-4;
 ///
 /// **Re-measured at M6-3** (walk row 4). The pre-M6-3 table put the
 /// ceiling at 1e-8: the 1e-7/1e-6 refusals came from the
-/// `pcurve_chart_radial_moving` trilean, whose old metering weighted
+/// `geom_brep::ChartClass::RadialMoving` trilean, whose old metering weighted
 /// the radial amplitude BY THE CHART RADIUS — an r²-scaled margin
 /// that landed mm-scale rims in the ambiguity band three decades
 /// early. With the amplitude metered as the displacement it is
@@ -178,7 +178,7 @@ const SMALLEST_ROUND_FEATURE_M: f64 = 2.5e-4;
 /// | ambient ε | outcome |
 /// |---|---|
 /// | 1e-12 … 1e-6, 1e-5 | all 13 import, all three tiers green |
-/// | 1e-4 | ε is 40% of the smallest round feature: the corpus refuses typed across the attachment gates (`dihedral_arm`/`dihedral_wedge` in-band on edge certification, `interval_span_forward` on sub-band parameter spans, `tangent_second_order` escalations) — every refusal naming its predicate and band |
+/// | 1e-4 | ε is 40% of the smallest round feature: the corpus refuses typed across the attachment gates (`geom_brep::WedgeRead::Arm`/`geom_brep::WedgeRead::Wedge` in-band on edge certification, `geom_brep::IntervalSpan::Forward` on sub-band parameter spans, `geom_brep::WedgeRead::SecondOrder` escalations) — every refusal naming its predicate and band |
 ///
 /// The ceiling is set at the finest ε measured to hold the whole
 /// corpus (1e-5 m — 4% of the smallest round feature); the true
@@ -1062,7 +1062,7 @@ fn refusals_survive_the_dialect_relaxations() {
     );
     assert_eq!(volume_mm3(a), volume_mm3(c), "and moves no geometry");
     // What still refuses: a magnitude that is not a positive scale.
-    for bad in ["0.", "-1.", "1.E400"] {
+    for bad in ["0.", "-1."] {
         let probe = mutated(
             "box",
             "#28 = VECTOR('',#29,1.);",
@@ -1078,6 +1078,19 @@ fn refusals_survive_the_dialect_relaxations() {
             ),
         }
     }
+    // One no f64 holds is refused where it is parsed, by its record.
+    let probe = mutated(
+        "box",
+        "#28 = VECTOR('',#29,1.);",
+        "#28 = VECTOR('',#29,1.E400);",
+    );
+    assert!(
+        matches!(
+            import_step(&probe, &ImportOptions::default(), Tol::witness()),
+            Err(E::MalformedReal { id: 28, .. })
+        ),
+        "an overflowing magnitude names the VECTOR"
+    );
 
     // (c) B-spline geometry — the named M7 frontier. The corpus has
     // NONE (measured: zero B_SPLINE_* records in 13 files), which is

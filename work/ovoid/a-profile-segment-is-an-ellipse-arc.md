@@ -2,11 +2,12 @@
 id: a-profile-segment-is-an-ellipse-arc
 kind: unit
 title: A profile segment can be an ellipse arc: stored, checked at validate, lifted to Curve3::Ellipse, every pair with another segment and every sweep refusing typed
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
+branch: ovoid/ellipse-segment
 ---
 
 
@@ -32,12 +33,12 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
   both vertices on the carrier, the sweep agreeing with them mod 2π (a
   table carries no directions since PR 8364: they are minted at
   validate, so there is no recorded direction to check); each condition
-  checked at validate for a table and never twice. A table ellipse whose
-  semi-axes are within the band of each other refuses typed with the
-  recourse "write `arc_to`" (the ruling: a factor within the band of 1
-  refuses; two kinds of carrier, so the boundary refuses as the
-  near-horn spindle's does). A full-turn ellipse is one segment at one
-  vertex.
+  checked at validate for a table and never twice. A table ellipse does
+  not refuse for being nearly round: it is an arc of a circle where one
+  stands in for it to within ε, so that a circle has one form
+  (`[one-way]`), and an ellipse arc everywhere else, in band included
+  (DESIGN `[verdicts.consumers]`). A full-turn
+  ellipse is one segment at one vertex.
 - The junction reads an ellipse leg's turn at its own lever
   (`seg::junction_turn`, `heading_on`, an `arc_lever` analogue for the
   ellipse).
@@ -71,6 +72,19 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
   carrier: "a line, an arc, or an ellipse arc (centre, principal
   frame, two semi-axes and signed sweep in the eccentric anomaly)". This
   is the approved change's re-word and lands with it.
+
+## Corrected at dispatch (2026-12-24)
+
+- PR 7384 merged on 2026-11-23, so check 1 below is answered: a
+  validated segment holds its directions in its kind's arm
+  (`SegmentKind::Arc`'s `radials`, `SegmentKind::Line`'s `stride`), and
+  the ellipse's arm does the same.
+- **NEWVERBS's PR 10225 is open on the same files**: a profile may bound
+  several regions, so `Profile::validate`'s nesting rule and every
+  sweep's loop walk change. This unit builds on main and merges it in
+  when it lands. The two meet where a loop's containment is read, which
+  refuses typed here for a loop that holds an ellipse.
+- The consumer counts are from 2026-11-22. Take them again.
 
 ## Check first
 

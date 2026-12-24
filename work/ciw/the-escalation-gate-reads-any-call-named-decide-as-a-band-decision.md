@@ -2,8 +2,9 @@
 id: the-escalation-gate-reads-any-call-named-decide-as-a-band-decision
 kind: issue
 title: The escalation-question-marks gate reads any call whose name starts with decide as a band decision, so a function that decides nothing against a band must be renamed to pass
-status: open
+status: closed
 opened: 2026-11-15
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -46,3 +47,12 @@ crate::held::Held::decided(pw, on.margin), band)?` reds
 held point from a margin already decided and reads no band. The site
 passes with the held point bound on the line above, where it lands in
 the callee register instead.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The gate no longer forces a rename. Its registers became site markers
+(2026-12-15), so a call that decides nothing against a band carries `//
+question-mark: not-a-search — WHY` and passes under its own name. The
+header of `scripts/gates/escalation-question-marks.sh` states the choice
+("IT MATCHES NAMES, NOT DECISIONS"), names `strip_decided(` among the
+calls it counts so, and lists what it misses.

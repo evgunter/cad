@@ -9,16 +9,19 @@ use crate::blocks::{block, block_on};
 use crate::fixture::{self, ang, insert, len};
 use editor_core::{
     Bodies, BodyRead, BooleanValue, CancelToken, EntityKind, EvalOptions, Evaluation, Formula,
-    GeomPred, Lean, LeanUnread, LoopProgram, NamePat, Node, Operand, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SelectRefusal, SelectionRead,
-    Selector, StableName, SurfaceKindSet, ValuePayload, all_edges, all_faces, evaluate,
-    face_carrier_kind, face_frame, select_where,
+    GeomPred, Lean, LeanSet, LeanUnread, LoopProgram, NamePat, Node, Operand, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SelectRefusal,
+    SelectionRead, Selector, StableName, SurfaceKindSet, ValuePayload, all_edges, all_faces,
+    evaluate, face_carrier_kind, face_frame, select_where,
 };
 use geom::{Surface, SurfaceKind};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 use topo::query::{FaceLean, face_lean};
 
-const WAYS: [Lean; 4] = [Lean::With, Lean::Against, Lean::Parallel, Lean::Both];
+const WAYS: [Lean; 4] = Lean::ALL;
+
+/// Every face with any undercut.
+const UNDERCUT: [Lean; 2] = [Lean::Against, Lean::Both];
 
 fn eval_boxed(doc: &ProfileDoc) -> Evaluation<Interval> {
     evaluate::<Interval>(
@@ -90,11 +93,22 @@ fn facing(ev: &Evaluation<f64>, at: RecipeNodeId, dir: [f64; 3]) -> StableName {
     found[0].clone()
 }
 
+/// The faces that lean as `lean` says.
 fn ask<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &Evaluation<T>,
     at: RecipeNodeId,
     pull: &StableName,
     lean: Lean,
+) -> Result<Vec<StableName>, SelectRefusal> {
+    ask_any(ev, at, pull, &[lean])
+}
+
+/// The faces that lean as one of `leans`.
+fn ask_any<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &Evaluation<T>,
+    at: RecipeNodeId,
+    pull: &StableName,
+    leans: &[Lean],
 ) -> Result<Vec<StableName>, SelectRefusal> {
     select_where(
         ev,
@@ -102,7 +116,7 @@ fn ask<T: topo::AtRestPolicy + geom_core::Decide>(
         &faces(),
         &[GeomPred::FaceLean {
             pull: pull.clone(),
-            lean,
+            leans: LeanSet::of(leans.iter().copied()),
         }],
         &doc().var_env::<T>(),
         Tol::witness(),
@@ -157,7 +171,7 @@ fn a_boxs_walls_are_parallel_and_its_caps_are_not() {
                 &Selector::of(NamePat::of_kind(kind)),
                 &[GeomPred::FaceLean {
                     pull: top.clone(),
-                    lean,
+                    leans: LeanSet::just(lean),
                 }],
                 &doc.var_env::<f64>(),
                 Tol::witness(),
@@ -215,13 +229,53 @@ fn a_wall_is_decided_by_how_far_it_runs_sideways() {
     // It nowhere leans against the pull, whatever it does with it.
     assert!(!against.unwrap());
     assert!(!both.unwrap());
+
+    // So a set that holds both of what it may be, or neither, answers.
+    let (doc, block) = drafted(sliver);
+    let ev = eval(&doc);
+    let pull = facing(&ev, block, [0.0, 1.0, 0.0]);
+    let wall = facing(&ev, block, [1.0, 0.0, 0.0]);
+    let holds = |leans: &[Lean]| ask_any(&ev, block, &pull, leans).map(|f| f.contains(&wall));
+    assert!(holds(&[Lean::With, Lean::Parallel]).unwrap());
+    assert!(!holds(&UNDERCUT).unwrap());
+    assert!(matches!(
+        holds(&[Lean::With, Lean::Against]),
+        Err(SelectRefusal::InBand { .. })
+    ));
+}
+
+/// **A face that is certain to lean against the pull is in "any
+/// undercut", whatever it does with the pull**: a round over its flat
+/// that overhangs it by a strip whose run is in the band.
+#[test]
+fn any_undercut_is_certain_as_soon_as_against_is() {
+    let t = Tol::witness().get();
+    // The strip runs `1 − cos` of the angle it overruns by.
+    let overrun = (t.eps * (1.0 + t.k)).sqrt();
+    let (doc, rod) = extruded(vec![keyhole(overrun.cos(), overrun.sin())], 2.0);
+    let ev = eval(&doc);
+    let flat = facing(&ev, rod, [0.0, -1.0, 0.0]);
+    let round = |leans: &[Lean]| {
+        ask_any(&ev, rod, &flat, leans).map(|found| {
+            found
+                .iter()
+                .any(|f| face_carrier_kind(&ev, rod, f) == Ok(SurfaceKind::Cylinder))
+        })
+    };
+    for undecided in [Lean::Against, Lean::Both] {
+        assert!(
+            matches!(round(&[undecided]), Err(SelectRefusal::InBand { .. })),
+            "{undecided:?}"
+        );
+    }
+    assert!(round(&UNDERCUT).unwrap());
+    assert!(!round(&[Lean::With, Lean::Parallel]).unwrap());
 }
 
 /// **A pocket's wall is read by the material's normal, out into the
 /// pocket.** One that widens the pocket toward the pull leans with it,
-/// one that narrows it is an undercut, and its floor faces the pull; a
-/// straight one cut by a boolean, whose faces are its tool's turned over,
-/// is parallel.
+/// one that narrows it is an undercut, and its floor faces the pull. A
+/// straight one that a boolean cuts has walls with no draft.
 #[test]
 fn a_pockets_walls_lean_by_the_material_normal() {
     let notch = |mouth: f64| {
@@ -267,6 +321,39 @@ fn a_pockets_walls_lean_by_the_material_normal() {
         [1, 2, 8, 0],
         "the bottom, the rim and the pocket's floor, and eight walls"
     );
+}
+
+/// **A pull is the way its face faces, not the way its plane's axis
+/// points.** A revolved ring's two ends are planes that share an axis, so
+/// one of them faces against its own: pulled by either, that end comes
+/// free, the other is left behind and the round walls run along the pull.
+#[test]
+fn a_pull_is_the_way_its_face_faces() {
+    let (doc, ring) = revolved(
+        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)])],
+        core::f64::consts::TAU,
+    );
+    let ev = eval(&doc);
+    let ends: Vec<StableName> = all_faces(&ev, ring)
+        .into_iter()
+        .filter(|f| face_carrier_kind(&ev, ring, f) == Ok(SurfaceKind::Plane))
+        .collect();
+    let against_its_axis = ends
+        .iter()
+        .filter(|f| !face_frame(&ev, ring, f).unwrap().sense.same_sense())
+        .count();
+    assert_eq!((ends.len(), against_its_axis), (2, 1));
+    for (pull, other) in [(&ends[0], &ends[1]), (&ends[1], &ends[0])] {
+        assert_eq!(
+            ask(&ev, ring, pull, Lean::With).unwrap(),
+            std::slice::from_ref(pull)
+        );
+        assert_eq!(
+            ask(&ev, ring, pull, Lean::Against).unwrap(),
+            std::slice::from_ref(other)
+        );
+        assert!(ask(&ev, ring, pull, Lean::Both).unwrap().is_empty());
+    }
 }
 
 /// A flat of half-width `half` closed by an arc of radius 1 over the top
@@ -448,6 +535,13 @@ fn a_spline_wall_refuses_by_kind() {
         }) => assert_eq!(name.kind, EntityKind::Face),
         other => panic!("expected LeanUnread, got {other:?}"),
     }
+    // How it leans cannot change whether it is in a set of every lean, or
+    // of none.
+    assert_eq!(
+        ask_any(&ev, loft, &top, &WAYS).unwrap(),
+        all_faces(&ev, loft)
+    );
+    assert!(ask_any(&ev, loft, &top, &[]).unwrap().is_empty());
     let planes = select_where(
         &ev,
         loft,
@@ -456,7 +550,7 @@ fn a_spline_wall_refuses_by_kind() {
             GeomPred::SurfaceKind(SurfaceKindSet::just(SurfaceKind::Plane)),
             GeomPred::FaceLean {
                 pull: top.clone(),
-                lean: Lean::With,
+                leans: LeanSet::just(Lean::With),
             },
         ],
         &doc.var_env::<f64>(),
@@ -472,6 +566,22 @@ fn body(ev: &Evaluation<f64>, at: RecipeNodeId) -> &topo::Body<f64> {
         Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) => body.body(),
         _ => panic!("{at:?} is not one body: {:?}", ev.stand(at)),
     }
+}
+
+/// `loops` revolved `angle` about the upright axis.
+fn revolved(loops: Vec<LoopProgram<Formula>>, angle: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, profile) = insert(
+        doc(),
+        Node::Profile(ProfileProgram {
+            loops,
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    insert(
+        doc,
+        fixture::revolve_about(profile, (0.0, 0.0), fixture::along_y(), ang(angle)),
+    )
 }
 
 /// `angle` as the representative within half a turn of `near`.
@@ -501,6 +611,13 @@ fn chart(surface: &Surface<f64>, x: Point3<f64>) -> (f64, f64) {
     };
     (round, v)
 }
+
+/// The marched run's step, in metres.
+const STEP: f64 = 2e-2;
+
+/// How far short of a face's run the marched one can fall beside its
+/// twentieth: a step at each end of its line, and one where it starts.
+const SLACK: f64 = 3.0 * STEP;
 
 /// **The truth, marched**: the farthest `face`, a rectangle of its chart,
 /// runs sideways along the steepest line through any point of a grid while
@@ -544,7 +661,7 @@ fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> (f64, b
             })
     };
     let ((u0, u1), (v0, v1)) = (range(&|p| p.0), range(&|p| p.1));
-    let step = 2e-2;
+    let step = STEP;
     let (mut far, mut leans) = (0.0_f64, false);
     const GRID: u32 = 6;
     for i in 0..=GRID {
@@ -586,8 +703,9 @@ fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> (f64, b
 /// **The two bounds hold the truth on every round kind**, over pulls all
 /// round: a third of a turn of a ring with a cylinder, a cone, a torus
 /// and a sphere wall, inside and out. The bound from above is never under
-/// the marched run, and the one from below claims a lean only where the
-/// face has one.
+/// the marched run. The one from below is never over it, claims a lean
+/// only where the face has one, and claims it wherever the face runs well
+/// past the band.
 #[test]
 fn the_bounds_hold_the_marched_run() {
     let pt = |x: f64, y: f64| [len(x), len(y)];
@@ -631,7 +749,14 @@ fn the_bounds_hold_the_marched_run() {
     let k_eps = tol.get().k * eps;
     let mut kinds = std::collections::BTreeSet::new();
     let mut missed = Vec::new();
-    let mut pulls = vec![[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    let mut pulls = vec![
+        [0.0, 1.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        // Along no axis and near square to the cones' rulings, where a
+        // steepest line climbs the least of them.
+        [-0.150_545, 0.458_333, -0.875_938],
+    ];
     // A fixed spiral over the sphere: a table of directions, not a search.
     pulls.extend((0..16).map(|k| {
         let y = -1.0 + (f64::from(k) + 0.5) / 8.0;
@@ -646,7 +771,8 @@ fn the_bounds_hold_the_marched_run() {
         }
         kinds.insert(format!("{kind:?}"));
         for (k, &[x, y, z]) in pulls.iter().enumerate() {
-            let pull = UnitVec3::new(Vec3::new(x, y, z), "test_pull", band).unwrap();
+            let pull =
+                UnitVec3::new(Vec3::new(x, y, z), topo::PoseQueryRead::UnitNorm, band).unwrap();
             let FaceLean { with, against } = face_lean(body, face, pull, band).unwrap();
             for (run, e) in [(with, pull.get()), (against, -pull.get())] {
                 let (truth, leans) = marched(body, face, e);
@@ -654,8 +780,16 @@ fn the_bounds_hold_the_marched_run() {
                 for (held, bound) in [
                     (run.below <= run.above, "crossed"),
                     (run.above >= 0.98 * truth, "from above"),
-                    (run.below <= k_eps || leans, "from below"),
-                    (run.below >= 0.04 * truth, "slack"),
+                    // A torus pulled off its axis is bounded to first order
+                    // alone (`some-faces-leans-are-bounded-loosely-and-refuse`).
+                    (
+                        kind == SurfaceKind::Torus || run.above <= 10.0 * truth + SLACK,
+                        "loose",
+                    ),
+                    (run.below <= 1.05 * truth + SLACK, "from below"),
+                    (run.below <= k_eps || leans, "leans nowhere"),
+                    // Enough, wherever the face runs well past the band.
+                    (run.below > k_eps || truth <= 1e3 * k_eps, "short"),
                     // The faces' silhouettes against the axes are their own
                     // rims, where a loose bound would leave them undecided.
                     (k > 2 || run.below > k_eps || run.above <= eps, "undecided"),
@@ -674,6 +808,329 @@ fn the_bounds_hold_the_marched_run() {
         missed.join("\n")
     );
     assert_eq!(kinds.len(), 4, "{kinds:?}");
+}
+
+/// **A pull is read into the candidate's own frame.** A family read whole
+/// holds each copy in a frame of its own, so one copy's face, named as the
+/// pull, stands turned to the others'. Of three boxes a third of a turn
+/// apart, pulled by a wall of one, that one has a wall each way and two
+/// that run along the pull, and the others, askew to it, two each way.
+#[test]
+fn a_pull_turns_into_each_copys_own_frame() {
+    let (doc, cube) = extruded(
+        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)])],
+        1.0,
+    );
+    let (doc, _, ring) = fixture::ring(doc, cube, ("k", 3), editor_core::TargetAxis::Z);
+    let ev = eval(&doc);
+    let pull = all_faces(&ev, ring)
+        .into_iter()
+        .find(|f| faces_way(&ev, ring, f)[2].abs() < 0.5)
+        .expect("a wall of a copy");
+    assert_eq!(counts(&ev, ring, &pull), [5, 5, 8, 0]);
+}
+
+/// The planar faces of the revolved `loops`, turned `angle`, each asked
+/// as the pull at both scalars: how the curved faces lean against it, by
+/// kind, or that one of them refuses.
+fn curved_leans_at_both_scalars(
+    loops: Vec<LoopProgram<Formula>>,
+    angle: f64,
+) -> Vec<Vec<(SurfaceKind, Lean)>> {
+    let (doc, solid) = revolved(loops, angle);
+    let (plain, boxed) = (eval(&doc), eval_boxed(&doc));
+    let kind = |f: &StableName| face_carrier_kind(&plain, solid, f).unwrap();
+    all_faces(&plain, solid)
+        .iter()
+        .filter(|f| kind(f) == SurfaceKind::Plane)
+        .map(|pull| {
+            let mut leans = Vec::new();
+            for lean in WAYS {
+                let found = ask(&plain, solid, pull, lean).unwrap();
+                assert_eq!(ask(&boxed, solid, pull, lean).unwrap(), found, "{lean:?}");
+                leans.extend(
+                    found
+                        .iter()
+                        .map(|f| (kind(f), lean))
+                        .filter(|(kind, _)| *kind != SurfaceKind::Plane),
+                );
+            }
+            leans
+        })
+        .collect()
+}
+
+/// **Cones and tori answer alike at the interval scalar, a cone that
+/// comes to its apex too.** Pulled by the sector's own cut, every point of
+/// the pull's silhouette on the cone is the cut's edge and the apex, where
+/// a sign taken of a reading is a coin toss at one scalar and no answer at
+/// the other.
+#[test]
+fn cones_and_tori_answer_alike_at_the_interval_scalar() {
+    use Lean::{Against, Both};
+    use SurfaceKind::{Cone, Torus};
+    // Short of half a turn the wall leans away from either cut, and it
+    // leans away from its cap whatever the turn.
+    let cone = || vec![polygon(&[(0.0, 0.0), (1.0, 2.0), (0.0, 2.0)])];
+    for turned in [0.5, 2.0] {
+        assert_eq!(
+            curved_leans_at_both_scalars(cone(), turned),
+            vec![vec![(Cone, Against)]; 3]
+        );
+    }
+    // Past it, the wall comes round to lean with the cut as well.
+    let mut leans = curved_leans_at_both_scalars(cone(), 4.0);
+    leans.sort_by_key(|of| of.iter().any(|(_, lean)| *lean == Both));
+    let [cap, cuts @ ..] = leans.as_slice() else {
+        panic!("a cap and two cuts: {leans:?}");
+    };
+    assert!(cap.iter().all(|of| *of == (Cone, Against)), "{cap:?}");
+    assert_eq!(cuts.len(), 2);
+    for cut in cuts {
+        assert!(
+            !cut.is_empty() && cut.iter().all(|of| *of == (Cone, Both)),
+            "{cut:?}"
+        );
+    }
+    // Two cones that meet at their rims, each with its apex on the axis.
+    let double = vec![polygon(&[(0.0, 0.0), (1.0, 1.0), (0.0, 2.0)])];
+    assert_eq!(
+        curved_leans_at_both_scalars(double, 2.0),
+        vec![vec![(Cone, Against); 2]; 2]
+    );
+    // A tube bent two radians leans both ways from either end.
+    assert_eq!(
+        curved_leans_at_both_scalars(vec![LoopProgram::circle(3.0, 0.0, 0.75).unwrap()], 2.0),
+        vec![vec![(Torus, Both); 2]; 2]
+    );
+}
+
+/// **A face the two bounds do not settle refuses, and says it is they
+/// that do not meet**: the outer half of a tube bent a hair past half a
+/// turn, pulled by its own end, runs back by far less than ε, and nothing
+/// bounds that from above to second order. Neither bound alone may answer
+/// for it.
+#[test]
+fn a_run_its_bounds_do_not_settle_refuses_as_a_straddle() {
+    let past = 0.1 * Tol::witness().get().eps.sqrt();
+    let pt = |x: f64, y: f64| [len(x), len(y)];
+    let half = LoopProgram::Chain(vec![
+        ProgramStep::At(pt(3.0, -0.75)),
+        ProgramStep::ArcTo(ProgramArcData::Center {
+            c: pt(3.0, 0.0),
+            winding: profile::ArcSweep::Ccw,
+            target: ProgramTarget::Point(pt(3.0, 0.75)),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    let (doc, tube) = revolved(vec![half], core::f64::consts::PI + past);
+    let ev = eval(&doc);
+    let ends: Vec<StableName> = all_faces(&ev, tube)
+        .into_iter()
+        .filter(|f| face_carrier_kind(&ev, tube, f) == Ok(SurfaceKind::Plane))
+        .collect();
+    assert_eq!(ends.len(), 2);
+    for end in &ends {
+        let refusal = ask(&ev, tube, end, Lean::Both).unwrap_err();
+        let SelectRefusal::InBand { read, .. } = refusal else {
+            panic!("a straddle: {refusal:?}");
+        };
+        assert_eq!(read, editor_core::SelectionRead::FaceLeanStraddle);
+    }
+}
+
+/// How `body`'s faces on a `kind` run with `pull` and against it, and how
+/// many there are.
+fn runs(body: &topo::Body<f64>, kind: SurfaceKind, pull: [f64; 3]) -> Vec<FaceLean<f64>> {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let [x, y, z] = pull;
+    let pull = UnitVec3::new(Vec3::new(x, y, z), topo::PoseQueryRead::UnitNorm, band).unwrap();
+    body.faces()
+        .filter(|(face, _)| topo::readback::face_carrier_kind(body, *face) == Ok(kind))
+        .map(|(face, _)| face_lean(body, face, pull, band).unwrap())
+        .collect()
+}
+
+/// **A strip pulled askew is as short as it is narrow.** A wall two metres
+/// long and `5000ε` tall, whose steepest line runs halfway to its length,
+/// crosses it in `√2` of its height, whatever its length.
+#[test]
+fn a_strip_pulled_askew_is_as_short_as_it_is_narrow() {
+    let eps = Tol::witness().get().eps;
+    let (doc, block) = extruded(
+        vec![polygon(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)])],
+        5e3 * eps,
+    );
+    let ev = eval(&doc);
+    // Askew in the walls that face along `y`, a ten-thousandth off them.
+    let half = 0.5_f64.sqrt();
+    let read = runs(body(&ev, block), SurfaceKind::Plane, [half, 1e-4, half]);
+    let short = read
+        .iter()
+        .filter(|read| read.with.above <= 0.8 * eps && read.against.above <= 0.8 * eps)
+        .count();
+    assert_eq!(short, 2, "{read:?}");
+}
+
+/// **A dome runs its radius from its rim to its crest, and a whole ball
+/// runs it each way.**
+#[test]
+fn a_ball_runs_its_radius() {
+    let pt = |x: f64, y: f64| [len(x), len(y)];
+    let quarter = LoopProgram::Chain(vec![
+        ProgramStep::At(pt(0.0, 0.0)),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 0.0))),
+        ProgramStep::ArcTo(ProgramArcData::Center {
+            c: pt(0.0, 0.0),
+            winding: profile::ArcSweep::Ccw,
+            target: ProgramTarget::Point(pt(0.0, 1.0)),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    let (doc, dome) = revolved(vec![quarter], core::f64::consts::TAU);
+    let ev = eval(&doc);
+    for read in runs(body(&ev, dome), SurfaceKind::Sphere, [0.0, 1.0, 0.0]) {
+        assert!((0.1..=1.0 + 1e-12).contains(&read.with.below), "{read:?}");
+        assert!(
+            (1.0 - 1e-12..=1.0 + 1e-12).contains(&read.with.above),
+            "{read:?}"
+        );
+        assert!(read.against.above <= Tol::witness().get().eps, "{read:?}");
+    }
+
+    let half = LoopProgram::Chain(vec![
+        ProgramStep::At(pt(0.0, -1.0)),
+        ProgramStep::ArcTo(ProgramArcData::Center {
+            c: pt(0.0, 0.0),
+            winding: profile::ArcSweep::Ccw,
+            target: ProgramTarget::Point(pt(0.0, 1.0)),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    let (doc, ball) = revolved(vec![half], core::f64::consts::TAU);
+    let ev = eval(&doc);
+    for pull in [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.6, 0.0, 0.8],
+        [0.0, 0.6, -0.8],
+    ] {
+        let read = runs(body(&ev, ball), SurfaceKind::Sphere, pull);
+        // One face or several, some part of the ball leans each way.
+        let k_eps = Tol::witness().get().k * Tol::witness().get().eps;
+        assert!(read.iter().any(|read| read.with.below > k_eps), "{read:?}");
+        assert!(
+            read.iter().any(|read| read.against.below > k_eps),
+            "{read:?}"
+        );
+        for run in read.iter().flat_map(|read| [read.with, read.against]) {
+            assert!(run.below <= 1.0 + 1e-12, "{read:?}");
+        }
+    }
+}
+
+/// **A steepest line that leaves a wall by its side runs no farther than
+/// that.** Round walls two metres tall and `2√ε` rad round, one edge of
+/// them the silhouette against a pull askew to their axis: a steepest line
+/// goes round out of the wall long before it is up it, and moves `2ε`
+/// sideways a metre of radius.
+#[test]
+fn a_narrow_round_wall_is_left_by_its_side() {
+    let eps = Tol::witness().get().eps;
+    let (doc, sliver) = revolved(
+        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0, 2.0)])],
+        2.0 * eps.sqrt(),
+    );
+    let ev = eval(&doc);
+    let read = runs(body(&ev, sliver), SurfaceKind::Cylinder, [0.0, 0.8, 0.6]);
+    assert_eq!(read.len(), 2);
+    for run in read.iter().flat_map(|read| [read.with, read.against]) {
+        assert!(run.below <= 4.01 * eps, "{read:?}");
+    }
+}
+
+/// **A cone pulled nearly along one of its rulings leans both ways**, the
+/// part beside that ruling being a sliver from the apex to the rim: on a
+/// whole cone, and on a sector whose edge the ruling is.
+#[test]
+fn a_cone_pulled_along_a_ruling_leans_in_a_sliver() {
+    let k_eps = Tol::witness().get().k * Tol::witness().get().eps;
+    let cone = || vec![polygon(&[(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)])];
+    for (angle, pull) in [
+        (core::f64::consts::TAU, [0.727_998_629, -0.685_578_585, 0.0]),
+        (2.0, [0.0, -0.706_219_459, 0.707_992_991]),
+    ] {
+        let (doc, solid) = revolved(cone(), angle);
+        let ev = eval(&doc);
+        let read = runs(body(&ev, solid), SurfaceKind::Cone, pull);
+        assert_eq!(read.len(), 1);
+        assert!(read[0].with.below > k_eps, "{angle}: {read:?}");
+        assert!(read[0].against.below > k_eps, "{angle}: {read:?}");
+    }
+}
+
+/// **A tube overrun by a hair past its silhouette leans one way**: a rim
+/// rounded to the square root of ε short of square runs back by half of
+/// ε, however long the tube's own steepest lines are.
+#[test]
+fn a_tubes_overrun_is_read_to_second_order_along_its_axis() {
+    let eps = Tol::witness().get().eps;
+    let pt = |x: f64, y: f64| [len(x), len(y)];
+    // The outer side of a tube, begun past its own equator.
+    let top = pt(2.0 + 1.0_f64.cos(), 1.0_f64.sin());
+    for (past, leans_back) in [(0.5 * eps.sqrt(), false), (10.0 * eps.sqrt(), true)] {
+        let from = pt(2.0 + past.cos(), -past.sin());
+        let bull = LoopProgram::Chain(vec![
+            ProgramStep::At(pt(1.0, -past.sin())),
+            ProgramStep::LineTo(ProgramTarget::Point(from)),
+            ProgramStep::ArcTo(ProgramArcData::Center {
+                c: pt(2.0, 0.0),
+                winding: profile::ArcSweep::Ccw,
+                target: ProgramTarget::Point(top.clone()),
+            }),
+            ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 1.0_f64.sin()))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let (doc, ring) = revolved(vec![bull], 2.0);
+        let ev = eval(&doc);
+        for read in runs(body(&ev, ring), SurfaceKind::Torus, [0.0, 1.0, 0.0]) {
+            assert!(read.with.below > Tol::witness().get().k * eps);
+            if leans_back {
+                assert!(
+                    read.against.below > Tol::witness().get().k * eps,
+                    "{read:?}"
+                );
+            } else {
+                assert!(read.against.above <= eps, "{read:?}");
+            }
+        }
+    }
+}
+
+/// **A wide face does not lend its width to a short line.** A ring whose
+/// walls are `5000ε` tall and metres round, pulled a ten-thousandth of a
+/// radian off its axis, moves half of ε sideways up any of them, so none
+/// leans.
+#[test]
+fn a_low_wall_metres_round_is_as_short_as_it_is_tall() {
+    let eps = Tol::witness().get().eps;
+    let tall = 5e3 * eps;
+    let (doc, ring) = revolved(
+        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, tall), (1.0, tall)])],
+        core::f64::consts::TAU,
+    );
+    let ev = eval(&doc);
+    let lean = 1e-4_f64;
+    let read = runs(
+        body(&ev, ring),
+        SurfaceKind::Cylinder,
+        [lean.sin(), lean.cos(), 0.0],
+    );
+    assert!(read.len() >= 2, "both walls are round");
+    for run in read.iter().flat_map(|read| [read.with, read.against]) {
+        assert!(run.above <= 0.51 * eps, "{read:?}");
+        assert!(run.below <= run.above, "{read:?}");
+    }
 }
 
 /// **A round wall that leans both ways answers so at the interval scalar**.

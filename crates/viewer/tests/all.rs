@@ -84,6 +84,8 @@ mod certify_reads_review;
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
 mod clearance_consumer;
+#[path = "combine_offers.rs"]
+mod combine_offers;
 #[path = "combine_ops.rs"]
 mod combine_ops;
 #[path = "controls_guide.rs"]
@@ -112,6 +114,8 @@ mod drive;
 mod dropped_files;
 #[path = "each_member.rs"]
 mod each_member;
+#[path = "easy_said.rs"]
+mod easy_said;
 #[path = "edge_pick.rs"]
 mod edge_pick;
 #[path = "edit_maintenance.rs"]
@@ -186,12 +190,18 @@ mod review_10098;
 mod review_10098_reads;
 #[path = "review_10145.rs"]
 mod review_10145;
+#[path = "review_10194.rs"]
+mod review_10194;
+#[path = "review_10235.rs"]
+mod review_10235;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]
 mod review_9783_delta;
 #[path = "review_bundle_editor_r2.rs"]
 mod review_bundle_editor_r2;
+#[path = "review_combine_offers.rs"]
+mod review_combine_offers;
 #[path = "review_intent_e_r1.rs"]
 mod review_intent_e_r1;
 
@@ -219,6 +229,8 @@ mod one_reader_review;
 mod open_on_selection;
 #[path = "open_on_selection_review.rs"]
 mod open_on_selection_review;
+#[path = "outline_held.rs"]
+mod outline_held;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
@@ -229,6 +241,10 @@ mod part_product;
 mod part_product_carried;
 #[path = "part_product_review.rs"]
 mod part_product_review;
+#[path = "part_version.rs"]
+mod part_version;
+#[path = "part_version_review.rs"]
+mod part_version_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "path_steps.rs"]
@@ -269,6 +285,8 @@ mod requirement_broken;
 mod requirement_broken_review;
 #[path = "review_10080.rs"]
 mod review_10080;
+#[path = "review_10160_viewer.rs"]
+mod review_10160_viewer;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]
@@ -355,6 +373,8 @@ mod web_files_review;
 mod whole_rim_pick;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "review_10254.rs"]
+mod review_10254;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

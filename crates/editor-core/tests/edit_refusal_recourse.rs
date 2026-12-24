@@ -267,7 +267,7 @@ fn a_split_that_cannot_rebuild_a_forward_reference_names_the_rebind_that_gets_th
 /// The predicates a plain subtract logs that no owner has words for,
 /// each group with its reason. A predicate in neither this list nor an
 /// owner's table reds [`every_predicate_a_subtract_logs_has_words_or_a_reason`].
-const WORDLESS: &[(&str, &[&str])] = &[
+const WORDLESS: &[(&str, &[geom_core::Predicate])] = &[
     (
         // Tier 3 at the boolean door: the finish the door runs on its
         // result (`AtRestPolicy::finish`), its flat faces' corners and
@@ -278,9 +278,9 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // model question to put in words.
         "tier 3, at the boolean door",
         &[
-            "pcurve_line_chart_incident",
-            "pcurve_point_chart_incident",
-            "positive_volume_exact",
+            geom_brep::ChartIncidence::Line.erased(),
+            geom_brep::ChartIncidence::Point.erased(),
+            topo::AtRestRead::VolumeExact.erased(),
         ],
     ),
     (
@@ -289,7 +289,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // pre-pass — so no one decision's words are true of it
         // (`topo::decision_words`).
         "one name, two decisions",
-        &["bool_contact_vertex"],
+        &[topo::ContainRead::Vertex.erased()],
     ),
     (
         // Raised by the loop-winding lane for every caller that asks a
@@ -298,7 +298,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // boolean door — so, as above, no one decision's words are true
         // of it.
         "one name, several decisions",
-        &["bool_ring_run_winding"],
+        &[topo::LoopWindingRead::RingRun.erased()],
     ),
     (
         // `geom_brep::parting_side`'s two gates, raised by every
@@ -306,37 +306,40 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // (`topo::bound_side`), a declared tangency's lump, a curve
         // against a plane, so no one decision's words are true of them.
         "one parting, several decisions",
-        &["tangent_sector_order2", "tangent_sector_order2_arm"],
+        &[
+            geom_brep::EntersRead::SectorOrder2.erased(),
+            geom_brep::EntersRead::SectorOrder2Arm.erased(),
+        ],
     ),
     (
         // Filed: work/doctail/flip-reports-name-no-decision-for-most-predicates.md.
         "no words yet",
         &[
-            "bool_chord_side",
-            "bool_contact_edge",
-            "bool_contact_edge_length",
-            "germ_line",
-            "bool_join_chord",
-            "bool_join_facing",
-            "bool_join_nearest",
-            "bool_pierce_sector_side_curved",
-            "carrier_endpoint_end",
-            "carrier_endpoint_start",
-            "carrier_matches_mapped_source",
-            "carrier_on_surface_1",
-            "carrier_on_surface_2",
-            "dihedral_arm",
-            "dihedral_sign",
-            "dihedral_wedge",
-            "enters_material",
-            "enters_material_arm",
-            sweep::ExtrusionRead::NormalComponent.key(),
-            "interval_span_forward",
-            sweep::CosurfaceRead::SidePlanes.key(),
-            "within_band",
-            "witness_at_mid_parameter",
-            "witness_on_surface_1",
-            "witness_on_surface_2",
+            topo::BoundSideRead::ChordSide.erased(),
+            topo::ContainRead::Edge.erased(),
+            topo::ContainRead::EdgeLength.erased(),
+            topo::StarCutRead::Line.erased(),
+            topo::GermJoinRead::Chord.erased(),
+            topo::GermJoinRead::Facing.erased(),
+            topo::GermJoinRead::Nearest.erased(),
+            topo::BoundSideRead::SectorSideCurved.erased(),
+            geom_brep::CertifyRead::EndpointEnd.erased(),
+            geom_brep::CertifyRead::EndpointStart.erased(),
+            geom_brep::CertifyRead::MappedSource.erased(),
+            geom_brep::CertifyRead::OnSurface1.erased(),
+            geom_brep::CertifyRead::OnSurface2.erased(),
+            geom_brep::WedgeRead::Arm.erased(),
+            geom_brep::WedgeRead::Sign.erased(),
+            geom_brep::WedgeRead::Wedge.erased(),
+            geom_brep::EntersRead::Enters.erased(),
+            geom_brep::EntersRead::EntersArm.erased(),
+            sweep::ExtrusionRead::NormalComponent.erased(),
+            geom_brep::IntervalSpan::Forward.erased(),
+            sweep::CosurfaceRead::SidePlanes.erased(),
+            geom_brep::WithinBandRead::Within.erased(),
+            geom_brep::CertifyRead::WitnessAtMid.erased(),
+            geom_brep::CertifyRead::WitnessOnSurface1.erased(),
+            geom_brep::CertifyRead::WitnessOnSurface2.erased(),
         ],
     ),
 ];
@@ -359,7 +362,7 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
         },
     );
     let ev = run(&doc, &editor_core::EvalOptions::default());
-    let logged: BTreeSet<&'static str> = doc
+    let logged: BTreeSet<geom_core::Predicate> = doc
         .ids()
         .iter()
         .filter_map(|id| ev.value(*id))
@@ -367,7 +370,7 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
         .collect();
     let unnamed = format!("the margin of {}", geom_core::UNNAMED_DECISION);
     let mut problems = Vec::new();
-    for predicate in &logged {
+    for &predicate in &logged {
         let text = UpstreamCause::PredicateFlip {
             predicate,
             at: RecipeNodeId::new(0, 1),
@@ -375,7 +378,9 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
             to: Sign::Positive,
         }
         .to_string();
-        let listed = WORDLESS.iter().find(|(_, names)| names.contains(predicate));
+        let listed = WORDLESS
+            .iter()
+            .find(|(_, names)| names.contains(&predicate));
         match (text.starts_with(&unnamed), listed) {
             (true, None) => problems.push(format!(
                 "{predicate} renders as the unnamed decision and is not listed: {text}"
@@ -385,7 +390,7 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
             )),
             (false, None) | (true, Some(_)) => {}
         }
-        if text.contains(predicate) {
+        if text.contains(predicate.name()) {
             problems.push(format!("{predicate} renders its routing name: {text}"));
         }
         // The owners outside this crate, asked directly: words there

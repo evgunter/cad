@@ -19,10 +19,10 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Site, Uncovered};
 use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -30,6 +30,27 @@ mod row_allowance;
 pub(crate) use row_allowance::RowAllowance;
 
 use crate::live::{BoundaryMember, EdgeView, FaceView, linked, proven};
+
+geom_core::decisions! {
+    /// What a face's cover is built on.
+    pub enum CoverRead {
+        /// The plane's nearest point to a site is on the face.
+        ///
+        /// The point where a plane face's distance from a site is
+        /// least (a line's pierce, a point's foot) against the
+        /// face's plane, the point placement's on-plane read before
+        /// it places the point ([`face_nearest`]).
+        NearestFoot,
+        /// A cover holds a point of its face.
+        ///
+        /// Whether a cover holds a point of its face, asked of a
+        /// cover that does not hold the face's stored points by its
+        /// construction (a surface's whole cover): the nearest the
+        /// cover stands from the point, definitely past the band
+        /// where it does not.
+        HoldsPoint,
+    }
+}
 
 /// **Why a face has no cover** ([`face_cover`]): its carrier's own
 /// refusal (a plane, a cylinder and a cone are unbounded whole; a net
@@ -170,12 +191,6 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     }
 }
 
-/// K name: the point where a plane face's distance from a site is least
-/// (a line's pierce, a point's foot) against the face's plane, the
-/// point placement's on-plane read before it places the point
-/// ([`face_nearest`]).
-pub(crate) const NEAREST_FOOT: &str = "cover_face_nearest_foot";
-
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
@@ -218,7 +233,8 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         .all(geom_core::is_finite_length);
     let out = finite
         && constraint(|| {
-            let read = crate::contain::face_placement(body, face, least, band, NEAREST_FOOT);
+            let read =
+                crate::contain::face_placement(body, face, least, band, CoverRead::NearestFoot);
             (on_face(&read) == Some(false)).then_some(()).ok_or(())
         })
         .is_some();
@@ -621,21 +637,10 @@ pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Vec<Point3<T>> {
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
-    face_crests(body, face, &[x, -x, y, -y, z, -z], band)
-}
-
-/// **The crests of `face`'s carrier along each of `dirs` that are points
-/// of the face** ([`carrier_crests`], [`crest_on_face`]).
-pub(crate) fn face_crests<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    dirs: &[Vec3<T>],
-    band: Band,
-) -> Vec<Point3<T>> {
     let Ok(surface) = body.proven_face(face).surface() else {
         return Vec::new();
     };
-    carrier_crests(surface, dirs)
+    carrier_crests(surface, &[x, -x, y, -y, z, -z])
         .unwrap_or_default()
         .into_iter()
         .filter(|crest| crest_on_face(body, face, crest, band))
@@ -667,6 +672,24 @@ fn crest_on_face<T: geom_brep::ScalarLanes>(
         Some(true) => Ok(()),
         _ => Err(()),
     })
+    .is_some()
+}
+
+/// **Whether `x`, a point of the face's surface, is decided inside the
+/// face**, off its boundary; `false` where nothing decides it.
+pub(crate) fn inside_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    x: Point3<T>,
+    band: Band,
+) -> bool {
+    use crate::contain::{CurvedPlacement, FaceContainment};
+    constraint(
+        || match crate::contain::placement_unheld(body, face, x, band) {
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), ..)) => Ok(()),
+            _ => Err(()),
+        },
+    )
     .is_some()
 }
 
@@ -2354,6 +2377,20 @@ pub(crate) fn bounded_chart_window<T: Decide>(
     }
 }
 
+/// **The normals of a face on a torus**, as the points of the unit sphere
+/// about its frame's origin at the same chart points: its chart window's
+/// patch of that sphere. The face is read where its stored rows put it
+/// ([`RowAllowance::as_stored`]). `None` where it has no window.
+pub(crate) fn torus_face_normals<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    frame: &geom::Frame<T>,
+) -> Option<Cover<T>> {
+    let window = bounded_chart_window(body, face, RowAllowance::as_stored())?;
+    let (u, v) = (window.u?.turn.window(), window.v?.window());
+    Cover::patch(frame, (T::zero(), T::one()), u, v)
+}
+
 /// **A face's latitude window**, on a carrier whose latitudes end at two
 /// poles or apexes ([`ChartChannels::ends`]), for a face its outer loop
 /// does not bound in the chart: a cap or a zone whose loops wind, on one
@@ -2559,14 +2596,8 @@ pub(crate) fn minted_face_cover<T: Decide>(
     }
 }
 
-/// K name: whether a cover holds a point of its face, asked of a cover
-/// that does not hold the face's stored points by its construction (a
-/// surface's whole cover): the nearest the cover stands from the point,
-/// definitely past the band where it does not.
-pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
-
 /// **Whether `cover` holds every one of `points`**, one-sided: a point
-/// the cover stands definitely off ([`COVER_HOLDS_POINT`]) is not held;
+/// the cover stands definitely off (`CoverRead::HoldsPoint`) is not held;
 /// a held point stands zero off.
 ///
 /// The nearest distance is computed in floating point from the point's
@@ -2603,7 +2634,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let near = geom_core::running::distance_toward_zero(near, scale);
         let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
-                COVER_HOLDS_POINT,
+                CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
                 band,
             )
@@ -2645,6 +2676,29 @@ pub(crate) fn arc_cover<T: SpanLocate>(
     carrier
         .cover_over(ParamWindow::new(t0, t1))
         .map_err(EdgeUncovered::Carrier)
+}
+
+/// [`arc_cover`] of an edge that keeps its own
+/// ([`geom_brep::RunEdge::kept_cover`]).
+pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Option<&Cover<T>> {
+    edge.kept_cover()
+}
+
+/// **How near the edge comes to `q`, from below, for a reader that asks it
+/// of many points**: the near end of its cover's distance range, off the
+/// cover the edge keeps ([`run_edge_cover`]), or, on a spline, off the one
+/// its carrier keeps where it keeps what it reads
+/// ([`geom::Curve3::with_span_memo`]), in the form whose nearest reads the
+/// same value and costs less ([`geom::Curve3::nearest_over`]).
+pub(crate) fn run_edge_nearest(
+    edge: &geom_brep::RunEdge<Interval>,
+    q: Point3<Interval>,
+) -> Option<Interval> {
+    let (carrier, &(t0, t1)) = edge.parts();
+    if matches!(carrier, geom::Curve3::Nurbs(_)) {
+        return carrier.nearest_over(ParamWindow::new(t0, t1), q);
+    }
+    Some(run_edge_cover(edge)?.distance_range(&Site::Point(q)).0)
 }
 
 /// **How far `e` reaches from `pivot`, bounded from both sides**
@@ -3679,7 +3733,9 @@ pub(crate) mod face_support_rows {
     /// may stand past a face cut short of the apex.
     #[test]
     fn every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it() {
-        let unit = |v| geom_core::UnitVec3::new(v, "a row's axis", band()).unwrap();
+        let unit = |v| {
+            geom_core::UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band()).unwrap()
+        };
         let pose = |axis: Vec3<f64>, angle: f64, by: Vec3<f64>| {
             geom_core::RigidMotion::translation(by)
                 .unwrap()

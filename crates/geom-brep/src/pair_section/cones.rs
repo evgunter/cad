@@ -12,7 +12,8 @@
 //! positive); for two cones, whether their apexes are one point (their
 //! section is their shared rulings, which the value does not build: read
 //! where it was read before) and whether their axes are parallel with one
-//! aperture (the plane conic, likewise); for a cylinder, whether it
+//! aperture (one plane's conic, read elsewhere and listed through its
+//! door, [`super::door_value`]); for a cylinder, whether it
 //! shares the cone's axis (the coaxial circles,
 //! [`crate::cone_cylinder_section`]'s, read over the region from the
 //! apex and listed in closed form, [`ClassCarrier::Closed`]), then
@@ -20,7 +21,8 @@
 //! [`SectionError::Pinched`]: the clearance has no divisor there); for a
 //! sphere, its radius positive
 //! and whether its centre lies on the cone's axis (the coaxial circles,
-//! [`crate::cone_sphere_section`]'s, read where they were read before);
+//! [`crate::cone_sphere_section`]'s, read elsewhere and listed through
+//! the door);
 //! then the **apex margin**, the partner's residual at the ruled cone's
 //! apex in metres.
 //!
@@ -29,7 +31,7 @@
 //! the axis, and its distance from the double cone is critical only at
 //! its feet on the two whole lines of the cone in its meridian plane,
 //! `g± = ρ cos α ∓ h sin α` from it (each line lies on the double cone,
-//! so each foot is on the surface). So `|g±| − R` (`kc_sphere_tangency`)
+//! so each foot is on the surface). So `|g±| − R` (`ConeDecision::SphereTangency`)
 //! decides each tangency. These with the apex margin are every critical
 //! value of the sweep's clearance `R − δ(φ)` (`δ` the ruling's distance
 //! from `c`, critical on the two meridian rulings and where the foot of
@@ -80,7 +82,7 @@ use geom_core::k_stats::{decide_across_reported, decide_reported};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
-use super::ruling::{self, End, Form, RuledCone, Swept};
+use super::ruling::{self, End, Form, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
     NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
@@ -89,83 +91,117 @@ use super::{
 use crate::ExtentBall;
 use crate::intersect::SectionError;
 
-/// **The questions a cone pair's pose decides.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConeDecision {
-    /// `kc_cone_aperture_sin`: a cone's `sin α` levered across the
-    /// region, definitely positive.
-    ApertureSin,
-    /// `kc_cone_aperture_cos`: its `cos α`, likewise.
-    ApertureCos,
-    /// `kc_generator_along_axis`: `|d·â| − cos α` levered across the
-    /// region, a generator along the cylinder's axis at `Zero`.
-    GeneratorAlongAxis,
-    /// `kc_apexes_apart`: two cones' apexes' distance.
-    ApexesApart,
-    /// `kc_axes_parallel`: two cones' `‖â₁ × â₂‖` levered across the
-    /// region.
-    AxesParallel,
-    /// `kc_aperture_equality`: parallel axes, `cos²α₁ − cos²α₂` levered.
-    ApertureEquality,
-    /// `kc_apex_on_partner`: the partner's residual at the ruled cone's
-    /// apex, in metres.
-    ApexOnPartner,
-    /// `kc_partner_apex_on_cone`: the ruled cone's residual at the
-    /// partner cone's apex.
-    PartnerApexOnCone,
-    /// `kc_apex_form`: the determinant of the cone's form on the
-    /// partner's tangent plane at the apex, levered.
-    ApexForm,
-    /// `kc_sphere_on_axis`: the sphere's centre's distance from the
-    /// cone's axis, the coaxial pose at `Zero`.
-    SphereOnAxis,
-    /// `kc_sphere_tangency`: `|g±| − R`, the sphere's centre's distance
-    /// from each of the cone's two lines in its meridian plane, less the
-    /// radius.
-    SphereTangency,
-    /// `kc_sphere_between_nappes`: `ρ cos α − |h| sin α`, the sphere's
-    /// centre's elevation off the double cone, positive between the
-    /// nappes.
-    SphereBetweenNappes,
+geom_core::decisions! {
+    /// **The questions a cone pair's pose decides.**
+    pub enum ConeDecision {
+        /// A cone's `sin α` levered across the region, definitely
+        /// positive.
+        ApertureSin,
+        /// [`ConeDecision::ApertureSin`]'s reading across the
+        /// swing, from below.
+        ApertureSinFloor,
+        /// Its `cos α`, likewise.
+        ApertureCos,
+        /// [`ConeDecision::ApertureCos`]'s reading across the
+        /// swing, from below.
+        ApertureCosFloor,
+        /// `|d·â| − cos α` levered across the region, a generator
+        /// along the cylinder's axis at `Zero`.
+        GeneratorAlongAxis,
+        /// [`ConeDecision::GeneratorAlongAxis`]'s reading across
+        /// the swing, from below.
+        GeneratorAlongAxisFloor,
+        /// Two cones' apexes' distance.
+        ApexesApart,
+        /// [`ConeDecision::ApexesApart`]'s reading across the
+        /// swing, from below.
+        ApexesApartFloor,
+        /// Two cones' `‖â₁ × â₂‖` levered across the region.
+        AxesParallel,
+        /// [`ConeDecision::AxesParallel`]'s reading across the
+        /// swing, from below.
+        AxesParallelFloor,
+        /// Parallel axes, `cos²α₁ − cos²α₂` levered.
+        ApertureEquality,
+        /// [`ConeDecision::ApertureEquality`]'s reading across
+        /// the swing, from below.
+        ApertureEqualityFloor,
+        /// The partner's residual at the ruled cone's apex, in
+        /// metres.
+        ApexOnPartner,
+        /// [`ConeDecision::ApexOnPartner`]'s reading across the
+        /// swing, from below.
+        ApexOnPartnerFloor,
+        /// The ruled cone's residual at the partner cone's apex.
+        PartnerApexOnCone,
+        /// [`ConeDecision::PartnerApexOnCone`]'s reading across
+        /// the swing, from below.
+        PartnerApexOnConeFloor,
+        /// The determinant of the cone's form on the partner's
+        /// tangent plane at the apex, levered.
+        ApexForm,
+        /// [`ConeDecision::ApexForm`]'s reading across the swing,
+        /// from below.
+        ApexFormFloor,
+        /// The sphere's centre's distance from the cone's axis,
+        /// the coaxial pose at `Zero`.
+        SphereOnAxis,
+        /// [`ConeDecision::SphereOnAxis`]'s reading across the
+        /// swing, from below.
+        SphereOnAxisFloor,
+        /// `|g±| − R`, the sphere's centre's distance from each
+        /// of the cone's two lines in its meridian plane, less
+        /// the radius.
+        SphereTangency,
+        /// [`ConeDecision::SphereTangency`]'s reading across the
+        /// swing, from below.
+        SphereTangencyFloor,
+        /// `ρ cos α − |h| sin α`, the sphere's centre's elevation
+        /// off the double cone, positive between the nappes.
+        SphereBetweenNappes,
+        /// [`ConeDecision::SphereBetweenNappes`]'s reading across
+        /// the swing, from below.
+        SphereBetweenNappesFloor,
+        /// Two cones of one aperture on parallel axes, the first
+        /// apex's stand-off from their common plane, read across the
+        /// plane's rounding: `Zero` puts both apexes on it, the cones
+        /// sharing the ruling through both ([`parallel_plane`]).
+        ParallelApexGap,
+        /// [`ConeDecision::ParallelApexGap`]'s reading across the
+        /// swing, from below.
+        ParallelApexGapFloor,
+        /// The common plane's conic-type discriminant on the first
+        /// cone, `sin α·‖â×n̂‖ − cos α·|â·n̂|`, levered across the region
+        /// and read across the plane's rounding: negative, an ellipse
+        /// ([`parallel_plane`]).
+        ParallelConicType,
+        /// [`ConeDecision::ParallelConicType`]'s reading across the
+        /// swing, from below.
+        ParallelConicTypeFloor,
+    }
 }
 
 impl ConeDecision {
-    /// The decision's K-funnel name.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::ApertureSin => "kc_cone_aperture_sin",
-            Self::ApertureCos => "kc_cone_aperture_cos",
-            Self::GeneratorAlongAxis => "kc_generator_along_axis",
-            Self::ApexesApart => "kc_apexes_apart",
-            Self::AxesParallel => "kc_axes_parallel",
-            Self::ApertureEquality => "kc_aperture_equality",
-            Self::ApexOnPartner => "kc_apex_on_partner",
-            Self::PartnerApexOnCone => "kc_partner_apex_on_cone",
-            Self::ApexForm => "kc_apex_form",
-            Self::SphereOnAxis => "kc_sphere_on_axis",
-            Self::SphereTangency => "kc_sphere_tangency",
-            Self::SphereBetweenNappes => "kc_sphere_between_nappes",
-        }
-    }
-
     /// The decision's floor row, where it is read across its rounding
     /// (`decide_across_reported`): its far row's name, `_floor`.
     #[must_use]
-    pub const fn floor(self) -> &'static str {
+    pub const fn floor(self) -> Self {
         match self {
-            Self::ApertureSin => "kc_cone_aperture_sin_floor",
-            Self::ApertureCos => "kc_cone_aperture_cos_floor",
-            Self::GeneratorAlongAxis => "kc_generator_along_axis_floor",
-            Self::ApexesApart => "kc_apexes_apart_floor",
-            Self::AxesParallel => "kc_axes_parallel_floor",
-            Self::ApertureEquality => "kc_aperture_equality_floor",
-            Self::ApexOnPartner => "kc_apex_on_partner_floor",
-            Self::PartnerApexOnCone => "kc_partner_apex_on_cone_floor",
-            Self::ApexForm => "kc_apex_form_floor",
-            Self::SphereOnAxis => "kc_sphere_on_axis_floor",
-            Self::SphereTangency => "kc_sphere_tangency_floor",
-            Self::SphereBetweenNappes => "kc_sphere_between_nappes_floor",
+            Self::ApertureSin => Self::ApertureSinFloor,
+            Self::ApertureCos => Self::ApertureCosFloor,
+            Self::GeneratorAlongAxis => Self::GeneratorAlongAxisFloor,
+            Self::ApexesApart => Self::ApexesApartFloor,
+            Self::AxesParallel => Self::AxesParallelFloor,
+            Self::ApertureEquality => Self::ApertureEqualityFloor,
+            Self::ApexOnPartner => Self::ApexOnPartnerFloor,
+            Self::PartnerApexOnCone => Self::PartnerApexOnConeFloor,
+            Self::ApexForm => Self::ApexFormFloor,
+            Self::SphereOnAxis => Self::SphereOnAxisFloor,
+            Self::SphereTangency => Self::SphereTangencyFloor,
+            Self::SphereBetweenNappes => Self::SphereBetweenNappesFloor,
+            Self::ParallelApexGap => Self::ParallelApexGapFloor,
+            Self::ParallelConicType => Self::ParallelConicTypeFloor,
+            floor => floor,
         }
     }
 }
@@ -221,16 +257,23 @@ pub enum ConeRead<T: Real> {
     /// The pose.
     Pose(ConeRuledPose<T>),
     /// A sphere on the cone's axis (its circles,
-    /// [`super::ClosedDoor::ConeSphereCoaxial`]), or two cones through one
-    /// apex or on parallel axes with one aperture, which no reading
-    /// classifies ([`CONES_UNCLASSIFIED`]).
+    /// [`super::ClosedDoor::ConeSphereCoaxial`]), two cones of one aperture
+    /// on parallel axes (one plane's conic,
+    /// [`super::ClosedDoor::ConeConeParallel`]), or two cones through one
+    /// apex, which no reading classifies ([`CONES_UNCLASSIFIED`]).
     Elsewhere(super::ClosedDoor),
 }
 
-/// Why two cones the section value reads elsewhere are not classified.
-pub const CONES_UNCLASSIFIED: &str = "two cones through one apex, or of one aperture on \
-                                      parallel axes, are classified by no reading of the \
-                                      section value";
+/// Why two cones through one apex are not classified.
+pub const CONES_UNCLASSIFIED: &str = "two cones through one apex are classified by no reading \
+                                      of the section value";
+
+/// Why two cones of one aperture on parallel axes are read through their
+/// door ([`super::ClosedDoor::ConeConeParallel`]) and restated by no closed
+/// form.
+pub const CONES_PARALLEL: &str = "two cones of one aperture on parallel axes meet in one \
+                                  plane's conic, which the section value lists through the \
+                                  pair's door, and no closed form restates an edge on it";
 
 /// A cone's carrier read once: apex, unit axis, `(sin α, cos α)`.
 #[derive(Clone, Copy)]
@@ -250,9 +293,9 @@ fn read_across<T: Decide>(
     swing: T,
     band: Band,
 ) -> Result<Decided, SectionError> {
-    decide_across_reported([decision.name(), decision.floor()], datum, swing, band)
+    decide_across_reported([decision, decision.floor()], datum, swing, band)
         .map(|(sign, margin)| Decided { sign, margin })
-        .map_err(SectionError::Escalated)
+        .map_err(|e| SectionError::Escalated(e.erased()))
 }
 
 /// `Ok` where the margin decides, the predicate named.
@@ -261,7 +304,7 @@ fn read<T: Decide>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<Decided, SectionError> {
-    decide_reported(decision.name(), margin, band).map_err(SectionError::Escalated)
+    decide_reported(decision, margin, band).map_err(|e| SectionError::Escalated(e.erased()))
 }
 
 /// **A cone's convention**, its half-angle strictly inside a right angle,
@@ -331,6 +374,93 @@ fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
         (None, None) => (w - d * w.dot(d)).normalize(),
         (None, Some(cos)) => (w * cos.powi(2) - d * d.dot(w)).normalize(),
     }
+}
+
+/// **Which of two cones is ruled** ([`ConeRuledPose::against_cone`]):
+/// whether it is the first, its rulings against the other, and its apex
+/// margin.
+type RuledSide<T> = (bool, RuledCone<T>, Decided);
+
+/// **The plane two cones of one aperture on parallel axes meet in**
+/// ([`super::ClosedDoor::ConeConeParallel`]), and where it stands.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ParallelPlane<T: Real> {
+    /// The plane, through the midpoint of the two apexes.
+    pub(super) site: crate::intersect::PlaneSite<T>,
+    /// `ConeDecision::ParallelApexGap`, decided across the plane's rounding.
+    pub(super) apex_gap: Decided,
+    /// `ConeDecision::ParallelConicType`, decided across the plane's rounding.
+    pub(super) conic: Decided,
+}
+
+/// **Two cones of one aperture on parallel axes, their common plane**
+/// (the pose [`ConeRuledPose::decide`] read elsewhere). With
+/// `Q(w) = cos²α|w|² − (â·w)²`, the difference of the two cones' forms
+/// `Q(p − k₁) − Q(p − k₂)` is linear in `p`: it vanishes on the plane
+/// `n·(p − m) = 0`, `n = cos²α·Δ − â(â·Δ)`, `Δ = k₁ − k₂`, `m` the
+/// midpoint of the apexes, so the two cones meet in that plane's conic on
+/// either (read on `a`, the first). `n` is never zero: `cos²α I − ââᵀ` is
+/// invertible on the cone's convention and the pose has its apexes apart.
+/// The apex stands `Q(Δ)/(2|n|)` off the plane.
+///
+/// The plane is computed, so its normal and its point carry rounding,
+/// charged here as a swing: the apex's gap (`ConeDecision::ParallelApexGap`) and
+/// the conic-type discriminant levered across the region
+/// (`ConeDecision::ParallelConicType`) are each read across it, so the conic the
+/// plane × cone reading then lists on `a` is the one the two cones share
+/// wherever these rows decide. The aperture and the axes' parallelism are
+/// the pose's own `Zero` decisions, already read.
+///
+/// # Errors
+///
+/// A cone's convention refused ([`carrier`]); a row in band.
+pub(super) fn parallel_plane<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    region: ExtentBall<T>,
+    band: Band,
+) -> Result<ParallelPlane<T>, SectionError> {
+    let (Some(one), Some(two)) = (carrier(a, region, band)?, carrier(b, region, band)?) else {
+        return Err(SectionError::WrongLane {
+            expected: "two cones of one aperture on parallel axes",
+        });
+    };
+    let delta = one.apex - two.apex;
+    let (axis, cos2) = (one.axis, one.sc.1.powi(2));
+    let n = delta * cos2 - axis * axis.dot(delta);
+    let (normal, length) = n.direction_and_length();
+    let mid = two.apex + delta * T::from_f64(0.5);
+    let site = crate::intersect::PlaneSite::new(
+        mid,
+        // `n / |n|`, a normalization: checked.
+        geom_core::UnitVec3::checked(normal),
+    );
+    // The normal is computed from the apexes' coordinates, at most `scale`
+    // in size, and its rounding over its length tilts the plane; the
+    // midpoint carries its own. Twice each charge bounds the chain.
+    let scale = (one.apex - Point3::origin()).norm() + (two.apex - Point3::origin()).norm();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let offset = geom_core::rounding_charge(scale) * T::from_f64(2.0);
+    let tilt = offset / length;
+    let apex_gap = read_across(
+        ConeDecision::ParallelApexGap,
+        site.offset(one.apex),
+        offset + tilt * delta.norm(),
+        band,
+    )?;
+    let lever = region.lever_from(one.apex);
+    let discr = one.sc.0 * axis.cross(normal).norm() - one.sc.1 * axis.dot(normal).abs();
+    let conic = read_across(
+        ConeDecision::ParallelConicType,
+        Margin::levered(discr, lever).value(),
+        Margin::levered(tilt * T::from_f64(2.0), lever).value(),
+        band,
+    )?;
+    Ok(ParallelPlane {
+        site,
+        apex_gap,
+        conic,
+    })
 }
 
 impl<T: Decide> ConeRuledPose<T> {
@@ -418,13 +548,8 @@ impl<T: Decide> ConeRuledPose<T> {
                 (false, Self::against_wall(cone, a, region, band)?)
             }
             (Some(one), Some(two)) => match Self::against_cone(one, two, region, band)? {
-                Some((first, ruled, apex)) => (first, (ruled, apex)),
-                None => {
-                    return Ok(ConeRead::Elsewhere(super::ClosedDoor::Unclassified {
-                        which: "cone×cone",
-                        why: CONES_UNCLASSIFIED,
-                    }));
-                }
+                Ok((first, ruled, apex)) => (first, (ruled, apex)),
+                Err(door) => return Ok(ConeRead::Elsewhere(door)),
             },
             (None, None) => unreachable!("`decide` admits only pairs with a cone"),
         };
@@ -584,7 +709,7 @@ impl<T: Decide> ConeRuledPose<T> {
             == Sign::Zero
         {
             return Err(SectionError::Pinched {
-                predicate: ConeDecision::GeneratorAlongAxis.name(),
+                predicate: ConeDecision::GeneratorAlongAxis.erased(),
             });
         }
         let o = frame.origin();
@@ -608,18 +733,22 @@ impl<T: Decide> ConeRuledPose<T> {
         Ok((ruled, apex))
     }
 
-    /// **Two cones' ruled side**: `None` where the value does not build
-    /// the pose ([`ConeRead::Elsewhere`]); else which is ruled, the first
-    /// unless only the second's apex lies on the other.
+    /// **Two cones' ruled side**: the door where the value does not
+    /// sweep the pose ([`ConeRead::Elsewhere`]: through one apex, or of one
+    /// aperture on parallel axes); else which is ruled, the first unless
+    /// only the second's apex lies on the other.
     fn against_cone(
         one: Carrier<T>,
         two: Carrier<T>,
         region: ExtentBall<T>,
         band: Band,
-    ) -> Result<Option<(bool, RuledCone<T>, Decided)>, SectionError> {
+    ) -> Result<Result<RuledSide<T>, super::ClosedDoor>, SectionError> {
         let apart = (one.apex - two.apex).norm();
         if read(ConeDecision::ApexesApart, Margin::of(apart), band)?.sign == Sign::Zero {
-            return Ok(None);
+            return Ok(Err(super::ClosedDoor::Unclassified {
+                which: "cone×cone",
+                why: CONES_UNCLASSIFIED,
+            }));
         }
         let lever = region
             .twice_lever_from(one.apex)
@@ -642,7 +771,7 @@ impl<T: Decide> ConeRuledPose<T> {
             .sign
                 == Sign::Zero
             {
-                return Ok(None);
+                return Ok(Err(super::ClosedDoor::ConeConeParallel));
             }
         }
         let form = |c: Carrier<T>| {
@@ -666,10 +795,10 @@ impl<T: Decide> ConeRuledPose<T> {
             Margin::of(on_one.partner_residual(two.apex)),
             band,
         )?;
-        Ok(Some(match (first_on.sign, second_on.sign) {
+        Ok(Ok(match (first_on.sign, second_on.sign) {
             (Sign::Zero, Sign::Zero) => {
                 return Err(SectionError::Pinched {
-                    predicate: ConeDecision::PartnerApexOnCone.name(),
+                    predicate: ConeDecision::PartnerApexOnCone.erased(),
                 });
             }
             (_, Sign::Zero) => (false, on_one, second_on),
@@ -716,7 +845,7 @@ impl<T: Decide> ConeRuledPose<T> {
         match decided.sign {
             Sign::Positive => Ok(ConeStance::Touch { normal }),
             Sign::Zero => Err(SectionError::Pinched {
-                predicate: ConeDecision::ApexForm.name(),
+                predicate: ConeDecision::ApexForm.erased(),
             }),
             Sign::Negative => {
                 // `Q(cos θ e₁ + sin θ e₂) = h + b cos 2θ + s₂ sin 2θ`, `h`
@@ -773,7 +902,7 @@ impl<T: Decide> ConeRuledPose<T> {
     }
 
     /// **The tangency the pose decided**, if any: a sphere partner's
-    /// closed-form `kc_sphere_tangency` decided `Zero`. A cylinder or cone
+    /// closed-form `ConeDecision::SphereTangency` decided `Zero`. A cylinder or cone
     /// partner's tangency is the sweep's, on the section.
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         let margin = match self.tangent.as_ref()? {
@@ -781,7 +910,7 @@ impl<T: Decide> ConeRuledPose<T> {
             SphereTangency::Crossing(margin) => *margin,
         };
         Some(ZeroVerdict {
-            decision: SectionDecision::Tangency(ConeDecision::SphereTangency.name()),
+            decision: SectionDecision::Tangency(ConeDecision::SphereTangency.erased()),
             margin,
         })
     }
@@ -940,12 +1069,12 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets if pose.tangent.is_some() => {
             let Some(SphereTangency::Touches(points)) = &pose.tangent else {
                 return Err(SectionError::Pinched {
-                    predicate: ConeDecision::SphereTangency.name(),
+                    predicate: ConeDecision::SphereTangency.erased(),
                 });
             };
             for &(margin, at) in points {
                 decided.push(ZeroVerdict {
-                    decision: SectionDecision::Tangency(ConeDecision::SphereTangency.name()),
+                    decision: SectionDecision::Tangency(ConeDecision::SphereTangency.erased()),
                     margin,
                 });
                 listed.push(point(at, NoCarrier::Tangent));
@@ -957,7 +1086,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             let swept = ruling::sweep_about(&pose.ruled, region, band, about)?;
             for t in &swept.touches {
                 decided.push(ZeroVerdict {
-                    decision: SectionDecision::Tangency(ruling::TANGENCY),
+                    decision: SectionDecision::Tangency(RulingRead::Tangency.erased()),
                     margin: t.margin,
                 });
                 if !t.crossing && held(t.at) {
@@ -1280,7 +1409,7 @@ pub(super) fn turned<T: Decide>(
 /// whether `lines[1]` must be reversed to stand counterclockwise of
 /// `lines[0]` about `normal` by less than a half turn, and the line so
 /// turned. The sine `(l₀ × l₁)·n̂` of the two unit lines is decided at
-/// `lever` (`ruling_crossing_turn`): the node pass orders the four rays
+/// `lever` (`RulingRead::CrossingTurn`): the node pass orders the four rays
 /// by it (`topo` `boolean::vtxfac::node_runs`).
 ///
 /// # Errors
@@ -1295,19 +1424,16 @@ fn crossing_turn<T: Decide>(
     band: Band,
 ) -> Result<(bool, Vec3<T>), SectionError> {
     let sine = lines[0].cross(lines[1]).dot(normal);
-    match geom_core::k_stats::decide(CROSSING_TURN, Margin::levered(sine, lever), band)
-        .map_err(SectionError::Escalated)?
+    match geom_core::k_stats::decide(RulingRead::CrossingTurn, Margin::levered(sine, lever), band)
+        .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         Sign::Positive => Ok((false, lines[1])),
         Sign::Negative => Ok((true, -lines[1])),
         Sign::Zero => Err(SectionError::Unordered {
-            predicate: CROSSING_TURN,
+            predicate: RulingRead::CrossingTurn.erased(),
         }),
     }
 }
-
-/// [`crossing_turn`]'s sine.
-pub(super) const CROSSING_TURN: &str = "ruling_crossing_turn";
 
 /// **What a crossing reads of its sector 0's middle**, in the cone's
 /// chart there ([`ruling::Crossing`]): the partner's form on the
@@ -1337,7 +1463,7 @@ impl<T: Real> Bend<T> {
 /// partner otherwise. It reads the partner's relative curvature along
 /// the sector's middle there ([`Bend::curvature`], 1/m), decided as the
 /// sagitta `κ·L²/2` the two surfaces stand apart at `lever` along the
-/// middle (`ruling_crossing_side`): the node pass decides which sectors
+/// middle (`RulingRead::CrossingSide`): the node pass decides which sectors
 /// of each surface lie in the other's material by it (`topo`
 /// `boolean::vtxfac::node_run_sectors`).
 ///
@@ -1354,22 +1480,19 @@ fn crossing_side<T: Decide>(
     band: Band,
 ) -> Result<PairSide, SectionError> {
     match geom_core::k_stats::decide(
-        CROSSING_SIDE,
+        RulingRead::CrossingSide,
         Margin::sagitta(bend.curvature(), lever),
         band,
     )
-    .map_err(SectionError::Escalated)?
+    .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         Sign::Positive => Ok(cone),
         Sign::Negative => Ok(cone.other()),
         Sign::Zero => Err(SectionError::Unordered {
-            predicate: CROSSING_SIDE,
+            predicate: RulingRead::CrossingSide.erased(),
         }),
     }
 }
-
-/// [`crossing_side`]'s sagitta.
-pub(super) const CROSSING_SIDE: &str = "ruling_crossing_side";
 
 /// **`above` at a node** ([`SectionNode::above`]): `cone` where the
 /// reading on sector 0 is positive, the partner otherwise.
@@ -1391,7 +1514,7 @@ mod crossing_rows {
     #![allow(clippy::unwrap_used, clippy::panic)]
     use geom_core::{Band, Tol, Vec3};
 
-    use super::{Bend, CROSSING_SIDE, CROSSING_TURN, PairSide, SectionError};
+    use super::{Bend, PairSide, RulingRead, SectionError};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -1423,7 +1546,7 @@ mod crossing_rows {
     /// **A crossing's lines are put in their turn, decided**
     /// ([`super::crossing_turn`]): `l₁` a quarter turn counterclockwise of
     /// `l₀` about `n` stays; clockwise it is reversed; a sine in band
-    /// escalates `ruling_crossing_turn`, and one decided `Zero` refuses
+    /// escalates `RulingRead::CrossingTurn`, and one decided `Zero` refuses
     /// `Unordered`. The sine is levered, each way: at a lever of `4` a
     /// sine of half the band's escalation is decided (either sense), where
     /// the bare sine is in band; at a lever of `¼` one of two zero
@@ -1443,14 +1566,14 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(in_band())], n, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_TURN)
+                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingTurn.erased())
             ),
             "a sine in band"
         );
         assert!(
             matches!(
                 super::crossing_turn([l0, near(0.5 * band().zero())], n, lever, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingTurn.erased()
             ),
             "a sine decided Zero"
         );
@@ -1467,7 +1590,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(2.0 * band().zero())], n, short, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingTurn.erased()
             ),
             "a sine at a quarter of the lever, decided Zero"
         );
@@ -1476,7 +1599,7 @@ mod crossing_rows {
     /// **A crossing's sector 0 names the surface on the normal's side,
     /// decided** ([`super::crossing_side`]): a positive relative curvature
     /// is the cone, a negative one the partner, either side the cone is
-    /// on; the sagitta `κ·L²/2` in band escalates `ruling_crossing_side`,
+    /// on; the sagitta `κ·L²/2` in band escalates `RulingRead::CrossingSide`,
     /// and one decided `Zero` refuses `Unordered`. The lever is squared,
     /// each way: at a lever of `4` a curvature of `3/16` of the band's
     /// escalation is decided (its sagitta is `1.5` of it), where `κ·L`
@@ -1500,14 +1623,14 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_SIDE)
+                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingSide.erased())
             ),
             "a sagitta in band"
         );
         assert!(
             matches!(
                 super::crossing_side(bend(band().zero()), PairSide::First, lever, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingSide.erased()
             ),
             "a sagitta decided Zero"
         );
@@ -1527,7 +1650,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(16.0 * band().zero()), PairSide::First, short, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingSide.erased()
             ),
             "the sagitta at a quarter of the lever, decided Zero"
         );

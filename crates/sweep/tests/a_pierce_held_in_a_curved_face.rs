@@ -973,8 +973,9 @@ enum Grazed {
     PierceEscalated,
     /// Refuses where the edge's pierce of the wall has no lane.
     PierceUnsupported,
-    /// Refuses where a face's volume escalates at the result gate
-    /// (`measuredoor/a-wall-grazing-a-plane-face-leaves-its-volume-uncomputable-at-1e-12`).
+    /// Refuses where a face's volume escalates at the result gate. No
+    /// pinned pose does: the class is
+    /// `nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude`.
     VolumeUncomputable,
     /// Refuses where the join cannot certify a minted edge's
     /// description
@@ -1062,7 +1063,7 @@ fn grazed_at(eps: f64) -> Option<Outcomes> {
     } else if eps == 1e-12 {
         // The 0.14° pose builds every op; its census reads the wall's
         // pose against the grazed face in band where the result keeps
-        // both (`curve_pair_pose_one_curve`).
+        // both (`geom_brep::EdgePairPose::OneCurve`).
         let escalating = |undecidable, escalated| Findings {
             undecidable,
             dropped_lines: 0,

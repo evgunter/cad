@@ -996,7 +996,7 @@ impl<'a> NameCarrier<'a> {
 /// variant missing from [`Readers::ALL`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Readers {
-    /// The nodes' slots and operands ([`Node::exprs`],
+    /// The nodes' slots and operands ([`Node::own_exprs`],
     /// [`Node::operand_rows`]): one site per read, so a node reading a
     /// variable at two seats reads it twice.
     Nodes,
@@ -1100,6 +1100,47 @@ impl ReadIndex {
     #[must_use]
     pub fn placements_of(&self, node: RecipeNodeId) -> &[RecipeNodeId] {
         self.copies.get(&node).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// **Whose names a node passes on** ([`Doc::passed_on`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassedOn {
+    /// The nodes of this document on the way down, the node asked first:
+    /// each may spell a name read there.
+    own: Vec<RecipeNodeId>,
+    /// The instance the way ends at, whose part spells every other.
+    instance: Option<RecipeNodeId>,
+}
+
+impl PassedOn {
+    /// Whether these are where a name spelled at `minter` came from.
+    fn reaches(&self, minter: RecipeNodeId) -> bool {
+        self.instance.is_some() || self.own.contains(&minter)
+    }
+
+    /// The instance a name spelled at `minter` and read here came in
+    /// through, asked of nothing else: `None` where a node of this document
+    /// on the way may spell it.
+    pub fn entered(&self, minter: RecipeNodeId) -> Option<RecipeNodeId> {
+        self.instance.filter(|_| !self.own.contains(&minter))
+    }
+
+    /// **Whose ids a name spelled at `minter` and read here is in**;
+    /// `None` where these reach no such name, or where it can be either's:
+    /// an id this document minted before the instance can be the part's
+    /// too, and one it minted after cannot, since the mint chains over the
+    /// instance's own insert, which no part holds of itself.
+    #[must_use]
+    pub fn spelled(&self, minter: RecipeNodeId) -> Option<crate::names::Spelled> {
+        use crate::names::Spelled;
+        if !self.own.contains(&minter) {
+            return self.instance.map(Spelled::Part);
+        }
+        let either = self
+            .instance
+            .is_some_and(|instance| minter.0.ordinal() < instance.0.ordinal());
+        (!either).then_some(Spelled::Here)
     }
 }
 
@@ -1274,6 +1315,8 @@ impl<P> Doc<P> {
                 .reads()
                 .into_iter()
                 .find_map(|(_, read, _, _)| self.operand_space(read)),
+            // A line of a profile is in the profile's coordinates.
+            crate::Operand::Pose2(_) => None,
         }
     }
 
@@ -1299,6 +1342,68 @@ impl<P> Doc<P> {
     /// never-minted one a part's).
     pub fn part_spelled(&self, parted: bool, name: &StableName) -> bool {
         parted && !self.has_minted(name.node)
+    }
+
+    /// **Whose ids a name spelled at `minter` is in, read at `site`**.
+    /// `site` is followed through the nodes that pass their input's names
+    /// on ([`Self::passed_on`]): it reaches `minter`, and the name is this
+    /// document's, or an instance first, and the name is that part's. A
+    /// site that mints names of its own cites those of what it reads, so
+    /// there each body it reads is followed.
+    ///
+    /// It asks where the name was read and never whether `minter` is held
+    /// here: a mint chain starts empty in every document, so a part and
+    /// this document whose first edits are alike mint the same ids.
+    /// `None` where nothing says: `site` reaches neither, what it reads
+    /// answers two ways, or the name can be either's
+    /// ([`PassedOn::spelled`]).
+    #[must_use]
+    pub fn spelled_at(
+        &self,
+        site: RecipeNodeId,
+        minter: RecipeNodeId,
+    ) -> Option<crate::names::Spelled>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let passed = self.passed_on(site);
+        if passed.reaches(minter) {
+            return passed.spelled(minter);
+        }
+        let mut read = self
+            .upstream(site)
+            .into_iter()
+            .map(|input| self.passed_on(input))
+            .filter(|passed| passed.reaches(minter))
+            .map(|passed| passed.spelled(minter));
+        let first = read.next()?;
+        read.all(|other| other == first).then_some(first)?
+    }
+
+    /// **The names `site` passes on unchanged**: down from it through each
+    /// placement's copy, split's intact entities and mirror's image
+    /// ([`verbatim_edge`](crate::names::verbatim_edge)), to the first node
+    /// that mints its own names or instances a part.
+    #[must_use]
+    pub fn passed_on(&self, site: RecipeNodeId) -> PassedOn {
+        use crate::names::{VerbatimEdge, verbatim_edge};
+        let mut passed = PassedOn {
+            own: Vec::new(),
+            instance: None,
+        };
+        let mut at = Some(site);
+        while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
+            let Some(node) = self.node(id) else { break };
+            passed.own.push(id);
+            let edge = verbatim_edge(node);
+            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
+                passed.instance = Some(id);
+            }
+            at = edge
+                .and_then(|edge| edge.carried_read())
+                .and_then(|read| self.read_operation(read));
+        }
+        passed
     }
 
     /// **Whether this document holds an instance**: where a payload name
@@ -1458,8 +1563,9 @@ impl<P> Doc<P> {
 
     /// **The nodes that read `var`**, in document order: one walk over
     /// every node's slot expressions (a profile's program arguments
-    /// among them) and its payload expressions, a reader of a defined
-    /// variable reading what its definition reads.
+    /// among them), the numbers of the line a revolve turns about and
+    /// its payload expressions ([`Self::node_exprs`]), a reader of a
+    /// defined variable reading what its definition reads.
     /// A node's expressions alone: what can move a node's result, its
     /// operand rows and the operations it reads included, is
     /// [`Self::free_reads`].
@@ -1470,7 +1576,11 @@ impl<P> Doc<P> {
         let through = self.reached_through_definitions(var);
         self.nodes
             .iter()
-            .filter(|(_, node)| through.iter().any(|&v| node_reads(node, v)))
+            .filter(|(_, node)| {
+                self.node_exprs(node)
+                    .iter()
+                    .any(|&read| through.contains(read))
+            })
             .map(|(&id, _)| id)
             .collect()
     }
@@ -1528,6 +1638,10 @@ impl<P> Doc<P> {
                 out.extend(def.scalars().into_iter().map(|(_, &s)| s));
                 return out;
             }
+            // A line along a piece reads the piece, which is no variable.
+            Some(VarDef::Pose2(def)) => {
+                return def.scalars().into_iter().map(|(_, &s)| s).collect();
+            }
             Some(VarDef::Free(_) | VarDef::Output { .. }) | None => {}
         }
         reads.into_iter().map(|(read, _)| read).collect()
@@ -1553,7 +1667,13 @@ impl<P> Doc<P> {
             // is a definition cycle (VR3).
             if !matches!(
                 self.vars.get(&ids[at]).map(Var::def),
-                Some(VarDef::Defined(_) | VarDef::Pose(_) | VarDef::Index(_) | VarDef::Source(_))
+                Some(
+                    VarDef::Defined(_)
+                        | VarDef::Pose(_)
+                        | VarDef::Pose2(_)
+                        | VarDef::Index(_)
+                        | VarDef::Source(_)
+                )
             ) {
                 continue;
             }
@@ -1600,9 +1720,19 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
+        self.count_readers(|_| {})
+    }
+
+    /// [`Self::reader_counts`], each read site handed to `seen` as it is
+    /// counted.
+    fn count_readers(&self, mut seen: impl FnMut(&ReadSite)) -> BTreeMap<VarId, usize>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let mut readers: BTreeMap<VarId, usize> = BTreeMap::new();
         for site in self.read_sites() {
             *readers.entry(site.read()).or_default() += 1;
+            seen(&site);
         }
         readers
     }
@@ -1630,25 +1760,36 @@ impl<P> Doc<P> {
 
     /// **The one slot reading `var`**: the node and the slot whose
     /// expression reads it, where nothing else of the document does.
-    /// `None` where two seats read it, or its one reader is an operand
-    /// row, a definition or the product.
+    /// A number of a line of a profile is a slot of the one node reading
+    /// the line ([`Self::slots`]). `None` where two seats read it, or its
+    /// one reader is an operand row, another definition or the product.
     #[must_use]
     pub fn the_slot_reading(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
     where
         P: crate::program::ProfilePayload,
     {
-        let mut sites = self.read_sites().filter(|site| site.read() == var);
-        let (
-            Some(ReadSite::Node {
-                node, seat: None, ..
-            }),
-            None,
-        ) = (sites.next(), sites.next())
-        else {
-            return None;
+        let only = |var: VarId| {
+            let mut sites = self.read_sites().filter(|site| site.read() == var);
+            sites.next().filter(|_| sites.next().is_none())
         };
-        let slots = self.node(node)?.slots();
-        let slot = slots
+        let node = match only(var)? {
+            ReadSite::Node {
+                node, seat: None, ..
+            } => node,
+            ReadSite::Definition { var: line, .. }
+                if self.vars.get(&line)?.def().pose2().is_some() =>
+            {
+                match only(line)? {
+                    ReadSite::Node { node, .. } => node,
+                    ReadSite::Definition { .. } | ReadSite::Product { .. } => return None,
+                }
+            }
+            ReadSite::Node { .. } | ReadSite::Definition { .. } | ReadSite::Product { .. } => {
+                return None;
+            }
+        };
+        let slot = self
+            .slots(node)
             .into_iter()
             .find(|&slot| self.slot(node, slot) == Some(var))?;
         Some((node, slot))
@@ -1675,7 +1816,7 @@ impl<P> Doc<P> {
     {
         match readers {
             Readers::Nodes => Box::new(self.nodes.iter().flat_map(|(&node, held)| {
-                let slots = held.exprs().into_iter().map(|&read| (None, read));
+                let slots = held.own_exprs().into_iter().map(|&read| (None, read));
                 let operands = held
                     .operand_rows()
                     .into_iter()
@@ -1829,19 +1970,34 @@ impl<P> Doc<P> {
     {
         let mut reads: BTreeMap<VarId, usize> = BTreeMap::new();
         for node in self.nodes.values() {
-            for &var in node.exprs() {
+            for &var in node.own_exprs() {
                 *reads.entry(var).or_default() += 1;
             }
         }
         let mut defining = std::collections::BTreeSet::new();
         for held in self.vars.values() {
-            if let crate::VarDef::Defined(defined) = held.def() {
-                let mut read = Vec::new();
-                defined.var_reads(&mut read);
-                for (var, _) in read {
-                    *reads.entry(var).or_default() += 1;
-                    defining.insert(var);
+            match held.def() {
+                crate::VarDef::Defined(defined) => {
+                    let mut read = Vec::new();
+                    defined.var_reads(&mut read);
+                    for (var, _) in read {
+                        *reads.entry(var).or_default() += 1;
+                        defining.insert(var);
+                    }
                 }
+                // A pose's and a line's numbers are written in place as a
+                // slot's are.
+                crate::VarDef::Pose(def) => {
+                    for (_, &var) in def.scalars() {
+                        *reads.entry(var).or_default() += 1;
+                    }
+                }
+                crate::VarDef::Pose2(def) => {
+                    for (_, &var) in def.scalars() {
+                        *reads.entry(var).or_default() += 1;
+                    }
+                }
+                _ => {}
             }
         }
         self.vars
@@ -1867,40 +2023,41 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        let counts = self.reader_counts();
-        let edges = self.definition_edges();
-        let unheld = |at: usize| {
-            let id = edges.ids[at];
-            !self.var_names.contains_key(&id)
+        // One census gives the counts and what each definition holds, so
+        // a definition that goes releases exactly the reads it counted.
+        let mut held: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
+        let mut readers = self.count_readers(|site| {
+            if let ReadSite::Definition { var, read } = *site {
+                held.entry(var).or_default().push(read);
+            }
+        });
+        let unheld = |id: &VarId| {
+            !self.var_names.contains_key(id)
                 && self
                     .vars
-                    .get(&id)
+                    .get(id)
                     .is_some_and(|var| var.def().output().is_none())
         };
-        // Each variable's readers still standing: a round removes its
-        // variables' definitions, and a variable whose count falls to
-        // none joins the next round.
-        let mut readers: Vec<usize> = edges
-            .ids
-            .iter()
-            .map(|id| counts.get(id).copied().unwrap_or(0))
-            .collect();
-        let mut round: Vec<usize> = (0..edges.ids.len())
-            .filter(|&at| readers[at] == 0 && unheld(at))
+        let ids = self.var_ids();
+        let position: BTreeMap<VarId, usize> =
+            ids.iter().enumerate().map(|(at, &id)| (id, at)).collect();
+        let mut round: Vec<VarId> = ids
+            .into_iter()
+            .filter(|id| !readers.contains_key(id) && unheld(id))
             .collect();
         let mut removed = Vec::new();
         while !round.is_empty() {
             let mut next = Vec::new();
-            for &at in &round {
-                for &read in &edges.reads[at] {
-                    readers[read] -= 1;
-                    if readers[read] == 0 && unheld(read) {
+            for &read in round.iter().filter_map(|id| held.get(id)).flatten() {
+                if let Some(count) = readers.get_mut(&read) {
+                    *count -= 1;
+                    if *count == 0 && unheld(&read) {
                         next.push(read);
                     }
                 }
             }
-            next.sort_unstable();
-            removed.extend(round.iter().map(|&at| edges.ids[at]));
+            next.sort_unstable_by_key(|id| position.get(id).copied());
+            removed.append(&mut round);
             round = next;
         }
         removed
@@ -1937,7 +2094,7 @@ impl<P> Doc<P> {
             // measured length is as observed as the length.
             if !matches!(
                 self.vars.get(&id).map(Var::def),
-                Some(VarDef::Defined(_) | VarDef::Pose(_))
+                Some(VarDef::Defined(_) | VarDef::Pose(_) | VarDef::Pose2(_))
             ) {
                 continue;
             }
@@ -1967,7 +2124,7 @@ impl<P> Doc<P> {
         if observed.is_empty() || matches!(node, Node::Assertion(_)) {
             return None;
         }
-        node.rows()
+        self.slot_rows(node)
             .into_iter()
             .find(|(_, var)| observed.contains(var))
             .map(|(slot, &var)| (slot, var))
@@ -2469,6 +2626,15 @@ impl<P> Doc<P> {
                 let Ok(written) = written;
                 crate::Operand::Pose(Box::new(written))
             }
+            Some(VarDef::Pose2(def)) => {
+                let written = def.try_map(&mut |at, &scalar| {
+                    Ok::<_, core::convert::Infallible>(crate::Formula::from(
+                        self.written(&crate::Expr::var(scalar, at.dimension())),
+                    ))
+                });
+                let Ok(written) = written;
+                crate::Operand::Pose2(Box::new(written))
+            }
             // An anonymous source is its placement's own, written in place
             // as a selection is: its read as written, a further source in
             // place too where it is anonymous. A chain that repeats (which
@@ -2501,7 +2667,10 @@ impl<P> Doc<P> {
     /// definitions, in read order, each once. Its scalars reach no
     /// operation: a construction reads what was written. Empty for a
     /// read this document does not resolve.
-    pub fn read_ports(&self, var: VarId) -> Vec<(RecipeNodeId, u8)> {
+    pub fn read_ports(&self, var: VarId) -> Vec<(RecipeNodeId, u8)>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let mut out = Vec::new();
         self.push_read_ports(var, &mut out, &mut BTreeSet::new());
         out
@@ -2512,7 +2681,9 @@ impl<P> Doc<P> {
         var: VarId,
         out: &mut Vec<(RecipeNodeId, u8)>,
         seen: &mut BTreeSet<VarId>,
-    ) {
+    ) where
+        P: crate::program::ProfilePayload,
+    {
         if !seen.insert(var) {
             return;
         }
@@ -2554,6 +2725,11 @@ impl<P> Doc<P> {
                 }
                 None
             }
+            // A line along a piece reaches the profile that draws it.
+            VarDef::Pose2(def) => def
+                .piece()
+                .and_then(|piece| self.profile_of_step(piece.step))
+                .map(|profile| (profile, 0)),
             VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
         };
         if let Some(at) = at
@@ -2568,7 +2744,10 @@ impl<P> Doc<P> {
     /// deleted operation leaves its readers unresolved (D10), and a
     /// selection's or a pose definition's readers with them. `None`
     /// when the read resolves.
-    pub fn unresolved_read(&self, var: VarId) -> Option<VarId> {
+    pub fn unresolved_read(&self, var: VarId) -> Option<VarId>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let Some(held) = self.vars.get(&var) else {
             return Some(var);
         };
@@ -2587,6 +2766,11 @@ impl<P> Doc<P> {
                 .reads()
                 .into_iter()
                 .find_map(|(_, &read, _, _)| self.unresolved_read(read)),
+            // A line along a piece no profile holds any longer.
+            VarDef::Pose2(def) => def
+                .piece()
+                .is_some_and(|piece| self.profile_of_step(piece.step).is_none())
+                .then_some(var),
             VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
         }
     }
@@ -2843,7 +3027,7 @@ impl<P> Doc<P> {
             let mut free = BTreeSet::new();
             let mut seen = BTreeSet::new();
             let mut stack: Vec<VarId> = node
-                .exprs()
+                .own_exprs()
                 .into_iter()
                 .copied()
                 .chain(node.operand_rows().into_iter().map(|(_, var)| var))
@@ -2898,8 +3082,8 @@ impl<P> Doc<P> {
         P: crate::program::ProfilePayload,
     {
         let mut out: Vec<RecipeNodeId> = Vec::new();
-        let observed = node
-            .exprs()
+        let observed = self
+            .node_exprs(node)
             .into_iter()
             .flat_map(|&var| self.observed_outputs(var))
             .filter_map(|var| self.operation_of(var));
@@ -2955,7 +3139,10 @@ impl<P> Doc<P> {
     /// ([`Self::read_ports`]), each once, in read order: the dependency
     /// half of what a read reaches, which [`Self::upstream_of`] and
     /// [`Self::operand_reads`] both read.
-    pub(crate) fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
+    pub(crate) fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let mut out: Vec<RecipeNodeId> = Vec::new();
         for (at, _) in self.read_ports(var) {
             if !out.contains(&at) {
@@ -3426,7 +3613,7 @@ impl<P> Doc<P> {
         match self
             .nodes
             .iter()
-            .find(|(_, node)| node.exprs().contains(&&id))
+            .find(|(_, node)| self.node_exprs(node).contains(&&id))
         {
             Some((&reader, _)) if !self.var_names.contains_key(&id) => {
                 sentence!("the value ", by.node(reader), " reads")
@@ -3590,8 +3777,65 @@ impl<P> Doc<P> {
         }
     }
 
+    /// **Every slot of `node` a number is written at**, in the order a
+    /// reader lists them: the numbers of the line it turns about, where
+    /// that is one of its profile's axes moved
+    /// ([`SlotId::AxisLine`]), then its own ([`Node::own_slots`]). A line two
+    /// nodes read is one variable, so writing its number at either moves
+    /// both. None for a node the document does not hold.
+    pub fn slots(&self, node: RecipeNodeId) -> Vec<SlotId>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.nodes.get(&node).map_or_else(Vec::new, |held| {
+            self.slot_rows(held)
+                .into_iter()
+                .map(|(slot, _)| slot)
+                .collect()
+        })
+    }
+
+    /// [`Self::slots`] of `node`, each with the variable it reads.
+    pub(crate) fn slot_rows<'d>(&'d self, node: &'d Node<P>) -> Vec<(SlotId, &'d VarId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let line = self.axis_line(node);
+        line.into_iter()
+            .flat_map(|(_, def)| def.scalars())
+            .map(|(at, var)| (SlotId::AxisLine(at), var))
+            .chain(node.own_rows())
+            .collect()
+    }
+
+    /// **The variable each expression of `node` reads**, as this document
+    /// holds it: its own ([`Node::own_exprs`]) and the numbers of the line
+    /// it turns about, which are slots of it ([`Self::slots`]).
+    pub(crate) fn node_exprs<'d>(&'d self, node: &'d Node<P>) -> Vec<&'d VarId>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let line = self.axis_line(node);
+        line.into_iter()
+            .flat_map(|(_, def)| def.scalars())
+            .map(|(_, var)| var)
+            .chain(node.own_exprs())
+            .collect()
+    }
+
+    /// **The line `node` turns its profile about**: the variable, and the
+    /// line it defines. `None` for a node that reads no line, or a line
+    /// the document does not hold.
+    pub fn axis_line(&self, node: &Node<P>) -> Option<(VarId, &crate::pose2::Pose2Def)> {
+        let Node::Revolve { axis, .. } = node else {
+            return None;
+        };
+        Some((*axis, self.vars.get(axis)?.def().pose2()?))
+    }
+
     /// **The variable a node's slot reads** (VARIABLES-DESIGN VR4): an
-    /// expression slot's variable, or an operand's read; `None` if the
+    /// expression slot's variable, an operand's read, or the number of
+    /// the line it turns about ([`Self::slots`]); `None` if the
     /// node is gone or does not carry the slot.
     pub fn slot(&self, node: RecipeNodeId, slot: SlotId) -> Option<VarId>
     where
@@ -3603,6 +3847,12 @@ impl<P> Doc<P> {
                 .operand_rows()
                 .into_iter()
                 .find_map(|(there, read)| (there == at).then_some(read)),
+            SlotId::AxisLine(at) => {
+                let (_, line) = self.axis_line(node)?;
+                line.scalars()
+                    .into_iter()
+                    .find_map(|(there, &var)| (there == at).then_some(var))
+            }
             slot => node.expr(slot).copied(),
         }
     }
@@ -3760,6 +4010,7 @@ impl<P> Doc<P> {
                 crate::VarDef::Output { .. }
                 | crate::VarDef::Select(_)
                 | crate::VarDef::Pose(_)
+                | crate::VarDef::Pose2(_)
                 | crate::VarDef::Pick(_)
                 | crate::VarDef::Source(_)
                 | crate::VarDef::Index(_) => None,
@@ -3972,11 +4223,6 @@ pub(crate) enum ExpansionFault {
     TooLarge { var: VarId, nodes: usize },
 }
 
-/// Whether any slot or payload leaf of `node` reads `var`.
-pub(crate) fn node_reads<P: crate::program::ProfilePayload>(node: &Node<P>, var: VarId) -> bool {
-    node.exprs().into_iter().any(|&read| read == var)
-}
-
 impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
     /// Bit-semantic document equality (spec D7's replay-identity
     /// comparator; M4 PR 1 review non-blocker): every float field —
@@ -3985,29 +4231,47 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
     /// structurally. `PartialEq` on `Doc` remains IEEE-semantic
     /// (conflates `±0.0`); use THIS for replay pins and audits.
     pub fn bit_eq(&self, other: &Doc<P>) -> bool {
-        self.id == other.id
-            && self.mint == other.mint
-            && self.epsilon.to_bits() == other.epsilon.to_bits()
+        // Destructured, so a field added to `Doc` has to say here how
+        // it compares.
+        let Self {
+            id,
+            mint,
+            nodes,
+            vars,
+            var_names,
+            epsilon,
+            witnesses,
+            metadata,
+            appearance,
+            labels,
+            product,
+            // Derived from the fields above, and equal in every document.
+            kept: _,
+        } = self;
+        *id == other.id
+            && *mint == other.mint
+            && epsilon.to_bits() == other.epsilon.to_bits()
             // Witness bytes are exact data (no float semantics to
             // conflate) — structural equality IS bit equality here.
-            && self.witnesses == other.witnesses
-            && self.metadata == other.metadata
+            && *witnesses == other.witnesses
+            && *metadata == other.metadata
             // Appearance attrs are float-free by construction
             // (integers/bools/strings), and D7 metadata floats compare
             // BY BITS through `MetaValue`'s own `PartialEq` — so
             // structural equality IS bit equality here.
-            && self.appearance == other.appearance
-            && self.labels == other.labels
-            && self.nodes.len() == other.nodes.len()
-            && self.nodes.iter().all(|(id, node)| {
+            && *appearance == other.appearance
+            && *labels == other.labels
+            && *product == other.product
+            && nodes.len() == other.nodes.len()
+            && nodes.iter().all(|(id, node)| {
                 other
                     .nodes
                     .get(id)
                     .is_some_and(|theirs| node.bit_eq(theirs))
             })
-            && self.var_names == other.var_names
-            && self.vars.len() == other.vars.len()
-            && self.vars.iter().all(|(id, var)| {
+            && *var_names == other.var_names
+            && vars.len() == other.vars.len()
+            && vars.iter().all(|(id, var)| {
                 other
                     .vars
                     .get(id)
@@ -4512,7 +4776,8 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             VarDef::Source(_) => self.var(self.doc.source_root(var)?),
             // A pose is in the first space it reaches.
             VarDef::Pose(_) => self.reached_all([var]).first().copied(),
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
+            // A line stands in its profile's coordinates, in no space.
+            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_) => None,
         }
     }
 

@@ -241,6 +241,15 @@ pub fn stored_reading(
                     .collect();
                 crate::edit::source_into(&mut doc.borrow_mut(), crate::BodyRead { read, at })
             }
+            crate::Operand::Pose2(def) => {
+                let Ok(lowered) = def.try_map(&mut |_, f| {
+                    Ok::<_, core::convert::Infallible>(
+                        crate::edit::lower_slot_into(&mut doc.borrow_mut(), f)
+                            .expect("a line's number lowers as given"),
+                    )
+                });
+                crate::edit::line_into(&mut doc.borrow_mut(), lowered)
+            }
             crate::Operand::Pose(def) => {
                 let lowered = def
                     .try_map(
@@ -291,7 +300,7 @@ pub fn as_written(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> crate::Autho
     let lost = doc.written_would_not_reproduce();
     // Written expands each anonymous definition, so a lost variable is
     // read through the definitions the node's slots reach as well.
-    let mut reached: Vec<crate::VarId> = node.exprs().into_iter().copied().collect();
+    let mut reached: Vec<crate::VarId> = doc.node_exprs(node).into_iter().copied().collect();
     let mut at = 0;
     while let Some(&var) = reached.get(at) {
         if doc.var_name(var).is_none() {
@@ -898,20 +907,20 @@ pub fn frame_on_in(
         )
         .then_some(())?;
         let line = topo::readback::edge_pose(solid, edge).ok()?;
-        let dir = UnitVec3::new(line.axis, topo::query::POSE_UNIT_NORM, band).ok()?;
+        let dir = UnitVec3::new(line.axis, topo::PoseQueryRead::UnitNorm, band).ok()?;
         let edge_name = name(EntityKey::Edge(edge))?;
         solid.vertices().find_map(|(vertex, _)| {
             let point = topo::readback::vertex_point(solid, vertex).ok()?;
             let off = point - line.origin;
             let across = off - dir.get() * off.dot(dir.get());
-            UnitVec3::new(across, "frame_vertex_off_the_line", band).ok()?;
+            UnitVec3::new(across, geom_core::test_support::StandIn::Reading, band).ok()?;
             let vertex_name = name(EntityKey::Vertex(vertex))?;
             let foot = line.origin + dir.get() * off.dot(dir.get());
             let frame = geom_core::RigidMotion::from_aim_and_reference(
                 foot,
                 dir,
                 off,
-                topo::query::POSE_UNIT_NORM,
+                topo::PoseQueryRead::UnitNorm,
                 band,
             )
             .ok()?;

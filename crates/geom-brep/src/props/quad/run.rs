@@ -13,6 +13,14 @@ use crate::descent::Work;
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid};
 use crate::props::{PropsCheck, PropsError};
 
+geom_core::decisions! {
+    /// What a face's quadrature reads of its enclosures.
+    pub enum QuadRead {
+        /// The face has an area.
+        FaceExtent,
+    }
+}
+
 /// Pieces per trim edge at round 0, doubling per round: the composite
 /// rule of the cylinder lane and of the spiric lane.
 pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
@@ -23,8 +31,10 @@ pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 /// weighted cell evaluations: the unit is a tenth of one cell of the
 /// rational lane's composite arm, and each lane weighs its own cells by a
 /// fixed factor in that unit, so a unit costs about the same in every
-/// lane. A question spends it over every face it measures, its reading
-/// (every face's round 0) included; a caller of the public doors states
+/// lane. A question spends it over every face it measures, refining past
+/// its reading (every face's round 0), which runs whatever it costs and is
+/// not charged to it, so a large body's question gets the refinement a
+/// small one's does. A caller of the public doors states
 /// its own budget instead, as a multiple of that reading.
 ///
 /// **Where it sits: calibrated, not derived** (PR body). It is a backstop
@@ -215,6 +225,9 @@ pub struct HeldArea {
     /// area's middle), the extent gate where a caller asks it, and every
     /// volume above read the enclosure and refuse on their own demand.
     pub settled: bool,
+    /// Whether the area was read off the chart's density, which the next
+    /// level then reads first.
+    pub(super) off_density: bool,
 }
 
 impl LaneRun {
@@ -242,20 +255,24 @@ pub struct FaceCutBounds {
 /// are certification-substrate `f64` lengths decided at the caller's
 /// scalar ([`Margin::bound_of`]) so every lane (f64 / Probe / Interval)
 /// records identically.
-pub(super) fn classify_len_as<T: Decide>(
-    name: &'static str,
+pub(super) fn classify_len_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<f64>,
     band: Band,
     check: PropsCheck,
 ) -> Result<Sign, PropsError> {
-    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band)
-        .map_err(|cause| PropsError::Escalated { cause, check })
+    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band).map_err(|cause| {
+        PropsError::Escalated {
+            cause: N::erase(cause),
+            check,
+        }
+    })
 }
 
 /// **The face-extent gate**, asked of the enclosure a lane answers an
 /// accepting caller with: the area must be definitely positive, metered
 /// as the face's mean width `area/perimeter` — a length (the
-/// closed-form lanes' `props_face_extent` lever, quadrature-shaped).
+/// closed-form lanes' `FaceRead::Extent` lever, quadrature-shaped).
 ///
 /// **Two readings, under the one name.**
 ///
@@ -288,8 +305,8 @@ pub(in crate::props) fn face_extent<T: Decide>(
     perimeter: f64,
     band: Band,
 ) -> Result<(), PropsError> {
-    let lower = classify_len_as::<T>(
-        "props_quad_face_extent",
+    let lower = classify_len_as::<_, T>(
+        QuadRead::FaceExtent,
         Margin::over_lever(lo_or_refuse(area), perimeter),
         band,
         PropsCheck::Extent,
@@ -311,12 +328,12 @@ pub(in crate::props) fn face_extent<T: Decide>(
         Interval::from_bounds(lo.max(0.0), hi)
     };
     match geom_core::k_stats::decide(
-        "props_quad_face_extent",
+        QuadRead::FaceExtent,
         Margin::over_lever(unsigned, Interval::point(perimeter)),
         band,
     )
     .map_err(|cause| PropsError::Escalated {
-        cause,
+        cause: cause.erased(),
         check: PropsCheck::Extent,
     })? {
         Sign::Positive => Ok(()),
@@ -740,7 +757,7 @@ pub struct CellsRun {
 }
 
 /// **The extent gate of a rectangle face read through its cells**
-/// (`props_quad_face_extent`, [`face_extent`]): the area its reading
+/// (`QuadRead::FaceExtent`, [`face_extent`]): the area its reading
 /// read, metered over its `perimeter` ([`CellsRun`]). A walk asks it
 /// where a resolution is met, as a whole-face caller asks it of the
 /// round it accepts; a sign walk does not.
@@ -867,7 +884,7 @@ pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, u
 
 /// **Whether a later round can decide a ring reading this round left
 /// undecided.** The predicates the ringed lanes' `rings` reach are
-/// `props_chart_area_side` (the face's whole) and `props_ring_winding`
+/// `FaceRead::AreaSide` (the face's whole) and `FaceRead::RingWinding`
 /// (each ring), both the mean width `2·A/P` of a loop through
 /// `curved::require_holes_wound_against` at the interval scalar: `A` is
 /// this round's sound enclosure of the loop's signed chart area,
@@ -1240,27 +1257,6 @@ mod tests {
         ];
         for (lane, cost, want) in rows {
             assert_eq!(last_admitted(cost), want, "{lane}");
-        }
-        // A round under an image of more knots than the round's blocks
-        // costs the image's knots: an image of 500 interior knots is 500
-        // blocks at round 0, where the schedule lays 8, and the
-        // schedule's count once that passes its knots; an image of no
-        // more knots than the schedule costs the schedule's count at
-        // every round. Red against a cost that reads the schedule's
-        // count alone: a question's budget then admits rounds of sixty
-        // times the work it reads.
-        let block = composite.round_cost((3, 3), 1, 0, 0) / 8;
-        for round in 0..9 {
-            assert_eq!(
-                composite.round_cost_of((3, 3), &[500], 0, round),
-                block * (8usize << round).max(500),
-                "round {round}"
-            );
-            assert_eq!(
-                composite.round_cost_of((3, 3), &[7, 0], 2, round),
-                composite.round_cost((3, 3), 2, 2, round),
-                "round {round}: images of fewer knots than the schedule's blocks"
-            );
         }
     }
 

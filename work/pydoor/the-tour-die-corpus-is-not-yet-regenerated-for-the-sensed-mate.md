@@ -5,6 +5,7 @@ title: The tour die corpus was moved to the sensed mate by hand and is not yet r
 status: open
 opened: 2026-12-06
 priority: P2
+cost: E
 ---
 
 

@@ -10,11 +10,10 @@ use geom_core::{BandWidth, Certifies, Real};
 /// (`cover::PeriodicChartWindow`, "the slack").
 ///
 /// What a row's certificate measured is read only by code that
-/// certifies, so the scalar's bound says which doors a caller can
-/// reach: at every scalar, the width the rows' check decided their
-/// envelopes within, or none, by a reader that accounts for the strip
-/// itself; at a scalar that certifies, an envelope the caller read off
-/// the rows.
+/// certifies, so the number has two doors and the scalar's bound says
+/// which a caller can reach: at every scalar, the width the rows' check
+/// decided their envelopes within; at a scalar that certifies, an
+/// envelope the caller read off the rows.
 ///
 /// Not `geom_core::predicate::Allowance`, the `f64` term of a margin
 /// built from a bound, which a decision reads. This one is a distance a
@@ -31,13 +30,21 @@ impl<T: Real> RowAllowance<T> {
         Self(width.at())
     }
 
+    /// None: the face where its stored rows put it, and no strip beside
+    /// it. Only the cover's own code can ask for a window so narrow, since
+    /// one holds no point of the face that a row sits off its carrier by.
+    pub(super) fn as_stored() -> Self {
+        Self(T::zero())
+    }
+
     /// The allowance, in metres.
     pub(super) fn metres(self) -> T {
         self.0
     }
 
-    /// No allowance: the rows' hull as it stands, for a reader that
-    /// accounts for the strip the slack covers itself.
+    /// No allowance: the rows' hull as it stands, for a row that reads
+    /// the hull the slack is added to.
+    #[cfg(test)]
     pub(crate) fn none() -> Self {
         Self(T::zero())
     }

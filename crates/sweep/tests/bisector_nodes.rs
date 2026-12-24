@@ -1167,22 +1167,38 @@ fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
     op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
 }
 
-/// Whether `r` refuses at the result's gate with every finding a tie
-/// read narrow (`TieRefused::Narrow`), in the zero where `zero`, else
-/// in band.
+/// Whether `r` refuses at the result's gate with a tie read narrow
+/// (`TieRefused::Narrow`), in the zero where `zero`, else in band, and
+/// with nothing else but the same two edges standing in band of each
+/// other between their two ends on one face
+/// (`LoopSelfMeetingUndecided`).
 fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+    use topo::{TieGap, TieRefused, ValidationError};
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
         return false;
     };
-    !findings.as_slice().is_empty()
+    let pair = |a: topo::EdgeKey, b: topo::EdgeKey| (a.min(b), a.max(b));
+    let tied: Vec<_> = findings
+        .as_slice()
+        .iter()
+        .filter_map(|f| match f {
+            ValidationError::TiedVertexUnread {
+                cause: TieRefused::Narrow(gap),
+                edges: [a, b],
+                ..
+            } if matches!(gap, TieGap::Zero) == zero => Some(pair(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    !tied.is_empty()
         && findings.as_slice().iter().all(|f| match f {
-            topo::ValidationError::TiedVertexUnread { cause, .. } => {
-                if zero {
-                    *cause == topo::TieRefused::Narrow(topo::TieGap::Zero)
-                } else {
-                    matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
-                }
+            ValidationError::TiedVertexUnread { cause, .. } => {
+                matches!(cause, TieRefused::Narrow(gap) if matches!(gap, TieGap::Zero) == zero)
             }
+            ValidationError::LoopSelfMeetingUndecided {
+                parts: [topo::Cell::Edge(a), topo::Cell::Edge(b)],
+                ..
+            } => tied.contains(&pair(*a, *b)),
             _ => false,
         })
 }
@@ -1213,7 +1229,7 @@ fn arc_tangent(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Option<top
 
 /// Whether `r` is the join's refusal to mint a chord whose faces' angle
 /// is metered across an arm read in band: its certification's arm gate,
-/// quoted at the wedge it meters (`dihedral_arm_wedge`). Its cell, `A's
+/// quoted at the wedge it meters (`geom_brep::WedgeRead::ArmWedge`). Its cell, `A's
 /// cap δ = 1e-8, direct (B, A), ∪`, comes after the cell the row's pin
 /// stops at (`… direct (A, B), ∪`), so while the pin holds no run reaches
 /// this reading.
@@ -1230,7 +1246,7 @@ fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool
                 ..
             },
             ..
-        }) if cause.predicate == Some("dihedral_arm_wedge")
+        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.erased())
     )
 }
 
@@ -2734,7 +2750,8 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                     let unmeasured = zero < 1e-11
                         && r.as_ref().is_err_and(|e| {
                             matches!(e, topo::BooleanError::ResultInvalid { .. })
-                                && format!("{e:?}").contains("props_chart_junction_closed")
+                                && format!("{e:?}")
+                                    .contains(geom_brep::ChartLoopRead::JunctionClosed.key())
                         });
                     if unmeasured {
                         continue;

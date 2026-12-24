@@ -2,8 +2,9 @@
 id: sym-header-says-every-freeze-is-counted
 kind: issue
 title: the # Freezing section says every freeze is counted; only the plain walk's freezes are
-status: open
+status: closed
 opened: 2026-09-13
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -49,3 +50,7 @@ about, and the receipt is silent on it.
 Not SYM-2's to take: the unit is a pure move and a header that
 describes the code it moved, and this is a claim about what the code
 should do.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sym-rs-is-one-file-with-a-347-line-header`
+
+Its sentences were checked against today's code; those that still stand are listed in the survivor, which moves the same prose.

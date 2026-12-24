@@ -25,7 +25,7 @@
 //!   more than the last piece cut. A piece whose midpoint is not strictly
 //!   inside it in `f64` is a leaf.
 //! - **The total is capped elsewhere**: `sizing::MAX_COUNT`, read by
-//!   `chords::Schedule::of`, which refuses `ResolutionOverflow` past it.
+//!   `chords::Schedule::searched`, which refuses `ResolutionOverflow` past it.
 
 /// What one piece `[a, b]` of an edge asks.
 #[derive(Clone, Copy, Debug)]

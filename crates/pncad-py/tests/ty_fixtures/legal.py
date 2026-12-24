@@ -89,6 +89,7 @@ from pncad import (
     NamePat,
     MeridianEnd,
     Node,
+    Pose2Def,
     PoseDef,
     MateSense,
     NodeId,
@@ -239,13 +240,12 @@ stood: NodeId = doc.place(
 )
 sideways: NodeId = doc.insert(Node.extrude(doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m))), Formula.length_in(4, m)))
 
-# A revolve's axis is written in the profile's own two coordinates: an
-# origin pair of lengths and a bare direction pair, on the node itself.
+# A revolve's axis is a line in the profile's own coordinates: one of
+# its axes, moved by slides and a spin, or along one of its pieces.
 turned: NodeId = doc.insert(
     Node.revolve(
         doc.insert(Node.profile(circle((3 * m, 0 * m), 1 * m))),
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
+        Pose2Def.moved("y"),
         Formula.angle_in(360, deg),
     )
 )
@@ -256,7 +256,10 @@ near_here: GeomPred = GeomPred.plane_distance(evaluate(doc).all_faces(upright)[0
 
 # A lean rule: a planar face of the selected body for the pull, and which
 # way to lean.
-undercut: GeomPred = GeomPred.face_lean(evaluate(doc).all_faces(upright)[0], Lean.Against)
+undrafted: GeomPred = GeomPred.face_lean(evaluate(doc).all_faces(upright)[0], Lean.Parallel)
+undercut: GeomPred = GeomPred.face_lean(
+    evaluate(doc).all_faces(upright)[0], [Lean.Against, Lean.Both]
+)
 
 # A three-section loft: the first section and each later one with its
 # station, a chain of moves in the first section's own axes; the
@@ -288,8 +291,8 @@ skinned_stop: Literal["settled", "met", "floor", "wall", "band"] = _skinned.stop
 skinned_verdict: Literal["outer", "void"] | bool | None = _skinned.verdict
 skinned_volume: float = _skinned.enclosure.volume
 _asked: list[Settle] = [
-    Settle.at_most(1.0),
-    Settle.at_least(0.0),
+    Settle.at_most(1.0, 0.0),
+    Settle.at_least(0.0, 1e-7),
     Settle.contains(0.0, 1.0),
 ]
 
@@ -1123,8 +1126,7 @@ _names_profile: NodeId = _names_doc.insert(
 _revolved: NodeId = _names_doc.insert(
     Node.revolve(
         _names_profile,
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
+        Pose2Def.moved("y"),
         Formula.angle_in(360, deg),
     )
 )
@@ -1135,6 +1137,14 @@ _step_ids: list[list[StepId]] = _names_doc.step_ids(_names_profile)
 _carrier: AuthoredStep = circle((2 * m, 1 * m), 0.5 * m).step
 _first: Piece = _names_doc.piece(_names_profile, 0, _carrier.piece(0))
 _second: Piece = Piece(_names_doc.step(_names_profile, 0, _carrier), Role.piece(1))
+_along: Pose2Def = Pose2Def.along(_first)
+_moved: Pose2Def = Pose2Def.moved("x", (0 * m, 1 * mm), 90 * deg)
+_edited: DocEdit = DocEdit.set_param(_revolved, "axis_line", _along)
+_line: Pose2Def | None = _names_doc.axis_line(_revolved)
+if _line is not None:
+    _of: Piece | None = _line.piece
+    _slides: tuple[Formula, Formula] | None = _line.slides
+    _spin: Formula | None = _line.spin
 minted_band: str = band(_revolved, _first)
 minted_rim: str = band_rim(_revolved, _second)
 minted_vertex: str = meridian_vertex(MeridianEnd.Seam, _revolved, _second)
@@ -1152,7 +1162,7 @@ _hollowed: NodeId = _names_doc.insert(
 # the slot's own dimension — written, or bare in its canonical unit.
 q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
-Node.revolve(q9_solid, (0 * m, 0 * m), Formula.turn_over(4), 90 * deg)
+Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
 Node.fillet(q9_solid, 1 * mm, [])
 Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)

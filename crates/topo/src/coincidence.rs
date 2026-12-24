@@ -22,11 +22,14 @@
 //! result holds. A pair on one surface key is structure, or the trace
 //! of a verdict that two records were one carrier, whose row is
 //! recorded by the act that left them one record; an ON verdict that only places topology is not a
-//! coincidence (D1): a boolean records every vertex identity it decides
-//! with a margin, as a row of the relation it decided where its inputs'
-//! cells state it and as a [`Relation::Meet`] of those cells where they
-//! would state another, and a face-pair decision only where the two
-//! faces meet, at a point, an edge or an area.
+//! coincidence (D1). The point where an edge passes through a face is one
+//! of those: the crossing puts its vertex on the face, and what a later
+//! reading of that vertex there measures is rounding. A boolean records
+//! every other vertex identity it decides with a margin, as a row of the
+//! relation it decided where its inputs' cells state it and as a
+//! [`Relation::Meet`] of those cells where they would state another, and a
+//! face-pair decision only where the two faces meet, at a point, an edge or
+//! an area.
 
 use geom_core::MarginDiag;
 
@@ -170,13 +173,13 @@ pub enum DecisionSite {
     /// carriers' gap there. Along a locus the
     /// margin is the touch: the pair's separation along the shared
     /// normal, its worst sample plus the span's sag
-    /// (`contact_tangent_touch`), standing jointly for the locus it was
+    /// (`ContactVerifyRead::Touch`), standing jointly for the locus it was
     /// read along (`MarginDiag::jointly`).
     TangentWitness,
     /// The glue door's rim junction: two faces that both end on one
     /// circle, joined there in the routing's π wedge. The margin is the
-    /// rim's identity (`rim_circle_radius`, `rim_circle_center`,
-    /// `rim_circle_axis_parallel`, jointly); the wedge, the departures and
+    /// rim's identity (`RimWedgeRead::Radius`, `RimWedgeRead::Center`,
+    /// `RimWedgeRead::AxisParallel`, jointly); the wedge, the departures and
     /// each operand's convex rim edge are decided with it, and no touch
     /// is read along the rim.
     RimJunction,

@@ -2,8 +2,9 @@
 id: app-rs-gained-a-toned-door-from-a-vnews-unit
 kind: issue
 title: app.rs gained pub(crate) toned from a VNEWS unit, and its two callers are in two programs
-status: open
+status: closed
 opened: 2026-09-20
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -69,3 +70,7 @@ caller outside this file and outside this program.
 ## 2026-10-21 — re-banded
 
 P1 → P4. A notice, not a defect, by its own first line.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The row is a notice of a crossing between two programs, not a defect, and VNEWS, the program that crossed, has closed. `toned` is an ordinary door with callers on main; nothing is owed.

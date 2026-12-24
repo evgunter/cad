@@ -164,7 +164,7 @@ fn query(bound: ClearanceBound, config: ClearanceConfig) -> ClearanceQuery<'stat
 /// where the funnel classifies through the band. Inside the band the
 /// two disagreed, and the pruned answer won.
 ///
-/// Under `SELF_INTERSECTION_GAP` the module's own prose (and ledger row
+/// Under `ClearanceRead::SelfGap` the module's own prose (and ledger row
 /// F17) says a definite `Sign::Zero` — two faces coincident at the
 /// run's tolerance, `d ≤ ε` — IS the violation the check exists to
 /// find. Two blocks `ε/2` apart are coincident at tolerance by that
@@ -177,8 +177,9 @@ fn query(bound: ClearanceBound, config: ClearanceConfig) -> ClearanceQuery<'stat
 /// `c` by more than the funnel's own escalate threshold, so the ε/2 pair
 /// survives, reaches the funnel, and is reported as the violation the
 /// funnel's own doc calls it. The second arm is the same shape under
-/// `CLEARANCE_MARGIN`: a gap of `c + 5ε` is a margin wholly inside
-/// `(ε, Kε)`, which is no longer pruned away.
+/// `ClearanceRead::Margin`: a gap of `c + 5ε` against `≤ c` is past the bound
+/// by a length wholly inside `(ε, Kε)`, which is not pruned away as
+/// `Exceeded`. (Against `≥ c` the same gap holds, and pruning it says so.)
 #[test]
 fn the_bvh_prune_decides_inside_the_band_where_the_funnel_would_not() {
     // Arm 1: strictly positive, gap = ε/2 (≤ ε: `Sign::Zero` at the
@@ -201,12 +202,16 @@ fn the_bvh_prune_decides_inside_the_band_where_the_funnel_would_not() {
         "the pair reaches the funnel rather than being pruned on a raw compare: {r:?}"
     );
 
-    // Arm 2: `≥ c` with the margin wholly inside the ambiguity band —
+    // Arm 2: `≤ c` passed by a length wholly inside the ambiguity band —
     // the driver's terminal-sliver shape, refused everywhere else.
     let c = 0.4;
     let (doc, a, b) = blocks(c + 5.0 * eps());
     let (sa, sb) = (Selection::body_of(a), Selection::body_of(b));
-    let report = clearance(&doc, &box_of(&doc, "gap"), &sa, &sb, c, Tol::witness());
+    let upper = query(
+        ClearanceBound::AtMost(geom_core::Interval::from_bounds(c, c)),
+        ClearanceConfig::default(),
+    );
+    let report = clearance_at_dials(&doc, &box_of(&doc, "gap"), &sa, &sb, &upper);
     let r = report.receipt();
     assert!(r.holds(), "{r:?}");
     assert!(
@@ -214,11 +219,11 @@ fn the_bvh_prune_decides_inside_the_band_where_the_funnel_would_not() {
         "a margin inside the ambiguity band is handed to the funnel, not pruned: {r:?}"
     );
     // What the funnel then says is its own business — a sliver margin
-    // is one it may refuse — but it is no longer a silent pass.
-    assert_ne!(
-        report.verdict(),
-        &ClearanceVerdict::Holds,
-        "and it is not answered `Holds` behind the funnel's back: {}",
+    // is one it may refuse — but it is not a silent answer.
+    assert_eq!(
+        report.verdict().holds(),
+        None,
+        "and it is not answered behind the funnel's back: {}",
         report.serialize()
     );
 }
@@ -865,18 +870,20 @@ fn a_nan_bound_is_not_refused_at_the_door() {
 /// BREAKS now stops at the first verified witness, so it settles in a
 /// handful of cell pairs and would prove nothing about a large
 /// subdivision; a bound the tree can EXCLUDE never reaches the funnel at
-/// all. What spends a budget is the frontier — a bound sitting exactly
-/// on the pair's own separation, whose cell-pair enclosures straddle it
-/// at every depth. That run refuses, priced, after thousands of cells,
+/// all. What spends a budget is the frontier — a bound the pair's own
+/// separation is past by a length in the sliver band
+/// ([`crate::m10_5_clearance_interval::in_doubt_from`]), whose cell-pair
+/// enclosures reach the band at every depth. That run refuses, priced, after thousands of cells,
 /// and it is those thousands of decisions that have to agree bit for
-/// bit across the two schedules.
+/// bit across the two schedules. A bound at the separation itself holds
+/// in one cell (DESIGN `[verdicts.bound]`), and does not spend it.
 #[test]
 fn the_fold_is_the_same_under_both_driver_schedules() {
     let (doc, a, b) = blocks(0.4);
     let (sa, sb) = (Selection::body_of(a), Selection::body_of(b));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let q = query(
-        ClearanceBound::at_least(0.4),
+        ClearanceBound::at_least(crate::m10_5_clearance_interval::in_doubt_from(0.4)),
         ClearanceConfig {
             budgets: Budgets {
                 max_cell_pairs: 16_384,
@@ -885,6 +892,18 @@ fn the_fold_is_the_same_under_both_driver_schedules() {
             ..ClearanceConfig::default()
         },
     );
+    let at_the_gap = clearance_at_dials(
+        &doc,
+        &ParamBox::from_axes(BTreeMap::from([(
+            doc.var_named("gap").expect("the fixture declares the axis"),
+            BoxAxis::Fixed,
+        )])),
+        &sa,
+        &sb,
+        &query(ClearanceBound::at_least(0.4), ClearanceConfig::default()),
+    );
+    assert_eq!(at_the_gap.verdict(), &ClearanceVerdict::Holds);
+    assert_eq!(at_the_gap.receipt().splits, 0, "{}", at_the_gap.render());
     let mut folds = Vec::new();
     for parallel in [false, true, false] {
         let config = DriveConfig {

@@ -1238,13 +1238,14 @@ impl Outline {
             // callout stands on the place its refusal names.
             // A lit point is picked as a segment of no length, which
             // measures as the point.
-            OutlineDrawing::StandIn(mark) => {
+            OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => {
                 let mut loops: Vec<Vec<Point3<f64>>> = drawn(&profile);
                 loops.extend(mark.points().map(|[x, y]| {
                     let at = profile.plane.to_world(pncad::geom_core::Point2::new(x, y));
                     vec![at, at]
                 }));
-                (loops, mark.site_on(&profile.plane))
+                let failed = matches!(profile.kind, OutlineDrawing::StandIn(_));
+                (loops, mark.site_on(&profile.plane).filter(|_| failed))
             }
             // A datum's loops are sized where it is measured, so none
             // are kept in metres here.
@@ -3586,6 +3587,35 @@ fn placement(display: &DisplayView, part: &NodePick) -> impl Fn(Point3<f64>) -> 
     }
 }
 
+impl PickIndex {
+    /// The corners of what is drawn in `spaces`, each part as `display`
+    /// draws it; none of what it hides.
+    pub(crate) fn corners_in_spaces(
+        &self,
+        display: &DisplayView,
+        spaces: &[VarId],
+    ) -> Vec<Point3<f64>> {
+        self.parts()
+            .iter()
+            .filter(|part| {
+                !display.hides(part.node(), part.body())
+                    && self
+                        .spaces
+                        .get(&part.node())
+                        .is_some_and(|space| spaces.contains(space))
+            })
+            .flat_map(|part| {
+                part.mesh()
+                    .positions
+                    .iter()
+                    .copied()
+                    .map(placement(display, part))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+}
+
 /// **Where an inserted space is drawn, clear of what is drawn**: the
 /// display frame that steps `space`'s drawn bodies past everything else
 /// drawn along [`crate::combine::STEP_DIRECTION`] by
@@ -3920,7 +3950,7 @@ fn best_segment(
 /// scaled by `ViewportSize`, which nothing bounds above. The caller
 /// admits on the answer rather than on the inputs for exactly that
 /// reason ([`best_segment`]).
-fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
+pub(crate) fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, [f64; 2]) {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length2 = dx.powi(2) + dy.powi(2);
     // A segment whose endpoints project to one pixel is a point.

@@ -24,10 +24,3 @@ each of the two families, with its displacement read to second order as
 the other kinds' is. DR6's moldability checker needs the same bound
 (`a-body-is-certified-to-release-along-a-pull-direction.md`), so the two
 want one home.
-
-## Found on the way
-
-A cone's sine is loose where the face holds the apex: it is then the
-greatest over every ruling of the nappe rather than over the face's own.
-A partial cone face that reaches its apex can read undecided, and refuse,
-where its own rulings all lean one way.

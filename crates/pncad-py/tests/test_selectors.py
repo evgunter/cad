@@ -15,7 +15,9 @@ import unittest
 from pathlib import Path
 
 from pncad import (
+    ArcSweep,
     CapEnd,
+    Center,
     Cmp,
     Doc,
     DocEdit,
@@ -28,10 +30,13 @@ from pncad import (
     Lean,
     NamePat,
     Node,
+    Open,
     SegPat,
     SegTag,
     SelectRefusal,
     Selector,
+    Start,
+    StationMove,
     SurfaceKind,
     circle,
     evaluate,
@@ -222,6 +227,95 @@ class TestFaceLean(unittest.TestCase):
         self.assertEqual((len(with_), len(against)), (2, 2))
         self.assertIn(lid, with_)
         self.assertEqual(len(leaning(lid, Lean.Parallel)), 3)
+
+        # A set is one question: any undercut is both of them, and so is
+        # all that the pull releases.
+        self.assertEqual(leaning(lid, [Lean.Against, Lean.Both]), against)
+        self.assertEqual(
+            leaning(lid, [Lean.With, Lean.Parallel]),
+            [f for f in ev.all_faces(body) if f not in against],
+        )
+        self.assertEqual(leaning(lid, []), [])
+
+    def test_a_rod_across_the_pull_leans_both_ways(self):
+        """A round over a flat narrower than it overhangs the flat, and
+        only the round leans each way."""
+        doc = Doc()
+        outline = doc.insert(
+            Node.profile(
+                Open.at((-0.6 * m, -0.8 * m))
+                .line_to((0.6 * m, -0.8 * m))
+                .arc_to(Center((0 * m, 0 * m), ArcSweep.Ccw, Start))
+            )
+        )
+        rod = doc.insert(Node.extrude(outline, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+        (flat,) = [
+            f
+            for f in ev.all_faces(rod)
+            if ev.face_carrier_kind(rod, f) == SurfaceKind.Plane
+            and abs(ev.face_frame(rod, f).axis[1]) > 0.5
+        ]
+        both = ev.select_where(rod, self.FACES, [GeomPred.face_lean(flat, Lean.Both)])
+        self.assertTrue(both)
+        for face in both:
+            self.assertEqual(ev.face_carrier_kind(rod, face), SurfaceKind.Cylinder)
+
+    def test_a_sliver_of_draft_refuses_and_a_set_it_cannot_change_answers(self):
+        """A wall 1 m high that runs in by the band's midpoint neither
+        leans with the pull nor is parallel to it, and still is no
+        undercut."""
+        doc = Doc()
+        sliver = doc.epsilon * (1.0 + 10.0) / 2.0
+        corners = [(0, 0), (1, 0), (1 - sliver, 1), (0, 1)]
+        outline = doc.insert(
+            Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners])
+        )
+        block = doc.insert(Node.extrude(outline, Formula.length_in(0.5, m)))
+        ev = evaluate(doc)
+        (lid,) = [
+            f
+            for f in ev.all_faces(block)
+            if ev.face_frame(block, f).origin[1].meters == 1.0
+        ]
+
+        def leaning(leans):
+            return ev.select_where(block, self.FACES, [GeomPred.face_lean(lid, leans)])
+
+        for undecided in (Lean.With, Lean.Parallel):
+            with self.assertRaises(SelectRefusal) as caught:
+                leaning(undecided)
+            self.assertEqual(caught.exception.reason, "in_band")
+            self.assertIn(caught.exception.name, ev.all_faces(block))
+        self.assertEqual(len(leaning([Lean.Against, Lean.Both])), 1)
+        self.assertEqual(len(leaning([Lean.With, Lean.Parallel])), 5)
+
+    def test_a_lofted_wall_refuses_unread_and_its_kind_leaves_it_out(self):
+        doc = Doc()
+        wide, narrow = (
+            doc.insert(
+                Node.polygon([
+                    (Formula.length_in(x * s, m), Formula.length_in(y * s, m))
+                    for x, y in [(0, 0), (1, 0), (1, 1), (0, 1)]
+                ])
+            )
+            for s in (1.0, 0.5)
+        )
+        loft = doc.insert(
+            Node.loft(
+                wide, [(narrow, [StationMove.slide("z", Formula.length_in(1, m))])], Formula.count(1)
+            )
+        )
+        ev = evaluate(doc)
+        planes = ev.select_where(loft, self.FACES, [GeomPred.surface_kind(SurfaceKind.Plane)])
+        top = next(f for f in planes if ev.face_frame(loft, f).origin[2].meters == 1.0)
+        rule = GeomPred.face_lean(top, Lean.With)
+        with self.assertRaises(SelectRefusal) as caught:
+            ev.select_where(loft, self.FACES, [rule])
+        self.assertEqual(caught.exception.reason, "lean_unread")
+        self.assertIn(caught.exception.name, ev.all_faces(loft))
+        narrowed = [GeomPred.surface_kind(SurfaceKind.Plane), rule]
+        self.assertEqual(ev.select_where(loft, self.FACES, narrowed), [top])
 
     def test_a_pull_that_is_no_plane_refuses_typed(self):
         doc = Doc()

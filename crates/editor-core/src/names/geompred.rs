@@ -124,7 +124,8 @@ impl Cmp {
 pub enum Lean {
     /// It leans with the pull, and nowhere against it.
     With,
-    /// It leans against the pull, and nowhere with it: an undercut.
+    /// It leans against the pull, and nowhere with it: an undercut wall,
+    /// and the cap at the end away from the pull.
     Against,
     /// It leans neither way: every line of it up the pull is parallel to
     /// the pull, as an undrafted wall is.
@@ -135,7 +136,10 @@ pub enum Lean {
 }
 
 impl Lean {
-    /// Whether a face so leaning leans `(with, against)` the pull
+    /// Every one of them, in declaration order.
+    pub const ALL: [Self; 4] = [Self::With, Self::Against, Self::Parallel, Self::Both];
+
+    /// Whether a face so leaning leans `[with, against]` the pull
     /// anywhere.
     fn ways(self) -> [bool; 2] {
         match self {
@@ -147,6 +151,62 @@ impl Lean {
             Self::Both => [true, true],
         }
     }
+}
+
+/// **A set of [`Lean`]s**, [`GeomPred::FaceLean`]'s comparand, so one
+/// atom asks "with any undercut", which is `Against` or `Both`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub struct LeanSet(u8);
+
+impl LeanSet {
+    /// The set of exactly these leans. An empty set matches nothing.
+    #[must_use]
+    pub fn of(leans: impl IntoIterator<Item = Lean>) -> Self {
+        Self(leans.into_iter().fold(0, |set, lean| set | lean_bit(lean)))
+    }
+
+    /// The set of one lean.
+    #[must_use]
+    pub fn just(lean: Lean) -> Self {
+        Self::of([lean])
+    }
+
+    /// Whether `lean` is a member.
+    #[must_use]
+    pub fn contains(self, lean: Lean) -> bool {
+        self.0 & lean_bit(lean) != 0
+    }
+
+    /// Whether the set is empty (matches nothing).
+    #[must_use]
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The members, in [`Lean::ALL`] order.
+    pub fn iter(self) -> impl Iterator<Item = Lean> {
+        Lean::ALL.into_iter().filter(move |k| self.contains(*k))
+    }
+
+    /// **Whether the set holds the lean of a face that is known to lean
+    /// `[with, against]` the pull**, or not to, or neither (`None`):
+    /// `None` where that leaves leans both in the set and out of it.
+    fn holds(self, known: [Option<bool>; 2]) -> Option<bool> {
+        let mut possible = Lean::ALL.into_iter().filter(|lean| {
+            let ways = lean.ways();
+            (0..2).all(|way| known[way].is_none_or(|leans| leans == ways[way]))
+        });
+        let first = self.contains(possible.next()?);
+        possible
+            .all(|lean| self.contains(lean) == first)
+            .then_some(first)
+    }
+}
+
+/// A lean's bit in a [`LeanSet`]: its place in [`Lean::ALL`], which is
+/// declaration order.
+const fn lean_bit(lean: Lean) -> u8 {
+    1 << lean as u8
 }
 
 /// One geometric atom. A `&[GeomPred]` is their CONJUNCTION — the
@@ -206,25 +266,29 @@ pub enum GeomPred {
         /// a document's edit door resolves.
         value: crate::Formula,
     },
-    /// DECIDED: the face leans this way against a pull direction.
+    /// DECIDED: how the face leans against a pull direction is one of
+    /// these leans.
     ///
     /// The pull is the way one of the body's own planar faces faces, its
     /// outward normal, so the rule moves with the body as
     /// [`Self::PlaneDistance`]'s does. The pull opposite to it is asked
-    /// for by the opposite [`Lean`].
+    /// for by the opposite [`Lean`]s.
     ///
-    /// A face leans one way where it runs sideways by more than ε as it
-    /// leans that way ([`topo::query::face_lean`]): for a planar wall,
-    /// the sine of its lean times its extent up the slope. The whole
-    /// face answers, and never its surface past its edges. A spline or a
+    /// A face leans one way where one of its steepest lines moves more than
+    /// ε sideways as it leans that way ([`topo::query::face_lean`]): on a
+    /// planar wall, the sine of its lean times its longest such line. The
+    /// whole face answers, and never its surface past its edges. What is
+    /// left undecided refuses only where it could change whether the face
+    /// is in the set, so "any undercut", `Against` or `Both`, is answered
+    /// once the face is known to lean against the pull. A spline or a
     /// spindle face refuses ([`SelectRefusal::LeanUnread`]). Non-face
     /// names never match.
     FaceLean {
         /// The planar face whose outward normal is the pull, as the
         /// selected body names it.
         pull: StableName,
-        /// Which way a candidate must lean.
-        lean: Lean,
+        /// The leans a candidate may have.
+        leans: LeanSet,
     },
     // RESERVED, unbuilt (GS-Q2): `Convex` / `Reflex`. See the module
     // docs — the slot is named there so the door is visibly open.
@@ -373,7 +437,7 @@ pub enum SelectRefusal {
 // that wrap another layer's refusal forward that layer's words.
 impl crate::spoken::Say for SelectRefusal {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        let named = |f: &mut crate::Sentence, name: &StableName| say!(f, by.name(name));
+        let named = |f: &mut crate::Sentence, name: &StableName| say!(f, by.here().name(name));
         match self {
             // The name rides in its bracket, so a name whose words run on
             // (a join, a qualifier's list) never reads as more of the
@@ -383,11 +447,11 @@ impl crate::spoken::Say for SelectRefusal {
                 // The subject is written ahead of the refusal's own
                 // words, which an empty subject leaves whole.
                 format_args!("whether the {} (", name.kind.noun()),
-                by.name(name),
+                by.here().name(name),
                 ") is in or out of the selection",
                 format_args!(
                     "{}",
-                    source.undecided("", crate::decision::ending(Some(read.key()), source))
+                    source.undecided("", crate::decision::ending(Some(read.erased()), source))
                 )
             ),
             Self::TiedDisagrees {
@@ -422,8 +486,8 @@ impl crate::spoken::Say for SelectRefusal {
                     f,
                     " could not be read to decide the query: {error}. {}",
                     crate::sentence::Recourse(
-                        "narrow the selection to faces it can read, by surface kind ahead of \
-                         the lean"
+                        "narrow the selection by surface kind ahead of the lean, which leaves \
+                         this face out of the answer, so look at it by itself"
                     )
                 )
             }
@@ -527,8 +591,8 @@ impl From<BandError> for SelectRefusal {
 // Split out from `select_where` so the materializer reads as the
 // doctrine it implements (evaluate → resolve → store) and the
 // EXACT/DECIDED asymmetry lives in one place: every arm below except
-// `Distance` and `Lean` is a total tag read that cannot fail, and those
-// two are the only ones that touch the funnel.
+// `Distance` and `Lean` is a total tag read that cannot fail. Those two
+// are the only ones that touch the funnel.
 // ---------------------------------------------------------------
 
 /// An atom with its recipe references already resolved against the
@@ -561,8 +625,8 @@ pub(crate) enum Prepared<T: topo::AtRestPolicy + Decide> {
         pull: geom_core::UnitVec3<T>,
         /// The body the pull is read off.
         on: crate::eval::Framed<T>,
-        /// Which way a candidate must lean.
-        lean: Lean,
+        /// The leans a candidate may have.
+        leans: LeanSet,
     },
 }
 
@@ -607,9 +671,9 @@ fn planar_face<T: topo::AtRestPolicy + Decide>(
     // into one frame, never composed into the space.
     let at = topo::readback::face_pose(body.body(), f).map_err(|_| unresolved())?;
     let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
-    let normal = if mutant() == 29 { at.axis } else { normal };
-    let normal = geom_core::UnitVec3::new(normal, query::POSE_UNIT_NORM, Band::linear(tol)?)
-        .map_err(|_| unresolved())?;
+    let normal =
+        geom_core::UnitVec3::new(normal, query::PoseQueryRead::UnitNorm, Band::linear(tol)?)
+            .map_err(|_| unresolved())?;
     Ok(PlanarFace {
         on: body.clone(),
         point: at.origin,
@@ -617,57 +681,56 @@ fn planar_face<T: topo::AtRestPolicy + Decide>(
     })
 }
 
-/// **Whether `face` leans as `lean` says against `pull`**: each way it can
-/// lean is decided on its own, and the answer refuses only where a way
-/// left undecided would change it.
-fn leans<T: topo::AtRestPolicy + Decide>(
+/// **Whether `face` leans against `pull` as one of `leans`**. Each way it
+/// can lean is decided on its own, and the answer refuses only where what
+/// is left undecided could change whether the face is in the set, a face
+/// whose lean was not read being undecided both ways.
+fn leans_as<T: topo::AtRestPolicy + Decide>(
     body: &topo::Body<T>,
     face: topo::FaceKey,
-    (pull, lean): (geom_core::UnitVec3<T>, Lean),
+    (pull, leans): (geom_core::UnitVec3<T>, LeanSet),
     band: Band,
     name: &StableName,
 ) -> Result<bool, SelectRefusal> {
-    let read =
-        query::face_lean(body, face, pull, band).map_err(|error| SelectRefusal::LeanUnread {
-            name: Box::new(name.clone()),
-            error,
-        })?;
-    let names = (
-        SelectionRead::FaceLean.key(),
-        SelectionRead::FaceLeanStraddle.key(),
-    );
-    let mut undecided = None;
-    for (run, wanted) in [read.with, read.against].into_iter().zip(lean.ways()) {
-        let decided = geom_brep::extent::decide_between(
-            names,
-            geom_core::Margin::of(if mutant() == 26 { run.above } else { run.below }),
-            geom_core::Margin::of(if mutant() == 27 { run.below } else { run.above }),
-            band,
-        );
-        match decided {
-            Ok(decided) if mutant() == 36 && decided.sign == Sign::Positive && !wanted => {}
-            Ok(decided) if (decided.sign == Sign::Positive) != wanted => return Ok(false),
-            Ok(_) => {}
-            Err(source) => undecided = undecided.or(Some(source)),
+    let read = match query::face_lean(body, face, pull, band) {
+        Ok(read) => read,
+        Err(error) => {
+            return leans
+                .holds([None, None])
+                .ok_or_else(|| SelectRefusal::LeanUnread {
+                    name: Box::new(name.clone()),
+                    error,
+                });
         }
-    }
-    if mutant() == 24 {
-        return Ok(true);
-    }
-    if mutant() == 25 {
-        return Ok(undecided.is_none());
-    }
-    match undecided {
-        None => Ok(true),
-        Some(source) => Err(SelectRefusal::InBand {
+    };
+    let decided = [read.with, read.against].map(|run| {
+        geom_brep::extent::decide_between(
+            (SelectionRead::FaceLean, SelectionRead::FaceLeanStraddle),
+            geom_core::Margin::of(run.below),
+            geom_core::Margin::of(run.above),
+            band,
+        )
+    });
+    let known = [0, 1].map(|way: usize| {
+        decided[way]
+            .as_ref()
+            .ok()
+            .map(|decided| decided.sign == Sign::Positive)
+    });
+    match (leans.holds(known), decided) {
+        (Some(held), _) => Ok(held),
+        (None, [Err(source), _] | [Ok(_), Err(source)]) => Err(SelectRefusal::InBand {
             name: Box::new(name.clone()),
-            read: if source.predicate == Some(names.1) {
+            read: if source.predicate == Some(SelectionRead::FaceLeanStraddle.erased()) {
                 SelectionRead::FaceLeanStraddle
             } else {
                 SelectionRead::FaceLean
             },
             source,
         }),
+        (None, [Ok(_), Ok(_)]) => {
+            unreachable!("two decided ways are one lean, in the set or out of it")
+        }
     }
 }
 
@@ -704,12 +767,12 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
                     value: crate::expr::eval(value, params).map_err(SelectRefusal::BadValue)?,
                 })
             }
-            GeomPred::FaceLean { pull, lean } => {
+            GeomPred::FaceLean { pull, leans } => {
                 let on_pull = planar_face(ev, (var, table), pull, tol)?;
                 Ok(Prepared::Lean {
                     pull: on_pull.normal,
                     on: on_pull.on,
-                    lean: *lean,
+                    leans: *leans,
                 })
             }
         })
@@ -755,7 +818,7 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
                 EntityKey::Edge(e) => query::edge_adjacent_matches(body, e, *a, *b),
                 EntityKey::Body | EntityKey::Face(_) | EntityKey::Vertex(_) => false,
             },
-            Prepared::Lean { pull, on, lean } => match key {
+            Prepared::Lean { pull, on, leans } => match key {
                 EntityKey::Face(f) => {
                     // The pull is read into the candidate's own frame.
                     let pull = match framed.relative(on) {
@@ -772,7 +835,7 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
                     // question-mark: not-a-search — the atoms are asked in
                     // the order written, and one left undecided is the
                     // candidate's own refusal, as a distance's is.
-                    leans(body, f, (pull, *lean), band, name)?
+                    leans_as(body, f, (pull, *leans), band, name)?
                 }
                 EntityKey::Body | EntityKey::Edge(_) | EntityKey::Vertex(_) => false,
             },
@@ -878,7 +941,7 @@ mod census {
         geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-11),
             band: Band::new(1e-12, 1e-9).expect("zero < escalate"),
-            predicate: Some(SelectionRead::PlaneDistance.key()),
+            predicate: Some(SelectionRead::PlaneDistance.erased()),
             terminal_sliver: false,
         }
     }

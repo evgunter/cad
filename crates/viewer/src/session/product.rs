@@ -507,7 +507,10 @@ impl Bench {
         let minted = doc
             .node_space(placement)
             .and_then(|space| doc.operation_of(space))
-            .filter(|&space| doc.node(space).is_some_and(crate::graph::is_new_space))
+            .filter(|&space| {
+                doc.node(space)
+                    .is_some_and(pncad::document::Node::is_new_space)
+            })
             .filter(|_| self.minted.contains(&placement));
         retarget(run, placement, &PlaceTarget::space(VarId::WORLD)).map_err(refused)?;
         let emptied = minted.filter(|&id| {
@@ -726,7 +729,7 @@ impl Bench {
         Some(
             if super::target_change_held(doc, placement, PlaceTarget::NewSpace).is_err() {
                 "Its own mates or values read the world, so it cannot leave alone: edit the placement \
-                 and strike or re-pick them first"
+                 and remove or re-pick them first"
             } else if doc
                 .output(placement, 0)
                 .is_some_and(|copy| world::product_read_of(doc, copy).is_some())
@@ -734,7 +737,7 @@ impl Bench {
                 "The product reads it, so take it out of the product first, then give it a space \
                  of its own"
             } else {
-                "Another body reads it where it stands: strike or re-pick what reads it first"
+                "Another body reads it where it stands: remove or re-pick what reads it first"
             },
         )
     }

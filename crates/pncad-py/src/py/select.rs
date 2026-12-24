@@ -452,9 +452,9 @@ impl Cmp {
     }
 }
 
-/// Which way `GeomPred.face_lean` asks a face to lean against its pull,
-/// by the normal pointing out of the material: every face it reads is
-/// exactly one of these.
+/// How a face leans against `GeomPred.face_lean`'s pull, by the normal
+/// pointing out of the material: every face it reads is exactly one of
+/// these.
 #[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(
@@ -513,6 +513,25 @@ impl SurfaceKinds {
         match self {
             Self::One(k) => s::SurfaceKindSet::just(k.to_kernel()),
             Self::Many(ks) => s::SurfaceKindSet::of(ks.iter().map(|k| k.to_kernel())),
+        }
+    }
+}
+
+/// A set-of-leans argument: one lean, or a list of them, as
+/// [`CurveKinds`] takes kinds.
+#[derive(FromPyObject)]
+pub(crate) enum Leans {
+    /// The set of one lean.
+    One(Lean),
+    /// The set of exactly these leans.
+    Many(Vec<Lean>),
+}
+
+impl Leans {
+    fn to_kernel(&self) -> s::LeanSet {
+        match self {
+            Self::One(k) => s::LeanSet::just(k.to_kernel()),
+            Self::Many(ks) => s::LeanSet::of(ks.iter().map(|k| k.to_kernel())),
         }
     }
 }
@@ -735,19 +754,21 @@ impl GeomPred {
         }))
     }
 
-    /// DECIDED: the face leans this way against a pull direction, the
-    /// way `pull` faces: the outward normal of one of the selected
-    /// body's own planar faces, named as `plane_distance`'s `face` is and
-    /// refusing as it does. Non-face names never match.
+    /// DECIDED: how the face leans against a pull direction is one of
+    /// these leans. The pull is the way `pull` faces: the outward normal
+    /// of one of the selected body's own planar faces, named as
+    /// `plane_distance`'s `face` is and refusing as it does. Non-face
+    /// names never match.
     ///
-    /// A face leans one way where it runs sideways by more than ε as it
-    /// leans that way; one between ε and K·ε refuses `in_band`. A spline
-    /// or a spindle face refuses `lean_unread`.
+    /// A face leans one way where one of its steepest lines moves more
+    /// than ε sideways as it leans that way. Between ε and K·ε it refuses
+    /// `in_band`, and a spline or a spindle face `lean_unread`, wherever
+    /// the answer could change whether the face is in the set.
     #[staticmethod]
-    fn face_lean(pull: &str, lean: Lean) -> PyResult<Self> {
+    fn face_lean(pull: &str, leans: Leans) -> PyResult<Self> {
         Ok(Self(s::GeomPred::FaceLean {
             pull: super::doc::name_from_text(pull)?,
-            lean: lean.to_kernel(),
+            leans: leans.to_kernel(),
         }))
     }
 

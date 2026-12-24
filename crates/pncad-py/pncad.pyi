@@ -151,7 +151,7 @@ class EditError(PncadError):
       `selection_name_kind` arm (the same, authored at a seat) `first`
       alone is that name's position.
     - `slot` is the named expression slot (`distance`, `count`,
-      `origin_x`); a slot is a NAME, never an index. `param` is a
+      `axis_slide_x`); a slot is a NAME, never an index. `param` is a
       document parameter's name and `name` a stable name's text.
     - `path` is an expression address's child indices below the slot,
       and `value_path` where inside a metadata value an offending
@@ -180,8 +180,8 @@ class EditError(PncadError):
     already knows, and `inner_variant` is that fault's word
     (`mate_kinds_differ`, `mate_overconstrained`, …). The other is a
     program that is no path's: `inner_variant` is `not_a_path`, and
-    `path_fault` says why (`loop_count`, `complete_loop`, `closes`,
-    `lattice`, `drawn_on`, `block`).
+    `path_fault` says why (`loop_count`, `complete_loop`, `drawn_on`,
+    `block`).
     """
 
     variant: str
@@ -1202,7 +1202,9 @@ class RangeRefusal(PncadError):
     Decided before any geometry runs: the seed does not bracket the
     field's current value (`seed_not_a_bracket`, the offsets asked for
     as `lo` and `hi`, in the kernel's units); the document declares no
-    such continuous parameter (`not_a_continuous_param`, `param`); it
+    such continuous parameter (`not_a_continuous_param`, `param`), or
+    defines it by a formula, so it has no interval of its own
+    (`param_is_defined`, `param`); it
     has no such node (`unknown_node`, `node`), or the node carries no
     such slot (`unknown_slot`, `node` and `slot`); the slot holds a
     count, which has no interval (`count_slot`); or the slot reads a
@@ -1460,7 +1462,10 @@ class ClosedLoop:
     """A closed loop and the program that produced it."""
 
     @property
-    def vertex_count(self) -> int: ...
+    def vertex_count(self) -> int:
+        """How many vertices the drawn loop has. A loop written with a
+        formula is drawn only when the document evaluates it, and
+        raises ValueError."""
     @property
     def step_count(self) -> int: ...
     @property
@@ -1862,22 +1867,32 @@ class PathDirected:
 
 Start: Final[StartToken]
 
-def circle(centre: tuple[Length, Length], radius: Length) -> ClosedLoop: ...
+def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
+    """The whole circle as one step. Written in `Length`s it is drawn
+    here, and a refusal is raised here. With a `Var` or a `Formula`
+    among its arguments it is drawn when the document evaluates it, at
+    the values its variables hold then, so a radius that reads a
+    parameter follows every edit of it; `Node.profile` checks each
+    argument against its slot."""
 def circle_split(
-    centre: tuple[Length, Length],
-    radius: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    radius: _LengthArg,
     n: int,
-    phase: Angle,
-) -> ClosedLoop: ...
+    phase: _AngleArg,
+) -> ClosedLoop:
+    """The circle as `n` arcs of equal sweep, the first vertex at
+    `phase` from x. Its arguments are read as `circle`'s are; `n` is
+    structural, a plain integer."""
 def rectangle(
-    centre: tuple[Length, Length],
-    width: Length,
-    height: Length,
+    centre: tuple[_LengthArg, _LengthArg],
+    width: _LengthArg,
+    height: _LengthArg,
 ) -> ClosedLoop:
     """The axis-aligned rectangle as written: one step keeping its
     centre, width and height, lowered to four legs counterclockwise
     from the lower-left corner. Its sides are `Role.piece(0)` to
-    `Role.piece(3)`: bottom, right, top, left."""
+    `Role.piece(3)`: bottom, right, top, left. Its arguments are read
+    as `circle`'s are."""
 
 # --- a profile drawn on a frame, tracing faces --------------------------
 # A chain written in the document's own vocabulary: the document replays
@@ -1908,8 +1923,10 @@ _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthAr
 
 class Chain:
     """A chain written step by step: start it with `Chain.at`; each
-    method answers the chain with one more step. The document checks it
-    at `evaluate`."""
+    method answers the chain with one more step. The document holds the
+    steps as they are written, and checks them at `evaluate`: a step
+    that cannot follow the one before it refuses there, and a chain
+    that has not closed yet is unfinished (`Evaluation.unfinished`)."""
 
     @staticmethod
     def at(x: _LengthArg, y: _LengthArg) -> Chain:
@@ -2332,19 +2349,13 @@ class Node:
         `set_var_value` per value."""
 
     @staticmethod
-    def revolve(
-        profile: _Operand,
-        axis_through: tuple[_LengthArg, _LengthArg],
-        axis_heading: _AngleArg,
-        angle: _AngleArg,
-    ) -> Node:
-        """Revolve a profile about an axis line in its own plane.
-
-        `axis_through` and `axis_heading` are the line in the profile's
-        own 2-D coordinates: a point on it, two lengths, and its heading
-        from the profile's x axis (`Formula.zero("angle")` along x,
-        `Formula.turn_over(4)` along y). Two lengths and an angle in the
-        plane cannot leave it. The revolve's second output,
+    def revolve(profile: _Operand, axis: Pose2Def, angle: _AngleArg) -> Node:
+        """Revolve a profile about `axis`, a line in the profile's own
+        coordinates: along one of its straight pieces, or its x or y
+        axis moved (`Pose2Def`). A half disc turned about its own
+        straight side is a ball. The line may be of another profile
+        drawn on the same frame; a line in other coordinates refuses
+        `axis_line` at the edit. The revolve's second output,
         `Doc.output(revolve, 1)`, is the line lifted to 3-D, an axis
         other nodes read. `angle` mints a literal in the node's
         `revolve_angle` slot, driven afterwards by `DocEdit.set_param`
@@ -2861,6 +2872,46 @@ class RoleRead:
     def role(self) -> str:
         """The role, as its word."""
 
+class Pose2Def:
+    """The line a revolve turns its profile about, in the profile's own
+    coordinates. Every form lies in the profile's plane and has a
+    direction."""
+
+    @staticmethod
+    def along(piece: Piece) -> Pose2Def:
+        """The line along the straight `piece` (`Doc.piece`), through
+        its start and the way it is drawn. It follows the piece through
+        every edit of the profile. An arc refuses `axis_line` at the
+        edit. A piece the profile no longer draws refuses `axis_piece`
+        at `evaluate`, and the line is never pointed at another."""
+    @staticmethod
+    def moved(
+        axis: Literal["x", "y"],
+        slides: tuple[_LengthArg, _LengthArg] | None = None,
+        spin: _AngleArg | None = None,
+    ) -> Pose2Def:
+        """The profile's `axis` slid by `slides` along x and y and
+        turned by `spin` about where it stands, counterclockwise. Each
+        number is a slot of the revolve (`axis_slide_x`, `axis_slide_y`,
+        `axis_spin`), and one left out is zero."""
+    @property
+    def kind(self) -> Literal["along", "moved"]: ...
+    @property
+    def piece(self) -> Piece | None:
+        """The piece the line runs along; `None` for a moved axis."""
+    @property
+    def axis(self) -> Literal["x", "y"] | None:
+        """The axis moved; `None` for a line along a piece."""
+    @property
+    def slides(self) -> tuple[Formula, Formula] | None:
+        """The slides along x and y, as written; `None` for a line along
+        a piece."""
+    @property
+    def spin(self) -> Formula | None:
+        """The turn, as written; `None` for a line along a piece."""
+    def __eq__(self, other: object) -> bool: ...
+    def __repr__(self) -> str: ...
+
 class PoseDef:
     """A pose defined where it is read: pass it to an operand that reads
     a pose (a split's `tool`, a profile's frame, a circular rule's
@@ -3098,10 +3149,10 @@ class Var:
     def kind(self) -> str | None:
         """What the variable holds, fixed at minting: a scalar's
         dimension word ("length", "angle", "scalar", "count"), a
-        pose's ("point", "direction", "axis", "plane", "frame") or a
-        shape's ("body", "bodies", "profile", "path"), or a space's ("space").
-        None for a handle read
-        where the document held no such variable."""
+        pose's ("point", "direction", "axis", "plane", "frame"), a
+        profile's line ("axis_line"), a shape's ("body", "bodies",
+        "profile", "path"), or a space's ("space"). None for a handle
+        read where the document held no such variable."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
     def __getitem__(self, index: _CountArg | tuple[_CountArg, ...]) -> IndexedRead:
@@ -4005,7 +4056,7 @@ class DocEdit:
         this loft does not hold, or one kept twice."""
 
     @staticmethod
-    def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId) -> DocEdit:
+    def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId | Pose2Def) -> DocEdit:
         """Replace a CONTINUOUS slot's expression on a live node — an
         extrude's `distance`, a fillet's `radius`, a revolve's
         `revolve_angle`, an assertion's `bound` — after the constructor that minted it.
@@ -4032,7 +4083,9 @@ class DocEdit:
         leaves across two spaces is reported (`stranded_space`) and
         refuses `space_mismatch` at evaluation. A loft's `section` and a
         union's or an intersect's `member` carry a position the word
-        does not; `set_members` writes those lists whole.
+        does not; `set_members` writes those lists whole. The line a
+        revolve turns about is the word `axis_line`, and its value a
+        `Pose2Def`.
 
         Refuses typed: `unknown_node`, `unknown_slot` naming the slot
         the node lacks, `slot_dimension_mismatch` carrying what the
@@ -4206,8 +4259,8 @@ class DocEdit:
         keep: list[dict[AuthoredStep, StepId]],
     ) -> DocEdit:
         """Replace a live profile's PROGRAM whole — its loops, their
-        verbs, order and count, arc modes and targets — validated
-        once, as one edit. The plane is not carried and does not move.
+        verbs, order and count, arc modes and targets — as one
+        edit. The plane is not carried and does not move.
 
         `outline` is the description `Node.profile` takes — one closed
         loop, or `[outer, hole, hole]` — read through the same door.
@@ -4239,10 +4292,12 @@ class DocEdit:
         door's word for the same family),
         `set_program_on_non_profile`, and then everything an insert
         refuses of a profile: `slot_unknown_var_name` and its
-        siblings over every argument, `profile_program_refused` for a
-        step order the lattice refuses (a program that does not close).
-        A program whose values do not replay or validate is admitted and
-        refused when it evaluates."""
+        siblings over every argument, `profile_program_refused` for a program
+        that is no path's on a path node, a `circle_split` of fewer than
+        two arcs, and a trace the profile does not hold. The order of a
+        chain's steps is not judged here: a program that does not
+        follow, close, replay or validate is held, and refuses at
+        `evaluate`."""
 
     @staticmethod
     def rebind(from_name: str, to_name: str, body: Var | None = None) -> DocEdit:
@@ -4687,7 +4742,9 @@ class Doc:
         `label=` labels the new node in the same call: the insert and
         `DocEdit.set_label`, both applied or neither. A text that is
         not a label raises EditError before anything is applied. See
-        `apply` for what a mate refuses here (`mate_refused`)."""
+        `apply` for what a mate refuses here (`mate_refused`). A
+        placement of a source whose own body was deleted refuses
+        `source_body_gone`."""
     def measure(self, primitives: list[MeasurePrimitive]) -> Measured:
         """Insert measures: one `Measure` node per primitive, in order,
         as one action — all land or none does. Answers a `Measured`:
@@ -4913,6 +4970,9 @@ class Doc:
         slot reads one: a value
         written there is its own anonymous variable, and passing the
         handle to another slot is how two slots share it."""
+    def axis_line(self, node: NodeId) -> Pose2Def | None:
+        """The line a revolve turns its profile about, as it was written,
+        or None for a node that turns about none."""
     def recognise(self, placement: NodeId) -> Recognised | None:
         """What pattern `placement` is, for display: a row where it is
         a placement under exactly one index with no mate whose every
@@ -5560,12 +5620,12 @@ class Cmp:
     Less: Final[Cmp]
 
 class Lean:
-    """Which way `GeomPred.face_lean` asks a face to lean against its
-    pull, by the normal pointing out of the material. Every face it
-    reads is exactly one: `With` the pull and nowhere against it (a
-    drafted wall), `Against` it and nowhere with it (an undercut),
-    `Parallel` to it (an undrafted wall), or `Both` in different parts
-    (a rod lying across the pull)."""
+    """How a face leans against `GeomPred.face_lean`'s pull, by the normal
+    pointing out of the material. Every face it reads is exactly one:
+    `With` the pull and nowhere against it (a drafted wall, the cap the
+    pull is named by), `Against` it and nowhere with it (an undercut
+    wall, the cap at the other end), `Parallel` to it (an undrafted
+    wall), or `Both` in different parts (a rod lying across the pull)."""
 
     With: Final[Lean]
     Against: Final[Lean]
@@ -5671,19 +5731,28 @@ class GeomPred:
         writes one refuses here: `EvalError`, `unlowered_name`."""
 
     @staticmethod
-    def face_lean(pull: str, lean: Lean) -> GeomPred:
-        """DECIDED: the face leans this way against a pull direction, the
-        way the planar face `pull` faces: its outward normal, so the
-        rule moves with the body. `pull` is named as `plane_distance`'s
-        `face` is, and refuses as it does. The opposite pull is asked
-        for by the opposite `Lean`.
+    def face_lean(pull: str, leans: Lean | list[Lean]) -> GeomPred:
+        """DECIDED: how the face leans against a pull direction is one of
+        these leans. A list is a set, and an empty list matches nothing:
+        `Lean.Parallel` is the walls still to draft,
+        `[Lean.Against, Lean.Both]` every face with any undercut (the cap
+        away from the pull among them), and `[Lean.With, Lean.Parallel]`
+        all that a half drawn off along the pull releases.
 
-        A face leans one way where it runs sideways by more than ε as it
-        leans that way: for a planar wall, the sine of its lean times
-        its extent up the slope. The whole face answers, never its
-        surface past its edges. A spline or a spindle face refuses
-        `SelectRefusal` (`lean_unread`): put `surface_kind` ahead of
-        this atom to leave such faces out."""
+        The pull is the way the planar face `pull` faces: its outward
+        normal, so the rule moves with the body. `pull` is named as
+        `plane_distance`'s `face` is, and refuses as it does. The
+        opposite pull is asked for by the opposite `Lean`s.
+
+        A face leans one way where one of its steepest lines moves more
+        than ε sideways as it leans that way: on a planar wall, the sine
+        of its lean times its longest such line. The whole face answers,
+        never its surface past its edges. Between ε and K·ε it refuses
+        `SelectRefusal` (`in_band`), and a spline or a spindle face
+        (`lean_unread`), wherever the answer could change whether the
+        face is in the set. Putting `surface_kind` ahead of this atom
+        leaves the faces of the other kinds out of the answer, so look at
+        them by themselves."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name
@@ -5754,21 +5823,31 @@ class Settle:
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
         `"void"` (negative). Recorded under
-        `py_measure_sign_exact`."""
+        `pncad_py::PyMeasureRead::Sign`."""
     @staticmethod
-    def at_most(bound: float) -> Settle:
-        """The volume at most `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_most`."""
+    def at_most(bound: float, tolerance: float) -> Settle:
+        """The volume at most `bound` (m^3), within `tolerance` (m^3,
+        zero or more): `verdict` is whether it holds. It holds where no
+        move of the boundary's points by less than the run's tolerance
+        takes the volume past `bound + tolerance`, and fails where every
+        such move leaves it past. Where some would and some would not,
+        the model does not determine it, and it raises (`measure_refusal
+        == "undetermined"`) with the least tolerance it would hold with.
+        There is no default tolerance. A negative one raises
+        (`"negative_tolerance"`). Recorded under
+        `pncad_py::PyMeasureRead::AtMost`."""
     @staticmethod
-    def at_least(bound: float) -> Settle:
-        """The volume at least `bound` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_at_least`."""
+    def at_least(bound: float, tolerance: float) -> Settle:
+        """The volume at least `bound` (m^3), within `tolerance` (m^3,
+        zero or more): `at_most`'s mirror. Recorded under
+        `pncad_py::PyMeasureRead::AtLeast`."""
     @staticmethod
     def contains(lo: float, hi: float) -> Settle:
         """The volume within `[lo, hi]` (m^3): `verdict` is whether it
-        holds. Recorded under `py_measure_contains`. A `lo` definitely
-        above `hi` names no volume and raises (`measure_refusal ==
-        "empty_contains"`)."""
+        holds. Its two ends are its room, each held as `at_least`'s and
+        `at_most`'s bound with no tolerance. Recorded under
+        `pncad_py::PyMeasureRead::Contains`. A `lo` above `hi` names no volume and
+        raises (`measure_refusal == "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
         """The measured surface refined until its enclosure spans at
@@ -5805,8 +5884,7 @@ class MassMeasurement:
     `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
     measured surface met the resolution), `"floor"` (refinement stopped
     paying short of the question), `"wall"` (the question's budget ran
-    out) or `"band"` (the enclosure lies wholly in the predicate's
-    band): `topo::Stop`'s variants, in order. `verdict` is the
+    out) or `"band"` (no narrower enclosure would read the sign): `topo::Stop`'s variants, in order. `verdict` is the
     `SettleVerdict` a deciding predicate settled on, spelled as its words:
     `"outer"` or `"void"` for `Settle.sign()`, a bool for
     `Settle.at_most`, `Settle.at_least` or `Settle.contains`, and `None`
@@ -5879,10 +5957,22 @@ class Body:
         `"poisoned"` (the predicate's margin could not be read),
         `"resolution_finer_than_eps"`, `"budget"` (a budget under one
         reading), `"empty_contains"` (a `Settle.contains` whose `lo` is
-        above its `hi`), or `"undecided"`: a deciding predicate still
-        undecided where the question can refine no further, which
-        carries `volume`, the enclosure's ends `(lo, hi)` read outward,
-        and `stop`, `"wall"` or `"floor"`."""
+        above its `hi`), `"negative_tolerance"`, `"undetermined"` (a
+        claim that holds of some of the bodies within the run's tolerance
+        of this one and fails of others) or `"undecided"`: a deciding
+        predicate still undecided where the question can refine no
+        further. The last two carry `volume`, the enclosure's ends
+        `(lo, hi)` read outward. An undecided one adds `stop`, `"wall"`
+        or `"floor"`; an undetermined one `change`, the most (m^3) that a
+        move of the boundary's points by less than the run's tolerance
+        changes the volume by (a bound from above, up to some 15% over
+        on a spline face, and far more on one whose neighbouring weights
+        are ten times apart); `tolerance`, the least the claim would hold with
+        (`range`, `(lo, hi)`, for a `Settle.contains`), over the least at
+        that change by at most an eighth of it, or by the width of
+        `volume` where the budget ran out first; and `eps`, a run's
+        tolerance (m) that would decide the claim as it stands, or
+        `None`."""
     def validate_pseudomanifold(self) -> None:
         """Tier 3′, the ladder's fourth rung: tier 3's whole local
         battery PLUS the global coincidence census tier 3 defers,
@@ -6609,6 +6699,15 @@ class Evaluation:
         `run_checks` does."""
 
     def succeeded(self, node: NodeId) -> bool: ...
+    def unfinished(self, node: NodeId) -> bool:
+        """Whether `node` is an outline that is only unfinished and that
+        nothing reads: a profile or a path whose steps all follow one
+        another, can each be drawn, and have not made a loop, or a path,
+        yet. It has no value (`value` raises, and `succeeded` answers
+        `False`). Whether its sides cross is asked once it closes. A
+        profile with no loops is one as well,
+        though it has a value, the empty region. Once a node reads it,
+        it answers `False`, and the reader refuses."""
     def order(self) -> list[NodeId]:
         """The evaluation order: every node the evaluation ran or would
         run, the world (`Doc.world`) among them."""
@@ -6616,6 +6715,10 @@ class Evaluation:
         """Every edge name of `node`'s output, as of THIS evaluation —
         the strings `Node.fillet` selects with. A MATERIALIZER: store
         what it answers, because a recipe holds no live selection.
+
+        A node with no value (one that failed, say) answers an empty
+        list and raises nothing, as every materializer does. `value`
+        raises that node's refusal.
 
         Each string is an OPAQUE identifier. Its internal structure is
         not API — it may change without notice — so the supported
@@ -6625,9 +6728,18 @@ class Evaluation:
         alphabet.
         """
 
-    def all_faces(self, node: NodeId | Var) -> list[str]: ...
-    def all_vertices(self, node: NodeId | Var) -> list[str]: ...
-    def all_bodies(self, node: NodeId | Var) -> list[str]: ...
+    def all_faces(self, node: NodeId | Var) -> list[str]:
+        """Every face name of `node`'s output, on `all_edges`' contract:
+        empty, and nothing raised, for a node with no value."""
+
+    def all_vertices(self, node: NodeId | Var) -> list[str]:
+        """Every vertex name of `node`'s output, on `all_edges`'
+        contract: empty, and nothing raised, for a node with no value."""
+
+    def all_bodies(self, node: NodeId | Var) -> list[str]:
+        """Every body name `node`'s evaluation carries, on `all_edges`'
+        contract: empty, and nothing raised, for a node with no value."""
+
     def select(self, node: NodeId | Var | IndexedRead, selector: Selector) -> list[str]:
         """Every name of `node`'s output matching `selector`'s
         role-path shape, as of THIS evaluation — a materializer with
@@ -6659,9 +6771,9 @@ class Evaluation:
 
         Raises `SelectRefusal`, typed, where the Rust door refuses:
         exact atoms are total, but a decided atom's in-band margin, a
-        tied name whose candidates disagree, or an unreadable
-        candidate refuse rather than silently including or dropping
-        anything."""
+        tied name whose candidates disagree, an unreadable candidate, or
+        a face whose lean nothing bounds refuse rather than silently
+        including or dropping anything."""
     def face_frame(self, node: NodeId | Var | IndexedRead, name: str) -> Pose:
         """Where the named face SITS — its carrier's frame, as of THIS
         evaluation. The forward twin of the materializers: they hand
@@ -7446,6 +7558,12 @@ class Maintenance:
     operand is re-pointed (`DocEdit.set_members` for a list) or the
     delete undone.
 
+    A `stranded_axis` names, on `node`, a revolve whose line runs along
+    a piece the edit dropped, or whose profile it deleted: the line is
+    never pointed at another piece, and the node refuses `axis_piece` at
+    evaluation until `DocEdit.set_param(node, "axis_line", ...)` writes
+    another line.
+
     A `stranded_space` names, on `node`, a node an edit left reading
     two spaces — a re-target of a placement that moved a body it reads
     into another space. The edit is legal, and the node refuses
@@ -7474,8 +7592,8 @@ class Maintenance:
 
     @property
     def variant(self) -> str:
-        """`strand`, `stranded_read`, `stranded_selection`,
-        `stranded_space`, `product_outside_world`, `stranded_appearance`,
+        """`strand`, `stranded_read`, `stranded_axis`,
+        `stranded_selection`, `stranded_space`, `product_outside_world`, `stranded_appearance`,
         `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
         `yield_removed` or `bound_dropped`."""
 

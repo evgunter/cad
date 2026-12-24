@@ -223,7 +223,7 @@
 //! the iso rows there (it does reach a
 //! carried `General` row, which the pass re-derives bit for bit). And
 //! the trimmed quadrature lane refuses a carried `General` child's
-//! sub-range typed.
+//! sub-range typed where the image's weights vary.
 //!
 //! **[`crate::Body::revert`] carries the map, re-stated with the
 //! frames.** Not a fifth posture: the four this section names classify the
@@ -368,16 +368,19 @@ mod site;
 mod tier3;
 
 pub(crate) use complete::{complete_faces, complete_pcurves};
+pub use decision::PcurveJointRead;
 pub use decision::*;
 pub use lift::*;
+pub use mint::PcurveMintRead;
 pub use mint::*;
+pub use site::PcurveSiteRead;
 pub use site::*;
 pub use tier3::*;
 
 #[path = "pcurves_rings.rs"]
 mod rings;
 pub use crate::chain_parity::{ChainSideStop, ChainSideUnread};
-pub use rings::{FaceLift, PlacedRing, RingPlacementError, SplineTrimGap};
+pub use rings::{FaceLift, PlacedRing, RingPlaceRead, RingPlacementError, SplineTrimGap};
 pub(crate) use rings::{
     HALVINGS, PIECE_VISITS, RingMiss, SHIFTS, Shift, WINDOW_SHARE, face_lift, face_lift_as,
     place_ring, placed, recorded, unread,
