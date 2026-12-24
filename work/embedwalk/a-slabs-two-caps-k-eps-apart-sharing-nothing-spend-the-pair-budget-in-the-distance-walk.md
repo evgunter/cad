@@ -54,7 +54,7 @@ refusal. Kinds and edges come from a probe that was measurement only,
 at the gate's refusal, on the first refusing body. This row's priority
 is left as it is.
 
-- `review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`
+- `review_fillet_h6_r1_probes::a_tilt_of_one_over_k_on_a_tight_rim_is_the_faces_corner`
   (`crates/sweep/tests/review_fillet_h6_r1_probes.rs:57`), at the extrude
   with f = 1.002 and K = 10: refused `Budget(Pairs)` on `1v1`/`6v1`.
   EMBEDCORNER's strip-middle row lists the same test on `1v1`/`3v1`.
@@ -95,7 +95,7 @@ ONLY; runs 49662947567 and 49665968745, default ε):
   caps `1v1`/`2v1` now refuse `BandGap` with a bracket across the edge,
   no longer `Budget(Pairs)`. The probe expects the extrude to pass:
   `the-tilted-rk-probe-slab-a-billionth-over-k-eps-refuses-at-its-caps-in-band-where-it-expects-to-extrude`.
-- `review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`
+- `review_fillet_h6_r1_probes::a_tilt_of_one_over_k_on_a_tight_rim_is_the_faces_corner`
   and `fillet_h6_cap_rim::the_cap_rim_arm_is_unreachable_on_both_sides_of_the_crossover`
   still refuse `Budget(Pairs)` on `1v1`/`6v1`. A per-root trace of the
   first one finds `1v1`/`2v1` the body's only pair that shares nothing.
