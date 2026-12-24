@@ -1,15 +1,13 @@
-//! **A shared row's contact class** (D2's structural selector,
-//! [`crate::SharedRow`]): whether the two surfaces cross along the whole
-//! row or touch along the whole row. A row that is neither refuses.
+//! **A shared row** (D2's structural selector, [`crate::SharedRow`]): the
+//! pick of one along a carrier, and how its two surfaces meet along it.
 //!
 //! A structural selector owes no transversality margin: its curve is a row
-//! of both charts by construction, picked without measuring, whatever the
-//! contact order. What its certificate does measure is decided with a
-//! margin like anything the kernel measures: each image's certificate, and
-//! here the class, each a bound levered to the edge. A row read as crossing
-//! where the surfaces touch somewhere along it is the defect this reading
-//! exists to exclude, so neither class is ever read off sampled feet: the
-//! class is the one reading of the faces' contact over the whole edge
+//! of both charts by construction, picked without measuring. Its
+//! certificate asks that the row lies on both walls, and of two analytic
+//! walls nothing more (C2). How they meet, crossing or touching along the
+//! whole row, is a reading of its own, for whoever needs it and for the row
+//! of two spline walls ([`RowContact`]). It is never read off sampled feet:
+//! it is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
 //! along a line or conic row, or of two spline charts' nets along a row
 //! they share, straight or an arc.

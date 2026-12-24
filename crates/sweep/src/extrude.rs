@@ -42,8 +42,11 @@
 //!    carrier and interval kept. Walls on one surface key (a circle's
 //!    canonical cut, `swept::Join::Cut`) under-determine it, and it
 //!    rests as an image in that one chart
-//!    ([`topo::Body::describe_at_rest`]). Across two surfaces the strut's
-//!    whole wedge decides ([`topo::edge_wedge_description`], the fold
+//!    ([`topo::Body::describe_at_rest`]). Across two surfaces a strut
+//!    that is a row of both walls' charts is stated as that row
+//!    (`swept::rest_shared_row`), whatever the angle the walls meet at:
+//!    they run on to opposite sides of it, and whether it is a corner is
+//!    asked by whoever needs it. Of any other strut the whole wedge decides ([`topo::edge_wedge_description`], the fold
 //!    tier 3 reads at every station, levered at the walls' extent; the
 //!    code is `swept::rest_by_wedge`, which the cap rims and the loft's
 //!    hinges share): a crease is the pair's `Intersection`, restated

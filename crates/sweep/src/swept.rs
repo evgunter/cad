@@ -1254,14 +1254,17 @@ where
     Ok((turn, swept))
 }
 
-/// **An edge re-described where its whole wedge says it rests**: the
-/// one spelling of the rule the sweep verbs store a join, rim or hinge
-/// by once both its faces exist (`extrude`'s module docs, step 4).
-/// [`topo::edge_wedge_description`] reads the wedge; a refusal leaves
-/// as the caller's typed error through `refuse`; what it demands is
+/// **An edge described where it rests**, once both its faces exist
+/// (`extrude`'s module docs, step 4): the one spelling of the rule the
+/// sweep verbs store a join, rim or hinge by. A row that both walls'
+/// charts share is stated as one ([`rest_shared_row`]), and nothing is
+/// asked of how the walls meet along it. Any other edge, such as a line of
+/// two planes that runs along neither's axes, is described by its whole
+/// wedge: [`topo::edge_wedge_description`] reads it, a refusal leaves as
+/// the caller's typed error through `refuse`, and what it demands is
 /// stored by [`store_demanded`].
 ///
-/// Interim under DESIGN `[edges]` (D2): a construction never classifies
+/// The second arm is interim under DESIGN `[edges]` (D2): a construction never classifies
 /// its own joins by measurement, and SELECT's unit 2 replaces this with
 /// structural selectors (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
 /// New code does not copy it.
@@ -2013,9 +2016,9 @@ pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
 /// **An edge that is a row of both its walls' charts, stated as one**
 /// (D2's structural selector, [`geom_brep::analytic_shared_row`]): the
 /// two walls' `Intersection` along the edge's stored carrier and
-/// interval, selected by the shared row, so no transversality margin is
-/// owed and the certificate reads the contact class, crossing or
-/// touching, over the whole row. A construction that knows its edge is
+/// interval, selected by the shared row, so the certificate reads that
+/// the row lies on both walls and nothing of how they meet along it. A
+/// construction that knows its edge is
 /// such a row by construction states it here.
 ///
 /// `Ok(false)` where the edge's images in the two charts are not read as
