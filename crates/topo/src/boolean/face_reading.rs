@@ -342,8 +342,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 // meeting the face holds first is the event.
                 if !window_off_face(y, face, surface, span, arc, band)? {
                     match store(&m.place) {
-                        // A touch is the pose's closed form: it has no
-                        // other candidate.
+                        // The pose's touch is a closed form, with no other
+                        // candidate; a spline's is closed on adjacent
+                        // parameters, and every point of its arc is within
+                        // the band.
                         Ok(at) => {
                             let (t, p, _) = at.into_parts();
                             out.push(FaceMeeting::TouchOnFace(Some((t, p))));

@@ -1985,6 +1985,16 @@ pub(crate) fn plane_spline_root(
         },
         Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
     };
+    // A touch is no crossing: the moved plane grazes the edge there, and
+    // moves off it or cuts it twice with any motion.
+    if found
+        .iter()
+        .any(|m| matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. }))
+    {
+        return Ok(Err(CornerVerdict::Unsupported {
+            what: "the moved plane touches the edge without crossing it",
+        }));
+    }
     // A window read by what it is, where nothing reads past it.
     let by_kind = |why: CrossWhy| match (why.fault(), why.diag()) {
         (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),

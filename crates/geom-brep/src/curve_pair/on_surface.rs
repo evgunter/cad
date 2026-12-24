@@ -2225,6 +2225,15 @@ fn co_surface<T: crate::ScalarLanes>(
     Ok(match read.pose {
         Pose::Lies(_) => CoSurface::InPlane,
         Pose::Tangent(_) => CoSurface::Touch,
+        // A spline's touch is one of its isolated meetings.
+        Pose::Isolated(_)
+            if read
+                .meetings
+                .iter()
+                .any(|m| matches!(m.kind, crate::curve_face::MeetingKind::Touch { .. })) =>
+        {
+            CoSurface::Touch
+        }
         Pose::Apart | Pose::Isolated(_) | Pose::Through(_) => CoSurface::Roots(read.meetings),
     })
 }

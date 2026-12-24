@@ -425,7 +425,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Read {
-    use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, PoseRefusal, cross};
+    use geom_brep::curve_face::{CrossWhy, MeetingKind, OnSpan, Pose, PoseRefusal, cross};
     use geom_brep::curve_pair::MeetKind;
     let subject = CensusSubject::Entity(EntityId::Edge(edge));
     let Some(span) = curved::span_of(body, edge, band, errors) else {
@@ -438,6 +438,13 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
             crate::contact::ContactReach::Unread,
         ));
         return Read::Pushed;
+    };
+    let both = |p: Point3<T>, errors: &mut Vec<ValidationError>| {
+        super::in_both(
+            |errors| curved::on_curved_interior(body, edge, p, band, errors),
+            |errors| in_face(body, face, p, band, errors),
+            errors,
+        )
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
@@ -472,7 +479,45 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 }
                 _ => Touch::Apart,
             },
-            Pose::Apart | Pose::Isolated(_) => Touch::Apart,
+            // A spline's touches are among its isolated meetings, each a
+            // candidate where it stands inside the span: the record holds
+            // where one of them is inside both cells.
+            Pose::Isolated(_) => {
+                let mut all = Read::Stale;
+                // Shared, as a place's reading is a `Copy` closure.
+                let pushed = core::cell::RefCell::new(errors);
+                for m in &found.meetings {
+                    if !matches!(m.kind, MeetingKind::Touch { .. }) {
+                        continue;
+                    }
+                    let one = m.place.decide(|t, point| {
+                        // An end's by its run holds the touch's own point
+                        // where that is decided inside the span, as above.
+                        match m.on_span {
+                            OnSpan::Inside => {}
+                            OnSpan::End(_) => return Some(false),
+                            OnSpan::Joined { .. } => match span.span().place_param(t, band) {
+                                Ok(geom_brep::curve_pair::Place::Inside) => {}
+                                Ok(_) => return Some(false),
+                                Err(cause) => {
+                                    pushed
+                                        .borrow_mut()
+                                        .push(ValidationError::CensusEscalated { cause });
+                                    return None;
+                                }
+                            },
+                        }
+                        both(point, &mut pushed.borrow_mut())
+                    });
+                    match one {
+                        Some(true) => return Read::Met,
+                        Some(false) => {}
+                        None => all = Read::Pushed,
+                    }
+                }
+                return all;
+            }
+            Pose::Apart => Touch::Apart,
             Pose::Lies(_) => return Read::Lies,
             Pose::Through(_) => {
                 errors.push(refused(
@@ -508,17 +553,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
             return Read::Pushed;
         }
     };
-    read(
-        Some(touch),
-        |p, errors| {
-            super::in_both(
-                |errors| curved::on_curved_interior(body, edge, p, band, errors),
-                |errors| in_face(body, face, p, band, errors),
-                errors,
-            )
-        },
-        errors,
-    )
+    read(Some(touch), both, errors)
 }
 
 /// **A curved edge lying on a face's carrier, read in the carrier for a

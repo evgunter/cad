@@ -214,7 +214,7 @@ fn leaning() -> Tilted {
     Tilted::new(Point3::new(0.2, -0.1, 0.0), Vec3::new(0.1, -0.2, 1.0))
 }
 
-/// A crossing on one knot span and a pass a tenth of the zero band above
+/// A crossing on one knot span and a pass three of the zero band above
 /// the plane on another: the crossing is found, and the pass is one
 /// window over a hundredth of a knot span that holds every sample within
 /// the band's escalation of the plane.
@@ -223,7 +223,7 @@ fn an_in_band_pass_is_a_local_window_and_the_crossing_beside_it_is_found() {
     let net = rise_then_dip();
     let span = (0.0, 3.0);
     let (at, low) = least(leaning(), &net, ((2.0, 3.0), SAMPLES));
-    let plane = leaning().raised(low - 0.1 * ZERO);
+    let plane = leaning().raised(low - 3.0 * ZERO);
     let roots = sign_changes(plane, &net, (span, SAMPLES), 100.0 * ZERO);
     assert_eq!(roots.len(), 1, "the oracle's crossings: {roots:?}");
     let refusal = answer(&net, span, plane, band()).expect_err("an in-band pass refuses");
@@ -266,7 +266,7 @@ fn an_in_band_pass_is_a_local_window_and_the_crossing_beside_it_is_found() {
     }
 }
 
-/// A carrier whose least height, a tenth of the zero band above the
+/// A carrier whose least height, three of the zero band above the
 /// plane, falls a millionth of a knot span past a knot: the piece before
 /// the knot ends within the band and nothing after it reads it. Its run
 /// at the knot is in the window: every sample within the band's
@@ -292,7 +292,7 @@ fn a_pass_beside_a_knot_holds_the_run_before_the_knot() {
         2.0 < at && at < 2.0 + 1e-5,
         "the least height just past the knot: {at}"
     );
-    let plane = flat.raised(low - 0.1 * ZERO);
+    let plane = flat.raised(low - 3.0 * ZERO);
     let refusal = answer(&net, span, plane, band()).expect_err("an in-band pass refuses");
     assert!(
         refusal.found.is_empty() && refusal.windows.iter().all(|w| w.why.fault().is_none()),

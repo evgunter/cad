@@ -1711,8 +1711,9 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // face table's ring-composite arm, read through the trim as
                 // a line's and a conic's answers are. Under the one-sided
                 // touch at an end the found crossings are the cover's to
-                // contradict and are not placed; a window the face may
-                // hold still refuses.
+                // contradict and are not placed; a touch inside the span is
+                // no contradiction, and a window the face may hold still
+                // refuses.
                 let answer = spline_cross(
                     (x, x_is, edge_key),
                     (face, &surface),
@@ -1747,11 +1748,23 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     in_plane(y, contacts)?;
                     continue;
                 }
+                let touches = inside_touch(&answer);
                 let answer = if touch_at_end.is_some() {
-                    answer.map_err(|refusal| geom_brep::curve_face::CrossRefusal {
-                        found: Vec::new(),
-                        ..refusal
-                    })
+                    use geom_brep::curve_face::{CrossRefusal, Crossings, Meeting, MeetingKind};
+                    let touched = |meetings: Vec<Meeting<T>>| {
+                        let is_touch = |m: &Meeting<T>| matches!(m.kind, MeetingKind::Touch { .. });
+                        meetings.into_iter().filter(is_touch).collect()
+                    };
+                    match answer {
+                        Ok(found) => Ok(Crossings {
+                            meetings: touched(found.meetings),
+                            ..found
+                        }),
+                        Err(refusal) => Err(CrossRefusal {
+                            found: touched(refusal.found),
+                            ..refusal
+                        }),
+                    }
                 } else {
                     answer
                 };
@@ -1759,25 +1772,27 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
                     diag,
                 };
-                let SplineRead { verdict, refusal } = if touch_at_end.is_some() && answer.is_ok() {
-                    SplineRead {
-                        verdict: SpanVerdict::NoInterior,
-                        refusal: None,
-                    }
-                } else {
-                    spline_verdict(
-                        (x, x_is, edge_key),
-                        (y, face, &surface),
-                        (carrier, (t0, t1)),
-                        answer,
-                        band,
-                        (&escalated, &escalated),
-                    )?
-                };
+                let SplineRead { verdict, refusal } =
+                    if touch_at_end.is_some() && answer.is_ok() && !touches {
+                        SplineRead {
+                            verdict: SpanVerdict::NoInterior,
+                            refusal: None,
+                        }
+                    } else {
+                        spline_verdict(
+                            (x, x_is, edge_key),
+                            (y, face, &surface),
+                            (carrier, (t0, t1)),
+                            answer,
+                            band,
+                            (&escalated, &escalated),
+                        )?
+                    };
                 if let Some(refusal) = refusal {
                     return Err(refusal);
                 }
-                touch_at_end.is_none().then_some(verdict)
+                (touch_at_end.is_none() || matches!(verdict, SpanVerdict::Pierce { .. }))
+                    .then_some(verdict)
             };
             match verdict {
                 // The one-sided cover's touch at an end: that end's row.
@@ -6150,18 +6165,34 @@ type CrossAnswer<T> =
     Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>;
 
 /// How many crossings strictly inside the span `answer` found, and
-/// whether that is every one (an answer with no window).
+/// whether that is every one (an answer with no window). A touch is not
+/// one: the span stands on one side of the surface about it.
 fn inside_crossings<T: geom_core::Real>(answer: &CrossAnswer<T>) -> (usize, bool) {
-    use geom_brep::curve_face::OnSpan;
+    use geom_brep::curve_face::{MeetingKind, OnSpan};
     let (meetings, complete) = match answer {
         Ok(found) => (&found.meetings, true),
         Err(refusal) => (&refusal.found, false),
     };
     let inside = meetings
         .iter()
-        .filter(|m| matches!(m.on_span, OnSpan::Inside))
+        .filter(|m| matches!((m.on_span, m.kind), (OnSpan::Inside, MeetingKind::Cross)))
         .count();
     (inside, complete)
+}
+
+/// Whether `answer` found a touch strictly inside the span.
+fn inside_touch<T: geom_core::Real>(answer: &CrossAnswer<T>) -> bool {
+    use geom_brep::curve_face::{MeetingKind, OnSpan};
+    let meetings = match answer {
+        Ok(found) => &found.meetings,
+        Err(refusal) => &refusal.found,
+    };
+    meetings.iter().any(|m| {
+        matches!(
+            (m.on_span, m.kind),
+            (OnSpan::Inside, MeetingKind::Touch { .. })
+        )
+    })
 }
 
 /// **A spline span's crossing reading against an analytic face**, for
@@ -6432,6 +6463,9 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if covered && inside > 0 {
         return Err(frontier());
     }
+    // Under a cover a touch reads as the in-band graze does
+    // ([`covered_posture`]): the certificate keeps the span on one side.
+    let grazes = covered && inside_touch(&answer);
     let SplineRead { verdict, refusal } = spline_verdict(
         (x, x_is, edge_key),
         (y, face, surface),
@@ -6455,15 +6489,16 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
             });
         }
         // A crossing the trim does not place keeps the door.
-        SpanVerdict::Unsettled if refusal.is_none() => return Err(frontier()),
+        SpanVerdict::Unsettled if refusal.is_none() && !grazes => return Err(frontier()),
         _ => {}
     }
+    let grazes = grazes && matches!(verdict, SpanVerdict::Unsettled);
     let which = if covered {
         Coincide::VertexOnCoveredFace
     } else {
         Coincide::VertexOnCurvedFace
     };
-    let refused = refusal.is_some();
+    let refused = refusal.is_some() || grazes;
     let mut ends = [None, None];
     let mut sides = [Sign::Zero; 2];
     for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
@@ -6504,6 +6539,8 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let counted = match refusal {
         Some(_) if covered && !on_carrier => return Ok(CurvedEvent::Deferred),
         Some(refusal) => return Err(refusal),
+        None if grazes && !on_carrier => return Ok(CurvedEvent::Deferred),
+        None if grazes => return Err(frontier()),
         None => complete.then_some(inside),
     };
     if covered {
@@ -9557,7 +9594,7 @@ mod edge_span_tests {
             &super::door_escalates,
         );
         assert!(
-            matches!(got, Ok(SpanVerdict::OffFace)),
+            matches!(got, Ok(SpanVerdict::NoInterior)),
             "the touch lies past the sheet: {got:?}"
         );
     }

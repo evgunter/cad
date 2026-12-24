@@ -633,6 +633,7 @@ impl<T: Decide> Proposal<T> {
             at: t,
             run: (t, t),
             arc: T::zero(),
+            touch: false,
         };
         Self::stated_within(carrier, t, end)
     }
@@ -971,8 +972,10 @@ impl<R> Each<R> {
 pub enum MeetingKind<T> {
     /// A crossing: the residual changes sign there.
     Cross,
-    /// The pose's double root ([`Pose::Tangent`]): `arc` holds every span
-    /// parameter about it whose point is within the band of the surface.
+    /// The pose's double root ([`Pose::Tangent`]), or a point a spline span
+    /// turns back from an analytic surface at, beside its other meetings
+    /// (`super::composite`): `arc` holds every span parameter about it whose
+    /// point is within the band of the surface.
     Touch {
         /// The in-band arc, never understated on the span
         /// ([`super::pose::Touch::arc`]).
@@ -2057,6 +2060,15 @@ impl<T: Decide> Placed<T> {
             .map(|((t, on_span), (root, at, point))| {
                 let chart = charts.get(root).copied();
                 let joined = self.located.iter().find(|&&(i, _)| i == root);
+                let kind = match held.get(root) {
+                    Some(Held::Composite(
+                        super::composite::Bracket::Touch { run, .. }
+                        | super::composite::Bracket::End {
+                            run, touch: true, ..
+                        },
+                    )) => MeetingKind::Touch { arc: *run },
+                    _ => kind,
+                };
                 let place = match held
                     .get(root)
                     .copied()
