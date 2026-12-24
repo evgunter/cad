@@ -1,0 +1,116 @@
+--- /tmp/claude-0/s/913724104634/scratchpad/orig/curve_pair.rs	2026-12-24 08:06:42.960836981 +0000
++++ crates/geom-brep/src/curve_pair.rs	2026-12-24 08:06:42.975824855 +0000
+@@ -83,6 +83,8 @@
+ use crate::roots::{RootRefusal, Unsettled};
+ use pose::Coplanarity;
+ 
++pub(crate) fn mutant(n: u32) -> bool { std::env::var("MUT").is_ok_and(|m| m == n.to_string()) }
++
+ /// Whether `predicate` is decided by the curve-pair reader: a name of a
+ /// family declared in this module or under it.
+ #[must_use]
+@@ -957,8 +959,10 @@
+     where
+         T: geom::StoresFoot,
+     {
++        let c = if mutant(3) { Candidate { point: a.carrier().eval(c.ta), ..c } } else { c };
+         let placed = || {
+-            let places = [a.place_param(c.ta, band), b.place_param(c.tb, band)];
++            let mut places = [a.place_param(c.ta, band), b.place_param(c.tb, band)];
++            if mutant(2) { for p in &mut places { if p.is_err() { *p = Ok(Place::Inside); } } }
+             if places.contains(&Ok(Place::Past)) {
+                 return Ok(None);
+             }
+--- /tmp/claude-0/s/913724104634/scratchpad/orig/plane.rs	2026-12-24 08:06:42.960973785 +0000
++++ crates/geom-brep/src/curve_pair/plane.rs	2026-12-24 08:06:53.599318103 +0000
+@@ -133,13 +133,13 @@
+                 };
+                 let frame = Frame::of_motion(&run.with_origin(lifted(arc.centre)));
+                 let circle = Curve3::Circle(geom::Circle::new(frame, radius));
+-                (a, circle, arc.angle_swept(turn))
++                (a, circle, if super::mutant(5) { arc.angle_swept(turn) * T::from_f64(1.0 + 1e-10) } else { arc.angle_swept(turn) })
+             }
+         };
+         Ok(Self {
++            ends: Some([lifted(start), if super::mutant(14) { carrier.eval(stop) } else { lifted(end) }]),
+             carrier,
+             params: (T::zero(), stop),
+-            ends: Some([lifted(start), lifted(end)]),
+         })
+     }
+ 
+@@ -147,7 +147,7 @@
+     /// start is no vertex.
+     #[must_use]
+     pub fn endless(self) -> Self {
+-        Self { ends: None, ..self }
++        if super::mutant(16) { self } else { Self { ends: None, ..self } }
+     }
+ }
+ 
+@@ -253,7 +253,7 @@
+     fn given(&self, m: Meeting<T>) -> Meeting<T> {
+         let point = match (&self.a.edge, &self.b.edge) {
+             (Some(a), Some(b)) => end_of(a, m.on_a)
+-                .or_else(|| end_of(b, m.on_b))
++                .or_else(|| if super::mutant(13) { None } else { end_of(b, m.on_b) })
+                 .unwrap_or_else(|| a.carrier().eval(a.at(m.on_a))),
+             _ => m.point,
+         };
+@@ -268,6 +268,7 @@
+ /// It is a place ([`Real::from_place`]): its tangent is zero, and the
+ /// spans' own motion stays in the differences.
+ fn stood<T: Decide>(p: Point3<T>) -> Point3<T> {
++    if super::mutant(12) { return p; }
+     let at = |x: T| x.middle().map_or(x, |m| T::from_place(m));
+     Point3::new(at(p.x), at(p.y), at(p.z))
+ }
+@@ -288,6 +289,7 @@
+         let whole = Span::new(&self.carrier, self.params);
+         match self.ends {
+             None => whole.endless(),
++            Some(_) if super::mutant(11) => whole,
+             Some([start, stop]) => {
+                 whole
+                     .joined(SpanEnd::Start, start, band)
+@@ -336,6 +338,7 @@
+                 return Err(PlanePairRefusal::NoArm { kind: other.kind() });
+             }
+         };
++        if super::mutant(17) { return Ok(InPlane { ends: edge.ended().then(|| [carrier.eval(edge.params().0), carrier.eval(edge.params().1)]), carrier, params: edge.params(), edge: Some(edge) }); }
+         let mut ends = edge.ends().map(|(_, q)| self.point(q));
+         Ok(InPlane {
+             carrier,
+--- /tmp/claude-0/s/913724104634/scratchpad/orig/pose.rs	2026-12-24 08:06:42.960999906 +0000
++++ crates/geom-brep/src/curve_pair/pose.rs	2026-12-24 08:06:42.979202240 +0000
+@@ -1890,7 +1890,7 @@
+     );
+     let cleared = || known.is_empty() && spans_apart((a, n), (b, n), band);
+     if planes == Coplanarity::Given {
+-        return if parted(&at, band) || cleared() {
++        return if (!super::mutant(10) && parted(&at, band)) || (!super::mutant(8) && cleared()) {
+             Ok(Pose::Apart)
+         } else {
+             line_beside_conic((a, b), (line, &k), planes, known, band)
+@@ -1995,7 +1995,7 @@
+                 ta: line.param(point),
+                 tb: theta,
+                 bound: None,
+-                root,
++                root: if super::mutant(6) { Root::Unread } else { root },
+             }));
+         }
+         let (floor, run) = level.read(theta)?;
+@@ -2423,10 +2423,10 @@
+             && spans_apart((a, ka.axis()), (b, kb.axis()), band)
+     };
+     if planes == Coplanarity::Given {
+-        return if cleared() {
++        return if !super::mutant(7) && cleared() {
+             Ok(Pose::Apart)
+         } else {
+-            conics_in_one_plane((a, b), (&ka, &kb), (coplanar, T::zero(), arm), known, band)
++            conics_in_one_plane((a, b), (&ka, &kb), (coplanar, if super::mutant(9) { T::one() } else { T::zero() }, arm), known, band)
+         };
+     }
+     let at_mid = |s: &Span<'_, T>, k: &dyn Conic<T>| {

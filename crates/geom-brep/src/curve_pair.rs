@@ -1674,3 +1674,10 @@ mod stand_rows;
 mod thin_far_rows;
 #[cfg(test)]
 mod touch_spread_rows;
+
+#[cfg(test)]
+mod review_compare_rows;
+#[cfg(test)]
+mod review_draw;
+#[cfg(test)]
+mod review_probe_rows;
