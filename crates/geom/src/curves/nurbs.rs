@@ -3062,54 +3062,62 @@ mod tests {
         }
     }
 
-    /// **A net is cut once for both its speed bounds**: the upper bound
-    /// cuts each span once, on a clamped spline and on a loop, asked over
-    /// the whole curve or over a stretch, and the lower bound and the pair
-    /// after it none. Red where either cuts the net for itself.
+    /// **A net is cut once for both its speed bounds**: each half of
+    /// [`crate::carrier_speed::speed_range`], over the whole curve or over
+    /// a stretch, cuts each span once on a curve read for the first time,
+    /// on a clamped spline and on a loop, and the pair after it cuts none
+    /// and has its bits. Red where either half cuts the net for itself.
     #[test]
     fn both_speed_bounds_cut_the_curve_once() {
         use crate::Curve3;
-        use crate::carrier_speed::{
-            speed_inf, speed_inf_between, speed_range, speed_sup, speed_sup_between,
-        };
+        use crate::carrier_speed as speed;
         use crate::curves::nurbs::speed_cuts;
         use std::sync::Arc;
-        let around = (0..8).map(|i| {
-            let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
-            Point3::new(2.0 * c, s, 0.0)
-        });
-        let knots = (0..8).map(f64::from).collect();
-        let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
-        let clamped = swaying();
-        let spans = clamped.nonempty_spans().count() as u64;
-        // One curve twice, no meter read on either.
-        let anew = [
-            (Curve3::Nurbs(Arc::new(swaying())), spans),
+        let anew = || {
+            let around = (0..8).map(|i| {
+                let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
+                Point3::new(2.0 * c, s, 0.0)
+            });
+            let knots = (0..8).map(f64::from).collect();
+            let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
+            let clamped = swaying();
+            let spans = clamped.nonempty_spans().count() as u64;
+            [
+                (Curve3::Nurbs(Arc::new(clamped)), spans),
+                (Curve3::Periodic(Arc::new(lap)), 8),
+            ]
+        };
+        type Half = fn(&Curve3<f64>) -> f64;
+        let halves: [(&str, Half, Half); 4] = [
             (
-                Curve3::Periodic(Arc::new(lap.reversed().map_points(|p| p))),
-                8,
+                "sup",
+                |c| speed::speed_sup(c).get(),
+                |c| speed::speed_range(c).1.get(),
+            ),
+            (
+                "inf",
+                |c| speed::speed_inf(c).get(),
+                |c| speed::speed_range(c).0.get(),
+            ),
+            (
+                "sup over a stretch",
+                |c| speed::speed_sup_between(c, 0.0, 1.0).get(),
+                |c| speed::speed_range(c).1.get(),
+            ),
+            (
+                "inf over a stretch",
+                |c| speed::speed_inf_between(c, 0.0, 1.0).get(),
+                |c| speed::speed_range(c).0.get(),
             ),
         ];
-        for (carrier, spans) in &anew {
-            let (above, _) = speed_cuts::taken_by(|| speed_sup_between(carrier, 0.0, 1.0));
-            let (below, _) = speed_cuts::taken_by(|| speed_inf_between(carrier, 0.0, 1.0));
-            assert_eq!(
-                (above, below),
-                (*spans, 0),
-                "{:?} over a stretch",
-                carrier.kind()
-            );
-        }
-        for (carrier, spans) in [
-            (Curve3::Nurbs(Arc::new(clamped)), spans),
-            (Curve3::Periodic(Arc::new(lap)), 8),
-        ] {
-            let (above, sup) = speed_cuts::taken_by(|| speed_sup(&carrier));
-            let (below, inf) = speed_cuts::taken_by(|| speed_inf(&carrier));
-            let (both, range) = speed_cuts::taken_by(|| speed_range(&carrier));
-            assert_eq!((above, below, both), (spans, 0, 0), "{:?}", carrier.kind());
-            assert_eq!(range.0.get().to_bits(), inf.get().to_bits());
-            assert_eq!(range.1.get().to_bits(), sup.get().to_bits());
+        for (name, half, of_the_pair) in halves {
+            for (carrier, spans) in anew() {
+                let (cuts, read) = speed_cuts::taken_by(|| half(&carrier));
+                assert_eq!(cuts, spans, "{name}, {:?}", carrier.kind());
+                let (cuts, pair) = speed_cuts::taken_by(|| of_the_pair(&carrier));
+                assert_eq!(cuts, 0, "the pair after {name}, {:?}", carrier.kind());
+                assert_eq!(read.to_bits(), pair.to_bits(), "{name}");
+            }
         }
     }
 

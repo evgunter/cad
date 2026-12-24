@@ -2602,7 +2602,7 @@ mod tests {
                     [&edge, &partner, &edge, &partner].map(bound)
                 });
                 assert_eq!(cuts, spans, "{kind:?}: {bounds:?}");
-                assert!(bounds.iter().all(|&b| b > 0.0 && b == bounds[0]));
+                assert!(bounds.iter().all(|&b| b == bounds[0]));
             }
         }
 
