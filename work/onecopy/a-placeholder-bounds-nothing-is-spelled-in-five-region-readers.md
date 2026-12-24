@@ -46,3 +46,11 @@ bounds, in the outer and the ring role, read by each of the five. Decide
 the outer-loop case once. The trim's refusal is the fail-loud reading;
 the region's "covers its surface" may be right only where the face really
 is a closed surface.
+
+## What closed it
+
+`live.rs` reads a loop once, as one with extent, one point, or one whose
+curve has not arrived. An outer loop with no extent leaves the face with
+no outline (`NoOutline`), and a ring that is one point bounds no area.
+Every area reader takes `AreaCycle`, which exists only for a loop with
+extent.
