@@ -2534,6 +2534,44 @@ mod tests {
             );
         }
 
+        /// **An edge's certified length bound cuts its spline once**,
+        /// however many faces and readings ask: a loop edge and its copy
+        /// in a second loop, each read at `Interval` twice, on a clamped
+        /// spline and on a closed one. Red where a read builds a certified
+        /// curve of its own, and where the bound reads the speed's floor.
+        #[test]
+        fn the_faces_of_an_edge_read_one_certified_curve() {
+            let points = |n: u32| -> Vec<Point3<f64>> {
+                (0..n)
+                    .map(|i| {
+                        let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
+                        Point3::new(2.0 * c, s, 0.0)
+                    })
+                    .collect()
+            };
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let arc = geom::NurbsCurve3::new(knots, points(3), vec![1.0; 3]);
+            let lap = geom::PeriodicNurbs3::new((0..8).map(f64::from).collect(), points(8), 8.0);
+            for carrier in [
+                Curve3::Nurbs(std::sync::Arc::new(arc.unwrap())),
+                Curve3::Periodic(std::sync::Arc::new(lap.unwrap())),
+            ] {
+                let kind = carrier.kind();
+                let edge = LoopEdge::hand_built(carrier, 0.0, 1.0, true, 0, 1);
+                let partner = LoopEdge {
+                    forward: false,
+                    ..edge.clone()
+                };
+                let bound =
+                    |e: &LoopEdge<f64>| length_bound(&super::super::certified_edge(e)).unwrap();
+                let (cuts, bounds) = geom::test_support::certified_speed_cuts_by(|| {
+                    [&edge, &partner, &edge, &partner].map(bound)
+                });
+                assert_eq!(cuts, 1, "{kind:?}: {bounds:?}");
+                assert!(bounds.iter().all(|&b| b > 0.0 && b == bounds[0]));
+            }
+        }
+
         /// A cone as its apex, axis and half-angle.
         type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, f64);
 

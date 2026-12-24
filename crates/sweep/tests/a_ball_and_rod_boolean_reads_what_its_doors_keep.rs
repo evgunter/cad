@@ -54,6 +54,13 @@ fn counted(op: impl FnOnce()) -> ((u64, u64), (u64, u64)) {
 /// are held at least at the count measured, so a door that stops asking is
 /// seen, and the derivations at none. Red where the join drops the
 /// component's certificate, and where a door drops the parent edge's.
+///
+/// **Nor does it bound a certified curve's speed again**: the result's
+/// faces read each of its four spline edges at `Interval` as the one
+/// curve the edge holds, so this thread passes over a net for a certified
+/// speed bound at most four times: the gate's side readings fill what
+/// the volume then reads. Red where a face reads a certified curve of
+/// its own, and where a length bound reads the speed's floor beside it.
 /// Its components are loops: an open one's chord is held by
 /// `chord_join::wall_ring_rows`.
 #[test]
@@ -65,10 +72,16 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
         tol,
     );
     let rod = rod(tol);
-    let (locus, row) = counted(|| {
-        let made = topo::boolean::union(&ball, &rod, tol).expect("the union");
-        assert!(made.body().is_some(), "the union is one body");
+    let (cuts, (locus, row)) = geom::test_support::certified_speed_cuts_by(|| {
+        counted(|| {
+            let made = topo::boolean::union(&ball, &rod, tol).expect("the union");
+            assert!(made.body().is_some(), "the union is one body");
+        })
     });
+    assert!(
+        (1..=4).contains(&cuts),
+        "passes over a net for a certified speed bound: {cuts}"
+    );
     assert!(
         locus.0 >= 52 && locus.1 == 0,
         "locus (reads, derivations): {locus:?}"

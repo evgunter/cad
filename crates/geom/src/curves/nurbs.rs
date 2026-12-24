@@ -256,20 +256,34 @@ type EndKey = (u64, u64, bool);
 
 /// **How many times this thread has cut a curve into its speed pieces**,
 /// a pass over the whole net each: a reader that must not bound one
-/// curve's speed twice is pinned by the count and not by a clock.
-#[cfg(test)]
-pub(super) mod speed_cuts {
+/// curve's speed twice is pinned by the count and not by a clock. Test
+/// builds only.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) mod speed_cuts {
     use std::cell::Cell;
 
     thread_local! {
         static TAKEN: Cell<u64> = const { Cell::new(0) };
+        static CERTIFIED: Cell<u64> = const { Cell::new(0) };
     }
 
-    pub(super) fn one() {
+    pub(super) fn one<T: geom_core::Real>() {
         TAKEN.with(|n| n.set(n.get() + 1));
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<geom_core::Interval>() {
+            CERTIFIED.with(|n| n.set(n.get() + 1));
+        }
+    }
+
+    /// The cuts `f` takes at `Interval` on this thread, and its answer.
+    #[cfg(feature = "test-support")]
+    pub(crate) fn certified_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
+        let before = CERTIFIED.with(Cell::get);
+        let out = f();
+        (CERTIFIED.with(Cell::get) - before, out)
     }
 
     /// The cuts `f` takes on this thread, and its answer.
+    #[cfg(test)]
     pub(in crate::curves) fn taken_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
         let before = TAKEN.with(Cell::get);
         let out = f();
@@ -1748,8 +1762,8 @@ macro_rules! nurbs_curve {
                 &self,
                 rational: bool,
             ) -> Option<Vec<(usize, Vec<spline::QuotientPiece<T, $dim>>)>> {
-                #[cfg(test)]
-                speed_cuts::one();
+                #[cfg(any(test, feature = "test-support"))]
+                speed_cuts::one::<T>();
                 let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
                 spline::speed_pieces_by_span(
                     &self.knots,
@@ -2752,9 +2766,9 @@ mod tests {
             max_terms: 64,
             max_degree: 8,
         };
-        let _ = with_session(budget, || c.speed_lower_bound());
+        let _ = with_session(budget, || (c.speed_lower_bound(), c.held_brackets()));
         assert!(
-            c.memo.speed.get().is_none(),
+            c.memo.speed.get().is_none() && c.memo.brackets.get().is_none(),
             "a session's read filled the memo"
         );
         let _ = c.speed_lower_bound();
@@ -2800,6 +2814,35 @@ mod tests {
             raised.memo.speed.get().is_none(),
             "another curve's own meter"
         );
+    }
+
+    /// **A reader of one speed bound computes one**: each half of
+    /// [`crate::carrier_speed::speed_range`] is one pass over the net, on
+    /// a clamped spline and on a loop, and the pair after both is none.
+    /// Red where a half is read off the pair.
+    #[test]
+    fn a_reader_of_one_speed_bound_cuts_the_curve_once() {
+        use crate::Curve3;
+        use crate::carrier_speed::{speed_inf, speed_range, speed_sup};
+        use crate::curves::nurbs::speed_cuts;
+        use std::sync::Arc;
+        let around = (0..8).map(|i| {
+            let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
+            Point3::new(2.0 * c, s, 0.0)
+        });
+        let knots = (0..8).map(f64::from).collect();
+        let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
+        for carrier in [
+            Curve3::Nurbs(Arc::new(swaying())),
+            Curve3::Periodic(Arc::new(lap)),
+        ] {
+            let (above, sup) = speed_cuts::taken_by(|| speed_sup(&carrier));
+            let (below, inf) = speed_cuts::taken_by(|| speed_inf(&carrier));
+            let (both, range) = speed_cuts::taken_by(|| speed_range(&carrier));
+            assert_eq!((above, below, both), (1, 1, 0), "{:?}", carrier.kind());
+            assert_eq!(range.0.get().to_bits(), inf.get().to_bits());
+            assert_eq!(range.1.get().to_bits(), sup.get().to_bits());
+        }
     }
 
     /// **The acceleration bound's memo serves the computation's bits**,
