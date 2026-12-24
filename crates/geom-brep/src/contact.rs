@@ -1908,11 +1908,17 @@ pub(crate) fn net_cover<T: Decide>(
             return None;
         }
     }
+    // PROTOTYPE: along a helix two walls of one screw share, every knot
+    // span's pieces are one span's.
+    let congruent = plus.screw().is_some()
+        && plus.screw() == minus.screw()
+        && matches!(*image_plus, crate::Pcurve::IsoLine { line, .. } if line.axis == crate::ssi::ChartAxis::U);
     Some(net_pieces(
         &posed_plus,
         Partner::Row(&posed_minus),
         (at0, rate),
         (t0, t1),
+        congruent,
         band,
     ))
 }
@@ -1967,6 +1973,7 @@ pub(crate) fn plane_cover<T: Decide>(
         },
         (at0, rate),
         span,
+        false,
         band,
     ))
 }
@@ -2060,6 +2067,7 @@ fn net_pieces<T: Decide>(
     partner: Partner<'_, T>,
     (at0, rate): (T, T),
     (t0, t1): (T, T),
+    congruent: bool,
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     let knots = plus.chart.knot_values_u();
@@ -2111,6 +2119,9 @@ fn net_pieces<T: Decide>(
     let [(first, start), (last, end)] = spans_within(&breaks, &speeds, (ua, ub), band)?;
     let mut pieces = Vec::new();
     for j in first..=last {
+        if congruent && j != first && j != last && j != first.midpoint(last) {
+            continue;
+        }
         let (b0, span) = (breaks[j], breaks[j + 1] - breaks[j]);
         let xa = if j == first { start } else { T::zero() };
         let xb = if j == last { end } else { T::one() };

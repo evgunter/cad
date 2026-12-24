@@ -1154,10 +1154,17 @@ pub(crate) fn chart_side<T: Decide>(
         ov.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
     ];
     let window = moved_out(reach, origin);
-    let cells =
-        bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
+    let view = chart.value_view();
+    // A screw's area element and speeds are one `v` span's everywhere.
+    let one = view.screw_span();
+    let cells = bezier_cells(one.as_ref().unwrap_or(&view))
+        .ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
     let periods = sheet.periods.map(|p| p.map(T::value_channel));
-    let tiling = Tiling::of(&cells, window, periods)?.held_about(origin);
+    let tiling = match &one {
+        Some(_) => Tiling::screw(&cells, window, view.knots_v_f64_interim().domain())?,
+        None => Tiling::of(&cells, window, periods)?,
+    }
+    .held_about(origin);
     // The strip form's anchor: the middle of the levels the chains reach.
     let form = match strip {
         None => AreaForm::Green,
@@ -1480,6 +1487,28 @@ impl<T: Decide<Value = T>> Tiling<T> {
         let inside = Rect {
             u: open(0, window.u, domain.u),
             v: open(1, window.v, domain.v),
+        };
+        tiling.uncovered = max_bound(certified_hi(rect_area(window) - rect_area(inside)), 0.0);
+        Ok(tiling)
+    }
+
+    /// PROTOTYPE: a screw's tiles, each a knot span of `u` over the whole
+    /// `v` domain, read off its cells on one `v` span.
+    fn screw(cells: &[Patch<T>], window: Rect, v: (f64, f64)) -> Result<Self, ChartSideUnread> {
+        let one = cells.first().ok_or(ChartSideUnread::NoLever)?.rect.v;
+        let mut tiling = Self::of(cells, Rect { u: window.u, v: one }, [None, None])?;
+        for leaf in &mut tiling.leaves {
+            leaf.tile.rect.v = v;
+            leaf.tile.area = rect_area(leaf.tile.rect);
+            leaf.tile.normal = None;
+            leaf.held = leaf.tile.rect;
+            leaf.cell = None;
+        }
+        tiling.domain.v = v;
+        tiling.held_domain.v = v;
+        let inside = Rect {
+            u: (window.u.0.max(tiling.domain.u.0), window.u.1.min(tiling.domain.u.1)),
+            v: (window.v.0.max(v.0), window.v.1.min(v.1)),
         };
         tiling.uncovered = max_bound(certified_hi(rect_area(window) - rect_area(inside)), 0.0);
         Ok(tiling)

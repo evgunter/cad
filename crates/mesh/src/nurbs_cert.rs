@@ -496,6 +496,16 @@ pub(crate) fn nurbs_cell_bounds(
     n: &NurbsSurface<f64>,
     fk: FaceKey,
 ) -> Result<Vec<CellBound>, TessellateError> {
+    // PROTOTYPE: a screw's cells are one `v` span's, repeated.
+    if let Some(one) = n.screw_span() {
+        let cells = nurbs_cell_bounds(&one, fk)?;
+        let kv = n.knots_v_f64_interim();
+        let spans: Vec<(f64, f64)> = kv.knots().windows(2).filter(|w| w[0] < w[1]).map(|w| (w[0], w[1])).collect();
+        return Ok(cells
+            .into_iter()
+            .flat_map(|c| spans.iter().map(move |&v| CellBound { v, ..c }).collect::<Vec<_>>())
+            .collect());
+    }
     Ok(patch_bound::patch_cells_across_creases(n)
         .map_err(|e| face_err(fk, e))?
         .into_iter()

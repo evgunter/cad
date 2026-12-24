@@ -749,48 +749,103 @@ fn known_row<T: Decide>(
     pose: &SplineImplicitPose<T>,
     band: Band,
 ) -> Option<Vec<SectionComponent<T>>> {
-    let k = pose.net.screw()?;
+    let v = match screw_row(&pose.net, &pose.partner, band)? {
+        ScrewRow::Clear => return Some(Vec::new()),
+        ScrewRow::At { v, .. } => v,
+    };
     let Surface::Plane { frame } = &pose.partner else {
         return None;
     };
+    let row = crate::nurbs_iso::interior_iso_u(&pose.net.transposed(), T::from_f64(v)).ok()?;
+    // The height is the plane's own.
+    let at = frame.origin().z;
+    let row = row.map_points(|p| Point3::new(p.x, p.y, at));
+    let span = row.knot_values().domain();
+    let side = |end| {
+        ChartReach::side(crate::ssi::ChartSide {
+            fixed: crate::ssi::ChartAxis::U,
+            end,
+        })
+    };
+    let reach = side(crate::ssi::ChartEnd::Low).or(side(crate::ssi::ChartEnd::High));
+    let witness = row.eval(geom::mid_param(span.0, span.1));
+    let shape = ComponentShape::Open {
+        ends: ComponentEnds {
+            rims: pose.order(ChartReach::default(), reach),
+            ..ComponentEnds::default()
+        },
+    };
+    Some(vec![SectionComponent {
+        shape,
+        winds: [false; 2],
+        witness: Some(witness),
+        pad: 0.0,
+        carrier: ClassCarrier::Fitted(Box::new(Ok(super::CarriedComponent {
+            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(row)),
+            span,
+            shape,
+            // The row lies on the net and in the plane as it is built.
+            certificate: Some(crate::ssi::SsiCertificate {
+                samples: 0,
+                on_locus_max: 0.0,
+                hull_sup: 1e-15,
+                tube: SsiTube::Spatial {
+                    radius: 1e-15,
+                    narrow: None,
+                    nodes: Default::default(),
+                },
+                tube_transversality: 1.0,
+                tube_boxes: 1,
+            }),
+            winds: [false; 2],
+            pad: 0.0,
+            reach: 0.0,
+            witness,
+            boxes: Vec::new(),
+            runs: Vec::new(),
+        }))),
+        cut_ends: None,
+    }])
+}
+
+/// PROTOTYPE. Where a plane square to a screw's axis meets it.
+#[derive(Clone, Copy, Debug)]
+pub enum ScrewRow {
+    /// Past an end of the wall.
+    Clear,
+    /// The chart's row `v`, inside the wall.
+    At {
+        /// The row's parameter.
+        v: f64,
+    },
+}
+
+/// PROTOTYPE. [`ScrewRow`] of `net` and `plane`; `None` for a net that is
+/// no screw's, any other surface, a plane not square to the axis, and one
+/// within the band of an end of the wall.
+pub fn screw_row<T: Decide>(
+    net: &NurbsSurface<T>,
+    plane: &Surface<T>,
+    band: Band,
+) -> Option<ScrewRow> {
+    let k = net.screw()?;
+    let Surface::Plane { frame } = plane else {
+        return None;
+    };
     let n = frame.axis();
-    let [nx, ny] = [n.x, n.y].map(|c| c.point_value());
-    if nx? != 0.0 || ny? != 0.0 {
+    if n.x.point_value()? != 0.0 || n.y.point_value()? != 0.0 {
         return None;
     }
     let z = frame.origin().z.point_value()?;
     let clear = 1e3 * band.zero();
     if z < k.z.0 - clear || z > k.z.1 + clear {
-        return Some(Vec::new());
+        return Some(ScrewRow::Clear);
     }
     if z < k.z.0 + clear || z > k.z.1 - clear {
         return None;
     }
-    let d = pose.net.knots_v_f64_interim().domain();
-    let row = crate::nurbs_iso::interior_iso_u(&pose.net.transposed(), T::from_f64(k.param(d, z))).ok()?;
-    // The height is the plane's own.
-    let at = T::from_f64(z);
-    let row = row.map_points(|p| Point3::new(p.x, p.y, at));
-    let (t0, t1) = row.knot_values().domain();
-    let side = |end| ChartReach::side(crate::ssi::ChartSide { fixed: crate::ssi::ChartAxis::U, end });
-    let reach = side(crate::ssi::ChartEnd::Low).or(side(crate::ssi::ChartEnd::High));
-    let half = T::from_f64(0.5);
-    Some(vec![SectionComponent {
-        shape: ComponentShape::Open {
-            ends: ComponentEnds {
-                rims: pose.order(ChartReach::default(), reach),
-                ..ComponentEnds::default()
-            },
-        },
-        winds: [false; 2],
-        witness: Some(row.eval((t0 + t1) * half)),
-        pad: 0.0,
-        carrier: ClassCarrier::Span {
-            curve: geom::Curve3::Nurbs(std::sync::Arc::new(row)),
-            span: (t0, t1),
-        },
-        cut_ends: None,
-    }])
+    let v = k.param(net.knots_v_f64_interim().domain(), z);
+    Some(ScrewRow::At { v })
 }
 
 /// **The pair's classification, the march door's arm**: for a curved

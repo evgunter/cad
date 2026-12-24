@@ -45,6 +45,7 @@ fn measure(b: &AtRestBody<f64>, want: f64, tol: Tol) {
                     *open.entry((tri[j], tri[i])).or_default() -= 1;
                 }
             }
+            if arg("per", 0.0) > 0.0 { for p in &m.patches { println!("  patch {}", p.triangles.len()); } }
             println!("MESH {s:.3}s chord={}mm triangles={n} volume off {:+.2e} mm3, unpaired {}", chord * 1e3, (v - want) * 1e9, open.values().filter(|c| **c != 0).count());
         }
         Err(e) => println!("MESH {:.3}s REFUSED {e:?} || {e}", secs(t)),

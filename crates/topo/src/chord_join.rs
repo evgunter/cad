@@ -3487,12 +3487,37 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         }
     };
     let witness = carrier.mid_point(t_start, t_end);
+    // PROTOTYPE: a screw's section by a square plane is stated as the row
+    // of the wall's chart it is, on the carrier's own parameter.
+    let known = {
+        let mine = body.get_surface(own).ok().cloned();
+        let theirs = ctx.partner.described().ok().cloned();
+        [(&mine, &theirs, own), (&theirs, &mine, partner)]
+            .into_iter()
+            .find_map(|(wall, plane, key)| {
+                let net = wall.as_ref()?.spline_chart()?;
+                let geom_brep::ScrewRow::At { v } =
+                    geom_brep::screw_row(net, plane.as_ref()?, band)?
+                else {
+                    return None;
+                };
+                let u = if up {
+                    (t_start, t_end)
+                } else {
+                    (T::zero() - t_start, T::zero() - t_end)
+                };
+                Some(geom_brep::EdgeDescriptionSpec::chart_image(
+                    key,
+                    geom_brep::Pcurve::iso_row(T::from_f64(v), u, (t_start, t_end)),
+                ))
+            })
+    };
     Ok(SectionChord {
         spec: EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::Intersection {
+            description: known.unwrap_or(geom_brep::EdgeDescriptionSpec::Intersection {
                 pair: geom_brep::SurfacePair::new(own, partner),
                 selector: geom_brep::CurveSelector::Witness(witness),
-            },
+            }),
             carrier,
             param_start: t_start,
             param_end: t_end,
@@ -3512,8 +3537,15 @@ fn cut_arc<T: Decide>(
     (lo, hi): (T, T),
 ) -> Option<geom::NurbsCurve3<T>> {
     let (d0, d1) = net.knot_values().domain();
-    let (a, b) = (lo.point_value()?, hi.point_value()?);
+    let (mut a, mut b) = (lo.point_value()?, hi.point_value()?);
     let (e0, e1) = (d0.point_value()?, d1.point_value()?);
+    // PROTOTYPE: an end within rounding of the net's is the net's.
+    if (a - e0).abs() < 1e-9 * (e1 - e0) {
+        a = e0;
+    }
+    if (b - e1).abs() < 1e-9 * (e1 - e0) {
+        b = e1;
+    }
     let mut piece = net.clone();
     if a > e0 {
         piece = piece.split_at(a).ok()?.1;
@@ -3710,6 +3742,25 @@ fn run_back<T: Decide>(
             "a scaffold segment curve that is neither a line nor a circle (a body at rest \
              carries no scaffold, and only lines and circles are minted as one)",
         )),
+        // PROTOTYPE: a stated iso row, run back.
+        &geom_brep::EdgeDescriptionSpec::Chart {
+            surface,
+            image: Some(geom_brep::Pcurve::IsoLine { line, at0, rate }),
+            wrap: false,
+            declared: None,
+        } if chart.is_none() => Ok(EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::chart_image(
+                surface,
+                geom_brep::Pcurve::IsoLine {
+                    line,
+                    at0,
+                    rate: T::zero() - rate,
+                },
+            ),
+            carrier,
+            param_start: t0,
+            param_end: t1,
+        }),
         description => Ok(EdgeCurveSpec {
             description: chord_description(description, face, chart)?,
             carrier,
