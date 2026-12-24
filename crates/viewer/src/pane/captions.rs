@@ -1062,7 +1062,8 @@ mod tests {
                     .expect("a camera");
                     let eye = Eye::new(&camera, rect, size, 1.0).expect("a view");
                     let seen =
-                        super::seen(&index, &display, eye).expect("the bar is in its own space");
+                        super::seen(&index, &display, &std::collections::BTreeSet::new(), eye)
+                            .expect("the bar is in its own space");
                     let wanted: Vec<_> = seen
                         .captioned
                         .iter()

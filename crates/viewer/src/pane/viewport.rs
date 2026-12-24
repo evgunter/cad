@@ -2648,7 +2648,19 @@ impl ViewerBehavior<'_> {
                 if skips_the_ray(action, step) {
                     continue;
                 }
-                let op = index.op_under(eval, self.camera, viewport, action, &display, aim);
+                let mut op = index.op_under(eval, self.camera, viewport, action, &display, aim);
+                // A tool is given nothing drawn in the place of a node that
+                // is still being worked out: it would be let go of when the
+                // node's own body comes. With no tool open the click selects.
+                // select-pick: admitted — reads which node the viewport's own pick is of
+                if let Ok(SessionOp::Select(selection)) = &op
+                    && self.tools.open_kind().is_some()
+                    && let Some(run) = self.session.landed_run().filter(|run| run.goes_on())
+                    && let Some(on) = selection.node(self.session.doc())
+                    && let Some(node) = index.in_place_of_one_owed(on, |id| run.owed(id).is_some())
+                {
+                    op = Err(crate::pickindex::PickError::NotYet { node });
+                }
                 // **A click on the edited profile is also a click on one
                 // of its steps**, read on the frame it is made from the
                 // segment the pick chose, or not at all: the editor

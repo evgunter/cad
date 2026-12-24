@@ -1341,6 +1341,22 @@ fn tolerance_bits(delta: f64, tol: Tol) -> [u64; 3] {
 }
 
 impl NodePick {
+    /// **The bodies of `node` a picture of `eval` tessellates**, each with
+    /// which it is, as [`Self::build_all_with`] hands them to the
+    /// tessellator. None for a node with no body in `eval`.
+    #[must_use]
+    pub fn bodies(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+    ) -> Vec<(u32, Arc<topo::AtRestBody<f64>>)> {
+        let Ok(Some(sources)) = node_sources(eval, node) else {
+            return Vec::new();
+        };
+        (sources.into_iter())
+            .map(|(body, held, _, _)| (body, Arc::clone(held.holding().arc())))
+            .collect()
+    }
+
     /// Tessellates and indexes output body `body` of `node` at
     /// chordal tolerance `delta`, against `eval`'s own payload.
     ///

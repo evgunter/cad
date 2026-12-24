@@ -854,6 +854,7 @@ fn index_request(session: &DocSession, generation: Generation) -> IndexRequest {
         doc: doc.clone(),
         evaluation: Arc::clone(session.evaluation_arc().expect("a landed run")),
         tol: session.tol(),
+        last: viewer::pickindex::LastDrawn::default(),
     }
 }
 
@@ -981,6 +982,7 @@ fn the_fit_seams_gathering_arm_answers_what_the_shared_body_answers() {
     let (pair_doc, _) = session.landed_pair().expect("a landed pair");
     let gathering = FitRequest {
         generation,
+        part: 0,
         requested: fit_delta_request(),
         subject: FitSubject::Ungathered {
             doc: Arc::new(pair_doc.clone()),

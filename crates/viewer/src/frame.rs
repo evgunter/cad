@@ -4901,7 +4901,11 @@ mod tests {
             // left to it.
             // An outline only unfinished is no fault, and leaves the
             // product as it is.
-            RowStatus::Ok | RowStatus::NoResult | RowStatus::Unfinished { .. } => 0_usize,
+            // One being worked out has none yet.
+            RowStatus::Ok
+            | RowStatus::NoResult
+            | RowStatus::Underway { .. }
+            | RowStatus::Unfinished { .. } => 0_usize,
             RowStatus::Failed { .. } | RowStatus::Poisoned { .. } | RowStatus::Unevaluated => 1,
         };
         let states: usize = [

@@ -1444,6 +1444,34 @@ pub fn fit_delta(
     })
 }
 
+/// [`fit_delta`], of the bodies a run has got to so far, drawn together. A
+/// body that does not tessellate is not drawn, and counts for nothing.
+///
+/// # Errors
+///
+/// [`SceneError::InvalidDisplayTolerance`] if the solved δ is not a usable
+/// one.
+pub fn fit_bodies(
+    bodies: &[std::sync::Arc<AtRestBody<f64>>],
+    requested: DisplayTolerance,
+    tol: Tol,
+) -> Result<FittedDelta, SceneError> {
+    fit_from_probes(requested, |delta| {
+        let mut probe = Probe {
+            triangles: 0,
+            extent: Some(0.0),
+        };
+        for mesh in bodies
+            .iter()
+            .filter_map(|body| tessellate(body, delta, tol).ok())
+        {
+            probe.triangles += pncad::mesh::validate::triangle_count(&mesh);
+            probe.extent = (probe.extent.zip(extent(&mesh))).map(|(a, b)| a.max(b));
+        }
+        Ok(probe)
+    })
+}
+
 /// What one rung of the ladder measured.
 struct Probe {
     /// Its triangle count.

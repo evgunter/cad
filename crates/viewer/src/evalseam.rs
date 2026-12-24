@@ -605,6 +605,8 @@ impl IndexService for InlineIndexer {
 pub struct FitRequest {
     /// The landing this fit prices.
     pub generation: Generation,
+    /// Which landing of the generation it prices: a run lands part by part.
+    pub part: u32,
     /// The δ that was asked for — what the ladder prices, and may
     /// coarsen.
     pub requested: DisplayTolerance,
@@ -635,6 +637,18 @@ pub enum FitSubject {
         /// The run it gathers, shared.
         evaluation: Arc<Evaluation<f64>>,
     },
+    /// A run as far as it has got, which has no product yet: the bodies its
+    /// picture draws are priced together.
+    PartWay {
+        /// The document, shared.
+        doc: Arc<Doc<ProfileProgram>>,
+        /// What the run has got to, shared.
+        evaluation: Arc<Evaluation<f64>>,
+        /// The bodies the author's toggles show.
+        shown: crate::world::Shown,
+        /// What is drawn of a node that the run has no result for yet.
+        last: LastDrawn,
+    },
 }
 
 /// A finished fit.
@@ -646,6 +660,8 @@ pub enum FitSubject {
 pub struct FitDone {
     /// The generation the request carried.
     pub generation: Generation,
+    /// Which landing of it.
+    pub part: u32,
     /// The δ the request asked for. The submitter compares it against
     /// the δ in force now: a user who typed a δ while this ran has
     /// asked for that number verbatim, and the budget's authority is
@@ -685,9 +701,19 @@ fn run_fit(request: &FitRequest) -> FitDone {
             product_of_evaluation(doc, evaluation, request.tol)
                 .and_then(|body| fit_delta(&body, request.requested, request.tol))
         }
+        FitSubject::PartWay {
+            doc,
+            evaluation,
+            shown,
+            last,
+        } => {
+            let bodies = crate::pickindex::bodies_to_draw(doc, evaluation, shown, last);
+            crate::scene::fit_bodies(&bodies, request.requested, request.tol)
+        }
     };
     FitDone {
         generation: request.generation,
+        part: request.part,
         requested: request.requested,
         fit,
     }
@@ -2908,13 +2934,15 @@ mod threaded {
                 move |memo, request| {
                     let _ = began.send(request.key.clone());
                     let _ = goes.recv();
-                    super::build_index(&request, memo)
+                    super::build_index(&request, memo, None)
                 },
             )
             .expect("the worker starts");
             let mut seam = ThreadIndexer {
                 inner,
                 asked: Vec::new(),
+                on_the_way: crate::evalseam::threaded::Latest::default(),
+                wanted: crate::evalseam::threaded::Latest::default(),
             };
             let answers = |seam: &mut ThreadIndexer| {
                 let mut keys = Vec::new();

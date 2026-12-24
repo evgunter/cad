@@ -2020,6 +2020,20 @@ impl PickIndex {
         Some(InPlace { node, readers })
     }
 
+    /// **The first node with no result yet that `node` is drawn in the
+    /// place of**, `owed` saying which have none: a tool does not take what
+    /// is drawn there ([`PickError::NotYet`]).
+    pub fn in_place_of_one_owed(
+        &self,
+        node: RecipeNodeId,
+        owed: impl Fn(RecipeNodeId) -> bool,
+    ) -> Option<RecipeNodeId> {
+        (self.stand_ins.iter())
+            .filter(|((of, _), _)| *of == node)
+            .flat_map(|(_, readers)| readers.iter().copied())
+            .find(|&reader| owed(reader))
+    }
+
     /// **The stand-ins `display` shows**, in node order: the bodies of a
     /// node that stand in for the same readers are one.
     pub fn shown_in_place(&self, display: &DisplayView) -> BTreeSet<InPlace<'_>> {
@@ -4384,6 +4398,33 @@ fn to_tessellate(
     waiting
 }
 
+/// **The bodies that a picture of `eval`, a run as far as it has got,
+/// tessellates**: what the display budget prices before the first of them
+/// is. A body held from before is not among them: it was priced when it
+/// was drawn, and gives way to one that is here.
+pub(crate) fn bodies_to_draw(
+    doc: &Doc<ProfileProgram>,
+    eval: &Evaluation<f64>,
+    shown: &Shown,
+    last: &LastDrawn,
+) -> Vec<std::sync::Arc<pncad::topo::AtRestBody<f64>>> {
+    let beside = Beside {
+        last,
+        waiting: BTreeSet::new(),
+    };
+    let picture = crate::world::Picture::showing(doc, &beside.standing(eval), shown);
+    let mut drawn = Vec::new();
+    for node in picture.nodes() {
+        let wanted = picture.indices(doc, node);
+        drawn.extend(
+            (NodePick::bodies(eval, node).into_iter())
+                .filter(|(body, _)| wanted.as_ref().is_none_or(|wanted| wanted.contains(body)))
+                .map(|(_, held)| held),
+        );
+    }
+    drawn
+}
+
 /// **What is drawn beside what a run has got to**: nothing, for a whole
 /// run.
 struct Beside<'a> {
@@ -4836,6 +4877,7 @@ mod tests {
                 crate::test_support::plate_delta(),
                 crate::world::Shown::none(),
             ),
+            &Beside::whole(),
             |_, _| Err(refusal.clone()),
         )
         .expect("a copy that cannot be drawn does not refuse the index");

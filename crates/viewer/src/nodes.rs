@@ -3148,7 +3148,6 @@ mod picked_name {
             &doc,
             Node::Union {
                 members: Bodies::spelled(vec![read(block_copy), read(place)]),
-                owed: false,
             },
         );
         let (doc, subtract) = insert(
@@ -3310,6 +3309,7 @@ mod written_bounds {
     #[test]
     fn a_requirements_bound_reads_as_its_author_wrote_it() {
         let asserted = |bound| Asserted {
+            owed: false,
             members: None,
             verdict: AssertionVerdict::Holds {
                 measured: length(0.0125),
@@ -3354,6 +3354,7 @@ mod written_bounds {
     #[test]
     fn a_requirement_broken_past_the_digits_shown_says_by_how_much() {
         let broken = |measured: f64| Asserted {
+            owed: false,
             members: None,
             verdict: AssertionVerdict::Violated {
                 measured: length(measured),

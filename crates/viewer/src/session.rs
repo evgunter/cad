@@ -4249,6 +4249,12 @@ impl DocSession {
     ) -> Option<crate::evalseam::FitRequest> {
         let run = self.derived.landed.as_ref()?;
         let subject = match run.gather.as_deref() {
+            _ if !run.is_whole() => crate::evalseam::FitSubject::PartWay {
+                doc: Arc::clone(&run.doc),
+                evaluation: Arc::clone(&run.evaluation),
+                shown: self.display.shown(),
+                last: run.last.clone(),
+            },
             Some(Err(_)) => return None,
             Some(Ok(Gathered { body, .. })) => {
                 crate::evalseam::FitSubject::Landed(Arc::clone(body))
@@ -4261,6 +4267,7 @@ impl DocSession {
         };
         Some(crate::evalseam::FitRequest {
             generation: run.generation,
+            part: run.part,
             requested,
             subject,
             tol: self.tol,
@@ -10882,7 +10889,10 @@ mod tests {
             let named = session
                 .read_run(doc, None, &reads)
                 .expect("nothing stops it");
-            assert!(super::is_owed(&named, boss), "the premise: {reads:?}");
+            assert!(
+                crate::world::is_owed(&named, boss),
+                "the premise: {reads:?}"
+            );
             let whole = session.evaluation().expect("landed");
             let of = |ev| tool.proposal(doc, ev, tol).expect("proposes");
             assert_eq!(of(&named), of(whole));

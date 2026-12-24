@@ -1280,7 +1280,12 @@ pub(crate) struct DocumentDerived {
     /// has set δ. A landing is asked about before its product is known
     /// to gather ([`crate::session::DocSession::fit_request`]), so one
     /// that has none hands the ask back, for a later landing.
-    fit_asked: Option<crate::generation::Generation>,
+    fit_asked: Option<(crate::generation::Generation, u32)>,
+    /// The δ the document arrived at, from the first ask to the answer that
+    /// settles the δ it opens at. A run that is shown as it goes is drawn at
+    /// a δ priced for what there is of it, never a finer one than before;
+    /// once it is whole, its product is priced from this one.
+    fit_from: Option<DisplayTolerance>,
     /// Whether the last landing asked about had no product. The ask waits
     /// for the checks from then on: every landing of a document that has
     /// none would otherwise be asked about, and the picture waits for each.
@@ -1312,6 +1317,7 @@ impl DocumentDerived {
             fit_camera: true,
             fit_delta: true,
             fit_asked: None,
+            fit_from: None,
             fit_refused: false,
             checks_room: [0.0; 2],
             budget_delta: None,
@@ -1639,24 +1645,71 @@ impl ViewerApp {
     /// typed refusal, and two opinions about that would be one too many.
     fn take_fit(&mut self) {
         while let Some(done) = self.fit.poll() {
+            let of = Some((done.generation, done.part));
             // No product to price: a later landing may have one, and may
             // be in already.
             if matches!(done.fit, Err(crate::scene::SceneError::NoProduct(..)))
-                && self.derived.fit_asked == Some(done.generation)
+                && self.derived.fit_asked == of
             {
                 self.derived.fit_delta = true;
                 self.derived.fit_refused = true;
             }
-            if Some(done.generation) != self.session.landed_generation()
-                || done.requested != self.delta
-            {
+            let from = self.derived.fit_from.unwrap_or(self.delta);
+            if of != self.landing() || done.requested != from {
                 continue;
             }
-            if let Ok(fitted) = done.fit {
-                self.delta = fitted.delta;
-                self.derived.budget_delta = fitted.requested_cost.map(|_| fitted);
+            if self.session.landed_run().is_some_and(|run| !run.is_whole()) {
+                if let Ok(fitted) = done.fit
+                    && fitted.delta.get() > self.delta.get()
+                {
+                    self.delta = fitted.delta;
+                    self.derived.budget_delta = fitted.requested_cost.map(|_| fitted);
+                }
+                continue;
             }
+            self.derived.fit_from = None;
+            let fitted = done.fit.ok();
+            self.delta = fitted.as_ref().map_or(from, |fitted| fitted.delta);
+            self.derived.budget_delta = fitted.filter(|fitted| fitted.requested_cost.is_some());
         }
+    }
+
+    /// The landing the session holds: its generation, and which of it.
+    fn landing(&self) -> Option<(crate::generation::Generation, u32)> {
+        (self.session.landed_run()).map(|run| (run.generation(), run.part()))
+    }
+
+    /// **Ask the display budget about the landing in hand**, while the δ the
+    /// document opens at is not settled ([`DocumentDerived::fit_delta`]).
+    ///
+    /// A part of a run is priced as well, before a body of it is
+    /// tessellated: until the run is whole nobody knows what the δ of the
+    /// whole is, and no body is drawn at one that the budget may not hold
+    /// for. A document whose product refused is drawn at the δ in force,
+    /// part by part as whole.
+    fn price_the_landing(&mut self) {
+        let whole = self.session.landed_run().is_some_and(|run| run.is_whole());
+        let refused = self.derived.fit_refused;
+        if !self.derived.fit_delta
+            || self.derived.fit_asked == self.landing()
+            || (refused && (!whole || self.session.checking()))
+        {
+            return;
+        }
+        let from = self.derived.fit_from.unwrap_or(self.delta);
+        let Some(request) = self.session.fit_request(from) else {
+            // Nothing prices a product that refused: the δ is what it was.
+            if whole && self.derived.fit_from.take().is_some() {
+                self.delta = from;
+                self.derived.budget_delta = None;
+                self.derived.fit_refused = self.session.product_fault().is_some();
+            }
+            return;
+        };
+        self.derived.fit_delta = !whole;
+        self.derived.fit_asked = Some((request.generation, request.part));
+        self.derived.fit_from = Some(from);
+        self.fit.submit(request);
     }
 
     /// **The one wait the toolbar names**, read from the session and
@@ -1687,8 +1740,10 @@ impl ViewerApp {
         self.session.settle_checks();
         let before = self.session.landed_run().cloned();
         // Each result is shown as it comes, the last body drawn of a node
-        // standing in its place until then.
-        self.session.show_part_way(Some(self.drawn.last().clone()));
+        // standing in its place until then. A part is priced before the next
+        // one lands: an answer about a landing that is gone prices nothing.
+        self.session
+            .show_part_way((!self.fit.busy()).then(|| self.drawn.last().clone()));
         self.session.pump();
         if let Some(before) = before
             && self.session.landed_generation() != Some(before.generation())
@@ -1728,15 +1783,7 @@ impl ViewerApp {
         // outgoing document's, which says nothing about this one. A δ
         // the user types in the meantime disarms it
         // ([`ViewerApp::set_delta`]), so it stays a default.
-        if self.derived.fit_delta
-            && self.derived.fit_asked != self.session.landed_generation()
-            && !(self.derived.fit_refused && self.session.checking())
-            && let Some(request) = self.session.fit_request(self.delta)
-        {
-            self.derived.fit_delta = false;
-            self.derived.fit_asked = Some(request.generation);
-            self.fit.submit(request);
-        }
+        self.price_the_landing();
         // **The index seam answers here.** A build that finished is
         // installed or refused now, before the currency check below
         // reads the cache — so an index that landed for the picture on
@@ -1787,8 +1834,16 @@ impl ViewerApp {
         // accepted rather than tracked: the alternative is a second
         // record of what the seam already holds, for a window under a
         // second on the frames just after a document opens.
+        //
+        // The picture of an earlier part of the same run is of the document
+        // as it stands, and stays while the next part is priced.
         let settled = (!self.fit.busy()).then_some(self.delta);
-        let step = self.picks.sync(self.session.index_inputs(), settled);
+        let step = match settled {
+            None if self.picks.asks_of(self.session.landed_generation()) => {
+                pickcache::CacheStep::Indexing
+            }
+            _ => self.picks.sync(self.session.index_inputs(), settled),
+        };
         match step {
             pickcache::CacheStep::Held => {
                 // The index's badge says it; a scene fault about the
@@ -2207,6 +2262,7 @@ impl ViewerApp {
         self.derived.budget_delta = None;
         self.derived.fit_delta = false;
         self.derived.fit_asked = None;
+        self.derived.fit_from = None;
         self.sync_scene();
     }
 
@@ -16047,7 +16103,7 @@ mod properties_pane_tests {
         driven.settled(fitted, Some(Driven::ELSEWHERE));
         let derived = driven.app.derived;
         assert!(
-            derived.fit_delta && derived.fit_asked == driven.app.session.landed_generation(),
+            derived.fit_delta && derived.fit_asked == driven.app.landing(),
             "asked of a landing that has none, and owed still: {derived:?}"
         );
         // The picture waits for a fit that is asked, so a landing is not

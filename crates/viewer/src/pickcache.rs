@@ -438,6 +438,15 @@ impl PickCache {
         CacheStep::Submitted
     }
 
+    /// Whether the picture asked for last is one of `run`'s.
+    pub(crate) fn asks_of(&self, run: Option<Generation>) -> bool {
+        let asked = self
+            .attempt
+            .as_ref()
+            .map(|attempt| attempt.key().generation());
+        asked.is_some() && asked == run
+    }
+
     /// Whether an index of `run` may still come in
     /// ([`IndexService::builds`]).
     pub fn builds(&self, run: Generation) -> bool {

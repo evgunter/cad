@@ -885,6 +885,7 @@ pub fn plate_index_request(tol: Tol) -> crate::evalseam::IndexRequest {
         doc,
         evaluation: std::sync::Arc::new(eval),
         tol,
+        last: crate::pickindex::LastDrawn::default(),
     }
 }
 
