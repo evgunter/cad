@@ -1003,4 +1003,64 @@ mod tests {
             );
         }
     }
+
+    /// **What a cone's steepest line goes round the axis where it leans is
+    /// bounded there**: at every azimuth of either nappe where the sine is
+    /// not below zero, no more of the line goes round and no less climbs.
+    /// Pulled nearly along a ruling, so that only a sliver leans, hardly
+    /// any of it goes round.
+    #[test]
+    fn a_line_goes_round_a_cone_no_more_than_where_it_leans() {
+        let axis = Vec3::new(0.0, 0.0, 1.0);
+        for gamma in [0.0_f64, 0.3, 0.8, 1.3] {
+            let ruled = Ruled {
+                base: Point3::origin(),
+                axis,
+                radius: 1.0,
+                sin: gamma.sin(),
+                cos: gamma.cos(),
+                cone: gamma > 0.0,
+            };
+            let spot = |up: f64, azimuth: f64| {
+                let out = Vec3::new(azimuth.cos(), azimuth.sin(), 0.0);
+                let spot = Spot {
+                    at: Point3::origin(),
+                    normal: out * ruled.cos - axis * (ruled.sin * up),
+                    ruling: None,
+                    bends: 0.0,
+                };
+                (spot, out * ruled.sin + axis * (ruled.cos * up))
+            };
+            for (up, k) in [1.0, -1.0]
+                .into_iter()
+                .flat_map(|up| (0..24).map(move |k| (up, k)))
+            {
+                let beta = core::f64::consts::PI * (f64::from(k) + 0.5) / 24.0;
+                let e = Vec3::new(beta.sin(), 0.0, beta.cos());
+                let azimuths = (0..180).map(|i| core::f64::consts::TAU * f64::from(i) / 180.0);
+                for azimuth in azimuths {
+                    let (spot, ruling) = spot(up, azimuth);
+                    if spot.normal.dot(e) < 0.0 {
+                        continue;
+                    }
+                    let got = ruled.slant_leaning(e, &spot, ruling);
+                    let round = (beta.sin() * azimuth.sin()).abs();
+                    let climb = ruling.dot(e).abs();
+                    let turning = round.powi(2) / (round.powi(2) + climb.powi(2));
+                    assert!(round <= got.round + 1e-7, "{gamma} {up} {beta} {azimuth}");
+                    assert!(climb >= got.climb - 1e-12, "{gamma} {up} {beta} {azimuth}");
+                    assert!(
+                        turning <= got.turning + 1e-12,
+                        "{gamma} {up} {beta} {azimuth}"
+                    );
+                }
+            }
+            if gamma > 0.0 {
+                let (beside, ruling) = spot(1.0, 0.0);
+                let e = ruling + beside.normal * 1e-3;
+                let got = ruled.slant_leaning(e, &beside, ruling);
+                assert!(got.turning < 0.02, "{gamma}: {}", got.turning);
+            }
+        }
+    }
 }
