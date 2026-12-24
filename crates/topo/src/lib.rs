@@ -1907,7 +1907,7 @@ pub use boolean::{
     FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead, InteriorCutRead, NodeRead,
     NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead,
     SectorPairRead, SectorUnaskedRead, SplineKnownRead, StretchReadingRead, TraceRead,
-    VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
+    VertexFaceRead, VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
 pub use bound_side::BoundSideRead;
 pub use carve::{CarveError, NotOneSolid};
