@@ -95,7 +95,7 @@
 //! [`line_off_cylinder_sup`] and [`line_off_cone_form`] for a line over
 //! the edge's interval), converted to
 //! metres per part of the twin net's knot spans, each cut into equal
-//! parts in the composite's own ring (`CurveCertData::with_breaks`; the
+//! parts in the composite's own ring (`ComposedCurve::cut`; the
 //! net itself is never refined through an `f64` plan, which would
 //! re-round it): first the parts its own turn needs
 //! (`pcurve_cache::Parts::ByTurn`), and `INCIDENCE_CUTS` parts where
@@ -116,12 +116,12 @@
 //! `|f| / ((r + max(0, r − D₁))·((ρ_min + R)² − r²))` with
 //! `D₁ = |f| / (r·((ρ_min + R)² − r²))`, whose lever `(ρ_min + R)² − r²`
 //! must decide positive the same way (a spindle torus's inner sheet
-//! drives it negative). `ρ_min` and `(σz)_min` are
-//! read off each part's own controls (`piece_controls`, ratios in the
-//! scalar; `part_floors`: the box's nearest point maxed with the
-//! chord-support bound where its divisor certifies). The composite
-//! takes no root; `ρ_min` takes one square root of a scalar bound, in
-//! the scalar's outward-rounded arithmetic. **Fidelity** is the
+//! drives it negative). `ρ_min` and `(σz)_min` are read off each part's
+//! own controls (`ComposedSpans::controls`, ratios in the scalar;
+//! `part_floors`: the box's nearest point maxed with the chord-support
+//! bound where its divisor certifies). The composite takes no root;
+//! `ρ_min` takes one square root of a scalar bound, in the scalar's
+//! outward-rounded arithmetic. **Fidelity** is the
 //! stored net's distance from `ξ̂` (`max |qᵢ − q̂ᵢ|`, the partition of
 //! unity) through `N`'s Lipschitz bound on the segment between them:
 //! `max(1, R/ρ)` on the cylinder, `r/|ξ|` on the sphere,
@@ -158,9 +158,10 @@
 //! does not reach the axis. Sector, branch and incidence
 //! are decided over the pieces and spans the edge's interval `[t0, t1]`
 //! overlaps; a piece wholly outside it is not the edge's. The azimuth
-//! period gate reads the image's sweep on a cover finer than its pieces
-//! (`SWEEP_CUTS` a piece, graded toward both ends by `SWEEP_GRADE`
-//! halvings), so a whole turn certifies and a sweep past one refuses.
+//! period gate reads the image's sweep on a cover finer than its pieces,
+//! so a whole turn certifies and a sweep past one refuses: `SWEEP_CUTS`
+//! parts a piece, graded toward both ends by `SWEEP_GRADE` halvings, of
+//! the pieces whose own box does not already lie in the sweep.
 //!
 //! **The rate** (`ProjectedImage::rate_box`) is read per piece the asked
 //! span overlaps. At `f64` a break is the start of the piece after it,
@@ -237,7 +238,9 @@
 //! line's are closed forms of their coefficients and certify at every
 //! `Decide` scalar.
 
+use crate::pcurve_cache::PcurveInterval;
 use geom_core::UnitVec3;
+use geom_core::decision::Escalation;
 use std::sync::Arc;
 
 use geom::{ChartAngle, ChartChannels, Curve3, NurbsCurve2, NurbsCurve3, Quarter, Surface};
@@ -257,6 +260,37 @@ use super::{
     ChartWindow, EnvelopeTerm, EnvelopeTerms, PcurveCertifyError, PcurveCheck, PcurveKind, decide,
     harmonic_span_box,
 };
+
+geom_core::decisions! {
+    /// What a projected image reads of its carrier against the chart it
+    /// is projected onto.
+    pub enum ProjectedRead {
+        /// A piece keeps inside its half-plane of the azimuth.
+        Sector,
+        /// Which nappe of the cone the carrier lies on.
+        Nappe,
+        /// A piece lies wholly outside the edge's interval.
+        Outside,
+        /// The carrier keeps off the cone's apex.
+        ApexFloor,
+        /// The carrier keeps off the chart's axis.
+        Lever,
+        /// Which of two floors is the larger.
+        FloorPick,
+        /// The lever's ceiling is positive.
+        LeverCeiling,
+        /// The lever's ceiling and floor lie within the spread.
+        LeverSpreadRatio,
+        /// The carrier reaches some way from the axis.
+        Reach,
+        /// Which of a cone's two deck maps the image takes.
+        VSign,
+        /// The azimuth's extent stays short of a full turn.
+        AzimuthPeriod,
+        /// The azimuth's two bounds decide its turn apart.
+        AzimuthPeriodStraddle,
+    }
+}
 
 /// `σ = ±1` of a cone's nappe (module docs).
 pub(super) fn nappe_sign(nappe: Nappe) -> i32 {
@@ -1241,10 +1275,14 @@ pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
         let (span, _) = kv.span_range(stretch);
         let held_ends = (held_param(knots, ends.0), held_param(knots, ends.1));
         let window: Vec<[T; N]> = span.window().map(&homogeneous).collect();
-        let channels: [Vec<T>; N] = core::array::from_fn(|k| {
-            let line: Vec<T> = window.iter().map(|c| c[k]).collect();
-            T::restrict_window(&line, span, held, ends, held_ends)
-        });
+        let lines: [Vec<T>; N] = core::array::from_fn(|k| window.iter().map(|c| c[k]).collect());
+        let channels: [Vec<T>; N] = T::restrict_windows(
+            lines.each_ref().map(Vec::as_slice),
+            span,
+            held,
+            ends,
+            held_ends,
+        );
         let controls = (0..channels[0].len())
             .map(|j| core::array::from_fn(|k| channels[k][j]))
             .collect();
@@ -1594,13 +1632,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
         first: ChartWindow<T>,
         rest: impl Iterator<Item = ChartWindow<T>>,
     ) -> ChartWindow<T> {
-        let w = rest.fold(first, |o, w| ChartWindow {
+        self.place_box(rest.fold(first, Self::hull_of))
+    }
+
+    /// The hull of two windows.
+    fn hull_of(o: ChartWindow<T>, w: ChartWindow<T>) -> ChartWindow<T> {
+        ChartWindow {
             u_min: o.u_min.min(w.u_min),
             u_max: o.u_max.max(w.u_max),
             v_min: o.v_min.min(w.v_min),
             v_max: o.v_max.max(w.v_max),
-        });
-        self.place_box(w)
+        }
     }
 
     /// The window a poison read answers: [`poison_from`] of `seed` in
@@ -1713,42 +1755,26 @@ impl<T: SpanLocate> ProjectedImage<T> {
     }
 
     /// The channel ranges over `[t0, t1]` read on a cover finer than the
-    /// pieces: each piece cut into [`SWEEP_CUTS`] equal parts, and the
+    /// pieces: each piece cut into parts ([`Self::sweep_cuts`]), and the
     /// parts `[t0, t1]` overlaps boxed on their piece's branch. The
     /// period gate's reading (check 2): a piece's box is as wide as its
     /// sector allows, so the hull of piece boxes over-reads a long sweep
     /// by up to a sector at each end, while a short part's box is tight
     /// to the part's own sweep.
+    ///
+    /// The two end pieces are read in parts, and of the pieces between
+    /// them those that [`Self::hull_past`] asks for, by their own boxes.
+    /// The answer is a hull of some of the parts' boxes, never wider than
+    /// the hull of all of them, and holds every piece.
+    ///
+    /// **It is a bound in its values alone.** A derivative channel is the
+    /// tangent of the parts that were read: a piece that ties the hull is
+    /// not, and its tangent is not hulled in. The period gate decides on
+    /// the values.
     pub(super) fn sweep_box(&self, t0: T, t1: T) -> ChartWindow<T> {
         let knots = self.breaks.knots();
         let pieces = self.pieces();
-        let mut fine = Vec::with_capacity(pieces * SWEEP_CUTS + 2 * usize::from(SWEEP_GRADE) + 1);
-        fine.push(knots[1]);
-        for k in 0..pieces {
-            let (a, b) = (knots[k + 1], knots[k + 2]);
-            #[allow(clippy::cast_precision_loss)]
-            let step = (b - a) / SWEEP_CUTS as f64;
-            // The partition's two ends are graded geometrically, so the
-            // parts there are short enough that their boxes read the
-            // sweep's ends tightly.
-            if k == 0 {
-                fine.extend(
-                    (1..=SWEEP_GRADE)
-                        .rev()
-                        .map(|j| a + step * 0.5f64.powi(i32::from(j))),
-                );
-            }
-            for c in 1..SWEEP_CUTS {
-                #[allow(clippy::cast_precision_loss)]
-                fine.push(a + step * c as f64);
-            }
-            if k + 1 == pieces {
-                fine.extend((1..=SWEEP_GRADE).map(|j| b - step * 0.5f64.powi(i32::from(j))));
-            }
-            fine.push(b);
-        }
-        fine.dedup();
-        let fine = breaks_vector(&fine);
+        let fine = breaks_vector(&self.sweep_cuts());
         let (Some(lo), Some(hi)) = (
             self.carrier.piece_param(t0).locate_spans(&fine),
             self.carrier.piece_param(t1).locate_spans(&fine),
@@ -1757,21 +1783,104 @@ impl<T: SpanLocate> ProjectedImage<T> {
         };
         let first = lo.first.index().min(hi.first.index()) - 1;
         let last = lo.last.index().max(hi.last.index()) - 1;
-        let cuts = fine.knots();
-        let part = |j: usize| {
+        // The cuts without the clamped vector's first repeat: part `j` is
+        // `[cuts[j], cuts[j + 1]]`.
+        let cuts = &fine.knots()[1..];
+        let part = |k: usize, j: usize| {
             // The cuts are a knot vector's, so a part's ends are ordered
             // numbers; a pair that is not names no part, and reads as
             // poison.
-            let Some(part) = ParamRange::new(cuts[j + 1], cuts[j + 2]) else {
-                return Self::poison_window(t0 + t1);
-            };
-            // The piece holding the part is the one its start locates
-            // in: the start is inside it and the part does not cross a
-            // break.
-            let k = self.breaks.span_range(part).0.index() - 1;
-            self.window(k, &self.frame_box_on(k, part, t0, t1))
+            ParamRange::new(cuts[j], cuts[j + 1]).map_or_else(
+                || Self::poison_window(t0 + t1),
+                |part| self.window(k, &self.frame_box_on(k, part, t0, t1)),
+            )
         };
-        self.placed_hull(part(first), (first + 1..=last).map(part))
+        // The piece holding a part is the one its start locates in: the
+        // start is inside it and the part does not cross a break.
+        let piece_of = |j: usize| knots[1..=pieces].partition_point(|&b| b <= cuts[j]) - 1;
+        // `hull` and piece `k`'s parts, `first` being in every hull.
+        let with_parts = |hull: ChartWindow<T>, k: usize| {
+            let starts_before = |b: f64| cuts.partition_point(|&c| c < b);
+            let (from, to) = (starts_before(knots[k + 1]), starts_before(knots[k + 2]));
+            (from.max(first + 1)..to.min(last + 1))
+                .map(|j| part(k, j))
+                .fold(hull, Self::hull_of)
+        };
+        let (start, end) = (piece_of(first), piece_of(last));
+        let mut hull = with_parts(part(start, first), start);
+        if end > start {
+            hull = with_parts(hull, end);
+        }
+        let between = (start + 1..end)
+            .map(|k| (k, self.window(k, &self.frame_box_clipped(k, t0, t1))))
+            .collect();
+        self.place_box(Self::hull_past(hull, between, with_parts))
+    }
+
+    /// The parameters [`Self::sweep_box`] cuts the partition at: every
+    /// piece into [`SWEEP_CUTS`] equal parts, and the partition's two end
+    /// parts graded geometrically ([`SWEEP_GRADE`]), short enough that
+    /// their boxes read the sweep's ends tightly.
+    fn sweep_cuts(&self) -> Vec<f64> {
+        let knots = self.breaks.knots();
+        let pieces = self.pieces();
+        let mut cuts = Vec::with_capacity(pieces * SWEEP_CUTS + 2 * usize::from(SWEEP_GRADE) + 1);
+        cuts.push(knots[1]);
+        for k in 0..pieces {
+            let (a, b) = (knots[k + 1], knots[k + 2]);
+            #[allow(clippy::cast_precision_loss)]
+            let step = (b - a) / SWEEP_CUTS as f64;
+            let halved = |j: u8| step * 0.5f64.powi(i32::from(j));
+            if k == 0 {
+                cuts.extend((1..=SWEEP_GRADE).rev().map(|j| a + halved(j)));
+            }
+            #[allow(clippy::cast_precision_loss)]
+            cuts.extend((1..SWEEP_CUTS).map(|c| a + step * c as f64));
+            if k + 1 == pieces {
+                cuts.extend((1..=SWEEP_GRADE).map(|j| b - halved(j)));
+            }
+            cuts.push(b);
+        }
+        cuts.dedup();
+        cuts
+    }
+
+    /// **`hull` grown to hold every piece of `coarse`, reading few of them
+    /// finely.** Each comes with its own box, which holds all that
+    /// `with_parts` would add for it. A piece whose box does not certify on
+    /// some side is read. Then, side by side, the furthest-reaching piece
+    /// left is read while its box may reach past the hull: at its most,
+    /// past the least that the hull certainly reaches.
+    fn hull_past(
+        mut hull: ChartWindow<T>,
+        coarse: Vec<(usize, ChartWindow<T>)>,
+        with_parts: impl Fn(ChartWindow<T>, usize) -> ChartWindow<T>,
+    ) -> ChartWindow<T> {
+        let mut left = Vec::with_capacity(coarse.len());
+        for (k, own) in coarse {
+            let reach = Side::ALL.map(|side| side.reach(&own));
+            if reach.iter().all(Option::is_some) {
+                left.push((k, own));
+            } else {
+                hull = with_parts(hull, k);
+            }
+        }
+        for side in Side::ALL {
+            let most = |(_, own): &(usize, ChartWindow<T>)| side.reach(own).map(|(_, most)| most);
+            while let Some((at, most)) = left
+                .iter()
+                .enumerate()
+                .filter_map(|(at, piece)| Some((at, most(piece)?)))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+            {
+                // A side the hull has lost to poison stays lost.
+                if side.reach(&hull).is_none_or(|(least, _)| most <= least) {
+                    break;
+                }
+                hull = with_parts(hull, left.swap_remove(at).0);
+            }
+        }
+        hull
     }
 }
 
@@ -1993,6 +2102,33 @@ impl<T: SpanLocate> ProjectedImage<T> {
 /// Limb 2's rounds start at as many.
 pub(crate) const INCIDENCE_CUTS: usize = 8;
 
+/// A side of a [`ChartWindow`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    UMin,
+    UMax,
+    VMin,
+    VMax,
+}
+
+impl Side {
+    const ALL: [Self; 4] = [Self::UMin, Self::UMax, Self::VMin, Self::VMax];
+
+    /// How far `w` reaches outward on this side (`−u_min`, `u_max`,
+    /// `−v_min`, `v_max`), at its least and its most; `None` where the
+    /// value does not certify.
+    fn reach<T: SpanLocate>(self, w: &ChartWindow<T>) -> Option<(f64, f64)> {
+        let above = |x: T| x.structure_ends().map(|x| (x.lo(), x.hi()));
+        let below = |x: T| above(x).map(|(lo, hi)| (-hi, -lo));
+        match self {
+            Self::UMin => below(w.u_min),
+            Self::UMax => above(w.u_max),
+            Self::VMin => below(w.v_min),
+            Self::VMax => above(w.v_max),
+        }
+    }
+}
+
 /// How many equal parts [`ProjectedImage::sweep_box`] cuts a piece into.
 const SWEEP_CUTS: usize = 16;
 
@@ -2139,13 +2275,16 @@ fn piece_sector<T: Decide>(
     let b = image.frame_box(k, t0, t1);
     if !image
         .positivity()
-        .positive("pcurve_projected_sector", b.x.0, band)?
+        .positive(ProjectedRead::Sector, b.x.0, band)
+        .map_err(Escalation::erased)?
     {
         return Ok(Some(SectorChannel::Azimuth));
     }
     if let ProjectedChart::Torus { major } = image.chart {
         let (tx, _) = image.tube_box(k, &b, major);
-        if !positive_as("pcurve_projected_sector", Margin::of(tx.0), band)? {
+        if !positive_as(ProjectedRead::Sector, Margin::of(tx.0), band)
+            .map_err(Escalation::erased)?
+        {
             return Ok(Some(SectorChannel::Tube));
         }
     }
@@ -2164,12 +2303,12 @@ fn piece_sector<T: Decide>(
 fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1: T, band: Band) {
     let reading = image.positivity();
     let read = move |x: T| {
-        geom_core::k_stats::detached(|| reading.positive("pcurve_projected_sector", x, band))
+        geom_core::k_stats::detached(|| reading.positive(ProjectedRead::Sector, x, band))
             .0
             .unwrap_or(false)
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| positive_as("pcurve_projected_sector", Margin::of(x), band))
+        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Sector, Margin::of(x), band))
             .0
             .unwrap_or(false)
     };
@@ -2273,11 +2412,11 @@ pub(crate) fn chart_at<T: Decide>(
 /// The nappe of a cone a carrier whose middle sits at height `mid` in
 /// the cone's chart frame lies on.
 fn nappe_of<T: Decide>(mid: T, band: Band) -> Result<Nappe, PcurveCertifyError> {
-    match decide("pcurve_projected_nappe", Margin::of(mid), band).map_err(|cause| {
+    match decide(ProjectedRead::Nappe, Margin::of(mid), band).map_err(|cause| {
         PcurveCertifyError::Escalated {
             check: PcurveCheck::Sector,
             sample: 0,
-            cause,
+            cause: cause.erased(),
         }
     })? {
         Sign::Positive => Ok(Nappe::Opening),
@@ -2395,15 +2534,18 @@ pub(crate) fn has_lane<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> bo
 
 /// The period gate's row, and the straddle of a bounded channel's two
 /// readings.
-const PERIOD_ROWS: TurnRows<&str> = crate::rows::PCURVE_AZIMUTH_PERIOD.rows();
+const PERIOD_ROWS: TurnRows<ProjectedRead, ProjectedRead> = TurnRows::straddling(
+    ProjectedRead::AzimuthPeriod,
+    ProjectedRead::AzimuthPeriodStraddle,
+);
 
 /// The period gate's row at an exact channel.
-const PERIOD_EXACT: TurnRows<()> = TurnRows::exact(PERIOD_ROWS.turn());
+const PERIOD_EXACT: TurnRows<(), ProjectedRead> = TurnRows::exact(PERIOD_ROWS.turn());
 
 /// Check 2's disposition of one channel's "not over": a sweep over a
 /// turn refuses as `exceeded`, an undecided one escalates under `check`.
 fn period_gate(
-    not_over: Result<bool, TurnUndecided>,
+    not_over: Result<bool, TurnUndecided<Escalation<ProjectedRead>>>,
     check: PcurveCheck,
     exceeded: PcurveCertifyError,
 ) -> Result<(), PcurveCertifyError> {
@@ -2413,7 +2555,7 @@ fn period_gate(
         Err(undecided) => Err(PcurveCertifyError::Escalated {
             check: super::general(check),
             sample: 0,
-            cause: undecided.diag,
+            cause: undecided.diag.erased(),
         }),
     }
 }
@@ -2632,11 +2774,9 @@ fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool 
         return false;
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| {
-            positive_as("pcurve_projected_outside", Margin::of(x), band)
-        })
-        .0
-        .unwrap_or(false)
+        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Outside, Margin::of(x), band))
+            .0
+            .unwrap_or(false)
     };
     clear(t0 - b) || clear(a - t1)
 }
@@ -3139,12 +3279,12 @@ pub(crate) enum Positivity {
 impl Positivity {
     /// Whether `value` decides positive under this reading (`band` the
     /// run's, read by [`Self::Metres`] alone).
-    fn positive<T: Decide>(
+    fn positive<N: geom_core::decision::Names, T: Decide>(
         self,
-        name: &'static str,
+        name: N,
         value: T,
         band: Band,
-    ) -> Result<bool, Indeterminate> {
+    ) -> Result<bool, N::Escalation> {
         match self {
             Self::Metres => positive_as(name, Margin::of(value), band),
             Self::Sign => positive_as(name, Margin::sign_of(value), Band::enclosure_sign()),
@@ -3161,12 +3301,12 @@ impl Positivity {
     /// lift is the bound's own point at `Interval` and its value at `f64`,
     /// and under the sign band no tolerance, and so no length, is held
     /// against it. Its dimension is not read.
-    fn positive_bound<T: Decide>(
+    fn positive_bound<N: geom_core::decision::Names, T: Decide>(
         self,
-        name: &'static str,
+        name: N,
         x: f64,
         band: Band,
-    ) -> Result<bool, Indeterminate> {
+    ) -> Result<bool, N::Escalation> {
         let band = match self {
             Self::Metres => band,
             Self::Sign => Band::enclosure_sign(),
@@ -3178,11 +3318,11 @@ impl Positivity {
 /// The one decision every condition of this module reads: whether
 /// `value` decides positive. Not positive (zero or negative) is
 /// `Ok(false)`; the band's undecided answer escalates.
-fn positive_as<T: Decide, A: geom_core::MarginTerms>(
-    name: &'static str,
+fn positive_as<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, N::Escalation> {
     Ok(decide(name, margin, band)? == Sign::Positive)
 }
 
@@ -3209,8 +3349,8 @@ fn checked<R>(
 
 /// [`positive_as`] of `value` as a check-4 verdict ([`checked`]): `value`
 /// when it decides positive.
-fn require_positive_as<T: Decide>(
-    name: &'static str,
+fn require_positive_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     value: T,
     band: Band,
     check: PcurveCheck,
@@ -3221,9 +3361,9 @@ fn require_positive_as<T: Decide>(
 }
 
 /// [`require_positive_as`] under the reading `reading` ([`Positivity`]).
-fn require_positive_read<T: Decide>(
+fn require_positive_read<N: geom_core::decision::Names, T: Decide>(
     reading: Positivity,
-    name: &'static str,
+    name: N,
     value: T,
     band: Band,
     check: PcurveCheck,
@@ -3231,7 +3371,7 @@ fn require_positive_read<T: Decide>(
     refused: PcurveCertifyError,
 ) -> Result<T, PcurveCertifyError> {
     checked(
-        reading.positive(name, value, band),
+        reading.positive(name, value, band).map_err(N::erase),
         check,
         at,
         refused,
@@ -3248,7 +3388,7 @@ fn holds<T: Decide, A: geom_core::MarginTerms>(
     channel: SectorChannel,
 ) -> Result<(), PcurveCertifyError> {
     checked(
-        positive_as("pcurve_projected_sector", margin, band),
+        positive_as(ProjectedRead::Sector, margin, band).map_err(Escalation::erased),
         PcurveCheck::Sector,
         piece,
         sector_refused(piece, channel),
@@ -3269,7 +3409,9 @@ pub(super) fn hull_sector<T: Decide>(
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
     checked(
-        reading.positive_bound::<T>("pcurve_projected_sector", piece.x_lo, band),
+        reading
+            .positive_bound::<_, T>(ProjectedRead::Sector, piece.x_lo, band)
+            .map_err(Escalation::erased),
         PcurveCheck::Sector,
         k,
         sector_refused(k, SectorChannel::Azimuth),
@@ -3874,7 +4016,7 @@ fn apex_reading<T: Decide>(
         let floor = rho_lo - d;
         require_positive_read(
             Positivity::Sign,
-            "pcurve_projected_apex_floor",
+            ProjectedRead::ApexFloor,
             floor,
             band,
             PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
@@ -4017,7 +4159,7 @@ fn net_incidence_past<T: Decide>(
         let disp = meters.over_at(f, rho, axial, |lever| {
             require_positive_read(
                 reading,
-                "pcurve_projected_lever",
+                ProjectedRead::Lever,
                 lever,
                 band,
                 PcurveCheck::Sector,
@@ -4328,7 +4470,7 @@ fn met_floors<T: Decide>(
             None => (rho, b.z, k),
             Some((r, (lo, hi), at)) => {
                 let lower = geom_core::k_stats::detached(|| {
-                    positive_as("pcurve_projected_floor_pick", Margin::of(r - rho), band)
+                    positive_as(ProjectedRead::FloorPick, Margin::of(r - rho), band)
                 })
                 .0
                 .unwrap_or(false);
@@ -4371,7 +4513,7 @@ fn closed_form_meters<T: Decide>(
 ) -> Result<T, PcurveCertifyError> {
     meters.over_at(f, rho, axial, |lever| {
         require_positive_as(
-            "pcurve_projected_lever",
+            ProjectedRead::Lever,
             lever,
             band,
             PcurveCheck::Sector,
@@ -4432,12 +4574,14 @@ fn line_off_cone_sup<T: Decide>(
         let floor = rho * cos + axial * sin;
         geom_core::k_stats::detached(|| {
             Ok::<bool, Indeterminate>(
-                !positive_as("pcurve_projected_lever_ceiling", Margin::of(ceiling), band)?
+                !positive_as(ProjectedRead::LeverCeiling, Margin::of(ceiling), band)
+                    .map_err(Escalation::erased)?
                     || positive_as(
-                        "pcurve_projected_lever_spread_ratio",
+                        ProjectedRead::LeverSpreadRatio,
                         Margin::of((ceiling - floor * T::from_f64(LEVER_SPREAD)) / ceiling),
                         band,
-                    )?,
+                    )
+                    .map_err(Escalation::erased)?,
             )
         })
         .0
@@ -4554,7 +4698,7 @@ pub(super) fn projected_envelope<T: Decide>(
     );
     let reach = |x: T| {
         require_positive_as(
-            "pcurve_projected_reach",
+            ProjectedRead::Reach,
             x,
             band,
             PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
@@ -4776,7 +4920,7 @@ pub(super) fn projected_envelope<T: Decide>(
         );
     }
     // ---- The deck map and the chart scalars. ----
-    let twin_deck = match decide("pcurve_projected_v_sign", Margin::of(image.v_sign), band) {
+    let twin_deck = match decide(ProjectedRead::VSign, Margin::of(image.v_sign), band) {
         Ok(Sign::Positive) => false,
         Ok(Sign::Negative) if matches!(surface, Surface::Sphere { .. }) => true,
         Ok(_) => {
@@ -4788,7 +4932,7 @@ pub(super) fn projected_envelope<T: Decide>(
             return Err(PcurveCertifyError::Escalated {
                 check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
                 sample: 0,
-                cause,
+                cause: cause.erased(),
             });
         }
     };
@@ -5013,11 +5157,11 @@ pub(super) fn run_projected_checks<T: Decide>(
     };
     let rate = super::param_rate_gate(carrier, band).map_err(span_escalated)?;
     match decide(
-        "pcurve_interval_forward",
+        PcurveInterval::Forward,
         Margin::metered(t1 - t0, rate),
         band,
     )
-    .map_err(span_escalated)?
+    .map_err(|e| span_escalated(e.erased()))?
     {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(PcurveCertifyError::IntervalNotForward),
@@ -5028,7 +5172,7 @@ pub(super) fn run_projected_checks<T: Decide>(
         // pieces (`ProjectedImage::sweep_box`); the arms read the box.
         // This lane keeps the gate the closed-form lanes dropped: their
         // span past a period is bounded by the edge certificate's
-        // `interval_span_winding`, which counts a carrier's turns, and a
+        // `IntervalSpan::Winding`, which counts a carrier's turns, and a
         // spline carrier's parameter is no angle, so it has no turns to
         // count (`work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`).
         //
@@ -5201,7 +5345,7 @@ mod tests {
             });
             let sector: Vec<_> = decisions
                 .iter()
-                .filter(|d| d.predicate == "pcurve_projected_sector")
+                .filter(|d| d.predicate == ProjectedRead::Sector.key())
                 .map(|d| revalue(d.node, &none))
                 .collect();
             let plane = Surface::Plane {
@@ -5256,3 +5400,7 @@ mod one_reading_rows;
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod old_formula_rows;
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod sweep_rows;

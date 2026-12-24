@@ -42,7 +42,7 @@ chain's end to. The forty ε are how far a node is looked for, and measure nothi
   described on the 45° cone it crosses (`set_face_surfaces_describing`),
   its rim running 35 ε past the two crossings or ending 35 ε short of
   them, was accepted, and `topo::finish` finished it, at all three ε.
-  Main at 2f980f64a4 finishes the body 35 ε past as well.
+  Main at 53c87b10ad finishes the body 35 ε past as well, driven at 1e-9.
 - **A boolean's edge does not**, in what was driven: the edges of that
   cone and rod's intersection end within `1e-6` ε of the crossing at 1e-9.
 - **An imported edge** has its carrier rebuilt from the section, which

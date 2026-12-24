@@ -7,6 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_face::spline_face::SplineFaceRead;
 use core::f64::consts::FRAC_1_SQRT_2;
 use geom_core::scalar_map::Included as _;
 
@@ -1142,21 +1143,20 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
         matches!(
             off,
             Err(SplineFaceRefusal::Unsettled(Unsettled::Meter {
-                row: "spline_face_root_on"
-            }))
-        ),
+                row
+            })) if row == SplineFaceRead::RootOn.key()),
         "a candidate whose point reads definitely off the chart refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding
     // against a looser band would admit this family.
     let spread = settled_at(&flat_family(3.0 * band().zero()), 1.0);
     assert!(
-        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_on")),
+        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.key())),
         "a family spread 3·zero about the meeting refuses at the door, named: {spread:?}"
     );
     let wide = settled_at(&flat_family(100.0 * band().escalate()), 1.0);
     assert!(
-        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_on")),
+        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.key())),
         "a family whose meeting spreads past the band refuses at the door, named: {wide:?}"
     );
 }
@@ -1196,7 +1196,7 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
             let reach = t.into_parts().1.along();
             assert!(reach <= 4e-15, "the box's length: {reach}");
             decide_reaching(
-                "spline_face_root_at_end",
+                SplineFaceRead::RootAtEnd,
                 Margin::of((point - end).norm()),
                 reach,
                 band,

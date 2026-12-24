@@ -22,10 +22,6 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 /// at height `2v`, over two metres.
 const PRISM_VOLUME: f64 = 9.0;
 
-/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
-/// a result's volume stops at `ε = 1e-12` on the carried arc's image.
-const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
-
 /// The nappe of its frame a cone's face lies on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Nappe {
@@ -99,15 +95,11 @@ fn cone_inside_the_prism(inside: impl Fn(f64) -> f64) -> f64 {
 
 /// **Every operation of the prism and `cone` builds a body tier 3 holds,
 /// at the volume `common`, their common part, gives it**; an empty
-/// difference builds no body, and is the volume 0. At `ε = 1e-12`, where
-/// the wall is `crossed`, every run stops at its result's volume instead,
-/// by name ([`SPAN_LIMIT`]): the carried arc's image there has more spans
-/// than the lane measures a face under.
+/// difference builds no body, and is the volume 0.
 fn every_operation_builds(
     what: &str,
     cone: &AtRestBody<f64>,
     (cone_volume, common): (f64, f64),
-    crossed: bool,
     t: Tol,
 ) {
     let prism = finished("the loft prism", loft_prism(t), t);
@@ -139,15 +131,6 @@ fn every_operation_builds(
     for (op, run, want) in rows {
         let what = format!("{what}: {op}");
         let ran = run();
-        if crossed && t.eps() == 1e-12 {
-            assert!(
-                matches!(&ran, Err(BooleanError::ResultInvalid { findings })
-                    if format!("{findings:?}").contains(SPAN_LIMIT)),
-                "{what}: stops at the span limit: {:?}",
-                ran.map(|_| "it builds")
-            );
-            continue;
-        }
         let built = ran.unwrap_or_else(|refusal| panic!("{what}: builds: {refusal:?}"));
         let Some(result) = built.body() else {
             assert!(want == 0.0, "{what}: is not empty");
@@ -156,25 +139,24 @@ fn every_operation_builds(
         let body = &result.body;
         assert_eq!(topo::validate_geometric(body, t), Ok(()), "{what}: tier 3");
         let measured = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
-            .expect("the body measures")
-            .met()
-            .expect("the measure settles");
+            .expect("the body measures");
+        let (volume, pad) = (measured.enclosure.volume, measured.enclosure.volume_pad);
         println!(
-            "{what}: V = {} ± {:e}, want {want}",
-            measured.volume, measured.volume_pad
+            "{what}: V = {volume} ± {pad:e}, want {want}, {:?}",
+            measured.stop
         );
-        topo::test_support::assert_volume_near(
-            &what,
-            measured.volume,
-            measured.volume_pad,
-            want,
-            1e-9,
-        );
-        let widest = if t.eps() == 1e-6 { 3e-4 } else { 2e-5 };
+        topo::test_support::assert_volume_near(&what, volume, pad, want, 1e-9);
+        // Met is the target: `1024·ε` of mean displacement over the
+        // body's boundary. The kernel's constant can run out first at
+        // 1e-12, on a certified width of its own.
+        let widest = match measured.stop {
+            topo::Stop::Met => 1024.0 * t.eps() * measured.enclosure.surface_area,
+            topo::Stop::Wall if t.eps() == 1e-12 => 1.5e-7,
+            stop => panic!("{what}: stops at {stop:?}"),
+        };
         assert!(
-            measured.volume_pad <= widest,
-            "{what}: the volume's half-width {:e}",
-            measured.volume_pad
+            pad <= widest,
+            "{what}: the volume's half-width {pad:e} is past {widest:e}"
         );
     }
 }
@@ -220,7 +202,6 @@ fn a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation() {
         "the flat wall",
         &standing(0.1, 0.9, t),
         (STANDING, cone_inside_the_prism(|_| 0.1)),
-        true,
         t,
     );
 }
@@ -240,7 +221,6 @@ fn a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation() {
         "the ruled wall",
         &standing(1.0, 0.1, t),
         (STANDING, cone_inside_the_prism(inside)),
-        true,
         t,
     );
 }
@@ -255,7 +235,6 @@ fn a_cone_on_its_opening_nappe_across_a_flat_wall_builds_every_operation() {
         "the opening nappe",
         &hanging(0.1, 0.9, t),
         (STANDING, cone_inside_the_prism(|_| 0.1)),
-        true,
         t,
     );
 }
@@ -284,7 +263,6 @@ fn a_cone_whose_far_nappe_alone_meets_a_wall_is_nested() {
             t,
         ),
         (volume, volume),
-        false,
         t,
     );
 }

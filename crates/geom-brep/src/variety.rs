@@ -114,10 +114,10 @@ impl<'s, T: Decide> Variety<'s, T> {
     ///
     /// The first undecided reading, where no point decides off and one
     /// does not decide.
-    pub fn read_piece(
+    pub fn read_piece<N: geom_core::decision::Names>(
         &self,
         points: &[Point3<T>],
-        site: &'static str,
+        site: N,
         band: Band,
     ) -> Result<Piece, Indeterminate> {
         let residuals = points.iter().map(|&q| {
