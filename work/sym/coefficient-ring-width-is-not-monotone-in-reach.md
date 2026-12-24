@@ -250,3 +250,35 @@ table above: at 1024 bits it reaches thirteen bracket decisions the
 kept atom does not, at a price no default pays. A unit that reaches for
 `COEFF_BITS` still owes the full per-document split and the bracket;
 this closed row is the record it reads.
+
+## 2026-12-23: what a wider ring costs on documents of planes and cylinders
+
+Measured from PR 10183 on a scratch tree, one leaf at ±1e-4 with one
+variable boxed, dev build, CPU time (the first row wall time). "Cap" is
+`COEFF_BITS` itself; "retry" is one more attempt at 512 bits, asked only
+where every attempt before it declined, so it can lose no discharge.
+
+| document | 256 | cap 512 | cap 1024 | retry 512 |
+|---|---|---|---|---|
+| `kitchen_sink#v4` | 21.9 s | 22.3 s | 20.5 s | 22.2 s |
+| `heat_sink#v7` | 105.1 s | 106.7 s | 96.9 s | 95.0 s |
+| `pin_in_bore#v37` | 30.9 s | 32.5 s | 42.3 s | 33.0 s |
+| `die_composed#v18` | 304.3 s | 405.1 s | not run | not run |
+
+Each document's answer is the same in every column, and memory is within
+2 % but for `die_composed` at 512 (2.6 GB against 2.2).
+
+On documents of arcs it is dear, as above. The 22 rows of `m10_8`,
+`m10_9`, `m10_10` and `m10_bulge` that are not ignored took 437 s of CPU at
+256 bits and 1,338 s at a cap of 512, and at 1024 had not finished after
+2,541 s. The machine was shared. The same four rows fail at each cap on
+that scratch tree, so it says nothing of which discharges move.
+
+**What it would decide there.** Boxes with full-mantissa corners cut by a
+plane that moves or turns, each section edge on its two planes' line: a
+certificate's check that the line lies on a plane asks one identity of
+`h + s·m`, start height and slope, and freezes at 256 bits. 21 of 141 such
+splits refused that the ends' chord certifies. With a retry at 1024 bits
+none of the 34 that ran did, at about four times the time a case.
+`geom_brep`'s within-band reader now reads the two parts apart where the
+one identity stalls, at 256 bits.

@@ -5047,6 +5047,153 @@ mod tests {
         );
     }
 
+    /// **A line two planes cut is shown in both over a box where the whole's
+    /// identity stalls, and the box records what `f64` does.** A face through
+    /// three points of full mantissas, cut by a plane the box slides: the
+    /// line runs along the two normals' cross from where the cut meets the
+    /// face's first edge. Its height over either plane is as wide as the box
+    /// in numbers, and freezes as one expression. Read in two parts it is
+    /// nought to rounding ([`crate::within_band`]'s last stage). At `f64`
+    /// the enclosure answers and the parts are not read; either way the log
+    /// holds the reader's one answer a plane. Red with the stage left out.
+    #[test]
+    fn a_line_two_planes_cut_is_read_in_two_parts_where_the_whole_stalls() {
+        // One body at both scalars, and no bound of its own to name them by.
+        macro_rules! certified {
+            ($scalar:ty, $a:expr) => {{
+                let at = |[x, y, z]: [f64; 3]| {
+                    geom_core::Point3::new(x, y, z).map(<$scalar as geom_core::Real>::from_f64)
+                };
+                let corners = [
+                    [
+                        0.123_456_789_012_345_67,
+                        0.765_432_109_876_543_2,
+                        0.314_159_265_358_979_3,
+                    ],
+                    [
+                        0.271_828_182_845_904_5,
+                        0.577_215_664_901_532_9,
+                        1.693_147_180_559_945_3,
+                    ],
+                    [
+                        1.442_249_570_307_408,
+                        0.932_050_807_568_877_2,
+                        0.236_067_977_499_789_7,
+                    ],
+                ]
+                .map(at);
+                let sides = [corners[1] - corners[0], corners[2] - corners[0]];
+                let face = geom_core::UnitVec3::squared(sides[0].cross(sides[1]));
+                let lean = at([
+                    0.324_717_957_244_746,
+                    0.259_921_049_894_873_2,
+                    0.902_585_092_994_045_7,
+                ]);
+                let cut = geom_core::UnitVec3::squared(lean - geom_core::Point3::origin());
+                let through = corners[0] + geom_core::Vec3::unit_z() * $a;
+                let [near, far] = [0, 1].map(|i| (corners[i] - through).dot(cut.get()));
+                let start = corners[0] + sides[0] * (near / (near - far));
+                let along = geom_core::UnitVec3::squared(face.get().cross(cut.get()));
+                let planes =
+                    [(corners[0], face), (through, cut)].map(|(o, n)| geom::Surface::Plane {
+                        frame: geom::Frame::new(o, n.get(), along.get()),
+                    });
+                let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+                let log = geom_core::k_stats::Bracket::open();
+                let run = (
+                    <$scalar as geom_core::Real>::zero(),
+                    <$scalar as geom_core::Real>::from_f64(2.0),
+                );
+                let line = geom::Curve3::line(start, along);
+                let result = analytic_edge_limbs(&line, run, &planes[0], &planes[1], band);
+                let log = log.finish();
+                assert_eq!(log.escalations.is_empty(), result.is_ok());
+                let log = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+                (result, log.collect())
+            }};
+        }
+        let mut boxed = None;
+        let (result, limb2) = over_the_box(|a| {
+            let (result, log): (_, Vec<_>) = certified!(SymI, a);
+            boxed = Some(log);
+            result
+        });
+        assert_eq!(result, Ok(()));
+        assert!(
+            limb2.iter().any(|d| d.sign.is_none()),
+            "the premise, that the whole stalls: {limb2:?}"
+        );
+        let point: (_, Vec<_>) = certified!(f64, 1.0);
+        assert_eq!(
+            point,
+            (
+                Ok(()),
+                vec![(crate::WithinBandRead::Within.key(), Sign::Zero); 2]
+            )
+        );
+        assert_eq!(boxed, Some(point.1), "one record");
+    }
+
+    /// **A line's slope to a plane is worth its rise over the run.** The
+    /// line starts in the plane at every member of the box, where its height
+    /// is wide only as numbers, and leaves it by `1e-10` a metre: at 50 m it
+    /// is `5e-9` off, past the band's zero, though the slope lies well
+    /// inside it. The same line without the slope certifies, and with it
+    /// over 1 m. Red with the slope read bare ([`crate::within_band`]'s last stage).
+    #[test]
+    fn a_line_leaving_its_plane_slowly_is_read_over_its_run() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let along = |slope: f64, run: f64| {
+            let (result, _) = over_the_box(|a| {
+                let plane = geom::Surface::Plane {
+                    frame: geom::Frame::new(
+                        point(0.0, 0.0, lit(0.0)),
+                        direction(0.6, -0.8, 0.0),
+                        direction(0.0, 0.0, 1.0),
+                    ),
+                };
+                let start = geom_core::Point3::new(lit(0.8) * a, lit(0.6) * a, lit(0.0));
+                let dir = direction(0.8 + 0.6 * slope, 0.6 - 0.8 * slope, 0.0);
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::checked(dir));
+                analytic_edge_limbs(&line, (lit(0.0), lit(run)), &plane, &plane, band)
+            });
+            result
+        };
+        assert_eq!(along(0.0, 50.0), Ok(()));
+        assert_eq!(along(1e-10, 1.0), Ok(()));
+        let far = along(1e-10, 50.0);
+        assert!(
+            matches!(far, Err(AnalyticRung3Refusal::Stalled { .. })),
+            "{far:?}"
+        );
+    }
+
+    /// **Each part has half the band's zero, and no more.** Over the box the
+    /// line starts within `0.8e-9` of the wall and rises within `0.8e-9` over
+    /// its metre, both under the band's zero, and at the box's ends it stands
+    /// `1.6e-9` off. At half the size it certifies. Red with either part held
+    /// to the whole zero ([`crate::within_band`]'s last stage).
+    #[test]
+    fn a_line_whose_two_parts_each_fill_the_band_is_not_within_it() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let along = |start: f64, rise: f64| {
+            let (result, _) = over_the_box(|a| {
+                let share = (a - lit(1.0)) * lit(2.0);
+                let from = geom_core::Point3::new(lit(0.0), share * lit(start), lit(0.0));
+                let dir = geom_core::Vec3::new(lit(1.0), share * lit(rise), lit(0.0));
+                let line = geom::Curve3::line(from, geom_core::UnitVec3::checked(dir));
+                analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &wall(), &wall(), band)
+            });
+            result
+        };
+        assert_eq!(along(0.4e-9, 0.4e-9), Ok(()));
+        let off = along(0.8e-9, 0.8e-9);
+        assert!(
+            matches!(off, Err(AnalyticRung3Refusal::Stalled { .. })),
+            "{off:?}"
+        );
+    }
+
     /// **The stall, where nothing is measured** (C2's enclosure arm): a
     /// unit circle at height `a` against the floor at height `1`, which
     /// it meets only at the box's nominal. No ends rule reads a circle,

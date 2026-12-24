@@ -114,6 +114,13 @@ no tube is needed (`intersect::tube_bounds`).
   parameters it is *undecided*, and the caller divides the box (E6). For
   the same reason an enclosure that holds zero proves no bound, and is
   never read as a margin of zero.
+- **A line's height over a plane is decided whole, and in two parts where
+  the whole stalls.** Its two parts are the height at the start of the edge
+  and the rise over the edge. Over a box the whole is one identity with both
+  parts over one denominator, and its coefficients can pass the symbolic
+  tier's cap where neither part's do. Any point's height is the first and a
+  share of the second, so each part within half the band puts every point
+  within all of it.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.
