@@ -2,10 +2,11 @@
 id: a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes
 kind: issue
 title: A curved touch whose parameter is too wide for its first-order enclosure is asked of the identity test piece by piece, and reaches gigabytes undecided
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: embedsmooth/wide-touch
 ---
 
 Found by PR 10178's review, which measured it, and diagnosed in that PR. It is what is left of `a-touch-asked-of-the-symbolic-tier-per-piece-grows-a-fillets-build-past-ten-gigabytes`, for a user whose parameter has a tolerance.
