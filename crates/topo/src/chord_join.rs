@@ -3899,11 +3899,14 @@ fn between_edge_is_section<T: Decide>(
                 curve.carrier(),
                 geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
             );
-            match decide(ChordJoinRead::ConicInPlaneMid, margin, band) {
-                Ok(Sign::Zero) if conic || rides_plane(body, ctx, he_data.edge, band) => {
-                    Ok(Some(true))
-                }
-                Ok(Sign::Zero) => Err(JoinError::RunEdgeCarrierUnsupported {
+            let rides = decide(ChordJoinRead::ConicInPlaneMid, margin, band).and_then(|middle| {
+                let rides =
+                    middle == Sign::Zero && (conic || rides_plane(body, ctx, he_data.edge, band)?);
+                Ok((middle, rides))
+            });
+            match rides {
+                Ok((Sign::Zero, true)) => Ok(Some(true)),
+                Ok((Sign::Zero, false)) => Err(JoinError::RunEdgeCarrierUnsupported {
                     face: body
                         .get_loop(he_data.parent_loop)
                         .map(|l| l.face)
@@ -3912,28 +3915,37 @@ fn between_edge_is_section<T: Decide>(
                         .split_root(he_data.edge, |_| false)
                         .map_err(|_| corrupt_edge(he_data.edge))?,
                 }),
-                Ok(Sign::Positive | Sign::Negative) => Ok(Some(false)),
+                Ok((Sign::Positive | Sign::Negative, _)) => Ok(Some(false)),
                 Err(_) => Ok(None),
             }
         }
     }
 }
 
-/// Whether `edge`'s whole reach along the plane's normal is decided on
-/// the plane, both bounds within the zero band.
-fn rides_plane<T: Decide>(body: &Body<T>, ctx: &SectionCtx<T>, edge: EdgeKey, band: Band) -> bool {
+/// Whether `edge`'s whole reach along the plane's normal is on the plane,
+/// both bounds within the zero band.
+///
+/// # Errors
+///
+/// A bound's own escalation, where the band cannot tell.
+fn rides_plane<T: Decide>(
+    body: &Body<T>,
+    ctx: &SectionCtx<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Result<bool, geom_core::Escalation<ChordJoinRead>> {
     // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it off the plane and refuses the join
     let Ok(cover) = crate::cover::edge_cover(body, edge) else {
-        return false;
+        return Ok(false);
     };
     let (lo, hi) = cover.range_along(ctx.normal.get());
     let at = (ctx.origin - Point3::origin()).dot(ctx.normal.get());
-    [lo, hi].into_iter().all(|bound| {
-        matches!(
-            decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound - at), band),
-            Ok(Sign::Zero)
-        )
-    })
+    for bound in [lo, hi] {
+        if decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound - at), band)? != Sign::Zero {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// [`crate::live::FaceView::outer_cycle`] for `face`, the caller's key:

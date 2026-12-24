@@ -46,5 +46,6 @@ the join mints the chords on `JoinLane::Carried`. All six poses split,
 each half at the volume its clipped cross-sections integrate to
 (`sweep` `a_plane_splits_a_loft`). What a plane still refuses on a loft
 is in `a-plane-that-holds-a-spline-edge-is-not-read-as-holding-it`,
-`a-section-loop-inside-a-spline-wall-is-not-cut` and
+`a-section-loop-inside-a-spline-wall-is-not-cut`,
+`cleavetail/a-pinch-with-a-spline-side-is-not-read-at-the-split` and
 `quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane`.

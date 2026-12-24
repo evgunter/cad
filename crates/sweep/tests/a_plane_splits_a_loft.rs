@@ -15,7 +15,7 @@ use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::Section;
-use sweep::test_support::{finished, stacked_at};
+use sweep::test_support::{brick, finished, stacked_at};
 use topo::splitting::WallSectionFault;
 use topo::{AtRestBody, SplitError, SplitReduceError, SplitResult};
 
@@ -193,6 +193,9 @@ const LEANING: Plane = (Point3::new(0.0, 0.0, 1.0), Vec3::new(0.2, 0.3, 1.0));
 /// Through the frusta's corner ring, a vertex on each corner edge.
 const AT_THE_RING: Plane = (Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0));
 
+/// Through the corner (1, 1, 0), which the loft's walls and floor share.
+const AT_A_CORNER: Plane = (Point3::new(1.0, 1.0, 0.0), Vec3::new(1.0, 1.0, 1.0));
+
 fn split(body: &AtRestBody<f64>, (at, n): Plane) -> Result<SplitResult<f64>, SplitError> {
     topo::split(body, &topo::test_support::split_plane(at, n, tol()), tol())
 }
@@ -296,7 +299,7 @@ fn a_barrel_cut_across_shares_its_cut_and_keeps_its_walls() {
                 geom_brep::EdgeDescription::Intersection {
                     selector: geom_brep::CurveSelector::Witness(at),
                     ..
-                } => (*at - c.mid_point()).norm() == 0.0,
+                } => at.same_bits(c.mid_point()),
                 _ => false,
             })
             .count();
@@ -337,6 +340,15 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
     for half in halves(FRUSTA, AT_THE_RING) {
         assert_eq!(half.faces().count(), 6, "a frustum");
     }
+}
+
+/// A plane through a corner cuts the two walls that meet there and touches
+/// others at the corner alone, whose section with it is that point of
+/// their charts: nothing of it is cut along.
+#[test]
+fn a_loft_cut_through_a_corner_is_two_halves() {
+    halves(FRUSTA, AT_A_CORNER);
+    halves(BARREL, AT_A_CORNER);
 }
 
 /// A round loft cut across: the section is one closed curve on the two
@@ -398,7 +410,7 @@ fn the_cuts_that_refuse_do_so_by_name() {
         matches!(
             got,
             Err(SplitError::Reduce(SplitReduceError::WallSection {
-                why: WallSectionFault::Carry(_),
+                why: WallSectionFault::InnerLoop,
                 ..
             }))
         ),
@@ -420,6 +432,24 @@ fn the_cuts_that_refuse_do_so_by_name() {
             ))
         ),
         "the plane leaves a two-edged sliver above: {:?}",
+        got.err()
+    );
+    let notch = brick::<f64>((0.3, 3.0), (-3.0, 0.2), (1.5, 3.0), tol());
+    let notched =
+        topo::subtract(&FRUSTA.body(), &finished("the notch", notch, tol()), tol()).unwrap();
+    let notched = &notched.body().unwrap().body;
+    let got = split(
+        notched,
+        (Point3::new(1.2, 0.2, 1.5), Vec3::new(0.2, -1.0, 1.0)),
+    );
+    assert!(
+        matches!(
+            got,
+            Err(SplitError::Finish(
+                topo::splitting::SplitFinishError::ConeCornerUnread { .. }
+            ))
+        ),
+        "the plane passes the notch's inner corner on the wall, both runs paired: {:?}",
         got.err()
     );
 }

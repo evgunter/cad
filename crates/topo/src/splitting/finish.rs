@@ -3237,11 +3237,11 @@ fn edge_held<T: Decide>(
             Err(HalfSpaceReading::Point(d.margin))
         }
         Ok(d) if PlaneSide::of_sign(d.sign) == side => Ok(true),
-        _ if spline
-            && ends_on
-            && !super::classify::reach_not_across(reach(), plane, side, band) =>
-        {
-            Err(HalfSpaceReading::Unvouched)
+        _ if spline && ends_on => {
+            match super::classify::reach_not_across(reach(), plane, side, band) {
+                Ok(true) => Ok(false),
+                Ok(false) | Err(_) => Err(HalfSpaceReading::Unvouched),
+            }
         }
         _ => Ok(false),
     }

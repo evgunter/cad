@@ -341,6 +341,31 @@ fn the_same_solid_cut_on_the_seam_finishes() {
     assert_eq!(validate_geometric(&tube(0.0, 0.5), tol()), Ok(()));
 }
 
+/// **A plane across a wall closed on itself refuses the split by name.**
+/// The section is a loop about the wall, listed as one curve whose two ends
+/// meet at the seam, and an arc is paired inside one run of its parameter.
+///
+/// *Breaks if* a face's crossings are paired without asking that each arc
+/// that leaves one ends at the next.
+#[test]
+fn a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name() {
+    use topo::splitting::{SplitError, SplitReduceError, WallSectionFault};
+    let body = topo::finish(topo::Built::of(tube(0.0, 0.5)), tol()).unwrap();
+    let plane = topo::test_support::split_plane(Point3::new(0.0, 0.0, 0.3), Vec3::unit_z(), tol());
+    let got = topo::split(&body, &plane, tol());
+    assert!(
+        matches!(
+            got,
+            Err(SplitError::Reduce(SplitReduceError::WallSection {
+                why: WallSectionFault::Unpaired,
+                ..
+            }))
+        ),
+        "{:?}",
+        got.err()
+    );
+}
+
 /// The rim over `[a, b]` in the knot domain, at `v = 0` or `1`: the wall's
 /// own boundary row and the iso image it is, on the net closed in `axis`.
 fn iso_rim(key: SurfaceKey, axis: ChartAxis, (a, b): (f64, f64), z: f64) -> EdgeCurveSpec<f64> {

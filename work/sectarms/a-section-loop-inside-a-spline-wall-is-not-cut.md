@@ -12,13 +12,11 @@ A round loft (radii 1, 1.4, 1 at z = 0, 1, 2, degree 2) cut by
 `x + y = 1.838`, near its belly, at ε 1e-9: the section is one closed
 curve inside one wall and meets none of its edges.
 
-- The split refuses `SplitReduceError::WallSection { why:
-  Carry(Refused(Unminted(ChartLoop))) }`: the section value mints no seat
-  for a loop closed inside the chart.
+- The split refuses `SplitReduceError::WallSection { why: InnerLoop }`
+  (`splitting::wall_runs`), since no null edge starts the loop.
 - The boolean refuses `FallbackExtentUnsupported`, "a closed loop interior
   to both faces, … cutting it in is not built".
 
-Were the loop carried, the split would refuse it by
-`WallSectionFault::InnerLoop` (`splitting::wall_runs`), since no null edge
-starts it: a loop a face's boundary does not meet is cut in as a new ring,
-which neither engine does for a spline wall.
+A loop a face's boundary does not meet is cut in as a new ring, which
+neither engine does for a spline wall. The section value also mints no
+carrier for one yet (`CarryRefusal::Unminted(NoCarrier::ChartLoop)`).

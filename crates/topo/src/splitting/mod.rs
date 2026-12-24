@@ -393,7 +393,7 @@ pub struct SplitReduction<T: Real> {
     pub(crate) section_germs: SecondaryMap<HalfEdgeKey, Vec3<T>>,
     /// The arc of the section each null-edge half on a spline wall leaves
     /// along, and the half that ends it ([`wall_runs`]).
-    pub(crate) wall_runs: wall_runs::WallRuns<T>,
+    pub(in crate::splitting) wall_runs: wall_runs::WallRuns<T>,
     /// The pinches the ON verdicts decided, in ON-vertex order, keyed in
     /// the operand ([`crate::coincidence`]).
     pub coincidences: ReducedRows,

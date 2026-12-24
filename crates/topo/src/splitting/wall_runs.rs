@@ -22,18 +22,33 @@
 //! the arc arriving before the arc leaving: a germ points into its
 //! sector, so no arc between them has no length.
 //!
-//! # Components no crossing stands on
+//! A component's parameter does not run past its ends, so an arc that
+//! crosses the seam of a wall closed on itself has no next half and
+//! refuses ([`WallSectionFault::Unpaired`]). *Not yet*: the section lists a
+//! loop about such a wall as a curve with two ends at the seam, and the
+//! boolean refuses it too
+//! (`work/sectarms/every-driven-boolean-on-a-closed-spline-wall-refuses.md`).
 //!
-//! A component with no crossing of a face on it meets the face's boundary
-//! nowhere transversally, so it lies whole inside the face, outside it,
-//! or along edges of it that lie in the plane. Inside, the section has a
-//! loop no null edge is minted for, and the split would leave the wall
-//! uncut: it refuses ([`WallSectionFault::InnerLoop`]). One witness point
-//! of the component, placed in the face, says which.
+//! # Loops no crossing stands on
+//!
+//! On a body whose edges lie on its walls, a component inside a face that
+//! is no loop leaves the face through its boundary, so a crossing of the
+//! face stands on it. A loop with no
+//! crossing of a face on it lies whole inside the face or outside it.
+//! Inside, the section has a loop no null edge is minted for, and the
+//! split would leave the wall uncut: it refuses
+//! ([`WallSectionFault::InnerLoop`]). One witness point of the loop,
+//! placed in the face, says which. A loop of arcs joined at nodes passes
+//! through its nodes, and a node inside a face refuses alike
+//! ([`WallSectionFault::Node`]).
+//!
+//! A wall surface no crossing stands on is asked for its loops alone, off
+//! the section's classification, so a wall the plane only touches at a
+//! corner carries nothing.
 
 use std::collections::BTreeMap;
 
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Point3, Real, Sign, Vec3};
 use slotmap::SecondaryMap;
 
 use super::join::SplitJoinRead;
@@ -43,7 +58,7 @@ use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
 use crate::geometry::SurfaceKey;
 use geom_brep::recourse::read_at;
-use geom_brep::{CarriedComponent, CarriedSection, PairSection, SectionNode};
+use geom_brep::{CarriedComponent, CarriedSection, ComponentShape, PairSection, SectionNode};
 
 /// Why the section of a spline wall could not be cut along.
 #[derive(Clone, Debug)]
@@ -114,8 +129,8 @@ impl WallSectionFault {
 
 /// One component of a wall's section, as the join cuts chords from it.
 #[derive(Debug)]
-pub(super) struct SeatedRun<T: Real> {
-    /// The component, seated at the least foot of a crossing on it.
+pub(super) struct CarriedRun<T: Real> {
+    /// The component.
     pub(super) component: CarriedComponent<T>,
     /// The section's own scale ([`CarriedSection::lever`]).
     pub(super) lever: geom_core::Lever<T>,
@@ -124,7 +139,7 @@ pub(super) struct SeatedRun<T: Real> {
 }
 
 /// A null-edge half's arc: the half that ends it, and the component both
-/// stand on, an index of [`WallRuns::seated`].
+/// stand on, an index of [`WallRuns::carried`].
 #[derive(Clone, Copy, Debug)]
 struct Run {
     partner: HalfEdgeKey,
@@ -133,15 +148,15 @@ struct Run {
 
 /// **The runs of a reduction** (module docs).
 #[derive(Debug)]
-pub(crate) struct WallRuns<T: Real> {
-    seated: Vec<SeatedRun<T>>,
+pub(in crate::splitting) struct WallRuns<T: Real> {
+    carried: Vec<CarriedRun<T>>,
     runs: SecondaryMap<HalfEdgeKey, Run>,
 }
 
 impl<T: Real> Default for WallRuns<T> {
     fn default() -> Self {
         Self {
-            seated: Vec::new(),
+            carried: Vec::new(),
             runs: SecondaryMap::new(),
         }
     }
@@ -155,9 +170,9 @@ impl<T: Real> WallRuns<T> {
 
     /// The component the arc between `a` and `b` runs along; `None` where
     /// they are not one arc's two halves.
-    pub(super) fn between(&self, a: HalfEdgeKey, b: HalfEdgeKey) -> Option<&SeatedRun<T>> {
+    pub(super) fn between(&self, a: HalfEdgeKey, b: HalfEdgeKey) -> Option<&CarriedRun<T>> {
         let run = self.runs.get(a).filter(|run| run.partner == b)?;
-        Some(&self.seated[run.component])
+        Some(&self.carried[run.component])
     }
 }
 
@@ -280,7 +295,21 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
     let refuse = |face, why| SplitReduceError::WallSection { face, why };
     let whole = |why| refuse(faces[0], why);
     let wall = body.proven_face(faces[0]).expect_described();
-    let (section, carried) = carried_section(&plane.surface(), wall, band).map_err(whole)?;
+    let classified = classified(&plane.surface(), wall, band).map_err(whole)?;
+    if !faces.iter().any(|&f| on_walls.contains_key(f)) {
+        let geom_brep::Components::Counted(listed) = classified.components() else {
+            // Every component is open, its ends on the chart's sides.
+            return Ok(());
+        };
+        for &face in faces {
+            for loop_ in listed.iter().filter(|c| c.shape == ComponentShape::Loop) {
+                clear_of(body, face, loop_.witness, band).map_err(|why| refuse(face, why))?;
+            }
+            nodes_clear(body, face, classified.nodes(), band).map_err(|why| refuse(face, why))?;
+        }
+        return Ok(());
+    }
+    let carried = carried(&classified, band).map_err(whole)?;
     let mut feet: Vec<Vec<Foot<T>>> = Vec::with_capacity(faces.len());
     for &face in faces {
         let crossings = on_walls.get(face).map_or(&[][..], Vec::as_slice);
@@ -292,37 +321,30 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
                 .map_err(|why| refuse(face, why))?,
         );
     }
-    // A closed component is opened at the least foot of any crossing of
-    // the surface's faces on it, so no arc straddles the seat.
-    let mut seats: BTreeMap<usize, T> = BTreeMap::new();
-    for foot in feet.iter().flatten() {
-        seats
-            .entry(foot.component)
-            .and_modify(|seat| *seat = seat.min(foot.t))
-            .or_insert(foot.t);
-    }
     let mut index = BTreeMap::new();
-    for (&k, &at) in &seats {
-        let component = section
-            .seat(&carried.components()[k], at)
-            .map_err(|e| whole(WallSectionFault::Carry(e)))?;
-        index.insert(k, out.seated.len());
-        out.seated.push(SeatedRun {
-            component,
-            lever: carried.lever(),
-            nodes: carried.nodes().to_vec(),
+    for foot in feet.iter().flatten() {
+        index.entry(foot.component).or_insert_with(|| {
+            out.carried.push(CarriedRun {
+                component: carried.components()[foot.component].clone(),
+                lever: carried.lever(),
+                nodes: carried.nodes().to_vec(),
+            });
+            out.carried.len() - 1
         });
     }
     for (&face, feet) in faces.iter().zip(&feet) {
         for (k, component) in carried.components().iter().enumerate() {
             let on: Vec<&Foot<T>> = feet.iter().filter(|f| f.component == k).collect();
             if on.is_empty() {
-                clear_of(body, face, component.witness, band).map_err(|why| refuse(face, why))?;
+                if component.closed() {
+                    clear_of(body, face, Some(component.witness), band)
+                        .map_err(|why| refuse(face, why))?;
+                }
                 continue;
             }
             let at = index[&k];
-            for [a, b] in
-                pair_along(&out.seated[at].component, &on, band).map_err(|why| refuse(face, why))?
+            for [a, b] in pair_along(&out.carried[at].component, &on, band)
+                .map_err(|why| refuse(face, why))?
             {
                 for (half, partner) in [(a, b), (b, a)] {
                     out.runs.insert(
@@ -335,36 +357,37 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
         }
-        // Arcs meeting at a node inside the face could close a loop in it
-        // that no witness above names.
-        for node in carried.nodes() {
-            clear_of(body, face, node.point, band)
-                .map_err(|_| refuse(face, WallSectionFault::Node))?;
-        }
+        nodes_clear(body, face, carried.nodes(), band).map_err(|why| refuse(face, why))?;
     }
     Ok(())
 }
 
-/// The plane's section of the spline surface `wall`, listed whole, and
-/// carried.
-fn carried_section<T: Decide + crate::props::AtRestPolicy>(
+/// The plane's section of the spline surface `wall`, classified.
+fn classified<T: Decide + crate::props::AtRestPolicy>(
     plane: &geom::Surface<T>,
     wall: &geom::Surface<T>,
     band: Band,
-) -> Result<(PairSection<T>, CarriedSection<T>), WallSectionFault> {
-    let lane = T::ssi_lane();
-    let classified = match geom_brep::pair_section(plane, wall, None, lane, band) {
-        Ok(geom_brep::SectionRead::Built(section)) => section,
+) -> Result<PairSection<T>, WallSectionFault> {
+    match geom_brep::pair_section(plane, wall, None, T::ssi_lane(), band) {
+        Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
         Ok(geom_brep::SectionRead::Elsewhere(_)) => {
             unreachable!("the section value builds a plane against a spline wall")
         }
-        Err(e) => return Err(WallSectionFault::Section(e)),
-    };
-    let section = classified
+        Err(e) => Err(WallSectionFault::Section(e)),
+    }
+}
+
+/// A classified section listed whole, and carried.
+fn carried<T: Decide + crate::props::AtRestPolicy>(
+    classified: &PairSection<T>,
+    band: Band,
+) -> Result<CarriedSection<T>, WallSectionFault> {
+    let lane = T::ssi_lane();
+    classified
         .read_whole(lane, band)
-        .map_err(WallSectionFault::Section)?;
-    let carried = section.carry(lane, band).map_err(WallSectionFault::Carry)?;
-    Ok((section, carried))
+        .map_err(WallSectionFault::Section)?
+        .carry(lane, band)
+        .map_err(WallSectionFault::Carry)
 }
 
 /// A crossing's place on the carried section, and the way it leaves it.
@@ -403,44 +426,19 @@ fn foot<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// **One face's crossings on one component, paired along it** (module
-/// docs, "Pairing"): `component` is seated, so every foot is read in the
-/// turn its seat starts.
+/// docs, "Pairing").
 fn pair_along<T: Decide>(
     component: &CarriedComponent<T>,
     feet: &[&Foot<T>],
     band: Band,
 ) -> Result<Vec<[HalfEdgeKey; 2]>, WallSectionFault> {
     let undecided = WallSectionFault::Undecided;
-    let turn = component.carrier.period().filter(|_| component.closed());
-    let along: Vec<T> = feet
-        .iter()
-        .map(|f| match turn {
-            Some(turn) => turn.at_or_above(f.t, component.span.0),
-            None => f.t,
-        })
-        .collect();
     // The arc between two feet, at the carrier's speed halfway: its
     // length to second order, and a verdict is close only where the gap
     // is a few bands wide.
     let gap = |a: T, b: T| (a - b) * component.carrier.deriv(geom::mid_param(a, b)).norm();
-    let runs = super::order::sort_along_runs(feet.len(), |a, b| gap(along[a], along[b]), band)
+    let runs = super::order::sort_along_runs(feet.len(), |a, b| gap(feet[a].t, feet[b].t), band)
         .map_err(undecided)?;
-    if let (Some(turn), Some(&first), Some(&last)) = (
-        turn,
-        runs.first().and_then(|r| r.first()),
-        runs.last().and_then(|r| r.last()),
-    ) && runs.len() > 1
-        && crate::validate::decide(
-            SplitJoinRead::LineGap,
-            Margin::of(gap(along[first] + turn.length(), along[last])),
-            band,
-        )
-        .map_err(|e| undecided(e.erased()))?
-            == Sign::Zero
-    {
-        // A crossing at the seat's far end is at the seat.
-        return Err(WallSectionFault::Unpaired);
-    }
     let order: Vec<usize> = runs
         .into_iter()
         .flat_map(|mut run| {
@@ -455,10 +453,10 @@ fn pair_along<T: Decide>(
         if !from.up {
             continue;
         }
-        if k + 1 == n && !component.closed() {
+        let Some(&next) = order.get(k + 1) else {
             return Err(WallSectionFault::Unpaired);
-        }
-        let to = feet[order[(k + 1) % n]];
+        };
+        let to = feet[next];
         if to.up || to.down == from.down {
             return Err(WallSectionFault::Unpaired);
         }
@@ -470,16 +468,18 @@ fn pair_along<T: Decide>(
     Ok(pairs)
 }
 
-/// **Whether `at`, a point of a component no crossing of `face` stands
-/// on, says the component is clear of the face's interior** (module
-/// docs): outside the face, or on an edge of it, which lies in the plane,
-/// since the crossing insertion cut every edge that crosses.
+/// **Whether `at`, a point of a loop no crossing of `face` stands on, says
+/// the loop is clear of the face's interior** (module docs): outside the
+/// face, or on an edge of it, which lies in the plane, since the crossing
+/// insertion cut every edge that crosses. A loop whose classification
+/// names no point of it is not placed.
 fn clear_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    at: Point3<T>,
+    at: Option<Point3<T>>,
     band: Band,
 ) -> Result<(), WallSectionFault> {
+    let at = at.ok_or(WallSectionFault::LoopUnplaced)?;
     match placement_on_carrier(body, face, crate::held::Held::in_band(at), band) {
         Ok((
             CurvedPlacement::Trim(Some(FaceContainment::Out | FaceContainment::OnEdge(_))),
@@ -490,4 +490,17 @@ fn clear_of<T: geom_brep::ScalarLanes>(
         }
         _ => Err(WallSectionFault::LoopUnplaced),
     }
+}
+
+/// Whether every node of the section is clear of `face`'s interior
+/// ([`clear_of`]).
+fn nodes_clear<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    nodes: &[SectionNode<T>],
+    band: Band,
+) -> Result<(), WallSectionFault> {
+    nodes.iter().try_for_each(|node| {
+        clear_of(body, face, Some(node.point), band).map_err(|_| WallSectionFault::Node)
+    })
 }

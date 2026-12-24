@@ -52,8 +52,8 @@ geom_core::decisions! {
 /// axes, so whether a cut clears a face is a fact about the two of
 /// them and not about how the body is turned.
 ///
-/// Every edge carrier passes: the crossing reading answers for each. A face whose surface key, or an edge whose curve
-/// key, does not resolve is a torn body and panics (the operand is a
+/// Every edge carrier passes: the crossing reading answers for each. A
+/// face whose surface key, or an edge whose curve key, does not resolve is a torn body and panics (the operand is a
 /// public body, at rest), and so does a null edge: every door that
 /// reaches here holds its body tier-2 clean first (a finished operand,
 /// or a test-support door's own read), and tier 2 refuses one.
@@ -159,28 +159,30 @@ pub(super) fn reach_clears_on<T: Decide>(
     })
 }
 
-/// Whether a reach is not decided across the plane from `side`: in the
-/// band is no evidence of material across. No reach, or a poison one,
-/// answers `false`.
+/// Whether a reach is decided not to run across the plane from `side`,
+/// wholly there or on the plane. No reach, or a poison one, answers
+/// `false`.
+///
+/// # Errors
+///
+/// The reading's own escalation, where the band cannot tell.
 pub(super) fn reach_not_across<T: Decide>(
     reach: Option<(T, T)>,
     plane: &SplitPlane<T>,
     side: PlaneSide,
     band: Band,
-) -> bool {
+) -> Result<bool, geom_core::Escalation<SplitClassifyRead>> {
     let pad = crate::boxes::sweep_pad_width(band).at::<T>();
     let gap = reach_gaps(reach, plane, band).and_then(|(above, below)| match side {
         PlaneSide::Above => Some(above + pad),
         PlaneSide::Below => Some(below + pad),
         PlaneSide::On => None,
     });
-    gap.is_some_and(|gap| {
-        !gap.is_poison()
-            && !matches!(
-                decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
-                Ok(Sign::Negative)
-            )
-    })
+    let Some(gap) = gap.filter(|gap| !gap.is_poison()) else {
+        return Ok(false);
+    };
+    let sign = decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band)?;
+    Ok(sign != Sign::Negative)
 }
 
 /// A reach's gaps from the plane above and below it, each less the
