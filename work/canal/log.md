@@ -208,3 +208,9 @@ at which its feet meet, and the size that a stop states are wrong.
 PR 10369 (the coaxial arms): the fix pass is in, every finding taken or
 argued. Main is merged into it, the hosted gate runs, and the reviewer
 confirms M1 and M2 on 648657ab26f.
+
+The tee's cap is not the carve's: with only the end circles filleted, and
+none of the carve's commits, the same cap refuses. Filed on TESSLANE
+(`a-filleted-rods-flat-cap-holds-its-closing-point-twice-and-does-not-mesh`,
+on canal/carve). Its cure is a small unit that CANAL offers to take, since
+the tee needs it and TESSLANE has no orchestrator in session.
