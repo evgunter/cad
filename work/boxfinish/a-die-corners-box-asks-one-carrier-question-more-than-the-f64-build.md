@@ -24,3 +24,11 @@ would one that asks as many edges as its window meets.
 
 **Done** when the two records are equal, or the reader that asks records
 one answer for both.
+
+- 2026-12-24 — **On the pair walk's branch (PR 10503) none of these leaves
+  parts** (ATTEMPTS). `die_pips`, one variable at ±1e-6, one leaf: variables 1
+  and 3 certify, 0 and 2 stop undecided at the subtract, and 0 the same at
+  ±1e-4. The entry this row names was not traced, so what a leaf does once 0
+  and 2 decide is not known. The document's one leaf that parts is variable 15
+  at ±1e-3, for another reason:
+  `an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing`.
