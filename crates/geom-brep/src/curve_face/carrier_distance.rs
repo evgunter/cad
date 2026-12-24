@@ -681,7 +681,7 @@ impl<T: Decide> ConeLine<T> {
     ) -> Between {
         let side = |t: T| {
             let height = Margin::of(self.height_at(t));
-            k_stats::choose_at(EndRunRead::Apex, height, "F70", band)
+            k_stats::steer_at(EndRunRead::Apex, height, "F70", band)
         };
         match (side(run.root), side(run.end)) {
             (k_stats::Pick::Positive, k_stats::Pick::Positive) => {

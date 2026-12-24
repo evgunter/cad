@@ -12,6 +12,7 @@
 //!   a hundred units out and mirrored across a generic plane, and built
 //!   off the dyadic grid, at `f64`; at `Interval` the cavity is not built
 //!   (the shell refuses), pinned;
+//! - a cavity whose cap cuts a long hyperbola builds;
 //! - the whole hollow holds, an outer plane face and the cavity's cone,
 //!   which share no cell, among its pairs.
 
@@ -225,6 +226,31 @@ fn embedding<T: Scalar>(body: &topo::AtRestBody<T>, faces: Vec<FaceKey>) -> Embe
         },
     )
     .verdict
+}
+
+/// **A frustum far wider at its base than at its top hollows**, its
+/// cavity's cap cutting the cone in a long hyperbola: an edge whose curve
+/// has no knot inside it, which a finished body asks of every edge. Red
+/// where a long hyperbola is built of more than one span: the finish then
+/// refuses the hollow as a kernel defect.
+#[test]
+fn a_frustum_ten_times_as_wide_at_its_base_hollows() {
+    let c = Cavity {
+        r1: 0.1,
+        t: 0.02,
+        ..FRUSTUM
+    };
+    let body = c.hollow::<f64>();
+    let inside: Vec<usize> = body
+        .edges()
+        .filter_map(
+            |(_, e)| match body.get_curve_geom(e.curve)?.certified()?.carrier() {
+                geom::Curve3::Nurbs(n) => Some(n.knot_values().breakpoints().count() - 2),
+                _ => None,
+            },
+        )
+        .collect();
+    assert_eq!(inside, [0, 0], "two hyperbolas, no knot inside either");
 }
 
 /// The cap and cone across each hyperbola of `c`'s cavity, asked alone,

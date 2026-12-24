@@ -259,11 +259,11 @@ geom_core::decisions! {
 
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
-/// and the escalation. A heuristic's choice ([`k_stats::choose`], ledger
+/// and the escalation. A heuristic's choice ([`k_stats::steer`], ledger
 /// row F37), not a `<`: either answer is sound, since a kept piece only
 /// widens the window. **At a tie the piece is kept**.
 pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
-    match k_stats::choose(SpanRead::WindowHalve, Margin::of(piece - reach), "F37") {
+    match k_stats::steer(SpanRead::WindowHalve, Margin::of(piece - reach), "F37") {
         k_stats::Pick::Positive => true,
         k_stats::Pick::Negative | k_stats::Pick::Tie => false,
     }

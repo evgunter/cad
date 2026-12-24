@@ -116,7 +116,7 @@ use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, proved, straddle,
+    Answer, Answered, AttemptEnd, Pick, Says, decide, decide_reported, proved, steer, straddle,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
@@ -422,14 +422,14 @@ fn surely<N: geom_core::decision::Names, T: Decide>(
 /// along the carrier is dropped. A polished parameter is read, never
 /// trusted, so the bound can lose a meeting's foot but never invent one.
 ///
-/// A heuristic's choice ([`geom_core::k_stats::choose`], ledger row F35),
+/// A heuristic's choice ([`geom_core::k_stats::steer`], ledger row F35),
 /// not a `<`, because an enclosure that straddles it is neither taken nor
 /// dropped by a `<`. **At a tie the step is dropped**: sound for the
 /// reason above. A dropped step leaves the point unpolished, and the
 /// window read at it (module docs) prunes only where its premise is proved,
 /// so an unproved premise escalates the Off rather than losing a meeting.
 fn step_taken<T: Decide>(moved: T, slack: T) -> bool {
-    match choose(
+    match steer(
         PairWalkRead::PolishStep,
         Margin::of(slack * T::from_f64(16.0) - moved),
         "F35",
@@ -790,7 +790,7 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
     // A choice between two sound places, the ends' parameters: either
     // anchors a window the pair's own readings decide, and the ring and
     // the window refuse what a far anchor leaves undecided.
-    let nearer_first = choose(
+    let nearer_first = steer(
         PairWalkRead::NearerEnd,
         Margin::of((u - t1).abs() - (u - t0).abs()),
         "F46",

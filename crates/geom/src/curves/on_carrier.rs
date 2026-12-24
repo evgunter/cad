@@ -125,8 +125,8 @@ use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Step, bisect};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered, choose,
-    decide_reported, one_sided, prove_one_sided, read_in_turn_with, straddle,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
+    decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
 };
 use geom_core::solved::decide_lengthened;
 use geom_core::spline::SpanLocate as _;
@@ -1825,17 +1825,17 @@ fn at_a_point<T: Decide>(t: T) -> T {
 /// heuristic's choice as [`smaller`] is: two gaps within the zero are one
 /// distance, however they round.
 fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
-    choose(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
+    steer(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
 }
 
 /// Whether `a` is decided smaller than `b`: a heuristic's choice
-/// ([`geom_core::k_stats::choose`], ledger row F32). **At a tie the
+/// ([`geom_core::k_stats::steer`], ledger row F32). **At a tie the
 /// candidate already held is kept** (`a` is not smaller): sound because
 /// the pick can lie on another branch of a spline, and no reader rests on
 /// which, since a foot's parameter is read only where something
 /// certifies it ([`OnCarrier::On`], [`Foot::nearest`]).
 fn smaller<T: Decide>(a: T, b: T) -> bool {
-    match choose(FootRead::Nearer, Margin::of(b - a), "F32") {
+    match steer(FootRead::Nearer, Margin::of(b - a), "F32") {
         Pick::Positive => true,
         Pick::Negative | Pick::Tie => false,
     }

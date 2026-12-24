@@ -4922,7 +4922,7 @@ impl<T: Decide> CarriedComponent<T> {
         // Either place is read by `foot_along`, so which one is no reading.
         let pick = foot.read_by(|at, along| {
             let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
-            geom_core::k_stats::choose(
+            geom_core::k_stats::steer(
                 SectionSiteRead::SiteFootWindow,
                 Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
                     -window

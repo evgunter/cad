@@ -397,7 +397,7 @@ impl<T: Decide> Stored<T> {
     /// one that [`Self::until`] drops, since the end is a point off on the
     /// way to it: the part leaves out only what its reader would. The
     /// readings are therefore a choice, off every record of the node, the
-    /// symbolic one too (`k_stats::trial`, ledger row F60), and one left
+    /// symbolic one too (`k_stats::trial`, ledger row F72), and one left
     /// undecided ends nothing. Nor are they samples of the K
     /// statistics: how near the band one falls is set by the doubling, not by
     /// the model.

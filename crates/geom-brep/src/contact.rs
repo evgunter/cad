@@ -2099,12 +2099,12 @@ fn runs_over<T: Real>(breaks: &[T], speeds: &[T], (u0, u1): (T, T)) -> Vec<T> {
 
 /// **Whether a stretch `x` metres long at an end of the edge is read for
 /// itself**: everywhere but where it is shown within the band. A choice
-/// ([`geom_core::k_stats::choose`], ledger row F68), since both answers are
+/// ([`geom_core::k_stats::steer`], ledger row F68), since both answers are
 /// sound where it is ([`spans_within`]); a tie reads it.
 fn kept<T: Decide>(x: T, band: Band) -> bool {
     use geom_core::k_stats::Pick;
     let over = Margin::of(x - band.zero_width().at());
-    match geom_core::k_stats::choose(ContactRead::RowSpanKept, over, "F68") {
+    match geom_core::k_stats::steer(ContactRead::RowSpanKept, over, "F68") {
         Pick::Positive | Pick::Tie => true,
         Pick::Negative => false,
     }

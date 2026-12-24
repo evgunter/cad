@@ -7510,7 +7510,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// The `Bulge` mode's arc: the mode's one conversion,
     /// [`crate::bulge_leg`], on the chord from the tip. The bulge is the
     /// authored datum, so its turn is the bulge's own sign as a literal
-    /// ([`seg::literal_sign`]). What is decided here is that sign and
+    /// ([`seg::turn_of_bulge`]). What is decided here is that sign and
     /// nothing else: whether a bulge is too flat to be an arc is the
     /// gates' downstream of the stored leg.
     ///
@@ -7544,15 +7544,10 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         if crate::is_exact_zero(bulge) {
             return Ok(None);
         }
-        let Some(turn) = seg::literal_sign(bulge) else {
-            return Err(
-                match geom_core::k_stats::prove(Gate::PathArcBulge, Margin::of(bulge)) {
-                    Err(source) => PathError::escalated(source),
-                    Ok(_) => PathError::DegenerateArcSpec {
-                        value: authored_ratio(bulge),
-                    },
-                },
-            );
+        let Some(turn) = seg::turn_of_bulge(bulge).map_err(PathError::escalated)? else {
+            return Err(PathError::DegenerateArcSpec {
+                value: authored_ratio(bulge),
+            });
         };
         Ok(crate::bulge_leg(at, end, bulge, turn).map(BuiltArc::authored_as_bulge))
     }

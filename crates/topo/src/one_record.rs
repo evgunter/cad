@@ -362,7 +362,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     ra > rb
         || (ra == rb
             && ra < 3
-            && geom_core::k_stats::choose(
+            && geom_core::k_stats::steer(
                 OneRecordRead::WorstCell,
                 geom_core::Margin::of(a.2 - b.2),
                 "F50",

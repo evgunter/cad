@@ -369,9 +369,9 @@ impl<T: Decide> Period<T> {
     /// stop**: the two distances are then one, so the margin is as much the
     /// stop's.
     pub fn start_is_nearer(self, t: T, (lo, hi): (T, T)) -> bool {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, steer};
         let by = ((t - self.length()) - lo) - (hi - t);
-        choose(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
+        steer(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
     }
 
     /// **A branch, decided as structure**: the whole number of periods
@@ -672,10 +672,10 @@ impl<T: Decide> Period<T> {
     /// `profile::sugar::swept`, which folds a turn's fraction instead.
     #[must_use]
     pub fn run_from(self, from: T, to: T) -> T {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, respell};
         let n = self.near(to, from);
         let (ahead, behind) = (n - from, n + self.length() - from);
-        match choose(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
+        match respell(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
             Pick::Positive => ahead,
             Pick::Negative => behind,
             // A point on `from` runs nothing. An enclosure astride it holds
@@ -697,11 +697,11 @@ impl<T: Decide> Period<T> {
     /// lifts to a value that rounds onto `a + length`; closed at `a`, that
     /// is the excluded end, and a point copy reads `a` instead.
     fn in_window(self, t: T, a: T, closed: Closed) -> T {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, respell};
         let n = self.near(t, a);
         let lift = match (
             closed,
-            choose(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
+            respell(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
         ) {
             (Closed::Upper, Pick::Positive) | (Closed::Lower, Pick::Positive | Pick::Tie) => false,
             (Closed::Upper, Pick::Negative | Pick::Tie) | (Closed::Lower, Pick::Negative) => true,
@@ -716,7 +716,7 @@ impl<T: Decide> Period<T> {
         match closed {
             Closed::Lower
                 if lifted.point_value().is_some()
-                    && choose(
+                    && respell(
                         PeriodRow::WindowOpenEnd,
                         Margin::of(lifted - open_end),
                         "F31",
