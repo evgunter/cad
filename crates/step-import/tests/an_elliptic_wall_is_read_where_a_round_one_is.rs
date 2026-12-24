@@ -40,6 +40,36 @@ fn a_void_pinched_on_its_blocks_side_is_refused() {
     }
 }
 
+/// The body with its void's axis at `y`, in a file read to the run's ε.
+fn void_at(text: &str, y: f64) -> String {
+    let eps = Tol::witness().eps();
+    let moved = text.replace(", 2.0, ", &format!(", {y:?}, ")).replace(
+        "LENGTH_MEASURE(1.E-09)",
+        &format!("LENGTH_MEASURE({eps:E})"),
+    );
+    assert_ne!(moved, text, "the fixture states the void's axis at 2");
+    moved
+}
+
+/// **A void a hair short of its block's side is refused as undecided, and
+/// one clear of it imports.**
+#[test]
+fn a_void_a_hair_short_of_its_blocks_side_is_undecided() {
+    let eps = Tol::witness().eps();
+    for (what, text) in [
+        ("round", file!("void_tangent_round")),
+        ("oval", file!("void_tangent_oval")),
+    ] {
+        assert!(
+            import(&void_at(text, 2.0 - 3.0 * eps)).is_err(),
+            "{what}: 3 ε"
+        );
+        if let Err(e) = import(&void_at(text, 2.0 - 1e3 * eps)) {
+            panic!("{what}: 1000 ε clear: {e}");
+        }
+    }
+}
+
 /// **A plug's side that runs on past the bore it left is an overlap**, and
 /// one that ends on the bore rests in it.
 ///
@@ -134,17 +164,33 @@ fn plugged(bore: &str, plug: &str, x: f64) -> Vec<ValidationError> {
 }
 
 /// **A flat side joins a half ellipse smoothly at import** as it does a
-/// half circle: the slot of a slanted cutter.
-///
-/// `geom_brep::tangent_locus` has no arm for the pair, so the importer says
-/// that the tangency has "no closed-form locus". It is a ruling
-/// (`PlaneEllipticSection::TangentLine`).
+/// half circle, the slot of a slanted cutter; and the slot's own export
+/// imports as the same body.
 #[test]
-fn a_slot_with_oval_ends_imports() {
+fn a_slot_with_oval_ends_imports_and_round_trips() {
+    let tol = Tol::witness();
+    let volume = |body: &AtRestBody<f64>| {
+        let at = topo::test_support::pinned_resolution(tol);
+        let read = topo::mass_properties(body, tol, at).expect("a measured slot");
+        read.enclosure.volume
+    };
     for (what, text) in [("round", file!("slot_round")), ("oval", file!("slot_oval"))] {
-        if let Err(e) = import(text) {
-            panic!("{what}: {e}");
-        }
+        let slot = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let written = step_export::step_string(&slot, &step_export::StepOptions::default(), tol)
+            .unwrap_or_else(|e| panic!("{what}: exports: {e}"));
+        let back = import(&written).unwrap_or_else(|e| panic!("{what}: comes back: {e}"));
+        let kinds = |body: &AtRestBody<f64>| {
+            let kind = |(_, f): (_, &topo::Face)| body.get_surface(f.surface).unwrap().kind();
+            let mut kinds: Vec<_> = body.faces().map(kind).collect();
+            kinds.sort_by_key(|k| k.name());
+            kinds
+        };
+        assert_eq!(kinds(&back), kinds(&slot), "{what}");
+        let (one, two) = (volume(&slot), volume(&back));
+        assert!(
+            (one / two - 1.0).abs() < 1e-12,
+            "{what}: {one} against {two}"
+        );
     }
 }
 

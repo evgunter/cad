@@ -128,12 +128,6 @@ geom_core::decisions! {
         EllipseNappe,
         /// An ellipse arc lies on the cone over its whole span.
         EllipseOnCone,
-        /// An ellipse arc's span runs forward.
-        EllipseSpanForward,
-        /// An ellipse arc's span is at most a turn.
-        EllipseSpanWinding,
-        /// An ellipse arc's two bounds decide its turn apart.
-        EllipseSpanWindingStraddle,
         /// Which way the loops that bound a ringed face wind.
         OuterSide,
         /// The apex's vertices of a pinched loop are one point.
@@ -252,6 +246,12 @@ geom_core::decisions! {
         AreaSide,
         /// Which way a hole winds.
         RingWinding,
+        /// An ellipse arc's span runs forward.
+        EllipseSpanForward,
+        /// An ellipse arc's span is at most a turn.
+        EllipseSpanWinding,
+        /// An ellipse arc's two bounds decide its turn apart.
+        EllipseSpanWindingStraddle,
     }
 }
 
@@ -3619,7 +3619,7 @@ fn radial_sag<T: Real>(q0: Vec3<T>, q1: Vec3<T>) -> T {
 /// on a cone is a coaxial section, so its span is a rim's and is decided
 /// under the rim's names at its own radius ([`require_rim_span`]). An
 /// ellipse arc is no rim: its span is decided under its own names,
-/// `ConeFaceRead::EllipseSpanForward` / `ConeFaceRead::EllipseSpanWinding`,
+/// `FaceRead::EllipseSpanForward` / `FaceRead::EllipseSpanWinding`,
 /// at certification's ellipse rates (the speed floor forward, and the inf
 /// and sup over the turn's defect for the turn), refusing as
 /// [`PropsError::ConeLoop`].
@@ -3655,7 +3655,7 @@ pub(super) fn require_ellipse_span<T: Decide>(
     let Some(floor) = geom::carrier_speed::speed_floor(&e.carrier) else {
         unreachable!("`speed_floor` answers an ellipse")
     };
-    let rows = crate::rows::PROPS_CONE_ELLIPSE_SPAN_WINDING;
+    let rows = crate::rows::PROPS_ELLIPSE_SPAN_WINDING;
     require_span_within_period(
         (e.t0, e.t1),
         floor,
@@ -3663,7 +3663,7 @@ pub(super) fn require_ellipse_span<T: Decide>(
             let rate = geom::carrier_speed::turn_defect_rate(&e.carrier, e.t0, extent);
             (rate, rows)
         },
-        ConeFaceRead::EllipseSpanForward,
+        FaceRead::EllipseSpanForward,
         band,
         refuse,
     )
@@ -6172,12 +6172,12 @@ fn require_circle_span<N: geom_core::decision::Names, T: Decide>(
 /// * a meridian, through [`require_meridian_span`];
 /// * a rim of any kind, and every circle the cone reads, through
 ///   [`require_rim_span`];
-/// * every ellipse arc the cone reads, forward at certification's speed
+/// * every ellipse arc the cone and the elliptic cylinder read, forward at certification's speed
 ///   floor and turned between it and the sup over the turn's defect,
-///   `ConeFaceRead::EllipseSpanForward` /
-///   `ConeFaceRead::EllipseSpanWinding` (straddle
-///   `ConeFaceRead::EllipseSpanWindingStraddle`), refusing as
-///   [`PropsError::ConeLoop`] ([`require_cone_conic_spans`]);
+///   `FaceRead::EllipseSpanForward` /
+///   `FaceRead::EllipseSpanWinding` (straddle
+///   `FaceRead::EllipseSpanWindingStraddle`), refusing in each
+///   kind's own variant ([`require_ellipse_span`]);
 /// * every arc of the sphere's flux lane ([`sphere_loop`]) at the arc's
 ///   own radius, `SphereFaceRead::ArcSpanForward` /
 ///   `SphereFaceRead::ArcSpanWinding`, refusing as

@@ -239,7 +239,10 @@ fn a_patch_measures_at_an_enclosure_and_at_a_symbol() {
                 let got = wall.measure(&[wall.patch(cuts, span)]).expect("a patch");
                 for (got, want) in [(got.flux, flux), (got.area, area)] {
                     let ends = got.ends().expect("a real reading");
-                    assert!(ends.lo() - 1e-10 <= want && want <= ends.hi() + 1e-10);
+                    assert!(
+                        ends.lo() <= want && want <= ends.hi(),
+                        "{ends:?} misses {want}"
+                    );
                     assert!(ends.hi() - ends.lo() < 1e-10, "{got:?}");
                 }
             }
@@ -269,7 +272,10 @@ fn a_wall_anchored_on_its_axis_measures_at_an_enclosure() {
         let (flux, area) = oracle((a, b), cuts, span);
         for (got, want) in [(got.flux, flux), (got.area, area)] {
             let ends = got.ends().expect("a real reading");
-            assert!(ends.lo() - 1e-10 <= want && want <= ends.hi() + 1e-10);
+            assert!(
+                ends.lo() <= want && want <= ends.hi(),
+                "{ends:?} misses {want}"
+            );
             assert!(ends.hi() - ends.lo() < 1e-10, "{got:?}");
         }
     }

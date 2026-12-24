@@ -586,3 +586,51 @@ fn a_point_beside_a_walls_edge_is_read_on_the_wall() {
         );
     }
 }
+
+/// **Two posts on one elliptic wall whose stretches of it overlap are
+/// refused**, as two on one round wall are: the wall's faces are one
+/// carrier facing one way, and nothing else of the two bodies meets.
+#[test]
+fn two_posts_sharing_a_stretch_of_wall_are_refused() {
+    let tol = Tol::witness();
+    for b in [1.25, 2.0] {
+        let tall = Post {
+            b,
+            h: 5.0,
+            rise: 0.0,
+            ..POST
+        };
+        let body = import(&tall.step(Swept::Section)).expect("a post");
+        let along = |d: f64| turned([0.0, 0.0, d]);
+        for (d, clear) in [(2.0, false), (7.0, true)] {
+            let motion = geom_core::RigidMotion::translation(along(d)).expect("a shift");
+            let other = topo::transform_rigid(&body, &motion).expect("a moved post");
+            let mut pair: topo::Body<f64> = (*body).clone();
+            topo::graft_disjoint(&mut pair, &other).expect("two arenas");
+            let got = topo::validate_pseudomanifold(&pair, &topo::ContactRecords::default(), tol);
+            assert_eq!(got.is_ok(), clear, "b = {b}, {d} along: {got:?}");
+        }
+    }
+}
+
+/// **A wall stated inside out is refused**, elliptic as round: its two
+/// faces' senses turned against their loops.
+#[test]
+fn a_wall_stated_inside_out_is_refused() {
+    for b in [1.25, 2.0] {
+        let text = Post { b, ..POST }.step(Swept::Section);
+        let wall = text
+            .lines()
+            .find(|l| l.contains("SURFACE_OF_LINEAR_EXTRUSION("))
+            .and_then(|l| l.split(" =").next())
+            .expect("a wall")
+            .to_owned();
+        let turned = text.replace(&format!("{wall}, .T.)"), &format!("{wall}, .F.)"));
+        assert_ne!(turned, text, "the wall's faces state their sense");
+        assert!(import(&text).is_ok(), "b = {b}");
+        assert!(
+            import(&turned).is_err(),
+            "b = {b}: an inside-out wall imports"
+        );
+    }
+}

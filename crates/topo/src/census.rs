@@ -5235,7 +5235,8 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                     errors.push(ValidationError::CensusEscalated { cause });
                     continue;
                 }
-                // EXPERIMENT
+                // Not decided, and nothing reports it:
+                // work/atrest/a-solid-touching-itself-along-a-line-of-a-cone-or-a-spline-is-not-reported.md
                 LineOnCarrier::Unread => continue,
             }
             for span in runs_past_shared_ends(body, geo, e, f, band, errors) {
@@ -9996,19 +9997,11 @@ fn sweep_same_solid_tangent_lines<T: Decide + crate::props::AtRestPolicy>(
                     same_solid_tangent_pair(body, x.face, y.face, band, errors);
                 }
                 geom_brep::LocusKinds::NoLine => {}
-                geom_brep::LocusKinds::Unread(gap) => {
-                    // EXPERIMENT
-                    if std::env::var_os("LOCUS_GAP").is_some_and(|v| v == *format!("{gap:?}")) {
-                        errors.push(pair_lane_refused(
-                            x.face,
-                            y.face,
-                            crate::contact::ContactRefusal::NotCertifiable {
-                                what: "EXPERIMENT",
-                                reach: crate::contact::ContactReach::NoLane,
-                            },
-                        ));
-                    }
-                }
+                // Whether the two touch is not decided, and nothing reports
+                // it: work/atrest/a-solid-touching-itself-along-a-line-of-a-cone-or-a-spline-is-not-reported.md
+                geom_brep::LocusKinds::Unread(
+                    geom_brep::LocusGap::Cone | geom_brep::LocusGap::Spline,
+                ) => {}
             }
         }
     }

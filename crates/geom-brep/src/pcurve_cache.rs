@@ -12636,7 +12636,9 @@ pub(crate) enum Along {
 /// apart ([`Placement`], *What holds across scalars*). The lever only
 /// sets how wide the band about each mark reads, and a floor never
 /// decides a mark apart that the span's largest movement would leave in
-/// band. The tube angle at the torus's or the spindle sheet's minor
+/// band. An elliptic cylinder's rate is no distance from its axis, but both
+/// run between the section's semi-axes, so the reach is within their ratio
+/// of the rate, which is as wide a band about each mark as either makes. The tube angle at the torus's or the spindle sheet's minor
 /// radius; the latitude at the sphere's radius. A chart without one of
 /// those angles carries `1` in its slot, which no arm reads (no arm
 /// places a tube angle off a torus or a sheet, or a latitude off a

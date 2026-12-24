@@ -1734,8 +1734,8 @@ impl<'a> Resolver<'a> {
                        on no curved chart \
                        yet) or a seamless periodic band on a chart \
                        the band re-mint does not cover (cylinder and torus bands \
-                       normalize; a cone or sphere zone stated as its two rims \
-                       has no re-mint)",
+                       normalize; an elliptic cylinder's band, or a cone or sphere \
+                       zone, stated as its two rims has no re-mint)",
             });
         }
         let outer = self.outer_bound_index(id, &surface, &loops, &bound_specs, edges)?;

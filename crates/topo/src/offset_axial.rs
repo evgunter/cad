@@ -3927,11 +3927,14 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let h = frame.station(p) - frame.station(center);
             Vec3::new(rho - major_radius, h, T::zero()).norm() - minor_radius
         }
-        // No edge is moved with a spindle sheet (the offset door mints
-        // none), and the meter answers poison rather than a zero that
+        // No edge is moved with a face of these kinds (the offset doors
+        // mint none), and the meter answers poison rather than a zero that
         // would certify an edge it never measured.
-        Surface::Spindle { .. } => geom_core::poison(),
-        _ => T::zero(),
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => geom_core::poison(),
     }
 }
 

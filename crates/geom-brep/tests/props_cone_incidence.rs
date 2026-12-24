@@ -555,7 +555,7 @@ fn an_ellipse_arc_past_a_period_refuses_by_name() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
+                    what: geom_brep::FaceRead::EllipseSpanWinding.key()
                 }),
                 "{c:?} {lane}"
             );
@@ -593,7 +593,7 @@ fn an_ellipse_span_is_metered_at_its_smaller_semi_axis() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
+                    what: geom_brep::FaceRead::EllipseSpanWinding.key()
                 }),
                 "{c:?} {lane}: an overrun past the bound"
             );

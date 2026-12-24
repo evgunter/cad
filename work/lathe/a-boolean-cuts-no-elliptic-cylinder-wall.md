@@ -21,8 +21,10 @@ Behind them, these arms read a round cylinder alone and answer `None` or
 refuse for the kind, and each is to be decided as the roster opens:
 `boolean/join.rs` (a closed conic that winds round a cylinder),
 `boolean/slit.rs`'s `bend_across`, `boolean/sectors.rs`'s sector rows,
-`link.rs`'s `Round::of` and `RuledChord`, `ring_path.rs`'s `Quadric`, and
-`chord_join.rs`'s `section_reach` and `wall_chart`.
+`link.rs`'s `Round::of` and `RuledChord`, `ring_path.rs`'s `Quadric`,
+`chord_join.rs`'s `section_reach` and `wall_chart`, `glue.rs`'s `ruled` (a
+tangency glued along a ruling), and `offset_axial.rs`'s `surface_residual`,
+which answers poison for the kind.
 
 ## Done when
 

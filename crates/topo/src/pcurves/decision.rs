@@ -1322,29 +1322,35 @@ pub(crate) fn has_singular_set<T: geom_core::Real>(surface: &Surface<T>) -> bool
 }
 
 /// The first channel's lever **at a joint**, read off the joint's
-/// vertex: on an azimuth chart, the vertex's distance from the chart's
-/// axis ([`axis_distance`]), exact at the vertex and so a sup there; on
+/// vertex: on an azimuth chart, the azimuth's rate at the vertex
+/// ([`azimuth_rate_at`]), exact there and so a sup; on
 /// a plane or a spline chart, [`chart_u_arm`]'s rate.
 pub(crate) fn joint_arm<T: Real>(
     chart: DescribedChart<'_, T>,
     vertex: geom_core::Point3<T>,
 ) -> SupSpeed<T> {
-    axis_distance(chart, vertex).map_or_else(|| chart_u_arm(chart), SupSpeed::new)
+    azimuth_rate_at(chart, vertex).map_or_else(|| chart_u_arm(chart), SupSpeed::new)
 }
 
-/// A vertex's distance from an azimuth chart's axis — cylinder `r`,
-/// sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
+/// The rate of an azimuth chart's `u` at a vertex, in metres per radian:
+/// the vertex's distance from the chart's axis — cylinder `r`, sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
 /// the vertex, but computed from the vertex point rather than from a
-/// stored latitude. `None` on a plane or a spline chart, which has no
-/// axis.
-fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point3<T>) -> Option<T> {
+/// stored latitude — and on an elliptic cylinder, which turns about no
+/// axis, the length of the section's semi-diameter conjugate to the one at
+/// the vertex. `None` on a plane or a spline chart, which has no azimuth.
+fn azimuth_rate_at<T: Real>(
+    chart: DescribedChart<'_, T>,
+    vertex: geom_core::Point3<T>,
+) -> Option<T> {
     let off_axis = |origin: geom_core::Point3<T>, axis: geom_core::UnitVec3<T>| {
         geom::Line { origin, dir: axis }.distance(vertex)
     };
     match *chart.surface() {
         Surface::Cylinder { radius, .. } => Some(radius.get()),
+        Surface::EllipticCylinder { .. } => {
+            Some(geom_brep::curvature_lever_arm(chart.surface(), vertex).length())
+        }
         Surface::Sphere { frame, .. }
-        | Surface::EllipticCylinder { frame, .. }
         | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
@@ -2460,7 +2466,8 @@ fn fit_gap_within_allowance<T: Decide>(
 /// the quarter chord, whose factor is at most `1/2`, by at most `ε`: the
 /// band is read padded by that `ε`. Anything else refuses — the
 /// conservative side. On a sphere that admits `d > 2√2·(K + 1)·ε`; on a
-/// cylinder, cone or torus, `d > 2·(K + 1)·ε`.
+/// cylinder, cone or torus, `d > 2·(K + 1)·ε`, `d` an elliptic cylinder's
+/// shorter semi-axis.
 ///
 /// A chart with no period decides no integer. A spline chart is exempt:
 /// each of its joints already decided its lifted chart-space gap within
@@ -2478,9 +2485,15 @@ pub(super) fn joint_has_room<T: Decide>(
     let Some(period) = u_period else {
         return true;
     };
-    // A periodic chart with no axis is a spline chart, exempt above.
-    let Some(distance) = axis_distance(chart, vertex) else {
-        return true;
+    // A periodic chart with no azimuth is a spline chart, exempt above.
+    let distance = match *chart.surface() {
+        // Two points of an ellipse a quarter or half turn apart are at
+        // least the chord apart that its shorter semi-axis's circle has.
+        Surface::EllipticCylinder { section, .. } => section.least(),
+        _ => match azimuth_rate_at(chart, vertex) {
+            Some(distance) => distance,
+            None => return true,
+        },
     };
     // The step the walk decided this joint's integer in.
     let step = orbit.step(period).length();
