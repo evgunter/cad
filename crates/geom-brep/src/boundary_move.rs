@@ -97,6 +97,9 @@ const POLE_SHARE: f64 = 1.0 / 1024.0;
 
 /// How many parts one spline face is read on, past its span cells: the
 /// parts that are left are charged as they stand, each what bounds it.
+/// A chart whose neighbouring weights are ten times apart or more can run
+/// out of them, and its bound is then many times too large
+/// (`work/scalar/a-spline-with-weights-ten-times-apart-has-a-useless-volume-change.md`).
 const MOST_PARTS: usize = 2048;
 
 /// `x` as an interval.
@@ -424,6 +427,30 @@ mod tests {
         NurbsSurface::new(kv.clone(), kv, control, weights).expect("a patch")
     }
 
+    /// The waved patch with its weights from 1 to 100, neighbours far
+    /// apart.
+    fn weighted(r: f64) -> NurbsSurface<f64> {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 1.0], 2).expect("knots");
+        let weights = (0..16).map(|i| [1.0, 100.0, 10.0][i % 3]).collect();
+        NurbsSurface::new(kv.clone(), kv, waved(r).control().to_vec(), weights).expect("a patch")
+    }
+
+    /// A roof over `[0, r]²`, creased along `u = 0.5`, a knot as often as
+    /// the degree, and curved on either side of it.
+    fn creased(r: f64) -> NurbsSurface<f64> {
+        let kv = |knots: Vec<f64>, degree| KnotVector::clamped(knots, degree).expect("knots");
+        let mut control = Vec::new();
+        for (x, z) in [(0.0, 0.0), (0.25, 0.4), (0.5, 0.5), (0.75, 0.0), (1.0, 0.1)] {
+            for y in [0.0, 1.0] {
+                control.push(Point3::new(r * x, r * y, r * z * (1.0 + 0.5 * y)));
+            }
+        }
+        let u = vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
+        let weights = vec![1.0; control.len()];
+        NurbsSurface::new(kv(u, 2), kv(vec![0.0, 0.0, 1.0, 1.0], 1), control, weights)
+            .expect("a roof")
+    }
+
     /// **A curved face's own terms hold the shell over it**, with no edge
     /// to help them: per analytic kind, the points within ε of the face on
     /// its bulging side, less `ε·A`, at a size of a few ε. Exact but for
@@ -646,14 +673,22 @@ mod tests {
     }
 
     /// **What a part is charged holds what it charges for**, over parts
-    /// cut down to sixteenths, the ones at the pole among them: at every
+    /// cut down to sixteenths, the ones at a pole, beside a crease and
+    /// under weights far apart among them: at every
     /// point sampled in a part, the normal stands within the part's angle
     /// of its axis, the partials are under their sups, and the point lies
     /// in the ball that holds the part.
     #[test]
     fn a_parts_angle_and_ball_hold_what_is_in_it() {
-        let mut angled = 0u32;
-        for net in [octant(1.0), waved(1.0)] {
+        // The weighted net's parts have no axis yet at this size: its
+        // partials and its balls are what is held.
+        for (net, name, leans) in [
+            (octant(1.0), "octant", true),
+            (waved(1.0), "waved", true),
+            (weighted(1.0), "weighted", false),
+            (creased(1.0), "creased", true),
+        ] {
+            let mut angled = 0u32;
             let lifted = net.included::<Interval>();
             let parts = Parts::of(&lifted).expect("read");
             let mut open: Vec<PartAt> = parts.whole().collect();
@@ -716,7 +751,7 @@ mod tests {
                     }
                 }
             }
+            assert_eq!(angled > 0, leans, "{name}: {angled} read by their angle");
         }
-        assert!(angled > 8, "parts are read by their angle: {angled}");
     }
 }

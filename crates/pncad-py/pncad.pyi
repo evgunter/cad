@@ -5883,8 +5883,9 @@ class Body:
         `(lo, hi)` read outward. An undecided one adds `stop`, `"wall"`
         or `"floor"`; an undetermined one `change`, the most (m^3) that a
         move of the boundary's points by less than the run's tolerance
-        changes the volume by (a bound from above, a few per cent over on
-        a spline face); `tolerance`, the least the claim would hold with
+        changes the volume by (a bound from above, up to some 15% over
+        on a spline face, and far more on one whose neighbouring weights
+        are ten times apart); `tolerance`, the least the claim would hold with
         (`range`, `(lo, hi)`, for a `Settle.contains`), over the least at
         that change by at most an eighth of it, or by the width of
         `volume` where the budget ran out first; and `eps`, a run's

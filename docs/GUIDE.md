@@ -697,7 +697,8 @@ larger budget changes that verdict. The number named may be a little over
 the least, by two allowances that add: an eighth of `change`, the
 refusal's bound on what a move of the boundary's points changes (or the
 bracket's width, where the budget ran out first), and what that bound is
-itself over, a few per cent on a spline face and next to nothing on the
+itself over, up to some 15% on a spline face (far more on one whose
+neighbouring weights are ten times apart) and next to nothing on the
 others. `Contains` states its room as its two ends.
 
 **The budget is in readings**: `Budget::readings(k)` spends `k` times

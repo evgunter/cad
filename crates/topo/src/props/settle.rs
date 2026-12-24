@@ -629,7 +629,8 @@ fn relation_step<U: Decide>(
 /// `change`) of the least at that change, or within the volume's bracket
 /// where the budget ended first. The change is itself a bound from above,
 /// `ε` times the area and a little: a part in thousands on analytic faces
-/// at ordinary sizes, 9% on an imported spline dome.
+/// at ordinary sizes, up to some 15% on a spline face, and far more on one
+/// whose neighbouring weights are ten times apart.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HoldsAt {
     /// The least tolerance [`Settle::AtMost`] or [`Settle::AtLeast`] would
