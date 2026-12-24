@@ -1655,6 +1655,41 @@ fn a_witness_is_taken_from_a_foot_inside_its_span() {
     }
 }
 
+/// **A whole turn the turn rule cannot settle escalates on it, with the
+/// root's undecided side on the log** (`Span::place_root`; module docs,
+/// "The root's run"): on the circle of radius 2 over `(0, 2π − 2.5ζ)`, its
+/// gap `5ζ` in arc, between the band's zero and its escalation, a root
+/// `5ε` in arc (`2.5ζ` in parameter) along from the start with its side
+/// undecided asks whether the span leaves a gap, and the rule escalates
+/// (`SpanRead::WholeTurn`). The place escalates on it, and the
+/// side's own undecided reading reaches the log beside it. Red where that
+/// return drops the side's record.
+#[test]
+fn an_undecided_whole_turn_escalates_with_the_sides_record() {
+    let z = band().zero();
+    let c = circle();
+    let span = Span::new(&c, (0.0, TAU - 2.5 * z));
+    let (got, log) = lane_log(|| {
+        span.place_root(
+            2.5 * z,
+            |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
+            band(),
+        )
+    });
+    assert_eq!(
+        root_read(got, |x| x),
+        "refused: geom_brep::SpanRead::WholeTurn",
+        "the whole turn undecided: {log:?}"
+    );
+    assert!(
+        log.iter().any(|l| l == "ESC geom_brep::SpanRead::EndSide")
+            || log
+                .iter()
+                .any(|l| l == "ESC geom_brep::SpanRead::EndStraddle"),
+        "the undecided side's record is on the log: {log:?}"
+    );
+}
+
 /// **The witnesses of a foot read alike in every lane, log included**
 /// ([`Span::witness_params`]): on the circle, over an arc and over a whole
 /// turn, a foot at each end and an ulp either side of it, one inside, and
