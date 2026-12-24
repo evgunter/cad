@@ -12426,6 +12426,7 @@ fn met_contact<T: geom::StoresFoot>(
                 points: refusal.found,
                 beside: refusal.beside,
                 undecided: Some(refusal.fault),
+                joined: Box::default(),
             };
             (met, Some(refusal.fault))
         }
@@ -20313,7 +20314,6 @@ mod tests {
             found,
             shared: None,
             beside: Box::default(),
-            joined: Box::default(),
         };
         let unsettled = MeetFault::Unwalked(geom::PieceWalkRefusal::Exhausted);
         assert!(matches!(
@@ -20347,6 +20347,7 @@ mod tests {
                     points: Vec::new(),
                     beside: beside(),
                     undecided: None,
+                    joined: Box::default(),
                 }),
             ),
         ] {
