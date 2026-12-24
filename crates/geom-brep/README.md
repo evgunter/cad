@@ -97,7 +97,10 @@ it:
 3. **It is the only branch near.** In a tube round the carrier, an
    enclosure of the surfaces' crossing angle excludes zero, and the
    section is shown to enter and leave each box of the tube once. So the
-   tube holds one arc, and it runs the carrier's whole length.
+   tube holds one arc, and it runs the carrier's whole length. *Not yet*:
+   the part of a tube past a closed wall's seam, beside an edge that does
+   not cross it there, is not read
+   (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
 
 Limbs 1 and 2 are owed by every carrier, whatever made it. Limb 3 proves
 two things: how steeply the surfaces cross along the edge, and how far
@@ -148,9 +151,17 @@ its caller, and no stored hint.
   point has two places on the wall. *Not yet*: a second place farther
   along the curve is not looked for
   (`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
-- *Not yet*: a curve that crosses a closed wall's seam refuses. The
-  image is to run on past the seam in the chart's cover
-  (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
+- A curve that crosses a closed wall's seam is followed in the chart's
+  cover, where one lap further is another point. The image breaks at the
+  crossing, with its foot on the seam's line, and the certificate charges
+  the gap between the wall's two rows there. Where the rows part past the
+  band, the wall is not closed, and its side is a side. *Not yet*: a gap
+  in the band is to escalate, since the wall may be closed, and is read as
+  no closure
+  (`work/pcert/chart-u-period-folds-an-in-band-net-closure-into-no-period.md`).
+- The tube of such an edge is read lap by lap. *Not yet*: the part of a
+  tube past a seam beside the edge is not read
+  (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
 - *Not yet*: an image that runs out of its allowed refinement is to end
   as a limit reached, and not as a fault of the edge (Ev, PR 8918)
   (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).

@@ -2412,6 +2412,30 @@ impl Rung {
         }
     }
 
+    /// This rung over one stretch of a carrier and `next` over the stretch
+    /// after it, at one radius, as a rung over both ([`one_rung`]).
+    fn with(self, next: Self) -> Self {
+        let clearance = self.clearance.zip(next.clearance).map(|(a, b)| a.least(b));
+        Self {
+            tube: self.tube,
+            clearance,
+            boxes: self.boxes + next.boxes,
+            one_arc: match self.one_arc {
+                Some(Ok(())) => next.one_arc,
+                refused => refused,
+            },
+            stop: self.stop.or(next.stop),
+        }
+    }
+
+    /// A chart rung recorded between the carrier's node ends `ends`.
+    fn between_nodes(mut self, ends: NodeHalves) -> Self {
+        if let SsiTube::Chart { nodes, .. } = &mut self.tube {
+            *nodes = ends;
+        }
+        self
+    }
+
     /// A rung at which a box's transversality enclosure was refused
     /// ([`tube_margin`]): it measured nothing, so it has no margin and
     /// no proof, and [`limb_three`] counts it rather than reading it.
@@ -4288,7 +4312,7 @@ pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>
 ///   mint and rest carry it), located as limb 1's refusal is at every
 ///   parameter the foot path stood past the band at, each a point span;
 /// - any other refusal is not located: no density of samples answers a
-///   foot that does not settle, an ambiguous branch or a closed side.
+///   foot that does not settle or an ambiguous branch.
 pub(crate) fn located_image_refusal(
     refusal: crate::carrier_image::ImageRefusal,
     carrier: &NurbsCurve3<f64>,
@@ -4454,17 +4478,16 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     // end checks then read within ε of
     // (`work/ssiarith/limb3-carrier-ends-read-at-f64-points.md`).
     let (_, (t0, t1)) = crate::carrier_net::carrier_span(carrier, params);
-    let ends = [t0, t1].map(|t| {
-        let p = carrier.eval(t);
-        Box3 {
-            x: Interval::from_certified(p.x),
-            y: Interval::from_certified(p.y),
-            z: Interval::from_certified(p.z),
-        }
-    });
+    let ends = [t0, t1].map(|t| Box3::point_of(carrier.eval(t)));
     // The extent levers the clearance; its upper end is the ladder's
     // widest rung.
     let widest = extent.ends().map_or(f64::NAN, Ends::hi);
+    // The carrier's point where an image is cut at a seam.
+    let at_cut = |t: f64| {
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — certify_branch: a
+        //   parameter the image was cut at, read as a place of the carrier
+        Box3::point_of(carrier.eval(T::from_computed(t)))
+    };
     let tube = |a: &SsiOperand<'_, T>, b: &SsiOperand<'_, T>| -> Result<_, SsiError> {
         Ok(match (a, b) {
             (SsiOperand::Analytic(s1), SsiOperand::Analytic(s2)) => {
@@ -4497,7 +4520,12 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 };
                 let form = chart_partner_form(partner)?;
                 let phi = ChartPhi(&form);
-                let nodes = node_ends(p, n, &form, band);
+                let laid = crate::chart_cover::laps::between_seams([(n.surface(), p)], band)?;
+                let pieces: Vec<&NurbsCurve2<T>> = match &laid {
+                    None => vec![p],
+                    Some(pieces) => pieces.iter().map(|[p]| p).collect(),
+                };
+                let nodes = nodes_of(&pieces, |p| node_ends(p, n, &form, band));
                 chart_ladder((widest, extent), band, |radius, layout, read| {
                     // The pad per axis: the rung ÷ the operand's minted chart
                     // speed along that axis. The padded windows are the
@@ -4506,14 +4534,20 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     // region (a window's corner can sit farther than the rung
                     // from the carrier).
                     let pad = n.speeds().pad(radius);
-                    probe_tube_chart(
-                        p,
-                        n.boxes(),
-                        phi,
-                        (radius, pad, nodes, layout),
-                        (ends, band),
-                        read,
-                    )
+                    let last = pieces.len() - 1;
+                    one_rung(pieces.iter().enumerate(), |(k, p)| {
+                        // A piece's own nodes are the carrier's, at its ends.
+                        let own = [nodes[0].filter(|_| k == 0), nodes[1].filter(|_| k == last)];
+                        probe_tube_chart(
+                            p,
+                            n.boxes(),
+                            phi,
+                            (radius, pad, own, layout),
+                            (piece_ends(&pieces, k, ends, at_cut), band),
+                            read,
+                        )
+                    })
+                    .map(|rung| rung.map(|rung| rung.between_nodes(nodes)))
                 })?
             }
             (SsiOperand::Nurbs(na), SsiOperand::Nurbs(nb)) => {
@@ -4522,13 +4556,19 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                         what: "the two-chart uniqueness tube needs both traced pcurves",
                     });
                 };
+                let laid = crate::chart_cover::laps::between_seams(
+                    [(na.surface(), pa), (nb.surface(), pb)],
+                    band,
+                )?;
+                let pieces: Vec<_> = match &laid {
+                    None => vec![(pa, pb)],
+                    Some(pieces) => pieces.iter().map(|[a, b]| (a, b)).collect(),
+                };
                 limb_three((widest, extent), band, |radius| {
-                    Ok(probe_tube_pair(
-                        (pa, pb),
-                        (na, nb),
-                        (radius, (na.speeds().pad(radius), nb.speeds().pad(radius))),
-                        band,
-                    ))
+                    let pads = (na.speeds().pad(radius), nb.speeds().pad(radius));
+                    one_rung(pieces.iter().copied(), |piece| {
+                        Ok(probe_tube_pair(piece, (na, nb), (radius, pads), band))
+                    })
                 })?
             }
         })
@@ -4577,6 +4617,83 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
         }
     };
     Ok(certificate((on_locus, hull_sup), three, extent))
+}
+
+/// **Limb 3 over an image cut at its chart's seams**, one rung of it: the
+/// probe over each piece ([`crate::chart_cover::laps::between_seams`]), the
+/// one piece there is where it crosses none.
+///
+/// The wall is its knot rectangle repeated along a closed channel, and each
+/// piece's tube is read over the wall's own cells inside the rectangle. So
+/// each proves one arc of the locus on its own lap, running from the
+/// carrier's point at one end of the piece to that at the other, and two
+/// consecutive arcs end on the two boundary rows of the seam between them,
+/// each within ε of the one carrier point there. What is proved is one arc
+/// in each lap's part of the tube.
+///
+/// The tube's part past a seam **beside** a piece, in a lap the piece is not
+/// in, is not read, as it is not beside an edge that ends on a seam or runs
+/// near one
+/// (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
+///
+/// `None` where a piece is not probed at the rung; the clearance is the
+/// least of the pieces', and the first piece not proved speaks.
+///
+/// # Errors
+///
+/// The probe's.
+fn one_rung<P>(
+    pieces: impl Iterator<Item = P>,
+    mut probe: impl FnMut(P) -> Result<Option<Rung>, SsiError>,
+) -> Result<Option<Rung>, SsiError> {
+    let mut whole: Option<Rung> = None;
+    for piece in pieces {
+        let Some(rung) = probe(piece)? else {
+            return Ok(None);
+        };
+        let folded = match whole {
+            None => rung,
+            Some(before) => before.with(rung),
+        };
+        // A piece refused or straddling decides the rung.
+        if !is_graph(folded.clearance) {
+            return Ok(Some(folded));
+        }
+        whole = Some(folded);
+    }
+    Ok(whole)
+}
+
+/// The carrier's points at the ends of the piece `k` of its image: the
+/// carrier's own `ends` at the first and last, and its point at the cut
+/// between two pieces.
+fn piece_ends<T: geom_core::SpanLocate>(
+    pieces: &[&NurbsCurve2<T>],
+    k: usize,
+    ends: [Box3; 2],
+    at_cut: impl Fn(f64) -> Box3,
+) -> [Box3; 2] {
+    let start = if k == 0 {
+        ends[0]
+    } else {
+        at_cut(pieces[k].domain().0)
+    };
+    let end = if k + 1 == pieces.len() {
+        ends[1]
+    } else {
+        at_cut(pieces[k].domain().1)
+    };
+    [start, end]
+}
+
+/// The node ends of a carrier whose image is in `pieces`, by `read`, a
+/// piece's own ([`node_ends`]): the first's start and the last's end.
+fn nodes_of<P: Copy>(pieces: &[P], read: impl Fn(P) -> NodeHalves) -> NodeHalves {
+    match pieces {
+        [] => [None, None],
+        [one] => read(*one),
+        [first, .., last] => [read(*first)[0], read(*last)[1]],
+    }
 }
 
 /// **Which ends of a chart chain are nodes** (C2's node end), with
