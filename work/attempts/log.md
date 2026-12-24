@@ -257,3 +257,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-24, 20:45Z
 
 - **Link readings** (`attempts/link-readings`), measured over 360 draws: 18 of the 23 documents that hold a parted leaf part at one place, `Cone::reads_tied`, where a leaf loses its first parity reference to an enclosure and answers by a later one. One of the 18 is a real turn. The cure records the one answer, and leaves an escalation where no reference reads; none of the 18 parts with it, and certified leaves go from 10 to 37 on those documents. One PR; the boundary pass that parts 3 more is a row of its own (P1, M). The measuring instruments are on `attempts/link-measure-throwaway`.
+
+2026-12-24, 21:15Z
+
+- **PR 10501 merged** (5c8936484f): a reader that keeps an undecided reading and answers on a later one records only its answer, at the first sites; `attempts/ladder-sites` moves the rest. Hosted at its head: 17,902 kernel rows at each of three ε, and seven crates' tests type-checked on the merge with that hour's main. Red there and not its own: three `editor-core` rows and two slow rows, all on `green`; and `sweep`'s `a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap`, 3.3 s in the fast set, which PR 10813 lists as slow.

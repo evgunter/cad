@@ -2,10 +2,11 @@
 id: a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record
 kind: issue
 title: A line and conic's pose that asks whether the found meetings are all of them leaves the road that answered on the record, so a box that takes another parts
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: attempts/found-roads
 ---
 
 Cut from `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`
