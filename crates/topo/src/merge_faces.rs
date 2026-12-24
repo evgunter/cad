@@ -62,6 +62,7 @@ use crate::live::{BoundaryMember, linked, proven};
 use crate::loop_winding::LoopWinding;
 use crate::pcurves::{RingPlaceRead, RingPlacementError};
 use crate::validate::{ValidationError, validate_closed};
+use geom_brep::one_net::NetsUndecided;
 use geom_brep::{CarrierEqError, PlaneRung};
 
 /// **Why a face's consumed extent does not read** (`boolean::carrier_pair::pair_extent`),
@@ -621,6 +622,19 @@ pub enum MergeCoplanarError {
         /// The face whose extent does not read.
         face: FaceKey,
     },
+    /// Two faces either side of a shared edge lie on splines, and neither
+    /// their nets nor their points decide whether one record holds both
+    /// ([`geom_brep::one_net::NetsUndecided`]): one surface on two
+    /// nets that the kernel does not compare yet reads so. Nets that a band
+    /// alone leaves open are [`MergeCoplanarError::Escalated`] with
+    /// [`MergeDecision::NeighbourCoincidence`]. Refused under both failure
+    /// regimes, since the merge would else pass the pair as two faces.
+    NeighbourNetsUndecided {
+        /// The two faces.
+        faces: [FaceKey; 2],
+        /// Why the nets do not decide.
+        why: geom_brep::one_net::NetsUndecided,
+    },
     /// After absorbing a group, the survivor's loops admit no unique
     /// positively-wound outline, so the outer/ring roles cannot be
     /// assigned; refused rather than guessed. The intra-face `kemr`
@@ -1113,6 +1127,8 @@ pub(crate) enum ContinuationUnread {
     /// The face whose consumed extent does not read, so the pair has
     /// no reach to settle its margins over.
     Extent(FaceKey),
+    /// Two spline faces whose nets and points decide nothing of the pair.
+    Nets([FaceKey; 2], NetsUndecided),
 }
 
 impl ContinuationUnread {
@@ -1122,6 +1138,11 @@ impl ContinuationUnread {
         match self {
             Self::Carrier(error) => carrier_refusal(error),
             Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
+            Self::Nets(_, NetsUndecided::InBand(diag)) => MergeCoplanarError::Escalated {
+                decision: MergeDecision::NeighbourCoincidence,
+                diag,
+            },
+            Self::Nets(faces, why) => MergeCoplanarError::NeighbourNetsUndecided { faces, why },
         }
     }
 }
@@ -1132,6 +1153,7 @@ pub(crate) use continuation::Continuation;
 /// grounds: the module keeps them private, so the merge's grouping
 /// proposes a run on nothing else.
 mod continuation {
+    use super::NetsUndecided;
     use crate::boolean::{PairVerdict, SameCarrier};
 
     /// **Two faces either side of an edge that continue** (the merge
@@ -1165,11 +1187,16 @@ mod continuation {
         /// The face-pair door's verdict on two faces as a continuation:
         /// one carrier facing the same way; none for two carriers or a
         /// slit.
-        pub(super) fn read(verdict: PairVerdict<T>) -> Option<Self> {
-            verdict
+        ///
+        /// # Errors
+        ///
+        /// Why, where two splines' nets and points decide nothing.
+        pub(super) fn read(verdict: PairVerdict<T>) -> Result<Option<Self>, NetsUndecided> {
+            Ok(verdict
+                .settled()?
                 .one()
                 .filter(SameCarrier::aligned)
-                .map(|same| Self(Grounds::Read(same)))
+                .map(|same| Self(Grounds::Read(same))))
         }
 
         /// Two faces of one glued class: they continue where their
@@ -1518,6 +1545,30 @@ impl MergeCoplanarError {
                     Unsized::Defect.recourse(RefusedArm::SignCertain(None), at)
                 ))
                 .unwrap_or_default()
+            ),
+            Self::NeighbourNetsUndecided { why, .. } => write!(
+                f,
+                "two faces either side of an edge lie on spline surfaces that the coplanar \
+                 merge cannot tell to be one or two: {}{}",
+                match why {
+                    NetsUndecided::NoBasis => {
+                        "their control nets are on two bases, and no point it tried \
+                         of one face stands off the other's surface"
+                    }
+                    NetsUndecided::InBand(_) => {
+                        "their control nets are within the tolerance band of each other, \
+                         and not decided the same"
+                    }
+                    NetsUndecided::Past(_) => {
+                        "their control nets stand apart, and no point it tried of one \
+                         face stands off the other's surface"
+                    }
+                    NetsUndecided::Folded(_) => {
+                        "the surface lies on itself folded over, so which way each \
+                         face looks is not decided"
+                    }
+                },
+                not_yet()
             ),
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
@@ -3081,9 +3132,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// read by the face-pair door where both kinds are in the ladder's
     /// inventory or both are splines
     /// ([`crate::boolean::carrier_pair_decided`]), and do not glue
-    /// elsewhere. *Not yet*: two splines whose nets do not settle the pair
-    /// do not glue either, where an undecided pair owes a refusal
-    /// (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
+    /// elsewhere. Two splines that the door leaves undecided refuse
+    /// ([`ContinuationUnread::Nets`]). *Not yet*: a spline beside an analytic
+    /// surface is not read, and passes as two
+    /// (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).
     fn pair_continues(
         balls: &mut FaceBalls<'_, T>,
         faces: [FaceKey; 2],
@@ -3094,7 +3146,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         }
         let [f1, f2] = faces;
         match crate::boolean::held_pair_decided(balls, f1, f2) {
-            Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
+            Ok(Ok(verdict)) => {
+                Continuation::read(verdict).map_err(|why| ContinuationUnread::Nets(faces, why))
+            }
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
             Err(crate::boolean::PairUnread::Extent(side)) => {
