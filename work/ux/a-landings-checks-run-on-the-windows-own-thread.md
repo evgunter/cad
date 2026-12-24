@@ -42,3 +42,7 @@ An overlap's answer could be kept by the two copies it was asked of, each by con
 not help the first landing. Running the checks on a worker would help all three, and the badge
 would then read pending until they settle, as the coincidence door's does. The kernel's own check
 is the `atrest` program's ground; nothing here says that it is slow for what it does.
+
+## Closed (2026-12-24)
+
+PR 10425: a worker of its own gathers the product and checks it, and the picture is drawn when it is worked out. A drag draws on every frame, also where the document is quick: each index is drawn, one run behind the pointer at most as long as an index takes. What is drawn, and the words that go with it, is one value (`app::drawn::Drawn`).
