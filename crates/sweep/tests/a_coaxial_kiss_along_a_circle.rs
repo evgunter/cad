@@ -395,10 +395,11 @@ fn answers_apart(label: &str, got: Result<BooleanResult<f64>, topo::BooleanError
 /// refuses at the crossing layer as on main: the ball first escalates
 /// the rim's crossing count, the block first leaves its touch unsettled
 /// (`CurvedPierceUnsupported`); in the
-/// band's gap (3 of it) every op escalates; at 30 and 1000 the rim
-/// stands within the glue door's reach (one parting radius, the ball's
-/// radius here), so the circle is not glued and every op refuses typed,
-/// as on main.
+/// band's gap (3 of it) every op escalates; at 30 and 1000 the two are
+/// apart, though the rim stands within the glue door's reach (one parting
+/// radius, the ball's radius here) and the circle is not glued: the
+/// circle is not on the bore's face, the two faces clear the pair, and
+/// every op builds at its closed form.
 #[test]
 fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
     let zero = geom_core::Band::linear(tol()).unwrap().zero();
@@ -423,13 +424,7 @@ fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
                         matches!(got, Err(topo::BooleanError::Escalated { .. })),
                         "{label}: escalates in the band's gap, got {got:?}"
                     ),
-                    _ => {
-                        let _ = want;
-                        assert!(
-                            got.as_ref().err().is_some_and(|e| e.refusal().is_ok()),
-                            "{label}: refuses typed inside the glue door's reach, got {got:?}"
-                        );
-                    }
+                    _ => answers_apart(&label, got, want),
                 }
             }
         }
@@ -644,13 +639,11 @@ fn nary(op: topo::NaryOp, bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
 /// **A touch along the circle unions through the n-ary fold**, a far
 /// unit cube the third member, in all six member orders: the fold step
 /// is handed the pairwise judgement's tangency and builds the three
-/// solids at the summed volume, carrying the touch's records. A ball
-/// resting on a torus refuses at its fold step in every order
-/// (`FallbackExtentUnsupported` on the torus's lower face): the
-/// judgement glues the ball tangent to both torus faces, but keeps the
-/// row only of the face the circle lies in, so the step meets the other
-/// pair unglued
-/// (`work/tang/a-circle-tangency-whose-faces-do-not-meet-is-not-handed-to-an-n-ary-fold-step.md`).
+/// solids at the summed volume, carrying the touch's records. Of a ball
+/// resting on a torus the judgement keeps the row only of the torus face
+/// that the circle lies in, so the step meets the other pair unglued
+/// (`work/tang/a-circle-tangency-whose-faces-do-not-meet-is-not-handed-to-an-n-ary-fold-step.md`),
+/// and the two faces clear it.
 #[test]
 fn a_touch_along_the_circle_unions_through_the_nary_fold() {
     let cube = || at_rest("the cube", extruded(vec![square(0.5)], 10.0, 11.0), false);
@@ -660,21 +653,21 @@ fn a_touch_along_the_circle_unions_through_the_nary_fold() {
             ball(1.0, 0.0),
             extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0),
             (4.0 * PI / 3.0, 64.0 - 4.0 * PI),
-            Some(4),
+            4,
         ),
         (
             "a torus on a plate",
             torus(2.0, 0.5, 0.5),
             extruded(vec![square(3.0)], -1.0, 0.0),
             (PI * PI, 36.0),
-            Some(2),
+            2,
         ),
         (
             "a ball resting on a torus",
             ball(2.0, 1.5),
             torus(2.0, 0.5, 0.0),
             (32.0 * PI / 3.0, PI * PI),
-            None,
+            1,
         ),
     ] {
         let (a, b) = (at_rest("A", a, false), at_rest("B", b, false));
@@ -688,58 +681,21 @@ fn a_touch_along_the_circle_unions_through_the_nary_fold() {
         ] {
             let label = format!("{name}, {order}");
             let run = nary_union(&bodies);
-            match records {
-                Some(records) => {
-                    let r = run
-                        .result()
-                        .unwrap_or_else(|| panic!("{label}: builds, got {:?}", run.end));
-                    let want = va + vb + 1.0;
-                    let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
-                    assert!(
-                        (v - want).abs() < 1e-9 * want,
-                        "{label}: volume {v}, want {want}"
-                    );
-                    assert_eq!(r.body.solids().count(), 3, "{label}: three solids");
-                    assert_eq!(
-                        r.contacts().kinds().count(),
-                        records,
-                        "{label}: the touch's records"
-                    );
-                }
-                None => {
-                    // The step joining the second of the pair, refusing on
-                    // the torus's lower face: `4v1` in the torus, `8v1` in
-                    // the cube and torus's accumulation; operand B where
-                    // the torus is the member joined, A where it is in the
-                    // accumulation.
-                    let want = match order {
-                        "A, B, cube" => (1, topo::Operand::B, "FaceKey(4v1)"),
-                        "A, cube, B" | "cube, A, B" => (2, topo::Operand::B, "FaceKey(4v1)"),
-                        "B, A, cube" => (1, topo::Operand::A, "FaceKey(4v1)"),
-                        "B, cube, A" => (2, topo::Operand::A, "FaceKey(4v1)"),
-                        _ => (2, topo::Operand::A, "FaceKey(8v1)"),
-                    };
-                    let got = match &run.end {
-                        topo::NaryEnd::Refused(topo::NaryRefusal::Step { member, error }) => {
-                            match **error {
-                                topo::BooleanError::FallbackExtentUnsupported {
-                                    operand,
-                                    face,
-                                    ..
-                                } => Some((*member, operand, format!("{face:?}"))),
-                                _ => None,
-                            }
-                        }
-                        _ => None,
-                    };
-                    assert_eq!(
-                        got,
-                        Some((want.0, want.1, want.2.to_string())),
-                        "{label}: refuses at its fold step on the torus's lower face, got {:?}",
-                        run.end
-                    );
-                }
-            }
+            let r = run
+                .result()
+                .unwrap_or_else(|| panic!("{label}: builds, got {:?}", run.end));
+            let want = va + vb + 1.0;
+            let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+            assert!(
+                (v - want).abs() < 1e-9 * want,
+                "{label}: volume {v}, want {want}"
+            );
+            assert_eq!(r.body.solids().count(), 3, "{label}: three solids");
+            assert_eq!(
+                r.contacts().kinds().count(),
+                records,
+                "{label}: the touch's records"
+            );
         }
     }
 }
