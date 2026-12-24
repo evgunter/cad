@@ -1104,7 +1104,15 @@ impl<T: Real> AsShelled<'_, T> {
                  {THINNER_WALL}, or turn a round wall so that its seam stands clear of the \
                  other edge"
             ),
-            R::MovedCornersPass { .. } => write!(
+            R::MovedCornersPass {
+                used_up: Some(face),
+                ..
+            } => write!(
+                f,
+                "a wall this thick leaves {face} no width: the walls on either side of it meet \
+                 across it. Recourse: {THINNER_WALL}"
+            ),
+            R::MovedCornersPass { used_up: None, .. } => write!(
                 f,
                 "a wall this thick carries two corners of a face past each other along the edge \
                  between them. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
@@ -4721,7 +4729,11 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::GroupChartsDiffer { face, .. }
         | ReplaceFaceError::PendingSurface { face }
         | ReplaceFaceError::ApexWindow { face, .. }
-        | ReplaceFaceError::ApexWindowUnknown { face } => Some(*face),
+        | ReplaceFaceError::ApexWindowUnknown { face }
+        | ReplaceFaceError::MovedCornersPass {
+            used_up: Some(crate::replace_face::UsedUp { face, .. }),
+            ..
+        } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }
         | ReplaceFaceError::CornerSection { vertex, .. }
@@ -4745,7 +4757,10 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::MovedEdgeOffRegion { edge, .. }
         | ReplaceFaceError::MovedEdgesMeet { edge, .. }
         | ReplaceFaceError::MovedEdgesUnread { edge, .. }
-        | ReplaceFaceError::MovedCornersPass { edge }
+        | ReplaceFaceError::MovedCornersPass {
+            edge,
+            used_up: None,
+        }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
