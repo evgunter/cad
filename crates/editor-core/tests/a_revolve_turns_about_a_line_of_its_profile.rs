@@ -941,3 +941,52 @@ fn a_refused_line_speaks_one_id_by_name_or_by_id() {
         said(Formula::var(w, Dimension::Length))
     );
 }
+
+/// **A revolve about a side of an outline that is not closed yet says one
+/// thing**: the outline's own refusal, whichever of the two profiles is
+/// the open one, with the revolve downstream of it. Both doors take the
+/// line, and closing the outline builds the revolve about the same side.
+#[test]
+fn a_line_of_an_unfinished_outline_is_refused_once_and_waits() {
+    let open = |mut steps: Vec<ProgramStep<Formula>>| {
+        steps.pop();
+        steps
+    };
+    for own in [true, false] {
+        let (doc, f) = frame(empty());
+        let (doc, half) = insert(doc, drawn(open(on_y()), Some(f)));
+        let (doc, turned) = match own {
+            true => (doc, half),
+            false => insert(doc, drawn(off_square(), Some(f))),
+        };
+        assert!(eval(&doc).unfinished(half), "nothing reads it yet");
+        let side = leg(&doc, half, 1);
+        let (doc, body) = insert(
+            doc,
+            revolve(turned, Pose2Def::along(side.clone()), full_turn()),
+        );
+        let ev = eval(&doc);
+        assert!(!ev.unfinished(half), "read, so its refusal is a failure");
+        let own_words = fixture::own_failure(&ev, half).expect("the outline refuses");
+        assert!(
+            matches!(own_words.kind, NodeErrorKind::ProfileReplay { .. }),
+            "{:?}",
+            own_words.kind
+        );
+        assert!(ev.usable(body).is_err());
+        assert!(
+            fixture::own_failure(&ev, body).is_none(),
+            "the revolve adds no refusal of its own: {:?}",
+            why(&ev, body)
+        );
+        let text = save(&doc, Tol::witness()).expect("saves");
+        load(&text, Tol::witness()).expect("the unfinished outline and its line open again");
+
+        let mut kept: Vec<Option<StepId>> = steps_of(&doc, half).into_iter().map(Some).collect();
+        kept.push(None);
+        let (doc, _) = step(doc, redrawn(half, on_y(), kept));
+        assert_eq!(why(&eval(&doc), body), None, "closed, it is turned");
+        let (_, line) = doc.axis_line(doc.node(body).unwrap()).unwrap();
+        assert_eq!(line.piece(), Some(&side));
+    }
+}

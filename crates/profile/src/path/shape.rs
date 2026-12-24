@@ -830,6 +830,7 @@ pub fn chain_so_far(steps: &[StepForm]) -> (ChainShape, Option<ShapeFault>) {
     let shape = ChainShape {
         schedule: walker.schedule().clone(),
         entered: walker.entered.clone(),
+        straight: walker.walk.straight.clone(),
     };
     (shape, walker.end(End::Closed).err())
 }
