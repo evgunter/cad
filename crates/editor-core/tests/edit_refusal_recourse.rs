@@ -292,13 +292,13 @@ const WORDLESS: &[(&str, &[geom_core::Predicate])] = &[
         &[topo::ContainRead::Vertex.erased()],
     ),
     (
-        // Raised by the loop-winding lane for every caller that asks a
-        // ring's turning (`topo::loop_winding`): the join's ring roles,
-        // the face merge, the chord join, and tier 3's role check at the
-        // boolean door — so, as above, no one decision's words are true
-        // of it.
+        // Raised by the loop-winding lane for every caller that asks
+        // which way a loop turns on a plane (`topo::loop_winding`): the
+        // join's ring roles, the face merge, and tier 3's role check at
+        // the boolean door — so, as above, no one decision's words are
+        // true of it.
         "one name, several decisions",
-        &[topo::LoopWindingRead::RingRun.erased()],
+        &[topo::LoopTurnRead::Turn.erased()],
     ),
     (
         // `geom_brep::parting_side`'s two gates, raised by every
