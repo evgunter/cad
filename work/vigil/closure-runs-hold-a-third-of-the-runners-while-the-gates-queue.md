@@ -142,3 +142,14 @@ included): median 10.1 minutes, p90 43.6, 357 runs; over the last four hours
 6.2 and 25.7. A PR job waited 1 minute at the median over the last two. Merged
 by then: the probe and closure caps (9834, 9864), a day of busy mode, PRs 9985
 and 10037; not yet 9964. It closes when the scheduled nightly's alarm is green.
+
+## Corrected: 2026-12-24
+
+The alarm was green on 12-24 and does not close this row. It counted the runs
+of draft PRs, which end green in a minute having run nothing: 289 of the 387
+runs finished between 00:00Z and 18:25Z. The 98 that did work took 22.2 minutes
+at the median (p90 46.7), against the 6.4 the alarm's rule gives. The figure
+above has the same fault: for its 24 hours the runs that did work took 40.2
+minutes at the median, not 10.
+PR 10{PR} leaves drafts out. The first night that reads only labelled runs is
+12-26's, since drafts from before the merge carry no label.
