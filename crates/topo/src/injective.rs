@@ -9190,9 +9190,9 @@ fn present_two_sides<'a>(
                 Err(Unplaced::Uncertified) => return Err(Unpresented::Local(None)),
             };
         let cut = if sigma > 0.0 {
-            (lo.max(line.lo()), hi)
+            (lo.max(certified_lo(line)), hi)
         } else {
-            (lo, hi.min(line.hi()))
+            (lo, hi.min(certified_hi(line)))
         };
         if cut.0 >= cut.1 {
             continue;
