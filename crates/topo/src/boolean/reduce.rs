@@ -847,7 +847,7 @@ fn vertex_face_side<T: geom_brep::ScalarLanes>(
     (y, face, plane): (&Body<T>, FaceKey, &PlaneDesc<T>),
     (origin, normal): (Point3<T>, Vec3<T>),
     band: Band,
-) -> Result<geom_core::Decided, VertexRefusal> {
+) -> Result<geom_core::Decided, VertexRefusal<ReduceRead>> {
     let section_plane = || {
         let outward = crate::face_normal::face_outward_normal(y, face).ok_or(
             VertexRefusal::Plane("the face's plane has no outward normal (not a plane)"),
@@ -886,20 +886,33 @@ fn vertex_face_side<T: geom_brep::ScalarLanes>(
     )
 }
 
+/// Whether a vertex on a face's plane is on the sections the plane cuts
+/// there is one coincidence, tangency included.
+impl super::refusal_routes::CoincidenceQuestion for crate::vertex_section::VertexSectionRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::Side | Self::Sine | Self::SineStraddle => Coincide::VertexOnSection,
+        }
+    }
+}
+
 /// The Boolean's refusal of a vertex of operand `x_is` the rule could
 /// not place on a planar face, `read` reading the pair's declaration
 /// ahead of a question: the refusal of the decision that refused it.
 fn vertex_refusal(
-    refusal: VertexRefusal,
+    refusal: VertexRefusal<ReduceRead>,
     (x_is, vertex): (Operand, VertexKey),
     read: &dyn Fn(Coincide) -> DeclarationRead,
     band: Band,
 ) -> BooleanError {
-    let coincidence = |which: Coincide, diag| BooleanError::coincidence(which, read(which), diag);
     match refusal {
-        VertexRefusal::Offset(diag) => coincidence(Coincide::VertexOnFace, diag),
-        VertexRefusal::Section(diag) | VertexRefusal::TangencyUndecided(diag) => {
-            coincidence(Coincide::VertexOnSection, diag)
+        VertexRefusal::Offset(undecided) => BooleanError::coincidence(
+            Coincide::VertexOnFace,
+            read(Coincide::VertexOnFace),
+            undecided.erased(),
+        ),
+        VertexRefusal::Section(undecided) | VertexRefusal::TangencyUndecided(undecided) => {
+            BooleanError::with_read(undecided, Some(read(Coincide::VertexOnSection)))
         }
         VertexRefusal::Tangent { face, kind } => BooleanError::CurvedBooleanUnsupported {
             operand: x_is,
@@ -5468,9 +5481,10 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
         return Ok(None);
     }
     let at_ends: Vec<VertexKey> = placed.iter().filter_map(|(_, w)| *w).collect();
-    // The ends' placements, once the arc's interior is certified to meet
-    // the boundary nowhere: it lies wholly inside the face or wholly
-    // outside it.
+    // The ends' placements, once the arc's interior is certified to cross
+    // the boundary nowhere: it lies wholly inside the face, wholly outside
+    // it, or within the zero of one boundary edge over its whole length,
+    // its ends on the boundary with it.
     let lies = |ends, recorded| CurvedEvent::Lies {
         recorded,
         on: OnCurved {

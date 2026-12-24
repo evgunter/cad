@@ -18,10 +18,12 @@
 //!   wider than [`FIRST_CELL_RUNGS`] rungs, [`FIRST_CUTS`] times at most.
 //! - **Refinement** ([`apart`]) halves the cells of two arcs that stand
 //!   within reach of each other until the section's arcs read apart, or
-//!   stops as `crate::descent` stops a refining loop.
+//!   stops as `geom_core::descent` stops a refining loop.
 
 use geom::NurbsSurface;
+use geom_core::descent::{Descent, Stop};
 use geom_core::interval::certified_hi;
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real};
 
 use super::super::{
@@ -29,7 +31,6 @@ use super::super::{
     PadsStop, TubeRun, Winding, farthest, parts, winds, witness_reach,
 };
 use super::Bracketed;
-use crate::descent::{Descent, Stop, Work};
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::{SsiBranch, SsiTube};
@@ -73,7 +74,7 @@ const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
-/// first reading** (`crate::descent`'s cumulative budget, in cells
+/// first reading** (`geom_core::descent`'s cumulative budget, in cells
 /// halved over every round and arc). A section whose meeting cells are
 /// all kept, round after round, stalls after two idle cycles, four
 /// rounds, having halved `1 + 2 + 4 + 8 = 15` times the cells it began
@@ -860,8 +861,8 @@ impl Scan {
 /// **Refined until that resolves**: the cells of two arcs that meet are
 /// halved, the cleared halves dropped, round by round, until no pair is
 /// left, so an arc with no close neighbour keeps its first reading.
-/// Short of that the loop stops through `crate::descent`
-/// ([`crate::descent::Descent::stop`]), and the arcs still meeting carry
+/// Short of that the loop stops through `geom_core::descent`
+/// ([`geom_core::descent::Descent::stop`]), and the arcs still meeting carry
 /// neither, the refusal naming the stop:
 ///
 /// - **the stall** ([`PadsStop::Stall`]): the pair has stopped
@@ -886,7 +887,13 @@ pub(super) fn apart(arcs: &mut [Listed<'_>], band: Band) -> Vec<Option<CarryRefu
     let count = |a: &Listed<'_>| a.cells().map_or(0, |e| e.cells.len());
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
     let first: usize = arcs.iter().map(count).sum();
-    let mut work = Work::new(REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)));
+    let mut work = Counter::new(Allowed::fixed(Cap::new(
+        &Counted {
+            name: "section_refine_work",
+            unit: "cells halved",
+        },
+        REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)),
+    )));
     let mut descent: Option<Descent<()>> = None;
     for round in 0u32.. {
         let scan = Scan::of(arcs, &active, by);
