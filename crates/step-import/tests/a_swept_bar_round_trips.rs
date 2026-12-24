@@ -706,7 +706,7 @@ fn a_wall_off_its_ruling_by_the_files_own_band_is_the_files_ambiguity() {
         let text = text.replace(stated, &format!("LENGTH_MEASURE({eps_in})"));
         match read(&text) {
             Err(StepImportError::Interpretation {
-                refusal: InterpretationRefusal::Ambiguous { .. },
+                refusal: InterpretationRefusal::SectionInBand { .. },
                 ..
             }) => {}
             Err(e) => panic!("{name}: {e:?}"),
