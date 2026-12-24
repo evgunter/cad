@@ -590,13 +590,7 @@ fn a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side() {
         let k = Vec3::new(1.0, lean(), lean()).normalize();
         let u = k.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
         let w = k.cross(u);
-        let turn = [[k.x, -u.x, w.x], [k.y, -u.y, w.y], [k.z, -u.z, w.z]];
-        let turn = turn.map(|r| r.map(|x: f64| x));
-        let turn = if turn[1][1] < 0.0 {
-            turn.map(|r| [r[0], -r[1], -r[2]])
-        } else {
-            turn
-        };
+        let turn = [[k.x, -u.x, -w.x], [k.y, -u.y, -w.y], [k.z, -u.z, -w.z]];
         let body = ell(MIDDLE, turn, tol);
         let sel = SolidFaces::of_body(&body).unwrap();
         for _ in 0..20 {
