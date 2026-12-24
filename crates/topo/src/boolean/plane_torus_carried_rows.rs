@@ -139,7 +139,7 @@ fn the_table_holds_every_pose_through_the_production_path() {
             );
             let door = reader.finish();
             let germ = germ_inside(fa, fb, Vec3::unit_z());
-            let rides = germ_rides_carried(&door, (body_a, fa), (body_b, fb), &germ);
+            let rides = germ_rides_carried(&door, (body_a, fa), (body_b, fb), &germ, band());
             assert!(
                 matches!(rides, Ok(true)),
                 "k = {k}, {label}: a germ inside both faces rides the carried lane, got {rides:?}"
@@ -241,7 +241,7 @@ fn a_tangent_circle_or_no_section_is_refused_on_the_carried_lane() {
             );
             let door = reader.finish();
             let germ = germ_inside(fa, fb, Vec3::unit_x());
-            let rides = germ_rides_carried(&door, (body_a, fa), (body_b, fb), &germ);
+            let rides = germ_rides_carried(&door, (body_a, fa), (body_b, fb), &germ, band());
             assert!(
                 matches!(rides, Ok(true)),
                 "{what}, {label}: a germ inside both faces rides the carried lane, got {rides:?}"
