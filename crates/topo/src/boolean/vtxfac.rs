@@ -674,10 +674,10 @@ pub(crate) fn cone_classes<T: Decide>(
         // `bounds` holds end edges alone (`BoolSector::end_edge`), each of
         // which has a reach; a bound with none refuses by name.
         let q = crate::link::Dir::of_bound(dir, reach).map_err(|why| invariant(why.what()))?;
-        let class = match cone.reads_tied(q, &given, band) {
-            Ok(crate::link::Material::In) => SideCode::In,
-            Ok(crate::link::Material::Out) => SideCode::Out,
-            Ok(crate::link::Material::On(_) | crate::link::Material::Boundary) => SideCode::On,
+        let class = match cone.side_tied(q, &given, band) {
+            Ok(Sign::Negative) => SideCode::In,
+            Ok(Sign::Positive) => SideCode::Out,
+            Ok(Sign::Zero) => SideCode::On,
             Err(unread) => {
                 return Ok(Err(EdgeInBand {
                     edge: he,

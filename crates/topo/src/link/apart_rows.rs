@@ -292,11 +292,11 @@ fn partners_own_distance<T: Decide>() {
     let probe = |depth: f64| Dir::<T>::row(lift(v(0.5, 0.5, -depth * ZERO)));
     let tied = gathered(Point3::origin(), octant(off));
     assert_eq!(
-        tied.reads_tied(probe(2.6), &[], band()).ok(),
+        tied.material_tied(probe(2.6), &[], band()).ok(),
         Some(Material::Out),
         "decided over the pair's own distance"
     );
-    let under = tied.reads_tied(probe(2.0), &[], band());
+    let under = tied.material_tied(probe(2.0), &[], band());
     assert!(
         matches!(under, Err(Unread::Side { sector: 2, .. })),
         "the floor's side, in band over the distance: {under:?}"
@@ -312,7 +312,7 @@ fn partners_own_distance<T: Decide>() {
         octant(o).into_iter().chain(across).collect(),
     );
     assert_eq!(
-        two.reads_tied(probe(1.5), &[], band()).ok(),
+        two.material_tied(probe(1.5), &[], band()).ok(),
         Some(Material::Out),
         "the octant stands at the point, whatever stands off it"
     );

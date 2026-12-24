@@ -1,0 +1,66 @@
+---
+id: a-vertexs-edges-are-read-against-a-gathered-cone-step-by-step-on-the-record
+kind: issue
+title: Where a vertex's edge or a flank's bound lies against the other solid's cone is on the record step by step, so a leaf parts from its witness
+status: open
+opened: 2026-12-24
+priority: P1
+cost: M
+---
+
+`link::Cone::reads_tied` reads where a direction lies against the other
+solid's material at a shared vertex or along a shared line. A Boolean asks
+it in two places: `vtxfac::cone_classes`, the class of each edge of a shared
+vertex, and `recl::resolve_edge_edge`, each flank's bound. It tries parity
+arcs to one reference after another until one reads, and each of its steps
+(`LinkRead::Plane`, `Wedge`, `Ahead`, `Arc`, `ArcReach`) was a verdict of the
+node. A leaf that answers by another reference than its witness then parts
+from it, with one answer in both records.
+
+## Measured
+
+Off `attempts/pair-walk` (95f4a40c05), whose cure takes away the parting that
+most of these documents meet first, with the draw of its review
+(`review_10503_members.rs`: two or three prisms and rods on a lattice, one
+corner coordinate moved by the box, six leaves at the most). 360 documents,
+321 of them read.
+
+| Where the leaf first parts | Documents |
+|---|---|
+| `LinkRead::Wedge` at the witness, `LinkRead::Arc` at the leaf | 18 |
+| a face's boundary pass in `solid_contain` (`PolygonBoundary` or `OnPlane`, against `PolygonSegment`) | 3 |
+| elsewhere (`FarShortOfATurn`, `ChartIncidence`) | 2 |
+
+**One of the 23 is a real turn by its bodies**: in 2:16 every member sampled
+of the leaf builds another body than the witness. In the other 22 none does.
+
+**The pose** is 1:1 of that draw, a union. The leaf's cone reads every
+sector's plane as the witness does. The crossing of its first reference's arc
+is then placed at `z / (z + o)` along the arc, `o` the far end's offset off
+the plane. `o` is proved positive over the box, but its enclosure holds zero,
+so the quotient is unbounded, the crossing is left unplaced on no margin, and
+the next reference answers.
+
+## The cure
+
+The whole reading is one question of the reader door
+(`LinkRead::Material`). Its answer says which sheet a direction on the
+boundary lies on, since the flank's reader goes on by it. Two things go with
+it:
+
+- **Which reference answers changes no answer** is what the record now rests
+  on, where a parting used to stand in for it. It is argued at
+  `Cone::reads_tied`, and `boolean::cone_fuzz` holds every reference of each
+  drawn cone against its exact oracle.
+- **A question no reference answers, where only the enclosure lost the
+  crossing, leaves an escalation** (`LinkRead::MeetStraddle`). Ten of the 18
+  documents hold a leaf where `cone_classes` reads nothing and the build goes
+  on with the vertex unread. With nothing on the record such a leaf parts,
+  which is final. It is now split.
+
+## Left out
+
+- The census reads links of real points by the same cone
+  (`Cone::reads_over`, `Cone::winds`, `Cone::closes`), step by step on the
+  record. No document drawn parted there.
+- The boundary pass of `solid_contain` has a row of its own.
