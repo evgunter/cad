@@ -100,6 +100,16 @@ pub(crate) fn stand_off(
     window: Option<(f64, f64)>,
     zero: f64,
 ) -> StandOff {
+    within_pieces((printed, (t0, t1)), built, (window, zero), PIECES)
+}
+
+/// [`stand_off`], its trim cut into at most `most` pieces.
+fn within_pieces(
+    (printed, (t0, t1)): Trim<'_>,
+    built: &Curve3<f64>,
+    (window, zero): (Option<(f64, f64)>, f64),
+    most: usize,
+) -> StandOff {
     if !(t0 < t1) || !t0.is_finite() || !t1.is_finite() {
         return StandOff {
             sup: f64::INFINITY,
@@ -115,6 +125,7 @@ pub(crate) fn stand_off(
         },
         zero,
         pieces: 0,
+        most,
         proved: 0.0,
     };
     let mut cuts = vec![t0];
@@ -146,7 +157,7 @@ pub(crate) fn stand_off(
         let [a, m, b] = top.at;
         if settled(read, zero)
             || pair.proved > zero
-            || pair.pieces > PIECES
+            || pair.pieces + 2 > most
             || (pair.built.work() > TUBES && read.sup <= zero)
             || !(a.t < m.t && m.t < b.t)
         {
@@ -205,6 +216,8 @@ struct Pair<'a> {
     built: NearestOn,
     zero: f64,
     pieces: usize,
+    /// How many pieces may be read; one past them is bounded by nothing.
+    most: usize,
     /// The greatest distance proved of a printed point so far.
     proved: f64,
 }
@@ -238,13 +251,13 @@ impl Pair<'_> {
     fn piece(&mut self, [a, b]: [Station; 2]) -> Piece {
         self.pieces += 1;
         let t = geom::mid_param(a.t, b.t);
-        let m = self.station(t, Some(f64::midpoint(a.foot, b.foot)));
+        let m = self.station(t, Some(geom::mid_param(a.foot, b.foot)));
         // The derivatives are read over one stretch of the built curve: each
         // end's foot is the one found from the middle's, where that is as
         // near as the nearest.
         let (from, to) = (self.beside(a, m.foot), self.beside(b, m.foot));
         let half = farther(a.t, t, b.t);
-        let run = match self.pieces > PIECES {
+        let run = match self.pieces > self.most {
             true => None,
             false => self.printed_in.over((a.t, b.t)),
         };
@@ -713,14 +726,21 @@ mod tests {
         }
     }
 
-    /// **A spent budget leaves both bounds standing, never a sample.**
+    /// **A spent budget leaves both bounds standing, never a sample**: a few
+    /// pieces of a copy at a band that asks for many. A trim with no extent
+    /// is bounded by nothing.
     #[test]
     fn a_reading_the_budget_does_not_settle_still_bounds() {
         let ellipse = conics()[1].1.clone();
         let printed = cubic(|t| ellipse.eval(t), (0.0, 3.0), 16);
-        let read = stand_off((&printed, (0.0, 3.0)), &ellipse, None, 1e-18);
         let truth = dense((&printed, (0.0, 3.0)), &ellipse);
-        assert!(read.sup >= truth && read.sup.is_finite(), "{read:?}");
+        let zero = truth * 1.5;
+        let read = within_pieces((&printed, (0.0, 3.0)), &ellipse, (None, zero), 24);
+        assert!(!settled(read, zero), "the budget is spent: {read:?}");
+        assert!(
+            read.sup >= truth && read.sup.is_finite() && read.proved <= truth * 1.01,
+            "{read:?} for {truth:e}"
+        );
         let refused = stand_off((&printed, (0.0, f64::NAN)), &ellipse, None, FINE);
         assert!(
             refused.sup.is_infinite() && refused.proved == 0.0,

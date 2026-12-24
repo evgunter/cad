@@ -33,7 +33,7 @@ use std::collections::BinaryHeap;
 
 use geom_core::interval::{add_up, certified_hi, certified_lo, middle_of, norm_sup};
 use geom_core::scalar_map::Included as _;
-use geom_core::{Interval, Point3, Vec3};
+use geom_core::{Interval, Point3, Real as _, Vec3};
 
 use crate::curves::{Curve3, SpanDers};
 
@@ -426,7 +426,7 @@ impl NearestOn {
         };
         let span = point(b) - point(a);
         let sup = point(norm_sup(&rates.second.to_array()));
-        let bulge = certified_hi(span * span * sup / point(8.0));
+        let bulge = certified_hi(span.powi(2) * sup / point(8.0));
         if bulge.is_nan() { f64::INFINITY } else { bulge }
     }
 
