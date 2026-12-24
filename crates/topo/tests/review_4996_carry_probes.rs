@@ -60,8 +60,14 @@ fn an_offset_moving_a_kissing_corner_off_the_kiss_consumes_the_record() {
     for face in faces {
         for d in [-0.1, 0.1] {
             let mut moved = Body::clone(&base.body);
-            let outcome = topo::replace_face_offset(&mut moved, face, d, tol())
-                .unwrap_or_else(|e| panic!("face {face:?} by {d}: the offset builds: {e:?}"));
+            let outcome = topo::replace_face_offset(
+                &mut moved,
+                face,
+                d,
+                tol(),
+                geom_core::WorkAllowance::ONE,
+            )
+            .unwrap_or_else(|e| panic!("face {face:?} by {d}: the offset builds: {e:?}"));
             let gap = (point(&moved, x) - point(&moved, y)).norm();
             assert!(gap > 0.09, "face {face:?} by {d}: the corners part: {gap}");
             let carried = outcome.carry_contacts(

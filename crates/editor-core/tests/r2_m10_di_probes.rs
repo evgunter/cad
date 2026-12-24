@@ -271,7 +271,7 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
         d.u64(u64::from(id.0.ordinal()));
         d.u64(id.0.digest());
         match ev.stand(id) {
-            Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+            Err(NodeStanding::NotInDocument { .. }) => {
                 d.u64(0);
             }
             Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
@@ -351,7 +351,29 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                             d.s(leg.from.y);
                             d.s(leg.to.x);
                             d.s(leg.to.y);
-                            d.s(leg.length());
+                            match leg.segment {
+                                profile::ConstructedSegment::Line { stride } => {
+                                    d.s(stride.length())
+                                }
+                                profile::ConstructedSegment::Arc { arc, .. } => {
+                                    d.s(arc.radius * arc.sweep.abs())
+                                }
+                                // Its length is no closed form of what it stores, so what it stores is read.
+                                profile::ConstructedSegment::Ellipse { ellipse } => {
+                                    for x in [
+                                        ellipse.centre.x,
+                                        ellipse.centre.y,
+                                        ellipse.semi_u,
+                                        ellipse.semi_v,
+                                        ellipse.sweep,
+                                    ] {
+                                        d.s(x);
+                                    }
+                                    let along = ellipse.principal.get();
+                                    d.s(along.x);
+                                    d.s(along.y);
+                                }
+                            }
                         }
                     }
                     // The measured quantity IS a lane value, so it is
