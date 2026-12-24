@@ -24,7 +24,7 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use std::collections::BTreeMap;
 
 use geom_brep::ChartedNurbs;
-use geom_brep::SectionReading;
+use geom_brep::SectionAt;
 use geom_brep::ssi::{
     BoundarySection, ChartAxis, ChartEnd, SsiBoundaryContact, SsiDomain, SsiError,
 };
@@ -1077,7 +1077,7 @@ pub(crate) fn section_closed<T: geom::StoresFoot>(
     let candidates = match closed_candidates(new, held, old, span, region, extent, band) {
         Ok(Ok(candidates)) => candidates,
         Ok(Err(verdict)) => return Ok(Err(verdict)),
-        Err(geom_brep::SectionError::Escalated(source)) => return Err(source),
+        Err(geom_brep::SectionError::Escalated(margin)) => return Err(margin.reading()),
         Err(geom_brep::SectionError::RoutesToGeneralRung { .. }) => {
             return Ok(Err(SectionVerdict::Value(ValueAnswer::GeneralRung)));
         }
@@ -1654,21 +1654,24 @@ fn plane_wall_section<'w, 's>(
                 extent: extent.length(),
                 floor_scale: 1.0,
             };
-            let mut section = match geom_brep::ImplicitSection::of_charted(
+            // Read about the pair's own point, the branch written back
+            // (`geom_brep::ImplicitSection::read_about`).
+            let reading = match geom_brep::ImplicitSection::read_about(
                 plane,
                 (wall, chart_of(chart)),
                 domain,
                 band,
+                mid,
             ) {
-                Ok(s) => s,
+                Ok(r) => r,
                 Err(e @ SsiError::WrongLane { .. }) => {
                     mispaired("ImplicitSection::of_charted", "the plane's wall", &e)
                 }
                 Err(e) => return Ok(Err(SectionVerdict::Ssi(e))),
             };
-            let carrier = match section.branch_at(mid) {
-                Ok(SectionReading::Branch(branch)) => branch_carrier(branch),
-                Ok(SectionReading::Region(SsiBoundaryContact::Side { side, .. })) => {
+            let carrier = match reading {
+                Ok(SectionAt::Branch(branch)) => branch_carrier(&branch),
+                Ok(SectionAt::Region(SsiBoundaryContact::Side { side, .. })) => {
                     let (lo, hi) = match side.fixed {
                         ChartAxis::U => wall.knots_u_f64_interim().domain(),
                         ChartAxis::V => wall.knots_v_f64_interim().domain(),
@@ -1684,8 +1687,8 @@ fn plane_wall_section<'w, 's>(
                         }
                     }
                 }
-                Ok(SectionReading::Region(SsiBoundaryContact::Corner { corner, .. })) => {
-                    return Ok(Err(SectionVerdict::Corner { corner: *corner }));
+                Ok(SectionAt::Region(SsiBoundaryContact::Corner { corner, .. })) => {
+                    return Ok(Err(SectionVerdict::Corner { corner }));
                 }
                 Err(e) => return Ok(Err(seeded(e))),
             };
@@ -1779,20 +1782,23 @@ fn pair_section<'w, 's>(
         extent: extent.length(),
         floor_scale: 1.0,
     };
-    let mut section = match geom_brep::Section::of_charted(
+    // Read about the pair's own point, the branch written back
+    // (`geom_brep::Section::branch_about`).
+    let reading = match geom_brep::Section::branch_about(
         (a.net, chart_of(a.chart)),
         (b.net, chart_of(b.chart)),
         domain,
         band,
+        mid,
     ) {
-        Ok(s) => s,
+        Ok(r) => r,
         Err(e @ SsiError::WrongLane { .. }) => {
             mispaired("Section::of_charted", "the pair's walls", &e)
         }
         Err(e) => return Ok(Err(SectionVerdict::Ssi(e))),
     };
-    let carrier = match section.branch_at(mid) {
-        Ok(branch) => branch_carrier(branch),
+    let carrier = match reading {
+        Ok(branch) => branch_carrier(&branch),
         Err(e) => return Ok(Err(seeded(e))),
     };
     Ok(running_as(carrier, (mid, tangent), band)?.map(|(carrier, _)| carrier))

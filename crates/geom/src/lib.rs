@@ -97,10 +97,9 @@
 //!   is a [`Frame`], a `RigidMotion`, unit and square by its type (fork
 //!   274 decision 1), so no gate reads it back from its entries. At an
 //!   enclosure scalar those entries enclose a rotation; at `f64` they
-//!   hold one to their rounding, which the readers that lever it charge
-//!   ([`Frame::rounding`]). Nor does it certify a line's `dir`, unit by
-//!   its type, or a plane's unit `normal` — each spans the same locus at
-//!   any length. A spline's stored datum is its control net, and the same
+//!   are read as the rotation they hold. Nor does it certify a line's
+//!   `dir`, unit by its type, or a plane's unit `normal` — each spans
+//!   the same locus at any length. A spline's stored datum is its control net, and the same
 //!   check refuses a net — a face's or an edge carrier's — carrying a
 //!   control point that is not a finite number (NaN or `±∞`); its weights
 //!   and knots are refused non-finite on their value channel at
@@ -146,7 +145,6 @@
 mod azimuth;
 pub mod carrier_speed;
 mod chart_point;
-mod convention;
 pub mod cover;
 pub mod curves;
 mod datum;
@@ -178,7 +176,6 @@ pub use chart_point::{
     ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, ChartPointRead,
     NoClosedInverse,
 };
-pub use convention::SquareFrame;
 pub use cover::stored::{Stored, StoredExtent, StoredPoint};
 pub use curves::one_foot::{self, FootRead, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};

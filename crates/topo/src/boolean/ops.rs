@@ -1148,19 +1148,11 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
 /// An in-band reading of whether two straight edges lie on one line
 /// ([`BooleanDecision::LineEdges`]), of the subtracted solid's or of the
 /// result's: a reading of the input, which moving its geometry reaches.
-/// Read past the rounding of edges too long for the tolerance
-/// ([`crate::census::is_span_precision`]), it is that precision limit
-/// instead ([`BooleanDecision::LineSpanPrecision`]), which no move apart
-/// reaches.
 pub(super) fn collinear_escalated(
     (_, diag): ([crate::entity::EdgeKey; 2], Indeterminate),
 ) -> BooleanError {
     BooleanError::Escalated {
-        decision: if crate::census::is_span_precision(diag.predicate) {
-            BooleanDecision::LineSpanPrecision
-        } else {
-            BooleanDecision::LineEdges
-        },
+        decision: BooleanDecision::LineEdges,
         diag,
     }
 }
@@ -8308,9 +8300,9 @@ fn sphere_pair_cut<T: Decide>(
                 meridian: None,
             })
         }
-        Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::Escalated {
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(BooleanError::Escalated {
             decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-            diag,
+            diag: margin.reading(),
         }),
         Ok(_) | Err(_) => Err(corrupt(
             "extent scan: spheres the scan decided cross have no section circle",

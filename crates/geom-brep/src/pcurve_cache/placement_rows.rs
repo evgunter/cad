@@ -1172,15 +1172,14 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
 }
 
 /// **The chart's own bounds read a round spheroid as its sphere**, at
-/// equal radii and at a difference of 5ε of either sign: the frame's
-/// rounding and the latitude's lever. At 10:1 the lever reads the greater
-/// radius, whichever it is.
+/// equal radii and at a difference of 5ε of either sign: the levers of a
+/// placement. At 10:1 the latitude's reads the greater radius, whichever
+/// it is.
 #[test]
 fn a_round_spheroids_bounds_are_its_spheres() {
-    use super::{Placement, frame_defect};
+    use super::Placement;
     let tol = Tol::witness();
     let near = 5.0 * tol.eps();
-    // An axis off the coordinate directions, so the frame rounds.
     let frame = geom::Frame::new(
         Point3::new(0.2, -0.1, 0.3),
         Vec3::new(0.3, 0.4, 0.7),
@@ -1200,12 +1199,6 @@ fn a_round_spheroids_bounds_are_its_spheres() {
     for (a, c) in [(r, r), (r + near, r), (r, r + near)] {
         let slack = 4.0 * (a - c).abs() + 1e-14;
         let s = spheroid(a, c);
-        let (mine, its) = (frame_defect(&s, 0.0), frame_defect(&ball, 0.0));
-        assert!(its > 0.0, "the frame rounds");
-        assert!(
-            (mine / its - 1.0).abs() <= slack,
-            "({a}, {c}): {mine}, {its}"
-        );
         let (mine, its) = (levers(&s), levers(&ball));
         assert!((mine.latitude - its.latitude).abs() <= slack);
         assert_eq!((mine.azimuth, mine.tube), (its.azimuth, its.tube));
@@ -1216,17 +1209,12 @@ fn a_round_spheroids_bounds_are_its_spheres() {
 }
 
 /// **A stretched spheroid's bounds hold its chart**, at 10:1 both ways:
-/// the chart's stretch is at least its speed at every place, and the
-/// frame's defect takes each radius at its own direction's rounding.
+/// the chart's stretch is at least its speed at every place, and reached.
 ///
-/// Mutants: the stretch the polar radius's or the equatorial one's; the
-/// defect's radii exchanged.
+/// Mutants: the stretch the polar radius's or the equatorial one's.
 #[test]
 fn a_stretched_spheroids_bounds_take_each_radius_where_it_acts() {
-    use super::frame_defect;
     let tol = Tol::witness();
-    // Off the coordinate directions, so the frame rounds, and by more
-    // about the axis than along it.
     let frame = geom::Frame::new(
         Point3::new(0.2, -0.1, 0.3),
         Vec3::new(0.3, 0.4, 0.7),
@@ -1255,25 +1243,6 @@ fn a_stretched_spheroids_bounds_take_each_radius_where_it_acts() {
                 "({a}, {c}): {seen} against {sup}"
             );
         }
-    }
-    // A cylinder's defect is its radius on the radial direction and its
-    // reach along the axis, which reads the frame's two apart.
-    let wall = Surface::Cylinder {
-        frame,
-        radius: geom::Radius::fixture(1.0, tol),
-    };
-    let radial = frame_defect(&wall, 0.0);
-    let along = frame_defect(&wall, 1.0) - radial;
-    assert!(
-        radial > 2.0 * along && along >= 0.0,
-        "the two directions weigh apart: {radial}, {along}"
-    );
-    for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
-        let (got, want) = (frame_defect(&of(a, c), 0.0), (a * radial).hypot(c * along));
-        assert!(
-            (got / want - 1.0).abs() <= 1e-9,
-            "({a}, {c}): {got}, {want}"
-        );
     }
 }
 

@@ -165,7 +165,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
     use geom_brep::curve_pair::MeetFault;
     let window = refusal.leading();
     match window.why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag.reading()),
         CrossWhy::Pose(PoseRefusal::Unbuilt(_)) => TraceFault::Unsupported {
             carrier: surface.kind(),
         },
