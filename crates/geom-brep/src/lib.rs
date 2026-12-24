@@ -119,6 +119,7 @@ pub mod blend_fit;
 pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
+pub mod growth;
 pub mod half_angle;
 pub(crate) mod harmonic;
 pub mod implicit;

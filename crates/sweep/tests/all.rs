@@ -146,6 +146,8 @@ mod a_flat_frustum_revolves;
 mod a_flipped_shallow_dimple;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
+#[path = "a_grown_bands_reach.rs"]
+mod a_grown_bands_reach;
 #[path = "a_jogged_shared_row_line_is_restated.rs"]
 mod a_jogged_shared_row_line_is_restated;
 #[path = "a_keel_on_a_bores_ruling.rs"]
@@ -1694,6 +1696,8 @@ mod a_ball_with_no_room_at_its_rim_refuses_typed;
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
+#[path = "a_general_edge_is_judged_by_its_growth.rs"]
+mod a_general_edge_is_judged_by_its_growth;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
 mod a_loops_lift_runs_through_its_poles;
 #[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]
