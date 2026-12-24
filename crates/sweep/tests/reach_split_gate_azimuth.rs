@@ -758,7 +758,7 @@ fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
         origin: Point3::new(0.0, -116.506_382_497, 0.0),
         normal: UnitVec3::new(
             Vec3::new(sin, cos, 0.0),
-            topo::PoseQueryRead::UnitNorm.key(),
+            topo::PoseQueryRead::UnitNorm,
             band(),
         )
         .unwrap(),
