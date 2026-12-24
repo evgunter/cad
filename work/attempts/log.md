@@ -204,3 +204,9 @@ PR 10503: one review says approve with fixes and one says not mergeable, for the
 - **PR 10613** (readers in turn): the fix pass read and accepted at `d7fdbc2c6c`. Its gate is running; it was only ever run locally, and 10499 taught that a local run at one ε is not enough here. It merges on green. A refusal of the whole question now ends it, in either frame order.
 - **Next for that lane:** `attempts/link-readings` from main (P1, M, single full review: it changes what a leaf may certify on). The pair walk's second reviewer found about 40 of 360 drawn documents parting mostly at `topo::LinkRead`. The unit measures first how many are real turns, which must go on parting. `link.rs` is CENSUSREAD's ground, and the lane leaves them a note.
 - Blind coding of PR 10503's reviews is on the analysis branch.
+
+## 2026-12-24 16:58 UTC — PR 10613 and PR 10716 are on main
+
+- **PR 10613** (readers in turn) merged as `a3dcbbe94e` on a red gate, every red traced on the PR: two that PR 10709 had cured since, a slow row that PR 10684 cured, and one filed main red. The readers' row stays open for the readings that other units own.
+- **PR 10716** (rows only) merged: 10502's disc row and far-oval row can now go red for what they guard. New row, P2, M: `a-foots-seed-is-a-bare-parameter-so-a-sought-place-can-be-stored`.
+- Out: line-edge-met (P0, being written), glue-where-faces-meet and found-roads (first commits pushed), pair-walk's fix pass, ladders' last merge, band-reading's fix pass, link-readings.
