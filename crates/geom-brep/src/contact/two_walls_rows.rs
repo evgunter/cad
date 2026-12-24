@@ -9,7 +9,8 @@
     clippy::expect_used,
     clippy::panic,
     clippy::pedantic,
-    clippy::needless_range_loop
+    clippy::needless_range_loop,
+    clippy::type_complexity
 )]
 
 use super::*;

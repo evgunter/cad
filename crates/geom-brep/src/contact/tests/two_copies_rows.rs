@@ -96,15 +96,14 @@ impl Copy {
         }
     }
 
-    fn normal(&self, phi: f64, u: f64) -> Vec3<f64> {
-        let chart = self.chart::<f64>(phi, false);
-        let way = if self.pose[0] { -1.0 } else { 1.0 };
-        let j = if self.pose[2] {
-            chart.ders(0.0, way * u)
-        } else {
-            chart.ders(way * u, 0.0)
-        };
-        j.du.cross(j.dv).normalize()
+    /// The chart's normal about the edge, along `x`: every column leaves it
+    /// in the direction `phi`, and each way the chart is posed turns it over.
+    /// Stated, and not read off the chart, whose columns can lie so close
+    /// that their rounding turns it by more than the angle in question.
+    fn normal(&self, phi: f64) -> Vec3<f64> {
+        let turned = self.pose.iter().filter(|&&p| p).count() % 2 == 1;
+        let up = Vec3::new(0.0, -phi.sin(), phi.cos());
+        if turned { -up } else { up }
     }
 }
 
@@ -372,8 +371,7 @@ fn two_copies_read_the_class_of_their_leave_directions() {
             -core::f64::consts::FRAC_PI_2 + theta,
         ];
         // The truth: the unrippled walls' own normals about the edge.
-        let u = 0.37 * to;
-        let [m, n] = [0, 1].map(|k| walls[k].normal(phis[k], u));
+        let [m, n] = [0, 1].map(|k| walls[k].normal(phis[k]));
         let along = Vec3::new(1.0, 0.0, 0.0) * (span.1 - span.0).signum();
         let sine = m.cross(n).dot(along);
         // Either wall first, and the pair mirrored along the edge: one
