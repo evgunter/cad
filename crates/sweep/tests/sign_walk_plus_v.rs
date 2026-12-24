@@ -185,7 +185,7 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
     let truth = 2.0 * s * delta * s;
     let asked = topo::Settle::AtMost {
         bound: truth,
-        name: "sign_walk_plus_v_undecided",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     }
     .within(topo::test_support::pinned_budget());
     // Raw door: the relation's run-out is the measurement's own refusal, the subject.
@@ -625,7 +625,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
         }
         // A round that leaves the sign open records an escalation, the
         // round that decides it a verdict: both are reads.
-        let name = topo::AtRestRead::VolumeExact.key();
+        let name = topo::AtRestRead::VolumeExact.erased();
         recorded
             .verdicts
             .iter()
@@ -693,7 +693,7 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
         tol,
     )
     .volume;
-    let name = "sign_walk_plus_v_relation";
+    let name = geom_core::test_support::StandIn::Reading.erased();
     let ask = |bound: f64| {
         let bracket = geom_core::k_stats::Bracket::open();
         let measured = topo::test_support::measure_to(&body, Settle::AtMost { bound, name }, tol)

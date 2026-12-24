@@ -758,7 +758,7 @@ fn a_group_that_stops_being_divided_is_resized_to_one_and_offers_the_base() {
 fn a_recorded_turn_outranks_the_group_size_rung() {
     let h = hand();
     let turn = |sign| Verdict {
-        predicate: topo::SolidPointRead::OnPlane.key(),
+        predicate: topo::SolidPointRead::OnPlane.erased(),
         sign,
         role: geom_core::k_stats::Role::Choice,
     };
@@ -780,7 +780,7 @@ fn a_recorded_turn_outranks_the_group_size_rung() {
     assert_eq!(
         diag(&f),
         &Diagnosis::PredicateFlip {
-            predicate: topo::SolidPointRead::OnPlane.key(),
+            predicate: topo::SolidPointRead::OnPlane.erased(),
             from: Sign::Negative,
             to: Sign::Positive,
         }
@@ -793,7 +793,7 @@ const OTHER_QUERY: QuerySite = QuerySite::new("hand_other_query", "the edges nea
 const TEST: TestSite = TestSite::new("hand_test", "a cell is surely clear of the band");
 
 /// A choice of `predicate` decided `sign`.
-fn choice(predicate: &'static str, sign: Sign) -> Verdict {
+fn choice(predicate: geom_core::Predicate, sign: Sign) -> Verdict {
     Verdict {
         predicate,
         sign,
@@ -837,7 +837,7 @@ fn parting_diagnosis(h: &Hand, prior: Logs, now: Logs) -> Diagnosis {
 #[test]
 fn a_parting_at_a_mark_outranks_the_group_size_rung() {
     let h = hand();
-    let c = |sign| choice(topo::SolidPointRead::OnPlane.key(), sign);
+    let c = |sign| choice(topo::SolidPointRead::OnPlane.erased(), sign);
     let cand = |i| MarkItem::Candidate(i);
     // A query that handed on candidate 0 then 1, against one that
     // handed on 0 alone: the runs part at its second step.
@@ -915,7 +915,7 @@ fn a_recorded_turn_outranks_a_parting() {
     // The walls' node, on the path the vanished piece's name spells.
     let other = h.walls[0].node;
     assert_ne!(other, h.node);
-    let c = |sign| choice(topo::SolidPointRead::OnPlane.key(), sign);
+    let c = |sign| choice(topo::SolidPointRead::OnPlane.erased(), sign);
     let parts = |item| {
         (
             h.node,
@@ -934,7 +934,7 @@ fn a_recorded_turn_outranks_a_parting() {
     assert_eq!(
         d,
         Diagnosis::PredicateFlip {
-            predicate: topo::SolidPointRead::OnPlane.key(),
+            predicate: topo::SolidPointRead::OnPlane.erased(),
             from: Sign::Negative,
             to: Sign::Positive,
         }
@@ -956,7 +956,7 @@ fn a_parting_at_no_mark_falls_to_the_group_size_rung() {
     };
     use editor_core::resolve::{FirstTurn, Parting, compare};
     let c = |predicate| choice(predicate, Sign::Positive);
-    let same = || c(topo::SolidPointRead::OnPlane.key());
+    let same = || c(topo::SolidPointRead::OnPlane.erased());
     let at = |verdicts: Vec<Verdict>, marks: Vec<Mark>| vec![(h.node, (verdicts, marks))];
     let one = |site, before, item| vec![mark(site, before, item, Role::Choice)];
     // Each case with how its node's two runs compare: where the first
@@ -964,9 +964,12 @@ fn a_parting_at_no_mark_falls_to_the_group_size_rung() {
     let cases: [(&str, Logs, Logs, FirstTurn); 5] = [
         (
             "another predicate",
-            at(vec![same(), c(topo::SolidPointRead::OnPlane.key())], vec![]),
             at(
-                vec![same(), c(geom_brep::PlaneEqRead::Parallel.key())],
+                vec![same(), c(topo::SolidPointRead::OnPlane.erased())],
+                vec![],
+            ),
+            at(
+                vec![same(), c(geom_brep::PlaneEqRead::Parallel.erased())],
                 vec![],
             ),
             FirstTurn::Parted(Parting::Step { step: 1 }),

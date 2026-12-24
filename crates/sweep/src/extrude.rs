@@ -139,10 +139,14 @@ pub enum Extrusion<T: Real> {
     /// segment is a line, holes included, it leans freely: each wall is
     /// the plane holding its segment and the vector, and each cap stays
     /// parallel to the sketch plane, so the volume is the region's area
-    /// times the normal component. A lean so shallow that two walls close
-    /// to within the tolerance of each other refuses at their join
-    /// ([`ExtrudeError::SliverJoin`]) or at the finish
-    /// ([`ExtrudeError::NotFinished`]). Where the profile holds an arc the
+    /// times the normal component. The walls stand closer than the
+    /// profile's sides the shallower the vector is against the plane: a
+    /// corner whose walls close refuses at its join
+    /// ([`ExtrudeError::SliverJoin`]), and walls that do not meet are the
+    /// finish's to read ([`ExtrudeError::NotFinished`]). *Not yet*: the
+    /// finish passes some that stand within the tolerance of each other
+    /// (`work/restfront/a-finished-body-is-gated-at-tier-3-alone-so-a-body-the-census-refuses-finishes.md`).
+    /// Where the profile holds an arc the
     /// in-plane component must be definitely zero (at most ε), which
     /// bounds the tilt by `1/K`: a definite one is
     /// [`ExtrudeError::ObliqueExtrusion`], one in the band
@@ -397,8 +401,9 @@ pub enum ExtrudeError {
     },
     /// The extrusion vector has a definite in-plane component and the
     /// profile holds an arc, which a leaning vector sweeps into an
-    /// elliptic cylinder: the D3 surface set carries none, and it is
-    /// refused rather than approximated. An all-line profile never
+    /// elliptic cylinder. *Not yet* built
+    /// (`work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`),
+    /// and refused rather than approximated. An all-line profile never
     /// raises it.
     ObliqueExtrusion,
     /// The extrusion-vector classification escalated: the normal or
@@ -429,7 +434,9 @@ pub enum ExtrudeError {
     /// certifiable as neither a corner nor a smooth join (D2's ratified
     /// text — a conventional description is not an escape hatch from
     /// ill-conditioned geometry), or, past the class, a corner's sign or
-    /// a smooth join's pairing, bend or end (its `escalation`'s rung).
+    /// a smooth join's pairing, bend or end (its `escalation`'s rung). A
+    /// corner definite in the sketch reads so under a vector shallow
+    /// enough against its plane.
     SliverJoin {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -543,7 +550,12 @@ impl ExtrudeError {
                 f,
                 "{}",
                 source.undecided(
-                    "whether the extrusion leaves the sketch plane",
+                    if source.predicate == Some(ExtrusionRead::Obliquity.key()) {
+                        "whether the extrusion leans off the sketch plane's normal, which a \
+                         profile that holds an arc does not take"
+                    } else {
+                        "whether the extrusion leaves the sketch plane"
+                    },
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
                 )
             ),
@@ -1633,14 +1645,18 @@ mod tests {
     #[test]
     fn an_extrude_escalation_ends_by_its_decisions_kind() {
         use crate::swept::undecided_fixtures::{LEVER, SIZED, expected, readings};
-        for name in [
-            ExtrusionRead::NormalComponent.key(),
-            ExtrusionRead::Obliquity.key(),
-        ] {
-            for (source, text) in readings(name).into_iter().zip(expected(
+        for (name, question) in [
+            (
+                ExtrusionRead::NormalComponent.key(),
                 "whether the extrusion leaves the sketch plane",
-                SIZED,
-            )) {
+            ),
+            (
+                ExtrusionRead::Obliquity.key(),
+                "whether the extrusion leans off the sketch plane's normal, which a profile \
+                 that holds an arc does not take",
+            ),
+        ] {
+            for (source, text) in readings(name).into_iter().zip(expected(question, SIZED)) {
                 assert_eq!(
                     ExtrudeError::ExtrusionEscalated { source }
                         .render(geom_brep::recourse::Reading::Build),

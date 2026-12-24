@@ -121,6 +121,34 @@ fn a_lean_in_the_band_builds_from_lines_and_escalates_from_an_arc() {
     );
 }
 
+/// **A lean that closes a corner refuses at its join.** A corner's walls
+/// open by less the shallower the vector: this triangle's sharp corner,
+/// definite in the sketch, swept a unit along the plane at a height of
+/// `1.1·K·ε`, is a wedge inside the band, on either side of the plane.
+/// Three hundred times higher the same lean builds.
+#[test]
+fn a_lean_that_closes_a_corner_refuses_at_its_join() {
+    let corners = [(0.0, 0.0), (1.0, 0.0), (0.5, 0.1)];
+    let low = 1.1 * tol().k() * tol().eps();
+    for side in [1.0, -1.0] {
+        let toward = |rise: f64| Vec3::new(-0.3, 0.9, side * rise);
+        let err = along(vec![polygon(&corners)], toward(low)).expect_err("a closed corner");
+        assert!(
+            matches!(
+                err,
+                ExtrudeError::SliverJoin {
+                    loop_index: 0,
+                    vertex_index: 0,
+                    ..
+                }
+            ),
+            "side {side}: {err:?}"
+        );
+        let built = along(vec![polygon(&corners)], toward(300.0 * low)).expect("an open corner");
+        assert_volume("an open corner", &built.body, area(&corners) * 300.0 * low);
+    }
+}
+
 /// **One arc anywhere refuses a leaning vector**, in the outer loop or
 /// in a hole of an outer of lines, on either side of the plane, and the
 /// refusal says which profiles lean.

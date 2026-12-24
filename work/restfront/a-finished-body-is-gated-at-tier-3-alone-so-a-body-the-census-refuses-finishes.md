@@ -5,7 +5,7 @@ title: A finished body is gated at tier 3 alone, so a body the census refuses fi
 status: open
 opened: 2026-10-21
 refs: [boolean-door-runs-the-census-over-its-result]
-priority: P2
+priority: P1
 cost: H
 ---
 
@@ -58,14 +58,27 @@ an operand.
 FLUX's seam-region witness B (the 1e-12 dimple's flip) was a second
 witness: the census refused it `CensusEscalated` while the gate passed
 it. Since PR 5516, check 6 refuses it at tier 3
-(`SeamRegionOvercovered`), so the old crown is the witness left. It is a
-fixture, and no verb is known to build a body the census refuses that
-tier 3 passes.
+(`SeamRegionOvercovered`). The old crown is a fixture.
+
+- **A verb-built one: a leaning extrusion** (2026-12-24). A
+  profile of lines extrudes along any vector out of its sketch plane, and
+  the walls stand closer than the profile's sides by the sine of the
+  vector's angle to the plane. The unit square at ε = 1e-9 along
+  `(60, 80, 3e-8)` stands two opposite walls 3.75e-10 apart: `extrude`
+  returns it finished, and `validate_pseudomanifold` with no contacts
+  refuses it with 14 findings, the first `UnrecordedContact { VertexOnFace }`
+  at margin −3.75e-10. Of 189 sweeps (three polygons, three headings, runs
+  of 1, 10 and 100 along the plane, heights from 11ε to 0.1), the door
+  finished 153. The census refused 22 of those, 7 of them on an unrecorded
+  contact and the rest on an escalation, all at runs of 10 or 100 and
+  heights of at most 1000ε. Others of the family do refuse at the finish
+  (`UnrecordedContact { EdgeEdgeOverlap }`, `OrientationUndecided`,
+  `MergeUndecidedAtRest`).
 
 ## Proposed
 
-- **A defect against the stated contract, kept at P2** because no verb
-  is known to reach it. It rises to P1 on the first verb-built witness.
+- **A defect against the stated contract, at P1** since the leaning
+  extrusion above: it was held at P2 until a verb built a witness.
 - **The cost is H.** Running the census in `AtRestBody::validate` will
   refuse fixtures and results that finish today, as REACHHOLD measured
   at the door (175 results), and it charges every finish a census.
