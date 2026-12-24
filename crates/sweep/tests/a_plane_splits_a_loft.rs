@@ -331,6 +331,115 @@ fn a_barrel_cut_across_shares_its_cut_and_keeps_its_walls() {
     );
 }
 
+/// The square barrel of four stations, half-widths 1, 1.4, 1.4 and 1 at
+/// `z = 0, 1, 2, 3`: smooth at degree 2 with one inner knot, at its middle.
+fn knotted() -> AtRestBody<f64> {
+    let sections: Vec<Section> = [1.0, 1.4, 1.4, 1.0]
+        .iter()
+        .map(|&r: &f64| {
+            let square: ProfileLoop<f64> = RawLoop::polygon(
+                [(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| Point2::new(x, y)),
+            );
+            vec![square]
+        })
+        .collect();
+    let body = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
+        .expect("the loft builds")
+        .body
+        .into_body();
+    finished("the loft", body, tol())
+}
+
+/// The volume of [`knotted`] between its middle and `y` above it: the
+/// quadratic spline through its stations is the one parabola
+/// `1.45 − 0.2·y²`, and a section's area four times its square.
+fn knotted_from_the_middle(y: f64) -> f64 {
+    4.0 * (2.1025 * y - 0.58 * y.powi(3) / 3.0 + 0.04 * y.powi(5) / 5.0)
+}
+
+/// A plane level at `d` past the knot of [`knotted`].
+fn past_the_knot(d: f64) -> Plane {
+    (Point3::new(0.0, 0.0, 1.5 + d), Vec3::new(0.0, 0.0, 1.0))
+}
+
+/// **A cut at a loft's knot, or within a few ε of it, is two halves**, by
+/// the plane and by a block on each side of it: at the knot, one float step
+/// to either side, and at ±0.3, ±1 and ±30 ε. Each edge the plane cuts
+/// leaves a sliver of a knot span on one half or the other, which is no
+/// feature of the solid. Red where such a sliver is a refusal: of the
+/// crossing at the edge's end, or of the wall's row it is a part of.
+#[test]
+fn a_barrel_cut_beside_its_knot_is_two_halves() {
+    let loft = knotted();
+    let e = tol().eps();
+    let step = 1.5_f64.next_up() - 1.5;
+    let half = knotted_from_the_middle(1.5);
+    for d in [
+        0.0,
+        step,
+        -step,
+        0.3 * e,
+        -0.3 * e,
+        e,
+        -e,
+        30.0 * e,
+        -30.0 * e,
+    ] {
+        let slab = |z| {
+            let slab = brick::<f64>((-5.0, 5.0), (-5.0, 5.0), z, tol());
+            let slab = finished("the block", slab, tol());
+            topo::intersect(&loft, &slab, tol())
+                .unwrap_or_else(|e| panic!("{d:e} past the knot, the block {z:?}: {e:?}"))
+                .body()
+                .expect("the block holds part of the loft")
+                .body
+                .clone()
+        };
+        let got = split(&loft, past_the_knot(d))
+            .unwrap_or_else(|e| panic!("{d:e} past the knot, the plane: {e:?}"));
+        let side = |part: &topo::splitting::SplitPart<f64>| part.body().expect("a half").clone();
+        let past = knotted_from_the_middle(d);
+        for (name, part, want) in [
+            ("above, split", side(&got.above), half - past),
+            ("below, split", side(&got.below), half + past),
+            ("above, cut", slab((1.5 + d, 9.0)), half - past),
+            ("below, cut", slab((-5.0, 1.5 + d)), half + past),
+        ] {
+            let read =
+                topo::mass_properties(&part, tol(), topo::test_support::pinned_resolution(tol()))
+                    .expect("the half has a volume")
+                    .enclosure;
+            assert!(
+                (read.volume - want).abs() <= read.volume_pad + 1e-9,
+                "{d:e} past the knot, {name}: {} ± {:e}, and the closed form is {want}",
+                read.volume,
+                read.volume_pad
+            );
+            let mesh = mesh::tessellate(&part, 0.05, tol()).expect("the half tessellates");
+            mesh::validate::check_mesh(&mesh).expect("the half's mesh is closed");
+        }
+    }
+}
+
+/// **A cut 3 to 9 ε from where the barrel is widest refuses by name**: the
+/// divider the star draws square to each corner edge lies that near the
+/// plane
+/// (`work/sectarms/a-divider-the-star-picks-itself-refuses-where-it-lies-a-few-eps-off-the-plane.md`).
+#[test]
+fn a_barrel_cut_a_few_eps_from_its_widest_refuses_on_a_divider() {
+    let loft = knotted();
+    for k in [3.0, -3.0, 9.0, -9.0] {
+        let got = split(&loft, past_the_knot(k * tol().eps()));
+        assert!(
+            matches!(
+                got,
+                Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
+            ),
+            "{k} ε past the knot: {got:?}"
+        );
+    }
+}
+
 #[test]
 fn a_barrel_cut_along_is_two_halves() {
     halves(BARREL, ALONG);
