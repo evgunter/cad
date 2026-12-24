@@ -1513,6 +1513,33 @@ fn a_room_off_a_strip_is_found() {
     assert_eq!(missed, [], "of 95");
 }
 
+/// **An edge of many pieces crowds out no other**: a pocket 2.25ε square off
+/// a corridor 1.5ε wide, whose floor is one edge of 2,000 pieces. The disc
+/// that fits the pocket touches the middle of its roof, an edge of one.
+///
+/// *Breaks if* the pieces of every edge share one number of looks.
+#[test]
+fn a_pocket_is_found_beside_an_edge_of_many_pieces() {
+    let sheet = plane(-1.0, 1.0);
+    let (long, at, c, w) = (0.2, 0.08, 1.5 * eps(), 2.25 * eps());
+    let floor = (0..=2000).map(|i| [long * f64::from(i) / 2000.0, 0.0]);
+    let mut pieces = Vec::new();
+    let mut rows = vec![polyline(&floor.collect::<Vec<P>>(), &mut pieces)];
+    let round = [
+        [long, 0.0],
+        [long, c],
+        [at + w, c],
+        [at + w, w],
+        [at, w],
+        [at, c],
+        [0.0, c],
+        [0.0, 0.0],
+    ];
+    rows.extend(round.windows(2).map(|p| polyline(p, &mut pieces)));
+    let read = On::open(&sheet).read([0.0; 2], &[(pieces, rows)], witness(), |x| x);
+    assert_eq!(read, Ok(Sign::Positive));
+}
+
 /// **The corners that one level passes over are looked from at the next**:
 /// the spot where four corridors meet, whose walls are cut into 504 edges,
 /// so that none of the four corners that touch it is among the first 256

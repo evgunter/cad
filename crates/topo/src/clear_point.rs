@@ -21,9 +21,12 @@
 //!    loop of few edges. Most faces are read here. A caller that asks what
 //!    the loops wind round at each of these points sees a loop that crosses
 //!    itself where one of them lies in each of two lobes, and no other.
-//! 2. **The widest discs** ([`widest`]) at places spread over the edges'
-//!    smooth pieces, finer at each level, and in a fan at each corner, since
-//!    a disc may touch a corner that points inwards and no edge's inside.
+//! 2. **The widest discs** ([`widest`]) at places spread over the edges,
+//!    finer at each level, and in a fan at each corner, since a disc may
+//!    touch a corner that points inwards and no edge's inside. An edge of
+//!    several smooth pieces is looked from as one edge, and its pieces as
+//!    edges of their own, each kind with its own number of looks: neither
+//!    crowds the other out.
 //! 3. **From the best of those on an edge**, along it, to where the disc is
 //!    widest ([`refined`]).
 //!
@@ -42,8 +45,9 @@
 
 use core::ops::Range;
 
-/// From how many places on the edges a disc is grown at one level, from how
-/// many corners, and beside how many edges a point is looked at.
+/// From how many places on the edges a disc is grown at one level, and from
+/// how many corners between them, from as many on their pieces, and beside
+/// how many edges a point is looked at.
 const LOOKED: usize = 256;
 
 /// Beside how many places of a loop a point is looked at, at the least,
@@ -51,7 +55,7 @@ const LOOKED: usize = 256;
 /// edge has lobes that its middle alone does not tell apart.
 const LOOKED_BESIDE: usize = 4;
 
-/// The levels: the first grows discs at the pieces' middles, and each
+/// The levels: the first grows discs at the edges' middles, and each
 /// after it half way between the places before, and at the corners that
 /// those before it passed over.
 const LEVELS: u32 = 4;
@@ -229,40 +233,49 @@ pub(crate) fn levels<F: Field>(
     field: &F,
     least: f64,
 ) -> impl Iterator<Item = Vec<Found<F::Place>>> {
-    let mut best: Vec<(f64, Touch)> = Vec::new();
-    // Each smooth piece: its edge, its place on it, and of how many.
-    let pieces: Vec<_> = (0..field.loops().last().map_or(0, |l| l.end))
-        .flat_map(|i| {
-            let n = field.pieces(i);
-            (0..n).map(move |k| (i, k, n))
-        })
+    // The best places on an edge, and how far apart the level's stand there.
+    let mut best: Vec<(f64, Touch, f64)> = Vec::new();
+    // Every edge as one piece, and each piece of an edge of several: the
+    // edge, which of its pieces, and of how many.
+    let edges = 0..field.loops().last().map_or(0, |l| l.end);
+    let whole: Vec<_> = edges.clone().map(|i| (i, 0, 1)).collect();
+    let pieces: Vec<_> = edges
+        .map(|i| (i, field.pieces(i)))
+        .filter(|&(_, n)| n > 1)
+        .flat_map(|(i, n)| (0..n).map(move |k| (i, k, n)))
         .collect();
+    let joints: Vec<_> = pieces.iter().copied().filter(|&(_, k, _)| k > 0).collect();
     (0..=LEVELS).map(move |level| {
         if level == LEVELS {
             return best
                 .iter()
-                .filter_map(|&(_, touch)| refined(field, touch, least))
+                .filter_map(|&(_, touch, apart)| refined(field, touch, apart / 4.0, least))
                 .collect();
         }
         let sides = [1.0, -1.0];
         let across = 1usize << level;
-        let on_edges = spread(pieces.len() * across, 0, LOOKED).flat_map(|k| {
-            let (i, piece, n) = pieces[k / across];
-            let share = middle_of(piece * across + k % across, n * across);
-            sides.map(|side| Touch::Edge(i, share, side))
+        let on_edges = [&whole, &pieces].into_iter().flat_map(|from| {
+            spread(from.len() * across, 0, LOOKED).flat_map(move |k| {
+                let (i, piece, n) = from[k / across];
+                let share = middle_of(piece * across + k % across, n * across);
+                let apart = 2.0 * middle_of(0, n * across);
+                sides.map(|side| (Touch::Edge(i, share, side), apart))
+            })
         });
-        let corners = spread(pieces.len(), level as usize * LOOKED, LOOKED).flat_map(|k| {
-            let (i, piece, _) = pieces[k];
-            sides
-                .into_iter()
-                .flat_map(move |side| FAN.map(|share| Touch::Corner(i, piece, share, side)))
+        let corners = [&whole, &joints].into_iter().flat_map(|from| {
+            spread(from.len(), level as usize * LOOKED, LOOKED).flat_map(move |k| {
+                let (i, piece, _) = from[k];
+                sides.into_iter().flat_map(move |side| {
+                    FAN.map(|share| (Touch::Corner(i, piece, share, side), 0.0))
+                })
+            })
         });
         let mut found = Vec::new();
-        for touch in on_edges.chain(corners) {
+        for (touch, apart) in on_edges.chain(corners) {
             if let Some(disc) = widest(field, touch, least) {
                 // A corner is one place, and has nowhere to be moved to.
                 if matches!(touch, Touch::Edge(..)) {
-                    best.push((disc.clear, touch));
+                    best.push((disc.clear, touch, apart));
                 }
                 found.push(disc);
             }
@@ -273,15 +286,18 @@ pub(crate) fn levels<F: Field>(
     })
 }
 
-/// The widest disc near `touch`, moved along its edge by steps that halve
-/// while none is wider.
-fn refined<F: Field>(field: &F, touch: Touch, least: f64) -> Option<Found<F::Place>> {
+/// The widest disc near `touch`, moved along its edge by `step`, by half of
+/// it, and so on, wherever that finds a wider one.
+fn refined<F: Field>(
+    field: &F,
+    touch: Touch,
+    mut step: f64,
+    least: f64,
+) -> Option<Found<F::Place>> {
     let Touch::Edge(i, mut share, side) = touch else {
         return None;
     };
     let mut best = widest(field, touch, least)?;
-    // A quarter of what the last level's places on a piece stand apart.
-    let mut step = middle_of(0, field.pieces(i) << LEVELS);
     for _ in 0..STEPS {
         for next in [share - step, share + step] {
             if next > 0.0
