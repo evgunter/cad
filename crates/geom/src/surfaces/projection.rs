@@ -64,8 +64,8 @@
 //!   ([`NEAR_EXTENT`]). Farther off, and round the axis of a thin tube,
 //!   where most of the net stands about as far, it is asked within
 //!   [`NEARER_SHARE`] of the distance, and the foot is the nearest to that
-//!   share. A foot within [`AT_THE_POINT_ULPS`] of the point is not asked
-//!   about. Where the inversion refuses,
+//!   share. The search is resolved to [`NEAREST_RESOLVED`] of the largest
+//!   coordinate. Where the inversion refuses,
 //!   [`SurfaceProjectionRun::nearest`] says that nothing was answered.
 //! - **The residual** is formed locally, on the net translated by
 //!   `−P` (`crate::projection_policy`, "The residual is formed
@@ -114,10 +114,12 @@ const NEAR_EXTENT: f64 = 1.0 / 64.0;
 /// as on a thin tube's axis, where [`NEARER_SHARE`] answers in a few.
 const NEAR_CELLS: usize = 1 << 10;
 
-/// How many ulps of the largest coordinate of the point and the net a foot
-/// is at the point within: none nearer is looked for. It says where to stop work, and
-/// decides nothing.
-const AT_THE_POINT_ULPS: f64 = 64.0;
+/// How finely the nearest foot is looked for (D9): a share of the largest
+/// coordinate of the point and the net. A foot nearer to the point than
+/// that is not asked about, and may stand by up to that much more than the
+/// nearest. It bounds the search, as `INVERT_SAME_FOOT` does the
+/// inversion's, and nothing is decided on it.
+const NEAREST_RESOLVED: f64 = 1.0 / (1u64 << 46) as f64;
 
 /// The residual along a partial `d`: `d·r/|d|`, or `d·r` itself where
 /// the partial vanishes (a collapsed row), where the distance's
@@ -277,9 +279,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let extent = self.control().iter().map(across).fold(0.0, f64::max);
         while let Some(best) = run.best {
             let off = mid(best.distance);
-            // bare-rounding: selection — where a foot is at the point to
-            // rounding, no nearer one is looked for; decides nothing.
-            if off <= AT_THE_POINT_ULPS * f64::EPSILON * size {
+            if off <= NEAREST_RESOLVED * size {
                 run.nearest = true;
                 break;
             }
