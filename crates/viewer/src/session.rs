@@ -2563,6 +2563,55 @@ impl DocSession {
         })
     }
 
+    /// **What an act that reads `profile`'s value waits for**: nothing
+    /// where the run landed has the profile as the document does, nor
+    /// where the profile can be worked out in the frame
+    /// ([`Self::read_profile`]). One that is drawn on a body, or traces
+    /// one, waits for the run, since the body can take any time.
+    pub(crate) fn profile_waits(&self, profile: RecipeNodeId) -> Option<Waits> {
+        let Err(NoLines::Waits(waits)) = self.profile_as_it_stands(profile) else {
+            return None;
+        };
+        let doc = self.committed_doc();
+        let (mut seen, mut next) = (std::collections::BTreeSet::new(), vec![profile]);
+        while let Some(node) = next.pop() {
+            let is_profile = matches!(doc.node(node), Some(Node::Profile(_)));
+            if !is_profile && doc.outputs(node).into_iter().any(|var| doc.holds_body(var)) {
+                return Some(waits);
+            }
+            if seen.insert(node) {
+                next.extend(doc.upstream(node));
+            }
+        }
+        None
+    }
+
+    /// **What `read` says of `profile`'s value in the committed
+    /// document**: the run's, where it has the profile as the document
+    /// does, and else that of the profile worked out here, alone. For a
+    /// press, and not for each frame. `None` where the profile has no
+    /// value.
+    ///
+    /// # Errors
+    ///
+    /// What it waits for ([`Self::profile_waits`]).
+    pub(crate) fn read_profile<T>(
+        &self,
+        profile: RecipeNodeId,
+        read: impl FnOnce(&pncad::document::NodeValue<f64>) -> Option<T>,
+    ) -> Result<Option<T>, Waits> {
+        match self.profile_as_it_stands(profile) {
+            Ok(value) => return Ok(read(value)),
+            Err(NoLines::Waits(_)) => {}
+            Err(NoLines::Unfinished(_) | NoLines::NoValue) => return Ok(None),
+        }
+        if let Some(waits) = self.profile_waits(profile) {
+            return Err(waits);
+        }
+        let run = self.read_run(self.committed_doc(), None, &[profile]);
+        Ok(run.ok().and_then(|run| read(run.value(profile)?)))
+    }
+
     /// **What moves with `profile` put on another frame or taken off
     /// one** ([`crate::combine::moved_with`]) in the committed document,
     /// read once per generation and profile and kept

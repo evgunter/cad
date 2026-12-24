@@ -2810,6 +2810,112 @@ mod axis_pick_review {
         assert!(driver.app.tools.axis().is_some(), "still asking");
     }
 
+    /// **An extrude pressed while a run is awaited is as deep as its
+    /// profile asks**, the profile's own last change included: 5 mm for a
+    /// 20 mm side, and not the 3 mm of the 10 mm before it, nor the
+    /// centimetre of a profile that draws nothing. Where another change is
+    /// the one awaited it is as deep as before. Red if the depth is read
+    /// off a run that has the profile otherwise, or only off a run of the
+    /// document as it stands.
+    #[test]
+    fn an_extrude_pressed_while_a_run_is_awaited_is_as_deep_as_its_profile_asks() {
+        let side = |x: f64| polygon(&[[0.0, 0.0], [x, 0.0], [x, 0.004], [0.0, 0.004]]);
+        for (now, want) in [(0.02, 0.005), (0.01, 0.003)] {
+            let (mut driver, gate) = started(&[side(0.01)]);
+            let node = profile(&driver);
+            driver.select(node).expect("selected");
+            driver.settle().expect("settles");
+            gate.store(false, Ordering::SeqCst);
+            let op = if now == 0.01 {
+                SessionOp::DeclareVar {
+                    name: pncad::document::VarName::from_static("width"),
+                    value: pncad::document::FreeVar::continuous(
+                        pncad::document::Dimension::Length,
+                        0.01,
+                    ),
+                }
+            } else {
+                edited(&driver, node, &side(now), &[0, 1, 2, 3, 4])
+            };
+            driver.app.perform_batch(vec![op]);
+            driver.step(Vec::new());
+            let at = driver.find("Extrude", 0).expect("the button");
+            press_held(&mut driver, at);
+            assert!(driver.session().busy(), "the premise: its run is held");
+            let doc = driver.session().committed_doc();
+            let made = (doc.ids().into_iter())
+                .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+                .expect("the press makes it");
+            let depth = crate::props::slot_literal(doc, made, SlotId::Distance);
+            assert_eq!(depth.ok(), Some(want), "a side of {now}");
+            gate.store(true, Ordering::SeqCst);
+            driver.settle().expect("settles");
+        }
+    }
+
+    /// **An extrude of a changed profile on a body waits for the run**,
+    /// and says so: its size would take working the body out in the frame.
+    /// Red if the press goes in at a depth read off nothing, or the button
+    /// is greyed without its reason.
+    #[test]
+    fn an_extrude_of_a_changed_profile_on_a_body_says_that_it_waits() {
+        let square = |x: f64| polygon(&[[0.0, 0.0], [x, 0.0], [x, x], [0.0, x]]);
+        let (mut driver, gate) = started(&[square(0.02)]);
+        driver.select(profile(&driver)).expect("selected");
+        click(&mut driver, "Extrude");
+        let of = |driver: &Driver, extrudes: bool| -> Vec<RecipeNodeId> {
+            let doc = driver.session().committed_doc();
+            (doc.ids().into_iter())
+                .filter(|&id| match doc.node(id) {
+                    Some(Node::Extrude { .. }) => extrudes,
+                    Some(Node::Profile(_)) => !extrudes,
+                    _ => false,
+                })
+                .collect()
+        };
+        let body = of(&driver, true)[0];
+        let face = crate::session::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: body,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: body,
+            body: 0,
+        };
+        driver.app.perform_batch(vec![SessionOp::DrawOnFace {
+            face,
+            traced: Vec::new(),
+            chains: vec![crate::test_support::rectangle_chain(
+                [0.001, 0.001],
+                0.004,
+                0.004,
+            )],
+        }]);
+        driver.settle().expect("settles");
+        let on_face = *of(&driver, false).last().expect("the profile drawn");
+        driver.select(on_face).expect("selected");
+        driver.settle().expect("settles");
+
+        gate.store(false, Ordering::SeqCst);
+        let op = edited(&driver, on_face, &square(0.008), &[0, 1, 2, 3, 4]);
+        driver.app.perform_batch(vec![op]);
+        driver.step(Vec::new());
+        let at = driver.find("Extrude", 0).expect("the button");
+        press_held(&mut driver, at);
+        assert_eq!(of(&driver, true), [body], "nothing is made");
+        driver.rest_at(at);
+        assert!(
+            driver.shows(crate::generation::Waits::Run.words()),
+            "{}",
+            driver.dump()
+        );
+        gate.store(true, Ordering::SeqCst);
+        driver.settle().expect("settles");
+        click(&mut driver, "Extrude");
+        assert_eq!(of(&driver, true).len(), 2, "its result is in");
+    }
+
     /// **Nor about one the edit moved the profile across.**
     ///
     /// *Red if* a press takes a verdict on a profile that the document no

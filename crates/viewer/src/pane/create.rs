@@ -1657,8 +1657,8 @@ fn carrier_extent(kind: pncad::profile::SegmentKind<f64>) -> Option<[[f64; 2]; 2
 /// ([`crate::sketch::SCALED_SHARE`]) of the profile's longer side
 /// (`extent`), at one figure in `unit`, so a plate comes
 /// out as a plate whatever its size and its depth row reads like a
-/// number a person typed. Where the extent is not to hand (the profile
-/// still evaluating, or drawing nothing), [`crate::sketch::NOTHING_DRAWN`].
+/// number a person typed. Where there is no extent (a profile that draws
+/// nothing), [`crate::sketch::NOTHING_DRAWN`].
 ///
 /// # Errors
 ///
@@ -3362,20 +3362,20 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The Extrude and Revolve buttons**, each enabled only while it
-    /// would produce something ([`Self::sweep_admission`]).
+    /// would produce something ([`Self::sweep_admission`]), and Extrude
+    /// once the size that its depth is read off is to hand.
     fn sweep_buttons(&mut self, ui: &mut egui::Ui) {
         let admitted = self.sweep_admission();
         let notation = *self.notation;
-        // Of the document as it stands, so none while the profile's result
-        // is awaited.
-        let extent = (admitted.as_ref().ok())
-            .and_then(|&profile| self.session.run_for([profile]).ok()?.1.value(profile))
-            .and_then(profile_extent);
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
         let waits = admitted.as_ref().err().map(String::as_str);
-        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits, None)
+        let sized = (admitted.as_ref().ok())
+            .and_then(|&profile| self.session.profile_waits(profile))
+            .map(crate::generation::Waits::words);
+        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits.or(sized), None)
             && let Ok(profile) = admitted
+            && let Ok(extent) = self.session.read_profile(profile, profile_extent)
         {
             match extrude_distance(extent, notation.length) {
                 Ok(distance) => {
