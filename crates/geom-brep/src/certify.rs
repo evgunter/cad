@@ -5172,7 +5172,7 @@ pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, sa
 pub(crate) fn chosen_station<T: Real>(domain: (f64, f64), i: u32, samples: u32) -> T {
     // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
     //   chosen_station: an interior station of a fixed sample schedule, a point the schedule
-    //   chose (the ends are the carrier's held ends)
+    //   chose (the ends are the caller's own)
     T::from_f64(schedule_param(domain.0, domain.1, i, samples))
 }
 

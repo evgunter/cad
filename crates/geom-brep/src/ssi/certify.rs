@@ -631,7 +631,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     };
     let mut read = None;
     // ---- limb 1: the fixed schedule ----
-    // The schedule on the carrier's held span (its ends held, its
+    // The schedule on the carrier's held span (its own ends, its
     // interior stations chosen points); the value channel names a
     // refused sample. Limb 1 is owed by every carrier (C2), so an operand
     // the meter cannot read refuses it by name rather than passing
@@ -772,7 +772,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         )
     };
     // ---- limb 1: the fixed schedule, through certified foot points --
-    // The schedule on the held span (its ends held, its interior
+    // The schedule on the held span (its own ends, its interior
     // stations chosen points); the value channel names a refused sample.
     let mut worst = 0.0_f64;
     for i in 0..CERT_SAMPLES {
@@ -866,7 +866,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         } else {
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: the image-miss tell's break: an interior point limb 2's subdivision chose,
-            //   where the carrier's foot is read (the ends are the carrier's held ends)
+            //   where the carrier's foot is read (the ends are the span's own)
             Station::Held(T::from_f64(tb))
         };
         let [u, v] = escape.seed(

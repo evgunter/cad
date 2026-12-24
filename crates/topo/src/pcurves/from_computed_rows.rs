@@ -1,12 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::sync::Arc;
 
+use geom::Line;
 use geom::{Curve3, NurbsSurface, Surface};
-use geom_brep::{ChartAxis, FittedLaneOf, MeasuredLine, Pcurve};
+use geom_brep::{ChartAxis, MeasuredLine, Pcurve};
 use geom_core::spline::KnotVector;
-use geom_core::{Point3, Real, Vec3};
+use geom_core::{Point3, Real, UnitVec3};
 
 use super::{PcurveMintRead, derive_chart_foot};
+use crate::props::AtRestPolicy as _;
 use crate::revalue_pin::{Revalued, S, revalued};
 
 /// A line through measured chart feet enters as computed values: the
@@ -28,10 +30,10 @@ fn a_line_through_measured_feet_enters_as_computed() {
             )
             .unwrap(),
         ));
-        let carrier = Curve3::Line {
+        let carrier = Curve3::Line(Line {
             origin: Point3::new(x, S::zero(), S::zero()),
-            dir: Vec3::new(S::zero(), S::one(), S::zero()),
-        };
+            dir: UnitVec3::exact_y(),
+        });
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let interval = (S::from_f64(0.25), S::from_f64(0.5));
         let feet = [interval.0, interval.0 + interval.1].map(|t| {

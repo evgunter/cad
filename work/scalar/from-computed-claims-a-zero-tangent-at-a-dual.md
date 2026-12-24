@@ -66,3 +66,14 @@ its certificate (`solved::admit_net`), and neither has a form for a line
 that a probe admits. A dual has no fitted lane, so `derive_chart_foot`
 answers `None` there and no zero tangent is stored. What it needs is an
 admission for a candidate line, with the probe as its check.
+
+## `mint::computed_foot`, admitted (2026-12-24, `scalar/the-last-numbers-with-no-tangent`)
+
+The admission for a line is `geom_core::solved::decide_admit_line`: the
+line is built at `T` from its `f64` points inside the door, its probe is
+decided there, and the first line whose probe reads zero leaves, with what
+the probe bounded. The pcurve mint's measured rows and columns
+(`geom_brep::MeasuredLine`) go through it by the fitted lane's
+`admit_line`, so the feet stay `f64` until then and `computed_foot` is
+gone. The door is bounded `Certifies`, with a compile-fail row at a dual,
+and a dual has no fitted lane.

@@ -4,7 +4,8 @@
 #![allow(clippy::expect_used)]
 
 use super::{
-    Checked, Unadmitted, Unreached, decide_admit, decide_reaching, decide_reaching_signed,
+    Checked, Unadmitted, Unreached, decide_admit, decide_admit_line, decide_reaching,
+    decide_reaching_signed,
 };
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
@@ -322,4 +323,52 @@ fn at_interval_a_family_spread_past_the_bands_zero_refuses_by_its_row() {
         matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
+}
+
+/// What [`decide_admit_line`] answers on lines whose probes read
+/// `misses`, a line standing here for its own number.
+fn admitted_line<T: crate::Certifies>(
+    misses: &[f64],
+) -> Result<Option<(T, f64)>, crate::Indeterminate> {
+    let admitted = decide_admit_line(
+        SolvedAsked::SolvedRow,
+        misses.iter().copied(),
+        band(),
+        |miss, lift| lift.enter(*miss),
+        |line: &T| Margin::of(*line),
+    )?;
+    Ok(admitted.map(|line| {
+        let (line, bound) = line.into_parts();
+        (line, bound.across())
+    }))
+}
+
+/// The first line whose probe reads zero is the one admitted, past one
+/// decided off and one in band, and it leaves with the band's zero.
+#[test]
+fn the_first_line_its_probe_reads_on_is_admitted_with_the_bands_zero() {
+    let zero = band().zero();
+    let in_band = f64::midpoint(zero, band().escalate());
+    let misses = [1.0, in_band, 0.5 * zero, 0.0];
+    assert_eq!(
+        admitted_line::<f64>(&misses).expect("a line reads on"),
+        Some((0.5 * zero, zero))
+    );
+    let (line, across) = admitted_line::<Interval>(&misses)
+        .expect("a line reads on")
+        .expect("a line is admitted");
+    assert_eq!((line.lo(), across), (0.5 * zero, zero));
+}
+
+/// Lines all decided off admit none, and one in band refuses by its row
+/// where no later one reads on.
+#[test]
+fn lines_decided_off_admit_none_and_one_in_band_refuses() {
+    assert_eq!(
+        admitted_line::<f64>(&[1.0, 2.0]).expect("both decide off"),
+        None
+    );
+    let in_band = f64::midpoint(band().zero(), band().escalate());
+    let refused = admitted_line::<f64>(&[1.0, in_band]).expect_err("one is in band");
+    assert_eq!(refused.predicate, Some(SolvedAsked::SolvedRow.erased()));
 }

@@ -165,8 +165,8 @@
 #   - A marker covers its statement: a new site written into a statement
 #     that already carries one, below it, is covered by it unread.
 #   - A helper that passes an `f64` through: a function taking an `f64`
-#     and returning `T` by way of a marked site (`measured_foot`,
-#     `computed_foot`) adds no site when a new caller hands it a value.
+#     and returning `T` by way of a marked site (`measured_foot`)
+#     adds no site when a new caller hands it a value.
 #   - What the door cannot hold, all of it the caller's: a residual that
 #     does not depend on the value the door hands it, a band of the
 #     caller's choosing (`Band::new(1e6, 1e7)` admits anything), and a
