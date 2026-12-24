@@ -450,7 +450,8 @@ fn a_nearly_symmetric_knotted_barrel_is_clipped() {
 const THIN: f64 = 0.03;
 
 /// **A clipped piece thinning from 0.4 to 10 ε** holds its closed form, and
-/// its mesh closes, for as long as it is 1e4 ε wide. Nearer the belly's top
+/// its mesh closes, down to a width `w` where the box's face and the edge part by
+/// twenty ε over the piece (about `5 w^1.5`). Nearer the belly's top
 /// the cut may refuse: undecided whether the box's face passes the edge or
 /// touches it, or its minted edge not certified on the wall.
 ///
@@ -483,7 +484,7 @@ fn a_clipped_belly_thins_to_nothing() {
             }
             Err(e) => {
                 assert!(
-                    width < 0.99e4 * eps,
+                    5.0 * width.powf(1.5) < 20.0 * eps,
                     "{width:e} wide is no touch, and builds: {e:?}"
                 );
                 let near = match &e {
