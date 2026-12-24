@@ -1210,6 +1210,7 @@ const SLIDE_REACH: f64 = 2.0;
 /// marched carrier ([`feet_of_span`]): each well short of the half turn a
 /// loop's parameter ties at.
 const SPAN_STEPS: u32 = 8;
+fn span_steps() -> u32 { if review_mutant() == 8 { 1 } else { SPAN_STEPS } }
 
 /// **The section's marched component that continues the old edge**, run
 /// with it, and the parameters its ends' feet stand at: the section value
@@ -1259,14 +1260,14 @@ fn section_marched<T: geom::StoresFoot>(
     let components = carried.components();
     let quarter = (span.1 - span.0) / T::from_f64(4.0);
     let mut picked: Option<(usize, bool)> = None;
-    for k in 1..4 {
+    for k in (if review_mutant() == 9 { 2..3 } else { 1..4 }) {
         let at = old.ders1(span.0 + quarter * T::integer(k));
         // question-mark: not-a-search — every quarter point must pick alike.
         let here = match continuing_at(components, (new, held), at, band)? {
             Ok(here) => here,
             Err(verdict) => return Ok(Err(verdict)),
         };
-        if picked.is_some_and(|before| before != here) {
+        if picked.is_some_and(|before| before != here) && review_mutant() != 6 {
             return Ok(Err(SectionVerdict::BranchesPart));
         }
         picked = Some(here);
@@ -1275,7 +1276,7 @@ fn section_marched<T: geom::StoresFoot>(
         unreachable!("the old edge has three quarter points, and each picked")
     };
     let carrier = components[i].carrier.clone();
-    let carrier = if back { run_back(&carrier) } else { carrier };
+    let carrier = if back && review_mutant() != 10 { run_back(&carrier) } else { carrier };
     let over = feet_of_span(&carrier, old, span, band);
     Ok(Ok(Sectioned {
         carrier,
@@ -1349,13 +1350,13 @@ fn continuing_at<T: geom::StoresFoot>(
         let Some(its_back) = turn_of(tangent, q)? else {
             return Ok(Err(SectionVerdict::Tangent));
         };
-        let back = its_back != old_back;
+        let back = its_back != old_back && review_mutant() != 1;
         let cosine = along(if back { -tangent } else { tangent }, d);
         // Decided against the old edge, it is a crossing beside it.
         // question-mark: not-a-search — every component's sense is needed.
         if decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
             .map_err(Escalation::erased)?
-            == Sign::Negative
+            == Sign::Negative && review_mutant() != 2
         {
             continue;
         }
@@ -1372,6 +1373,7 @@ fn continuing_at<T: geom::StoresFoot>(
             Margin::of(x.gap - y.gap),
             band,
         )
+        .map(|s| if s == Sign::Zero && review_mutant() == 7 { Sign::Negative } else { s })
         .map_err(|e| Undecided::of(e.erased()))
     };
     let best = match argmin_decided(passing, cmp, FreeOf::Nothing) {
@@ -1400,7 +1402,8 @@ fn continuing_at<T: geom::StoresFoot>(
     let slide = (geom_brep::implicit_residual(a, p).abs()
         + geom_brep::implicit_residual(b, p).abs())
         / way(p).norm();
-    let within = T::from_f64(SLIDE_REACH) * slide - best.gap;
+    let within = T::from_f64(match review_mutant() { 3 => 1e6, 4 => 1.0, 5 => 0.5, _ => SLIDE_REACH }) * slide - best.gap;
+    review_trace(|| format!("slide ratio {:?} gap {:?} slide {:?} comp {} back {}", best.gap / slide, best.gap, slide, best.component, best.back));
     Ok(
         match decide(OffsetDeriveRead::SectionSlide, Margin::of(within), band)
             .map_err(Escalation::erased)?
@@ -1459,8 +1462,8 @@ fn feet_of_span<T: geom::StoresFoot>(
     let foot = |t| passes_nearest(c, whole, old.eval(t), band).0;
     let start = foot(t0);
     let mut last = start;
-    for k in 1..=SPAN_STEPS {
-        let t = t0 + (t1 - t0) * T::share(geom_core::Share::of(k, SPAN_STEPS));
+    for k in 1..=span_steps() {
+        let t = t0 + (t1 - t0) * T::share(geom_core::Share::of(k, span_steps()));
         let at = foot(t);
         last = match c.period() {
             Some(turn) => turn.near(at, last),
@@ -3319,4 +3322,17 @@ mod branches {
             Err(SectionVerdict::BranchesTied)
         ));
     }
+}
+
+/// Review instrumentation: which mutant the environment names, 0 for none.
+#[allow(clippy::all, missing_docs)]
+pub fn review_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("REVIEW_MUTANT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+}
+/// Review instrumentation: a trace line.
+#[allow(clippy::all, missing_docs, clippy::print_stderr)]
+pub fn review_trace(what: impl FnOnce() -> String) {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *T.get_or_init(|| std::env::var("REVIEW_TRACE").is_ok()) { eprintln!("TRACE {}", what()); }
 }

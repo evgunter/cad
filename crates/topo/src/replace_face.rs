@@ -2533,7 +2533,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         let rooted = |v| corners.rooted.contains(&v);
         if plan.ends.is_none() {
             end_derived(plan, &moved, band, tol, T::spline_foot())?;
-            if turned_over(plan, band) {
+            if crate::offset_derive::review_mutant() != 11 && turned_over(plan, band) {
                 let moved_by = charts.iter().find(|c| plan.sides.contains(&c.old_key));
                 let Some(chart) = moved_by else {
                     unreachable!("{:?} was planned, so a chart beside it moves", plan.edge)
@@ -3773,7 +3773,8 @@ fn carried_alike<T: Decide>(
     let exact = |c: &MovedChart<'_, T>| match c.old_surface {
         Surface::Nurbs(_) | Surface::Approx(_) | Surface::Spindle { .. } => false,
         Surface::Cylinder { .. } | Surface::Cone { .. } => {
-            !matches!(old, Curve3::Nurbs(_) | Curve3::Periodic(_))
+            { crate::offset_derive::review_trace(|| format!("carried_alike {:?} periodic {}", c.old_surface.kind(), matches!(old, Curve3::Periodic(_))));
+            !matches!(old, Curve3::Nurbs(_)) && (crate::offset_derive::review_mutant() == 12 || !matches!(old, Curve3::Periodic(_))) }
         }
         Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
     };
@@ -3975,7 +3976,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     // cut can land in the band wherever the ball's edge happens to fall:
     // the ball is this door's choice, so a wider one is read then.
     let ruled = |k| matches!(k, geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone);
-    let widths = if marches.general.is_some() && ruled(kind) && ruled(other_kind) {
+    let widths = if crate::offset_derive::review_mutant() == 23 { 1 } else if marches.general.is_some() && ruled(kind) && ruled(other_kind) {
         REGION_WIDTHS
     } else {
         1
@@ -4004,7 +4005,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         Ok(crate::offset_derive::Sectioned { carrier, iso, over }) => (carrier, iso, over, None),
         // A marched section at a scalar with no march: refused by name.
         Err(SectionVerdict::Value(crate::offset_derive::ValueAnswer::GeneralRung))
-            if marches.general.is_none() =>
+            if marches.general.is_none() && crate::offset_derive::review_mutant() != 17 =>
         {
             return Err(unlaned());
         }
@@ -5068,7 +5069,7 @@ fn corner_of_root<T: Decide>(
             near_gap,
             near: true,
         }) if bound_within_eps::<T>(near_gap, tol, band)? => Ok(Ok((end, 0.0))),
-        Ok(SplineRoot::Short { .. }) if marched => Ok(Err(CornerVerdict::NoRoot)),
+        Ok(SplineRoot::Short { .. }) if marched && crate::offset_derive::review_mutant() != 16 => Ok(Err(CornerVerdict::NoRoot)),
         Ok(SplineRoot::Short {
             near_gap,
             near: true,
@@ -5238,6 +5239,7 @@ fn solve_corners<T: geom::StoresFoot>(
             transported.into_iter().map(|p| (p, 0.0)).collect()
         } else if refused_here.is_none()
             && around.len() == 2
+            && crate::offset_derive::review_mutant() != 18
             && let Some(point) = place_on_pair(
                 (vertex, old_point),
                 &incident,
@@ -5501,11 +5503,17 @@ fn place_on_pair<T: geom::StoresFoot>(
     .map_err(|e| esc(e.erased()))?
     {
         Sign::Positive => {
+            crate::offset_derive::review_trace(|| format!("FOOT at {vertex:?}, {} incident", incident.len()));
             let (t, _) =
                 crate::offset_derive::passes_nearest(&first.carrier, first.span, old, band);
             Ok(Some(first.carrier.eval(t)))
         }
+        Sign::Zero | Sign::Negative if crate::offset_derive::review_mutant() == 19 => {
+            let (t, _) = crate::offset_derive::passes_nearest(&first.carrier, first.span, old, band);
+            Ok(Some(first.carrier.eval(t)))
+        }
         Sign::Zero | Sign::Negative => {
+            crate::offset_derive::review_trace(|| format!("NODE at {vertex:?}, {} incident", incident.len()));
             let Some(plan) = plans.iter().find(|p| p.edge == first.edge) else {
                 unreachable!("{:?} is derived, so it was planned", first.edge)
             };
@@ -5554,7 +5562,8 @@ fn edge_crossings<T: Decide>(
             continue;
         };
         for inc in incident {
-            let spline = matches!(inc.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
+            crate::offset_derive::review_trace(|| format!("edge_crossings beside, periodic {}", matches!(inc.carrier, Curve3::Periodic(_))));
+            let spline = matches!(inc.carrier, Curve3::Nurbs(_)) || (crate::offset_derive::review_mutant() != 13 && matches!(inc.carrier, Curve3::Periodic(_)));
             if inc.edge == beside.edge || spline {
                 continue;
             }
@@ -5682,7 +5691,7 @@ fn net_about<T: Decide>(
     let over = match carrier {
         Curve3::Periodic(turn) => {
             let lo = near - geom_core::period::Period::new(turn.period()).half();
-            (lo, lo + turn.period())
+            if crate::offset_derive::review_mutant() == 14 { let (a, b) = turn.base_span_in(); (a, b) } else { (lo, lo + turn.period()) }
         }
         _ => (near, near),
     };
@@ -5743,7 +5752,7 @@ fn read_ends<T: Decide>(
             let (t0, r0) = foot(p_start, lo)?;
             let (t1, r1) = match carrier.period() {
                 // One vertex on a loop: the edge is the whole turn from it.
-                Some(turn) if plan.start == plan.end => (t0 + turn.length(), r0),
+                Some(turn) if plan.start == plan.end && crate::offset_derive::review_mutant() != 15 => (t0 + turn.length(), r0),
                 _ => foot(p_end, hi)?,
             };
             alongs = (r0, r1);
@@ -5970,6 +5979,8 @@ fn inside_its_reading<T: Decide>(
     let cover = reach.ball();
     let margin =
         read_over.radius() - ((cover.center() - read_over.center()).norm() + cover.radius());
+    crate::offset_derive::review_trace(|| format!("INSIDE margin {margin:?} of {:?}", read_over.radius()));
+    if crate::offset_derive::review_mutant() == 24 { return Ok(()); }
     match decide(ReplaceFaceRead::MovedEdgeInRegion, Margin::of(margin), band).map_err(
         |source| ReplaceFaceError::Escalated {
             source: source.erased(),
@@ -6058,7 +6069,10 @@ fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
         geom_brep::MappedSource::ExtrudedPoint { vec, .. } => {
             let end = mapped.eval(if is_start { T::zero() } else { T::one() });
             let travel = Some((point - end).dot(vec) / vec.norm_squared());
-            let range = if is_start {
+            crate::offset_derive::review_trace(|| format!("STRUT start {is_start} travel {travel:?} range {:?}", mapped.range));
+            if crate::offset_derive::review_mutant() == 20 { return Ok(mapped); }
+            if crate::offset_derive::review_mutant() == 21 { return Err(MovedEndRefusal::NotStraight); }
+            let range = if is_start != (crate::offset_derive::review_mutant() == 22) {
                 mapped.range.moved(travel, None)
             } else {
                 mapped.range.moved(None, travel)

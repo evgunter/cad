@@ -128,3 +128,14 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probe: one line per pose (main takes a filter).
+[[test]]
+name = "review_10381"
+path = "tests/review_10381.rs"
+harness = false
+
+# Review rows: the suites a mutant is run against, alone.
+[[test]]
+name = "review_rows"
+path = "tests/review_rows.rs"
