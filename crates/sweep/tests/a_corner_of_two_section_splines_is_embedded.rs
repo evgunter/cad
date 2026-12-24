@@ -18,8 +18,9 @@ use crate::common::germ_pair::{cyl, spin};
 use crate::conic_edge_curved_face::{ball, drum_lower};
 use crate::ellipse_torus::donut;
 use core::f64::consts::PI;
-use geom_core::{RigidMotion, Tol, Vec3};
+use geom_core::{Band, RigidMotion, Tol, Vec3};
 use sweep::test_support::finished;
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 
 /// **A ball across a drum's slanted rim, less the drum**, needs both
 /// readings: either alone refuses at `Departure` on a section edge.
@@ -59,16 +60,48 @@ fn a_drum_less_a_tilted_rod_through_its_rim() {
 /// on no chart axis, and in columns along its next edge only in a cell small
 /// enough to hold one run of each edge. Refused at the coarse cell, where the
 /// ring's face across the edge, past a straight angle, is stuck too, the pair
-/// is `Departure`.
+/// is `Departure`. Asked of each plane face and ring face that share an edge.
 #[test]
 fn a_drum_with_a_ring_about_its_axis_across_its_rim() {
     let tol = Tol::witness();
     let z = Vec3::new(0.0, 0.0, 1.0);
-    let ring = donut(0.45, 0.1, z * 0.5, z);
-    let ring = finished("the ring", ring, tol);
-    each_solid_is_embedded(
-        "the drum and the ring",
-        topo::union(&drum_lower(), &ring, tol),
-        tol,
-    );
+    let ring = finished("the ring", donut(0.45, 0.1, z * 0.5, z), tol);
+    let built = topo::union(&drum_lower(), &ring, tol).unwrap();
+    let at = &built.body().unwrap().body;
+    let of = |plane: bool| {
+        at.faces()
+            .map(|(face, _)| face)
+            .filter(|&face| match at.face(face).unwrap().surface().unwrap() {
+                geom::Surface::Plane { .. } => plane,
+                geom::Surface::Torus { .. } => !plane,
+                _ => false,
+            })
+            .collect::<Vec<_>>()
+    };
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let band = Band::linear(tol).unwrap();
+    let mut shared = 0;
+    for plane in of(true) {
+        for torus in of(false) {
+            let edges = |face| {
+                let on = move |e| topo::readback::edge_sides(at, e).unwrap();
+                at.edges()
+                    .map(|(e, _)| e)
+                    .filter(move |&e| <[_; 2]>::from(on(e).faces()).contains(&face))
+            };
+            if !edges(plane).any(|e| edges(torus).any(|f| f == e)) {
+                continue;
+            }
+            shared += 1;
+            let verdict = embedded(&at.geometric(), vec![plane, torus], band, budgets).verdict;
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{plane:?} and {torus:?}: {verdict:?}"
+            );
+        }
+    }
+    assert!(shared > 0, "the plane and the ring share a section edge");
 }

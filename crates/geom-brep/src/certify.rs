@@ -2776,8 +2776,6 @@ impl<T: Real> Certificate<T> {
     }
 }
 
-// bounds: certify-half — 2026-12-24, the certify half (geom-core README DL5.3): called by topo's half
-// alone, which makes it no function at a dual; reads the envelope's upper end
 impl<T: geom_core::CertifiedEnclosure> Certificate<T> {
     /// **Whether the edge's image on one face lies within ε of the other
     /// face's surface**, the two distances summed and decided once: the
