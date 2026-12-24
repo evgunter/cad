@@ -625,7 +625,7 @@ pub(crate) mod metric {
                         unreachable!(
                             "`{}`: a reading decided {:?} moved by its slack away from zero \
                          reads in band: {why:?}",
-                            name.predicate().name(),
+                            name.predicate(),
                             got.sign
                         )
                     });
