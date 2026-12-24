@@ -2,11 +2,11 @@
 id: a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one
 kind: unit
 title: "ellipse(c, along, a, b) draws a whole ellipse as one loop, beside circle"
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 cost: M
-branch: ovoid/whole-ellipse-verb
 refs: [an-ovoid-cannot-be-authored, ellipse-to-draws-the-stretched-circle-from-a-point-tip, the-egg-and-the-elliptic-prism-meet-the-bar]
 ---
 
@@ -50,3 +50,10 @@ An ellipse arc that takes its direction from the tip and derives its
 centre. It is well defined, and joins `ellipse_to` as a second mode if an
 outline turns up whose centre the author does not know. A bottle's sloped
 shoulder is one.
+
+## Closed (2026-12-24, PR 10553)
+
+`ellipse(c, along, a, b)` is a whole-loop verb in the kernel, the saved
+document, the viewer and Python. The one carried part, a loft's advice to
+draw an ellipse as arcs, is on
+`extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment`.
