@@ -119,6 +119,10 @@ use crate::live::UncheckedLoop;
 /// reads. The door admits those, and no other lever or product of other
 /// quantities.
 ///
+/// A curvature charge is the one other thing decided here
+/// ([`Charge`](metric::Charge)): a length whose lever may be an `f64`
+/// bound, so it is held as one and is no `Distance`.
+///
 /// What the type cannot hold: that `n` is a unit normal. Every caller
 /// passes a normalized direction or a face's outward normal, and a
 /// normal scaled by a length would be a lever spelled as a plane; the
@@ -367,8 +371,8 @@ pub(crate) mod metric {
             slope: T,
             lever: crate::bound_side::ChargeLever<T>,
             arm: geom_core::Lever<T>,
-        ) -> Self {
-            Self(crate::bound_side::sagitta_charge(
+        ) -> Charge<T> {
+            Charge(crate::bound_side::sagitta_charge(
                 slope,
                 lever,
                 arm.length(),
@@ -7416,7 +7420,9 @@ mod tests {
     ///   of its constructors (the door's doc lists them), and no
     ///   `Distance(`, and those are the module's only functions returning
     ///   a `Distance`. So a product or a lever has no way to become one,
-    ///   not even through an eighth constructor.
+    ///   not even through an eighth constructor. A `Charge` is built in
+    ///   two: its `of`, and `settle_reported`, which decides a distance
+    ///   as one;
     ///
     /// - structure (`is_poison(`, `is_bounded(`, `point_value(`,
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
@@ -7786,6 +7792,18 @@ mod tests {
         assert!(
             !builds.is_empty() && builds.iter().all(|i| doors.iter().any(|r| r.contains(i))),
             "a `Distance` built outside its named constructors: {builds:?}"
+        );
+        assert_eq!(
+            [
+                module.matches("Charge(").count(),
+                door.matches("Charge(crate::bound_side::sagitta_charge(")
+                    .count(),
+                door.matches("settle_charge(name, Charge(Held::read(d.0)), r)")
+                    .count(),
+            ],
+            // The struct's own declaration spells `Charge<T: Real>(`.
+            [2, 1, 1],
+            "a `Charge` is the sagitta charge, or a `Distance` decided as one"
         );
         // No constructor of a cone of directions takes a free vector or a
         // free weight beside its named object: the directions come as
