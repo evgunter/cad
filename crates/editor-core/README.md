@@ -191,8 +191,10 @@ section is how it is met today (`src/eval/crew.rs`).
   has as many seats as the caller's pool has threads, `n`. Each pool
   that it adds is half as wide as the last, down to one thread, and a
   step takes the widest that is free. So the pools it adds have fewer
-  than `3n` threads together, and a long node beside short ones has a
-  full pool. They are kept for the next run, as long as those kept have
+  than `3n` threads together, each seat past the first is one thread
+  more, and a long node beside short ones has a full pool. Runs that go
+  on at once each have their own: a part is evaluated on one thread, and
+  so is each sample of a sweep, so neither starts a crew inside another. They are kept for the next run, as long as those kept have
   fewer threads together than three for each that the machine runs at
   once; past that a pool ends with its run. A node on one of them has
   the stack that rayon gives a worker, as it would in the caller's pool.
