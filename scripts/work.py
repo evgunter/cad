@@ -116,10 +116,13 @@ LEGACY_D_UNTIL = "2026-09-27"  # the first `opened:` date that refuses `cost: D`
 DEFAULT_BUDGET = 30            # points; 30 E, 10 M, or about 4 H
 UNPRICED_WEIGHT = COST_WEIGHT["M"]   # an unscored row is priced mid-range
 
-# A row counts against its track's budget only while it is DISPATCHABLE. A row
-# in flight, parked, deferred or closed is not a claim on the next sitting's
-# attention, which is what the budget measures.
+# A row can be picked up now only while it is DISPATCHABLE. A row counts against
+# its track's budget while it is dispatchable, or parked on nothing but work the
+# track itself will finish (`_within_reach`): both are work its orchestrator
+# will come to. A row in flight, deferred, closed, or parked on anything outside
+# the track is not.
 DISPATCHABLE = ("open", "spec")
+IN_FLIGHT = ("dispatched", "review")
 
 # ...and only while its band is one a sitting dispatches. While the sitting
 # rule stands (memories/orchestration-model.md: a sitting ends when its
@@ -414,15 +417,34 @@ def _listed(item: Item, key: str) -> list[object]:
     return v if isinstance(v, list) else []
 
 
-def _load(rows: list[Item]) -> int:
-    """The weighted load a slate is carrying, in budget points: its
-    DISPATCHABLE rows outside the TAIL_BANDS, the rows a sitting will
-    actually dispatch. An unpriced row is charged the middle weight rather
-    than nothing, and an unbanded one is counted, so a track cannot come in
-    under budget by declining to price or band itself."""
+def _within_reach(rows: list[Item], by_id: dict[str, Item]) -> set[str]:
+    """The ids of one program's parked rows that its own work will unblock:
+    every live blocker is a row of this program that is dispatchable, in
+    flight, or itself within reach. Anything the program cannot finish by
+    itself is taken to stay as it is: another program's row (even one that
+    waits on this program in turn), a program, a PR number, a deferred row,
+    and a ruling, which only Ev closes. Grown from the unblocked rows outward,
+    so rows parked on each other in a cycle are never reached."""
+    done = {r.id for r in rows if r.kind != "ruling" and r.status in DISPATCHABLE + IN_FLIGHT}
+    reached: set[str] = set()
+    waiting = {r.id: _blockers(r, by_id)[1] for r in rows if r.status == "parked"}
+    while new := {i for i, live in waiting.items() if i not in reached and done.issuperset(live)}:
+        reached |= new
+        done |= new
+    return reached
+
+
+def _load(rows: list[Item], by_id: dict[str, Item]) -> int:
+    """The weighted load a program's slate is carrying, in budget points: its
+    rows outside the TAIL_BANDS that are DISPATCHABLE or `_within_reach`, the
+    rows its orchestrator will come to without waiting on anyone else. An
+    unpriced row is charged the middle weight rather than nothing, and an
+    unbanded one is counted, so a track cannot come in under budget by
+    declining to price or band itself."""
     total = 0
+    reach = _within_reach(rows, by_id)
     for r in rows:
-        if r.status not in DISPATCHABLE or str(r.get("priority")) in TAIL_BANDS:
+        if not (r.status in DISPATCHABLE or r.id in reach) or str(r.get("priority")) in TAIL_BANDS:
             continue
         c, pts = r.get("cost"), r.get("points")
         if c == "X" and isinstance(pts, int) and not isinstance(pts, bool):
@@ -443,8 +465,8 @@ def _budget(p: Item) -> int:
     return b if isinstance(b, int) and not isinstance(b, bool) else DEFAULT_BUDGET
 
 
-def _fmt_load(rows: list[Item], p: Item) -> str:
-    load, cap = _load(rows), _budget(p)
+def _fmt_load(rows: list[Item], p: Item, by_id: dict[str, Item]) -> str:
+    load, cap = _load(rows, by_id), _budget(p)
     n = f"{load:g}/{cap}"
     return f"**{n}**" if load > cap else n
 
@@ -765,6 +787,7 @@ def render(root: str, only_program: str | None = None, today: dt.date | None = N
         raise Bail("cannot render an invalid tree; run `work.py lint`:\n  " + "\n  ".join(errors))
     today = today or dt.date.today()
     touched = _last_touched(root)
+    by_id = {it.id: it for it in items}
     by_program: dict[str | None, list[Item]] = defaultdict(list)
     for it in items:
         if it.kind != "program":
@@ -805,7 +828,7 @@ def render(root: str, only_program: str | None = None, today: dt.date | None = N
             totals[b] += band[b]
         cells = " | ".join(str(band[b] or "") for b in PRIORITIES)
         out.append(f"| `{_path(p)}` | {_top_band(rows)} | {cells} | "
-                   f"{_fmt_load(rows, p)} | {p.status} | {c['open']} | {c['spec']} | "
+                   f"{_fmt_load(rows, p, by_id)} | {p.status} | {c['open']} | {c['spec']} | "
                    f"{c['dispatched']} | {c['review']} | {c['parked']} | {c['deferred']} | {c['closed']} |")
     out.append("| **all programs** | | " + " | ".join(f"**{totals[b]}**" for b in PRIORITIES)
                + " | | | | | | | | | |")
@@ -816,8 +839,10 @@ def render(root: str, only_program: str | None = None, today: dt.date | None = N
                "dispatchable. `status` is the TRACK's own state: `ready` "
                "(no orchestrator, and a row to pick up), `active` (an "
                "orchestrator holds it), `blocked` (no orchestrator, and "
-               "nothing dispatchable). `load` is the weight of the DISPATCHABLE P0, "
-               "P1 and unbanded rows against the track's budget (Track size); bold is over. `top` is the "
+               "nothing dispatchable). `load` is the weight of the P0, P1 and "
+               "unbanded rows that are dispatchable, or parked only on this "
+               "program's own unblocked work, against the track's budget "
+               "(Track size); bold is over. `top` is the "
                "highest band among the DISPATCHABLE rows, and the table is "
                "ordered by those rows' band counts, P0 first (Priority).")
     out.append("")
@@ -1532,14 +1557,37 @@ def selftest() -> int:
         if incoming(root, base, "mesh", None)[1] != 0:
             failures.append("incoming (a note already merged in is still listed)")
 
-    # the budget counts only the rows a sitting will dispatch: open or spec,
-    # at P0 or P1, or unbanded
+    # the budget counts only the rows a track will come to by itself, at P0 or
+    # P1, or unbanded: open or spec ones first
     def _row(status: str, prio: str | None, cost: str) -> Item:
         return Item("x.md", "p", {"status": status, "priority": prio, "cost": cost}, "")
     got = _load([_row("open", "P0", "H"), _row("spec", "P1", "E"), _row("open", None, "M"),
-                 _row("open", "P2", "H"), _row("open", "P4", "M"), _row("dispatched", "P0", "H")])
+                 _row("open", "P2", "H"), _row("open", "P4", "M"), _row("dispatched", "P0", "H")], {})
     if got != 12:
         failures.append(f"load (only dispatchable P0/P1/unbanded rows count): {got}, expected 12")
+
+    # ...and the parked ones that the track's own work unblocks. Each case is
+    # one parked P1 `E` row (1 point) beside rows that weigh nothing.
+    def _reach(blocked_on: list[object]) -> int:
+        def it(id_: str, status: str, program: str = "p", kind: str = "unit", on: list[object] | None = None) -> Item:
+            return Item(f"{id_}.md", program, {"id": id_, "kind": kind, "status": status, "priority": "P1",
+                                               "cost": "C", "blocked_on": on}, "")
+        tree = [it("open", "open"), it("flying", "dispatched"), it("shut", "closed"), it("later", "deferred"),
+                it("ask", "open", kind="ruling"), it("chained", "parked", on=["open"]),
+                it("far", "open", "q"), it("far-shut", "closed", "q"), it("far-back", "parked", "q", on=["open"]),
+                it("via-far", "parked", on=["far-back"]), it("loop-a", "parked", on=["loop-b"]),
+                it("loop-b", "parked", on=["loop-a"]), it("q", "ready", "q", "program")]
+        row = it("row", "parked", on=blocked_on)
+        row.fields["cost"] = "E"
+        tree.append(row)
+        return _load([i for i in tree if i.program == "p"], {i.id: i for i in tree})
+    reach_cases: tuple[tuple[list[object], int], ...] = (
+        (["open"], 1), (["flying"], 1), (["chained"], 1), (["open", "chained", "far-shut", "shut"], 1),
+        (["far"], 0), (["open", "far"], 0), (["far-back"], 0), (["via-far"], 0), (["later"], 0),
+        (["ask"], 0), ([1601], 0), (["q"], 0), (["loop-a"], 0), (["row"], 0))
+    for on, want in reach_cases:
+        if (n := _reach(on)) != want:
+            failures.append(f"load (a row parked on {on}): {n}, expected {want}")
 
     if failures:
         for f in failures:

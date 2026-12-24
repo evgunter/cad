@@ -73,6 +73,7 @@ mod projected_edge;
 mod rational;
 mod rotational;
 mod run;
+pub use run::QuadRead;
 mod trimmed;
 
 pub use area::boundary_chord_perimeter_lo;

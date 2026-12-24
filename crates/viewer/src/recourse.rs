@@ -35,7 +35,7 @@
 use pncad::document::{
     CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, FailureLever, LeverRefusal,
     MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind,
-    RecipeNodeId, ResolveFault, SlotId, Speaker, StoodBy, VarName, pose,
+    RecipeNodeId, ResolveFault, SlotId, StoodBy, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -396,7 +396,7 @@ pub fn offers(failure: Failure<'_>) -> Offers {
 /// offers one), and an unused body's product door.
 fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     let doc = current.doc();
-    let by = Speaker::of(doc);
+    let by = current.speaker();
     // The assertion the kernel minted by the rule that quiets the row,
     // authored as it is: never seats built from the finding's cell
     // names, which are keyed by the `⊔` that gathered them.
@@ -849,7 +849,7 @@ fn node_offers(current: Current<'_>, error: &NodeError) -> Vec<Offer> {
     let doc = current.doc();
     failure_offers(
         Some(current),
-        &error.failure(doc, Speaker::of(doc)),
+        &error.failure(doc, current.speaker()),
         &error.kind,
     )
 }
@@ -953,12 +953,15 @@ pub fn node_words(kind: &NodeErrorKind) -> Vec<Unoffered> {
 /// **What an instance's standing offers**: the accept of the head the
 /// session's read of the folder holds for `part`, where the reference is
 /// behind it, whether the instance is drawn from what it pins or
-/// refuses it; nothing where it is current. Read off a [`Current`] run,
+/// refuses it; nothing where it is current or its file holds no version
+/// to accept. Read off a [`Current`] run,
 /// since the accept edits the document that run answers.
 pub fn standing_offers(current: Current<'_>, part: DocumentId, standing: Standing) -> Vec<Offer> {
     match standing {
         Standing::Behind => accept(current, part).into_iter().collect(),
-        Standing::Current => Vec::new(),
+        Standing::Current | Standing::Gone | Standing::GoneOrDamaged | Standing::Damaged => {
+            Vec::new()
+        }
     }
 }
 

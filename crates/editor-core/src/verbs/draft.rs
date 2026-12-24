@@ -98,7 +98,8 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
             neighbour,
             edge,
         },
-        E::Interfere { wall, other, how } => E::Interfere { wall, other, how },
+        E::Interfere { wall, other } => E::Interfere { wall, other },
+        E::Passes { wall, feature } => E::Passes { wall, feature },
         E::InterferenceUncertified {
             wall,
             other,
@@ -108,7 +109,8 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
             other,
             refusal,
         },
-        E::PassUnread { wall, other, error } => E::PassUnread { wall, other, error },
+        E::BoundaryUnread { face, why } => E::BoundaryUnread { face, why },
+        E::PassUnread { feature, error } => E::PassUnread { feature, error },
         E::RecordedTouch { wall, cell } => E::RecordedTouch { wall, cell },
         E::SharedPoint {
             wall,
@@ -164,7 +166,13 @@ pub(crate) fn say_refusal(
     });
     match named {
         Some(name) if !spelled => {
-            crate::say!(f, "the draft op refused at ", by.name(name), ": ", &out)
+            crate::say!(
+                f,
+                "the draft op refused at ",
+                by.here().name(name),
+                ": ",
+                &out
+            )
         }
         _ => crate::say!(f, "the draft op refused: ", &out),
     }
@@ -197,7 +205,7 @@ impl SayCell for InNames<'_> {
             .position(|&k| k == key)
             .and_then(|i| self.entries.get(i));
         match entry.map(|e| &e.cited) {
-            Some(SiteName::Named(name)) => self.out.name(self.by.name(name)),
+            Some(SiteName::Named(name)) => self.out.name(self.by.here().name(name)),
             // No name to say it by, so by what it is.
             Some(SiteName::NotNamed { .. }) | None => fmt::Write::write_str(
                 &mut self.out,

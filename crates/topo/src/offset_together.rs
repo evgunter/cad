@@ -117,6 +117,20 @@ use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, linked, proven};
 use crate::offset_restate::chart_moves;
 use crate::replace_face::ReplaceFaceError;
 
+geom_core::decisions! {
+    /// What an offset of planes together reads of its corners.
+    pub enum OffsetTogetherRead {
+        /// An edge's end is at its corner.
+        EdgeAgreement,
+        /// A plane is asked to move.
+        Request,
+        /// Three planes meet at an angle at the corner.
+        Corner,
+        /// A corner is on every plane that meets there.
+        Concurrence,
+    }
+}
+
 /// One chart's move: the faces wearing it, and the signed distance
 /// along its stored normal.
 ///
@@ -421,10 +435,14 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             let moved = geom::Line { origin, dir };
             let t1 = moved.param(p_end);
             let gap = moved.foot(p_end).distance(p_end);
-            match decide("offset_together_edge_agreement", Margin::of(gap), band) {
+            match decide(OffsetTogetherRead::EdgeAgreement, Margin::of(gap), band) {
                 Ok(Sign::Zero) => {}
                 Ok(_) => return Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
-                Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             (Curve3::Line(moved), moved.param(p_start), t1)
         };
@@ -569,10 +587,12 @@ fn asked_to_move<T: Decide>(
     band: Band,
 ) -> Result<bool, ReplaceFaceError<T>> {
     let requested = at.iter().fold(T::zero(), |acc, p| acc + p.delta.norm());
-    match decide("offset_together_request", Margin::of(requested), band) {
+    match decide(OffsetTogetherRead::Request, Margin::of(requested), band) {
         Ok(Sign::Zero) => Ok(false),
         Ok(_) => Ok(true),
-        Err(source) => Err(ReplaceFaceError::Escalated { source }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 
@@ -667,7 +687,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                 let mut resolvable = true;
                 for &arm in arms {
                     match decide(
-                        "offset_together_corner",
+                        OffsetTogetherRead::Corner,
                         Margin::levered(det.abs(), arm),
                         band,
                     ) {
@@ -676,7 +696,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                             resolvable = false;
                             break;
                         }
-                        Err(source) => return Err(CornerMiss::Undecided(source)),
+                        Err(source) => return Err(CornerMiss::Undecided(source.erased())),
                     }
                 }
                 if resolvable {
@@ -693,10 +713,10 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     // and guessing one is how a wrong body gets built.
     for p in at {
         let residual = p.0.dot(point - p.1);
-        match decide("offset_together_concurrence", Margin::of(residual), band) {
+        match decide(OffsetTogetherRead::Concurrence, Margin::of(residual), band) {
             Ok(Sign::Zero) => {}
             Ok(_) => return Err(CornerMiss::NotConcurrent),
-            Err(source) => return Err(CornerMiss::Undecided(source)),
+            Err(source) => return Err(CornerMiss::Undecided(source.erased())),
         }
     }
     Ok(point)

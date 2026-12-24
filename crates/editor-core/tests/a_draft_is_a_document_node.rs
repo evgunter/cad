@@ -21,7 +21,7 @@ use editor_core::{
     SlotKind, StableName, VarKind, apply, load, save,
 };
 use geom_core::{Dual64, Interval, Tol};
-use topo::{Body, DraftError, Interference};
+use topo::{Body, DraftError};
 
 const DEG: f64 = core::f64::consts::PI / 180.0;
 const TWO: f64 = 2.0 * DEG;
@@ -521,16 +521,7 @@ fn a_refusal_names_its_walls_as_the_document_does() {
     let node = from_level(&doc, part, vec![inside.clone()], 0.5, meets + 1e-3);
     let (doc, draft) = fixture::insert(doc, node);
     let (error, cited) = draft_refusal(&doc, draft);
-    assert!(
-        matches!(
-            error,
-            DraftError::Interfere {
-                how: Interference::Cross,
-                ..
-            }
-        ),
-        "{error:?}"
-    );
+    assert!(matches!(error, DraftError::Interfere { .. }), "{error:?}");
     assert_eq!(cited, [inside.clone(), outside.clone()]);
     let text = refusal(&doc, draft).to_string();
     assert_eq!(

@@ -771,8 +771,9 @@ impl MateEdit {
             })
         };
         let on = match &self.on {
-            MatePose::Face { face, .. } if !axis => said(self.copy)
-                .unwrap_or_else(|| crate::sentence!(by.name(face), " of ", by.read(self.copy))),
+            MatePose::Face { body, face } if !axis => said(self.copy).unwrap_or_else(|| {
+                crate::sentence!(by.through(*body).name(face), " of ", by.read(self.copy))
+            }),
             MatePose::Face { .. } | MatePose::Read(_) => {
                 crate::sentence!(by.read(self.copy), "'s axis")
             }
@@ -780,7 +781,7 @@ impl MateEdit {
         let to = match &self.to {
             MatePose::Face { body, face } => said(*body).unwrap_or_else(|| {
                 let of = if axis { "the axis of " } else { "" };
-                crate::sentence!(of, by.name(face), " of ", by.read(*body))
+                crate::sentence!(of, by.through(*body).name(face), " of ", by.read(*body))
             }),
             MatePose::Read(pose) => by.read(*pose),
         };
@@ -1044,7 +1045,7 @@ pub fn cells_apart(
         .iter()
         .map(|cell| match cell {
             NamedCell::Entity { .. } => entities.next().unwrap_or_default(),
-            NamedCell::Tool { .. } | NamedCell::Piece { .. } => cell_words(cell, by),
+            NamedCell::Tool { .. } | NamedCell::Piece { .. } => cell_words(cell, part, by),
         })
         .collect();
     beside::such(
@@ -1094,7 +1095,7 @@ fn stated(mut cells: Vec<crate::Sentence>, row: &NamedCoincidence) -> crate::Sen
 /// **A row's statement in words, whole**: each cell by its whole name and
 /// each read as `by` says it. Two copies of one body hold names alike
 /// (`names::words`), so where a cell's words are another's, each is said
-/// with the body it is read in.
+/// with the body it is read in. `part` is as [`cells_apart`]'s.
 ///
 /// # Panics
 ///
@@ -1102,9 +1103,10 @@ fn stated(mut cells: Vec<crate::Sentence>, row: &NamedCoincidence) -> crate::Sen
 /// ([`NamedCoincidence::meet`]).
 pub(crate) fn statement_words(
     row: &NamedCoincidence,
+    part: Option<RecipeNodeId>,
     by: crate::spoken::Speaker<'_>,
 ) -> crate::Sentence {
-    let words: Vec<crate::Sentence> = row.cells.iter().map(|c| cell_words(c, by)).collect();
+    let words: Vec<crate::Sentence> = row.cells.iter().map(|c| cell_words(c, part, by)).collect();
     // The read that tells a cell from the ones said alike, where one does.
     let told_by = |i: usize| match &row.cells[i] {
         NamedCell::Entity { input, .. } => row
@@ -1135,10 +1137,17 @@ pub(crate) fn statement_words(
     stated(said, row)
 }
 
-/// A row's cell in words.
-fn cell_words(cell: &NamedCell, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
+/// A row's cell in words, `part` as [`cells_apart`]'s.
+fn cell_words(
+    cell: &NamedCell,
+    part: Option<RecipeNodeId>,
+    by: crate::spoken::Speaker<'_>,
+) -> crate::Sentence {
     match cell {
-        NamedCell::Entity { name, .. } => crate::sentence!(by.name(name)),
+        NamedCell::Entity { input, name } => {
+            let by = part.map_or_else(|| by.through(*input), |instance| by.at(instance));
+            crate::sentence!(by.name(name))
+        }
         NamedCell::Tool {
             input,
             role: Some(role),

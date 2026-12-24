@@ -19,10 +19,10 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Site, Uncovered};
 use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -30,6 +30,27 @@ mod row_allowance;
 pub(crate) use row_allowance::RowAllowance;
 
 use crate::live::{BoundaryMember, EdgeView, FaceView, linked, proven};
+
+geom_core::decisions! {
+    /// What a face's cover is built on.
+    pub enum CoverRead {
+        /// The plane's nearest point to a site is on the face.
+        ///
+        /// The point where a plane face's distance from a site is
+        /// least (a line's pierce, a point's foot) against the
+        /// face's plane, the point placement's on-plane read before
+        /// it places the point ([`face_nearest`]).
+        NearestFoot,
+        /// A cover holds a point of its face.
+        ///
+        /// Whether a cover holds a point of its face, asked of a
+        /// cover that does not hold the face's stored points by its
+        /// construction (a surface's whole cover): the nearest the
+        /// cover stands from the point, definitely past the band
+        /// where it does not.
+        HoldsPoint,
+    }
+}
 
 /// **Why a face has no cover** ([`face_cover`]): its carrier's own
 /// refusal (a plane, a cylinder and a cone are unbounded whole; a net
@@ -170,12 +191,6 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     }
 }
 
-/// K name: the point where a plane face's distance from a site is least
-/// (a line's pierce, a point's foot) against the face's plane, the
-/// point placement's on-plane read before it places the point
-/// ([`face_nearest`]).
-pub(crate) const NEAREST_FOOT: &str = "cover_face_nearest_foot";
-
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
@@ -218,7 +233,8 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         .all(geom_core::is_finite_length);
     let out = finite
         && constraint(|| {
-            let read = crate::contain::face_placement(body, face, least, band, NEAREST_FOOT);
+            let read =
+                crate::contain::face_placement(body, face, least, band, CoverRead::NearestFoot);
             (on_face(&read) == Some(false)).then_some(()).ok_or(())
         })
         .is_some();
@@ -1010,9 +1026,10 @@ fn reach_below<T: Decide>(
 }
 
 /// **How far a point of a face stands from `pivot`**: a lone vertex, or a
-/// closed carrier's farthest point ([`face_reach_below`]); the one place
+/// closed carrier's farthest point ([`face_reach_below`]), or a corner's
+/// from the line its wall turns about (`crate::draft`); the one place
 /// a face's reach from below is read off a point.
-fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
+pub(crate) fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
     // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
     // point door, now a point of the face read as the point it is).
     geom_brep::ExtentBall::point(point).lever_from(pivot)
@@ -2548,14 +2565,8 @@ pub(crate) fn minted_face_cover<T: Decide>(
     }
 }
 
-/// K name: whether a cover holds a point of its face, asked of a cover
-/// that does not hold the face's stored points by its construction (a
-/// surface's whole cover): the nearest the cover stands from the point,
-/// definitely past the band where it does not.
-pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
-
 /// **Whether `cover` holds every one of `points`**, one-sided: a point
-/// the cover stands definitely off ([`COVER_HOLDS_POINT`]) is not held;
+/// the cover stands definitely off (`CoverRead::HoldsPoint`) is not held;
 /// a held point stands zero off.
 ///
 /// The nearest distance is computed in floating point from the point's
@@ -2592,7 +2603,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let near = geom_core::running::distance_toward_zero(near, scale);
         let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
-                COVER_HOLDS_POINT,
+                CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
                 band,
             )
@@ -2634,6 +2645,29 @@ pub(crate) fn arc_cover<T: SpanLocate>(
     carrier
         .cover_over(ParamWindow::new(t0, t1))
         .map_err(EdgeUncovered::Carrier)
+}
+
+/// [`arc_cover`] of an edge that keeps its own
+/// ([`geom_brep::RunEdge::kept_cover`]).
+pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Option<&Cover<T>> {
+    edge.kept_cover()
+}
+
+/// **How near the edge comes to `q`, from below, for a reader that asks it
+/// of many points**: the near end of its cover's distance range, off the
+/// cover the edge keeps ([`run_edge_cover`]), or, on a spline, off the one
+/// its carrier keeps where it keeps what it reads
+/// ([`geom::Curve3::with_span_memo`]), in the form whose nearest reads the
+/// same value and costs less ([`geom::Curve3::nearest_over`]).
+pub(crate) fn run_edge_nearest(
+    edge: &geom_brep::RunEdge<Interval>,
+    q: Point3<Interval>,
+) -> Option<Interval> {
+    let (carrier, &(t0, t1)) = edge.parts();
+    if matches!(carrier, geom::Curve3::Nurbs(_)) {
+        return carrier.nearest_over(ParamWindow::new(t0, t1), q);
+    }
+    Some(run_edge_cover(edge)?.distance_range(&Site::Point(q)).0)
 }
 
 /// **How far `e` reaches from `pivot`, bounded from both sides**
