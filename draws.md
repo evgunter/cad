@@ -9,3 +9,4 @@
 - Adjudicated 15:00Z (UNBLINDED): 1, 2, 4, 5, 6 TAKEN; 3 ARGUED DOWN as a fault (the run across the narrower face is the rule that the line hinge brings to tier 3; the refusal is kept, said and pinned); 7 to be answered. Style TAKEN but for the argument tuples, left to the lane.
 - Fix pass delivered 21:07:43Z (sent 14:57Z), head 4a535d3f308: +962 −207 in 21 files; all findings taken but 3 (kept, pinned) and 7 (answered: not covered).
 - Review 2 dispatched 21:08:19Z, session_013mPGJ2QxERotV2YHaitW83, a fresh Opus; brief `briefs/review-2-PR-10639.md` on lever/briefs. The PR body it reads names what the first review found, as the protocol allows for a sequential second.
+- Implementer at the fix pass's end (21:08Z), cumulative: input 78,938, output 777,548, cache write 3,637,113, cache read 143,832,209. The fix pass is the difference from the 13:04Z reading.
