@@ -2529,6 +2529,6 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - Measured: with the refusal left in and the lever out, the control tongue's `A`, `F` was refused at `Interval` and certified at `f64`. Without it the tongue is `Embedded`, whole and pair by pair, at both scalars at ε 1e-6 and 1e-9.
 - Two rows close with it: `the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge` and `the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row`.
 
-## 2026-12-24: a wall's cell a rounding past its rim is read (EMBED, `embed/plane-and-wall-at-a-node`)
+## 2026-12-24: why a plane and its own wall refuse at a node (EMBED, `embed/plane-and-wall-at-a-node`)
 
-- `a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval` closes. A chart cell that stands apart from a line it is outside of is grown to the line and read there, where it was `Local` at every depth. It concedes nothing new: the claim is of a larger cell, read as any other.
+- `a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval` is traced and parked on PR 9588, whose cut frees it. A half-cut rod refuses the same way, so it is no matter of nodes. Two rows hold both, green once PR 9588 is on main.

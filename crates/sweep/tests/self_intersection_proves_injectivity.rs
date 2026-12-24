@@ -6081,7 +6081,7 @@ fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo
 /// asked of no pencil: it then refuses `Departure` across the shared arc,
 /// at the walk's depth floor.
 ///
-/// Red too where a wall's cell a rounding past its rim is read by nothing
+/// Red too where the walk cuts a wall beside its rim and not on it
 /// ([`a_half_cut_rods_floor_holds_wherever_its_wall_is_cut`]): at
 /// `Interval` the rod less the foot then refuses across its plane face's
 /// edge, as built and turned.
@@ -6180,8 +6180,9 @@ fn planes_and_walls_not_held<T: Scalar>(body: &Body<T>) -> Vec<String> {
 /// the rim and from a rounding to a thousandth past it, at both scalars, as
 /// built, turned about a generic axis, a hundred units off and turned a
 /// right angle about `x`, each before the cut. Red at `Interval` turned
-/// either way if a wall's cell past its rim is read off the face only where
-/// it touches the rim.
+/// either way if the walk cuts a wall on its rim only where the rim is
+/// enclosed within a few roundings: halved instead, the wall has cells a
+/// gap past the rim that nothing reads.
 #[test]
 fn a_half_cut_rods_floor_holds_wherever_its_wall_is_cut() {
     use geom_core::{Affine3, Vec3};
