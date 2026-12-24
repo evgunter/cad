@@ -17,8 +17,9 @@ plane partner across one shared edge this no longer matters: the two are
 parted at one face's vertices (`flat_walls_part`). That reading needs the
 partner's separator to be affine, so a **curved** partner is outside it:
 a cylinder, say, that a small flat wall meets along one ruling. The wall
-is then `Local` in every cell the walk reaches, and the pair refuses
-`Uncertified` at the departure arm.
+is then `Local` in every cell down to the walk's depth floor. Past the floor the
+walk now cuts on for a while, and told two flat faces of that shape apart after
+130 to 300 splits; whether it tells a curved partner is not measured.
 
 PR 10335 (closed for the reading above) covered it by presenting a convex
 one-loop wall as the half-plane of its one shared edge, at any width.

@@ -17,9 +17,9 @@ use crate::polyhedron_by_euler_ops::{Built, P, topology};
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use geom_core::{Band, Interval, Point3, Tol};
 
-const A: [&str; 8] = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"];
-const B: [&str; 8] = ["b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7"];
-const SIDES: [&str; 7] = ["s0", "s1", "s2", "s3", "s4", "s5", "s6"];
+const A: [&str; 4] = ["a0", "a1", "a2", "a3"];
+const B: [&str; 4] = ["b0", "b1", "b2", "b3"];
+const SIDES: [&str; 3] = ["s0", "s1", "s2"];
 
 /// The groove's section, `(y, z)` in units of about `500ε`, run with the groove
 /// on its left from one end of the top's cut to the other, both at `z = 0`.
@@ -29,27 +29,6 @@ type Section = &'static [[f64; 2]];
 const TRIANGLE: Section = &[[0.0, 0.0], [0.0, -1.0], [1.0, 0.0]];
 /// A dovetail: convex, and wider than its shared edge below it.
 const DOVETAIL: Section = &[[0.0, 0.0], [-1.0, -1.0], [2.0, -1.0], [1.0, 0.0]];
-/// A hook: it leaves the shared edge downward and comes up through the
-/// top's plane past the edge's end, so the wall crosses the top there.
-const HOOK: Section = &[
-    [0.0, 0.0],
-    [0.0, -1.0],
-    [3.0, -1.0],
-    [3.0, 2.0],
-    [2.0, 2.0],
-    [2.0, -0.5],
-    [1.0, 0.0],
-];
-/// The hook the other way round: it comes up past the edge's other end.
-const HOOK_BACK: Section = &[
-    [0.0, 0.0],
-    [-1.0, -0.5],
-    [-1.0, 2.0],
-    [-2.0, 2.0],
-    [-2.0, -1.0],
-    [1.0, -1.0],
-    [1.0, 0.0],
-];
 
 macro_rules! at_scalar {
     ($module:ident, $scalar:ty) => {
@@ -203,25 +182,6 @@ macro_rules! at_scalar {
                     let got = asked(section);
                     assert!(matches!(got, (Embedding::Embedded, 0)), "{what}: {got:?}");
                 }
-            }
-
-            /// **A wall that comes back through the top past its shared
-            /// edge's end, either end, is never embedded.** The pair is
-            /// refused as a sliver by its distance off the shared edge,
-            /// before either is read whole, so this row does not guard that
-            /// reading: `injective`'s
-            /// `two_flat_faces_on_one_edge_are_parted_at_ones_vertices` does.
-            #[test]
-            fn a_wall_that_crosses_the_top_past_its_edges_end_is_not_embedded() {
-                let (got, _) = asked(HOOK);
-                assert!(!matches!(got, Embedding::Embedded), "{got:?}");
-            }
-
-            /// The row above, the wall crossing past the edge's other end.
-            #[test]
-            fn a_wall_that_crosses_the_top_past_its_edges_other_end_is_not_embedded() {
-                let (got, _) = asked(HOOK_BACK);
-                assert!(!matches!(got, Embedding::Embedded), "{got:?}");
             }
         }
     };

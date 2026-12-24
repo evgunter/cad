@@ -1,10 +1,12 @@
-//! **A notched plate over a family wider than the band ends**: a `3 × 2`
+//! **A notched plate over a family wider than the band is embedded**: a `3 × 2`
 //! plate with a V cut from its top edge, extruded at the symbolic box
 //! scalar, the V's tip moving with the box, asked the embedding question
 //! (`topo::clearance::embedded`). The V's walls turn with the tip, so each
-//! wall's plane is held as wide as the family, and the crossing proof
-//! (`topo`'s `injective::shown_to_cross`) reads paths on which no halving
-//! brings the value down to the band.
+//! wall's plane is held as wide as the family. Its faces are read whole, two to
+//! an edge, off each other's planes (`topo`'s `injective::flat_walls_part`),
+//! before any is cut; read in cells alone, the crossing proof is asked of paths
+//! on which no halving brings the value down to the band, and the plate is
+//! refused at its pairs.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -95,7 +97,7 @@ fn within<R: Send + 'static>(most: usize, ask: impl FnOnce() -> R + Send + 'stat
 /// memory, at 1 GB.
 ///
 /// It no longer reaches the crossing proof's search: each pair across an edge
-/// is certified in its first cells, and the proof is asked only of pairs that
+/// is certified whole, and the proof is asked only of pairs that
 /// are not. The search is held by `topo`'s `crossing_search_rows`, which ask it
 /// directly: `a_family_wider_than_the_band_ends_in_a_few_pieces` on values a
 /// tenth wide, and `a_notched_plate_over_a_family_ends_at_its_verdict` on this
