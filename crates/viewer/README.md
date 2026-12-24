@@ -215,7 +215,7 @@ number that would cover a label is left out, but the lit step's never is.
   remove the step, and insert it where it goes. A move past a step that
   is already refused cannot be judged, so it is offered.
 - **A choice that the document could not hold is greyed, with why**: a
-  circle or a rectangle on a row of a loop that has other steps, since
+  circle, an ellipse or a rectangle on a row of a loop that has other steps, since
   each is a whole loop; and another verb, another arc form or the start
   as the end, where the step would no longer have an argument that an
   expression drives. A number written over the expression first frees
@@ -1213,8 +1213,8 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
-- **A new profile's loops** come from templates: a circle and a
-  rectangle are whole, and a path starts as one row with no verb. Such a
+- **A new profile's loops** come from templates: a circle, an
+  ellipse and a rectangle are whole, and a path starts as one row with no verb. Such a
   row is the editor's alone, and never in the document.
 - **A datum** is a frame whichever button made it, and is drawn and
   picked at one size on the screen. It is placed as a copy is, in the

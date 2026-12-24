@@ -10,9 +10,10 @@
 use crate::fixture;
 use editor_core::Formula;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, StableName, ValuePayload, evaluate,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, StableName, ValuePayload,
 };
 use fixture::{ang, insert, len, len2, scl, table};
 use geom_core::Tol;

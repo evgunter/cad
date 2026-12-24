@@ -9,11 +9,12 @@
 
 use crate::fixture::{self, len};
 use editor_core::names::EntityKey;
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, CapEnd, EditError, EntityKind, EvalOptions, Evaluation, Formula,
     LoopProgram, NamedCell, NamedCoincidence, Node, NodeErrorKind, Operand, OperandSlot,
     ProfileDoc, ProfileProgram, Proof, RecipeNodeId, RoleSeg, Rung, SlotKind, StableName, VarKind,
-    coincide, evaluate, names::Entry,
+    coincide, names::Entry,
 };
 use geom_core::Tol;
 use topo::Body;

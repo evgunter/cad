@@ -204,13 +204,14 @@ fn close<T: Decide>(
     arrival: Option<UnitVec2<T>>,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
-    let start_pos = core.start_pos.ok_or(PathError::UnderdeterminedLeg {
-        site: "close before the entry position is bound",
-    })?;
+    let start_pos = core.entry_target()?;
     let pos = tip_pos(tip)?;
     // The first leg binds the start direction, so it is bound exactly
     // where a leg was drawn.
-    super::order::a_closing_arc_leaves_its_entry(core.start_ang.is_some())?;
+    super::order::a_closing_curve_leaves_its_entry(
+        super::order::Closer::Arc,
+        core.start_ang.is_some(),
+    )?;
     let (how, arrival) = match (arrival, core.start_ang) {
         (Some(arrival), _) => (SeamArrival::Undeclared, arrival),
         (None, Some(start_ang)) => (SeamArrival::Supplied, start_ang),

@@ -114,6 +114,7 @@ from pncad import (
     Chain,
     Orientation,
     Start,
+    Stretched,
     AuthoredStep,
     Piece,
     Role,
@@ -137,6 +138,7 @@ from pncad import (
     circle,
     content_pin,
     deg,
+    ellipse,
     rad,
     enforce_checks,
     band,
@@ -199,10 +201,14 @@ walked = (
     .arc_to(Via((-5 * mm, 10 * mm), (0 * mm, 5 * mm)))
     .arc_to(Center((0 * mm, 0 * mm), ArcSweep.Ccw, (5 * mm, 0 * mm)))
     .arc_to(Bulge((-5 * mm, 0 * mm), 0.5))
+    .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (0 * mm, 2.5 * mm)))
+    .tangent()
+    .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (5 * mm, 0 * mm)))
     .line_to(Start)
 )
 
 disc = circle((0 * mm, 0 * mm), 10 * mm)
+oval = ellipse((0 * mm, 0 * mm), (3, 4), 10 * mm, 5 * mm)
 
 doc = Doc()
 plate = doc.insert(Node.extrude(doc.insert(Node.profile(rounded)), Formula.length_in(8, mm)))

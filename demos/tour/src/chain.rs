@@ -251,7 +251,8 @@ pub fn bent(chain: &Chain, angles: &[f64], tol: Tol) -> (ProfileDoc, Evaluation<
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     (doc, ev)
 }
 
@@ -526,7 +527,8 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     let wall = |node: RecipeNodeId| {
         let mut faces = select_where(
             &ev,

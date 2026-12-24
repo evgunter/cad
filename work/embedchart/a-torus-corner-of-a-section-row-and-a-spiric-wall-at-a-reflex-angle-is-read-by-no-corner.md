@@ -4,7 +4,7 @@ kind: issue
 title: A torus face's corner between a section spline's row and a spiric wall image, just past three quarters of a turn, is read by no corner
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P0
 cost: M
 refs: [a-toruss-coordinate-line-corner-beside-a-projected-section-row-is-read-by-no-corner-reading]
 ---
@@ -37,3 +37,34 @@ not. That much is read off the code; the exit was not traced on this body.
 A fix is a run of a projected row on into a wall image on a torus, or a
 notch's reading (`present_notch`), which reads a reflex corner as two
 convex pieces.
+
+## A door refuses at it today (2026-12-24)
+
+From the rest ask's hunt, on main `f268050575`, f64, ε 1e-9. `topo::draft_faces`
+asks the plane faces that a draft changes against the curved faces near them. The
+donut `R = 20 mm`, `r = 5 mm` (parted at its equators), united with the box
+`x` 16 to 40, `y` −32 to 8, `z` −2 to 10 mm, whose `−y` side is then drafted by
+2 degrees, refuses:
+
+    InterferenceUncertified { wall: 3v3, other: 4v1,
+      refusal: Uncertified { shared: Edge(22v1), arm: Departure } }
+
+No drafted wall touches the donut. So the row is P0.
+
+The box's edge at `x` = 16, `y` = 8 mm runs through the tube. Where it leaves,
+the plane `x` = 16 cuts the torus in a section spline (shared) and the plane `y`
+= 8 in a spiric, and the torus face outside the box turns there by about 265
+degrees. The torus is `Structural` at that vertex, the plane is stuck there too,
+and the pair is refused as stuck together with no lens, in under 1 s.
+
+The same corner refuses at rest, asked whole, at 20 mm:
+
+| body | pair | at |
+|---|---|---|
+| that donut ∪ the box with `y` from −12 | `3v3`, torus `4v1` | Edge 24v1, 18v1 |
+| that donut ∖ the same box | torus `4v1`, `7v3` | Edge 24v1, 18v1 |
+| the donut ∪ a rod r 4 mm along `y` at `x` = 23 mm, 20 mm long | cylinder `1v11`, torus `5v3` | Edge 12v3, 14v1 |
+| the donut ∪ a rod r 2 mm along `y` at `x` = 24.5 mm | the same | the same |
+
+On the rods the partner is the rod's own wall, and the spiric is its flat end's;
+the torus turns by about 277 degrees at the first.

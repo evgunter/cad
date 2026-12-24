@@ -1538,6 +1538,9 @@ Flagged, NOT fixed here (dispositions):
   - `path_arc_through_point`: a `Via` arc's ‖q − centre‖ − r;
   - `path_arc_branch`: r·Δθ signed by the stated turn sense, an angle
     levered by its radius;
+  - an ellipse arc (`read_back_ellipse`) reads the same start, landing
+    and branch under the same names: the start off the ellipse in
+    metres, and ΔE levered by the greater semi-axis;
   - and, behind a read that is off, `<read>_resolution`: the lesser of
     the authored data's headroom `K·ε/(ulps·2⁻⁵²) − scale` and the
     miss's clearance `miss − ulps·2⁻⁵²·scale` of the read's own

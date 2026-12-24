@@ -210,7 +210,7 @@ fn the_certifying_filter_changes_a_pre_m10_6_documents_drive() {
     let (doc, assertion) = straddling_assertion();
     // The drive's own witness, under its own options.
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let witness: editor_core::Evaluation<f64> = editor_core::evaluate(
+    let witness: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
         &doc,
         None,
         &editor_core::CancelToken::new(),

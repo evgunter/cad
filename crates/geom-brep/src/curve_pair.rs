@@ -554,11 +554,12 @@ fn closed<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
-    for c in pose::end_candidates(a, b, band) {
+    let ends = pose::end_candidates(a, b, band);
+    for &c in &ends {
         found.read(a, b, c, band);
     }
     let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();
-    let pose = match pose::closed(arm, a, b, &known, band) {
+    let pose = match pose::closed(arm, a, b, (&known, &ends), band) {
         Ok(pose) => pose,
         Err(fault) => return Err(found.refused((a, b), fault, band)),
     };
@@ -603,7 +604,7 @@ fn closed<T: geom::StoresFoot>(
             }
             found.finish(a, b, None, band)
         }
-        Pose::Concentric | Pose::Apart => found.finish(a, b, None, band),
+        Pose::Apart => found.finish(a, b, None, band),
     }
 }
 
@@ -1797,6 +1798,8 @@ mod section_side_oracle_rows;
 mod section_side_rows;
 #[cfg(test)]
 mod span_rows;
+#[cfg(test)]
+mod spans_apart_rows;
 #[cfg(test)]
 mod stand_rows;
 #[cfg(test)]

@@ -9,10 +9,11 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AttrKind, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions, ExprPath, Formula, FreeVar,
     Node, PersistError, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName,
-    VarName, appearance::Attr, appearance::Rgba8, apply, evaluate, load, meta::MetaValue, save,
+    VarName, appearance::Attr, appearance::Rgba8, apply, load, meta::MetaValue, save,
     witness::BranchCertification, witness::WitnessDatum,
 };
 use fixture::{desc, insert, len, on_frame};
