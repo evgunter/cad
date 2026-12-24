@@ -696,8 +696,8 @@ of both faces:
   a rim on no loop, used once each way. An edge that lies in the face
   over more than one cell refuses. An edge may be a slit along one part and
   tied to another edge along the next, since each piece is named by one
-  tie. A piece in both refuses: the other edge would lie in the face there
-  too, and only a record of its own can say so.
+  tie. A piece in both refuses, whether or not the other edge has a record
+  of its own on the face, where it would lie too. A missing record is named.
 - **Two edges that cross at one point inside both**, at first order, are
   one vertex there. The record names the tie and the gate's own reading
   places it, so a record whose edges no longer meet names none. A tangent

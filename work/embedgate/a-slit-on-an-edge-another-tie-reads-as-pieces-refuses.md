@@ -30,7 +30,7 @@ gate reads both ties, and the question needed nothing
 
 A piece in both ties still refuses, and so does a slit on an edge tied end to end
 to another. No body asks for one. The span's other edge would lie in the face there
-too: with no record of that, the refusal names the edge and the face
+too: where the body holds no record of that, the refusal names the edge and the face
 (`EdgeFaceUnrecordedPair`), and with one it is `EdgeFaceOnTiedEdge`
 (`record_ties::a_piece_in_a_slit_and_a_span_both_refuses`). The
 question, handed the slit with that record missing, reads the solid embedded, so the

@@ -94,10 +94,11 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   along a span, the two are read beside each other: the question names
 ///   the edge's pieces one by one, each by one tie. A piece in both would
 ///   put the span's other edge in the face as well, which only a record
-///   of that edge on the face states: with none, the pair refuses
-///   ([`UnreadTie::EdgeFaceUnrecordedPair`]), and with one the piece still
-///   refuses ([`UnreadTie::EdgeFaceOnTiedEdge`]), as every piece of an
-///   edge tied end to end to another does.
+///   of that edge on the face states: with none held, the pair refuses
+///   ([`UnreadTie::EdgeFaceUnrecordedPair`]), and with one held the piece
+///   still refuses ([`UnreadTie::EdgeFaceOnTiedEdge`]), as every piece of an
+///   edge tied end to end to another does. Where the two ties' order along
+///   the edge is in band, the decision's own escalation refuses the body.
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -288,13 +289,26 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             out.ties.spans.push(span);
         }
     }
+    // Every edge a record ties along a face, whether it reads or not.
+    let in_face: Vec<(EdgeKey, crate::FaceKey)> = own
+        .iter()
+        .filter_map(|(_, row)| match row.record.kind() {
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+            ContactKind::EdgeFace(e, f) => Some((e, f)),
+            _ => None,
+        })
+        .collect();
+    let mut slit_sides = Vec::new();
     // One tie reading per piece: a slit is read beside a span of its edge,
     // and never over a piece another tie names.
-    let in_face: Vec<(EdgeKey, crate::FaceKey)> =
-        slits.iter().map(|(_, _, s, _)| (s.edge, s.face)).collect();
-    let mut slit_sides = Vec::new();
     for (solid, cells, slit, sides) in slits {
-        let over = tied_over(body, &slit, &out.ties, &pairs, band);
+        let over = match tied_over(body, &slit, &out.ties, &pairs, band) {
+            Ok(over) => over,
+            Err(cause) => {
+                slit_sides.push(ValidationError::CensusEscalated { cause });
+                continue;
+            }
+        };
         if over.is_empty() {
             out.ties.slits.push(slit);
             slit_sides.extend(sides);
@@ -717,14 +731,18 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
 /// **The edges a tie names as one with `slit`'s edge over a piece of the
 /// slit**: every other edge of its end-to-end class, and the other edge
 /// of each span not shown to lie beside the slit ([`lie_beside`]). Each
-/// with whether the shared piece is shown, not only left undecided.
+/// with whether the two are shown to share a piece.
+///
+/// # Errors
+///
+/// A gap in band: the order of a span and the slit is not decided.
 fn tied_over<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     slit: &SlitTie,
     ties: &RecordTies<T>,
     pairs: &[[VertexKey; 2]],
     band: Band,
-) -> Vec<(EdgeKey, bool)> {
+) -> Result<Vec<(EdgeKey, bool)>, Indeterminate> {
     let mut over = Vec::new();
     for class in &ties.edges {
         if class.iter().any(|&(e, _)| e == slit.edge) {
@@ -732,25 +750,36 @@ fn tied_over<T: crate::props::AtRestPolicy>(
         }
     }
     for span in ties.spans.iter().filter(|s| s.edges.contains(&slit.edge)) {
-        let beside = lie_beside(body, slit.edge, [slit.ends, span.ends], pairs, band);
-        // An order not decided is no order: the slit refuses.
-        let shown = match beside {
-            Ok(Some(true)) => continue,
-            Ok(Some(false)) => true,
-            Ok(None) | Err(_) => false,
+        let shown = match lie_beside(body, slit.edge, [slit.ends, span.ends], pairs, band)? {
+            Stretches::Beside => continue,
+            Stretches::SharingAPiece => true,
+            Stretches::EndsNotJoined | Stretches::NoLength | Stretches::NotRead => false,
         };
         over.extend(span.edges.map(|e| (e, shown)));
     }
     over.retain(|&(e, _)| e != slit.edge);
-    over
+    Ok(over)
 }
 
-/// **Whether two stretches of line edge `e`, each named by its two ends,
-/// lie beside each other on it, sharing no piece**: `Some(true)` where
-/// one ends before the other starts, or at its start, the two ends then
-/// one point to the question ([`one_point`]); `Some(false)` where each
-/// starts before the other ends; `None` where two ends lie at one place
-/// that no record or key joins.
+/// How two stretches of one line edge lie on it ([`lie_beside`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stretches {
+    /// One ends before the other starts, or where it starts, the two ends
+    /// then one point to the question ([`one_point`]).
+    Beside,
+    /// Each starts before the other ends.
+    SharingAPiece,
+    /// One ends where the other starts, and no record or key joins the two
+    /// ends.
+    EndsNotJoined,
+    /// The two ends of one stretch lie at one place.
+    NoLength,
+    /// The edge, or a vertex that ends a stretch, does not resolve.
+    NotRead,
+}
+
+/// **How two stretches of line edge `e`, each named by its two ends, lie
+/// on it** ([`Stretches`]).
 ///
 /// The ends are named by records. Only their order along `e` is read, the
 /// gap between two of them decided as two cuts along an edge are
@@ -765,40 +794,44 @@ fn lie_beside<T: crate::props::AtRestPolicy>(
     stretches: [[VertexKey; 2]; 2],
     pairs: &[[VertexKey; 2]],
     band: Band,
-) -> Result<Option<bool>, Indeterminate> {
+) -> Result<Stretches, Indeterminate> {
     let Some(line) = edge_geo(body, e) else {
-        return Ok(None);
+        return Ok(Stretches::NotRead);
     };
-    let at = |v: VertexKey| Some(*body.points.get(body.vertices.get(v)?.point)?);
-    // Which way `w` lies from `v` along the edge.
-    let from = |v: VertexKey, w: VertexKey| match (at(v), at(w)) {
-        (Some(p), Some(q)) => {
-            let gap = geom_core::Margin::of((q - p).dot(line.dir.get()));
-            super::decide("pm_census_span_gap", gap, band)
-        }
-        _ => Ok(Sign::Zero),
+    let along = |v: VertexKey| {
+        let p = *body.points.get(body.vertices.get(v)?.point)?;
+        Some((v, (p - line.p0).dot(line.dir.get())))
     };
-    let along = |[v, w]: [VertexKey; 2]| {
+    let [[v0, v1], [w0, w1]] = stretches;
+    let (Some(v0), Some(v1), Some(w0), Some(w1)) = (along(v0), along(v1), along(w0), along(w1))
+    else {
+        return Ok(Stretches::NotRead);
+    };
+    // Which way the second lies from the first along the edge.
+    let from = |(_, s): (VertexKey, T), (_, t): (VertexKey, T)| {
+        super::decide("pm_census_span_gap", geom_core::Margin::of(t - s), band)
+    };
+    let in_order = |v, w| {
         Ok::<_, Indeterminate>(match from(v, w)? {
             Sign::Positive => Some([v, w]),
             Sign::Negative => Some([w, v]),
             Sign::Zero => None,
         })
     };
-    let (Some([a0, a1]), Some([b0, b1])) = (along(stretches[0])?, along(stretches[1])?) else {
-        return Ok(None);
+    let (Some([a0, a1]), Some([b0, b1])) = (in_order(v0, v1)?, in_order(w0, w1)?) else {
+        return Ok(Stretches::NoLength);
     };
     for (end, start) in [(a1, b0), (b1, a0)] {
-        if one_point(body, pairs, end, start) {
-            return Ok(Some(true));
+        if one_point(body, pairs, end.0, start.0) {
+            return Ok(Stretches::Beside);
         }
         match from(end, start)? {
-            Sign::Positive => return Ok(Some(true)),
+            Sign::Positive => return Ok(Stretches::Beside),
             Sign::Negative => {}
-            Sign::Zero => return Ok(None),
+            Sign::Zero => return Ok(Stretches::EndsNotJoined),
         }
     }
-    Ok(Some(false))
+    Ok(Stretches::SharingAPiece)
 }
 
 /// **Whether two vertices are one point to the question**: one vertex,
@@ -1351,5 +1384,91 @@ mod kind_rows {
                     .all(|&(_, _, kind)| kind == UnreadTie::Held),
             "a held record is no tie: {held:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod stretch_rows {
+    #![allow(clippy::expect_used)]
+
+    use super::{Stretches, lie_beside};
+    use geom_core::{Band, Point3, Tol};
+
+    /// **Each way two stretches of an edge lie on it is told apart, in either
+    /// order.** A unit cube sheared so that its corners over the edge
+    /// `y = z = 0` stand at 1/4, 1/2 and 3/4 along it past the edge's own
+    /// ends: eight places, `0` to `7/4` by quarters, one to a vertex. Then
+    /// the cube itself, two corners to a place, and one sheared by 3ε, two
+    /// places in band.
+    #[test]
+    fn each_way_two_stretches_lie_is_told_apart() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let read = |shear: [f64; 2], stretches: [[[f64; 3]; 2]; 2], joined: bool| {
+            let body: crate::Body<f64> = crate::test_support::mapped_cube(
+                move |x, y, z| Point3::new(x + shear[0] * y + shear[1] * z, y, z),
+                tol,
+            );
+            let at = |[x, y, z]: [f64; 3]| {
+                let p = Point3::new(x + shear[0] * y + shear[1] * z, y, z);
+                body.vertex_points()
+                    .find(|(_, q)| q.equals_exactly(p))
+                    .map(|(v, _)| v)
+                    .expect("a corner")
+            };
+            let (o, x) = (at([0.0; 3]), at([1.0, 0.0, 0.0]));
+            let e = body
+                .edges()
+                .map(|(e, _)| e)
+                .find(|&e| {
+                    let (s, t) = crate::query::edge_ends(&body, e);
+                    (s, t) == (o, x) || (s, t) == (x, o)
+                })
+                .expect("the edge");
+            let ends = stretches.map(|s| s.map(at));
+            let pairs = if joined {
+                vec![[ends[0][1], ends[1][0]]]
+            } else {
+                Vec::new()
+            };
+            lie_beside(&body, e, ends, &pairs, band)
+        };
+        // The corners at 0, 1/4, 1/2 and 3/4 along the edge.
+        let quarter = [0.25, 0.5];
+        let [q0, q1, q2, q3] = [
+            [0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.0, 1.0, 1.0],
+        ];
+        for (what, stretches, want) in [
+            ("apart", [[q0, q1], [q2, q3]], Stretches::Beside),
+            (
+                "overlapping",
+                [[q0, q2], [q1, q3]],
+                Stretches::SharingAPiece,
+            ),
+            ("nested", [[q0, q3], [q1, q2]], Stretches::SharingAPiece),
+            ("end to end", [[q0, q1], [q1, q3]], Stretches::Beside),
+            ("of no length", [[q0, q3], [q1, q1]], Stretches::NoLength),
+        ] {
+            let [a, b] = stretches;
+            for turned in [[a, b], [b, a], [[a[1], a[0]], b], [b, [a[1], a[0]]]] {
+                let got = read(quarter, turned, false);
+                assert!(matches!(got, Ok(w) if w == want), "{what}: {got:?}");
+            }
+        }
+        // On the cube, `(0, 1, 0)` stands where `(0, 0, 0)` does.
+        let (o, over, x) = ([0.0; 3], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]);
+        let got = read([0.0; 2], [[o, over], [o, x]], false);
+        assert!(matches!(got, Ok(Stretches::NoLength)), "one place: {got:?}");
+        // At 1 on the edge, `(1, 0, 0)` and, sheared by one, `(0, 1, 0)`.
+        let meet = [[o, x], [over, [1.0, 1.0, 0.0]]];
+        let got = read([1.0, 0.0], meet, false);
+        assert!(matches!(got, Ok(Stretches::EndsNotJoined)), "{got:?}");
+        let got = read([1.0, 0.0], meet, true);
+        assert!(matches!(got, Ok(Stretches::Beside)), "joined: {got:?}");
+        let got = read([1.0 + 3.0 * tol.eps(), 0.0], meet, false);
+        assert!(got.is_err(), "a gap in band: {got:?}");
     }
 }

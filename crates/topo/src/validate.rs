@@ -3187,8 +3187,8 @@ pub enum UnreadTie {
     /// is read per piece.
     EdgeFaceOnTiedEdge,
     /// A line edge tied to another over a piece of that one lying in a
-    /// face's interior, and so in the face there too, with no record of its
-    /// own on the face: a tie is never inferred from two others.
+    /// face's interior, and so in the face there too, where the body holds no
+    /// record of it on the face: a tie is never inferred from two others.
     EdgeFaceUnrecordedPair,
     /// Two faces whose interiors meet.
     FaceFace,
@@ -3239,7 +3239,7 @@ impl UnreadTie {
                 "an edge on a face crossing the face's boundary inside an edge"
             }
             Self::EdgeFaceOnTiedEdge => {
-                "an edge on a face where the edge is already tied to another"
+                "an edge on a face where a piece of it there is already tied to another edge"
             }
             Self::EdgeFaceUnrecordedPair => {
                 "an edge on a face, tied to an edge lying there, that no record of its own ties"

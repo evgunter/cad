@@ -70,6 +70,7 @@ Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. More than two refuse `
 - `EdgeFaceEndUnrecorded`;
 - `EdgeFaceAcrossRim`;
 - `EdgeFaceOnTiedEdge`;
+- `EdgeFaceUnrecordedPair` (an edge tied to `e` over a piece of the slit, with no record of its own on `f`);
 - `EdgeFace` for more than two ends.
 
 **Pins.**
