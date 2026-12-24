@@ -50,7 +50,7 @@ fn shelled(label: &str, body: &Body<f64>, t: f64, open: &[FaceKey]) {
             return;
         }
     };
-    match topo::shell_open(&operand, t, open, tol()) {
+    match topo::shell_open(&operand, t, open, tol(), geom_core::WorkAllowance::ONE) {
         Ok(s) => rows(label, &s.body),
         Err(e) => println!(
             "[r2rows] {label}: Err {e_at}",
@@ -135,9 +135,14 @@ fn r2_dump_the_corpus() {
     let u = tube(0.6, 1.0, 2.0);
     shelled("tube", &u, 0.1, &[]);
     shelled("tube opened", &u, 0.1, &cap_at_y(&u, 2.0));
-    let hollow = topo::shell(&finished("the operand", v.clone(), tol()), 0.2, tol())
-        .expect("hollows")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", v.clone(), tol()),
+        0.2,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("hollows")
+    .body;
     shelled("hollow vessel again", &hollow, 0.05, &[]);
 
     let pair = beside(

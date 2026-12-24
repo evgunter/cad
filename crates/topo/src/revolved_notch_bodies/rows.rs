@@ -21,6 +21,7 @@
 use crate::clearance::{Budgets, Embedding, EngineRefusal};
 use crate::construction::FaceSurface;
 use crate::polyhedron_by_euler_ops::P;
+use crate::poses::{self, Pose};
 use crate::test_support_fixtures::line;
 use crate::{FaceKey, FinishedBody as _};
 use geom_core::{Band, Point3, Real as _, Tol};
@@ -39,60 +40,13 @@ fn pt(p: P) -> Point3<T> {
 type Built = crate::polyhedron_by_euler_ops::Built<T>;
 use crate::polyhedron_by_euler_ops::{Faces, topology};
 
-/// 0.7 rad about `(1, 2, 3)` through `(0.3, −0.2, 0.1)`.
-fn turned(p: P) -> P {
-    let c = [0.3, -0.2, 0.1];
-    let w = turn([p[0] - c[0], p[1] - c[1], p[2] - c[2]]);
-    core::array::from_fn(|i| c[i] + w[i])
-}
-
-/// [`turned`]'s linear part: 0.7 rad about `(1, 2, 3)`.
-fn turn(w: P) -> P {
-    let n = 14.0_f64.sqrt();
-    let k = [1.0 / n, 2.0 / n, 3.0 / n];
-    let (sin, cos) = 0.7_f64.sin_cos();
-    let dot = k[0] * w[0] + k[1] * w[1] + k[2] * w[2];
-    let cross = [
-        k[1] * w[2] - k[2] * w[1],
-        k[2] * w[0] - k[0] * w[2],
-        k[0] * w[1] - k[1] * w[0],
-    ];
-    core::array::from_fn(|i| w[i] * cos + cross[i] * sin + k[i] * dot * (1.0 - cos))
-}
-
-/// **Where the body is built**: each point stated at `place`, each
-/// direction turned by `turn`, so a pose is a body stated at its own
-/// coordinates.
-#[derive(Clone, Copy)]
-pub(crate) struct Pose {
-    name: &'static str,
-    place: fn(P) -> P,
-    turn: fn(P) -> P,
-}
-
-/// The poses the body is built in; its mirror image is the as-built
-/// body's, finished ([`crate::FinishedBody::mirrored`]).
+/// The poses the body is built in ([`poses::POSES`]); its mirror image is
+/// the as-built body's, finished ([`crate::FinishedBody::mirrored`]).
 pub(crate) const POSES: [Pose; 4] = [
-    Pose {
-        name: "as built",
-        place: |p| p,
-        turn: |v| v,
-    },
-    Pose {
-        name: "turned about a generic axis",
-        place: turned,
-        turn,
-    },
-    Pose {
-        name: "a hundred units out",
-        place: |p| [p[0] + 100.0, p[1] - 100.0, p[2] + 100.0],
-        turn: |v| v,
-    },
-    Pose {
-        name: "at non-dyadic coordinates",
-        place: |p| [p[0] + 1.0 / 3.0, p[1] + 0.13, p[2] - 0.7],
-        turn: |v| v,
-    },
+    poses::POSES[0],
+    poses::POSES[1],
+    poses::POSES[2],
+    poses::POSES[4],
 ];
 
 /// The band the run decides with, `K·ε`.
@@ -392,8 +346,9 @@ enum Reads {
     /// Two faces that share nothing, one of them the named face, refused
     /// by their bracket, its lower end in the band: at the band
     /// ([`EngineRefusal::BandGap`]), or undecided at the bracket's budget
-    /// ([`EngineRefusal::BracketBudget`]) where the flag is set.
-    InBand(&'static str, bool),
+    /// ([`EngineRefusal::BracketBudget`]). Which of the two turns on the
+    /// bracket's last digits, so either is read.
+    InBand(&'static str),
     /// A part of the first named face's boundary, an edge, found within
     /// the band of the second, by name (the asks beside what two faces
     /// share, `clearance::part_distance`).
@@ -409,22 +364,21 @@ impl Reads {
             (Self::Embedded, Embedding::Embedded) => true,
             (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces().0, c.faces().1),
             (
-                Self::InBand(f, false),
-                Embedding::Refused(EngineRefusal::BandGap {
-                    a,
-                    b,
-                    separation: (lo, _),
-                    ..
-                }),
-            )
-            | (
-                Self::InBand(f, true),
-                Embedding::Refused(EngineRefusal::BracketBudget {
-                    a,
-                    b,
-                    separation: (lo, _),
-                    ..
-                }),
+                Self::InBand(f),
+                Embedding::Refused(
+                    EngineRefusal::BandGap {
+                        a,
+                        b,
+                        separation: (lo, _),
+                        ..
+                    }
+                    | EngineRefusal::BracketBudget {
+                        a,
+                        b,
+                        separation: (lo, _),
+                        ..
+                    },
+                ),
             ) => {
                 [*a, *b].contains(&faces[f])
                     && Band::linear(tol())
@@ -491,13 +445,12 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
 /// `P` against `T` first. The 0.3 band's `P`, `T` and `P`, `stepR`, each
 /// two faces that share nothing, refuse by their bracket, whose lower end
-/// is in the band (`crate::clearance`'s `least_distance`): at the band,
-/// but `P`, `stepR` at `Interval`, mirrored and at non-dyadic
-/// coordinates, whose bracket is undecided at its budget where measured
-/// so (the row's `at_budget`). Its whole body is refused by name before
-/// any pair is walked: an edge of `S`'s boundary off the arc it shares
-/// with `P`, found within the band of `P`
-/// (`crate::clearance::part_distance`). The control is `Embedded`.
+/// is in the band (`crate::clearance`'s `least_distance`): at the band, or
+/// undecided at the bracket's budget, by its last digits
+/// (`work/embed/a-pair-in-the-band-is-refused-at-the-band-or-at-its-budget-by-the-brackets-last-digits.md`).
+/// Its whole body is refused by name before any pair is walked: an edge of
+/// `S`'s boundary off the arc it shares with `P`, found within the band of
+/// `P` (`crate::clearance::part_distance`). The control is `Embedded`.
 /// The walk's depth floor is each cell's own (`crate::clearance`'s
 /// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
@@ -509,22 +462,8 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 #[test]
 fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
     let tight = tol().eps() < 1e-10;
-    // Where the 0.3 band's `P`, `stepR` is still undecided at the
-    // bracket's budget rather than at the band, by pose (`POSES`' four,
-    // then the mirror), as measured at the ε the rows run at: at
-    // `Interval` only, mirrored at every ε but `1e-6`, and at non-dyadic
-    // coordinates at the default.
-    let eps = tol().eps();
-    let at_budget = |pose: usize| {
-        SCALAR == "Interval"
-            && match pose {
-                3 => eps == 1e-9,
-                4 => eps != 1e-6,
-                _ => false,
-            }
-    };
     for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
-        for (pose, (what, body, faces)) in every_pose(bands).into_iter().enumerate() {
+        for (what, body, faces) in every_pose(bands) {
             let (pair, whole) = match which {
                 0 => (
                     Reads::Crosses(["P", "T"]),
@@ -536,7 +475,7 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                 ),
                 // The whole body: an edge of `S` within the band of `P` is
                 // found by name before any pair is walked.
-                1 => (Reads::InBand("P", false), Reads::PartInBand("S", "P")),
+                1 => (Reads::InBand("P"), Reads::PartInBand("S", "P")),
                 _ => (Reads::Embedded, Reads::Embedded),
             };
             let verdict = ask(&body, &faces, &["P", "T"]);
@@ -545,7 +484,7 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                 "{what}, P against T: {verdict:?}, not {pair:?}"
             );
             if which == 1 {
-                let step = Reads::InBand("P", at_budget(pose));
+                let step = Reads::InBand("P");
                 let verdict = ask(&body, &faces, &["P", "stepR"]);
                 assert!(
                     step.holds(&verdict, &faces),

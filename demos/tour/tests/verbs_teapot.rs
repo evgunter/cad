@@ -454,6 +454,7 @@ fn the_not_a_rigid_translation_door_is_unreachable_at_rest() {
             &pncad::topo::finish(pncad::topo::Built::of(body), tol).expect("a finished operand"),
             1.0 / 128.0,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -546,6 +547,7 @@ fn the_hollow_now_survives_every_axial_junction() {
                 .expect("a finished operand"),
             thickness,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -580,6 +582,7 @@ fn the_opened_rim_is_right_on_a_box() {
         0.02,
         &top,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("a box opens at its top")
     .body;
@@ -667,6 +670,7 @@ fn the_opened_rim_is_an_annulus_on_every_revolve() {
             t,
             &chart,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -797,6 +801,7 @@ fn the_annular_mouth_opens_to_two_disjoint_rims() {
         t,
         &chart,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the annular mouth opens")
     .body;
