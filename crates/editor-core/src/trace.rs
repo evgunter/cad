@@ -338,6 +338,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
     match step {
         ProgramStep::LineTo(t)
         | ProgramStep::ContinueTo(t)
+        | ProgramStep::EllipseTo { target: t, .. }
         | ProgramStep::TangentArcTo(t)
         | ProgramStep::ArcOnto(t) => vec![t],
         ProgramStep::ArcTo(spec)
@@ -622,7 +623,7 @@ fn plane_in_body<T: Decide>(face: &TracedFace<T>) -> (Point3<T>, Vec3<T>) {
 /// The face's refusal, where it has no cover.
 fn reach_of<T: Decide>(face: &TracedFace<T>, from: Point3<T>) -> Result<T, topo::FaceUncovered> {
     let cover = face.cover.as_ref().map_err(Clone::clone)?;
-    let (_, far) = cover.distance_range(&geom::cover::Site::Point(from));
+    let far = cover.farthest_from(&geom::cover::Site::Point(from));
     Ok(far + (from - plane_in_body(face).0).norm())
 }
 

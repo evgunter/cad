@@ -382,10 +382,25 @@ arcs meet.
 - **A place on the section is read by the point's foot on the carried
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
-- **A component that reaches the edge of a spline's rectangle is not
-  inside the face**, where each side that it reaches is an edge of the
-  face. The boolean's *interior-loop guard* then clears it. Otherwise
-  the section is read whole.
+- **What the boolean's *interior-loop guard* asks is about the two
+  faces**: whether a closed loop of the section can lie inside both. So
+  it asks that first, and where the answer is no, a graze or a tangency
+  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
+  whole section, with its refusals.
+  - A component that reaches the edge of a spline's rectangle is not
+    inside the face, where each side that it reaches is an edge of the
+    face.
+  - The part of a spline wall that is past the end of the other face can
+    hold no such loop, and is set aside. A part that is past the end
+    only to within the band is set aside too, but only at an end where
+    the other face has an edge, and only if a loop there could not run
+    on farther inside that face.
+  - Whatever the section does wholly within the band of that end is on
+    its edge: a loop, a touch, or a stretch along it. The guard says
+    nothing of it, and the reading of the edge against the wall answers
+    for it.
+  - Surfaces that coincide are clear only where all of the wall is set
+    aside.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical
@@ -420,14 +435,33 @@ it, and answers where they meet.
   it escalates, since between two meetings in one stretch the curves are
   never clearly apart, and they might as well be one run.
 - **A touch is an arc and not a point.** Two curves that touch stay
-  within the band for a while. The answer gives a point and the arc. A
-  question that the arc could straddle is asked at its ends. Whether the
-  curves cross there is decided once, with the meeting.
+  within the band for a while. The answer gives a point and the arc.
+  Whether the curves cross there, and on which side of each the other
+  runs, is decided once, with the meeting. A question that the arc could
+  straddle is answered by that, and never by the directions at the point.
+  The curves stand clear at the arc's ends, so those say whether a point
+  is within it. Where no reading decides whether they cross, the meeting
+  says so. *Not yet*: of two conics the second's ends are the feet of the
+  first's, and can fall short of clear
+  ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
   knows that they share it says so (`Span::joined`), because the two
   ends can each be ε from the vertex and so 2ε from each other.
+- **Two spans are proved apart from where each can lie, before a reading
+  of their whole curves escalates.** Two circles may come within the
+  band of touching at a place that neither arc holds, and that says
+  nothing about the arcs. The proof is a lower bound on the distance
+  between the spans, and it counts only where it is certainly past the
+  band. Today the pose of a conic with a line or a conic reads it
+  (`EdgePairPose::SpanClear`), from each span's cover: how far it stands
+  from the other's curve, and how far the two part along a direction.
+  *Not yet*: a cover reads no distance from an ellipse
+  (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`), and two
+  spans that share an end, as consecutive edges do, still escalate on a
+  near touch that neither holds
+  (`work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
@@ -924,7 +958,8 @@ span, and each vertex's one stored point.
   never irreducible. A kind that does not yet read it so is a defect
   with a tracker row, and never a pad ([verdicts]). An area, too, is
   read over the face, and never divided by something that vanishes as
-  the face flattens.
+  the face flattens. *Not yet*: an oblique cut of a needle cone near
+  its apex (`work/nearpoint/a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine.md`).
 - **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
   flux, read through its record.** Its curvature term is zero. A face
   can stand slightly off its record, as one does that a union glued onto

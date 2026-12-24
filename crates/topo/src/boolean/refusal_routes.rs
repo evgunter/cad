@@ -146,12 +146,11 @@ pub enum BooleanDecision {
     /// Whether a split point lies on the circle it was placed on: a
     /// residual on a point the kernel placed.
     SplitPointOnCircle,
-    /// Which way a ring that a fate cut closes in a dropped coincident
-    /// face winds about the face's normal (`fate::winds_ccw`, its
-    /// signed area over its length): either definite sign passes, and a
-    /// ring that reads in band refuses rather than divide the face the
-    /// wrong way round.
-    CutRingWinding,
+    /// Which way a loop of a face turns (`crate::loop_winding::turn`), and
+    /// why that is not read. An edge it names is one of the body that the
+    /// operation was working on, which no caller holds: the keys tell a
+    /// repeat of the refusal from another, and resolve in no body returned.
+    LoopTurn(crate::LoopTurnWhy),
     /// Whether a length to measure an angle over is positive, at a gate
     /// that meters a reading by it.
     LeverArm(LeverArm),
@@ -704,26 +703,23 @@ impl Coincide {
 }
 
 /// **A same-direction parallelism reading** ([`super::sectors::parallel_same_as`]):
-/// the name its levered sine is decided under, and the coincidence an
-/// in-band reading refuses as. Each reading's one home: the sites that
-/// read it pass it, and [`super::decision_words`] states its words.
+/// the name its levered sine is decided under. Each reading's one home:
+/// the sites that read it pass it, and [`super::decision_words`] states
+/// its words, its question's.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parallelism {
     pub predicate: super::sectors::SectorPairRead,
-    pub coincide: Coincide,
 }
 
 /// Two bound directions of one vertex's sectors, read along one ray.
 pub(super) const BOUNDS_PARALLEL: Parallelism = Parallelism {
     predicate: crate::boolean::sectors::SectorPairRead::BoundsParallel,
-    coincide: Coincide::Sectors,
 };
 
 /// Two directions mentioned at one site, read along one ray: an edge of
 /// one solid along an edge of the other.
 pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
     predicate: crate::boolean::sectors::SectorPairRead::EdgesCollinear,
-    coincide: Coincide::EdgeOnEdge,
 };
 
 /// Every [`Parallelism`] reading.
@@ -918,12 +914,6 @@ const FLANK_SENSE: SizedDecision = SizedDecision {
 /// [`CORNER_SENSE`], [`BooleanDecision::BisectorSide`]).
 pub(crate) const CORNER_EDGES: &str = corner_edges!();
 
-/// The lever of a ring a fate cut cannot wind
-/// ([`BooleanDecision::CutRingWinding`]): the ring bounds the region the
-/// kept face holds of the dropped one, so moving the parts widens it.
-const CUT_RING_WINDING: &str = "move the parts so the region one coincident face holds of the other spans clearly more than \
-     the tolerance";
-
 /// **Which question the curved-extent scan asks of a sphere face**
 /// ([`BooleanDecision::Sphere`]). The scan takes no declarations; each
 /// question's pass set is its own, and each decided refusal ends as its
@@ -1028,6 +1018,14 @@ const CUT_LEVER: &str = "move the parts so the plane's circle on the sphere lies
 pub(crate) const EXTENT_LEVER: &str =
     "move them so their boundaries cross, or so their curved faces stand further apart";
 
+/// The Boolean's refusal of a loop whose turn is not read.
+pub(super) fn loop_turn_refused(unread: crate::LoopTurnUnread) -> super::BooleanError {
+    super::BooleanError::Escalated {
+        decision: BooleanDecision::LoopTurn(unread.why),
+        diag: unread.gap,
+    }
+}
+
 /// **Which of the kernel's own checks escalated**
 /// ([`BooleanDecision::SelfCheck`]): each re-reads a margin an earlier
 /// decision fixed, or reads a quantity that cannot honestly be negative,
@@ -1039,8 +1037,8 @@ pub enum SelfCheck {
     /// Whether a crossing record's two faces cross along a line
     /// (`germ_line` at `insert::germ_dir`): the pair was sent down
     /// the crossing path because this same margin read definitely
-    /// positive upstream (`sectors::pair_search`'s
-    /// `FanRead::Parallel`), and a zero one is a
+    /// positive upstream (`sectors::pair_search`'s `fan::meeting`, under
+    /// `FanRead::Parallel` or `FanRead::SheetsParallel`), and a zero one is a
     /// `ClassificationInvariant`. (`vtxfac::pierce_germ_dir` reads its
     /// margin at another arm than the transition reading that sent it,
     /// so its in-band arm is the corners' overlap undecided.)
@@ -1050,11 +1048,8 @@ pub enum SelfCheck {
     /// margin decided a sign a norm cannot take. No caller's extent
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
-    /// Which way a ring run of the section winds
-    /// (`LoopWindingRead::RingRun`), and where its area reads zero, whether
-    /// its corners stand on its chord (`GermJoinRead::RunCornerOnChord`):
-    /// a zero area with a corner off the chord is a degenerate run
-    /// (`JoinDesync`).
+    /// Which way a ring run on a curved face turns
+    /// (`LoopWindingRead::RingRun`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
     /// (`ZipRead::Sense`, `zip::one_vertex_sense`): the two
@@ -1377,9 +1372,7 @@ impl BooleanDecision {
             Self::Crossing(decision) => decision.subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
             Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
-            Self::CutRingWinding => {
-                "which way a ring that the cut of a coincident face closes winds"
-            }
+            Self::LoopTurn(why) => why.subject(),
             Self::LeverArm(gate) => gate.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
                 "whether an edge runs parallel to a cylinder's axis"
@@ -1536,7 +1529,16 @@ impl BooleanDecision {
                 "distance between the vertices",
                 SizedPass::NonNegative,
             ),
-            Self::CutRingWinding => Ending::Lever(CUT_RING_WINDING),
+            // A smaller tolerance reads this loop and may bring another
+            // reading of the operation into the band.
+            Self::LoopTurn(crate::LoopTurnWhy::Together(_)) => {
+                Ending::Lever(crate::loop_winding::turn::TURN_GAP.lever)
+            }
+            Self::LoopTurn(crate::LoopTurnWhy::Thin) => {
+                Ending::Lever(crate::loop_winding::turn::THIN_LEVER)
+            }
+            // The operation built the loop.
+            Self::LoopTurn(crate::LoopTurnWhy::Crosses) => Ending::Unsized(Unsized::Defect),
             // The arm passes on a positive length, and a zero-band one
             // is a size a smaller tolerance decides positive
             // (`geom_brep::enters`'s arm gate carries its margin).
@@ -1951,7 +1953,19 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::SplitPointOnCircle => {
                     vec![BooleanDecision::SplitPointOnCircle]
                 }
-                BooleanDecisionKind::CutRingWinding => vec![BooleanDecision::CutRingWinding],
+                BooleanDecisionKind::LoopTurn => {
+                    let edges = [
+                        crate::LoopTurnEdge::Edge(EdgeKey::default()),
+                        crate::LoopTurnEdge::Closing,
+                    ];
+                    [
+                        crate::LoopTurnWhy::Together(edges),
+                        crate::LoopTurnWhy::Thin,
+                        crate::LoopTurnWhy::Crosses,
+                    ]
+                    .map(BooleanDecision::LoopTurn)
+                    .to_vec()
+                }
                 BooleanDecisionKind::Census => [
                     crate::CensusDecision::Touch,
                     crate::CensusDecision::SpanOverlap,
@@ -2558,12 +2572,20 @@ pub(in crate::boolean) mod tests {
                 .1,
             ),
             BooleanDecision::Census(decision) => (decision.subject(), Ending::Census(decision)),
-            BooleanDecision::CutRingWinding => (
-                "which way a ring that the cut of a coincident face closes winds",
+            BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together(_)) => (
+                "which way a loop of a face turns where two of its edges come near each other",
+                Ending::Lever("Recourse: move those two edges clearly apart"),
+            ),
+            BooleanDecision::LoopTurn(crate::LoopTurnWhy::Thin) => (
+                "which way a loop of a face turns where no point inside it is found clear of \
+                 its edges",
                 Ending::Lever(
-                    "Recourse: move the parts so the region one coincident face holds of the \
-                     other spans clearly more than the tolerance",
+                    "Recourse: make the loop wider where it is thin, or tighten the tolerance",
                 ),
+            ),
+            BooleanDecision::LoopTurn(crate::LoopTurnWhy::Crosses) => (
+                "which way a loop of a face turns where it crosses itself",
+                Ending::Defect,
             ),
         }
     }
@@ -3830,6 +3852,316 @@ pub(in crate::boolean) mod tests {
         raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
             SphereQuestion::CutIn,
         ));
+        raises::<crate::FateRead>(sectors);
+    }
+
+    /// The rider's readings ask six questions, each reading one: named
+    /// here by the raise a site gets.
+    #[test]
+    fn a_rider_reading_raises_under_its_own_question() {
+        use crate::SlitRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (
+                R::ClosePoleSide,
+                BooleanDecision::Sphere(SphereQuestion::CutIn),
+            ),
+            (
+                R::RiderOnCurved,
+                BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot),
+            ),
+            (R::RiderWallSide, sectors),
+            (R::RiderWallSideStraddle, sectors),
+            (R::RiderWallCoplanar, sectors),
+            (R::RiderWallBendAcross, sectors),
+            (R::RiderWallBendAcrossStraddle, sectors),
+            (R::PassAfterLeaving, BooleanDecision::RiderPass),
+            (R::PassStraddle, BooleanDecision::RiderPass),
+            (R::PassBendStraddle, BooleanDecision::RiderPass),
+            (R::ClosedDisc, BooleanDecision::ClosedDisc),
+            (R::PartingOrder, BooleanDecision::PartingOrder),
+            (R::PartingOnePoint, BooleanDecision::PartingOrder),
+            (R::PartingStraddle, BooleanDecision::PartingOrder),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// Whether a direction is within a corner asks how the corners
+    /// overlap, with the declaration the site read.
+    #[test]
+    fn a_within_reading_raises_the_sectors_coincidence() {
+        use crate::WithinSectorRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for reading in [
+            R::PartnerTilt,
+            R::PartnerTiltStraddle,
+            R::Within,
+            R::WithinStraddle,
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            for (read, held) in [(None, DeclarationRead::Moot), (Some(spent), spent)] {
+                assert_eq!(
+                    BooleanError::with_read(escalation, read).escalated(),
+                    Some((
+                        BooleanDecision::Coincidence(Coincide::Sectors, held),
+                        escalation.erased()
+                    )),
+                    "{reading:?}"
+                );
+            }
+        }
+    }
+
+    /// A corner bound's side of a face asks one of two questions, by what
+    /// was read of it.
+    #[test]
+    fn a_bound_side_reading_raises_under_its_own_question() {
+        use crate::BoundSideRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let side = BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::ChordSide, side),
+            (R::WitnessSide, side),
+            (R::SectorSideCurved, BooleanDecision::PierceCurvature),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// A junction end's two raised readings, and two touching sheets'
+    /// parting, each ask the question their own name states.
+    #[test]
+    fn a_junction_end_and_a_touch_raise_under_their_own_questions() {
+        use crate::{JunctionRead, TouchSheetsRead};
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        for (reading, question) in [
+            (JunctionRead::OnRim, BooleanDecision::JunctionEndOnRim),
+            (JunctionRead::Side, BooleanDecision::JunctionEndSide),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+        for reading in [TouchSheetsRead::Part, TouchSheetsRead::Straddle] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::with_read(escalation, None).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// A vertex's side of a face asks one of three coincidences, each
+    /// reading one, and looks the declaration up under its own.
+    #[test]
+    fn a_vertex_face_reading_raises_under_its_own_question() {
+        use crate::VertexFaceRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for (reading, which) in [
+            (R::Plane, Coincide::VertexOnFace),
+            (R::Curved, Coincide::VertexOnCurvedFace),
+            (R::Covered, Coincide::VertexOnCoveredFace),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            let raised = BooleanError::reading(escalation, |asked| {
+                assert_eq!(asked, which, "{reading:?} looks its own coincidence up");
+                spent
+            });
+            assert_eq!(
+                raised.escalated(),
+                Some((
+                    BooleanDecision::Coincidence(which, spent),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// The vertex section's readings ask one coincidence, with the read
+    /// their site hands over.
+    #[test]
+    fn a_vertex_section_reading_raises_under_its_own_question() {
+        use crate::VertexSectionRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for reading in [R::Side, R::Sine, R::SineStraddle] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::with_read(escalation, Some(spent)).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(Coincide::VertexOnSection, spent),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// The fan's readings ask three coincidences, each reading one, and
+    /// its nappe's carries the read its site hands over.
+    #[test]
+    fn a_fan_reading_raises_under_its_own_question() {
+        use crate::FanRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        for (reading, which) in [
+            (R::Side, Coincide::Sectors),
+            (R::SheetsParallel, Coincide::Sectors),
+            (R::Meet, Coincide::Sectors),
+            (R::Coaxial, Coincide::Sectors),
+            (R::OneCone, Coincide::Sectors),
+            (R::BoundsAlong, Coincide::Sectors),
+            (R::Parallel, Coincide::CornerCrossing),
+            (R::ShareApex, Coincide::Section),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(which, DeclarationRead::Moot),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        let escalation = crate::validate::decide(crate::FanNappeRead::Nappe, mid, b)
+            .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::with_read(escalation, Some(spent)).escalated(),
+            Some((
+                BooleanDecision::Coincidence(Coincide::Sectors, spent),
+                escalation.erased()
+            ))
+        );
+    }
+
+    /// The join's readings ask two questions, each reading one.
+    #[test]
+    fn a_join_reading_raises_under_its_own_question() {
+        use crate::GermJoinRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let join = BooleanDecision::Coincidence(Coincide::Join, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::FootSpeed, join),
+            (R::Chord, join),
+            (R::FootTravel, join),
+            (R::LineTravel, join),
+            (R::Nearest, join),
+            (R::OnRuling, join),
+            (R::ShareApex, join),
+            (R::FootHeading, join),
+            (R::FootAhead, join),
+            (R::EdgeHeading, join),
+            (R::Facing, join),
+            (
+                R::ApexCoaxial,
+                BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
+            ),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// The sector pass's readings ask four coincidences, each reading
+    /// one.
+    #[test]
+    fn a_sector_reading_raises_under_its_own_question() {
+        use crate::SectorPairRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for (reading, which) in [
+            (R::Wall, Coincide::Sectors),
+            (R::RunsIntoBend, Coincide::Sectors),
+            (R::CrescentAcross, Coincide::Sectors),
+            (R::Crescent, Coincide::Sectors),
+            (R::RunAhead, Coincide::Sectors),
+            (R::CutOnRay, Coincide::Sectors),
+            (R::BoundsParallel, Coincide::Sectors),
+            (R::GermTiePlane, Coincide::EdgeOnPlane),
+            (R::DepartureSense, Coincide::SectorSide),
+            (R::FaceDeparture, Coincide::SectorSide),
+            (R::WallDeparture, Coincide::Sectors),
+            (R::EdgesCollinear, Coincide::EdgeOnEdge),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((
+                    BooleanDecision::Coincidence(which, DeclarationRead::Moot),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// The pierce's readings ask two questions, each reading one.
+    #[test]
+    fn a_pierce_reading_raises_under_its_own_question() {
+        use crate::VertexGlueRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::NodeCapLine, sectors),
+            (R::NodeEdgeSector, sectors),
+            (R::NodeRimWedge, sectors),
+            (R::GermLine, sectors),
+            (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
     }
 
     /// A reading whose question carries the site's read of the declaration
