@@ -82,3 +82,5 @@ PR 10480: d5's second read 12:12Z (c190dabff3): NOT-MERGEABLE-AS-IS for one sent
 PR 10553: fix pass 11:07Z to 12:25Z, d5864dac68; it waits for PR 10480's head.
 
 PR 10462: q3's read of the fixes, 11:05Z to 12:28Z (83 min, 285,421 tokens in its last context, 41 tool uses), ed94bdb4d2: APPROVE-WITH-FIXES 0/2/4. Both MINORs TAKEN; last pass sent 12:32Z. No part of the pair.
+
+PR 10332: w9's last read 12:36Z (0d8d77071f): APPROVE-WITH-FIXES, one MINOR new (on main too), filed at P1. The row goes to the author for the closing commit.
