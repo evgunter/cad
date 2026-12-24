@@ -395,7 +395,7 @@ fn every_one_the_door_reads_holds_every_sampled_face_point_in_band() {
                     apart_in_band += 1;
                 }
             }
-            Ok(Ok(PairVerdict::TwoKinds)) => panic!("two planes read two kinds"),
+            Ok(Ok(other)) => panic!("two planes read {other:?}"),
             Ok(Err(_)) => undecided += 1,
             Err(unread) => panic!("trial {trial}: unread {unread:?}"),
         }

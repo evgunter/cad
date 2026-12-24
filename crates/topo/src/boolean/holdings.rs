@@ -152,11 +152,15 @@ fn on_carrier<T: geom_brep::ScalarLanes>(
     (member, m): (&Body<T>, MemberFace),
     band: Band,
 ) -> Result<(), HeldRefusal> {
-    use geom_brep::CarrierRelation;
-    match super::carrier_pair::carrier_pair_relation(body, f, member, m.1, band) {
-        Ok(Ok(CarrierRelation::SameOriented | CarrierRelation::SameOpposite)) => Ok(()),
-        Ok(Ok(CarrierRelation::Distinct)) => Err(HeldRefusal::NotUnder { member_face: m }),
-        Ok(Err(_)) | Err(_) => Err(HeldRefusal::CarrierUnread { member_face: m }),
+    use super::PairVerdict;
+    match super::carrier_pair::carrier_pair_decided(body, f, member, m.1, band) {
+        Ok(Ok(PairVerdict::One(_))) => Ok(()),
+        Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds | PairVerdict::NoOneRecord(_))) => {
+            Err(HeldRefusal::NotUnder { member_face: m })
+        }
+        Ok(Ok(PairVerdict::NetsUndecided(_)) | Err(_)) | Err(_) => {
+            Err(HeldRefusal::CarrierUnread { member_face: m })
+        }
     }
 }
 

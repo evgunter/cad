@@ -67,7 +67,10 @@ pub fn flush_pair_relation<T: geom_brep::ScalarLanes>(
 ) -> Result<Result<CarrierRelation, CarrierEqError>, PairUnread> {
     face_plane(a, fa).ok_or(PairUnread::OutsideInventory)?;
     face_plane(b, fb).ok_or(PairUnread::OutsideInventory)?;
-    carrier_pair_relation(a, fa, b, fb, band)
+    let read = carrier_pair_relation(a, fa, b, fb, band)?;
+    Ok(read.map(|relation| {
+        relation.unwrap_or_else(|| unreachable!("two planes' reading is a relation"))
+    }))
 }
 
 /// Why a face pair has no carrier reading: the door's input, not a
@@ -75,8 +78,8 @@ pub fn flush_pair_relation<T: geom_brep::ScalarLanes>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PairUnread {
     /// A face's surface kind is outside the ladder's
-    /// [`geom_brep::carrier_eq::INVENTORY`], or its key does not resolve:
-    /// there is no description to compare.
+    /// [`geom_brep::carrier_eq::INVENTORY`] and the two are not both
+    /// splines, or a key does not resolve: there is nothing to compare.
     OutsideInventory,
     /// The face's consumed extent cannot be read ([`pair_extent`]): its
     /// key does not resolve, its box has no claim to make (a pending
@@ -235,11 +238,14 @@ fn seated_extent<T: geom_brep::ScalarLanes>(
 /// ([`geom_brep::carrier_eq::pair_door_reading`]). The operation's glue
 /// door reads its pairs here, and so do the census and the merge.
 ///
+/// Two spline faces are read on their nets; `None` where that does not
+/// decide them one ([`PairVerdict::relation`]).
+///
 /// # Errors
 ///
 /// [`PairUnread`]: a face whose surface kind is outside the ladder's
-/// inventory — there is no description to compare — or whose extent
-/// cannot be read. The ladder's own refusals ride inside the `Ok`.
+/// inventory, beside one that is not a spline too — there is nothing to
+/// compare — or whose extent cannot be read. The ladder's own refusals ride inside the `Ok`.
 ///
 /// # Panics
 ///
@@ -252,7 +258,7 @@ pub fn carrier_pair_relation<T: geom_brep::ScalarLanes>(
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<Result<CarrierRelation, CarrierEqError>, PairUnread> {
+) -> Result<Result<Option<CarrierRelation>, CarrierEqError>, PairUnread> {
     Ok(carrier_pair_decided(a, fa, b, fb, band)?.map(|verdict| verdict.relation()))
 }
 
@@ -656,6 +662,8 @@ mod lever_rows {
             Ok(Ok(PairVerdict::One(_))) => "one",
             Ok(Ok(PairVerdict::Apart(_))) => "apart",
             Ok(Ok(PairVerdict::TwoKinds)) => "two kinds",
+            Ok(Ok(PairVerdict::NoOneRecord(_))) => "no one record",
+            Ok(Ok(PairVerdict::NetsUndecided(_))) => "nets undecided",
             Ok(Err(CarrierEqError::Undecided { .. })) => "undecided",
             Ok(Err(_)) => "refused",
             Err(_) => "unread",

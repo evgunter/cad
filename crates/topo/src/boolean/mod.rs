@@ -10786,7 +10786,10 @@ pub fn rim_door(
             // outside the carrier inventory (`glue::decided_glue`).
             if !matches!(
                 carrier_pair::carrier_pair_decided(a, fa, b, fb, band),
-                Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+                Ok(Ok(PairVerdict::Apart(_)
+                    | PairVerdict::TwoKinds
+                    | PairVerdict::NoOneRecord(_)
+                    | PairVerdict::NetsUndecided(_)))
                     | Err(PairUnread::OutsideInventory)
             ) {
                 continue;

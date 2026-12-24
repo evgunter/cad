@@ -807,20 +807,15 @@ fn floor<T: Decide>(a: &Read<'_, '_, T>, b: &Read<'_, '_, T>, band: Band) -> T {
 /// control points whose basis function lives over the interval within the
 /// band's zero (`PairWalkRead::OneSpline`).
 ///
-/// **Why the net decides it.** On one basis with one set of weights
-/// `wᵢ > 0`, `C(t) − D(t) = Σ Rᵢ(t)·(Pᵢ − Qᵢ)` with the rational basis
-/// `Rᵢ(t) = Nᵢ(t)·wᵢ / Σ Nⱼ(t)·wⱼ`, which is non-negative and sums to one.
-/// So `|C(t) − D(t)| ≤ maxᵢ |Pᵢ − Qᵢ|`, the largest over the `i` with
-/// `Nᵢ(t) ≠ 0`: over the interval the two curves stay within that distance
-/// of each other, at one parameter. `Nᵢ` lives on `[uᵢ, uᵢ₊ₚ₊₁]`, so a
-/// control point whose support is not decided clear of the interval is
-/// read. The converse does not hold (one curve has many nets), so a
-/// `false` claims nothing and the walk reads the pair.
+/// The bound is [`crate::one_net`]'s: over the interval the two curves stay
+/// within the farthest pair of each other, at one parameter. `Nᵢ` lives on
+/// `[uᵢ, uᵢ₊ₚ₊₁]`, so a control point whose support is not decided clear of
+/// the interval is read. The converse does not hold (one curve has many
+/// nets), so a `false` claims nothing and the walk reads the pair.
 ///
 /// # Errors
 ///
-/// The band's escalation, where no control point is decided off its
-/// partner and one is not decided on it.
+/// The band's escalation, where the farthest pair does not decide.
 fn one_spline_over<T: Decide>(
     (a, b): (&Curve3<T>, &Curve3<T>),
     (lo, hi): (T, T),
@@ -837,17 +832,14 @@ fn one_spline_over<T: Decide>(
         !(matches!(ends_before, Some(Sign::Negative | Sign::Zero))
             || matches!(starts_after, Some(Sign::Positive | Sign::Zero)))
     };
-    let read: Vec<_> = (p.control().iter().zip(q.control()).enumerate())
-        .filter(|&(i, _)| meets_the_interval(i))
-        .map(|(_, (&u, &v))| decide(PairWalkRead::OneSpline, Margin::norm3(u - v), band))
-        .collect();
-    let off = |r: &Result<Sign, _>| matches!(r, Ok(Sign::Positive | Sign::Negative));
-    if read.iter().any(off) {
-        return Ok(false);
-    }
-    let on: Result<Vec<Sign>, _> = read.into_iter().collect();
-    on.map_err(geom_core::decision::Escalation::erased)?;
-    Ok(true)
+    let far = crate::one_net::farthest_pair(
+        (p.control().iter().zip(q.control()).enumerate())
+            .filter(|&(i, _)| meets_the_interval(i))
+            .map(|(_, (&u, &v))| (u, v)),
+    );
+    let read = decide(PairWalkRead::OneSpline, Margin::of(far), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
+    Ok(read == Sign::Zero)
 }
 
 /// Whether two carriers are splines on one basis: one degree, equal knots

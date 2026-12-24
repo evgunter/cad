@@ -27,9 +27,10 @@
 use std::collections::BTreeSet;
 
 use geom_brep::carrier_eq::PairDoorReading;
+use geom_brep::one_net::{NetsUndecided, OneNetRead, hull_clearance, one_surface};
 use geom_brep::plane_gap::FacesReach;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
-use geom_core::{Band, Decided, MarginDiag};
+use geom_core::{Band, Decided, Margin, MarginDiag, Sign};
 
 use super::{PairExtent, PairUnread, glue_extent, seated_carriers, seated_extent};
 use crate::Seat;
@@ -341,26 +342,39 @@ pub enum PairVerdict<T: ScalarLanes> {
     Apart(Decided),
     /// Two carriers of two kinds, which no reading compares.
     TwoKinds,
+    /// **No one record holds two spline faces**: each has a point decided
+    /// past the band from the whole patch the other is on, with those two
+    /// readings, the first seat's face's first. It claims no more, and in
+    /// particular not that the two do not meet: two walls that share an
+    /// edge read so, and so do two faces that overlap along part of each.
+    NoOneRecord([Decided; 2]),
+    /// Two spline faces read neither one nor on no one record, with why
+    /// their nets did not decide them one.
+    NetsUndecided(NetsUndecided),
 }
 
 impl<T: ScalarLanes> PairVerdict<T> {
     /// The relation, as the carrier ladder spells it: `Distinct` for
     /// two carriers, which for [`Self::Apart`] is that reading and no
-    /// more (module docs).
+    /// more (module docs). `None` for two spline faces not decided one:
+    /// `Distinct` licenses what reads two carriers as crossing at most
+    /// along a curve, and neither [`Self::NoOneRecord`] nor
+    /// [`Self::NetsUndecided`] says that.
     #[must_use]
-    pub const fn relation(&self) -> CarrierRelation {
+    pub const fn relation(&self) -> Option<CarrierRelation> {
         match self {
-            Self::One(verdict) => verdict.relation(),
-            Self::Apart(_) | Self::TwoKinds => CarrierRelation::Distinct,
+            Self::One(verdict) => Some(verdict.relation()),
+            Self::Apart(_) | Self::TwoKinds => Some(CarrierRelation::Distinct),
+            Self::NoOneRecord(_) | Self::NetsUndecided(_) => None,
         }
     }
 
-    /// The one-carrier verdict; none for two carriers.
+    /// The one-carrier verdict; none for every other.
     #[must_use]
     pub fn one(self) -> Option<SameCarrier<T>> {
         match self {
             Self::One(verdict) => Some(verdict),
-            Self::Apart(_) | Self::TwoKinds => None,
+            Self::Apart(_) | Self::TwoKinds | Self::NoOneRecord(_) | Self::NetsUndecided(_) => None,
         }
     }
 }
@@ -384,7 +398,8 @@ pub(super) enum Over<'a> {
 /// ([`geom_brep::carrier_eq::pair_door_reading_over`]; a face no
 /// boundary or cover reads leaves the pair on the ball); two torus faces the
 /// ring reads apart are apart only where a point of one witnesses it
-/// ([`super::torus_pair_witnessed`]).
+/// ([`super::torus_pair_witnessed`]). Two spline faces have no
+/// description, and are read on their nets ([`spline_pair`]).
 ///
 /// # Errors
 ///
@@ -396,7 +411,11 @@ pub(super) fn read<T: ScalarLanes>(
     over: &Over<'_>,
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
-    let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
+    let splines = spline_surfaces((a, fa), (b, fb));
+    let carriers = match splines {
+        Some(_) => None,
+        None => Some(seated_carriers((a, fa), (b, fb))?),
+    };
     // The carriers read, so both faces resolve.
     let record = |seat: Seat<'_, T>, face| seat.body().proven_face(face).record().surface;
     let mut sides = [
@@ -417,6 +436,18 @@ pub(super) fn read<T: ScalarLanes>(
         Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
     }
     .map_err(PairUnread::Extent)?;
+    let (ca, cb) = match (carriers, splines) {
+        (Some(carriers), _) => carriers,
+        (None, Some(splines)) => {
+            return Ok(Ok(spline_pair(
+                [(a, fa), (b, fb)],
+                &splines,
+                (sides, extent.reach),
+                band,
+            )));
+        }
+        (None, None) => unreachable!("a pair with no spline surfaces reads its carriers"),
+    };
     // Every face read over, as the pieces of its region, each in its
     // seat's frame; where one face does not read, none is read, and two
     // planes are read over the ball.
@@ -456,6 +487,75 @@ pub(super) fn read<T: ScalarLanes>(
         CarrierVerdict::Apart(decided) => PairVerdict::Apart(decided),
         CarrierVerdict::TwoKinds => PairVerdict::TwoKinds,
     }))
+}
+
+/// The two faces' spline surfaces, each mapped through its seat's motion;
+/// `None` where either face's is of another kind or does not resolve.
+fn spline_surfaces<T: ScalarLanes>(
+    a: (Seat<'_, T>, FaceKey),
+    b: (Seat<'_, T>, FaceKey),
+) -> Option<[std::sync::Arc<geom::NurbsSurface<T>>; 2]> {
+    let spline = |(seat, face): (Seat<'_, T>, FaceKey)| {
+        let surface = seat.body().face(face)?.surface().ok()?;
+        if !matches!(surface, geom::Surface::Nurbs(_)) {
+            return None;
+        }
+        match seat.surface(surface)? {
+            geom::Surface::Nurbs(net) => Some(net),
+            _ => None,
+        }
+    };
+    Some([spline(a)?, spline(b)?])
+}
+
+/// **Two spline faces**, read on the nets of their surfaces
+/// (`geom_brep::one_net`), each surface in the reading's frame.
+///
+/// - **One** where one map of the parameters carries one net to the other
+///   within the band's zero: every point of either whole patch is then that
+///   near its partner on the other, so of either face, and of any other
+///   face on the same record. The faces' normals agree where their senses
+///   and the map's turn say so.
+/// - **No one record** where each face has a point decided past the band
+///   from the other's whole patch. The points are the face's boundary
+///   vertices and its edges' midpoints, and the farthest is decided.
+/// - **Undecided** otherwise.
+fn spline_pair<T: ScalarLanes>(
+    faces: [(Seat<'_, T>, FaceKey); 2],
+    [na, nb]: &[std::sync::Arc<geom::NurbsSurface<T>>; 2],
+    (sides, region): ([ReadSide; 2], ExtentBall<T>),
+    band: Band,
+) -> PairVerdict<T> {
+    let sense = |(seat, face): (Seat<'_, T>, FaceKey)| {
+        seat.body().proven_face(face).record().sense.same_sense()
+    };
+    let undecided = match one_surface(na, nb, band) {
+        Ok(one) => {
+            let materials_agree = sense(faces[0]) == sense(faces[1]);
+            return PairVerdict::One(SameCarrier {
+                aligned: materials_agree == one.charts_agree,
+                sides,
+                region,
+                margin: one.margin,
+            });
+        }
+        Err(undecided) => undecided,
+    };
+    let off = |(seat, face): (Seat<'_, T>, FaceKey), patch: &geom::NurbsSurface<T>| {
+        let far = super::face_witnesses(seat.body(), face)
+            .into_iter()
+            .flatten()
+            .chain(super::edge_midpoints(seat.body(), face))
+            .map(|p| hull_clearance(patch, seat.point(p)))
+            .reduce(T::max)?;
+        geom_core::k_stats::decide_reported(OneNetRead::OffPatch, Margin::of(far), band)
+            .ok()
+            .filter(|read| read.sign == Sign::Positive)
+    };
+    match off(faces[0], nb).and_then(|first| Some([first, off(faces[1], na)?])) {
+        Some(read) => PairVerdict::NoOneRecord(read),
+        None => PairVerdict::NetsUndecided(undecided),
+    }
 }
 
 #[cfg(test)]

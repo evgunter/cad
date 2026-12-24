@@ -3523,6 +3523,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &curve,
             [(u, pu), (v, pv)],
             (face, kind),
+            on_declared_shared_carrier(x, x_is, edge, face, declared),
             contacts,
             band,
             tol,
@@ -4385,8 +4386,15 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
 /// - An edge whose interior the boundary leaves undecided is the
 ///   table's interior door ([`spline_interior`]), built for a line, a
 ///   circle or an ellipse; any other edge refuses the face,
-///   [`BooleanError::CurvedBooleanUnsupported`]. One such edge is
-///   decided without the door: an edge of `y` ([`twin_edge`]).
+///   [`BooleanError::CurvedBooleanUnsupported`]. Two such edges are
+///   decided without the door: an edge of `y` ([`twin_edge`]), and one
+///   that `rides` the face's surface.
+///
+/// `rides` is the glue's record: a face the edge bounds is glued one
+/// carrier with this one ([`on_declared_shared_carrier`]), so every point
+/// of the edge lies on the face's surface and no search meets it there.
+/// With the boundary clear of its interior the edge lies on one side of the
+/// trim, and its ends are placed ([`spline_ends`]).
 ///
 /// The pass and the boundary pre-pass are two readings of one point on
 /// one boundary, so a point one puts on the boundary and the other off
@@ -4399,6 +4407,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     curve: &geom_brep::EdgeCurve<T>,
     ends: [End<T>; 2],
     (face, kind): (FaceKey, geom::SurfaceKind),
+    rides: bool,
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
@@ -4436,6 +4445,15 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             }
             Ok(CurvedEvent::Along { recorded: true })
         }
+        Some(Ok(HeldBoundary::Clear)) if rides => spline_ends(
+            (x_is, edge_key),
+            y,
+            ends,
+            (face, rides),
+            contacts,
+            band,
+            tol,
+        ),
         Some(Ok(HeldBoundary::Clear)) => {
             if !twin_edge(y, (x_is, face, edge_key), &swept, ends, band)? {
                 return spline_interior(
@@ -4489,10 +4507,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
 ///   ([`crate::spline_region::spline_chart_placement`]), is a
 ///   [`CurvedEvent::Pierce`]: the first, the sweep reading the fragments
 ///   again. A meeting outside the trim is no event of this face.
-/// - With no meeting on the face, each end is placed on it
-///   ([`crate::contain::placement_unheld`]) and recorded where it lies:
-///   on a vertex, on an edge (split there), or inside, citing the
-///   in-trim foot its distance was decided Zero from.
+/// - With no meeting on the face, its ends are placed ([`spline_ends`]).
 ///
 /// # Errors
 ///
@@ -4597,6 +4612,36 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
             None => return Err(frontier()),
         }
     }
+    spline_ends(
+        (x_is, edge_key),
+        y,
+        ends,
+        (face, false),
+        contacts,
+        band,
+        tol,
+    )
+}
+
+/// **The ends of an edge that meets a spline face nowhere inside itself**,
+/// each placed on the face ([`crate::contain::placement_unheld`]) and
+/// recorded where it lies: on a vertex, on an edge (split there), or
+/// inside, citing the in-trim foot its distance was decided Zero from.
+///
+/// # Errors
+///
+/// [`BooleanError::CurvedPierceUnsupported`] where the trim reads no verdict
+/// for an end; [`BooleanError::ClassificationInvariant`] where an end reads
+/// off the surface the record says the edge `rides`.
+fn spline_ends<T: Decide + crate::props::AtRestPolicy>(
+    (x_is, edge_key): (Operand, EdgeKey),
+    y: &mut Body<T>,
+    ends: [End<T>; 2],
+    (face, rides): (FaceKey, bool),
+    contacts: &mut ContactAcc,
+    band: Band,
+    tol: Tol,
+) -> Result<CurvedEvent<T>, BooleanError> {
     let mut recorded = false;
     for (w, pw) in ends {
         let (placement, on, foot) = crate::contain::placement_unheld(y, face, pw, band)
@@ -4627,12 +4672,25 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 push_vf(contacts, x_is, w, face, Some(foot.margin));
                 contacts.chart_point(x_is, w, face, foot.uv);
             }
+            CurvedPlacement::OffCarrier if rides => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "spline face: an end of an edge on a glued surface reads off it",
+                });
+            }
             // OffCarrier → Out (a reading: an edge's end is not held on the
             // face's carrier, and one off it is not on the face).
             CurvedPlacement::Trim(Some(FaceContainment::Out)) | CurvedPlacement::OffCarrier => {
                 continue;
             }
-            CurvedPlacement::Trim(None) => return Err(frontier()),
+            CurvedPlacement::Trim(None) => {
+                return Err(BooleanError::CurvedPierceUnsupported {
+                    operand: x_is,
+                    face,
+                    edge: edge_key,
+                    band,
+                    trim: None,
+                });
+            }
         }
         recorded = true;
     }
@@ -5373,7 +5431,7 @@ fn parents_distinct_from<T: geom_brep::ScalarLanes>(
     .all(|pf| {
         pf.is_some_and(|pf| {
             match super::carrier_pair::carrier_pair_relation(x, pf, y, face, band) {
-                Ok(Ok(geom_brep::CarrierRelation::Distinct)) => true,
+                Ok(Ok(Some(geom_brep::CarrierRelation::Distinct))) => true,
                 Err(super::carrier_pair::PairUnread::OutsideInventory) => {
                     match x.proven_face(pf).expect_described() {
                         geom::Surface::Nurbs(sheet) => {
