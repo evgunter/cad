@@ -339,7 +339,7 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
         "the pre-pass, then the second pass's"
     );
     let log = &full[..PRE_PASS];
-    let mut histogram: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut histogram: BTreeMap<geom_core::Predicate, usize> = BTreeMap::new();
     for v in log {
         *histogram.entry(v.predicate).or_default() += 1;
     }

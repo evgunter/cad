@@ -71,7 +71,7 @@ macro_rules! row {
                     "{what}, {order}: faces, rings, skipped merges ({:?})",
                     made.naming.merge_skipped
                 );
-                let asked = |name: Option<&str>| {
+                let asked = |name: Option<geom_core::Predicate>| {
                     name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of_key)
                         .is_some()
                 };

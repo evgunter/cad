@@ -215,7 +215,7 @@ fn half_volume(f: &Fixture, s: f64, n: Vec3<f64>, d: f64) -> f64 {
 
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
     let band = Band::linear(Tol::witness()).unwrap();
-    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band).unwrap()
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band).unwrap()
 }
 
 /// The planes, in the body's own frame, as `(n, point on the plane)`:

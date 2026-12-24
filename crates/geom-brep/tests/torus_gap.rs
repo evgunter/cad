@@ -1177,7 +1177,7 @@ fn logged<T: geom_brep::ScalarLanes>(
     pose: usize,
     radius: T,
     by: T,
-) -> Vec<(&'static str, geom_core::Sign)> {
+) -> Vec<(geom_core::Predicate, geom_core::Sign)> {
     let [torus, pipe] = clear_pipe(pose, radius, by);
     let (read, run) = geom_core::k_stats::detached(|| {
         CylinderTorusPose::decide(&pipe, &torus, band()).expect("a cylinder and a torus")

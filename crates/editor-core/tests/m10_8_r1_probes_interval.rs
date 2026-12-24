@@ -98,7 +98,7 @@ fn slow_variants() -> Vec<(&'static str, SymRules)> {
 }
 
 fn theorems_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, (u64, u64)> {
-    let mut out: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+    let mut out: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
     for s in shapes {
         let e = out.entry(s.predicate).or_default();
         match s.outcome {

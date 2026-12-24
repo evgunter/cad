@@ -1212,7 +1212,7 @@ fn a_torus_touch_is_the_centre_of_every_loop_its_margin_admits() {
     // tangent point)
     type Row = (
         &'static str,
-        &'static str,
+        geom_core::Predicate,
         Surface<f64>,
         Surface<f64>,
         Point3<f64>,

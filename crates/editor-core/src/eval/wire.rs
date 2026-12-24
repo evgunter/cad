@@ -1894,7 +1894,7 @@ fn pose_unit<T: Decide>(
     role: &'static str,
     band: Band,
 ) -> Result<UnitVec3<T>, DirectionRefusal> {
-    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.erased(), band)
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band)
         .map_err(|error| DirectionRefusal { role, error })
 }
 
@@ -1913,20 +1913,15 @@ pub(crate) fn frame_axes<T: Decide>(
     v_raw: Vec3<T>,
     band: Band,
 ) -> Result<RigidMotion<T>, DirectionRefusal> {
-    RigidMotion::gram_schmidt(
-        origin,
-        u_raw,
-        v_raw,
-        topo::PoseQueryRead::UnitNorm.erased(),
-        band,
-    )
-    .map_err(|e| DirectionRefusal {
-        role: match e.axis {
-            OrthoAxis::U => FRAME_X_ROLE,
-            OrthoAxis::V => FRAME_Y_ROLE,
+    RigidMotion::gram_schmidt(origin, u_raw, v_raw, topo::PoseQueryRead::UnitNorm, band).map_err(
+        |e| DirectionRefusal {
+            role: match e.axis {
+                OrthoAxis::U => FRAME_X_ROLE,
+                OrthoAxis::V => FRAME_Y_ROLE,
+            },
+            error: e.error,
         },
-        error: e.error,
-    })
+    )
 }
 
 /// The program-order coordinates of a profile's `n` loops, as the

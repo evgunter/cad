@@ -1515,7 +1515,7 @@ fn a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget() 
     .expect("the nominal builds");
     assert!(v.receipt().holds());
     let classes: Vec<_> = v.refused().iter().map(|l| l.reason.class()).collect();
-    let slivers: Vec<&'static str> = v
+    let slivers: Vec<geom_core::Predicate> = v
         .refused()
         .iter()
         .filter_map(|l| match &l.reason {

@@ -529,7 +529,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                     at,
                     dir,
                     position - foot,
-                    topo::PoseQueryRead::UnitNorm.erased(),
+                    topo::PoseQueryRead::UnitNorm,
                     b,
                 )
                 .map(PoseValue::Frame)
@@ -552,7 +552,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 unreachable!("the door admits two planes at a meeting line")
             };
             let d = na.get().cross(nb.get());
-            let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm.erased(), b)
+            let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm, b)
                 .map_err(|e| degenerate(e, PoseConstruction::Meet))?;
             // A line both planes hold by construction is the meet, a
             // claim: its point nearest the origin, the representative the

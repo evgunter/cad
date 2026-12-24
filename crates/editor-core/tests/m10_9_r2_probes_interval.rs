@@ -604,7 +604,7 @@ struct Envelope {
 fn envelopes(
     shapes: &[geom_core::sym::report::DecisionShape],
 ) -> BTreeMap<geom_core::Predicate, Envelope> {
-    let mut out: BTreeMap<&'static str, Envelope> = BTreeMap::new();
+    let mut out: BTreeMap<geom_core::Predicate, Envelope> = BTreeMap::new();
     for s in shapes {
         let e = out.entry(s.predicate).or_insert(Envelope {
             lo: f64::INFINITY,
@@ -885,9 +885,9 @@ fn r2_evidence_plate_enclosure_vs_scale() {
             let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
             let (shapes, refusal, _) = replay(&doc, &ParamBox::of(&analyzed), rules, tol);
             let table = envelopes(&shapes);
-            let pick = |p: &'static str| {
+            let pick = |p: geom_core::Predicate| {
                 table
-                    .get(p)
+                    .get(&p)
                     .map_or("-".to_owned(), |w| format!("[{:.4e},{:.4e}]", w.lo, w.hi))
             };
             println!(

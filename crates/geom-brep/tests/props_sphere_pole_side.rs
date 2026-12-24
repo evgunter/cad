@@ -175,7 +175,7 @@ fn the_seamed_cap_measures_the_spherical_cap() {
 fn a_rim_that_does_not_close_bounds_nothing() {
     let v0 = 0.5_f64;
     let open = Err(PropsError::SphereLoop {
-        what: geom_brep::SphereFaceRead::LoopClosed.erased(),
+        what: geom_brep::SphereFaceRead::LoopClosed.key(),
     });
     for (name, edges) in [
         ("half a rim only", vec![rim(v0, 0.0, PI, 0, 1)]),
@@ -200,7 +200,7 @@ fn a_rim_that_does_not_close_bounds_nothing() {
         )
         .map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: geom_brep::SphereFaceRead::LoopCusp.erased()
+            what: geom_brep::SphereFaceRead::LoopCusp.key()
         }),
         "the same full rim stated twice"
     );
@@ -239,7 +239,7 @@ fn arcs_that_total_a_turn_without_tiling_do_not_close() {
         assert_eq!(
             curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
             Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::LoopClosed.erased()
+                what: geom_brep::SphereFaceRead::LoopClosed.key()
             }),
             "{name}"
         );
@@ -273,7 +273,7 @@ fn rims_at_one_level_with_opposite_traversals_are_a_cusp() {
         )
         .map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: geom_brep::SphereFaceRead::LoopCusp.erased()
+            what: geom_brep::SphereFaceRead::LoopCusp.key()
         })
     );
 }

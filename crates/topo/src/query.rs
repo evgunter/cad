@@ -666,12 +666,8 @@ mod tests {
     #[test]
     fn the_datum_constructor_refuses_an_underflowed_direction_by_its_own_name() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let refused = UnitVec3::new(
-            Vec3::new(1e-180, 0.0, 0.0),
-            PoseQueryRead::UnitNorm.erased(),
-            band,
-        )
-        .expect_err("a direction with no measurable length is refused");
+        let refused = UnitVec3::new(Vec3::new(1e-180, 0.0, 0.0), PoseQueryRead::UnitNorm, band)
+            .expect_err("a direction with no measurable length is refused");
         assert_eq!(refused, UnitVec3Error::UnderflowedLength);
         let said = refused.to_string();
         assert!(

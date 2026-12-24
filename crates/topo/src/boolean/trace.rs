@@ -46,6 +46,8 @@ geom_core::decisions! {
         CircleFrame,
         /// A plane misses the carrier.
         PlaneMisses,
+        /// Which side of a cone's apex a meeting lies.
+        ConeNappe,
     }
 }
 
@@ -299,7 +301,7 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
 
 /// **Whether `point`, a meeting with `surface`, is on the nappe a cone
 /// face holds**: its station along the axis from the apex decided at
-/// `trace_cone_nappe`, positive on [`Nappe::Opening`] and negative on
+/// [`TraceRead::ConeNappe`], positive on [`Nappe::Opening`] and negative on
 /// [`Nappe::Mirror`]. Every point of any other carrier, or of a cone
 /// whose face names no nappe, is held.
 ///
@@ -317,7 +319,7 @@ fn on_nappe<T: Decide>(
         return Ok(true);
     };
     let station = (point - frame.origin()).dot(frame.axis());
-    match sign_as("trace_cone_nappe", Margin::of(station), band)? {
+    match sign_as(TraceRead::ConeNappe, Margin::of(station), band)? {
         Sign::Zero => Err(TraceFault::Apex),
         Sign::Positive => Ok(nappe == Nappe::Opening),
         Sign::Negative => Ok(nappe == Nappe::Mirror),
@@ -571,7 +573,7 @@ fn circle_frame<T: Decide>(
         center,
         axis,
         u_ref,
-        TraceRead::CircleFrame.erased(),
+        TraceRead::CircleFrame,
         band,
     )
     .map(|motion| geom::Frame::of_motion(&motion))

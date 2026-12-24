@@ -97,7 +97,7 @@ fn a_keyway_refuses_at_the_door_and_measures_in_the_flux_lane() {
         mer(0.0, 1.0, 0.0, 7, 0),
     ];
     let want = Err(PropsError::NotIsoRectangle {
-        what: geom_brep::RimRead::Level.erased(),
+        what: geom_brep::RimRead::Level.key(),
     });
     assert_eq!(require_iso_rectangle(&cylinder(), &keyway, band()), want);
     let c = curved_face(&cylinder(), &keyway, geom_brep::FaceSense::ALONG, band())
@@ -167,7 +167,7 @@ fn an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lan
     assert_eq!(
         require_iso_rectangle(&sphere(), &cap, band()),
         Err(PropsError::NotIsoRectangle {
-            what: geom_brep::RimRead::AxisParallel.erased(),
+            what: geom_brep::RimRead::AxisParallel.key(),
         })
     );
     let fc = curved_face(&sphere(), &cap, geom_brep::FaceSense::ALONG, band())
@@ -205,7 +205,7 @@ fn an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lan
     assert_eq!(
         curved_face(&sphere(), &open, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: geom_brep::SphereFaceRead::LoopClosed.erased(),
+            what: geom_brep::SphereFaceRead::LoopClosed.key(),
         })
     );
 }
@@ -353,7 +353,7 @@ fn a_meridian_in_pieces_folds_by_lineage_into_the_edge_it_came_from() {
 fn pieces_from_distinct_edges_never_fold() {
     let s = torus();
     let rim_level = PropsError::NotIsoRectangle {
-        what: geom_brep::RimRead::Level.erased(),
+        what: geom_brep::RimRead::Level.key(),
     };
     let ctl = curved_face(&s, &control(), geom_brep::FaceSense::ALONG, band())
         .expect("the control rectangle");
@@ -455,7 +455,7 @@ fn the_door_refuses_a_face_whose_rims_encode_different_sides() {
         assert_eq!(
             require_iso_rectangle(&sphere(), &e, band()),
             Err(PropsError::NotIsoRectangle {
-                what: geom_brep::RimRead::Side.erased(),
+                what: geom_brep::RimRead::Side.key(),
             }),
             "k={k}: the door reads the contradiction whatever the anchor"
         );

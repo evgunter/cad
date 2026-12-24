@@ -2017,10 +2017,10 @@ pub(crate) enum ArcReach {
 
 impl ArcReach {
     /// The K row the arc's clearance is read under.
-    pub(crate) fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> LinkRead {
         match self {
-            Self::Near => LinkRead::Arc.erased(),
-            Self::Out => LinkRead::ArcReach.erased(),
+            Self::Near => LinkRead::Arc,
+            Self::Out => LinkRead::ArcReach,
         }
     }
 

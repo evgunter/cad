@@ -2641,7 +2641,7 @@ const LUNE_TURNS: [([f64; 3], f64); 6] = [
 fn lune_moved(body: &Body<f64>, axis: [f64; 3], angle: f64, by: [f64; 3]) -> Body<f64> {
     let a = geom_core::UnitVec3::new(
         geom_core::Vec3::new(axis[0], axis[1], axis[2]),
-        "the lune's turn",
+        geom_core::test_support::StandIn::Reading,
         band(),
     )
     .expect("a turn axis");
@@ -5380,7 +5380,7 @@ fn generic_poses() -> [(&'static str, Pose); 4] {
 /// (`work/onehome/the-plain-sphere-witness-escalates-its-pcurve-envelope-at-1e-12-since-the-rigid-motion`).
 /// Any other refusal, or that one at another ε, is a failure.
 fn envelope_at_the_tightest_eps(refusal: &str) -> bool {
-    band().zero() < 1e-11 && refusal.contains(geom_brep::EnvelopeRead::Envelope.erased())
+    band().zero() < 1e-11 && refusal.contains(geom_brep::EnvelopeRead::Envelope.key())
 }
 
 /// **A rim band whose foot parallel is split at the wall's seams holds
@@ -8358,11 +8358,11 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
         assert_eq!(door_class::<f64>(&moved(&body, &m)), "Embedded", "{pose}");
     }
     // 990 units out. At ε = 1e-12 the moved plate is not a finished body:
-    // four edges' `shared_row_touch` reads 1.4e-12, inside the band
+    // four edges' `geom_brep::ContactRead::Touch` reads 1.4e-12, inside the band
     // (`work/band/a-filleted-plate-moved-990-units-out-does-not-finish-at-f64-at-the-tightest-eps.md`),
     // the finish's and not this row's. Only that refusal, at that ε, is
     // said aloud and passed over: every finding an edge's certification
-    // naming `shared_row_touch` and nothing else. Any other refusal, or
+    // naming `geom_brep::ContactRead::Touch` and nothing else. Any other refusal, or
     // that one at another ε, fails the row.
     let wall = Affine3::translation(Vec3::new(990.0, -990.0, 990.0));
     let rigid = geom_core::test_support::rigid(&wall, tol());
@@ -8385,7 +8385,9 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
                         .collect();
                     matches!(f, topo::ValidationError::EdgeCertification { .. })
                         && !named.is_empty()
-                        && named.iter().all(|p| *p == "shared_row_touch")
+                        && named
+                            .iter()
+                            .all(|p| *p == geom_brep::ContactRead::Touch.key())
                 }) =>
         {
             println!(
@@ -9512,8 +9514,8 @@ fn posed<T: Scalar>(
                     kind && !named.is_empty()
                         && named.iter().all(|p| {
                             [
-                                geom_brep::ChartIncidence::Line.erased(),
-                                geom_brep::ChartIncidence::Cylinder.erased(),
+                                geom_brep::ChartIncidence::Line.key(),
+                                geom_brep::ChartIncidence::Cylinder.key(),
                             ]
                             .contains(p)
                         })
@@ -9934,7 +9936,7 @@ fn cones_far_from_the_origin_hold_across_their_apexes() {
             assert!(
                 tol().eps() < 1e-11
                     && refusal.contains("EnvelopeTerm(FidelityV)")
-                    && refusal.contains(geom_brep::EnvelopeRead::Envelope.erased()),
+                    && refusal.contains(geom_brep::EnvelopeRead::Envelope.key()),
                 "{long}: the Interval twin is unbuilt at ε = {:e}: {refusal}",
                 tol().eps()
             );
@@ -11129,7 +11131,7 @@ fn try_split_cone<T: Scalar>(
         origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
         normal: geom_core::UnitVec3::new(
             normal.map(T::from_f64),
-            topo::PoseQueryRead::UnitNorm.erased(),
+            topo::PoseQueryRead::UnitNorm,
             band(),
         )
         .expect("a cut normal has a length"),
@@ -12456,7 +12458,7 @@ fn pencil_cut<T: Scalar>(
         origin: Point3::new(0.0, q, 0.0).map(T::from_f64),
         normal: geom_core::UnitVec3::new(
             normal.map(T::from_f64),
-            topo::PoseQueryRead::UnitNorm.erased(),
+            topo::PoseQueryRead::UnitNorm,
             band(),
         )
         .expect("a cut normal has a length"),

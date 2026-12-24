@@ -280,7 +280,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// line × arc joints among them, whose shared vertex is still read
 /// (`profile/an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`).
 /// Nothing else moved.
-const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
+const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
     (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
     // The bulge arc against the lines it meets: two `profile::Gate::ArcSpan` and two
@@ -621,7 +621,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
 
 /// The whole D-tab table for one of the two spellings:
 /// [`D_TAB_AT_THE_NOMINAL`] plus `geom_brep::CertifyRead::MappedSource`.
-fn d_tab_table(mapped_source: [u64; 2]) -> Vec<(&'static str, [u64; 2])> {
+fn d_tab_table(mapped_source: [u64; 2]) -> Vec<(geom_core::Predicate, [u64; 2])> {
     let mut out = D_TAB_AT_THE_NOMINAL.to_vec();
     out.push((geom_brep::CertifyRead::MappedSource.erased(), mapped_source));
     out

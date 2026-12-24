@@ -2480,7 +2480,9 @@ mod tests {
     #[test]
     fn a_point_off_an_arc_is_recorded_once_and_alike_over_a_box() {
         use geom_core::Interval;
-        fn hit<T: geom_brep::ScalarLanes>(q: Point3<T>) -> (ConicHit, Vec<(&'static str, Sign)>) {
+        fn hit<T: geom_brep::ScalarLanes>(
+            q: Point3<T>,
+        ) -> (ConicHit, Vec<(geom_core::Predicate, Sign)>) {
             let band = Band::linear(Tol::witness()).unwrap();
             let (o, x) = (T::zero(), T::one());
             let carrier = geom::Curve3::Circle(geom::Circle::new(
@@ -2978,7 +2980,7 @@ mod tests {
     fn assert_straddle(
         got: ReadEscalation,
         recorded: &geom_core::k_stats::Recorded,
-        (decision, row, on_frame): (LoopDecision, &str, &'static str),
+        (decision, row, on_frame): (LoopDecision, geom_core::Predicate, geom_core::Predicate),
         bounds: (f64, f64),
         label: &str,
     ) {

@@ -1359,7 +1359,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         }
         let Some(dir) = self
             .anchor
-            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis.erased(), band).ok())
+            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis, band).ok())
         else {
             return false;
         };
@@ -5152,7 +5152,7 @@ mod infinity_name_rows {
     /// `PLUS_V_SIGN`.
     #[test]
     fn the_side_at_infinitys_volume_is_decided_under_its_own_name() {
-        fn names<T: Decide + crate::props::AtRestPolicy>() -> Vec<&'static str> {
+        fn names<T: Decide + crate::props::AtRestPolicy>() -> Vec<geom_core::Predicate> {
             let tol = Tol::witness();
             let band = Band::linear(tol).unwrap();
             let body =
@@ -6334,7 +6334,12 @@ mod spline_crossing_rows {
         // Across it, off the crest, the same wall is crossed once.
         let across = geom::Ray::new(
             Point3::new(0.0, 0.3, 1.1),
-            geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "row", band).unwrap(),
+            geom_core::UnitVec3::new(
+                Vec3::new(1.0, 0.0, 0.0),
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .unwrap(),
         );
         let got = spline_crossings(&across, &wall(), 5.0, band, FaceKey::default());
         assert!(
@@ -6354,7 +6359,12 @@ mod spline_crossing_rows {
         use geom_core::Dual64;
         let band = Band::new(1e-9, 1e-6).unwrap();
         let lift = Dual64::constant;
-        let dir = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "row", band).unwrap();
+        let dir = geom_core::UnitVec3::new(
+            Vec3::new(1.0, 0.0, 0.0),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let base = spline_crossings(
             &geom::Ray::new(Point3::new(0.0, 0.3, 1.1), dir),
             &wall(),
@@ -6366,8 +6376,12 @@ mod spline_crossing_rows {
         let dual = spline_crossings(
             &geom::Ray::new(
                 Point3::new(lift(0.0), lift(0.3), lift(1.1)),
-                geom_core::UnitVec3::new(Vec3::new(lift(1.0), lift(0.0), lift(0.0)), "row", band)
-                    .unwrap(),
+                geom_core::UnitVec3::new(
+                    Vec3::new(lift(1.0), lift(0.0), lift(0.0)),
+                    geom_core::test_support::StandIn::Reading,
+                    band,
+                )
+                .unwrap(),
             ),
             &wall().fixture_at(geom_core::lift::Stated(&lift)),
             lift(5.0),

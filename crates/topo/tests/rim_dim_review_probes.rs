@@ -72,7 +72,7 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     // every ε. The signature tolerance this printer carried is gone
     // with it — a refusal here is now a finding.
     subtract(&a2, &b2, Tol::witness()).expect("pocket subtract");
-    let mut counts: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
+    let mut counts: BTreeMap<geom_core::Predicate, (usize, usize)> = BTreeMap::new();
     for sample in k_stats::take_samples() {
         let e = counts.entry(sample.predicate).or_default();
         e.0 += 1;
@@ -143,7 +143,7 @@ fn silent_fixed_predicates_scale_linearly() {
             geom_core::Tol::witness(),
         );
         split(&body, &plane, Tol::witness()).expect("oblique split");
-        let mut out: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
+        let mut out: BTreeMap<geom_core::Predicate, Vec<f64>> = BTreeMap::new();
         for sample in k_stats::take_samples() {
             if matches!(
                 sample.outcome,

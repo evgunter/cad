@@ -216,7 +216,7 @@ fn rim_refusal<V: core::fmt::Debug>(
         (Kind::Sphere, "flux lane" | "material sign") => matches!(
             r,
             Err(PropsError::SphereLoop { what })
-                if *what == arc.erased()
+                if *what == arc.key()
         ),
         _ => refuses_as(r, rim.erased()),
     }

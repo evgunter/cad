@@ -17102,14 +17102,15 @@ mod tests {
         use crate::ssi::{SsiDecision, TraceDecision};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cause = geom_core::k_stats::gate_rejection(
-            "pcurve_test_gate",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Decided {
                 sign: geom_core::Sign::Negative,
                 margin: geom_core::MarginDiag::value(-5e-8),
             },
             band,
             geom_core::SizedPass::Positive,
-        );
+        )
+        .erased();
         let told = "margin -5e-8 lies past the ambiguity band (1e-9, 1e-8) — a decided sign this \
                     decision cannot use. ";
         let escalated = PcurveCertifyError::Incidence(crate::IncidenceRefusal::undecided(0, cause))
@@ -20058,7 +20059,9 @@ mod limb2_memo_rows {
         let apart = (0..400).any(|i| {
             let a = f64::from(i);
             let axis = Vec3::new((a * 0.7).sin(), (a * 1.3).cos(), (a * 0.37).sin() + 0.2);
-            let axis = geom_core::UnitVec3::new(axis, "row", band).unwrap();
+            let axis =
+                geom_core::UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band)
+                    .unwrap();
             let turned =
                 base.moved(&geom_core::RigidMotion::rotation(axis, 0.1 + a * 0.0137).unwrap());
             let stated = geom::Frame::new(turned.origin(), turned.axis(), turned.u_ref());

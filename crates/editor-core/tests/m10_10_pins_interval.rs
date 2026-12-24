@@ -233,7 +233,7 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     };
     // The `_1`/`_2` slots are the surface pair's key order, not the
     // plate's against the cylinder's, so the pair is read as one sum.
-    let pair = |t: &BTreeMap<&'static str, [u64; 2]>, slots: [CertifyRead; 2]| {
+    let pair = |t: &BTreeMap<geom_core::Predicate, [u64; 2]>, slots: [CertifyRead; 2]| {
         let [a, b] = slots.map(|slot| row(t, slot.key()));
         core::array::from_fn::<u64, 2, _>(|i| a[i] + b[i])
     };

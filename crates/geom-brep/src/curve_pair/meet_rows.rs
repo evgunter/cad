@@ -2353,7 +2353,7 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
         m.points.len() == 1 && interiors_meet(&m),
         "one meeting, on both interiors: {m:?}"
     );
-    let basin = |p: &str| p == PairWalkRead::Basin.erased();
+    let basin = |p: geom_core::Predicate| p == PairWalkRead::Basin.erased();
     let signs: Vec<geom_core::Sign> = rec
         .recorded()
         .verdicts
@@ -2571,7 +2571,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     );
     let (p, q) = (Point3::new(1e-6, 0.0, 0.0), Point3::origin());
     let Some(bound) = super::polish::bound(
-        ("test_basin", None),
+        (geom_core::test_support::StandIn::Reading, None),
         super::polish::Along::two_sided(
             (p, Vec3::new(1.0, 0.0, 0.0)),
             (q, Vec3::new(0.0, 1.0, 0.0)),
@@ -2754,7 +2754,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         let other = Curve3::line(at, geom::stated_direction(dir));
         let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&other, (-1.0, 1.0)));
         let Some(bound) = super::polish::bound(
-            ("test_basin", None),
+            (geom_core::test_support::StandIn::Reading, None),
             super::polish::Along::two_sided((at, Vec3::new(1.0, 0.0, 0.0)), (at, dir)),
             0.0,
             (band().escalate(), 0.1),

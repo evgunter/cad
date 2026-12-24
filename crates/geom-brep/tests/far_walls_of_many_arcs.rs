@@ -179,7 +179,7 @@ const ROUNDING: &str = "work/nearpoint/a-legal-far-wall-of-many-arcs-refuses-its
 #[derive(Clone, Copy, Debug)]
 enum Pin {
     /// Escalates on the predicate, held by the row.
-    Escalates(&'static str, &'static str),
+    Escalates(geom_core::Predicate, &'static str),
     /// Refuses `LoopsWindChart`, held by the row.
     Winds(&'static str),
 }

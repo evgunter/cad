@@ -14,6 +14,7 @@ use crate::props::curved::RimRead;
 use crate::props::curved::SphereFaceRead;
 use core::f64::consts::{FRAC_PI_2, TAU};
 
+use geom_core::decision::Decision;
 use geom_core::k_stats::decide;
 use geom_core::period::Extent;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Sign, Tol, Vec3};
@@ -80,22 +81,33 @@ fn old_span_as<T: Decide>(
     (t0, t1): (T, T),
     radius: T,
     band: Band,
-    [forward, winding]: [&'static str; 2],
+    [forward, winding]: [impl Decision; 2],
 ) -> Outcome {
     let dt = t1 - t0;
     match decide(forward, Margin::metered(dt, InfSpeed::new(radius)), band) {
-        Err(cause) => return escalated(cause),
+        Err(cause) => return escalated(cause.erased()),
         Ok(Sign::Positive) => {}
-        Ok(Sign::Zero | Sign::Negative) => return Outcome::Refused(forward),
+        Ok(Sign::Zero | Sign::Negative) => return Outcome::Refused(forward.key()),
     }
     match decide(
         winding,
         Margin::metered(T::tau() - dt, InfSpeed::new(radius)),
         band,
     ) {
-        Err(cause) => escalated(cause),
-        Ok(Sign::Negative) => Outcome::Refused(winding),
+        Err(cause) => escalated(cause.erased()),
+        Ok(Sign::Negative) => Outcome::Refused(winding.key()),
         Ok(Sign::Positive | Sign::Zero) => Outcome::Admitted,
+    }
+}
+
+/// `pair`'s door against its old spelling, on every span.
+fn circle_span_agrees<D: Decision>(spans: &[(&str, (f64, f64))], radius: f64, pair: [D; 2]) {
+    let band = band();
+    let refuse = |what| PropsError::NotIsoRectangle { what };
+    for &(case, span) in spans {
+        let old = old_span_as(span, radius, band, pair);
+        let new = outcome(require_circle_span(span, radius, band, pair, refuse));
+        assert_eq!(new, old, "{pair:?}, {case} {span:?}");
     }
 }
 
@@ -107,21 +119,6 @@ fn old_span_as<T: Decide>(
 #[test]
 fn the_circle_span_doors_agree_with_the_old_pair() {
     let band = band();
-    let names = [
-        [RimRead::SpanForward.erased(), RimRead::SpanWinding.erased()],
-        [
-            MeridianRead::SpanForward.erased(),
-            MeridianRead::SpanWinding.erased(),
-        ],
-        [
-            SphereFaceRead::ArcSpanForward.erased(),
-            SphereFaceRead::ArcSpanWinding.erased(),
-        ],
-        [
-            MeridianRead::PiecesForward.erased(),
-            MeridianRead::PiecesWinding.erased(),
-        ],
-    ];
     let radius = 2.5;
     let t0 = 0.3;
     let mut spans: Vec<(&str, (f64, f64))> = defects(band, radius)
@@ -132,18 +129,34 @@ fn the_circle_span_doors_agree_with_the_old_pair() {
     spans.push(("zero width", (t0, t0)));
     spans.push(("reversed", (t0, t0 - 0.5)));
     let refuse = |what| PropsError::NotIsoRectangle { what };
-    for pair in names {
-        for &(case, span) in &spans {
-            let old = old_span_as(span, radius, band, pair);
-            let new = outcome(require_circle_span(span, radius, band, pair, refuse));
-            assert_eq!(new, old, "{pair:?}, {case} {span:?}");
-        }
-    }
+    circle_span_agrees(&spans, radius, [RimRead::SpanForward, RimRead::SpanWinding]);
+    circle_span_agrees(
+        &spans,
+        radius,
+        [MeridianRead::SpanForward, MeridianRead::SpanWinding],
+    );
+    circle_span_agrees(
+        &spans,
+        radius,
+        [
+            SphereFaceRead::ArcSpanForward,
+            SphereFaceRead::ArcSpanWinding,
+        ],
+    );
+    circle_span_agrees(
+        &spans,
+        radius,
+        [MeridianRead::PiecesForward, MeridianRead::PiecesWinding],
+    );
+    let rim = [RimRead::SpanForward, RimRead::SpanWinding];
     // Both refusals of the forward half occur, and the turn's too.
-    let refused = |span| outcome(require_circle_span(span, radius, band, names[0], refuse));
-    assert_eq!(refused((t0, t0)), Outcome::Refused(names[0][0]));
-    assert_eq!(refused((t0, t0 - 0.5)), Outcome::Refused(names[0][0]));
-    assert_eq!(refused((t0, t0 + 2.0 * TAU)), Outcome::Refused(names[0][1]));
+    let refused = |span| outcome(require_circle_span(span, radius, band, rim, refuse));
+    assert_eq!(refused((t0, t0)), Outcome::Refused(rim[0].key()));
+    assert_eq!(refused((t0, t0 - 0.5)), Outcome::Refused(rim[0].key()));
+    assert_eq!(
+        refused((t0, t0 + 2.0 * TAU)),
+        Outcome::Refused(rim[1].key())
+    );
 }
 
 /// The cone's ellipse door, at `semi_u : semi_v = 16 : 1` (where no case
@@ -183,8 +196,8 @@ fn cone_ellipse(span: (f64, f64), band: Band) -> Outcome {
 fn the_cone_ellipse_door_agrees_with_the_old_pair() {
     let band = band();
     let names = [
-        ConeFaceRead::EllipseSpanForward.erased(),
-        ConeFaceRead::EllipseSpanWinding.erased(),
+        ConeFaceRead::EllipseSpanForward,
+        ConeFaceRead::EllipseSpanWinding,
     ];
     // (side, the rate the defect is a multiple of, k)
     let escalates: [(&str, f64, f64); 6] = [
@@ -237,7 +250,7 @@ fn the_cone_ellipse_door_agrees_with_the_old_pair() {
                     );
                     assert_eq!(
                         new,
-                        Outcome::Refused(names[1]),
+                        Outcome::Refused(names[1].key()),
                         "{side} {k}: the listed delta"
                     );
                 } else {
@@ -250,7 +263,7 @@ fn the_cone_ellipse_door_agrees_with_the_old_pair() {
         let reversed = (centre, centre - 0.5);
         assert_eq!(
             cone_ellipse(reversed, band),
-            Outcome::Refused(names[0]),
+            Outcome::Refused(names[0].key()),
             "{side}: reversed"
         );
     }
@@ -264,14 +277,14 @@ fn the_cone_ellipse_door_agrees_with_the_old_pair() {
 /// **The oracle**: the apex loop's sweep as it was spelled, the headroom
 /// `(τ − |total|)·arm` not definitely negative.
 fn old_apex_loop_as<T: Decide>(total: T, arm: T, band: Band) -> Outcome {
-    let name = ConeFaceRead::ApexLoopSweep.erased();
+    let name = ConeFaceRead::ApexLoopSweep;
     match decide(
         name,
         Margin::metered(T::tau() - total.abs(), InfSpeed::new(arm)),
         band,
     ) {
-        Err(cause) => escalated(cause),
-        Ok(Sign::Negative) => Outcome::Refused(name),
+        Err(cause) => escalated(cause.erased()),
+        Ok(Sign::Negative) => Outcome::Refused(name.key()),
         Ok(Sign::Positive | Sign::Zero) => Outcome::Admitted,
     }
 }
@@ -306,10 +319,10 @@ fn the_apex_loop_sweep_agrees_with_the_old_test() {
     }
     let eps = band.zero();
     for (total, want) in [
-        (0.0, Outcome::Refused(ConeFaceRead::ApexLoopNet.erased())),
+        (0.0, Outcome::Refused(ConeFaceRead::ApexLoopNet.key())),
         (
             0.5 * eps / arm,
-            Outcome::Refused(ConeFaceRead::ApexLoopNet.erased()),
+            Outcome::Refused(ConeFaceRead::ApexLoopNet.key()),
         ),
     ] {
         assert_eq!(
@@ -330,15 +343,15 @@ fn the_apex_loop_sweep_agrees_with_the_old_test() {
 /// **The oracle**: `ConeFaceRead::RimOnlyClosed` as it was spelled, the excess
 /// `(Δu − τ)·arm` within the zero band.
 fn old_rim_only_closed_as<T: Decide>(du: T, arm: T, band: Band) -> Outcome {
-    let name = ConeFaceRead::RimOnlyClosed.erased();
+    let name = ConeFaceRead::RimOnlyClosed;
     match decide(
         name,
         Margin::metered(du - T::tau(), InfSpeed::new(arm)),
         band,
     ) {
-        Err(cause) => escalated(cause),
+        Err(cause) => escalated(cause.erased()),
         Ok(Sign::Zero) => Outcome::Admitted,
-        Ok(Sign::Positive | Sign::Negative) => Outcome::Refused(name),
+        Ok(Sign::Positive | Sign::Negative) => Outcome::Refused(name.key()),
     }
 }
 
@@ -375,14 +388,14 @@ fn the_rim_only_closure_agrees_with_the_old_excess() {
 /// **The oracle**: `SphereFaceRead::PoleArcFull` as it was spelled, the
 /// headroom `(τ − span)·r` within the zero band.
 fn old_pole_arc_full_as<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Outcome> {
-    let name = SphereFaceRead::PoleArcFull.erased();
+    let name = SphereFaceRead::PoleArcFull;
     decide(
         name,
         Margin::metered(T::tau() - span, InfSpeed::new(radius)),
         band,
     )
     .map(|sign| sign == Sign::Zero)
-    .map_err(escalated)
+    .map_err(|cause| escalated(cause.erased()))
 }
 
 /// **A sphere arc's whole-circle read agrees with its old test, bit for

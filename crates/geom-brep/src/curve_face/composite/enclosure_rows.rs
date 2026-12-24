@@ -318,7 +318,7 @@ fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
                     row
                 }),
                 ..
-            } if row == CompositeRead::Posed.erased())
+            } if row == CompositeRead::Posed.key())
     };
     if refusal.windows.iter().all(posed) {
         assert!(
@@ -761,7 +761,7 @@ fn the_shallow_fixtures_hold_the_models_root() {
                             row,
                         }),
                     ..
-                } if row == CompositeRead::Posed.erased() => "posed",
+                } if row == CompositeRead::Posed.key() => "posed",
                 crate::curve_face::CrossWhy::Method {
                     fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
                     ..
@@ -887,7 +887,7 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
             holds(label, lo, hi);
         }
         fn posed_refusal(r: &impl std::fmt::Debug) -> bool {
-            format!("{r:?}").contains(CompositeRead::Posed.erased())
+            format!("{r:?}").contains(CompositeRead::Posed.key())
         }
         (
             placed.is_some(),
@@ -946,7 +946,7 @@ fn numbers_past_the_box_read_no_pose() {
                             row
                         }),
                         ..
-                    } if row == CompositeRead::Posed.erased()))),
+                    } if row == CompositeRead::Posed.key()))),
                 "{kind}, ε {zero:e}: no pose reads past the box: {answer:?}"
             );
             let lift = |v: f64| Interval::from_bounds(v, v);
@@ -1113,7 +1113,7 @@ fn the_composites_remaining_refusals_hold_what_they_refuse() {
                         row
                     }),
                     ..
-                } if row == CompositeRead::Posed.erased()))),
+                } if row == CompositeRead::Posed.key()))),
             "zero {zero:e}: the slope's pose refuses: {answer:?}"
         );
     }

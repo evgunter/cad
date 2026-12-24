@@ -469,7 +469,7 @@ mod tests {
             let read = |q: [f64; 2]| {
                 let arm = InfSpeed::new(1.0);
                 ray_parity_as(
-                    "test_ray_parity_clear",
+                    geom_core::test_support::StandIn::Reading,
                     &chain,
                     q,
                     (arm, arm),
@@ -510,7 +510,14 @@ mod tests {
         let read = |visits: usize| {
             let arm = InfSpeed::new(1.0);
             let bracket = geom_core::k_stats::Bracket::open();
-            let side = ray_parity_as("test_ray_parity_clear", &chain, q, (arm, arm), visits, band);
+            let side = ray_parity_as(
+                geom_core::test_support::StandIn::Reading,
+                &chain,
+                q,
+                (arm, arm),
+                visits,
+                band,
+            );
             let raised = bracket.finish().escalations.len();
             let word = match side {
                 Side::In => "in",

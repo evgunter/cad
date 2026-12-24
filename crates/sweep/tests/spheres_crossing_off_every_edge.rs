@@ -204,7 +204,7 @@ fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, o
             _ => unreachable!("an op of the six"),
         };
         let refused = matches!(&out, Err(BooleanError::Escalated { .. }))
-            && format!("{out:?}").contains(geom_brep::WallRead::Departure.erased());
+            && format!("{out:?}").contains(geom_brep::WallRead::Departure.key());
         assert!(
             refused,
             "{pose}, {op}: pinned to refuse Escalated on geom_brep::WallRead::Departure ({DEPARTURE_ITEM}), \

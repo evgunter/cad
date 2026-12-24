@@ -107,7 +107,7 @@ fn a_gap_between_the_pieces_of_a_chain_refuses_typed() {
         Ok(())
     );
     let meet = PropsError::SpanUncertified {
-        what: geom_brep::MeridianRead::PiecesMeet.erased(),
+        what: geom_brep::MeridianRead::PiecesMeet.key(),
     };
     // The flux lane is the torus's chart Green form, which reads the
     // pieces' geometry: a parameter gap or overlap is a loop that does

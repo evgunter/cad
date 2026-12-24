@@ -12442,7 +12442,7 @@ mod general_arm_rows {
         let band = Band::linear(Tol::witness()).expect("the witness band");
         let mut max = 0.0_f64;
         let _ = check_residual(
-            "certify_general_arm_row",
+            geom_core::test_support::StandIn::Reading,
             CertCheck::ChartIncidence,
             0,
             Margin::of(1.0_f64),

@@ -205,7 +205,7 @@ fn an_apex_cap_refuses_a_rim_that_does_not_close() {
         assert_eq!(
             require_iso_rectangle(&cone(), &edges, band()),
             Err(PropsError::NotIsoRectangle {
-                what: geom_brep::ConeFaceRead::RimOnlyClosed.erased()
+                what: geom_brep::ConeFaceRead::RimOnlyClosed.key()
             }),
             "{name}: the shape door's closure guard is what must refuse it"
         );
@@ -449,7 +449,7 @@ fn a_sum_that_makes_a_turn_is_not_a_cover() {
         assert_eq!(
             require_iso_rectangle(&cone(), &edges, band()),
             Err(PropsError::NotIsoRectangle {
-                what: geom_brep::ConeFaceRead::RimOnlyJoin.erased()
+                what: geom_brep::ConeFaceRead::RimOnlyJoin.key()
             }),
             "{name}: the tiling half of the shape door's guard is what must refuse it"
         );
@@ -516,8 +516,8 @@ fn an_apex_cap_is_a_tiling_and_the_families_that_are_not_refuse() {
     let refuses = |name: &str, edges: &[LoopEdge<f64>]| {
         match require_iso_rectangle(&cone(), edges, band()) {
             Err(PropsError::NotIsoRectangle { what })
-                if what == geom_brep::ConeFaceRead::RimOnlyClosed.erased()
-                    || what == geom_brep::ConeFaceRead::RimOnlyJoin.erased() =>
+                if what == geom_brep::ConeFaceRead::RimOnlyClosed.key()
+                    || what == geom_brep::ConeFaceRead::RimOnlyJoin.key() =>
             {
                 println!("  {name:<40} door REFUSE {what}")
             }
@@ -736,8 +736,8 @@ fn a_boundary_that_does_not_close_refuses_at_every_door() {
             matches!(
                 door,
                 Err(PropsError::NotIsoRectangle { what })
-                    if what == geom_brep::ConeFaceRead::RimOnlyClosed.erased()
-                        || what == geom_brep::ConeFaceRead::RimOnlyJoin.erased()
+                    if what == geom_brep::ConeFaceRead::RimOnlyClosed.key()
+                        || what == geom_brep::ConeFaceRead::RimOnlyJoin.key()
             ),
             "{name}: the door must refuse by the fold's guard, got {door:?}"
         );

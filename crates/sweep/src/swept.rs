@@ -2537,7 +2537,7 @@ mod tests {
         // f64, under a placement that turns off every axis.
         let axis = geom_core::UnitVec3::new(
             Vec3::new(0.48, -0.6, 0.64),
-            "test_axis",
+            geom_core::test_support::StandIn::Reading,
             Band::linear(tol).expect("the witness band"),
         )
         .expect("a unit axis");
@@ -2755,7 +2755,7 @@ mod tests {
         // f64, turned off every axis: one point to rounding.
         let axis = geom_core::UnitVec3::new(
             Vec3::new(0.48, -0.6, 0.64),
-            "test_axis",
+            geom_core::test_support::StandIn::Reading,
             Band::linear(tol).expect("the witness band"),
         )
         .expect("a unit axis");
@@ -2971,7 +2971,7 @@ mod tests {
         };
         let axis = geom_core::UnitVec3::new(
             Vec3::new(0.48, -0.6, 0.64),
-            "test_axis",
+            geom_core::test_support::StandIn::Reading,
             Band::linear(tol).expect("the witness band"),
         )
         .expect("a unit axis");

@@ -248,7 +248,7 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
     assert_eq!(
         require_iso_rectangle(&s, &plus, band()),
         Err(PropsError::NotIsoRectangle {
-            what: geom_brep::RimRead::Level.erased()
+            what: geom_brep::RimRead::Level.key()
         })
     );
 }
@@ -307,7 +307,7 @@ fn sphere_plus_domain_and_the_rectangle_both_measure() {
     assert_eq!(
         require_iso_rectangle(&s, &plus, band()),
         Err(PropsError::NotIsoRectangle {
-            what: geom_brep::RimRead::Level.erased()
+            what: geom_brep::RimRead::Level.key()
         })
     );
 }

@@ -136,12 +136,17 @@ pub(super) fn near_cells(
 /// The region is a fixture of the search or row that reads it, not of
 /// the pose, so no distance measured from the carriers' degeneracies
 /// bounds such a refusal.
-pub(super) fn region_cut(row: &str) -> bool {
-    const ROWS: [&str; 3] = [
-        geom_brep::RulingRead::Cut.erased(),
-        geom_brep::RulingRead::Monotone.erased(),
-        geom_brep::RulingRead::Branch.erased(),
-    ];
-    ROWS.iter()
-        .any(|r| row == *r || row.strip_suffix("Straddle") == Some(*r))
+pub(super) fn region_cut(row: geom_core::Predicate) -> bool {
+    use geom_brep::RulingRead as R;
+    matches!(
+        <R as geom_core::Decision>::of(row),
+        Some(
+            R::Cut
+                | R::CutStraddle
+                | R::Monotone
+                | R::MonotoneStraddle
+                | R::Branch
+                | R::BranchStraddle
+        )
+    )
 }

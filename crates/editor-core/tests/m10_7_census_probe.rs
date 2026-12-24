@@ -61,7 +61,7 @@ fn budget() -> SymBudget {
 /// it answers over a box: is this margin's expression identically zero
 /// in the parameters. What a point cannot show is the WIDENING, which
 /// is the driver's own rows' business.
-fn split(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<&'static str, (u64, u64)> {
+fn split(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<geom_core::Predicate, (u64, u64)> {
     let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
     let nominal = ParamBox::of(&analyzed).at_nominal();
     let opts = EvalOptions {
@@ -74,7 +74,7 @@ fn split(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<&'static str, (u64
             evaluate(doc, None, &CancelToken::new(), &opts, tol);
         ev
     });
-    let mut out: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+    let mut out: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
     for s in take_samples() {
         let row = out.entry(s.predicate).or_default();
         match s.outcome {

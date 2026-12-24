@@ -558,7 +558,7 @@ impl Apex {
     }
 
     /// The reach predicate that decides the bound.
-    fn row(self) -> &'static str {
+    fn row(self) -> geom_core::Predicate {
         match self {
             Self::Point => geom_brep::SectionPoseRead::PlaneConeApexPoint.erased(),
             Self::Pair => geom_brep::SectionPoseRead::PlaneConeApexPair.erased(),

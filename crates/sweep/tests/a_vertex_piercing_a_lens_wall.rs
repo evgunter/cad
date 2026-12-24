@@ -38,7 +38,14 @@ fn blade(tol: Tol) -> topo::AtRestBody<f64> {
         let p = Point3::new(0.5 * f64::from(k), 0.0, 0.0);
         sections.push(lens([0.4, 0.1, 0.08]));
         places.push(SketchPlane::from_frame(
-            RigidMotion::gram_schmidt(p, Vec3::unit_y(), Vec3::unit_z(), "lens", band).unwrap(),
+            RigidMotion::gram_schmidt(
+                p,
+                Vec3::unit_y(),
+                Vec3::unit_z(),
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .unwrap(),
         ));
     }
     let lofted = loft_body::<f64>(&sections, &places, 2, tol).unwrap().body;

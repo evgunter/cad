@@ -136,7 +136,7 @@ enum Got {
     /// No component.
     Apart,
     /// Refused by name.
-    Pinched(&'static str),
+    Pinched(geom_core::Predicate),
     /// The wall decided on the plane.
     Coincident,
     /// The hull's height in band.

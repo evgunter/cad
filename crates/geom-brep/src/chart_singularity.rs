@@ -2098,7 +2098,10 @@ mod axis_rows {
     }
 
     /// The reading's name and its record.
-    fn read<T: Decide>(e: &LoopEdge<T>, x: Point3<T>) -> (&'static str, Vec<(&'static str, Sign)>) {
+    fn read<T: Decide>(
+        e: &LoopEdge<T>,
+        x: Point3<T>,
+    ) -> (&'static str, Vec<(geom_core::Predicate, Sign)>) {
         let (near, rec) = geom_core::k_stats::detached(|| nearest_on_edge(e, x, band()));
         let name = match near {
             Near::Off => "off",

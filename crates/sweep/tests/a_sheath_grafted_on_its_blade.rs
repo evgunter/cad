@@ -68,7 +68,7 @@ fn blade(
         let vk = v * ca - d * sa;
         sections.push(lens(section(s)));
         places.push(SketchPlane::from_frame(
-            RigidMotion::gram_schmidt(p, u, vk, "sheath_blade", band)
+            RigidMotion::gram_schmidt(p, u, vk, geom_core::test_support::StandIn::Reading, band)
                 .expect("the station's two directions span a plane"),
         ));
     }

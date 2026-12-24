@@ -107,7 +107,7 @@ fn a_cusp_is_refused() {
     assert_eq!(
         curved_face(&sphere(c), &cusp, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(geom_brep::props::PropsError::SphereLoop {
-            what: geom_brep::SphereFaceRead::LoopCusp.erased(),
+            what: geom_brep::SphereFaceRead::LoopCusp.key(),
         })
     );
 }
@@ -219,7 +219,7 @@ fn holes_that_overlap_bound_no_face_under_either_bit() {
             )
             .map(|c| c.area),
             Err(geom_brep::props::PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::FaceArea.erased()
+                what: geom_brep::SphereFaceRead::FaceArea.key()
             }),
             "sense {sense}"
         );

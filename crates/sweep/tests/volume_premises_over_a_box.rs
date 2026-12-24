@@ -158,7 +158,7 @@ fn nominal(wall: Wall) -> f64 {
 const WALLS: [Wall; 3] = [Wall::Cylinder, Wall::Torus, Wall::Sphere];
 
 /// The premise the closed form run again loses over a box on `wall`.
-fn lost(wall: Wall) -> &'static str {
+fn lost(wall: Wall) -> geom_core::Predicate {
     match wall {
         Wall::Cylinder | Wall::Torus => geom_brep::RimRead::Fit.erased(),
         Wall::Sphere => geom_brep::SphereFaceRead::CircleOn.erased(),

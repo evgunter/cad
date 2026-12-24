@@ -72,7 +72,7 @@ struct Read {
     windows: usize,
     parallel: Vec<Sign>,
     clear: Vec<Sign>,
-    escalated: Vec<&'static str>,
+    escalated: Vec<geom_core::Predicate>,
 }
 
 fn kind<T: Real>(p: &Pose<T>) -> &'static str {

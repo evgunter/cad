@@ -588,7 +588,7 @@ mod tests {
         let plane = || {
             Ok(SectionPlane {
                 origin: p,
-                normal: UnitVec3::new(n, "a test plane's normal", band).unwrap(),
+                normal: UnitVec3::new(n, geom_core::test_support::StandIn::Reading, band).unwrap(),
                 reference: ReferenceNormal::of_split_plane(n),
             })
         };
@@ -640,7 +640,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let plane = SectionPlane {
             origin: at + along * r,
-            normal: UnitVec3::new(n, "a test plane's normal", band).unwrap(),
+            normal: UnitVec3::new(n, geom_core::test_support::StandIn::Reading, band).unwrap(),
             reference: ReferenceNormal::of_split_plane(n),
         };
         (body, vertex, at, plane)

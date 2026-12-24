@@ -988,7 +988,7 @@ fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
     );
     assert_eq!(
         escalated(&recorded),
-        Vec::<&str>::new(),
+        Vec::<geom_core::Predicate>::new(),
         "a refusal renamed to TangentParallel left an escalation on the log"
     );
     assert!(
@@ -1026,7 +1026,7 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
     );
     assert_eq!(
         escalated(&recorded),
-        Vec::<&str>::new(),
+        Vec::<geom_core::Predicate>::new(),
         "the naming reading's in-band escalation reached the log"
     );
     assert!(

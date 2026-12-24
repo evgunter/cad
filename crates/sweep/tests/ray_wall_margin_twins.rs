@@ -33,7 +33,7 @@ use sweep::{Extrusion, extrude};
 use topo::point_in_solid;
 
 /// The predicates whose firing makes this pin a claim about the wall.
-const WALL_RUNGS: [&str; 2] = [
+const WALL_RUNGS: [geom_core::Predicate; 2] = [
     geom_brep::EdgeFacePose::AxisParallel.erased(),
     geom_brep::EdgeFacePose::Disc.erased(),
 ];

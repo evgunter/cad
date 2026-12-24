@@ -2015,7 +2015,7 @@ fn assert_interval_structure(
 ) {
     use geom_core::MarginKind;
     let eps = Tol::witness().eps();
-    let allowed: Vec<&str> = INTERVAL_ESCALATIONS
+    let allowed: Vec<geom_core::Predicate> = INTERVAL_ESCALATIONS
         .iter()
         .filter(|(e, l, _)| e.to_bits() == eps.to_bits() && *l == label)
         .map(|(_, _, predicate)| *predicate)

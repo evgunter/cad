@@ -252,7 +252,7 @@ fn the_door_moves_no_side_and_no_cause_on_a_random_search() {
     }
 }
 
-type Rec = Vec<(&'static str, Sign)>;
+type Rec = Vec<(geom_core::Predicate, Sign)>;
 
 fn placed<T: Decide>(
     s: &Surface<T>,

@@ -128,7 +128,7 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
 /// (`Azimuth::near`, audit row F31): its window's cut side and the
 /// period's half-turn marks.
 #[cfg(feature = "probe")]
-const FOOT: [&str; 2] = [
+const FOOT: [geom_core::Predicate; 2] = [
     geom::AzimuthCut::Near.erased(),
     geom_core::period::PeriodRow::NearMark.erased(),
 ];

@@ -498,7 +498,7 @@ fn the_needle_generator_refuses_by_its_own_name() {
             assert_eq!(
                 got,
                 Err(PropsError::OffSurface {
-                    what: geom_brep::MeridianRead::OnSurface.erased()
+                    what: geom_brep::MeridianRead::OnSurface.key()
                 }),
                 "{c:?} {lane}"
             );
@@ -555,7 +555,7 @@ fn an_ellipse_arc_past_a_period_refuses_by_name() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.erased()
+                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
                 }),
                 "{c:?} {lane}"
             );
@@ -593,7 +593,7 @@ fn an_ellipse_span_is_metered_at_its_smaller_semi_axis() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.erased()
+                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
                 }),
                 "{c:?} {lane}: an overrun past the bound"
             );
@@ -820,7 +820,7 @@ mod between_samples {
                     "ratio {ratio} from {t0}: the fixture is only {off:e} off the cone"
                 );
                 let want = Err(PropsError::OffSurface {
-                    what: geom_brep::ConeFaceRead::EllipseOnCone.erased(),
+                    what: geom_brep::ConeFaceRead::EllipseOnCone.key(),
                 });
                 assert_eq!(
                     verdict::<f64>(&p, t0, t1),
@@ -906,7 +906,7 @@ mod between_samples {
     #[test]
     fn an_ellipse_through_the_apex_plane_refuses_as_off_its_nappe() {
         let want = Err(PropsError::OffSurface {
-            what: geom_brep::ConeFaceRead::EllipseNappe.erased(),
+            what: geom_brep::ConeFaceRead::EllipseNappe.key(),
         });
         for e in [
             El {
