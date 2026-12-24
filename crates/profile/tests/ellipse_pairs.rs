@@ -372,6 +372,38 @@ fn a_shallow_crossing_is_never_clear() {
     assert!(unread > 0);
 }
 
+/// **A half-oval whose height runs over a range validates over the whole of
+/// it**, closed by its chord and by a corner: its two ends stand still, and
+/// each neighbour's vertex on it is that end.
+#[test]
+fn a_half_oval_of_a_ranged_height_validates() {
+    fn half<T: StoresFoot>(height: T, corner: bool) -> Outcome {
+        let f = T::from_f64;
+        let pt = |x: f64, y: f64| Point2::new(f(x), f(y));
+        let arc = Ellipse2 {
+            centre: pt(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u: f(2.0),
+            semi_v: height,
+            sweep: f(PI),
+        };
+        let mut lp = vec![
+            (pt(2.0, 0.0), Segment::Ellipse(arc)),
+            (pt(-2.0, 0.0), Segment::Line),
+        ];
+        if corner {
+            lp.push((pt(0.0, -1.0), Segment::Line));
+        }
+        Profile::new(SketchPlane::<T>::xy(), vec![RawLoop::new(lp)])
+            .validate(Tol::witness())
+            .map(|_| ())
+    }
+    let range = Interval::from_bounds(0.9, 1.1);
+    for corner in [false, true] {
+        assert_eq!(half(range, corner), Ok(()), "corner: {corner}");
+    }
+}
+
 /// A flower's meridian with its belly stretched along the axis by
 /// `factor`: a disc line, a neck cone where there is one, the belly, a
 /// pucker cone, a lip line and the axis close.
