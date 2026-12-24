@@ -21,7 +21,7 @@ use geom_core::{Band, Decide, Margin, Real, Sign};
 
 use super::{
     Chain, Channel, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
-    loops_side, window_arms,
+    loops_side,
 };
 use crate::body::Body;
 use crate::chain_parity::{ChainSideUnread, Pending, Side};
@@ -232,7 +232,7 @@ impl Tree {
 
 /// **The chart in metres over a window**: a displacement `(du, dv)` in it
 /// is at least `√((arms₀·du)² + (arms₁·dv)²)` long along the wall
-/// ([`window_arms`]), and every way out of the window at least `exit`.
+/// ([`Trim::arms_over`]), and every way out of the window at least `exit`.
 #[derive(Clone, Copy)]
 struct Meter {
     arms: [f64; 2],
@@ -329,14 +329,13 @@ impl<S: Decide<Value = S>> Trim<S> {
         })
     }
 
-    /// [`window_arms`] over `window`, about the origin, as their floors. An
+    /// [`Trim::arms_over`] over `window`, about the origin, as their floors. An
     /// arm in band is none: a narrower window's stands in for it, or the
     /// loops are not shown apart, which refuses.
     fn meter_arms(&self, cells: &[Patch<S>], window: Rect, band: Band) -> Option<[f64; 2]> {
-        let [ou, ov] = self.origin_value();
         let mut pending = Pending::default();
         let arms = pending.read(
-            || window_arms(cells, window.shifted(ou, ov), band),
+            || self.arms_over(cells, window, band),
             |arms| arms.as_ref().err().copied().flatten(),
         );
         pending.past();
