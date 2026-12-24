@@ -5,7 +5,7 @@ title: Two one-band sphere rows are red at eps 1e-6: a flat slack against a wind
 status: open
 opened: 2026-12-24
 priority: P1
-cost: S
+cost: E
 ---
 
 ## Finding

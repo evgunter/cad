@@ -51463,7 +51463,17 @@ mod presentation_rows {
                     (face(1), [edge(10), edge(11)]),
                     (face(2), [edge(12), other]),
                 ];
+                // This pair's corners, or two between edges of their own.
+                let others = |same: bool| {
+                    corners.map(|(f, edges)| {
+                        let edges = if same { edges } else { [edge(20), edge(21)] };
+                        (f, edges)
+                    })
+                };
                 let b = match self.no_side {
+                    Some(why) if self.besides == Some(false) => {
+                        b.with_no_side(vertex(1), others(false), why)
+                    }
                     Some(why) => b.with_no_side(vertex(1), corners, why),
                     None => b,
                 };
@@ -51474,11 +51484,7 @@ mod presentation_rows {
                 let Some(same) = self.besides else {
                     return b;
                 };
-                let others = corners.map(|(f, edges)| {
-                    let edges = if same { edges } else { [edge(20), edge(21)] };
-                    (f, edges)
-                });
-                b.with_tied_faces(vertex(1), others, (normal, side.flip()))
+                b.with_tied_faces(vertex(1), others(same), (normal, side.flip()))
             };
             let face = |w: NodeWall, n, (arc, own), along| {
                 w.face(n, arc, own, geom_brep::FaceSense::of_same_sense(along))
@@ -51602,15 +51608,17 @@ mod presentation_rows {
 
     /// **A node shared alone that tier 3 read no side at is named**: the walk
     /// goes on, and says at each split that what is unread is the vertex, at
-    /// second order. Told of no such corners, or of two that share no sector,
-    /// it says nothing of the kind. Red if the vertex goes unnamed, or the
+    /// second order. Told of no such corners, of two that share no sector, or of
+    /// another pair of the two faces' corners there, it says nothing of the
+    /// kind. Red if the vertex goes unnamed, or the
     /// pair is refused before a smaller cell is tried.
     #[test]
     fn a_node_shared_alone_with_no_side_read_is_named() {
-        let named = |no_side| {
+        let named = |no_side, besides| {
             let got = NodeWalls {
                 tied: false,
                 no_side,
+                besides,
                 ..NodeWalls::alone([-0.4, 0.3], 0.02)
             }
             .ask();
@@ -51623,12 +51631,12 @@ mod presentation_rows {
                 } if v == vertex(1)
             )
         };
-        assert!(named(Some(crate::NoSide::Unread)), "read, and no side");
-        assert!(
-            !named(Some(crate::NoSide::NoSharedSector)),
-            "no sector shared"
-        );
-        assert!(!named(None), "not read");
+        let unread = Some(crate::NoSide::Unread);
+        assert!(named(unread, None), "read, and no side");
+        let apart = Some(crate::NoSide::NoSharedSector);
+        assert!(!named(apart, None), "no sector shared");
+        assert!(!named(None, None), "not read");
+        assert!(!named(unread, Some(false)), "another pair of corners");
     }
 
     /// **The side looked up is this pair of corners', over every sector they
@@ -51744,7 +51752,8 @@ mod presentation_rows {
     /// turned over it is a contradiction at the node; and a corner reaching past either
     /// ellipse, where the walls have crossed, is never parted, nor walls a
     /// few of the band's zeros off the pencil. Red if the pair is asked of
-    /// no pencil, or its side is not held to tier 3's.
+    /// no pencil, its side is not held to tier 3's, or a plane is tried
+    /// without the whole of its edge.
     #[test]
     fn two_walls_sharing_the_node_alone_are_parted_by_the_same_pencil() {
         for h in REACHES {
@@ -51776,7 +51785,9 @@ mod presentation_rows {
             "turned over: {turned:?}"
         );
         for corner in [[-0.9, 0.0], [0.0, 0.9], [-1.0, 1.0]] {
-            for h in REACHES {
+            // In a cell smaller than the band every plane reads as the
+            // pencil's own, but for the whole of its edge.
+            for h in REACHES.into_iter().chain([0.1 * band().zero()]) {
                 let got = NodeWalls::alone(corner, h).ask();
                 assert!(
                     !certifies(&got),

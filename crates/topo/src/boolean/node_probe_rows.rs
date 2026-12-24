@@ -154,6 +154,13 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
     );
     let c = crate::readback::euler_counts(&done);
     assert_eq!((c.v, c.e, c.f), (2, 4, 4));
+    // Two lunes across a node from each other share no sector, and lie
+    // between different edges: no pair tier 3 records.
+    let of = done.geometric();
+    for (v, _) in done.vertices() {
+        let read = of.facts().corners_with_no_side(v);
+        assert!(read.is_empty(), "{v:?}: {read:?}");
+    }
     let errs = crate::finish(crate::Built::of(bicylinder(false)), tol).expect_err("inside out");
     let crossed: Vec<_> = errs
         .iter()
