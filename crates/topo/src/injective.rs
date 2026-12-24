@@ -25086,7 +25086,7 @@ fn rim_cylinder<'p>(
     };
     let edges = &sep.boundary.edges;
     let rim = edges.iter().find(|r| r.key == key)?;
-    let (Curve3::Circle(circle), _) = rim.arc.as_ref()? else {
+    let Curve3::Circle(circle) = rim.arc.as_ref()?.carrier() else {
         return None;
     };
     let alone = edges
@@ -41713,7 +41713,7 @@ mod presentation_rows {
             let rim = |key: u64, axis: Vec3<Interval>, span: f64, ends: [u64; 2], plus: bool| Rim {
                 stated: None,
                 key: edge(key),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::circle(centre, axis, geom_core::Size::fixture(iv0(r)), u),
                     (iv0(0.0), iv0(span)),
                 )),
