@@ -2776,6 +2776,26 @@ Flagged, NOT fixed here (dispositions):
   under `pm_census_ef_wall_over`. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
+- **F63** (added by the reading of two spline faces)
+  `geom_brep::OneNetRead::Support` — `geom-brep/src/one_net.rs`
+  `hull_clearance`: which control point of a patch bounds the direction a
+  point is parted from it along, and which few of them bear the next
+  direction (`nearest`). A length, or a product of up to four, so no one
+  dimension fits it.
+  - What keeps it off the logged doors is that **every direction gives a
+    true lower bound** of the point's distance from the patch, read over
+    every control point whichever was named. So the choice moves only how
+    close the bound comes, and a poor one leaves a pair undecided. It never
+    parts one.
+  - The clearance itself is decided on the log
+    (`OneNetRead::OffPatch`).
+  - Logged, an undecided order of two control points would leave an
+    escalation where the clearance it led to was decided.
+
+  **Carried as `k_stats::choose(.., "F63")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
+  `one_net::rows::a_points_clearance_is_under_its_distance`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

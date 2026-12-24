@@ -30,6 +30,10 @@ use geom_brep::carrier_eq::PairDoorReading;
 use geom_brep::one_net::{NetsUndecided, OneNetRead, hull_clearance, one_surface};
 use geom_brep::plane_gap::FacesReach;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
+use geom_core::decision::Names as _;
+use geom_core::k_stats::{
+    Answer, Answered, AttemptEnd, Ended, Says, Unanswered, read_in_turn_with,
+};
 use geom_core::{Band, Decided, Margin, MarginDiag, Sign};
 
 use super::{PairExtent, PairUnread, glue_extent, seated_carriers, seated_extent};
@@ -529,18 +533,7 @@ fn spline_pair<T: ScalarLanes>(
     let sense = |(seat, face): (Seat<'_, T>, FaceKey)| {
         seat.body().proven_face(face).record().sense.same_sense()
     };
-    let undecided = match one_surface(na, nb, band) {
-        Ok(one) => {
-            let materials_agree = sense(faces[0]) == sense(faces[1]);
-            return PairVerdict::One(SameCarrier {
-                aligned: materials_agree == one.charts_agree,
-                sides,
-                region,
-                margin: one.margin,
-            });
-        }
-        Err(undecided) => undecided,
-    };
+    let materials_agree = sense(faces[0]) == sense(faces[1]);
     let off = |(seat, face): (Seat<'_, T>, FaceKey), patch: &geom::NurbsSurface<T>| {
         let far = super::face_witnesses(seat.body(), face)
             .into_iter()
@@ -548,13 +541,126 @@ fn spline_pair<T: ScalarLanes>(
             .chain(super::edge_midpoints(seat.body(), face))
             .map(|p| hull_clearance(patch, seat.point(p)))
             .reduce(T::max)?;
-        geom_core::k_stats::decide_reported(OneNetRead::OffPatch, Margin::of(far), band)
-            .ok()
-            .filter(|read| read.sign == Sign::Positive)
+        Some(geom_core::k_stats::decide_reported(
+            OneNetRead::OffPatch,
+            Margin::of(far),
+            band,
+        ))
     };
-    match off(faces[0], nb).and_then(|first| Some([first, off(faces[1], na)?])) {
-        Some(read) => PairVerdict::NoOneRecord(read),
-        None => PairVerdict::NetsUndecided(undecided),
+    // A face's reading off the other's patch, or why it says nothing.
+    let parted = |read: Option<Result<Decided, _>>| match read {
+        Some(Ok(read)) if read.sign == Sign::Positive => Ok(read.margin),
+        Some(Err(diag)) => Err(AttemptEnd::Undecided(OneNetRead::erase(diag))),
+        Some(Ok(_)) | None => Err(AttemptEnd::Unread),
+    };
+    // `None` is the report of the points' attempt: the refusal says why the
+    // nets did not decide.
+    let ended = |ending, report| Ended { ending, report };
+    let read = read_in_turn_with(OneNetRead::Pair, [Ask::Nets, Ask::Points], |ask, _| {
+        Ok::<_, core::convert::Infallible>(match ask {
+            Ask::Nets => match one_surface(na, nb, band) {
+                Ok(one) => {
+                    let aligned = materials_agree == one.charts_agree;
+                    Ok(Answered::with(
+                        SplinePair::One { aligned },
+                        (one.margin, one.margin),
+                    ))
+                }
+                Err(why) => Err(ended(nets_end(&why), Some(why))),
+            },
+            Ask::Points => parted(off(faces[0], nb))
+                .and_then(|first| Ok((first, parted(off(faces[1], na))?)))
+                .map(|read| Answered::with(SplinePair::NoOneRecord, read))
+                .map_err(|ending| ended(ending, None)),
+        })
+    });
+    let read = match read {
+        Ok(read) => read,
+        Err(never) => match never {},
+    };
+    match read {
+        Ok(Answered {
+            answer: SplinePair::One { aligned },
+            value: Some((margin, _)),
+        }) => PairVerdict::One(SameCarrier {
+            aligned,
+            sides,
+            region,
+            margin,
+        }),
+        Ok(Answered {
+            answer: SplinePair::NoOneRecord,
+            value: Some((first, second)),
+        }) => PairVerdict::NoOneRecord([first, second].map(|margin| Decided {
+            sign: Sign::Positive,
+            margin,
+        })),
+        Ok(Answered { value: None, .. }) => {
+            unreachable!("the reader door returns the value every answer here carries")
+        }
+        // reader_door: refusal — the pair is undecided; the report says why its nets did not decide it
+        Err(Unanswered::Escalated { attempts, .. } | Unanswered::Unrecorded { attempts }) => {
+            let why = attempts.into_iter().find_map(|(_, why)| why);
+            PairVerdict::NetsUndecided(why.unwrap_or(NetsUndecided::NoBasis))
+        }
+    }
+}
+
+/// The two readings of [`spline_pair`], in turn.
+#[derive(Clone, Copy)]
+enum Ask {
+    /// The two nets, for one surface.
+    Nets,
+    /// Each face's points against the other's patch, for no one record.
+    Points,
+}
+
+/// How the nets' attempt ended.
+fn nets_end(why: &NetsUndecided) -> AttemptEnd {
+    match *why {
+        NetsUndecided::InBand(diag) => AttemptEnd::Undecided(diag),
+        // Read off structure, or off decisions definite over the box.
+        NetsUndecided::NoBasis | NetsUndecided::Past(_) | NetsUndecided::Folded(_) => {
+            AttemptEnd::Unread
+        }
+    }
+}
+
+/// What [`spline_pair`] answers, whole on the record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SplinePair {
+    /// One surface, the two faces' normals agreeing where `aligned`.
+    One { aligned: bool },
+    /// No one record.
+    NoOneRecord,
+}
+
+impl Answer for SplinePair {
+    fn says(self) -> Says {
+        match self {
+            Self::One { aligned } => Says {
+                sign: Sign::Zero,
+                beside: [
+                    Some((
+                        OneNetRead::Facing.erased(),
+                        if aligned {
+                            Sign::Positive
+                        } else {
+                            Sign::Negative
+                        },
+                    )),
+                    None,
+                ],
+            },
+            Self::NoOneRecord => Says {
+                sign: Sign::Positive,
+                beside: [None, None],
+            },
+        }
+    }
+
+    fn carries(self) -> bool {
+        true
     }
 }
 

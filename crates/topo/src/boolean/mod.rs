@@ -11166,10 +11166,12 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     let bad = |operand, what| BooleanError::InvalidInput { operand, what };
     // THE C8 boundary, stated once: a declared face must sit on a
     // carrier the classification's certified ladder describes, its
-    // `INVENTORY`, or be one of two spline faces glued one carrier, which
-    // the face-pair door reads on their nets. Kinds outside it refuse typed at this door; undeclared touching
-    // refuses forever at the classification frontiers — the door only
-    // widens what a VERIFIED declaration can unlock. Per-class
+    // `INVENTORY`, or be one of two spline faces declared one carrier,
+    // which the face-pair door reads on their nets and refuses where they
+    // do not settle it (`contact_verify`). Kinds outside it refuse typed
+    // at this door; undeclared touching refuses forever at the
+    // classification frontiers — the door only widens what a VERIFIED
+    // declaration can unlock. Per-class
     // geometric admission (the `Tangent` witness lane) is
     // `verify_glued_contacts`' half of the door.
     //

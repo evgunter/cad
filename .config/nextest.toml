@@ -256,6 +256,14 @@ failure-output = "immediate-final"
 # the second row (the hosted runner, at the default ε).
 #   18.2 s  topo share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit
 #    0.4 s  topo share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair
+# Two curved lofts sharing a wall: the face-pair door on every pair of their
+# walls, and the booleans across it (this box, dev, ε 1e-9, alone):
+#    3.8 s  sweep::all two_loft_walls_on_one_net_read_as_one::a_wall_two_lofts_share_reads_one_within_the_band
+#   0.28 s  sweep::all two_loft_walls_on_one_net_read_as_one::a_moved_or_mirrored_wall_reads_one_where_it_lands_on_a_wall
+#    4.0 s  sweep::all two_loft_walls_on_one_net_read_as_one::the_door_answers_alike_at_every_scalar
+#   0.27 s  sweep::all two_loft_walls_on_one_net_read_as_one::a_wall_that_is_part_of_another_is_undecided
+#     26 s  sweep::all two_loft_walls_on_one_net_read_as_one::lofts_sharing_a_wall_subtract_and_do_not_overlap
+#      8 s  sweep::all two_loft_walls_on_one_net_read_as_one::an_edge_inside_a_shared_wall_is_no_crossing
 # A part beside a spline wall, read along the cell's normal: arcs at known gaps, and a strip 20,000 times as long as it is thick (this box, opt 1 and opt 0, ε 1e-9, alone):
 #    2.7 s  topo clearance::part_distance::rows::an_arc_beside_a_spline_wall_never_clears_inside_the_band
 #    0.6 s  topo clearance::part_distance::rows::an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget
@@ -3669,6 +3677,7 @@ not (
   (binary_id(sweep::all) & (test(=two_curved_rims_tangent_at_a_vertex_alone::a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_bosses_crossing_from_a_common_vertex_are_not_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_along_the_rims_tangent_are_refused_at_once) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded))) |
   (binary_id(sweep::all) & (test(=review_fillet_e2_probes::the_ring_recourse_reaches_the_front_door_off_the_sample_lattice_and_is_followable) | test(=snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds) | test(=review_pr12_probes::probe_g_door_a_fields) | test(=blend_recourse_followability::the_ring_recourse_is_screened_first_on_a_lattice_aligned_dimple) | test(=snowman::a_bar_through_a_ball_builds_under_every_boolean) | test(=verbs_rim_r1_probes::the_554_pair_decides_its_dihedral_at_any_neck_radius) | test(=a_thin_wall_bounds_the_band::a_band_past_a_thin_walls_far_face_refuses_at_the_reach_meter) | test(=blend_recourse_followability::the_foot_inside_a_face_recourse_names_a_request_that_builds))) |
   (binary_id(mesh::all) & (test(=reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row) | test(=reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound))) |
+  (binary_id(sweep::all) & (test(=two_loft_walls_on_one_net_read_as_one::a_wall_two_lofts_share_reads_one_within_the_band) | test(=two_loft_walls_on_one_net_read_as_one::a_moved_or_mirrored_wall_reads_one_where_it_lands_on_a_wall) | test(=two_loft_walls_on_one_net_read_as_one::a_wall_that_is_part_of_another_is_undecided) | test(=two_loft_walls_on_one_net_read_as_one::the_door_answers_alike_at_every_scalar) | test(=two_loft_walls_on_one_net_read_as_one::lofts_sharing_a_wall_subtract_and_do_not_overlap) | test(=two_loft_walls_on_one_net_read_as_one::an_edge_inside_a_shared_wall_is_no_crossing))) |
   (binary_id(sweep::all) & (test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_f64) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym))) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
   (binary_id(topo) & (test(=separating::tests::a_leafs_box_of_turns_reads_the_axes_its_witness_does) | test(=separating::tests::a_wide_box_keeps_axes_its_witness_merges))) |

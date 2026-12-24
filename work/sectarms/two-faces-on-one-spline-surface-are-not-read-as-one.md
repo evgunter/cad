@@ -19,7 +19,27 @@ spline, so a pair of spline faces reads `PairUnread::OutsideInventory`.
   finished body can hold two adjacent faces of one spline surface, with
   nothing said.
 
-Owed, by `crates/topo/README.md` ("What else tier 3 asks",
+## Built
+
+- The door reads two splines (`geom-brep/src/one_net.rs`,
+  `boolean/carrier_pair/verdict.rs`, `spline_pair`): one, no one record, or
+  undecided. The boolean's glue takes the first, so two lofts built apart
+  that share a wall subtract and intersect.
+- The class reading bounds a cell against a spline record by the nets' gap
+  and the cell's certificate (`one_record.rs`, `spline_cells_hold`).
+
+Still owed: 3, 4 and 5 below. The union of two lofts across a shared wall,
+and of a cut loft's halves, stops at the wall's own spline edges
+(`GermEdgeCarrierUnsupported`), which the row
+`a-loft-cut-in-two-does-not-unite-again` of PR 10300 lists. The halves' own
+difference and intersection stop at the interior-loop guard, on one half's
+wall against the other half's neighbouring wall, a pair on two surfaces
+(seen at `x = 0.1` on the square barrel of half widths 1, 1.25 and 1, with
+PRs 10300 and 10351 merged in; PRs 10060 and 10298 change that guard).
+
+## Owed
+
+By `crates/topo/README.md` ("What else tier 3 asks",
 `[topo.one-record.token]`, C4):
 
 1. The door's reading of two spline faces: one, none, undecided. Curves have

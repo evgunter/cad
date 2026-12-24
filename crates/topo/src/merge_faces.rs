@@ -2980,8 +2980,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// Two records are read by the face-pair door
     /// ([`crate::boolean::carrier_pair_decided`]) on every kind the
-    /// ladder holds; a kind outside it (NURBS, `Approx`) glues on one key
-    /// only.
+    /// ladder holds, and on two splines' nets; any other pair with a
+    /// spline or an `Approx` in it glues on one key only.
     ///
     /// **Shared sense is a precondition of the one-key rung** (S10). Two
     /// faces on one surface whose `sense` bits differ have OPPOSITE
@@ -3032,8 +3032,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// ([`unmerged_pairs`]). One surface continues where its two faces
     /// share a sense and is a slit where they do not; two surfaces are
     /// read by the face-pair door where both kinds are in the ladder's
-    /// inventory ([`crate::boolean::carrier_pair_decided`]), and do not
-    /// glue where either is outside it.
+    /// inventory or both are splines
+    /// ([`crate::boolean::carrier_pair_decided`]), and do not glue
+    /// elsewhere. *Not yet*: two splines whose nets do not settle the pair
+    /// do not glue either, where an undecided pair owes a refusal
+    /// (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
     fn pair_continues(
         &self,
         faces: [FaceKey; 2],

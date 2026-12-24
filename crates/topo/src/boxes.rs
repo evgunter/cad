@@ -192,7 +192,8 @@
 //! - the carrier doors' face ball (`carrier_pair::face_ball`, the ball
 //!   of [`face_cover`]) sizes the consumed extent their tilts are
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
-//!   refuses its pair (`PairUnread::Extent`).
+//!   refuses its pair (`PairUnread::Extent`). Two splines' nets are
+//!   compared whole, over no ball.
 //! - the tangent witness's span (`boolean::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a

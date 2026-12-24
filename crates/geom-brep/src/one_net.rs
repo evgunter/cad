@@ -35,6 +35,11 @@ geom_core::decisions! {
         OffPatch,
         /// Which control point bounds a direction.
         Support,
+        /// Whether two faces are on one spline surface (zero), or each has
+        /// a point off the other's patch (positive).
+        Pair,
+        /// Whether two faces decided on one surface face one way.
+        Facing,
     }
 }
 
@@ -267,8 +272,9 @@ pub fn surfaces_part<T: Decide>(
         .reduce(T::min)
 }
 
-/// The steps [`hull_clearance`] turns its direction in.
-const TURNS: usize = 16;
+/// The most directions [`hull_clearance`] tries. It ends by itself in a
+/// few; this bounds a cycle that rounding makes.
+const TURNS: usize = 32;
 
 /// **How far `p` stands off `patch`, from below**: the patch lies in the
 /// hull of its control points, the weights being positive, so a unit `d`
@@ -277,43 +283,102 @@ const TURNS: usize = 16;
 /// not positive where none parts them.
 ///
 /// Every direction gives a true bound, so which are tried decides only how
-/// often a point off the patch is read as such. They are Gilbert's: from the
-/// net's middle toward `p`, then each turned toward the control point that
-/// bounded the last.
+/// often a point off the patch is read as such. Each is `p` less the
+/// nearest point to it of a few control points' hull ([`nearest`]), to which
+/// the control point that bounded the last direction is added (Gilbert,
+/// Johnson and Keerthi). At most three bear the hull's nearest point, so
+/// the directions close on it in a few turns, however near `p` stands, down
+/// to where the difference's own rounding turns its direction: some 1e-10 of
+/// the patch's size, nearer than which a point can read as not parted. They
+/// end where the bound is half that distance, past which it can no more
+/// than double.
 pub fn hull_clearance<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> T {
     let from: Vec<Vec3<T>> = patch.control().iter().map(|&q| p - q).collect();
-    let positive = |x: T| choose(OneNetRead::Support, Margin::of(x), "F63") == Pick::Positive;
-    #[allow(clippy::cast_precision_loss)]
-    let share = T::one() / T::from_f64(from.len() as f64);
-    let mut x = from
-        .iter()
-        .fold(Vec3::new(T::zero(), T::zero(), T::zero()), |m, &v| {
-            m + v * share
-        });
+    let half = T::from_f64(0.5);
     let mut best = -T::one();
+    let Some(&start) = from.first() else {
+        return best;
+    };
+    let (mut x, mut held) = (start, vec![start]);
     for _ in 0..TURNS {
         let length = x.norm();
         if !positive(length) {
             break;
         }
-        let Some((least, at)) = from
-            .iter()
-            .map(|&v| (x.dot(v), v))
-            .reduce(|m, n| if positive(m.0 - n.0) { n } else { m })
-        else {
-            break;
-        };
         // The bound is the least over every control point, whichever the
-        // choice above named.
-        let bound = from.iter().fold(least, |m, &v| m.min(x.dot(v)));
-        best = best.max(bound / length);
-        let step = at - x;
-        let run = step.dot(step);
-        if !positive(run) {
+        // choice names: only the next direction reads that.
+        let (mut least, mut at) = (x.dot(start), start);
+        let mut named = least;
+        for &v in &from {
+            let along = x.dot(v);
+            least = least.min(along);
+            if positive(named - along) {
+                (named, at) = (along, v);
+            }
+        }
+        let bound = least / length;
+        best = best.max(bound);
+        if positive(bound - length * half) {
             break;
         }
-        let t = (-(x.dot(step)) / run).max(T::zero()).min(T::one());
-        x = x + step * t;
+        held.push(at);
+        (x, held) = nearest(&held);
     }
     best
 }
+
+/// Which side of zero `x` reads, for [`hull_clearance`]'s next direction.
+fn positive<T: Decide>(x: T) -> bool {
+    choose(OneNetRead::Support, Margin::of(x), "F63") == Pick::Positive
+}
+
+/// **The point nearest zero of the hull of up to four points**, with the
+/// points that bear it: the least over each point, each edge and each
+/// triangle whose own nearest point lies in it. Zero inside four points'
+/// hull is read on its triangles, so what comes back then parts nothing.
+fn nearest<T: Decide>(points: &[Vec3<T>]) -> (Vec3<T>, Vec<Vec3<T>>) {
+    let n = points.len();
+    let mut found: Vec<(Vec3<T>, Vec<Vec3<T>>)> = points.iter().map(|&a| (a, vec![a])).collect();
+    // Indexing justified: every index below is less than `n`.
+    for i in 0..n {
+        for j in i + 1..n {
+            let (a, b) = (points[i], points[j]);
+            let e = b - a;
+            let run = e.dot(e);
+            let t = -a.dot(e);
+            if positive(t) && positive(run - t) {
+                found.push((a + e * (t / run), vec![a, b]));
+            }
+            for &c in &points[j + 1..] {
+                let f = c - a;
+                let normal = e.cross(f);
+                let area = normal.dot(normal);
+                if !positive(area) {
+                    continue;
+                }
+                let foot = normal * (a.dot(normal) / area);
+                let (of_b, of_c) = (
+                    (foot - a).cross(f).dot(normal),
+                    e.cross(foot - a).dot(normal),
+                );
+                if positive(of_b) && positive(of_c) && positive(area - of_b - of_c) {
+                    found.push((foot, vec![a, b, c]));
+                }
+            }
+        }
+    }
+    let mut found = found.into_iter();
+    let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+    let first = found.next().unwrap_or((zero, Vec::new()));
+    found.fold(first, |m, next| {
+        if positive(m.0.norm_squared() - next.0.norm_squared()) {
+            next
+        } else {
+            m
+        }
+    })
+}
+
+#[cfg(test)]
+#[path = "one_net_rows.rs"]
+mod rows;

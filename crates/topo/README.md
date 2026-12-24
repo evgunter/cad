@@ -558,8 +558,9 @@ promises. Here is how each is checked.
   parameters, are decided to lie within ε of each other at every control
   point; none does where each face has a point decided to be past the
   band from the other's whole patch. Any other pair is undecided. *Not
-  yet*, nor nets that a knot must be inserted in, or a degree raised, to
-  compare
+  yet*: refusing an undecided pair, which passes today as two faces; and
+  comparing nets that a knot must first be inserted in, or a degree
+  raised
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 - **A pole or an apex in a face is a vertex of it**, so that a reader in
   the chart meets a singular point only at a vertex. One function reads
@@ -901,8 +902,8 @@ comes from structure is one record already.
   The reading mints a token (`one_record::mint`), and there is no other
   way to get one. Where no bound is found, it refuses. *Today's means*
   for a spline record is the distance between the control nets, for a
-  face on a net of the same basis. *Not yet*
-  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
+  face on a net of the same basis, and to it is added how far each cell
+  was from its own record, which its certificate holds.
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a
