@@ -630,6 +630,8 @@ impl PatchGrid {
     /// these collapses run per line per cell, and the copy cost the
     /// rational patch lane 27% of its time.
     fn collapse_1d(dir: &Dir, line: &[Interval], op: Collapse<'_>) -> Interval {
+        #[cfg(test)]
+        LINES_COLLAPSED.with(|n| n.set(n.get() + 1));
         match dir {
             Dir::Kv(kv) => {
                 let Some(pair) = kv.with_coeffs(line) else {
@@ -707,11 +709,11 @@ impl PatchGrid {
     ///
     /// Mathematically identical to [`PatchGrid::channel`]'s v-then-u
     /// order (a tensor collapse commutes); the association differs, so
-    /// the outward rounding does — which is why only the rational lane,
-    /// whose numbers are its own, uses it. Its point is that every
-    /// cell in one column of the composite grid shares the SAME u
+    /// the outward rounding does, and each order encloses, every step of
+    /// either being interval arithmetic on the one polynomial. Its point
+    /// is that every read in one column of a rule shares the SAME u
     /// collapse, so hoisting it out of the inner loop turns a
-    /// per-cell `nu`-fold de Boor into a per-column one.
+    /// per-read `p_u + 1`-fold de Boor into a per-column one.
     pub(super) fn slice_u(&self, u: Collapse<'_>) -> [Vec<Interval>; 3] {
         core::array::from_fn(|k| {
             (0..self.dv.count())
@@ -733,6 +735,21 @@ impl PatchGrid {
             self.channel(2, u, v),
         ]
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// The lines this thread has collapsed ([`lines_collapsed_by`]).
+    static LINES_COLLAPSED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// The lines `run` collapses ([`PatchGrid::collapse_1d`]): what reading a
+/// grid costs, whatever the machine.
+#[cfg(test)]
+pub(super) fn lines_collapsed_by(run: impl FnOnce()) -> usize {
+    let before = LINES_COLLAPSED.with(core::cell::Cell::get);
+    run();
+    LINES_COLLAPSED.with(core::cell::Cell::get) - before
 }
 
 /// The windows over a bracket box `bu × bv`, or `None` when either side
@@ -782,6 +799,16 @@ pub(super) fn grid_slice_at(
         (Some(g), Some(sl)) => g.at_v(sl, v),
         _ => [Interval::zero(), Interval::zero(), Interval::zero()],
     }
+}
+
+/// **`grids` along one column**, as a reader of the column's `v`
+/// collapses: each grid collapsed in `u` here, once ([`grid_slice`]).
+pub(super) fn grid_column<'g, const N: usize>(
+    grids: [Option<&'g PatchGrid>; N],
+    u: Collapse<'_>,
+) -> impl Fn(Collapse<'_>) -> [RVec3; N] + 'g {
+    let slices = grids.map(|g| grid_slice(g, u));
+    move |v| core::array::from_fn(|k| grid_slice_at(grids[k], slices[k].as_ref(), v))
 }
 
 pub(super) fn grid_vec(g: Option<&PatchGrid>, u: Collapse<'_>, v: Collapse<'_>) -> RVec3 {
