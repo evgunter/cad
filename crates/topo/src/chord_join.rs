@@ -6134,7 +6134,25 @@ impl ChordJoiner {
             let side = match &homing {
                 Homing::Plane(plane) => ring_side(body, ring, run, *plane, self.band)?,
                 Homing::Path(carrier) => {
-                    path_ring_side(body, (&surface, carrier), (oldf, newf), ring, self.band)?
+                    match path_ring_side(body, (&surface, carrier), (oldf, newf), ring, self.band) {
+                        // In band on every path it was asked along: a fact
+                        // about the paths, so the point-in-face door is
+                        // asked, and the paths' escalation stands only
+                        // where that door does not decide either.
+                        Err(banded @ JoinError::Escalated { .. }) => {
+                            match ring_in_run(body, ring, newf, self.band) {
+                                Ok(Some(true)) => RingSide::In,
+                                Ok(Some(false)) => RingSide::Out,
+                                Ok(None)
+                                | Err(
+                                    JoinError::Escalated { .. }
+                                    | JoinError::RingIslandUnread { .. },
+                                ) => return Err(banded),
+                                Err(defect) => return Err(defect),
+                            }
+                        }
+                        side => side?,
+                    }
                 }
             };
             match side {

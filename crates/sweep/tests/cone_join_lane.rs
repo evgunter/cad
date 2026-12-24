@@ -24,7 +24,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::approx::band;
-use crate::common::differential::outcome;
+use crate::common::differential::outcome_of;
 use crate::common::oracles::simpson;
 use crate::revolve_common::{axis_y, validated};
 use geom::{Curve3, Surface};
@@ -710,7 +710,7 @@ fn front_door(
 /// its front door ([`front_door`]), in every op and member order: the
 /// body passes tiers 2 and 3′, the at-rest certificate and the
 /// legal-operand check, measures its closed-form volume
-/// (`differential::outcome`), holds each named point by the op's set
+/// (`differential::outcome_of`), holds each named point by the op's set
 /// algebra, and either meshes into a mesh `check_mesh` passes or refuses
 /// the conic trim the chart lanes have no arm for. T1's ∪ and
 /// cone ∖ box keep the lune as a ring on the cone face, which the mesh
@@ -783,7 +783,7 @@ fn builds_its_closed_form(pose: &Pose, meshes: Meshes) {
                 "{label}: {what} {p:?}"
             );
         }
-        let line = outcome(got, want, tol);
+        let line = outcome_of(got, want, tol, (a, b));
         assert!(line.starts_with("OK SOUND"), "{label}: {line}");
     }
 }
