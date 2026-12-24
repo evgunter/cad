@@ -706,7 +706,8 @@ impl<'a, T: Real> Sides<'a, T> {
             // it made of it, as the side holding it has it now: the section
             // edge it is inside of, where the merge took away the pieces
             // that it stood between.
-            let minted = cuts
+            let cuts_only = cuts.clone();
+            let minted: Vec<Cell> = cuts
                 .into_iter()
                 .flat_map(|v| {
                     Descent::of(v, naming.vertex_copies.rows())
@@ -715,7 +716,22 @@ impl<'a, T: Real> Sides<'a, T> {
                 })
                 .map(Cell::Vertex)
                 .collect();
-            let minted = held(&lineage, minted);
+            // Review mutants, switched by `R`.
+            let on = |name: &str| std::env::var("R").is_ok_and(|r| r == name);
+            let minted: Vec<Cell> = if on("nocopies") {
+                cuts_only.into_iter().map(Cell::Vertex).collect()
+            } else {
+                minted
+            };
+            let mut minted = held(&lineage, minted);
+            for (name, side) in [("aboveonly", above), ("belowonly", below)] {
+                if on(name) {
+                    minted.retain(|&c| side.is_some_and(|b| lineage.joined(c).held_by(b)));
+                }
+            }
+            if on("keysonly") {
+                minted.retain(|&c| lineage.joined(c) == c);
+            }
             lineage = stated(
                 lineage,
                 Cell::Edge(root),
