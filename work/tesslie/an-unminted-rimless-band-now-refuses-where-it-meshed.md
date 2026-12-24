@@ -2,8 +2,9 @@
 id: an-unminted-rimless-band-now-refuses-where-it-meshed
 kind: issue
 title: the curved lane refuses every unminted rimless band DomainUnread, where it meshed them before the lift read
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [the-pole-to-pole-band-reads-its-columns-off-the-area-vector-beside-the-lift]
@@ -42,3 +43,7 @@ PR 8613 retired `mesh::walk` and the curved lane. The contract change this row r
 - PR 8613 made the d9 corpus's unminted witnesses (keyway, oblique_lens, pole_crossing_half_cap, apex_crossing_bowtie) mint first. That is the fixture half of this row's first option.
 
 The decision this row leaves open is still open. `tessellate`'s own contract doc (`tessellate::tessellate`) asks for "a closed solid at rest (tier 2, with tier-3 geometry)" and does not say the body must be minted. The other option, the lane minting a rowless loop's lift itself, is not taken either. The site is `trimmed::face_domain`, read from `tessellate::route_of`. The title's "rimless band" now understates the scope: the change covers every curved face.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The decision it left open is made. `mesh::tessellate` takes `&AtRestBody` (PR 9054), and a finished body stores every loop's lift, so an unminted body cannot be passed in. `trimmed::face_domain` holds the gap as `unreachable!`.

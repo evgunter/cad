@@ -4,6 +4,8 @@ kind: issue
 title: the rectangle lanes' area passes and set-up are not counted in the work a face's call spends
 status: open
 opened: 2026-12-15
+priority: P3
+cost: E
 ---
 
 
@@ -37,3 +39,5 @@ of what the face spent.
 Charge each rectangle lane's area pass (and its set-up, if that is the
 same kind of cost) to its entry at a measured weight, as the trimmed
 lane's is; or say why the reading may leave it out.
+
+(2026-12-24) Banded P3: the budget under-counts what a rectangle face spends, by about two thirds on the walls measured.

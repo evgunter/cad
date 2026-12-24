@@ -128,13 +128,10 @@ fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -
     })
 }
 
-/// The poses each row is read in: at rest, and turned and `1e11 ε` out, a
-/// hundred metres at most. Farther out a cubic's near run to the trim reads
-/// nothing
-/// (`a-splines-rate-over-a-span-is-read-off-its-control-points-where-they-stand`),
-/// and there is no trim distance to hand on.
+/// The poses each row is read in: at rest, and turned and `1e11 ε` out, as
+/// far as a body may stand at the most (a kilometre, the session box).
 fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
-    let out = (1e11 * band().zero()).min(100.0);
+    let out = (1e11 * band().zero()).min(geom_core::tolerance::SESSION_BOX_EXTENT);
     let turned = RigidMotion::rotation_about_normalized_axis(
         Point3::origin(),
         Vec3::new(2.0, 3.0, 6.0).normalize(),

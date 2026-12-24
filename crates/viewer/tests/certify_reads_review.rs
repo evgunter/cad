@@ -280,7 +280,7 @@ fn random_edit(
     let mm = |rng: &mut fuzz::Rng| (rng.below(30) + 1) as f64 * 0.001;
     let (what, edit): (_, DocEdit<ProfileProgram>) = match rng.below(12) {
         0..=2 => {
-            let slots = doc.node(node)?.slots();
+            let slots = doc.node(node)?.own_slots();
             let slot = slots.get(rng.below(slots.len().max(1))).copied()?;
             (
                 "slot",

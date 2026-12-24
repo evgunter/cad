@@ -833,11 +833,11 @@ fn a_tilted_press_fit_is_quiet_and_its_axes_are_decided_in_band() {
             if quiets {
                 for (site, sign) in [
                     (
-                        geom_brep::PoseRead::AxesParallel.key(),
+                        geom_brep::PoseRead::AxesParallel.erased(),
                         geom_core::Sign::Zero,
                     ),
                     (
-                        geom_brep::PoseRead::RoundSide.key(),
+                        geom_brep::PoseRead::RoundSide.erased(),
                         geom_core::Sign::Negative,
                     ),
                 ] {

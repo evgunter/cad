@@ -12,58 +12,8 @@ and says how the change was verified.
 
 ## 2. Verification
 
-**Verify your change once, whichever way is faster, locally or on CI**
-(Ev, 2026-12-23). Count the wait for a runner. Say which you did, and
-never report a local run as a CI result.
-
-- **A local run stands in for CI** when it covers what the gate would
-  have run: the checks of the lint job, and the tests that your change
-  selects. List in the PR body what ran and on which head. Once it is
-  green, report the PR as ready to merge, and do not wait for the hosted
-  run as well.
-- **If you leave it to CI**, wait for `gate ok`, the one check to wait
-  for, and do not run the same tests locally too. A quick run while you
-  edit, or to reproduce a failure, is fine.
-
-**The gate is sized for latency, and the nightly holds the rest.** So
-the gate runs what your diff is likely to break, and a green PR is not a
-green nightly.
-
-| Where | What runs |
-|---|---|
-| the gate, `ci.yml` | over the crates that your diff touches (all of them, for a workspace-level diff): the suite at the default ε without the slow set, and lint (fmt, clippy with all features, `scripts/gates/`, rustdoc on the workspace). Then the slow tests that your diff names, or whose file, or a data file that they name, it edits (one that only your `src` change moves waits for the nightly), the 1e-6 and 1e-12 rows of the ε-sensitive crates and test files that it touches, and the rows whose subject it touches (viewer, Python, demos, tools and the like) |
-| `closure.yml`, outside the gate | the same suite over the crates that depend on those |
-| `nightly.yml` | everything: all ε rows, k-lint, renders, rustdoc on every root, wasm32 |
-
-The `change filter` job's log says what a run selected.
-
-- **Do not wait for `closure`.** If it is already red when you merge,
-  read it. A red that your change caused is yours to fix first. One that
-  is red on main too is not. A red that comes after your merge is filed
-  for you, and is yours if your change caused it.
-- **Run more where you expect it to find something**: a slow test,
-  another ε row (`CAD_TOLERANCE_EPS=1e-12`) or a demo that bears on your
-  change. `cargo nextest run -p <crate>` includes the slow set. On
-  hosted CI use the one-job `probe.yml` and not `ci.yml`, which picks
-  its scope from the diff and takes many of the account's runners:
-
-  ```
-  gh workflow run probe.yml --ref <branch> -f package=<pkg> [-f filter='<nextest expr>'] [-f eps=1e-12] [-f slow=true]
-  ```
-- **A red nightly is a red main, and the orchestrator owns it.** Report
-  it to your orchestrator, who assigns the fix.
-- **A fast-set test costs under 0.25 s**, run alone and scaled to the
-  median hosted runner. One that you add or edit and that costs 0.25 s
-  or more goes into the `ci` filter of `.config/nextest.toml` in the
-  same PR. A slow test still runs on each PR that edits its file, and
-  every night. The gate fails any fast test of 1 s or more. One that
-  drifts past 0.25 s on main is the orchestrator's to move.
-- **A draft PR does not run the gate.** Mark it ready when you want it
-  gated. In mindful and busy mode (`python3 scripts/ci-busy.py status`,
-  on a current main) keep it in draft until its review is in and its
-  fixes are pushed. In busy mode `closure` does not run, so a local run
-  also takes the tests of the dependents that your change could reach.
-  Do it in a cloud session of your own, where it holds up nothing else.
+**Before you verify a change or merge one, read
+`docs/prompts/ci-and-merging.md`.** CI is a tool, not a ritual.
 
 **When you run locally:**
 

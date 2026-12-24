@@ -1111,6 +1111,7 @@ pub fn import_step(
                     StepImportError::Instance {
                         solid: spec.id,
                         source: Box::new(source),
+                        file,
                     }
                 })?;
                 // The A7 record, minted where the instance is: `index`

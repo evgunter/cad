@@ -2,8 +2,9 @@
 id: an-interval-pencil-cut-toward-a-ruling-escalates-a-minted-edges-parameter-span
 kind: issue
 title: At Interval a pencil (cylinder under a coaxial frustum) cut toward a ruling does not split: a minted edge's parameter span escalates at interval_span_forward, where the f64 body builds
-status: open
+status: closed
 opened: 2026-11-30
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -71,3 +72,7 @@ old per-arc rule decided its quarter turn on `|sin| − |cos|` of the arc's
 middle, which a cut toward a ruling can leave straddling at `Interval`,
 and a straddle hulls both seams; that the escalated span was this
 hull was not proved. This row's owner closes it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 9138 fixed it: the cut `(1.0, 0.4, 0.0)` splits at `Interval`. `a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose` asks that leg like the other cuts, with no exception left.

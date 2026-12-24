@@ -4,7 +4,7 @@ kind: issue
 title: pncad-py — seven more refusal doors project their payload through a positional tuple of six or more Py<PyAny> slots
 status: open
 opened: 2026-12-05
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -54,3 +54,5 @@ transposition is still possible but each arm is short enough to read:
 `hit_test_fields` (`pick.rs`), `product_fields` (`assembly.rs`),
 `fault_err`, `mc_err` (`analysis.rs`), `range_err` (`range.rs`).
 Fold them in where a fix to a wide door touches the same file.
+
+- 2026-12-24, tracker clean-up: P4, from P3: it improves the code or its own guards, and no caller meets it.

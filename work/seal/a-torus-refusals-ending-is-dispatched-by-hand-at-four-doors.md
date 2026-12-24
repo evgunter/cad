@@ -2,8 +2,9 @@
 id: a-torus-refusals-ending-is-dispatched-by-hand-at-four-doors
 kind: issue
 title: topo: a TorusRefusal's verdict is dispatched to its ending by hand at four doors
-status: open
+status: closed
 opened: 2026-11-09
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -25,3 +26,7 @@ The four target error types differ, so no one helper serves them as they stand.
 ## Shape
 
 One reading of a refusal, `(convention, Result<Refused, Indeterminate>)`, that each door ends in its own type. Alternatively, the Boolean's two doors share `off_ring_torus` once `FrameError` carries the face. Decide which before folding.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The refusal is gone: a torus surface holds a minted `geom::RingTorus`, so no door meets an off-ring torus, and `TorusRefusal`, `DegenerateTorus` and `off_ring_torus` have no hit in the workspace.

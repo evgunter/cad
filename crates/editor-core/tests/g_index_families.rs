@@ -547,7 +547,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
     assert_eq!(
         last,
         Some((
-            sweep::ExtrusionRead::NormalComponent.key(),
+            sweep::ExtrusionRead::NormalComponent.erased(),
             geom_core::Sign::Zero
         )),
         "the family's refusal holds the member's record: {record:?}"

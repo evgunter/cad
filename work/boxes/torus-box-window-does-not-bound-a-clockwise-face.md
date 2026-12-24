@@ -2,8 +2,9 @@
 id: torus-box-window-does-not-bound-a-clockwise-face
 kind: issue
 title: The torus box window is orientation-blind: it bounds the patch a loop encloses, not the face, so it does not bound a clockwise-wound face's region
-status: open
+status: closed
 opened: 2026-10-18
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -55,3 +56,7 @@ rectangle exactly and so is as blind to the side as before.
 Unchanged in substance. The window walk is `topo::cover`'s
 (`TorusChartWindow`, `torus_chart_window`), read by the face cover's
 torus arm, and is as blind to the side as before.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The window now reads the side. `crates/topo/src/cover.rs` reads the loop's signed chart area against the face's sense (`is_bounded_side`) and gives the complement no rectangle, which is the fix this row describes. `torus_wall_clockwise` is one of the rows in that file's tests.

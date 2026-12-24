@@ -500,7 +500,7 @@ fn r2_collinear_walls_should_discharge_side_planes_cosurface() {
                 ev
             },
         );
-        let mut rows: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+        let mut rows: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
         for s in geom_core::k_stats::take_samples() {
             let e = rows.entry(s.predicate).or_default();
             match s.outcome {

@@ -1,7 +1,7 @@
 ---
 id: a-step-given-pairs-and-re-charting-its-operand-reads-them-by-the-keys-the-re-chart-moved
 kind: issue
-title: A boolean given glued pairs that also re-charts an operand's sphere shell reads the declared faces by keys the re-chart may have moved
+title: A boolean given glued pairs that also cuts a sphere face in reads the declared faces by their pre-cut keys, so the piece the cut mints is undeclared
 status: open
 opened: 2026-11-23
 priority: P2
@@ -78,3 +78,5 @@ record on a sphere face that the same op cuts in.
 ## Evidence (2026-11-23, `orbit/one-sphere-escape-cut`)
 
 That branch retires the re-chart, so the first two arms above go: no shell is carved out and grafted back under new keys, and no key is kept at a turned place. The re-entry now runs on operands that only the cut-ins changed (`apply_cut_ins`). A declared face that a cut divides keeps its key on one piece, and the cut mints the other piece under a new key that no declaration names. Whether a step is ever given a pair on a face its own scan cuts is still unmeasured, so the row stays open on that arm. The pin is renamed `a_verdict_on_a_cut_member_face_reaches_the_next_step` (`crates/sweep/tests/the_nary_door_reads_a_cut_in_accumulation_through_its_pieces.rs`); its step now cuts the crossing ball in, and it still refuses `CoincidentShell` given the judgement's verdict.
+
+- 2026-12-24 — retitled to the arm that stands. The re-chart is gone from the code (`apply_recuts` and `Recuts::rechart` match nowhere); the re-entry (`Pass::CutIn`) still hands `decls` on unchanged. `a-re-cut-booleans-verdicts-keep-the-re-cut-keys-its-rows-are-respelled-off` is the output side of the same division rows. (Tracker clean-up)

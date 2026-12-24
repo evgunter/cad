@@ -1,9 +1,11 @@
 ---
 id: the-pick-fuzzer-expects-no-ambiguous-pick-at-coarse-eps
 kind: issue
-title: The pick fuzzer expects no Ambiguous pick, and at eps 1e-6 a seed aims within the band of an edge
+title: Two pick fuzzers expect no Ambiguous pick, and at eps 1e-6 a seed aims within the band of an edge
 status: open
 opened: 2026-12-21
+priority: P2
+cost: E
 ---
 
 Found on PR 9696's gate (`boxfinish/drive-totals`, head `7c01f409`),
@@ -29,3 +31,7 @@ to land in an edge's band.
 the brute force's face, within the band, as agreement (or counts it as
 a stated outcome), and this seed is pinned as a deterministic row
 beside the change.
+
+## Merged from `the-cursor-sweep-reds-on-a-cursor-over-an-edge-at-eps-1e-6` (2026-12-24, tracker clean-up)
+
+`viewer::all review_gui2_r2::cursors_across_the_pane_never_disagree_with_the_id_map` (`crates/viewer/tests/review_gui2_r2.rs`) unwraps its pick with `.expect("no refusal")`. At `CAD_TOLERANCE_EPS=1e-6 CAD_FUZZ_SEED=0xf14c4e403a69151a` (effort 1; run 47724856629) a cursor's ray meets a slab beside the vertical edge at x = 0.03, y = 0.02, and answers `Ambiguous` with the two lateral faces there, 9e-6 apart along the ray. It was not replayed. The sweep takes `Ambiguous` as a stated answer in the same change, with this cursor pinned as a deterministic row.

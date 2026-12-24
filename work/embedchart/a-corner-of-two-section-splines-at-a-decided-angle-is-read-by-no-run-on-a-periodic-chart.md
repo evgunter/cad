@@ -1,10 +1,12 @@
 ---
 id: a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart
 kind: issue
-title: A periodic chart's corner of two section splines at a decided angle is read by no run: a spline's row has no form past the vertex, so it is not read alone either
+title: A corner of two section curves, neither held on a chart axis, has no reading whose zero stops at the vertex, so two valid bodies refuse Departure
 status: open
 opened: 2026-12-23
-refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator, a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading]
+priority: P2
+cost: M
+refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator]
 ---
 
 ## Finding
@@ -42,7 +44,8 @@ Nothing measured was freed.
 
 That row's fix reads such a corner a second time over the axis the next edge
 is held on. Neither edge here is a coordinate line, so it does not reach this
-one; what is left is `a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`.
+one; what is left is `a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading`,
+merged below.
 
 ## What a fix needs
 
@@ -50,3 +53,20 @@ A second reading of this corner, or a separator, first. Then the lean gate can g
 run's zero turns there and the face is over a straight angle) and measure
 the cost of a corner that is `Local` at every depth where it is `Structural`
 today.
+
+## Merged from `a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading` (2026-12-24)
+
+The second reading that is missing. Where a face turns off a shared section at
+an obtuse corner, the curve reading takes the two edges as one run, so its
+zero is past the vertex along the next edge. A partner that runs straight on
+has its zero past the vertex too, and no separator holds both.
+`across_the_line` (`crates/topo/src/injective.rs`) gives a second reading over
+the axis that the next edge is held on, where the zero stops at the vertex. It
+needs a coordinate line, and a second section or a spiric is none.
+
+With the corner above read as well (a scratch build), the pairs that stop
+there are the tilted rod through a rim (∪, cylinders `8v3` and `11v1` at 10v1)
+and the rim crossing (sphere `3v5` and cylinder `4v1` at 10v1).
+
+One way: a chart sheared so that the next edge has no width. Whether the
+graph's signs survive the shear is not looked at.

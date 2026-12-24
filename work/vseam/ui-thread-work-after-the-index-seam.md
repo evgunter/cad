@@ -132,8 +132,8 @@ of frozen window recorded above.
 
 The gather on the refused-A5-gate path went with it: the fit request's
 `FitSubject::Ungathered` arm names the pair and the WORKER gathers.
-`refused-a5-gate-eats-the-body-the-fit-then-regathers` still owns the
-double gather itself; what is settled here is only where it runs.
+The double gather itself is moot now that nothing at rest refuses
+(`refused-a5-gate-eats-the-body-the-fit-then-regathers`, closed).
 
 ### (2) is the BIGGEST of the three, by an order of magnitude — still open
 
@@ -279,3 +279,7 @@ measurement names, an incremental `SceneMesh` instead of a full
 rebuild, has to be decided before anything is built, so `design` is
 set. AUTHOR's fourth hit (the range probe's synchronous evaluation)
 stays on this row.
+
+## 2026-12-24 — two entries above are gone (tracker clean-up)
+
+`evalseam::evaluate_beside` no longer exists: the boolean door evaluates nothing, and the range search runs behind its own seam (`RangeService`). The refused-gate re-gather is gone too, since `DocSession::landed_body` is a plain read of the landing.

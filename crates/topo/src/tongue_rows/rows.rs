@@ -618,8 +618,8 @@ fn the_pair_read_but(
         };
     }
     let built = built.expect("a build that does not panic returns its body");
-    let geometric = match crate::test_support::geometric_but(&built.body, tol(), expected) {
-        Ok(geometric) => geometric,
+    let (geometric, near) = match geometric_but_self_near(&built.body, expected) {
+        Ok(read) => read,
         // An edge shorter than the band never clears a face it leaves
         // along, so a scaffold's edges refuse against their faces too.
         Err(errors)
@@ -642,17 +642,31 @@ fn the_pair_read_but(
         Err(errors) => panic!("tier 3 finds what the row expects or a scaffold: {errors:?}"),
     };
     let pair = vec![built.faces["A"], built.faces["B"]];
-    Ok(crate::clearance::embedded(
-        &geometric,
-        pair,
-        Band::linear(tol()).unwrap(),
-        budgets(),
-    ))
+    let report =
+        crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets());
+    assert!(
+        near.is_empty() || !matches!(report.verdict, Embedding::Embedded),
+        "{SCALAR}: embedded, and tier 3 refuses it: {near:?}"
+    );
+    Ok(report)
+}
+
+/// Tier 3's facts on `body`, with what its self-meeting arm finds: a
+/// far corner within the band of `A` stands so over an edge of an end
+/// wall it is a corner of, and that arm refuses it before the door is
+/// asked ([`crate::validate::ConstructionFacts::geometric_but_self_near_and`]),
+/// `also` being what else it finds.
+fn geometric_but_self_near(
+    body: &crate::Body<T>,
+    also: impl FnOnce(&[crate::ValidationError]) -> bool,
+) -> Result<(crate::Geometric<'_, T>, Vec<crate::ValidationError>), Vec<crate::ValidationError>> {
+    crate::validate::ConstructionFacts::geometric_but_self_near_and(body, tol(), also)
 }
 
 /// What the verdict door tells the pair `A`, `B` of `built`, which builds.
 fn the_pair_asked(built: &Built) -> crate::clearance::EmbeddingReport {
-    let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the body");
+    let (geometric, _) =
+        geometric_but_self_near(&built.body, <[_]>::is_empty).expect("tier 3 passes the body");
     let pair = vec![built.faces["A"], built.faces["B"]];
     crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets())
 }

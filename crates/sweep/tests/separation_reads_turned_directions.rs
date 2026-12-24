@@ -44,7 +44,7 @@ fn cube() -> Body<f64> {
 fn axis(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
     UnitVec3::new(
         Vec3::new(x, y, z),
-        "test_axis",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Band::linear(tol()).unwrap(),
     )
     .unwrap()

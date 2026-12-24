@@ -43,3 +43,16 @@ arc that meet there: the face's sector between the two edges'
 tangents, with the arc's curvature on the side it bends. The tangent
 cone reading (`FaceSector::tangent`) may carry it. Pin it with a line
 crossing an arc inside one planar face of a solid, tied.
+
+## A test owed when this builds
+
+`face_face_touch::the_void_and_material_pinches_read_alike_at_every_pose`
+(`crates/sweep/tests/face_face_touch.rs`) lost an assertion where main came
+into the gate, since the bridge handed its record does not build here. On
+main the row builds the bridged rod with the touch recorded, asks the census
+of that body less its face–face record, and holds it to exactly one
+`UnrecordedContact` of a `FaceFaceTangent`, the tangent line. It asks so
+at three poses: scale 1e-2 at the origin, scale 1e2 at the origin, and scale
+1 five hundred units off. The gate's row reads the refusal at the bridge's
+finish and the bore, at the same three. Once the bridge builds, the
+assertion comes back at all three.

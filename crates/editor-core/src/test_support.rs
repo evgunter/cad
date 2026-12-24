@@ -241,6 +241,15 @@ pub fn stored_reading(
                     .collect();
                 crate::edit::source_into(&mut doc.borrow_mut(), crate::BodyRead { read, at })
             }
+            crate::Operand::Pose2(def) => {
+                let Ok(lowered) = def.try_map(&mut |_, f| {
+                    Ok::<_, core::convert::Infallible>(
+                        crate::edit::lower_slot_into(&mut doc.borrow_mut(), f)
+                            .expect("a line's number lowers as given"),
+                    )
+                });
+                crate::edit::line_into(&mut doc.borrow_mut(), lowered)
+            }
             crate::Operand::Pose(def) => {
                 let lowered = def
                     .try_map(
@@ -291,7 +300,7 @@ pub fn as_written(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> crate::Autho
     let lost = doc.written_would_not_reproduce();
     // Written expands each anonymous definition, so a lost variable is
     // read through the definitions the node's slots reach as well.
-    let mut reached: Vec<crate::VarId> = node.exprs().into_iter().copied().collect();
+    let mut reached: Vec<crate::VarId> = doc.node_exprs(node).into_iter().copied().collect();
     let mut at = 0;
     while let Some(&var) = reached.get(at) {
         if doc.var_name(var).is_none() {

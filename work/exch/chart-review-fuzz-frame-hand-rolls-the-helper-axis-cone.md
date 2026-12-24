@@ -2,8 +2,9 @@
 id: chart-review-fuzz-frame-hand-rolls-the-helper-axis-cone
 kind: issue
 title: chart_review_fuzz's frame() hand-rolls the |x| < 0.9 helper-axis cone instead of calling Vec3::orthonormal_basis
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -38,3 +39,7 @@ The sibling sites of this shape are two helpers in
 **Confidence**: sure (the helper reads as quoted).
 
 **Verdict:**
+
+## Closed (2026-12-24, tracker clean-up): merged into `geom-curve-test-frames-hand-roll-the-helper-axis-cone`
+
+The same hand-rolled basis in one more test file, which that row already names.

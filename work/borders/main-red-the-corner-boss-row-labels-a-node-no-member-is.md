@@ -2,8 +2,9 @@
 id: main-red-the-corner-boss-row-labels-a-node-no-member-is
 kind: issue
 title: Main red: emit_union_borders' corner-boss row panics labelling a name whose node is no member, since D′3
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-24
 ---
 
 
@@ -18,3 +19,7 @@ The row came in with PR 5753 (`0077a3492f`). D′3 (#5636) merged after it, and 
 ## Slate triage
 
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). it is BORDERS' ground (emit_union_borders' corner-boss row); id and body unchanged. (CLEAVE orchestrator)
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+A duplicate of `main-red-the-corner-boss-log-test-panics-on-an-unlabelled-node`, fixed by PR 5820: `edge_label` in `crates/editor-core/tests/emit_union_borders.rs` looks a member up through `doc.defined_by` and falls back to the holder, so it no longer indexes `labels` by a node no member is.

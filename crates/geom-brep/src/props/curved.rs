@@ -1378,7 +1378,7 @@ fn require_zero<N: geom_core::decision::Names, T: Decide>(
 ) -> Result<(), PropsError> {
     match classify_as(name, margin, band, premise.check())? {
         Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => Err(premise.refusal(name.predicate())),
+        Sign::Positive | Sign::Negative => Err(premise.refusal(name.predicate().name())),
     }
 }
 
@@ -4816,7 +4816,7 @@ fn require_solid_angle_as<N: geom_core::decision::Names, T: Decide>(
     )? {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop {
-            what: name.predicate(),
+            what: name.predicate().name(),
         }),
     }
 }
@@ -5050,7 +5050,7 @@ fn require_on_loop<N: geom_core::decision::Names, T: Decide>(
     match classify_as(name, margin, band, PropsCheck::Inventory)? {
         Sign::Zero => Ok(()),
         Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop {
-            what: name.predicate(),
+            what: name.predicate().name(),
         }),
     }
 }
@@ -6115,7 +6115,7 @@ fn require_span_within_period<N: geom_core::decision::Names, T: Decide, R: TurnR
     };
     let extent = Extent::forward(forward, t0, t1, forward_rate, band).map_err(|n| match n {
         NotForward::Undecided(cause) => escalated(N::erase(cause)),
-        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward.predicate()),
+        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward.predicate().name()),
     })?;
     let (rate, rows) = rate(extent);
     if Period::angle()
@@ -6124,7 +6124,7 @@ fn require_span_within_period<N: geom_core::decision::Names, T: Decide, R: TurnR
     {
         Ok(extent)
     } else {
-        Err(refuse(rows.turn().predicate()))
+        Err(refuse(rows.turn().predicate().name()))
     }
 }
 

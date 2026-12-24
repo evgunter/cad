@@ -1,7 +1,7 @@
 ---
 id: a-splines-rate-over-a-span-is-read-off-its-control-points-where-they-stand
 kind: issue
-title: A spline's derivative over an interval at a generic scalar is read off its control points where they stand, so far out a near run's piece of one keeps its cover's run-on
+title: A spline's derivative over an interval at a generic scalar is loose in its knot spacing and its distance out, so a near run seldom certifies a piece's rate
 status: open
 opened: 2026-12-23
 priority: P3
@@ -35,6 +35,12 @@ with the curve, but it is a door of the `Interval` curve alone and the near
 run is generic in its scalar. Every shipped caller of `NearRun::of` reads
 at `Interval`.
 
-**Done when** the spline case of
-`an_edge_is_parted_from_its_own_curve_run_on_however_far_out` runs as far
-out as the ellipse's.
+**What is left (2026-12-24, PR 10420).** A piece whose rate does not certify
+is held by its reach from its own two ends as well, so the low end no longer
+reads zero: the one-span and the five-span spline are parted ten thousand units
+out in 22 and 31 cuts, and splines of 60 and 400 spans a hundred units out in 16
+and 26. The loose rate is a cost alone now: such a piece's cover is walked
+three times more.
+
+**Done when** `runs_along` certifies the rate of a spline's piece as long as
+half a knot spacing that runs one way, at any distance out.

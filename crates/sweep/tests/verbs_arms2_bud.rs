@@ -435,7 +435,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
             };
             assert_eq!(
                 margin.predicate,
-                sweep::blend::BlendDecision::SupportCoaxiality.key()
+                sweep::blend::BlendDecision::SupportCoaxiality.erased()
             );
             assert_eq!(
                 margin.sign,

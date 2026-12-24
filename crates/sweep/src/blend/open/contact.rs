@@ -203,13 +203,7 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
                     crate::blend::arms::frame_along(center, tau, frame.u_ref(), band)
                         .map_err(crate::blend::carrier_frame_refused(l.blend_site(), at))?;
                 let circle = Curve3::Circle(geom::Circle::new(circle_frame, radius.size()));
-                per_end.push(if c == 0 {
-                    circle
-                        .reversed()
-                        .ok_or_else(|| unbuilt_geometry(at, "a contact band's end arc"))?
-                } else {
-                    circle
-                });
+                per_end.push(if c == 0 { circle.reversed() } else { circle });
             }
             let Ok(per_end) = <[Curve3<T>; 2]>::try_from(per_end) else {
                 unreachable!("one arc per end of two")

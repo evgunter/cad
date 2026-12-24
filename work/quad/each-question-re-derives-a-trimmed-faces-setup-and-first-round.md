@@ -27,7 +27,7 @@ calls, from validate's volume sign.
 No budget refuses a first reading, so what bounds a body's repeated
 readings is the number of questions asked of it, and only that.
 
-`work/quad/the-rectangle-lanes-re-derive-their-area-pass-on-every-window-entry.md`
+`work/perf/quadrature-setup-is-re-derived-per-round-window.md`
 is the same waste one level down, between the windows of one question.
 
 ## Owed

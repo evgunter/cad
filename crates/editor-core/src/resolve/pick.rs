@@ -895,10 +895,10 @@ impl crate::spoken::Say for RimNameFault {
             ),
             Self::Stale { node, body } => say!(
                 f,
-                "rim names: a drawn edge of ",
+                format_args!("rim names: a drawn edge of body {body} of "),
                 by.node(*node),
                 format_args!(
-                    " body {body} is not in the body this evaluation \
+                    " is not in the body this evaluation \
                  holds — the pick was built against an earlier evaluation; rebuild it against \
                  this one"
                 )

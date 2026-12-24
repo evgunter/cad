@@ -409,6 +409,25 @@ jobs:
             echo "::error title=teapot wall 3 reversed::red at eps$red"
             exit 1
           fi
+      # The rim-tangent loft's joins with the Klein bulb stop on readings
+      # near the band, which is ε's (the union has another stop at 1e-12);
+      # the suite step runs these rows at the default ε only.
+      - name: the rim-tangent loft at the other ε rows
+        if: '!cancelled() && matrix.row == ''release-default'''
+        run: |
+          set -uo pipefail
+          cd demos/tour
+          red=""
+          for eps in 1e-6 1e-12; do
+            echo "== the rim-tangent loft's rows at eps = $eps"
+            CAD_TOLERANCE_EPS=$eps cargo nextest run --release --no-fail-fast \
+              -E 'test(=rim_tangent_loft::the_bulb_and_the_loft_stop_at_the_tangent_rim) | test(=rim_tangent_loft::the_bulb_less_the_loft_stops_past_the_rim) | test(=rim_tangent_loft::the_loft_is_valid_meshes_and_round_trips)' \
+              || red="$red $eps"
+          done
+          if [ -n "$red" ]; then
+            echo "::error title=rim-tangent loft::red at eps$red"
+            exit 1
+          fi
       - name: the tour die corpus is regenerable byte-for-byte
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |
@@ -1190,6 +1209,15 @@ jobs:
       - name: freecad import check (validity, counts, volume)
         run: REQUIRE_FREECAD=1 FREECADCMD="$HOME/freecad-appimage/squashfs-root/usr/bin/freecadcmd" scripts/check_step.sh
 
+  font-readers:
+    name: font readers
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    uses: ./.github/workflows/font-readers.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ inputs.ref || github.sha }}
   interval:
     name: interval
     needs: gate
@@ -1348,7 +1376,7 @@ jobs:
     runs-on: ubuntu-latest
     # Every test row, so the tag is written once each has finished; ci-latency
     # is the per-PR gate's latency alarm, not a row of the nightly's own.
-    needs: [gate, watertight, viewer-toolkit, rebuild-latency, criterion, rustdoc-roots, gate-selftests, any-first-mutant, full-suite-build, topo-scalpel, full-suite, full-suite-coverage, all-features, k-lint, python, topo-release, step-import, interval, renders]
+    needs: [gate, watertight, viewer-toolkit, rebuild-latency, criterion, rustdoc-roots, gate-selftests, any-first-mutant, full-suite-build, topo-scalpel, full-suite, full-suite-coverage, all-features, k-lint, python, topo-release, step-import, font-readers, interval, renders]
     if: ${{ !cancelled() && needs.gate.outputs.run == 'true' && inputs.ref == '' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: write

@@ -2,10 +2,11 @@
 id: a-pick-oracle-sweep-seed-draws-no-ray-that-hits-the-cube
 kind: issue
 title: The pick-face exact-oracle sweep has seeds whose 120 rays all miss the cube, and its anti-vacuity assert fails red
-status: open
+status: closed
 opened: 2026-10-12
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -45,3 +46,7 @@ of the rays at the cube (a direction from the origin to a point of the
 cube), or keep drawing until it has a fixed number of hits within a
 draw budget. Then this seed passes, and the anti-vacuity assert can no
 longer fail by chance.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`review_gui1_r1::random_integer_rays_match_the_exact_oracle` now plants its first ray through the cube's centre (`d = o.map(|c| 1 - 2 * c)`), so every seed has a hit and the anti-vacuity assert cannot fail on a draw.

@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-17
 priority: P3
 cost: E
-refs: [exits-behind-the-lens-once-its-pencil-reads-it]
+refs: [a-vertex-alone-pair-both-read-on-through-the-vertex-refuses, the-bare-embedding-question-is-asked-without-the-bodys-point-ties]
 ---
 
 

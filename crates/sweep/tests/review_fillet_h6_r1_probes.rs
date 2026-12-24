@@ -42,8 +42,7 @@ fn cap_rim_descriptions(built: &Extruded<f64>) -> Vec<EdgeDescription<f64>> {
 
 /// The worst admitted obliquity on the tightest admitted rim: every
 /// cap rim is the faces' corner. At K = 10 a rim levered at its own
-/// length would read in band at `f = 1.002` (9.97ε); run with
-/// `CAD_AMBIGUITY_K=1.1` it would read smooth. The cap rim's
+/// length would read in band at `f = 1.002` (9.97ε). The cap rim's
 /// `SliverRim` and at-rest `MaterialPairing` arms this row reached
 /// then have no row now
 /// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
@@ -138,7 +137,7 @@ fn revolve_refuses_an_in_band_second_order_at_the_door() {
     match revolve(&profile, axis, Revolution::Full, tol) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some(geom_brep::WedgeRead::SecondOrder.key()),
+            Some(geom_brep::WedgeRead::SecondOrder.erased()),
             "the refusal must name the must-carry rule's metered predicate",
         ),
         Err(other) => panic!("the in-band latitude join must refuse as a sliver JOIN: {other:?}"),

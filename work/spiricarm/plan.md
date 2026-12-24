@@ -11,7 +11,8 @@ they work on different functions of it
 
 ## The slate
 
-**20 budget points** of dispatchable work against a ceiling of 30, in 8 rows (2026-10-27).
+**24 budget points** in the rows below. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost | title |
 |---|---|---|---|
@@ -67,20 +68,18 @@ they work on different functions of it
 
 ### The slate
 
-**13 budget points** of dispatchable work against a ceiling of 30, in 6 rows (2026-10-27).
+**7 budget points** in the rows below. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P2 | `a-cone-face-whose-rings-leave-or-overlap-its-region-measures-silently` | H | A cone face whose rings leave, straddle or overlap its region, or whose loop crosses itself between vertices, measures a wrong area silently |
-| P2 | `cone-holes-outside-their-face-are-subtracted-silently` | M | A cone face's hole outside the loops that bound it is subtracted silently, not refused |
-| P3 | `frame-read-off-ellipse-fields-in-curved-props` | E | props/curved.rs spells an ellipse's semi-axis frame from Curve3::Ellipse's fields instead of Conic::semi_axis_vectors |
+| P3 | `props-cone-region-guards-retire-onto-the-region-arm` | M | props' cone and cylinder region guards retire onto tier 3's region arm, and the closed-form lanes say what they compute otherwise |
 | P3 | `props-cone-ellipse-elevation-over-reads-a-section-ellipse-by-twenty-fold` | M | props_cone_ellipse_on_cone bounds a plane × cone section ellipse's elevation 9–21× above its measured miss, so a half of a scale-100 frustum split refuses tier 3 at ε = 1e-12 |
-| P3 | `props-reads-a-cone-points-slant-by-its-own-spelling` | E | props reads a cone point's chart v (its slant) by its own spelling, beside geom's chart reading |
 | P4 | `cone-apex-loop-beside-a-winding-rim-refuses-a-region-it-bounds` | E | A cone face with a loop through the apex and a rim that winds the axis refuses, though it bounds one region |
 
 ### Order
 
-`a-cone-face-whose-rings-leave-or-overlap-its-region-measures-silently` and `cone-holes-outside-their-face-are-subtracted-silently` are one question: what region a cone face's loops bound. They take one unit, with `cone-apex-loop-beside-a-winding-rim-refuses-a-region-it-bounds` as its third case. The section-ellipse rows (`props-cone-ellipse-elevation-over-reads-…`, `frame-read-off-ellipse-fields-in-curved-props`) share `require_cone_ellipse` and batch together. `props-reads-a-cone-points-slant-by-its-own-spelling` waits on PCERT's question of what a cone point's v is (`work/pcert/the-projected-image-inverts-chart-points-by-a-second-spelling.md`).
+`props-cone-region-guards-retire-onto-the-region-arm` asks what region a cone face's loops bound, and takes one unit with `cone-apex-loop-beside-a-winding-rim-refuses-a-region-it-bounds` as its third case. `props-cone-ellipse-elevation-over-reads-…` stands alone. How props reads a cone point's v is PCERT's `a-cone-points-v-is-read-off-its-height-in-props-and-replace-face`.
 
 NEARPOINT's `a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever` edits `cone_face_closed_form` too. Whichever program reaches that function second brings the other's change in first.
 

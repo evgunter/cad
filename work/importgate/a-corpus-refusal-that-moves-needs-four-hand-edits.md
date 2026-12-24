@@ -5,6 +5,7 @@ title: step-import: a corpus refusal that moves is re-pinned by hand in four pla
 status: open
 opened: 2026-11-23
 priority: P3
+cost: M
 ---
 
 ## What

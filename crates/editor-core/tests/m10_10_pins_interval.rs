@@ -160,7 +160,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
 
 /// The plate's per-predicate split at the nominal
 /// (`m10_8_harness::split_at_the_nominal`).
-fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u64; 2]> {
+fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
     let doc = crate::m10_7_plate::plate(5.0e-5, 1.0e-5, tol).0;
     crate::m10_8_harness::split_at_the_nominal(&doc, rules, tol)
 }
@@ -226,19 +226,19 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     let tol = Tol::witness();
     let off = split_at_the_nominal(SymRules::without_the_algebra(), tol);
     let on = split_at_the_nominal(SymRules::shipped(), tol);
-    let row = |t: &BTreeMap<&'static str, [u64; 2]>, p: &str| {
-        t.get(p)
+    let row = |t: &BTreeMap<geom_core::Predicate, [u64; 2]>, p: geom_core::Predicate| {
+        t.get(&p)
             .copied()
             .unwrap_or_else(|| panic!("no {p} decisions"))
     };
     // The `_1`/`_2` slots are the surface pair's key order, not the
     // plate's against the cylinder's, so the pair is read as one sum.
-    let pair = |t: &BTreeMap<&'static str, [u64; 2]>, slots: [CertifyRead; 2]| {
-        let [a, b] = slots.map(|slot| row(t, slot.key()));
+    let pair = |t: &BTreeMap<geom_core::Predicate, [u64; 2]>, slots: [CertifyRead; 2]| {
+        let [a, b] = slots.map(|slot| row(t, slot.erased()));
         core::array::from_fn::<u64, 2, _>(|i| a[i] + b[i])
     };
     // The split with the algebra off.
-    assert_eq!(row(&off, CertifyRead::MappedSource.key()), [196, 56]);
+    assert_eq!(row(&off, CertifyRead::MappedSource.erased()), [196, 56]);
     // Sixteen of the cylinder's are theorems of the plain form: a vertex
     // is its centre plus the stored radius along its radial, so its gap
     // from the wall has the zero polynomial for a numerator.
@@ -257,12 +257,12 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
         [32, 8]
     );
     assert_eq!(
-        row(&off, geom_brep::EnvelopeRead::MapResidual.key()),
+        row(&off, geom_brep::EnvelopeRead::MapResidual.erased()),
         [0, 36]
     );
     // The algebra on.
     assert_eq!(
-        row(&on, CertifyRead::MappedSource.key()),
+        row(&on, CertifyRead::MappedSource.erased()),
         [252, 0],
         "rule D meets the pushforward and the carrier at every sample, and the rim at a \
          vertex is the authored radius along its radial, so every one is a THEOREM"
@@ -284,7 +284,7 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
         "both residuals at the strut witness, the cylinder's by rule D with A/B: THEOREMS"
     );
     assert_eq!(
-        row(&on, geom_brep::EnvelopeRead::MapResidual.key()),
+        row(&on, geom_brep::EnvelopeRead::MapResidual.erased()),
         [36, 0],
         "the chart's phase `atan2(0, r/r)` folds to the zero form (A1) and `cos π` \
          on the negative frame to −1; the rim gap's numerator is the zero polynomial, so \
@@ -292,13 +292,13 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     );
     for table in [&off, &on] {
         assert!(
-            !table.contains_key(profile::Gate::LineSpan.key()),
+            !table.contains_key(&profile::Gate::LineSpan.erased()),
             "the plate's only `profile::Gate::LineSpan` decisions were its rectangle's four corners, two \
              a corner; validation takes an adjacent line pair's shared vertex by construction \
              (`profile::seg`'s `line_line`), so none is asked: {table:?}"
         );
     }
-    for (p, before) in &off {
+    for (&p, before) in &off {
         let after = row(&on, p);
         assert!(
             after[0] >= before[0],
@@ -372,7 +372,8 @@ fn m10_10_the_plate_needs_no_door() {
 /// margin once and the replay's enclosure of `AssertionRead::Bound` IS the true
 /// range: a shade under the flip nothing is over the band, and past it
 /// `AssertionRead::Bound` alone is, with its enclosure's lower end the true
-/// one.
+/// one. Past it is by more than ε: the claim holds up to there
+/// (DESIGN `[verdicts.bound]`), which at ε = 1e-6 is past `s = 0.63`.
 #[test]
 fn m10_10_the_plates_ceiling_is_the_flip() {
     let tol = Tol::witness();
@@ -391,7 +392,7 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         // decides nothing the plate returns, so it is not this row's.
         over_band_set(&shapes)
             .into_iter()
-            .filter(|e| e.over > 0 && e.predicate != geom_brep::WithinBandRead::Noise.key())
+            .filter(|e| e.over > 0 && e.predicate != geom_brep::WithinBandRead::Noise.erased())
             .collect::<Vec<_>>()
     };
     // Below the flip by twenty ε of margin: the true margin clears the
@@ -403,14 +404,14 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         "s = {below}: nothing is over the band below the flip: {}",
         crate::m10_8_harness::render_over_band(&set)
     );
-    // Past it: the true margin's lower end is negative, and the
-    // enclosure's is that end.
-    let past = 0.63;
+    // Past it by 3ε or more: the true margin's lower end is past the
+    // band's zero, and the enclosure's is that end.
+    let past = f64::max(0.63, (1.0e-4 + 3.0 * eps) / 1.6e-4);
     let true_lo = 1.0e-4 - 1.6e-4 * past;
     let set = over(past);
     assert_eq!(
         set.iter().map(|e| e.predicate).collect::<Vec<_>>(),
-        [editor_core::AssertionRead::Bound.key()],
+        [editor_core::AssertionRead::Bound.erased()],
         "s = {past}: the web assertion alone is over the band: {}",
         crate::m10_8_harness::render_over_band(&set)
     );
@@ -461,14 +462,13 @@ fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
     let (shapes, _, _) = replay(&doc, &ParamBox::of(&analyzed), SymRules::shipped(), tol);
     let split = crate::m10_8_harness::split(&shapes);
     assert_eq!(
-        split.get(geom_brep::EnvelopeRead::Envelope.key()),
+        split.get(&geom_brep::EnvelopeRead::Envelope.erased()),
         Some(&[16, 0])
     );
     // The walk's branches are definite sign decisions read off the
     // value, deciding each loop's closure joint as it does every other.
-    assert_eq!(split.get("pcurve_fidelity_branch"), None);
     assert_eq!(
-        split.get(topo::PcurveJointRead::Branch.key()),
+        split.get(&topo::PcurveJointRead::Branch.erased()),
         Some(&[0, 34])
     );
 }

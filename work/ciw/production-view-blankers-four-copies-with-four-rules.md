@@ -1,50 +1,37 @@
 ---
 id: production-view-blankers-four-copies-with-four-rules
 kind: issue
-title: Four hand-rolled 'production view' blankers each decide what a test cfg gates by their own rules
+title: Three guards read test-only code by their own rules, and raw_door_census reads nothing after a file's first gated module
 status: open
 opened: 2026-10-19
 priority: P3
 cost: M
 ---
 
+## What remains (cut 2026-12-24, tracker clean-up)
 
-Found by the review of PR 5401 (`encl/kernels-own-type`).
+`test_utils::source::test_only_extents` (`crates/test-utils/src/source.rs`)
+now answers which items of a file a test-only `cfg` gates, each cut at its
+own extent. Three guards still decide it by their own rules:
 
-Four guards each build a "production view" of a Rust file, blanking what
-a test-only `cfg` gates, and each has its own rules for which `cfg`
-counts and how far its item runs:
+- **`crates/profile/tests/raw_door_census.rs`** (`gates_on_test`,
+  `test_module_starts_at`): the one with a hole, below.
+- `crates/topo/src/tier3_tests.rs`, the closure beside
+  `check_4_and_the_rim_route_their_second_order_reading_through_the_one_walk`:
+  the literal `#[cfg(test)]` alone.
+- `crates/topo/src/policy_lane.rs`, `origin_census::production` and its
+  `test_only`: the shared extent under its own reader of the `cfg`.
 
-- `tier3_tests::check_4_and_the_rim_route_their_second_order_reading_through_the_one_walk`,
-  an inline closure (`crates/topo/src/tier3_tests.rs` ~2112): only the
-  literal `#[cfg(test)]` on a `mod`, blanked from the next `{`. A gated
-  `mod name;` has no `{` of its own, so it would blank the next item's
-  body.
-- `without_test_modules` (`crates/topo/src/boolean/offer_rows.rs` ~2393):
-  only `#[cfg(test)] mod name { .. }` blocks.
-- `gates_on_test` plus `test_module_starts_at` and `gated_module_files`
-  (`crates/profile/tests/raw_door_census.rs` ~152): any attribute run
-  that mentions `cfg(` and `test`, with the test region running from the
-  first gated `mod` block to the end of the file.
-- `policy_lane::origin_census::production`
-  (`crates/topo/src/policy_lane.rs`): `cfg(test)` and `cfg(any(..))` over
-  `test`, `feature = "test-support"` and `-testing` features, each gated
-  item, field, variant or arm blanked to its own end.
+`offer_rows.rs`'s `without_test_modules`, the fourth, is gone.
 
-The last of these already uses the shared extent,
-`test_utils::source::attributed_extent` (`crates/test-utils/src/source.rs`,
-added by PR 5401). Its first version scanned a gated field to the next
-`;`/`{` and blanked the next production item silently. The
-`tier3_tests` copy can still do the same through a gated `mod name;`.
+## Merged from `the-raw-door-census-reads-nothing-after-a-files-first-gated-module` (2026-12-24)
 
-The fix: one `test_utils::source` function that answers "this file's
-production view" (which `cfg` is test-only, plus `attributed_extent`),
-and the four guards calling it. `test_only` in `origin_census` is the most
-complete `cfg` reader of the four.
+`test_module_starts_at` takes a file's test region to run from its first
+gated `mod` block to the END OF THE FILE. The review of PR 6985 counted 93
+`src/` files with production code after that point, about 105k lines that
+`no_production_source_writes_a_vertex_table` never reads, and planted a
+writer there that stayed green: `let _ = ProfileLoop::new(v);` after the
+last gated module of `crates/topo/src/census.rs`.
 
-Checked and not a blanker: `euler.rs` ~7724 (`reference_variants` steps
-over a variant's attributes, which is correct) and
-`crates/test-utils/tests/deny_unknown_fields_census.rs` (it reads gated
-declarations like any other, on purpose).
-
-Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+**Owed:** the three call `test_only_extents`, and the planted writer stays
+as a row of the raw-door census.

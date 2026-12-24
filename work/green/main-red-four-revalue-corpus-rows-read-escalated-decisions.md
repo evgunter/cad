@@ -4,6 +4,8 @@ kind: issue
 title: Main red: four revalue_corpus rows (boss_union, plate_param, and each apart) read 18 and 36 escalated decisions against 0
 status: open
 opened: 2026-12-23
+priority: P2
+cost: M
 ---
 
 

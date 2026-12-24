@@ -1,10 +1,11 @@
 ---
 id: an-ellipse-torus-fuzz-seed-draws-a-torus-whose-ring-convention-is-in-band
 kind: issue
-title: The ellipse x torus fuzz row panics on a seed that draws a torus whose ring convention is in band: the door's typed refusal is read as outside its decision
-status: open
+title: The ellipse × torus fuzz row panics at ε 1e-6 on a seed that draws a torus the fixture does not read as a ring
+status: closed
 opened: 2026-11-11
-priority: P2
+closed: 2026-12-24
+priority: P4
 cost: E
 ---
 
@@ -105,3 +106,19 @@ Two more seeds panic the same way (`ring_torus_convention` undecided, margins 6.
 (`door_answer` panics on `TorusRefusal { convention: Ring, verdict:
 Undecided(… predicate: "ring_torus_convention") }`, band `1e-6`), on a
 branch that does not touch the ellipse × torus arm.
+
+## Where it stands (2026-12-24, tracker clean-up)
+
+A ring is now decided where a torus is made (`geom::RingTorus`), so the door has no convention refusal and `door_answer` has none to panic on. The generator still draws the pose: the `millimetre` family's `R − r` goes down to 4e-6, and `conic_oracle::torus` builds through `RingTorus::fixture` at `Tol::witness()`, which panics where the run's band does not read `R − r` positive. That is every such draw at `CAD_TOLERANCE_EPS=1e-6`, and none at the default ε, where all the seeds above now have their ring decided. Read from the code; no seed was replayed.
+
+What is owed: the generator keeps `R − r` past the run's band.
+
+Re-banded P2 → P4: a test's generator goes red on a drawn seed at one ε row, and no answer of the kernel's is involved.
+
+## Merged from `the-torus-rows-door-answer-panics-on-a-ring-torus-convention-refusal` (2026-12-24, tracker clean-up)
+
+The same panic, from a nightly's ε 1e-6 row: `CAD_TOLERANCE_EPS=1e-6 CAD_FUZZ_SEED=0x296907b8296cc745 CAD_FUZZ_EFFORT=1`, family `millimetre`, draw 75, `R − r` = 7.43e-6. It arrived with PR 6777. That file has the pose in full.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-near-locus-patch-fuzz-draws-a-fixture-torus-whose-ring-is-negative`
+
+That row already holds this test with two other seeds, and the fix is the same: the draw keeps `R − r` past the run's band. Every seed is carried there.
