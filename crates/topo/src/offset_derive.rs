@@ -1179,7 +1179,20 @@ fn listed<T: Decide>(
     if branches.is_empty() {
         return Err(SectionVerdict::NoBranch);
     }
-    Ok(branches)
+    let resting = |(curve, span)| (on_its_class(section, curve), span);
+    Ok(branches.into_iter().map(resting).collect())
+}
+
+/// `form`, a number of `section`'s, naming the coincidences that put the
+/// pair in the class that states it: the value hands them to its reader
+/// ([`geom_brep::PairSection::coincidences`]), and an offset records none.
+fn on_its_class<T: Decide, X: geom_core::scalar_map::MapScalar<T, At<T> = X>>(
+    section: &geom_brep::PairSection<T>,
+    form: X,
+) -> X {
+    section.coincidences().fold(form, |form, (_, zero)| {
+        geom_core::scalar_map::resting_on(&form, zero)
+    })
 }
 
 /// **The node of the two surfaces' section nearest `p`**: a point where
@@ -1209,7 +1222,7 @@ pub(crate) fn node_near<T: Decide>(
             .map_err(|e| Undecided::of(e.erased()))
     };
     match argmin_decided(reached, cmp, FreeOf::Nothing) {
-        Ok(best) => Ok(Ok(best.map(|(point, _)| point))),
+        Ok(best) => Ok(Ok(best.map(|(point, _)| on_its_class(&section, point)))),
         Err(unpicked) => match unpicked.carried() {
             Ok(diag) => Err(diag),
             Err(Uncarried::Tied(_)) => Ok(Err(SectionVerdict::BranchesTied)),

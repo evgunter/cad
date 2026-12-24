@@ -7734,6 +7734,137 @@ mod read_ends_rows {
     }
 }
 
+/// [`place_on_pair`]: a corner put on its section's node.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod place_on_pair_rows {
+    use geom::{Curve3, Surface};
+    use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+    use geom_core::sym::deferred::{rests_or_why, with_deferred_session};
+    use geom_core::sym::resting::Rests;
+    use geom_core::{
+        Band, ParamSymbol, Point3, Real, Sym, SymBudget, SymRetry, SymRules, Tol, Vec3,
+    };
+
+    use super::{EdgePlan, Incident, place_on_pair};
+    use crate::entity::{EdgeKey, VertexKey};
+    use crate::geometry::SurfaceKey;
+
+    type S = Sym<f64>;
+
+    /// Two unit cylinders on crossing axes, moved in to the radii `[a, b]`:
+    /// where the corner on the two alone lands, whether it rests on
+    /// nothing open, and whether an edge of their section does.
+    fn node(radii: impl FnOnce() -> [S; 2]) -> ([f64; 3], [bool; 2]) {
+        let budget = SymBudget {
+            max_terms: 512,
+            max_degree: 128,
+        };
+        let run = || {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let l = S::from_f64;
+            let [a, b] = radii();
+            let wall = |axis: Vec3<S>, r: S| Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_y()),
+                radius: geom::Radius::fixture(r, Tol::witness()),
+            };
+            let pair = |a, b| (wall(Vec3::unit_z(), a), wall(Vec3::unit_x(), b));
+            let ball = geom_brep::ExtentBall::fixture(Point3::origin(), l(3.0));
+            let (a, b) = pair(a, b);
+            let mut keys = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
+            let sides = [keys.insert(()), keys.insert(())];
+            let old = Point3::new(l(0.0), l(1.0), l(0.0));
+            let carrier = Curve3::line(old, geom_core::UnitVec3::exact_x());
+            let span = (l(0.0), l(1.0));
+            let edge = Incident {
+                edge: EdgeKey::default(),
+                carrier: carrier.clone(),
+                sides,
+                ends: vec![(true, l(0.0))],
+                boundary: true,
+                derived: true,
+                span,
+            };
+            let plan = EdgePlan {
+                edge: EdgeKey::default(),
+                spec: EdgeCurveSpec {
+                    description: EdgeDescriptionSpec::Intersection {
+                        pair: SurfacePair::new(sides[0], sides[1]),
+                        selector: geom_brep::CurveSelector::Witness(old),
+                    },
+                    carrier,
+                    param_start: span.0,
+                    param_end: span.1,
+                },
+                start: VertexKey::default(),
+                end: VertexKey::default(),
+                ends: None,
+                hold: None,
+                sides,
+                refused: None,
+                apex_pair: None,
+                read_over: Some(ball),
+            };
+            let got = place_on_pair(
+                (VertexKey::default(), old),
+                &[edge],
+                &[plan],
+                [&a, &b],
+                band,
+            );
+            let Ok(Some(at)) = got else {
+                panic!("the corner stands on a node: {got:?}")
+            };
+            let value = [at.x, at.y, at.z].map(|c| c.value());
+
+            // An arc of the unit walls' section, followed onto the moved.
+            let (u, v) = pair(l(1.0), l(1.0));
+            let none = None::<geom_core::NoLane>;
+            let Ok(geom_brep::SectionRead::Built(unit)) =
+                geom_brep::pair_section(&u, &v, Some(ball), none, band)
+            else {
+                panic!("the unit walls have a section")
+            };
+            let arc = unit
+                .counted()
+                .unwrap()
+                .iter()
+                .find_map(|c| match &c.carrier {
+                    geom_brep::ClassCarrier::Span { curve, span } => Some((curve, *span)),
+                    _ => None,
+                });
+            let (old, (t0, t1)) = arc.unwrap();
+            // Short of the node at either end.
+            let quarter = (t1 - t0) * l(0.25);
+            let over = (t0 + quarter, t1 - quarter);
+            let edge = crate::offset_derive::section_closed(
+                &a,
+                &b,
+                (old, over),
+                &geom_brep::Reach::Ball(ball),
+                geom_brep::edge_extent_inf(old, over.0, over.1),
+                band,
+            );
+            let edge = edge.unwrap().unwrap();
+            let stands = [Rests::of_all(&at), Rests::of_all(&edge)];
+            (value, stands.map(|rests| rests_or_why(rests).is_ok()))
+        };
+        with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), run).0
+    }
+
+    /// The moved walls meet in ellipses that cross at a node only while
+    /// their radii are one: as one variable they do whatever the value, as
+    /// two the node and the edge rest on their being equal.
+    #[test]
+    fn a_node_and_an_ellipse_rest_on_the_two_radii_being_one() {
+        let p = |name: &str| S::param(ParamSymbol::new(test_utils::symbol_id(name)), 0.75);
+        let (at, stands) = node(|| [p("a"), p("b")]);
+        assert_eq!((at, stands), ([0.0, 0.75, 0.0], [false; 2]));
+        let (at, stands) = node(|| [p("a"), p("a")]);
+        assert_eq!((at, stands), ([0.0, 0.75, 0.0], [true; 2]));
+    }
+}
+
 /// [`pair_over_its_span`]: a line pair through a cone's apex served over
 /// an old edge's span is read again over the new edge's.
 #[cfg(test)]
