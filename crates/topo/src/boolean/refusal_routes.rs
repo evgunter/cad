@@ -1350,7 +1350,8 @@ impl BooleanDecision {
     /// The key [`crate::test_support::offer_key`] gives this decision: a
     /// coincidence's drops what its door read of the declaration, and an
     /// edge end's which end it is.
-    pub(crate) fn offer_key(self) -> String {
+    #[must_use]
+    pub fn offer_key(self) -> String {
         match self {
             Self::Coincidence(which, _) => format!("Coincidence({which:?})"),
             Self::EdgeEnd(_) => "EdgeEnd".to_owned(),
