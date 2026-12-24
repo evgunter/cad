@@ -1311,8 +1311,8 @@ mod side_rows {
     /// **An end is no node's that stands past the wall's side farther than
     /// ε from it**, on a wall slow or at rest at the side as on a fast one:
     /// a trace of the row certifies the end as an arc's, or refuses where
-    /// the angle there is in the band. On
-    /// the fast wall the node ε/2 past certifies as the end's.
+    /// the angle there is in the band. On the fast wall the node ε/2 past
+    /// certifies as the end's.
     #[test]
     fn a_trace_reads_no_node_farther_past_the_side_than_eps() {
         let eps = Band::linear(Tol::witness()).expect("a band").zero();

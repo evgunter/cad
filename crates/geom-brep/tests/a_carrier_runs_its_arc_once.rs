@@ -104,6 +104,15 @@ fn chart(got: Result<geom_brep::PlaneNurbsLimbs<f64>, PlaneNurbsRefusal>) -> Sai
     })
 }
 
+/// Whether a door refuses the carrier for how it runs: surely back, or not
+/// surely once.
+fn not_once(said: &Said) -> bool {
+    matches!(
+        said,
+        Err(OneArcRefusal::ComesBack { .. } | OneArcRefusal::TurnsBack { .. })
+    )
+}
+
 /// The four tubes' doors on one reversal, by name: two planes, whose
 /// section states its tube; a cone and a plane through a ruling, whose
 /// tube is the ℝ³ chain; a plane and a wall; two walls.
@@ -262,7 +271,7 @@ fn a_carrier_turns_back_along_no_shallow_section() {
         assert_eq!(said, Ok(()), "{door}, falling back 0.6 ε");
     }
     for (door, said) in doors(1.2) {
-        assert!(said.is_err(), "{door} refuses a fall of 1.2 ε");
+        assert!(not_once(&said), "{door}, falling back 1.2 ε: {said:?}");
     }
 }
 
@@ -310,7 +319,7 @@ fn a_carrier_runs_no_second_turn_wide_of_the_first() {
     let edge = 0.9 / TILT.sin();
     for wide in [(0.0, 8.0), (-edge, edge)] {
         let two = analytic(&spiral(2.0, 24, wide), &level, &flat);
-        assert!(two.is_err(), "two turns, {wide:?} ε wide: {two:?}");
+        assert!(not_once(&two), "two turns, {wide:?} ε wide: {two:?}");
     }
 }
 

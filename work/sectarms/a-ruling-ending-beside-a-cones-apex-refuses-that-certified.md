@@ -33,13 +33,11 @@ and the extent 0.20000000000000012 at both. Nine more poses, the same one
 in a mirrored frame and at scale 1e3, are reported to refuse the same way,
 at 1.15 ε to 1.33 ε.
 
-**Where it came in:** pull request 10086 (merge 9041e5ac7, "projected hull
-bounds leave T"). The pose certifies at all three ε on main at 2ae3bc967,
-the merge before it that touches the edge's certificate, and refuses at
-9041e5ac7 with the digits above. It refuses the same at 8fc6127e58, the
-head of pull request 10021. Found by bisecting main's first-parent merges
-that touch `edge_nurbs.rs`, `certify.rs`, `within_band.rs`,
-`carrier_net.rs`, `descent.rs` or `intersect/` in `crates/geom-brep/src`.
+**Where it came in:** pull request 10086, "projected hull bounds leave T".
+At its merge, 9041e5ac7, the pose refuses with the digits above, and at that
+merge's first parent, 0164ea599, it certifies at all three ε. It refuses the
+same at 8fc6127e58, the head of pull request 10021. Found by bisecting
+main's first-parent merges from d354a1811 to 76b0517c7.
 
 **What is owed:** what bounds the last span's distance to the cone. The
 end stands 0.64 ε from it (0.9 ε times the sine of 45°), so the bound is
