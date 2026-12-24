@@ -413,6 +413,7 @@ fn every_authoring_verb_lowers_to_its_recorded_step() {
         match (verb, &program) {
             (Verb::Circle, LoopProgram::Circle { .. })
             | (Verb::CircleSplit, LoopProgram::CircleSplit { .. })
+            | (Verb::Ellipse, LoopProgram::Ellipse { .. })
             | (Verb::Rectangle, LoopProgram::Rectangle { .. }) => {}
             (_, LoopProgram::Chain(lowered)) => assert_eq!(lowered.len(), 1, "{verb}"),
             (verb, program) => panic!("{verb} lowered to {program:?}"),
