@@ -33,7 +33,7 @@ fn before() -> SymRules {
 /// One measured document, by name and by the door that builds it.
 type Document = (&'static str, Box<dyn Fn() -> editor_core::ProfileDoc>);
 
-fn total(t: &BTreeMap<&'static str, [u64; 2]>) -> [u64; 2] {
+fn total(t: &BTreeMap<geom_core::Predicate, [u64; 2]>) -> [u64; 2] {
     t.values()
         .fold([0u64; 2], |a, s| [a[0] + s[0], a[1] + s[1]])
 }
@@ -85,15 +85,15 @@ fn decide_3_no_predicate_loses_a_decision() {
             // longer shows (its pin, below), so no predicate is exempt from
             // the lost-a-decision check.
             //
-            // `geom_brep::CertifyRead::OnSurface1`/`_2` is rule G's trade: the tangent
+            // `geom_brep::CertifyRead::OnSurface1`/`_2` was rule G's trade: the tangent
             // arc's quarter-tangent `2w / sqrt(4w²)`, which rule G
-            // re-keys as a sign quotient the tier does not hold, so the
-            // shipped side reaches through the door what the G-shut side
-            // proves outright, and four of each slot's twelve numeric
-            // decisions go symbolic. The two slots are the pair's key
-            // order (`geom_brep::SurfacePair`), so the trade lands half
-            // on each. The whole measurement and its remedy record is
-            // `work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`.
+            // re-keyed as a sign quotient the tier did not hold, so the
+            // shipped side reached through the door what the G-shut side
+            // proved outright, and four of each slot's twelve numeric
+            // decisions went symbolic. The two slots are the pair's key
+            // order (`geom_brep::SurfacePair`), so the trade landed half
+            // on each. Every one is a theorem on both sides now (lowest
+            // terms, below).
             //
             // `geom_brep::CertifyRead::MappedSource` is the other side of the
             // arc's span spelled from the decided turn (`sweep`'s
@@ -145,12 +145,12 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // Lowest terms (`sym/lowterms`) takes the five left on
                 // each slot, on both sides (`[103, 5] -> [108, 0]`).
                 ("r2_link", p)
-                    if p == geom_brep::CertifyRead::OnSurface1.key()
-                        || p == geom_brep::CertifyRead::OnSurface2.key() =>
+                    if p == geom_brep::CertifyRead::OnSurface1.erased()
+                        || p == geom_brep::CertifyRead::OnSurface2.erased() =>
                 {
                     Some(([108, 0], [108, 0]))
                 }
-                ("r2_link", p) if p == geom_brep::CertifyRead::MappedSource.key() => {
+                ("r2_link", p) if p == geom_brep::CertifyRead::MappedSource.erased() => {
                     Some(([180, 0], [180, 0]))
                 }
                 // **The bracket's fillet margins**: every one of its
@@ -161,10 +161,12 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // by, and the normal form is in lowest terms. The trade
                 // `work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`
                 // measured is not on this tree (its dated note).
-                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::MappedSource.key() => {
+                ("r2_filleted_bracket", p)
+                    if p == geom_brep::CertifyRead::MappedSource.erased() =>
+                {
                     Some(([333, 0], [333, 0]))
                 }
-                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::OnSurface1.key() => {
+                ("r2_filleted_bracket", p) if p == geom_brep::CertifyRead::OnSurface1.erased() => {
                     Some(([243, 0], [243, 0]))
                 }
                 _ => None,
@@ -210,7 +212,7 @@ fn decide_3_which_dial_moves_the_links_split() {
         println!(
             "  {name}: total {:?}, geom_brep::CertifyRead::OnSurface2 {:?}",
             total(&t),
-            t.get(geom_brep::CertifyRead::OnSurface2.key())
+            t.get(&geom_brep::CertifyRead::OnSurface2.erased())
                 .copied()
                 .unwrap_or([0; 2])
         );
@@ -251,7 +253,7 @@ fn decide_3_the_links_carrier_on_surface_2_rendered() {
             crate::m10_8_arc_family_interval::replay(&doc, &nominal_box(&analyzed), rules, tol);
         let mut shown = 0;
         for s in &shapes {
-            if s.predicate != geom_brep::CertifyRead::OnSurface2.key()
+            if s.predicate != geom_brep::CertifyRead::OnSurface2.erased()
                 || !matches!(
                     s.outcome,
                     ShapeOutcome::NumericZero | ShapeOutcome::Indeterminate

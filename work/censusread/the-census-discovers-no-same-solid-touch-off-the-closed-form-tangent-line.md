@@ -2,11 +2,12 @@
 id: the-census-discovers-no-same-solid-touch-off-the-closed-form-tangent-line
 kind: issue
 title: Inside one solid the census discovers a touch with a curved cell only along a closed-form tangent line: point touches, rim loci and distinct-key conformal pairs go unread
-status: open
+status: closed
 opened: 2026-10-20
+closed: 2026-12-24
 priority: P2
 cost: H
-refs: [a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row, a-two-carrier-curve-touch-has-no-bounded-locus]
+refs: [the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses, a-two-carrier-curve-touch-has-no-bounded-locus]
 ---
 
 
@@ -36,7 +37,8 @@ confirmed where a record names it and discovered nowhere:
 - **A rim locus** (a tangency along a circle through both interiors):
   no closed-form line, so `boolean::tangent_pair_at_rest` answers
   `RestTangent::NoLine` and the new sweep skips it. The op side is
-  `a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row`.
+  built (PR 7987) but for one pose, a torus in a bore, which is on
+  `the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses`.
 - **Two distinct-key faces on one geometric carrier** (the conformal
   question with two descriptions): `sweep_conformal_patches` groups by
   chart key, and the new sweep reads only a closed-form tangent line.
@@ -65,3 +67,7 @@ C2 and Open): discover each class above and refuse what no record backs,
 reading sides only along a line (a point's crescent is legal, C4).
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It asks the census to find more touches inside one solid. Ev's ruling on PR 9621 (`docs/DESIGN.md` `[topology.tiers]`, `[topology.census]`) gives that search to the embedding question alone, and `the-census-reads-within-one-solid-the-number-the-question-reads-beside-a-shared-cell` takes the census's in-solid sweeps out.

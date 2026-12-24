@@ -13,7 +13,7 @@ Found by `ux/profile-rows`' sweep for a verb said to a person in code
 and the preview's own refusals).
 
 The profile editor's rows and menu now name a verb by the viewer's
-phrase (`viewer::sketch::verb_phrase`), but a refusal the kernel words
+phrase (`profile::Verb::phrase`), but a refusal the kernel words
 itself and the preview shows whole still spells the method:
 `crates/profile/src/path.rs`, the arc read-back sentence
 (`"{piece} ({verb}) built an arc {miss} off {what} {at}"`, and its
@@ -26,7 +26,25 @@ it did not compose.
 
 What a fix needs: the refusal carrying the verb as a value (it already
 holds the step), and the editor composing the clause with
-`verb_phrase`, as `PreviewError::Transition`'s `Display` already does
-for the lattice refusal; or a `told_in`-style door that takes the
+the phrase, as `profile::path::words::Order` already does for a step
+that cannot follow; or a `told_in`-style door that takes the
 verb's wording from the caller.
 
+## More of the class (2026-12-23, `ux/outline-held`)
+
+Not only the read-back. These sentences of `PathError`'s `Tell`
+(`crates/profile/src/path.rs`) tell a person to write a method, and reach
+the pane, the checks list and a reader's failure alike: the junction and
+seam turns at tolerance (`JUNCTION_TURN_LEVER`, `SEAM_TURN_RECOURSE`:
+"declare it: .tangent()", ".continue_to(p) or line(len)"), the undeclared
+cusp ("`cusp`"), a seam arrival off its direction
+("Start.arrives_tangent()"), a continuation off its line
+(".turn(delta)/.angle(theta)"), carriers that touch, an arc off a bound
+arrival (".angle(θ).to(p).tangent()"), a full turn ("circle(c, r)"), a
+seam onto an arc ("fillet_arc(r, Center {…})"), a far-end anchor with no
+fillet (".at(p)") and a split circle's count ("circle_split"). The first
+is the one met most: a corner written in line with the two before it.
+
+`PathLever` already carries the cusp's lever as data, and
+`editor-core/src/eval/failure.rs` spells it for each door. The others need
+the same.

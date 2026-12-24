@@ -46,7 +46,7 @@ fn a_torus_without_an_axis_refuses_where_its_poisoned_axis_is_first_read() {
         Some(PropsError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::FaceRead::CircleAxisClass.key()),
+                Some(geom_brep::FaceRead::CircleAxisClass.erased()),
                 "{cause:?}"
             );
         }

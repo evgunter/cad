@@ -3,8 +3,9 @@ id: index-request-and-index-inputs-are-one-concept-twice
 kind: issue
 title: IndexRequest and IndexInputs carry the same five fields, owned and borrowed, and nothing says they are one concept
 refs: [1953]
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -66,3 +67,7 @@ mechanism pays for itself.
 ## 2026-10-21 — re-banded
 
 P1 → P4. The row argues the two types are not redundant, and its cheap answer is a stated relationship at each type: non-architectural, P4.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The row argues that the two types are not redundant, since one owns what the worker reads and the other borrows a landing, and that a mechanism is not worth it at two spellings. There are still two. What remains is one sentence in two docs, which whoever next edits either type can write.

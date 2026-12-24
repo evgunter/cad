@@ -2,8 +2,9 @@
 id: a-panels-gate-reads-the-previewed-document-while-its-door-reads-the-committed-one
 kind: issue
 title: chrome gates read session.doc() while the doors they stand in for read history.doc()
-status: open
+status: closed
 opened: 2026-09-20
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -76,3 +77,7 @@ reading the same value.** A reviewer could not construct a preview that
 flips the hide toggle's answer today. That is a fact about the current
 edit vocabulary, not a property of the code, and it is exactly the kind
 of fact that stops being true without anyone editing the panel.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The two members that discard state now read the committed document: the tools' survival step is handed `committed_doc()` (`ViewerApp::survive_tools`, `crates/viewer/src/app.rs`), and `app.rs` no longer reconciles display state at all. The two that still read `doc()` gate no door: `marks::panel_focus` lights the picture, which is drawn from the shown document, and `Tools::feed_drawn` only routes a pick to a seat and says its name.

@@ -1,11 +1,11 @@
 ---
 id: row-raised-bands-cost-grows-with-the-band-spread
 kind: issue
-title: Rows raised for narrow-column bands cost a face in proportion to its band-aspect spread: up to 14x triangles on an uneven-station cylinder at e = 1e-4
+title: What the band schedule costs an uneven-station loft: raised rows grow with the band spread, and the retired column snap saved up to 14%
 status: open
 opened: 2026-10-21
 priority: P3
-cost: E
+cost: M
 ---
 
 
@@ -58,3 +58,18 @@ near square, and remedying the thin bands some way other than full-width
 columns. Nothing to do until a body pays it.
 
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
+
+## Merged from uneven-station-lofts-cost-triangles-without-the-column-snap
+
+The other measured cost on the same bodies. The malign-band column snap is
+retired, since no corpus body needs it over the lattice metric. Its one effect
+was cost: on degree-2 round lofts through stations at z = 0, e, 2e, 0.5, 1
+the mesh has up to 14% more triangles without it (e from 0.001 to 0.01, δ from 0.013 to 0.05;
+one row is 2% cheaper). At degree 3 it is larger: a loft took 11,820 triangles with the
+snap and 19,100 without at δ = 3.82e-2 (PR 5551's review). On the tour it is 0%. The
+table per row is in the absorbed file.
+
+If a real body needs it, the snap comes back as a cost lever on the band
+schedule: would aligning these bands' columns to the patch count save triangles?
+The retired code is at the parent of the retiring commit
+(`NurbsCellGrid::band_schedule`'s fixpoint, `NurbsFaceBound::step_v_at`).

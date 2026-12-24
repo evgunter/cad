@@ -335,7 +335,7 @@ fn a_settled_side_says_more_time_will_not_help() {
     );
     assert!(
         said.iter().any(|line| line.starts_with(&prefix)
-            && line.ends_with(" halvings); more time will not help")),
+            && line.ends_with(" halvings), and Extrude does not settle; more time will not help")),
         "{said:?}"
     );
     assert_eq!(said.len(), 3, "proven, checked, and the low side: {said:?}");

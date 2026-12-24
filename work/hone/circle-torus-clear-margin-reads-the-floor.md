@@ -1,7 +1,7 @@
 ---
 id: circle-torus-clear-margin-reads-the-floor
 kind: issue
-title: The circle x torus subdivision reads its clear margin through the floor on |F|/|res|, which overstates the residual a 'definitely clear' piece is decided on
+title: The circle × torus subdivision reads its clear margin through the whole shell's ceiling, so a near-graze stretch costs the circle its certified roots
 status: open
 opened: 2026-10-03
 priority: P2
@@ -88,3 +88,7 @@ The orchestrator ruled (option C) by `[verdicts]`. The circle × torus door now 
 - **Lost root answers too** (PR 6668's review, a 6,000-circle probe at the default ε and at 1e-12). Besides 38 and 38 true `Miss` answers (all at ±20·z), **122 and 67 certified root answers** turn to refusals at ±7, ±9 and ±20·z. These are crossings the oracle confirms, often far along the circle, lost because a near-graze stretch on the same circle no longer reads clear. Nothing is lost at 1e3·z and beyond. No answer flips, and gap `Miss` answers go from 422 and 428 to 0.
 
 **What remains is L**, the sound and local bound this row's "What a fix needs" describes: `Q` read over each piece, by its own reach, rather than the whole shell. The liveness cost above is the reason to do it: a near-graze stretch now costs the whole circle's roots, not only its `Miss`, which bears on this row's priority.
+
+## Title (2026-12-24, tracker clean-up)
+
+The title said that the margin reads the floor. It reads the ceiling since 2026-11-09, so nothing unsound is left. What stands is L above: a bound read over each piece, for the root answers the ceiling refuses.

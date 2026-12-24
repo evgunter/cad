@@ -188,9 +188,10 @@ pub fn rung_words(predicate: geom_core::Predicate) -> Option<&'static str> {
 /// nor through a closure handed one of its bounds:
 ///
 /// ```compile_fail,E0624
+/// use geom_brep::SectorRead;
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
 /// let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-/// let _ = arm.decide(("a", "b"), |l| geom_core::Margin::levered(1.0, l), band);
+/// let _ = arm.decide((SectorRead::Arm, SectorRead::ArmStraddle), |l| geom_core::Margin::levered(1.0, l), band);
 /// ```
 ///
 /// and an unplaced reach's bounds leave it only through its listed seam
@@ -212,14 +213,16 @@ pub fn rung_words(predicate: geom_core::Predicate) -> Option<&'static str> {
 /// that line alone:
 ///
 /// ```no_run
+/// use geom_brep::SectorRead;
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
-/// let _ = arm.decide_levered(("a", "b"), 1.0, geom_core::Band::new(1e-9, 1e-8).unwrap());
+/// let _ = arm.decide_levered((SectorRead::Arm, SectorRead::ArmStraddle), 1.0, geom_core::Band::new(1e-9, 1e-8).unwrap());
 /// ```
 ///
 /// ```no_run
+/// use geom_brep::SectorRead;
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
 /// let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-/// let _ = arm.decide_levered(("a", "b"), 1.0, band);
+/// let _ = arm.decide_levered((SectorRead::Arm, SectorRead::ArmStraddle), 1.0, band);
 /// ```
 ///
 /// ```no_run

@@ -2,10 +2,11 @@
 id: a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past
 kind: issue
 title: a one-sided test inside a search logs an escalation the search answers past
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: H
+branch: attempts/one-sided
 ---
 
 
@@ -57,3 +58,12 @@ about that walk, whatever door its test goes through:
   escalation of the piece the walk stops at.
 
 (BOXFINISH foot-reading lane)
+
+- 2026-12-24 — **Dispatched (ATTEMPTS), letter H, single and full.**
+  `k_stats::proved` and `step` landed since this was written (PR of
+  2026-12-23) and may be the door asked for here. They drop the escalation
+  and keep the verdicts, where this row wants nothing recorded: settle
+  which is right outside the reader door before adding another. The counts
+  file is gone (the gate now compares with its base), so the acceptance
+  reads: no `// reader_door:` marker is left at the listed sites. Single,
+  because the door exists or nearly does and each site is one search.

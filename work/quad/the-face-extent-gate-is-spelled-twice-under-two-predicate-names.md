@@ -5,6 +5,7 @@ title: props: the face-extent gate is spelled twice, curved::require_extent (pro
 status: open
 opened: 2026-10-27
 priority: P4
+cost: M
 ---
 
 

@@ -5,6 +5,7 @@ title: A vertex freed by the spline lane's escalation: its import path (rooted, 
 status: open
 opened: 2026-12-14
 priority: P3
+cost: M
 ---
 
 

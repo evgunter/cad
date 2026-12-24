@@ -2,8 +2,9 @@
 id: a-slot-subtracts-ssi-hull-sup-reads-a-millionth-wide-where-every-member-reads-zero
 kind: issue
 title: The slot across a sunk boss: its Subtract's ssi_hull_sup reads [0, 8e-6] over a box of half-width 1e-6 on its offset, where every member reads it zero
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -43,3 +44,16 @@ reads it. `table.txt` there is this measurement.
 **Done when** the bound reads within the zero over a box whose members
 all read it zero, or this row records why the bound must carry the
 box's width.
+
+## Closed (2026-12-24, PR 10346)
+
+The bound was limb 2's identity over a free parameter, for a line against a
+plane: one expression of the line's start and its slope, which froze, so the
+bare number stood, as wide as the box moves the line in its own plane. A line
+is now asked at its two ends (`crates/geom-brep/src/within_band.rs`,
+`line_ends_lie`).
+
+The case was replayed at half-width 1e-6 with the instrument above, ported to
+PR 10346's tree, with the change and without. Without it, two of the four
+builds fail at this `Subtract` with `[0, 8.0e-6]`, as filed. With it all four
+build, and every end the lines are asked at is decided.

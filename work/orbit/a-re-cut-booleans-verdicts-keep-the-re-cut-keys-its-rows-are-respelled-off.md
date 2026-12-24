@@ -1,7 +1,7 @@
 ---
 id: a-re-cut-booleans-verdicts-keep-the-re-cut-keys-its-rows-are-respelled-off
 kind: issue
-title: A boolean that re-entered on re-cut operands respells its rows to the input's cells but not its glue verdicts, which keep the re-cut keys
+title: A boolean that re-entered on cut-in operands respells its rows to the input's cells but not its glue verdicts, which keep the cut pieces' keys
 status: open
 opened: 2026-11-23
 priority: P2

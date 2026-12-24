@@ -2,8 +2,9 @@
 id: python-has-no-evaluation-door-that-carries-a-box-with-width
 kind: issue
 title: Three EvalOptions fields defer to an evaluation door that carries a box with width, and no row schedules one
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: H
 ---
@@ -54,3 +55,7 @@ analysis lanes, which already exist; what is missing is the binding.
 A PORT lane, at PR #2678, at the moment the three reasons were written.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged; priced H (was legacy D) in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): merged into `certified-analysis-half-compiles-into-the-wheel-unbound`
+
+The finding is carried in `certified-analysis-half-compiles-into-the-wheel-unbound` under "Merged from"; one lane would do both.

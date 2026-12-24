@@ -2,8 +2,9 @@
 id: the-mirrored-rim-band-at-interval-runs-out-of-depth-in-the-distance-arm
 kind: issue
 title: A three-arc filleted disc mirrored across a generic plane holds at f64 and runs out of depth at Interval in the distance arm, on a wall cell short of the rim against a band cell past the foot parallel
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -63,3 +64,9 @@ the tangent seam of
 so this row's distance-arm stop is not reached there and the suite row
 no longer asks the mirrored twin. It is to be re-measured once a
 tangent seam is read at `Interval`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`a_three_arc_discs_filleted_rim_holds_across_its_joints` asks the `Interval` twin again in
+all four of `generic_poses()`, the generic mirror among them, and asserts that each holds.
+Only a twin whose pcurve envelope escalates at ε 1e-12 is skipped, and the skip is printed.

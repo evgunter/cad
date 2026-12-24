@@ -249,6 +249,7 @@ fn the_flush_doors_finding_is_held_once_and_nothing_else_is_dropped() {
         a: EntityId::Face(a),
         b: EntityId::Face(b),
         what: Undecided::CurvedWithinReach.what(),
+        fault: None,
         reason: Undecidable::MayOverlap,
     };
     let region = ValidationError::CensusUnsupported {
@@ -299,32 +300,37 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
         let reason = cause.reason(|| Undecidable::ThinInBand);
         area_unread_finding(a, b, &cause, reason)
     };
-    let undecidable = |what, reason| ValidationError::CensusUndecidable {
+    let undecidable = |what: &'static str, fault, reason| ValidationError::CensusUndecidable {
         a: EntityId::Face(a),
         b: EntityId::Face(b),
         what,
+        fault,
         reason,
     };
     for (unread, want) in [
         (
             SameSideUnread::Region(escalated),
-            undecidable(FLUSH_MEETING_UNDECIDED, Undecidable::ThinInBand),
+            undecidable(FLUSH_MEETING_UNDECIDED, None, Undecidable::ThinInBand),
         ),
         (
             SameSideUnread::Interiors(InteriorsUnread::Undecided),
-            undecidable(FLUSH_MEETING_UNDECIDED, Undecidable::ThinInBand),
+            undecidable(FLUSH_MEETING_UNDECIDED, None, Undecidable::ThinInBand),
         ),
         (
             SameSideUnread::Region(deduced),
-            undecidable(AREA_DEDUCED, Undecidable::MayOverlap),
+            undecidable(AREA_DEDUCED, None, Undecidable::MayOverlap),
         ),
         (
             SameSideUnread::Interiors(InteriorsUnread::Unbuilt),
-            undecidable(FLUSH_UNREAD, Undecidable::MayOverlap),
+            undecidable(FLUSH_UNREAD, None, Undecidable::MayOverlap),
         ),
         (
             SameSideUnread::Interiors(InteriorsUnread::NormalFault),
-            undecidable(FLUSH_NORMAL_FAULT, Undecidable::MayOverlap),
+            undecidable(
+                FLUSH_NORMAL_FAULT,
+                Some(geom_core::Culprit::Kernel),
+                Undecidable::MayOverlap,
+            ),
         ),
         (
             SameSideUnread::Region(ChartRegionError::RayExhausted),

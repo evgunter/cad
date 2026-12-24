@@ -1,7 +1,7 @@
 ---
 id: sphere-side-reader-keeps-an-unencoded-arm-for-a-pole-off-the-loop-on-each-side
 kind: issue
-title: The sphere side readers keep arms for a pole off every loop of a face, which tier 3 now refuses
+title: The sphere side readers do not use what tier 3 now refuses: arms for a pole off every loop remain, and a holed face consults no pole
 status: open
 opened: 2026-10-29
 priority: P3
@@ -20,3 +20,7 @@ Tier 3 now refuses every sphere face with a pole in its interior or inside an ed
 ## What a fix owes
 
 Retire or narrow the arms (or say why a raw door still needs them), citing the tier-3 rule rather than re-reading where a pole lies; the check-6 curved-arm comment in `crates/topo/src/validate.rs` and `CurvedSenseInverted`'s exemption list follow whatever the readers decide.
+
+## Merged from `holed-sphere-side-consults-no-pole-where-a-pole-would-decide-it` (2026-12-24)
+
+The opposite half of the same review: `side_of_sphere_loops` reads a holed face by Gauss–Bonnet area alone (`props_sphere_face_area`) and consults no pole. A pole off every loop of a valid holed face now lies outside it, so the reading `pole_free_side` takes for a one-loop face would decide a holed one too, with a margin that does not shrink with the face's area. Decide whether the holed path takes it, or say why the area reading alone is kept. The area reading is correct on every valid body, so this is not a soundness defect.

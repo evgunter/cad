@@ -2,7 +2,8 @@
 id: evaluating-a-value-by-dimension-has-three-spellings
 kind: issue
 title: Evaluating an expression as a SlotValue by its dimension is spelled three times
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-11-22
 priority: P2
 cost: E
@@ -36,3 +37,8 @@ three is the obvious repair.
 Not instances: `SlotValue::of` (`props.rs`) is the door from an `f64`
 draft to a `SlotValue`, and `session.rs`'s `freed` match mints a
 declaration rather than evaluating one.
+
+## Closed
+
+The viewer's `props::evaluated` is the one spelling, and the three sites
+call it.

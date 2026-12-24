@@ -2,8 +2,9 @@
 id: the-ray-walks-spline-charge-is-pinned-by-no-row
 kind: issue
 title: The ray walk's charge on a spline face's crossing (half its bracket) is pinned by no row: a zero charge passes every containment row
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-24
 ---
 
 
@@ -26,3 +27,7 @@ or of the ray's start, where the charge decides the order or the graze.
 bracket's half of another face's crossing, or of the ray's start. The
 walk must then refuse or retry the ray, and not order the two by their
 candidates.
+
+## Closed (2026-12-24, tracker clean-up): merged into `no-row-reads-the-reach-margins-tilt`
+
+`no-row-reads-the-reach-margins-tilt` carries this row's sites and its fix.

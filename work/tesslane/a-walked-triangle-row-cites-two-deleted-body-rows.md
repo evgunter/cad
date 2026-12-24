@@ -3,6 +3,8 @@ id: a-walked-triangle-row-cites-two-deleted-body-rows
 kind: issue
 title: sizing's walked-triangle row says its triangles are certified on bodies by two split_rulings rows that were deleted
 status: open
+priority: P4
+cost: E
 opened: 2026-12-14
 ---
 

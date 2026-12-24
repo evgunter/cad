@@ -39,3 +39,8 @@ PR 3431). Certification (`CertCheck::TransversalityArm`,
 `CertifyError::ArmCollapsed`, `CertCheck::ParamSpanMeter`) and the
 validator (`WedgeCheck::Arm`, `ValidationError::NoDihedralArm`) route
 through them.
+
+## Clean-up (2026-12-24)
+
+Still so under new names: `param_rate_gate` decides `PcurveInterval::Meter`,
+and its three callers map the refusal to `PcurveCheck::ParamSpan`.

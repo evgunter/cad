@@ -2,8 +2,9 @@
 id: two-rounded-reads-have-no-pinning-fixture
 kind: issue
 title: Two Rounded reads have no fixture that places a reading inside its own rounding: vertex_section's skew and implicit's frame middle
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -37,3 +38,7 @@ rounding where the read decides.
 
 P2: both reads are charges that only widen a bound, and no answer moves
 under the mutants today.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Both reads are gone. `vertex_section::read_sections` charges no skew (it reads the offset through `geom::plane_offset`), and `implicit::circle_sphere_harmonic` bounds its frame defect from `Frame::rounding` instead of a `Rounded` magnitude. The two mutants named here can no longer be written.

@@ -2,8 +2,9 @@
 id: offset-derive-net-folds-drop-a-poisoned-control-point
 kind: issue
 title: offset_derive folds a wall's or carrier's control net with f64::max, which drops a poisoned point and answers a short finite bound
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -53,3 +54,9 @@ poisons the bound instead of dropping out of it. The `level_row` half
 of this row is untouched.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Both folds are gone. `net_reach_from` builds the net's cover with
+`Cover::net`, and a control point that is no number refuses as
+`SsiError::OperandNotFinite`, naming the point.
