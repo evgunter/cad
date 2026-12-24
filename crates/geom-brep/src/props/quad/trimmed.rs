@@ -7592,7 +7592,9 @@ mod tests {
                     .recorded()
                     .verdicts
                     .iter()
-                    .filter(|v| v.predicate == crate::props::quad::run::QuadRead::FaceExtent.key())
+                    .filter(|v| {
+                        v.predicate == crate::props::quad::run::QuadRead::FaceExtent.erased()
+                    })
                     .count();
                 assert_eq!(asked, usize::from(accepted), "{what}, accepted {accepted}");
             }

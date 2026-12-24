@@ -95,8 +95,10 @@ impl SectionError {
         diag.predicate.is_some_and(|p| {
             [CcDecision::ParallelGap, CcDecision::ParallelNest]
                 .into_iter()
-                .any(|d| p == d.key() || p == d.floor().key())
-                || crate::intersect::PC_PARALLEL_GAP.contains(&p)
+                .any(|d| p == d.erased() || p == d.floor().erased())
+                || crate::intersect::PC_PARALLEL_GAP
+                    .into_iter()
+                    .any(|d| p == d.erased())
         })
     }
 }
@@ -352,7 +354,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                         // which `Band::new` admits.
                         Sign::Positive | Sign::Negative => {
                             return Err(SectionError::Pinched {
-                                predicate: CcDecision::AxesMeet.key(),
+                                predicate: CcDecision::AxesMeet.erased(),
                             });
                         }
                     }
@@ -506,7 +508,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         let zero = |decision: CcDecision, d: Decided| {
             (d.sign == Sign::Zero).then_some(ZeroVerdict {
-                decision: SectionDecision::Tangency(decision.key()),
+                decision: SectionDecision::Tangency(decision.erased()),
                 margin: d.margin,
             })
         };
