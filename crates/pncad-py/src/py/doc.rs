@@ -3012,8 +3012,8 @@ impl Node {
     }
 
     /// The path an ended PATHS chain authors, drawn on its own xy: one
-    /// open chain of line and arc legs whose numbers are read only
-    /// against each other.
+    /// open chain of line, arc and ellipse arc legs whose numbers are
+    /// read only against each other.
     ///
     /// The node is built from the chain's RECORDED program, as
     /// `Node.profile` builds a profile from a closed loop's. A path
