@@ -560,7 +560,7 @@ promises. Here is how each is checked.
   band from the other's whole patch. Any other pair is undecided. *Not
   yet*: refusing an undecided pair, which passes today as two faces; and
   comparing nets that a knot must first be inserted in, or a degree
-  raised
+  raised, or whose weights differ by one common factor
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
   A spline face beside one on an analytic surface is not read either
   (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).

@@ -16,7 +16,10 @@
 //!
 //! **One basis, for surfaces**, is read up to reversing either parameter,
 //! swapping the two, and an affine map of each (`Fit`). Degrees,
-//! multiplicities and weights compare exactly. So do knots that are the same
+//! multiplicities and weights compare exactly; *not yet* weights that
+//! differ by one common factor, which are the same basis
+//! (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
+//! So do knots that are the same
 //! numbers; knots that agree only once each domain is mapped onto `[0, 1]`
 //! are charged for what the map's rounding leaves between them
 //! (`knot_charge`).
@@ -311,7 +314,7 @@ pub fn surfaces_part<T: Decide>(
 const TURNS: usize = 32;
 
 /// How often [`hull_clearance`] halves a span both ways. A quarter turn's
-/// eighth stands off its chord by a thousandth of its radius.
+/// eighth stands off its chord by half a hundredth of its radius.
 const HALVINGS: usize = 3;
 
 /// The share of a piece's size its clearance is good enough at.
@@ -324,15 +327,22 @@ const GOOD: f64 = 0.125;
 /// [`GOOD`] of the hull's size: so a wall that curls round `p` parts from it
 /// piece by piece. Not positive where some piece's hull is not parted
 /// from `p`.
+///
+/// # Panics
+///
+/// Where the patch's net does not match its knots, or it has no span: no
+/// patch built has either.
 pub fn hull_clearance<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> T {
-    spans_from(patch, p)
-        .and_then(|spans| {
-            spans
-                .into_iter()
-                .map(|span| span.clearance(HALVINGS))
-                .reduce(T::min)
-        })
-        .unwrap_or(-T::one())
+    let read = spans_from(patch, p).and_then(|spans| {
+        spans
+            .into_iter()
+            .map(|span| span.clearance(HALVINGS))
+            .reduce(T::min)
+    });
+    match read {
+        Some(clearance) => clearance,
+        None => unreachable!("a patch built has a net that matches its knots, and a span"),
+    }
 }
 
 /// A Bézier piece of a patch seen from a point `p`: its homogeneous net
@@ -493,7 +503,9 @@ fn rows_half<T: Decide, V: Copy + Add<Output = V> + Mul<T, Output = V>>(
 /// where none parts them.
 ///
 /// Every direction gives a true bound, so which are tried decides only how
-/// often a point off the patch is read as such. Each is the nearest point to
+/// often a point off the patch is read as such. They are found at the
+/// caller's own scalar, where `geom_core::linalg::min_norm` finds them at
+/// `f64` and [`Decide`] gives no value to hand it. Each is the nearest point to
 /// zero of a few points' hull ([`nearest`]), to which the point that bounded
 /// the last direction is added (Gilbert, Johnson and Keerthi). At most three
 /// bear the hull's nearest point, so the directions close on it in a few

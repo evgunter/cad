@@ -155,6 +155,9 @@ fn on_carrier<T: geom_brep::ScalarLanes>(
     use super::PairVerdict;
     match super::carrier_pair::carrier_pair_decided(body, f, member, m.1, band) {
         Ok(Ok(PairVerdict::One(_))) => Ok(()),
+        // No one record holds both faces, so `f`'s does not hold `m`, which
+        // is all that is asked here. That two patches of one surface may
+        // still overlap matters to a contact, and not to a holding.
         Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds | PairVerdict::NoOneRecord(_))) => {
             Err(HeldRefusal::NotUnder { member_face: m })
         }
