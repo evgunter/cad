@@ -51,10 +51,20 @@ of its point, so the projection stands off every stop by the part's distance
 less that, which is what the first asked of its own set, up to rounding.
 
 **The budget is by price** (`FEET_BUDGET`, 2,048). A piece costs one, and three
-where its stops are read to clear it. Where they clear a piece that the held
-distance does not, the first reading had to cut it, and spent three at least.
-So no part costs more than by the first reading, and the budget holds
-whatever that could finish in its 2,048 pieces. One count for both prices does
+where its stops are read to clear it. A piece over the face is then read against
+the face (`on_the_face`), and what that reads is charged only past the price
+already paid. No piece so costs more than the first reading spent on it, by how
+it ends:
+
+- it stands off the carrier: one in both;
+- it is cut: one in both, and its halves by this list;
+- the held distance clears it: the same piece in both, one and what is read
+  against the face, of which this charges no more;
+- only its stops clear it: the first reading cut it, so spent three at least,
+  and over the face at least what `on_the_face` reads of it, since it cut the
+  same halves and read each piece it cleared against the face too.
+
+One count for both prices does
 not do: at 256 a tube circle 65 nm past the side of a torus's patch, tube radius
 half a millimetre, which the first reading cleared in 1,019 pieces, went to the
 cells, which refuse it (`BracketBudget`); at 2,048 unpriced a hopeless part is
@@ -65,6 +75,7 @@ the argument:
 | the first two readings beside the one, in one build | parts | lost | newly cleared |
 |---|---|---|---|
 | tube circles beside a patch, tube radius 0.02 mm to 50 m, eps 1e-9 and 1e-12 | 208 | 0 | 22 |
+| random arcs beside and over a patch, 1 mm to 100 m, none costing more than the first reading | 190 | 0 | 3 |
 | random segments beside a cube's top, 1 mm to 100 m | 30,632 | 0 | 0 |
 | random arcs and cubics beside a disc's rim, 1 mm and 1 m | 753 | 0 | 2 |
 | `topo`'s lib rows, no rest asked | 304,478 | 0 | 0 |
@@ -93,7 +104,8 @@ the price the elbows take 0.78, 0.61 and 0.26 s, and the drum 26.7 s against
 Row: `feet_rows::an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces`
 counts what is asked of the face's door for an edge like the elbows': at most
 150 asks, where the two readings made 550.
-`a_part_of_a_thousand_pieces_is_read_to_its_end` holds the budget from below,
+`a_part_of_a_thousand_pieces_is_read_to_its_end` and
+`a_part_over_the_face_is_read_to_its_end_at_one_price` hold the budget from below,
 `a_part_of_too_many_pieces_is_handed_on_by_its_first_few` from above, and
 `a_straight_part_far_past_a_planes_trim_reads_no_stop` what is known of a
 projection.

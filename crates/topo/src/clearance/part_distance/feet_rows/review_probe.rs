@@ -10,7 +10,7 @@ use super::super::{
     PartAt, RUN_CUTS, Read, Regions, by_feet, distance_to_face, distance_to_trim, lo, past_the_band,
 };
 use super::{Part, PosedPart, band, poses, tol};
-use crate::cell_region::probe_mode::{MODE, PIECES, RUNS, TWO};
+use crate::cell_region::probe_mode::{FIRST, MODE, PIECES, RUNS, TWO};
 use crate::test_support_fixtures as fixtures;
 use crate::{Body, FaceKey};
 
@@ -377,4 +377,156 @@ fn probe_to_the_budget() {
         let (trim, f) = both(&body, face, &part, &poses()[1].1, true);
         say(&format!("half {half}"), trim, &f);
     }
+}
+
+/// What a table of arcs came to.
+#[derive(Default)]
+struct Tally {
+    read: u32,
+    main: u32,
+    first: u32,
+    past: u32,
+    lost: u32,
+    won: u32,
+    dearer: u32,
+    worst: (f64, String),
+    differ: u32,
+}
+
+impl Tally {
+    /// `part` by both forms, and by the ask whole where one form alone decides.
+    fn take(&mut self, what: &str, (body, face): (&Body<f64>, FaceKey), part: &Part) {
+        FIRST.set((false, 0));
+        let (trim, f) = both(body, face, part, &poses()[1].1, false);
+        let (first, main_spent) = FIRST.get();
+        let (had, has) = (f[0].feet != "none", f[1].feet != "none");
+        self.read += 1;
+        self.main += u32::from(had);
+        self.first += u32::from(first);
+        self.past += u32::from(first && main_spent > 1200);
+        if had && has && f[0].feet[..4] != f[1].feet[..4] {
+            self.differ += 1;
+            say(&format!("OTHERWISE {what}"), trim, &f);
+        }
+        if had && !has {
+            self.lost += 1;
+            let (_, again) = both(body, face, part, &poses()[1].1, true);
+            say(&format!("LOST {what}, main's first {first} {main_spent}"), trim, &again);
+        }
+        self.won += u32::from(!had && has);
+        if first && has {
+            if f[1].pieces > main_spent {
+                self.dearer += 1;
+                println!("DEARER {what}: {} against {main_spent}", f[1].pieces);
+            }
+            let share = f64::from(f[1].pieces) / f64::from(main_spent);
+            if share > self.worst.0 {
+                self.worst = (share, format!("{} against {main_spent}, {what}", f[1].pieces));
+            }
+        }
+        if std::env::var("PROBE_ALL").is_ok() {
+            println!("{what}: main {} first {first} {main_spent} {:.0} ms, one {} {} {:.0} ms", f[0].feet, f[0].ms, f[1].feet, f[1].pieces, f[1].ms);
+        }
+    }
+
+    fn told(&self, what: &str) {
+        println!(
+            "TABLE {what}: read {}, main decides {} (its first {}, {} past 1200), lost {}, newly {}, dearer {}, otherwise {}; greatest share {:.3}: {}",
+            self.read, self.main, self.first, self.past, self.lost, self.won, self.dearer, self.differ, self.worst.0, self.worst.1
+        );
+    }
+}
+
+/// The patch at size `k` and the arc of a tube circle about it: at its middle
+/// `gap` past the side (over the face where negative) and `h` bands off the
+/// torus, `lift` bands more at a right angle from there, and `shift` along the
+/// torus at each radian.
+fn arc_about(k: f64, gap: f64, h: f64, lift: f64, shift: f64, span: (f64, f64)) -> Part {
+    let b = band().escalate();
+    let (long, thin) = (2.0 * k, 0.5 * k);
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let u = 1.8 + gap / (long + 0.5 * thin);
+    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+    let turn = shift / thin;
+    let axis = (out.cross(z) + z * -turn).normalize();
+    Part::Arc(Point3::origin() + out * (long - lift * b), axis, out, thin + (h + lift) * b, span)
+}
+
+fn patch_of(k: f64) -> (Body<f64>, FaceKey) {
+    crate::boxes::tests::torus_wall(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0), 2.0 * k, 0.5 * k, (0.3, 1.8), (-1.0, 1.0))
+}
+
+/// The arcs of the second look, by shard.
+#[test]
+fn counted_table() {
+    let shard: usize = std::env::var("PROBE_SEED").ok().map_or(0, |s| s.parse().unwrap());
+    // At a finer band the pieces are shorter by its root.
+    let fine = (band().escalate() / 1e-8).sqrt();
+    let near = band().escalate() / 1e-8;
+    let (body, face) = patch_of(1e-3);
+    let mut tally = Tally::default();
+    let t0 = Instant::now();
+    let mut rows = Vec::new();
+    for (gap, h, lift, halves) in [
+        (2e-8, 1.0154, 2.08, vec![0.16, 0.17, 0.18, 0.19, 0.2, 0.21, 0.22, 0.24]),
+        (2.7e-8, 1.144, 0.91, vec![0.35, 0.39, 0.42, 0.45]),
+        (2.08e-7, 1.5791, 0.0, vec![0.8, 0.88, 0.9, 0.92]),
+        (2e-8, 1.03, 2.08, vec![0.22, 0.26, 0.3]),
+        (2e-8, 1.0154, 0.5, vec![0.12, 0.15, 0.18]),
+        (3e-8, 1.08, 1.0, vec![0.3, 0.36, 0.4]),
+        (6e-8, 1.3, 0.3, vec![0.5, 0.6, 0.7]),
+    ] {
+        for half in halves { rows.push((gap, h, lift, half)); }
+    }
+    for (i, (gap, h, lift, half)) in rows.into_iter().enumerate() {
+        if i % 4 != shard || t0.elapsed().as_secs() > 75 { continue; }
+        let half = half * fine;
+        let part = arc_about(1e-3, -gap * near, h, lift, 0.0, (-half, half));
+        tally.take(&format!("gap {gap:.2e} h {h} lift {lift} half {half:.4}"), (&body, face), &part);
+    }
+    tally.told("the arcs of before and beside them");
+}
+
+/// Random arcs, over the face all along or for part of their length.
+/// `PROBE_KIND` is `over`, `tilted` or `past`; `PROBE_SEED` the draw.
+#[test]
+fn counted_draws() {
+    let kind = std::env::var("PROBE_KIND").unwrap_or("over".into());
+    let mut seed = std::env::var("PROBE_SEED").ok().map_or(7u64, |s| s.parse().unwrap()).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let b = band().escalate();
+    let k: f64 = std::env::var("PROBE_SCALE").ok().map_or(1e-3, |s| s.parse().unwrap());
+    let root = (b / 1e-8 * 1e-3 / k).sqrt();
+    let (body, face) = patch_of(k);
+    let mut tally = Tally::default();
+    let t0 = Instant::now();
+    let mut r = || rng(&mut seed);
+    for _ in 0..20 { r(); }
+    while t0.elapsed().as_secs() < 70 {
+        let gap = b * 10f64.powf(0.2 + 1.3 * r());
+        let h = 1.0 + 10f64.powf(-2.0 + 2.0 * r());
+        let half = ((0.05 + 0.6 * r()) * (gap / b / 2.0).sqrt() * root).min(0.95);
+        let (what, part) = match kind.as_str() {
+            "tilted" => {
+                // Highest where it crosses the side, lower over the face.
+                let shift = gap / half * (0.5 + 2.0 * r());
+                let at = (r() - 0.5) * gap;
+                let top = h + 0.05 + 2.0 * r();
+                let lift = -(top - h) / (0.5 * half * half) * r();
+                let (lo, hi) = (-half * (0.3 + 0.7 * r()), half * (0.3 + 0.7 * r()));
+                (format!("k {k} at {at:.2e} top {top:.4} lift {lift:.2} shift {shift:.2e} over ({lo:.4}, {hi:.4})"), arc_about(k, at, top, lift, shift, (lo, hi)))
+            }
+            "past" => {
+                // Beside the side u, and out over the side v = 1.
+                let lift = 3.0 * r();
+                let (lo, hi) = (1.0 - half * r(), 1.0 + half * r());
+                (format!("k {k} gap {gap:.2e} h {h:.4} lift {lift:.2} over ({lo:.4}, {hi:.4})"), arc_about(k, -gap, h, lift, 0.0, (lo, hi)))
+            }
+            _ => {
+                let lift = if r() < 0.3 { 0.0 } else { 4.0 * r() };
+                (format!("k {k} gap {gap:.2e} h {h:.4} lift {lift:.2} half {half:.4}"), arc_about(k, -gap, h, lift, 0.0, (-half, half)))
+            }
+        };
+        tally.take(&what, (&body, face), &part);
+    }
+    tally.told(&format!("{kind} k {k}"));
 }

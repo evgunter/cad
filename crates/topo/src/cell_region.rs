@@ -1173,6 +1173,8 @@ pub(crate) mod probe_mode {
         pub(crate) static MODE: Cell<u8> = const { Cell::new(0) };
         pub(crate) static TWO: Cell<bool> = const { Cell::new(false) };
         pub(crate) static PIECES: Cell<u32> = const { Cell::new(0) };
+        /// Whether main's first reading decided, and what it spent.
+        pub(crate) static FIRST: Cell<(bool, u32)> = const { Cell::new((false, 0)) };
         pub(crate) static RUNS: Cell<u32> = const { Cell::new(0) };
         /// Pops and looks refused.
         pub(crate) static LOOK: Cell<u32> = const { Cell::new(0) };

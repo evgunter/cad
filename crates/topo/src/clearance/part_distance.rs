@@ -450,10 +450,10 @@ use crate::cell_region::probe_mode;
 const FEET_BUDGET: u32 = 2048;
 
 /// **What a piece costs that its stops clear and the part's own distance does
-/// not** ([`ClearedBy`]). A reading by that distance alone would cut the
-/// piece, and so spend three on it at least, itself and two halves. At three,
-/// then, no part costs more than by that distance alone, and whatever that
-/// clears in [`FEET_BUDGET`] pieces is cleared in it.
+/// not** ([`ClearedBy`]). A reading by that distance alone cuts such a piece,
+/// and spends three on it at least, itself and two halves. Over the face it
+/// spends no less than [`on_the_face`] reads of the piece, so that is charged
+/// only past the price already paid.
 const BY_STOPS: u32 = 3;
 
 /// After how many pieces [`by_feet`] first asks whether those it has left
@@ -551,7 +551,11 @@ fn by_feet(
     }
     let got = [1, 2].into_iter().find_map(|mode| {
         probe_mode::MODE.set(mode);
-        feet_by(at, w, trim_low, region, band)
+        let got = feet_by(at, w, trim_low, region, band);
+        if mode == 1 {
+            probe_mode::FIRST.set((got.is_some(), probe_mode::PIECES.get()));
+        }
+        got
     });
     probe_mode::MODE.set(0);
     got
@@ -561,7 +565,7 @@ fn budget() -> u32 {
     match (probe_mode::MODE.get(), probe_mode::mutant()) {
         (2, _) | (0, 1) => 256,
         // No budget to speak of, to count what a part would spend.
-        (_, 8) => 1 << 20,
+        (_, 8) => 6000,
         _ => FEET_BUDGET,
     }
 }
@@ -599,17 +603,19 @@ fn feet_by(
                 FeetPiece::StandsOff => {}
                 FeetPiece::Clear(uv, by) => {
                     spent += price(by) - 1;
+                    probe_mode::PIECES.set(spent);
                     if run.is_empty() {
                         side = uv.and_then(|uv| placed(w, uv, region));
                     }
                     if side == Some(CellRegion::Inside) {
-                        match on_the_face(at, t, w, &mut spent, band) {
+                        match on_the_face(at, t, w, price(by), &mut spent, band) {
                             OnFace::Gap(gap) => return Some(Read::InBand(gap)),
                             OnFace::PastTheBand => {}
                             OnFace::Undecided => return None,
                         }
                     }
-                    run.push(RunFeet { t, uv });
+                    let paid = price(by);
+                    run.push(RunFeet { t, uv, paid });
                     continue;
                 }
                 FeetPiece::Unread => {
@@ -634,7 +640,7 @@ fn feet_by(
         if !run.is_empty() && side.is_none() && side_of_run(&run, w, region)? == CellRegion::Inside
         {
             for piece in &run {
-                match on_the_face(at, piece.t, w, &mut spent, band) {
+                match on_the_face(at, piece.t, w, piece.paid, &mut spent, band) {
                     OnFace::Gap(gap) => return Some(Read::InBand(gap)),
                     OnFace::PastTheBand => {}
                     OnFace::Undecided => return None,
@@ -696,9 +702,8 @@ fn read_piece(
 /// [`LOOKS`] equal stretches, each to be cut into pieces as long as one that
 /// clears at its middle, found by halving. That count can be twice what is
 /// needed, and reading `n` pieces cuts about `n` more: the two make up for
-/// each other where a piece costs one. Where it costs [`BY_STOPS`], `n` of
-/// them cost `4 · n` with the ones cut, twice as much, and count twice. The
-/// part is handed on where the count passes `left`, and not where it only may.
+/// each other where a piece costs one. The part is handed on where the count
+/// passes `left`, and not where it only may.
 ///
 /// No stretch counts for more than half of `left`: a part whose pieces are
 /// short only beside one place (where it leaves a corner, or comes nearest
@@ -732,7 +737,13 @@ fn will_fit(
             match read_piece(at, t, w, trim_low, region, band) {
                 Some(FeetPiece::Unread) => pieces *= 2,
                 Some(FeetPiece::Clear(_, by)) => {
-                    cost = pieces * price(by).div_ceil(2);
+                    // At [`BY_STOPS`] a piece, `n` cost `4 · n` with the ones
+                    // cut among them, and not `2 · n`.
+                    cost = match by {
+                        ClearedBy::Held => pieces,
+                        ClearedBy::Stops if probe_mode::MODE.get() != 0 => pieces,
+                        ClearedBy::Stops => 2 * pieces,
+                    };
                     break;
                 }
                 Some(FeetPiece::StandsOff) | None => {
@@ -754,6 +765,8 @@ fn will_fit(
 struct RunFeet {
     t: Option<(f64, f64)>,
     uv: Option<(f64, f64)>,
+    /// What it cost ([`price`]).
+    paid: u32,
 }
 
 /// The whole part's parameter range; `None` for a point.
@@ -980,17 +993,28 @@ enum OnFace {
 }
 
 /// **A piece whose feet lie on the face**, read against the band
-/// ([`OnFace`]): cut until its middle's foot or its floor decides.
+/// ([`OnFace`]): cut until its middle's foot or its floor decides. The first
+/// `paid` pieces read of it are paid for.
 fn on_the_face(
     at: &PartAt<'_, Interval>,
     t: Option<(f64, f64)>,
     w: &FaceRead<'_>,
+    mut paid: u32,
     spent: &mut u32,
     band: Band,
 ) -> OnFace {
+    if probe_mode::MODE.get() != 0 {
+        // Main paid for each.
+        paid = 0;
+    }
     let mut stack = vec![t];
     while let Some(t) = stack.pop() {
-        *spent += 1;
+        if paid > 0 {
+            paid -= 1;
+        } else {
+            *spent += 1;
+        }
+        probe_mode::PIECES.set(*spent);
         let Some(s) = stretch_of(at, t).filter(|_| *spent <= budget()) else {
             return OnFace::Undecided;
         };
