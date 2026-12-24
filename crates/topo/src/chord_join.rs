@@ -2203,30 +2203,24 @@ fn oriented_arc<T: Decide>(
     // Each span is read forward from its own start, never as a turn
     // less the other's, which would carry `ulp(τ)` in a short arc.
     //
-    // An arc that reaches its end's parameter with no turn added ends at that
-    // parameter, bit for bit, and not at the start and the span's rounding of
-    // it: two arcs of one section that meet at a site then name it by one
-    // parameter whichever way they run, which is how the edge join knows them
-    // for one curve (`boolean::edge_join`'s `carried_far`).
-    let end = |from: T, to: T| {
-        let span = turn.run_from(from, to);
-        match ((to - from).plain_constant(), span.plain_constant()) {
-            (Some(gap), Some(run)) if gap == run => to,
-            _ => from + span,
-        }
-    };
+    // The arc ends at the conic's own reading of its end
+    // ([`geom_core::period::Period::run_end`]), not at its start and a
+    // rounded span: two arcs of one section that meet at a site then name it
+    // by one parameter whichever way they run, which is how the edge join
+    // knows them for one curve (`boolean::edge_join`'s `carried_far`).
     if ccw {
         let t2 = match to {
-            ArcEnd::At(th2) => end(th1, th2),
+            ArcEnd::At(th2) => turn.run_end(th1, th2),
             ArcEnd::WholeTurn => th1 + turn.length(),
         };
         Ok((conic.carrier().clone(), th1, t2))
     } else {
-        // The cw arc: the carrier run back runs forward from p1.
+        // The cw arc: the carrier run back runs forward from p1, both ends
+        // at their negated parameters.
         let flipped = conic.carrier().reversed();
         let th1f = T::zero() - th1;
         let t2 = match to {
-            ArcEnd::At(th2) => end(th1f, T::zero() - th2),
+            ArcEnd::At(th2) => turn.run_end(th1f, T::zero() - th2),
             ArcEnd::WholeTurn => th1f + turn.length(),
         };
         Ok((flipped, th1f, t2))
