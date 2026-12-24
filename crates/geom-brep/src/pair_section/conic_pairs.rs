@@ -14,7 +14,9 @@
 //! ([`super::cylinders`]), each a line over the span the region holds.
 //! A tangency is classification data: the touch point, or the tangent
 //! ruling cut by the region, with no carrier ([`NoCarrier::Tangent`]),
-//! and the row that decided it `Zero` among the section's verdicts.
+//! and the row that decided it `Zero` among the section's verdicts, the
+//! tangent ruling's only where the region reaches it
+//! (`where_reached`).
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Real};
@@ -329,15 +331,12 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
         PlaneCylinderSection::TangentLine(l) => ruling(l, &tangent).into_iter().collect(),
         PlaneCylinderSection::Empty => Vec::new(),
     };
-    // The tangency is the tangent ruling's, and stands among the
-    // verdicts only where the region reaches that ruling: past it the
-    // pair cannot meet inside the region, and lists nothing.
-    let reached =
-        !matches!(pose.section, PlaneCylinderSection::TangentLine(_)) || !components.is_empty();
-    let decided = pose
-        .tangent
-        .filter(|_| reached)
-        .map(|(row, margin)| tangency(row, margin));
+    // The row decides `Zero` on the tangent ruling alone, its one
+    // component where the region reaches it.
+    let decided = super::where_reached(
+        pose.tangent.map(|(row, margin)| tangency(row, margin)),
+        !components.is_empty(),
+    );
     PairSection {
         lever: crate::uniform_curvature_arm(&pose.cylinder),
         pose: PairPose::PlaneCylinder(pose),

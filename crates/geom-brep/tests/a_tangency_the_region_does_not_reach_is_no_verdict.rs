@@ -254,6 +254,7 @@ fn a_tangency_the_region_is_clear_of_is_no_verdict() {
                 if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
         )
     };
+    let mut skipped = Vec::new();
     for pose in poses() {
         for at in [Placed::identity(), Placed::oblique()] {
             let (a, b) = (pose.pair)(at);
@@ -262,7 +263,7 @@ fn a_tangency_the_region_is_clear_of_is_no_verdict() {
             for stand in [Stand::Clear, Stand::JustClear, Stand::OnIt] {
                 let r = match (stand, pose.coarse) {
                     (Stand::JustClear, Some(coarse)) => stand.radius(pose.d) - coarse,
-                    (Stand::OnIt, Some(_)) => continue,
+                    (Stand::OnIt, Some(coarse)) => stand.radius(pose.d) + coarse,
                     _ => stand.radius(pose.d),
                 };
                 let kept = matches!(stand, Stand::OnIt);
@@ -277,6 +278,7 @@ fn a_tangency_the_region_is_clear_of_is_no_verdict() {
                 let read =
                     |region| geom_brep::pair_section(x, y, Some(region), None::<NoLane>, band());
                 if pose.coarse.is_some() && escalated(&read(regions[regions.len() - 1].1)) {
+                    skipped.push((pose.label, at.angle, order));
                     for (stand, region, _) in &regions {
                         assert!(
                             escalated(&read(*region)),
@@ -308,6 +310,12 @@ fn a_tangency_the_region_is_clear_of_is_no_verdict() {
             }
         }
     }
+    // The measured escalations: one cone pose on the oblique axis, in
+    // its two orders, at ε 1e-6 or at 1e-12 (none at the default).
+    assert!(
+        skipped.len() <= 2 && skipped.iter().all(|&(_, angle, _)| angle != 0.0),
+        "at most one cone pose escalates, on the oblique axis: {skipped:?}"
+    );
 }
 
 /// **The cylinder pair's pinch and bisector drop their tangency where the
@@ -356,6 +364,152 @@ fn the_pinch_and_the_bisector_drop_their_tangency_clear_of_the_region() {
                 let records: Vec<_> = section.coincidences().map(|(c, _)| c).collect();
                 assert_eq!(&records, coincidences, "{what}: the coincidences");
             }
+        }
+    }
+}
+
+/// The rod about `x` through `(0, 0, 1)`, radius `1/√2`, against the unit
+/// cone: tangent to it at `(0, ±½, ½)`, where the two branches
+/// `x = ±√2·(z − ½)` of the section cross (two crossing touches).
+fn rod_across_the_cone(at: Placed) -> (Surface<f64>, Surface<f64>) {
+    (
+        cone(at, Point3::origin(), Vec3::unit_z(), FRAC_PI_4),
+        wall(at, p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2),
+    )
+}
+
+/// The `Tangency` verdicts among a section's: one per touch it keeps.
+fn tangencies(section: &PairSection<f64>) -> usize {
+    section
+        .decided()
+        .iter()
+        .filter(|z| z.decision.kind() == geom_brep::ZeroKind::Tangency)
+        .count()
+}
+
+/// **Arcs inside the region beside crossings past it carry, with no
+/// tangency**: the rod across the cone ([`rod_across_the_cone`]) against
+/// a ball of radius 0.6 at `(1.2, 0, 1.5)`, which cuts one arc of the
+/// branch `x = √2·(z − ½)` over the rod's top and holds neither crossing,
+/// both frames and both orders. The section lists that one cut arc, no
+/// node and no verdict, and the carry marches it, the reader of the
+/// tangency (`ssi::march_cone_ruled`, through `PairSection::carry`)
+/// taking the pose as a transverse `Sheets` pose: one carried component.
+/// On main the two crossings' verdicts stood beside no listed node, and
+/// the carry refused as `SsiError::WrongLane`.
+///
+/// Red against the cone sweep pushing every touch's verdict (no `held`
+/// filter), or a crossing's whatever the region.
+#[test]
+fn arcs_inside_the_region_beside_crossings_past_it_carry() {
+    for at in [Placed::identity(), Placed::oblique()] {
+        let (a, b) = rod_across_the_cone(at);
+        let region = ExtentBall::fixture(at.point(p(1.2, 0.0, 1.5)), 0.6);
+        for (order, x, y) in [("a, b", &a, &b), ("b, a", &b, &a)] {
+            let what = format!("{at:?}, {order}");
+            let section = built(&what, x, y, region);
+            // The carry first: the reader the verdict list reaches.
+            let carried = section
+                .carry(Some(geom_brep::SsiLane::marched()), band())
+                .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
+            assert_eq!(carried.components().len(), 1, "{what}: one carried arc");
+            assert!(
+                section.decided().is_empty(),
+                "{what}: no verdict: {:?}",
+                section.decided()
+            );
+            let listed = section.counted().expect("the sweep counts");
+            assert!(
+                matches!(listed, [c] if c.cut_ends.is_some()),
+                "{what}: one cut arc: {listed:?}"
+            );
+            assert!(section.nodes().is_empty(), "{what}: no node");
+        }
+    }
+}
+
+/// **A crossing the region does not hold leaves no verdict, one it holds
+/// keeps its own**: the rod across the cone ([`rod_across_the_cone`])
+/// against a ball of radius 0.3 about the crossing at `(0, ½, ½)`, which
+/// the other, at `(0, −½, ½)`, stands 1 m from, both frames and both
+/// orders: one `RulingRead::Tangency` verdict and one node, the held
+/// crossing's. Against a ball about both, two verdicts and two nodes.
+///
+/// Red against the sweep keeping a crossing's verdict whatever the
+/// region (`t.crossing || held(t.at)`): two verdicts beside one node.
+#[test]
+fn a_crossing_the_region_does_not_hold_leaves_no_verdict() {
+    let ruling_tangency = geom_brep::RulingRead::Tangency.erased();
+    for at in [Placed::identity(), Placed::oblique()] {
+        let (a, b) = rod_across_the_cone(at);
+        let one = ExtentBall::fixture(at.point(p(0.0, 0.5, 0.5)), 0.3);
+        let both = ExtentBall::fixture(at.point(p(0.0, 0.0, 0.5)), 0.8);
+        for (order, x, y) in [("a, b", &a, &b), ("b, a", &b, &a)] {
+            for (label, region, n) in [("one", one, 1), ("both", both, 2)] {
+                let what = format!("{at:?}, {order}, {label}");
+                let section = built(&what, x, y, region);
+                assert_eq!(
+                    tangencies(&section),
+                    n,
+                    "{what}: a verdict per held crossing: {:?}",
+                    section.decided()
+                );
+                assert!(
+                    section.decided().iter().all(|z| matches!(
+                        z.decision,
+                        geom_brep::SectionDecision::Tangency(name) if name == ruling_tangency
+                    )),
+                    "{what}: the sweep's verdicts: {:?}",
+                    section.decided()
+                );
+                assert_eq!(section.nodes().len(), n, "{what}: a node per held crossing");
+            }
+        }
+    }
+}
+
+/// **The bisector's arcs the region cuts short of its nodes carry, with
+/// no tangency**: two equal walls on meeting axes (the bisector row's
+/// pose, [`the_pinch_and_the_bisector_drop_their_tangency_clear_of_the_region`])
+/// against a ball of radius 0.2 at `(0.5, 0, −1.52)`, on both walls and
+/// clear of both nodes, both frames and both orders: the four half
+/// ellipses listed whole and flagged cut, no node, no
+/// tangency, the two coincidences kept, and the four carried.
+///
+/// Red against the cylinder pair keeping the bisector's tangency where
+/// any component is listed (its `listed` read off the listing, as the
+/// other stances', in place of the nodes).
+#[test]
+fn the_bisectors_arcs_short_of_its_nodes_carry_with_no_tangency() {
+    for at in [Placed::identity(), Placed::oblique()] {
+        let turned = Vec3::unit_z() * 0.4f64.cos() + Vec3::unit_x() * 0.4f64.sin();
+        let a = wall(at, Point3::origin(), Vec3::unit_z(), 0.5);
+        let b = wall(at, p(0.6, 0.0, 0.0), turned, 0.5);
+        let region = ExtentBall::fixture(at.point(p(0.5, 0.0, -1.52)), 0.2);
+        for (order, x, y) in [("a, b", &a, &b), ("b, a", &b, &a)] {
+            let what = format!("{at:?}, {order}");
+            let section = built(&what, x, y, region);
+            let listed = section.counted().expect("the sweep counts");
+            assert!(
+                listed.len() == 4
+                    && listed.iter().all(|c| matches!(
+                        c.shape,
+                        geom_brep::ComponentShape::Open { ends } if ends.cut
+                    )),
+                "{what}: four cut arcs: {listed:?}"
+            );
+            assert!(section.nodes().is_empty(), "{what}: no node");
+            assert!(section.tangency().is_none(), "{what}: no tangency");
+            let records: Vec<_> = section.coincidences().map(|(c, _)| c).collect();
+            assert_eq!(
+                records,
+                [Coincident::CylinderRadii, Coincident::CylinderAxesMeet],
+                "{what}: the coincidences"
+            );
+            let carried = section
+                .carry(Some(geom_brep::SsiLane::marched()), band())
+                .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
+            assert_eq!(carried.components().len(), 4, "{what}: four carried arcs");
         }
     }
 }

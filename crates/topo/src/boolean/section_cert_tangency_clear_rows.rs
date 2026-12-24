@@ -206,7 +206,8 @@ fn poses() -> Vec<Pose> {
 /// (`RulingRead::Tangency`; the narrow cone on the oblique axis at ε
 /// 1e-6, the rod there at 1e-12), the value escalates before it reads
 /// the region, so both regions read R-tan by that name, which the row
-/// checks and then skips the pose
+/// checks on the value's own escalation (not on the guard's reading under
+/// test) and then skips the pose, one pose at most, on the oblique axis
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
 ///
 /// Red against `geom_brep`'s arms keeping the tangency whatever the
@@ -215,6 +216,15 @@ fn poses() -> Vec<Pose> {
 #[test]
 fn a_tangency_the_region_is_clear_of_reads_apart() {
     let ruling_tangency = geom_brep::RulingRead::Tangency.erased();
+    // The value's own escalation, read apart from the guard under test.
+    let escalated = |f: &Surface<f64>, g: &Surface<f64>, region| {
+        matches!(
+            geom_brep::pair_section(f, g, Some(region), Some(geom_brep::SsiLane::marched()), band()),
+            Err(geom_brep::SectionError::Escalated(diag))
+                if diag.predicate == Some(ruling_tangency)
+        )
+    };
+    let mut skipped = Vec::new();
     for pose in poses() {
         for at in [Placed::identity(), Placed::oblique()] {
             let (a, b) = (pose.pair)(at);
@@ -226,11 +236,15 @@ fn a_tangency_the_region_is_clear_of_reads_apart() {
             for (order, f, g) in [("a, b", &a, &b), ("b, a", &b, &a)] {
                 let what = format!("{}, {at:?}, {order}", pose.label);
                 let reached = guarded(f, g, near);
-                if matches!(reached, Section::Tangent(name) if name == ruling_tangency) {
-                    assert!(
-                        matches!(guarded(f, g, clear), Section::Tangent(name) if name == ruling_tangency),
-                        "{what}: an escalated sweep escalates over every region"
-                    );
+                if escalated(f, g, near) {
+                    skipped.push((pose.label, at.angle, order));
+                    for region in [near, clear] {
+                        assert!(
+                            escalated(f, g, region)
+                                && matches!(guarded(f, g, region), Section::Tangent(name) if name == ruling_tangency),
+                            "{what}: an escalated sweep escalates over every region, the guard R-tan by its name"
+                        );
+                    }
                     continue;
                 }
                 match guarded(f, g, clear) {
@@ -268,4 +282,13 @@ fn a_tangency_the_region_is_clear_of_reads_apart() {
             }
         }
     }
+    // The measured escalations: one cone pose on the oblique axis, in
+    // its two orders, at ε 1e-6 or at 1e-12 (none at the default).
+    assert!(
+        skipped.len() <= 2
+            && skipped
+                .iter()
+                .all(|&(label, angle, _)| angle != 0.0 && label.contains("cone")),
+        "at most one cone pose escalates, on the oblique axis: {skipped:?}"
+    );
 }

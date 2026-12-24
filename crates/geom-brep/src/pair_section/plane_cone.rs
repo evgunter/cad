@@ -285,13 +285,12 @@ pub(super) fn plane_cone<T: Decide>(
                 .collect()
         }
     };
-    // The tangency is the tangent generator's, and stands among the
-    // verdicts only where the region reaches that generator.
-    let reached =
-        !matches!(pose.section, PlaneConeSection::ApexTangentLine(_)) || !components.is_empty();
-    if let Some(margin) = pose.rows.tangent.filter(|_| reached) {
-        decided.push(tangency(margin));
-    }
+    // The row decides `Zero` on the tangent generator alone, its one
+    // component where the region reaches it.
+    decided.extend(super::where_reached(
+        pose.rows.tangent.map(tangency),
+        !components.is_empty(),
+    ));
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
     Ok(PairSection {
         lever: region.lever_from(apex),

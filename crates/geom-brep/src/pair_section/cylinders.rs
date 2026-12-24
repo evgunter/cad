@@ -1093,7 +1093,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
     // ruling, the outer touch, the pinch's lobes (its node on the pair's
     // ball), and the bisector's nodes. Past the region the pair cannot
     // meet inside it.
-    let reached = match pose.stance {
+    let listed = match pose.stance {
         CcStance::Crossing {
             node: Some(CcNode::Bisector { .. }),
             ..
@@ -1102,7 +1102,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             !matches!(&components, Components::Counted(listed) if listed.is_empty())
         }
     };
-    decided.extend(pose.tangency().filter(|_| reached));
+    decided.extend(super::where_reached(pose.tangency(), listed));
     let node_sets = match &components {
         Components::Counted(listed) => node_joined(listed, nodes.len(), set_winds),
         Components::Marched | Components::Reaching(_) => Vec::new(),

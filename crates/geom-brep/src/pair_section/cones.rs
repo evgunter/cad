@@ -46,9 +46,10 @@
 //!
 //! - Off the partner, the ruling sweep reads both sheets ([`ruling::sweep`]),
 //!   a double root of its discriminant decided a tangency on the rulings'
-//!   clearance ceiling, which stands among the verdicts, its touch point
-//!   listed, only where the region is not decided clear of it
-//!   ([`PairSection::decided`]).
+//!   clearance ceiling, which stands among the verdicts only where the
+//!   region is not decided clear of it (`where_reached`): an
+//!   isolated touch's point listed there, a crossing's node where the
+//!   arcs that reach it are.
 //! - On it (`Zero`, a coincidence of the apex with the partner), the
 //!   cone's own quadratic form read on the partner's tangent plane there
 //!   decides the apex: indefinite, a **node** whose lines are the two
@@ -1090,13 +1091,19 @@ pub(crate) fn cone_ruled<T: Decide>(
             let swept = ruling::sweep_about(&pose.ruled, region, band, about)?;
             // A touch the region is decided clear of lies past every face
             // the operation holds: neither its point nor its tangency is
-            // the section's. A crossing's node is the sweep's to list.
-            for t in swept.touches.iter().filter(|t| held(t.at)) {
-                decided.push(ZeroVerdict {
-                    decision: SectionDecision::Tangency(RulingRead::Tangency.erased()),
-                    margin: t.margin,
-                });
-                if !t.crossing {
+            // the section's. That holds for a crossing touch as well: its
+            // verdict follows `held` too, while its node is the sweep's
+            // to list, on the arcs that reach it.
+            for t in &swept.touches {
+                let reached = held(t.at);
+                decided.extend(super::where_reached(
+                    Some(ZeroVerdict {
+                        decision: SectionDecision::Tangency(RulingRead::Tangency.erased()),
+                        margin: t.margin,
+                    }),
+                    reached,
+                ));
+                if reached && !t.crossing {
                     listed.push(point(t.at, NoCarrier::Tangent));
                 }
             }

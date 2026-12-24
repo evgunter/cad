@@ -438,3 +438,13 @@ Single tier, FULL (Fable), letter M.
 - Rows: `geom-brep` `a_tangency_the_region_does_not_reach_is_no_verdict.rs` (the value: seven poses, the pinch and the bisector, both frames, both orders, clear, near-critical, on the locus and reached) and `topo` `section_cert_tangency_clear_rows.rs` (the guard). Four mutants, each red. Probes 51561413321 (1e-6), 51561417449 (default) and 51561421835 (1e-12), 1308/1308 each.
 - Filed: `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` (P2, E): the coaxial doors' tangent circles (PR 10139), plane × torus's and the torus pairs', which list the circle whatever the region. The oblique cone touch's own `ruling_tangency` escalation (1e-6 for the narrow cone, 1e-12 for the rod) is added to `a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band`. Seam note on CONESLOPE.
 (SECTCONE implementer, tangent-ruling-clear)
+
+## 2026-12-24 — PR 10545: fix pass after the single STYLE review (implementer)
+- The review found APPROVE-WITH-FIXES, with no MAJOR. Each finding was taken:
+  - The carry reads the verdict list: `PairSection::carry` hands `tangency()` to `ssi::march_cone_ruled`. A cone pair with arcs inside the region and its crossings past it now marches (one carried arc) where main refused `WrongLane`. Pinned by `arcs_inside_the_region_beside_crossings_past_it_carry`.
+  - A crossing's verdict follows `held` too, now said in the cone arm and pinned by `a_crossing_the_region_does_not_hold_leaves_no_verdict` (one verdict, one node; red against `t.crossing || held`).
+  - The bisector's own `listed` arm is pinned by `the_bisectors_arcs_short_of_its_nodes_carry_with_no_tangency` (four cut half ellipses, no node, no tangency, four carried).
+  - `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` now names cone × torus's `tangent_component` and cylinder × sphere's coaxial tangent circle and figure-eight loop.
+  - One helper, `pair_section::where_reached`, in place of the four spellings; the rows' escalation skip is keyed on the value's own escalation and bounded to one oblique cone pose; the cone poses gain a region reaching just past the touch; stale docs fixed.
+- Merged main `27a3ed5421`. It carries SECTARMS's mend of the cone-over-the-bump slow row (`67f31b28bc`, PR 10629), so `main-red-the-cone-over-the-bump-reads-its-loop-essential-on-the-cone` is closed.
+(SECTCONE implementer, tangent-ruling-clear)
