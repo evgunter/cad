@@ -381,9 +381,9 @@ fn at_interval(
     move |op, pose| (reflex.contains(&op) && posed(pose)).then_some(kinds)
 }
 
-/// Whether the run's ε is below the 1e-12 row: the least admitted ε.
+/// Whether the run's ε is the least the tree's rows run at.
 fn least() -> bool {
-    tol().eps() < 1e-12
+    tol().eps() <= test_utils::least_eps()
 }
 
 /// The mirrored pose, at the least ε alone.
