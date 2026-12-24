@@ -54,3 +54,9 @@ deletion and a reorder below a selection made at the end of a chain.
 
 **Done when** those hold, and naming a cut costs in proportion to what
 the cut changed.
+
+**Two controls, run on the same branch.** The ten holes as one cut with a
+list of tools: adding, dropping or swapping a tool loses no selection.
+And across documents: after the early insertion, an assembly's mate and
+fillet on the placed part fail when the assembly takes the new version,
+with nothing reported by `UpdateReference` and nothing offered.
