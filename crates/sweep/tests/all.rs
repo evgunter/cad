@@ -442,6 +442,8 @@ mod join_door_is_whole;
 mod lane1_r2_probes;
 #[path = "line_contact_support.rs"]
 mod line_contact_support;
+#[path = "line_hinge_review_b.rs"]
+mod line_hinge_review_b;
 #[path = "offb_r1_loft_probes.rs"]
 mod offb_r1_loft_probes;
 #[path = "offc_r1_probes.rs"]

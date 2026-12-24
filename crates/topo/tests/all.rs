@@ -226,6 +226,8 @@ mod join1_r2_topo_probes;
 mod join_star_fixture;
 #[path = "join_whole_orbit_rows.rs"]
 mod join_whole_orbit_rows;
+#[path = "line_hinge_review_b.rs"]
+mod line_hinge_review_b;
 #[path = "long_edges_on_one_line.rs"]
 mod long_edges_on_one_line;
 #[path = "loop_reparenting_pcurve_rows.rs"]
