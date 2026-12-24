@@ -303,7 +303,7 @@ fn a_cubic_prism_builds_wherever_its_root_stands_against_the_trim() {
     let volumes = |sine, over, cubic| {
         let [a, b] = prism_over_a_trim_edge(sine, over, cubic);
         let tol = Tol::witness();
-        let volume = |body: &Body<f64>| {
+        let volume = |body: &crate::AtRestBody<f64>| {
             let to = crate::test_support::resolution(1e-6);
             let read = crate::mass_properties(body, tol, to).unwrap();
             read.met().unwrap().volume
