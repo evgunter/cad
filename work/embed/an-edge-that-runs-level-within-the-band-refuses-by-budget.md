@@ -5,6 +5,7 @@ title: An edge that leaves the other face and then runs exactly level within the
 status: open
 opened: 2026-12-23
 priority: P2
+cost: M
 ---
 
 ## Finding (EMBEDGATE, 2026-12-23)

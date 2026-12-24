@@ -44,10 +44,10 @@ body of the unit each blocks. None is decided here.
 - `check-9-arm-5-is-a-second-copy-of-seg-planar-edge-pair-intersector`
   (P1) and `point-in-carrier-loop-is-a-second-copy-of-seg-ray-crossings`
   (P2), the ruling's two rows, parked on the units that close them.
-- Claimed from CPAIR, RESTFRONT and PROFILE, each with `parent:` set to
+- Claimed from CPAIR and PROFILE, each with `parent:` set to
   its carrier: `the-curve-pair-pose-reads-a-conics-whole-carrier-before-its-arc`
-  (unit 1), `check-9-drops-the-one-circle-escalation` and
-  `check-9-lines-meet-escalates-an-in-band-side-before-its-collinear-arm`
-  (unit 3), `validate-reads-in-band-carriers-before-spans-in-line-line-arc-arc`
-  (unit 6), `profile-ray-casting-exhaustion-is-a-copy-of-the-ray-walk`
-  (unit 7).
+  (unit 1) and `validate-reads-in-band-carriers-before-spans-in-line-line-arc-arc`
+  (unit 6).
+- Unit 3's own row holds check 9's dropped one-circle escalation and
+  `lines_meet`'s in-band side read before its collinear arm, and unit 7's
+  holds the profile's copy of the ray walk's exhaustion.

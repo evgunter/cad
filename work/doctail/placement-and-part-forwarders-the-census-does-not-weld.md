@@ -2,10 +2,11 @@
 id: placement-and-part-forwarders-the-census-does-not-weld
 kind: issue
 title: The part, transform, motion and face-frame refusals NodeErrorKind forwards are not welded to their arms in the feature-tree census
-status: open
+status: closed
 opened: 2026-10-20
 priority: P4
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -60,3 +61,7 @@ From the read-only `wirehold-triage` against origin/main 8509df2510. INTENT clos
 - Same path hazard as its sibling. One unit with `mate-and-pose-forwarders-the-census-does-not-weld`.
 
 Moved from WIREHOLD to DOCTAIL on 2026-11-20, by `git mv`, when WIREHOLD merged into DOCTAIL: WIREHOLD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOCTAIL carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `mate-and-pose-forwarders-the-census-does-not-weld`
+
+One lane does both in one change, and `mate-and-pose-forwarders-the-census-does-not-weld` now carries what is left of this row.

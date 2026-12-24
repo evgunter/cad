@@ -2,8 +2,9 @@
 id: a-crossing-at-a-riders-own-end-refuses-end-on-boundary
 kind: issue
 title: An edge-edge record whose meeting is the rider's own end refuses EndOnBoundary at the division, where a vertex-on-edge record of that end now rests it on a vertex of the boundary
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -37,3 +38,7 @@ A pose whose carry records the touch edge-edge is built or found, and
 either the division rests the end on a vertex of the boundary (dividing
 the boundary edge there, a vertex-vertex record the parting joins), or
 the refusal is pinned with the reason the record kind changes the answer.
+
+## Closed (2026-12-24, tracker clean-up): merged into `one-reading-for-an-end-touching-a-boundary-edge`
+
+It is that row's third site, and the one reading owed there reaches it.

@@ -152,7 +152,7 @@ fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
     );
     let between = read(0.2 * eps);
     assert!(
-        matches!(&between, Err(diag) if diag.predicate == Some(SplitFaceRead::CoplanarStraddle.key())),
+        matches!(&between, Err(diag) if diag.predicate == Some(SplitFaceRead::CoplanarStraddle.erased())),
         "0.4ε at the reach from below and 20ε at the reach from above straddle the band: \
          {between:?}"
     );

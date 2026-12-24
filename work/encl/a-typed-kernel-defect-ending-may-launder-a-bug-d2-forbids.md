@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-19
 priority: P3
 cost: M
+parent: kernel-defect-ending-sites-convert-to-panics-or-their-true-ending
 ---
 
 
@@ -94,7 +95,7 @@ HELD); class 3 — 2; class 4 — 0. No site was left unclassified:
 
 - `merge_faces.rs` `undescribed_ending` (~799, ~800; one site, two arms) — `merge_coplanar_faces`, and the Boolean's `EdgeUndescribed` — **2**, likely: the kernel constructed an exact carrier, or its walk broke; the fitted arm takes the certification table's ending where it has one.
 
-### RESTFRONT — `crates/topo/src/validate.rs` (row `result-not-at-rest-renders-an-empty-findings-list`)
+### RESTFRONT — `crates/topo/src/validate.rs` (row `result-not-at-rest-renders-an-empty-findings-list`, closed as fixed)
 
 - `validate.rs` `write_result_not_at_rest`, the `[]` arm (~5943) — the Boolean's `ResultInvalid` and the split's `FinishError::ResultNotAtRest` (`finish.rs` ~879) — **2**, sure: every caller passes the gate's findings, which are non-empty when it refuses; row 0 applies (a non-empty findings type).
 
@@ -124,7 +125,7 @@ HELD); class 3 — 2; class 4 — 0. No site was left unclassified:
 - `swept.rs` `CapPlaneError` `Display`, `Orientation` (~795) — the extrude/revolve/sweep/loft verbs' `CapPlane` — **2**, likely: the type's doc — unreachable from a validated profile, whose winding is certified on the same plane.
 - `swept.rs` `CapPlaneError` `Display`, `EdgeOn` (~801) — same — **2**, likely: as above.
 
-### PATHS — `crates/profile/src/validate.rs` (row `constructed-tangent-joint-refusals-are-typed-kernel-defects`)
+### PATHS — `crates/profile/src/validate.rs` (row `profile-refusals-say-what-they-mean`)
 
 - `validate.rs` `ProfileError` `Display`, `TangentJointOutOfRange` (~1394) — `Profile::validate` over a constructed loop — **2**, likely: the lattice never mints such a joint; only `ConstructedLoop::fixture` (`path/program.rs`, behind `cfg(any(test, feature = "test-support"))`, absent from shipped builds) builds one.
 - `validate.rs` `ProfileError` `Display`, `TangentJointOnFullTurn` (~1400) — same — **2**, likely: as above.
@@ -230,7 +231,7 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 - `certify.rs`, `PlaneNurbsReportedTransversality` → `Unsized::Defect` (~1351) — the plane × NURBS lane at a build — **2**, likely: a fold over samples that each decided transverse; the per-sample transversality decision, earlier in the same lane, establishes it.
 - `edge_nurbs.rs` `PlaneNurbsRefusal::ending`, `PcurveFit` (~376) — the plane × NURBS lane at a build — **3**, likely, with a class-2 arm. The variant gives two causes: a collocation the interpolation cannot solve (its limit, 3) and a non-finite foot (2). The repair splits the variant.
 
-### PCTAIL — `crates/geom-brep/src/pcurve_cache.rs` (row `pcurve-winding-incidence-and-sector-refusals-end-as-a-kernel-defect`)
+### PCTAIL — `crates/geom-brep/src/pcurve_cache.rs` (row `an-undecided-reading-at-rest-ends-as-a-defect`)
 
 - `PcurveCheck::routing`, `ChartWinding | ChartIncidence | Sector` → `Unsized::Defect` (~2439), rendered at a build by `PcurveCertifyError`'s `Display` (~2310). It covers `PlacementTurnsExceeded` and the escalations of all three checks. Doors: every pcurve mint at a build, including `EulerOpError::PcurveMint` over a caller's carrier at `mev`/`mef`. **1**, unsure: these checks read a carrier the caller may have supplied, and nothing excludes an in-band incidence or sector read for a carrier that edge certification passed.
 
@@ -277,7 +278,7 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 
 - `BlendError` `Display`, `SurgeryInvariant` (~2089) — the fillet and chamfer verbs — **2**, likely: the surgery contradicts its own earlier steps.
 
-### PATHS — `crates/profile/src/path.rs` (row `constructed-tangent-joint-refusals-are-typed-kernel-defects`)
+### PATHS — `crates/profile/src/path.rs` (row `profile-refusals-say-what-they-mean`)
 
 - `PathError` `Display`, `UnderdeterminedLeg` (~2170) — `Profile` path elaboration — **2**, unsure: the elaborator's backstop for bindings the typed surface guarantees. It has 14 raisers, in `path/family.rs`, `path/onto.rs` (~161, ~210) and `path/arc_fillet.rs`. `arc_fillet.rs` `map_refusal` (~459) also raises it on `LegDegenerate`, whose escalated sibling has a user recourse (`FILLET_LEG_EXTENT_RECOURSE`), so its definite arm should tell the same story. A probe is owed before any panic.
 - `PathError` `Display`, `OverdeterminedJunction` (~2175) — same — **2**, likely: the elaborator's backstop; the typed authoring surface establishes that a junction is bound once.
@@ -305,10 +306,12 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 
 - **Helper channel**: `defect_ending(`, `Culprit::Kernel`, `Unsized::Defect`, `.culprit()` over `crates/` (non-test), then each match's reading traced to where it renders. A `Reading::Build` passed through a variable is followed only one call deep. An `Unsized::Fit`/`Bound` decision that never reads an unreadable arm is counted once, as the family above.
 - **Prose channel**: `kernel (bug|defect)` case-insensitive over non-test, non-comment lines, without `assert`/`panic!`/`unreachable!`/`expect(`; the same phrase wrapped across a line break; `(bug)`, `a bug in`, `is a bug`, `internal error`, `cannot happen`; `report (it|this|the)`; `invariant` and `contradicted its own` in `write!`/`format!`. Hedged notes ("may indicate a kernel bug worth reporting") ride a lever or the last resort and are out of scope. So are panic messages (`surgery.rs`, `revert.rs`, `euler.rs`, `instance.rs`, `combine.rs`, `blend/surgery.rs`, `revolve/`, `extrude.rs`, `loft.rs` postconditions, `mesh/src/walk.rs`, `nurbs_cert.rs`) and in-file tests.
-- **Not matched, and not classified here**: refusals that name no culprit at all. These include the "(corrupt body)" family (`splitting/section.rs` and `finish.rs` `Corrupt`, `chord_join.rs` `Corrupt`; `corrupt(…)` constructors in `props.rs`, `coherence.rs`, `props/quad_lane.rs`, `boolean/ops.rs` cut-in, `torus_region.rs`, `sphere_region.rs`, `solid_contain.rs`; `step-export` `Corrupt`) and bare invariant arms (`BooleanError::ClassificationInvariant`, `SplitJoinError::SectionInvariant`). They are `[failure.taxonomy]` row-4 candidates whose text claims nothing false, and `work/cleavetail/kernel-bug-refusals-end-without-the-shared-ending.md` and CLEAVE's `classification-invariant-family-types-bug-only-states-against-d9-row-4` already list most of them. Also not matched: a sentence assembled at run time from parts.
+- **Not matched, and not classified here**: refusals that name no culprit at all. These include the "(corrupt body)" family (`splitting/section.rs` and `finish.rs` `Corrupt`, `chord_join.rs` `Corrupt`; `corrupt(…)` constructors in `props.rs`, `coherence.rs`, `props/quad_lane.rs`, `boolean/ops.rs` cut-in, `torus_region.rs`, `sphere_region.rs`, `solid_contain.rs`; `step-export` `Corrupt`) and bare invariant arms (`BooleanError::ClassificationInvariant`, `SplitJoinError::SectionInvariant`). They are `[failure.taxonomy]` row-4 candidates whose text claims nothing false, and `work/cleavetail/split-and-join-kernel-defect-endings-are-bug-only-typed-refusals.md` and CLEAVE's `classification-invariant-family-types-bug-only-states-against-d9-row-4` already list most of them. Also not matched: a sentence assembled at run time from parts.
 
 ## The volume backstop left the operation path (2026-10-27)
 
 PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle, `topo::test_support::volume_relations`), deleted the backstop: `BooleanError::{ResultVolumeImplausible, VolumeUnmeasured, VolumeCorrupt, VolumeUndecided}`, `BooleanDecision::VolumeBackstop`, `AtRestPolicy::gate_volume_backstop` and the `volume_backstop*` predicates are gone. Its `ResultVolumeImplausible`, `VolumeCorrupt` and `refusal_routes.rs` `VolumeBackstop` sites are gone; the rest stand.
 
 - 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. Its `coherence.rs` constructor sites are gone.
+
+**2026-12-24 (tracker clean-up):** SCALAR's `kernel-defect-ending-sites-convert-to-panics-or-their-true-ending` is the conversion. This row is its census, and the children filed here are its split by owner.

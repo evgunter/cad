@@ -131,9 +131,9 @@ the assertion that would have caught the difference. Twenty-two rows
 arrived from `work/view/`, each by `git mv` with its body and its
 history unchanged.
 
-**This program dispatches LAST of the four.** Its spine is
-`stale-file-citations-after-the-split` and every unit the other three
-land invalidates more of it; the opening condition is in
+**This program dispatches LAST of the four.** Its rows are claims about
+the tree, and every unit the other three land invalidates more of them;
+the opening condition is in
 `work/chrome/plan.md` §Order and is not a note.
 
 Charter and order: `work/chrome/plan.md`; narrative in

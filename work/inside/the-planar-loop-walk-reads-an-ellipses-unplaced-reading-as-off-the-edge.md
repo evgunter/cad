@@ -14,7 +14,7 @@ the sibling of
 
 ## What
 
-`splitting::containment`'s planar loop walk reads each edge's contact
+`containment`'s planar loop walk reads each edge's contact
 (`LoopEdge::contact`): a conic's `ConicHit::Unsettled` becomes
 `EdgeContact::Unread`, and the boundary pass refuses
 `PointInLoopError::Uncrossable` for an unread spiric or spline, but
@@ -29,7 +29,7 @@ runs, and an ellipse's refusal surfaces only where the carrier reads
 the point on at a foot the span's ends read past, which the end rule
 reads at an end first. 300 000 random thin-ellipse readings gave no
 `Unsettled`
-(`splitting::containment::tests::no_thin_ellipse_reading_measured_is_unsettled`,
+(`containment::tests::no_thin_ellipse_reading_measured_is_unsettled`,
 `#[ignore]`d, with its run command). So no wrong answer is known.
 
 ## The repair

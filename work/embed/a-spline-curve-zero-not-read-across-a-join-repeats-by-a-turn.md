@@ -1,10 +1,11 @@
 ---
 id: a-spline-curve-zero-not-read-across-a-join-repeats-by-a-turn
 kind: issue
-title: A curve zero on a spline edge is built periodic, so Params::nearest moves its parameters by a turn, which names another point of the edge once the span exceeds a turn
+title: Every curve zero is built periodic, so Params::nearest moves a spline's parameters by a turn, which names another point of the edge
 status: open
 opened: 2026-12-20
 priority: P2
+cost: E
 ---
 
 
@@ -34,3 +35,11 @@ the zero. The ring's span is 1. Hence P2.
 
 **Fix shape:** `periodic` from the carrier (`is_conic`), and a spline
 zero that is not continued gets no period at all.
+
+## Merged from `a-splines-parameters-are-moved-by-a-turn-to-the-nearest-piece` (2026-12-24)
+
+Found again by PR 10029's review. That PR's own growth refuses the case
+(`Curved::misses_by_a_rounding` asks that the parameters be the curve's own);
+`Along::under_graph` does not. It matters only where a spline's side stands
+more than π from the piece in parameter, so a row needs an edge whose carrier
+runs over more than that.

@@ -4,6 +4,7 @@ kind: issue
 title: A torus face's corner between a section spline's row and a spiric wall image, just past three quarters of a turn, is read by no corner
 status: open
 opened: 2026-12-23
+priority: P2
 cost: M
 refs: [a-toruss-coordinate-line-corner-beside-a-projected-section-row-is-read-by-no-corner-reading]
 ---

@@ -2,8 +2,9 @@
 id: ring-contact-and-census-contact-share-two-words-by-prose-alone
 kind: issue
 title: ring_contact_tag and census_contact_tag share two words, held equal by a doc sentence
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -78,3 +79,7 @@ is the general population this pair sits in, and the roster test it
 left behind is what would notice a fourth map joining the family.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sixty-one-tag-words-are-minted-by-two-or-more-maps-and-seven-are-read`
+
+The finding is carried in `sixty-one-tag-words-are-minted-by-two-or-more-maps-and-seven-are-read` under "Merged from"; one lane would do both.

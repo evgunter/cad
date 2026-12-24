@@ -2,8 +2,9 @@
 id: run-pncad-py-is-computed-and-gates-nothing
 kind: issue
 title: RUN_PNCAD_PY survives the axis it keyed: computed on every run, read by no job
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -61,3 +62,7 @@ members a `maturin build` compiles and which edges it does not follow
 it.
 
 Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GREEN: TCOST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GREEN carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `ci-filter-narrates-deleted-machinery-as-current`
+
+The same work: one lane would do both in one change. Its text is carried there.

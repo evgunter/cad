@@ -56,7 +56,12 @@ fn cylinder_through(v: V3, m: V3, psi: f64, zoff: f64) -> AtRestBody<f64> {
     let c = [0, 1, 2].map(|i| v[i] + r * m[i]);
     let ax = unit(cross([0.0, 0.0, 1.0], a));
     let band = Band::linear(tol()).unwrap();
-    let axis = UnitVec3::new(Vec3::new(ax[0], ax[1], ax[2]), "the tilt axis", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(ax[0], ax[1], ax[2]),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let tilt = RigidMotion::rotation(axis, a[2].clamp(-1.0, 1.0).acos()).unwrap();
     let back = tilt
         .inverse()

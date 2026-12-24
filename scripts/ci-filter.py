@@ -477,7 +477,7 @@ _INCLUDE_RE = re.compile(r"\binclude(?:_str|_bytes)?!\s*\(\s*(\"[^\"\n]*\")?")
 _INCLUDE_HEAD_RE = re.compile(r"include(?:_str|_bytes)?!")
 # Every Rust tree in the repo, workspace members and excluded workspaces
 # alike: a page compiled into demos/tour's docs is compiled in just the same.
-_RUST_TREES = ("crates", "demos", "tools", "interval-transcendentals")
+_RUST_TREES = ("crates", "demos", "tools", "interval-transcendentals", "font-readers")
 
 
 def _compiled_markdown_readers(root: str) -> dict[str, set[str]]:
@@ -1826,6 +1826,7 @@ def _script_reader_members(
 AUX_PREFIXES: tuple[str, ...] = (
     "demos/",
     "tools/",
+    "font-readers/",
     "scripts/gates/",
     "scripts/work.py",
     "work/",
@@ -4044,6 +4045,7 @@ def selftest() -> None:
             ("a gate script", ["scripts/gates/lib.sh"]),
             ("the excluded demos workspace", ["demos/tour/src/main.rs"]),
             ("the excluded tools workspace", ["tools/k-lint/src/main.rs"]),
+            ("a font reader's source", ["font-readers/harfrust-0.16.2/src/read.rs"]),
             ("a committed probe", ["analysis/oneround/probe.rs", "review-probes/x/m.py", "review/r1/run.txt"]),
             ("a committed picture", ["docs/gui-shots/2026-12-13/a.png", "docs/renders/band/b.png"]),
             ("the benchmark lockfile", ["benches/Cargo.lock"]),

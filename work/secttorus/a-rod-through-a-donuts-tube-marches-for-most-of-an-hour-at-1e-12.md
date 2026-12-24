@@ -45,7 +45,7 @@ Time the three ops alone at the nightly's opt-level 2 at 1e-12, and find
 where the time goes (whether one site reading rebuilds the cover nets on
 every call, as the sample suggests, or the march itself is long). Then
 make the row run at 1e-12, or keep the stand-down with the measured cost.
-SECT's `a-surface-pairs-march-is-repeated-per-operation-and-per-germ` and
+SECT's `a-surface-pairs-section-is-carried-in-operand-order` and
 SECTARMS' `the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12`
 are neighbouring costs; neither names this pose.
 

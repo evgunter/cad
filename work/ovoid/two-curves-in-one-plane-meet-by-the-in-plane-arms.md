@@ -2,11 +2,11 @@
 id: two-curves-in-one-plane-meet-by-the-in-plane-arms
 kind: unit
 title: C5's plane instance: two spans in one plane meet by the table's in-plane arms, coplanarity given by a type, ends as their holder has them
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [a-pose-proves-two-spans-apart-from-their-covers]
+branch: ovoid/plane-instance
 ---
 
 

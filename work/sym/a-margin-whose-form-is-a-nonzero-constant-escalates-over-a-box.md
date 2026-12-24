@@ -2,8 +2,9 @@
 id: a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box
 kind: issue
 title: A margin whose form is a nonzero constant escalates over a box: a premise false at every member is refused as undecided, and a drive bisects it to its budget
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -44,3 +45,7 @@ Not established: which of `decide_sign`'s arms sees this margin and
 why the form's constant is not read (the ladder may never be asked for
 a sign, only for zero); how often a definite-by-form margin escalates
 in the corpus.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The read door (`crates/geom-core/src/sym/read.rs`, PR 8459) answers a margin the value leaves undecided over a box from its expression: the first-order enclosure cancels the parameter, so a margin whose form is a nonzero constant reads its sign at every member. `Decide::decide_sign` for `Sym` asks it after the identity test.

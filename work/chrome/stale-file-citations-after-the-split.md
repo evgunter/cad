@@ -2,8 +2,9 @@
 id: stale-file-citations-after-the-split
 kind: issue
 title: 24 open files cite app.rs:NNNN or session.rs:NNNN for code the split moved, five of them wrong about the file
-status: open
+status: closed
 opened: 2026-09-04
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -454,3 +455,7 @@ Its per-row list of the 84 is still in its file and is a population to
 re-derive by subject, not a table of numbers to apply.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The project's rule is now to cite by name, because line numbers rot (`docs/prompts/implementer-discipline.md` §7). This row is a census of line-number citations taken at one split; the modules have been rewritten many times since, and re-deriving it would correct numbers that the rule says not to write. A row whose claim is stale is corrected by whoever takes it.

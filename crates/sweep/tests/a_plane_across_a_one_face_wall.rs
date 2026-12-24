@@ -244,7 +244,7 @@ fn a_far_points_side_on_the_wall_piece_is_read_by_an_aimed_ray() {
     // The side reader's attempts are its faces' rays, then the volume.
     let read: Vec<_> = answered
         .iter()
-        .filter(|a| a.name == topo::SideAtInfinityRead::Side.key())
+        .filter(|a| a.name == topo::SideAtInfinityRead::Side.erased())
         .map(|a| a.at)
         .collect();
     assert!(

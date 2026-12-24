@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-06
 priority: P2
 cost: M
-refs: [registrations-sealed-inside-frozen-compounds]
 ---
 
 ## What is shown

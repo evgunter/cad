@@ -2,8 +2,9 @@
 id: mesh-nurbs-cert-reads-partial-norms-off-per-coordinate-cell-boxes
 kind: issue
 title: nurbs_cert's cell_readings folds PatchCell's per-coordinate boxes into the partials' norms, so a rigid map moves the face bounds
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -41,3 +42,7 @@ rotations of the bowed fixture (ENCL's pin
 Whether the face bounds should read coefficient norms (PatchCell would
 carry `s_uu_sup` and friends, filled by patch_bound's owner), and what
 the k-lint baselines do when they tighten.
+
+## Closed (2026-12-24, tracker clean-up): merged into `chord-reads-derivative-norm-bounds-off-per-coordinate-enclosures`
+
+The same site, `cell_readings`, and the same fix.
