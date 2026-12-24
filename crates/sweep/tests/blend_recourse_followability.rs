@@ -889,8 +889,8 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
     // several other `UnsupportedChain` arms also satisfy.
     assert!(
         matches!(&err, BlendError::UnsupportedChain { detail, .. }
-            if *detail == "an open chain link is not plane–plane, ruled, or a band of revolution \
-                 whose every end is a junction or a cut-off"),
+            if *detail == "an open link is not plane–plane, ruled, or a band of revolution \
+                 with both ends built"),
         "an open chain whose link is neither plane–plane, nor ruled, nor a band of revolution \
          ending at junctions and cut-offs has no built termination: {err:?}"
     );
@@ -903,9 +903,9 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
     // by one, so dropping any is red.
     for condition in [
         "chains of plane\u{2013}plane links",
-        "joined by bands of revolution where they meet tangentially",
+        "and tangent bands of revolution",
         "ending at trivalent vertices between planes",
-        "an arc of one ending at flat faces that hold its axis",
+        "an arc between flat faces through its axis",
     ] {
         assert!(
             FILLET3_ASSEMBLY_RECOURSE.contains(condition),

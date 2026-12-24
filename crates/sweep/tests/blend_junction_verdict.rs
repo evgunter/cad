@@ -1,5 +1,5 @@
 //! **The junction verdict at the public doors.** A blend support is its
-//! stored surface record: two consecutive links of a chain lie on one
+//! stored surface record: two consecutive chain links lie on one
 //! support pair when their four supports are two records, and on two
 //! otherwise (`battery::SupportPairs`). Each row here is a finished body
 //! on which reading the verdict the other way, or not at all, changes

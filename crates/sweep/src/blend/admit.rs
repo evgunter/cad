@@ -304,8 +304,8 @@ pub(super) fn open_link<T: Real, B>(link: &Link<T, B>, built: bool) -> Result<()
     }
     Err(unbuilt_chain(
         link.edge(),
-        "an open chain link is not plane–plane, ruled, or a band of revolution whose every \
-         end is a junction or a cut-off",
+        "an open link is not plane–plane, ruled, or a band of revolution with both \
+         ends built",
     ))
 }
 

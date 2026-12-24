@@ -1625,11 +1625,10 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// surgery meters under `BlendDecision::RingClearance`
 /// (`ring_clearance_forms::the_bosss_top_outer_rim_carves_on_a_ringed_host`).
 /// `blend_recourse_followability` follows the clause to a carve.
-pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane links, or of such \
-     links joined by bands of revolution where they meet tangentially, ending at trivalent \
-     vertices between planes, or single cylinder-ruling links at TRANSVERSE CAPS. Also a whole \
-     latitude rim, or an arc of one ending at flat faces that hold its axis, carves where the \
-     verb's arms cover it, its rings clear of the band's setback";
+pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane links and tangent \
+     bands of revolution, ending at trivalent vertices between planes, or single cylinder-ruling \
+     links at TRANSVERSE CAPS. Also a whole latitude rim, or an arc between flat faces through its \
+     axis, carves where the verb's arms cover it, its rings clear of the band's setback";
 /// The recourse for a stored geometry the surgery's closed forms do not
 /// cover. Everything the surgery decides is exact and stored, never
 /// sampled, so a carrier outside the covered shapes refuses rather than

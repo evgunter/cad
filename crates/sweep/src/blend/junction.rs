@@ -84,7 +84,7 @@ pub(super) const JUNCTION_UNSECTIONED: &str =
     "a chain's junction joins a link that is no plane–plane band, torus or frustum";
 /// Two consecutive links on the same two faces: a pinch.
 pub(super) const JUNCTION_PINCH: &str =
-    "two consecutive links of a chain lie on the same two faces, and no carve fuses them";
+    "two consecutive chain links lie on the same two faces, and no carve fuses them";
 /// The two links share no one face.
 pub(super) const JUNCTION_NO_HOST: &str =
     "a chain's links meet at a junction on supports that share no one face";
