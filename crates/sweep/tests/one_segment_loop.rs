@@ -1241,7 +1241,7 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     )
     .expect("a closed flat ring");
     // The wrap column run top to bottom, on `[−1, 0]`.
-    let column = geom_brep::reversed_column(&geom_brep::boundary_iso_u(&tube, false).unwrap());
+    let column = geom_brep::boundary_iso_u(&tube, false).unwrap().reversed();
     // Lifts RechartStrandsDescriptions: the strut is re-described onto
     // the new chart next, and only the strut is planned.
     let wall_key = body
@@ -1283,13 +1283,14 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
             spec.description,
             geom_brep::EdgeDescriptionSpec::Chart {
                 surface,
-                image: Some(geom_brep::Pcurve::IsoLine { line, rate, .. }),
+                image: Some(ref image),
                 wrap: true,
                 ..
             } if surface == wall_key
-                && line.axis == geom_brep::ChartAxis::U
-                && line.value == 0.0
-                && rate == -1.0
+                && matches!(**image, geom_brep::Pcurve::IsoLine { line, rate, .. }
+                    if line.axis == geom_brep::ChartAxis::U
+                        && line.value == 0.0
+                        && rate == -1.0)
         ),
         "the wrap edge is the u = 0 wrap row of the wall's chart, run back \
          (`pl = (0, −1)`), got {:?}",
