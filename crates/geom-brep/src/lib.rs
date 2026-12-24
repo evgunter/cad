@@ -295,7 +295,7 @@ pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegm
 pub use newell::{NewellError, NewellRead, newell_plane};
 pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
-    IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row, reversed_column,
+    IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,

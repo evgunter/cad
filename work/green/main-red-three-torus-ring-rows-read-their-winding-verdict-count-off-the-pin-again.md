@@ -7,7 +7,6 @@ opened: 2026-12-19
 priority: P2
 ---
 
-
 Filed by BOXFINISH's two-doors lane (PR 9104's fix pass), which met it running the rows its diff moves.
 
 Three slow-set rows of `crates/topo/src/chord_join/torus_ring_rows.rs` read their winding's verdict count off the pin (`:373`, "twenty times the verdicts the winding records, per run"). They fail alike on main `4cf0f2d763` and on the PR's head:
@@ -29,4 +28,29 @@ Three slow-set rows of `crates/topo/src/chord_join/torus_ring_rows.rs` read thei
 
 - 2026-12-23 (SPLICE, `splice/gap-end-escalates`, second review's fix pass): the branch pins these rows in fortieths of a verdict per run, not twentieths as the note above reads (29,746 / 30,508 / 29,505 at its merged head before this pass). The fix pass reads each span end unless a window holds it, so an answer with windows now reads its ends too (`curve_face_window` against each end, and `curve_face_end_run_at`): 29,834 / 30,618 / 29,540 fortieths per run (islands, spiric, crest), measured locally at the default ε. Main's own pins and the bisection this row owes are unchanged by it.
 
-- 2026-12-24 (SPLICE, PR 9793 landing): merged with main `b8099e9eab`, the counts moved again with main's own changes (none of the branch's code moved between the two merges): 29,124 / 29,972 / 28,940 fortieths per run for the torus ring, the spiric oval and the tube's top or bottom circle (29,834 / 30,618 / 29,540 with main `c060071bba`), the same at ε 1e-6, the default and 1e-12. The branch re-pins them there; which of main's merges moved them was not bisected.
+- 2026-12-24 (SPLICE, PR 9793 landing): merged with main `b8099e9eab`, the counts moved again with main's own changes (none of the branch's code moved between the two merges): 29,124 / 29,972 / 28,940 fortieths per run for the torus ring, the spiric oval and the tube's top or bottom circle (29,834 / 30,618 / 29,540 with main `c060071bba`), the same at ε 1e-6, the default and 1e-12. The branch re-pins them there; the move is PR 10213's, as traced below.
+
+- 2026-12-24: the counts moved again and are now under the pin: 10,103,040, 12,666,240 and 13,013,760, in the table's order. Main `c5554187f4` and PR 10336 read the same three (runs 51503152426 and 51501646979).
+
+## A fourth move, traced and re-pinned (2026-12-24, PR 10227)
+
+The counts above no longer hold: main `30322aaef42` reads the old pins and
+passes all five rows. The next move is downward, and is PR 10213's merge.
+Main's `f465a24d095`, its first parent, passes, and `797954be5c8`, the
+merge, fails three:
+
+| row | read before | reads after | pin, in twentieths a run |
+|---|---|---|---|
+| `a_torus_ring_run_winds_its_island_as_the_oracle_does` | 13,007,040 | 12,666,240 | 13,549 → 13,194 |
+| `a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does` | 13,323,840 | 13,013,760 | 13,879 → 13,556 |
+| `a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does` | 10,333,440 | 10,103,040 | 13,455 → 13,155 |
+
+**The cause is one verdict where there were two.** 10213 reads whether a
+parameter lies in its span as one distance from the nearer end, and not once
+for each end. By predicate, only `RingPathRead::InSpan` differs between the
+two commits, and it halves exactly: 34,080 → 17,040, 31,008 → 15,504 and
+23,040 → 11,520. Every winding still reads the oracle's. The PR says that no
+pin moves in the fast sets; these rows are in the slow set.
+
+Left open here for GREEN: what moved the counts up to 11,441,280 and back
+before `30322aaef42` was not looked at.

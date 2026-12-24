@@ -2213,8 +2213,7 @@ fn offering_arms() -> std::collections::BTreeSet<(String, bool)> {
             let diag = Indeterminate {
                 margin: MarginDiag::value(m),
                 band,
-                // UNDECIDED-NAME: the cause every BooleanErrorKind is quoted on to read its offers
-                predicate: Some("census"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             };
             for err in quoting(kind, diag) {
