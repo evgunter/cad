@@ -4985,7 +4985,8 @@ mod measure_door_rows {
                 tol,
             );
             let faces = crate::query::all_faces(&body);
-            let props = crate::props::measure_body_structural(&body, tol).unwrap();
+            let props =
+                crate::props::measure_body_structural(&body, tol).expect("planar faces measure");
             let (volume, ea) = (props.volume, eps * props.surface_area);
             let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
             assert!(candidate < changes, "{what}: the factor is short of it");
