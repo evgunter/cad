@@ -257,7 +257,7 @@ pub(crate) fn assert_split(
     }
     let unlisted: Vec<String> = table
         .iter()
-        .filter(|(p, _)| !expected.iter().any(|(e, _)| e == p))
+        .filter(|&(p, _)| !expected.iter().any(|(e, _)| e == p))
         .map(|(p, row)| format!("{p} {row:?}"))
         .collect();
     assert!(

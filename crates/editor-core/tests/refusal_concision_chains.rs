@@ -5354,7 +5354,7 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
         (
             "Carrier/Unsettled",
             F::Carrier(TraceFault::Unsettled(geom_brep::roots::Unsettled::Meter {
-                row: "test_meter",
+                row: geom_core::test_support::StandIn::Reading.erased(),
             })),
         ),
         (
