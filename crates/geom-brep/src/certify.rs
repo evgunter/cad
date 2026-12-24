@@ -3622,7 +3622,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
 /// PROTOTYPE. **Whether a circle or a line stays outside every distance
 /// from the axis a screw's flat section reaches**, or a level circle
 /// stands past the wall's ends: no meeting, with nothing searched.
-fn screw_misses<T: Decide>(
+pub fn screw_misses<T: Decide>(
     carrier: &Curve3<T>,
     params: (T, T),
     chart: &geom::NurbsSurface<T>,

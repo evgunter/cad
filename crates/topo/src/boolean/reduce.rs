@@ -4354,6 +4354,15 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
         face,
         kind,
     };
+    // PROTOTYPE: an edge that keeps outside a screw's wall keeps outside
+    // the wall's edges, and nothing of either is walked.
+    if y.proven_face(face)
+        .expect_described()
+        .spline_chart()
+        .is_some_and(|n| geom_brep::screw_misses(curve.carrier(), curve.params(), n, band))
+    {
+        return Ok(CurvedEvent::None);
+    }
     let swept = Span::new(curve.carrier(), curve.params());
     match read_boundary(y, face, &swept, band)? {
         Some(Ok(HeldBoundary::Meets { t, met })) => {
