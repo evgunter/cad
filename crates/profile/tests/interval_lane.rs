@@ -48,6 +48,7 @@ fn annulus_validates_at_interval_with_roles_and_turns() {
             match s.kind {
                 SegmentKind::Arc { turn, .. } => assert_eq!(turn, want),
                 SegmentKind::Line { .. } => panic!("annulus segments are arcs"),
+                SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
             }
         }
     }

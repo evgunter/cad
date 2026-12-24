@@ -55,6 +55,7 @@ fn translated(lp: &ProfileLoop<f64>, dx: f64, dy: f64) -> ProfileLoop<f64> {
                     centre: shift(arc.centre),
                     ..arc
                 }),
+                profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
             };
             (shift(v), segment)
         },

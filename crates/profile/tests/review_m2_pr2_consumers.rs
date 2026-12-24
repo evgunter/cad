@@ -168,6 +168,7 @@ fn pr3_dry_run_joins_are_definitely_smooth_or_definitely_corner() {
                 let (s, c) = (-half_theta).sin_cos();
                 geom_core::Vec2::new(c * unit.x - s * unit.y, s * unit.x + c * unit.y)
             }
+            SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
         }
     };
     let tangent_at_end = |seg: &profile::ValidatedSegment<f64>| -> geom_core::Vec2<f64> {
@@ -181,6 +182,7 @@ fn pr3_dry_run_joins_are_definitely_smooth_or_definitely_corner() {
                 let (s, c) = half_theta.sin_cos();
                 geom_core::Vec2::new(c * unit.x - s * unit.y, s * unit.x + c * unit.y)
             }
+            SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
         }
     };
 
@@ -222,5 +224,6 @@ fn stored_sweep(seg: &profile::ValidatedSegment<f64>) -> f64 {
     match seg.kind {
         SegmentKind::Arc { arc, .. } => arc.sweep,
         SegmentKind::Line { .. } => 0.0,
+        SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
     }
 }

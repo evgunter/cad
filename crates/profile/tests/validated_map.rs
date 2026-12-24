@@ -113,6 +113,7 @@ fn shape<T: Real>(kind: SegmentKind<T>) -> char {
     match kind {
         SegmentKind::Line { .. } => 'L',
         SegmentKind::Arc { turn, .. } => turned(turn),
+        SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
     }
 }
 

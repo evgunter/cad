@@ -85,3 +85,7 @@ defects).
   **M**.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+
+- 2026-12-24 — From `a-profile-segment-is-an-ellipse-arc`, for whoever builds this:
+  - The refusals to replace are `PairRefusal::EllipseUnbuilt` and `RayRefusal::EllipseUnbuilt` (`crates/profile/src/seg.rs`), which `validate` turns into `ProfileError::EllipsePairUnbuilt` and `ProfileError::EllipseContainmentUnbuilt`. The pair pass runs first, so no profile reaches the second today, and its row is an in-crate one.
+  - An arc between two vertices that is within ε of a full turn refuses `NearFullArc` by the gap across its diameter (`Gate::ArcDiameterClearance`). An ellipse arc is not asked that: its slow end can hold a gap that its sweep reads as open. It cannot validate until its closing segment's pair is read, so the question is this unit's: ask it in the ellipse's metric beside the closing pair.

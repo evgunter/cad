@@ -647,6 +647,9 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
                             a.radius.to_bits(),
                             a.sweep.to_bits()
                         ),
+                        &profile::Segment::Ellipse(_) => {
+                            panic!("no fixture here holds an ellipse arc")
+                        }
                     };
                     format!("{:016x},{:016x}{arc}", v.x.to_bits(), v.y.to_bits())
                 })

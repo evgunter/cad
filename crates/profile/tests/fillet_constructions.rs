@@ -168,6 +168,7 @@ fn on_loop(
     lp.segments().iter().any(|s| match s.segment() {
         Segment::Arc(a) => a.centre.distance(centre) < band && (a.radius - radius).abs() < band,
         Segment::Line => false,
+        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
     })
 }
 

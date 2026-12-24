@@ -108,6 +108,7 @@ fn r2_the_cusp_reversal_residual_is_measured() {
             let b = match s {
                 profile::Segment::Line => 0.0,
                 profile::Segment::Arc(arc) => (arc.sweep / 4.0).tan(),
+                profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
             };
             (p, b)
         })

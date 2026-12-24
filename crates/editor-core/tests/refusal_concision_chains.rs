@@ -751,7 +751,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ExtrudeError`'s arms, for the `Extrude/` rows.
         pub(super) const EXTRUDE_ERROR: ExtrudeError = [
-            Band, EmptyProfile, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
+            Band, EmptyProfile, EllipseUnbuilt, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
             ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim, WallInvariant,
             SmoothJoinRefuted, Op, NotFinished,
         ];
@@ -760,7 +760,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `RevolveError`'s arms, for the `Revolve/` rows.
         pub(super) const REVOLVE_ERROR: RevolveError = [
-            Band, EmptyProfile, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
+            Band, EmptyProfile, EllipseUnbuilt, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
             DegenerateAngle, FullRangeAngle, AngleEscalated, VertexCrossesAxis,
             SliverRadius, WallRadius, WallHalfAngle, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
@@ -797,7 +797,9 @@ mod kernel {
 
     test_utils::f6_variants! {
         /// `SegmentError`'s arms, for the `Skin/…/Segment/` rows.
-        pub(super) const SEGMENT_ERROR: SegmentError = [Degenerate, ArcSweepUndecided, Structure];
+        pub(super) const SEGMENT_ERROR: SegmentError = [
+            Degenerate, ArcSweepUndecided, Structure, EllipseUnbuilt,
+        ];
     }
 
     test_utils::f6_variants! {
@@ -829,7 +831,9 @@ mod kernel {
         /// `ProfileError`'s arms, for the `Profile/` rows.
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
-            NearFullArc, InconsistentArc, ArcBelowSceneResolution, NonSimple,
+            NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
+            EllipseBelowSceneResolution, EllipseNearCircle, EllipsePairUnbuilt,
+            EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
             RayCastingExhausted, Escalated, Structure,
@@ -2067,6 +2071,13 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
     [
         ("Band", E::Band(band_error())),
         ("EmptyProfile", E::EmptyProfile),
+        (
+            "EllipseUnbuilt",
+            E::EllipseUnbuilt {
+                loop_index: 0,
+                segment_index: 3,
+            },
+        ),
         ("DegenerateExtrusion", E::DegenerateExtrusion),
         (
             "NegativeDepth",
@@ -2173,6 +2184,13 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
     vec![
         ("Band", E::Band(band_error())),
         ("EmptyProfile", E::EmptyProfile),
+        (
+            "EllipseUnbuilt",
+            E::EllipseUnbuilt {
+                loop_index: 0,
+                segment_index: 3,
+            },
+        ),
         ("NonFiniteAxis", E::NonFiniteAxis),
         ("UnderflowedAxis", E::UnderflowedAxis),
         ("DegenerateAxis", E::DegenerateAxis),
@@ -3918,6 +3936,7 @@ fn section_arms() -> Vec<(String, sweep::SkinError)> {
                 margin: geom_core::MarginDiag::enclosure(-0.25, 0.5),
             }),
         ),
+        ("Segment/EllipseUnbuilt", S::Segment(G::EllipseUnbuilt)),
         (
             "Segment/Structure",
             S::Segment(G::Structure(geom_core::spline::Built::new(
@@ -4623,6 +4642,43 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("NearFullArc", E::NearFullArc(a)),
+        (
+            "InconsistentEllipse",
+            E::InconsistentEllipse {
+                at: a,
+                check: profile::EllipseCheck::OnCarrier,
+            },
+        ),
+        (
+            "EllipseBelowSceneResolution",
+            E::EllipseBelowSceneResolution {
+                at: a,
+                check: profile::EllipseCheck::Landing,
+                margin: geom_core::MarginDiag::value(3.0e-10),
+                headroom: geom_core::MarginDiag::value(-1.0e9),
+            },
+        ),
+        (
+            "EllipseNearCircle",
+            E::EllipseNearCircle {
+                at: a,
+                margin: geom_core::MarginDiag::value(3.0e-10),
+            },
+        ),
+        (
+            "EllipsePairUnbuilt",
+            E::EllipsePairUnbuilt {
+                first: a,
+                second: b,
+            },
+        ),
+        (
+            "EllipseContainmentUnbuilt",
+            E::EllipseContainmentUnbuilt {
+                loop_index: 1,
+                against_loop: 0,
+            },
+        ),
         (
             "NonSimple",
             E::NonSimple {

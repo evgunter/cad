@@ -76,6 +76,7 @@ fn recorded(name: &str, algebra: &ConstructedLoop<f64>) -> ConstructedLoop<f64> 
             let [cx, cy, r, sweep] = match *s {
                 profile::Segment::Line => [0.0; 4],
                 profile::Segment::Arc(arc) => [arc.centre.x, arc.centre.y, arc.radius, arc.sweep],
+                profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
             };
             println!(
                 "            [{:?}, {:?}, {:?}, {:?}, {:?}, {:?}],",
@@ -354,6 +355,7 @@ fn segment_bits(s: profile::Segment<f64>) -> Option<[u64; 4]> {
             radius.to_bits(),
             sweep.to_bits(),
         ]),
+        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
     }
 }
 

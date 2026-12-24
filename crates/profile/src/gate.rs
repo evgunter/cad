@@ -14,7 +14,10 @@ use crate::fillet_recourse::{
     FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
 };
-use crate::validate::{ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE};
+use crate::validate::{
+    ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_NEAR_CIRCLE_RECOURSE,
+    ELLIPSE_SCENE_RESOLUTION_RECOURSE,
+};
 
 /// What the fillet construction's gates say they were deciding: the
 /// corner the caller asked to round.
@@ -112,6 +115,22 @@ gates! {
     CollinearOverlap => Sized(COINCIDENCE_RECOURSE), "whether two segments on one line overlap";
     /// A contact point told apart from a loop vertex by their separation.
     ContactAtSharedVertex => Sized(COINCIDENCE_RECOURSE), "whether a contact point is a loop vertex";
+    /// The magnitude an ellipse arc's consistency difference was read at, against the one where its f64 rounding reaches the band.
+    EllipseCarrierResolution => Lever(ELLIPSE_SCENE_RESOLUTION_RECOURSE), "whether the scene can read an ellipse arc's difference from its vertices at its magnitude";
+    /// How far a table ellipse arc's start, carried through its sweep, lands from its end.
+    EllipseLanding => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep carries its start onto its end";
+    /// A table ellipse arc's two semi-axes told apart by their difference.
+    EllipseSemiAxesApart => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse arc's two semi-axes differ";
+    /// A table ellipse arc's stored semi-axis, against zero.
+    EllipseSemiAxis => Sized(COINCIDENCE_RECOURSE), "whether a table ellipse arc's semi-axis is positive";
+    /// How far a table ellipse arc's start lies off its carrier ellipse.
+    EllipseStartOnCarrier => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's start lies on its carrier ellipse";
+    /// A table ellipse arc's sweep at its lesser semi-axis, against zero.
+    EllipseSweepLength => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc sweeps any length";
+    /// A table ellipse arc's gap to a full turn, at its least speed or its greatest.
+    EllipseSweepRange => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep stops short of a full turn, or makes one";
+    /// That gap, zero at the least speed and not at the greatest.
+    EllipseSweepStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep stops short of a full turn, or makes one";
     /// A fillet leg's extent, metered against zero.
     FilletCornerArm => Sized(FILLET_LEG_EXTENT_RECOURSE), FILLET_CORNER_SUBJECT;
     /// The turn between a fillet corner's two legs, levered by the shorter leg's extent.
