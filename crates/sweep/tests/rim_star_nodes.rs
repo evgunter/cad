@@ -1437,18 +1437,19 @@ fn turned_end(b: f64, c: f64) -> Body<f64> {
     )
 }
 
-/// **A rim through one node touching itself is unread at tier 3′**
+/// **A rim through one node touching itself is read at tier 3′ off the
+/// seams.** The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over `y ≥ 0`, or less
+/// a rod about `y` kept above `z = −1.5y`, with the end first: one solid
+/// touching itself at `+x̂`, its two vertices there (valence 3 and 4) on
+/// one point key and named by one vertex–vertex record; one vertex at
+/// `−x̂`, valence 4. Tier 3 passes, and tier 3′ reads the two sheets that
+/// run on past the rim's and the partner's edges cut there. With the seams
+/// at the nodes it answers only `BoundaryCrossesItselfUndecided`,
+/// `Curved(Unreadable)`, at `+x̂`
 /// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
-/// The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over
-/// `y ≥ 0`, or less a rod about `y` kept above `z = −1.5y`, with the end
-/// first: one solid touching itself at `+x̂`, its two vertices there
-/// (valence 3 and 4) on one point key and named by one vertex–vertex
-/// record; one vertex at `−x̂`, valence 4. Tier 3 passes, and tier 3′
-/// answers only `BoundaryCrossesItselfUndecided`, `Curved(Unreadable)`,
-/// at `+x̂`. Pinned as found, as built and re-posed, with every seam off
-/// the nodes and at them, the valences off the seams' edges.
+/// As built and re-posed, the valences off the seams' edges.
 #[test]
-fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
+fn a_rim_through_one_node_touching_itself_is_read_off_the_seams() {
     let tol = Tol::witness();
     seams_off_and_at(|seams| {
         let x = turned_end(-0.3, -1.2);
@@ -1530,14 +1531,20 @@ fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
                 let three = topo::validate_geometric(body, tol);
                 assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
                 let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
-                assert!(
-                    matches!(
-                        prime.as_ref().map_err(Vec::as_slice),
-                        Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, ref witness, .. }])
-                            if format!("{why:?}").contains("Unreadable") && witness_at(witness, nodes[0])
-                    ),
-                    "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
-                );
+                if seams {
+                    let findings = prime.as_ref().map_err(Vec::as_slice);
+                    assert!(
+                        matches!(
+                            findings,
+                            Err(&[topo::ValidationError::BoundaryCrossesItselfUndecided { ref why, ref witness, .. }])
+                                if *why == topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable)
+                                    && witness_at(witness, nodes[0])
+                        ),
+                        "{cut}: tier 3′ reads the self-touch unread, got {prime:?}"
+                    );
+                } else {
+                    assert!(prime.is_ok(), "{cut}: tier 3′: {prime:?}");
+                }
             }
         }
     });
