@@ -1975,8 +1975,8 @@ pub use census::{
 pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
 pub use chord_join::{
-    ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
-    SectionPinMiss, TangentArc,
+    ApexSectionReading, ConicCrossingsCase, JoinError, SectionEndReading, SectionPinMiss,
+    TangentArc,
 };
 pub use clearance::ClearanceRead;
 pub use contain::ContainRead;
@@ -2034,7 +2034,7 @@ pub use replace_face::{
     offset_edge_specs_for_tests,
 };
 pub use revert::RevertError;
-pub use rim_wedge::{RimWedgeRead, RimWedgeUnraisedRead, TouchExtentRead};
+pub use rim_wedge::{RimWedgeRead, TouchExtentRead};
 pub use ring_path::{RingPathRead, SplineWallPathRead};
 pub use rows::{FateRead, SlitRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
