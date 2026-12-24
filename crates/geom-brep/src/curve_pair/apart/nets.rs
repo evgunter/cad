@@ -239,7 +239,7 @@ pub fn strip<const N: usize>(
     // Which direction, by its room at the middles.
     let mut best: Option<(f64, [f64; N])> = None;
     for d in asked {
-        let len = d.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let len = d.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
         if !(len > 0.0 && len.is_finite()) {
             continue;
         }

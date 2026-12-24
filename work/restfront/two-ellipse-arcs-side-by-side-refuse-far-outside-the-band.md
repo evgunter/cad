@@ -48,6 +48,6 @@ this closes and needs another.
 Check 9 asks first whether two edges are apart
 (`geom_brep::curve_pair::apart`). At ε 1e-6 both pairs of the table finish
 from 11ε, and at 1e-9 the moved one from 300ε. The number of pieces it takes
-goes as the gap's square root, so closer than about 3e-7 on arcs this long
+grows as the gap shrinks, so closer than about 3e-7 on arcs this long
 its readings run out (`apart::PAIR_VISITS`) and `meet` answers as before:
 the table's 1e-12 lines stand.

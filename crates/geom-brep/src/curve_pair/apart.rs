@@ -116,7 +116,7 @@ impl Pieces {
     ) -> Result<(), NotApart> {
         let [x, y, z] = [normal.x, normal.y, normal.z].map(|c| {
             c.structure_ends()
-                .map_or(0.0, |ends| 0.5 * ends.lo() + 0.5 * ends.hi())
+                .map_or(0.0, |ends| geom_core::mid_param(ends.lo(), ends.hi()))
         });
         // Across `d` in the plane: `n × d`.
         let turned = |d: [f64; 3]| {
@@ -231,12 +231,12 @@ fn arcs<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<Vec<Vec<Weig
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // one to five
     let count = turns.ceil() as u32;
-    let step = (t1 - t0) / T::from_f64(f64::from(count));
+    let step = (t1 - t0) / T::integer(count);
     let at = |k: u32| {
         if k == count {
             t1
         } else {
-            t0 + step * T::from_f64(f64::from(k))
+            t0 + step * T::integer(k)
         }
     };
     let (sin, cos) = (step * T::from_f64(0.5)).sin_cos();

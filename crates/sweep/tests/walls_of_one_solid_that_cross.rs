@@ -370,3 +370,119 @@ fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_found() {
         }
     }
 }
+
+/// **A tenth of a millimetre of plate between two long splines finishes.**
+/// The plate's side is a wave six metres long, and its hole's near side is
+/// the same wave a tenth of a millimetre further in, so on each cap a ring
+/// runs beside the outer loop nearly the whole way.
+///
+/// Red against: check 9 without `geom_brep::curve_pair::apart`, since the
+/// search for where the two rims meet gives out on them.
+#[test]
+fn a_thin_skin_between_two_splines_finishes() {
+    let spans = 8;
+    let long = 6.0;
+    let knots = |spans: usize| {
+        let ends = |x: f64| [x; 3];
+        let inner = (0..=spans).map(|k| k as f64);
+        let all = ends(0.0).into_iter().chain(inner).chain(ends(spans as f64));
+        KnotVector::clamped(all.collect(), 3).unwrap()
+    };
+    let count = spans + 3;
+    let wave = (0..count).map(|k| {
+        let s = k as f64 / (count - 1) as f64;
+        let end = k == 0 || k == count - 1;
+        let y = if end {
+            0.0
+        } else {
+            -0.01 * long * (15.0 * s).sin().powi(2)
+        };
+        Point3::new(long * s, y, 0.0)
+    });
+    let side = geom::NurbsCurve3::new(knots(spans), wave.collect(), vec![1.0; count]).unwrap();
+    // The wave between its first knot and its last, a tenth of a millimetre in.
+    let last = (spans - 1) as f64;
+    let cut = side.refine_knots(&[1.0, 1.0, last, last]).unwrap();
+    let near: Vec<_> = cut.control()[3..cut.control().len() - 3]
+        .iter()
+        .map(|p| Point3::new(p.x, p.y - 1e-4, 0.0))
+        .collect();
+    let walls = [
+        (knots(spans), side.control().to_vec()),
+        (knots(spans - 2), near.clone()),
+    ];
+
+    let (from, to) = (near[0], near[near.len() - 1]);
+    let outline = rect((0.0, long), (-2.0, 0.0));
+    let hole = poly(&[(from.x, -1.0), (to.x, -1.0), (to.x, to.y), (from.x, from.y)]);
+    let mut body = Body::clone(&extruded(vec![outline, hole], 0.5));
+    let corners = |body: &Body<f64>, edge| {
+        let (a, b) = body.edge_vertices(edge).unwrap();
+        [a, b].map(|v| body.vertex_points().find(|(k, _)| *k == v).unwrap().1)
+    };
+    let stands_at = |p: Point3<f64>, q: Point3<f64>| (p.x - q.x).hypot(p.y - q.y) < 1e-9;
+    let mut charts = Vec::new();
+    for (knots, poles) in &walls {
+        let ends = [poles[0], poles[poles.len() - 1]];
+        let (wall, sense) = body
+            .faces()
+            .find(|(_, f)| {
+                let at = body.loop_vertices(f.outer).unwrap();
+                at.iter().all(|v| {
+                    let (_, p) = body.vertex_points().find(|(k, _)| k == v).unwrap();
+                    ends.iter().any(|&end| stands_at(p, end))
+                })
+            })
+            .map(|(k, f)| (k, f.sense))
+            .expect("the wall between the wave's ends");
+        let Ok(Surface::Plane { frame }) = body.face_surface(wall) else {
+            panic!("an extruded wall is a plane")
+        };
+        // The sheet's normal, along × up, or the other way round.
+        let up = frame.axis().y < 0.0;
+        let net = poles
+            .iter()
+            .flat_map(|p| {
+                let z = if up { [-0.5, 0.5] } else { [0.5, -0.5] };
+                z.map(|z| Point3::new(p.x, p.y, z))
+            })
+            .collect();
+        let rule = KnotVector::bezier(1, (0.0, 1.0)).unwrap();
+        let weights = vec![1.0; 2 * poles.len()];
+        let sheet = geom::NurbsSurface::new(knots.clone(), rule, net, weights).unwrap();
+        let sheet = Surface::Nurbs(std::sync::Arc::new(sheet));
+        charts.push(Rechart::new(sheet, wall, sense));
+    }
+    let mut specs = body
+        .carried_redescriptions(&charts)
+        .expect("the edges carry");
+    for (edge, spec) in &mut specs {
+        let [start, end] = corners(&body, *edge);
+        if stands_at(start, end) {
+            continue;
+        }
+        let (knots, poles) = walls
+            .iter()
+            .find(|(_, poles)| poles.iter().any(|&p| stands_at(p, start)))
+            .unwrap();
+        let mut rim: Vec<_> = poles
+            .iter()
+            .map(|p| Point3::new(p.x, p.y, start.z))
+            .collect();
+        if !stands_at(rim[0], start) {
+            rim.reverse();
+        }
+        let rim = geom::NurbsCurve3::new(knots.clone(), rim, vec![1.0; poles.len()]).unwrap();
+        (spec.param_start, spec.param_end) = rim.domain();
+        spec.carrier = Curve3::Nurbs(std::sync::Arc::new(rim));
+        let EdgeDescriptionSpec::Intersection { selector, .. } = &mut spec.description else {
+            panic!("a rim is its wall's crossing with a cap");
+        };
+        *selector =
+            CurveSelector::Witness(spec.carrier.mid_point(spec.param_start, spec.param_end));
+    }
+    body.set_face_surfaces_describing(charts, &specs, tol())
+        .expect("the walls move");
+    let body = topo::finish(Built::of(body), tol()).expect("a thin skin finishes");
+    assert_eq!(body.faces().count(), 10);
+}
