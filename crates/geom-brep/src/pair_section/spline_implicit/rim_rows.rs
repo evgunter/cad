@@ -268,9 +268,8 @@ fn a_spheres_rim_nearly_tangent_at_its_far_end_certifies() {
 
 /// **A turned rim that meets its wall at a slope falling to 4e-5
 /// certifies**, its node 0.3 mm off its start, beside a sphere and a cone.
-/// At ε 1e-12 the tube is not proved one arc beside the node, where
-/// `f64`'s rounding over the sine is wider than ε
-/// (`work/sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12.md`).
+/// At ε 1e-12 its tube is not proved one arc
+/// (`work/sectarms/a-turned-transversal-rim-certifies-at-1e-10-and-refuses-at-1e-12.md`).
 /// Red at ε 1e-6 against the frames at a window's corners taken as readings at
 /// a point (`crate::ssi::enclose`'s `along_at_corners`): the whole window
 /// is read in them, so they are seats.

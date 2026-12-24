@@ -2589,7 +2589,8 @@ failure-output = "immediate-final"
 # 0.27 s  geom-brep pair_section::spline_implicit::rim_rows::a_shallow_tangent_end_is_cut_past_its_box
 #  2.9 s  geom-brep pair_section::spline_implicit::rim_rows::a_turned_walls_loose_bound_ends_in_the_kernels_limit
 # 1.09 s  geom-brep pair_section::spline_implicit::rim_rows::a_spheres_rim_nearly_tangent_at_its_far_end_certifies (hosted)
-# 0.78 s  geom-brep pair_section::spline_implicit::rim_rows::a_turned_rim_whose_node_is_past_its_start_certifies (hosted)
+# 0.78 s  geom-brep pair_section::spline_implicit::rim_rows::a_turned_rim_whose_node_is_past_its_start_certifies (hosted;
+#         at ε 1e-12 its two refusals take 45 s, this box)
 #  2.2 s  geom-brep ssi::node::side_rows::a_trace_refuses_a_node_past_where_the_wall_speeds_up
 #  2.7 s  geom-brep ssi::node::side_rows::a_trace_reads_no_node_farther_past_the_side_than_eps
 # 0.36 s  geom-brep ssi::node::side_rows::an_edge_at_rest_reads_no_node_off_a_second_arc_beside_its_end
