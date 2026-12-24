@@ -11,8 +11,11 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Decide, Interval, Point2, Point3, Real, Tol, Vec3};
 
 use super::Axis;
-use crate::cell_region::{BoundaryStop, CellRegion, StopError, cell_region, lift_boundary};
+use crate::cell_region::{
+    BoundaryStop, CellRegion, StopError, cell_region, lift_boundary, station_region, witness,
+};
 use crate::construction::FaceSurface;
+use crate::contain::FaceContainment;
 use crate::entity::HalfEdgeKey;
 use crate::euler::MevSite;
 use crate::live::BoundaryMember;
@@ -623,6 +626,41 @@ fn a_cell_on_an_image_with_no_error_is_undecided() {
     for off in [-0.5, 0.5] {
         let got = cell_at(&body, face, (0.5, SQUARE[0].1 + off * eps), 4.0 * eps);
         assert_eq!(got, CellRegion::Undecided, "{off}ε off the image");
+    }
+}
+
+/// **A station is placed on its own sheet where the carrier crosses itself.**
+/// A ruled chart whose profile comes round and crosses its own first side, its
+/// trim about the crossing on that side alone. The two places that map to one
+/// point of the crossing are in the face and outside it, though the point is in
+/// the face, asked of either; also where a stop carries no error.
+///
+/// Red where such a station is placed as a point in space.
+#[test]
+fn a_station_on_a_crossing_is_placed_on_its_own_sheet() {
+    let profile = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.4, 1.0), (0.5, -1.0)];
+    let chart = crate::spline_region::rows::ruled(&profile);
+    let trim = crate::spline_region::rows::rect((0.1, 0.9), (0.05, 0.2));
+    let (body, face) = crate::spline_region::rows::sheet(&chart, &trim);
+    let stored = body.face(face).unwrap().surface().unwrap();
+    let certified = lift_boundary(&body, face, band());
+    let banded = certified.iter().cloned().map(|stop| match stop {
+        BoundaryStop::Vertex(p, _) => BoundaryStop::Vertex(p, StopError::Band),
+        BoundaryStop::Arc(e, _) => BoundaryStop::Arc(e, StopError::Band),
+        BoundaryStop::Unreadable => BoundaryStop::Unreadable,
+    });
+    let banded: Vec<_> = banded.collect();
+    let (own, other) = ((0.5, 0.25 * 0.45), (0.5, 0.875));
+    assert!((chart.eval(own.0, own.1) - chart.eval(other.0, other.1)).norm() < 1e-15);
+    for uv in [own, other] {
+        let at = station_region(&body, face, uv, band());
+        assert_eq!(at, Some(FaceContainment::In), "the point of {uv:?}");
+    }
+    for stops in [&certified, &banded] {
+        for (uv, want) in [(own, CellRegion::Inside), (other, CellRegion::Outside)] {
+            let got = witness(&body, face, (stored, stops), uv, band());
+            assert_eq!(got, want, "{uv:?}");
+        }
     }
 }
 

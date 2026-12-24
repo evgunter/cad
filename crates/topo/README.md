@@ -61,13 +61,14 @@ Each module's header has its own rules and what it does not do yet.
 | Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
-| Shell and offset surgery | `shell.rs`, `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
 | Queries, read-back, mass properties | `query.rs` (`crates/verbs/README.md` S1), `readback.rs`, `props.rs`, `ray_walk.rs` |
 
 **A door whose argument is about the material takes a finished body. An
 offset door, whose argument is about a chart alone, takes a `Body` in
 construction.** `shell` is of the first kind, since "inward" has no
-meaning until validation has shown which side is solid. The offset doors
+meaning until validation has shown which side is solid, and so is
+`draft_faces`, whose angle is of a wall's outward normal. The offset doors
 under it move a surface along its stored normal, which no face's sense
 decides. `shell` runs them on a clone. Their result is finished only by
 `AtRestBody::validate`, which refuses one that the move turned inside
@@ -310,13 +311,28 @@ the *one-sided cover*:
   own side of the rim, over a window that holds no other root
   (`geom_brep::curve_face::end_root`). Where that cannot be shown it
   refuses `JunctionEndUnread`, and says why.
-- **A touch inside the edge** is read as two curves that meet, where the
-  parent was glued tangent. Otherwise it waits until each operand's
-  edges have been cut by the other. If a vertex then stands at the
-  touch, it is read there. If none does, it refuses. *Not yet*: a
-  covered curve that touches twice is read at its ends only, so an inner
-  touch can go unrecorded
-  (`work/reachhold/covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only.md`).
+- **A touch inside the edge** is read as two curves that meet, the edge
+  and the curve its parent was glued tangent along. That holds whether or
+  not an end of the edge touches too.
+  - Where neither end touches and no such meeting is read, it waits until
+    each operand's edges have been cut by the other. If a vertex then
+    stands at the touch, it is read there. If none does, it refuses.
+  - Where an end touches, every meeting inside the edge is still a touch
+    of its own, however near that end it is. The ends are the whole answer
+    only once each stretch that comes within the band of the surface has
+    an end on the surface, holds a meeting, or is off the face. Otherwise
+    it refuses.
+  - An end or a meeting accounts for its stretch only where the edge comes
+    near the curve nowhere but where it meets it, or once if it never
+    does. That holds of a straight edge. It holds of a circle or an ellipse
+    against a straight line, and against a circle that runs round the
+    cylinder, sphere or cone it lies on. In the circle's own plane, or on
+    a torus, it is not known to hold, and the edge refuses unless each
+    stretch is off the face.
+  - A straight edge against a cylinder or a sphere, with an end that
+    touches, is read by its ends alone and not against that curve. It is
+    in the band over one stretch, and the end's record stands for all of
+    it.
 - **A straight edge that lies in a face**, flat or curved, is recorded
   along its length: once each operand's edges have been cut by the
   other, each piece of it that the face holds is an edge–face record.
@@ -742,10 +758,18 @@ still do:
   decided. A head has no greatest length, and how low it runs is not
   asked: the pair's proof shows that the edge does not meet the face
   there, and the rest shows that it gets clear. An edge that is all head
-  refuses. If the census reads it as lying in the other face, it is a
-  contact, and needs a record. *Not yet*: the rest is not asked, so an edge
-  that leaves and comes back within the band is not refused for it
-  (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`).
+  refuses. A head has to end with room for its rest to be shown clear, so
+  today an edge whose farthest point stands between 10 ε, the band's top,
+  and about 10.97 ε is all head. It ends at the first place that leaves
+  that room, so an edge that rises to just under 11 ε and dips again before
+  it leaves for good refuses too, at its rest. If the census reads an edge
+  that is all head as lying in the other face, it is a contact, and needs a
+  record. *Not yet at the box scalars* (`Interval`,
+  `Sym` over it): the rest is not asked there
+  (`work/embed/the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier.md`).
+  *Not yet*: the question is handed no records, so an edge that is all head
+  refuses whatever the census reads
+  (`work/embed/an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face.md`).
 - **Neither face is wholly within the band of the other.** One point
   clear of it shows that.
 
