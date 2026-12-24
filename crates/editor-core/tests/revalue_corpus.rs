@@ -45,7 +45,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
-use editor_core::{CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, VarId, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, VarId};
 use geom_core::sym::revalue::{Decision, record, revalue};
 use geom_core::{ParamSymbol, Predicate, Sym, Tol};
 
@@ -1455,7 +1456,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
             placed.bundle(),
         ),
     );
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &CancelToken::new(),
