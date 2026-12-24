@@ -217,9 +217,17 @@ fn main() {
             let tool = rev(b(&[(0., -0.2 * z, 0.), (0.2 * z, -0.2 * z, 0.), (0.2 * z, 0.3 * z, 0.), (0.6 * z, 0.7 * z, 0.), (0., 0.7 * z, 0.)]));
             sub(plate, mv(tool, Vec3::unit_x(), PI / 2.0, [0., 0., 0.]))
         }));
-        add("crossbore", Box::new(move || {
+        // The hole's radius a share of the rod's.
+        for share in [0.1, 0.4, 0.8] {
+            add(&format!("crossbore{share}"), Box::new(move || {
+                let rod = ex(vec![circle(0., 0., 0.5 * z, true)], 2.0 * z);
+                let tool = ex(vec![circle(0., 0., 0.5 * share * z, true)], 2.0 * z);
+                sub(rod, mv(tool, Vec3::unit_x(), PI / 2.0, [0., z, z]))
+            }));
+        }
+        add("crossflat", Box::new(move || {
             let rod = ex(vec![circle(0., 0., 0.5 * z, true)], 2.0 * z);
-            let tool = ex(vec![circle(0., 0., 0.2 * z, true)], 2.0 * z);
+            let tool = ex(vec![b(&[(-0.2 * z, -0.2 * z, 0.), (0.2 * z, -0.2 * z, 0.), (0.2 * z, 0.2 * z, 0.), (-0.2 * z, 0.2 * z, 0.)])], 2.0 * z);
             sub(rod, mv(tool, Vec3::unit_x(), PI / 2.0, [0., z, z]))
         }));
     }

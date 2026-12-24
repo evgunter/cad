@@ -3906,6 +3906,18 @@ fn ask_rest(
     let read = ask_times::timed(ask_times::Kind::Rest, || {
         distance_to_face(&at, face, theirs, region, band)
     });
+    if crate::probe_mut("log") {
+        eprintln!(
+            "PROBE rest {:?} on {:?} span {:?} {} against {:?} of {} cut {:?} read {:?}",
+            rest.key, rest.on, span,
+            match carrier {
+                geom::Curve3::Nurbs(n) => { let _ = n; "spline".to_owned() },
+                _ if carrier.as_line().is_some() => "line".into(),
+                _ => "conic".into(),
+            },
+            face.surface.kind(), theirs.edges.len(), cut, read
+        );
+    }
     let short = matches!(read, Read::InBand(_) | Read::AtBand(_))
         .then(|| {
             let heads = [(span.0, a, stops[0]), (span.1, b, stops[1])];
