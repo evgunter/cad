@@ -11,3 +11,7 @@ Letter and tier of each unit were logged in its row and in `work/ovoid/log.md` b
 PR 10340: the pair was dispatched together at 2026-12-24 06:05Z on f5d63dee5c and held at 06:09Z, both with the same words, because the author asked to finish points that were owed before the freeze. No report existed. The same two agents review the new head, whose commit is added here. The draw stands.
 
 PR 10340: new frozen head ea3e6f9efd, sent to both reviewers at 2026-12-24 07:44Z in the same message. The stage's code is as at f5d63dee5c; docs, three rows, a filed row and a merge of main are new. Both had read the old head for about four minutes. The review's time counts from the release.
+
+PR 10332: reviewer w9 reported at 2026-12-24 07:51Z, started 07:03Z (48 min). Report 6fa95d7efe on `ovoid/review-meeting-kind-w9`. Served claude-opus-5-6; output 83,533 tokens, cache read 13,072,662, cache write 440,024, cost $7.81. Its findings are held until r4 has reported.
+
+PR 10462: the pair (h3, t8) was created at 2026-12-24 07:49Z with identical briefs, and the account's session limit refused both starts. Asked again, with the same words, at 07:51Z. The review's time counts from the start that succeeds.
