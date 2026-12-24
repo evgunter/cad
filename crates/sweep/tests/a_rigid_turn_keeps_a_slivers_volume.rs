@@ -71,17 +71,23 @@ fn a_turned_sliver_validates_and_measures_its_own_volume() {
     )
     .unwrap();
     let mut seen = Exposure::new("turned slivers");
+    let at_default = test_utils::kernel_limit::at_row(tol.eps(), &[1e-9]);
     for (psi, phi, l, axis, angle) in POSES {
         let pose = format!("ψ {psi:e}, φ {phi}, L {l}, about {axis:?} by {angle}");
         let (c, s) = (phi.cos(), phi.sin());
         let normal = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
         let at = Point3::new(c, s, 0.0) + Vec3::new(-s, c, 0.0) * l;
         let plane = topo::test_support::split_plane(at, normal, tol);
-        // A refused split or an invalid side is not a wrong answer, and
-        // the floor below counts the poses that reach the turn.
-        let Ok(parts) = split(&cylinder, &plane, tol) else {
-            seen.note("split refused");
-            continue;
+        // At the default ε every pose is 3,000 ε deep or more, and
+        // builds. At another a refused split is not a wrong answer, and the
+        // floor below counts the poses that reach the turn.
+        let parts = match split(&cylinder, &plane, tol) {
+            Ok(parts) => parts,
+            Err(why) => {
+                assert!(!at_default, "{pose}: the split builds, got {why:?}");
+                seen.note("split refused");
+                continue;
+            }
         };
         let Some(sliver) = parts.above.body() else {
             seen.note("no sliver side");
@@ -132,8 +138,9 @@ fn a_turned_sliver_validates_and_measures_its_own_volume() {
     seen.report();
     seen.require(
         "turned",
-        1,
-        "every ε builds a sliver to turn: ψ = 1e-3 is far outside each band",
+        if at_default { POSES.len() } else { 1 },
+        "every pose builds at the default ε, and at every ε one does: ψ = 1e-3 is far outside \
+         each band",
     );
 }
 

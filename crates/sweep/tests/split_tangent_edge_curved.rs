@@ -480,12 +480,15 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
 /// segment above) and outside (the whole below), both normals. An
 /// answer is the true one, or — inside, where the segment is below
 /// rounding scale or its depth within ε — the whole, on its material
-/// side; the tightest inside offsets refuse.
+/// side. At the default ε one offset refuses, δ = 1e-9, the band's own edge,
+/// where the plane's crossing of the rim is undecided (`CrossingEscalated`);
+/// every other answers.
 #[test]
 fn a_near_graze_of_a_cylinder_never_answers_wrongly() {
     let disc = extruded(vec![vec![((-0.5, 0.0), 1.0), ((0.5, 0.0), 1.0)]]);
     let disc = sweep::test_support::finished("the disc", disc, Tol::witness());
     let (r, v) = (0.5f64, std::f64::consts::PI / 4.0);
+    let at_default = test_utils::kernel_limit::at_row(Tol::witness().eps(), &[1e-9]);
     for d in [1e-13, 1e-11, 1e-9, 1e-7, 1e-5, 1e-4] {
         for (inside, off) in [(true, r - d), (false, r + d)] {
             let seg = if inside {
@@ -495,9 +498,23 @@ fn a_near_graze_of_a_cylinder_never_answers_wrongly() {
             };
             for s in [1.0, -1.0] {
                 let label = format!("δ = {d:e}, inside = {inside}, s = {s}");
-                let Ok(res) = split(&disc, &plane((0.0, off), (0.0, s)), Tol::witness()) else {
-                    continue;
+                let res = match split(&disc, &plane((0.0, off), (0.0, s)), Tol::witness()) {
+                    Ok(res) => res,
+                    Err(why) => {
+                        if at_default {
+                            let said = format!("{why:?}");
+                            assert!(
+                                d == 1e-9 && said.contains("CrossingEscalated"),
+                                "{label}: answers, got {said}"
+                            );
+                        }
+                        continue;
+                    }
                 };
+                assert!(
+                    !(at_default && inside && d == 1e-9),
+                    "{label}: undecided at the band's edge"
+                );
                 let opt = |x: f64| (x > 0.0).then_some(x);
                 let want = if s > 0.0 {
                     (opt(seg), opt(v - seg))
