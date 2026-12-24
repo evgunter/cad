@@ -2,8 +2,9 @@
 id: triangulation-names-nine-raising-sites-with-one-sentence
 kind: issue
 title: mesh: TessellateError::Triangulation is raised at nine sites across three lanes and says 'rejected a point insertion, corrupt geometry' for all of them
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -21,3 +22,7 @@ So a refusal cannot say which fired, and two of the three kinds are described by
 **Done when** each kind of raise is its own reason (a variant or a typed cause), the sentence says what that site decided, and a refusal names its site without instrumenting it.
 
 Moved from TESSWORD to TESSLIE on 2026-11-20, by `git mv`, when TESSWORD merged into TESSLIE: TESSWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `tessellate-missing-entity-renders-every-detail-as-a-key-that-failed-to-resolve`
+
+One change: a typed cause on each of the two `TessellateError` variants that cover unlike sites.

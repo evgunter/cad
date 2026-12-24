@@ -4,7 +4,8 @@ kind: issue
 title: No row reaches pass 5′'s confirmed-pair branch on a curved run: the revolved pinwheel's corner arcs stand unrecorded, so the sides that branch sends are unpinned
 status: open
 opened: 2026-12-04
-priority: P2
+priority: P3
+cost: M
 ---
 
 
@@ -40,3 +41,5 @@ So the branch is unreached, not dead.
 **Owed:** a row on which a confirmed face pair answers a curved run and its
 wedges overlap. That waits on the census confirming a curved face pair.
 The revolved pinwheel is the witness to build it on.
+
+Re-banded P2 to P3 (2026-12-24): what is owed is a pin for a guard, not a change of behaviour.

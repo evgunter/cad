@@ -2,8 +2,9 @@
 id: d321-row-number-reissued
 kind: issue
 title: D321 was reissued: two different rows have carried the number, and the closed one is still cited by it
-status: open
+status: closed
 opened: 2026-09-04
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -89,3 +90,11 @@ Moved rather than closed-and-refiled: the id and the argument are worth
 keeping, and one-file-one-item says a re-home is a `git mv` plus this
 record. Nothing in the body above is edited; read its `work/code-quality`
 paths as of the pre-sweep tree, recoverable through the ledger.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The numbering that reissued `D321` is retired: `work/README.md` says a
+new item's id is a descriptive name and that nothing mints new ids in
+the D and S shape. The logs that cited the number left the tracker with
+`work/code-quality/`. A name says which row it is, so the check this row
+was re-homed for has no class left to catch.

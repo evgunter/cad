@@ -4,6 +4,8 @@ kind: issue
 title: The blend reach bounds split a 3-D cell's longest side, though a circular reach does not read the azimuth
 status: open
 opened: 2026-11-22
+cost: M
+priority: P4
 ---
 
 
@@ -12,3 +14,5 @@ Found by BOXFINISH's sweep for the shape its split unit fixed in `editor_core::d
 - **`sweep::blend::reach`'s `face_bound` and `inside_bound`** (`halves(lo, hi)`): the longest of x, y,
   z. The bounds are distances to lines and circles. `face_bound_in_sheet` in the same file already
   drops the azimuth for a circular reach and splits only r or z; the 3-D path has no such reduction.
+
+**2026-12-24, tracker clean-up.** Banded P4, cost M: speed only, and not measured.
