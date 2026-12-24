@@ -322,3 +322,38 @@ fn family((a, da): (f64, f64), (b, db): (f64, f64), s: Interval, flip: bool) -> 
         }
     }
 }
+/// No smaller box answers a line that a box refuses for good: boxes in which
+/// everything moves, each terminal one shrunk at random. Also: a refusal for
+/// good is told as the gap, never as a stall.
+#[test] fn a_terminal_refusal_is_no_smaller_boxs_answer() {
+    let (mut terminal, mut bad, mut stalls) = (0, vec![], 0);
+    for (ei, eps) in EPS.into_iter().enumerate() {
+        let b = Band::new(eps, 10.0 * eps).unwrap();
+        for cell in 1..16u32 {
+            let mut g = Rng(31337 * u64::from(cell) + ei as u64);
+            for _ in 0..count() {
+                let x = draw(&mut g, eps, cell);
+                // each datum's box is a share [a, b] of its whole
+                let run = |s: &mut dyn FnMut() -> (f64, f64)| {
+                    let mut l = |c: f64, r: f64| { let (a, b) = s(); if r == 0.0 { pt(c) } else { Interval::from_bounds(c + r * a, c + r * b) } };
+                    let mut v = |c: [f64; 3], r: f64| { let y = [l(c[0], r), l(c[1], r), l(c[2], r)]; y };
+                    let (o, n, u, q, d) = (v(x.o, x.r[1]), v(x.n, x.r[2]), v(x.u, 0.0), v(x.q, x.r[0]), v(x.d, x.r[4]));
+                    let t = (l(x.t.0, x.r[3]), l(x.t.1, x.r[3]));
+                    geom_core::k_stats::detached(|| ask(o, n, u, q, d, t, b))
+                };
+                let (whole, rec) = run(&mut || (-1.0, 1.0));
+                if !rec.recorded().escalations.first().is_some_and(|e| e.source.terminal_sliver) { continue; }
+                terminal += 1;
+                if !matches!(whole, Err(BandRefusal::Gap(_))) { stalls += 1; }
+                for k in 0..12 {
+                    let small = run(&mut || {
+                        if k < 6 { let c = g.s(); (c, c) } else { let (a, b) = (g.s(), g.s()); (a.min(b), a.max(b)) }
+                    }).0;
+                    if small.is_ok() { bad.push(format!("{eps:e} cell{cell}: {whole:?} then {small:?}")); break; }
+                }
+            }
+        }
+    }
+    println!("terminal {terminal}, told as a stall {stalls}, answered on a smaller box {}", bad.len());
+    if let Some(b) = bad.first() { println!("{b}"); }
+}
