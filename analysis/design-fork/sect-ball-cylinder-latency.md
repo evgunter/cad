@@ -12,3 +12,4 @@ Tokens as the harness reports them: C 271,371 (first report); A 266,643 (first r
 
 Round 1: each designer shown the two others' first reports, B with its probe diff in it by reference. Dispatched 2026-12-24.
 - A saw designer C's timer source (no results) in a process listing, and added its coaxial-rod control after that.
+- After round 1: A 301,762 tokens in total.
