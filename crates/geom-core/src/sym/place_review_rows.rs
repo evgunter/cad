@@ -11,6 +11,12 @@ use crate::tolerance::Tol;
 
 type S = Sym<Interval>;
 
+/// The two numbers a run holds for its whole box
+/// ([`Numbered`](super::Numbered)): a place at `x`, and a margin's bound.
+fn numbered(x: f64) -> [S; 2] {
+    [S::from_place(x), S::bound(Interval::from_f64(x), x)]
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("a linear band")
 }
@@ -52,20 +58,22 @@ fn through_products<T: Real>(x: T, p: T) -> T {
 /// point. Over an opaque value of the same number the read declines.
 /// Red where the first-order read declines a place (the normal form's
 /// reading of one does not reach an invalid value), or reads an opaque
-/// value at its number.
+/// value at its number. A bound is read as the place is.
 #[test]
 fn an_invalid_value_is_decided_through_a_place_by_the_first_order_read_alone() {
-    let (valid, decided, counts) = shipped(|| {
-        let m = through_a_divisor(param("x", 0.0, 1.0), S::from_place(0.5));
-        (
-            m.value().is_certified(),
-            m.sign_within(band()),
-            read_counts().expect("in a session"),
-        )
-    });
-    assert!(!valid, "the value is no number");
-    assert_eq!(decided.map(|d| d.sign), Ok(Sign::Positive));
-    assert_eq!((counts.decided, counts.by_form), (1, 0), "{counts:?}");
+    for kind in 0..2 {
+        let (valid, decided, counts) = shipped(|| {
+            let m = through_a_divisor(param("x", 0.0, 1.0), numbered(0.5)[kind]);
+            (
+                m.value().is_certified(),
+                m.sign_within(band()),
+                read_counts().expect("in a session"),
+            )
+        });
+        assert!(!valid, "the value is no number");
+        assert_eq!(decided.map(|d| d.sign), Ok(Sign::Positive));
+        assert_eq!((counts.decided, counts.by_form), (1, 0), "{counts:?}");
+    }
     let opaque = shipped(|| {
         through_a_divisor(param("x", 0.0, 1.0), S::opaque(Interval::from_f64(0.5)))
             .sign_within(band())
@@ -77,15 +85,18 @@ fn an_invalid_value_is_decided_through_a_place_by_the_first_order_read_alone() {
 /// through a place by the normal form alone**, and over an opaque value
 /// of the same number it stays undecided. Red where the normal form's
 /// enclosure finds a place unbracketed (`signed::enclose_form` not
-/// finding its node), or encloses an opaque value.
+/// finding its node), or encloses an opaque value. A bound is read as the
+/// place is.
 #[test]
 fn a_margin_is_decided_through_a_place_by_the_normal_form_alone() {
-    let (decided, counts) = shipped(|| {
-        let m = through_products(param("x", 0.0, 1.0), S::from_place(0.5));
-        (m.sign_within(band()), read_counts().expect("in a session"))
-    });
-    assert_eq!(decided.map(|d| d.sign), Ok(Sign::Positive));
-    assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    for kind in 0..2 {
+        let (decided, counts) = shipped(|| {
+            let m = through_products(param("x", 0.0, 1.0), numbered(0.5)[kind]);
+            (m.sign_within(band()), read_counts().expect("in a session"))
+        });
+        assert_eq!(decided.map(|d| d.sign), Ok(Sign::Positive));
+        assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    }
     let opaque = shipped(|| {
         through_products(param("x", 0.0, 1.0), S::opaque(Interval::from_f64(0.5)))
             .sign_within(band())
@@ -136,20 +147,34 @@ fn a_select_on_a_place_takes_no_arm_in_the_identity_test() {
 /// **The point reading reads a place as its number**, so a margin that
 /// is no identity is refuted before the tier is asked, and a place less
 /// itself is not. An opaque value declines the reading. Red where the
-/// point reading declines a place.
+/// point reading declines a place, or a bound.
 #[test]
 fn the_point_reading_refutes_through_a_place() {
     let out = shipped(|| {
         let x = param("x", 0.0, 1.0);
         let m = |p: S| (x + p) - x - S::from_f64(0.25);
-        let p = S::from_place(0.5);
+        let [p, b] = numbered(0.5);
         [
             point::refutes(m(p).node()),
+            point::refutes(m(b).node()),
             point::refutes(m(S::opaque(Interval::from_f64(0.5))).node()),
             point::refutes((x + p - p - x).node()),
         ]
     });
-    assert_eq!(out, [true, false, false]);
+    assert_eq!(out, [true, true, false, false]);
+}
+
+/// **The report of what froze names neither a place nor a bound**: each is
+/// an unknown of the form, and no node frozen on its budget. Red where the
+/// report takes either for one.
+#[test]
+fn the_frozen_report_names_no_place_and_no_bound() {
+    let out = shipped(|| {
+        let x = param("x", 0.0, 1.0);
+        let [p, b] = numbered(0.5);
+        [x + p, x + b].map(|m| super::super::report::explain_frozen(m.node(), 1).len())
+    });
+    assert_eq!(out, [0, 0]);
 }
 
 /// **Each scalar's place is its number, and moves with nothing**: the
