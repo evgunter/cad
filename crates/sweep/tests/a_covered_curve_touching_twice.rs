@@ -90,7 +90,7 @@ fn a_rim_arc_touching_a_rod_at_an_end_and_inside_is_not_dropped() {
                     Err(topo::BooleanError::Escalated {
                         decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
                         diag,
-                    }) if diag.predicate == Some("conic_quadric_sub_side") => {}
+                    }) if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key()) => {}
                     other => panic!("{what}: ∪ {other:?}"),
                 }
                 match topo::subtract(p, q, tol()) {
