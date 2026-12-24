@@ -234,32 +234,25 @@
 //! let p = Open.at(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0).unwrap().toward(0.0, 1.0);
 //! ```
 //!
-//! The endpoint-FULL modes are legs from a Point, so they are
-//! ill-typed on a Directed tip (the departure is already bound, and
-//! the mode would have to value-match it):
+//! `Radius` says neither where an arc ends nor how far it runs, so it
+//! is ill-typed as a sharp leg at any tip (a fillet's side takes it):
 //!
 //! ```compile_fail,E0277
-//! use geom_core::Point2;
-//! use profile::{Open, Via};
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
-//!     .arc_to(Via { q: Point2::new(1.0, 1.0), p: Point2::new(2.0, 0.0) });
+//! use geom_core::{Point2, Tol};
+//! use profile::{ArcSide, Open, Radius};
+//! let tol = Tol::witness();
+//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
+//!     .arc_to(Radius { r: 1.0, side: ArcSide::Left }, tol);
 //! ```
 //!
-//! ```compile_fail,E0277
-//! use geom_core::Point2;
-//! use profile::{ArcSweep, Center, Open};
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
-//!     .arc_to(Center { c: Point2::new(1.0, 0.0), winding: ArcSweep::Ccw, p: Point2::new(2.0, 0.0) });
-//! ```
-//!
-//! and the modes that leave along the bound heading are symmetrically
-//! ill-typed on a bare point, which has none:
+//! and the modes that leave along the bound heading are ill-typed on a
+//! bare point, which has none:
 //!
 //! ```compile_fail,E0277
-//! use geom_core::Point2;
+//! use geom_core::{Point2, Tol};
 //! use profile::{ArcSide, Open, Sweep};
 //! let p = Open.at(Point2::new(0.0_f64, 0.0))
-//!     .arc_to(Sweep { r: 1.0, side: ArcSide::Left, angle: 1.0 });
+//!     .arc_to(Sweep { r: 1.0, side: ArcSide::Left, angle: 1.0 }, Tol::witness());
 //! ```
 //!
 //! ```compile_fail,E0277
