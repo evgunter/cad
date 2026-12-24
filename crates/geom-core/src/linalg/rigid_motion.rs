@@ -6137,8 +6137,8 @@ mod mint_rows {
     /// where it was**: over drawn axes and angles, the image of a point
     /// 1 km from the axis's anchor under the turn composed onto itself, and
     /// the origin of a frame the turn carries from there, each hold that
-    /// distance to within `2e-11` m. Red with a turn, or a product, stored
-    /// as computed.
+    /// distance to within `2e-11` m. Red with the turn stored as computed,
+    /// which every use of it then adds up.
     #[test]
     fn a_turn_repeated_a_hundred_times_keeps_a_far_points_distance() {
         let mut rng = fuzz::start("rigid_motion::mint_rows::repeated_turn");
