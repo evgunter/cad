@@ -2189,3 +2189,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:51Z **PR 10383's new head 6a97955307** read (test sampling only); merges on its hosted gate. **The plane–torus pose at 3° refuses for the donut rods' reason**, the length that gates a cell's certificate: 65,536 pairs with it, 1,100 to 1,658 splits without, all six ops. It and the rods wait for EMBED's PR 8537 and need nothing of their own.
 
 2026-12-24 12:54Z **PR 10376, local and unpushed until the review's points:** a ruling's two values an ulp apart are read as one line (`line_of_both`). The keel's four questions are back at the old split counts, 658 rows pass at each ε, and 19,158 questions of topo at 1e-12 move nothing. Sweep at 1e-12 is the last comparison.
+
+2026-12-24 12:55Z **PR 10264 (a pair near two shared edges, asked near each alone) is frozen at 5941d6fd04, letter M**, read by the orchestrator, brief on the review branch, in the host's queue after 10603. The ring row's 28% is taken for now; the reviewer is asked for a cheap skip.
