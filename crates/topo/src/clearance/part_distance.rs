@@ -101,7 +101,7 @@ use geom_core::{CertifiedEnclosure as _, Real as _, Vec3};
 use super::{
     Band, Cell, CellBudget, CellRegion, EngineRefusal, Extent, FaceContainment, FaceRead, Hull,
     Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions, Shared, SharedCell,
-    Sign, StrangerPart, Which, separation,
+    Sign, SingularLine, StrangerPart, Which, separation,
 };
 use crate::cell_region::{ClearedBy, FacePath, Near, NearPiece, Reach, centre, spline_domain};
 use crate::injective::Axis;
@@ -2290,7 +2290,7 @@ struct Feet<'a> {
     carrier: &'a geom::Curve3<Interval>,
     surface: &'a geom::Surface<Interval>,
     /// The carrier's singular set ([`FaceRead::singular`]).
-    singular: &'a [(Axis, (f64, f64))],
+    singular: &'a [SingularLine],
     level: f64,
     seen: std::collections::BTreeMap<u64, Option<Foot>>,
     /// The place of the last foot [`Self::guessed`] found, where its next
@@ -2303,7 +2303,7 @@ struct Feet<'a> {
 impl<'a> Feet<'a> {
     fn on(
         carrier: &'a geom::Curve3<Interval>,
-        (surface, singular): (&'a geom::Surface<Interval>, &'a [(Axis, (f64, f64))]),
+        (surface, singular): (&'a geom::Surface<Interval>, &'a [SingularLine]),
         level: f64,
     ) -> Self {
         Self {
@@ -2563,14 +2563,14 @@ impl<'a> Feet<'a> {
     /// nothing, so a search has no step from there. The chart about the point
     /// is a fan of rays, one from each place of the side, and each of the
     /// chart's cells across the side is a sector of it, with a nearest place of
-    /// its own. So each sector is searched by itself, from that of its rays
-    /// that passes nearest the edge's point, and the nearest foot is kept. The
+    /// its own. So each sector is searched by itself, from its ray that passes
+    /// nearest the edge's point ([`nearest_ray`]), and the nearest foot is kept. The
     /// ray's own place is one too: nothing is nearer where the sector ends in
     /// a crease.
     fn out_of_a_point(&self, t: f64, held: (f64, f64)) -> Option<Foot> {
         let [us, vs] = spline_domain(self.surface)?;
         #[allow(clippy::float_cmp)] // a place held to the domain is on its end to the bit
-        let on = |&&(axis, (side, _)): &&(Axis, (f64, f64))| match axis {
+        let on = |&&(axis, (side, _)): &&SingularLine| match axis {
             Axis::U => held.0 == side,
             Axis::V => held.1 == side,
         };
@@ -2606,9 +2606,8 @@ impl<'a> Feet<'a> {
                     Axis::U => (us, sector),
                     Axis::V => (sector, vs),
                 };
-                let (_, from) = (places.iter().map(|&across| ray(across)))
-                    .filter(|(left, _)| left.is_finite())
-                    .min_by(|(a, _), (b, _)| a.total_cmp(b))?;
+                let from =
+                    nearest_ray(places, |across| ray(across).0).map(|across| ray(across).1)?;
                 Some([from, settle(self.surface, within, from, &p, FOOT_STEPS)])
             })
             .flatten()
@@ -2728,6 +2727,43 @@ impl<'a> Feet<'a> {
         best
     }
 }
+
+/// The place across a sector whose ray is nearest, by how far `off` says each
+/// is: the nearest of `places`, closed in on by halving between its
+/// neighbours. `None` where none reads a number.
+///
+/// A search over the chart does not close in on it by itself where the fan
+/// bends: beside a point its bend is sharper than the edge is near.
+fn nearest_ray(places: &[f64], off: impl Fn(f64) -> f64) -> Option<f64> {
+    let nearer = |a: &(f64, f64), b: &(f64, f64)| a.0.total_cmp(&b.0);
+    let read = |across: f64| Some((off(across), across)).filter(|(off, _)| off.is_finite());
+    let on = |k: usize| places.get(k).copied();
+    let (k, mut best) = (0..places.len())
+        .filter_map(|k| Some((k, read(places[k])?)))
+        .min_by(|(_, a), (_, b)| nearer(a, b))?;
+    let mut low = k.checked_sub(1).and_then(on).unwrap_or(best.1);
+    let mut high = on(k + 1).unwrap_or(best.1);
+    for _ in 0..RAY_STEPS {
+        let (a, b) = (geom::mid_param(low, best.1), geom::mid_param(best.1, high));
+        let near = [a, b].into_iter().filter_map(read).min_by(nearer);
+        match near.filter(|near| near.0 < best.0) {
+            Some(near) => {
+                if near.1 < best.1 {
+                    high = best.1;
+                } else {
+                    low = best.1;
+                }
+                best = near;
+            }
+            None => (low, high) = (a, b),
+        }
+    }
+    Some(best.1)
+}
+
+/// How often [`nearest_ray`] halves: to a four thousandth of the seeds'
+/// spacing, from where a search squares what is left.
+const RAY_STEPS: u32 = 12;
 
 /// **A place of a carrier's chart near `p`'s foot**: the closed form's
 /// where the carrier has one ([`geom::Surface::chart_point`]), each

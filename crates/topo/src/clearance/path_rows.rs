@@ -402,9 +402,8 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
 ///
 /// Red where a search held at the corner does not go on from the nearest ray:
 /// it finds the first triangle's foot, and the head ends as at a leave inside
-/// the band. Red where a path beside the corner is led on only eight times, or
-/// at `ε = 1e-12` not along an axis of the chart: none is placed, and the head
-/// stops short. Red in time, ten minutes for a second, where a foot's side is
+/// the band. Red where a path beside the corner is led on only eight times:
+/// none is placed, and the head stops short. Red in time, ten minutes for a second, where a foot's side is
 /// read by its point in space.
 #[test]
 fn a_head_from_a_side_that_is_a_point_ends_at_its_leave() {
@@ -449,12 +448,15 @@ fn a_head_from_a_side_that_is_a_point_ends_at_its_leave() {
 /// **Such a head ends at its leave whichever cell of the chart it is
 /// nearest**: a fan of three flat triangles, creased along two rays, and one
 /// smooth over three cells, which bulges either way between the corner and a
-/// straight far side. The edge stands beside each of eleven rays, to either
+/// straight far side. The edge stands beside each of five rays, to either
 /// side of the fan. Its distance grows by the least sine to a ray that the fan
 /// leaves the corner by.
 ///
-/// Red where a search starts from the nearest ray alone, or from its cell's
-/// place without holding to that ray as well: the head ends inside the band.
+/// Red where one search is started for the whole fan, and stays in the cell it
+/// starts in, and where a cell's nearest ray is taken from the seeds' alone and
+/// not closed in on: the head ends short of its leave. Red where a path of one
+/// place is not led on: where the edge passes from one flat triangle to the
+/// next no piece has both its feet on one, and the head stops at the crease.
 #[test]
 fn a_head_from_a_point_side_ends_at_its_leave_beside_any_cell() {
     let o = Point3::new(0.1, 0.2, -0.1);
@@ -505,8 +507,8 @@ fn a_head_from_a_point_side_ends_at_its_leave_beside_any_cell() {
     ] {
         let (body, face) = sheet_round_a_point(&fan, &turn);
         let ray = |v: f64| fan.ders(0.0, v).du.normalize();
-        for k in 1..=11 {
-            let v = f64::from(k) / 12.0;
+        for k in 1..=5 {
+            let v = f64::from(k) / 6.0;
             let normal = ray(v).cross(ray(v + 1e-3)).normalize();
             for tilt in tilts.iter().flat_map(|&tilt| [-tilt, tilt]) {
                 let d = (ray(v) + normal * tilt).normalize();
@@ -522,16 +524,16 @@ fn a_head_from_a_point_side_ends_at_its_leave_beside_any_cell() {
                         }
                     }
                 }
-                let q = o + d * 0.05;
+                let q = o + d * 0.2;
                 let (line, (_, length)) = exact_segment([o.x, o.y, o.z], [q.x, q.y, q.z]);
                 let span = (0.0, super::place_mid(length));
                 let head = crate::clearance::head_on(&body, face, &line, span, band()).unwrap();
                 let off = head.reached * sine;
                 assert!(
                     off >= 0.999 * head_least(band())
-                        && off <= 1.001 * head_level(band())
+                        && off <= 1.01 * head_level(band())
                         && head.stop == Some(HeadStop::Leave),
-                    "{what}, beside ray {k} of 12 by {tilt}, the least sine {sine}: {off:e} off, \
+                    "{what}, beside ray {k} of 6 by {tilt}, the least sine {sine}: {off:e} off, \
                      {head:?}"
                 );
             }

@@ -970,17 +970,6 @@ impl NearPiece {
         }
     }
 
-    /// The length of a [`Self::chord`], from below; zero of a point.
-    fn length_floor(&self) -> f64 {
-        match self {
-            Self::Span(edge) => {
-                let (t0, t1) = edge.span();
-                (t1 - t0).ends().map_or(0.0, geom_core::Ends::lo)
-            }
-            Self::Point(_) => 0.0,
-        }
-    }
-
     /// The piece as a near run reads from it.
     fn run_from(&self) -> geom_brep::RunFrom<'_, Interval> {
         match self {
@@ -1327,9 +1316,12 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 /// 2. **One of its points is in the face**, read by its chart point: an
 ///    end of the path, either. Where neither is placed (a station close
 ///    beside the trim, on a spline chart that runs unevenly), the path is led
-///    on from an end to a point in the face, by a chain of paths that miss
-///    the trim too. Each starts where the last ended, so all are one connected
-///    path. One long path would bow from its chord as the square of its length.
+///    on from an end, along either axis of the chart and either way. A lead
+///    is a path that starts where the last ended and misses the trim too, so
+///    all are one connected path, and any that ends at a point in the face
+///    places it. Which leads are tried decides nothing false. The first is
+///    about a band long, and the chain is not one long path because that would
+///    bow from its chord as the square of its length.
 ///
 /// **Why clearing the stops in space is enough.** The face is the image
 /// of a region of the chart (of its cover, where an axis is periodic).
@@ -1376,36 +1368,36 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     if holds(to) || from != to && holds(from) {
         return true;
     }
-    // Straight on from an end, the first lead about a band long.
-    let long = path.chord.length_floor();
-    let Some([us, vs]) = spline_domain(surface).filter(|_| long > 0.0) else {
+    let Some([us, vs]) = spline_domain(surface) else {
         return false;
     };
     let in_domain = |(u, v): (f64, f64)| (us.0..=us.1).contains(&u) && (vs.0..=vs.1).contains(&v);
-    let first = (band.escalate() / long).max(1.0);
-    // Beside a side that is a point the two ends may lie nearer than rounding
-    // tells a direction by, and far out a lead then leaves its ray: so it is
-    // tried along either axis of the chart by itself as well.
-    [(from, to), (to, from)].into_iter().any(|(from, to)| {
-        let (du, dv) = (to.0 - from.0, to.1 - from.1);
-        let steps = [(du, dv), (du, 0.0), (0.0, dv)];
-        let along_an_axis = du == 0.0 || dv == 0.0;
-        steps[..if along_an_axis { 1 } else { 3 }]
-            .iter()
-            .any(|step| {
-                let mut last = to;
-                // Each lead ends twice as far out as the one before, so the
-                // chart's domain ends the chain where nothing else does.
-                core::iter::successors(Some(first), |on| Some(on * 2.0))
-                    .map(|on| (to.0 + step.0 * on, to.1 + step.1 * on))
-                    .take_while(|&end| in_domain(end))
-                    .map(|end| {
-                        let link = [core::mem::replace(&mut last, end), end];
-                        (end, FacePath::between(surface, link))
-                    })
-                    .take_while(|(_, lead)| clear(lead))
-                    .any(|(end, _)| holds(end))
+    // The chain from `end` along `step`, each lead ending twice as far out as
+    // the one before: the chart's domain ends it where nothing else does.
+    let led = |end: (f64, f64), step: (f64, f64)| {
+        let mut last = end;
+        core::iter::successors(Some(1.0), |on| Some(on * 2.0))
+            .map(|on| (end.0 + step.0 * on, end.1 + step.1 * on))
+            .take_while(|&at| in_domain(at))
+            .map(|at| {
+                let link = [core::mem::replace(&mut last, at), at];
+                (at, FacePath::between(surface, link))
             })
+            .take_while(|(_, lead)| clear(lead))
+            .any(|(at, _)| holds(at))
+    };
+    let ends = if from == to { vec![to] } else { vec![to, from] };
+    ends.into_iter().any(|end| {
+        let jet = surface.point_jet(end.0, end.1);
+        // A side that is a point has no speed along it, and no lead.
+        let band_long = |rate: geom_core::Vec3<Interval>| {
+            let speed = rate.norm().ends().map_or(0.0, geom_core::Ends::hi);
+            band.escalate() / speed
+        };
+        let (u, v) = (band_long(jet.du), band_long(jet.dv));
+        [(u, 0.0), (-u, 0.0), (0.0, v), (0.0, -v)]
+            .into_iter()
+            .any(|step| led(end, step))
     })
 }
 
