@@ -36,6 +36,10 @@ pub mod asm;
 /// reference and their two aims.
 pub mod corpus_pick;
 
+/// What a press acts on in a driven window, and which of it is cut.
+#[cfg(feature = "app")]
+pub mod pressed;
+
 /// Where a drawn copy stands, and what it draws.
 pub mod drawn;
 
@@ -163,15 +167,15 @@ pub fn circle_at(centre: [f64; 2], radius: f64) -> LoopProgram<Formula> {
     }])
 }
 
-/// A chain that never closes, as [`shape`] lowers it: the lattice
-/// refuses it at every value, so it is the edit door's to refuse.
-pub fn unclosed_loop() -> LoopProgram<Formula> {
-    shape(&[
-        pncad::profile::Step::At(pncad::geom_core::Point2::origin()),
-        pncad::profile::Step::LineTo(pncad::profile::Target::Point(
-            pncad::geom_core::Point2::new(0.01, 0.0),
-        )),
-    ])
+/// A circle split into one arc, as [`shape`] lowers it: its written
+/// count is wrong at every value, so it is the edit door's to refuse.
+pub fn one_arc_circle() -> LoopProgram<Formula> {
+    shape(&[pncad::profile::Step::CircleSplit {
+        centre: pncad::geom_core::Point2::origin(),
+        radius: 0.01,
+        n: 1,
+        phase: 0.0,
+    }])
 }
 
 /// A `width` by `height` rectangle on `centre`, as [`shape`] lowers it.

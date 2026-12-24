@@ -364,8 +364,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
 /// **Whether a step found from the pen is a run here**: the order
 /// refusals its lowering earns from the step's shape and the tip it
 /// leaves from alone, asked by [`resolve_chain`] before it reads a
-/// value and by the edit and load doors
-/// ([`crate::ProfileProgram::lattice`]) with values erased. `ran_onto`
+/// value, and with values erased by [`pen_fault_at`]. `ran_onto`
 /// is whether the step before ended on a trace
 /// ([`crate::step_handle::PenRun::reaches_a_trace`]).
 ///
@@ -393,30 +392,19 @@ pub(crate) fn pen_order(
     }
 }
 
-/// **The first step of `shapes`, one loop's steps with values erased,
-/// whose pen order is wrong at every value** ([`pen_order`]), each pen
-/// step judged at the state the value-free walk leaves its tip in
+/// **The first step of `shapes`, one kernel loop's steps with values
+/// erased, whose pen order is wrong at every value** ([`pen_order`]), each
+/// pen step judged at the state the value-free walk leaves its tip in
 /// ([`profile::chain_states`], [`profile::TipState::pen`]). The walk
 /// stops at the first step it refuses, so a pen step past it is not
-/// judged. Asked by the edit and load doors
-/// ([`crate::ProfileProgram::lattice`]) and by an editor holding steps
-/// back before they reach a door. `shapes` are written loop `loop_`'s
-/// steps, each drawn once.
-#[must_use]
-pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal> {
-    let steps = crate::program::program_index(shapes.len());
-    pen_fault_at(
-        shapes,
-        &crate::LoopWrittenAt::once(loop_, shapes.len(), steps),
-    )
-}
-
-/// [`pen_fault`] over one kernel loop's steps, `at` its written address:
-/// the refusal names the written step the refusing kernel step draws.
+/// judged. Asked by the walk of a program's shape
+/// ([`crate::ProfileProgram::structure`]). `at` is the loop's written
+/// address: the answer is the kernel step that refuses, and the refusal,
+/// which names the written step it draws.
 pub(crate) fn pen_fault_at(
     shapes: &[crate::StepShape],
     at: &crate::LoopWrittenAt,
-) -> Option<TraceRefusal> {
+) -> Option<(usize, TraceRefusal)> {
     use crate::step_handle::{PenRun, pen_run, step_kernel};
     let forms: Vec<profile::StepForm> = shapes.iter().copied().map(step_kernel).collect();
     let states = profile::chain_states(&forms);
@@ -426,14 +414,15 @@ pub(crate) fn pen_fault_at(
             .checked_sub(1)
             .and_then(|p| pen_run(shapes[p]))
             .is_some_and(PenRun::reaches_a_trace);
-        pen_order(run, ran_onto, state.pen())
-            .err()
-            .map(|fault| TraceRefusal {
+        pen_order(run, ran_onto, state.pen()).err().map(|fault| {
+            let refusal = TraceRefusal {
                 loop_: at.loop_(),
                 step: at.written_step(i),
                 face: None,
                 fault,
-            })
+            };
+            (i, refusal)
+        })
     })
 }
 
