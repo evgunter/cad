@@ -11,3 +11,7 @@ Junction on main and refused on the head, at eps 1e-9: `ZZ_PART=0 ZZ_N=360`, pos
 253, 295. No op builds on main at any of the 42 such poses.
 
 `a_touch_rests_on_no_first_cut` red with no mutant: `CAD_FUZZ_SEED=32`, `65`, `113`.
+
+`zz_rev_off_only` in `door_by_pose.rs` draws rims off radially and along the axis only. `ZM=20` in
+`mutants.patch` is no mutant: it is the cure asked about, each cut compared at the rim's nearest
+point, in `Places::over` and in `Touch::holds`.

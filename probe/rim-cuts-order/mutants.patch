@@ -1,6 +1,21 @@
 --- /tmp/claude-0/o.rs	2026-12-24 22:06:59.794710599 +0000
-+++ /tmp/claude-0/m.rs	2026-12-24 22:06:59.776295908 +0000
-@@ -633,7 +633,7 @@
++++ /tmp/claude-0/m.rs	2026-12-24 22:15:59.162712823 +0000
+@@ -156,6 +156,14 @@
+         )
+     }
+ 
++    /// The rim's point nearest `p`.
++    fn nearest(&self, p: Point3<T>) -> Point3<T> {
++        let (c, n) = (self.center(), self.axis().get());
++        let w = p - c;
++        let flat = w - n * w.dot(n);
++        c + flat * (self.radius() / flat.norm())
++    }
++
+     /// The circle's point at its parameter `s`.
+     fn point_at(&self, s: T) -> Point3<T> {
+         geom::Conic::point_at(&self.circle, s)
+@@ -633,7 +641,7 @@
      // traversals there compare the two banks locally.
      for x in &ra.rides {
          for y in &rb.rides {
@@ -9,7 +24,7 @@
                  x.to
              } else if x.from == y.to {
                  x.from
-@@ -720,7 +720,7 @@
+@@ -720,7 +728,7 @@
          }
      }
      let any = |piece: Piece| seen.contains(&piece);
@@ -18,7 +33,7 @@
          return Ok(Some(Departure::NoEdge));
      }
      let (opposite, same) = (any(Piece::Opposite), any(Piece::Same));
-@@ -771,6 +771,12 @@
+@@ -771,6 +779,12 @@
      angle: T,
  }
  
@@ -31,7 +46,15 @@
  impl<T: Real> Touch<T> {
      /// A touch of these stretches of `rim`, for the rows that read one: each
      /// from an angle of the rim's own frame to another, the first one's
-@@ -882,7 +888,7 @@
+@@ -853,6 +867,7 @@
+         let Some(round) = &self.round else {
+             return Ok(OnTouch::Off);
+         };
++        let p = if zm(20) { Rim::of_circle(&round.circle).nearest(p) } else { p };
+         let is = |q: Point3<T>| {
+             let gap = Margin::norm3(p - q);
+             crate::validate::decide(TouchExtentRead::AtStop, gap, band).map(|sign| sign == Zero)
+@@ -882,7 +897,7 @@
                          starts.push(rides);
                      } else if is(hi.at)? {
                          stops.push(rides);
@@ -40,7 +63,7 @@
                          inside.push(rides);
                      }
                  }
-@@ -940,7 +946,7 @@
+@@ -940,7 +955,7 @@
      /// The angle from the zero of `p`, a point on the rim and clear of the
      /// zero.
      fn angle(&self, p: Point3<T>) -> T {
@@ -49,7 +72,16 @@
      }
  }
  
-@@ -974,13 +980,14 @@
+@@ -967,6 +982,8 @@
+     /// which of two places comes first ([`RimWedgeRead::CoverOrder`]), left
+     /// undecided.
+     fn over(rim: Rim<T>, cuts: &[Point3<T>], band: Band) -> Result<Self, Escalation<RimWedgeRead>> {
++        let near: Vec<_> = cuts.iter().map(|&p| if zm(20) { rim.nearest(p) } else { p }).collect();
++        let cuts = &near[..];
+         // The places in the order they are first met, and the one each cut is
+         // at. Every two cuts are read against each other, so that what is
+         // read rests on no order of theirs.
+@@ -974,13 +991,14 @@
          let mut at_found: Vec<usize> = Vec::with_capacity(cuts.len());
          for (i, &p) in cuts.iter().enumerate() {
              let mut at = None;
@@ -65,7 +97,7 @@
                  }
              }
              at_found.push(at.unwrap_or_else(|| {
-@@ -991,7 +998,7 @@
+@@ -991,7 +1009,7 @@
          if found.is_empty() {
              found.push(rim.point_at(T::zero()));
          }
@@ -74,7 +106,7 @@
          let angles: Vec<T> = core::iter::once(T::zero())
              .chain(found[1..].iter().map(|&p| round.angle(p)))
              .collect();
-@@ -1053,7 +1060,7 @@
+@@ -1053,7 +1071,7 @@
              .stops
              .get(piece + 1)
              .map_or_else(|| geom::conic_period::<T>().length(), |to| to.angle);
@@ -83,7 +115,7 @@
      }
  }
  
-@@ -1104,7 +1111,7 @@
+@@ -1104,7 +1122,7 @@
      /// Whether it runs over `piece`, one of `pieces` round the rim.
      fn covers(&self, piece: usize, pieces: usize) -> bool {
          let on = |place: usize| (place + pieces - self.from) % pieces;
@@ -92,7 +124,7 @@
      }
  }
  
-@@ -1136,8 +1143,8 @@
+@@ -1136,8 +1154,8 @@
              let past_half = Margin::of((ride.turn - half) * places.round.circle.radius());
              // question-mark: not-a-search — every ride is placed.
              let whole = from == to
@@ -103,7 +135,7 @@
              rides.push(Placed {
                  from,
                  to,
-@@ -3094,3 +3101,4 @@
+@@ -3094,3 +3112,4 @@
          }
      }
  }

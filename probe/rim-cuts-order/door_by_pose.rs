@@ -127,3 +127,39 @@ fn zz_rev_poses() {
         println!("POSE {part}.{i} {line}");
     }
 }
+
+/// Off the rim only: radially, along the axis, or both; every seam at one angle.
+#[test]
+fn zz_rev_off_only() {
+    let tol = Tol::witness();
+    let z = Band::linear(tol).unwrap().zero();
+    for r in [0.02, 1.0, 30.0] {
+        let rod = rev(
+            "rod",
+            vec![p(0.0, -2.0 * r, 0.0), p(r, -2.0 * r, 0.0), p(r, 0.0, 0.0), p(0.0, 0.0, 0.0)],
+            Revolution::Full,
+        );
+        for dr in [-0.95, -0.7, 0.0, 0.7, 0.95] {
+            for dy in [-0.95, -0.7, 0.0, 0.7, 0.95] {
+                let rb = r + dr * z;
+                let top = rev("ball", vec![p(0.0, 0.0, 0.0), p(rb, 0.0, q()), p(0.0, rb, 0.0)], Revolution::Full);
+                let Some(top) = moved(&top, &Affine3::translation(Vec3::new(0.0, dy * z, 0.0))) else { continue };
+                let mut line = String::new();
+                for (x, y) in [(&rod, &top), (&top, &rod)] {
+                    let d = topo::boolean::rim_door(x, y, tol);
+                    let w: Vec<_> = d.iter().filter(|(k, _)| format!("{k:?}").contains("Sphere") && format!("{k:?}").contains("Cylinder")).map(|(_, d)| format!("{d:?}")).collect();
+                    line += &format!(" {}", w.join(","));
+                    for got in [topo::union(x, y, tol), topo::subtract(x, y, tol), topo::intersect(x, y, tol)] {
+                        line += &match got {
+                            Ok(topo::BooleanResult::Body(_)) => " built".to_string(),
+                            Ok(_) => " empty".into(),
+                            Err(e) => format!(" {:?}", e.escalated().and_then(|(_, g)| g.predicate).map_or(format!("{:?}", e.kind()), |p| format!("{p:?}"))),
+                        };
+                    }
+                    line += " |";
+                }
+                println!("OFF r={r} dr={dr} dy={dy}{line}");
+            }
+        }
+    }
+}
