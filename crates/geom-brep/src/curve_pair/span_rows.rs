@@ -684,6 +684,49 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
     }
 }
 
+/// **A point off a circle is off an arc of it with no side read**, one
+/// opposite the arc's middle included: there [`Span::foot`]'s copy ties
+/// ([`geom_core::period::Period::near`]), and no reading after it names
+/// the copy. Red where a side is read before the carrier.
+#[cfg(feature = "probe")]
+#[test]
+fn a_point_off_a_circle_is_off_an_arc_with_no_side_read() {
+    use geom_core::Real;
+    use geom_core::decision::Decision;
+    use geom_core::k_stats::{self, Probe};
+    use geom_core::period::PeriodRow;
+    let p = Probe::from_f64;
+    let c = Curve3::circle(
+        Point3::new(p(0.0), p(0.0), p(0.0)),
+        Vec3::new(p(0.0), p(0.0), p(1.0)),
+        geom_core::Size::fixture(p(2.0)),
+        Vec3::new(p(1.0), p(0.0), p(0.0)),
+    );
+    // The middle is 0, and `atan2` gives its antipode as π to the bit.
+    let span = Span::new(&c, (p(-1.0), p(1.0)));
+    for (at, ties) in [
+        ((-2.0, 0.0), true),
+        ((0.0, 2.0), false),
+        ((2.0, 0.0), false),
+    ] {
+        let q = Point3::new(p(at.0), p(at.1), p(0.5));
+        k_stats::start_recording();
+        let got = span.read(q, p(0.0), band());
+        let samples = k_stats::take_samples();
+        assert!(matches!(got, Ok(super::Reading::Off)), "{at:?}: {got:?}");
+        let on_a_mark = samples
+            .iter()
+            .any(|s| PeriodRow::of(s.predicate) == Some(PeriodRow::NearMark) && s.margin == 0.0);
+        assert_eq!(on_a_mark, ties, "{at:?}: the copy ties at the antipode");
+        let sides: Vec<_> = samples
+            .iter()
+            .filter_map(|s| super::SpanRead::of(s.predicate))
+            .filter(|&read| read != super::SpanRead::EndChord)
+            .collect();
+        assert!(sides.is_empty(), "{at:?}: a side was read: {sides:?}");
+    }
+}
+
 /// **On an arc, a refused member's window is its stretch of the arc**:
 /// half of the circle and of the ellipse, each against a point standing
 /// half an escalation off the carrier, out from its centre, beside a
