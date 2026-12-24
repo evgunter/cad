@@ -1868,3 +1868,4 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 08:06Z **PR 10243's hosted run (8e3e9eccaf): red on two slow rows only, both main's and filed**: `an_hourglass_touches_at_the_apex_alone` (ClassUnheld, NoBound(Cone)) and `a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge` (`MovedEdgeInRegion` in the band, 1.8e-9). The kernel job and every other passed. Merging after the compile check.
 
 2026-12-24 08:07Z **PR 10444 merged into main** (a tracker row and a slow-set entry for the editor test over the fast bar).
+Correction: PR 10444 adds the tracker row only, for the UX program; the test itself is not moved.
