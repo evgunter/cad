@@ -13,7 +13,10 @@ another margin than the build there decides (EX2, and the header of
 `crates/editor-core/tests/revalue_corpus.rs`).
 
 - `crates/geom-brep/src/extent.rs`, `Spread::weighted`: a weight whose
-  `point_value()` is `0.0` gives the bounds as the literal `T::zero()`.
+  `point_value()` is `0.0` gave the bounds as the literal `T::zero()`.
+  **Cured** (2026-12-24, BOXFINISH): the bounds are the greater and the
+  lesser of the two products, one expression at every weight. What is left
+  of this row is the next.
 - `crates/topo/src/link.rs`, `Distance::of_dirs`: `lesser` with a
   `point_value()` of `0.0` drops the first term of the minimum.
 

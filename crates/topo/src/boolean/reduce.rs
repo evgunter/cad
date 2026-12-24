@@ -156,8 +156,6 @@ geom_core::decisions! {
         /// A short piece's midpoint is at its end: undecided, the piece
         /// is read where it leaves a corner.
         PieceMidpointAtEnd,
-        /// Which end of an edge the junction is at.
-        JunctionWhich,
         /// A boundary edge meets the junction at its end.
         JunctionBoundaryAtEnd,
         /// A boundary edge is split by the junction.
@@ -1266,11 +1264,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     y,
                     x_is,
                     x.proven_edge(edge_key),
-                    u,
-                    v,
                     face,
-                    pu,
-                    pv,
                     declared,
                     contacts,
                     band,
@@ -2527,7 +2521,7 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     .ok_or(BooleanError::ClassificationInvariant {
                         what: "a deferred edge's fragment vanished",
                     })?;
-            let ((u, pu), (v, pv)) = edge_ends(x, fragment)?;
+            let (_, (v, _)) = edge_ends(x, fragment)?;
             if let Some(tr) = trace.as_deref_mut() {
                 tr.examine((fragment, d.face));
             }
@@ -2536,11 +2530,7 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 y,
                 d.x_is,
                 x.proven_edge(fragment),
-                u,
-                v,
                 d.face,
-                pu,
-                pv,
                 declared,
                 contacts,
                 band,
@@ -2927,40 +2917,36 @@ fn covering_parents<'a, T: crate::props::AtRestPolicy>(
     .filter_map(move |f| Some((f, declared.cover(x_is, f, x_is.other(), face)?)))
 }
 
-/// **The window past an end of `edge` that lies on a junction's rim**:
-/// where a parent face `P` of `edge` and `face` were glued a junction on a
-/// rim (both end on it, leaving it on opposite sides), and the end at `p`
-/// is decided on that rim inside the stretch the junction was glued over,
-/// the end's root on `face`'s carrier is the junction's, and
-/// [`junction_end_window`] reads the window past it. `None` where no such
-/// junction holds the end, or the carrier lies on the surface.
+/// **The window past the `end` of `edge`, at `p`, that lies on a
+/// junction's rim**: where a parent face `P` of `edge` and `face` were
+/// glued a junction on a rim (both end on it, leaving it on opposite
+/// sides), and the end is decided on that rim inside the stretch the
+/// junction was glued over, the end's root on `face`'s carrier is the
+/// junction's, and [`junction_end_window`] reads the window past it.
+/// `None` where no such junction holds the end, or the carrier lies on the
+/// surface.
 ///
-/// The end of `[t0, t1]` `p` is at is decided here once, and returned with
-/// the window.
+/// Which end `p` is at is the caller's to say, from the vertex it read `p`
+/// at: the carrier's parameter runs from the edge's first vertex to its
+/// second ([`Body::edge_vertices`]). A closed edge is so read past each of
+/// its ends, `p` the point of both.
 ///
 /// # Errors
 ///
 /// [`BooleanError::JunctionEndUnread`] where the door has no lane or no
-/// window, or the edge is closed; [`BooleanError::CurvedPierceEscalated`]
-/// where a reading is in band.
+/// window; [`BooleanError::CurvedPierceEscalated`] where a reading is in
+/// band.
 #[allow(clippy::too_many_arguments)]
 fn junction_window<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),
     (y, face): (&Body<T>, FaceKey),
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
-    (t0, t1): (T, T),
-    p: Point3<T>,
+    span: (T, T),
+    (end, p): (geom_brep::curve_face::end_root::SpanEnd, Point3<T>),
     declared: &super::GluedPairs<T>,
     band: Band,
-) -> Result<
-    Option<(
-        geom_brep::curve_face::end_root::SpanEnd,
-        geom_brep::curve_face::end_root::EndWindow<T>,
-    )>,
-    BooleanError,
-> {
-    use geom_brep::curve_face::end_root::SpanEnd;
+) -> Result<Option<geom_brep::curve_face::end_root::EndWindow<T>>, BooleanError> {
     let refused = |why| match why {
         JunctionEndUnsettled::Gap(gap) => BooleanError::JunctionEndUnread {
             operand: x_is,
@@ -3012,23 +2998,9 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
         })?;
     let normal =
         geom_brep::implicit_outward_normal(p_face.expect_described(), p_face.sense(), p).vec();
-    let end = match geom_core::k_stats::prove(
-        ReduceUnraisedRead::JunctionWhich,
-        Margin::of((carrier.eval(t1) - p).norm() - (carrier.eval(t0) - p).norm()),
-    ) {
-        Ok(Sign::Positive) => SpanEnd::Start,
-        Ok(Sign::Negative) => SpanEnd::End,
-        // Both ends at one point: a closed edge, whose window would run
-        // from either end.
-        Ok(Sign::Zero) | Err(_) => {
-            return Err(refused(JunctionEndUnsettled::Gap(
-                super::JunctionEndGap::Closed,
-            )));
-        }
-    };
     let question = JunctionEnd {
         carrier,
-        span: (t0, t1),
+        span,
         end,
         p,
         surface,
@@ -3044,7 +3016,7 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
             super::JunctionEndGap::NearBoundary,
         )));
     }
-    Ok(Some((end, window)))
+    Ok(Some(window))
 }
 
 /// **Whether an edge of the target face leaving the end holds the
@@ -3753,17 +3725,18 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     y: &mut Body<T>,
     x_is: Operand,
     view: crate::live::EdgeView<'_, T>,
-    u: VertexKey,
-    v: VertexKey,
     face: FaceKey,
-    pu: Point3<T>,
-    pv: Point3<T>,
     declared: &super::GluedPairs<T>,
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
 ) -> Result<CurvedEvent<T>, BooleanError> {
+    use geom_brep::curve_face::end_root::SpanEnd;
     let (edge_key, edge) = (view.key(), view.record());
+    // `u` is at the span's start and `v` at its end: an edge's carrier runs
+    // from its first vertex to its second ([`crate::entity::Edge`]).
+    let ((u, pu), (v, pv)) = edge_ends(x, edge_key)?;
+    let [first, last] = [(SpanEnd::Start, pu), (SpanEnd::End, pv)];
     let surface = y.proven_face(face).expect_described().clone();
     let pierce_unread = |trim| BooleanError::CurvedPierceUnsupported {
         operand: x_is,
@@ -4298,21 +4271,21 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (Sign::Zero, Sign::Positive | Sign::Negative)
         | (Sign::Positive | Sign::Negative, Sign::Zero) => {
             let (t0, t1) = curve.params();
-            let on = if s1 == Sign::Zero { pu } else { pv };
+            let at = if s1 == Sign::Zero { first } else { last };
             let window = junction_window(
                 (x, x_is, edge_key, edge),
                 (y, face),
                 &surface,
                 curve.carrier(),
                 (t0, t1),
-                on,
+                at,
                 declared,
                 band,
             )?;
             let verdict = match window {
-                Some((_, w)) if w.whole => SpanVerdict::NoInterior,
-                Some((end, w)) => {
-                    let (a, b) = past_the_window((t0, t1), end, w.at);
+                Some(w) if w.whole => SpanVerdict::NoInterior,
+                Some(w) => {
+                    let (a, b) = past_the_window((t0, t1), at.0, w.at);
                     match wall_crossing(
                         y,
                         face,
@@ -4441,27 +4414,23 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (Sign::Zero, Sign::Zero) => {
             let (t0, t1) = curve.params();
             // An end on a junction's rim gives its window up to the root
-            // doors' span; both ends, the stretch between the windows.
-            let window = |p| {
+            // doors' span; both ends, the stretch between the windows. A
+            // closed edge has both its ends at one point, and a window past
+            // each.
+            let window = |at| {
                 junction_window(
                     (x, x_is, edge_key, edge),
                     (y, face),
                     &surface,
                     curve.carrier(),
                     (t0, t1),
-                    p,
+                    at,
                     declared,
                     band,
                 )
             };
-            let (wu, wv) = (window(pu)?, window(pv)?);
-            let mut span = (t0, t1);
-            for (end, w) in [wu, wv].into_iter().flatten() {
-                span = match end {
-                    geom_brep::curve_face::end_root::SpanEnd::Start => (w.at, span.1),
-                    geom_brep::curve_face::end_root::SpanEnd::End => (span.0, w.at),
-                };
-            }
+            let (wu, wv) = (window(first)?, window(last)?);
+            let span = (wu.map_or(t0, |w| w.at), wv.map_or(t1, |w| w.at));
             let crossed = |(a, b): (T, T)| {
                 wall_crossing(
                     y,
@@ -8661,7 +8630,6 @@ mod declaration_order_rows {
         Operand,
     };
     use crate::contact::GlueClass;
-    use crate::entity::VertexKey;
     use crate::test_support::finished;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
     use geom_core::{Band, Point3, Tol};
@@ -8732,10 +8700,6 @@ mod declaration_order_rows {
         let prism = prism_z::<f64>(&profile, z0, z0 + 0.5, tol);
         let x = prism.body;
         let (u, v) = (prism.bottom[3], prism.bottom[0]);
-        let pt = |k: VertexKey| {
-            *x.get_point(x.get_vertex(k).expect("a live vertex").point)
-                .expect("a live point")
-        };
         let (edge_key, _) = x
             .edges()
             .find(|&(k, _)| {
@@ -8744,7 +8708,6 @@ mod declaration_order_rows {
             })
             .map(|(k, e)| (k, e.clone()))
             .expect("the bottom edge");
-        let (a, c) = crate::query::edge_ends(&x, edge_key);
         let mut y: crate::body::Body<f64> = crate::body::Body::new();
         let wall = cyl_wall_sheet(
             &mut y,
@@ -8774,11 +8737,7 @@ mod declaration_order_rows {
             &mut y,
             Operand::A,
             x.proven_edge(edge_key),
-            a,
-            c,
             wall,
-            pt(a),
-            pt(c),
             &declared,
             &mut acc,
             b,
@@ -8969,22 +8928,13 @@ mod declaration_order_rows {
             if !matches!(c.carrier(), geom::Curve3::Circle(..)) {
                 continue;
             }
-            let (a, c) = crate::query::edge_ends(&x, edge_key);
-            let pt = |k: VertexKey| {
-                *x.get_point(x.get_vertex(k).expect("a live vertex").point)
-                    .expect("a live point")
-            };
             let mut acc = ContactAcc::default();
             out.push(curved_face_arm(
                 &x,
                 &mut y,
                 Operand::A,
                 x.proven_edge(edge_key),
-                a,
-                c,
                 yw,
-                pt(a),
-                pt(c),
                 &declared,
                 &mut acc,
                 b,
@@ -9172,11 +9122,6 @@ mod declaration_order_rows {
             })
             .map(|(k, e)| (k, e.clone()))
             .expect("the sheet's top parallel");
-        let (a, c) = crate::query::edge_ends(&x, edge_key);
-        let pt = |k: VertexKey| {
-            *x.get_point(x.get_vertex(k).expect("a live vertex").point)
-                .expect("a live point")
-        };
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let mut acc = ContactAcc::default();
         let got = curved_face_arm(
@@ -9184,11 +9129,7 @@ mod declaration_order_rows {
             &mut y,
             Operand::A,
             x.proven_edge(edge_key),
-            a,
-            c,
             yw,
-            pt(a),
-            pt(c),
             &declared,
             &mut acc,
             b,
@@ -10413,9 +10354,7 @@ mod spline_face_rows {
     //! where the boundary leaves a span undecided
     //! ([`super::spline_interior`]); then on a twisted spline sheet whose
     //! trim lies on its chart, where it is read.
-    use super::{
-        ContactAcc, CurvedEvent, LyingIn, curved_face_arm, edge_ends, read_lying_in, twin_edge,
-    };
+    use super::{ContactAcc, CurvedEvent, LyingIn, curved_face_arm, read_lying_in, twin_edge};
     use crate::body::Body;
     use crate::boolean::{BooleanError, Glue, GluedPairs, Operand};
     use crate::entity::{EdgeKey, FaceKey};
@@ -10482,18 +10421,13 @@ mod spline_face_rows {
         face: FaceKey,
         acc: &mut ContactAcc,
     ) -> Result<CurvedEvent<f64>, BooleanError> {
-        let ((u, pu), (v, pv)) = edge_ends(x, ek).unwrap();
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         curved_face_arm(
             x,
             y,
             Operand::A,
             x.proven_edge(ek),
-            u,
-            v,
             face,
-            pu,
-            pv,
             &declared,
             acc,
             band(),
@@ -11671,13 +11605,15 @@ mod junction_end_rows {
     /// `(ρ, 0, h)` on the latitude `z = h` (`ρ = √(1 − h²)`), leaving it at
     /// `beta` from the rim's tangent toward the sphere's side below the
     /// latitude, against the cone tangent to the sphere along it (apex on
-    /// the axis at `1/h`, opening down), over a quarter of a radian. The
-    /// edge's face is the sphere, whose riding half-edge runs the rim
-    /// backward. Returns the window alone, then the junction's reading.
+    /// the axis at `1/h`, opening down), over `span` of its angle from the
+    /// rim point, read past its `end`. The edge's face is the sphere, whose
+    /// riding half-edge runs the rim backward. Returns the window alone,
+    /// then the junction's reading.
     #[allow(clippy::type_complexity)]
-    fn ice_cream_at(
+    fn ice_cream_past(
         h: f64,
         beta: f64,
+        (span, end): ((f64, f64), SpanEnd),
         b: Band,
     ) -> (
         Result<EndWindow<f64>, geom_brep::curve_face::end_root::EndRootRefusal>,
@@ -11703,14 +11639,12 @@ mod junction_end_rows {
             ),
             half_angle: geom::HalfAngle::fixture((rho / (apex - h)).atan()),
         };
-        let span = (0.0, 0.25);
-        let window =
-            geom_brep::curve_face::end_root::end_window(&circle, span, SpanEnd::Start, &cone, b);
+        let window = geom_brep::curve_face::end_root::end_window(&circle, span, end, &cone, b);
         let read = junction_end_window(
             &JunctionEnd {
                 carrier: &circle,
                 span,
-                end: SpanEnd::Start,
+                end,
                 p,
                 surface: &cone,
                 rim: rim(Point3::new(0.0, 0.0, h), rho),
@@ -11720,6 +11654,19 @@ mod junction_end_rows {
             b,
         );
         (window, read)
+    }
+
+    /// [`ice_cream_past`] the start of a quarter of a radian.
+    #[allow(clippy::type_complexity)]
+    fn ice_cream_at(
+        h: f64,
+        beta: f64,
+        b: Band,
+    ) -> (
+        Result<EndWindow<f64>, geom_brep::curve_face::end_root::EndRootRefusal>,
+        Result<Option<EndWindow<f64>>, JunctionEndUnsettled>,
+    ) {
+        ice_cream_past(h, beta, ((0.0, 0.25), SpanEnd::Start), b)
     }
 
     /// [`ice_cream_at`]'s junction reading at the latitude `½`.
@@ -11756,6 +11703,109 @@ mod junction_end_rows {
                 ))
             ),
             "the side refuses: {read:?}"
+        );
+    }
+
+    /// **A closed edge that is the junction's own rim lies on the other
+    /// face at each of its ends**: a drum's top rim, a junction with a
+    /// ball about the rim's centre glued all round it, asked past its first
+    /// vertex and past its last, which are one. No window at either, and no
+    /// refusal, at `f64` and at `Interval`, by the same readings. Red where
+    /// which end `p` is at is read off the two ends' distances from it:
+    /// over an enclosure both hold zero.
+    #[test]
+    fn a_closed_rim_lies_on_the_other_face_at_each_of_its_ends() {
+        fn asked<T: Decide + crate::props::AtRestPolicy>() -> Vec<geom_core::k_stats::Verdict> {
+            let drum =
+                crate::test_support_fixtures::seamed_drum::<T>(1.0, 1.0, geom_core::Tol::witness());
+            let top = T::one();
+            let (key, edge, circle, span) = drum
+                .edges()
+                .find_map(|(k, e)| {
+                    let crate::null::CurveGeom::Certified(c) = drum.get_curve_geom(e.curve)? else {
+                        return None;
+                    };
+                    let geom::Curve3::Circle(circle) = c.carrier() else {
+                        return None;
+                    };
+                    let rim = crate::rim_wedge::Rim::of_circle(circle);
+                    (rim.center().z.told_reading() == top.told_reading())
+                        .then(|| (k, e.clone(), *circle, c.params()))
+                })
+                .expect("the drum's top rim");
+            let ((u, pu), (v, pv)) = edge_ends(&drum, key).unwrap();
+            assert_eq!(u, v, "the rim is closed");
+            let wall = [edge.he_plus, edge.he_minus]
+                .into_iter()
+                .filter_map(|he| drum.face_of_half_edge(he))
+                .find(|&f| {
+                    matches!(
+                        drum.proven_face(f).expect_described(),
+                        geom::Surface::Cylinder { .. }
+                    )
+                })
+                .expect("the wall");
+            let rim = crate::rim_wedge::Rim::of_circle(&circle);
+            let ball = geom::Surface::Sphere {
+                frame: geom::Frame::new(rim.center(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(T::one(), geom_core::Tol::witness()),
+            };
+            let turn = geom::conic_period::<T>().length();
+            let pair = (wall, wall);
+            let mut declared = super::super::GluedPairs::<T>::default();
+            declared.verified.junction.insert(
+                pair,
+                super::super::JunctionCert {
+                    kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
+                    rim: Some(rim),
+                    touch: crate::rim_wedge::Touch::of(vec![(T::zero(), turn, Sign::Positive)]),
+                },
+            );
+            let log = geom_core::k_stats::Bracket::open();
+            for at in [(SpanEnd::Start, pu), (SpanEnd::End, pv)] {
+                let got = junction_window(
+                    (&drum, Operand::A, key, &edge),
+                    (&drum, wall),
+                    &ball,
+                    &geom::Curve3::Circle(circle),
+                    span,
+                    at,
+                    &declared,
+                    band(),
+                );
+                assert!(matches!(got, Ok(None)), "{:?}: {got:?}", at.0);
+            }
+            let read = log.finish();
+            assert!(read.escalations.is_empty(), "{:?}", read.escalations);
+            read.verdicts
+        }
+        let value = asked::<f64>();
+        assert!(!value.is_empty(), "the rim's readings are recorded");
+        assert_eq!(value, asked::<geom_core::Interval>(), "the same readings");
+    }
+
+    /// **A closed circle through the rim leaves it on both sides**: the
+    /// ice-cream sphere's small circle, over its whole turn. Past its first
+    /// vertex it holds the sphere's own side; past its last, the same point,
+    /// it leaves into the cone's side and holds none, so the edge refuses
+    /// ([`JunctionEndGap::Window`]). Red where one end answers for both.
+    ///
+    /// [`JunctionEndGap::Window`]: super::super::JunctionEndGap::Window
+    #[test]
+    fn a_closed_circle_through_the_rim_holds_its_side_at_one_end_alone() {
+        let turn = (0.0, core::f64::consts::TAU);
+        let read = |end| ice_cream_past(0.5, 1.0, (turn, end), band()).1;
+        let first = read(SpanEnd::Start);
+        assert!(matches!(first, Ok(Some(_))), "{first:?}");
+        let last = read(SpanEnd::End);
+        assert!(
+            matches!(
+                last,
+                Err(JunctionEndUnsettled::Gap(
+                    super::super::JunctionEndGap::Window
+                ))
+            ),
+            "{last:?}"
         );
     }
 

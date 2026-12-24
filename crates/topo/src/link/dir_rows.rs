@@ -60,6 +60,44 @@ fn a_directions_extent_is_its_sum_over_its_spread_at_each_bound() {
     agree(Dir::drawn(b, 2.0, a, -0.1).unwrap(), "a negative weight");
 }
 
+/// **A direction drawn with one ray's weight at zero is the other ray's**,
+/// at the other's extent, whether the weight is the value zero or an
+/// enclosure about it: a cut that falls on a wedge's own ray, and a chord
+/// met at its end. Red where the enclosure is refused as of no one sign.
+#[test]
+fn a_direction_drawn_at_a_weight_about_zero_has_an_extent_in_both_lanes() {
+    use geom_core::{Interval, test_support::RawEnds as _};
+    fn drawn<T: geom_core::Decide>(w: T) -> Option<LeverBounds<T>> {
+        let at = |x: f64, y: f64, reach| {
+            Dir::at(
+                UnitVec3::squared(Vec3::new(T::from_f64(x), T::from_f64(y), T::zero())),
+                reach,
+            )
+        };
+        let lever = |x: f64| fixture_lever(T::from_f64(x));
+        let a = at(1.0, 0.0, LeverBounds::Exact(lever(3.0)));
+        let b = at(
+            0.0,
+            1.0,
+            LeverBounds::Between {
+                below: lever(1.0),
+                above: lever(2.0),
+            },
+        );
+        Dir::drawn(a, T::one(), b, w).map(Dir::arm)
+    }
+    let value = drawn(0.0_f64).expect("the first ray's extent");
+    assert!(
+        !value.is_exact() && value.below().length() == 3.0 && value.above().length() == 3.0,
+        "{value:?}"
+    );
+    let boxed = drawn(Interval::from_bounds(-1e-16, 1e-16)).expect("the same extent over a box");
+    assert!(!boxed.is_exact(), "known as at the value: {boxed:?}");
+    for bound in [boxed.below().length(), boxed.above().length()] {
+        assert!(bound.lo() <= 3.0 && 3.0 <= bound.hi(), "{bound:?}");
+    }
+}
+
 /// **A direction's side of a plane is read at both bounds of its arm,
 /// and only where they agree.** A tilt `t` off the plane at an arm
 /// known within `[1, 2]`: definite at both bounds reads its sign;
