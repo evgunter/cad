@@ -503,6 +503,108 @@ fn the_at_rest_re_derivation_of_this_class_runs_through_the_lane() {
     );
 }
 
+/// **The rest door reads the limbs an edge holds, for their own question
+/// alone.** The edge certified at the door is read at rest once and derives
+/// nothing, against its own wall and against the same net at another
+/// address. Each part of the question changed by itself derives: the band,
+/// a control point of the wall and the plane an ulp off, and the carrier
+/// and the interval of an edge that is handed the limbs at the door. An
+/// interval inside the one proved derives too, since the crossing is
+/// decided at the edge's own extent. Red where the rest door drops what the
+/// edge holds, and under a compare that leaves any one part out.
+#[test]
+fn rest_reads_a_walls_limbs_for_their_own_question_alone() {
+    use geom_brep::Certified;
+    use geom_brep::locus_certificate::counts;
+    let counted = |run: &dyn Fn()| {
+        let before = counts::of(Certified::Wall);
+        run();
+        let after = counts::of(Certified::Wall);
+        (after.0 - before.0, after.1 - before.1)
+    };
+    let ulp = |x: f64| if x == 0.0 { 1e-17 } else { x.next_up() };
+    let ruling = |x: f64| segment(Point3::new(x, 0.0, 0.0), Point3::new(x, 0.0, 1.0));
+    let reach = || geom_brep::ReachBounds::exact(fixture_lever(1.0));
+    let certified = geom_brep::NurbsLane::certified;
+    let ends = (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 1.0));
+    let (arena, spec) = door_spec(transverse_plane(), quarter_cylinder_wall(), ruling(1.0));
+    let edge = &EdgeCurve::certify(spec, ends.0, ends.1, &arena, reach(), band(), certified())
+        .expect("the ruling certifies");
+
+    let at_rest = |plane: Surface<f64>, wall: NurbsSurface<f64>, b: geom_core::Band| {
+        let (arena, _) = door_spec(plane, wall, ruling(1.0));
+        counted(&|| {
+            edge.recertify(ends.0, ends.1, &arena, reach(), b, certified())
+                .expect("the ruling certifies at rest");
+        })
+    };
+    let own = counted(&|| {
+        edge.recertify(ends.0, ends.1, &arena, reach(), band(), certified())
+            .expect("the ruling certifies at rest");
+    });
+    assert_eq!(own, (1, 0), "its own wall");
+    let (plane, wall) = (transverse_plane, quarter_cylinder_wall);
+    assert_eq!(at_rest(plane(), wall(), band()), (1, 0), "the same net");
+    let other = geom_core::Band::new(band().zero(), 2.0 * band().escalate()).unwrap();
+    assert_eq!(at_rest(plane(), wall(), other), (0, 1), "another band");
+    let moved = {
+        let w = wall();
+        let mut control = w.control().to_vec();
+        let last = control.len() - 1;
+        control[last].y = ulp(control[last].y);
+        NurbsSurface::new(
+            w.knot_values_u().clone(),
+            w.knot_values_v().clone(),
+            control,
+            w.weights().to_vec(),
+        )
+        .unwrap()
+    };
+    assert_eq!(at_rest(plane(), moved, band()), (0, 1), "a wall an ulp off");
+    let Surface::Plane { frame } = plane() else {
+        unreachable!("the partner is a plane")
+    };
+    let o = frame.origin();
+    let shifted = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(o.x, ulp(o.y), o.z), frame.axis(), frame.u_ref()),
+    };
+    assert_eq!(
+        at_rest(shifted, wall(), band()),
+        (0, 1),
+        "a plane an ulp off"
+    );
+
+    let handed = |x: f64, (t0, t1): (f64, f64)| {
+        let (arena, mut spec) = door_spec(plane(), wall(), ruling(x));
+        (spec.param_start, spec.param_end) = (t0, t1);
+        let at = |t: f64| spec.carrier.eval(t);
+        spec.description = match spec.description {
+            EdgeDescriptionSpec::Intersection { pair, .. } => EdgeDescriptionSpec::Intersection {
+                pair,
+                selector: geom_brep::CurveSelector::Witness(at(0.5 * (t0 + t1))),
+            },
+            other => other,
+        };
+        let ends = (at(t0), at(t1));
+        counted(&|| {
+            EdgeCurve::attach(
+                spec.clone(),
+                ends.0,
+                ends.1,
+                &arena,
+                reach(),
+                band(),
+                None,
+                &[geom_brep::Kept::of_edge(edge)],
+            )
+            .expect("the ruling certifies");
+        })
+    };
+    assert_eq!(handed(1.0, (0.0, 1.0)), (1, 0), "handed at the door");
+    assert_eq!(handed(ulp(1.0), (0.0, 1.0)), (0, 1), "a carrier an ulp off");
+    assert_eq!(handed(1.0, (0.0, 0.5)), (0, 1), "a piece of the interval");
+}
+
 /// **A defect beside the lane's limbs is reported on this class.** A
 /// drifted endpoint, a finding the plane × NURBS limbs have nothing to
 /// do with, refuses the re-certification as itself.
