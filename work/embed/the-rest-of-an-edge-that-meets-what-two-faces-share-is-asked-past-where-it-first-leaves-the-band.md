@@ -214,10 +214,16 @@ on a moved body, the feet read as they run, and no ask after a held refusal
   - at eps 1e-12, an edge that starts beside a spline face's side and leaves
     it square: its rest stops at the cutter's floor
     (`a-rest-that-starts-beside-a-spline-faces-side-does-not-clear`).
+  - an apple's wedge 100 m across, in 2 of 16 poses
+    (`an-apple-wedge-a-hundred-metres-across-refuses-at-the-band-with-its-rests-asked`).
 - **How widely that was looked for**: about 40 families of ordinary bodies
   (turned parts, fillets, rods, holes, pipes, wedges), 1 mm to 1 m, as built
   and turned, at eps 1e-9, and some of them at 1e-6 and 1e-12, each with the
-  ask on and off. None that embeds without it was refused with it.
+  ask on and off. None of those that embeds without it was refused with it.
+  **Two everyday bodies outside those families are refused**, both of a curved
+  edge on the other face's own carrier: a donut cut by a rod across its tube
+  (`sweep`'s `a_rod_across_the_tubes_faces_are_parted_beside_their_corner`),
+  and a rod with a round cross hole. They hold the wiring.
 - **What no row holds**: that `ask` reads `short_head` at all. With that call
   dropped the rows on the asking stay green; `short_head` itself has a row. No
   body is known whose head stops short.

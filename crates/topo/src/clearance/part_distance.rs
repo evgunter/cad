@@ -2625,13 +2625,13 @@ fn chart_place(
 /// on the half-plane's side of the axis, `R + r cos v ≥ 0`, and the chart
 /// runs on past the apex over the circle's other arc, which sweeps the
 /// other sheet. A point beside the axis may stand under that arc: its
-/// nearest point of the sheet is the apex, at `cos v = −R/r`.
+/// nearest point of the sheet is the apex ([`geom::sheet_apex`]).
 fn on_the_sheet(surface: &geom::Surface<Interval>, v: f64) -> f64 {
     let geom::Surface::Spindle { sheet, .. } = surface else {
         return v;
     };
     let (major, minor) = sheet.radii();
-    let apex = geom_core::Real::acos((-place_mid(major) / place_mid(minor)).clamp(-1.0, 1.0));
+    let apex = geom::sheet_apex(place_mid(major), place_mid(minor)).v;
     v.clamp(-apex, apex)
 }
 

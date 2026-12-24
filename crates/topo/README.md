@@ -715,8 +715,11 @@ still do:
   there, and the rest shows that it gets clear. An edge that is all head
   refuses. A head has to end with room for its rest to be shown clear, so
   today an edge whose farthest point stands between 10 ε, the band's top,
-  and about 10.97 ε is all head. If the census reads it as lying in the other face, it is a
-  contact, and needs a record. *Not yet at the box scalars* (`Interval`,
+  and about 10.97 ε is all head. It ends at the first place that leaves
+  that room, so an edge that rises to just under 11 ε and dips again before
+  it leaves for good refuses too, at its rest. If the census reads an edge
+  that is all head as lying in the other face, it is a contact, and needs a
+  record. *Not yet at the box scalars* (`Interval`,
   `Sym` over it): the rest is not asked there
   (`work/embed/the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier.md`).
   *Not yet*: the question is handed no records, so an edge that is all head
