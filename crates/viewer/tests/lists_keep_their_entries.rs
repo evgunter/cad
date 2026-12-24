@@ -2061,4 +2061,15 @@ mod review_10573 {
         s.pump();
         go(&mut s, "W3 whole", SessionOp::ProductIntoWorld);
     }
+
+    /// A split of one member, read through a source, the slot reading the family.
+    #[test]
+    fn x1_split_of_a_member() {
+        let stage = stage();
+        let family = stage.family;
+        let mut s = making(&stage.doc, family.into());
+        let plane = common::cut_across(&s, stage.beside, A[2] / 2.0);
+        let target = Operand::source(member(family, 1));
+        go(&mut s, "X1 split", SessionOp::AddSplit { target, plane });
+    }
 }

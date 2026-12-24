@@ -252,3 +252,45 @@ fn p12_deletes() {
         other => eprintln!("P12 delete family: {:?}", other.map(|_| ())),
     }
 }
+
+/// The same key moved from one splice to the other, over a prior run.
+#[test]
+fn p20_a_key_moves_between_two_splices() {
+    let (doc, block, row, _) = row_of(3);
+    let own = fixture::space(&doc, block);
+    let _ = own;
+    let (doc, k2) = fixture::index(doc, "q", 3);
+    let slide = Formula::mul(fixture::scalar_of(k2), fixture::len(2.0)).unwrap();
+    let (doc, other) = fixture::family_of(doc, block, vec![
+        (editor_core::Coord::slide(TargetAxis::X), slide),
+        (editor_core::Coord::slide(TargetAxis::Y), fixture::len(5.0)),
+    ]);
+    let (doc, rest) = insert(doc, assemble(vec![less(row, &[1]), less(other, &[])]));
+    let ys = |ev: &Evaluation<f64>| match ev.value(rest).map(|v| v.payload.one_body()) {
+        Some(Some(Some(b))) => b.body().vertex_points().map(|(_, p)| (p.x.round() as i64, p.y.round() as i64)).collect::<BTreeSet<_>>(),
+        _ => panic!(),
+    };
+    let prior = run(&doc);
+    let (doc, _) = step(doc, DocEdit::SetMembers { node: rest, members: Bodies::Spelled(vec![less(row, &[]), less(other, &[1])]) });
+    let kept = fixture::run_with_prior(&doc, &prior);
+    assert_eq!(ys(&kept), ys(&run(&doc)), "P20 the kept run is the fresh one");
+}
+
+/// A list a placement reads too, its fillet deleted.
+#[test]
+fn p21_a_list_something_else_reads_stays() {
+    let (doc, block, row, _) = row_of(3);
+    let (doc, world) = fixture::place_each(doc, row);
+    let family = doc.output(world, 0).unwrap();
+    let edge = editor_core::all_edges(&run(&doc), block)[0].clone();
+    let (doc, f) = insert(doc, Node::Fillet { radius: fixture::len(0.1),
+        selection: Operand::select(BodyRead::indexed(Operand::Var(family), vec![count(1)]), vec![edge]) });
+    let (doc, list) = insert(doc, assemble(vec![less(Operand::Var(family), &[1]), Spell::One(BodyRead::plain(f))]));
+    let (doc, copy) = insert(doc, fixture::stood(list));
+    let (doc, _) = step(doc, DocEdit::SetProduct { product: Some(Operand::Node(list)) });
+    let s = editor_core::continuation::splice(&doc, f).expect("splices").unwrap();
+    let mut r = editor_core::Recording::start(&doc, Tol::witness());
+    s.apply(&mut r).expect("applies");
+    let d = r.finish().expect("finishes").doc;
+    assert!(d.node(list).is_some() && d.node(copy).is_some(), "P21 the list and its copy stand");
+}
