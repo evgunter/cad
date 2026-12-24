@@ -555,7 +555,13 @@ fn closed<T: geom::StoresFoot>(
         }
         Pose::Tangent(c) => {
             posed(&mut found, a, b, c, band);
-            found.finish(a, b, None, band)
+            let met = found.finish(a, b, None, band)?;
+            // A touch of the other's plane is a polished pair, held to the
+            // closest pair beside it. One in the plane was held as posed.
+            match c.bound.map(|w| w.spans) {
+                Some(WindowSpans::Held) => walk::placed((a, b), met, |_| true, band),
+                Some(WindowSpans::MayPass) | None => Ok(met),
+            }
         }
         Pose::Generic(cs) => {
             for c in cs {

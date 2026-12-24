@@ -630,6 +630,53 @@ pub(super) fn crosses<T: Decide>(
     .is_some_and(|window| geom_core::is_finite_length(window.reach))
 }
 
+/// **Whether each of `met`'s meetings that `holds` names is placed within
+/// the band of every other reading of it** (`pose`'s module docs, "Where
+/// the closest pair is"): the closest pair of the spans within twice the
+/// band's escalation of it, along both carriers, is proved to lie so near
+/// that two readings are one point (`EdgePairPose::TouchSpread`). A meeting
+/// at an end of a span is that end, and is not asked.
+///
+/// # Errors
+///
+/// [`MeetFault::Escalated`] where the two could lie apart in the band's gap;
+/// [`Unsettled::Meter`] where past it, or where no closest pair is proved: a
+/// touch, whose arc is one meeting and no one point of it nearer than the
+/// next. Either carries the meetings found.
+pub(super) fn placed<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    met: Meetings<T>,
+    holds: impl Fn(&Meeting<T>) -> bool,
+    band: Band,
+) -> Result<Meetings<T>, MeetRefusal<T>> {
+    let two = T::from_f64(2.0);
+    let span = band.escalate_width().at::<T>() * two;
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    let read = |m: &Meeting<T>| {
+        let (super::Hit::On { t: s, .. }, super::Hit::On { t, .. }) = (m.on_a, m.on_b) else {
+            return Ok(());
+        };
+        let ((p, da), (q, db)) = (ra.curve().ders1(s), rb.curve().ders1(t));
+        let curvature =
+            ra.curvature_near(s, span, Arcs::Around) + rb.curvature_near(t, span, Arcs::Around);
+        let off = super::polish::Along::two_sided((p, da), (q, db)).beside(
+            (q - p).norm(),
+            curvature,
+            span,
+        );
+        super::pose::spread_held(off.map(|off| two * off), band)
+    };
+    match met.points.iter().filter(|m| holds(m)).try_for_each(read) {
+        Ok(()) => Ok(met),
+        Err(fault) => Err(MeetRefusal {
+            fault,
+            found: met.points,
+            shared: met.shared,
+            beside: met.beside,
+        }),
+    }
+}
+
 /// **A polished parameter at its span's end is that end**: where the
 /// carrier's point at `u` is within the band of an end's point
 /// ([`Span::place_param`]), `u` is that end's own parameter, so the pair
@@ -1380,7 +1427,10 @@ fn walked<T: geom::StoresFoot>(
     if walk.is_err() {
         return Err(exhausted(found));
     }
-    found.finish(a, b, None, band)
+    // A meeting at a proved angle is a crossing; one at none may be any
+    // point of a touch's arc.
+    let undecided = |m: &Meeting<T>| matches!(m.kind, super::MeetingKind::Undecided);
+    placed((a, b), found.finish(a, b, None, band)?, undecided, band)
 }
 
 #[cfg(test)]

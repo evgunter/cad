@@ -1935,7 +1935,7 @@ fn line_conic<T: geom::StoresFoot>(
             };
             match place(theta, touches)? {
                 Some(c) => {
-                    spread_held(angle_spread(k.speed_hi(), c.tb), band)?;
+                    spread_held(Some(angle_spread(k.speed_hi(), c.tb)), band)?;
                     Pose::Tangent(c)
                 }
                 None => Pose::Apart,
@@ -2537,7 +2537,7 @@ fn coplanar_circles<T: Decide>(
     Ok(match owed(ka, &range, &found, band)? {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
-            spread_held(angle_spread(ra, theta), band)?;
+            spread_held(Some(angle_spread(ra, theta)), band)?;
             let ends = past(range.arc_level(band)).roots();
             Pose::Tangent(place(theta, contact(kb.axis(), theta, ends, place)))
         }
@@ -2599,7 +2599,7 @@ fn subdivided<T: Decide>(
         Roots::On(never) => match *never {},
     };
     for touch in &found.touches {
-        spread_held(touch.spread + touch.spread, band)?;
+        spread_held(Some(touch.spread + touch.spread), band)?;
     }
     Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,
@@ -2998,24 +2998,27 @@ fn band_arc<T: Decide>(h: &ConicPoly<T>, level: T, theta: T, band: Band) -> T {
     nearest(level + e).max(nearest(level - e))
 }
 
-/// **Whether a coplanar touch's reported point is one point to its
-/// readers** (module docs, "A touch's spread"): `apart`, the most two
-/// readings of the touch can lie apart, read in the zero band
-/// (`EdgePairPose::TouchSpread`). In the band's gap it escalates,
-/// since a narrower enclosure shrinks the spread; decided past the band
-/// it refuses on the meter, as a root's slack past the band does
+/// **Whether a touch's reported point is one point to its readers**
+/// (module docs, "A touch's spread"): `apart`, the most two readings of it
+/// can lie apart, read in the zero band (`EdgePairPose::TouchSpread`),
+/// `None` where nothing bounds it. In the band's gap it escalates, since a
+/// narrower enclosure shrinks the spread; decided past the band, or with no
+/// bound, it refuses on the meter, as a root's slack past the band does
 /// ([`Unsettled::Meter`]).
 ///
 /// # Errors
 ///
 /// [`MeetFault::Escalated`] in the gap, [`Unsettled::Meter`] past it.
-fn spread_held<T: Decide>(apart: T, band: Band) -> Result<(), MeetFault> {
-    match decide(EdgePairPose::TouchSpread, Margin::of(apart), band) {
-        Ok(Sign::Zero) => Ok(()),
-        Err(gap) => Err(MeetFault::Escalated(gap.erased())),
-        Ok(Sign::Positive | Sign::Negative) => Err(MeetFault::Unsettled(Unsettled::Meter {
-            row: EdgePairPose::TouchSpread.erased(),
-        })),
+pub(super) fn spread_held<T: Decide>(apart: Option<T>, band: Band) -> Result<(), MeetFault> {
+    let read = apart.map(|apart| decide(EdgePairPose::TouchSpread, Margin::of(apart), band));
+    match read {
+        Some(Ok(Sign::Zero)) => Ok(()),
+        Some(Err(gap)) => Err(MeetFault::Escalated(gap.erased())),
+        None | Some(Ok(Sign::Positive | Sign::Negative)) => {
+            Err(MeetFault::Unsettled(Unsettled::Meter {
+                row: EdgePairPose::TouchSpread.erased(),
+            }))
+        }
     }
 }
 
