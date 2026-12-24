@@ -4681,6 +4681,74 @@ fn a_line_crossing_a_drums_rim_is_cut_there_and_embedded() {
     );
 }
 
+/// **A meeting on an arc tied end to end to another is refused**: the
+/// question reads the two arcs as one edge and cuts neither. Two drums on one
+/// place, their top rims and the rims' vertices recorded, and
+/// [`crossing_wedge`]'s edge recorded where it crosses the first's rim. The
+/// crossing refuses `EdgeMeetingOnTiedEdge`; with the rims not recorded it
+/// ties. Red if an arc's class is not asked where a line's is.
+#[test]
+fn a_meeting_on_a_tied_arc_is_refused() {
+    let (body, corners, top) = drum_and_parts(&[crossing_wedge()]);
+    let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
+    let solid = body.solids().next().expect("the one solid").0;
+    let body = crate::test_support::grafted_unrefused(
+        &body,
+        solid,
+        &drum,
+        crate::test_support::Grafted::AsItStands,
+    );
+    let at = |v| {
+        let mut points = body.vertex_points();
+        points.find(|&(w, _)| w == v).expect("a live vertex").1
+    };
+    let ends = |e| <[VertexKey; 2]>::from(crate::query::edge_ends(&body, e));
+    let [rim] = ends(top).map(at)[..1] else {
+        unreachable!("one end");
+    };
+    let other = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| e != top && ends(e)[0] == ends(e)[1] && at(ends(e)[0]).distance(rim) < 1e-12)
+        .expect("the second drum's top rim");
+    let far = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
+        .expect("the wedge edge's far end")
+        .0;
+    let edge = edge_between(&body, corners[0], far);
+    let unread = |tied: bool| {
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        let mut cells = vec![(crate::Cell::Edge(top), crate::Cell::Edge(edge))];
+        if tied {
+            cells.extend([
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                (crate::Cell::Edge(top), crate::Cell::Edge(other)),
+                (
+                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                    crate::Cell::Vertex(ends(top)[0]),
+                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                    crate::Cell::Vertex(ends(other)[0]),
+                ),
+            ]);
+        }
+        let records = crate::test_support::records(&body, cells);
+        let read = crate::census::self_ties(&body, &records, false, band());
+        assert_eq!(
+            read.ties.edges.len(),
+            usize::from(tied),
+            "the rims one edge"
+        );
+        assert_eq!(read.ties.meetings.len(), usize::from(!tied), "the crossing");
+        read.unread
+            .into_iter()
+            .map(|(_, _, why)| why)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(unread(false), [], "the crossing alone");
+    assert_eq!(unread(true), [crate::UnreadTie::EdgeMeetingOnTiedEdge]);
+}
+
 /// **A wedge that leans into the drum past the tied crossing is never
 /// embedded.** One side of [`crossing_wedge`] is turned past the plane
 /// `z = y + 2`, which the drum lies under and touches at the tie alone. The
