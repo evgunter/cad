@@ -125,7 +125,7 @@ fn span_meter_sample(
     let samples = k_stats::take_samples();
     let mut hits: Vec<MarginSample> = samples
         .into_iter()
-        .filter(|s| s.predicate == geom_brep::CertifyRead::NurbsSpanMeter.key())
+        .filter(|s| s.predicate == geom_brep::CertifyRead::NurbsSpanMeter.erased())
         .collect();
     assert_eq!(
         hits.len(),
@@ -160,7 +160,7 @@ fn the_span_meter_margin_scales_linearly_with_the_model() {
     a.expect("mm twin certifies");
     b.expect("metre twin certifies");
     let twins = Twins {
-        predicate: geom_brep::CertifyRead::NurbsSpanMeter.key(),
+        predicate: geom_brep::CertifyRead::NurbsSpanMeter.erased(),
         small: &[mm],
         large: &[m],
     };
@@ -233,7 +233,7 @@ fn a_sub_band_carrier_escalates_on_its_meter_not_its_span() {
         Err(CertifyError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::CertifyRead::NurbsSpanMeter.key()),
+                Some(geom_brep::CertifyRead::NurbsSpanMeter.erased()),
                 "the escalation must name the METER: {cause:?}"
             );
             assert!(

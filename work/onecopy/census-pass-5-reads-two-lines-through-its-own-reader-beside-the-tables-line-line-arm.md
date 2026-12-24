@@ -2,10 +2,11 @@
 id: census-pass-5-reads-two-lines-through-its-own-reader-beside-the-tables-line-line-arm
 kind: issue
 title: census pass 5 reads two line edges through its own reader beside the curve-pair table's LineLine arm
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
+branch: onecopy/census-line-pairs
 ---
 
 
