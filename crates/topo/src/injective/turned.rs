@@ -176,16 +176,18 @@ pub(super) fn present<'a>(
 ) -> Result<Presentation<'a>, Unpresented> {
     let turns =
         |v| plane_frame(piece.surface).and_then(|frame| turn(frame, piece.boundary, walls, v));
-    let mut stuck_at = None;
-    if let [v] = piece.local.vertices.as_slice()
-        && let Some(turn) = turns(*v)
-    {
-        match over(piece, (*v, turn), near_edges, near_vertices, band) {
-            Ok(read) => return Ok(read),
-            Err(Unpresented::Structural(_)) => stuck_at = Some(*v),
-            Err(_) => {}
-        }
-    }
+    let asked = match piece.local.vertices.as_slice() {
+        [v] => turns(*v).map(|turn| {
+            let read = over(piece, (*v, turn), near_edges, near_vertices, band);
+            (*v, read)
+        }),
+        _ => None,
+    };
+    let stuck_at = match asked {
+        Some((_, Ok(read))) => return Ok(read),
+        Some((v, Err(Unpresented::Structural(_)))) => Some(v),
+        Some((_, Err(Unpresented::Local(_) | Unpresented::Collapsed(_)))) | None => None,
+    };
     let Unpresented::Structural(Stuck::Vertices(vs)) = &unread else {
         return Err(unread);
     };
