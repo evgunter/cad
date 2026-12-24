@@ -55,9 +55,9 @@ readers.
 
 ## Two more readers in a boolean (2026-12-24)
 
-At `f64`, in the unit ball ∪ the rod with PR 9707 in: `curve_pair::walk`'s
+At `f64`, in the unit ball ∪ the rod: `curve_pair::walk`'s
 `Read::of` asks `span_speed_upper_bounds` 5 times for 2 curves
-(0.46 × 10⁹ instructions), and that PR's `contact::RowSpans::of` 44 times
+(0.46 × 10⁹ instructions), and `contact::RowSpans::of` (PR 9707) 44 times
 for 8 curves (4.0 × 10⁹). The second gains from a table on the net only
 once the net outlives the check that builds it:
 `work/sect/an-edge-on-a-loop-builds-its-clamped-view-again-at-every-certification.md`.

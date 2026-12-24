@@ -32,14 +32,14 @@ instructions. With 18 more views elsewhere, 8 of them
 `ring_path::SplineArc::of_section`'s, all of them are 0.60 × 10⁹, and
 0.69 of 23.8 on ball ∖ stub.
 
-**What is read on a view goes with it.** On main that is little. With
-PR 9707 in, the contact reader takes the view's speed span by span
+**What is read on a view goes with it.** The contact reader (PR 9707)
+takes the view's speed span by span
 (`contact::RowSpans::of` → `NurbsCurve3::span_speed_upper_bounds`), once a
 certification: 44 passes for 8 views, 4.01 × 10⁹ on ball ∪ rod and
 2.24 × 10⁹ on ball ∖ stub. That is 13 % and 9 % of the operation, and
 about five sixths of it repeats.
 
-| door (ball ∪ rod, PR 9707 in) | passes | distinct views |
+| door (ball ∪ rod) | passes | distinct views |
 |---|---|---|
 | `mef_chords`, a chord minted | 14 | 8 |
 | `join_vertices_onto`, the fused edges rebased | 8 | 4 |
