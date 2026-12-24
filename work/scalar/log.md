@@ -2433,3 +2433,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10551** (no spent cap picks an answer), reviewed at `af7d1913e68`: APPROVE-WITH-FIXES, 6 MINOR and 2 NOTE. Old file beside new over about 16,900 cases drawn to break it: nothing that built refuses, and whatever answers at two sizes of the image's caps has the same bits. All findings are taken. The ones that matter: the new row stayed green with the break taken rounds later; `SSI_HULL_WORK` is also the cap of the touch rounds, which get a constant of their own; and DESIGN's "no input is known" went past the runs, which show two `curve_meet` calls with no cap named.
 - **Ruled: the image breaks where a span misses at a landing**, and not wherever the path lands, as PR 10010's body put it. Neither lets a bound choose, and this one leaves alone the images that round the corner within their share. The PR's body says so.
 - Fix brief: `briefs/fix-no-cap-picks-an-answer.md` (`scalar/briefs` @ `c1fc10667d2`).
+
+## 2026-12-24 11:53Z: PR 10241 merged, the reached cap is a class of its own
+
+- **PR 10241** is on main as `cc5e9e85325` (11:52Z): `Refusal::Capped`, one work factor stated by the call, and the offset fit as the first question on them. The row `a-reached-cap-has-no-typed-refusal-of-its-own` stays open: units 2 and 3 are PR 10551, in its fix pass, and 4 to 8 follow.
+- Not run on the merged code: `sweep`, `viewer` and the doctests, which `closure.yml` runs. A red there is ours first.
