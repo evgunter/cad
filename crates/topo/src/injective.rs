@@ -2057,13 +2057,13 @@ pub(crate) struct Piece<'a> {
 
 impl<'a> Piece<'a> {
     /// The piece's chart rectangle.
-    fn rect(&self) -> ((f64, f64), (f64, f64)) {
+    fn rect(&self) -> ChartRect {
         (self.u, self.v)
     }
 
     /// This piece's face over the rectangle `u × v`, with that
     /// rectangle's `local` boundary and `ball`.
-    fn grown<'b>(&self, (u, v): ((f64, f64), (f64, f64)), local: &'b Local, ball: Ball) -> Piece<'b>
+    fn grown<'b>(&self, (u, v): ChartRect, local: &'b Local, ball: Ball) -> Piece<'b>
     where
         'a: 'b,
     {
@@ -2646,7 +2646,9 @@ pub(crate) fn strip(
             certify_pair_in(&tx, &ty, &near, band, faces)
         } else {
             let (rx, ry) = (strip_rect(x, i)?, strip_rect(y, j)?);
-            on_grown(x, y, shared, (rx, ry), band, faces, |near| !near.is_empty())?
+            on_grown(x, y, shared, (rx, ry), band, |x, y, near| {
+                (!near.is_empty()).then(|| certify_pair_in(x, y, near, band, faces))
+            })?
         };
         match read {
             certified @ Outcome::Certified { .. } => Some(certified),
@@ -2655,28 +2657,25 @@ pub(crate) fn strip(
     })
 }
 
-/// [`certify_pair_in`] of the two pieces grown to the chart rectangles
-/// `rects`, each grown piece's ball and [`Local`] read afresh, near what
-/// both grown pieces hold; `None` where `asks` declines that.
-fn on_grown(
+/// `read` of the two pieces grown to the chart rectangles `rects`, each
+/// grown piece's ball and [`Local`] read afresh, near what both grown
+/// pieces hold.
+fn on_grown<R>(
     x: &Piece<'_>,
     y: &Piece<'_>,
     shared: &Shared,
-    ((ux, vx), (uy, vy)): (Rect, Rect),
+    ((ux, vx), (uy, vy)): (ChartRect, ChartRect),
     band: Band,
-    faces: (&FacePoses, &FacePoses),
-    asks: impl FnOnce(&Near) -> bool,
-) -> Option<Outcome> {
+    read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R,
+) -> R {
     let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
     let (lx, ly) = (
         Local::of(x.boundary, bx, band),
         Local::of(y.boundary, by, band),
     );
     let near = Near::of(shared, &lx, &ly);
-    asks(&near).then(|| {
-        let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
-        certify_pair_in(&hx, &hy, &near, band, faces)
-    })
+    let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
+    read(&hx, &hy, &near)
 }
 
 /// **To a vertex**: a pair of two plane faces that share vertices and no
@@ -2694,99 +2693,151 @@ fn on_grown(
 /// alone, the faces' parts of `X` and `Y` meet there alone. The grown
 /// pieces are read as any two cells that hold `V`: their edges, vertices
 /// and ties are read afresh over the grown rectangles, so what growing
-/// takes in is asked too, and a face whose part there is no one wedge at
-/// `V`, or none that is cut in two, is presented by neither
-/// ([`present_plane`], [`present_cut_corner`]). A grown pair that holds
-/// anything shared besides `V` is not asked.
+/// takes in is asked too. A face at `V` is read as its one corner, whole
+/// or cut in two ([`present_cut_corner`]), or as its several sectors
+/// ([`present_plane`]), and a part there that none of these reads is
+/// presented by neither.
 ///
-/// **What it concedes** is about `V` alone and the same from every cell:
-/// a common point no deeper than ε off the separator and no farther from
-/// `V`'s presented corner than ε over the lesser departure sine (the module
-/// docs, "A corner at a listed vertex"). That bounds where such a point is,
-/// not how much is conceded a cell, so asking from more cells concedes no
-/// more.
+/// **What it concedes** is what any cell that holds `V` concedes there
+/// (the module docs, "A corner at a listed vertex" and "The sliver past a
+/// corner's unspelled rim"): a common point no deeper than ε off the
+/// separator and no farther from `V`'s presented corner than ε over the
+/// lesser departure sine, and, past a rim the corner is not spelled from,
+/// the sliver's residuals with it. That bounds where such a point is, and
+/// not how much is conceded a cell, so asking from more cells moves the
+/// bound nowhere. It does tell more: a pair whose cells held such points
+/// beside `V` and split may be certified now, the points unread.
 ///
 /// **How far a piece grows**: to the least rectangle of its chart that holds
 /// the piece and `V`, since the claim needs no more, and a larger one takes
 /// in more of the face's boundary, for which it is refused.
 ///
+/// **What is asked once.** `unparted` holds the corners of these two faces
+/// that no cell parts ([`Unparted`]): a pair that would grow to the same two
+/// is not asked. That costs a certificate at most, and is where a pair that
+/// crosses at `V` would else be asked in every cell along the crossing.
+///
 /// `None` where no vertex certifies, as [`strip`]; where neither piece
-/// grows, which is the pair itself; and off two planes, where a vertex's
-/// place in the chart is a solve.
+/// grows, which is the pair itself; where a grown pair holds a second
+/// vertex the faces share, which [`present_plane`] refuses, so that asking
+/// would only cost; and off two planes, where a vertex's place in the chart
+/// is a solve.
 pub(crate) fn to_vertex(
     x: &Piece<'_>,
     y: &Piece<'_>,
     shared: &Shared,
     band: Band,
     faces: (&FacePoses, &FacePoses),
+    unparted: &mut Unparted,
 ) -> Option<Outcome> {
     if !shared.edges.is_empty() {
         return None;
     }
     shared.vertices.iter().find_map(|&v| {
-        let rects = (vertex_rect(x, v)?, vertex_rect(y, v)?);
-        if rects == (x.rect(), y.rect()) {
+        let ((rx, qx), (ry, qy)) = (vertex_rect(x, v)?, vertex_rect(y, v)?);
+        let corners = (v, [qx, qy]);
+        if (rx, ry) == (x.rect(), y.rect()) || unparted.0.contains(&corners) {
             return None;
         }
-        let alone = |near: &Near| near.edges.is_empty() && near.vertices == [v];
-        on_grown(x, y, shared, rects, band, faces, alone)
-            .filter(|read| matches!(read, Outcome::Certified { .. }))
+        on_grown(x, y, shared, (rx, ry), band, |x, y, near| {
+            if near.vertices != [v] {
+                return None;
+            }
+            let read = certify_pair_in(x, y, near, band, faces);
+            if matches!(read, Outcome::Certified { .. }) {
+                return Some(read);
+            }
+            if read_alike_in_every_smaller_cell(x, v, band)
+                && read_alike_in_every_smaller_cell(y, v, band)
+            {
+                unparted.0.insert(corners);
+            }
+            None
+        })
     })
 }
 
-/// A chart rectangle, its span on each axis.
-type Rect = ((f64, f64), (f64, f64));
+/// **The corners two plane faces were found unparted at**
+/// ([`to_vertex`]), one store a pair of faces: a vertex they share, and
+/// the quarters about it each face's grown cell covered.
+///
+/// **Why another cell of the same quarters is not parted either.** A cell
+/// that holds the vertex `V` covers near it the quarters it reaches into,
+/// and so do its size and shape no more. Where it holds none of the face's
+/// boundary but the line edges at `V`, the face's part of it is those
+/// edges' sector cut by those quarters, and is presented as the same
+/// corners, on the same axes: a piece is left out where the cell lies
+/// wholly off it, which the quarters say. A plane separator's sign over a
+/// corner is its rates' along two constant axes, and the pair's extent is
+/// tier 3's, so the answer is the same. Only a pair both of whose cells
+/// were so is remembered ([`read_alike_in_every_smaller_cell`]).
+///
+/// **It proves nothing.** A corner wrongly remembered costs a certificate
+/// and a split; none is given for it.
+#[derive(Debug, Default)]
+pub(crate) struct Unparted(BTreeSet<(VertexKey, [Quarters; 2])>);
 
-/// **A piece's rectangle grown to hold the vertex `v`**: the hull of the
-/// rectangle and the vertex's place in the chart, on a plane. `None` on any
-/// other face, or where that place does not certify.
-fn vertex_rect(p: &Piece<'_>, v: VertexKey) -> Option<Rect> {
+/// The quarters about a point of a chart that a rectangle holding it
+/// reaches into: whether it runs below and above the point on each axis.
+type Quarters = [(bool, bool); 2];
+
+/// **Whether a plane face's part of a cell about its vertex `v` is
+/// presented alike in every smaller cell of the same quarters**
+/// ([`Unparted`]): the cell holds no boundary of the face but line edges
+/// at `v`, which [`present_plane`] alone reads, and that asks for no smaller
+/// cell.
+fn read_alike_in_every_smaller_cell(piece: &Piece<'_>, v: VertexKey, band: Band) -> bool {
+    let at_v =
+        |i: &usize| {
+            piece.boundary.edges.get(*i).is_some_and(|e| {
+                e.ends.contains(&v) && matches!(e.over(), Some((Curve3::Line(_), _)))
+            })
+        };
+    piece.local.vertices == [v]
+        && piece.local.edges.iter().all(at_v)
+        && !matches!(
+            present_plane(piece, &[], &[v], band),
+            Err(Unpresented::Local(_))
+        )
+}
+
+/// **A piece's rectangle grown to hold the vertex `v`**, on a plane, and
+/// the quarters about it the grown one covers. `None` on any other face,
+/// or where the vertex's place does not certify.
+fn vertex_rect(p: &Piece<'_>, v: VertexKey) -> Option<(ChartRect, Quarters)> {
     let Surface::Plane { frame } = p.surface else {
         return None;
     };
     let at = plane_point(frame, *p.boundary.vertices.get(&v)?, [None, None]);
-    let (cu, cv) = (at.x.ends()?, at.y.ends()?);
-    let grown = |(lo, hi): (f64, f64), c: geom_core::Ends| {
-        let (lo, hi) = (min_bound(lo, c.lo()), max_bound(hi, c.hi()));
-        (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
-    };
-    Some((grown(p.u, cu)?, grown(p.v, cv)?))
+    let rect = rect_holding(p, [at])?;
+    let past = |(lo, hi): (f64, f64), c: Interval| c.ends().map(|c| (lo < c.lo(), c.hi() < hi));
+    Some((rect, [past(rect.0, at.x)?, past(rect.1, at.y)?]))
 }
 
-/// **A piece's rectangle grown to hold the shared edge `i`**: the hull
-/// of the rectangle and the edge's two ends in the chart, on a plane
-/// whose edge is a line. `None` on any other face or edge, or where an
-/// end's place does not certify or read finite.
-fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
+/// **A piece's rectangle grown to hold the shared edge `i`**: its two ends
+/// in the chart, on a plane whose edge is a line. `None` on any other face
+/// or edge, or where an end's place does not certify.
+fn strip_rect(p: &Piece<'_>, i: usize) -> Option<ChartRect> {
     let Surface::Plane { frame } = p.surface else {
         return None;
     };
-    let ends = p.boundary.edges.get(i)?.plane_chart(frame)?;
-    let (mut u, mut v) = (p.u, p.v);
-    for end in ends {
-        let (cu, cv) = (end.x, end.y);
-        if !(cu.is_certified() && cv.is_certified())
-            || ![
-                certified_lo(cu),
-                certified_hi(cu),
-                certified_lo(cv),
-                certified_hi(cv),
-            ]
-            .iter()
-            .all(|c| c.is_finite())
-        {
-            return None;
-        }
-        u = (
-            min_bound(u.0, certified_lo(cu)),
-            max_bound(u.1, certified_hi(cu)),
-        );
-        v = (
-            min_bound(v.0, certified_lo(cv)),
-            max_bound(v.1, certified_hi(cv)),
-        );
-    }
-    Some((u, v))
+    rect_holding(p, p.boundary.edges.get(i)?.plane_chart(frame)?)
+}
+
+/// **The hull of a piece's rectangle and `points` of its chart**; `None`
+/// where a point's enclosure does not certify or is not finite.
+fn rect_holding(
+    p: &Piece<'_>,
+    points: impl IntoIterator<Item = Point2<Interval>>,
+) -> Option<ChartRect> {
+    let hull = |(lo, hi): (f64, f64), c: Interval| {
+        let c = c.ends()?;
+        let (lo, hi) = (min_bound(lo, c.lo()), max_bound(hi, c.hi()));
+        (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+    };
+    points.into_iter().try_fold(p.rect(), |(u, v), at| {
+        Some((hull(u, at.x)?, hull(v, at.y)?))
+    })
 }
 
 // ------------------------------------------------------------ helpers

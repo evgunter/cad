@@ -293,7 +293,7 @@ fn six_embedded_at_the_design_tilt() -> Outcome {
     for (what, out) in six(&corner_pose(1e-7, 0.0, tol), tol) {
         let built = match out {
             Ok(topo::BooleanResult::Body(built)) => built,
-            Ok(topo::BooleanResult::Empty) => continue,
+            Ok(topo::BooleanResult::Empty) => panic!("{what} is no empty body"),
             Err(e) => panic!("{what} builds under the offer: {e:?}"),
         };
         let body = &built.body;

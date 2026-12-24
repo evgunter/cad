@@ -34,6 +34,9 @@ struct Face {
     lift: f64,
     corners: Vec<(u64, (f64, f64))>,
     tied: Option<u64>,
+    /// The edge out of the vertex is an arc of this radius bowed out of the
+    /// face, not a chord.
+    bowed: Option<f64>,
 }
 
 impl Face {
@@ -57,7 +60,27 @@ impl Face {
             lift: 0.0,
             corners,
             tied: None,
+            bowed: None,
         }
+    }
+
+    /// The arc of radius `r` from `a` to `b`, points of the face's plane,
+    /// bowed to its right: the face is on its left.
+    fn bow(&self, a: V, b: V, r: f64) -> RunEdge<Interval> {
+        let v3 = |[x, y, z]: V| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let ab = along(b, a, -1.0);
+        let long = dot(ab, ab).sqrt();
+        let left = cross(self.normal(), ab).map(|x| x / long);
+        let c = along(along(a, ab, 0.5), left, (r * r - 0.25 * long * long).sqrt());
+        RunEdge::new(
+            Curve3::circle(
+                origin() + v3(c),
+                v3(self.normal()),
+                geom_core::Size::fixture(iv0(r)),
+                v3(along(a, c, -1.0).map(|x| x / r)),
+            ),
+            (iv0(0.0), iv0(2.0 * (0.5 * long / r).asin())),
+        )
     }
 
     /// The convex triangles it is the union of.
@@ -92,10 +115,10 @@ impl Face {
                 let (a, b) = (self.corners[i], self.corners[(i + 1) % n]);
                 Rim {
                     key: edge(1000 * a.0.min(b.0) + a.0.max(b.0)),
-                    arc: Some(run_edge(chord_segment(
-                        point(self.at(a.1)),
-                        point(self.at(b.1)),
-                    ))),
+                    arc: Some(match self.bowed.filter(|_| i == 0) {
+                        Some(r) => self.bow(self.at(a.1), self.at(b.1), r),
+                        None => run_edge(chord_segment(point(self.at(a.1)), point(self.at(b.1)))),
+                    }),
                     ends: [vertex(a.0), vertex(b.0)],
                     uses: vec![Use {
                         plus: true,
@@ -153,7 +176,7 @@ impl Face {
     }
 
     /// The cell about the chart point `c`, `half` either way.
-    fn cell(c: (f64, f64), half: f64) -> Rect {
+    fn cell(c: (f64, f64), half: f64) -> ChartRect {
         ((c.0 - half, c.0 + half), (c.1 - half, c.1 + half))
     }
 
@@ -191,40 +214,48 @@ fn common_of(f: &Face, g: &Face) -> Option<(V, V)> {
 
 /// What the pair's own cells answer, and what they answer grown to the
 /// vertex; the two faces in either order are asked, and answer alike.
-fn asked(f: &Face, g: &Face, cells: (Rect, Rect)) -> (Outcome, Option<Outcome>) {
+fn asked(f: &Face, g: &Face, cells: (ChartRect, ChartRect)) -> (Outcome, Option<Outcome>) {
     let (a, b) = (f.built(), g.built());
-    let fresh = (FacePoses::default(), FacePoses::default());
-    let read = |x: &(Surface<Interval>, Boundary), y: &(Surface<Interval>, Boundary), (rx, ry)| {
-        let ball = |s, (u, v): Rect| chart_ball(s, u, v);
-        let (bx, by) = (ball(&x.0, rx), ball(&y.0, ry));
-        let (lx, ly) = (Local::of(&x.1, bx, band()), Local::of(&y.1, by, band()));
-        let piece = |n, (surface, boundary), (u, v): Rect, local, ball| Piece {
-            toward: None,
-            face: face(n),
-            surface,
-            whole: false,
-            boundary,
-            u,
-            v,
-            local,
-            ball,
-        };
-        let (px, py) = (
-            piece(1, (&x.0, &x.1), rx, &lx, bx),
-            piece(2, (&y.0, &y.1), ry, &ly, by),
-        );
-        let shared = Shared::of(&x.1, &y.1, false);
-        let near = shared.as_near();
-        let faces = (&fresh.0, &fresh.1);
-        (
-            certify_pair_in(&px, &py, &near, band(), faces),
-            to_vertex(&px, &py, &shared, band(), faces),
-        )
-    };
-    let (own, grown) = read(&a, &b, cells);
-    let (_, turned) = read(&b, &a, (cells.1, cells.0));
+    let (own, grown) = asked_of(&a, &b, cells, &mut Unparted::default());
+    let (_, turned) = asked_of(&b, &a, (cells.1, cells.0), &mut Unparted::default());
     assert_eq!(grown.is_some(), turned.is_some(), "either face first");
     (own, grown)
+}
+
+/// [`asked`] of the two faces as built, one way round, the corners in
+/// `unparted` not asked again.
+fn asked_of(
+    x: &(Surface<Interval>, Boundary),
+    y: &(Surface<Interval>, Boundary),
+    (rx, ry): (ChartRect, ChartRect),
+    unparted: &mut Unparted,
+) -> (Outcome, Option<Outcome>) {
+    let fresh = (FacePoses::default(), FacePoses::default());
+    let ball = |s, (u, v): ChartRect| chart_ball(s, u, v);
+    let (bx, by) = (ball(&x.0, rx), ball(&y.0, ry));
+    let (lx, ly) = (Local::of(&x.1, bx, band()), Local::of(&y.1, by, band()));
+    let piece = |n, (surface, boundary), (u, v): ChartRect, local, ball| Piece {
+        toward: None,
+        face: face(n),
+        surface,
+        whole: false,
+        boundary,
+        u,
+        v,
+        local,
+        ball,
+    };
+    let (px, py) = (
+        piece(1, (&x.0, &x.1), rx, &lx, bx),
+        piece(2, (&y.0, &y.1), ry, &ly, by),
+    );
+    let shared = Shared::of(&x.1, &y.1, false);
+    let near = shared.as_near();
+    let faces = (&fresh.0, &fresh.1);
+    (
+        certify_pair_in(&px, &py, &near, band(), faces),
+        to_vertex(&px, &py, &shared, band(), faces, unparted),
+    )
 }
 
 /// **A pair beside its vertex is parted as one that holds it**: two faces a
@@ -276,7 +307,9 @@ enum Second {
 /// unread is certified over the second. Red where what growing takes in is
 /// not read afresh, each grown piece's boundary kept to vertex 1's own
 /// edges; the edge's leg where that and [`to_vertex`]'s own check, that the
-/// faces share no edge, are both gone.
+/// faces share no edge, are both gone. That a grown pair near two shared
+/// vertices is declined before it is read shows in no answer: neither
+/// reading of a plane's corner takes two.
 #[test]
 fn a_grown_pair_that_takes_in_a_second_shared_thing_is_not_asked() {
     for second in [Second::Vertex, Second::Tied, Second::Edge] {
@@ -375,5 +408,76 @@ fn no_pair_that_shares_a_run_is_certified_where_its_cells_hold_it() {
             "{f:?} {g:?} share {a:?} to {b:?}, asked about {p:?}: {grown:?}; {}",
             test_utils::fuzz::replay()
         );
+    }
+}
+
+/// **A corner remembered as unparted is one that a fresh ask does not part**
+/// ([`Unparted`]): the cells of one pair of faces, drawn about the vertex at
+/// every heading, distance and width, asked in turn with one store between
+/// them, answer as each does alone. Faces that cross along a run out of the
+/// vertex and part on its other sides are among them. Red where a store
+/// leaves out the quarters a cell covers, or keeps a corner that a smaller
+/// cell would read.
+#[test]
+fn a_remembered_corner_is_parted_by_no_other_cell() {
+    let mut rng = test_utils::fuzz::start("to_vertex_remembered");
+    for _ in 0..test_utils::fuzz::scaled(60) {
+        let tilt = rng.log_uniform(1e-6, 1.5);
+        let about = rng.range(0.0, core::f64::consts::TAU);
+        let mut sector = |mid: f64| {
+            let half = rng.range(0.05, 2.9);
+            (mid - half, mid + half)
+        };
+        let f = Face::fan(0.0, about, sector(0.0), [2, 3, 20]);
+        let g = Face::fan(tilt, about, sector(0.3), [4, 5, 40]);
+        let (a, b) = (f.built(), g.built());
+        let mut kept = Unparted::default();
+        for _ in 0..16 {
+            let (out, turn) = (rng.log_uniform(1e-7, 0.9), rng.range(-3.0, 3.0));
+            let p = [out * turn.cos(), out * turn.sin(), 0.0];
+            let wide = rng.log_uniform(1e-2, 3.0);
+            let cells = [&f, &g].map(|face| Face::cell(face.under(p), out * wide));
+            let cells = (cells[0], cells[1]);
+            let (_, alone) = asked_of(&a, &b, cells, &mut Unparted::default());
+            let (_, after) = asked_of(&a, &b, cells, &mut kept);
+            assert_eq!(
+                after.is_some(),
+                alone.is_some(),
+                "{f:?} {g:?} about {p:?}, {wide} wide, after {kept:?}; {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+}
+
+/// **A corner with a curved edge is read grown to its vertex as one of two
+/// lines is**: the pair of [`a_pair_beside_its_vertex_is_parted_as_one_that_holds_it`],
+/// one edge of either face at the vertex, or of both, bowed out by a tenth of
+/// its length. Red where the cells are not grown, or where a vertex with a
+/// curved edge is not grown to.
+#[test]
+fn a_corner_with_a_curved_edge_is_parted_beside_its_vertex() {
+    let about = core::f64::consts::FRAC_PI_2;
+    let angle = 1e5 * band().zero();
+    for bows in [(Some(1.5), None), (None, Some(1.5)), (Some(1.5), Some(1.5))] {
+        let f = Face {
+            bowed: bows.0,
+            ..Face::fan(0.0, about, (-0.7, 0.6), [2, 3, 20])
+        };
+        let g = Face {
+            bowed: bows.1,
+            ..Face::fan(-angle, about, (-0.5, 0.8), [4, 5, 40])
+        };
+        let out = 0.5 * band().escalate() / angle;
+        for turn in [-0.45_f64, 0.0, 0.55] {
+            let p = [out * turn.cos(), out * turn.sin(), 0.0];
+            let cells = [&f, &g].map(|face| Face::cell(face.under(p), out / 50.0));
+            let (own, grown) = asked(&f, &g, (cells[0], cells[1]));
+            assert!(
+                matches!(own, Outcome::Split { .. })
+                    && matches!(grown, Some(Outcome::Certified { .. })),
+                "{bows:?} at {turn}: {own:?}, {grown:?}"
+            );
+        }
     }
 }

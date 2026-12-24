@@ -37,7 +37,12 @@ at the merged gate:
 pair of plane faces that share vertices and no edge is asked again on the least
 chart rectangles that hold each cell and one shared vertex.
 
+A pair of faces is remembered, vertex by vertex, once a cell holding the vertex
+and no more of either face's boundary than its edges there does not part it.
+Every cell covering the same quarters about the vertex holds the same corners,
+so it is not asked again. Without that, a pair of faces that cross at the
+vertex is asked in every cell along the crossing.
+
 ## Not covered
 
-- A face that is no plane: the vertex's place in its chart is a solve.
-- A pair that shares an edge elsewhere: `strip` is asked, and the vertex is not.
+`a-cell-beside-a-shared-vertex-is-grown-to-it-between-two-planes-that-share-no-edge-alone`.
