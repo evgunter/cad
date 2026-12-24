@@ -1006,7 +1006,8 @@ fn r2_a_measure_at_dual64_is_bit_identical_and_untangented() {
 /// enclosure is easier to get wrong than on a magnitude.
 #[test]
 fn r2_a_signed_gap_at_interval_contains_the_f64_value() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let d0 = empty("r2-ivl");
     let (d1, outer) = sphere(&d0, None, 1.0, 0.0);
     let (d2, inner) = sphere(&d1, Some(outer), 0.5, 0.75);

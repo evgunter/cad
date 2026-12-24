@@ -339,7 +339,7 @@ fn a_sphere_sphere_waist_reaches_its_arm_and_carves_as_a_concave_chain() {
     validate_geometric(&out.body, tol())
         .unwrap_or_else(|e| panic!("the waist carves tier-3 valid, got {e:?}"));
     let props1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

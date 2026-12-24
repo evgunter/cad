@@ -1033,7 +1033,9 @@ impl RingRefinement {
 /// licence of a rational net's hulls. The one spelling of that guard.
 #[must_use]
 pub fn certainly_positive(weights: &[Interval]) -> bool {
-    weights.iter().all(|w| w.is_certified() && w.lo() > 0.0)
+    weights
+        .iter()
+        .all(|w| w.ends().is_some_and(|w| w.lo() > 0.0))
 }
 
 /// A refined homogeneous channel `w·x` read back as `x`: the quotient by
@@ -1661,8 +1663,8 @@ fn elevate_bezier_stage(kv: &KnotVector, weights: &[f64]) -> Result<CurvePlan, K
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::real::Bounds;
     use crate::spline::basis::basis_funs;
+    use crate::test_support::RawEnds as _;
 
     /// **A weight is certainly positive when certified and above zero**
     /// ([`certainly_positive`]): a positive point not certified, zero, a

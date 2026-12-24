@@ -356,7 +356,8 @@ fn the_traced_wall_moves_with_the_radius_at_dual() {
 /// interval encloses the box.
 #[test]
 fn the_traced_wall_reads_the_radius_atom_at_sym() {
-    use geom_core::{Bounds, Interval, Sym};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Sym};
     let width = RADIUS_HALF_WIDTH;
     let scene = traced_boss(RADIUS, Some(width), boss_steps());
     let boxed = EvalOptions {

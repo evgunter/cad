@@ -82,9 +82,7 @@ impl<T: Decide> SpiricArc<T> {
     /// **How many times the ray `q + d·t`, `t > 0`, crosses the arc**, an
     /// edge of a loop of unit normal `normal` whose face's record is
     /// `face`: the arc across the ray's square plane
-    /// ([`super::containment::arc_crossings`]). `None` grazes the ray;
-    /// `on_carrier` says the boundary pass put `q` on the oval and off
-    /// the arc.
+    /// ([`super::containment::arc_crossings`]). `None` grazes the ray.
     ///
     /// # Errors
     ///
@@ -92,7 +90,6 @@ impl<T: Decide> SpiricArc<T> {
     pub(crate) fn crossings(
         &self,
         face: SurfaceKey,
-        on_carrier: bool,
         normal: Vec3<T>,
         (q, d): (Point3<T>, Vec3<T>),
         band: Band,
@@ -100,15 +97,7 @@ impl<T: Decide> SpiricArc<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        super::containment::arc_crossings(
-            face,
-            (&self.carrier(), self.span),
-            on_carrier,
-            normal,
-            q,
-            d,
-            band,
-        )
+        super::containment::arc_crossings(face, (&self.carrier(), self.span), normal, q, d, band)
     }
 }
 
@@ -176,7 +165,7 @@ mod tests {
     use crate::pieced_arc::{ArcHit, ArcRows};
     use geom_core::{Interval, Tol, Vec3};
 
-    const ROWS: ArcRows = crate::rows::TEST_SPIRIC_ARC;
+    const ROWS: ArcRows<crate::rows::TestRead> = crate::rows::TEST_SPIRIC_ARC;
 
     /// The oval `R = 2, r = 0.5` cut at `x = 0.8`, in the plane's
     /// `(y, z)` coordinates, and its arc `v ∈ [−2, 2]`.
@@ -266,7 +255,7 @@ mod tests {
                     let (hy, hz) = (a.0 + s * (b.0 - a.0), a.1 + s * (b.1 - a.1));
                     usize::from((hy - q.0) * dy + (hz - q.1) * dz > 0.0)
                 };
-                let got = k.crossings(SurfaceKey::default(), false, normal, (point(q), d), band);
+                let got = k.crossings(SurfaceKey::default(), normal, (point(q), d), band);
                 let Ok(Some(count)) = got else {
                     panic!("{lane} {q:?}: the ray was abandoned");
                 };
@@ -406,7 +395,7 @@ mod tests {
             // the mint refuses, within the band of the pinch, reads its
             // regime in band or past the inner equator: the ray is set
             // aside on the regime's margin, typed, never a fault.
-            let got = k.crossings(SurfaceKey::default(), false, normal, (q, d), band);
+            let got = k.crossings(SurfaceKey::default(), normal, (q, d), band);
             let minted = geom::Curve3::spiric(
                 Point3::origin(),
                 Vec3::unit_z(),

@@ -31,6 +31,7 @@
 use core::f64::consts::{PI, TAU};
 use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point3, Real, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite, Rechart};
@@ -257,7 +258,7 @@ fn try_pipe<T: Decide + AtRestPolicy>(
 /// frame's axis and a floor height, with the window its refusal's upper
 /// end must fall in. None today: every pose builds at every ε. The two
 /// tilted frames' floor 100 m up the axis stalled rung 3 against the
-/// wall's cylinder on `ssi_hull_sup` from PR 7131 (2.193e-12 along
+/// wall's cylinder on `geom_brep::SectionLimbRead::HullSup` from PR 7131 (2.193e-12 along
 /// `(1, 2, 3)` and 1.415e-12 in the far one, cause bracket,
 /// [`geom_core::test_support::at_the_frame_cost_band`]); both build since
 /// PR 7880 (merge `dc6604a106`), whose limb 2 frames the chart's twin by
@@ -300,9 +301,13 @@ fn pipe_at_interval(
                     ),
             }),
             Some(band),
-        ) if cause.predicate == Some("ssi_hull_sup") && within(cause.margin, band) => None,
+        ) if cause.predicate == Some(geom_brep::SectionLimbRead::HullSup.key())
+            && within(cause.margin, band) =>
+        {
+            None
+        }
         (built, pinned) => panic!(
-            "frame {o:?} axis {axis:?}, {:?}: pinned to stall on the cylinder, ssi_hull_sup \
+            "frame {o:?} axis {axis:?}, {:?}: pinned to stall on the cylinder, geom_brep::SectionLimbRead::HullSup \
              in {pinned:?}; got {:?}",
             pose,
             built.map(|_| ())
@@ -375,7 +380,7 @@ fn measured<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + 
     // The resolution is read over the whole surface, caps included: a
     // mean displacement of `1024·ε` is a volume half-width of `512·ε` per
     // unit of the measured area.
-    let area = Bounds::hi(mp.enclosure.surface_area);
+    let area = geom_core::test_support::RawEnds::hi(mp.enclosure.surface_area);
     let (vpad, apad) = (
         512.0 * eps * area * (1.0 + 1e-6),
         1536.0 * eps * area / pose.r * (1.0 + 1e-6),

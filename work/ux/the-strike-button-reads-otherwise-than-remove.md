@@ -2,8 +2,13 @@
 id: the-strike-button-reads-otherwise-than-remove
 kind: issue
 title: the placement editor's one button for the rows a target change strands says strike, and each row says remove
-status: open
+status: closed
 opened: 2026-12-22
+branch: ux/easy-said
+priority: P3
+cost: E
+closed: 2026-12-24
+pr: 10235
 ---
 
 
@@ -23,3 +28,7 @@ Found by the sweep for `a-mate-is-removed-by-ticking-struck-out`.
 
 Say "remove" in both, with the refusal's sentence naming the button the
 person sees.
+
+## Closed (2026-12-24)
+
+PR 10235. The button says remove, and the refusal that asks for it says the same words.

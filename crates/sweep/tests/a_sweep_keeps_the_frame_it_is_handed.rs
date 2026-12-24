@@ -32,6 +32,7 @@ use core::ops::Deref;
 
 use geom::{Curve3, Surface};
 use geom_core::sym::with_session;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Real, RigidMotion, Sym, SymBudget, Tol,
     UnitVec3, Vec2, Vec3,
@@ -1073,7 +1074,7 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
 /// both).
 ///
 /// Red where a strut's direction is the vector over its boxed length
-/// (the box then refuses at the strut's `carrier_endpoint_end`), and
+/// (the box then refuses at the strut's `geom_brep::CertifyRead::EndpointEnd`), and
 /// where a wall or a strut widens past the truth.
 #[test]
 fn a_holed_slab_along_a_boxed_vector_holds_every_members_walls_and_struts() {
@@ -1385,7 +1386,7 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// ruling), whose adjacency scan reads the turn's pairs: four numeric
 /// decisions more, all on the partial washer, 489 / 616. A cylinder's
 /// rim is then read on the chart's axial class gate whatever its axial
-/// terms (`pcurve_cylinder_chart_axial`), where terms exactly zero
+/// terms (`geom_brep::ChartClass::CylinderAxial`), where terms exactly zero
 /// skipped the decision, so the family a rim lies on stands on the
 /// gate's Zero: eight readings on each washer's rims, each a theorem,
 /// 535 / 466 and 497 / 616. Each edge's certification then asks the
@@ -1489,7 +1490,7 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
         turned_disc(Interval::from_bounds(lo, hi)).expect_err("the Interval disc refuses")
     );
     assert!(
-        plain.contains("carrier_endpoint_start"),
+        plain.contains(geom_brep::CertifyRead::EndpointStart.key()),
         "at Interval it refuses at check 3's start pin: {plain}"
     );
     in_session(|| {
@@ -1498,7 +1499,7 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
             turned_disc(boxed(0x9f2, lo, hi)).expect_err("the Sym<Interval> disc refuses")
         );
         assert!(
-            sym.contains("carrier_endpoint_end"),
+            sym.contains(geom_brep::CertifyRead::EndpointEnd.key()),
             "at Sym<Interval> it refuses at check 3's end pin: {sym}"
         );
     });
@@ -1905,4 +1906,79 @@ fn a_loft_of_arc_sections_at_interval_turns_its_rims_onto_enclosed_units() {
         );
     }
     assert!(rims > 0, "the loft's caps have circle rims");
+}
+
+/// The half-width of a box on a profile vertex that reads as a box: past
+/// every ε row and the band, so a datum fitted to the vertices would
+/// store it.
+const WIDE_VERTEX_BOX: f64 = 1e-4;
+
+/// **A slab on a turned sketch plane keeps every plane's unit relations
+/// as identities, whatever its profile.** The plane is turned about `x`
+/// by an angle whose sine and cosine are full-precision `f64` numbers,
+/// so the caps and walls stand off every axis. Two readings:
+///
+/// - Over a box of [`WIDE_VERTEX_BOX`] on a profile corner, eagerly, the
+///   caps' normals and `u_ref`s are exact unit vectors: a cap is its
+///   station's frame and no profile variable enters it. A cap fitted to
+///   its rim (Newell's sum) stores the box, at ±8e-4 here.
+/// - In a deferring session at the coincidence door's term budget (the
+///   replay's own), every plane's `n·n − 1`, `u·u − 1` and `n·u` decide
+///   Zero and discharge, the corner a free symbol: a reading that rests
+///   on a cap's or a wall's normal being a unit is a theorem there.
+#[test]
+fn a_turned_slabs_planes_keep_their_unit_relations_as_identities() {
+    use geom_core::predicate::{Band, Sign};
+    use geom_core::sym::deferred::{discharge_or_why, with_deferred_session};
+    use geom_core::{SymRetry, SymRules};
+
+    fn turned_slab<T: Decide + topo::AtRestPolicy>(corner: T) -> Extruded<T> {
+        let frame = RigidMotion::rotation(UnitVec3::exact_x(), T::from_f64(0.7)).unwrap();
+        slab(
+            SketchPlane::from_frame(frame),
+            quad(corner, T::zero()),
+            T::one(),
+        )
+    }
+
+    in_session(|| {
+        let built = turned_slab(about_by(0x7c1, 1.0, WIDE_VERTEX_BOX));
+        for (name, face) in [("top", built.top), ("bottom", built.bottom)] {
+            let (_, normal, u_ref) = plane(&built.body, face);
+            assert_exact_unit(&format!("turned slab {name} cap normal"), normal);
+            assert_exact_unit(&format!("turned slab {name} cap u_ref"), u_ref);
+        }
+    });
+
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 128,
+    };
+    let band = Band::linear(tol()).unwrap();
+    let ((), _) = with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+        let built = turned_slab(Sym::<f64>::param(ParamSymbol::new(0x7c2), 1.0));
+        for (name, face) in faces(&built).into_iter().enumerate() {
+            let (_, n, u) = plane(&built.body, face);
+            for (relation, margin) in [
+                ("n·n − 1", n.dot(n) - Sym::one()),
+                ("u·u − 1", u.dot(u) - Sym::one()),
+                ("n·u", n.dot(u)),
+            ] {
+                let decided = margin
+                    .sign_within(band)
+                    .unwrap_or_else(|e| panic!("face {name} {relation} decides: {e:?}"));
+                assert_eq!(decided.sign, Sign::Zero, "face {name} {relation} is Zero");
+                assert_eq!(
+                    discharge_or_why(decided.margin),
+                    Ok(()),
+                    "face {name} {relation} discharges at the door's budget"
+                );
+            }
+        }
+    });
+}
+
+/// A parameter boxed to `centre ± half`.
+fn about_by(id: u64, centre: f64, half: f64) -> S {
+    boxed(id, centre - half, centre + half)
 }

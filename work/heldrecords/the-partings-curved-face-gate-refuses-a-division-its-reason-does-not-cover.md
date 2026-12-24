@@ -69,7 +69,7 @@ vertices' records. One final state reads one home: the sweep records
 its lie-on for any curve and surface and the parting cites that row,
 rather than a second `ArcOnFace` decision. Weigh it at PR 7481's review;
 the curved edge–face record also waits on the census's curve-touch lane
-(`an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`).
+(`a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone`).
 
 ## 2026-11-25 — built on `heldrecords/split-on` (`heldrecords/parting-division`, PR 7783)
 

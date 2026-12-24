@@ -13,7 +13,8 @@
 
 use core::f64::consts::TAU;
 
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz;
 
 use super::harmonic_sup_rows::{band, covers, sampled_residual, zero};

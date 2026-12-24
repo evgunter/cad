@@ -40,8 +40,8 @@ use editor_core::{
 };
 use geom::Surface;
 use geom_brep::newell_plane;
-use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, UnitVec3, Vec3};
-use topo::POSE_UNIT_NORM;
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 
 use fixture::{Recorder, len};
 
@@ -144,7 +144,7 @@ fn a_chamfer_face_decides_and_its_frame_is_a_unit_direction() {
         // The frame is a direction: the door a derived sketch frame
         // goes through accepts it, and its norm is 1 to within the
         // normal's own width.
-        UnitVec3::new(u_ref, POSE_UNIT_NORM, band()).unwrap_or_else(|e| {
+        UnitVec3::new(u_ref, topo::PoseQueryRead::UnitNorm.key(), band()).unwrap_or_else(|e| {
             panic!(
                 "{name} chamfer: the stored u_ref is not a unit direction: {e:?} \
                  (u_ref = ([{}, {}], [{}, {}], [{}, {}]))",
@@ -209,7 +209,7 @@ fn the_seam_hulls_over_a_minted_normal_and_decides_at_a_point() {
         panic!("newell_plane refused at Interval");
     };
     let (normal, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
-    UnitVec3::new(u_ref, POSE_UNIT_NORM, band())
+    UnitVec3::new(u_ref, topo::PoseQueryRead::UnitNorm.key(), band())
         .expect("the stored frame is the caller's reference, a unit direction off the seam");
     let (u_ref, _) = normal.orthonormal_basis();
     assert!(
@@ -252,7 +252,7 @@ fn the_seam_hulls_over_a_minted_normal_and_decides_at_a_point() {
         u_ref.x.hi()
     );
     assert!(
-        UnitVec3::new(u_ref, POSE_UNIT_NORM, band()).is_err(),
+        UnitVec3::new(u_ref, topo::PoseQueryRead::UnitNorm.key(), band()).is_err(),
         "the direction door accepted a hull spanning two antiparallel candidates"
     );
     // The same direction as a POINT enclosure: the tie decides.
@@ -269,7 +269,8 @@ fn the_seam_hulls_over_a_minted_normal_and_decides_at_a_point() {
         d.hi()
     );
     let (b1, _) = point.orthonormal_basis();
-    UnitVec3::new(b1, POSE_UNIT_NORM, band()).expect("a point enclosure on the seam decides");
+    UnitVec3::new(b1, topo::PoseQueryRead::UnitNorm.key(), band())
+        .expect("a point enclosure on the seam decides");
     assert!(
         b1.x.hi() < 0.0,
         "the tie did not take the e_z arm: b1.x = [{}, {}]",

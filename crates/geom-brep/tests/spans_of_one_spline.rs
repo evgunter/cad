@@ -75,7 +75,7 @@ fn answered<T: StoresFoot>(met: &Result<Meetings<T>, MeetRefusal<T>>, n: usize, 
 /// does not reach: apart, and abutting at one corner. And two cubics `5e-9`
 /// apart over spans half a metre from each other. Red
 /// where the nets are asked before the spans' common parameters, which
-/// escalates each on `curve_pair_walk_one_spline`.
+/// escalates each on `geom_brep::PairWalkRead::OneSpline`.
 #[test]
 fn a_net_in_the_gap_leaves_spans_that_share_no_run_to_the_walk() {
     let zig = [

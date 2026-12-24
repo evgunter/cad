@@ -17,7 +17,7 @@ use profile::RawLoop;
 
 use profile::{ProfileLoop, test_support::bulge_loop};
 use sweep::{Extrusion, Revolution, extrude, revolve};
-use topo::{Body, validate, validate_closed, validate_geometric};
+use topo::{validate, validate_closed, validate_geometric};
 
 use geom_core::{Point2, Tol};
 use revolve_common::{axis_y, validated};
@@ -26,7 +26,7 @@ fn v(x: f64, y: f64, b: f64) -> (Point2<f64>, f64) {
     (Point2::new(x, y), b)
 }
 
-fn check(body: &Body<f64>, what: &str, volume: f64, area: f64) {
+fn check(body: &topo::AtRestBody<f64>, what: &str, volume: f64, area: f64) {
     assert_eq!(validate(body), Ok(()), "{what}: tier 1");
     assert_eq!(validate_closed(body), Ok(()), "{what}: tier 2");
     assert_eq!(
@@ -35,7 +35,7 @@ fn check(body: &Body<f64>, what: &str, volume: f64, area: f64) {
         "{what}: tier 3 (+V)"
     );
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -362,9 +362,8 @@ fn diagonal_chord_split_refuses_typed_not_silent() {
                 matches!(
                     source,
                     geom_brep::PropsError::OffSurface {
-                        what: "props_meridian_on_surface"
-                    }
-                ),
+                        what
+                    } if what == geom_brep::MeridianRead::OnSurface.key()),
                 "expected OffSurface, got {source:?}"
             );
         }
@@ -475,16 +474,8 @@ fn pappus_cross_checks_review_revolves() {
         Tol::witness(),
     )
     .unwrap();
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&frustum.body),
-            Tol::witness(),
-        ),
-        Tol::witness(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", &frustum.body, Tol::witness())
+        .volume;
     let pappus = full_pappus_y(&frustum);
     assert!(
         (v - pappus).abs() < 1e-3 * v,

@@ -18,8 +18,8 @@
 //! (C5, `geom_brep::pair_section::ConeStance::Sheets`) is read the same
 //! way where it lies inside a face of each operand: the pair's value
 //! lists it with its four rays and which surface lies on its normal's
-//! side in each sector, decided (`ruling_crossing_turn`,
-//! `ruling_crossing_side`), and each face takes a ring vertex there. No
+//! side in each sector, decided (`geom_brep::RulingRead::CrossingTurn`,
+//! `geom_brep::RulingRead::CrossingSide`), and each face takes a ring vertex there. No
 //! vertex the sweep records is tagged at such a node, so one on an edge
 //! or a vertex of either face refuses ([`super::NodeWhy::UntaggedBoundary`]).
 //! No pose measured reaches that refusal: a crossing on a rim of either
@@ -35,6 +35,7 @@
 //! ([`apex_arc`]). There the apex is a vertex of the cone, so the
 //! pierce mints the germs, each from the node's arc end it leaves along.
 
+use crate::FactoredCrossingRead;
 use geom_core::{Band, Decide, Tol};
 
 use super::{BooleanError, Operand};
@@ -42,6 +43,18 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::VertexKey;
 use geom_core::scalar_map::MapScalar as _;
+
+geom_core::decisions! {
+    /// How the germs at one node are ordered.
+    pub enum NodeRead {
+        /// A germ is along a ray of the node.
+        Ray,
+        /// Which side of a ray a germ is on.
+        Side,
+        /// Which way a wall faces at the node.
+        WallSense,
+    }
+}
 
 /// Where a node lies in one face, as the containment door places it.
 enum Placed {
@@ -447,7 +460,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             let mut same = (0..4).filter(|&j| {
                 matches!(
                     crate::validate::decide(
-                        "bool_node_ray",
+                        NodeRead::Ray,
                         geom_core::Margin::levered(along.dot(here.rays()[j]), held.lever()),
                         band,
                     ),
@@ -654,7 +667,7 @@ fn node_side<T: Decide>(
 ) -> Result<bool, BooleanError> {
     use geom_core::{Margin, Sign};
     match crate::validate::decide(
-        "bool_node_side",
+        NodeRead::Side,
         Margin::of((p - centre).dot(n0.cross(n1))),
         band,
     ) {
@@ -763,7 +776,7 @@ pub(super) fn wall_sense<T: Decide>(
 ) -> Result<bool, BooleanError> {
     use geom_core::{Margin, Sign};
     match crate::validate::decide(
-        "bool_node_wall_sense",
+        NodeRead::WallSense,
         Margin::levered(n.dot(normal), arm),
         band,
     ) {
@@ -775,7 +788,7 @@ pub(super) fn wall_sense<T: Decide>(
         Err(diag) => Err(BooleanError::coincidence(
             super::Coincide::Sectors,
             super::DeclarationRead::Moot,
-            diag,
+            diag.erased(),
         )),
     }
 }
@@ -827,7 +840,7 @@ pub(super) fn bisector_datum<T: Decide>(
     };
     let side = |(origin, normal): Bisector<T>| {
         crate::validate::decide(
-            super::reduce::factored_crossing::FACTORED_PLANE_SIDE,
+            FactoredCrossingRead::PlaneSide,
             Margin::of(geom::plane_offset(origin, normal, p)),
             band,
         )
@@ -835,7 +848,7 @@ pub(super) fn bisector_datum<T: Decide>(
             BooleanError::coincidence(
                 super::Coincide::VertexOnCurvedFace,
                 super::DeclarationRead::Moot,
-                diag,
+                diag.erased(),
             )
         })
     };
@@ -1275,7 +1288,7 @@ mod crossing_rows {
     }
 
     /// **A crossing's runs are B's sectors inside A's material, in their
-    /// turn** (C5, `ruling_crossing_turn`, `ruling_crossing_side`): every
+    /// turn** (C5, `geom_brep::RulingRead::CrossingTurn`, `geom_brep::RulingRead::CrossingSide`): every
     /// crossing pose above, in both orders, read on the value (the narrow
     /// cone at ε 1e-9 and 1e-12 only). For each
     /// pair of face senses the two runs `vtxfac::node_runs` reads off the

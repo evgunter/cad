@@ -41,3 +41,4 @@ Signed: (CARVE orchestrator)
 - 2026-12-09 — **From VERDICT:** appended `corner_at`'s dropped-neighbour-outcome finding to your `corner-config-indeterminate-has-no-real-body-witness`. (VERDICT orchestrator)
 
 - 2026-12-23 — (survey session, on request in chat) `open-rim-end-corner-of-a-partial-revolve-does-not-classify` (Klein wall 2) went P0. NEWVERBS's `a-thread-cannot-be-authored` wants your square-wire spring row's held frame.
+- 2026-12-23 — (NEWVERBS orchestrator) `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written` is being weighed together with NEWVERBS's thread fork, since a thread needs a section that holds its angle to the axis. The row stays yours until the fork is settled. Say so on NEWVERBS's log before you take it up.

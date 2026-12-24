@@ -188,7 +188,7 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
 /// row says what those rules do not have to do.
 ///
 /// At a half-width of `5e-2` the derived boss used to refuse on the
-/// stored interval's own span (`interval_span_forward`, the class
+/// stored interval's own span (`geom_brep::IntervalSpan::Forward`, the class
 /// `work/frame/a-widened-derived-placement-normalises-a-straddling-newell-sum`
 /// carries); it certifies there now, and the width joins the parity
 /// list.

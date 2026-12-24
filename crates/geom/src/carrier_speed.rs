@@ -246,6 +246,16 @@ pub fn accel_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
     Kind::of(carrier).accel_hi()
 }
 
+/// A bound on `|C″|` over the parameters `[t0, t1]`: a spline's over the
+/// run alone ([`crate::NurbsCurve3::accel_upper_bound_over`], infinite
+/// where the run may hold a crease), every other carrier's [`accel_hi`].
+pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
+    match carrier {
+        crate::Curve3::Nurbs(n) => n.accel_upper_bound_over(run),
+        _ => accel_hi(carrier),
+    }
+}
+
 /// A bound on the carrier's curvature over every `t`: zero on a line,
 /// `speed_hi / speed_lo²` on a conic, and `|C″|/|C′|²` from
 /// [`accel_hi`] and [`speed_range`]'s floor on a spiric (its minor

@@ -30,6 +30,7 @@ use geom_brep::EdgeDescription;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, corners, finished, prism_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, Coincide, DeclarationRead};
 
 /// The tube's radius and height.
@@ -655,6 +656,124 @@ fn holds(kinds: &[(CurveKind, Point3<f64>)], kind: CurveKind) -> bool {
     kinds.iter().any(|&(k, _)| k == kind)
 }
 
+/// The rod's turn about `z` in [`half_rod_and_rod`].
+const SPIN: f64 = 1.3;
+
+/// The half rod `y ≥ 0` on `z ∈ [0, 2]`, and a coaxial rod of the same
+/// radius on `z ∈ [1, 3]`, turned [`SPIN`] rad so its seam rulings miss the
+/// flat face's corners.
+fn half_rod_and_rod() -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let tol = Tol::witness();
+    let under = finished(
+        "the half-space under y = 0",
+        brick::<f64>((-50.0, 50.0), (-50.0, 0.0), (-50.0, 50.0), tol),
+        tol,
+    );
+    let half = match topo::subtract(&rod_z(0.0, 2.0), &under, tol) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("the half rod builds: {other:?}"),
+    };
+    let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), SPIN);
+    let rod = finished(
+        "the rod",
+        topo::transform_rigid(
+            &rod_z(1.0, 2.0),
+            &geom_core::test_support::rigid(&spin, tol),
+        )
+        .unwrap(),
+        tol,
+    );
+    (half, rod)
+}
+
+/// How many of `body`'s faces on the cylinder of radius [`R`] about `z` hold
+/// its point at `(turn, z)`, off every edge: a face holds it where an odd
+/// number of the face's rim arcs stand over it. Read off the arcs' own
+/// carriers, with no door of the kernel's that places a point in a face.
+fn walls_over(body: &topo::Body<f64>, turn: f64, z: f64) -> usize {
+    let mut over = std::collections::BTreeMap::new();
+    for (_, edge) in body.edges() {
+        let c = body
+            .get_curve_geom(edge.curve)
+            .and_then(topo::CurveGeom::certified)
+            .unwrap();
+        if c.carrier().kind() != CurveKind::Circle {
+            continue;
+        }
+        let (t0, t1) = c.params();
+        let angle = |t: f64| {
+            let p = c.carrier().eval(t);
+            p.y.atan2(p.x)
+        };
+        let rising = {
+            let (p, d) = (c.carrier().eval(t0), c.carrier().deriv(t0));
+            p.x * d.y - p.y * d.x > 0.0
+        };
+        let from = angle(if rising { t0 } else { t1 });
+        let covers = (turn - from).rem_euclid(2.0 * PI) < (t1 - t0).abs();
+        if c.carrier().eval(t0).z > z && covers {
+            for he in [edge.he_plus, edge.he_minus] {
+                *over.entry(body.face_of_half_edge(he).unwrap()).or_insert(0) += 1;
+            }
+        }
+    }
+    let on_wall = |f| {
+        let surface = body.get_face(f).unwrap().surface;
+        matches!(body.get_surface(surface), Ok(Surface::Cylinder { .. }))
+    };
+    over.into_iter()
+        .filter(|&(f, n)| on_wall(f) && n % 2 == 1)
+        .count()
+}
+
+/// **A half rod and a rod on its wall unite into a body that is `Embedded`**,
+/// in both orders. Its walls are pieces of one cylinder, and at a corner of
+/// the kept wall two of them share the rim's arc and a ruling, which no one
+/// plane holds and off which neither's carrier is any use. That the body is
+/// valid is read apart from the question: one wall, and one alone, lies over
+/// each cell of the cylinder that the members' rims and rulings cut, and none
+/// over the missing half. Red if a pair near two shared edges is asked near
+/// both alone (`injective::parted_at_one_edge`).
+#[test]
+fn a_half_rod_and_a_rod_on_its_wall_are_embedded() {
+    let tol = Tol::witness();
+    let (half, rod) = half_rod_and_rod();
+    // Each cell's middle turn, between the seams at 0, SPIN, π and π + SPIN.
+    let turns = [
+        0.5 * SPIN,
+        0.5 * (SPIN + PI),
+        PI + 0.5 * SPIN,
+        1.5 * PI + 0.5 * SPIN,
+    ];
+    for (op, res) in [
+        ("rod ∪ half", topo::union(&rod, &half, tol)),
+        ("half ∪ rod", topo::union(&half, &rod, tol)),
+    ] {
+        let Ok(BooleanResult::Body(bb)) = res else {
+            panic!("{op}: builds: {res:?}");
+        };
+        for turn in turns {
+            for z in [0.5, 1.5, 2.5] {
+                let want = usize::from(z > 1.0 || turn < PI);
+                let got = walls_over(&bb.body, turn, z);
+                assert_eq!(got, want, "{op}: walls over the cell at ({turn}, {z})");
+            }
+        }
+        let of = bb.body.geometric();
+        let solids: Vec<_> = of.body().solids().map(|(k, _)| k).collect();
+        let &[solid] = solids.as_slice() else {
+            panic!("{op}: one solid, not {}", solids.len());
+        };
+        let faces = of.body().faces_of_solid(solid).unwrap();
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        };
+        let verdict = embedded(&of, faces, geom_core::Band::linear(tol).unwrap(), budgets).verdict;
+        assert!(matches!(verdict, Embedding::Embedded), "{op}: {verdict:?}");
+    }
+}
+
 /// **A half rod's rim across a rod's wall moves with the half rod's
 /// flat face.** The half rod `y ≥ 0` on `z ∈ [0, 2]` and a coaxial rod
 /// of the same radius on `z ∈ [1, 3]`, turned `1.3` rad so its seam
@@ -678,25 +797,7 @@ fn holds(kinds: &[(CurveKind, Point3<f64>)], kind: CurveKind) -> bool {
 #[test]
 fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
     let tol = Tol::witness();
-    let under = finished(
-        "the half-space under y = 0",
-        brick::<f64>((-50.0, 50.0), (-50.0, 0.0), (-50.0, 50.0), tol),
-        tol,
-    );
-    let half = match topo::subtract(&rod_z(0.0, 2.0), &under, tol) {
-        Ok(BooleanResult::Body(b)) => b.body,
-        other => panic!("the half rod builds: {other:?}"),
-    };
-    let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), 1.3);
-    let rod = finished(
-        "the rod",
-        topo::transform_rigid(
-            &rod_z(1.0, 2.0),
-            &geom_core::test_support::rigid(&spin, tol),
-        )
-        .unwrap(),
-        tol,
-    );
+    let (half, rod) = half_rod_and_rod();
     for (op, res, rulings, moves) in [
         ("rod ∪ half", topo::union(&rod, &half, tol), 0, true),
         ("half ∪ rod", topo::union(&half, &rod, tol), 2, false),
@@ -805,10 +906,10 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// level of one on the other has no definite sign across that stretch,
 /// and the coplanar ellipse reading's walk can cut it nowhere definite.
 /// At 30 that meeting is in band: the walk's side reading lands in the
-/// gap (`curve_pair_coplanar_sub_side`), and every op refuses
+/// gap (`geom_brep::EdgePairPose::CoplanarSubSide`), and every op refuses
 /// `CurvedPierceEscalated` on the meeting, at the ruling and the face,
 /// its text naming the meeting and its lever. At 80 the three with the
-/// first rod first escalate on the sector reading's `conic_bend` first,
+/// first rod first escalate on the sector reading's `geom_brep::ConicBendRead::Bend` first,
 /// and the other three keep the `CurvedPierceUnsupported` frontier: the
 /// walk's clear reading decides zero there, a decided reading the band
 /// does not cut, which is the frontier's and not an escalation. At ε
@@ -816,8 +917,8 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// rims' level at a point of the first `1.5525e-12` from the second, the
 /// in-plane distance the stored numbers state there, inside the band. At 200
 /// the ops escalate in band too, the first rod first on a vertex's side
-/// of a face (`bool_vertex_face_side`), the second on the meeting, the
-/// transverse arm's swing (`curve_pair_pose_swing`). None reads the
+/// of a face (`topo::ReduceRead::VertexFaceSide`), the second on the meeting, the
+/// transverse arm's swing (`geom_brep::EdgePairPose::Swing`). None reads the
 /// rims' crossings away.
 ///
 /// **At a coarse ε the one-curve poses refuse `CurvedPierceUnsupported`
@@ -836,7 +937,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// sector reading, on the same meter: the seam ruling lies on the other rod's
 /// wall, the interior question reads its meetings with that wall's rim
 /// (`boolean::carrier_cross`), and the line × ellipse pose's basin meter
-/// (`curve_pair_pose_basin`) decides negative, so the crossing is unread
+/// (`geom_brep::EdgePairPose::Basin`) decides negative, so the crossing is unread
 /// and the pierce keeps the frontier. Every one of the coarse ε's pierce
 /// refusals here is that meter. The rest of the table holds at
 /// every ε.
@@ -902,11 +1003,15 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 };
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
                 match (k as u32, first) {
-                    (80, true) => escalated(&res, coincidence(Coincide::SectorSide), "conic_bend"),
+                    (80, true) => escalated(
+                        &res,
+                        coincidence(Coincide::SectorSide),
+                        geom_brep::ConicBendRead::Bend.key(),
+                    ),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
                     (80, false) if tol.eps() == 1e-12 => {
-                        meeting(&res, "curve_pair_coplanar_sub_side");
+                        meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key());
                     }
                     // The walk's clear reading decides zero there: main's frontier.
                     (80, false) => assert!(
@@ -916,10 +1021,10 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (200, true) => escalated(
                         &res,
                         coincidence(Coincide::VertexOnFace),
-                        "bool_vertex_face_side",
+                        topo::ReduceRead::VertexFaceSide.key(),
                     ),
-                    (200, false) => meeting(&res, "curve_pair_pose_swing"),
-                    _ => meeting(&res, "curve_pair_coplanar_sub_side"),
+                    (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.key()),
+                    _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key()),
                 }
             }
         }

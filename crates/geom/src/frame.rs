@@ -416,7 +416,12 @@ mod tests {
     #[test]
     fn a_motion_moves_a_frame_as_it_moves_the_points_the_frame_places() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let axis = UnitVec3::new(Vec3::new(1.0, 2.0, -0.5), "test", band).unwrap();
+        let axis = UnitVec3::new(
+            Vec3::new(1.0, 2.0, -0.5),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let m =
             RigidMotion::rotation_then_translation(axis, 0.7, Vec3::new(0.3, -0.2, 1.1)).unwrap();
         let f = tilted();
@@ -464,7 +469,8 @@ mod tests {
             let mut frame = tilted();
             for depth in 0..64 {
                 let axis = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
-                let axis = UnitVec3::new(axis, "test_chain_axis", band).unwrap();
+                let axis =
+                    UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band).unwrap();
                 let turn = RigidMotion::rotation(axis, 6.0 * next()).unwrap();
                 frame = frame.moved(&turn);
                 let (d_axis, d_seam) = frame.rounding();
@@ -514,8 +520,8 @@ mod tests {
     /// widened box: a wider box still holds the rotation, so widening is
     /// a question of width, not of soundness, and not this check's.
     fn can_hold_a_rotation(f: &Frame<geom_core::Interval>) -> bool {
-        use geom_core::Bounds;
         use geom_core::exact::Expansion;
+        use geom_core::test_support::RawEnds as _;
         let ends = |x: geom_core::Interval| (x.lo(), x.hi());
         let value = |e: &Expansion| e.components().iter().sum::<f64>();
         // The exact least and greatest of `x·y` over the two brackets.

@@ -203,7 +203,7 @@ pub(super) fn members<T: topo::AtRestPolicy + Decide>(
 struct Walk<'a, P, T: topo::AtRestPolicy + Decide> {
     doc: &'a Doc<P>,
     ev: &'a Evaluation<T>,
-    binders: Binders,
+    binders: &'a Binders,
     /// The assertions that count each body, in document order: a copy's
     /// under the body it copies ([`Walk::copied`]).
     said: BTreeMap<At, Vec<Said>>,

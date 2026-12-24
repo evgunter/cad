@@ -15,7 +15,8 @@ use std::sync::Arc;
 use geom::carrier_speed::length_hi;
 use geom::{Curve3, PeriodicNurbs3};
 use geom_core::scalar_map::Included as _;
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real};
 
 /// How far over the stretch's length the bound may read: the pieces'
 /// speed sups, and at `Interval` a turn's two copies of one bracket.

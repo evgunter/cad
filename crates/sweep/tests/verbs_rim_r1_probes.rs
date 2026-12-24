@@ -427,7 +427,7 @@ fn a_passing_closed_rim_reaches_the_surgery_and_builds_its_annulus_band() {
 /// ε = 1e-6 band, while every kink small enough for that
 /// counterfactual makes the wall a near-degenerate cone (apex
 /// ~a/kink away) whose revolve chart residuals
-/// (`pcurve_map_residual`, `pcurve_loop_continuity`) land in the
+/// (`geom_brep::EnvelopeRead::MapResidual`, `topo::PcurveJointRead::Continuity`) land in the
 /// ε = 1e-12 band. The endpoint-chord regression tripwire this row
 /// carried lives instead in the R2 suite's
 /// `open_arcs_approaching_a_full_turn_do_not_collapse`, which pins

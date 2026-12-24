@@ -141,7 +141,10 @@ fn at_interval(
     )
     .ok()?;
     Some(read_of(found.meetings, |t| {
-        geom::bracket_mid((geom_core::Bounds::lo(t), geom_core::Bounds::hi(t)))
+        geom::bracket_mid((
+            geom_core::test_support::RawEnds::lo(t),
+            geom_core::test_support::RawEnds::hi(t),
+        ))
     }))
 }
 

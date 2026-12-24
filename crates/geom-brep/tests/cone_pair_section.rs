@@ -612,7 +612,7 @@ fn a_rod_grazing_the_cone_is_decided_tangent() {
     let tangency = section.tangency().expect("the graze is decided a tangency");
     assert_eq!(
         tangency.decision,
-        SectionDecision::Tangency("ruling_tangency")
+        SectionDecision::Tangency(geom_brep::RulingRead::Tangency.key())
     );
     assert_eq!(section.nodes().len(), 2, "a node at each crossing");
     for node in section.nodes() {
@@ -1044,12 +1044,12 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 Vec3::new(theta.sin(), 0.0, theta.cos()),
                 1.0,
             ),
-            "coc_axes_parallel",
+            geom_brep::SectionPoseRead::ConeCylinderParallel.key(),
         ),
         (
             "offset",
             cylinder(p(3.0 * zero, 0.0, 0.0), Vec3::unit_z(), 1.0),
-            "coc_coaxial",
+            geom_brep::SectionPoseRead::ConeCylinderCoaxial.key(),
         ),
     ];
     for (what, wall, predicate) in &rows {
@@ -1492,9 +1492,8 @@ fn the_degenerate_poses_refuse_typed() {
     assert!(matches!(
         read(&unit_cone(), &along, region()),
         Err(SectionError::Pinched {
-            predicate: "kc_generator_along_axis"
-        })
-    ));
+            predicate
+        }) if predicate == geom_brep::ConeDecision::GeneratorAlongAxis.key()));
 }
 
 /// The certificate's widest node cube at `extent`,
@@ -1704,13 +1703,13 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
         let section = match read(&unit_cone(), &partner, region()) {
             Ok(SectionRead::Built(section)) => section,
             // At ε 1e-12 the wall's sweep reads a meeting's side of the
-            // region's ball undecided (`ruling_cut_straddle`) before any
+            // region's ball undecided (`geom_brep::RulingRead::CutStraddle`) before any
             // march: the pose's limit, filed at
             // `work/sectcone/a-wall-near-the-critical-tilt-escalates-its-ruling-cut-at-the-finest-band.md`.
             Err(SectionError::Escalated(ref d))
                 if extent > 1.0
                     && band().zero() < 1e-10
-                    && d.predicate == Some("ruling_cut_straddle") =>
+                    && d.predicate == Some(geom_brep::RulingRead::CutStraddle.key()) =>
             {
                 continue;
             }
@@ -2156,7 +2155,7 @@ fn a_crossing_near_the_generator_is_carried_to_it() {
 /// inward normal by its own half-angle `0.2`, tangent to the unit cone
 /// at `(0, ½, ½)` from inside along `x`, in both orders
 /// ([`carried_either_way`]). At ε `1e-6` the sweep reads the crossing's
-/// ceiling in the escalation band (`ruling_tangency`, `1.3e-6` with the
+/// ceiling in the escalation band (`RulingRead::Tangency`, `1.3e-6` with the
 /// unit cone first) and the section escalates before any march, typed;
 /// the row
 /// pins that refusal there
@@ -2177,7 +2176,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
             assert!(
                 matches!(
                     &got,
-                    Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                    Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.key())
                 ),
                 "the narrow cone at the widest band: {got:?}"
             );
@@ -2193,7 +2192,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// by `1.3` about `(1, 1, 1)` and moved by `(0.2, 0.1, −0.3)`, in both
 /// orders ([`carried_either_way`]). At ε `1e-6` the sweep reads the
 /// crossing's ceiling in the escalation band, as unmoved, and escalates
-/// `ruling_tangency` before any march, typed
+/// `RulingRead::Tangency` before any march, typed
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`);
 /// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
@@ -2217,7 +2216,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
                 assert!(
                     matches!(
                         &got,
-                        Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                        Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.key())
                     ),
                     "the narrow cone under motion {i} at the widest band: {got:?}"
                 );
@@ -2513,9 +2512,8 @@ fn a_ball_tangent_beside_a_crossing_refuses_by_its_tangency() {
                 matches!(
                     read(a, b, region()),
                     Err(SectionError::Pinched {
-                        predicate: "kc_sphere_tangency"
-                    })
-                ),
+                        predicate
+                    }) if predicate == geom_brep::ConeDecision::SphereTangency.key()),
                 "{what}: refused by its tangency, got {:?}",
                 read(a, b, region()).map(|_| ())
             );
@@ -2619,9 +2617,8 @@ fn both_lines_zero_inside_a_nappe_refuses() {
             matches!(
                 read(a, b, region()),
                 Err(SectionError::Pinched {
-                    predicate: "kc_sphere_tangency"
-                })
-            ),
+                    predicate
+                }) if predicate == geom_brep::ConeDecision::SphereTangency.key()),
             "refused by its tangency: {:?}",
             read(a, b, region()).map(|_| ())
         );
@@ -2632,7 +2629,7 @@ fn both_lines_zero_inside_a_nappe_refuses() {
 /// from outside and from inside the cone: its centre `0.4` along the
 /// cone's normal from a generator point either way, the oracle's own
 /// construction. Each is one point with no carrier, at that generator
-/// point, decided on `kc_sphere_tangency`, and the door refuses it
+/// point, decided on `geom_brep::ConeDecision::SphereTangency`, and the door refuses it
 /// before any rung; the same ball moved `0.02` farther out reads clear
 /// and inward crosses. A pose that misses the closed form, or places
 /// the touch off the generator: red.
@@ -2646,7 +2643,7 @@ fn a_ball_touching_a_generator_is_decided_tangent() {
             let tangency = section.tangency().expect("decided a tangency");
             assert_eq!(
                 tangency.decision,
-                SectionDecision::Tangency("kc_sphere_tangency")
+                SectionDecision::Tangency(geom_brep::ConeDecision::SphereTangency.key())
             );
             let [point] = section.counted().unwrap() else {
                 panic!("one point: {:?}", section.counted())
@@ -2846,43 +2843,55 @@ fn cut_ends_meet_the_marchs_ends(
     carried: &CarriedSection<f64>,
     listed: &[geom_brep::SectionComponent<f64>],
 ) {
+    for (c, l) in carried.components().iter().zip(listed) {
+        cut_ends_meet_their_branchs_ends(what, (a, b), region, c, l);
+    }
+}
+
+/// [`cut_ends_meet_the_marchs_ends`] for one listed component `l` and its
+/// carried branch `c`.
+fn cut_ends_meet_their_branchs_ends(
+    what: &str,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    region: ExtentBall<f64>,
+    c: &geom_brep::CarriedComponent<f64>,
+    l: &geom_brep::SectionComponent<f64>,
+) {
     let off = |x: Point3<f64>| (x - region.center()).norm() - region.radius();
     let placed = 2.0 * band().escalate();
-    for (c, l) in carried.components().iter().zip(listed) {
-        let ends = l
-            .cut_ends
-            .unwrap_or_else(|| panic!("{what}: a component listed uncut"));
-        let (t0, t1) = c.span;
-        let got = [c.carrier.eval(t0), c.carrier.eval(t1)];
-        for g in got {
-            assert!(
-                off(g).abs() <= band().zero(),
-                "{what}: the march ends at {g:?}, {:e} off the ball's sphere",
-                off(g)
-            );
-        }
-        for e in ends {
-            assert!(
-                off(e).abs() <= placed,
-                "{what}: a cut end {e:?} {:e} off the ball's sphere",
-                off(e)
-            );
-            let g = *got
-                .iter()
-                .min_by(|x, y| (**x - e).norm().total_cmp(&(**y - e).norm()))
-                .unwrap();
-            let tangent = geom_brep::implicit_gradient(a, e)
-                .cross(geom_brep::implicit_gradient(b, e))
-                .normalize();
-            let cos = tangent.dot((e - region.center()).normalize()).abs();
-            let gap = (g - e).norm();
-            let bound = (placed + band().zero()) / cos + band().zero();
-            assert!(
-                gap <= bound,
-                "{what}: a cut end {e:?} {gap:e} off the march's ends, over {bound:e} \
-                 (the ball's sphere met at a cosine of {cos})"
-            );
-        }
+    let ends = l
+        .cut_ends
+        .unwrap_or_else(|| panic!("{what}: a component listed uncut"));
+    let (t0, t1) = c.span;
+    let got = [c.carrier.eval(t0), c.carrier.eval(t1)];
+    for g in got {
+        assert!(
+            off(g).abs() <= band().zero(),
+            "{what}: the march ends at {g:?}, {:e} off the ball's sphere",
+            off(g)
+        );
+    }
+    for e in ends {
+        assert!(
+            off(e).abs() <= placed,
+            "{what}: a cut end {e:?} {:e} off the ball's sphere",
+            off(e)
+        );
+        let g = *got
+            .iter()
+            .min_by(|x, y| (**x - e).norm().total_cmp(&(**y - e).norm()))
+            .unwrap();
+        let tangent = geom_brep::implicit_gradient(a, e)
+            .cross(geom_brep::implicit_gradient(b, e))
+            .normalize();
+        let cos = tangent.dot((e - region.center()).normalize()).abs();
+        let gap = (g - e).norm();
+        let bound = (placed + band().zero()) / cos + band().zero();
+        assert!(
+            gap <= bound,
+            "{what}: a cut end {e:?} {gap:e} off the march's ends, over {bound:e} \
+             (the ball's sphere met at a cosine of {cos})"
+        );
     }
 }
 
@@ -2998,6 +3007,241 @@ fn a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely() {
             cut_ends_meet_the_marchs_ends(&what, (a, b), *region, &carried, listed);
         }
     }
+}
+
+/// **How a pose by a grazing crossing ends**, read whole: `"carried"`
+/// where the carry answers and every check of it holds
+/// ([`carried_on_both`], and each cut component's cut ends within
+/// [`cut_ends_meet_the_marchs_ends`]'s bound of its own branch's ends,
+/// so a cut end read on the arc across the stretch outside the ball,
+/// `0.025` m and more away, is red there); `"read in band"` where the
+/// section's read escalates, `"open end in band"` where the march's open
+/// end does (`BranchOpenEnd`), `"cut ends on two arcs"` where the carry
+/// refuses naming them (`CutEndsOnTwoArcs`); and otherwise the error read
+/// whole, which no pinned outcome is: a desync among it. A carried pose
+/// says how many cut ends lie on another arc, and how many arcs have both
+/// theirs on one other arc, as the carry reads a point on an arc: the
+/// ties it met ([`graze_ties`]).
+fn graze_outcome(
+    what: &str,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    region: ExtentBall<f64>,
+) -> String {
+    let section = match read(a, b, region) {
+        Ok(SectionRead::Built(section)) => section,
+        Err(SectionError::Escalated(_)) => return "read in band".into(),
+        other => return format!("{what}: {other:?}"),
+    };
+    let listed = section.counted().unwrap();
+    match section.carry(Some(SsiLane::marched()), band()) {
+        Ok(_) => {
+            let carried = carried_on_both(what, &section);
+            for (c, l) in carried.components().iter().zip(listed) {
+                if l.cut_ends.is_some() {
+                    cut_ends_meet_their_branchs_ends(what, (a, b), region, c, l);
+                }
+            }
+            match graze_ties(&carried, listed) {
+                (0, _) => "carried".into(),
+                (ends, 0) => format!("carried, {ends} cut ends by another arc"),
+                (ends, both) => {
+                    format!("carried, {ends} cut ends by another arc, {both} arcs at both")
+                }
+            }
+        }
+        Err(CarryError::Refused(CarryRefusal::March(SsiError::Escalated {
+            decision: ssi::TraceDecision::BranchOpenEnd,
+            ..
+        }))) => "open end in band".into(),
+        Err(CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs { .. })) => {
+            "cut ends on two arcs".into()
+        }
+        Err(e) => format!("{what}: {e:?}"),
+    }
+}
+
+/// **The ties the carry met**, read as it reads them
+/// ([`geom_brep::CarriedComponent::holds`]: within a branch's pad and in
+/// its tube's pieces, on the marched branches alone): how many cut ends
+/// lie on another marched branch than their own, and how many cut
+/// components have both their cut ends on one other, which only the
+/// witness tells apart (`PairSection::ended_by`).
+fn graze_ties(
+    carried: &CarriedSection<f64>,
+    listed: &[geom_brep::SectionComponent<f64>],
+) -> (usize, usize) {
+    let comps = carried.components();
+    let marched: Vec<usize> = (0..listed.len())
+        .filter(|&j| matches!(listed[j].carrier, ClassCarrier::General))
+        .collect();
+    let on = |j: usize, e: Point3<f64>| comps[j].holds(e, band()).unwrap();
+    let (mut ends, mut both) = (0, 0);
+    for (k, l) in listed.iter().enumerate() {
+        let Some(cut) = l.cut_ends else { continue };
+        let others = || marched.iter().copied().filter(move |&j| j != k);
+        ends += cut.iter().filter(|&&e| others().any(|j| on(j, e))).count();
+        both += usize::from(others().any(|j| cut.iter().all(|&e| on(j, e))));
+    }
+    (ends, both)
+}
+
+/// **A cut end by a grazing crossing is read on its own arc, or the
+/// pose refuses typed, never desyncs**, both ways round: the ball cuts
+/// the section just inside a farthest point of a loop from its centre,
+/// so the loop leaves the ball over a short stretch and the two arcs
+/// either side end within each other's pads (the item's pose: the
+/// stretch's ends `0.025` m apart, the arcs' pads `0.049` m; the narrow
+/// cone about its second loop, `0.026` m and `0.22` m; local, this box,
+/// ε `1e-9`). The item's pose and its neighbours
+/// (the rod's bite over balls about `(0, 1.3, 1)` of radius `0.86` to
+/// `0.88288`, `0.8829` holding the loop whole), where both cut ends of
+/// each arc lie on the other arc and the witness decides; the same bite
+/// moved rigidly twice, and over a ball about `(0, 1.1, 1)`; at ε `1e-6`
+/// only radius `0.8822` and the ball about `(0, 1.1, 1)` carry such a tie
+/// (`BOTH`), so they alone pin there which arc the witness reads; the
+/// bite about `(0.15, 1.2, 1.1)`, an
+/// oblique rod and two cones (the narrow cone about each of its loops,
+/// and a tilted cone), where one cut end of an arc is tied and the other
+/// decides; and a ball's bite, whose section is read over the sphere's
+/// own ball, which the region does not cut. Pinned per ε, read whole;
+/// those carried are checked against both surfaces and each cut end
+/// against its own branch's end ([`graze_outcome`]). Main desynced on
+/// every tied pose (`a listed cut end lies on two of the march's
+/// branches`).
+#[test]
+fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
+    let rod = (p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
+    let bite = || cylinder(rod.0, rod.1, rod.2);
+    let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
+    // The outcomes pinned at ε `1e-6`, `1e-9` and `1e-12`, the same in
+    // both orders (local, this box, every pose both ways round). `ONE` and
+    // `BOTH` count the ties the carry met ([`graze_ties`]).
+    const CARRIED: &str = "carried";
+    const ONE: &str = "carried, 2 cut ends by another arc";
+    const BOTH: &str = "carried, 4 cut ends by another arc, 2 arcs at both";
+    const READ: &str = "read in band";
+    const OPEN: &str = "open end in band";
+    /// What, the cone and its partner, the region, and the outcomes
+    /// pinned.
+    type Pose = (
+        String,
+        [Surface<f64>; 2],
+        ExtentBall<f64>,
+        [&'static str; 3],
+    );
+    let mut poses: Vec<Pose> = Vec::new();
+    for (r, pinned) in [
+        (0.86, [READ, CARRIED, READ]),
+        (0.88, [OPEN, CARRIED, CARRIED]),
+        (0.8822, [BOTH, BOTH, BOTH]),
+        (0.8825, [OPEN, BOTH, BOTH]),
+        (0.88279, [READ, BOTH, BOTH]),
+        (0.88288, [READ, BOTH, BOTH]),
+        (0.8829, [READ, CARRIED, CARRIED]),
+    ] {
+        poses.push((
+            format!("the bite over the ball of radius {r} about (0, 1.3, 1)"),
+            [unit_cone(), bite()],
+            ExtentBall::fixture(rod.0, r),
+            pinned,
+        ));
+    }
+    for (i, m) in [
+        Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
+        Motion::new([0.2, -1.0, 0.4], 2.4, [-0.3, 0.5, 0.1]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        poses.push((
+            format!("the bite over the ball of radius 0.88279 under motion {i}"),
+            m.pose(rod),
+            ExtentBall::fixture(m.point(rod.0), 0.88279),
+            [READ, BOTH, BOTH],
+        ));
+    }
+    for (what, partner, centre, r, pinned) in [
+        (
+            "the bite about (0, 1.1, 1)",
+            bite(),
+            p(0.0, 1.1, 1.0),
+            0.8513,
+            [BOTH, BOTH, BOTH],
+        ),
+        (
+            "the bite about (0.15, 1.2, 1.1)",
+            bite(),
+            p(0.15, 1.2, 1.1),
+            0.6871,
+            [ONE, ONE, ONE],
+        ),
+        (
+            "an oblique rod",
+            cylinder(p(0.1, 1.25, 1.05), Vec3::new(1.0, 0.25, -0.15), 0.42),
+            p(0.05, 1.2, 1.0),
+            0.69579,
+            [READ, ONE, ONE],
+        ),
+        (
+            "the narrow cone about its first loop",
+            narrow.clone(),
+            p(-1.80, 0.02, 1.88),
+            0.85525,
+            [READ, ONE, ONE],
+        ),
+        (
+            "the narrow cone over the ball reaching its second loop",
+            narrow.clone(),
+            p(-1.80, 0.02, 1.88),
+            2.82647,
+            [READ, ONE, ONE],
+        ),
+        (
+            "the narrow cone about its second loop",
+            narrow,
+            p(2.10, 0.03, 2.37),
+            2.01345,
+            [READ, ONE, ONE],
+        ),
+        (
+            "a tilted cone",
+            cone_about(p(0.4, 1.6, 3.0), Vec3::new(0.2, -0.3, -1.0), 0.35),
+            p(0.58, 0.72, 1.07),
+            1.22082,
+            [READ, ONE, ONE],
+        ),
+        (
+            "a ball's bite",
+            sphere(p(1.0, 0.0, 1.5), 0.5),
+            p(0.9, 0.1, 1.4),
+            0.63753,
+            [CARRIED, CARRIED, CARRIED],
+        ),
+    ] {
+        poses.push((
+            what.to_owned(),
+            [unit_cone(), partner],
+            ExtentBall::fixture(centre, r),
+            pinned,
+        ));
+    }
+    let at = if band().zero() > 1e-7 {
+        0
+    } else if band().zero() > 1e-10 {
+        1
+    } else {
+        2
+    };
+    let (mut got, mut pinned) = (Vec::new(), Vec::new());
+    for (what, [k, partner], region, outcomes) in &poses {
+        for (order, pair) in [("", (k, partner)), (", the partner first", (partner, k))] {
+            let what = format!("{what}{order}");
+            got.push(format!("{what}: {}", graze_outcome(&what, pair, *region)));
+            pinned.push(format!("{what}: {}", outcomes[at]));
+        }
+    }
+    let pinned: Vec<&str> = pinned.iter().map(String::as_str).collect();
+    pin_moved("the grazing poses", got, &pinned);
 }
 
 /// **The value decides at `Interval` as it does at `f64`**, on certified
