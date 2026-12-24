@@ -217,6 +217,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("sector_apex_window", &BOOLEAN),
     ("sector_apex_window_straddle", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
+    ("spline_pair_shared_row", &BOOLEAN),
     // A point against a spline face's trim (`spline_trim`). Two doors
     // raise them: the boolean's spline arm (`BooleanError`, through
     // `ContainError::Escalated`) and the ring door

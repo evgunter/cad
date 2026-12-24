@@ -6,7 +6,8 @@
 //!   chart ([`geom_brep::is_side_row`]), and which runs along a side of
 //!   the other wall too, over the whole of it or part. Each face's edges
 //!   are asked: a side two solids share may be an edge of either, or part
-//!   of it one's and part the other's, as where a wall was cut across.
+//!   of it one's and part the other's, as where a wall was cut across. An
+//!   edge that both have is one row.
 //!   The other wall's image is the topology's where it has one: across
 //!   the edge stands a face that the operation settled one carrier with
 //!   the other face, so the edge's image there is a row of that carrier.
@@ -32,8 +33,9 @@
 
 use geom::Surface;
 use geom_brep::KnownPair;
+use geom_brep::ssi::ChartSide;
 use geom_core::k_stats::{Magnitude, decide_magnitude};
-use geom_core::{Band, Decide, Margin};
+use geom_core::{Band, Decide, Margin, Point3};
 
 use super::Operand;
 use crate::BooleanError;
@@ -67,16 +69,37 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
             Operand::B => (f, across),
         })
     };
+    // Each found row's side of `G`'s chart, with its curve's ends.
+    let mut found: Vec<(ChartSide, [Point3<T>; 2])> = Vec::new();
     let mut from = |x: Operand, (body, face, own): (&Body<T>, FaceKey, &Surface<T>), other| {
         for (he, image) in images(body, face, band) {
-            let Some([on_own, on_other]) =
-                shared_row((body, he), (own, &image), other, |n| settled(x, n), band).map_err(
-                    |error| BooleanError::KnownRowUncertified {
-                        face,
-                        half_edge: he,
-                        error,
-                    },
-                )?
+            let Ok((carrier, t0, t1)) = crate::pcurves::half_edge_carrier(body, he) else {
+                continue;
+            };
+            let ends = [carrier.eval(t0), carrier.eval(t1)];
+            // An edge both faces have is one row, found from `F`'s.
+            if x == Operand::B
+                && geom_brep::side_row(own, image.pcurve()).is_some_and(|side| {
+                    found
+                        .iter()
+                        .any(|row| row.0 == side && one_run(ends, row.1, band))
+                })
+            {
+                continue;
+            }
+            let Some([on_own, on_other]) = shared_row(
+                (body, he),
+                (&carrier, (t0, t1)),
+                (own, &image),
+                other,
+                |n| settled(x, n),
+                band,
+            )
+            .map_err(|error| BooleanError::KnownRowUncertified {
+                face,
+                half_edge: he,
+                error,
+            })?
             else {
                 continue;
             };
@@ -84,6 +107,9 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
                 Operand::A => [on_own, on_other],
                 Operand::B => [on_other, on_own],
             };
+            if let Some(side) = geom_brep::side_row(sg, images[1].pcurve()) {
+                found.push((side, ends));
+            }
             known.rows.push(geom_brep::KnownRow { images });
         }
         Ok::<(), BooleanError>(())
@@ -112,7 +138,20 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
     Ok(known)
 }
 
-/// **`he`'s edge as a row of its own wall and of `other`'s**, each image
+/// Whether two edges along one side of a chart are one run of it: their
+/// ends meet, either way round. A gap that is not decided zero leaves them
+/// two rows, each read for itself.
+fn one_run<T: Decide>(p: [Point3<T>; 2], q: [Point3<T>; 2], band: Band) -> bool {
+    let meet = |p: Point3<T>, q: Point3<T>| {
+        matches!(
+            decide_magnitude("spline_pair_shared_row", Margin::norm3(p - q), band),
+            Ok(Magnitude::Zero)
+        )
+    };
+    (meet(p[0], q[0]) && meet(p[1], q[1])) || (meet(p[0], q[1]) && meet(p[1], q[0]))
+}
+
+/// **`he`'s edge, `carrier` over `span`, as a row of its own wall and of `other`'s**, each image
 /// certified on its wall: `None` where its `image` is no row on a side of
 /// `own`'s chart, or nothing shows it along a side of `other`'s. `settled`
 /// says whether a face of `he`'s body lies on `other`'s carrier.
@@ -122,6 +161,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
 /// The certificate's refusal of a picked row on either wall.
 fn shared_row<T: Decide + AtRestPolicy>(
     (body, he): (&Body<T>, HalfEdgeKey),
+    (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     (own, image): (&Surface<T>, &geom_brep::ChartImage<T>),
     other: &Surface<T>,
     settled: impl Fn(FaceKey) -> bool,
@@ -130,11 +170,8 @@ fn shared_row<T: Decide + AtRestPolicy>(
     if !geom_brep::is_side_row(own, image.pcurve()) {
         return Ok(None);
     }
-    let Ok((carrier, t0, t1)) = crate::pcurves::half_edge_carrier(body, he) else {
-        return Ok(None);
-    };
     let certify = |wall: &Surface<T>, image: &geom_brep::ChartImage<T>| {
-        geom_brep::certify_side_row(wall, image, (&carrier, (t0, t1)), band)
+        geom_brep::certify_side_row(wall, image, (carrier, (t0, t1)), band)
     };
     // The edge's image on the face across it, offered on `other`'s chart:
     // the two charts of one carrier may differ, and the certificate says.
@@ -149,7 +186,7 @@ fn shared_row<T: Decide + AtRestPolicy>(
         });
     let on_other = match across {
         Some(cache) => cache,
-        None => match crate::pcurves::side_image_of(&carrier, (t0, t1), other, band) {
+        None => match crate::pcurves::side_image_of(carrier, (t0, t1), other, band) {
             Some(pcurve) => certify(other, &geom_brep::ChartImage::Image { pcurve, t0, t1 })?,
             None => return Ok(None),
         },
