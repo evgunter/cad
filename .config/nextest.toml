@@ -52,6 +52,19 @@ failure-output = "immediate-final"
 #   2.31 s  editor-core::all review_10194::review_no_door_panics_on_a_read_whose_body_is_gone
 #   1.80 s  viewer::all review_10194::review_each_door_answers_over_a_stranded_source
 #   0.38 s  viewer::all review_10194::driven::review_no_surface_says_an_unnamed_variable
+# Lofts split by a plane across their spline walls, both halves meshed and measured
+# (this box, numeric crates at opt 1, alone), and one through the verb:
+#   1.41 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls
+#   4.67 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_along_is_two_halves
+#   4.63 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_on_a_lean_is_two_halves
+#   2.84 s  sweep::all a_plane_splits_a_loft::two_frusta_cut_across_along_and_at_their_ring_are_two_halves
+#   9.27 s  sweep::all a_plane_splits_a_loft::a_round_loft_cut_across_is_two_halves
+#   7.20 s  sweep::all a_plane_splits_a_loft::a_round_loft_cut_along_is_two_halves
+#  10.41 s  sweep::all a_plane_splits_a_loft::a_hollow_loft_cut_across_and_along_is_two_halves
+#   8.55 s  sweep::all a_plane_splits_a_loft::a_twisted_loft_cut_across_and_along_is_two_halves
+#   4.13 s  sweep::all a_plane_splits_a_loft::the_cuts_that_refuse_do_so_by_name
+#   0.46 s  sweep::all a_plane_splits_a_loft::a_section_query_across_a_spline_wall_names_the_edge_it_cannot_state
+#   3 s     verbs::all run_door::the_split_dispatch_cuts_a_lofts_spline_walls
 # Three lofts built as a mismatch refusal advises (this box, dev, alone):
 #    1.6 s  sweep::all a_loft_says_what_its_sections_differ_in::the_advised_points_build_a_loft_that_does_not_twist
 # The document's side of the same: pairs of outlines lofted, refused and as advised (this box, dev, four at a time):
@@ -2783,6 +2796,8 @@ failure-output = "immediate-final"
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls) | test(=a_plane_splits_a_loft::a_barrel_cut_along_is_two_halves) | test(=a_plane_splits_a_loft::a_barrel_cut_on_a_lean_is_two_halves) | test(=a_plane_splits_a_loft::two_frusta_cut_across_along_and_at_their_ring_are_two_halves) | test(=a_plane_splits_a_loft::a_round_loft_cut_across_is_two_halves) | test(=a_plane_splits_a_loft::a_round_loft_cut_along_is_two_halves) | test(=a_plane_splits_a_loft::a_hollow_loft_cut_across_and_along_is_two_halves) | test(=a_plane_splits_a_loft::a_twisted_loft_cut_across_and_along_is_two_halves) | test(=a_plane_splits_a_loft::the_cuts_that_refuse_do_so_by_name) | test(=a_plane_splits_a_loft::a_section_query_across_a_spline_wall_names_the_edge_it_cannot_state))) |
+  (binary_id(verbs::all) & test(=run_door::the_split_dispatch_cuts_a_lofts_spline_walls)) |
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |

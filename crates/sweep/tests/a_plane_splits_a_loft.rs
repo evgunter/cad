@@ -245,7 +245,7 @@ const TWISTED: Loft = Loft {
 };
 
 /// The bits of every spline wall's control net, and of every spline edge's
-/// control points, of `body`.
+/// control points whichever way it runs, of `body`.
 fn splines(body: &AtRestBody<f64>) -> [BTreeSet<Vec<[u64; 3]>>; 2] {
     let bits = |points: &[Point3<f64>]| -> Vec<[u64; 3]> {
         points
@@ -268,7 +268,11 @@ fn splines(body: &AtRestBody<f64>) -> [BTreeSet<Vec<[u64; 3]>>; 2] {
                 .and_then(topo::CurveGeom::certified)?
                 .carrier()
             {
-                geom::Curve3::Nurbs(c) => Some(bits(c.control())),
+                geom::Curve3::Nurbs(c) => {
+                    let forward = bits(c.control());
+                    let backward = forward.iter().rev().copied().collect();
+                    Some(forward.min(backward))
+                }
                 _ => None,
             }
         })
