@@ -5,6 +5,6 @@ title: At the least tolerance an arc of radius past 110 m extrudes upright and r
 status: open
 opened: 2026-12-24
 priority: P3
-cost: S
+cost: E
 ---
 
