@@ -266,7 +266,7 @@ fn a_parameter_in_a_closed_spans_gap_is_past_one_end_in_every_lane() {
             let t0 = -1.0 + 0.037 * f64::from(i);
             let t1 = t0 + 0.3 + 0.083 * f64::from(i);
             for part in [0.02, 0.4, 0.5, 0.6, 0.98] {
-                let top = Span::new(&carrier, (t0, t1)).speeds().1.get();
+                let top = Span::new(&carrier, (t0, t1)).speed_sup().get();
                 let at = [t0, t1, t1 + part * (t0 + TAU - t1)];
                 let (nearer, log) = read(&carrier, top, at);
                 assert!(nearer, "{at:?}: not metered to the nearer end");
@@ -684,6 +684,49 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
     }
 }
 
+/// **A point off a circle is off an arc of it with no side read**, one
+/// opposite the arc's middle included: there [`Span::foot`]'s copy ties
+/// ([`geom_core::period::Period::near`]), and no reading after it names
+/// the copy. Red where a side is read before the carrier.
+#[cfg(feature = "probe")]
+#[test]
+fn a_point_off_a_circle_is_off_an_arc_with_no_side_read() {
+    use geom_core::Real;
+    use geom_core::decision::Decision;
+    use geom_core::k_stats::{self, Probe};
+    use geom_core::period::PeriodRow;
+    let p = Probe::from_f64;
+    let c = Curve3::circle(
+        Point3::new(p(0.0), p(0.0), p(0.0)),
+        Vec3::new(p(0.0), p(0.0), p(1.0)),
+        geom_core::Size::fixture(p(2.0)),
+        Vec3::new(p(1.0), p(0.0), p(0.0)),
+    );
+    // The middle is 0, and `atan2` gives its antipode as π to the bit.
+    let span = Span::new(&c, (p(-1.0), p(1.0)));
+    for (at, ties) in [
+        ((-2.0, 0.0), true),
+        ((0.0, 2.0), false),
+        ((2.0, 0.0), false),
+    ] {
+        let q = Point3::new(p(at.0), p(at.1), p(0.5));
+        k_stats::start_recording();
+        let got = span.read(q, p(0.0), band());
+        let samples = k_stats::take_samples();
+        assert!(matches!(got, Ok(super::Reading::Off)), "{at:?}: {got:?}");
+        let on_a_mark = samples
+            .iter()
+            .any(|s| PeriodRow::of(s.predicate) == Some(PeriodRow::NearMark) && s.margin == 0.0);
+        assert_eq!(on_a_mark, ties, "{at:?}: the copy ties at the antipode");
+        let sides: Vec<_> = samples
+            .iter()
+            .filter_map(|s| super::SpanRead::of(s.predicate))
+            .filter(|&read| read != super::SpanRead::EndChord)
+            .collect();
+        assert!(sides.is_empty(), "{at:?}: a side was read: {sides:?}");
+    }
+}
+
 /// **On an arc, a refused member's window is its stretch of the arc**:
 /// half of the circle and of the ellipse, each against a point standing
 /// half an escalation off the carrier, out from its centre, beside a
@@ -703,7 +746,7 @@ fn a_refused_members_window_on_an_arc_is_its_stretch() {
         ("ellipse", ellipse(), Point3::origin()),
     ] {
         let span = Span::new(&carrier, (0.0, PI));
-        let slowest = span.speeds().0.get();
+        let slowest = span.speed_inf().get();
         for at in [0.4, 1.3, 2.9] {
             let p = carrier.eval(at);
             let q = p + (p - centre).normalize() * (0.5 * esc);
@@ -950,7 +993,7 @@ fn a_window_the_walk_cannot_place_is_the_whole_span() {
             .unwrap(),
         ))
     };
-    let greatest = |c: &Curve3<f64>| geom::carrier_speed::speed_range(c).1.get();
+    let greatest = |c: &Curve3<f64>| geom::carrier_speed::speed_sup(c).get();
     let loose = spline(
         [
             Point3::new(0.0, 0.0, 0.0),
@@ -2357,7 +2400,13 @@ fn a_span_no_walk_can_read_says_so_on_the_record() {
     let span = Span::new(&c, (0.0, 1.0)).endless();
     let (got, log) = lane_log(|| span.read(Point3::new(2.0, 0.0, 0.0), 0.5, band()));
     assert!(got.is_err(), "{got:?}");
-    assert_eq!(log, [format!("{}:Zero", SpanRead::Unwalked.key())]);
+    assert_eq!(
+        log,
+        [format!(
+            "{}:Zero",
+            geom_core::k_stats::DoorRead::Unanswered.key()
+        )]
+    );
 }
 
 /// **A piece the walk only keeps puts no point inside** ([`Span::place`]):
@@ -2539,7 +2588,7 @@ fn a_parameter_at_a_closed_spans_end_reads_alike_in_both_lanes() {
         ] {
             let span = Span::new(&c, (t0, t1));
             let ispan = Span::new(&boxed, (k(t0), k(t1)));
-            let z = ZERO / span.speeds().1.get();
+            let z = ZERO / span.speed_sup().get();
             let at_ends = [(t0, 1.0, SpanEnd::Start), (t1, -1.0, SpanEnd::Stop)];
             for (end, inward, which) in at_ends {
                 let rows = [

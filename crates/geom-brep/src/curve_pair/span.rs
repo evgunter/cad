@@ -224,8 +224,6 @@ geom_core::decisions! {
         At,
         /// The parameter a point is read on at is a restart's.
         Restarted,
-        /// The question ended where a walk could not run.
-        Unwalked,
         /// The span is proved near a point.
         Near,
         /// The whole span stands off a point.
@@ -280,7 +278,7 @@ pub struct Span<'a, T: Real> {
     /// once, or the vertex a caller names ([`Span::joined`]).
     ends: (Point3<T>, Point3<T>),
     ended: bool,
-    lo: InfSpeed<T>,
+    /// The carrier's greatest speed.
     hi: SupSpeed<T>,
 }
 
@@ -802,26 +800,24 @@ enum Side {
 }
 
 impl<'a, T: Decide> Span<'a, T> {
-    /// The span of `carrier` over `(t0, t1)`, its rate bounds
-    /// ([`geom::carrier_speed::speed_range`]) and its end points read
+    /// The span of `carrier` over `(t0, t1)`, its greatest speed
+    /// ([`geom::carrier_speed::speed_sup`]) and its end points read
     /// once.
     pub fn new(carrier: &'a Curve3<T>, (t0, t1): (T, T)) -> Self {
-        let (lo, hi) = geom::carrier_speed::speed_range(carrier);
         Self {
             carrier,
             t0,
             t1,
             ends: (carrier.eval(t0), carrier.eval(t1)),
             ended: true,
-            lo,
-            hi,
+            hi: geom::carrier_speed::speed_sup(carrier),
         }
     }
 
     /// **The same span on its carrier run back**: `back` is a carrier whose
     /// point at `t` is this one's at `−t`. A span's parameters rise, so its
     /// start there is this span's stop, and its stop this span's start; the
-    /// rate bounds are this span's own.
+    /// greatest speed is this span's own.
     pub(super) fn run_back<'c>(&self, back: &'c Curve3<T>) -> Span<'c, T> {
         Span {
             carrier: back,
@@ -829,7 +825,6 @@ impl<'a, T: Decide> Span<'a, T> {
             t1: T::zero() - self.t0,
             ends: (self.ends.1, self.ends.0),
             ended: self.ended,
-            lo: self.lo,
             hi: self.hi,
         }
     }
@@ -942,7 +937,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// The gap is `t − t0` from the start and `t1 − t` from the stop, so it
     /// is positive inside the span and negative past that end. It is
     /// metered at a bound on the carrier's speed over the gap itself
-    /// ([`geom::carrier_speed::speed_between`]), never at the speed at `t`
+    /// ([`geom::carrier_speed::speed_inf_between`] and its twin above), never at the speed at `t`
     /// alone, which bounds no arc over the gap. Which bound is the reader's
     /// to name:
     /// - [`GapMeter::Clear`] meters at the inf: it under-reads the arc, so
@@ -987,16 +982,22 @@ impl<'a, T: Decide> Span<'a, T> {
                 (at, at - t)
             }
         };
-        let (inf, sup) = geom::carrier_speed::speed_between(self.carrier, t, at);
+        use geom::carrier_speed::{speed_inf_between, speed_sup_between};
         match meter {
-            GapMeter::Clear => Margin::metered(gap, inf),
-            GapMeter::Within => Margin::metered_sup(gap, sup),
+            GapMeter::Clear => Margin::metered(gap, speed_inf_between(self.carrier, t, at)),
+            GapMeter::Within => Margin::metered_sup(gap, speed_sup_between(self.carrier, t, at)),
         }
     }
 
-    /// The carrier's least and greatest speed.
-    pub fn speeds(&self) -> (InfSpeed<T>, SupSpeed<T>) {
-        (self.lo, self.hi)
+    /// The carrier's least speed, read when asked: few readers of a span
+    /// ask it, and on a spline it is a pass over the net of its own.
+    pub fn speed_inf(&self) -> InfSpeed<T> {
+        geom::carrier_speed::speed_inf(self.carrier)
+    }
+
+    /// The carrier's greatest speed.
+    pub fn speed_sup(&self) -> SupSpeed<T> {
+        self.hi
     }
 
     /// **Where on the span a meeting with a member can lie**: an
@@ -1253,7 +1254,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// so a box that proves it by another reading than its witness records
     /// alike. A refusal is the one `readings` gives, ranked by `refused`,
     /// and the record holds one escalation, `name`'s, on its margin, or
-    /// says that a walk could not run (`SpanRead::Unwalked`).
+    /// says that a walk could not run ([`k_stats::unanswered`]).
     fn asked<A: Answer, V: k_stats::Value, E>(
         name: SpanRead,
         readings: impl FnOnce() -> Result<Answered<A, V>, E>,
@@ -1263,12 +1264,6 @@ impl<'a, T: Decide> Span<'a, T> {
             refused(refusal)
                 .escalation()
                 .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
-        })
-        .map_err(|k_stats::Refused { refusal, escalated }| {
-            if !escalated {
-                k_stats::answered(SpanRead::Unwalked, Sign::Zero);
-            }
-            refusal
         })
     }
 

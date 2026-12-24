@@ -166,9 +166,6 @@ geom_core::decisions! {
         /// Beside [`Self::On`]: the foot is the one settled from the piece
         /// the walk kept.
         OnRestarted,
-        /// The question refused on a walk that cannot run, where no
-        /// reading's escalation says so.
-        Unwalked,
         /// Whether the carrier runs one way over a stretch, by its
         /// velocity's change against its speed.
         OneWay,
@@ -282,7 +279,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// [`CarrierRefusal`]: an escalation where neither decides, the lower
     /// bound in the band's zero and the gap past it straddling the band
     /// (`CarrierRead::Straddle` on the record), or a spline's walk that
-    /// cannot run, recorded as `CarrierRead::Unwalked` where no reading's
+    /// cannot run, recorded as ended unanswered ([`geom_core::k_stats::unanswered`]) where no reading's
     /// escalation is.
     pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal>
     where
@@ -357,7 +354,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             )),
             Unread::Unwalked(refusal) => {
                 if !escalated {
-                    geom_core::k_stats::answered(CarrierRead::Unwalked, Sign::Zero);
+                    geom_core::k_stats::unanswered();
                 }
                 refusal
             }
@@ -1463,7 +1460,7 @@ impl<T: Decide> Curve3<T> {
         band: Band,
         kept: impl FnOnce(PieceRead<T>) -> R,
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
-        let hi = crate::carrier_speed::speed_range(self).1;
+        let hi = crate::carrier_speed::speed_sup(self);
         if !geom_core::is_finite_length(hi.get())
             // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             || geom_core::k_stats::prove(CarrierRead::Speed, Margin::of(hi.get()))

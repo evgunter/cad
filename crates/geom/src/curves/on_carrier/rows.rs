@@ -1848,7 +1848,10 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
     );
     assert_eq!(
         verdicts,
-        [(CarrierRead::Unwalked.erased(), geom_core::Sign::Zero)]
+        [(
+            geom_core::k_stats::DoorRead::Unanswered.erased(),
+            geom_core::Sign::Zero
+        )]
     );
     assert!(escalations.is_empty(), "{escalations:?}");
 }

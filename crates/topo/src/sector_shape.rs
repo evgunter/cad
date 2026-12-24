@@ -180,7 +180,7 @@ fn ruling_chord<T: Decide>(
     angle: T,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Decided, geom_core::Indeterminate> {
+) -> Result<Decided, geom_core::Escalation<ApexSectorRead>> {
     let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
     arm.decide_levered_reading(
         (ApexSectorRead::Window, ApexSectorRead::WindowStraddle),
@@ -224,8 +224,7 @@ fn apex_shape<T: Decide>(
                     width,
                     band,
                     SizedPass::Positive,
-                )
-                .erased(),
+                ),
             ));
         }
         w
@@ -236,10 +235,10 @@ fn apex_shape<T: Decide>(
     })
 }
 
-fn straight(full_circle: bool, diag: geom_core::Indeterminate) -> SectorFault {
+fn straight(full_circle: bool, raised: geom_core::Escalation<ApexSectorRead>) -> SectorFault {
     SectorFault::Rung {
         rung: SectorRung::Straight { full_circle },
-        diag,
+        diag: raised.erased(),
     }
 }
 
@@ -377,14 +376,14 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
 ///
 /// # Errors
 ///
-/// A reading in the band, its diagnostics as read.
+/// A reading in the band, as read.
 pub(crate) fn tangent_extrema_inside<T: Decide>(
     n: Vec3<T>,
     (start, end): (Vec3<T>, Vec3<T>),
     partner: &crate::sector_face::ConeApex<T>,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Option<Vec3<T>>, geom_core::Indeterminate> {
+) -> Result<Option<Vec3<T>>, geom_core::Escalation<ApexSectorRead>> {
     let tilt = partner.axis().get() - n * partner.axis().get().dot(n);
     if arm.decide_levered(
         (
@@ -595,6 +594,12 @@ mod tests {
     /// this row while the ending table still reads `Negative`.
     #[test]
     fn a_straight_corner_offers_to_tighten_and_a_spike_does_not() {
+        // At the least ε the straight corner's offer is withheld (its
+        // ending says no tolerance decides it); the rung rows still run.
+        let tightens = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_straight_corner_offers_to_tighten_and_a_spike_does_not",
+        );
         // Arm just past the escalation band, so `sin θ` and `cos θ` at
         // 45° off either axis both land in band.
         let arm = 1.2 * band().escalate();
@@ -615,7 +620,7 @@ mod tests {
                 .to_string();
             assert_eq!(
                 text.contains("tighten the tolerance"),
-                offers,
+                offers && tightens,
                 "{theta_deg}°: {text}"
             );
         }
