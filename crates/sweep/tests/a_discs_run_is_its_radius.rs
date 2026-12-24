@@ -2,6 +2,7 @@
 //! an edge's class is read over): a face that the rim's whole circle bounds
 //! runs its radius, however many arcs the rim is cut in, and one that
 //! circle does not bound alone runs no further than its stations stand.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Curve3;
 use geom_brep::ReadAcross;
