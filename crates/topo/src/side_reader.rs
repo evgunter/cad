@@ -651,9 +651,11 @@ const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
 /// the side: a selection all of whose faces are cylinders or cones whose
 /// region cannot be read, or whose rays all grazed, met a limit, a
 /// corner or a wedge. A selection holding a face the ray test has no
-/// arm for ([`crate::solid_contain::ray_crosses`]: a spindle sheet's) casts no ray at all: every ray
-/// would fault on that face, whatever it aimed at, so the volume reads
-/// with it as the limit.
+/// arm for ([`crate::solid_contain::ray_crosses`]: a spindle sheet's), and
+/// reading every face for each ray, casts no ray at all: every ray would
+/// fault on that face, whatever it aimed at, so the volume reads with it
+/// as the limit. One that reads what is near casts them, and a ray that
+/// does not reach the face reads past it.
 /// An aimed ray read in band on two faces that do not meet refuses on
 /// its pair ([`SideUnread::InBand`]) without the volume: a pair in band
 /// is the answer. A pair is a gap in band
@@ -818,7 +820,8 @@ enum Kept<V> {
 /// the set-aside that leaves the volume to read alone: a face the ray test
 /// has no arm for faults every ray at `face_geo`, whatever it aims at,
 /// and a face whose geometry refuses refuses every ray that reaches it,
-/// so no ray is cast and that face is the limit.
+/// so no ray is cast and that face is the limit. Asked only of a selection
+/// that reads every face for each ray.
 fn resolve_every<T: geom_brep::ScalarLanes>(
     query: &mut QueryFaces<'_, '_, T>,
     sel: &SolidFaces<'_, T>,

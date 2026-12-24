@@ -203,7 +203,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
     for (face, _) in faces.iter() {
         for fe in body.proven_face(face).edges() {
             let (e, other) = (fe.edge, fe.across);
-            if meets.lines.contains(&e) || !seen.insert(e) {
+            if meets.whole.contains(&e) || !seen.insert(e) {
                 continue;
             }
             // A seam inside the face bounds nothing: no reading of it is
@@ -317,7 +317,7 @@ fn narrow<T: geom::StoresFoot>(
                 // A line edge between two crossed planes is read exactly
                 // ([`super::edge_meets`]), and one met is marked where it
                 // was met.
-                if fe.across == face || meets.lines.contains(&e) || met.iter().any(|w| w.edge == e)
+                if fe.across == face || meets.whole.contains(&e) || met.iter().any(|w| w.edge == e)
                 {
                     continue;
                 }

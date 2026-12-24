@@ -246,9 +246,10 @@ pub struct PlantedDegradation {
     pub face: FaceKey,
 }
 
-/// Internal candidate-generation knobs (private plumbing; the PUBLIC
-/// doors that can set anything non-default are `sweep-testing`-gated).
-/// Production entries always pass `SweepKnobs::default()`.
+/// How one direction of the sweep generates its candidates: the face
+/// boxes it starts at, and the suite's two failure injectors. Production
+/// passes [`SweepKnobs::over`], which sets the boxes alone; the public
+/// doors that can set the injectors are `sweep-testing`-gated.
 #[derive(Debug, Default, Clone, Copy)]
 pub(super) struct SweepKnobs<'b> {
     /// Pin (iii): plant this face's box empty.

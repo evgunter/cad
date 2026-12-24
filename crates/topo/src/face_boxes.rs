@@ -216,11 +216,10 @@ pub(crate) struct BodyBoxes<T: Real> {
     reach: Result<Cover<T>, FaceKey>,
 }
 
-impl<T: geom_brep::ScalarLanes> BodyBoxes<T> {
-    fn of(body: &Body<T>, band: Band) -> Self
-    where
-        T: Bounds,
-    {
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the box builder over a
+// body's faces, and the hull of their covers beside it
+impl<T: geom_brep::ScalarLanes + Bounds> BodyBoxes<T> {
+    fn of(body: &Body<T>, band: Band) -> Self {
         let mut coverless = None;
         let mut hull: Option<(Point3<T>, Point3<T>)> = None;
         let faces = FaceBoxes::reading(body, band, |face, cover| {
@@ -286,8 +285,15 @@ const FACES_ON_A_RAY: geom_core::k_stats::QuerySite = geom_core::k_stats::QueryS
 
 /// **How a scalar's values enter a box query**: the brackets of a body's
 /// faces, of a point and of a ray, each read into `f64` boxes that prune
-/// and stop there. Held as a value ([`BoxReads::held`]), so a door that
-/// asks a tree at `T: Decide` states no bracket bound of its own.
+/// and stop there.
+///
+/// The bracket bound is stated where the reads are taken, at
+/// [`BoxReads::held`], and the reads travel as a value from there. The
+/// doors that ask through them ([`crate::point_in_solid_faces`],
+/// [`crate::side_reader::side_at_infinity`]) serve validation, the
+/// census, the draft and the clearance as well, whose selections hold no
+/// boxes: a bound on the doors would put a bracket bound on every one of
+/// those callers, none of which reads a bracket.
 #[derive(Debug)]
 pub(crate) struct BoxReads<T: Real> {
     faces: fn(&Body<T>, Band) -> BodyBoxes<T>,
@@ -304,12 +310,11 @@ impl<T: Real> Clone for BoxReads<T> {
 
 impl<T: Real> Copy for BoxReads<T> {}
 
-impl<T: geom_brep::ScalarLanes> BoxReads<T> {
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a body's faces and rings, a
+// point and a ray, each read into an f64 box or beam that prunes, and stop
+impl<T: geom_brep::ScalarLanes + Bounds> BoxReads<T> {
     /// This scalar's reads.
-    pub(crate) fn held() -> Self
-    where
-        T: Bounds,
-    {
+    pub(crate) fn held() -> Self {
         Self {
             faces: BodyBoxes::<T>::of,
             rings: RingBoxes::of::<T>,
@@ -430,12 +435,11 @@ impl<T: Real> core::ops::Deref for Indexed<'_, T> {
     }
 }
 
-impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the operand's constructors,
+// which take the box reads and read no bracket of their own
+impl<'a, T: geom_brep::ScalarLanes + Bounds> Indexed<'a, T> {
     /// `body`, whose boxes no one holds yet.
-    pub(crate) fn fresh(body: &'a Body<T>, band: Band) -> Self
-    where
-        T: Bounds,
-    {
+    pub(crate) fn fresh(body: &'a Body<T>, band: Band) -> Self {
         Self::with(body, HeldBoxes::default(), None, band)
     }
 
@@ -443,11 +447,9 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
     /// every solid that holds infinity (check 7,
     /// [`crate::ValidationError::NegativeVolume`]), so its side at
     /// infinity is outside, and no query reads it again.
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
-    // reads no bracket of its own
     pub(crate) fn finished(body: &'a T::Finished, band: Band) -> Self
     where
-        T: Bounds + crate::props::AtRestPolicy,
+        T: crate::props::AtRestPolicy,
     {
         use crate::FinishedBody;
         let held = body.held_boxes(crate::KernelOnly(())).clone();
@@ -459,10 +461,7 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
         held: HeldBoxes<T>,
         role: Option<crate::props::ShellRole>,
         band: Band,
-    ) -> Self
-    where
-        T: Bounds,
-    {
+    ) -> Self {
         Self {
             body,
             band,
@@ -473,7 +472,9 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
             faces: OnceLock::new(),
         }
     }
+}
 
+impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
     /// The body.
     pub(crate) fn body(&self) -> &'a Body<T> {
         self.body
@@ -483,6 +484,14 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
     pub(crate) fn boxes(&self) -> &Arc<BodyBoxes<T>> {
         self.boxes
             .get_or_init(|| self.held.get(self.body, self.band, self.reads))
+    }
+
+    /// Its face boxes with how a query enters them.
+    pub(crate) fn near(&self) -> Near<T> {
+        Near {
+            boxes: Arc::clone(self.boxes()),
+            reads: self.reads,
+        }
     }
 
     /// Its faces, selected for point queries that read what is near
@@ -495,11 +504,7 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
     pub(crate) fn faces(&self) -> Result<&SolidFaces<'a, T>, PointInSolidError> {
         self.faces
             .get_or_init(|| {
-                let near = Near {
-                    boxes: Arc::clone(self.boxes()),
-                    reads: self.reads,
-                };
-                let faces = crate::solid_contain::operand_faces(self.body)?.near(near);
+                let faces = crate::solid_contain::operand_faces(self.body)?.near(self.near());
                 Ok(match self.role {
                     Some(role) => faces.with_role(role),
                     None => faces,
@@ -569,5 +574,49 @@ mod tests {
         };
         assert!((least_x(&first)).abs() < 1e-9);
         assert!((least_x(&boxes(&moved)) - 5.0).abs() < 1e-9);
+    }
+
+    /// **A dual's boxes are its own body's too**: its moved image reads its
+    /// own.
+    #[test]
+    fn a_moved_dual_reads_its_own_boxes() {
+        use geom_core::Dual64;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let body = crate::test_support::brick::<Dual64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let body = crate::finish(crate::Built::of(body), tol).expect("a brick finishes");
+        let least_x = |of: &<Dual64 as crate::AtRestPolicy>::Finished| {
+            let indexed = Indexed::<Dual64>::finished(of, band);
+            indexed
+                .boxes()
+                .faces()
+                .boxes
+                .iter()
+                .fold(f64::INFINITY, |x, b| x.min(b.min_x))
+        };
+        assert!(least_x(&body).abs() < 1e-6);
+        let shift = geom_core::Vec3::new(5.0, 0.0, 0.0).map(Dual64::from_f64);
+        let motion = geom_core::RigidMotion::translation(shift).expect("a finite shift");
+        let moved = crate::FinishedBody::moved(&body, &motion, tol).expect("the brick moves");
+        assert!((least_x(&moved) - 5.0).abs() < 1e-6);
+    }
+
+    /// **Boxes are the band's they were padded at**: asked at a wider band,
+    /// a body that holds a narrower one's reads its faces again.
+    #[test]
+    fn boxes_are_read_at_the_band_asked() {
+        let tol = Tol::witness();
+        let bands =
+            [tol.eps(), 100.0 * tol.eps()].map(|eps| Band::linear_at(tol, eps).expect("a band"));
+        let body: Body<f64> = crate::test_support::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let body = crate::finish(crate::Built::of(body), tol).expect("a brick finishes");
+        let [narrow, wide] =
+            bands.map(|band| Arc::clone(Indexed::<f64>::finished(&body, band).boxes()));
+        let fresh = Indexed::fresh(&body, bands[1]);
+        assert!(
+            narrow.faces.boxes[0] != fresh.boxes().faces.boxes[0],
+            "the premise"
+        );
+        assert_eq!(wide.faces.boxes, fresh.boxes().faces.boxes);
     }
 }

@@ -3050,9 +3050,9 @@ Flagged, NOT fixed here (dispositions):
   `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
 
 - **F72** (added by PERF's near-faces unit) the boundary pass of
-  `topo/src/solid_contain.rs` `point_in_solid_faces`, over a selection
-  that holds its body's face boxes: whether the point is on a face near
-  it. Every row keeps its own dimension.
+  `topo/src/solid_contain.rs` `side_from_near`, over a selection that
+  holds its body's face boxes: whether the point is on a face near it.
+  Every row keeps its own dimension.
   - What keeps it off the log is that **which faces it reads turns on how
     wide the point is**. A box of points reaches the padded box of a face
     that its nominal does not, decides that face off, and answers as the
@@ -3066,8 +3066,10 @@ Flagged, NOT fixed here (dispositions):
     decided outside the face is such a decision.
 
   **Carried as `k_stats::unlogged_but_escalations("F72", ..)`**. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
-  `topo` `solid_contain::near_rows::a_box_that_reaches_a_faces_box_records_as_its_point`.
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
+  `topo` `solid_contain::near_rows`:
+  `a_box_that_reaches_a_faces_box_records_as_its_point` and
+  `a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

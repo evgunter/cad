@@ -76,8 +76,8 @@ geom_core::decisions! {
 /// fine ε. So what flips, and where two builds part, is the same at every
 /// ε, but where a margin stands on a mark to its last place: whether the
 /// moved lengths round off the mark is a matter of the step's own bits.
-/// Such a margin flips in `boss_union`, and nothing parts ([`Tie`]); it
-/// parts `cut_cylinder`'s builds at the default ε alone
+/// Such a margin can flip and nothing part, which a row names as a
+/// [`Tie`]; it parts `cut_cylinder`'s builds at the default ε alone
 /// ([`revalue_cut_cylinder`]). How many margins change their bits under
 /// the move is not the same either ([`holds_until_parting`]'s floors).
 fn step() -> f64 {
@@ -835,6 +835,7 @@ rows! {
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
     revalue_measured_web: "measured_web", Apart, 716, [];
     revalue_declared_tangency: "declared_tangency", Apart, 1217, [];
+    revalue_heat_sink_fins: "heat_sink_fins", Apart, 1017, [];
 }
 
 /// Apart: the cutter's placement reads a variable, so both builds run
@@ -879,38 +880,14 @@ fn revalue_cut_cylinder() {
 /// (`work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md`,
 /// which this row does not pin).
 ///
-/// Its two ties are one reading on two rims, the boss's top and bottom:
-/// whether a vertex of the rim it makes in the plate's top is on the
-/// boss rim's arc over `(0, 2π/3)` (`topo`'s `ConicArc::hit`). Each rim is
-/// cut in three, so the vertex at `4π/3` is opposite that arc's middle,
-/// on a mark of `Period::near`. Its angle is an `atan2` of the moved
-/// lengths, which keeps the mark at some steps and is one place off it at
-/// others: off it at 1e-6 and 1e-12, on it at the default ε.
-///
-/// No side is read there. Each boss rim stands 0.5 m from the plate's
-/// top, and `Span::read` answers a point off the carrier before it reads
-/// an end's side or anything else off the copy. So this is not the reader
-/// ledger row F31 marks *Not yet*, `Span::witness_params`, whose
-/// witnesses can turn on a tie.
+/// It names no [`Tie`]. It named two while a point asked of a solid read
+/// every face of it: whether a vertex of the rim the boss makes in the
+/// plate's top is on the arc of a rim 0.5 m away, whose middle it stands
+/// opposite. A point is asked only of the faces near it now, and no mark
+/// of a period is read there.
 #[test]
 fn revalue_boss_union() {
-    holds(
-        "boss_union",
-        Move::InStep,
-        3236,
-        Owes {
-            ties: &[Tie {
-                predicate: geom_core::period::PeriodRow::NearMark.erased(),
-                most: 2,
-                within: ANGLE_ROUNDING,
-                held_by: (
-                    "crates/geom-brep/src/curve_pair/span_rows.rs",
-                    "a_point_off_a_circle_is_off_an_arc_with_no_side_read",
-                ),
-            }],
-            ..Owes::default()
-        },
-    );
+    holds("boss_union", Move::InStep, 3236, Owes::default());
 }
 
 /// **A tie covers a rounding off an exact zero, and no more of them than
@@ -957,26 +934,6 @@ fn revalue_loft_prism() {
             "left: Some(InStep)\n right: Some(Apart)",
         ],
         || holds("loft_prism", Move::Apart, 259, Owes::default()),
-    );
-}
-
-/// Apart, a pinned red: a point-in-solid plane test the union of the
-/// family decides reads a margin of exactly 0 at the nominal, so the
-/// builds part after decision 6956 of 22250 and the row compares in step
-/// at every ε
-/// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
-#[test]
-fn revalue_heat_sink_fins() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "heat_sink_fins under the apart move",
-        &[
-            "heat_sink_fins: the row compared under another move than its pin",
-            "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
-            "left: Some(InStep)\n right: Some(Apart)",
-        ],
-        || holds("heat_sink_fins", Move::Apart, 1353, Owes::default()),
     );
 }
 

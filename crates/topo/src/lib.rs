@@ -1737,12 +1737,32 @@ pub mod test_support {
             .collect()
     }
 
+    /// The rings of planar `face` that a near query about `p` on its plane
+    /// walks ([`crate::face_boxes::Near::rings_at`]), as indices into the
+    /// face's; `None` where it walks them all.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn rings_near<T>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        p: geom_core::Point3<T>,
+        band: geom_core::Band,
+    ) -> Option<Vec<usize>>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        crate::face_boxes::Indexed::fresh(body, band)
+            .near()
+            .rings_at(body, face, p)
+    }
+
     /// How many faces the point-in-solid queries that read what is near
     /// resolved, and loops they walked, while `work` ran on this thread
-    /// (`crate::solid_contain::reads_during`).
-    pub fn point_reads_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
-        crate::solid_contain::reads_during(work)
+    /// ([`PointReads`]).
+    pub fn point_reads_during<R>(work: impl FnOnce() -> R) -> (PointReads, R) {
+        PointReads::during(work)
     }
+    pub use crate::solid_contain::PointReads;
 
     /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its
     /// operand: of a selection that reads what is near.

@@ -68,7 +68,8 @@ fn a_box_a_member_reaches_is_reached_by_the_beam() {
         // its brackets.
         let o = [0, 1, 2].map(|k| at[k] - d[k] * t);
         let width = [0.0, 1e-9, 0.3][rng.below(3)];
-        let (wo, wd) = (width, width * 0.5);
+        // A direction with no width leaves each zero component exact.
+        let (wo, wd) = (width, if rng.below(3) == 0 { 0.0 } else { width * 0.5 });
         let shift = |rng: &mut Rng, w: f64| rng.range(-w / 2.0, w / 2.0);
         let os = o.map(|x| about(x + shift(&mut rng, wo), wo));
         let ds = d.map(|x| about(x + shift(&mut rng, wd), wd));
@@ -127,6 +128,25 @@ fn a_beam_misses_what_no_member_reaches() {
         Some(true),
         "ahead of a start behind the box"
     );
+}
+
+/// **A beam along an axis, wide across it, reaches a box that either of
+/// its sides does**, and none that neither does.
+#[test]
+fn a_wide_beam_along_an_axis_reaches_by_either_side() {
+    let b = boxed([4.0, -1.0, -1.0], [5.0, 1.0, 1.0]);
+    let along_x = [(1.0, 1.0), (0.0, 0.0), (0.0, 0.0)];
+    let at = |y| [(0.0, 0.0), y, (0.0, 0.0)];
+    for (y, reached) in [
+        ((0.5, 1.5), true),
+        ((-1.5, -0.5), true),
+        ((-1.5, 1.5), true),
+        ((1.1, 1.5), false),
+        ((-1.5, -1.1), false),
+    ] {
+        let entry = beam(at(y), along_x, 0.0).slab_enter(&b);
+        assert_eq!(entry.is_some(), reached, "{y:?}");
+    }
 }
 
 /// A poison beam reaches every box, and a poison box is reached by every

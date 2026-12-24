@@ -24,38 +24,29 @@ fn decided<R>(work: impl FnOnce() -> R) -> (Vec<geom_core::Predicate>, R) {
     (log.verdicts.iter().map(|v| v.predicate).collect(), out)
 }
 
-/// **A face whose neighbour is left out is crossed by its turn**, as it is
-/// where every face is read: the edge between them is decided clear, not
-/// left unread. The ray runs from a brick's middle to the middle of its
-/// top, so the top's four neighbours are left out. Unread, the edges would
-/// send the crossing to the in-face walk, which decides on its own rows.
+/// **An edge to a face left out counts as read**: a ray that meets the
+/// edge of a brick's top and side reads those two faces alone, and the
+/// edge stands for its crossing only where every other edge of both is
+/// decided, though each bounds a face the ray does not reach.
 #[test]
-fn an_edge_to_a_face_left_out_is_clear() {
+fn an_edge_to_a_face_left_out_is_read() {
     let body = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0), tol());
     let every = SolidFaces::of_body(&body).unwrap();
     let indexed = Indexed::fresh(&body, band());
-    let near = indexed.faces().unwrap();
     let (q, d) = (
         Point3::new(0.0, 0.0, 0.0),
-        UnitVec3::squared(Vec3::new(0.1, 0.05, 1.0)),
+        UnitVec3::squared(Vec3::new(1.0, 0.1, 1.0)),
     );
-    let read = |sel| {
+    for (sel, reads) in [(&every, 6), (indexed.faces().unwrap(), 2)] {
         let mut query = QueryFaces::of(sel, band());
         let ball = query.ball(q).unwrap();
-        decided(|| {
-            let faces = query.along(&geom::Ray::new(q, d)).unwrap();
-            let side = cast_ray(&body, &faces, ball, d, band()).unwrap();
-            (faces.read.len(), side)
-        })
-    };
-    let (every, (all, side)) = read(&every);
-    let (near, (few, near_side)) = read(near);
-    assert_eq!((all, few), (6, 1), "the ray reaches the top alone");
-    assert_eq!((side, near_side), (Some(Strict::In), Some(Strict::In)));
-    assert!(
-        near.iter().all(|p| every.contains(p)),
-        "the near read decides what the full one does not: {near:?} against {every:?}"
-    );
+        let faces = query.along(&geom::Ray::new(q, d)).unwrap();
+        assert_eq!(faces.read.len(), reads);
+        assert_eq!(
+            cast_ray(&body, &faces, ball, d, band()).unwrap(),
+            Some(Strict::In)
+        );
+    }
 }
 
 /// **The ball of a selection with boxes holds every face and reads none**:
@@ -132,18 +123,94 @@ fn a_box_that_reaches_a_faces_box_records_as_its_point() {
     assert!(wide.escalations.is_empty());
 }
 
-/// **A face with no cover refuses the query**, wherever it is asked: its
-/// reach is unknown, so no ray is shown to miss it.
+/// **What a near query records of a face that holds its point, and of one
+/// it cannot decide** (ledger row F72): the answer once, under the
+/// question's name, and nothing else; or the escalation, and no answer.
 #[test]
-fn a_face_with_no_cover_refuses_every_query() {
+fn a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations() {
+    let body = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0), tol());
+    let indexed = Indexed::fresh(&body, band());
+    let sel = indexed.faces().unwrap();
+    let asked = |z: f64| {
+        let bracket = Bracket::open();
+        let side = point_in_solid_faces(sel, Point3::new(0.1, 0.2, z), band(), tol());
+        let log = bracket.finish();
+        let read: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        (side, read, log.escalations.len())
+    };
+    assert_eq!(
+        asked(1.0),
+        (
+            Ok(SolidContainment::OnBoundary),
+            vec![(SolidPointRead::Read.erased(), Sign::Zero)],
+            0
+        )
+    );
+    let (side, read, escalated) = asked(1.0 + 3.0 * band().zero());
+    assert!(side.unwrap_err().in_band());
+    assert_eq!(read, []);
+    assert!(escalated > 0, "the refusal's cue is on the record");
+}
+
+/// **A point of width asks by both its ends on every axis**: a bracket
+/// that reaches a brick's face from either side is handed the face.
+#[test]
+fn a_wide_point_asks_by_both_its_ends() {
+    use geom_core::Interval;
+    let body = brick::<Interval>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0), tol());
+    let indexed = Indexed::fresh(&body, band());
+    let near = indexed.faces().unwrap().near.as_ref().unwrap();
+    for (axis, side, (inner, outer)) in (0..3)
+        .flat_map(|axis| [-1.0, 1.0].map(|side| (axis, side)))
+        .flat_map(|(axis, side)| [(0.5, 1.0), (1.0, 1.5)].map(|span| (axis, side, span)))
+    {
+        let mut at = [Interval::from_bounds(0.1, 0.1); 3];
+        let (a, b): (f64, f64) = (side * inner, side * outer);
+        at[axis] = Interval::from_bounds(a.min(b), a.max(b));
+        assert_eq!(near.holding(Point3::from_array(at)).len(), 1, "{at:?}");
+    }
+}
+
+/// **A face with no cover is asked of every point and every ray, and
+/// refuses each query**: its reach is unknown, so nothing is shown to
+/// miss it.
+#[test]
+fn a_face_with_no_cover_is_never_left_out() {
     let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
     let bad = body.faces().last().unwrap().0;
     let key = body.get_face(bad).unwrap().surface;
     *body.surfaces.get_mut(key).unwrap() =
         crate::SurfaceSlot::plain(crate::fixtures::poisoned_net(|_| true)).unwrap();
     let indexed = Indexed::fresh(&body, band());
+    let sel = indexed.faces().unwrap();
+    let near = sel.near.as_ref().unwrap();
+    let away = UnitVec3::squared(Vec3::new(1.0, 1.0, 1.0));
     for q in [[0.5, 0.5, 0.5], [9.0, 9.0, 9.0]].map(Point3::from_array) {
-        let near = point_in_solid_faces(indexed.faces().unwrap(), q, band(), tol());
-        assert!(near.is_err(), "{near:?} at {q:?}");
+        assert_eq!(near.holding(q), [bad], "off every face with a box");
+        assert!(near.along(&geom::Ray::new(q, away)).contains(&bad));
+        let side = point_in_solid_faces(sel, q, band(), tol());
+        assert!(side.is_err(), "{side:?} at {q:?}");
     }
+}
+
+/// **A finished operand's side at infinity is not read**: its finish
+/// refused any solid that holds infinity. A point whose ray meets nothing
+/// is outside, with no face resolved, where a fresh body's side is read
+/// off a ray aimed at one of its faces.
+#[test]
+fn a_finished_bodys_side_at_infinity_reads_no_face() {
+    let body = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0), tol());
+    let body = crate::finish(crate::Built::of(body), tol()).unwrap();
+    let q = Point3::new(3.0, 0.1, 0.2);
+    let read = |indexed: &Indexed<'_, f64>| {
+        let sel = indexed.faces().unwrap();
+        PointReads::during(|| point_in_solid_faces(sel, q, band(), tol()))
+    };
+    let (fresh, side) = read(&Indexed::fresh(&body, band()));
+    assert!(fresh.faces > 0, "the premise: a side read resolves a face");
+    assert_eq!(side, Ok(SolidContainment::Out));
+    assert_eq!(
+        read(&Indexed::finished(&body, band())),
+        (PointReads::default(), Ok(SolidContainment::Out))
+    );
 }
