@@ -275,7 +275,7 @@ impl From<TorusPoseRefusal> for SectionError {
     fn from(refusal: TorusPoseRefusal) -> Self {
         match refusal {
             TorusPoseRefusal::Coincident => Self::CoincidentSurfaces,
-            TorusPoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
+            TorusPoseRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
         }
     }
 }
@@ -503,7 +503,7 @@ fn arm_refused(refusal: ArmRefusal) -> SectionError {
         ArmRefusal::Unordered {
             undecided: Some(diag),
             ..
-        } => SectionError::Escalated(diag),
+        } => SectionError::undecided_on(diag),
         ArmRefusal::Unordered {
             predicate,
             undecided: None,
@@ -513,7 +513,7 @@ fn arm_refused(refusal: ArmRefusal) -> SectionError {
 
 fn pinched(p: Pinch) -> SectionError {
     match p.undecided {
-        Some(diag) => SectionError::Escalated(diag),
+        Some(diag) => SectionError::undecided_on(diag),
         None => SectionError::Pinched { predicate: p.name },
     }
 }
