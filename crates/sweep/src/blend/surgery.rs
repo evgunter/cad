@@ -166,15 +166,8 @@
 //! closed rims that are neither a circle-carried ring of a PLANE
 //! against ring-free caps nor a rim between two revolution walls (of
 //! one edge, or of several arcs a chart seam split) nor a MIXED rim of
-//! links on different supports around one shared face ([`MixedRim`]),
-//! and an ANNULUS rim sharing a support with a LADDER or MIXED rim in
-//! ONE call (the annulus
-//! band consumes structure of the shared face beyond its own rim —
-//! [`shared_support_gate`], whose recourse is sequential calls; two
-//! annulus rims sharing a support face — wall or full-revolve cap —
-//! carve, their later seam keys re-read live by
-//! [`refresh_annulus_seams`]) — each
-//! refuses through the frontier vocabulary
+//! links on different supports around one shared face ([`MixedRim`]) —
+//! each refuses through the frontier vocabulary
 //! ([`BlendError::UnsupportedChain`],
 //! [`BlendError::UnsupportedGeometry`], and
 //! [`BlendError::UnbuiltEnd`] for a band's end), naming itself and carrying the offending entity. The refusals are the honest boundary of the unit,
@@ -368,6 +361,32 @@ pub(super) fn op(site: &'static str, source: topo::EulerOpError) -> BlendError {
 // ------------------------------------------------------------------
 
 /// One closed chain resolved onto its supports.
+///
+/// # Rims of one call share faces freely
+///
+/// Every plan is read off the source body, and the rims are then carved
+/// one after another on one clone, in edge order. A plan stays true
+/// under another rim's carve, whatever the two shapes, because of what a
+/// carve changes outside the faces it mints:
+///
+/// - **its own rim's edges and vertices**, which die. No other rim has
+///   them: a rim vertex carries two of its rim's edge ends, and beside
+///   them only edges off the rim, one where the vertex is trivalent, or
+///   one chart seam per side, which is smooth and so in no request;
+/// - **the cycles that held them**, where its trims take their place. The
+///   support keeps its key, its other cycles, and which cycle is its
+///   outer one. A walk reaches a cycle through its own rim's half-edges,
+///   or through a ring that is its own rim whole ([`RimShape::Ladder`]);
+/// - **each edge running off one of its vertices** (a seam, a meridian, an
+///   edge between two mates), cut at the foot. Where the far end is a
+///   vertex of a second rim, as on a wall between two rims, that rim's
+///   walk splits the piece that is left: the ladder and the mixed rim
+///   read it off the vertex, and the annulus off the record of splits
+///   ([`live_fragment`]).
+///
+/// That the two bands' strips are apart on the shared face is geometry,
+/// and [`support_boundary_clearance`] reads it before any carve: each rim
+/// against the other at its trim.
 ///
 /// Both sides are per-arc. On a LADDER rim the host side repeats ONE
 /// planar face while the mate arrives as one face per arc — a
@@ -625,7 +644,6 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut opens: Vec<AdmittedOpen<'_, T>> = bands.iter().flat_map(OpenBand::links).collect();
     opens.sort_by_key(AdmittedOpen::edge);
     rims.sort_by_key(|r| r.chain.first().edge());
-    shared_support_gate(&rims)?;
     // The two open bands part here: a PLANAR link ends at corners,
     // turns, junctions and cut-offs and carves its supports locally (below); a
     // RULED link is cut off at both ends and carves in `ruled`. Both are
@@ -965,7 +983,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     };
     let mut band_faces = Vec::with_capacity(rims.len());
     let mut band_surfaces = Vec::with_capacity(rims.len());
-    for (i, rim) in rims.iter().enumerate() {
+    for rim in &rims {
         let link = rim.chain.first();
         if let RimShape::Mixed(mixed) = &rim.shape {
             let (faces, mut arcs) =
@@ -987,23 +1005,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 rim_phase(&mut body, rim, *ring, &sources, &mut rec, (tol, band))?
             }
             RimShape::Annulus(ann) => {
-                // The #935 refresh: an earlier band's carve on a shared
-                // wall split this rim's seam meridians, so their LIVE
-                // identity is re-read against the carved body. Rims
-                // sharing nothing keep the plan's keys on the plan's
-                // own path.
-                let live = if rims[..i].iter().any(|p| rims_share_support(p, rim)) {
-                    refresh_annulus_seams(&body, rim, ann)?
-                } else {
-                    ann.crossings
-                        .iter()
-                        .map(|c| LiveSeams {
-                            host: c.host,
-                            mate: c.mate_seam,
-                        })
-                        .collect()
-                };
-                rim_phase_annulus(&mut body, rim, ann, &live, &sources, &mut rec, (tol, band))?
+                rim_phase_annulus(&mut body, rim, ann, &sources, &mut rec, (tol, band))?
             }
             RimShape::Mixed(_) => unreachable!("a mixed rim is carved above"),
         };
@@ -1530,16 +1532,13 @@ fn resolve_rim<'a, T: Decide + Bounds>(
 ///   `Seams`, the mate alone under `Struts`, where the crossing is
 ///   trivalent because the merge consumed the host's seam.
 ///
-/// **One rule, four readings.** This incidence is also spelled by
+/// **One rule, three readings.** This incidence is also spelled by
 /// [`super::battery`]'s `is_seam_vertex` (the refusal classifier, which
 /// reads incidence and NOTHING else — no convexity, no support
-/// resolution, so it is strictly weaker than this), by
+/// resolution, so it is strictly weaker than this) and by
 /// [`resolve_annulus`]/[`wall_seam`] (the same shape on a rim of ONE
 /// self-closed edge and its walls' doubly-traversed seams — none on a
-/// plane host, whose crossing is trivalent), and by
-/// [`refresh_annulus_seams`] (the CARVE-time re-read of these keys on
-/// a body carrying earlier bands — a reader adding a fifth reading
-/// starts from this list). They are not
+/// plane host, whose crossing is trivalent). They are not
 /// shared because each answers a different question at a different
 /// phase; the intended relation is that the battery's ADMITS every site
 /// these two do and more, which is why the seam tag's recourse has to
@@ -1996,250 +1995,6 @@ fn band_identity<T: Real>(rim: &RimPlan<'_, T>) -> Vec<EdgeKey> {
     rim.chain.links().map(|l| l.edge()).collect()
 }
 
-/// Whether two rims of one plan rest on any common support face.
-fn rims_share_support<T: Real>(a: &RimPlan<'_, T>, b: &RimPlan<'_, T>) -> bool {
-    a.hosts
-        .iter()
-        .chain(a.mates.iter())
-        .any(|s| b.hosts.contains(s) || b.mates.contains(s))
-}
-
-/// **What one call may carve onto a shared support face.** Every plan
-/// in this module is resolved against the SOURCE body before anything
-/// is carved (the decide-first discipline), and the bands are then
-/// carved one after another into one clone — so a later band's plan can
-/// name an ENTITY an earlier band's carve has since split, even though
-/// every decision in it is still right. Per sharing pair:
-///
-/// - **Two LADDER rims** carve freely: each carve is confined to its
-///   own ring, its mate's strip inside its own trimline, and the
-///   mate's seams up to that trimline (the composed die's 21 pip rims
-///   on six planes). Two such carves can share a mate — a through-bore's
-///   two rims share its wall, whose seams run rim to rim — and the later
-///   band then splits the piece of each seam the earlier one left, which
-///   [`split_fragment`] names after the source seam
-///   (`blend_bore_two_rims`).
-/// - **Two ANNULUS rims** carve too — sharing a revolution WALL or a
-///   full revolve's PLANE wall, which carries one rim as its outer
-///   cycle and the other as its ring. What an annulus carve reaches on
-///   a shared wall is that face's SEAM MERIDIAN, and the only plan data
-///   that names it is the later rim's crossing seam KEYS, whose live
-///   identity [`refresh_annulus_seams`] re-reads immediately before
-///   that rim's own phase. A plane wall has no seam: each rim's foot is
-///   a strut its own phase mints, and its trim replaces its own cycle,
-///   so the earlier carve leaves the later rim's plan nothing stale.
-///   Identity is all that
-///   moves: every decision stays the plan's (#935; the one-call result
-///   is pinned against the sequential composition to within the
-///   integrator's summation order, on a shared WALL and on a shared
-///   PLANE —
-///   `blend_tworims::a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call`,
-///   `blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call`).
-/// - **A MIXED rim** carves beside a ladder or another mixed rim. Its
-///   plan names the junction vertices and the rim arcs, which no other
-///   carve touches, and every face, loop and edge off the rim its walk
-///   reaches is read live; a ladder's plan names its ring, which a
-///   mixed carve of the host's other cycle leaves in place. Pinned in
-///   both carve orders against the closed form and the sequential
-///   composition (`band_mixed_rim_shared_supports`).
-/// - **An ANNULUS and a LADDER or MIXED rim** sharing a support are
-///   refused: an annulus carve consumes structure of the shared face
-///   beyond its own rim (the seam split, the trimline carve of the
-///   face's outer cycle), and nothing here proves a ladder plan's ring
-///   walk survives that — nor the converse. That is the reason around a
-///   mixed rim too: the support-boundary meter reads the annulus's trim
-///   circle clipped to each link's window, and the one fixture measured
-///   with this arm lifted builds at the closed form, but no argument yet
-///   covers the two walks on every such pair
-///   (`work/band/an-annulus-rim-around-a-mixed-rim-refuses-in-one-call.md`).
-///   Refused in BOTH orders, before
-///   any mutation, with the sequential recourse (each call plans
-///   against its own source, so sequence is always honest).
-///
-///   No fixture reaches this arm today. The boss — a revolve whose flat
-///   top runs in to a dome, followed by `merge_coplanar_faces` — mints
-///   one plane face carrying both a RING (the dome rim) and a
-///   revolution-wall outer cycle (the top rim), but each rim there plans
-///   as an ANNULUS, so the pair is two annuli on one support and the
-///   call builds at the sum of the two closed forms
-///   (`ring_clearance_forms::the_bosss_two_rims_carve_together_and_compose_sequentially`).
-fn shared_support_gate<T: Real>(rims: &[RimPlan<'_, T>]) -> Result<(), BlendError> {
-    for (i, a) in rims.iter().enumerate() {
-        for b in rims.iter().skip(i + 1) {
-            if !rims_share_support(a, b) {
-                continue;
-            }
-            let annulus = |r: &RimPlan<'_, T>| matches!(r.shape, RimShape::Annulus(_));
-            if annulus(a) != annulus(b) {
-                return Err(unbuilt_chain(
-                    b.chain.first().edge(),
-                    "an annulus and a ladder or mixed rim share a support; blend them in \
-                     SEQUENTIAL calls",
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The LIVE identity of one crossing's seam meridians at CARVE time —
-/// the mate's always, the host's when it HAS one — as the plan's own
-/// keys, unless an earlier band's carve on a shared wall split them, in
-/// which case the piece that still meets this rim's crossing vertex
-/// carries a different key.
-///
-/// Identity only, never decision: the feet, the trimlines, the torus
-/// and the closure choice all stay the plan's, resolved against the
-/// source (the decide-first discipline). What a carve consumes of a
-/// shared wall is exactly its seam meridian, so this pair is exactly
-/// what can go stale between bands — everything else the phase reads
-/// is either plan geometry or read live at its own use site.
-struct LiveSeams {
-    /// The host's foot source under its CARVE-time key. A
-    /// [`HostFoot::Strut`] crossing has no seam to re-read and carries
-    /// through unchanged — the strut is minted by the phase, so nothing
-    /// an earlier band did can stale it.
-    host: HostFoot,
-    mate: EdgeKey,
-}
-
-/// Re-read a rim's crossing seam keys against the CURRENT body — the
-/// #935 refresh, run immediately before the rim's own phase and only
-/// when an earlier band's carve shared one of this rim's supports.
-///
-/// **The fourth reading of the seam-incidence rule** (see
-/// [`resolve_seam_split_rim`] for the other three and the intended
-/// relation): at a crossing vertex, the incident edges are the rim's
-/// own arcs plus ONE co-surface seam meridian per support side THAT HAS
-/// ONE. An earlier annulus carve preserves that incidence at every
-/// OTHER rim's crossing — it splits the shared seam at its own feet and
-/// kills its own vertices only — so the re-read finds the surviving
-/// piece per side and nothing else. A body where it finds anything else
-/// is a composition this refresh cannot repair, and it refuses BEFORE
-/// this rim mutates anything (the clone already carries the earlier
-/// bands; the caller's body is untouched either way), naming the
-/// sequential recourse, which is always honest: each sequential call
-/// resolves its plan against its own source.
-///
-/// **A HOSTLESS crossing re-reads its mate alone.** Its host foot is a
-/// strut this phase mints, which no earlier carve can have staled. A
-/// second rim of the same call CAN rest on that host face — the host may
-/// carry rings, and a ring of it is itself a candidate rim (the boss's
-/// dome rim beside its top rim). A LADDER or MIXED rim there and an
-/// ANNULUS share a support, which [`shared_support_gate`] refuses before
-/// any plan mutates, with the sequential recourse; an ANNULUS ring rim
-/// carves the plane host's ring alone, which holds no seam this rim's
-/// crossing reads. So nothing on the host side this rim reads can have
-/// moved by the time this runs, and what such a rim can share is its
-/// MATE wall, which is exactly the side still re-read.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
-// only where ring_clearance and the piece meters do, as selections (DL5(b))
-fn refresh_annulus_seams<T: Decide + Bounds>(
-    body: &Body<T>,
-    rim: &RimPlan<'_, T>,
-    ann: &AnnulusRim,
-) -> Result<Vec<LiveSeams>, BlendError> {
-    let surface_of = |f: FaceKey| -> Option<SurfaceKey> { Some(body.get_face(f)?.surface) };
-    let host_surface = surface_of(rim.host0())
-        .ok_or_else(|| unresolved(EntityId::Face(rim.host0()), "a rim's host support"))?;
-    let Some(&mate0) = rim.mates.first() else {
-        unreachable!(
-            "rim plan: `mates` carries one face per chain link and a chain always \
-             carries its first link"
-        )
-    };
-    // `mates[0]` answers for every mate (and `host0` for every host):
-    // the multi-arc resolver admits exactly ONE support pair for the
-    // whole rim, and a one-edge rim has a single face per side — so
-    // per-side surface homogeneity is the resolvers' own gate, read
-    // here rather than re-proven.
-    let mate_surface = surface_of(mate0)
-        .ok_or_else(|| unresolved(EntityId::Face(mate0), "a rim's mate support"))?;
-    // NOT KNOWN REACHABLE (disclosed narrowing, #935 fix pass): the
-    // multi-arc resolver refuses a one-surface support pair at plan
-    // time (its `ka == kb` gate), and a one-edge rim between two faces
-    // of one surface is a tangency the battery refuses before any rim
-    // resolves. No fixture reaches this arm; it stays a refusal rather
-    // than an `unreachable!` because neither of those gates PROVES the
-    // fact for every body this function can legally see, and an
-    // ambiguous classification must not carve.
-    if host_surface == mate_surface {
-        return Err(unbuilt_chain(
-            rim.chain.first().edge(),
-            "a rim's supports are ONE surface; blend the rims in SEQUENTIAL calls",
-        ));
-    }
-    let chain_edges: Vec<EdgeKey> = rim.chain.links().map(|l| l.edge()).collect();
-    // The three refusal arms in this loop are NOT KNOWN REACHABLE for
-    // the compositions the gate serves (disclosed narrowings, #935 fix
-    // pass): an earlier ANNULUS carve preserves this incidence at
-    // every other rim's crossing — it splits seams at its own feet and
-    // kills its own vertices only — and both review lanes' mutation
-    // passes found no fixture reddening any of them. They stay
-    // refusals rather than `unreachable!`s because their premise is
-    // what earlier CARVES did, not a fact this call established (the
-    // Row-4 convention's own line), and each names the sequential
-    // recourse, which is honest wherever they could fire.
-    let mut live = Vec::with_capacity(ann.crossings.len());
-    for c in &ann.crossings {
-        let mut incident = fan_at(body.edges_of_vertex(c.vertex))
-            .ok_or_else(|| unwalked(EntityId::Vertex(c.vertex), "a rim vertex's edge orbit"))?;
-        incident.sort_unstable();
-        let extras: Vec<EdgeKey> = incident
-            .into_iter()
-            .filter(|e| !chain_edges.contains(e))
-            .collect();
-        let (mut host_seam, mut mate_seam) = (None, None);
-        for e in extras {
-            let (sp, sm) = topo::readback::edge_sides(body, e)
-                .map_err(|_| unresolved(EntityId::Edge(e), "a seam meridian's two faces"))?
-                .surfaces();
-            let slot = if sp == sm && sp == host_surface {
-                &mut host_seam
-            } else if sp == sm && sp == mate_surface {
-                &mut mate_seam
-            } else {
-                return Err(unbuilt_chain(
-                    rim.chain.first().edge(),
-                    "an earlier band left a non-seam edge at a rim crossing; blend in SEQUENTIAL \
-             calls",
-                ));
-            };
-            if slot.replace(e).is_some() {
-                return Err(unbuilt_chain(
-                    rim.chain.first().edge(),
-                    "an earlier band left two seam meridians in ONE support; blend in SEQUENTIAL \
-             calls",
-                ));
-            }
-        }
-        let Some(mate) = mate_seam else {
-            return Err(unbuilt_chain(
-                rim.chain.first().edge(),
-                "an earlier band consumed a seam meridian at a rim crossing; blend in \
-             SEQUENTIAL calls",
-            ));
-        };
-        // A hostless crossing has no host seam to find, and finding one
-        // would mean an earlier carve put a co-surface edge into the
-        // face cycle that is this whole rim — the same unrepairable
-        // composition the arms above name.
-        let host = match (&c.host, host_seam) {
-            (HostFoot::Seam(_), Some(seam)) => HostFoot::Seam(seam),
-            (HostFoot::Strut, None) => HostFoot::Strut,
-            (HostFoot::Seam(_), None) | (HostFoot::Strut, Some(_)) => {
-                return Err(unbuilt_chain(
-                    rim.chain.first().edge(),
-                    "an earlier band consumed a seam meridian at a rim crossing; blend in \
-             SEQUENTIAL calls",
-                ));
-            }
-        };
-        live.push(LiveSeams { host, mate });
-    }
-    Ok(live)
-}
-
 /// Resolve a ONE-LINK closed rim onto the two revolution walls it
 /// separates, with every structural precondition of the annulus band
 /// checked.
@@ -2341,13 +2096,11 @@ fn is_lone_rim<T: Decide>(body: &Body<T>, lp: LoopKey, rim: EdgeKey) -> Result<b
 /// The seam meridian of a revolution wall's boundary cycle: the one
 /// edge the cycle traverses TWICE and which meets the rim at `vertex`.
 ///
-/// **One rule, four readings** — this is the ONE-EDGE reading of the
+/// **One rule, three readings** — this is the ONE-EDGE reading of the
 /// seam incidence that [`resolve_seam_split_rim`] spells for several
-/// arcs, that [`super::battery`]'s `is_seam_vertex` spells weakest
-/// (a refusal classifier over incidence alone), and that
-/// [`refresh_annulus_seams`] spells at carve time on a body carrying
-/// earlier bands. See [`resolve_seam_split_rim`] for the intended
-/// relation between them.
+/// arcs, and that [`super::battery`]'s `is_seam_vertex` spells weakest
+/// (a refusal classifier over incidence alone). See
+/// [`resolve_seam_split_rim`] for the intended relation between them.
 ///
 /// **Not merged with the multi-arc resolver, deliberately**, and the
 /// drift hazard that decline accepts is stated at
@@ -4598,12 +4351,26 @@ pub(super) struct SplitFragments {
     pub(super) vertex: VertexKey,
 }
 
-/// **The source a caller already knows its split must recover** — the
-/// annulus rim phase's plan key, resolved against the body the caller
-/// handed in — and the chain a disagreement refuses.
+/// **The source a caller already knows its split must recover** — a
+/// junction's plan key, resolved against the body the caller handed in,
+/// where the split runs on the edge read live off the vertex — and the
+/// chain a disagreement refuses.
 pub(super) struct ExpectedSource {
     pub(super) source: EdgeKey,
     pub(super) chain: EdgeKey,
+}
+
+/// **What the bands carved so far have left of `source`**, an edge
+/// running off a rim's vertex: itself, or the piece its last split
+/// recorded. Each split cuts an edge beside a vertex of the rim being
+/// carved and records the piece holding the other end
+/// ([`split_fragment`]), so the piece is the one that reaches a rim still
+/// to be carved.
+fn live_fragment(rec: &BlendNaming, source: EdgeKey) -> EdgeKey {
+    rec.meridian_remnants
+        .iter()
+        .find(|(_, of)| *of == source)
+        .map_or(source, |(piece, _)| *piece)
 }
 
 /// **Split a source edge beside `vertex`, recording the far piece as a
@@ -4634,12 +4401,12 @@ pub(super) struct ExpectedSource {
 ///
 /// **A caller that already knows the source passes it as `expected`**,
 /// and a lookup that disagrees refuses BEFORE the split, naming the
-/// sequential recourse. The annulus rim phase does: its plan key is the
-/// seam resolved against the caller's body, so a lookup that disagrees
+/// sequential recourse. A junction's split does: its plan key is the
+/// edge resolved against the caller's body, so a lookup that disagrees
 /// recovers some other key — one this call minted, where no earlier row
 /// covers the piece (which [`blend_surgery`]'s postcondition catches at
 /// rest) — and every row named from it would name that key instead.
-/// NOT KNOWN REACHABLE (every refreshed seam the suite meets is an
+/// NOT KNOWN REACHABLE (every live piece the suite meets is an
 /// earlier band's far piece, recorded against that same key); a refusal
 /// rather than an `unreachable!` because its premise is what earlier
 /// carves in this call recorded, not a fact this split established.
@@ -5501,36 +5268,19 @@ struct ArcPlan<T: Real> {
 /// their rings; the surviving strip is the band. The trim arcs' and
 /// the slit's carriers are attached in the caller's description pass,
 /// once the band's torus exists.
-/// `live` carries the crossings' seam meridians under their CARVE-time
-/// keys, one entry per crossing in `ann.crossings` order — the plan's
-/// own keys unless an earlier band's carve on a shared wall split them
-/// ([`refresh_annulus_seams`]). The SPLITS below run on the live keys,
-/// through [`split_fragment`] with the plan's key as the expected
-/// source; every naming row names the source the split recovers,
-/// because a birth record names the SOURCE entity an output was minted
-/// for and the live piece is a mid-call fragment of it.
+/// A crossing's seams are split on the piece that earlier bands of the
+/// call left of them ([`live_fragment`]), and every naming row names the
+/// source the split recovers.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     rim: &RimPlan<'_, T>,
     ann: &AnnulusRim,
-    live: &[LiveSeams],
     sources: &SourceFaces,
     rec: &mut BlendNaming,
     (tol, band): (Tol, Band),
 ) -> Result<(FaceKey, Surface<T>, Described<T>), BlendError> {
-    // `live` pairs with `ann.crossings` BY INDEX. Both producers mint
-    // exactly one entry per crossing (the identity map and the
-    // refresh's per-crossing loop), so a length divergence is a fact
-    // no input can produce — checked here so the pairing convention
-    // cannot rot silently under a third producer.
-    if live.len() != ann.crossings.len() {
-        unreachable!(
-            "annulus band: `live` carries one seam pair per crossing — both producers \
-             iterate the crossings themselves"
-        )
-    }
     let mut described: Described<T> = Vec::new();
     let l0 = rim.chain.first();
     let n = rim.chain.link_count();
@@ -5635,45 +5385,30 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     // EXISTING geometry; the piece still touching the crossing vertex is
     // the rim-side one. ----
     //
-    // Every split goes through [`split_fragment`], told the PLAN's seam
-    // key as the source it must recover: the plan is resolved against
-    // the body the caller handed in, so every row of this band names
-    // that key, read back off the split as `source`.
+    // The plan's key names the seam of the body the caller handed in;
+    // the piece an earlier band left of it is what is split
+    // ([`live_fragment`]), and every row of this band names the source
+    // that the split reads back.
     let split = |body: &mut Body<T>,
                  rec: &mut BlendNaming,
                  seam: EdgeKey,
-                 plan: EdgeKey,
-                 at: VertexKey,
+                 ix: usize,
                  target: Point3<T>,
-                 named: EdgeKey,
                  site: &'static str|
      -> Result<SplitFragments, BlendError> {
-        let expected = ExpectedSource {
-            source: plan,
-            chain: rim.chain.first().edge(),
-        };
-        junction::split_at(
-            body,
-            seam,
-            at,
-            named,
-            target,
-            Some(expected),
-            rec,
-            site,
-            tol,
-        )
+        let live = live_fragment(rec, seam);
+        let vertex = ann.crossings[ix].vertex;
+        let named = feet_targets[ix].named;
+        junction::split_at(body, live, vertex, named, target, None, rec, site, tol)
     };
     let mut mate_feet: Vec<SplitFragments> = Vec::with_capacity(n);
     for (ix, c) in ann.crossings.iter().enumerate() {
         mate_feet.push(split(
             body,
             rec,
-            live[ix].mate,
             c.mate_seam,
-            c.vertex,
+            ix,
             feet_targets[ix].mate,
-            feet_targets[ix].named,
             "annulus mate seam split",
         )?);
     }
@@ -5689,16 +5424,14 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     // seam split targets, reached without a seam.
     let mut host_feet: Vec<HostAnchor> = Vec::with_capacity(n);
     for (ix, c) in ann.crossings.iter().enumerate() {
-        let anchor = match (live[ix].host, c.host) {
-            (HostFoot::Seam(seam), HostFoot::Seam(plan)) => {
+        let anchor = match c.host {
+            HostFoot::Seam(seam) => {
                 let frag = split(
                     body,
                     rec,
                     seam,
-                    plan,
-                    c.vertex,
+                    ix,
                     feet_targets[ix].host,
-                    feet_targets[ix].named,
                     "annulus host seam split",
                 )?;
                 HostAnchor::Seam {
@@ -5708,16 +5441,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
                     source: frag.source,
                 }
             }
-            // Both producers of `live` keep the plan's host KIND: the
-            // identity map copies it, and the refresh maps a seam to a
-            // seam and a strut to a strut or refuses.
-            (HostFoot::Seam(_), HostFoot::Strut) | (HostFoot::Strut, HostFoot::Seam(_)) => {
-                unreachable!(
-                    "annulus band: a crossing's live host foot is the plan's kind — both \
-                     producers of `live` preserve it"
-                )
-            }
-            (HostFoot::Strut, HostFoot::Strut) => {
+            HostFoot::Strut => {
                 let i = starters[ix];
                 let l = rim.chain.links().nth(i).ok_or_else(|| {
                     disagrees(

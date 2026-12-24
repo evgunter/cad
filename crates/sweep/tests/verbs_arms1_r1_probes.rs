@@ -257,16 +257,8 @@ fn both_zone_rims_fillet_sequentially_and_match_the_closed_form() {
 /// sequential composition** — to the bit, in both sequential orders —
 /// and therefore the closed form the sequential row verifies.
 ///
-/// AMENDED TWICE, each time deliberately. The reviewer wrote this row
-/// against the mid-carve stale-seam death (`UnsupportedChain`, "a
-/// trimline does not cross its support's seam meridian inside its
-/// span" — a statement about geometry raised by staleness the geometry
-/// did not have); the #932 fix pass re-pointed it at the upfront
-/// `shared_support_gate` refusal. #935 (BLEND-2) now serves the
-/// request: the carve re-reads each later rim's crossing seam KEYS
-/// against the partially-carved body immediately before that rim's own
-/// phase — identity only; every decision stays in the plan, resolved
-/// against the source — so the one-call pair carves both bands.
+/// The second band splits the piece that the first left of their shared
+/// seam.
 /// `blend_tworims.rs` carries the widened door's own rows (seam-split
 /// pairs, chained sharing, naming totality, the colliding-band
 /// boundary).
