@@ -62,8 +62,10 @@ fn plate(half: (f64, f64), z0: f64, thick: f64, tol: Tol) -> AtRestBody<f64> {
 }
 
 /// A round bar about the `z` axis from `z0`, of two half cylinders.
-fn bar(r: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<f64> {
-    let lp = profile::circle_split(Point2::new(0.0, 0.0), r, 2, 0.1, tol).unwrap();
+fn bar(r: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<f64> { bar_at((0.0, 0.0), r, z0, h, tol) }
+
+fn bar_at(at: (f64, f64), r: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<f64> {
+    let lp = profile::circle_split(Point2::new(at.0, at.1), r, 2, 0.1, tol).unwrap();
     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, z0)));
     let p = ConstructedProfile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     sweep::extrude(&p, sweep::Extrusion::Distance { depth: h, side: sweep::ExtrudeSide::Along }, tol).unwrap().body
@@ -152,7 +154,9 @@ fn holes(n: usize, turns: f64, a0: f64, fit: Fit, tol: Tol) {
     println!("CASE mode=holes holes={n} turns={turns}");
     let section = m6();
     let len = turns * P;
-    let area: f64 = section.iter().map(|p| (p.a.1 - p.a.0) * (p.r.0 * p.r.0 + p.r.0 * p.r.1 + p.r.1 * p.r.1) / 6.0).sum();
+    let area: f64 = if arg("plain", 0.0) > 0.0 { std::f64::consts::PI * 2.5e-3 * 2.5e-3 } else {
+        section.iter().map(|p| (p.a.1 - p.a.0) * (p.r.0 * p.r.0 + p.r.0 * p.r.1 + p.r.1 * p.r.1) / 6.0).sum()
+    };
     let cols = n.min(10);
     let rows = n.div_ceil(cols);
     let pitch = 9e-3;
@@ -163,8 +167,13 @@ fn holes(n: usize, turns: f64, a0: f64, fit: Fit, tol: Tol) {
     for k in 0..n {
         let at = ((k % cols) as f64 * pitch + pitch / 2.0 - half.0, (k / cols) as f64 * pitch + pitch / 2.0 - half.1);
         let t = Instant::now();
-        let r = rod(&section, at, a0 + k as f64 * 0.37, (-0.6 * P, len + 0.6 * P), fit, tol).unwrap();
-        let tool = topo::finish(topo::Built::of(r.body), tol).unwrap();
+        // `plain=1`: the control, a drilled hole.
+        let tool = if arg("plain", 0.0) > 0.0 {
+            bar_at(at, 2.5e-3, -0.6 * P, len + 1.2 * P, tol)
+        } else {
+            let r = rod(&section, at, a0 + k as f64 * 0.37, (-0.6 * P, len + 0.6 * P), fit, tol).unwrap();
+            topo::finish(topo::Built::of(r.body), tol).unwrap()
+        };
         build += secs(t);
         if arg("one", 0.0) > 0.0 { tools.push(tool); continue; }
         let t = Instant::now();
