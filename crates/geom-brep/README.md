@@ -28,7 +28,7 @@ the header of the module that meets it.
 | C3 surface–surface intersection | `src/ssi.rs`, `src/ssi/` |
 | C4 pcurves | `src/pcurve_cache.rs`, `src/pcurve.rs`; stored, made and walked in `crates/topo/src/pcurves.rs` |
 | C5 surface pairs | `src/intersect.rs` (`route`), `src/pair_section.rs` |
-| C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/` |
+| C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/`; two spans in one plane, `src/curve_pair/plane.rs` (`InOnePlane`) |
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
@@ -382,10 +382,25 @@ arcs meet.
 - **A place on the section is read by the point's foot on the carried
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
-- **A component that reaches the edge of a spline's rectangle is not
-  inside the face**, where each side that it reaches is an edge of the
-  face. The boolean's *interior-loop guard* then clears it. Otherwise
-  the section is read whole.
+- **What the boolean's *interior-loop guard* asks is about the two
+  faces**: whether a closed loop of the section can lie inside both. So
+  it asks that first, and where the answer is no, a graze or a tangency
+  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
+  whole section, with its refusals.
+  - A component that reaches the edge of a spline's rectangle is not
+    inside the face, where each side that it reaches is an edge of the
+    face.
+  - The part of a spline wall that is past the end of the other face can
+    hold no such loop, and is set aside. A part that is past the end
+    only to within the band is set aside too, but only at an end where
+    the other face has an edge, and only if a loop there could not run
+    on farther inside that face.
+  - Whatever the section does wholly within the band of that end is on
+    its edge: a loop, a touch, or a stretch along it. The guard says
+    nothing of it, and the reading of the edge against the wall answers
+    for it.
+  - Surfaces that coincide are clear only where all of the wall is set
+    aside.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical
@@ -420,14 +435,33 @@ it, and answers where they meet.
   it escalates, since between two meetings in one stretch the curves are
   never clearly apart, and they might as well be one run.
 - **A touch is an arc and not a point.** Two curves that touch stay
-  within the band for a while. The answer gives a point and the arc. A
-  question that the arc could straddle is asked at its ends. Whether the
-  curves cross there is decided once, with the meeting.
+  within the band for a while. The answer gives a point and the arc.
+  Whether the curves cross there, and on which side of each the other
+  runs, is decided once, with the meeting. A question that the arc could
+  straddle is answered by that, and never by the directions at the point.
+  The curves stand clear at the arc's ends, so those say whether a point
+  is within it. Where no reading decides whether they cross, the meeting
+  says so. *Not yet*: of two conics the second's ends are the feet of the
+  first's, and can fall short of clear
+  ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
   knows that they share it says so (`Span::joined`), because the two
   ends can each be ε from the vertex and so 2ε from each other.
+- **Two spans are proved apart from where each can lie, before a reading
+  of their whole curves escalates.** Two circles may come within the
+  band of touching at a place that neither arc holds, and that says
+  nothing about the arcs. The proof is a lower bound on the distance
+  between the spans, and it counts only where it is certainly past the
+  band. Today the pose of a conic with a line or a conic reads it
+  (`EdgePairPose::SpanClear`), from each span's cover: how far it stands
+  from the other's curve, and how far the two part along a direction.
+  *Not yet*: a cover reads no distance from an ellipse
+  (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`), and two
+  spans that share an end, as consecutive edges do, still escalate on a
+  near touch that neither holds
+  (`work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
@@ -445,7 +479,9 @@ there, and what it leaves is kept in the meeting's reach. A fixed table
 says which curve is met with which one's surface, and a pair with no
 such choice is fixed all the same and escalates in the band. In a plane
 surface no such plane exists, so its curves are met by formulas of the
-plane. So that a curve is really on its surface, a curve on a surface is
+plane (`curve_pair::InOnePlane`; *not yet* a spline or a spiric,
+`work/planar/two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric.md`).
+So that a curve is really on its surface, a curve on a surface is
 built from chart coordinates on a surface record, and a pair on two
 records refuses.
 
@@ -529,6 +565,9 @@ The fourth has one question and one answer, for every reader:
   face the reading refuses, and with the end on it the meeting is not
   seen
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+- a conic's or a spline's run on a cone, whose end is read by its chord
+  alone
+  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
 - a run that joins several roots
   (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
@@ -648,6 +687,19 @@ reader.
   means: the lean is the dihedral's sine at its arm, and orders one and
   two are read. A stretch within the band that lies between the ends is
   refused as mixed.
+- **A crease changes sign at a vertex, and only where the faces lie
+  flat.** The sine of the dihedral is also zero where they fold back on
+  each other, and it changes sign without a tangency where one face has
+  no normal (a *pinch*). Past a fold the faces pass through each other,
+  and a pinch is where flat turns to fold, so both refuse. The three are
+  told apart before the edge is cut: each piece is by itself a crease
+  that closes toward its end, so no reading of a piece can tell them
+  apart afterwards. One operation cuts, for whichever door gives the edge
+  its description. It returns the pieces in order and the vertex between
+  them, which is what names them. A crease that goes flat and returns to
+  its own side has not changed, and has no vertex there. *Not yet:* it is
+  not built
+  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **Where the sine itself closes at an end, the faces close at the
   vertex**, flat or folded. A fold is the vertex's tie, read at the
   vertex ([topology.tiers]). Where only the sine's arm closes, as on a
@@ -1156,6 +1208,20 @@ says, and it depends on whether the curve is known in advance.
 A curve that belongs to one surface's chart is a `Chart` curve: a seam,
 a row, or a split whose two faces are on one surface. One form covers
 them all, since nothing but the chart defines any of them.
+
+**Which way does a straight edge run?** From its first vertex to its
+second, so a reader takes the chord between them. Over a parameter box the
+chord's direction is as wide as the box over the edge's length, though every
+member's edge may run the same way, and two edges of one line that end at
+different vertices need not read as parallel. Where the edge is the crossing
+of two planes, their normals' cross product says which way it runs too, and
+it stands still where the planes do. So the chord's direction is read off both, and is as
+tight as the tighter of the two (`line_through`; `topo::straight_edge` holds
+the planes' side). Neither is chosen over the other, no carrier is built from
+it, and at a point scalar the line is the chord alone.
+
+*Not yet*: some readers still draw the bare chord or read the stored carrier
+(`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section

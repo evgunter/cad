@@ -63,3 +63,11 @@ door that reads a face's outward normal at a point on its carrier, and
 says why where it reads none, would serve them all
 (`face_normal::face_outward_normal_at_foot` is that door for the
 analytic kinds).
+
+## 2026-12-24: the split's reader is reached by a spline face
+
+The split's carrier gate passes a `Nurbs` wall
+(`sectarms/a-plane-splits-no-loft-its-wall-reaches`), so `leave_on` is no
+longer gated. Each null-edge half on such a wall carries the germ its cut
+was read at (`SplitReduction::section_germs`) and takes its direction from
+that, so none asks `leave_on`, whose poison arm stays the guard.
