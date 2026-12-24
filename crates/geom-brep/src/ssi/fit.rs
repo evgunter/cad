@@ -360,7 +360,7 @@ impl Followed {
                     let through = &self.samples[from..(to + 1).min(self.samples.len())];
                     let end = self.cut[0] && span[0] <= 0.0 || self.cut[1] && span[1] >= 1.0;
                     to - from > 1
-                        && (end && to - from > 4 && span[1] - span[0] > CUT_SPAN
+                        && (end && span[1] - span[0] > CUT_SPAN
                             || misses[from..to].iter().any(|m| *m > aim)
                             || shape.walled && Self::turns(through))
                 })

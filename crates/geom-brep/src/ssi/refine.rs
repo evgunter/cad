@@ -702,11 +702,24 @@ mod tests {
         }
     }
 
-    /// An open branch through `states`, fitted as the kernel fits one.
+    /// An open branch through `states`, fitted as the kernel fits one that
+    /// is not cut, whose end spans are as long as any other.
     fn marched(states: Vec<[f64; 3]>) -> Marched<3> {
+        let bottom = crate::ssi::ChartSide {
+            fixed: crate::ssi::ChartAxis::V,
+            end: crate::ssi::ChartEnd::Low,
+        };
+        let rim = |t| crate::ssi::BoundaryPoint {
+            chart: crate::ssi::BoundaryChart::First,
+            side: bottom,
+            t,
+        };
         Marched {
             states,
-            end: BranchEnd::Cut,
+            end: BranchEnd::Rim {
+                from: rim(0.0),
+                to: rim(1.0),
+            },
             shape: crate::ssi::fit::Shape::on([]),
         }
     }

@@ -1973,7 +1973,7 @@ struct Cover<T: Real> {
 /// How long a link of the narrow rung's first cover may be, against the
 /// longest side of the box about the whole carrier
 /// ([`CoverBase::shortened`]).
-const NARROW_LINK: f64 = 1.0 / 150.0;
+const NARROW_LINK: f64 = 1.0 / 200.0;
 
 /// The most parts one link is cut into for that: more than a link as long
 /// as the carrier's box needs, one longer staying whole.
