@@ -1,0 +1,342 @@
+diff --git a/crates/step-import/tests/a_bent_pipe_round_trips.rs b/crates/step-import/tests/a_bent_pipe_round_trips.rs
+index 12fe9ed3e3e..090b3052473 100644
+--- a/crates/step-import/tests/a_bent_pipe_round_trips.rs
++++ b/crates/step-import/tests/a_bent_pipe_round_trips.rs
+@@ -65,7 +65,7 @@ fn pipe(radii: &[f64], split: f64, legs: &[PathLeg<f64>]) -> AtRestBody<f64> {
+ 
+ /// What a body is made of: its faces by kind, its edges by what they
+ /// store.
+-fn made_of(body: &Body<f64>) -> BTreeMap<String, usize> {
++pub(super) fn made_of(body: &Body<f64>) -> BTreeMap<String, usize> {
+     let mut census = BTreeMap::new();
+     for (_, face) in body.faces() {
+         let kind = body.get_surface(face.surface).unwrap().kind();
+diff --git a/crates/step-import/tests/a_swept_bar_round_trips.rs b/crates/step-import/tests/a_swept_bar_round_trips.rs
+index c0686684ba6..9bb4042c2b9 100644
+--- a/crates/step-import/tests/a_swept_bar_round_trips.rs
++++ b/crates/step-import/tests/a_swept_bar_round_trips.rs
+@@ -594,3 +594,324 @@ fn a_flat_wall_of_a_chart_askew_to_its_ruling_imports() {
+     let body = read(&text).unwrap_or_else(|e| panic!("{}", e.render()));
+     holds("askew", &body, want);
+ }
++
++// ---- review probes, PR 10552 (import) ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod review_10552 {
++    use super::*;
++    use crate::a_bent_pipe_round_trips::made_of;
++    use std::time::Instant;
++    use topo::BooleanResult;
++
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    fn vol(b: &AtRestBody<f64>) -> String {
++        match b.measure(topo::test_support::pinned_resolution::<f64>(tol())) { Ok(m) => format!("{:.12e}", m.enclosure.volume), Err(e) => cut(format!("measure {e:?}"), 60) }
++    }
++    fn text_of(b: &AtRestBody<f64>) -> String { step_export::step_string(b, &step_export::StepOptions::default(), tol()).unwrap_or_else(|e| format!("export refuses {}", cut(format!("{e:?}"), 100))) }
++    fn save(name: &str, text: &str) {
++        if let Ok(dir) = std::env::var("R_OUT") { std::fs::create_dir_all(&dir).unwrap(); std::fs::write(format!("{dir}/{}", name.replace(['/', ' ', ','], "_")), text).unwrap(); }
++    }
++    fn trip(name: &str, b: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
++        let text = text_of(b);
++        let t = Instant::now();
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(&text)));
++        match r {
++            Ok(Ok(back)) => { println!("{name}: BACK same {} vol {} {} edges {:?} -> {:?}", made_of(&back) == made_of(b), vol(b), vol(&back), edges(b), edges(&back)); save(name, &text_of(&back)); Some(back) }
++            Ok(Err(e)) => { println!("{name}: REFUSES {}", cut(e.render(), 330)); None }
++            Err(_) => { println!("{name}: PANIC after {:?}", t.elapsed()); None }
++        }
++    }
++    fn edges(b: &Body<f64>) -> Vec<(String, usize)> { made_of(b).into_iter().filter(|(k, _)| k.starts_with("edge")).collect() }
++    fn sweep_try(name: &str, section: &Section, legs: Path) -> Option<AtRestBody<f64>> {
++        let p = match Profile::new(SketchPlane::xy(), vec![bulge_loop(section.clone())]).validate(tol()) { Ok(p) => p, Err(e) => { println!("{name}: profile {}", cut(format!("{e:?}"), 80)); return None } };
++        match path_sweep(&p, legs, tol()) { Ok(s) => Some(s.body), Err(e) => { println!("{name}: native refuses {}", cut(format!("{e:?}"), 200)); None } }
++    }
++
++    /// Every committed STEP file: what it imports to, and its re-export saved for a diff between trees.
++    #[test]
++    fn r52_corpus() {
++        fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(d).unwrap() { let p = e.unwrap().path(); if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| { let x = x.to_string_lossy().to_lowercase(); x == "step" || x == "stp" }) { out.push(p) } } }
++        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_owned();
++        let mut files = vec![]; walk(&root.join("step-import/tests/fixtures"), &mut files); walk(&root.join("step-export/tests/fixtures"), &mut files); files.sort();
++        for f in files {
++            let name = f.strip_prefix(&root).unwrap().to_string_lossy().into_owned();
++            let Ok(text) = std::fs::read_to_string(&f) else { continue };
++            match step_import::import_step(&text, &crate::common::own_import_options(), tol()) {
++                Ok(step_import::StepImport::Solid { body, .. }) => { println!("CORPUS {name}: vol {} {:?}", vol(&body), made_of(&body)); save(&name, &text_of(&body)); }
++                Ok(o) => println!("CORPUS {name}: other {}", cut(format!("{o:?}"), 40)),
++                Err(e) => println!("CORPUS {name}: refuses {}", cut(e.render(), 200)),
++            }
++        }
++    }
++
++    /// Two bends to one side whose rings are nearly equal.
++    #[test]
++    fn r52_near_equal() {
++        for d in [3e-9, 1e-8, 3e-8, 1e-7, 3e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
++            for (s, sec) in [("hexagon", regular(6, 0.2)), ("square", polygon(&[(-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)]))] {
++                let name = format!("near equal {s} d {d:e}");
++                if let Some(b) = sweep_try(&name, &sec, &[bend(1.0, FRAC_PI_2), bend(1.0 + d, 0.5)]) { trip(&name, &b); }
++            }
++        }
++    }
++    /// A side a hair off square to the axis, or off along it.
++    #[test]
++    fn r52_slight_slopes() {
++        for lift in [0.5e-9, 1e-9, 3e-9, 1e-8, 3e-8, 1e-7, 1e-6, 1e-5, 1e-4] {
++            for (s, sec) in [("flat", polygon(&[(-0.2, -0.2), (0.2, -0.2 + lift), (0.2, 0.2), (-0.2, 0.2)])), ("steep", polygon(&[(-0.2, -0.2), (0.2, -0.2), (0.2 + lift, 0.2), (-0.2, 0.2)]))] {
++                for (l, legs) in [("s-bend", &[bend(1.0, FRAC_PI_2), bend(-1.3, 0.7)][..]), ("straight", &[bend(1.0, FRAC_PI_2), line(0.5)][..])] {
++                    let name = format!("slope {s} {lift:e} {l}");
++                    if let Some(b) = sweep_try(&name, &sec, legs) { trip(&name, &b); }
++                }
++            }
++        }
++    }
++    /// Section sides that reach or nearly reach a bend's axis: a cone to its apex.
++    #[test]
++    fn r52_to_the_axis() {
++        for gap in [0.0, 0.5e-9, 3e-9, 3e-8, 1e-6, 1e-3] {
++            let x = 1.0 - gap;
++            for (s, sec) in [("point", polygon(&[(0.0, -0.3), (x, 0.0), (0.0, 0.3)])), ("side", polygon(&[(0.0, -0.3), (x, -0.1), (x, 0.2), (0.0, 0.3)]))] {
++                for (l, legs) in [("one", &[bend(1.0, 0.8)][..]), ("straight", &[bend(1.0, 0.8), line(0.4)][..]), ("s-bend", &[bend(1.0, 0.8), bend(-1.0, 0.8)][..]), ("one side", &[bend(1.0, 0.8), bend(3.0, 0.4)][..])] {
++                    let name = format!("axis {s} gap {gap:e} {l}");
++                    if let Some(b) = sweep_try(&name, &sec, legs) { trip(&name, &b); }
++                }
++            }
++        }
++    }
++    /// A corner of the section all but straight: its two cones cross at a slight angle.
++    #[test]
++    fn r52_shallow_corner() {
++        for h in [3e-9, 1e-8, 3e-8, 1e-7, 1e-6, 1e-4] {
++            let name = format!("shallow corner {h:e}");
++            // The side from (-0.2,-0.2) to (0.2,-0.1), its middle pushed out by h.
++            if let Some(b) = sweep_try(&name, &polygon(&[(-0.2, -0.2), (0.0, -0.15 - h), (0.2, -0.1), (0.1, 0.2)]), &[bend(1.0, FRAC_PI_2), line(0.3)]) { trip(&name, &b); }
++        }
++    }
++    /// Straight edges between a plane and a cone that cross there: a cone cut by planes through its axis or its apex.
++    #[test]
++    fn r52_plane_cuts() {
++        for scale in [1.0, 1e-3, 1e-5, 1e-6] { for half in [0.01, 0.5, 1.4, 1.56] { for (angle, a) in [("thin", 0.01), ("wide", 2.0)] { for tip in [0.0, 0.5] {
++            let h = scale; let r = scale * f64::tan(half);
++            let (r, h) = if r > scale { (scale, scale / f64::tan(half)) } else { (r, h) };
++            let sec = if tip == 0.0 { polygon(&[(0.0, 0.0), (r, h), (0.0, h)]) } else { polygon(&[(0.0, tip * h), (tip * r, tip * h), (r, h), (0.0, h)]) };
++            let name = format!("wedge {angle} scale {scale:e} half {half} from {tip}");
++            let Ok(p) = Profile::new(SketchPlane::xy(), vec![bulge_loop(sec)]).validate(tol()) else { println!("{name}: no profile"); continue };
++            match revolve(&p, RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Partial(a), tol()) { Ok(b) => { trip(&name, &b.body); } Err(e) => println!("{name}: native refuses {}", cut(format!("{e:?}"), 100)) }
++        }}}}
++    }
++    /// A written wedge: cone with apex at the origin about z, cut by a plane through the apex at azimuth half-width `w`,
++    /// the piece between that plane and the cone, capped at z = 1 m. Edges: two rulings.
++    fn sliver(w: f64, alpha: f64, eps: &str) -> String {
++        let mut t = Text::default();
++        let (h, r) = (1000.0, 1000.0 * alpha.tan());
++        let o = [0.0; 3];
++        let (p, q) = ([r * w.cos(), -r * w.sin(), h], [r * w.cos(), r * w.sin(), h]);
++        let (vo, vp, vq) = (t.vertex(o), t.vertex(p), t.vertex(q));
++        let u = |a: [f64; 3]| { let n = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt(); [a[0] / n, a[1] / n, a[2] / n] };
++        let l = t.line(o, u(p)); let op = t.edge(vo, vp, l);
++        let l = t.line(o, u(q)); let oq = t.edge(vo, vq, l);
++        let c = t.circle([0.0, 0.0, h], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], r); let arc = t.edge(vp, vq, c);
++        let l = t.line(p, [0.0, 1.0, 0.0]); let chord = t.edge(vp, vq, l);
++        let f = t.frame([0.0, 0.0, h], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
++        let cone = t.add(format!("CONICAL_SURFACE('',#{f},{r:?},{alpha:?})"));
++        let top = t.add(format!("PLANE('',#{f})"));
++        // plane through the apex and the chord, outward toward -x
++        let n = u([-h, 0.0, r * w.cos()]);
++        let f = t.frame(o, n, [0.0, 1.0, 0.0]); let side = t.add(format!("PLANE('',#{f})"));
++        let faces = [t.face(cone, &[(oq, true), (arc, false), (op, false)]), t.face(top, &[(arc, true), (chord, false)]), t.face(side, &[(op, true), (chord, true), (oq, false)])];
++        t.solid(&faces, eps)
++    }
++    #[test]
++    fn r52_slivers() {
++        for eps in ["1.E-6", "1.E-3", "1.E-7"] { for alpha in [0.1, 0.8, 1.4] {
++            let mut w = 2e-5; while w < 1.5 {
++                let name = format!("sliver eps {eps} alpha {alpha} w {w:.3e}");
++                match read(&sliver(w, alpha, eps)) { Ok(b) => println!("{name}: imports {} {:?}", vol(&b), edges(&b)), Err(e) => println!("{name}: refuses {}", cut(e.render(), 170)) }
++                w *= 1.35;
++            }
++        }}
++    }
++    /// The ball an arc about the bend's axis sweeps, its centre moved a fraction of eps in the file.
++    #[test]
++    fn r52_ball() {
++        let (r, half) = (1.2_f64, 0.15); let x = 1.0 - (r * r - half * half).sqrt(); let on_axis = (0.5 * (half / r).asin()).tan();
++        let sec = vec![(Point2::new(x, half), on_axis), (Point2::new(x, -half), 0.0), (Point2::new(0.2, -half), 0.0), (Point2::new(0.2, half), 0.0)];
++        for (l, legs) in [("s-bend", &[bend(1.0, 0.8), bend(-1.3, 0.7)][..]), ("one side", &[bend(1.0, 0.8), bend(3.0, 0.5)][..])] {
++            let b = sweep_bar(&sec, legs); let text = text_of(&b);
++            let id = text.lines().find(|l| l.contains("SPHERICAL_SURFACE")).unwrap().split('#').nth(2).unwrap().split(',').next().unwrap().to_owned();
++            let place = text.lines().find(|l| l.starts_with(&format!("#{id} ="))).unwrap().split('#').nth(2).unwrap().split(',').next().unwrap().to_owned();
++            let line = text.lines().find(|l| l.starts_with(&format!("#{place} ="))).unwrap().to_owned();
++            let open = line.rfind('(').unwrap() + 1; let close = line.find("))").unwrap();
++            let at: Vec<f64> = line[open..close].split(',').map(|v| v.trim().parse().unwrap()).collect();
++            let unit = if at[0].abs() > 100.0 { 1e3 } else { 1.0 };
++            println!("ball {l}: {line}");
++            for k in [0.0, 0.2, 0.4, 0.6, 0.9, 3.0] { for (d, v) in [("+x", [1.0, 0.0, 0.0]), ("-x", [-1.0, 0.0, 0.0]), ("+z", [0.0, 0.0, 1.0])] {
++                let c = [0, 1, 2].map(|i| at[i] + v[i] * k * tol().eps() * unit);
++                let moved = format!("{}{:?}, {:?}, {:?}{}", &line[..open], c[0], c[1], c[2], &line[close..]);
++                println!("ball {l} {k} eps {d}: {}", match read(&text.replace(&line, &moved)) { Ok(b) => format!("joined {:?}", edges(&b)), Err(e) => cut(e.render(), 200) });
++            }}
++        }
++    }
++    fn got(r: Result<BooleanResult<f64>, topo::BooleanError>) -> Result<String, String> {
++        match r {
++            Ok(BooleanResult::Body(b)) => { let raw = b.body.into_body(); std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::test_support::finished("r", raw, tol()))).map(|b| vol(&b)).map_err(|_| "does not finish".into()) }
++            Ok(BooleanResult::Empty) => Ok("empty".into()),
++            Err(e) => Err(cut(format!("{e:?}"), 90)),
++        }
++    }
++    /// Booleans across a joint, native against imported.
++    #[test]
++    fn r52_booleans() {
++        let brick = |x, y, z| topo::test_support::finished("a brick", topo::test_support::brick::<f64>(x, y, z, tol()), tol());
++        for (n, legs) in [("cone then plane", &[line(0.6), bend(1.0, FRAC_PI_2)][..]), ("s-bend", &[bend(-1.0, 0.6), bend(1.0, 0.6)][..])] {
++            let native = sweep_bar(&regular(6, 0.2), legs);
++            let Some(back) = trip(n, &native) else { continue };
++            for (tool, b) in [("slab", brick((-0.6, 0.6), (-0.6, 0.6), (0.45, 0.72))), ("bite", brick((0.05, 0.6), (0.02, 0.6), (0.4, 0.8))), ("needle", brick((-1.0, 1.0), (-0.05, 0.06), (0.5, 0.65))), ("face on the joint", brick((-0.6, 0.6), (-0.6, 0.6), (0.6, 0.8))), ("half, square to the axis", brick((-3.0, 3.0), (0.05, 0.6), (-3.0, 3.0))), ("plate, square to the axis", brick((-3.0, 3.0), (-0.07, 0.05), (-3.0, 3.0))), ("on the straight", brick((-0.6, 0.6), (-0.6, 0.6), (-0.1, 0.3)))] {
++                for (op, f) in [("cut", topo::subtract as fn(&AtRestBody<f64>, &AtRestBody<f64>, geom_core::Tol) -> _), ("union", topo::union), ("common", topo::intersect)] {
++                    let v = [&native, &back].map(|a| got(f(a, &b, tol())));
++                    println!("{n}, {tool} {op}: {} {v:?}", if v[0] == v[1] { "SAME" } else { "DIFFERS" });
++                }
++            }
++        }
++    }
++    /// A wall off by `out`, at a file uncertainty `eps`: which question refuses, and whether its lever works.
++    #[test]
++    fn r52_off() {
++        for (name, section, legs, leg, side) in joints() { for eps in ["1.E-6", "1.E-4"] { for out in [0.3e-9, 0.5e-9, 0.9e-9, 3e-9, 3e-8, 1e-7, 3e-7, 1e-5] {
++            let (text, _) = written(RigidMotion::world(), &section, &legs, Off { leg, side, out: out * 1e3, ..Off::default() });
++            let text = text.replace("LENGTH_MEASURE(1.E-6)", &format!("LENGTH_MEASURE({eps})"));
++            println!("off {name} file {eps} mm out {out:e}: {}", match read(&text) { Ok(b) => format!("joined {:?}", edges(&b)), Err(e) => cut(e.render(), 400) });
++        }}}
++    }
++    /// Cones of one apex whose shared ruling runs to that apex.
++    #[test]
++    fn r52_one_apex_reached() {
++        let sec = [(-200.0, -200.0), (150.0, -150.0), (1000.0, 1000.0), (-150.0, 100.0)];
++        for along in [0.0, 0.3, 1.1, 2.0, 2.8] { for b in [0.2, 0.7] {
++            let legs = [turn((1000.0, 0.0), FRAC_PI_2, 0.5), turn((1000.0, 1000.0), along, b)];
++            let (text, want) = written(RigidMotion::world(), &sec, &legs, Off::default());
++            println!("apex reached, along {along} by {b}: {}", match read(&text) { Ok(x) => format!("imports {} want {want:.12e} {:?}", vol(&x), made_of(&x)), Err(e) => cut(e.render(), 330) });
++        }}
++    }
++}
++
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod review_10552_functions {
++    use super::*;
++    use geom::{Curve3, Frame, HalfAngle, Line, Radius, Surface};
++    use geom_brep::extent::ExtentBall;
++    use geom_core::{Band, UnitVec3};
++    struct R(u64);
++    impl R { fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 } fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() } fn l(&mut self, a: f64, b: f64) -> f64 { (self.r(a.ln(), b.ln())).exp() } fn s(&mut self) -> f64 { if self.u() < 0.5 { -1.0 } else { 1.0 } } fn v(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.r(-1., 1.), self.r(-1., 1.), self.r(-1., 1.)); if v.norm() > 0.1 && v.norm() < 1.0 { return v.normalize() } } } }
++    fn frame(o: Point3<f64>, a: Vec3<f64>) -> Frame<f64> { let a = UnitVec3::squared(a); Frame::of_motion(&RigidMotion::squared_about_stated(o, a, a.orthonormal_basis().0)) }
++    /// distance of p to the infinite double cone / cylinder / plane, and the wall's unit normal there
++    fn off(s: &Surface<f64>, p: Point3<f64>) -> (f64, Vec3<f64>) {
++        match *s {
++            Surface::Plane { frame } => ((p - frame.origin()).dot(frame.axis()).abs(), frame.axis()),
++            Surface::Cylinder { frame, radius } => { let q = p - frame.origin(); let r = q - frame.axis() * q.dot(frame.axis()); ((r.norm() - radius.get()).abs(), r.normalize()) }
++            Surface::Cone { frame, half_angle } => { let (sn, c) = half_angle.sin_cos(); let q = p - frame.origin(); let h = q.dot(frame.axis()); let r = q - frame.axis() * h; let a = frame.axis() * h.signum(); ((r.norm() * c - h.abs() * sn).abs(), r.normalize() * c - a * sn) }
++            _ => unreachable!(),
++        }
++    }
++    #[derive(Clone, Copy, Debug)] enum K { P, Y, C }
++    /// a wall tangent along the line (p, d) with normal n there; returns it and its apex's station
++    fn wall(r: &mut R, k: K, p: Point3<f64>, d: Vec3<f64>, n: Vec3<f64>, extreme: bool) -> (Surface<f64>, Option<f64>) {
++        let s = r.s() * r.l(0.05, 100.0);
++        match k {
++            K::P => (Surface::Plane { frame: frame(p + d * r.r(-5., 5.), n * r.s()) }, None),
++            K::Y => (Surface::Cylinder { frame: frame(p + n * s + d * r.r(-5., 5.), d * r.s()), radius: Radius::fixture(s.abs(), tol()) }, None),
++            K::C => { let b = if extreme { let e = r.l(1e-6, 1e-2); if r.u() < 0.5 { e } else { FRAC_PI_2 - e } } else { r.r(0.02, 1.55) } * r.s();
++                let t = -s * b.cos() / b.sin(); let a = (d * b.cos() + n * b.sin()) * r.s();
++                (Surface::Cone { frame: frame(p + d * t, a), half_angle: HalfAngle::fixture(b.abs()) }, Some(t)) }
++        }
++    }
++    fn moved(s: &Surface<f64>, about: Point3<f64>, t: Vec3<f64>, w: Vec3<f64>) -> Surface<f64> {
++        let go = |f: Frame<f64>| { let q = f.origin() - about; frame(about + t + q + w.cross(q), f.axis() + w.cross(f.axis())) };
++        match *s { Surface::Plane { frame } => Surface::Plane { frame: go(frame) }, Surface::Cylinder { frame, radius } => Surface::Cylinder { frame: go(frame), radius }, Surface::Cone { frame, half_angle } => Surface::Cone { frame: go(frame), half_angle }, _ => unreachable!() }
++    }
++    #[test]
++    fn r52_ruling_fuzz() {
++        let eps = tol().eps(); let band = Band::linear(tol()).unwrap(); let mut r = R(0x9e3779b97f4a7c15);
++        for kinds in [(K::C, K::P), (K::C, K::Y), (K::C, K::C)] { for extreme in [false, true] { for far in [0.0, 1e3] { for k in [0.0, 0.5, 3.0, 50.0] {
++            let (mut some, mut none, mut err, mut plane_err, mut skip, mut flips) = (0, 0, 0, 0, 0, 0); let (mut worst, mut lean, mut place, mut ex) = (0.0f64, 0.0f64, 0.0f64, String::new());
++            for _ in 0..4000 {
++                let p = Point3::origin() + r.v() * far; let d = r.v(); let n = d.cross(r.v()).normalize();
++                if !(n.norm() > 0.9) { skip += 1; continue }
++                let (a, ta) = wall(&mut r, kinds.0, p, d, n, extreme); let (b, tb) = wall(&mut r, kinds.1, p, d, n, extreme);
++                let len = r.l(0.01, 3.0); let t = r.r(-3., 3.);
++                if [ta, tb].iter().flatten().any(|x| (x - t).abs() < len * 0.5 + 1e-3) { skip += 1; continue }
++                if let (Some(x), Some(y)) = (ta, tb) { let (Surface::Cone { frame: f, .. }, Surface::Cone { frame: g, .. }) = (&a, &b) else { unreachable!() }; if (x - y).abs() < 1e-3 && f.axis().cross(g.axis()).norm() < 1e-3 { skip += 1; continue } }
++                let at = p + d * t; let b = moved(&b, at, r.v() * (k * eps), r.v() * (k * eps / len));
++                let half = d * (len * 0.5); let h = Vec3::new(half.x.abs(), half.y.abs(), half.z.abs());
++                let reach = ExtentBall::of_box(at - h, at + h);
++                let got = geom_brep::shared_ruling(&a, &b, at + r.v() * 1e-10, reach, band); let back = geom_brep::shared_ruling(&b, &a, at, reach, band);
++                let c = |x: &Result<Option<Line<f64>>, _>| match x { Ok(Some(_)) => 2, Ok(None) => 0, Err(_) => 1 };
++                if c(&got) != c(&back) { flips += 1 }
++                match got {
++                    Ok(Some(l)) => { some += 1; for e in [-0.5, 0.0, 0.5] { let q = l.foot(at + d * (len * e)); place = place.max(q.distance(at + d * (len * e))); let ((x, m), (y, w)) = (off(&a, q), off(&b, q)); worst = worst.max(x.max(y)); lean = lean.max(m.cross(w).norm() * len); if k == 0.0 && q.distance(at + d * (len * e)) > eps && ex.is_empty() { ex = format!("placed {:.1e} off: {a:?} {b:?} len {len} t {t}", q.distance(at + d * (len * e))) } } }
++                    Ok(None) => { none += 1; if k == 0.0 && ex.is_empty() { ex = format!("NONE {a:?} {b:?} len {len} t {t} apexes {ta:?} {tb:?}") } }
++                    Err(e) => { err += 1; if e.predicate == Some(geom_brep::SharedRulingRead::MeridianPlane.erased()) { plane_err += 1 } if k == 0.0 && ex.is_empty() { ex = format!("ERR {:?} {a:?} {b:?} len {len} t {t} apexes {ta:?} {tb:?}", e.margin) } }
++                }
++            }
++            println!("RULING {kinds:?} extreme {extreme} far {far} off {k} eps: some {some} none {none} err {err} (plane {plane_err}) skip {skip} order-flips {flips}; off-wall {:.2} eps, lean {:.2} eps, off the line {:.2} eps  {}", worst / eps, lean / eps, place / eps, ex.chars().take(700).collect::<String>());
++        }}}}
++        // moderate walls: bend radii 0.3 to 3 m, sides 0.2 to 1 m, 0.2 to 1.3 rad; each wall within half eps of its place over the edge
++        for kinds in [(K::C, K::P), (K::C, K::Y), (K::C, K::C)] { for t0 in [0.1, 0.3, 0.5] {
++            let (mut n, mut c, mut flip, mut hard, mut ex) = (0, [0; 3], 0, 0, String::new());
++            for _ in 0..200000 {
++                let p = Point3::origin(); let d = r.v(); let nn = d.cross(r.v()).normalize(); if !(nn.norm() > 0.9) { continue }
++                let (a, ta) = wall(&mut r, kinds.0, p, d, nn, false); let (b, tb) = wall(&mut r, kinds.1, p, d, nn, false);
++                let ok = |s: &Surface<f64>, t: Option<f64>| match s { Surface::Plane { .. } => true, Surface::Cylinder { radius, .. } => (0.3..3.0).contains(&radius.get()), Surface::Cone { half_angle, .. } => { let (sn, _) = half_angle.sin_cos(); (0.2..1.3).contains(&sn.asin()) && t.is_some_and(|t| (0.3..3.0).contains(&(t.abs() * sn))) } _ => false };
++                if !ok(&a, ta) || !ok(&b, tb) { continue }
++                let len = r.r(0.2, 1.0); let at = p; if [ta, tb].iter().flatten().any(|x| x.abs() < len) { continue }
++                let b0 = moved(&b, at, Vec3::new(0., 0., 0.), r.v() * (2.0 * t0 * eps / len));
++                let half = d * (len * 0.5); let h = Vec3::new(half.x.abs(), half.y.abs(), half.z.abs()); let reach = ExtentBall::of_box(at - h, at + h);
++                let cl = |x: &Result<Option<Line<f64>>, _>| match x { Ok(Some(_)) => 0, Ok(None) => 2, Err(_) => 1 };
++                let (x, y) = (cl(&geom_brep::shared_ruling(&a, &b0, at, reach, band)), cl(&geom_brep::shared_ruling(&b0, &a, at, reach, band)));
++                n += 1; c[x] += 1; if x != y { flip += 1 } if x + y == 2 && x != y { hard += 1 }
++                if x == 2 && ex.is_empty() { let e: Vec<String> = [-0.5, 0.0, 0.5].iter().map(|k| { let q = at + d * (len * k); let ((g, m), (g2, w)) = (off(&a, q), off(&b0, q)); format!("{:.2}/{:.2}/{:.2}", g / eps, g2 / eps, m.cross(w).norm() * len / eps) }).collect(); ex = format!("{a:?} {b0:?} len {len}: gap a/gap b/lean over the edge, eps: {e:?}") }
++            }
++            println!("RULING moderate {kinds:?}, tilted at most {t0} eps at the edge's ends: of {n}, shared {} undecided {} none {}; the order changes {flip}, shared against none {hard} {ex}", c[0], c[1], c[2]);
++        }}
++        // unrelated walls
++        let mut some = 0; let mut err = 0;
++        for i in 0..60000 { let k = [K::P, K::Y, K::C][i % 3]; let (p, d, n) = (Point3::origin(), r.v(), r.v()); let n = d.cross(n).normalize(); let (a, _) = wall(&mut r, K::C, p, d, n, false); let (d2, n2) = (r.v(), r.v()); let n2 = d2.cross(n2).normalize(); let (b, _) = wall(&mut r, k, p, d2, n2, false); let at = p + r.v() * 2.0; let h = Vec3::new(0.3, 0.3, 0.3); match geom_brep::shared_ruling(&a, &b, at, ExtentBall::of_box(at - h, at + h), band) { Ok(Some(_)) => some += 1, Err(_) => err += 1, _ => {} } }
++        println!("RULING unrelated walls: some {some} err {err} of 60000");
++    }
++    #[test]
++    fn r52_coaxial_fuzz() {
++        let eps = tol().eps(); let band = Band::linear(tol()).unwrap(); let mut r = R(0x123456789abcdef1);
++        for (name, lo, hi) in [("plain", 0.05, 20.0), ("wide", 1e-5, 1e5)] { for off_by in [0.0, 0.5, 3.0, 100.0] {
++            let (mut some, mut none, mut err, mut wrong, mut worst, mut ex) = (0, 0, 0, 0, 0.0f64, String::new());
++            for _ in 0..20000 {
++                let a = r.v(); let o = Point3::origin() + r.v() * r.r(0.0, 10.0); let rad = r.l(0.01, 10.0);
++                // the circle at o, radius rad; each cone holds it with its own slope and side
++                let (m1, m2) = (r.l(lo, hi) * r.s(), r.l(lo, hi) * r.s());
++                if (m1 - m2).abs() < 1e-2 * m1.abs() { continue }
++                let across = UnitVec3::squared(a).orthonormal_basis().0;
++                let e = off_by * eps;
++                let c1 = Surface::Cone { frame: frame(o - a * (rad / m1), a * r.s()), half_angle: HalfAngle::fixture(m1.abs().atan()) };
++                let c2 = Surface::Cone { frame: frame(o - a * (rad / m2) + across * e, a * r.s()), half_angle: HalfAngle::fixture(m2.abs().atan()) };
++                let at = o + across * rad; let h = Vec3::new(rad, rad, rad); let reach = ExtentBall::of_box(o - h, o + h);
++                let (got, back) = (geom_brep::coaxial_cones_circle(&c1, &c2, at, reach, band), geom_brep::coaxial_cones_circle(&c2, &c1, at, reach, band));
++                if got.is_ok() != back.is_ok() || got.as_ref().is_ok_and(|x| x.is_some()) != back.as_ref().is_ok_and(|x| x.is_some()) { wrong += 1 }
++                match got {
++                    Ok(Some(Curve3::Circle(c))) => { some += 1; let miss = (c.frame().origin() - o).norm().max((c.radius() - rad).abs()); if miss > worst { worst = miss; ex = format!("m {m1:.3e} {m2:.3e} r {rad:.2}") } }
++                    Ok(_) => { none += 1; if off_by == 0.0 && ex.is_empty() { ex = format!("NONE m {m1:e} {m2:e} r {rad}") } }
++                    Err(x) => { err += 1; if off_by == 0.0 { ex = format!("ERR {:?} m {m1:e} {m2:e} r {rad}", x.margin) } }
++                }
++            }
++            println!("COAXIAL {name} off {off_by} eps: some {some} none {none} err {err} order-differs {wrong}; worst {:.2} eps {ex}", worst / eps);
++        }}
++    }
++    #[test]
++    fn r52_steep_edge() {
++        let sec = polygon(&[(-0.2, -0.2), (0.2, -0.2), (0.2 + 1e-6, 0.2), (-0.2, 0.2)]);
++        let b = sweep_bar(&sec, &[bend(1.0, FRAC_PI_2), bend(-1.3, 0.7)]);
++        let t = step_export::step_string(&b, &step_export::StepOptions::default(), tol()).unwrap();
++        for l in t.lines().filter(|l| l.contains("CONICAL") || l.starts_with("#30 ") || l.starts_with("#30=")) { println!("STEEP {l}"); }
++        if let Err(e) = read(&t) { println!("STEEP {}", e.render()); }
++        std::fs::write("/tmp/claude-0/s/981956002050/scratchpad/review-10552/steep.step", &t).unwrap();
++    }
++}

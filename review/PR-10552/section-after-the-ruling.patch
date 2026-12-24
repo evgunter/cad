@@ -1,0 +1,17 @@
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index 92af2841bdf..27870962aa5 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -897,10 +897,10 @@ fn analytic_pair(
+     let straight = matches!(spec.carrier, Curve3::Line(_));
+     if straight {
+         match ruling_at(spec, (sa, sb), region, file.band()) {
+-            Ok(Some(_)) => {
++            Ok(Some(_)) if !matches!(ruling_at(spec, (sa, sb), region, eps_band), Ok(None)) => {
+                 return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
+             }
+-            Ok(None) => {}
++            Ok(_) => {}
+             // Undecided at the run's band as well, only touching joins them.
+             Err(source) => {
+                 return Err(match ruling_at(spec, (sa, sb), region, eps_band) {
