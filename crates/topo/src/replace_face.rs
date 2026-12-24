@@ -6769,12 +6769,12 @@ mod pose_reach_rows {
             let components = marched(&old[0], &old[1]);
             assert_eq!(components.len(), count, "{label}: its loops");
             for (i, c) in components.iter().enumerate() {
-                let (lo, hi) = c.span;
+                let (lo, hi) = c.span();
                 let over = (lo + 0.1 * (hi - lo), lo + 0.4 * (hi - lo));
                 let (way, edge, over) = if i % 2 == 0 {
-                    ("on", c.carrier.clone(), over)
+                    ("on", c.carrier().clone(), over)
                 } else {
-                    let back = c.carrier.reversed();
+                    let back = c.carrier().reversed();
                     ("back", back, (-over.1, -over.0))
                 };
                 let label = format!("{label}, loop {i} run {way}");
@@ -6820,12 +6820,12 @@ mod pose_reach_rows {
         let [first, ..] = &marched(&big, &wall(0.95, x, (0.0, 0.0)))[..] else {
             panic!("the thin rod's loops")
         };
-        let turn = first.span.1 - first.span.0;
-        let up = |t: f64| first.carrier.eval(t).z;
+        let turn = first.span().1 - first.span().0;
+        let up = |t: f64| first.carrier().eval(t).z;
         // The parameter where the loop stands highest, by a scan, and where
         // it crosses the middle after it, by halving.
         let top = (0..720)
-            .map(|k| first.span.0 + turn * f64::from(k) / 720.0)
+            .map(|k| first.span().0 + turn * f64::from(k) / 720.0)
             .max_by(|s, t| up(*s).total_cmp(&up(*t)))
             .expect("a scan");
         let (mut above, mut below) = (top, top + turn / 2.0);
@@ -6838,7 +6838,8 @@ mod pose_reach_rows {
             }) = mid;
         }
         let grown = wall(1.05, x, (0.0, 0.0));
-        let of = |from: f64| continued((&big, &grown), (&first.carrier, (from, from + turn)), true);
+        let of =
+            |from: f64| continued((&big, &grown), (first.carrier(), (from, from + turn)), true);
         let parted = of(top + turn / 8.0);
         assert!(
             matches!(parted, Err(SectionVerdict::BranchesPart)),
@@ -6865,14 +6866,14 @@ mod pose_reach_rows {
         let thin = wall(0.05, Vec3::new(0.5, 0.0, 0.75_f64.sqrt()), (0.0, 0.0));
         let (old, moved) = (wall(1.0, z, (0.0, 0.0)), wall(0.8, z, (0.0, 0.0)));
         for (i, c) in marched(&old, &thin).iter().enumerate() {
-            let turn = c.span.1 - c.span.0;
+            let turn = c.span().1 - c.span().0;
             // The loop's nearest place to where the axes cross.
-            let out = |t: &f64| c.carrier.eval(*t).distance(Point3::origin());
+            let out = |t: &f64| c.carrier().eval(*t).distance(Point3::origin());
             let near = (0..720)
-                .map(|k| c.span.0 + turn * f64::from(k) / 720.0)
+                .map(|k| c.span().0 + turn * f64::from(k) / 720.0)
                 .min_by(|s, t| out(s).total_cmp(&out(t)))
                 .expect("a scan");
-            let edge = (&c.carrier, (near - 0.05 * turn, near + 0.05 * turn));
+            let edge = (c.carrier(), (near - 0.05 * turn, near + 0.05 * turn));
             let got = continued((&moved, &thin), edge, true).map(|got| got.over);
             assert!(
                 matches!(got, Err(SectionVerdict::NoBranch)),
@@ -6891,7 +6892,7 @@ mod pose_reach_rows {
             panic!("the thin rod's loops")
         };
         let clear = wall(0.95, x, (2.5, 0.0));
-        let gone = continued((&big, &clear), (&first.carrier, first.span), true);
+        let gone = continued((&big, &clear), (first.carrier(), first.span()), true);
         assert!(matches!(gone, Err(SectionVerdict::NoBranch)), "{gone:?}");
     }
 
