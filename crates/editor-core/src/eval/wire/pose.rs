@@ -12,12 +12,11 @@
 //! Every read off geometry copies a stored fact out — a carrier's tag,
 //! its distinguished point, its axis, a face's sense — and decides
 //! nothing. The constructions decide one length each, under the pose
-//! direction funnel ([`POSE_UNIT_NORM`]), and refuse its zero as their
+//! direction funnel (`topo::PoseQueryRead::UnitNorm`), and refuse its zero as their
 //! degenerate case ([`PoseConstruction`]).
 
 use geom_brep::OutwardNormal;
 use geom_core::{Decide, Point3, RigidMotion, Tol, UnitVec3, UnitVec3Error, Vec3};
-use topo::POSE_UNIT_NORM;
 
 use super::{
     AXIS_DIRECTION_ROLE, DirectionRefusal, PLANE_NORMAL_ROLE, View, band, frame_axes,
@@ -527,9 +526,15 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let at = axis.foot_of(position);
             in_frame(
                 first.frame,
-                RigidMotion::from_aim_and_reference(at, dir, position - foot, POSE_UNIT_NORM, b)
-                    .map(PoseValue::Frame)
-                    .map_err(|e| degenerate(e.error, PoseConstruction::Through))?,
+                RigidMotion::from_aim_and_reference(
+                    at,
+                    dir,
+                    position - foot,
+                    topo::PoseQueryRead::UnitNorm.key(),
+                    b,
+                )
+                .map(PoseValue::Frame)
+                .map_err(|e| degenerate(e.error, PoseConstruction::Through))?,
             )
         }
         PoseDef::Meet { a, b: second } => {
@@ -548,7 +553,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 unreachable!("the door admits two planes at a meeting line")
             };
             let d = na.get().cross(nb.get());
-            let dir = UnitVec3::new(d, POSE_UNIT_NORM, b)
+            let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm.key(), b)
                 .map_err(|e| degenerate(e, PoseConstruction::Meet))?;
             // A line both planes hold by construction is the meet, a
             // claim: its point nearest the origin, the representative the
@@ -1212,7 +1217,7 @@ mod held_text {
         let source = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
-            predicate: Some(topo::POSE_UNIT_NORM),
+            predicate: Some(topo::PoseQueryRead::UnitNorm.key()),
             terminal_sliver: false,
         };
         let got = super::degenerate(UnitVec3Error::Escalated(source), PoseConstruction::Through);

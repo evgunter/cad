@@ -1751,6 +1751,10 @@ impl DocSession {
                 node: *node,
                 present: self.doc().node(*node).is_some(),
             },
+            Selection::Body(body) => Standing::Node {
+                node: body.node(),
+                present: self.doc().node(body.node()).is_some(),
+            },
             Selection::Variable(var) => Standing::Variable {
                 var: self.doc().spoken_var(*var),
                 present: self.doc().var(*var).is_some(),
@@ -1942,7 +1946,9 @@ impl DocSession {
             Selection::Vertex(vertex) => {
                 self.entity_resolution(vertex.node, vertex.body, &vertex.name)
             }
-            Selection::None | Selection::Node(_) | Selection::Variable(_) => None,
+            Selection::None | Selection::Node(_) | Selection::Body(_) | Selection::Variable(_) => {
+                None
+            }
         };
         let asked = self.name_run_held().map(|(doc, _)| Arc::clone(doc));
         self.derived.verdict = Some((self.derived.selection.clone(), resolution, asked));
@@ -5444,7 +5450,8 @@ impl DocSession {
     /// **What a re-pick writes into `slot`** ([`SessionOp::Repick`]): the
     /// pick read as the node's insert reads it. A body seat's read is
     /// read as the body it defines and gated as a body
-    /// ([`Self::require_read`]), a profile seat's as a profile; a plane
+    /// ([`Self::require_read`]), a profile seat's as a profile, a path's
+    /// as a path; a plane
     /// as a split's ([`tool_plane`]), a plane read through a role
     /// written as the variable it reads, which the slot door refuses by
     /// kind; the face a profile is drawn on as its chart
@@ -5466,6 +5473,10 @@ impl DocSession {
             Repicked::Read(read) => match slot.kind() {
                 pncad::document::SlotKind::Is(pncad::document::VarKind::Profile) => {
                     self.require_read(&read.read, NodeKindWanted::Profile)?;
+                    Ok(read)
+                }
+                pncad::document::SlotKind::Is(pncad::document::VarKind::Path) => {
+                    self.require_read(&read.read, NodeKindWanted::Path)?;
                     Ok(read)
                 }
                 // A member read (`xs[i]`) is gated on its read being a

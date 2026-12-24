@@ -23,7 +23,7 @@ use crate::pieced_arc::{ArcHit, ArcRows};
 use geom_core::{Interval, Tol, Vec3};
 use test_utils::fuzz::Rng;
 
-const ROWS: ArcRows = crate::rows::FUZZ_SPIRIC_ARC;
+const ROWS: ArcRows<crate::rows::TestRead> = crate::rows::FUZZ_SPIRIC_ARC;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()

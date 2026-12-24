@@ -166,7 +166,7 @@ The ids are kept because the census cites them.
 
 | # | gap | closed by |
 |---|---|---|
-| G1 | arcs and circles in profiles | the path algebra. A step still takes no formula (`work/pydoor/python-writes-no-formula-into-a-circle-or-a-path-step.md`) |
+| G1 | arcs and circles in profiles | the path algebra. A path step still takes no formula (`work/pydoor/python-writes-no-formula-into-a-path-step.md`) |
 | G3 | sketches on other planes | `Doc.place` |
 | G4 | fillets | `Node.fillet` |
 | G5 | faces that touch | the boolean glues them |

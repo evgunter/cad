@@ -907,7 +907,7 @@ pub fn frame_on_in(
         )
         .then_some(())?;
         let line = topo::readback::edge_pose(solid, edge).ok()?;
-        let dir = UnitVec3::new(line.axis, topo::query::POSE_UNIT_NORM, band).ok()?;
+        let dir = UnitVec3::new(line.axis, topo::PoseQueryRead::UnitNorm.key(), band).ok()?;
         let edge_name = name(EntityKey::Edge(edge))?;
         solid.vertices().find_map(|(vertex, _)| {
             let point = topo::readback::vertex_point(solid, vertex).ok()?;
@@ -920,7 +920,7 @@ pub fn frame_on_in(
                 foot,
                 dir,
                 off,
-                topo::query::POSE_UNIT_NORM,
+                topo::PoseQueryRead::UnitNorm.key(),
                 band,
             )
             .ok()?;

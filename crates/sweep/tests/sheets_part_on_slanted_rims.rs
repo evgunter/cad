@@ -86,7 +86,7 @@ fn rims(t_a: f64, t_b: f64) -> (Body<f64>, Body<f64>) {
     )
 }
 
-/// `o` on `x` and `y`, with the signs `bool_touch_sheets_part` decided
+/// `o` on `x` and `y`, with the signs `topo::ReduceRead::SheetsPart` decided
 /// on the way, in decision order.
 fn op_reading_the_parting(
     o: BooleanOp,
@@ -99,7 +99,7 @@ fn op_reading_the_parting(
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == "bool_touch_sheets_part")
+        .filter(|v| v.predicate == topo::ReduceRead::SheetsPart.key())
         .map(|v| v.sign)
         .collect();
     (got, parted)
@@ -114,7 +114,7 @@ fn op_reading_the_parting(
 /// the side where `B`'s dips below `A`'s: `∫|y|·|tan t_a − tan t_b|`
 /// over a half disc, `(2/3)|tan t_a − tan t_b|`. The walls part there:
 /// each leaves the crossing away from the other, about the ruling, so
-/// `bool_touch_sheets_part` reads Negative. With `A` first the sweep
+/// `topo::ReduceRead::SheetsPart` reads Negative. With `A` first the sweep
 /// reads `A`'s rim against `B`'s wall, bounded there by `B`'s rim; with
 /// `B` first, the other way about.
 fn builds_at_its_closed_form((t_a, t_b): (f64, f64), ops: &[(BooleanOp, &str)]) {
