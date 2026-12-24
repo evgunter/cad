@@ -93,3 +93,7 @@ there, value by value, since a computed value read back as a constant is as
 wrong inside a step as outside one: a value laundered inside an attempt has to
 turn a row red. Other rows compare this stream too, so their counts may move.
 It is the foot-reading lane's next unit.
+
+## Note from ONECOPY (2026-12-24, PR 10358): `boss_union`'s ties do not settle this row
+
+The cause is the same: an angle on a mark of `Period::near` at the nominal, which the moved lengths round off it at some steps and not at others. `revalue_boss_union`'s two flips were decided owed, and `revalue_corpus` allows them as `Tie`s, for a reason that is not this row's. Its point is off the arc's carrier, so nothing after the mark names the copy or reads a side, and its builds stay in step. Here the builds part at the next decision, which is `period_run_behind` in one and another mark in the other. So a `Tie` does not cover this row, and its pin stands. `step()`'s doc in `revalue_corpus.rs` now names this parting as an exception to "the same at every ε".

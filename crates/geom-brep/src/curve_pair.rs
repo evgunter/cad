@@ -1584,6 +1584,8 @@ mod found_meeting_rows;
 #[cfg(test)]
 mod ladder_rows;
 #[cfg(test)]
+mod leaning_pair_rows;
+#[cfg(test)]
 mod lever_rows;
 #[cfg(test)]
 mod meet_oracle;
