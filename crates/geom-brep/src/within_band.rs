@@ -78,6 +78,8 @@ geom_core::decisions! {
 }
 
 #[cfg(test)]
+mod line_ends_rows;
+#[cfg(test)]
 mod rows;
 
 /// **The reader's answer** ([`read`]).
