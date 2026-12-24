@@ -4827,7 +4827,9 @@ pub(super) fn edge_holds_as<T: Decide>(
 /// between two faces of one source that the joined edge's two faces
 /// descend from (`d0` and `d1`, a merged face listing each of its
 /// constituents), straight where `line` is and curved where it is not,
-/// each with its [`CarrierArc`].
+/// each with its [`CarrierArc`]. Where both faces descend from one, its
+/// wrap edges are such edges: a cut that opens a closed face leaves the
+/// wrap edge between two pieces of it.
 pub(super) fn joined_candidates<'b, T: Decide + 'b, S: Copy + Ord>(
     d0: &[(S, FaceKey)],
     d1: &[(S, FaceKey)],
@@ -4837,7 +4839,7 @@ pub(super) fn joined_candidates<'b, T: Decide + 'b, S: Copy + Ord>(
     let mut out = BTreeMap::new();
     for &(s, g0) in d0 {
         let body = body_of(s)?;
-        for &(_, g1) in d1.iter().filter(|(s1, g1)| *s1 == s && *g1 != g0) {
+        for &(_, g1) in d1.iter().filter(|(s1, _)| *s1 == s) {
             for r in rims_between(body, g0, g1) {
                 if is_straight(body, r) == line
                     && let std::collections::btree_map::Entry::Vacant(slot) = out.entry((s, r))
