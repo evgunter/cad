@@ -41,3 +41,5 @@ Sum in an order fixed by the point set rather than the spelling (for
 example, start the ring at its lexicographically least vertex before the
 fit), or make `newell_plane`'s sums order-free. Then extend
 `loft_v_is_the_section_set`'s bit-identity to the cap surfaces.
+
+- 2026-12-24 — (LATHE, `lathe/extrude-cap-is-the-frames-plane`, cross-program sitting) **The fit this row reads is gone from the tree.** `assemble` (`crates/sweep/src/loft.rs`) now mints each cap by `swept::cap_plane(place.frame(), false, end)`: the section's sketch frame, which no vertex order enters (PR 6972). `a_sweep_keeps_the_frame_it_is_handed::a_lofts_caps_over_a_section_box_are_its_end_frames` holds the caps exact over a section box. Not closed here: what is left is extending `loft_v_is_the_section_set`'s bit-identity to the caps, which was not run. Left for whoever closes it.
