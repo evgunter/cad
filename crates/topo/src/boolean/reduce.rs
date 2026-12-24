@@ -3540,6 +3540,46 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             tol,
         );
     }
+    // SHIM
+    if matches!(curve.carrier(), geom::Curve3::Nurbs(_))
+        && on_declared_shared_carrier(x, x_is, edge, face, declared)
+    {
+        let inside = interior(
+            true,
+            (x, edge_key, edge),
+            y,
+            x_is,
+            face,
+            &curve,
+            declared,
+            band,
+            (frontier, &located),
+        )?;
+        if let Interior::Crossing(event) = inside {
+            return Ok(event);
+        }
+        let mut ends = [None, None];
+        for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
+            let zero = geom_core::k_stats::decide_reported(
+                ReduceRead::VertexFaceSide,
+                Margin::of(T::zero()),
+                band,
+            )
+            .map_err(|_| frontier())?;
+            ends[i] = Some(vertex_on_curved_face(
+                x_is, y, w, pw, face, zero.margin, contacts, band, tol,
+            )?);
+        }
+        let on = OnCurved {
+            rule: MintedRule::Declared {
+                interior_clear: inside.clear(),
+            },
+            side: Coincide::VertexOnCoveredFace,
+        };
+        return Placement::declared(ends, inside.clear())
+            .map(|event| event.lying(on))
+            .ok_or_else(frontier);
+    }
     // **An edge on a wall of an equal cylinder pair with meeting axes,
     // against the pair's other wall**: read through the two bisector
     // planes, whose crossings are first order where the quadric's are

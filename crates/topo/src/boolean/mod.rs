@@ -753,7 +753,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Crescent
             | R::RunAhead
             | R::BoundsParallel
-            | R::EdgesCollinear => return None,
+            | R::EdgesCollinear
+            | R::OnGluedCarrier => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
