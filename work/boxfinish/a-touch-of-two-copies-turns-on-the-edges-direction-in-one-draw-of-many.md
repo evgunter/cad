@@ -8,6 +8,7 @@ closed: 2026-12-24
 branch: boxfinish/a-mirrored-edge-may-read-none
 priority: P1
 cost: M
+pr: 10887
 ---
 
 `contact::tests::two_copies_rows::two_copies_read_the_class_of_their_leave_directions`
