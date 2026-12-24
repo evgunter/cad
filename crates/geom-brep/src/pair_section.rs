@@ -2761,7 +2761,7 @@ impl<T: Decide> PairSection<T> {
     /// carrier, so that no chord cut from it straddles its span's ends:
     /// the span is `at` to `at` plus a turn, and the carrier is as it
     /// is. A circle, an ellipse or a spiric, whose parameter is an angle,
-    /// takes its witness at the new span's middle; a fitted loop, a periodic cubic
+    /// takes its witness at the new span's middle; a fitted loop, a periodic spline
     /// with no start, keeps its own, which its reach is read about. A
     /// component that is open is returned as it is.
     ///
@@ -3468,7 +3468,7 @@ impl Tube {
         certificate: &SsiCertificate,
         at: f64,
     ) -> Result<Self, CarryError> {
-        use crate::ssi::certify::counted_chain;
+        use crate::ssi::certify::{counted_chain, counted_narrow};
         let crate::ssi::SsiTube::Spatial {
             radius,
             narrow: Some(narrow),
@@ -3479,23 +3479,18 @@ impl Tube {
                 "a carried branch's certificate holds no narrow rung of a spatial tube",
             ));
         };
-        let counted = |rung, boxes, what| {
-            counted_chain(net, pair, (rung, boxes), nodes).ok_or(CarryError::Desync(what))
-        };
-        let chain = counted(
-            radius,
-            certificate.tube_boxes,
-            "a marched branch's tube is not the chain its certificate counted",
+        let chain = counted_chain(net, pair, (radius, certificate.tube_boxes), nodes).ok_or(
+            CarryError::Desync("a marched branch's tube is not the chain its certificate counted"),
         )?;
         // One rung, one chain: no narrower rung proved.
         let narrow = if narrow.rung == radius && narrow.boxes == certificate.tube_boxes {
             None
         } else {
-            Some(counted(
-                narrow.rung,
-                narrow.boxes,
-                "a marched branch's narrow chain is not the one its certificate counted",
-            )?)
+            Some(
+                counted_narrow(net, pair, narrow, nodes).ok_or(CarryError::Desync(
+                    "a marched branch's narrow chain is not the one its certificate counted",
+                ))?,
+            )
         };
         let narrow = winds::of_chain(narrow.as_deref().unwrap_or(&chain));
         let ends = match (closed, chain.first(), chain.last()) {
@@ -7012,7 +7007,7 @@ mod wiring {
     #[test]
     fn a_marched_loops_pad_holds_its_narrow_chain_and_its_limb_two_bound() {
         use super::{CarryError, Tube};
-        use crate::ssi::certify::counted_chain;
+        use crate::ssi::certify::{counted_chain, counted_narrow};
         use crate::ssi::{NarrowRung, SsiTube};
 
         use geom_core::test_support::RawEnds as _;
@@ -7063,7 +7058,7 @@ mod wiring {
                 )
                 .expect("the tube's chain is the one the certificate counted");
                 assert_eq!(tube.runs.len(), wide.len(), "{what}: a run a tube box");
-                let chain = counted_chain(&net, pair, (narrow.rung, narrow.boxes), [None, None])
+                let chain = counted_narrow(&net, pair, narrow, [None, None])
                     .expect("the narrow chain is the one the certificate counted");
                 assert_eq!(
                     tube.narrow.iter().map(sides).collect::<Vec<_>>(),

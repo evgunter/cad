@@ -1338,6 +1338,26 @@ mod tests {
         }
     }
 
+    /// **A loop through points at given parameters passes each at its
+    /// own**, and wants one a point and the turn's end.
+    #[test]
+    fn a_loop_through_points_stands_at_the_parameters_given() {
+        let params = [0.0, 0.3, 0.5, 0.9, 1.4, 1.7, 2.0];
+        let points: Vec<_> = params[..6].iter().map(|&t| oval(t)).collect();
+        let c = PeriodicNurbs3::interpolate_with_params(&points, &params).unwrap();
+        assert_eq!((c.degree(), c.period()), (3, 2.0));
+        for (p, &t) in points.iter().zip(&params) {
+            assert!(dist(c.eval(t), *p) < 1e-13, "at {t}");
+        }
+        assert!(matches!(
+            PeriodicNurbs3::interpolate_with_params(&points, &params[..6]),
+            Err(FitError::ParamCountMismatch {
+                params: 6,
+                points: 6
+            })
+        ));
+    }
+
     /// An even degree has no knot at a control point's centre, and a turn
     /// of fewer knots than the degree reads one control point twice.
     #[test]

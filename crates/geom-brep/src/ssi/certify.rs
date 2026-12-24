@@ -1970,6 +1970,15 @@ struct Cover<T: Real> {
     stop: Option<CoverStop>,
 }
 
+/// How long a link of the narrow rung's first cover may be, against the
+/// longest side of the box about the whole carrier
+/// ([`CoverBase::shortened`]).
+const NARROW_LINK: f64 = 1.0 / 150.0;
+
+/// The most parts one link is cut into for that: more than a link as long
+/// as the carrier's box needs, one longer staying whole.
+const NARROW_PARTS: u32 = 256;
+
 /// **Limb 3's cover of a carrier** (C2): one box per span of its
 /// [`refined_net`], from the span's control hull (containment by the
 /// convex-hull property, positive weights making the rational basis a
@@ -2051,6 +2060,54 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
             out.spans.push(SpanRows { span, rows });
         }
         out
+    }
+
+    /// **The first cover with each link cut into as many equal parts as
+    /// bring it within [`NARROW_LINK`] of the carrier**, each in the hull
+    /// of its own piece of the span, less a node end's, which is its cube's: what the narrow rung is read over,
+    /// since the pad read off that rung is as wide as its boxes are long,
+    /// however long the spans the carrier is stored on. A link whose parts
+    /// do not read stays whole.
+    fn shortened(mut self, nodes: CubeHalves) -> Self {
+        let whole = self.links.iter().map(|l| l.raw).reduce(Box3::hull);
+        let longest = NARROW_LINK * whole.map_or(f64::NAN, Box3::width);
+        let last = self.links.len().saturating_sub(1);
+        self.links = (self.links.iter().enumerate())
+            .flat_map(|(i, link)| {
+                let cube = (i == 0 && nodes[0].is_some()) || (i == last && nodes[1].is_some());
+                // The span's own hull: the first cover's takes in the
+                // control points of the spans beside it.
+                let width = (self.spans.get(link.base))
+                    .and_then(|rows| rows.part(link.span))
+                    .map_or(f64::NAN, Box3::width);
+                // A NaN width or share reads no part.
+                let parts = (1..=NARROW_PARTS)
+                    .find(|n| width <= longest * f64::from(*n))
+                    .filter(|_| !cube);
+                parts
+                    .and_then(|n| self.parts(link, n))
+                    .unwrap_or_else(|| vec![*link])
+            })
+            .collect();
+        self
+    }
+
+    /// `link` cut into `n` parts of equal span, `None` where two cuts are
+    /// one parameter or a part's hull is refused.
+    fn parts(&self, link: &Link<T>, n: u32) -> Option<Vec<Link<T>>> {
+        let (lo, hi) = link.span;
+        let rows = self.spans.get(link.base)?;
+        let at = |k: u32| match k {
+            0 => lo,
+            k if k == n => hi,
+            k => lo + (hi - lo) * (f64::from(k) / f64::from(n)),
+        };
+        (0..n)
+            .map(|k| {
+                let span = (at(k), at(k + 1));
+                (span.0 < span.1).then(|| Some(self.link(rows.part(span)?, span, link.base)))?
+            })
+            .collect()
     }
 
     /// The link of `raw` over `span`. Its axis is the carrier's own
@@ -3572,7 +3629,11 @@ pub(crate) fn noded_chain(
     pair: (&Surface<f64>, &Surface<f64>),
     (radius, nodes): (f64, CubeHalves),
 ) -> Vec<ChainBox<f64>> {
-    let cover = CoverBase::of(carrier).at(pair, radius, nodes);
+    chain_of(CoverBase::of(carrier).at(pair, radius, nodes))
+}
+
+/// A cover's chain: each box as it was proved, its axis and its span.
+fn chain_of(cover: Cover<f64>) -> Vec<ChainBox<f64>> {
     cover
         .links
         .into_iter()
@@ -3596,13 +3657,27 @@ pub(crate) fn counted_chain(
     (u32::try_from(chain.len()) == Ok(boxes)).then_some(chain)
 }
 
+/// [`counted_chain`] for a certificate's narrow rung, whose first cover is
+/// the shortened one ([`narrow_rung`]).
+pub(crate) fn counted_narrow(
+    carrier: &NurbsCurve3<f64>,
+    pair: (&Surface<f64>, &Surface<f64>),
+    narrow: NarrowRung,
+    nodes: CubeHalves,
+) -> Option<Vec<ChainBox<f64>>> {
+    let base = CoverBase::of(carrier).shortened(nodes);
+    let chain = chain_of(base.at(pair, narrow.rung, nodes));
+    (u32::try_from(chain.len()) == Ok(narrow.boxes)).then_some(chain)
+}
+
 /// **The narrow rung of a search's branch, asked by its carry** (C2):
 /// the narrowest rung of the ladder below the tube's whose own cover of
 /// `carrier` is a graph and proved one arc, over the same slab, between
 /// the same ends and at the same ε as the tube was
 /// ([`narrowest_proving`]). `tube` is the certificate's rung and count,
 /// which is the answer where no narrower rung proves, and `nodes` its
-/// node cubes, which every rung's chain ends at.
+/// node cubes, which every rung's chain ends at. Its first cover is the
+/// tube's with the links shortened ([`CoverBase::shortened`]).
 pub(crate) fn narrow_rung(
     carrier: &NurbsCurve3<f64>,
     (s1, s2): (&Surface<f64>, &Surface<f64>),
@@ -3615,7 +3690,7 @@ pub(crate) fn narrow_rung(
         let p = carrier.eval(t);
         Box3::between(p, p)
     });
-    let base = CoverBase::of(carrier);
+    let base = CoverBase::of(carrier).shortened(nodes);
     narrowest_proving((extent, band), tube, |radius| {
         probe_tube_analytic(
             &base,
@@ -4505,7 +4580,7 @@ pub(crate) struct Located {
     pub(crate) error: SsiError,
     /// Where it lies and what its limb read, for a refusal of limb 1 or
     /// 2 on a margin that is a number; `None` for every other refusal,
-    /// which no density of samples answers.
+    /// which names no part of the carrier.
     pub(crate) at: Option<Box<Spans>>,
 }
 
@@ -4528,8 +4603,9 @@ impl From<SsiError> for Located {
 }
 
 /// [`certify_branch`] at `f64`, locating a limb-1 or limb-2 refusal on
-/// the carrier. A limb-3 refusal is not located: no density of samples
-/// answers it.
+/// the carrier. A limb-3 refusal is not located: it reads the tube as one
+/// claim, and refinement answers it on the whole carrier
+/// ([`super::refine`]).
 ///
 /// # Errors
 ///

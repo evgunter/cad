@@ -179,12 +179,11 @@ use system::ImplicitPairR3;
 /// wall's, on one shared parameter.
 pub type TracedTriple = (NurbsCurve3<f64>, NurbsCurve2<f64>, NurbsCurve2<f64>);
 
-/// The degree of a fitted rung-3 carrier (C1 rung 3 / C11). A spline of
-/// degree `p` holds the branch within a share of ε on about `ε^{−1/(p+1)}`
-/// spans, and every reader of the edge walks them, so a quintic is stored
-/// on an eighth of a cubic's or fewer at the default ε; a seventh degree
-/// has been measured to need no fewer than the quintic there, and its
-/// loop area would need a wider quadrature rule.
+/// The degree of a fitted rung-3 carrier (C1 rung 3 / C11), but beside a
+/// wall whose composite with it would pass the exact Bernstein degree
+/// (`fit::Shape`). A spline of degree `p` holds the branch within a share
+/// of ε on about `ε^{−1/(p+1)}` spans, and every reader of the edge walks
+/// them.
 pub const SSI_FIT_DEGREE: usize = 5;
 
 /// The steps one branch may hold: the gaps between its samples,
@@ -721,7 +720,7 @@ pub enum SsiError {
         from: Option<BoundaryPoint>,
     },
     /// A branch too short at this tolerance: samples none of whose gaps
-    /// halves to the cubic fit's, half of each falling in the band
+    /// halves to the fewest a fit is measured on, half of each falling in the band
     /// (`MarchRead::RefineHalving`), or, between known ends, a march refused
     /// for want of step and a Hermite refused on ends whose distance over
     /// five falls in the band (`MarchRead::ShortBranch`).
@@ -1742,7 +1741,7 @@ impl SsiError {
                 refusal,
                 ..
             } => refusal.end(reading),
-            // Refinement hands the fit the cubic's samples or refuses
+            // Refinement hands the fit its fewest samples or refuses
             // (`refine::fit_minimum`), and a sample that is not a number
             // `chord_parameters` refuses as `NonFinitePoint` before the
             // interpolation counts: a short polyline reaching the count

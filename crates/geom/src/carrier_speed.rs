@@ -86,7 +86,7 @@ pub fn param_reach<T: SpanLocate>(carrier: &crate::Curve3<T>, metres: T) -> Opti
 /// ([`crate::Conic::speed_lo`], either stored order; a non-positive
 /// semi-axis keeps the floor non-positive, so no span is forward at it),
 /// a spiric's minor radius
-/// (`|C′|² = r²(1 + (d/f)²·sin²v)`), a periodic cubic's bound over its
+/// (`|C′|² = r²(1 + (d/f)²·sin²v)`), a periodic spline's bound over its
 /// whole loop ([`crate::PeriodicNurbs3::speed_lower_bound`]). `None` on
 /// a line or a clamped spline, which have no period.
 pub fn speed_floor<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<InfSpeed<T>> {

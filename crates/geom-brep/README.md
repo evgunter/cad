@@ -66,7 +66,7 @@ form that the pair of kinds allows.** The *carrier* of an edge is the
   prove (C2) depends on the pair and on the description, and never on
   the carrier's own kind or on who made it.
 - **The kinds of curve are closed**: line, circle, ellipse, `Spiric`,
-  NURBS and periodic cubic. A section with a closed form but no kind of
+  NURBS and periodic spline. A section with a closed form but no kind of
   its own is written exactly as a NURBS curve. Some planes cut a cone in
   a parabola or a hyperbola, and each is stored as a rational quadratic
   arc.
@@ -225,10 +225,14 @@ accounting of the whole domain shows that none was missed.
   is so only for a shared row or corner that the caller names, and any
   other refuses. A section that is tangent to a side refuses, and names
   the side.
-- **More samples go only where the certificate asked for them.** When
-  limb 1 or 2 refuses, it names the spans it refused, and those are
+- **More spans go only where the fit or the certificate asked for
+  them.** The fitted curve holds none of the march's samples, and a span
+  of it that misses them is halved. When limb 1 or 2 refuses, it names
+  the spans it refused, and those are halved, with new samples where a
+  span has too few. Limb 3 reads its tube as one claim and names no
+  span, so where it is undecided every span with samples to spare is
   halved. If halving does not help, the certificate's refusal stands,
-  with what each round refused.
+  with what each round of limbs 1 and 2 refused.
 - **Finding every branch is part of the operation**, which returns all
   of them or refuses. Where the pose gives the number of components, the
   march has to match them one to one. Otherwise the whole domain is

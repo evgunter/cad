@@ -210,9 +210,9 @@ pub(crate) fn stopped_falling(
 /// `SsiError::PolylineNotOneArc` where a refined midpoint shows its
 /// gap does not hold one arc; a refusal the certificate does not locate
 /// (limb 3 where no span is left to halve, a foot point, a limb whose
-/// margin is no number, the fit), as it is; and a located one that refinement cannot answer as
-/// [`SsiError::RefinementExhausted`], naming where it stopped, on how
-/// many samples, and every round's refusal.
+/// margin is no number, the fit), as it is; and a located one that
+/// refinement cannot answer as [`SsiError::RefinementExhausted`], naming
+/// where it stopped, on how many samples, and every round's refusal.
 pub(crate) fn refine_by_certificate<const M: usize, const N: usize, S, C>(
     sys: &S,
     marched: Marched<N>,
@@ -624,8 +624,9 @@ mod tests {
         RefusedRound, ResidualTrend, RoundMargin, SsiError, SsiLimb, refine_by_certificate,
         stopped_falling,
     };
+    use crate::recourse::{Classified, Refused};
     use crate::ssi::SSI_MAX_STEPS;
-    use crate::ssi::certify::{LimbRefusal, RefusedSpan, Spans};
+    use crate::ssi::certify::{LimbRefusal, OneArcRefusal, RefusedSpan, Spans};
     use crate::ssi::march::MarchContext;
     use crate::ssi::march::tests::{FixedSpeedR3, unit_ctx};
     use crate::ssi::march::{NormalPair, TransversalityData};
@@ -756,6 +757,60 @@ mod tests {
         ];
         assert!(close(&samples, &want), "their gaps' midpoints: {samples:?}");
         assert_eq!(seen, [(1, 5), (2, 5), (4, 9), (6, 13), (8, 17)]);
+    }
+
+    /// **An undecided tube halves every span that holds two gaps, on the
+    /// samples there are**: a straight line of five samples starts on one
+    /// span, and a limb 3 that asks for spans of at most 0.4 gets them with
+    /// no sample added. One that nothing answers is asked down to a span a
+    /// gap, and its refusal is then returned as it is. One whose crossing
+    /// is decided zero is returned at once.
+    #[test]
+    fn an_undecided_tube_halves_the_spans_on_their_samples() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let sys = FixedSpeedR3::at_speed(1.0);
+        let ctx = kernel_ctx(band);
+        let run = |longest: f64, tube: fn() -> SsiError| {
+            let mut seen = Vec::new();
+            let got = refine_by_certificate(&sys, axis_states(), &ctx, band, |c, _| {
+                let ends = ends(&c);
+                seen.push((ends.len() - 1, c.states.len()));
+                let widest = ends.windows(2).map(|g| g[1] - g[0]).fold(0.0, f64::max);
+                if widest > longest {
+                    Err(Located::from(tube()))
+                } else {
+                    Ok(())
+                }
+            });
+            (got, seen)
+        };
+        let undecided = || SsiError::TubeNotOneArc {
+            rungs: 1,
+            cause: OneArcRefusal::Unlinked,
+        };
+        let (got, seen) = run(0.4 + 1e-12, undecided);
+        assert!(got.is_ok(), "{got:?}");
+        assert_eq!(seen, [(1, 5), (2, 5), (4, 5)]);
+        let (got, seen) = run(0.0, undecided);
+        assert!(
+            matches!(got, Err(SsiError::TubeNotOneArc { .. })),
+            "{got:?}"
+        );
+        assert_eq!(seen, [(1, 5), (2, 5), (4, 5)]);
+        let decided = || SsiError::TubeStraddles {
+            verdict: Refused::Zero(Classified {
+                margin: MarginDiag::value(0.0),
+                band: Band::new(1.0e-9, 1.0e-8).unwrap(),
+            }),
+            boxes: 1,
+            stop: None,
+        };
+        let (got, seen) = run(0.0, decided);
+        assert!(
+            matches!(got, Err(SsiError::TubeStraddles { .. })),
+            "{got:?}"
+        );
+        assert_eq!(seen, [(1, 5)]);
     }
 
     /// **Refinement stops at the band, carrying every round's refusal**:

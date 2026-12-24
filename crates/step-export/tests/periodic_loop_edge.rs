@@ -1,5 +1,5 @@
 //! **A closed section loop's edge is written as its clamped view.** An
-//! edge on a periodic cubic is the loop's carrier and a span
+//! edge on a periodic spline is the loop's carrier and a span
 //! (`crates/geom-brep/README.md` C11); the writer reads the edge as
 //! every reader does, the clamped view over the span, and writes that
 //! as one `B_SPLINE_CURVE_WITH_KNOTS` whose interior knots are simple.

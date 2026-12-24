@@ -22,7 +22,8 @@
 //!   the branch, away from the vertices that lie on it. A span that misses
 //!   past [`FIT_MISS`] of ε is halved and the rest are left, until none
 //!   misses. Beside a spline wall a span over which the surfaces turn by
-//!   more than [`WALL_TURN`] of their angle is halved too.
+//!   more than [`WALL_TURN`] of their angle is halved too, and so is a
+//!   long one at a cut end ([`CUT_SPAN`]).
 //!
 //! All of it is `f64` structure (C6) and trusted for nothing: the
 //! certificate decides the curve that comes out, and names the spans to
@@ -59,6 +60,11 @@ const LOW_DEGREE: usize = 3;
 /// least; so a span long against that is halved before it is asked, with
 /// room for the edges cut from the branch, whose tubes are laid afresh.
 const WALL_TURN: f64 = 1.0 / 16.0;
+
+/// How long a span at a cut end stays, as a share of the branch (D9). The
+/// arc runs on past a cut, and how far it is known to there is the tube's
+/// end box, a span long.
+const CUT_SPAN: f64 = 1.0 / 256.0;
 
 /// What a branch is fitted by, read off the pair it lies on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +133,9 @@ pub(super) struct Followed {
     /// last gap, and a break of the fit's among them would leave a span the
     /// node's box and the ray read beside it do not expect.
     within: (f64, f64),
+    /// Whether the branch is cut at its start, and at its stop
+    /// ([`CUT_SPAN`]).
+    cut: [bool; 2],
 }
 
 impl Followed {
@@ -146,16 +155,23 @@ impl Followed {
     where
         S: LocalSystem<M, N> + TransversalityData<N>,
     {
-        let points: Vec<Point3<f64>> = states.iter().map(|x| sys.point(x)).collect();
+        let points = states.iter().map(|x| sys.point(x)).collect();
+        let normals = states.iter().map(|x| {
+            let (a, b) = sys.normals(x);
+            [a, b]
+        });
+        Self::through_samples(points, normals.collect(), end)
+    }
+
+    /// [`Followed::of`], from the samples' points and the surfaces' unit
+    /// normals at them.
+    fn through_samples(
+        points: Vec<Point3<f64>>,
+        normals: Vec<[Vec3<f64>; 2]>,
+        end: BranchEnd,
+    ) -> Result<Self, SsiError> {
         let closed = end == BranchEnd::Closed;
         let chords = NurbsCurve3::<f64>::chord_parameters(&points)?;
-        let normals: Vec<[Vec3<f64>; 2]> = states
-            .iter()
-            .map(|x| {
-                let (a, b) = sys.normals(x);
-                [a, b]
-            })
-            .collect();
         let first = dense(&points, &chords, closed)?;
         let tangents: Vec<Vec3<f64>> = chords
             .iter()
@@ -209,11 +225,17 @@ impl Followed {
             }
             _ => (0.0, 1.0),
         };
+        let cut = match end {
+            BranchEnd::Cut => [true; 2],
+            BranchEnd::Node { from, to } => [from, to].map(|tip| matches!(tip, BranchTip::Cut)),
+            BranchEnd::Closed | BranchEnd::Rim { .. } => [false; 2],
+        };
         Ok(Self {
             samples,
             dense,
             closed,
             within,
+            cut,
         })
     }
 
@@ -336,8 +358,10 @@ impl Followed {
                     // The sample past the span's last is at its end or the
                     // next to it, so the turn is read over the whole span.
                     let through = &self.samples[from..(to + 1).min(self.samples.len())];
+                    let end = self.cut[0] && span[0] <= 0.0 || self.cut[1] && span[1] >= 1.0;
                     to - from > 1
-                        && (misses[from..to].iter().any(|m| *m > aim)
+                        && (end && to - from > 4 && span[1] - span[0] > CUT_SPAN
+                            || misses[from..to].iter().any(|m| *m > aim)
                             || shape.walled && Self::turns(through))
                 })
                 .collect();
@@ -363,4 +387,147 @@ fn dense(
     } else {
         NurbsCurve3::<f64>::interpolate_with_params(points, 3, params)?
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// A branch along `at` over `[0, 1]`, `n` samples evenly spaced in its
+    /// parameter, between surfaces whose normals are `normals` at it.
+    fn followed(
+        n: u32,
+        end: BranchEnd,
+        at: impl Fn(f64) -> Point3<f64>,
+        normals: impl Fn(f64) -> [Vec3<f64>; 2],
+    ) -> Followed {
+        let ts: Vec<f64> = (0..n).map(|i| f64::from(i) / f64::from(n - 1)).collect();
+        let points: Vec<_> = ts.iter().map(|&t| at(t)).collect();
+        Followed::through_samples(points, ts.iter().map(|&t| normals(t)).collect(), end).unwrap()
+    }
+
+    fn square(_: f64) -> [Vec3<f64>; 2] {
+        [Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)]
+    }
+
+    /// The unit circle, half a turn or a whole one.
+    fn arc(turn: f64) -> impl Fn(f64) -> Point3<f64> {
+        move |t| {
+            let (s, c) = libm::sincos(t * turn);
+            Point3::new(c, s, 0.0)
+        }
+    }
+
+    const EPS: f64 = 1.0e-9;
+
+    /// **A fit holds far fewer spans than its branch has samples, and
+    /// comes within its aim between them.** Half a circle and a whole one,
+    /// followed as densely as a march at 1e-9 follows them; read off the
+    /// circle itself, at places no sample stands. Red against a span a
+    /// sample, and against a fit through too few of them.
+    #[test]
+    fn a_fit_is_within_its_aim_on_a_few_spans() {
+        let shape = Shape::on([]);
+        for (end, turn) in [
+            (BranchEnd::Cut, core::f64::consts::PI),
+            (BranchEnd::Closed, core::f64::consts::TAU),
+        ] {
+            let branch = followed(1001, end, arc(turn), square);
+            let aim = FIT_MISS * EPS;
+            let (fitted, breaks) = branch.place(shape, first_breaks(end), aim).unwrap();
+            assert!(breaks.len() < 70, "{end:?}: {} breaks", breaks.len());
+            for i in 0..5003 {
+                let p = fitted.net.eval(f64::from(i) / 5002.0);
+                let off = (libm::hypot(p.x, p.y) - 1.0).abs();
+                assert!(off < 2.0 * aim, "{end:?} at {i}: {off:e}");
+            }
+        }
+    }
+
+    /// **Only the spans that miss are halved**: a line that bends in its
+    /// last tenth keeps long spans before the bend.
+    #[test]
+    fn a_fit_is_dense_only_where_the_branch_bends() {
+        let bent = |t: f64| Point3::new(t, 0.2 * (t - 0.9).max(0.0).powi(6) * 1.0e4, 0.0);
+        let branch = followed(1001, BranchEnd::Cut, bent, square);
+        let (_, breaks) = branch
+            .place(Shape::on([]), first_breaks(BranchEnd::Cut), FIT_MISS * EPS)
+            .unwrap();
+        let widths: Vec<f64> = breaks.windows(2).map(|w| w[1] - w[0]).collect();
+        let least = widths.iter().copied().fold(f64::INFINITY, f64::min);
+        let before = widths.iter().copied().fold(0.0, f64::max);
+        assert!(before >= 16.0 * least, "{breaks:?}");
+    }
+
+    /// **No break stands nearer a node than the second sample from it**
+    /// ([`Followed::within`]), and one does at an end that is no node.
+    #[test]
+    fn no_break_stands_beside_a_node() {
+        let least = |end| {
+            let branch = followed(9, end, arc(2.0), square);
+            // Nothing meets this aim, so every span is halved while it may be.
+            let (_, breaks) = branch.place(Shape::on([]), vec![0.0, 1.0], 0.0).unwrap();
+            let all = vec![0.0, 0.0625, 0.125, 1.0];
+            (breaks, branch.halved(&all, |_| true))
+        };
+        let node = BranchEnd::Node {
+            from: BranchTip::Node(0),
+            to: BranchTip::Node(1),
+        };
+        let (placed, halved) = least(node);
+        assert!(placed[1] >= 0.249, "{placed:?}");
+        assert!(halved[1] >= 0.0625, "{halved:?}");
+        assert!((least(BranchEnd::Cut).1[1] - 0.03125).abs() < 1e-12);
+    }
+
+    /// **Beside a spline wall a span is halved on the surfaces' turn**
+    /// ([`WALL_TURN`]), and between analytic surfaces it is not: a straight
+    /// branch, which one span fits, whose one surface turns about it.
+    #[test]
+    fn a_turning_wall_shortens_the_spans_of_a_straight_branch() {
+        let line = |t: f64| Point3::new(t, 0.0, 0.0);
+        let turning = |t: f64| {
+            let (s, c) = libm::sincos(0.5 * t);
+            [Vec3::new(0.0, c, s), Vec3::new(0.0, -s, c)]
+        };
+        let branch = followed(257, BranchEnd::Cut, line, turning);
+        let widest = |shape| {
+            let first = first_breaks(BranchEnd::Cut);
+            let (_, breaks) = branch.place(shape, first, FIT_MISS * EPS).unwrap();
+            breaks.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max)
+        };
+        assert!(widest(Shape::on([])) >= 0.25);
+        assert!(widest(Shape::on([(3, 3)])) <= 0.0625);
+    }
+
+    /// **A span at a cut end is short, and only there** ([`CUT_SPAN`]): a
+    /// straight branch, which one span fits.
+    #[test]
+    fn a_span_at_a_cut_end_is_short() {
+        let line = |t: f64| Point3::new(t, 0.0, 0.0);
+        let tips = |from, to| BranchEnd::Node { from, to };
+        for (end, short) in [
+            (BranchEnd::Cut, [true; 2]),
+            (tips(BranchTip::Node(0), BranchTip::Cut), [false, true]),
+            (tips(BranchTip::Node(0), BranchTip::Node(1)), [false; 2]),
+        ] {
+            let branch = followed(2049, end, line, square);
+            let (_, breaks) = branch
+                .place(Shape::on([]), first_breaks(end), FIT_MISS * EPS)
+                .unwrap();
+            let ends = [breaks[1], 1.0 - breaks[breaks.len() - 2]];
+            assert_eq!(ends.map(|e| e <= CUT_SPAN), short, "{end:?}: {breaks:?}");
+            assert!(breaks.len() < 20, "{end:?}: {breaks:?}");
+        }
+    }
+
+    /// **A wall no quintic's composite fits is met by a cubic**, and every
+    /// bidegree the cubic served before keeps a composite of exact degree.
+    #[test]
+    fn a_steep_wall_takes_the_low_degree() {
+        assert_eq!(Shape::on([(5, 5)]).degree, SSI_FIT_DEGREE);
+        assert_eq!(Shape::on([(6, 6)]).degree, LOW_DEGREE);
+        assert_eq!(Shape::on([(3, 3), (6, 6)]).degree, LOW_DEGREE);
+    }
 }

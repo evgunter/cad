@@ -274,7 +274,7 @@ pub enum StepExportError {
     },
     /// An edge's certified carrier cannot be printed: a spiric whose
     /// export-only interpolant refuses or misses the run's tolerance
-    /// under the node cap, or a periodic cubic read whole rather than
+    /// under the node cap, or a periodic spline read whole rather than
     /// through an edge's clamped view.
     UnsupportedCurve {
         /// The edge whose carrier is out of subset.

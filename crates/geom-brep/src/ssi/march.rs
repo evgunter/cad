@@ -39,7 +39,7 @@
 //!      `H ≤ 2ρ/κ` with `κ = ‖C″⊥‖/‖C′‖²` and the cubic rung on `‖C‴⊥‖`,
 //!      and on the state, whose bending on a chart lane holds the wall
 //!      pcurve's.
-//!    - The eventual cubic fit's between-sample error within
+//!    - The between-sample error of the cubic through the samples within
 //!      [`SSI_STEP_DEVIATION`]·ε on the carrier (`H ≤ (24δε/κ³)^¼`).
 //!    - The domain's diagonal.
 //!    - The restart: twice the last step kept.
@@ -465,12 +465,12 @@ pub const SSI_SPLINE_NOISE_ULPS: f64 = 8.0;
 /// about tolerance.
 pub const SSI_STEP_RELATIVE: f64 = 0.1;
 
-/// The share of ε the *between-sample* error of the eventual cubic fit
-/// may consume — the second, separately-named step cap.
+/// The share of ε the *between-sample* error of the cubic through the
+/// samples, which the fit reads the branch from (`super::fit`), may consume — the second, separately-named step cap.
 ///
 /// Hoffmann's relative heuristic alone is not enough here, and saying
 /// why matters: it keeps the *approximant* honest, but our samples are
-/// then handed to a cubic fitting stack whose product must be within ε
+/// then handed to a fitting stack whose product must be within ε
 /// of the locus **between** them (C2.2). The rung holds a step of `h`
 /// metres to `h⁴·‖C⁗‖/4! ≤ δ·ε`, with `‖C⁗‖ ≈ κ³` for a curve of
 /// slowly-varying curvature: `h ≤ (24·δ·ε/κ³)^¼`. That is the remainder

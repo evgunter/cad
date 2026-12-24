@@ -326,7 +326,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     }
 }
 
-/// The NURBS nets and a periodic cubic in a record map: each by its own
+/// The NURBS nets and a periodic spline in a record map: each by its own
 /// structural walk.
 macro_rules! walked_by_walk_by {
     ($($family:ident),* $(,)?) => {$(

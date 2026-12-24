@@ -1120,11 +1120,35 @@ pub(crate) fn grades_on(error: &SsiError) -> bool {
 mod tests {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
-    use super::{close_at, neither, runs_between};
+    use super::{NODE_GRADES, close_at, neither, node_grades, runs_between};
     use crate::recourse::{Classified, Refused};
     use crate::ssi::march::tests::FixedSpeedR3;
     use crate::ssi::section::BandVerdict;
     use crate::ssi::{BranchBound, SsiError, SsiLimb, TraceDecision};
+
+    /// **The knot nearest a node is laid `degree − 2` times and every
+    /// other once**, so a graded spline stays C² there: a cubic's grading
+    /// is simple, and a quintic's is the cubic's with that one knot three
+    /// times. An end that is no node is not graded.
+    #[test]
+    fn a_grading_repeats_the_knot_nearest_the_node_alone() {
+        use crate::ssi::BranchTip;
+        let grades = |to, degree| {
+            let tips = (BranchTip::Node(0), to);
+            node_grades(tips, 0, (0.0, 1.0), ([1e-3; 2], 1.0), (NODE_GRADES, degree))
+        };
+        let cubic = grades(BranchTip::Cut, 3);
+        assert!(
+            cubic.len() > 4 && cubic.windows(2).all(|w| w[0] < w[1]),
+            "{cubic:?}"
+        );
+        let mut quintic = grades(BranchTip::Cut, 5);
+        assert_eq!(quintic[..3], [cubic[0]; 3]);
+        quintic.drain(..2);
+        assert_eq!(quintic, cubic);
+        let both = grades(BranchTip::Node(1), 5);
+        assert_eq!(both[both.len() - 3..], [both[both.len() - 1]; 3]);
+    }
 
     /// **A candidate's image runs from its own crossing's chart point to
     /// the far one's, read at both ends.** A point image standing at

@@ -185,10 +185,10 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
     }
 }
 
-/// Why no door takes a periodic cubic: an edge on one is read on its
+/// Why no door takes a periodic spline: an edge on one is read on its
 /// clamped view over the edge's span (`EdgeCurve::carrier`), which is a
 /// spline and routes as one.
-const PERIODIC_READS_ITS_VIEW: &str = "a periodic cubic's span is read on its clamped view, \
+const PERIODIC_READS_ITS_VIEW: &str = "a periodic spline's span is read on its clamped view, \
      which routes as a spline";
 
 /// Whether `predicate` is decided by the curve × face table or one of

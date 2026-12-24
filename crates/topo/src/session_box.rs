@@ -414,7 +414,7 @@ fn reads_at<T: geom_brep::ScalarLanes>(
 /// stored carrier mapped (`map_carrier_stretched`) and its reading over
 /// its span, stretched as the map stretched the carrier's parameter,
 /// re-taken on the image (`EdgeCurve::carried`), as
-/// `transform::map_isometry` writes it. On a periodic cubic the reading
+/// `transform::map_isometry` writes it. On a periodic spline the reading
 /// is a clamped view of the loop, and mapping that view instead rounds
 /// differently. Only the carrier and its reading are read off it: the
 /// description and authority are the source's, unmapped.
@@ -1047,7 +1047,7 @@ mod tests {
     /// cubic edge, whose stored loop and clamped reading differ, is
     /// pinned one level down
     /// ([`a_periodic_edges_placed_reach_is_its_images_to_the_bit`]): no
-    /// body fixture has periodic cubic edges, and at the body both reads
+    /// body fixture has periodic spline edges, and at the body both reads
     /// run through the one fold [`reach_of`], so the edge's mapping is
     /// the only place the two could differ.
     #[test]
@@ -1110,13 +1110,13 @@ mod tests {
         );
     }
 
-    /// **A periodic cubic edge is placed as the image re-reads it, to the
+    /// **A periodic spline edge is placed as the image re-reads it, to the
     /// bit**: forty edges, each a span of one closed periodic cubic in a
     /// plane, the spans straddling its knots, under a motion off every
     /// axis. Each edge's reach as the placement reads it ([`placed_edge`]
     /// then its cover's world box, [`edge_cover_where`]) is its image's: the edge planted
     /// in a brick and the brick mapped by `transform::map_isometry`. The body-level row cannot hold
-    /// one: no body fixture has periodic cubic edges. *Breaks if* the
+    /// one: no body fixture has periodic spline edges. *Breaks if* the
     /// placement maps the edge's clamped view instead, which rounds off
     /// the image's on some of the spans; the row counts those, so the
     /// contrast is shown and not assumed.
@@ -1152,7 +1152,7 @@ mod tests {
             // A certified edge over the span, its carrier then replaced
             // by the loop as a map replaces one (`EdgeCurve::carried`):
             // the loop stored, its clamped view over the span the
-            // reading. No door certifies a periodic cubic on one plane.
+            // reading. No door certifies a periodic spline on one plane.
             let arc = geom::Curve3::circle(
                 Point3::origin(),
                 geom_core::Vec3::unit_z(),

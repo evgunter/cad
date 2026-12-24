@@ -737,11 +737,14 @@ fn a_unit_scale_node_is_listed() {
 
 /// **A node the reading cannot certify about reads as a tangency.**
 /// Lines 45° apart in the chart (`4Y(Y − X)`): the sweep decides the
-/// node, but its arcs' tubes straddle near it at every grade, so the
-/// section refuses as a pinch named by the tube's transversality, which
-/// topo reads as a tangency, never as an unaccounted pair
+/// node, but no ray's sector holds the end of some arc's tube, so the
+/// section refuses as a pinch, which topo reads as a tangency, never as
+/// an unaccounted pair
 /// (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
-/// Red against the straddle carried as an unaccounted reading.
+/// An arc's tube decided a sliver there is a pinch too, named by the
+/// tube's transversality: read off the refusal itself, since no wall of
+/// two lines measured here raises it. Red against either carried as an
+/// unaccounted reading.
 #[test]
 fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
     let wall = biquad(two_lines(4.0, [(0.0, 1.0), (-1.0, 1.0)], 0.0), |u, v| {
@@ -753,9 +756,26 @@ fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
             got,
             Err(SectionError::Pinched {
                 predicate
-            }) if predicate == crate::SectionLimbRead::TubeTransversality.erased()),
+            }) if predicate == NurbsSectionRead::NodeRay.erased()),
         "{:?}",
         got.map(|s| s.nodes().len())
+    );
+    let sliver = crate::ssi::SsiError::TubeStraddles {
+        verdict: crate::recourse::Refused::Zero(crate::recourse::Classified {
+            margin: geom_core::MarginDiag::value(0.0),
+            band: band(),
+        }),
+        boxes: 1,
+        stop: None,
+    };
+    let got = super::crossing_refused(sliver);
+    assert!(
+        matches!(
+            got,
+            SectionError::Pinched {
+                predicate
+            } if predicate == crate::SectionLimbRead::TubeTransversality.erased()),
+        "{got:?}"
     );
 }
 
