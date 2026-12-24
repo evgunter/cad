@@ -49,8 +49,12 @@ says nothing of a line, so the two kinds have to be told apart there.
 
 ## Closed
 
-The carry reads a rim beside the wall that a merged seam became
-(`boolean/records.rs`, `rows_of_touching_faces`). The two kinds of row are
-not told apart by the row. The carry asks the census whether the wall and
-the cap confirm as a face–face record, which is what the seam's row lands
-as and what the gate reads the rim beside.
+The carry reads a rim beside every two faces that a row's cells have
+become (`boolean/records.rs`, `faces_beside`), so beside the wall that the
+seam merged into. The two kinds of row need not be told apart: an edge
+merged into a wall leaves its touch's point inside the wall, and two faces
+that touch at a point inside both are tangent there.
+
+Row: `sweep/tests/a_touch_beside_its_face_record_is_confirmed_on_the_line.rs`
+`a_side_left_only_the_end_of_a_seams_touch_records_it`, and the boss on
+the disc's seam in the row above it.

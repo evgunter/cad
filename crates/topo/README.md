@@ -209,10 +209,11 @@ of touch it is follows from the two cells.
   *solids* cross there is read from the faces round it.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
-    face, and the two surfaces are tangent along a line, the point is
-    where the edge meets the line. Against the surface it would be a
-    double root, which lies in the band. With no such record beside it,
-    it is read against the surface.
+    face, or a carried record of an edge that the operation merged into
+    one of the two does, and the two surfaces are tangent along a line,
+    the point is where the edge meets the line. Against the surface it
+    would be a double root, which lies in the band. With no such record
+    beside it, it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
   straight lines in the chart, as on a plane, or on a cylinder cut
