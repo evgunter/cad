@@ -641,3 +641,14 @@ The length row follows it, since both change the lean's lever.
 PR 10178's round 2 is answered at 650e7960d8. The peaks of `lanes` and
 `zero-width` came back at 5.4 and 5.6 GB, so all three of its rows close.
 It waits only for PR 9707.
+
+## 2026-12-24 — PR 9707 settled; the elbow at 1e-12
+
+Head 70f5efa1dc answers the second review; a delta review runs, since its
+fixes answer a BLOCKER. **The elbow** (tilt 0.3, axis 1.001, turn 0.4) that
+main builds at ε 1e-12 is now refused there as mixed. The lane's closed
+form has its crease's sine reach −0.048, so I take the refusal as right and
+the pin as moved, subject to the reviewer's own arithmetic. At 1e-9 the
+same edge stays unread, which is the residue of
+`an-unread-edge-is-left-unmarked-not-refused-at-rest`. PR 10178 merges
+9707's head now instead of waiting for it to land.
