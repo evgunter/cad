@@ -13475,7 +13475,9 @@ pub fn read_point_incidence_held<T: Decide>(
 /// are close together: a sample's parameter is an enclosure, a rounding wide,
 /// and over a knot span of a thousandth that is some `10⁻¹³` of the span,
 /// which the evaluation multiplies by the points' coordinates. The net's has no
-/// parameter in it. So a net that lies in its plane reads so at an ε that
+/// parameter in it. A read off takes both past the band, so it is never read
+/// from the control points, which may stand off the plane where the curve does
+/// not. So a net that lies in its plane reads so at an ε that
 /// the points alone cannot decide, and what is newly read on is on over the
 /// whole net and not at the samples alone.
 fn net_sampled_incidence<T: Decide>(

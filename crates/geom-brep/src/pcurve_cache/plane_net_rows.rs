@@ -169,3 +169,62 @@ fn a_control_point_off_with_the_curve_inside_is_read_by_the_points() {
         );
     }
 }
+
+/// **A net carried with its plane over a box of a parameter is read on it**, at
+/// `Sym<Interval>`: the plane and every control point moved half a metre
+/// either way along the normal together. The distance is zero as a form, at
+/// the samples and at the control points. Red if the net's bound loses the
+/// form, which leaves the box's width.
+#[test]
+fn a_net_carried_with_its_plane_is_read_on_it_over_a_box() {
+    type S = geom_core::Sym<Interval>;
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 64,
+    };
+    for count in [4, 262] {
+        geom_core::sym::with_session(budget, || {
+            let lit = S::from_f64;
+            let shift = S::param_over(
+                geom_core::ParamSymbol::new(test_utils::symbol_id("plane_net_shift")),
+                Interval::from_bounds(-0.5, 0.5),
+                -0.5,
+                0.5,
+            );
+            let (o, [n, u, _]) = axes();
+            let along = n.map(lit) * shift;
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(o.map(lit) + along, n.map(lit), u.map(lit)),
+            };
+            let spans = count - 3;
+            let mut knots = vec![-1.0; 4];
+            knots.extend((1..spans).map(|i| -1.0 + 1.1 * (i as f64 / spans as f64)));
+            knots.extend([0.1; 4]);
+            let points = (0..count)
+                .map(|i| (o + u * (i as f64 / (count - 1) as f64)).map(lit) + along)
+                .collect();
+            let net = NurbsCurve3::new(
+                Knots::from(KnotVector::clamped(knots, 3).unwrap()).fixture_at(lit),
+                points,
+                vec![lit(1.0); count],
+            )
+            .unwrap();
+            let read = net_sampled_incidence(&net, None, &plane, band());
+            assert!(matches!(read, Ok(Incidence::On)), "{count}: {read:?}");
+        });
+    }
+}
+
+/// **No net has a weight that is not positive**, which the bound rests on
+/// ([`super::plane_net_reach`]): with one, a point of the curve may stand past
+/// every control point. Red if a net is ever built with one.
+#[test]
+fn no_net_has_a_weight_that_is_not_positive() {
+    for weight in [0.0, -1.0, f64::NAN] {
+        let good = net(&[0.0; 4], UNIT, false);
+        let mut weights = good.weights().to_vec();
+        weights[1] = at(weight);
+        let built = NurbsCurve3::new(good.knot_values().clone(), good.control().to_vec(), weights);
+        assert!(built.is_err(), "a weight of {weight}");
+    }
+}
