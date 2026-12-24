@@ -2,8 +2,9 @@
 id: coincidence-tangent-locus-contact-section-escalate-without-their-rung
 kind: issue
 title: topo: the tangent-locus, contact and section coincidences escalate without their rung, so none can offer the tolerance a length rung gives
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -66,3 +67,7 @@ The repair shape stands.
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `circle-torus-lane-escalates-without-its-rung`
+
+The same defect and the same repair at four coincidence questions.

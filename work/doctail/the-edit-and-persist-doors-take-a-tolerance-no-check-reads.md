@@ -4,6 +4,8 @@ kind: issue
 title: apply, apply_replayed, Doc::apply, save, load and canonical_bytes take a tolerance no check reads since the doors read no value
 status: open
 opened: 2026-11-18
+priority: P4
+cost: M
 ---
 
 
