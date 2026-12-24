@@ -328,11 +328,21 @@ const MINT_UNITS: u32 = 32;
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
 /// let band = Band::linear(Tol::witness()).unwrap();
-/// let x = UnitVec3::new(Vec3::unit_x(), "doc", band).unwrap();
-/// let y = UnitVec3::new(Vec3::unit_y(), "doc", band).unwrap();
-/// let z = UnitVec3::new(Vec3::unit_z(), "doc", band).unwrap();
+/// let x = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
+/// let y = UnitVec3::new(Vec3::unit_y(), Asked::Axis, band).unwrap();
+/// let z = UnitVec3::new(Vec3::unit_z(), Asked::Axis, band).unwrap();
 /// let f: RigidMotion<f64> = RigidMotion { origin: Point3::origin(), u: x, v: y, w: z };
+/// ```
+///
+/// The lines before the last compile and run, so the last is what fails:
+///
+/// ```
+/// use geom_core::{Band, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
+/// let band = Band::linear(Tol::witness()).unwrap();
+/// let x: UnitVec3<f64> = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 ///
 /// and the one mint that takes perpendicularity on trust —
@@ -345,9 +355,10 @@ const MINT_UNITS: u32 = 32;
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
 /// let band = Band::linear(Tol::witness()).unwrap();
-/// let aim = UnitVec3::new(Vec3::unit_z(), "doc", band).unwrap();
-/// let f = RigidMotion::from_aim(Point3::origin(), aim, Vec3::unit_x(), "doc", band).unwrap();
+/// let aim = UnitVec3::new(Vec3::unit_z(), Asked::Axis, band).unwrap();
+/// let f = RigidMotion::from_aim(Point3::origin(), aim, Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct RigidMotion<T: Real> {
