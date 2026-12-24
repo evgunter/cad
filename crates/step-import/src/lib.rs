@@ -268,7 +268,8 @@ mod snap;
 mod units;
 
 pub use error::{
-    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+    AdoptionAttempt, AdoptionCandidate, BuildQuestion, BuiltEntity, SingularityBand,
+    StepImportError,
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
