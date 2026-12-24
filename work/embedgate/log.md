@@ -2038,3 +2038,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 10:14Z **PR 10294 pushed at cb3815e224:** the slow test split in two, all six cases kept, nothing else. Merges by itself on a green hosted run.
 
 2026-12-24 10:15Z **The barrel, two PRs into main (gate lane).** First the seam: every wall face alone and with its caps now reads `Embedded` where main says `Crosses`; the two wall faces against each other refuse `Departure` on an ordinary generator, pinned by name. **Second, ruled local (H, dual, stacked):** two faces of one spline surface by key, parted along an iso line of one chart, where the monotone arm shows that chart one-to-one over both cells. Two surfaces fitted apart that meet smoothly stay a fork; the spline lane counts how many bodies are which.
+
+2026-12-24 10:16Z **PR 10411's first review is in** (no crossing certified in some 8,300 pairs); held until the second is in and both are coded.
