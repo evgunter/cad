@@ -4929,9 +4929,11 @@ mod measure_door_rows {
     }
 
     /// **No multiple of ε times the area bounds what a move changes, and a
-    /// claim is not held as though one did.** Two tetrahedra the at-rest
-    /// gate keeps: a hair a few ε across, whose volume a move changes by
-    /// 2.645·ε·A, and the regular one 10ε wide, by 1.246·ε·A. The factor
+    /// claim is not held as though one did.** Two tetrahedra: a hair a few
+    /// ε across, whose volume a move changes by 2.645·ε·A, and the regular
+    /// one 10ε wide, by 1.246·ε·A. The at-rest gate keeps the second, and
+    /// refuses the first, whose faces a move could turn over, so both are
+    /// asked with no gate. The factor
     /// `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
     /// many ε·A is undetermined on both.
     ///
@@ -4975,19 +4977,15 @@ mod measure_door_rows {
             ),
             ("the regular one", round, 1.246),
         ] {
-            let body = crate::test_support_meeting::apex_pyramid_kept(
-                &base,
-                &crate::test_support_meeting::Pose::turn(
-                    "as drawn",
-                    [0.0, 0.0, 1.0],
-                    0.0,
-                    [0.0; 3],
-                ),
+            use crate::test_support_meeting as fixture;
+            let body: Body<f64> = fixture::posed_pyramid_ungated(
+                &fixture::about_the_apex(&base),
+                fixture::MEET,
+                &fixture::Pose::turn("as drawn", [0.0, 0.0, 1.0], 0.0, [0.0; 3]),
                 tol,
-            )
-            .unwrap_or_else(|e| panic!("{what}: the gate keeps it: {e:?}"));
+            );
             let faces = crate::query::all_faces(&body);
-            let props = crate::test_support::pinned_volume(what, &body, tol);
+            let props = crate::props::measure_body_structural(&body, tol).unwrap();
             let (volume, ea) = (props.volume, eps * props.surface_area);
             let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
             assert!(candidate < changes, "{what}: the factor is short of it");
@@ -10032,6 +10030,21 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
 
+    /// **Which way a loop turns, read at this scalar's base**, on the
+    /// values it holds: `None` at a scalar with a quadrature lane
+    /// ([`Self::quad_lane`]), which reads its own. A dual has no
+    /// certified enclosure of an edge's area, and a turn is one bit, which
+    /// carries no tangent. Sealed by its token, so the loop's reader
+    /// (`crate::loop_winding`) is its one caller.
+    #[doc(hidden)]
+    fn turn_at_base(
+        _: crate::lane_seal::Token,
+        _loop: crate::lane_seal::BaseLoop<'_, Self>,
+        _band: Band,
+    ) -> Option<crate::lane_seal::BaseTurn> {
+        None
+    }
+
     /// **The roles of `selections` of `body` read at this scalar's
     /// base**, one per selection in their order: `None` at a scalar that
     /// reads its own, which is one with a quadrature lane
@@ -11201,6 +11214,16 @@ where
 
     fn quad_lane() -> Option<Self::QuadLane> {
         None
+    }
+
+    fn turn_at_base(
+        _: crate::lane_seal::Token,
+        of: crate::lane_seal::BaseLoop<'_, Self>,
+        band: Band,
+    ) -> Option<crate::lane_seal::BaseTurn> {
+        Some(crate::lane_seal::BaseTurn(Body::<T>::winding_of_values(
+            of, band,
+        )))
     }
 
     fn roles_at_base(

@@ -47,7 +47,7 @@ fn parabola(h: f64, lift: f64) -> Curve3<f64> {
 
 /// The quarter of the circle of radius `r` about the origin from
 /// `(r, 0)` to `(0, r)`, as the rational quadratic.
-fn quarter(r: f64) -> Curve3<f64> {
+pub(crate) fn quarter(r: f64) -> Curve3<f64> {
     spline(
         vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         2,
@@ -109,15 +109,14 @@ fn a_polynomial_arcs_bulge_is_its_closed_form_area() {
     }
 }
 
-/// **A rational arc's bulge is enclosed, and decided at a certifying
-/// scalar**: the quarter circle of radius 2 over `(t0, t1)` cuts
+/// **A rational arc's bulge is enclosed, and decided at every scalar**: the quarter circle of radius 2 over `(t0, t1)` cuts
 /// `R²(Δ − sin Δ)/2` off its chord, `Δ` the angle between its ends. The
 /// enclosure holds twice that at the first piece count, under `1e-5` m²
-/// wide, and at the second, under `1e-9`; the run it closes with its chord winds with the arc's
-/// traversal at `f64`, and has no winding at a dual, which holds no
-/// certified lane.
+/// wide, and at the second, under `1e-9`; the run it closes with its
+/// chord winds with the arc's traversal at `f64`, and at a dual, which
+/// holds no certified lane and is read on its values.
 #[test]
-fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
+fn a_rational_arc_is_enclosed_and_winds() {
     let r = 2.0;
     let carrier = quarter(r);
     assert_eq!(segment_kind(&carrier), SegmentKind::Enclosed);
@@ -177,8 +176,8 @@ fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
     );
     assert_eq!(
         wound,
-        LoopWinding::Unsupported(Unwound::Uncertified),
-        "a dual holds no certified lane"
+        LoopWinding::Wound(Ok(NonzeroSign::Positive)),
+        "at a dual"
     );
 }
 

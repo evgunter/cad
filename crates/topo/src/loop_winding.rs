@@ -25,7 +25,7 @@
 //!   joiner: a face's loops bound it, and the operators and the merge
 //!   keep them from crossing. Check 6 is asked of a body that may break
 //!   this. There a loop with one turn too many reads as its area does,
-//!   and one with no one turn is not read;
+//!   and one with no one turn is not read, and refuses;
 //! - *a section loop*: it bounds a region of the plane that the solid
 //!   fills;
 //! - *a run and its chord*: the run is a stretch of one loop of a face,
@@ -69,7 +69,9 @@
 //!   certified enclosure of the same quantity (`props::SegmentQ`),
 //!   refinable by its piece count ([`turn::EnclosedSum`]). A scalar that
 //!   does not certify (a dual) has no lift to the interval scalar, so
-//!   there the cycle has no winding ([`Unwound::Uncertified`]).
+//!   there the loop is read at its base, on the values it holds: a turn
+//!   is one bit and has no tangent
+//!   ([`crate::props::AtRestPolicy::turn_at_base`]).
 //!
 //! Every curved edge's term is one quantity, its **bulge**: twice the
 //! vector area between the edge as traversed and its chord, which is
@@ -167,9 +169,8 @@ pub(crate) enum LoopWinding {
 pub(crate) enum Unwound {
     /// An edge read by its enclosure alone (a spiric, a rational
     /// spline, a non-rational one past the exact rule's degrees) that
-    /// has none: at a scalar that does not certify
-    /// ([`crate::props::AtRestPolicy::quad_lane`]), where the enclosure
-    /// does not build (`SegmentQ::of`'s `None`), or over a span it does
+    /// has none: where the enclosure does not
+    /// build (`SegmentQ::of`'s `None`), or over a span it does
     /// not read at any piece count (`SegmentQ::term`'s refusal: a spiric's
     /// descending span, or one with a piece whose `f` is not certified
     /// positive). Its bulge is read only through the certified
@@ -369,10 +370,50 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         if sides.is_empty() {
             return LoopWinding::EnclosesNothing;
         }
+        if T::quad_lane().is_none()
+            && sides.iter().any(Side::is_enclosed)
+            && let Some(crate::lane_seal::BaseTurn(read)) = T::turn_at_base(
+                crate::lane_seal::Token(()),
+                crate::lane_seal::BaseLoop(&sides, dropped, normal),
+                band,
+            )
+        {
+            return read;
+        }
         match Region::of(sides, dropped, normal) {
             Ok(region) => LoopWinding::Wound(region.turn(band)),
             Err(why) => LoopWinding::Unsupported(why),
         }
+    }
+
+    /// [`Self::winding_of`] of a loop of a scalar over this one, on the
+    /// values it holds ([`AtRestPolicy::turn_at_base`]).
+    ///
+    /// [`AtRestPolicy::turn_at_base`]: crate::props::AtRestPolicy::turn_at_base
+    pub(crate) fn winding_of_values<S: Real<Value = T>>(
+        crate::lane_seal::BaseLoop(sides, dropped, normal): crate::lane_seal::BaseLoop<'_, S>,
+        band: geom_core::Band,
+    ) -> LoopWinding {
+        let carriers: Vec<_> = sides
+            .iter()
+            .map(|side| side.curve.map(|((carrier, _), _)| carrier.value_view()))
+            .collect();
+        let sides = sides
+            .iter()
+            .zip(&carriers)
+            .map(|(side, carrier)| Side {
+                name: side.name,
+                from: side.from.map(S::without_tangent),
+                to: side.to.map(S::without_tangent),
+                curve: side.curve.zip(carrier.as_ref()).map(
+                    |(((_, (t0, t1)), forward), carrier)| {
+                        let span = (t0.without_tangent(), t1.without_tangent());
+                        ((&**carrier, span), forward)
+                    },
+                ),
+            })
+            .collect();
+        Self::winding_of(Ok((sides, dropped)), normal.map(S::without_tangent), band)
     }
 
     /// The vertex half-edge `he` ends at: its successor's start.
@@ -559,6 +600,8 @@ mod spiric_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_rows;
+#[cfg(test)]
+pub(crate) use spline_rows::quarter as quarter_arc;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod turn_rows;

@@ -59,7 +59,7 @@
 
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
-use geom_brep::recourse::{ReadAt, RefusedArm, RefusedSide, SizedDecision, defect_ending};
+use geom_brep::recourse::{End, LeverOnly, ReadAt, RefusedArm, RefusedSide, SizedDecision};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, choose, read_in_turn};
 use geom_core::{
@@ -211,33 +211,29 @@ impl LoopTurnWhy {
         }
     }
 
-    /// The ending, read at `at`: a loop that crosses itself is a defect.
-    /// Of any other, `lever` is what the door's user can move, where that
-    /// is not the edges themselves.
-    pub(crate) fn ending(
-        self,
-        gap: &Indeterminate,
-        lever: Option<&'static str>,
-        at: ReadAt,
-    ) -> String {
+    /// The ending, and with it the class a finding of it stands in: a
+    /// loop that crosses itself is a defect. Of any other, `lever` is what
+    /// the door's user can move, where that is not the edges themselves.
+    pub(crate) fn end<'a>(self, gap: &'a Indeterminate, lever: Option<&'static str>) -> End<'a> {
+        let arm = RefusedArm::Undecided(gap);
         match (self, lever) {
-            (Self::Crosses, _) => defect_ending(at).to_owned(),
-            (_, Some(lever)) => gap.lever_ending(lever),
-            (Self::Together(_), None) => TURN_GAP.recourse(RefusedArm::Undecided(gap), at),
-            (Self::Thin, None) => gap.lever_ending(THIN_LEVER),
+            (Self::Crosses, _) => End::Defect,
+            (_, Some(lever)) => End::Lever(LeverOnly { lever }, arm),
+            (Self::Together(_), None) => End::Sized(TURN_GAP, arm),
+            (Self::Thin, None) => End::Lever(LeverOnly { lever: THIN_LEVER }, arm),
         }
     }
 }
 
 impl LoopTurnUnread {
     /// The refusal's sentence, read at `at`, with the door's `lever`
-    /// ([`LoopTurnWhy::ending`]).
+    /// ([`LoopTurnWhy::end`]).
     pub(crate) fn written(
         &self,
         lever: Option<&'static str>,
         at: Option<ReadAt>,
     ) -> impl core::fmt::Display + '_ {
-        let ending = at.map(|at| self.why.ending(&self.gap, lever, at));
+        let ending = at.map(|at| self.why.end(&self.gap, lever).render(at));
         core::fmt::from_fn(move |f| {
             write!(
                 f,
@@ -346,10 +342,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         dropped: usize,
         normal: Vec3<T>,
     ) -> Result<Self, Unwound> {
-        let enclosed = sides.iter().any(|s| {
-            s.curve
-                .is_some_and(|((c, _), _)| segment_kind(c) == SegmentKind::Enclosed)
-        });
+        let enclosed = sides.iter().any(Side::is_enclosed);
         let measured = if enclosed {
             let lane = T::quad_lane().ok_or(Unwound::Uncertified)?;
             Measured::Enclosed(lane, lane.enclosed_sum(&sides, normal)?)
@@ -915,6 +908,14 @@ fn distance_reading<T: Decide>(d: T, band: Band) -> Result<(Sign, Indeterminate)
     };
     let gate = geom_core::k_stats::gate_rejection(LoopTurnRead::Gap, decided, band, passes);
     Ok((decided.sign, gate.erased()))
+}
+
+impl<T: geom_core::spline::SpanLocate> Side<'_, T> {
+    /// Whether the side's area is read by its enclosure alone.
+    pub(super) fn is_enclosed(&self) -> bool {
+        self.curve
+            .is_some_and(|((carrier, _), _)| segment_kind(carrier) == SegmentKind::Enclosed)
+    }
 }
 
 impl<T: Real> Side<'_, T> {

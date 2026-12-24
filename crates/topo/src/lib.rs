@@ -151,6 +151,17 @@ mod lane_seal {
 
     /// What [`crate::AtRestPolicy::claim_at_base`] answers.
     pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
+
+    /// The loop [`crate::AtRestPolicy::turn_at_base`] is asked: its
+    /// sides, how many edges were left out of it, and the face's normal.
+    pub struct BaseLoop<'a, T: geom_core::Real>(
+        pub(crate) &'a [crate::loop_winding::turn::Side<'a, T>],
+        pub(crate) usize,
+        pub(crate) geom_core::Vec3<T>,
+    );
+
+    /// What [`crate::AtRestPolicy::turn_at_base`] answers.
+    pub struct BaseTurn(pub(crate) crate::loop_winding::LoopWinding);
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -2037,6 +2048,8 @@ mod narrow_faces_rows;
 mod one_question_restricts_once_rows;
 #[cfg(test)]
 mod pending_face_rows;
+#[cfg(test)]
+mod planar_turn_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
 #[cfg(test)]

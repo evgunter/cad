@@ -85,13 +85,12 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
     sheet_at(outline, arcs)
 }
 
-/// [`sheet`] at a scalar.
-fn sheet_at<T: AtRestPolicy>(
+/// The two faces around `outline` in `z = 0`, on chords, with no plane
+/// yet: the first's loop runs as `outline` does, the other's back.
+pub(crate) fn outlined_at<T: AtRestPolicy>(
     outline: &[(f64, f64)],
-    arcs: &[Arc],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
-    let tol = tol();
-    let f = T::from_f64;
+    let (tol, f) = (tol(), T::from_f64);
     let p = |k: usize| Point3::new(f(outline[k].0), f(outline[k].1), f(0.0));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(p(0), geom_brep::FaceSense::ALONG).unwrap();
@@ -116,6 +115,16 @@ fn sheet_at<T: AtRestPolicy>(
         )
         .unwrap();
     edges.push(close.edge);
+    (body, corners, edges)
+}
+
+/// [`sheet`] at a scalar.
+fn sheet_at<T: AtRestPolicy>(
+    outline: &[(f64, f64)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let (tol, f) = (tol(), T::from_f64);
+    let (mut body, corners, edges) = outlined_at(outline);
     plane_every_face(&mut body, tol);
     for (edge, conic, (param_start, param_end)) in arcs {
         let he = body.get_edge(edges[*edge]).unwrap().he_plus;

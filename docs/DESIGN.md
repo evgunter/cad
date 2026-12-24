@@ -864,8 +864,8 @@ tiers".
   misses such a point in some thin loops, which are then refused
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
   on a curved face's chart the turn is read off the loop's mean width;
-  `certify_section_area` and the sweep's `loop_turn` keep copies of the
-  sum; and check 6 passes a loop whose turn is not read
+  and `certify_section_area` and the sweep's `loop_turn` keep copies of
+  the sum
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it

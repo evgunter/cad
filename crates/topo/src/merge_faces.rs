@@ -1388,7 +1388,7 @@ impl MergeDecision {
                 crate::boolean::BooleanDecision::Neighbours(rung).recourse(diag)
             }
             Self::NeighbourCoincidence => crate::boolean::refusal_routes::neighbour_ending(diag),
-            Self::LoopTurn(why) => why.ending(diag, None, at),
+            Self::LoopTurn(why) => why.end(diag, None).render(at),
         }
     }
 }
