@@ -82,8 +82,9 @@ node ids.
 
 - `Place { source, target, constraints }` copies the body it reads into
   a space. `InstantiatePart` does the same with a pinned document's
-  product. A copy keeps its source's names, so a selection names a
-  part's face by the part's own name, read at the instance.
+  product. A copy marks its source's names as its own (names README,
+  N1), so a selection names a part's face by the part's own name under
+  the instance's mark.
 - The world's space is minted with every document, and `Node::Space`
   mints others. Only a placement's target reads a space.
 - A reader of one piece of a copy reads a pick (`VarDef::Pick {
