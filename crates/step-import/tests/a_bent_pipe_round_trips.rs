@@ -176,6 +176,10 @@ struct Off {
     lean: f64,
     /// A bend's axis, tipped along the pipe at the leg's start (radians).
     tip: f64,
+    /// Whether one arc of the joint that the leg starts at is stated the
+    /// other way round, its two walls' uses of it turned to match; for any
+    /// leg but the first, whose start is a cap.
+    flip: bool,
 }
 
 /// The pipe's radius in a written file, mm.
@@ -254,13 +258,21 @@ fn wall(
     let (mut c, mut u, mut w) = (start.origin() - o, start.u().get(), start.w().get());
     let mut r = R * scale;
     let mut volume = 0.0;
-    let station = |t: &mut Text, c: Vec3<f64>, u: Vec3<f64>, w: Vec3<f64>, r: f64| {
+    let flipped = |i: usize| off.flip && off.leg == i;
+    // The section where leg `i` starts.
+    let station = |t: &mut Text, i: usize, c: Vec3<f64>, u: Vec3<f64>, w: Vec3<f64>, r: f64| {
         let ends = [u, -u].map(|d| t.vertex(p3(c + d * r)));
         let circle = t.circle(p3(c), p3(w), p3(u), r);
-        let arcs = [(0, 1), (1, 0)].map(|(a, b)| t.edge(ends[a], ends[b], circle));
-        (ends, arcs)
+        let one = t.edge(ends[0], ends[1], circle);
+        let other = if flipped(i) {
+            let back = t.circle(p3(c), p3(-w), p3(u), r);
+            t.edge(ends[0], ends[1], back)
+        } else {
+            t.edge(ends[1], ends[0], circle)
+        };
+        (ends, [one, other])
     };
-    let mut near = station(t, c, u, w, r);
+    let mut near = station(t, 0, c, u, w, r);
     let first = (c, u, w, near.1);
     for (i, &leg) in legs.iter().enumerate() {
         let off = if off.leg == i { off } else { Off::default() };
@@ -272,7 +284,7 @@ fn wall(
                 c = c + w * length;
                 volume += PI * r * r * length;
                 let lines = [u, -u].map(|d| t.line(p3(from + d * r), p3(w)));
-                far = station(t, c, u, w, r);
+                far = station(t, i + 1, c, u, w, r);
                 struts = [0, 1].map(|j| t.edge(near.0[j], far.0[j], lines[j]));
                 let axis = w * off.lean.cos() + u * off.lean.sin();
                 let f = t.frame(p3(from + u * off.out), p3(axis), p3(u));
@@ -286,7 +298,7 @@ fn wall(
                     let along = w * length + d * (to - r);
                     t.line(p3(from + d * r), p3(along.normalize()))
                 });
-                far = station(t, c, u, w, to);
+                far = station(t, i + 1, c, u, w, to);
                 struts = [0, 1].map(|j| t.edge(near.0[j], far.0[j], lines[j]));
                 // Stated from its narrow end, along which it widens.
                 let (at, wide, narrow) = if to > r { (from, w, r) } else { (c, -w, to) };
@@ -318,7 +330,7 @@ fn wall(
                     t.circle(p3(about + up), p3(a), p3(out.normalize()), out.norm())
                 });
                 (c, u, w) = (about + turn(from - about), turn(u), turn(w));
-                far = station(t, c, u, w, r);
+                far = station(t, i + 1, c, u, w, r);
                 struts = [0, 1].map(|j| t.edge(near.0[j], far.0[j], circles[j]));
                 let axis = a * off.lean.cos() + d * off.lean.sin() + was * off.tip;
                 let at = about - d * off.out + was * off.along;
@@ -331,9 +343,9 @@ fn wall(
         }
         for j in [0, 1] {
             let bound = [
-                (near.1[j], true),
+                (near.1[j], j == 0 || !flipped(i)),
                 (struts[1 - j], true),
-                (far.1[j], false),
+                (far.1[j], j == 1 && flipped(i + 1)),
                 (struts[j], false),
             ];
             faces.push(if outer {
@@ -586,6 +598,7 @@ fn moved(legs: &[Leg], unit: Off, miss: f64) -> Result<AtRestBody<f64>, StepImpo
         tube: unit.tube * by,
         lean: unit.lean * by,
         tip: unit.tip * by,
+        flip: unit.flip,
     };
     read(&written(RigidMotion::world(), legs, off).0)
 }
@@ -597,6 +610,7 @@ const OUT: Off = Off {
     tube: 0.0,
     lean: 0.0,
     tip: 0.0,
+    flip: false,
 };
 const ALONG: Off = Off {
     out: 0.0,
@@ -641,6 +655,46 @@ fn walls_whose_section_circles_agree_within_eps_are_joined() {
         let body = moved(&legs, unit, part * tol().eps())
             .unwrap_or_else(|e| panic!("{name}: {}", e.render()));
         assert_eq!(made_of(&body).get("edge structural"), Some(&2), "{name}");
+    }
+}
+
+/// **The arcs of a joint stand on one circle whichever way round each is
+/// stated**, which gives the two walls to it in either order: the second of
+/// two bends off by up to 0.9 ε, one arc turned.
+#[test]
+fn a_joint_whose_arcs_are_stated_opposite_ways_is_one_circle() {
+    let off_by = |unit: Off, flip| Off { flip, ..unit };
+    let tip = Off {
+        out: 0.0,
+        tip: 1.0 / 1500.0,
+        ..OUT
+    };
+    // Tipped by more, the far end of the bend stands off its edges.
+    for (name, unit, parts) in [
+        ("along", ALONG, [0.4, 0.9]),
+        ("out", OUT, [0.4, 0.9]),
+        ("tipped", tip, [0.2, 0.4]),
+    ] {
+        for part in parts {
+            let [plain, turned] = [false, true]
+                .map(|flip| moved(&two_bends(), off_by(unit, flip), part * tol().eps()));
+            match (plain, turned) {
+                (Ok(plain), Ok(turned)) => {
+                    let [a, b] = [&plain, &turned].map(|body| joints(body));
+                    assert_eq!(a.len(), b.len(), "{name}, {part} ε");
+                    let apart = a.iter().zip(&b).map(|(a, b)| a.distance(*b));
+                    let most = apart.fold(0.0, f64::max);
+                    assert!(most < 1e-13, "{name}, {part} ε: {most:e} apart");
+                    let made = made_of(&turned);
+                    assert_eq!(made.get("edge structural"), Some(&2), "{name}: {made:?}");
+                }
+                (plain, turned) => panic!(
+                    "{name}, {part} ε: {:?} plain, {:?} turned",
+                    plain.err().map(|e| e.render()),
+                    turned.err().map(|e| e.render())
+                ),
+            }
+        }
     }
 }
 

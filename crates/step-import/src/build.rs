@@ -18,8 +18,9 @@
 //!    the pair section for the pairs it serves,
 //!    [`geom_brep::crossing_section_circles`] first), the tangent locus
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
-//!    [`geom_brep::shared_section_circle`] or, where the surfaces do not
-//!    place that, [`geom_brep::section_circle_at`]),
+//!    [`geom_brep::shared_section_circle`], and
+//!    [`geom_brep::section_circle_at`] for two walls that do not place
+//!    their circle themselves),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -315,7 +316,7 @@ pub(crate) fn build<'a>(
             (p_start, p_end),
             spec.start == spec.end,
             whole,
-            tol,
+            (file, tol),
         )?;
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
@@ -1009,39 +1010,52 @@ fn analytic_pair(
 }
 
 /// **The section circle a taper or a ball and a bend cross along**
-/// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
-/// arc of one. **The edge is read on the circle before the circle is asked
-/// of**: each is one component of the pair's section, so a printed edge
-/// clear of them is another's, and the section readings answer it, as they
-/// do an edge on a circle that the walls clearly do not share. They answer an edge too whose
-/// distance from the circle has no bound, which is no evidence either way.
+/// ([`geom_brep::crossing_section_circles`]), where the printed edge is of
+/// one. **The edge is read on the circle before the circle is asked of**:
+/// each is one component of the pair's section, so a printed edge clear of
+/// them is another's, and the section readings answer it, as they do an edge
+/// on a circle that the walls clearly do not share. They answer an edge too
+/// whose distance from the circle has no bound, which is no evidence either
+/// way. One that the file leaves undecided on it is the caller's to refuse,
+/// on a circle that the walls share.
 fn section_circle(
     id: u64,
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Option<Curve3<f64>>, StepImportError> {
+    let printed = joint_circle(spec);
     let nearest = geom_brep::crossing_section_circles(sa, sb)
         .into_iter()
-        .map(|crossing| (description_gap(spec, crossing.circle()), crossing))
+        .map(|crossing| (description_gap(&printed, crossing.circle()), crossing))
         .min_by(|(a, _), (b, _)| a.total_cmp(b));
     let Some((gap, crossing)) = nearest.filter(|(gap, _)| gap.is_finite()) else {
         return Ok(None);
     };
-    let on_it = file.agree_at(id, Reading::EdgeOnDescription, gap);
     if let Err(StepImportError::Interpretation {
         refusal: crate::interpret::Refusal::EvidenceMiss { .. },
         ..
-    }) = &on_it
+    }) = file.agree_at(id, Reading::EdgeOnDescription, gap)
     {
         return Ok(None);
     }
-    let shared = crossing
+    crossing
         .shared(eps_band)
-        .map_err(|source| uncrossed(file, id, source))?;
-    // An edge the file leaves undecided on it is refused only on a circle
-    // that the walls share.
-    shared.map(|circle| on_it.map(|()| circle)).transpose()
+        .map_err(|source| uncrossed(file, id, source))
+}
+
+/// **What a joint is read by: the whole printed circle that `spec` is an
+/// arc of**, and the edge itself where it is printed on none. The arcs of one
+/// joint are one circle's, so they answer alike, as two built on two circles
+/// would part; an arc alone may stand nearer to a circle than its neighbour.
+fn joint_circle(spec: &EdgeSpec) -> std::borrow::Cow<'_, EdgeSpec> {
+    match spec.carrier.period() {
+        Some(turn) => std::borrow::Cow::Owned(EdgeSpec {
+            t1: spec.t0 + turn.length(),
+            ..spec.clone()
+        }),
+        None => std::borrow::Cow::Borrowed(spec),
+    }
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
@@ -1329,17 +1343,12 @@ fn tangent(
 }
 
 /// **The section circle two legs of a pipe share, at the joint the file
-/// states**: the one the surfaces alone place
-/// ([`geom_brep::shared_section_circle`]) where the file states it there, so
-/// that a joint they place does not follow the printed one; else the one at
-/// the printed place ([`geom_brep::section_circle_at`]), where rings too
-/// nearly equal to place it, or a lean that moves the place, hold one there.
-/// A pair with none there answers as the surfaces alone do.
-///
-/// **The arcs of one joint answer alike**, as two built on two circles would
-/// part: both readings are of the printed circle they are arcs of, its
-/// centre and its whole turn, and not of the arc, which may stand nearer to
-/// the surfaces' circle than its neighbour does.
+/// states** ([`joint_circle`]): the one the surfaces alone place
+/// ([`geom_brep::shared_section_circle`]) where the file is read to state it
+/// there, so that a joint they place does not follow the printed one; else
+/// the one at the printed place ([`geom_brep::section_circle_at`]), where
+/// rings too nearly equal to place it, or a lean that moves the place, hold
+/// one. A pair with none there answers as the surfaces alone do.
 fn pipe_joint(
     id: u64,
     spec: &EdgeSpec,
@@ -1347,35 +1356,20 @@ fn pipe_joint(
     (file, band): (FileBand, geom_core::Band),
 ) -> Result<Option<Curve3<f64>>, geom_core::Indeterminate> {
     let own = geom_brep::shared_section_circle(sa, sb, band);
-    let whole = spec.carrier.period().map(|turn| EdgeSpec {
-        t1: spec.t0 + turn.length(),
-        ..spec.clone()
-    });
-    // Halfway across the circle, from the arc's start.
-    let place = whole.as_ref().map_or_else(
-        || spec.carrier.mid_point(spec.t0, spec.t1),
-        |whole| {
-            let start = whole.carrier.eval(whole.t0);
-            start + (whole.carrier.mid_point(whole.t0, whole.t1) - start) * 0.5
-        },
-    );
-    let on = |spec: &EdgeSpec, circle| on_description(id, spec, circle, file).is_ok();
+    let printed = joint_circle(spec);
     if let Ok(Some(circle)) = &own
-        && on(whole.as_ref().unwrap_or(spec), circle)
+        && on_description(id, &printed, circle, file).is_ok()
     {
         return own;
     }
-    let Some(stated) = geom_brep::section_circle_at(sa, sb, place) else {
-        return own;
-    };
-    match stated.shared(band) {
-        Ok(Some(circle)) => Ok(Some(circle)),
-        Ok(None) => own,
-        // The surfaces' own circle needs no other to hold the edge.
-        Err(undecided) => match own {
-            Ok(Some(circle)) if on(spec, &circle) => Ok(Some(circle)),
-            _ => Err(undecided),
-        },
+    // Halfway across the circle from the arc's start, its centre.
+    let start = printed.carrier.eval(printed.t0);
+    let place = start + (printed.carrier.mid_point(printed.t0, printed.t1) - start) * 0.5;
+    match geom_brep::section_circle_at(sa, sb, place) {
+        Some(stated) => stated
+            .shared(band)
+            .and_then(|circle| circle.map_or(own, |circle| Ok(Some(circle)))),
+        None => own,
     }
 }
 
@@ -1693,12 +1687,13 @@ fn running_with(
 /// **The parameter of a built spline's end `p`**, projected.
 /// An end the run's band reads at a domain end is that end: a projection
 /// lands a hair inside it, and an interval a hair short of an iso's own
-/// domain is no iso of the wall.
+/// domain is no iso of the wall. An end with no foot there refuses by how far
+/// it stands off, where the file's band reads that apart from zero too.
 fn spline_end_param(
     id: u64,
     n: &geom::NurbsCurve3<f64>,
     p: Point3<f64>,
-    band: geom_core::Band,
+    (file, band): (FileBand, geom_core::Band),
 ) -> Result<f64, StepImportError> {
     let (lo, hi) = n.domain();
     for end in [lo, hi] {
@@ -1709,11 +1704,16 @@ fn spline_end_param(
     }
     // The end is cut at its foot's parameter, so the foot is read on
     // the point: its distance decides zero at the file's band too.
-    geom_brep::stopped_foot::foot_on(n.project(p), band, Reading::SplineEnd)
+    let run = n.project(p);
+    let off = spline_gap(&run);
+    geom_brep::stopped_foot::foot_on(run, band, Reading::SplineEnd)
         .map(|f| f.iterate().t)
-        .map_err(|_| StepImportError::Topology {
-            id,
-            what: "a built spline carrier whose end does not project onto it",
+        .or_else(|_| {
+            file.agree_at(id, Reading::SplineEnd, off)?;
+            Err(StepImportError::Topology {
+                id,
+                what: "a built spline carrier whose end does not project onto it",
+            })
         })
 }
 
@@ -3031,7 +3031,7 @@ fn params(
     (p_start, p_end): (Point3<f64>, Point3<f64>),
     self_loop: bool,
     whole: bool,
-    tol: Tol,
+    (file, tol): (FileBand, Tol),
 ) -> Result<(Curve3<f64>, f64, f64), StepImportError> {
     let Curve3::Nurbs(n) = &carrier else {
         let (t0, t1) = crate::geometry::endpoint_params(id, &carrier, p_start, p_end, self_loop)?;
@@ -3045,7 +3045,7 @@ fn params(
         id,
         what: "the run's tolerance makes no band to build at",
     })?;
-    let at = |p: Point3<f64>| spline_end_param(id, n, p, band);
+    let at = |p: Point3<f64>| spline_end_param(id, n, p, (file, band));
     let (t0, t1) = (at(p_start)?, at(p_end)?);
     if t1 <= t0 {
         return Err(StepImportError::Topology {
@@ -3187,8 +3187,11 @@ mod tests {
             matches!(near, Ok(None)),
             "near a circle of neither: {near:?}"
         );
+        // On one that they do share, the caller refuses the edge.
+        let near = arc(0.0, 0.25 + 3e-9);
+        let circle = read(&near, 0.0).unwrap().expect("the walls share it");
         assert!(matches!(
-            read(&arc(0.0, 0.25 + 3e-9), 0.0),
+            on_description(7, &near, &circle, file),
             Err(StepImportError::Interpretation { .. })
         ));
         let on = arc(0.0, 0.25);
