@@ -20,13 +20,13 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
 mod answer;
+#[cfg(test)]
+mod probes;
 mod readers;
 mod refusal;
 mod run;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod probes;
 
 use std::ops::Range;
 
