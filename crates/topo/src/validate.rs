@@ -3219,7 +3219,8 @@ pub enum UnreadTie {
     EdgeMeetingTangent,
     /// A point meeting of two edges where either is tied end
     /// to end, along a span or as a slit: the edge is read as pieces of a
-    /// class, and is not cut at the point.
+    /// class, and is not cut at the point, unless a slit of it ends there
+    /// and its other slits lie off the point.
     EdgeMeetingOnTiedEdge,
     /// Two line edges along part of one line whose records name more than
     /// two ends of the span they share: no reading of one span. Two
@@ -3264,7 +3265,7 @@ pub enum UnreadTie {
     EdgeFaceEndUnrecorded,
     /// A line edge along part of a planar face's interior whose overlap
     /// ends where it crosses an edge of the face's boundary, a point
-    /// inside both that no record names as a vertex.
+    /// inside both, with no record of the two edges meeting there.
     EdgeFaceAcrossRim,
     /// A line edge along part of a planar face's interior, a piece of
     /// which another tie already names as one with another edge's (end to
@@ -3298,7 +3299,7 @@ impl UnreadTie {
                 "a point meeting of two edges not shown to cross, nor to part to second order both ways"
             }
             Self::EdgeMeetingOnTiedEdge => {
-                "a point meeting of two edges where an edge is already tied to another"
+                "a point meeting of two edges where an edge is tied to another or lies in a face"
             }
             Self::EdgeSpan => {
                 "two edges along part of one line whose records name more than two ends of it"
@@ -3321,7 +3322,7 @@ impl UnreadTie {
             }
             Self::EdgeFaceEndUnrecorded => "an edge on a face where no record names an end of it",
             Self::EdgeFaceAcrossRim => {
-                "an edge on a face crossing the face's boundary inside an edge"
+                "an edge on a face where no record names its crossing of the face's boundary"
             }
             Self::EdgeFaceOnTiedEdge => {
                 "an edge on a face where a piece of it there is already tied to another edge"
