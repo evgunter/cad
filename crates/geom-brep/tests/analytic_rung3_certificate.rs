@@ -216,14 +216,13 @@ fn a_splines_distance_between_the_samples_is_the_certificates_limb() {
         });
         certified.unwrap().certificate().limb_sup
     };
-    let far: [(NurbsCurve3<f64>, usize, &dyn Fn(Point3<f64>) -> f64); 2] = [
-        (bulged(16, h), 0, &off_plane),
-        (bulged_outward(16, h), 1, &off_wall),
-    ];
-    for (carrier, leaves, off) in &far {
-        let dense = over_the_span(off, carrier);
+    let (up, out) = (bulged(16, h), bulged_outward(16, h));
+    for (carrier, leaves, dense) in [
+        (&up, 0, over_the_span(&off_plane, &up)),
+        (&out, 1, over_the_span(&off_wall, &out)),
+    ] {
         assert!(dense > 0.25 * h, "{leaves}: it leaves by {dense:e}");
-        for chart in [None, Some(*leaves)] {
+        for chart in [None, Some(leaves)] {
             let limb = recorded(carrier, chart);
             assert!(
                 limb >= dense && limb <= band().zero(),
