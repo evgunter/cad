@@ -718,7 +718,7 @@ gate_rust_code() {
 # gate_rust_read KEYS DIR FILE... — the reader itself: one lexing of each
 # FILE, and every view KEYS names built from it. A key is the one
 # `gate_view_cache_key` files a view under (`c1l0-statements0`), and all
-# of them keep literals or none does. With DIR empty KEYS is one key and
+# of them keep literals or none does, and at most one is a window. With DIR empty KEYS is one key and
 # its records go to stdout. Otherwise DIR is a view cache being built, and
 # a file's records go to the entry its index names for it: `DIR/KEY/N`.
 gate_rust_read() {
