@@ -415,9 +415,10 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
 /// It is given no parameters, so the graph over their circle does not read it
 /// ([`Along::under_graph`]); a side on them forty ulps wide has them. Red if the
 /// side's width is not asked. A cell a tenth of a radian past the arcs has no
-/// side on them, however thin it is, and is not read
-/// ([`sides_are_the_faces`]): the face runs on there, its points in the cell
-/// `0.19` and more from every point of both arcs.
+/// side on them, however thin it is, and is a cell not read,
+/// [`Unpresented::Local`] and no axis named ([`sides_are_the_faces`]), so it
+/// certifies nothing: the face runs on there, its points in the cell `0.19`
+/// and more from every point of both arcs.
 #[test]
 fn a_side_of_no_width_has_no_parameters() {
     let s = ring(2.0);
