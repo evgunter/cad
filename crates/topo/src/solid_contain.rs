@@ -4937,6 +4937,8 @@ fn volume_refusal(
         | M::ResolutionFinerThanEps { .. }
         | M::Budget { .. }
         | M::EmptyContains
+        | M::NegativeTolerance { .. }
+        | M::Undetermined { .. }
         | M::Poisoned { .. }
         | M::Undecided { .. } => PointInSolidError::VolumeUncertified,
     }

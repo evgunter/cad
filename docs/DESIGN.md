@@ -705,9 +705,6 @@ call; there is no default.
   claim would hold at. *Today's means:* a bound on what such a move
   changes, which is ε times the boundary's area to first order, widens
   the enclosure, and the widened enclosure is read alone, as a sign's is.
-  *Not yet:* the door holds the difference over the area against the
-  band, and takes no tolerance
-  (`work/scalar/a-volume-relation-is-held-against-epsilon-as-a-mean-thickness.md`).
 - **A consumer that wants the number and nothing else passes a
   resolution**: the boundary displacement that the enclosure's width may
   amount to. That is a sizing and decides nothing against ε. The model
