@@ -381,10 +381,10 @@ pub fn edge_side<T: crate::ScalarLanes>(
         let [a, b] = values.each_ref().map(EdgeRun::length);
         usize::from(at_least(b, a))
     };
-    let level = (values[longer].start() - Point3::origin()).dot(normal);
+    let at = values[longer].start();
     let lifts = [
-        off_plane(&values[0], normal, level)?,
-        off_plane(&values[1], normal, level)?,
+        off_plane(&values[0], normal, at)?,
+        off_plane(&values[1], normal, at)?,
     ];
     let most_off = lifts[0].max(lifts[1]);
     let planar = at_least(band.zero_width().at(), most_off);
@@ -399,6 +399,12 @@ pub fn edge_side<T: crate::ScalarLanes>(
     };
     // The edge read, and the one it is read against.
     let mut roles = (1 - longer, longer);
+    // The side of the edge read that the first edge named is left of the
+    // second on.
+    let told = |(read, _): (usize, usize)| match read {
+        0 => NonzeroSign::Positive,
+        _ => NonzeroSign::Negative,
+    };
     // Two edges stated alike are read by their data, whatever the face: no
     // subdivision proves two curves that coincide over more than a budget's
     // worth of pieces.
@@ -419,6 +425,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
             against: &values[roles.1],
             n: normal,
             lift: lifts[0] + lifts[1],
+            told: told(roles),
             band,
         })?
     } else {
@@ -432,7 +439,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
             _ => {}
         }
         let edges = [first, second];
-        against_wall(edges[roles.0], edges[roles.1], face, band)?
+        against_wall((edges[roles.0], edges[roles.1]), told(roles), face, band)?
     } else {
         walked
     };
@@ -592,32 +599,37 @@ fn foot_on<V: StoresFoot<Value = V>>(
 }
 
 /// **Two edges leaving 60° or more apart, shown clear of the point.** Over
-/// a run of `s` metres on which its curvature is at most `κ ≤ 1/(8s)`, an
-/// edge's points lie within `κs` of its tangent there, an angle. So where
-/// the tangents stand `θ` apart, the end of each run stands at least
-/// `s·(sin θ − κs − κ′s)` off the other's run, `sin θ` read as 1 past a
-/// right angle. The run is halved until that is decided past the band.
-/// Neither edge is read past its run, where it may come back.
+/// a run of `s` metres on which its curvature is at most `κ ≤ 1/(2s)`, an
+/// edge's chords from the point lie within `κs/2` of its tangent there, an
+/// angle, and the chord to its end is at least `s·(1 − (κs)²/24)` long. So
+/// where the tangents stand `θ` apart and `x = (κ + κ′)s/2`, the end of each
+/// run stands at least `s·sin(θ − x)` off the other's run, less a
+/// ninety-sixth, the sine read as `cos x` past a right angle. The run is
+/// halved until that is decided past the band. Neither edge is read past its
+/// run, where it may come back.
 fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, EdgeSideRefusal> {
     let straight_for = |edge: &EdgeRun<V>, share: u64| {
         let end = edge.param(share);
         let chord = (edge.carrier.eval(end) - edge.start()).norm();
         let bend = bend_over(&edge.carrier, edge.cut(share).params);
-        // `min(chord, 1/(8·bend))`, with no quotient by a zero bend.
-        (chord / V::one().max(V::integer(8) * bend * chord), bend)
+        // `min(chord, 1/(2·bend))`, with no quotient by a zero bend.
+        (chord / V::one().max(V::integer(2) * bend * chord), bend)
     };
     let [a, b] = edges.each_ref().map(|e| e.heading(e.outward().0));
-    let sine = if at_least(V::zero(), a.dot(b)) {
-        V::one()
+    let cosine = a.dot(b);
+    let (sine, cosine) = if at_least(V::zero(), cosine) {
+        (V::one(), V::zero())
     } else {
-        a.cross(b).norm()
+        (a.cross(b).norm(), cosine)
     };
     let past = band.escalate_width().at::<V>();
     let mut most = None;
     for halving in 0..HALVINGS {
         let [(a, bend), (b, other)] = edges.each_ref().map(|e| straight_for(e, SHARES >> halving));
         let run = a.min(b);
-        let clear = run * (sine - (bend + other) * run);
+        let x = (bend + other) * run * half();
+        let clear = run * (sine * x.cos() - cosine * x.sin());
+        let clear = clear - clear / V::integer(96);
         if !geom_core::is_finite_length(clear) {
             continue;
         }
@@ -893,18 +905,31 @@ fn beside<V: StoresFoot<Value = V>>(part: &EdgeRun<V>, against: &EdgeRun<V>, ban
 /// one and not to the edge leaves along it, and its departure from the
 /// second is read.
 fn against_wall<T: crate::ScalarLanes>(
-    part: &EdgeRun<T>,
-    against: &EdgeRun<T>,
+    (part, against): (&EdgeRun<T>, &EdgeRun<T>),
+    told: NonzeroSign,
     face: FaceAt<'_, T>,
     band: Band,
 ) -> Result<Walked<T::Value>, EdgeSideRefusal> {
     let at = against.start();
     let (own, across) = walls(&against.carrier, face.normal, at, band).ok_or(Unread::Wall)?;
-    if let Some(walked) = by_wall((part, against), (&own, across.as_ref()), false, face, band)? {
+    if let Some(walked) = by_wall(
+        (part, against, told),
+        (&own, across.as_ref()),
+        false,
+        face,
+        band,
+    )? {
         return Ok(walked);
     }
     let across = across.ok_or(Unread::Wall)?;
-    by_wall((part, against), (&across, Some(&own)), true, face, band)?.ok_or(Unread::Budget.into())
+    by_wall(
+        (part, against, told),
+        (&across, Some(&own)),
+        true,
+        face,
+        band,
+    )?
+    .ok_or(Unread::Budget.into())
 }
 
 /// The edge against one wall of the other, `across` the one square to it:
@@ -913,7 +938,7 @@ fn against_wall<T: crate::ScalarLanes>(
 /// is not square to the face gives a side only to an edge that `kept` to
 /// the other wall and stands over the edge ([`Stood::Over`]).
 fn by_wall<T: crate::ScalarLanes>(
-    (part, against): (&EdgeRun<T>, &EdgeRun<T>),
+    (part, against, told): (&EdgeRun<T>, &EdgeRun<T>, NonzeroSign),
     (surface, across): (&Surface<T>, Option<&Surface<T>>),
     kept: bool,
     face: FaceAt<'_, T>,
@@ -988,13 +1013,13 @@ fn by_wall<T: crate::ScalarLanes>(
         }
     }
     let off = off(at).ok_or(Unread::Wall)?;
-    let stood = decide_reported("edge_side_stands_clear", Margin::of(off), band)
-        .map_err(EdgeSideRefusal::InBand)?;
-    let above = match stood.sign {
-        Sign::Positive => NonzeroSign::Positive,
-        Sign::Negative => NonzeroSign::Negative,
-        Sign::Zero => return Err(Unread::Budget.into()),
+    // The first edge named is on the wall's side `told` turned by the side of
+    // the edge that the wall's positive side is on.
+    let told = match sided {
+        Some(NonzeroSign::Negative) => told.flip(),
+        _ => told,
     };
+    let (above, margin) = stands_clear(off, told, band)?;
     // What stands off the edge the other way before the stretch.
     if !start.same_value(near) {
         let run = ascending((near, start));
@@ -1040,9 +1065,28 @@ fn by_wall<T: crate::ScalarLanes>(
             stands,
             at,
             floor: off.abs(),
-            margin: stood.margin,
+            margin,
         }),
     }))
+}
+
+/// The side a known point stands `off` on, decided. What is logged is the
+/// side of the first edge named: it turns over with `told`, so it is one
+/// sign whichever of the two is read.
+fn stands_clear<V: Decide>(
+    off: V,
+    told: NonzeroSign,
+    band: Band,
+) -> Result<(NonzeroSign, MarginDiag), EdgeSideRefusal> {
+    let margin = Margin::of(off * told.unit::<V>());
+    let stood =
+        decide_reported("edge_side_stands_clear", margin, band).map_err(EdgeSideRefusal::InBand)?;
+    let side = match stood.sign {
+        Sign::Positive => told,
+        Sign::Negative => told.flip(),
+        Sign::Zero => return Err(Unread::Budget.into()),
+    };
+    Ok((side, stood.margin))
 }
 
 /// No point of the part stands off its side's other way by more than
@@ -1063,15 +1107,32 @@ fn together<V: Decide>(most: V, band: Band) -> Result<Option<Found<V>>, EdgeSide
     }
 }
 
-/// The most a point of the edge stands off the plane square to `n` at
-/// height `level`, by its cover.
-fn off_plane<V: Decide>(edge: &EdgeRun<V>, n: Vec3<V>, level: V) -> Result<V, Unread> {
+/// The most a point of the edge stands off the plane through `at` square to
+/// the unit `n`. A line's and a conic's is measured from `at`, a conic's by
+/// the harmonic it leaves its start by ([`stated_apart`]): measured from the
+/// origin, an enclosed normal would blur it by the point's coordinates. The
+/// lesser of that and of what the edge's cover holds, which is any other's.
+fn off_plane<V: Decide>(edge: &EdgeRun<V>, n: Vec3<V>, at: Point3<V>) -> Result<V, Unread> {
+    let along = |v: Vec3<V>| v.dot(n).abs();
+    let start = along(edge.start() - at);
+    let (near, far) = edge.outward();
+    if edge.carrier.as_line().is_some() {
+        return Ok(start.max(along(edge.carrier.eval(far) - at)));
+    }
     let (lo, hi) = edge
         .carrier
         .cover_over(ParamWindow::new(edge.params.0, edge.params.1))
         .map_err(|_| Unread::NoRegion)?
         .range_along(n);
-    Ok((lo - level).abs().max((hi - level).abs()))
+    let level = (at - Point3::origin()).dot(n);
+    let held = (lo - level).abs().max((hi - level).abs());
+    if edge.carrier.conic().is_none() {
+        return Ok(held);
+    }
+    let turn = (far - near).abs();
+    let (rate, bend) = (edge.carrier.deriv(near), edge.carrier.deriv2(near));
+    let sagitta = (turn.powi(2) * half()).min(V::integer(2));
+    Ok(held.min(start + along(rate) * turn.min(V::one()) + along(bend) * sagitta))
 }
 
 /// **How far the part can stand from an edge stated as it is, by their
@@ -1125,6 +1186,9 @@ struct Pair<'a, V: Real> {
     n: Vec3<V>,
     /// The most a point of one stands off the other along `n`.
     lift: V,
+    /// The side of the edge read that the first edge named is left of the
+    /// second on.
+    told: NonzeroSign,
     band: Band,
 }
 
@@ -1273,7 +1337,11 @@ impl<V: StoresFoot<Value = V>> Pair<'_, V> {
             let run = ascending((self.part.param(lo), self.part.param(hi)));
             let ell = half_length(&self.part.carrier, run);
             let halves = Step::Halve([(lo, share, near), (share, hi, mid.foot.t)]);
-            let least = hi - lo < 2 || at_least(zero, ell);
+            // The other edge may come back to the common point itself, as a
+            // closed one does. The part is past the band's zero off it while
+            // it is some zeros from the point, and the two gaps differ there
+            // by a share of that: a piece is read a good deal shorter.
+            let least = hi - lo < 2 || at_least(zero, V::integer(64) * ell);
             let Some((low, high)) = self.range(&mid, (lo, hi), first.foot.at) else {
                 return if least {
                     Step::Stop(Returns::Spent)
@@ -1451,12 +1519,10 @@ fn clear<V: StoresFoot<Value = V>>(
             }
         }
     }
-    let stood = decide_reported("edge_side_stands_clear", Margin::of(stands.off), pair.band)
-        .map_err(EdgeSideRefusal::InBand)?;
-    let (k, side) = match stood.sign {
-        Sign::Positive => (0, NonzeroSign::Positive),
-        Sign::Negative => (1, NonzeroSign::Negative),
-        Sign::Zero => return Err(Unread::Budget.into()),
+    let (side, margin) = stands_clear(stands.off, pair.told, pair.band)?;
+    let k = match side {
+        NonzeroSign::Positive => 0,
+        NonzeroSign::Negative => 1,
     };
     // Within the zero by how the walk accepts a piece: the answer rests on
     // this decision of it, and not on the bounds that steered.
@@ -1466,7 +1532,7 @@ fn clear<V: StoresFoot<Value = V>>(
         at: pair.part.param(share),
         // The point beside it whose true foot this is stands `off`.
         floor: stands.off.abs() - stands.foot.along.abs(),
-        margin: stood.margin,
+        margin,
     })
 }
 

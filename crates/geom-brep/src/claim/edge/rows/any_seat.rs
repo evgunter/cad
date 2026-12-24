@@ -959,3 +959,52 @@ fn a_longer_edge_is_cut_where_the_rim_ends() {
     let answer = read_on(&unit_sphere(), n, &cut, &rim);
     assert!(matches!(answer, Ok(EdgeSide::Together(_))), "{answer:?}");
 }
+
+/// **A whole circle and a straight edge out of its joint read their side**,
+/// at any angle under 60° from the tangent it leaves by: the circle comes
+/// back to the point by its other end, no nearer to the line than the end
+/// it leaves by.
+#[test]
+fn a_line_out_of_a_whole_circles_joint_reads_its_side() {
+    let turn = std::f64::consts::TAU;
+    for radius in [0.1, 0.3, 40.0] {
+        for tilt in [0.02, 0.4, std::f64::consts::FRAC_PI_4, 1.0, 1.04] {
+            for (line_to, side) in [
+                (tilt, NonzeroSign::Positive),
+                (-tilt, NonzeroSign::Negative),
+            ] {
+                let circle = arc(0.0, 1.0 / radius, turn * radius);
+                for length in [0.3 * radius, 0.6] {
+                    let out = line(line_to, length);
+                    let answer = read(&out, &circle);
+                    // The circle bends to the right of its tangent, and the line turns to the left of it by `line_to`.
+                    let clear = matches!(&answer, Ok(EdgeSide::Clear(c)) if c.side() == side);
+                    assert!(clear, "{radius}, {line_to}, {length}: {answer:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **Two edges of one line run together wherever they stand**: 700 m out in
+/// each coordinate the plane's normal at `Interval` is known to a few parts
+/// in `1e13`, which is most of the zero over that way and nothing over the
+/// edges' own.
+#[test]
+fn edges_far_from_the_origin_are_not_off_their_plane() {
+    use geom_core::{Interval, Real as _};
+    let at = Point3::new(701.3, -600.45, 501.1);
+    let out = |span: f64| EdgeRun {
+        carrier: Curve3::line(at, geom_core::UnitVec3::squared(Vec3::unit_x())),
+        params: (0.0, span),
+        from: SpanEnd::Start,
+    };
+    let blur = |c: f64| Interval::from_bounds(c - 4e-13, c + 4e-13);
+    let surface = plane(at, Vec3::unit_z()).fixture_at(geom_core::lift::Stated(Interval::from_f64));
+    let face = FaceAt {
+        surface: &surface,
+        normal: Vec3::unit_z().map(blur),
+    };
+    let answer = edge_side(&lift(&out(0.25)), &lift(&out(0.5)), face, band());
+    assert!(matches!(answer, Ok(EdgeSide::Together(_))), "{answer:?}");
+}
