@@ -9526,7 +9526,7 @@ pub fn buried<'r, T: geom_brep::ScalarLanes>(
                 );
             }
             let material = at.as_ref().unwrap_or_else(|| unreachable!("read above"));
-            match crate::point_in_solid_faces(held, material, q, band, tol) {
+            match crate::point_in_solid_faces(material, q, band, tol) {
                 Ok(crate::SolidContainment::In) => Ok(Some(Buried {
                     side: x,
                     face,

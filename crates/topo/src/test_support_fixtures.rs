@@ -2631,7 +2631,7 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
     merged.merge_all_solids().expect("the solids merge");
     let no_ray = |shell| {
         matches!(
-            side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
+            side_at_infinity(&SolidFaces::of_shell(&merged, shell), band, || {
                 Err::<crate::stands::Strict, _>(crate::side_reader::VolumeUnasked)
             }),
             Ok(Err(SideUnread::Fallback { .. }))

@@ -13603,7 +13603,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             .collect();
         probe_vertices(
             &vertices,
-            |p| crate::solid_contain::point_in_solid_faces(body, sel, p, band, tol),
+            |p| crate::solid_contain::point_in_solid_faces(sel, p, band, tol),
             exempt,
         )
     };

@@ -285,7 +285,7 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     if shells.len() < 2 {
         return Ok(Vec::new());
     }
-    let read: Vec<Result<ShellRead, PieceSortError>> = shells
+    let read: Vec<Result<ShellRead<'_, T>, PieceSortError>> = shells
         .iter()
         .map(|&shell| {
             ShellRead::of(body, shell, band, tol, quad)
@@ -351,7 +351,7 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
 fn innermost<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     i: usize,
-    reads: &[ShellRead],
+    reads: &[ShellRead<'_, T>],
     screen: &Screen,
     memo: &mut [Option<Vec<usize>>],
     band: Band,
@@ -383,7 +383,7 @@ fn innermost<T: Decide + crate::props::AtRestPolicy>(
 fn read_enclosers<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     i: usize,
-    reads: &[ShellRead],
+    reads: &[ShellRead<'_, T>],
     screen: &Screen,
     memo: &mut [Option<Vec<usize>>],
     band: Band,
@@ -432,7 +432,7 @@ struct Screen {
 impl Screen {
     fn of<T: Decide>(
         body: &Body<T>,
-        reads: &[ShellRead],
+        reads: &[ShellRead<'_, T>],
         // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
         face_box: Option<FaceBox<'_, T>>,
         descent: Option<Descent<'_>>,

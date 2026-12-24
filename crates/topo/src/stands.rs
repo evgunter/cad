@@ -695,20 +695,20 @@ fn certified_in_face<T: geom_brep::ScalarLanes>(
 /// One shell of a solid, read for nesting: its key, its role
 /// ([`crate::props::shell_role`]) and its faces as a point-in-solid
 /// selection, read once and probed many times.
-pub(crate) struct ShellRead {
+pub(crate) struct ShellRead<'b, T: geom_core::Real> {
     /// The shell.
     pub(crate) shell: ShellKey,
     /// Its decided role.
     pub(crate) role: ShellRole,
     /// Its faces, as the walk's selection.
-    pub(crate) sel: SolidFaces,
+    pub(crate) sel: SolidFaces<'b, T>,
 }
 
-impl ShellRead {
+impl<'b, T: crate::props::AtRestPolicy> ShellRead<'b, T> {
     /// `shell` read, or the shell's typed refusal where its role cannot
     /// be ([`crate::props::shell_role`]).
-    pub(crate) fn of<T: crate::props::AtRestPolicy>(
-        body: &Body<T>,
+    pub(crate) fn of(
+        body: &'b Body<T>,
         shell: ShellKey,
         band: Band,
         tol: Tol,
@@ -754,7 +754,7 @@ pub(crate) enum Insides {
 pub(crate) fn witness_insides<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     i: usize,
-    reads: &[ShellRead],
+    reads: &[ShellRead<'_, T>],
     may_enclose: &dyn Fn(usize) -> bool,
     band: Band,
     tol: Tol,
@@ -788,7 +788,7 @@ pub(crate) enum EveryInside {
 pub(crate) fn witness_insides_everywhere<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     i: usize,
-    reads: &[ShellRead],
+    reads: &[ShellRead<'_, T>],
     band: Band,
     tol: Tol,
 ) -> EveryInside {
@@ -806,7 +806,7 @@ pub(crate) fn witness_insides_everywhere<T: Decide + crate::props::AtRestPolicy>
 fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     i: usize,
-    reads: &[ShellRead],
+    reads: &[ShellRead<'_, T>],
     may_enclose: &dyn Fn(usize) -> bool,
     q: Point3<T>,
     band: Band,
@@ -826,7 +826,7 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     // (`witness_rung`): here `On` answers and a side passes.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
-        match Witness::of(point_in_solid_faces(body, &other.sel, q, band, tol)) {
+        match Witness::of(point_in_solid_faces(&other.sel, q, band, tol)) {
             Ok(Witness::Side(side)) => {
                 inside[t] = match side {
                     Strict::In => other.role == ShellRole::Outer,
