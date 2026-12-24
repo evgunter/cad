@@ -6444,6 +6444,11 @@ impl BooleanError {
             } => crate::merge_faces::undescribed_standing(cause.as_deref()),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
+            // The section's sweep out of cells, by its own standing.
+            Self::GermSectionUnbuilt {
+                why: SectionUnbuilt::Refused(spent @ geom_brep::SectionError::SweepSpent(_)),
+                ..
+            } => spent.refusal(),
             Self::CrossingAtConeApex { .. }
             | Self::NormalAtConeApex { .. }
             | Self::VertexNearConeAxis { .. } => Ok(Refusal::of_apex()),

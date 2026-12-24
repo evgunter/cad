@@ -3344,6 +3344,7 @@ mod tests {
     use crate::pair_section::{CcStance, CylinderCylinderPose, CylinderSpherePose};
     use crate::{ExtentBall, Reach};
     use geom::Surface;
+    use geom_core::work::{Allowed, Cap, Counted, Counter};
     use geom_core::{Band, Point3, Tol, Vec3};
 
     fn band() -> Band {
@@ -3447,34 +3448,86 @@ mod tests {
         }
     }
 
+    /// A side whose discriminant is zero at every angle, so no cell of its
+    /// turn ever settles.
+    struct Flat;
+
+    impl Ruled<f64> for Flat {
+        fn lever(&self) -> geom_core::Lever<f64> {
+            geom_core::Lever::curvature_radius(1.0)
+        }
+        fn discriminant(&self, _: &Cell<f64>) -> Iv<f64> {
+            Iv::point(0.0)
+        }
+        fn discriminant_slope(&self, _: &Cell<f64>) -> Iv<f64> {
+            Iv::point(0.0)
+        }
+        fn meeting(&self, _: &Cell<f64>, _: super::Sheet) -> V3<f64> {
+            V3::at(Point3::origin())
+        }
+        fn velocity(&self, _: &Cell<f64>, _: super::Sheet) -> V3<f64> {
+            V3::at(Point3::origin())
+        }
+    }
+
+    /// [`Flat`] swept with `cells` allowed: what it refused, and the cells
+    /// it had read.
+    fn flat_within(cells: usize) -> (SweepRefusal, usize) {
+        let ball = ExtentBall::fixture(Point3::origin(), 1.0);
+        let mut sweeper = super::Sweeper::new(&Flat, ball, band(), None);
+        sweeper.work = Counter::new(Allowed::fixed(Cap::new(
+            &Counted {
+                name: "a_rows_cells",
+                unit: "cells",
+            },
+            cells,
+        )));
+        let refused = sweeper.run().expect_err("no cell of the turn settles");
+        (refused, sweeper.work.spent())
+    }
+
     /// **A discriminant in the band over the whole turn escalates**: no
     /// first cut decides, and the first is kept anyway, so the turn is read
-    /// as one cell, split to the budget. A sweep that dropped every first
+    /// as one cell, split to the floor. A sweep that dropped every first
     /// cut would read the turn over no cell.
     #[test]
     fn a_discriminant_in_the_band_over_the_whole_turn_escalates() {
-        struct Flat;
-        impl Ruled<f64> for Flat {
-            fn lever(&self) -> geom_core::Lever<f64> {
-                geom_core::Lever::curvature_radius(1.0)
-            }
-            fn discriminant(&self, _: &Cell<f64>) -> Iv<f64> {
-                Iv::point(0.0)
-            }
-            fn discriminant_slope(&self, _: &Cell<f64>) -> Iv<f64> {
-                Iv::point(0.0)
-            }
-            fn meeting(&self, _: &Cell<f64>, _: super::Sheet) -> V3<f64> {
-                V3::at(Point3::origin())
-            }
-            fn velocity(&self, _: &Cell<f64>, _: super::Sheet) -> V3<f64> {
-                V3::at(Point3::origin())
-            }
-        }
         let got = sweep(&Flat, ExtentBall::fixture(Point3::origin(), 1.0), band());
         assert!(
             matches!(got, Err(SweepRefusal::Escalated(_))),
             "a turn in the band escalates: {got:?}"
+        );
+    }
+
+    /// **A sweep out of cells says so, and one at the floor says the
+    /// floor, asked first** ([`super::Sweeper::stuck`]): the cells that
+    /// just reach the floor leave none to split it with, and the sweep
+    /// escalates; one fewer stops it above the floor, and it names its cap
+    /// and no margin, as the section value does after it. Red where the
+    /// cap is asked first, or a spent cap escalates.
+    #[test]
+    fn a_sweep_out_of_cells_is_told_apart_from_one_at_the_floor() {
+        let (_, to_the_floor) = flat_within(super::CELLS.size());
+        let (at_both, read) = flat_within(to_the_floor);
+        assert_eq!(read, to_the_floor);
+        assert!(
+            matches!(at_both, SweepRefusal::Escalated(_)),
+            "at the floor with the cap spent: {at_both:?}"
+        );
+        let (above, _) = flat_within(to_the_floor - 1);
+        let SweepRefusal::Spent(cap) = above else {
+            panic!("above the floor with the cap spent: {above:?}")
+        };
+        assert_eq!(
+            (cap.cap().name(), cap.spent(), cap.factor()),
+            ("a_rows_cells", to_the_floor - 1, None)
+        );
+        let said = crate::SectionError::from(above);
+        assert_eq!(said.refusal(), Ok(geom_core::ladder::Refusal::Unsettled));
+        assert!(
+            said.to_string().ends_with(geom_core::KERNEL_LIMIT_RECOURSE)
+                && !said.to_string().contains("tolerance:"),
+            "{said}"
         );
     }
 
@@ -3835,6 +3888,28 @@ mod tests {
                 Ok(true),
                 "round the rod"
             );
+            // No size of the sweep's cap moves the claim.
+            let sweeps = sweeper.work;
+            sweeper.work = Counter::new(Allowed::fixed(Cap::new(
+                &Counted {
+                    name: "a_rows_cells",
+                    unit: "cells",
+                },
+                0,
+            )));
+            assert_eq!(
+                sweeper.winds_about(&about, whole.clone()),
+                Ok(true),
+                "round the rod with the sweep's cap spent"
+            );
+            // Past its own bound the read claims nothing, and says it was
+            // the bound; at the floor it says the margin.
+            sweeper.work.spend(super::WINDING_CELLS);
+            let piece = |lo: f64, hi: f64| Piece::sheet(Cell::new(lo, hi), Sheet::Plus, false);
+            let mut split = |lo, hi| sweeper.split_piece(&mut vec![piece(lo, hi)], 0, "a margin");
+            assert_eq!(split(0.0, 1.0), Err(super::UNREAD));
+            assert_eq!(split(0.0, super::FLOOR), Err("a margin"));
+            sweeper.work = sweeps;
             // The rise, at the walk's start.
             let mut walk = whole.clone();
             let n = walk.len();

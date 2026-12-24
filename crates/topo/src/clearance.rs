@@ -17342,9 +17342,9 @@ mod floor_rows {
     use geom_core::{Band, Tol};
 
     use super::{
-        Budgets, Cell, CellBudget, CellPair, CellReceipt, ClearanceBound, DEFAULT_MAX_CELL_DEPTH,
-        Fine, Floor, Open, Rect, Side, Sweep, Taken, Task, Uncut, Unsplit, Walk, Which, at_floor,
-        cell_box, cut, diameter, share, split,
+        Budgets, Cell, CellBudget, CellFloor, CellPair, CellReceipt, ClearanceBound,
+        DEFAULT_MAX_CELL_DEPTH, EngineRefusal, Fine, Floor, Open, Rect, Side, Sweep, Taken, Task,
+        Uncut, Unsplit, Walk, Which, at_floor, cell_box, cut, diameter, share, split,
     };
     use crate::injective::Axis;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
@@ -17519,6 +17519,111 @@ mod floor_rows {
         let stopped = Err(Unsplit::Budget(floor));
         assert_eq!(taken(0.1), [past, past, stopped]);
         assert_eq!(taken(10.0), [stopped; 3]);
+    }
+
+    /// **A pair the `f64` grid does not cut is stopped by the grid, before
+    /// either budget**: the pair of cells one grid step wide, with the
+    /// depth dial at its windows, the depth dial out of the way, a split
+    /// past the depth floor to spend, and no room for a pair, each refuses
+    /// as [`CellFloor::Cell`]. A pair that does halve is the budget's that
+    /// stops it. A bracket still hears that the pair budget was spent
+    /// wherever a pair above the depth floor met it. Red where a budget is
+    /// asked first, or the grid is told as one.
+    #[test]
+    fn the_grid_stops_a_pair_before_either_budget() {
+        let mut body = crate::Body::<f64>::new();
+        let mut wall = |r| {
+            cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(r),
+                (0.2, 1.4),
+                (0.0, 1.0),
+                Tol::witness(),
+            )
+        };
+        let faces = vec![wall(1.0), wall(1.1)];
+        let side = Side { body: &body, faces };
+        let windows = side.windows(Which::First).expect("each wall has a window");
+        let [x, y] = windows.of.as_slice() else {
+            panic!("two walls")
+        };
+        let step = |lo: f64| (lo, lo.next_up());
+        let whole = [Cell::of(x), Cell::of(y)];
+        let uncut = [x, y].map(|w| Cell::on(w, step(0.7), step(0.5)));
+        let stop = |[a, b]: [Cell; 2], max_cell_depth, max_cell_pairs, fine: Option<f64>| {
+            let pair = CellPair {
+                a,
+                b,
+                depth: 0,
+                fresh: false,
+            };
+            let mut walk = Walk {
+                budgets: Budgets {
+                    max_cell_depth,
+                    max_cell_pairs,
+                },
+                receipt: CellReceipt::default(),
+                left: 0,
+                next: Vec::new(),
+                fine: fine.map(|wider_than| Fine {
+                    left: 1,
+                    wider_than,
+                }),
+                over_pairs: false,
+            };
+            let task = Task {
+                k: 0,
+                i: 0,
+                j: 1,
+                pair,
+                open: Open {
+                    below: true,
+                    above: false,
+                },
+            };
+            let got = walk.split(task, |f| split(pair, x, y, f).map(|(p, q)| [p, q]));
+            assert_eq!(walk.receipt.refused, usize::from(got.is_err()));
+            (got, walk.over_pairs)
+        };
+        for (depth, pairs, fine, over) in [
+            (0, 1 << 16, None, false),
+            (0, 1 << 16, Some(0.0), false),
+            (0, 0, None, false),
+            (200, 1 << 16, None, false),
+            (200, 0, None, true),
+        ] {
+            assert_eq!(
+                stop(uncut, depth, pairs, fine),
+                (Err(Unsplit::Grid), over),
+                "dials {depth} and {pairs}, past the floor {fine:?}"
+            );
+        }
+        let depth = CellBudget::Depth { max_cell_depth: 0 };
+        let pairs = CellBudget::Pairs { max_cell_pairs: 0 };
+        assert_eq!(
+            stop(whole, 0, 0, None),
+            (Err(Unsplit::Budget(depth)), false)
+        );
+        assert_eq!(
+            stop(whole, 200, 0, None),
+            (Err(Unsplit::Budget(pairs)), true)
+        );
+        let k = crate::FaceKey::default();
+        assert_eq!(
+            [Unsplit::Grid, Unsplit::Budget(pairs)].map(|stop| stop.refusal(k, k)),
+            [
+                EngineRefusal::Floor {
+                    at: CellFloor::Cell,
+                    a: k,
+                    b: k
+                },
+                EngineRefusal::Budget {
+                    stop: pairs,
+                    a: k,
+                    b: k
+                },
+            ]
+        );
     }
 
     /// **Only the injectivity question splits past the floor, and at no

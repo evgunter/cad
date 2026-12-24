@@ -446,6 +446,26 @@ fn a_general_torus_pose_is_read_from_its_march() {
         certify_section_pair(&unmarched, false, band(), |_| Sheet::Not, at(None, None)),
         Err(Refusal::NoLane("f64"))
     );
+    // A count whose sweep ran out of its cap refuses naming the cap, and
+    // no tangency: it read no margin.
+    let cap = geom_core::work::Cap::new(
+        &geom_core::work::Counted {
+            name: "a_rows_cells",
+            unit: "cells",
+        },
+        8,
+    );
+    let spent = super::section_cert::of_pair_section::<f64>(
+        &Err(geom_brep::SectionError::SweepSpent(
+            geom_core::work::Allowed::fixed(cap).ran_out(8),
+        )),
+        band(),
+        |_| panic!("a refused section is not marched"),
+    );
+    assert_eq!(
+        certify_section_pair(&spent, false, band(), |_| Sheet::Not, at(None, None)),
+        Err(Refusal::Spent("a_rows_cells"))
+    );
     // About `(1, 0, 0)` the second core passes `(3, 0, 0)` and
     // `(−1, 0, 0)`, each a unit from the first core along a common normal:
     // the tubes touch there, a tangency the critical gap decides.

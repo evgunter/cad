@@ -4873,6 +4873,20 @@ mod section_error_standing_rows {
                 Ok(Refusal::Limit),
             ),
             (
+                "sweep out of cells",
+                SectionError::SweepSpent(
+                    geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                        &geom_core::work::Counted {
+                            name: "a_rows_cells",
+                            unit: "cells",
+                        },
+                        8,
+                    ))
+                    .ran_out(8),
+                ),
+                Ok(Refusal::Unsettled),
+            ),
+            (
                 "unaccounted, mixed",
                 SectionError::Unaccounted {
                     cause: String::new(),

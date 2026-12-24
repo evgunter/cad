@@ -5918,6 +5918,98 @@ pub(super) mod rows {
         );
     }
 
+    /// **A reading that can cut no finer stops at the `f64` grid, not at a
+    /// budget.** A plane face whose chart is one grid step wide on each
+    /// axis, its region deciding no cell and placing no station:
+    /// - a point half a band over it is read against its one cell, which
+    ///   does not halve, with no point of the face found: undecided at
+    ///   [`RunStop::Floor`](super::RunStop::Floor);
+    /// - searched for a point clear of a face a thousand bands off, it has
+    ///   none placed on it and its one cell's bound is past the band:
+    ///   [`Whole::Floor`](super::Whole::Floor).
+    ///
+    /// Red where either is told as its budget, and where the search reads
+    /// a cell it cannot halve as within the band.
+    #[test]
+    fn a_face_one_grid_step_wide_stops_a_reading_at_the_floor() {
+        use super::super::{
+            Cell, CellRegion, FaceRead, PartGap, RegionAnswer, RegionAsk, Regions, enclosure,
+        };
+        use super::{Read, RunStop, STALL_CUTS, Whole, a_point_clear_of, read_to_face};
+        use crate::injective::near_run::{Keyed, PartAt};
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let k = band.escalate();
+        let plane_at = |z: f64| {
+            Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, z),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+            }
+            .fixture_at(geom_core::lift::Certified)
+        };
+        let boundary = crate::injective::Boundary::default();
+        fn face<'a>(
+            s: &'a Surface<Interval>,
+            b: &'a crate::injective::Boundary,
+            side_b: bool,
+        ) -> FaceRead<'a> {
+            let step = (1.0, 1.0_f64.next_up());
+            FaceRead {
+                face: crate::FaceKey::default(),
+                surface: s,
+                boundary: b,
+                singular: &[],
+                root: Cell {
+                    u: step,
+                    v: step,
+                    enc: enclosure(s, step, step),
+                    capped: false,
+                },
+                posed: false,
+                side_b,
+                cell_on: Box::new(|u, v| Cell {
+                    u,
+                    v,
+                    enc: enclosure(s, u, v),
+                    capped: false,
+                }),
+            }
+        }
+        let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
+            RegionAsk::Cell(_) | RegionAsk::Side(_) => RegionAnswer::Cell(CellRegion::Undecided),
+            RegionAsk::Free(..) => RegionAnswer::Free(None),
+            RegionAsk::Path(_) => RegionAnswer::Path(false),
+            RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::Out)),
+            RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
+        };
+        let (here, away) = (plane_at(0.0), plane_at(1.0e3 * k));
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let keyed = Keyed::of(&boundary);
+        let got = read_to_face(
+            &PartAt::Point(Point3::new(at(1.0), at(1.0), at(0.5 * k))),
+            &face(&here, &boundary, true),
+            &keyed,
+            &mut Regions { read: &mut read },
+            band,
+            STALL_CUTS,
+        );
+        assert!(
+            matches!(got, Read::Undecided(RunStop::Floor, (_, h)) if h == f64::INFINITY),
+            "a point over the face: {got:?}"
+        );
+        let found = a_point_clear_of(
+            (&keyed, &face(&here, &boundary, false)),
+            &[],
+            &face(&away, &boundary, true),
+            &keyed,
+            &mut Regions { read: &mut read },
+            band,
+        );
+        assert_eq!(found, Whole::Floor);
+    }
+
     /// **A face every point of which stands within the band of the other
     /// refuses as within the band, by name**: the hole row's plateau with
     /// no hole, half a band over a whole face. Every cell's foot lands on
