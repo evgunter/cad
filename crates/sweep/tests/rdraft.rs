@@ -219,6 +219,8 @@ fn probe(name: &str, op: &D, walls: &[FaceKey], d: Draft<f64>, g: &mut Rng, say:
             s
         }
     };
+    if std::env::var("DUMP").is_ok_and(|k| name.contains(&k)) { println!("DUMP {name} {d:?}"); let out = got.as_ref().ok().map(|o| model(&o.body)).or(want.as_ref().ok().cloned());
+        for f in &m.faces { println!(" face {} drafted={} n=({:.4},{:.4},{:.4}) surf {}", f.key, walls.contains(&f.key), f.n.x, f.n.y, f.n.z, f.surf); for l in &f.loops { println!("   loop"); for v in l { let p = m.at[v]; let q = out.as_ref().map_or(p, |o| o.at[v]); println!("     {v} ({:.6},{:.6},{:.6}) -> ({:.6},{:.6},{:.6})", p.x, p.y, p.z, q.x, q.y, q.z); } } } }
     if say { println!("{name}: door={door} oracle={oracle}"); if let Err(e) = &got { println!("    {}", e.render(geom_brep::recourse::Reading::Build)); } }
     (door, oracle)
 }

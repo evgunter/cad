@@ -142,3 +142,44 @@ fn angle_and_pivot() {
     }
     println!("ANGLE ok {ok} worst angle {worst_a:e} pivot {worst_p:e} twice {worst_t:e}");
 }
+/// One face's loop crossing itself, which no verdict of the door reads.
+#[test]
+fn self_crossing_loop() {
+    let g = &mut Rng(11);
+    let blk = || bx((0., 4.), (0., 3.), (0., 2.));
+    // a V groove 0.05 deep in the x = 4 wall, open at the top, from z = 1 up.
+    let groove = rest(less(blk(), slab(&[&[(3.95, 1.5), (4.1, 0.9), (4.1, 2.1)]], (1., 3.))));
+    for a in [1., 1.4, 1.5, 2., 2.8, 3.] {
+        let w = [at(&groove, [1., 0., 0.], [4., 0., 0.])];
+        probe(&format!("V groove {a}"), &groove, &w, lvl(0., a * DEG), g, true);
+        if let Ok(o) = draft_faces(&groove, &w, lvl(0., a * DEG), tol()) { println!("    vol {:?} validate {:?}", topo::mass_properties(&o.body, tol(), topo::test_support::pinned_resolution(tol())).map(|v| v.enclosure.volume), topo::validate_geometric(&o.body, tol()).is_ok());
+            println!("    all four walls: {}", probe("", &groove, &sides(&groove)[..], lvl(0., a * DEG), g, false).0); }
+    }
+    // the mirror: a triangular rib flush with the top, the wall leaning out past its tip.
+    let rib = rest(plus(blk(), slab(&[&[(3.9, 1.), (4., 1.), (4.05, 1.5), (4., 2.), (3.9, 2.)]], (1., 2.))));
+    for a in [-1., -2., -3.] { probe(&format!("rib {a}"), &rib, &[at(&rib, [1., 0., 0.], [4., 0., 0.])], lvl(0., a * DEG), g, true); }
+    // the same groove with every wall at positive angle from the top
+    let g3 = rest(less(blk(), slab(&[&[(3.95, 1.5), (4.1, 0.9), (4.1, 2.1)]], (-1., 1.))));
+    probe("groove at the foot, wall leaning in below", &g3, &[at(&g3, [1., 0., 0.], [4., 0., 0.])], lvl(2., -2. * DEG), g, true);
+}
+#[test]
+fn self_crossing_loop_two() {
+    let g = &mut Rng(11);
+    let blk = || bx((0., 4.), (0., 3.), (0., 2.));
+    let dia = |x: f64| [(x, 1.5), (3.5, 1.5 + x - 3.5), (7. - x, 1.5), (3.5, 1.5 - (x - 3.5))];
+    let post = rest(plus(blk(), slab(&[&dia(4.05)], (1., 3.))));
+    let bay = rest(less(blk(), slab(&[&dia(4.05)], (1., 3.))));
+    for (n, op) in [("post whose corner stands out of the wall", &post), ("bay with a narrow mouth in the wall", &bay)] {
+        let w = [at(op, [1., 0., 0.], [4., 0., 0.])];
+        for a in [-1., -2., -2.5, -3.5] {
+            probe(&format!("{n} {a}"), op, &w, lvl(0., a * DEG), g, true);
+            if let Ok(o) = draft_faces(op, &w, lvl(0., a * DEG), tol()) { println!("    vol {:?} valid {:?}", topo::mass_properties(&o.body, tol(), topo::test_support::pinned_resolution(tol())).map(|v| v.enclosure.volume), topo::validate_geometric(&o.body, tol()).is_ok()); }
+        }
+        // the true volume at -2 deg, by layers
+        let k = (2. * DEG).tan(); let n = 200000; let mut v = 0.0; let post = n == 200000 && op.faces().count() == post.faces().count();
+        for i in 0..n { let z = (i as f64 + 0.5) / n as f64 * 3.0; let x = 4. + k * z; let tip = if z > 1. { (4.05 - x).max(0.) } else { 0. };
+            let mut a = if z < 2. { x * 3. } else { 0. }; if post_is(op) { if z < 2. { a += tip * tip } else { a += 2. * 0.55 * 0.55 } } else if z > 1. && z < 2. { a -= 2. * 0.55 * 0.55 - tip * tip } v += a * 3.0 / n as f64; }
+        println!("    layered volume at -2: {v}");
+    }
+}
+fn post_is(op: &D) -> bool { op.vertex_points().any(|(_, p)| p.z > 2.5) }
