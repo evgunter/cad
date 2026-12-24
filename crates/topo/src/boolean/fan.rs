@@ -47,10 +47,10 @@ geom_core::decisions! {
     pub enum FanRead {
         /// Which side of a face a fan's bound is on.
         Side,
-        /// Which nappe a direction is on.
-        Nappe,
-        /// Two faces' planes are parallel.
+        /// Two plane faces are parallel at the corner, no glue backing them.
         Parallel,
+        /// Two faces' tangent planes are parallel, one of the faces curved.
+        SheetsParallel,
         /// Two fans meet along a line.
         Meet,
         /// Two cones share an apex.
@@ -59,10 +59,50 @@ geom_core::decisions! {
         Coaxial,
         /// Two fans are on one cone.
         OneCone,
-        /// A plane fan's normal has a length.
-        PlaneNormal,
         /// Two fans' bounds run along one line.
         BoundsAlong,
+    }
+}
+
+geom_core::decisions! {
+    /// Which side of a cone's apex a fan is read on.
+    pub enum FanNappeRead {
+        /// Which nappe a direction is on.
+        Nappe,
+    }
+}
+
+geom_core::decisions! {
+    /// The fan's reading that no site raises: undecided, a broken
+    /// invariant, so it has no question.
+    pub enum FanUnraisedRead {
+        /// A plane fan's normal has a length.
+        PlaneNormal,
+    }
+}
+
+/// Each reading asks one coincidence of the two solids.
+impl super::refusal_routes::OneQuestion for FanRead {
+    fn question(self) -> super::BooleanDecision {
+        let which = match self {
+            Self::Side
+            | Self::SheetsParallel
+            | Self::Meet
+            | Self::Coaxial
+            | Self::OneCone
+            | Self::BoundsAlong => Coincide::Sectors,
+            Self::Parallel => Coincide::CornerCrossing,
+            Self::ShareApex => Coincide::Section,
+        };
+        super::BooleanDecision::Coincidence(which, DeclarationRead::Moot)
+    }
+}
+
+impl super::refusal_routes::CoincidenceQuestion for FanNappeRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::Nappe => Coincide::Sectors,
+        }
     }
 }
 
@@ -115,8 +155,7 @@ pub(super) fn face_side_code<T: Decide>(
     };
     let q = reach.point(apex.apex(), dir);
     let offset = nappe_offset(apex, other.start, q);
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
-    let sign = decide(FanRead::Side, Margin::of(offset), band).map_err(|e| escalate(e.erased()))?;
+    let sign = decide(FanRead::Side, Margin::of(offset), band)?;
     let inside = sign == Sign::Negative;
     Ok(match sign {
         Sign::Zero => SideCode::On,
@@ -148,8 +187,8 @@ pub(super) fn fan_within_signs<T: Decide>(
     // axis, well clear of zero: the nappe it lies on is read at the
     // sector's arm.
     let along = dir.normalize().dot(apex.nappe_axis(s.start).get());
-    if decide(FanRead::Nappe, Margin::levered(along, s.arm), band)
-        .map_err(|e| escalate(e.erased()))?
+    if decide(FanNappeRead::Nappe, Margin::levered(along, s.arm), band)
+        .map_err(|undecided| BooleanError::with_read(undecided, Some(read)))?
         != Sign::Positive
     {
         return Ok((Sign::Negative, Sign::Negative));
@@ -234,7 +273,8 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 ///   recorded): a coincidence by that record, plane, curved or a fan, and
 ///   nothing here is measured (C4).
 /// - Two faces' tangent planes: definitely tilted at the shorter arm
-///   (`FanRead::Parallel`), their line, both rays. Parallel there, a
+///   (`FanRead::Parallel` of two plane faces, `FanRead::SheetsParallel` of
+///   any other pair), their line, both rays. Parallel there, a
 ///   coincidence where a face is curved (whose unglued coincidence is the
 ///   frontier's, C8); two plane faces are [`Meeting::Parallel`] on that
 ///   reading, which refuses where their sectors overlap
@@ -288,15 +328,14 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
         .find(|(_, s)| s.bend.shape() != FaceShape::Plane)
         .map(|(op, _)| op);
     // Two plane faces ask whether they cross at the corner.
-    let which = if curved.is_none() {
-        Coincide::CornerCrossing
+    let reading = if curved.is_none() {
+        FanRead::Parallel
     } else {
-        Coincide::Sectors
+        FanRead::SheetsParallel
     };
-    let refuse = |diag| BooleanError::coincidence(which, DeclarationRead::Moot, diag);
     // A norm levered by a minimum of chord norms: a magnitude.
     let tilt = Margin::levered(int.norm(), arm);
-    match decide_magnitude_reported(FanRead::Parallel, tilt, band) {
+    match decide_magnitude_reported(reading, tilt, band) {
         Ok((Magnitude::Positive, _)) => Ok(Meeting::Rays(vec![int, -int])),
         Ok((Magnitude::Zero, margin)) => match curved {
             Some(op) => Ok(Meeting::Coincident(Coincident::Frontier(op))),
@@ -305,7 +344,7 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
                 margin,
             })),
         },
-        Err(diag) => Err(refuse(diag.erased())),
+        Err(undecided) => Err(undecided.into()),
     }
 }
 
@@ -314,17 +353,13 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
 /// refuses on that tilt, `zero`, rejected by the question only a
 /// definite tilt passes ([`Coincide::CornerCrossing`]).
 pub(super) fn unglued_parallel(zero: geom_core::Decided, band: Band) -> BooleanError {
-    BooleanError::coincidence(
-        Coincide::CornerCrossing,
-        DeclarationRead::Moot,
-        geom_core::k_stats::gate_rejection(
-            FanRead::Parallel,
-            zero,
-            band,
-            geom_core::SizedPass::Positive,
-        )
-        .erased(),
+    geom_core::k_stats::gate_rejection(
+        FanRead::Parallel,
+        zero,
+        band,
+        geom_core::SizedPass::Positive,
     )
+    .into()
 }
 
 /// **Where a fan of a cone's apex meets the other side's face at the
@@ -342,7 +377,6 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Meeting<T>, BooleanError> {
     let arm = a.arm.min(b.arm);
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     match fan {
         Fan::First(apex, normal) => plane_fan(((a_op, a_site, a), apex), normal, band),
         Fan::Second(normal, apex) => plane_fan(((b_op, b_site, b), apex), normal, band),
@@ -364,9 +398,7 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
             // apart, `√disc`, against `√(ε/arm)`: rulings closer than that
             // read as a tangency and refuse, more than the band itself
             // would ask (`ε/arm`), which is conservative.
-            match decide(FanRead::Meet, Margin::levered(m.disc, arm), band)
-                .map_err(|e| escalate(e.erased()))?
-            {
+            match decide(FanRead::Meet, Margin::levered(m.disc, arm), band)? {
                 Sign::Negative => Ok(Meeting::Rays(Vec::new())),
                 Sign::Zero => Err(tangency()),
                 Sign::Positive => Ok(Meeting::Rays(m.rulings().to_vec())),
@@ -376,7 +408,8 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
 }
 
 /// **Whether two cones share their apex**: the apexes' gap
-/// (`FanRead::ShareApex`, a length) decided in the band. The one home
+/// (a length) decided in the band under the caller's `reading`: the
+/// faces' section (`FanRead::ShareApex`) or the germs' join. The one home
 /// of the question, which the section certificate's cone pair and both
 /// of the join's cone-pair readings ask. It lives beside the fan arms
 /// because a shared apex is what makes two cone faces' sectors fans of
@@ -385,17 +418,14 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// The decision's diagnostic where it escalates.
-pub(super) fn cones_share_apex<T: Decide>(
+/// The decision's escalation.
+pub(super) fn cones_share_apex<N: geom_core::Decision, T: Decide>(
+    reading: N,
     one: Point3<T>,
     two: Point3<T>,
     band: Band,
-) -> Result<bool, geom_core::Indeterminate> {
-    Ok(
-        decide(FanRead::ShareApex, Margin::of((one - two).norm()), band)
-            .map_err(Escalation::erased)?
-            == Sign::Zero,
-    )
+) -> Result<bool, Escalation<N>> {
+    Ok(decide(reading, Margin::of((one - two).norm()), band)? == Sign::Zero)
 }
 
 /// What [`one_cone`] reads of two fans at one apex.
@@ -411,7 +441,7 @@ pub(super) enum Coaxial<T: geom_core::Real> {
 /// **The one-cone ladder** for two fans at one apex, each read by its
 /// nappe's axis ([`ConeApex::nappe_axis`], the caller's): coaxial
 /// (`FanRead::Coaxial`, `‖a₁ × a₂‖` levered by `arm`), then on one nappe
-/// (`FanRead::Nappe`, `a₁·a₂`), then of one aperture (`FanRead::OneCone`).
+/// (`FanNappeRead::Nappe`, `a₁·a₂`), then of one aperture (`FanRead::OneCone`).
 /// The one home of the reading, which [`meeting`] and [`nappe_classes`]
 /// both ask.
 ///
@@ -424,23 +454,19 @@ pub(super) fn one_cone<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<Coaxial<T>, BooleanError> {
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     if let geom_brep::AxesPose::Apart(axes) =
-        geom_brep::ApartAxes::posed(FanRead::Coaxial, (a, b), arm, band)
-            .map_err(|e| escalate(e.erased()))?
+        geom_brep::ApartAxes::posed(FanRead::Coaxial, (a, b), arm, band)?
     {
         return Ok(Coaxial::Apart(axes));
     }
-    let one_nappe = decide(FanRead::Nappe, Margin::levered(a.dot(b), arm), band)
-        .map_err(|e| escalate(e.erased()))?
+    let one_nappe = decide(FanNappeRead::Nappe, Margin::levered(a.dot(b), arm), band)
+        .map_err(|undecided| BooleanError::with_read(undecided, None))?
         == Sign::Positive;
     let one_angle = decide(
         FanRead::OneCone,
         Margin::levered(pa.half_angle.get() - pb.half_angle.get(), arm),
         band,
-    )
-    .map_err(|e| escalate(e.erased()))?
-        == Sign::Zero;
+    )? == Sign::Zero;
     Ok(if one_nappe && one_angle {
         Coaxial::OneCone
     } else {
@@ -463,11 +489,12 @@ fn plane_fan<T: geom_brep::ScalarLanes>(
     let (fan_body, vertex) = site.ok_or(BooleanError::ClassificationInvariant {
         what: "a fan sector's meeting with a plane is read with no body to read it in",
     })?;
-    let unit = UnitVec3::levered(normal, FanRead::PlaneNormal, band, fan.arm).map_err(|_| {
-        BooleanError::ClassificationInvariant {
-            what: "a plane sector's outward normal is not a unit direction",
-        }
-    })?;
+    let unit =
+        UnitVec3::levered(normal, FanUnraisedRead::PlaneNormal, band, fan.arm).map_err(|_| {
+            BooleanError::ClassificationInvariant {
+                what: "a plane sector's outward normal is not a unit direction",
+            }
+        })?;
     let lines = match crate::chord_join::cone_apex_plane_section(
         fan_body,
         band,
@@ -544,15 +571,12 @@ pub(super) fn fans_overlap<T: Decide>(
             return Ok(true);
         }
     }
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     let along = |u: Vec3<T>, v: Vec3<T>, lever: Lever<T>| -> Result<bool, BooleanError> {
         Ok(decide(
             FanRead::BoundsAlong,
             Margin::levered(pa.turn(u, v), lever),
             band,
-        )
-        .map_err(|e| escalate(e.erased()))?
-            == Sign::Zero)
+        )? == Sign::Zero)
     };
     let lever = a.arm.min(b.arm);
     let straight = along(a.start, b.start, lever)? && along(a.end, b.end, lever)?;
@@ -601,7 +625,6 @@ pub(super) fn nappe_classes<T: Decide>(
     if touched.is_some() {
         return Err(unbuilt(first.face));
     }
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     // Every sector a fan of the one cone, on its nappe, with its material
     // on one side: a revolve's two faces meeting along its seam ruling
     // are one cone's whole turn as a single face's is.
@@ -623,9 +646,7 @@ pub(super) fn nappe_classes<T: Decide>(
         .iter()
         .map(|&(he, q)| {
             let offset = nappe_offset(apex, first.start, q);
-            let class = match decide(FanRead::Side, Margin::of(offset), band)
-                .map_err(|e| escalate(e.erased()))?
-            {
+            let class = match decide(FanRead::Side, Margin::of(offset), band)? {
                 Sign::Zero => SideCode::On,
                 Sign::Negative if apex.material_inside() => SideCode::In,
                 Sign::Positive if !apex.material_inside() => SideCode::In,
@@ -822,6 +843,22 @@ mod rows {
         let in_band = crossing(&meet(1.2 * b.zero(), plane, None));
         assert_eq!(in_band.margin.rejected_sign(), None, "read in band");
         assert!(in_band.offers_tolerance(), "a smaller tolerance decides it");
+        // In band, a curved face asks whether the sectors overlap, under
+        // its own reading.
+        let got = meet(1.2 * b.zero(), fitted, None);
+        let Some((decision, diag)) = got.as_ref().err().and_then(BooleanError::escalated) else {
+            panic!("a curved face read in band: {got:?}")
+        };
+        assert_eq!(
+            (decision, diag.predicate),
+            (
+                super::super::BooleanDecision::Coincidence(
+                    Coincide::Sectors,
+                    DeclarationRead::Moot
+                ),
+                Some(FanRead::SheetsParallel.erased())
+            ),
+        );
         for bend in [plane, fitted] {
             assert!(
                 matches!(meet(20.0 * b.zero(), bend, None), Ok(Meeting::Rays(_))),

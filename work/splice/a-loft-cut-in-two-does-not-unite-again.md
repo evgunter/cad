@@ -12,8 +12,9 @@ refs: [the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-face
 ## What
 
 A lofted solid is cut by a plane into A ∖ H and A ∩ H, which both build.
-Their union refuses, on every loft and each cut tried:
-`SplineCrossingUnsettled { why: Floor }`.
+Their union refuses, on every loft and each cut tried. As first found it
+was `SplineCrossingUnsettled { why: Floor }` throughout; where it stops now
+is under Why.
 
 | cut | ε | refuses |
 |---|---|---|
@@ -108,7 +109,9 @@ one reading of two spline faces as one surface, by the distance between
 their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 PR 10428 makes that reading and answers 8 by it. The crossing stage's use of
-it, 1, comes after PR 10440. 6 looks answerable by
+it, 1, reads the glue's record, so the square barrel cut at `z = 0.6` now
+stops at 6 (`GermEdgeCarrierUnsupported`) at the three ε, in both orders;
+the other lofts and cuts have not been run again. 6 looks answerable by
 the reading that answers 2; 7 by the order the topology gives the germs;
 10 by showing that the merge dissolves the edge; and 11 by the chart
 reading that edge descriptions use (`pcurves::seam_reading`), which reads

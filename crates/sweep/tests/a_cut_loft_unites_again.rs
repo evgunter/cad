@@ -1,7 +1,7 @@
 //! **A loft cut in two by a plane, and its halves united**
 //! (`work/splice/a-loft-cut-in-two-does-not-unite-again.md`): both halves
 //! build and their volumes add to the loft's; their union refuses, typed,
-//! at a wall's own edge read against the other half's copy of the wall.
+//! where its join runs along the walls' cut edge, a spline.
 //! And a half against bricks that hold its cut face in one of theirs.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -59,7 +59,9 @@ fn built(r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
 }
 
 /// **The halves of the barrel cut at `z = 0.6` hold its volume, and their
-/// union refuses at a wall's edge**, in either order. Red where the union
+/// union refuses at a join along the cut's spline edge**, in either order,
+/// past the crossing search, which reads that edge on the other half's wall
+/// by the glue's record. Red where the union
 /// builds: hold it to the barrel's volume, area and faces then.
 #[test]
 fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
@@ -82,10 +84,7 @@ fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
         assert!(
             matches!(
                 united,
-                Err(BooleanError::SplineCrossingUnsettled {
-                    why: geom_brep::roots::Unsettled::Floor,
-                    ..
-                })
+                Err(BooleanError::GermEdgeCarrierUnsupported { closed: false, .. })
             ),
             "{united:?}"
         );

@@ -195,7 +195,7 @@ fn unites_as_glued_though_tilted_in_band(
     };
     assert!(
         crate::validate::decide(
-            FanRead::Parallel,
+            FanRead::SheetsParallel,
             Margin::levered(
                 na.cross(nb).norm(),
                 geom_core::test_support::fixture_lever(1.0)
