@@ -2,8 +2,9 @@
 id: a-wall-trimmed-to-an-inexact-iso-row-has-no-rectangle
 kind: issue
 title: A NURBS wall trimmed to an iso-row its rim reaches only to rounding refuses the rectangle lane
-status: open
+status: closed
 opened: 2026-10-25
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -66,3 +67,13 @@ the wall take the rectangle lane as it stands.
 ISO's vase row (`iso/vase-cap-moves-alone`, the witness above) now gets
 past the cap. The cap measures on `flux/rational-rim-vector-area`, and
 the body stops at this wall instead.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The witness now measures. `encl_curved_loft_shell`'s
+`shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row`
+asserts that the vase with its cap moved alone passes
+`validate_geometric`, and that its volume bracket holds the turned
+solid's volume. The patch lane reads the rectangle that the wall's rows
+hold and pads the corners' gap (PR 6982 took out the shoelace check that
+refused).

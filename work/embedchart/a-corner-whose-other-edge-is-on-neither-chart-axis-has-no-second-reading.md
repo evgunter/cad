@@ -4,12 +4,10 @@ kind: issue
 title: A face that turns off a shared section at an obtuse corner onto an edge that is no coordinate line has one reading, a run on past the vertex, and no second one
 status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator, a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart]
-closed: 2026-12-24
-pr: 10438
-branch: embedgate/edge-on-its-surfaces
 ---
 
 ## Finding
@@ -40,13 +38,6 @@ A reading whose zero stops at the vertex where neither axis holds the next
 edge. A chart sheared so that the edge has no width is one way; whether the
 graph's signs survive the shear is not looked at.
 
-## Closed
+## Closed (2026-12-24, tracker clean-up): merged into `a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`
 
-A corner under a straight angle is read in columns along its next edge itself,
-straight or curved in the chart and on either axis or neither
-(`along_the_next_edge`), so its zero stops at the vertex. That replaces the
-reading over the line's axis (`across_the_line`), which is its case for a
-coordinate line. The frame is affine, so the graph's signs are read in it as in
-the chart. Both bodies named above are embedded, in every op; the tilted rod
-needs tier 3's fact for it
-(`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`).
+`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart` now carries this finding, its evidence and what its fix needs.

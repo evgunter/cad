@@ -4,7 +4,7 @@ kind: issue
 title: corner_at, cap_incidence and the corner admission count a self-closed edge once at its vertex
 status: open
 opened: 2026-10-06
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -74,3 +74,4 @@ vertex goes through that one module, so a degree reading belongs
 there. The turn's astray arm sits behind `corner_at`'s three-faces
 gate and inherits this row's reach: no door builds the degree-4 fan.
 
+**2026-12-24 (tracker clean-up):** No body the tree builds reaches it, and what it would give is a typed refusal under the wrong tag, not a wrong body: P4.
