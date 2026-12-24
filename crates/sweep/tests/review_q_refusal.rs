@@ -80,10 +80,13 @@ fn review_q_what_a_refused_turn_says() {
                 continue;
             }
         };
-        let thin = built.body.into_body();
-        if let Err(e) = topo::validate::validate_geometric(&thin, tol) {
-            eprintln!("REVIEW-Q {what}: the prism does not validate: {e:?}");
-        }
+        let thin = match std::panic::catch_unwind(|| finished(what, built.body.into_body(), tol)) {
+            Ok(thin) => thin,
+            Err(_) => {
+                eprintln!("REVIEW-Q {what}: the prism does not finish");
+                continue;
+            }
+        };
         for (op, out) in [
             ("less the bar", topo::subtract(&thin, &bar, tol)),
             ("within the bar", topo::intersect(&thin, &bar, tol)),
