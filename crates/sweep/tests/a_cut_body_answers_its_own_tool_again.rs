@@ -265,7 +265,7 @@ fn a_torus_cut_by_a_plane_answers_the_brick_again() {
     let tol = Tol::witness();
     let torus = revolved("the torus", &[(1.0, 0.0, 1.0), (3.0, 0.0, 1.0)], tol);
     let beyond = |x: f64| {
-        let brick = sweep::test_support::brick((x, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol);
+        let brick = sweep::test_support::brick::<f64>((x, 5.0), (-3.0, 3.0), (-5.0, 5.0), tol);
         finished("the brick", brick, tol)
     };
     let near = built(topo::subtract(&torus, &beyond(1.5), tol));

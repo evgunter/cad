@@ -10334,7 +10334,13 @@ mod spline_face_rows {
                 band(),
                 tol,
             )
-            .map(|()| acc.records.vf().count())
+            .map(|()| {
+                acc.finish()
+                    .0
+                    .on(Operand::A)
+                    .filter(|c| c.record.face == face && c.record.vertex == w)
+                    .count()
+            })
         };
         let rides = read(MintedRule::Rides);
         assert!(matches!(rides, Ok(1)), "recorded in the face: {rides:?}");

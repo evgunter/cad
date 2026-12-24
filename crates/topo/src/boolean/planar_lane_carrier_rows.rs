@@ -56,6 +56,15 @@ pub(super) fn sweep_a(
     a: &Body<f64>,
     b: &Body<f64>,
 ) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
+    sweep_a_under(a, b, &crate::boolean::GluedPairs::default())
+}
+
+/// [`sweep_a`] under the glue `declared`.
+fn sweep_a_under(
+    a: &Body<f64>,
+    b: &Body<f64>,
+    declared: &crate::boolean::GluedPairs<f64>,
+) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
     let (mut x, mut y) = (a.clone(), b.clone());
     let mut acc = super::ContactAcc::default();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -63,7 +72,7 @@ pub(super) fn sweep_a(
         (&mut x, &crate::sector_shape::SlitTips::of(a)),
         &mut y,
         crate::boolean::Operand::A,
-        &crate::boolean::GluedPairs::default(),
+        declared,
         &mut acc,
         band,
         super::SweepStrategy::Realized,
@@ -447,7 +456,7 @@ fn the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends() 
     };
     let declared = GluedPairs::of_one_carrier(&decls, [(sheet, top)].into_iter().collect());
     let edges = a.edges().count();
-    let got = sweep_declared(&a, &b, &declared);
+    let got = sweep_a_under(&a, &b, &declared);
     assert!(
         got.as_ref().is_ok_and(|(x, _)| x.edges().count() == edges),
         "no edge is split: {:?}",
