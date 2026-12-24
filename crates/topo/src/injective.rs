@@ -26847,13 +26847,16 @@ fn pieces_parted(
 
 /// **A plane face whose rim runs on through a vertex `V` the pair shares
 /// alone, parted from the other face half by half** ([`first_order`]): the
-/// face `x`, read as one curve on through `V` ([`Curved::past`]), against
+/// face `x`, read as one conic on through `V` ([`Curved::past`]), against
 /// every piece of `y`.
 ///
-/// The face is cut along the curve's own column through `V`, so every point
-/// of it in the cell stands on a column whose foot is on one of the two edges
-/// there. Those over the one edge are one half, those over the other the
-/// other, and each half is parted by one of two readings:
+/// **The halves.** The rim is a graph over a chart axis in the whole cell
+/// ([`present_curved`]: read over no axis along which it turns back, which
+/// refuses here too), so each point of the face stands on one column, over
+/// one foot. The face is cut along the column through `V`. A point whose foot
+/// is on the one edge there is of the one half, on the other edge of the
+/// other, and one over `V` of either. Each half is parted by one of two
+/// readings:
 ///
 /// - **by the curve, off `y`'s carrier at order two** ([`tangent_at`]), held
 ///   to tier 3's facts of the half's own edge ([`held_to_facts`]). A point is
@@ -26862,12 +26865,21 @@ fn pieces_parted(
 ///   point of this half stands over it. The bend is read over both edges;
 /// - **by a plane through `V`** from each piece of `y` ([`pieces_parted`]),
 ///   the half read as the cut corner's quadrant ([`cut_corner`]). A point
-///   over this edge is on its side of the column, so off the inside of the
-///   other quadrant, and the two hold the face: it is in this one.
+///   over this edge is not inside the other quadrant, and the two hold the
+///   face: it is in this one. A piece of `y` that runs on under both halves
+///   is parted from this one by no plane, and the pair is not certified.
 ///
-/// So each point rests on one separator, and on what that one concedes. A
-/// half read off the carrier with no fact of its edge is not parted by it,
-/// and one that lies along `y` is parted by no plane.
+/// **What is conceded is one reading's.** Each point rests on the reading of
+/// one half, whichever of the two a point over `V` is given to, and that
+/// reading holds what it concedes within ε on its own: the curve the depth of
+/// its foot, the plane the corner it moved. A foot between the two edges'
+/// ends, each at `V` within ε, is on the one conic both lie on, and is read
+/// with either.
+///
+/// **Both axes are tried**, since how the column stands to the rim is how the
+/// plane's chart is turned: along a column near the rim's own tangent the one
+/// half is all but a straight angle and no plane parts it, and the other axis
+/// is then near the normal.
 fn halves_part<'a>(
     (x, qxs): (&Piece<'a>, &[&Presented<'_>]),
     (y, qys): (&Piece<'_>, &[&Presented<'_>]),
@@ -26875,39 +26887,55 @@ fn halves_part<'a>(
     band: Band,
     parted: impl Fn(&Presented<'_>, &Presented<'_>) -> bool,
 ) -> bool {
-    let &[q] = qxs else {
+    let v = n.0;
+    let runs_on = |q: &Presented<'_>| matches!(&q.zero, Zero::Curve(_, c) if c.past == Some(v) && c.run.is_none());
+    let (Surface::Plane { .. }, &[q]) = (x.surface, qxs) else {
         return false;
     };
-    let Zero::Curve(side, c) = &q.zero else {
-        return false;
-    };
-    if c.past != Some(n.0)
-        || c.run.is_some()
-        || !matches!(q.map, Map::Chart)
-        || !std::ptr::eq(q.surface, x.surface)
-    {
+    if !runs_on(q) {
         return false;
     }
-    // The column through `V`, into the face.
-    let into = at(Side::into(*side));
-    let column = match side.axis() {
-        Axis::U => [into, at(0.0)],
-        Axis::V => [at(0.0), into],
+    let ends_at_v = |&i: &usize| {
+        let edge = x.boundary.edges.get(i);
+        edge.is_some_and(|r| r.ends.contains(&v))
     };
-    let Ok(halves) = cut_corner(x, n.0, Some(column), band) else {
+    let walls: Vec<usize> = x.walls().into_iter().filter(ends_at_v).collect();
+    let Some(corner) = corner_of(x.boundary, &walls, &[], &[v], &[v]) else {
         return false;
     };
     let on = OnCarrier::of(y, band);
-    let jet = x.surface.jet(iv(q.x), iv(q.y));
-    halves.iter().all(|(half, away)| {
-        let toward = jet.du * away[0] + jet.dv * away[1];
-        let carried = on.as_ref().is_some_and(|on| {
-            tangent_at(&on.psi, q, n, band).into_iter().any(|t| {
-                parts([t.sine], &on.psi, Some(extent), band)
-                    && held_to_facts(x, on, n, (t.side, Some(toward)), (extent, band))
-            })
-        });
-        carried || qys.iter().all(|qy| parted(half, qy))
+    [Axis::U, Axis::V].into_iter().any(|axis| {
+        let over = As::Over(axis);
+        let read = present_curved_as(x, corner.read, Some(corner), &[], &[v], band, over);
+        let Ok(Presentation::Of(q)) = read else {
+            return false;
+        };
+        let Zero::Curve(side, _) = &q.zero else {
+            return false;
+        };
+        if !runs_on(&q) || !matches!(q.map, Map::Chart) {
+            return false;
+        }
+        // The column through `V`, into the face.
+        let into = at(Side::into(*side));
+        let column = match side.axis() {
+            Axis::U => [into, at(0.0)],
+            Axis::V => [at(0.0), into],
+        };
+        let Ok(halves) = cut_corner(x, v, Some(column), band) else {
+            return false;
+        };
+        let jet = x.surface.jet(iv(q.x), iv(q.y));
+        halves.iter().all(|(half, away)| {
+            let toward = Some(jet.du * away[0] + jet.dv * away[1]);
+            let carried = on.as_ref().is_some_and(|on| {
+                tangent_at(&on.psi, &q, n, band).into_iter().any(|t| {
+                    parts([t.sine], &on.psi, Some(extent), band)
+                        && held_to_facts(x, on, n, (t.side, toward), (extent, band))
+                })
+            });
+            carried || qys.iter().all(|qy| parted(half, qy))
+        })
     })
 }
 
@@ -49682,7 +49710,9 @@ mod presentation_rows {
     /// way, or with one of the lower arc, which the wall's rim does not leave
     /// along, it is not. Where the wall stands on both sides of the vertex no
     /// plane parts the lower half, and the upper arc's tie alone certifies
-    /// nothing; both arcs' ties do. Red if the half over the lower arc is not
+    /// nothing; both arcs' ties do. Each is asked with the plane's chart turned
+    /// about its normal, so that the column the face is cut along stands at any
+    /// angle to the rim. Red if the other chart axis is not tried, if the half over the lower arc is not
     /// read, if it is passed over, or if the upper one is read with no fact.
     #[test]
     fn a_rim_run_through_a_vertex_alone_is_parted_in_the_half_over_each_edge() {
@@ -49759,14 +49789,19 @@ mod presentation_rows {
             parting_dir: v3(bend.signum(), 0.0, 0.0),
             ..tie_up([3, 5], 1.0)
         };
+        let about = |c: f64| (c - 0.005, c + 0.005);
         for (what, inside, r) in [
             ("the disc", true, 3.0),
             ("the outer face", false, 1.0 / 3.0),
         ] {
             let bend = 1.0 - 1.0 / r;
-            let parted = |both: bool, ties: &[Tie]| {
+            let parted = |turn: f64, both: bool, ties: &[Tie]| {
+                let (sin, cos) = turn.to_radians().sin_cos();
+                let turned = Surface::Plane {
+                    frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(cos, sin, 0.0)),
+                };
                 let flat = (
-                    floor(),
+                    turned,
                     tied_at_1(
                         halves(inside, 11, None).with_vertex_runs(&[vertex(1)]),
                         ties,
@@ -49776,7 +49811,7 @@ mod presentation_rows {
                 let g = (round, tied_at_1(b, ties));
                 let lo = if both { -0.004 } else { 0.0 };
                 let (x, y) = (
-                    cell_keyed(1, &flat, &local, (0.995, 1.005), (-0.005, 0.005)),
+                    cell_keyed(1, &flat, &local, about(cos), about(-sin)),
                     cell_keyed(2, &g, &local, (lo, 0.004), (0.0, 0.005)),
                 );
                 [
@@ -49786,20 +49821,22 @@ mod presentation_rows {
                 .map(|o| matches!(o, Outcome::Certified { .. }))
             };
             let (own, far) = (tie(10, 5, 1.0, bend), tie(11, 4, -1.0, bend));
-            assert_eq!(parted(false, &[own]), [true; 2], "{what} on its tie");
-            for (which, ties) in [
-                ("no tie", vec![]),
-                ("a tie the other way", vec![tie(10, 5, 1.0, -bend)]),
-                ("the lower arc's", vec![tie(11, 5, -1.0, bend)]),
+            for turn in [
+                0.0, 5.0, 30.0, 45.0, 60.0, 85.0, 90.0, 135.0, 180.0, 200.0, 270.0, 315.0,
             ] {
-                assert_eq!(parted(false, &ties), [false; 2], "{what}: {which}");
+                let read = |both, ties: &[Tie]| parted(turn, both, ties);
+                let at = format!("{what}, the chart turned {turn}°");
+                assert_eq!(read(false, &[own]), [true; 2], "{at}: on its tie");
+                for (which, ties) in [
+                    ("no tie", vec![]),
+                    ("a tie the other way", vec![tie(10, 5, 1.0, -bend)]),
+                    ("the lower arc's", vec![tie(11, 5, -1.0, bend)]),
+                ] {
+                    assert_eq!(read(false, &ties), [false; 2], "{at}: {which}");
+                }
+                assert_eq!(read(true, &[own, far]), [true; 2], "{at}: both sides");
+                assert_eq!(read(true, &[own]), [false; 2], "{at}: both sides, one tie");
             }
-            assert_eq!(parted(true, &[own, far]), [true; 2], "{what}, both ways");
-            assert_eq!(
-                parted(true, &[own]),
-                [false; 2],
-                "{what}, both ways: one tie"
-            );
         }
     }
 
