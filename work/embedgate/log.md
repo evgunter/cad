@@ -2491,3 +2491,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:20Z **Main's lint is still red after PR 10750:** PR 9599 took a scope out of `census.rs` six minutes before 10750 raised the count, so the file holds 2 and the pin says 3. PR 10763 (ours, one line) sets it back; GREEN's log says so.
 
 2026-12-24 18:23Z **PR 10438 counted at 1e-9 against main with it merged:** 36 bodies freed (donuts, drums, balls, rings against bars, rods and boxes), 23 only with its tier 3 fact, none lost, splits on the others down by a third. Main's P0 corner body (a box less a donut) embeds; two more boxes of that row refuse at a vertex shared alone, and the row stays open for them. 1e-6 and 1.37e-12 are running.
+
+2026-12-24 18:27Z **PR 10763 merged; main's lint passes again** (61d1f36fd3). Heads whose main lies between 9588018f26 and that take main once more before they push: told to the lanes of 10751, 10759, 10210, 10683, 10586, 10603, 10438.
