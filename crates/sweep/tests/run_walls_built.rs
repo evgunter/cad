@@ -221,6 +221,7 @@ fn extruded_runs_build_one_wall_each() {
                         side: ExtrudeSide::Against,
                     } => -d,
                     Extrusion::Vector(w) => w.z,
+                    Extrusion::Slid { .. } => unreachable!("no slide is drawn here"),
                 };
                 let e = extrude(&v, ext, tol()).unwrap();
                 assert_eq!(e.walls[0].len(), 4, "k={k} start={start}: four walls");

@@ -160,6 +160,22 @@ pub enum Extrusion<T: Real> {
         /// Which side of the sketch plane it is swept toward.
         side: ExtrudeSide,
     },
+    /// A depth, and how far the far end stands sideways of the profile
+    /// along each of the sketch plane's own axes (meters): the extrusion
+    /// vector is `±n · depth + u · slide.x + v · slide.y`. The depth is
+    /// read as [`Extrusion::Distance`]'s, so it is the distance between
+    /// the end planes at any slide and refuses as that one does; the
+    /// slide leans the walls as [`Extrusion::Vector`]'s in-plane part
+    /// does, and refuses an arc as that one does. A zero slide is
+    /// [`Extrusion::Distance`].
+    Slid {
+        /// The distance between the end planes.
+        depth: T,
+        /// Which side of the sketch plane it is swept toward.
+        side: ExtrudeSide,
+        /// The far end's offset along the sketch plane's `u` and `v`.
+        slide: Vec2<T>,
+    },
 }
 
 /// **Which side of its sketch plane an extrude goes toward**, against
@@ -861,6 +877,55 @@ fn depth_sweep<T: Decide>(
     }
 }
 
+/// **A sweep that rises `rise` along the signed normal of `place` and
+/// moves `across` along its `u` and `v`**: its length and its course.
+/// The rise is decided positive, and is the one length divided by, only
+/// to lean the direction.
+fn leaned<T: Real>(
+    place: RigidMotion<T>,
+    rise: T,
+    across: Vec2<T>,
+    reversed: bool,
+) -> (T, Course<T>) {
+    let normal = place.w().get();
+    let axis = if reversed { -normal } else { normal };
+    let lean = place.u().get() * (across.x / rise) + place.v().get() * (across.y / rise);
+    (
+        rise * (T::one() + lean.dot(lean)).sqrt(),
+        Course::Vector {
+            dir: Unit3::normalized(axis + lean),
+            lean,
+            reversed,
+        },
+    )
+}
+
+/// **A profile that holds an arc sweeps along its normal alone**: its
+/// wall is a cylinder only there, so `across`, the sweep's part in the
+/// sketch plane, is decided zero. A line's wall is the plane holding the
+/// line and the vector at any lean, the shallowest included, so an
+/// all-line profile decides nothing here.
+///
+/// # Errors
+///
+/// [`ExtrudeError::ObliqueExtrusion`] for a definite part, and
+/// [`ExtrudeError::ExtrusionEscalated`] in band.
+fn arcs_stand_upright<T: Decide>(
+    profile: &ValidatedProfile<T>,
+    across: Vec2<T>,
+    band: Band,
+) -> Result<(), ExtrudeError> {
+    if sweeps_planes_alone(profile) {
+        return Ok(());
+    }
+    match decide(ExtrusionRead::Obliquity, Margin::norm2(across), band)
+        .map_err(extrusion_escalated)?
+    {
+        Sign::Zero => Ok(()),
+        Sign::Positive | Sign::Negative => Err(ExtrudeError::ObliqueExtrusion),
+    }
+}
+
 /// Whether every segment of the profile, holes included, is a line, so
 /// that every wall is a plane whichever way the sweep leans. Structure,
 /// read off the segments' kinds.
@@ -1107,6 +1172,13 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     // ---- Direction classification (crate docs; named predicates). ----
     let (w, length, course) = match extrusion {
         Extrusion::Distance { depth, side } => depth_sweep(depth, side, normal, band)?,
+        Extrusion::Slid { depth, side, slide } => {
+            let (rise, depth, upright) = depth_sweep(depth, side, normal, band)?;
+            arcs_stand_upright(profile, slide, band)?;
+            let (length, course) = leaned(place, depth, slide, upright.reversed());
+            let across = place.u().get() * slide.x + place.v().get() * slide.y;
+            (rise + across, length, course)
+        }
         Extrusion::Vector(v) => {
             let nc = v.dot(normal);
             let sign = decide(ExtrusionRead::NormalComponent, Margin::of(nc), band)
@@ -1130,39 +1202,11 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 None => c,
             };
             let (a, b) = (spelled(v.dot(su)), spelled(v.dot(sv)));
-            // Only an arc's wall asks whether the vector leans: a line's
-            // is the plane holding the line and the vector at any lean,
-            // the shallowest included, so an all-line profile decides
-            // nothing here.
-            if !sweeps_planes_alone(profile) {
-                match decide(
-                    ExtrusionRead::Obliquity,
-                    Margin::norm2(Vec2::new(a, b)),
-                    band,
-                )
-                .map_err(extrusion_escalated)?
-                {
-                    Sign::Zero => {}
-                    Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
-                }
-            }
-            // The travel along the signed normal, decided positive above:
-            // the one length divided by, and only to lean the direction.
-            let (rise, axis) = if reverse {
-                (-nc, -normal)
-            } else {
-                (nc, normal)
-            };
-            let lean = su * (a / rise) + sv * (b / rise);
-            (
-                v,
-                rise * (T::one() + lean.dot(lean)).sqrt(),
-                Course::Vector {
-                    dir: Unit3::normalized(axis + lean),
-                    lean,
-                    reversed: reverse,
-                },
-            )
+            arcs_stand_upright(profile, Vec2::new(a, b), band)?;
+            // The travel along the signed normal, decided positive above.
+            let rise = if reverse { -nc } else { nc };
+            let (length, course) = leaned(place, rise, Vec2::new(a, b), reverse);
+            (v, length, course)
         }
     };
     let reverse = course.reversed();
