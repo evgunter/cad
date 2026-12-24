@@ -561,3 +561,5 @@ mod the_placed_boolean_door_is_the_pair_door;
 mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
+#[path = "glue_where_faces_meet.rs"]
+mod glue_where_faces_meet;

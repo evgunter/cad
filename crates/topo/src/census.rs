@@ -320,6 +320,7 @@ pub use depth_gap::DepthGapRead;
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
 pub use in_plane::InPlaneRead;
+pub use one_carrier::OneCarrierRead;
 pub use point::PointTouchRead;
 use std::collections::BTreeSet;
 
@@ -10711,6 +10712,7 @@ pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
 pub(crate) use face_pair::faces_apart;
+pub(crate) mod one_carrier;
 #[cfg(test)]
 mod depth_gap_fuzz;
 mod in_plane;
