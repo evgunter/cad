@@ -213,3 +213,10 @@ Nothing dispatched.
   pin**: the same toolchain on ARM Linux makes another file, so a reader
   is rebuilt on x86-64 Linux, as CI is. I accept that. Not tried: Firefox,
   Safari, a phone.
+- 2026-12-24 — **The call to a font reader is defined**
+  (`font-readers/CALL.md` on `newverbs/font-reader`). I read it and agree:
+  a field that the receiver does not know refuses, numbers are counts of a
+  power of two of a font unit, and a letter that would vanish refuses. I
+  asked for one rule more: a later reader may answer what an earlier one
+  refused. Text that runs both ways refuses, digits inside Hebrew or
+  Arabic included; several scripts that run one way are served.
