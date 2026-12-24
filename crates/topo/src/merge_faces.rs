@@ -88,6 +88,16 @@ fn simply_connected_kind<T: geom_core::Real>(surface: &Surface<T>) -> bool {
     matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. })
 }
 
+/// What absorbing a run does with the edges between its faces
+/// ([`Body::absorption`]).
+struct Absorption {
+    /// The edges killed, one for each face absorbed, in order.
+    kills: Vec<EdgeKey>,
+    /// The edges it leaves, both halves on the survivor, in arena order
+    /// (a bridging run's wrap edges last).
+    left: Vec<EdgeKey>,
+}
+
 /// One merged run: the surviving face and what was consumed into it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MergedGroup {
@@ -283,9 +293,10 @@ enum GroupRegime {
     /// [`MergeCoplanarOutcome::skipped`] and the remaining groups
     /// commit. Curved runs: a full-period closure keeps the operands'
     /// cut-carrying canonical form, which stands at rest (check 12 reads
-    /// a pair the merge records as skipped as maximal). The group is staged on its own clone and adopted
-    /// only after its own tier-2 gate, so a recorded skip is never a
-    /// partial commit.
+    /// a pair the merge records as skipped as maximal). A group that closes its period is read
+    /// so before any write; any other is staged on its own clone and
+    /// adopted only after its own tier-2 gate. So a recorded skip is never
+    /// a partial commit.
     RecordsASkip,
 }
 
@@ -2212,8 +2223,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// group forms, for the reason [`MergeKind`] gives.
     ///
     /// The recording side is bounded the same way the refusing side
-    /// is: each such group is staged on its own clone behind its own
-    /// tier-2 gate, so a recorded skip leaves the run exactly as it
+    /// is: each such group is refused before any write, or staged on its
+    /// own clone behind its own tier-2 gate, so a recorded skip leaves the run exactly as it
     /// was — never a partial commit, and the unglued curved adjacency
     /// persists in the cut-carrying form the operands already carried.
     ///
@@ -2458,17 +2469,20 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             }
         }
         let roots: Vec<usize> = (0..parent.len()).map(|i| root(&mut parent, i)).collect();
+        // Each class's faces in face-arena order, taken in one pass.
+        let mut runs: BTreeMap<usize, Vec<FaceKey>> = BTreeMap::new();
+        for (face, _) in self.faces() {
+            if let Some(&g) = label.get(face) {
+                runs.entry(roots[g]).or_default().push(face);
+            }
+        }
         let mut tokens: BTreeMap<usize, Result<Option<crate::one_record::OneRecord>, _>> =
             BTreeMap::new();
         for &r in &roots {
             if tokens.contains_key(&r) {
                 continue;
             }
-            let run: Vec<FaceKey> = self
-                .faces()
-                .map(|(k, _)| k)
-                .filter(|&k| label.get(k).is_some_and(|&g| roots[g] == r))
-                .collect();
+            let run = runs.remove(&r).unwrap_or_default();
             let classes: Vec<&[crate::one_record::Wearer]> = glued
                 .iter()
                 .zip(&roots[groups.len()..])
@@ -2494,8 +2508,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // One refusal vocabulary; [`GroupRegime`] places the INVENTORY
         // refusals and an arena fault escapes it under both regimes.
         // The recording arm additionally clones a trial and runs its
-        // own tier-2 gate, which is the price of letting the rest of
-        // the run commit. A pending run has no regime and no
+        // own tier-2 gate, for every group not read beforehand as closing
+        // its period: the price of letting the rest of the run commit. A pending run has no regime and no
         // surgery: it is set aside here, its faces already named.
         //
         // One surgery scope over `work` for the whole run: the ring
@@ -2511,6 +2525,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // sweep used to raise. The body is untouched either way (the
         // run is staged on `work`); a run that reaches the closing
         // gate still panics on the tear there.
+        // The edges' arena order, which the surgery below only thins.
+        let edge_order = self.edge_order();
         let mut work = self.clone();
         let mut surgery = work.begin_surgery();
         let runless: Vec<usize> = tokens
@@ -2543,6 +2559,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         .push(surgery.merge_group(rep, &rest, kind, tol)?);
                 }
                 GroupRegime::RecordsASkip => {
+                    // A run whose absorption is known to end closed round
+                    // its period needs no trial to be refused by.
+                    if let Some(edge) = surgery.closes_its_period(rep, &rest, &edge_order) {
+                        outcome.skipped.push(SkippedMerge {
+                            faces: core::iter::once(rep).chain(rest).collect(),
+                            reason: MergeCoplanarError::PeriodClosure { edge },
+                        });
+                        continue;
+                    }
                     // The sub-stage's own gate: the group is adopted
                     // only if its trial validates, so a recorded skip
                     // leaves `work` exactly as it was. The gate is the
@@ -3084,6 +3109,117 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         })
     }
 
+    /// Each edge's rank in the arena.
+    fn edge_order(&self) -> SecondaryMap<EdgeKey, usize> {
+        self.edges().enumerate().map(|(i, (e, _))| (e, i)).collect()
+    }
+
+    /// **The order a run is absorbed in**: `rep` takes in the faces of
+    /// `rest` one at a time, each across the first edge in arena order
+    /// (`edge_order`) between the faces taken in and the rest, on a
+    /// bridging run a wrap edge last. The one home of that order:
+    /// [`Body::merge_group`] kills by it, and
+    /// [`Body::closes_its_period`] reads what it leaves.
+    ///
+    /// It is read whole before the first kill. A kill moves the absorbed
+    /// face's edges onto `rep` and takes no other edge of the run, and
+    /// whether an edge is a wrap edge is its own description's, so no kill
+    /// moves a later choice.
+    ///
+    /// # Panics
+    ///
+    /// As [`Body::edge_halves`], and where `edge_order` does not rank an
+    /// edge of the run: it ranks every edge live when it was taken, and
+    /// the surgery leaves none it made.
+    fn absorption(
+        &self,
+        rep: FaceKey,
+        rest: &[FaceKey],
+        bridges: bool,
+        edge_order: &SecondaryMap<EdgeKey, usize>,
+    ) -> Absorption {
+        let run: BTreeSet<FaceKey> = core::iter::once(rep).chain(rest.iter().copied()).collect();
+        // The edges between the run's faces, a wrap edge after the rest,
+        // each part in arena order.
+        let mut inner: BTreeMap<(bool, usize), (EdgeKey, [FaceKey; 2])> = BTreeMap::new();
+        for &f in &run {
+            for member in self.proven_face(f).boundary() {
+                // loop-discard: audited — the discarded variant is a lone-vertex ring, which has
+                // no edge, and this asks for the edges between two faces
+                let BoundaryMember::Edge { edge, .. } = member else {
+                    continue;
+                };
+                let (plus, minus) = self.edge_halves(edge.key(), edge.record());
+                if run.contains(&plus.face) && run.contains(&minus.face) {
+                    let Some(&at) = edge_order.get(edge.key()) else {
+                        unreachable!(
+                            "{:?} bounds a face of the run and was not live when the edges were \
+                             ranked",
+                            edge.key()
+                        )
+                    };
+                    let last = bridges && crate::validate::wraps(self, edge.key());
+                    inner.insert((last, at), (edge.key(), [plus.face, minus.face]));
+                }
+            }
+        }
+        let mut taken = BTreeSet::from([rep]);
+        let mut kills = Vec::new();
+        while let Some((&at, &(edge, [a, b]))) = inner
+            .iter()
+            .find(|(_, (_, [a, b]))| taken.contains(a) != taken.contains(b))
+        {
+            taken.extend([a, b]);
+            kills.push(edge);
+            inner.remove(&at);
+        }
+        let left = inner.into_values().map(|(edge, _)| edge).collect();
+        Absorption { kills, left }
+    }
+
+    /// **The edge [`Body::merge_group`] would refuse the curved run `rep`
+    /// and `rest` on as closing its period**, read without a write: the
+    /// first its absorption leaves ([`Body::absorption`]), which ends with
+    /// both halves on the survivor.
+    ///
+    /// `None` says only that this read does not know: the run may merge,
+    /// or the surgery may refuse it otherwise. It is `None` wherever the
+    /// surgery can stop before it reads what the absorption left:
+    /// - a ring to re-home, whose move can refuse;
+    /// - a face bounded by one closed edge alone, whose kill leaves a lone
+    ///   vertex where `rep`'s loop is that edge alone too
+    ///   ([`Body::refuse_lone_outline`]). No other kill does: it takes the
+    ///   dying face's outline, whole as the run found it, and a loop of
+    ///   one edge is a closed edge's.
+    ///
+    /// and on a carrier the surgery bridges, where such an edge is no
+    /// closure. Every edge has a certified curve: the merge's entry gate
+    /// refuses one that has none (tier 2).
+    ///
+    /// # Panics
+    ///
+    /// As [`Body::absorption`].
+    fn closes_its_period(
+        &self,
+        rep: FaceKey,
+        rest: &[FaceKey],
+        edge_order: &SecondaryMap<EdgeKey, usize>,
+    ) -> Option<EdgeKey> {
+        let bridges = self
+            .proven_face(rep)
+            .surface()
+            .is_ok_and(simply_connected_kind);
+        let stops = |&f: &FaceKey| {
+            let face = self.proven_face(f);
+            !face.record().rings.is_empty() || face.boundary().nth(1).is_none()
+        };
+        if bridges || rest.iter().any(stops) {
+            return None;
+        }
+        let Absorption { kills, left } = self.absorption(rep, rest, bridges, edge_order);
+        (kills.len() == rest.len()).then(|| left.first().copied())?
+    }
+
     /// Refuses, before any write, a surgery that would leave `rep`'s
     /// outline a lone vertex: `ring` is the loop the surgery is about
     /// to reduce to one, and an outline bounds the face's area, so it
@@ -3143,7 +3279,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             rings_made: Vec::new(),
             killed_vertices: Vec::new(),
         };
-        let in_group = |f: FaceKey| f == rep || rest.contains(&f);
         // A curved run whose carrier is simply connected (a sphere, a
         // spindle sheet) closes through its same-face edges: on such a
         // carrier no closed curve winds, so a same-face edge inside the
@@ -3157,32 +3292,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .proven_face(rep)
                 .surface()
                 .is_ok_and(simply_connected_kind);
-        // Absorption: repeatedly kill the first (edge-arena order)
-        // edge shared between rep and another group member, on a
-        // bridging run a wrap edge last.
-        loop {
-            let mut found = None;
-            for wrap_pass in [false, true] {
-                for (edge_key, edge) in self.edges() {
-                    if bridges && crate::validate::wraps(self, edge_key) != wrap_pass {
-                        continue;
-                    }
-                    let (hp, hm) = self.edge_halves(edge_key, edge);
-                    if hp.face == rep && hm.face != rep && in_group(hm.face) {
-                        found = Some((edge_key, edge.he_minus, hm));
-                        break;
-                    }
-                    if hm.face == rep && hp.face != rep && in_group(hp.face) {
-                        found = Some((edge_key, edge.he_plus, hp));
-                        break;
-                    }
-                }
-                if found.is_some() || !bridges {
-                    break;
-                }
-            }
-            let Some((edge_key, dying_he, dying_facts)) = found else {
-                break;
+        // Absorption: each face in turn, across the edge the run's one
+        // order names.
+        let order = self.absorption(rep, rest, bridges, &self.edge_order());
+        for edge_key in order.kills {
+            let edge = proven(&self.edges, edge_key, EntityId::Edge);
+            let (hp, hm) = self.edge_halves(edge_key, edge);
+            let (dying_he, dying_facts) = if hp.face == rep {
+                (edge.he_minus, hm)
+            } else {
+                (edge.he_plus, hp)
             };
             // Re-home the dying face's rings onto the survivor, then
             // kill the shared edge and the face together (kef).
@@ -3675,8 +3794,8 @@ mod tests {
     }
 
     /// **A dangling absorbed-face key panics naming the face**: the
-    /// absorption reads the face off the dying loop's `face` link, and
-    /// on a tier-1-valid body that link resolves.
+    /// absorption reads every face of the run, and on a tier-1-valid body
+    /// each resolves.
     #[test]
     fn a_dangling_absorbed_face_key_panics_naming_the_face() {
         let tol = Tol::witness();
@@ -3691,10 +3810,8 @@ mod tests {
         }))
         .expect("the torn link panics");
         assert!(
-            message.contains(&format!(
-                "'s face names {}, which does not resolve",
-                EntityId::Face(other)
-            )),
+            message.contains(&format!("{}, which", EntityId::Face(other)))
+                && message.contains("does not resolve"),
             "{message}"
         );
     }
@@ -3849,6 +3966,19 @@ mod tests {
             crate::SurfaceSlot::plain(unit_cylinder()).unwrap();
     }
 
+    /// Puts two faces across one edge on the unit cylinder, the rest
+    /// left pending: a curved run that merges.
+    fn curve_an_adjacent_pair(body: &mut Body<f64>) {
+        let (first, second) = adjacent_pair(body);
+        let sense = geom_brep::FaceSense::ALONG;
+        let surface = unit_cylinder();
+        body.set_face_surface(first, crate::euler::FaceSurface::New { surface, sense })
+            .expect("a live face takes a surface");
+        let key = surface_of(body, first);
+        body.set_face_surface(second, crate::euler::FaceSurface::Shared { key, sense })
+            .expect("a live face takes a shared key");
+    }
+
     /// Re-describes the fixture's shared key as the unit sphere, in
     /// place, as [`describe_shared_key_curved`] does.
     /// The record is the one two faces wear.
@@ -3917,7 +4047,7 @@ mod tests {
         assert_eq!(contract_of(&declared_body), PLANAR);
         let mut curved = curved_same_key_cube(tol);
         assert_eq!(contract_of(&curved), CURVED);
-        // ...and the recording fixture reaches the surgery untorn: its
+        // ...and the recording fixture closes its period, whose
         // refusal comes back as a record, not an `Err`.
         let outcome = curved
             .merge_coplanar_faces(tol)
@@ -4382,25 +4512,28 @@ mod tests {
         let tol = Tol::witness();
         for (point, want) in RECORDING_FACTS {
             let mut body = fixture_for(point, tol);
-            // `kemr` is reached on a curved run only by a sphere's,
-            // whose group is the two faces on the sphere.
-            let contract = if point == TearPoint::DuplicateHalvesPartCompany {
-                describe_shared_key_sphere(&mut body);
-                let kinds = body
-                    .kind_census()
-                    .expect("the fixture's faces resolve")
-                    .kinds;
-                let curved: Vec<FaceKey> = body
-                    .faces()
-                    .map(|(k, _)| k)
-                    .filter(|&k| kinds.get(k) == Some(&MergeKind::Curved))
-                    .collect();
-                contract_over(&body, &curved)
-            } else {
-                describe_shared_key_curved(&mut body);
-                contract_of(&body)
-            };
-            assert_eq!(contract, CURVED, "{point:?}");
+            match point {
+                // `kemr` is reached on a curved run only by a sphere's,
+                // whose group is the two faces on the sphere.
+                TearPoint::DuplicateHalvesPartCompany => describe_shared_key_sphere(&mut body),
+                // A ring to re-home is read by the surgery alone.
+                TearPoint::RingBecomesItsFacesOuter | TearPoint::RingsFaceLeavesTheShell => {
+                    describe_shared_key_curved(&mut body);
+                }
+                // The whole cube closes its period, which is read before
+                // any surgery; two faces across one edge merge.
+                _ => curve_an_adjacent_pair(&mut body),
+            }
+            let kinds = body
+                .kind_census()
+                .expect("the fixture's faces resolve")
+                .kinds;
+            let curved: Vec<FaceKey> = body
+                .faces()
+                .map(|(k, _)| k)
+                .filter(|&k| kinds.get(k) == Some(&MergeKind::Curved))
+                .collect();
+            assert_eq!(contract_over(&body, &curved), CURVED, "{point:?}");
             let error = escaped_refusal(point, &mut body, &[], tol);
             assert_eq!(
                 OpPlacement::of(&error),
@@ -5130,6 +5263,112 @@ mod tests {
             body.merge_group(faces[0], &faces[1..], MergeKind::Curved, tol),
             Err(MergeCoplanarError::PeriodClosure { .. })
         ));
+    }
+
+    /// **The read that spares a curved run its trial names the edge the
+    /// surgery refuses on**: over every choice of the curved cube's faces
+    /// and each of them as the survivor, `closes_its_period` answers an
+    /// edge exactly where `merge_group` refuses `PeriodClosure`, and the
+    /// same one. Two faces across one edge merge, and three about a corner
+    /// close. *Breaks if* the read kills another edge than the surgery
+    /// does, or reads a run that merges as closed.
+    #[test]
+    fn the_period_read_names_the_edge_the_surgery_refuses_on() {
+        let tol = Tol::witness();
+        let body = curved_same_key_cube(tol);
+        let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+        let order = body.edge_order();
+        let (mut closed, mut open) = (0, 0);
+        for choice in 0_u32..1 << faces.len() {
+            let run: Vec<FaceKey> = (0..faces.len())
+                .filter(|i| choice >> i & 1 == 1)
+                .map(|i| faces[i])
+                .collect();
+            for &rep in &run {
+                let rest: Vec<FaceKey> = run.iter().copied().filter(|&f| f != rep).collect();
+                let first = body.adjacent_pairs().find(|(_, plus, minus)| {
+                    let across = |a, b| a == rep && rest.contains(&b);
+                    across(plus.face, minus.face) || across(minus.face, plus.face)
+                });
+                assert_eq!(
+                    body.absorption(rep, &rest, false, &order).kills.first(),
+                    first.map(|(edge, ..)| edge).as_ref(),
+                    "{rep:?} takes in the first of {rest:?} in arena order"
+                );
+                let mut trial = body.clone();
+                let surgery = trial.merge_group(rep, &rest, MergeKind::Curved, tol);
+                // Two opposite faces are no run: nothing joins them.
+                if surgery
+                    .as_ref()
+                    .is_ok_and(|g| g.absorbed.len() < rest.len())
+                {
+                    continue;
+                }
+                let refused = match surgery {
+                    Err(MergeCoplanarError::PeriodClosure { edge }) => Some(edge),
+                    Ok(_) => None,
+                    Err(other) => panic!("{rep:?} with {rest:?}: {other:?}"),
+                };
+                assert_eq!(
+                    body.closes_its_period(rep, &rest, &order),
+                    refused,
+                    "{rep:?} with {rest:?}"
+                );
+                *(if refused.is_some() {
+                    &mut closed
+                } else {
+                    &mut open
+                }) += 1;
+            }
+        }
+        assert!(closed > 0 && open > 0, "{closed} closed, {open} open");
+    }
+
+    /// **A face bounded by one closed edge alone leaves the refusal to the
+    /// surgery**: a survivor whose outline is a closed edge, a disc across
+    /// it, and a digon in its ring sharing two edges with it. The digon
+    /// leaves an edge over, as a run closing its period does, but the kill
+    /// across the outline would leave it a lone vertex, and that is what
+    /// the surgery refuses on. *Breaks if* `closes_its_period` answers for
+    /// such a run.
+    #[test]
+    fn a_disc_across_the_survivors_closed_outline_is_the_surgerys_to_refuse() {
+        let tol = Tol::witness();
+        let pillow = crate::fixtures::ngon_pillow(1, tol);
+        let (mut body, survivor, disc) = (pillow.body, pillow.face_a, pillow.face_b);
+        let at = |x: f64| geom_core::Point3::new(x, 0.0, 0.0);
+        let rim = pillow.hes_a[0];
+        let strut = body
+            .mev_line(
+                crate::euler::MevSite::Fan { he1: rim, he2: rim },
+                at(2.0),
+                tol,
+            )
+            .expect("a strut off the rim");
+        let ring = body
+            .kemr(strut.he_plus, strut.he_minus)
+            .expect("its kill leaves a ring")
+            .ring;
+        let grown = body
+            .mev_line(crate::euler::MevSite::Lone { r#loop: ring }, at(3.0), tol)
+            .expect("an edge on the ring");
+        let chords = crate::euler::MefSite::Chords {
+            he1: grown.he_plus,
+            he2: grown.he_minus,
+        };
+        let digon = body.mef_chord(chords, tol).expect("a digon").face;
+        crate::fixtures::describe_pending_as(&mut body, &unit_cylinder());
+        let rest = [disc, digon];
+        assert_eq!(
+            body.closes_its_period(survivor, &rest, &body.edge_order()),
+            None
+        );
+        assert_eq!(
+            body.merge_group(survivor, &rest, MergeKind::Curved, tol),
+            Err(MergeCoplanarError::UnsupportedConfiguration {
+                edge: pillow.edges[0]
+            })
+        );
     }
 
     /// **Told "planar", the same cube is caught before any mutation.**
