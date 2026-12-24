@@ -31,3 +31,17 @@ case the row should hold it to the square of the scale, or is an area read
 against a band of lengths, which would be the defect that the row looks for.
 
 Found by EMBED at a landing.
+
+## Closed (2026-12-24)
+
+Both margins are what they should be, and the row now says so.
+
+- **The area is read for its sign alone**, against `Band::enclosure_sign()`,
+  so it has no scale to keep. `MarginSample::reads_sign_only` knew
+  `Band::least()` and not that second band, which holds a margin against no
+  tolerance either. It knows both now, so a decision on either is compared by
+  its verdicts. No area is read against a band of lengths there: the sum is an
+  area less ε times a length, and ε does not scale with the model, which is why
+  the ratio was neither a thousand nor quite a million.
+- **`StoredReach` is a length against a fixed extent**, as `Reach` is, and
+  stands beside it on the list and in the audit's note N10.
