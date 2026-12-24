@@ -2783,7 +2783,7 @@ them. The brief carries the rule as put right and what parts G and S met (`8b10c
 ## 2026-12-24 21:46Z: the rest of "no fake zeros" is under way
 
 `from-computed-claims-a-zero-tangent-at-a-dual` (P1) closes with its children. After PR 10797's four,
-eight are left with marks in the code, and two pieces of work cover six of them:
+seven are left with marks in the code, and two pieces of work cover six of them:
 
 - **Built:** three rows, 21 marks, on numbers that the code chose or found (`places-held…`,
   `a-place-read-inside…`, `project-seed…`). Brief `a-place-enters-as-a-place.md` @ `75898e91c33`,
