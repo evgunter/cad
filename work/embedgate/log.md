@@ -1802,3 +1802,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 07:11Z **PR 10294 reviewed (single): APPROVE-WITH-FIXES, 0/4/2, 3/3/4;** about 20,000 random solids, no unsound pass. Nine points sent: one reading of an edge's ways, a row through the verdict (the double thorn), four surviving mutants, the body's own example still refuses (it needs the lens on the other branch). It takes PR 10301's head in.
 
 2026-12-24 07:13Z **The sliver's reading certifies all five thin slivers** the gate refused unseen (turned sliver ×3, near graze ×2): 0.03 to 0.24 s against up to 200 s of refusing; all 70 tilted cuts finish. The two tests are tightened to ask for them. Its PR opens into the gate without waiting for 10284; H. **PR 10229**'s CI: all tests pass, red on the far-corner bar alone; compiling with main to merge.
+
+2026-12-24 07:14Z The sliver lane corrects itself: the four cuts at the drum's seam finish on the tip without its reading (row down to P3). The rest are its own: without it 5, 4 and 4 of 14 cuts finish at ψ 1e-2, 1e-3 and 1e-4, with it all; the near graze refuses after 17 and 12 s without it.
