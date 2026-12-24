@@ -808,3 +808,70 @@ fn a_heads_stop_says_whether_it_ended_past_the_band() {
         assert_eq!(got, HeadStop::Past(by), "a foot of neither side");
     }
 }
+
+/// **A rest that starts just past a spline face's side clears**
+/// (`super::read_to_face`): straight edges off two sides of the wall
+/// `z = 0.6·x·y`, from the side or 20 `ε` inside it, square off it in the
+/// wall's tangent plane or rising from that, whose heads end within a level
+/// of the side. Red where a spline face's stop is cleared at the band: the cells beside the side stay
+/// undecided within a band past it, where the rest starts, and the reading
+/// stalls there.
+///
+/// **At `ε = 1e-12` only the steep ones clear**: the others stop at the
+/// cutter's floor, their low end about 0.95 of the band, since the rest
+/// starts a tenth of the band past it, less than the enclosures there tell
+/// apart. A refusal, and never a rest read in the band
+/// (`a-rest-that-starts-beside-a-spline-faces-side-does-not-clear`). At
+/// `3e-12` all clear.
+#[test]
+fn a_rest_that_starts_beside_a_spline_faces_side_clears() {
+    use super::{Read, STALL_CUTS, read_to_face};
+    use crate::injective::near_run::PartAt;
+    use geom_brep::RunEdge;
+    let wall = twisted(0.6);
+    let (body, face) = sheet(&wall, &rect((0.1, 0.9), (0.1, 0.9)));
+    for (u, v) in [(0.5, 0.9), (0.9, 0.3)] {
+        let (p, j) = (wall.eval(u, v), wall.ders(u, v));
+        let n = j.du.cross(j.dv).normalize();
+        let out = if v == 0.9 {
+            n.cross(j.du.normalize())
+        } else {
+            j.dv.normalize().cross(n)
+        };
+        for (inside, sine) in [
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (0.0, 1e-3),
+            (20.0, 0.3),
+            (0.0, 0.3_f64),
+        ] {
+            let from = p - out * (inside * band().zero());
+            let q = from + (out * (1.0 - sine * sine).sqrt() + n * sine) * 0.05;
+            let (line, (_, length)) = exact_segment([from.x, from.y, from.z], [q.x, q.y, q.z]);
+            let span = (0.0, super::place_mid(length));
+            let (head, rest) = on_body(&body, face, None, band(), |w, boundary, regions| {
+                let head = within_band_from(&line, span, false, w, boundary, regions, band());
+                let rest = RunEdge::new(line.clone(), (at(head.reached), at(span.1)));
+                let read = read_to_face(
+                    &PartAt::Edge(&rest),
+                    w,
+                    boundary,
+                    regions,
+                    band(),
+                    STALL_CUTS,
+                );
+                (head, read)
+            });
+            let floored = band().zero() < 3e-12 && (inside, sine) != (20.0, 0.3);
+            let right = match rest {
+                Read::Clear => !floored,
+                Read::Undecided(RunStop::Floor, _) => floored,
+                _ => false,
+            };
+            assert!(
+                right && head.stop == Some(HeadStop::Leave),
+                "from ({u}, {v}), {inside} ε inside, sine {sine}: {head:?}, {rest:?}"
+            );
+        }
+    }
+}
