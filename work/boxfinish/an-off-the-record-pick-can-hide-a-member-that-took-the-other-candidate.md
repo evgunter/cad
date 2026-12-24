@@ -2,10 +2,11 @@
 id: an-off-the-record-pick-can-hide-a-member-that-took-the-other-candidate
 kind: issue
 title: k_stats::choose keeps a pick off the record, so a box can certify over a member that took the other candidate; its callers are not checked for it
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: boxfinish/a-pick-off-the-record-holds-for-every-member
 ---
 
 

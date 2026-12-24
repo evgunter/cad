@@ -516,10 +516,14 @@ only what the last one left open:
 
 The fourth has one question and one answer, for every reader:
 
-- **`pose` says how the curve stands to the surface**: in it, apart from
+- **`pose` says how the span stands to the surface**: in it, apart from
   it, touching it, through a point where the surface has no tangent
   plane, or meeting it at separate points. In the band it escalates. No
   reader decides this for itself.
+- **A span that is certainly on the surface from end to end lies in it**,
+  whatever its curve does beyond the span. That is one meeting, the whole
+  span, and a root inside it is not another. The span is split where it
+  meets the face's boundary, and each piece is in the face or out of it.
 - **`cross` places the meetings.** Where it cannot decide, it returns
   what it found, and the *windows* of the span that it could not settle,
   each with its reason. So a problem in one place does not hide an
@@ -528,8 +532,9 @@ The fourth has one question and one answer, for every reader:
 - **The end rule: an end owns what is joined to it.** A root that is
   linked to one end of the span by a run that is certainly on the
   surface all along is that end's meeting, however far off it was found.
-  A root so linked to both ends belongs to neither. Otherwise one touch
-  near a vertex would be counted twice.
+  Otherwise one touch near a vertex would be counted twice. On a closed
+  curve, a root in the gap that the span leaves can be linked to both
+  ends through the gap, and then it is the meeting of each.
 - **An end in the band's gap owns no meeting.** An end the band reads in
   its gap, neither on the other object nor decided off it, owns no
   meeting: it is owed a meeting that holds it or lies within the band's
@@ -553,10 +558,10 @@ The fourth has one question and one answer, for every reader:
   points are decided apart, the reading refuses. This holds of a root
   that the end rule gives to an end as of any other, so the boundary is
   read before the end rule: where the span meets a member of the face's
-  boundary on the run between such a root and its end, apart from the
-  end, it meets that member there and is split there, and each piece's
-  end owns what its own run joins. Which side of the boundary the root
-  falls on changes nothing. Today `Stored::part_about` gives the part of
+  boundary on the stretch by which such an end is on the surface, apart
+  from the end, it meets that member there and is split there, and each
+  piece is read as a span of its own. Where on that stretch the root
+  stands changes nothing. Today `Stored::part_about` gives the part of
   the span to read, `Stored::until` decides what lies in between, and
   `stored_beside` gives the point's parameter the tangent of the
   equation that it solves.
@@ -570,6 +575,11 @@ The fourth has one question and one answer, for every reader:
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
+- a span on the surface from end to end is read as lying in it for a line
+  on a plane and a circle on a torus. For the other pairs it still comes
+  back as a crossing or a refusal, and a boundary meeting past the root is
+  not read
+  (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`);
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
@@ -1224,11 +1234,31 @@ and a cavity that crosses itself (`CavityCrosses`).
   certify enough valid shells at `f64`
   (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 
+*Crossing curved walls.* The edge between two analytic walls whose section
+has no closed form follows the marched section of the moved pair, off the
+section value's one carry: the component that continues the old edge, read
+at three points of it, runs as it ran about the two surfaces. Points that
+name different components, or two equally near, refuse. A corner on that pair
+alone lands on their moved section, and at its node where the walls are
+tangent there. The march runs at `f64` alone, and another scalar refuses by
+name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a
+sketch record
+(`work/shell/a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall.md`),
+a corner of three curved walls
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
+offset that slides a wall's seam past another corner, off the loop, or into
+another edge of its face
+(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
+The last is read on the moved body: every edge that a chart-by-chart move
+wrote, against every other edge of its two faces, and two that meet
+anywhere but at a corner they share refuse (`MovedEdgesMeet`).
+
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).
 Where the fit's own boundary moves with its neighbour, the edge is that
 row of the new fit. A section that leaves the fit's window refuses. *Not
-yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`),
+yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`,
+`work/shell/a-spline-wall-beside-a-curved-analytic-wall-does-not-offset.md`),
 two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
