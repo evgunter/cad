@@ -57,6 +57,14 @@ pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 pub(crate) const EDITS_PLACEMENT: &str =
     "where this copy stands: mates to other parts, offsets and turns";
 
+/// The label on the button that opens a datum's editor, in the words of
+/// that editor's own line ([`crate::placement::PlacementEditor::prompt`]).
+pub(crate) const EDIT_DATUM: &str = "edit datum";
+
+/// What [`EDIT_DATUM`] says on hover, as [`EDITS_PLACEMENT`] does.
+pub(crate) const EDITS_DATUM: &str =
+    "where this datum stands: mates to what it meets, offsets and turns";
+
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
 
@@ -192,15 +200,16 @@ impl ViewerBehavior<'_> {
             Selection::None => {
                 ui.weak("select a feature");
             }
-            Selection::Node(node) => {
-                let node = *node;
-                // `live()`: a deleted node has no surface because it
-                // has no node, and the header has already said which.
-                if standing.live() {
-                    let surface = self.edit_surface(node);
-                    self.edit_surface_ui(ui, node, surface);
+            Selection::Node(_) | Selection::Body(_) => {
+                if let Some(node) = selection.node() {
+                    // `live()`: a deleted node has no surface because it
+                    // has no node, and the header has already said which.
+                    if standing.live() {
+                        let surface = self.edit_surface(node);
+                        self.edit_surface_ui(ui, node, surface);
+                    }
+                    self.relations_ui(ui, node);
                 }
-                self.relations_ui(ui, node);
             }
             // The surface of the feature that MADE the picked entity —
             // the node `slot_groups` itself answered for, so the rows
@@ -347,9 +356,7 @@ impl ViewerBehavior<'_> {
                 },
             };
         }
-        let placement = doc
-            .node(node)
-            .is_some_and(|held| !crate::nodes::constraint_rows(node, held).is_empty());
+        let placement = doc.node(node).is_some_and(|held| held.bundle().is_some());
         let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
         match (placement, groups.is_empty() && !claim) {
             (true, _) => EditSurface::Placement(groups),
@@ -393,7 +400,7 @@ impl ViewerBehavior<'_> {
     fn relations_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         let doc = self.session.doc();
         let related =
-            crate::relations::relations(doc, &doc.read_index(), node, self.session.part_files());
+            crate::relations::relations(doc, doc.read_index(), node, self.session.part_files());
         // Aimed over the document the rows are drawn from, so a row
         // offers the button exactly where it shows the read; a value
         // gesture's scratch shares the committed graph, whose door the
@@ -741,7 +748,7 @@ impl ViewerBehavior<'_> {
                 format!(
                     "{} = {} ({} cop{plural})",
                     crate::nodes::spelled_var(&row.label),
-                    crate::props::variable_label(self.session.committed_doc(), row.body.id()),
+                    row.body,
                     row.copies
                 ),
             )
@@ -1448,13 +1455,10 @@ impl ViewerBehavior<'_> {
             return;
         };
         let doc = self.session.committed_doc();
-        let Some(held) = doc.node(node) else {
+        let Some(held) = doc.node(node).filter(|held| held.bundle().is_some()) else {
             return;
         };
-        let doors = placement_doors(
-            doc,
-            &crate::world::placements_through(doc, node, self.session.selection().entity_name()),
-        );
+        let doors = editor_doors(doc, node, self.session.selection().entity_name());
         let clicks = placement_controls(ui, &crate::nodes::constraint_rows(node, held), &doors);
         let opened = if let Some(mate) = clicks.remove {
             crate::placement::PlacementEditor::edit_striking(doc, mate)
@@ -2677,7 +2681,9 @@ pub(crate) struct PlacementClicks {
 pub(crate) struct PlacementDoor {
     pub(crate) placement: RecipeNodeId,
     pub(crate) says: String,
-    /// What the button says on hover: the body copied, by its tag, which
+    /// What the editor is for, on hover.
+    pub(crate) edits: &'static str,
+    /// What the button says on hover besides: the body copied, by its tag, which
     /// tells two of one name apart (G4).
     pub(crate) hover: Option<String>,
 }
@@ -2726,10 +2732,31 @@ pub(crate) fn placement_doors(
                     || EDIT_PLACEMENT.to_owned(),
                     |moves| format!("{EDIT_PLACEMENT} of {moves}"),
                 ),
+                edits: EDITS_PLACEMENT,
                 hover: copied.as_ref().map(crate::nodes::node_hover),
             }
         })
         .collect()
+}
+
+/// **The doors a selection of `node`, through the entity `name`, offers**:
+/// a datum's own editor ([`EDIT_DATUM`]), since it is placed as a copy is
+/// and copies nothing; otherwise those of the placements it stands through
+/// ([`placement_doors`]).
+pub(crate) fn editor_doors(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    name: Option<&pncad::prelude::StableName>,
+) -> Vec<PlacementDoor> {
+    if doc.node(node).is_some_and(Node::is_datum) {
+        return vec![PlacementDoor {
+            placement: node,
+            says: EDIT_DATUM.to_owned(),
+            edits: EDITS_DATUM,
+            hover: None,
+        }];
+    }
+    placement_doors(doc, &crate::world::placements_through(doc, node, name))
 }
 
 /// The doors drawn as buttons, one under another; the placement clicked.
@@ -2739,7 +2766,7 @@ pub(crate) fn placement_door_buttons(
 ) -> Option<RecipeNodeId> {
     let mut clicked = None;
     for door in doors {
-        let button = ui.small_button(&door.says).on_hover_text(EDITS_PLACEMENT);
+        let button = ui.small_button(&door.says).on_hover_text(door.edits);
         let button = match &door.hover {
             Some(hover) => button.on_hover_text(hover),
             None => button,
@@ -2755,19 +2782,15 @@ pub(crate) fn placement_door_buttons(
 /// line per mate of `constraints`, said by its number in the bundle,
 /// with the button that opens the placement editor with it struck out,
 /// then the buttons that open the editor as it stands, one per placement
-/// of `doors`. A value draws
-/// no line: its freedom is always set, so it has no remove, and its
-/// number is the placement's slot row. Nothing for a node that holds
-/// no constraint.
+/// of `doors`. A value draws no line: its freedom is always set, so it has
+/// no remove, and its number is the placement's slot row. A placement
+/// that holds nothing yet has its doors alone.
 pub(crate) fn placement_controls(
     ui: &mut egui::Ui,
     constraints: &[crate::nodes::ConstraintRow],
     doors: &[PlacementDoor],
 ) -> PlacementClicks {
     let mut clicks = PlacementClicks::default();
-    if constraints.is_empty() {
-        return clicks;
-    }
     for mate in constraints.iter().filter(|held| held.is_mate) {
         crate::widgets::row(ui, |ui| {
             ui.label(&mate.said);
@@ -4420,6 +4443,7 @@ mod tests {
         let doors = [super::PlacementDoor {
             placement: NODE,
             says: EDIT_PLACEMENT.to_owned(),
+            edits: super::EDITS_PLACEMENT,
             hover: None,
         }];
         assert_eq!(
@@ -4440,8 +4464,8 @@ mod tests {
             painted_text(|ui| {
                 placement_controls(ui, &[], &doors);
             }),
-            "",
-            "a node that holds no constraint has no placement to edit"
+            EDIT_PLACEMENT,
+            "a placement that holds nothing yet has its editor's door alone"
         );
         let clicked = |target: &str, nth: usize| {
             let asked = Cell::new(PlacementClicks::default());

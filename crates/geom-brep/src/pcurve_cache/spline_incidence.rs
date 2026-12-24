@@ -99,17 +99,21 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign
 
 use super::{INCIDENCE_SAMPLES, Incidence, PcurveCertifyError, incidence_escalated};
 
+geom_core::decisions! {
+    /// How a sample is read against a spline chart, cell by cell.
+    pub enum SplineChartRead {
+        /// A cell's floor clears the sample.
+        Hull,
+        /// The chart's point at a kept cell's centre is the sample.
+        Foot,
+        /// A sample is left with a cell whose floor decided zero and
+        /// whose points decided past the band.
+        Straddle,
+    }
+}
+
 #[cfg(test)]
 mod rows;
-
-/// A cell's floor against the sample: whether the cell clears it.
-pub(super) const HULL: &str = "pcurve_spline_chart_hull";
-/// The chart's point at a kept cell's centre against the sample:
-/// whether the sample is on the chart.
-pub(super) const FOOT: &str = "pcurve_spline_chart_foot";
-/// A sample left with a kept cell whose floor decided zero and whose
-/// points decided past the band.
-pub(super) const STRADDLE: &str = "pcurve_spline_chart_straddle";
 
 /// How many times a kept cell is halved at most. `topo`'s spline face
 /// placement walks the same cells with its own pair (`CELL_DEPTH` 48
@@ -136,8 +140,8 @@ const CELL_VISITS: usize = 1 << 12;
 /// some sample is unsettled: in band,
 /// at a straddle, or with an unreadable floor (the cell structure does
 /// not decompose, or a weight not shown positive).
-pub(super) fn spline_incidence_as<T: Decide>(
-    name: &'static str,
+pub(super) fn spline_incidence_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     chart: &NurbsSurface<T>,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -155,8 +159,8 @@ pub(super) fn spline_incidence_as<T: Decide>(
 /// [`spline_incidence_as`] without the tangent: its only exit is the
 /// incidence decided, so every sample is read at a scalar that carries
 /// none (the bound `Decide<Value = T>`).
-fn span_incidence_as<T: Decide<Value = T>>(
-    name: &'static str,
+fn span_incidence_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
+    name: N,
     chart: &NurbsSurface<T>,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -216,8 +220,8 @@ fn own_parameters<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Vec<(f64,
 /// # Errors
 ///
 /// As [`spline_incidence_as`].
-pub(super) fn spline_point_incidence_as<T: Decide>(
-    name: &'static str,
+pub(super) fn spline_point_incidence_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     chart: &NurbsSurface<T>,
     point: Point3<T>,
     band: Band,
@@ -233,8 +237,8 @@ pub(super) fn spline_point_incidence_as<T: Decide>(
 /// Each sample's walk over the chart's cells, cut once: `Off` at the
 /// first sample shown off, else unsettled at the first sample not shown
 /// on, else `On`.
-fn read_samples_as<T: Decide<Value = T>>(
-    name: &'static str,
+fn read_samples_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
+    name: N,
     chart: &NurbsSurface<T>,
     samples: impl Iterator<Item = Point3<T>>,
     band: Band,
@@ -255,7 +259,7 @@ fn read_samples_as<T: Decide<Value = T>>(
                 Ok(_) => unreachable!(
                     "spline_incidence: the least of floors each decided past the band is past it"
                 ),
-                Err(cause) => keep(&mut pending, cause),
+                Err(cause) => keep(&mut pending, N::erase(cause)),
             },
             Read::Unsettled(cause) => keep(&mut pending, cause),
         }
@@ -276,8 +280,8 @@ fn keep(pending: &mut Option<Indeterminate>, cause: Indeterminate) {
 /// The escalation of a floor that could not be read at all: the poison,
 /// decided.
 pub(super) fn unreadable(band: Band) -> Indeterminate {
-    match decide(HULL, Margin::of(f64::NAN), band) {
-        Err(cause) => cause,
+    match decide(SplineChartRead::Hull, Margin::of(f64::NAN), band) {
+        Err(cause) => cause.erased(),
         Ok(_) => unreachable!("unreadable: the poison decides no sign"),
     }
 }
@@ -439,7 +443,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
             });
             if let Some(at) = start.and_then(|start| self.foot(q, start)) {
                 let distance = (self.chart.eval_at(at.0, at.1) - q).norm();
-                match decide(FOOT, Margin::of(distance), band) {
+                match decide(SplineChartRead::Foot, Margin::of(distance), band) {
                     Ok(Sign::Zero) => {
                         *hint = Some(at);
                         return Read::On;
@@ -465,7 +469,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         // The least floor over the cells that cleared and over the kept
         // ones, and the least distance of a point past the zero band.
         let (mut floor, mut kept, mut foot) = (None, None, None);
-        let mut pending: Option<Indeterminate> = foot_cause;
+        let mut pending: Option<Indeterminate> =
+            foot_cause.map(geom_core::decision::Escalation::erased);
         let mut near = pending.is_some();
         let mut unsettled = false;
         let mut visits = 0usize;
@@ -474,7 +479,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         let least = |acc: Option<T>, x: T| Some(acc.map_or(x, |a| a.min(x)));
         while let Some(Queued { cell, .. }) = queue.pop() {
             let gap = self.floor(&cell, moved);
-            match decide(HULL, Margin::of(gap), band) {
+            match decide(SplineChartRead::Hull, Margin::of(gap), band) {
                 Ok(Sign::Positive) => {
                     floor = least(floor, gap);
                     continue;
@@ -482,7 +487,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 Ok(Sign::Zero) => kept = least(kept, gap),
                 Ok(Sign::Negative) => unreachable!("read: a floor is a distance"),
                 Err(cause) => {
-                    keep(&mut pending, cause);
+                    keep(&mut pending, cause.erased());
                     if near && past_zero(gap, band) {
                         unsettled = true;
                         continue;
@@ -508,7 +513,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 .eval_at(geom::bracket_mid((u0, u1)), geom::bracket_mid((v0, v1)));
             let distance = (centre - q).norm();
 
-            match decide(FOOT, Margin::of(distance), band) {
+            match decide(SplineChartRead::Foot, Margin::of(distance), band) {
                 Ok(Sign::Zero) => {
                     if let Some(hint) = hint.as_deref_mut() {
                         *hint = Some((geom::bracket_mid((u0, u1)), geom::bracket_mid((v0, v1))));
@@ -517,7 +522,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 }
                 Ok(_) => foot = least(foot, distance),
                 Err(cause) => {
-                    keep(&mut pending, cause);
+                    keep(&mut pending, cause.erased());
                     near = true;
                 }
             }
@@ -539,11 +544,13 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         }
         Read::Unsettled(pending.unwrap_or_else(|| match (kept, foot) {
             (Some(kept), Some(foot)) => match (
-                decide_reported(HULL, Margin::of(kept), band),
-                decide_reported(FOOT, Margin::of(foot), band),
+                decide_reported(SplineChartRead::Hull, Margin::of(kept), band),
+                decide_reported(SplineChartRead::Foot, Margin::of(foot), band),
             ) {
-                (Ok(lower), Ok(upper)) => straddle(STRADDLE, lower, upper, band),
-                (Err(cause), _) | (_, Err(cause)) => cause,
+                (Ok(lower), Ok(upper)) => {
+                    straddle(SplineChartRead::Straddle, lower, upper, band).erased()
+                }
+                (Err(cause), _) | (_, Err(cause)) => cause.erased(),
             },
             _ => unreadable(band),
         }))
@@ -624,7 +631,10 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
 /// ([`decide`] at `band`) refused, and the band would refuse it again.
 fn past_zero<T: Decide>(gap: T, band: Band) -> bool {
     matches!(
-        geom_core::k_stats::prove(HULL, Margin::of(gap - band.zero_width().at::<T>())),
+        geom_core::k_stats::prove(
+            SplineChartRead::Hull,
+            Margin::of(gap - band.zero_width().at::<T>())
+        ),
         Ok(Sign::Positive)
     )
 }
