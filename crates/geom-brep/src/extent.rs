@@ -2310,33 +2310,28 @@ impl<T: Real> Reach<T> {
 }
 
 impl<T: SpanLocate> Reach<T> {
-    /// **How far the region runs from the line through `at` along
-    /// `along`**, from below, over the points known on it that `counts`:
-    /// the farthest of them from the line. `None` where none that counts
-    /// stands off the line: the run is then not read, and zero would be a
-    /// reading.
-    ///
-    /// # Errors
-    ///
-    /// The first refusal of `counts`.
-    pub fn known_run_from_line<E>(
+    /// **How far each point known on the region stands from the line
+    /// through `at` along `along`**, the farthest first: each a run of the
+    /// region from the line, from below, for a reader that has a use for
+    /// that point. A point on the line gives none.
+    #[must_use]
+    pub fn known_runs_from_line(
         &self,
         at: Point3<T>,
         along: UnitVec3<T>,
-        counts: impl Fn(Point3<T>) -> Result<bool, E>,
-    ) -> Result<Option<Lever<T>>, E> {
-        let mut across = Vec::new();
-        for p in self.known().iter().map(|p| p.point()) {
-            if counts(p)? {
-                across.push(p - along.get() * (p - at).dot(along.get()));
-            }
-        }
-        let run = points_lever_from(at, across);
-        Ok(run
-            .length()
-            .structure_bracket()
-            .is_some_and(|(lo, _)| lo > 0.0)
-            .then_some(run))
+    ) -> Vec<(Point3<T>, Lever<T>)> {
+        let across = |p: Point3<T>| p - along.get() * (p - at).dot(along.get());
+        let mut runs: Vec<(f64, Point3<T>, Lever<T>)> = self
+            .known()
+            .iter()
+            .map(|p| (p.point(), points_lever_from(at, [across(p.point())])))
+            .filter_map(|(p, run)| {
+                let (below, _) = run.length().structure_bracket()?;
+                (below > 0.0).then_some((below, p, run))
+            })
+            .collect();
+        runs.sort_by(|(a, ..), (b, ..)| b.total_cmp(a));
+        runs.into_iter().map(|(_, p, run)| (p, run)).collect()
     }
 }
 

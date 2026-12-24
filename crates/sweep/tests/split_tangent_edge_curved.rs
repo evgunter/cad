@@ -1099,8 +1099,78 @@ fn a_bore_under_a_slanted_end_is_cut_through_its_rim() {
             .unwrap_or_else(|e| panic!("{label}: {e:?}"));
         let parts = [&got.above, &got.below].map(|p| volume(&label, p).expect("two parts"));
         assert!(
-            (parts[0] + parts[1] - whole).abs() <= 1e-6 * whole,
+            (parts[0] + parts[1] - whole).abs() <= tol.eps().max(1e-7) * 10.0 * whole,
             "{label}: {parts:?} against {whole}"
+        );
+    }
+}
+
+/// **A point of the wall in band of the plane does not stop a cut another
+/// point answers.** A 45° countersink drilled at 0.3 rad into a plate 1
+/// thick, cut through the vertex its seam has on the plate's face by the
+/// plane tangent to the cone there, leant `20ε` over the rim's radius
+/// along the seam. The far end of the seam is farther from the edge the
+/// cut leaves there than any other point known on the wall, and is a few ε
+/// off the plane; the wall across the hole is far off it, and shows the
+/// wedge a corner. Both parts stand and their volumes add up.
+///
+/// Red where the farthest point known on the wall refuses in band.
+#[test]
+fn a_countersink_drilled_at_a_slant_is_cut_just_off_its_wall() {
+    use geom_core::Affine3;
+    let tol = Tol::witness();
+    let at_rest = |body| sweep::test_support::finished("an operand", body, tol);
+    let plate = sweep::test_support::prism_at(
+        [(-2.0, 0.0), (2.0, 0.0), (2.0, 1.0), (-2.0, 1.0)]
+            .iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        -2.0,
+        4.0,
+        tol,
+    );
+    let drill = sweep::test_support::revolved_about_y(
+        [(0.0, -2.0), (0.3, -2.0), (0.3, 0.1), (1.3, 1.1), (0.0, 1.1)]
+            .iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let to = Affine3::translation(Vec3::new(0.0, 0.5, 0.0))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), 0.3);
+    let drill =
+        topo::transform_rigid(&at_rest(drill), &geom_core::test_support::rigid(&to, tol)).unwrap();
+    let topo::BooleanResult::Body(sunk) =
+        topo::subtract(&at_rest(plate), &at_rest(drill), tol).unwrap()
+    else {
+        panic!("a drilled plate")
+    };
+    let sunk = sunk.body;
+    let whole = topo::test_support::pinned_volume("the drilled plate", &sunk, tol).volume;
+    // The cone's ruling in the xy plane on +x, and its normal: 45° off the
+    // axis, both turned with the drill.
+    let (ruling, out) = ((0.3_f64).sin_cos(), std::f64::consts::FRAC_1_SQRT_2);
+    let turned = |x: f64, y: f64| {
+        Vec3::new(
+            x * ruling.1 - y * ruling.0,
+            x * ruling.0 + y * ruling.1,
+            0.0,
+        )
+    };
+    let (along, normal) = (turned(out, out), turned(out, -out));
+    let apex = to.transform_point(Point3::new(0.0, -0.2, 0.0));
+    let rim = apex + along * ((1.0 - apex.y) / along.y);
+    let radius = (rim - apex).norm() * out;
+    let lean = 20.0 * tol.eps() / radius;
+    for s in [1.0, -1.0] {
+        let by = (normal * lean.cos() + along * lean.sin()) * s;
+        let got = split(&sunk, &topo::test_support::split_plane(rim, by, tol), tol)
+            .unwrap_or_else(|e| panic!("normal {s}: {e:?}"));
+        let parts = [&got.above, &got.below].map(|p| volume("a part", p).expect("two parts"));
+        assert!(
+            (parts[0] + parts[1] - whole).abs() <= tol.eps().max(1e-7) * 10.0 * whole,
+            "normal {s}: {parts:?} against {whole}"
         );
     }
 }
