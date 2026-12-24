@@ -2233,7 +2233,7 @@ fn a_rod_glued_in_its_bore_answers_alike_in_either_order() {
         "the glued rod",
         &[
             "Coincidence(Section, Moot)",
-            geom::CarrierRead::Straddle.erased(),
+            geom::CarrierRead::Straddle.key(),
             "Enclosure",
         ],
         a_rod_glued_in_its_bore_answers_alike_in_either_order_row,

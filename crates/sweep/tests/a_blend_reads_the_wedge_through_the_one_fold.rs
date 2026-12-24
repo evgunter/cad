@@ -71,7 +71,7 @@ fn the_blend_composes_no_wedge_of_its_own() {
         "edge_wedge_over",
         "edge_wedge_description",
         "dihedral_across",
-        geom_brep::EntersRead::Enters.erased(),
+        geom_brep::EntersRead::Enters.key(),
         "WedgeWalk::",
         "Station::on(",
         // A scope that records the blend's sign and end as checks.

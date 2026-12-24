@@ -113,13 +113,13 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
             "{what}: the aims read the outside, and none the inside: {read:#?}"
         );
         assert!(
-            predicates.iter().any(|p| {
+            predicates.iter().any(|&p| {
                 <topo::SideAtInfinityRead as geom_core::decision::Decision>::of(p)
                     .is_some_and(|read| read != topo::SideAtInfinityRead::Side)
             }),
             "{what}: the aims cast rays"
         );
-        let asked: Vec<_> = predicates.iter().filter(|p| walks(p)).collect();
+        let asked: Vec<_> = predicates.iter().filter(|&&p| walks(p)).collect();
         assert!(asked.is_empty(), "{what}: the aims ask {asked:?}");
     }
 }

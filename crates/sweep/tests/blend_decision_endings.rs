@@ -132,7 +132,7 @@ fn offers(text: &str, exact: f64) -> bool {
 }
 
 /// An escalation carrying `name`, its margin inside the run's band.
-fn escalation(name: Option<&'static str>) -> Indeterminate {
+fn escalation(name: Option<geom_core::Predicate>) -> Indeterminate {
     let band = Band::linear(Tol::witness()).expect("the run's band forms");
     Indeterminate {
         margin: MarginDiag::value((band.zero() + band.escalate()) / 2.0),
@@ -144,7 +144,7 @@ fn escalation(name: Option<&'static str>) -> Indeterminate {
 
 /// Renders the blend door's refusal for `decision` escalating with a
 /// payload that names `name`.
-fn rendered(decision: BlendDecision, name: Option<&'static str>) -> String {
+fn rendered(decision: BlendDecision, name: Option<geom_core::Predicate>) -> String {
     BlendError::Escalated {
         site: BlendSite::Chain,
         decision,
@@ -193,7 +193,7 @@ fn the_payloads_name_does_not_route_the_refusal() {
     let own = rendered(decision, Some(decision.predicate()));
     for name in [
         Some(BlendDecision::ChainG1.predicate()),
-        Some("roster_unknown_probe"),
+        Some(geom_core::test_support::StandIn::Reading.erased()),
         None,
     ] {
         let text = rendered(decision, name);

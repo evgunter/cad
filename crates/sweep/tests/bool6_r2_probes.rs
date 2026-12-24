@@ -240,7 +240,7 @@ fn r2_differing_vertex_counts_are_the_skins_refusal() {
 /// `sweep::LoftRead::Stacking` samples), then slab 1's first corner escalates.
 #[test]
 fn r2_the_door_mints_two_samples_per_slab_and_stops_at_the_first_refusal() {
-    let count_of = |name: &str, run: &dyn Fn()| {
+    let count_of = |name: geom_core::Predicate, run: &dyn Fn()| {
         let b = Bracket::open();
         run();
         let rec = b.finish();

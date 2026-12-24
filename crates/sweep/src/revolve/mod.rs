@@ -1392,7 +1392,7 @@ mod tests {
         ];
         assert_eq!(clearances.map(|(d, ..)| d), ClearanceDecision::ALL);
         type Build = fn(Indeterminate) -> RevolveError;
-        let cases: [(&'static str, &str, [&str; 3], Build); 5] = [
+        let cases: [(geom_core::Predicate, &str, [&str; 3], Build); 5] = [
             (
                 RevolveRead::Angle.erased(),
                 "the revolve angle",

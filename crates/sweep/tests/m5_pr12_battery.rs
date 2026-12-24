@@ -371,7 +371,7 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
         let bracket = geom_core::k_stats::Bracket::open();
         let got = run_battery(&req, band());
         let trail = bracket.finish();
-        let decided = |name: &str| {
+        let decided = |name: geom_core::Predicate| {
             trail
                 .verdicts
                 .iter()
