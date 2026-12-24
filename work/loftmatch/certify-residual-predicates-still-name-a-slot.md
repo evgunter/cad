@@ -48,3 +48,5 @@ Either merge each pair into one predicate name (`carrier_on_surface`,
 its count the sum, which is what a set-shaped pair reads as), or keep
 two names and say in `certify.rs` that they are key order. The first
 fits the type; it re-baselines every per-predicate tally above.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.

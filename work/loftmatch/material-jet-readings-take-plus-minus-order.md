@@ -54,3 +54,5 @@ material sign read separately in (plus, minus)? Or is the (plus, minus)
 order right, with the certificate taking it from the topology? The
 second answer is what the weighed design rejected for the
 description, since the description holds no topology.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.

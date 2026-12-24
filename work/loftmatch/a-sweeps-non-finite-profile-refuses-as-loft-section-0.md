@@ -78,3 +78,5 @@ a sweep wrapper or a `stations`-aware rendering of `LoftError` and its
 Python tags, a design question of its own.
 
 **2026-12-24 (tracker clean-up):** Since the 2026-11-30 widening this covers every refusal the shared engine produces for a sweep, with recourses of its own and Python tags, so M.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
