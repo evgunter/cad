@@ -2841,3 +2841,9 @@ step, that the dual has no such door at all.
 
 - The GREEN row on the sliding slab at 1e-6 never reached main and goes: BOXFINISH had its own, and PR 10876 closed it at 23:08Z. The count of 15 was wrong and no leaf is wrongly refused.
 - Briefs are written for the bound fork's last two units, check 4's envelope and the volume (`scalar/briefs` @ `b681667be72`). They start when the doors that they stand on do.
+
+## 2026-12-24 23:37Z: main read after the three merges
+
+- `geom-core`, `geom`, `geom-brep` and `topo` on main at `10a73c176ad`: 13,103 fast tests, all pass. The crates that stand on them run now.
+- **PR 10886** merged: the P1 row on upper bounds, the bound decision on its rows, and the log.
+- **Dispatched**: `scalar/check-4s-envelope-is-a-bound`, from the branch where `Held<T>` stands (`68f3278d2c0`). The P1 row's fault is held by a red row on `scalar/a-bound-answers-the-side-it-bounds` (`6503f01466c`): check 4 at the pair refuses, at a box of 1e-2, a pair that certifies at every member.
