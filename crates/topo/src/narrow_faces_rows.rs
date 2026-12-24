@@ -238,16 +238,23 @@ macro_rules! narrow_faces_at {
                     "{what}: a dip {w:e} over its base refuses naming a cap's edge along one \
                      side of the gap, in the band of the wall on the other: {whole:?}"
                 );
-                // Their distance is `w`: the lower end is it, to a hundredth.
-                let at_w = |lo: f64| zero < lo && lo <= k && (0.99 * w..=1.01 * w).contains(&lo);
+                // The dip's vertex stands `w` over the base's wall, to the
+                // rounding of a coordinate a centimetre out: the bracket
+                // holds it, and its lower end is it to a hundredth.
+                let at_w = |(lo, hi): (f64, f64)| {
+                    zero < lo
+                        && lo <= k
+                        && 0.99 * w <= lo
+                        && lo <= w + 1e-17
+                        && w - 1e-17 <= hi
+                };
                 let refused = match &alone {
-                    Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. }) => {
-                        at_w(*lo)
+                    Embedding::Refused(EngineRefusal::BandGap { separation, .. }) => {
+                        at_w(*separation)
                     }
                     Embedding::Refused(EngineRefusal::BracketBudget {
-                        separation: (lo, _),
-                        ..
-                    }) => at_w(*lo) && matches!(pose, Pose::Turned),
+                        separation, ..
+                    }) => at_w(*separation) && matches!(pose, Pose::Turned),
                     _ => false,
                 };
                 assert!(
@@ -284,8 +291,9 @@ macro_rules! narrow_faces_at {
 ///   first. **Turned, either is taken**: which one it is hangs on the last
 ///   bit of the walls' planes and of the cuts between two equal axes. It was
 ///   the second at both scalars until PR 9759 read a thin face's plane
-///   tighter, and at `f64` the first since. A certificate, a crossing or a
-///   lower end off their distance is red in every pose.
+///   tighter, and at `f64` the first since. A certificate, a crossing, a
+///   bracket that does not hold their distance or a lower end short of it by
+///   a hundredth is red in every pose.
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).

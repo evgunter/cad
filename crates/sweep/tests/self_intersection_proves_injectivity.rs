@@ -5546,10 +5546,7 @@ fn moved<T: Scalar>(b: &topo::AtRestBody<T>, m: &geom_core::Affine3<f64>) -> top
 
 /// [`moved`], its rows completed and not finished: for a body the finish
 /// refuses, whose question a row asks itself.
-fn moved_unfinished<T: Scalar>(
-    b: &topo::AtRestBody<T>,
-    m: &geom_core::Affine3<f64>,
-) -> topo::Body<T> {
+fn moved_unfinished<T: Scalar>(b: &Body<T>, m: &geom_core::Affine3<f64>) -> Body<T> {
     let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
     let turned = topo::transform_rigid(b, &rigid).expect("the body moves");
     topo::test_support::completed(turned, tol()).expect("the moved body's rows complete")
@@ -5573,6 +5570,26 @@ fn built<T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>> + Real>(
     match r {
         Ok(topo::BooleanResult::Body(b)) => b.body,
         other => panic!("the op builds: {other:?}"),
+    }
+}
+
+/// [`built`], or the body its at-rest gate refused for want of a certificate
+/// alone (`EmbeddingUncertified`), for a row that asks the question itself.
+/// Any other refusal fails the row.
+fn built_or_uncertified<T: Scalar>(
+    op: impl FnOnce() -> Result<topo::BooleanResult<T>, topo::BooleanError>,
+) -> Body<T> {
+    match topo::boolean::or_refused_body::<T, _>(op) {
+        Ok(r) => built(Ok(r)).into_body(),
+        Err((topo::BooleanError::ResultInvalid { findings }, Some(body)))
+            if findings
+                .as_slice()
+                .iter()
+                .all(|f| matches!(f, topo::ValidationError::EmbeddingUncertified { .. })) =>
+        {
+            body
+        }
+        Err((e, _)) => panic!("the op builds: {e:?}"),
     }
 }
 
@@ -6002,7 +6019,13 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
 /// other edge at the node is `x`'s circle in `z = 0` and the other's is its
 /// own section with that plane, so the walls share one ellipse there and
 /// their second is no edge.
-fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo::AtRestBody<T>)> {
+///
+/// Each is the operator's result whatever its at-rest gate says of its
+/// embedding ([`built_or_uncertified`]): the gate refuses one of them at
+/// `Interval`
+/// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`),
+/// which the row lists.
+fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, Body<T>)> {
     use geom_core::{Affine3, Vec3};
     let brick = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
         let at = |(a, b): (f64, f64)| (a * r, b * r);
@@ -6044,19 +6067,19 @@ fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo
     vec![
         (
             "the rod less the foot",
-            built(topo::subtract(&whole, &foot, tol())),
+            built_or_uncertified(|| topo::subtract(&whole, &foot, tol())),
         ),
         (
             "the half rod less the foot",
-            built(topo::subtract(&half, &foot, tol())),
+            built_or_uncertified(|| topo::subtract(&half, &foot, tol())),
         ),
         (
             "the mouth met with the rod",
-            built(topo::intersect(&mouth, &whole, tol())),
+            built_or_uncertified(|| topo::intersect(&mouth, &whole, tol())),
         ),
         (
             "the mouth met with the half rod",
-            built(topo::intersect(&mouth, &half, tol())),
+            built_or_uncertified(|| topo::intersect(&mouth, &half, tol())),
         ),
     ]
 }
@@ -6094,15 +6117,15 @@ fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
                 .map(|(pose, m)| {
                     (
                         format!("{grid}, {op}, {pose}"),
-                        in_pose(float.clone(), m.as_ref()),
-                        in_pose(twin.clone(), m.as_ref()),
+                        m.map_or_else(|| float.clone(), |m| moved_unfinished(&float, &m)),
+                        m.map_or_else(|| twin.clone(), |m| moved_unfinished(&twin, &m)),
                     )
                 })
                 .collect();
             poses.push((
                 format!("{grid}, {op}, mirrored across a generic plane"),
-                mirrored_generically(&float.clone().into_body()),
-                mirrored_generically(&twin.clone().into_body()),
+                mirrored_generically(&float),
+                mirrored_generically(&twin),
             ));
             for (what, float, twin) in poses {
                 assert_eq!(float.solids().count(), solids, "{what}: its solids");
@@ -9246,6 +9269,20 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             }
         }
         let rest = void_touching_plate::<T>();
+        // The subtraction finishes with the touch in its records. A turned
+        // copy carries none, so its finish refuses it for the crossing this
+        // row asks for, and each is asked unfinished.
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 0.7);
+        let refused = topo::finish(topo::Built::of(moved_unfinished(&rest, &turn)), tol())
+            .map(|_| ())
+            .expect_err("a turned copy's finish refuses");
+        assert!(
+            refused
+                .as_slice()
+                .iter()
+                .any(|f| matches!(f, topo::ValidationError::BoundaryMeetsItself { .. })),
+            "a turned copy's finish finds the crossing: {refused:?}"
+        );
         for axis in [
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
@@ -9255,9 +9292,6 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             for k in 1..12 {
                 let angle = f64::from(k) * core::f64::consts::PI / 12.0;
                 let turn = Affine3::rotation_about_axis(Point3::origin(), axis.normalize(), angle);
-                // The subtraction finishes with the touch in its records. A
-                // turned copy carries none, so its finish refuses it for the
-                // crossing this row asks for.
                 let c = class(&moved_unfinished(&rest, &turn), false);
                 assert_ne!(c, "embedded", "turned {k}π/12 about {axis:?}");
                 seen.insert(c);

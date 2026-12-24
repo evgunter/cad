@@ -67,6 +67,8 @@ Asked directly (f64, opt 1): the budget ends on a cap against the wall
 (`1v1`, a plane, and `3v1`, the spindle), after 222 s and 65,530 splits, of
 which 7,910 cell pairs certified. At 4,096 pairs it ends on the two caps
 (`1v1`, `2v1`) after 43 s. It was red at 1e-6 before the stall stop too.
+`work/embedgate/a-thin-lemon-at-bulge-0-002-spends-the-pair-budget-at-1e-6.md`
+is a sibling: another thin lemon that spends the pair budget at 1e-6.
 
 Not traced: whether the budget goes on the long side of a strip. The lemon
 is 0.089 m from tip to tip and 1e-4 m in greatest radius.

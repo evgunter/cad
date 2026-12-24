@@ -252,8 +252,6 @@ pub use nary::{
     NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
     nary_boolean_apart, nary_placed,
 };
-#[cfg(any(test, feature = "test-support"))]
-pub use ops::refused_face_kind;
 pub use ops::{
     BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, OperandKeys, PairTaken, Placed,
     PlacedBooleanError, SettleError, Settler, boolean_op_with, boolean_placed, intersect, subtract,
@@ -264,6 +262,8 @@ pub use ops::{
     CarriedMinted, StagePoints, arm_carried_minted, arm_output_stage_points, take_carried_minted,
     take_output_stage_points,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use ops::{or_refused_body, refused_face_kind};
 pub use overlap::{OverlapRefusal, OverlapUnread, overlap};
 pub(crate) use records::incident;
 pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};

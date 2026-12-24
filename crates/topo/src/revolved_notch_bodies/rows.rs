@@ -466,10 +466,8 @@ impl Reads {
 /// rows ask of it.
 fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static str, FaceKey>)> {
     let width = bands * band() / sine();
-    let complete = |mut body: Body<T>| {
-        crate::finish::complete_in_place(&mut body, tol()).expect("the notch completes");
-        body
-    };
+    let complete =
+        |body: Body<T>| crate::test_support::completed(body, tol()).expect("the notch completes");
     let mut bodies: Vec<_> = POSES
         .iter()
         .map(|pose| {
@@ -667,8 +665,7 @@ fn a_proved_crossing_outranks_a_refusal_the_asks_hold() {
     let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
     let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
     // Asked unfinished: its finish refuses the crossing this row asks for.
-    let mut body = built.body;
-    crate::finish::complete_in_place(&mut body, tol()).expect("the notch completes");
+    let body = crate::test_support::completed(built.body, tol()).expect("the notch completes");
     let of = crate::geometric(&body, tol()).expect("tier 3 passes the notch");
     let (verdict, asked) = crate::clearance::ask_stand_in::counting(|| {
         crate::clearance::ask_stand_in::refusing(|| ask_of(&of, &built.faces, &[]))
