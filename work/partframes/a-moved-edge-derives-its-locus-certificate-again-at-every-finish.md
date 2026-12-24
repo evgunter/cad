@@ -1,7 +1,7 @@
 ---
 id: a-moved-edge-derives-its-locus-certificate-again-at-every-finish
 kind: issue
-title: A move drops an edge's locus certificate, so every finish of a body holding a moved edge derives limbs 2-3 again
+title: "A moved or remapped edge's locus certificate keeps a support no later read accepts, so every finish derives its limbs again"
 status: open
 opened: 2026-11-24
 priority: P2
@@ -37,3 +37,17 @@ motion it is two enclosures of one curve compared. Not measured: how
 much of a finish's check 2 time it is. A carry would move the
 certificate's support with the map, or key the read on "the same support
 up to this isometry" rather than on values. (gather-carries lane)
+
+## Merged from a-remapped-edge-keeps-a-locus-certificate-over-its-pair-in-the-old-order
+
+### Finding
+
+`EdgeCurve::try_with_remapped_surfaces` (`crates/geom-brep/src/certify.rs`, near line 3789) carries the edge's locus certificate verbatim (`locus: self.locus.clone()`). The description's pair is re-sorted under the new keys there (`CurveSelector::try_remapped`, `SurfacePair::try_map`). A locus certificate's support holds its two surfaces in the order check 6 read them, and that order is part of the support: `LocusCertificate::reads` (`crates/geom-brep/src/locus_certificate.rs`) compares `[h1, h2]` with `[s1, s2]` in order, and its doc says so.
+
+So where a remap swaps the order of an `Intersection`'s pair, the edge keeps a certificate that no later read accepts. Every re-certification at rest (`recertify_stated`, which hands `self.locus` in as kept) derives the limbs again, and the stored certificate stays as it was.
+
+Measured by BOXFINISH's copy-out comparison (`topo::copy_out`, branch `boxfinish/body-scalar-map`): `corner_table`'s node 183, curves `26v17` and `31v19`. Each stores a locus over `[plane z = -1, plane y = 2.5]`, while its description's pair, sorted, reads `[plane y = 2.5, plane z = -1]`. A copy that derives the locus for the edge as it stands holds the other order. Across the dual corpus, 3590 per-edge locus differences of this kind and others (a locus kept from a certification before a move) separate a plain body from its own re-earned copy.
+
+What to decide: drop the locus at a remap that reverses the pair (the next read derives it, as it does today), or carry it only where the order is kept.
+
+`EdgeCurve::carried` clones the certificate now, locus included, rather than writing `locus: None` (2026-12-24). The locus still holds the support it was derived over, so a moved edge's next read derives it again, as this row says.

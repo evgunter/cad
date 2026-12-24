@@ -2,8 +2,9 @@
 id: a-lofted-lens-blade-row-fails-in-a-release-build-and-no-row-holds-it
 kind: issue
 title: sweep's lofted lens blade row fails in a release build at 671265c43b, and no open row names it
-status: open
+status: closed
 opened: 2026-12-15
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [9312]
@@ -41,3 +42,7 @@ fails at its bit pin, `a_lofted_lens_blade_certifies_its_sign.rs:171`,
 `volume_pad` bits `4517295967773305516` against `4517295967774266710`
 (`0.034605955568629186 ± 9.929642616849739e-7`, stop `Met`). The sign
 and the bracket assertions above it pass. Not run at that branch's base.
+
+## Closed (2026-12-24, tracker clean-up): merged into `platform-dependent-test-pins-from-std-transcendentals-in-fixtures`
+
+PR 9849 (`91bc87c1d`, 2026-12-23) re-took the row's pad pin on main. The two reds here came from other builds and were not re-run against today's pins, so nothing shows that they are gone. The fixture places its stations with std's `sin_cos` and `powf`, which is the survivor's class, and this row's own closing rule sends the evidence there.

@@ -13,7 +13,10 @@ use geom::Surface;
 use geom_brep::props::{PropsCheck, PropsError};
 use geom_core::{Band, Point3, Tol};
 use sweep::test_support::{finished, loft_prism, lofted_cylinder};
-use topo::{AtRestBody, BooleanError, BooleanResult, MassPropsError, SolidContainment};
+use topo::{
+    AtRestBody, BooleanError, BooleanResult, MassPropsError, Settle, SettleVerdict,
+    SolidContainment, Stop,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -84,17 +87,55 @@ fn sides(what: &str, body: &AtRestBody<f64>, points: &[([f64; 3], SolidContainme
     }
 }
 
+/// **A claim on `body`'s volume answers**: it holds with room round
+/// `volume`, fails well past it, and at `volume` itself is undetermined,
+/// by at least the ε thickness of the ringed body's own `area` and not
+/// much more.
+fn claims_answer(what: &str, body: &AtRestBody<f64>, volume: f64) {
+    let name = geom_core::test_support::StandIn::Reading.erased();
+    let claim = |settle: Settle<f64>| {
+        let within = settle.within(topo::test_support::pinned_budget());
+        topo::mass_properties(body, tol(), within).map(|m| m.stop)
+    };
+    let (lo, hi) = (volume - 1e-3, volume + 1e-3);
+    let at_most = |bound: f64| Settle::AtMost {
+        bound,
+        tolerance: 0.0,
+        name,
+    };
+    let holds = |yes: bool| Ok(Stop::Settled(SettleVerdict::Holds(yes)));
+    assert_eq!(
+        claim(Settle::Contains { lo, hi, name }),
+        holds(true),
+        "{what}"
+    );
+    assert_eq!(claim(at_most(lo)), holds(false), "{what}");
+    let area = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("the body measures")
+        .enclosure
+        .surface_area;
+    let thick = tol().eps() * area;
+    match claim(at_most(volume)) {
+        Err(MassPropsError::Undetermined { change, .. }) => assert!(
+            (thick..1.2 * thick).contains(&change),
+            "{what}: a move changes it by {change:e}, against {thick:e}"
+        ),
+        other => panic!("{what}: a claim at the volume itself: {other:?}"),
+    }
+}
+
 const IN: SolidContainment = SolidContainment::In;
 const OUT: SolidContainment = SolidContainment::Out;
 
 /// **A pocket in the loft prism's flat wall, and the pocketed prism an
 /// operand again**: a second pocket beside the first leaves two rings on
-/// the wall, and a peg standing in the pocket leaves its one. A brick
-/// across the ring cuts the ring's own edges, and the volume refuses by
-/// name (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`).
+/// the wall, a peg standing in the pocket leaves its one, and a pocket
+/// across the first one's rim cuts the ring's own edges, each part's image
+/// a stretch of the edge's own.
 ///
-/// Red against: a trimmed lane that reads one loop, and one whose sum
-/// takes no ring off or takes it off twice.
+/// Red against: a trimmed lane that reads one loop; one whose sum takes
+/// no ring off or takes it off twice; one that refuses a ring's image over
+/// part of its curve.
 #[test]
 fn a_pocketed_flat_wall_is_measured_meshed_and_cut_again() {
     let prism = finished("the loft prism", loft_prism(tol()), tol());
@@ -119,6 +160,7 @@ fn a_pocketed_flat_wall_is_measured_meshed_and_cut_again() {
             ([0.4, 0.9, 1.0], IN),
         ],
     );
+    claims_answer("prism ∖ brick", &less, 9.0 - 0.0625);
     held(
         "a second pocket",
         topo::subtract(&less, &brick((0.4, 0.6), (0.8, 1.2), (0.8, 1.2)), tol()),
@@ -133,14 +175,12 @@ fn a_pocketed_flat_wall_is_measured_meshed_and_cut_again() {
         9.0 - 0.0625 + 0.2 * 0.75 * 0.2,
         None,
     );
-    let across = topo::subtract(&less, &brick((0.1, 0.4), (0.9, 1.1), (0.9, 1.1)), tol());
-    let refusal = format!(
-        "{:?}",
-        across.expect_err("the ring's cut edges are not read")
-    );
-    assert!(
-        refusal.contains("VolumeUncomputable") && refusal.contains("not its own knot domain"),
-        "{refusal}"
+    held(
+        "a pocket across the first one's rim",
+        topo::subtract(&less, &brick((0.1, 0.4), (0.9, 1.1), (0.9, 1.1)), tol()),
+        1,
+        9.0 - 0.0625 - 0.15 * 0.1 * 0.2,
+        None,
     );
 }
 

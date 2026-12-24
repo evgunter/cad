@@ -283,7 +283,7 @@ pub use fate::{SubstitutedFace, UncutFace};
 // join's own predicate.
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
     is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
@@ -328,8 +328,8 @@ pub use crate::solid_contain::{
 pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
 pub use carrier_pair::{
     PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
-    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
-    seated_planes_over_ball,
+    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, held_pair_decided,
+    seated_pair_decided, seated_planes_over_ball,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
@@ -429,7 +429,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether an edge's faces part one way from an end of the edge where they meet flush"
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
-            R::RowRegular => "whether a spline face leaves its edge in some direction all along it",
+            R::RowRegular => "whether a face leaves its edge in some direction all along it",
             R::RowWay | R::RowSpan => return None,
         });
     }
@@ -505,6 +505,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Order | R::Apart => CrossingDecision::Order.subject(),
             R::EndReach => CrossingDecision::OnEdge.subject(),
             R::BracketScalarOrder => return None,
+            // A meter, as `EndRunRead::Budget` is: no decision to name.
+            R::EndOwed => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -7388,6 +7390,10 @@ impl BooleanError {
                 "the class of faces the operation's one-carrier verdicts glue, read whole \
                  across its operands: {refusal}"
             ),
+            Self::JoinDesync { what } if at.is_none_or(|at| at.is_file()) => {
+                write!(f, "two bodies could not be joined into one: {what}")?;
+                geom_brep::recourse::defect_ended(f, at)
+            }
             Self::JoinDesync { what } => write!(
                 f,
                 "A/B lockstep invariant violated: {what} (kernel bug or corrupt \
@@ -7422,11 +7428,11 @@ impl BooleanError {
                 if let Some(cause) = cause {
                     write!(f, " ({})", crate::merge_faces::refusal_payload(cause))?;
                 }
-                write!(
-                    f,
-                    ". {}",
-                    crate::merge_faces::undescribed_ending(cause.as_deref(), *fitted)
-                )
+                f.write_str(&crate::merge_faces::undescribed_ending(
+                    cause.as_deref(),
+                    *fitted,
+                    at,
+                ))
             }
             Self::MixedSeam {
                 stations: Some(stations),
@@ -7645,7 +7651,7 @@ impl BooleanError {
                     f,
                     "an edge on the line from {from} to {to}, where two or more of the \
                      result's edges lie, bounds material the check cannot read: {}",
-                    why.sentence_on_line()
+                    why.sentence_on_line(at)
                 ),
             },
         }
@@ -7958,7 +7964,7 @@ pub fn sweep_records(
         b.vertices().count(),
         b.edges().count(),
     ];
-    Ok((acc.finish().0, sizes))
+    Ok((acc.finish()?.0, sizes))
 }
 
 /// **The boolean pipeline through its join**, undeclared and realized:
@@ -8200,7 +8206,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         planes.clear();
     }
     let charts = acc.take_charts();
-    let (mut contacts, mut pending) = acc.finish();
+    let (mut contacts, mut pending) = acc.finish()?;
     let mut glued = Vec::with_capacity(declared.verified.touches.len());
     for touch in &declared.verified.touches {
         let k = reduce::pend(
@@ -10786,7 +10792,10 @@ pub fn rim_door(
             // outside the carrier inventory (`glue::decided_glue`).
             if !matches!(
                 carrier_pair::carrier_pair_decided(a, fa, b, fb, band),
-                Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+                Ok(Ok(PairVerdict::Apart(_)
+                    | PairVerdict::TwoKinds
+                    | PairVerdict::NoOneRecord(_)
+                    | PairVerdict::NetsUndecided(_)))
                     | Err(PairUnread::OutsideInventory)
             ) {
                 continue;
@@ -11163,9 +11172,12 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     let bad = |operand, what| BooleanError::InvalidInput { operand, what };
     // THE C8 boundary, stated once: a declared face must sit on a
     // carrier the classification's certified ladder describes, its
-    // `INVENTORY`. Kinds outside it refuse typed at this door; undeclared touching
-    // refuses forever at the classification frontiers — the door only
-    // widens what a VERIFIED declaration can unlock. Per-class
+    // `INVENTORY`, or be one of two spline faces declared one carrier,
+    // which the face-pair door reads on their nets and refuses where they
+    // do not settle it (`contact_verify`). Kinds outside it refuse typed
+    // at this door; undeclared touching refuses forever at the
+    // classification frontiers — the door only widens what a VERIFIED
+    // declaration can unlock. Per-class
     // geometric admission (the `Tangent` witness lane) is
     // `verify_glued_contacts`' half of the door.
     //
@@ -11176,12 +11188,13 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     // can never be covered there either.
     // A declared face key is the caller's input, so a stale one refuses
     // typed; every later read of it is proven.
-    let inventory_face = |body: &Body<T>, f: FaceKey, operand| -> Result<(), BooleanError> {
-        let surface = body
-            .face(f)
-            .map(|f| f.expect_described())
-            .ok_or_else(|| bad(operand, "declared face key does not resolve"))?;
-        if geom_brep::carrier_eq::in_inventory(surface.kind()) {
+    let kind_of = |body: &Body<T>, f: FaceKey, operand| {
+        body.face(f)
+            .map(|f| f.expect_described().kind())
+            .ok_or_else(|| bad(operand, "declared face key does not resolve"))
+    };
+    let inventory_face = |kind, operand, glued_splines| -> Result<(), BooleanError> {
+        if geom_brep::carrier_eq::in_inventory(kind) || glued_splines {
             Ok(())
         } else {
             Err(bad(operand, geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY))
@@ -11203,8 +11216,11 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
                 "one face pair is declared twice under different contact classes",
             ));
         }
-        inventory_face(a, fa, Operand::A)?;
-        inventory_face(b, fb, Operand::B)?;
+        let kinds = (kind_of(a, fa, Operand::A)?, kind_of(b, fb, Operand::B)?);
+        let glued_splines =
+            class.is_one_carrier() && kinds == (geom::SurfaceKind::Nurbs, geom::SurfaceKind::Nurbs);
+        inventory_face(kinds.0, Operand::A, glued_splines)?;
+        inventory_face(kinds.1, Operand::B, glued_splines)?;
     }
     validate_carried(a, &decls.records_a, Operand::A)?;
     validate_carried(b, &decls.records_b, Operand::B)

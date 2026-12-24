@@ -2,7 +2,8 @@
 id: a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image
 kind: issue
 title: A moved fitted cap's plane x fit edges span a sub-range of their sections, which the trimmed lane refuses (QuadratureUnsupported), so its volume is not taken
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-10-09
 priority: P0
 refs: [a-moved-fitted-faces-corners-have-no-root-on-a-derived-spline-section, a-fitted-face-trimmed-by-a-section-has-no-volume-rule]
@@ -40,7 +41,8 @@ the window refusal the same fit reaches when only a side moves.
 **A second producer** (SHELL's NURBS × NURBS section unit, 2026-10-10):
 the shelled twisted loft, `topo::shell(twisted_loft(0.3), 0.05)` at
 `CAD_TOLERANCE_EPS=1e-6`, with its top rims certified (on a scratch
-build, `work/isotail/a-moved-lofts-top-rim-refuses-its-at-rest-certificate.md`),
+build, `work/isotail/a-moved-lofts-top-rim-refuses-its-at-rest-certificate.md`, since
+fixed on main),
 builds every edge and corner and stops at tier 3 with this refusal:
 `NotValid { VolumeUncomputable { face: FaceKey(9v1), source:
 QuadratureUnsupported { "a General trim image whose carrier interval is
@@ -87,16 +89,18 @@ finishing at `4(1 + d)` the same way. The other producers named above
 (the twisted loft's NURBS × NURBS section, `split_cache`'s carried
 `General` rows) are not level rows and are untouched.
 
-## A live witness: a pocket cut across a pocket's rim (SECTARMS, 2026-12-24)
+## Closed
 
-`sweep`'s `a_body_with_a_ringed_spline_face_is_usable`,
-`a_pocketed_flat_wall_is_measured_meshed_and_cut_again`: the loft prism
-less a brick in the middle of its flat wall, less a second brick across the
-first pocket's rim. The second cut splits an edge of the ring, each part
-keeps the ring edge's own `General` image over a sub-range, and the result
-refuses `VolumeUncomputable { QuadratureUnsupported }` with this row's
-words. Every face there is flat or a brick's, and the row pins the
-refusal, so it goes red when the lane reads a sub-range. The pose is two
-ordinary pockets, one across the other's edge, on a lofted wall, so this is
-a normal verb refused on normal geometry: P0 by the bands in
-`work/README.md`.
+The lane splits a stored image at its edge's ends, in certification
+arithmetic, and subdivides the part between
+(`geom-brep/src/props/quad/trimmed.rs`, `TrimPiece::over`). The moved
+curved cap and the split `General` seam measure
+(`encl_curved_loft_shell::a_moved_curved_fitted_cap_builds_where_its_fit_certifies`,
+`split_edge_fitted_rows::the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range`).
+The twisted loft's shell was not run again. A part of an image whose weights
+vary still refuses, by name: no mint makes a rational `General` image.
+
+A boolean that cuts a ring's own edge builds by it: the loft prism less a
+brick in the middle of its flat wall, less a second across the first
+pocket's rim, holds its closed form (`sweep`'s
+`a_pocketed_flat_wall_is_measured_meshed_and_cut_again`).

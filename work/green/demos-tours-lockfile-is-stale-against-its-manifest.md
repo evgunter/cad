@@ -1,11 +1,11 @@
 ---
 id: demos-tours-lockfile-is-stale-against-its-manifest
 kind: issue
-title: demos/tour/Cargo.lock is stale against its manifest: any build of the tour rewrites it, and cargo --locked refuses
+title: ci.yml builds the excluded roots without `--locked`, so a stale lockfile drifts unseen
 status: open
 opened: 2026-11-22
-priority: P2
-cost: C
+priority: P3
+cost: E
 ---
 
 
@@ -56,3 +56,5 @@ committed lock on main already carries). What let them drift is as
 above and is not fixed there: `ci.yml`'s tools step runs plain
 `cargo test` in each root, with no `--locked`, so the runner rewrites
 the lock silently and nothing goes red.
+
+2026-12-24 (tracker clean-up): P2 → P3. The locks are regenerated; what is left is the guard, `--locked` in `ci.yml`, which still has none.
