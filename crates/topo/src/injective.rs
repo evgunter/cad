@@ -3165,6 +3165,11 @@ fn parts(
     ) == Some(Sign::Positive)
 }
 
+fn run_parts(rates: impl IntoIterator<Item = Interval>, psi: &Psi, extent: Option<Lever<Interval>>, band: Band) -> bool {
+    if std::env::var_os("NOLEVER").is_some() { return certified_lo(rates.into_iter().fold(at(0.0), |a, b| a + b)) > 0.0 && psi.lipschitz().is_some_and(|l| certified_lo(l) > 0.0); }
+    parts(rates, psi, extent, band)
+}
+
 /// **How a presented face curves off a separator across its zero**, at
 /// second order: `(ψ∘Φ)_ww / (|∇ψ|·|Φ_w|²)` over the whole rectangle,
 /// `w` the axis across the zero side or curve, a relative curvature
@@ -15916,6 +15921,7 @@ fn reading_in(
                 }
                 return Some(Reading::Walls(w, wo));
             }
+            if straight && !parallel(o) && reads_curve(s, e, band) && std::env::var_os("EXMER").is_some_and(|x| x == "2") { return Some(Reading::Curve); }
             return (straight && parallel(o)).then_some(Reading::Wall(w));
         }
         if !reads_curve(s, e, band) {
@@ -16003,6 +16009,7 @@ fn reading_in(
             Surface::Sphere { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => Reflex::OneRun,
+            Surface::Torus { .. } if curve.wall().is_some() && std::env::var_os("EXMER").is_some() => Reflex::Unread,
             Surface::Nurbs(_) if straight || curve.is_enclosed_only() => Reflex::Unread,
             _ => return None,
         };
@@ -24299,7 +24306,7 @@ fn first_order(
                 let on = p.row().and_then(|c| edges_on_its_surface(sep, c));
                 sign_on(&psi, on.as_ref(), p, None, band).filter(|read| match read {
                     Departs::Clear(_) => true,
-                    Departs::At(_, rate) => parts([*rate], &psi, extent, band),
+                    Departs::At(_, rate) => run_parts([*rate], &psi, extent, band),
                 })
             };
             // Its first reading, or a corner's second, up to the vertex.
@@ -24920,7 +24927,7 @@ fn read_apart(
             // One face is more than the band off the separator and the
             // other on its far side.
             (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
-            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band),
+            (Departs::At(_, ra), Departs::At(_, rb)) => run_parts([ra, rb], &psi, extent, band),
         },
         _ => false,
     }
@@ -27804,7 +27811,7 @@ fn signed(
 ) -> Option<Sign> {
     match sign_on(psi, on, p, against, band)? {
         Departs::Clear(s) => Some(s),
-        Departs::At(s, rate) => parts([rate], psi, extent, band).then_some(s),
+        Departs::At(s, rate) => run_parts([rate], psi, extent, band).then_some(s),
     }
 }
 
@@ -82512,6 +82519,24 @@ fn tlr_trace(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band, faces: (&Fac
     let d = |a: (f64, f64)| (a.1 - a.0).log2().round();
     if matches!(got, Outcome::Certified { .. }) { return }
     let (arm, shared) = match got { Outcome::Split { arm, shared, .. } => (format!("{arm:?}"), *shared), o => (format!("END {o:?}"), SharedCell::Face(x.face)) };
+    let mut extra = String::new();
+    if std::env::var_os("WHY").is_some() {
+        let classes: Vec<_> = near.side(false).iter().filter_map(|&i| x.boundary.edges.get(i)).map(|e| (e.key, class_of(x, e.key))).collect();
+        let extent = extent_of(x, y, near);
+        extra += &format!("classes {classes:?} extent {:?}", extent.as_ref().map(|e| e.length()));
+        let (qx, qy) = (Poses::of(faces.0), Poses::of(faces.1));
+        let (px, py) = (present(x, &near.side(false), &near.vertices, band, &qx), present(y, &near.side(true), &near.vertices, band, &qy));
+        for (sep, other) in [(x, &py), (y, &px)] {
+            let (Some(psi), Ok(other)) = (signing_carrier(true, sep, band), other) else { extra += " | no psi/other"; continue };
+            for p in other.pieces() {
+                let on = p.row().and_then(|c| edges_on_its_surface(sep, c));
+                let z = match &p.zero { Zero::Curve(_, c) => format!("run_zero {} on {:?}", c.run_zero(&psi, band), on.is_some()), _ => "-".into() };
+                let so = match sign_on(&psi, on.as_ref(), p, None, band) { None => "None".to_owned(), Some(Departs::Clear(s)) => format!("Clear {s:?}"), Some(Departs::At(s, r)) => format!("At {s:?} {r:?} parts {}", parts([r], &psi, extent, band)) };
+                extra += &format!(" | sep {:?} {z} sign {so} x {:?} y {:?}", sep.face, p.x, p.y);
+            }
+        }
+    }
+    println!("{extra}");
     println!("CELL w({},{})({},{}) near {:?}/{:?} {arm} {shared:?} || {} || {} @@ {:?} {:?} {:?} {:?}", d(x.u), d(x.v), d(y.u), d(y.v), near.edges.iter().map(|&(i, _)| x.boundary.edges[i].key).collect::<Vec<_>>(), near.vertices, show(x, false, faces.0), show(y, true, faces.1), x.u, x.v, y.u, y.v);
 }
 
