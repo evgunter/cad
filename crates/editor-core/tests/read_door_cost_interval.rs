@@ -104,8 +104,10 @@ fn read_door_cost() {
 
 /// A plate of `holes` round holes in a row of unit cells, extruded, each
 /// hole's radius and centre a parameter of its own and the depth one more,
-/// each `± half`: `3 · holes + 1` moving parameters.
-fn many_parameter_plate(holes: usize, half: f64) -> ProfileDoc {
+/// each `± half`: `3 · holes + 1` moving parameters. `chained`, a hole's
+/// `x` is the one before it's and its own parameter more, so the last
+/// hole's reaches every hole's.
+fn many_parameter_plate(holes: usize, half: f64, chained: bool) -> ProfileDoc {
     let mut doc = ProfileDoc::empty_derived("many-parameter-plate", Tol::witness());
     let name = |n: &str, i: usize| VarName::new(&format!("{n}_{i}")).expect("a legal name");
     let mut declare = |n: VarName, value: f64| {
@@ -126,17 +128,24 @@ fn many_parameter_plate(holes: usize, half: f64) -> ProfileDoc {
     declare(name("depth", 0), 0.5);
     for i in 0..holes {
         declare(name("r", i), 0.25);
-        declare(name("x", i), f64::from(u32::try_from(i).unwrap()) + 0.5);
+        let at = f64::from(u32::try_from(i).unwrap()) + 0.5;
+        declare(name("x", i), if chained && i > 0 { 1.0 } else { at });
         declare(name("y", i), 0.5);
     }
     let p = |n: &str, i: usize| Formula::named(name(n, i), Dimension::Length);
+    let x = |i: usize| {
+        let from = if chained { 0 } else { i };
+        (from..i).rev().fold(p("x", i), |sum, j| {
+            Formula::add(sum, p("x", j)).expect("two lengths")
+        })
+    };
     let w = f64::from(u32::try_from(holes).unwrap());
     let mut loops = vec![
         LoopProgram::polygon([(0.0, 0.0), (w, 0.0), (w, 1.0), (0.0, 1.0)])
             .expect("finite plate corners"),
     ];
     loops.extend((0..holes).map(|i| LoopProgram::Circle {
-        centre: [p("x", i), p("y", i)],
+        centre: [x(i), p("y", i)],
         radius: p("r", i),
     }));
     let (doc, prof) = insert(
@@ -158,13 +167,25 @@ fn many_parameter_plate(holes: usize, half: f64) -> ProfileDoc {
 }
 
 /// **The door's cost against the number of moving parameters**: the
-/// plate with 4, 16 and 64 of them, one leaf each, timed, with the door's
-/// asks and walked nodes in one evaluation over it.
+/// plate with 4, 16 and 64 of them, each hole on its own three and then
+/// chained, one leaf each, timed, with the door's asks and walked nodes in
+/// one evaluation over it.
+///
+/// Walked nodes, unchained: 6,513, 22,067 and 83,987 where every read of a
+/// moving value's ends asks the door, 3,308, 13,572 and 54,628 where a sign
+/// alone does; chained, 22,079 and 84,367 against 13,584 and 55,008. The
+/// asks are signs and are as many either way (12, 60, 252).
 #[test]
 #[ignore = "instrument: prints the drive's time by moving parameters"]
 fn read_door_many_parameters() {
-    for holes in [1_usize, 5, 21] {
-        let doc = many_parameter_plate(holes, 1.0e-3);
+    for (holes, chained) in [
+        (1_usize, false),
+        (5, false),
+        (21, false),
+        (5, true),
+        (21, true),
+    ] {
+        let doc = many_parameter_plate(holes, 1.0e-3, chained);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let n = 3 * holes + 1;
         let opts = editor_core::EvalOptions {
@@ -190,7 +211,7 @@ fn read_door_many_parameters() {
             geom_core::sym::read_counts().expect("inside a session")
         })
         .0;
-        println!("PARAMS {n}: one evaluation over the leaf: {counts:?}");
+        println!("PARAMS {n}, chained {chained}: one evaluation over the leaf: {counts:?}");
         for run in 0..3 {
             let t0 = std::time::Instant::now();
             let v = drive(
@@ -206,8 +227,7 @@ fn read_door_many_parameters() {
             )
             .expect("the document's nominal builds");
             println!(
-                "PARAMS {}: run {run}: certified {} refused {} in {:.3} s",
-                3 * holes + 1,
+                "PARAMS {n}, chained {chained}: run {run}: certified {} refused {} in {:.3} s",
                 v.certified().len(),
                 v.refused().len(),
                 t0.elapsed().as_secs_f64()
