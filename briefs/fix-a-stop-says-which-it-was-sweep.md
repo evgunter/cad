@@ -21,7 +21,7 @@ A tracker line for what would mend it, P3: a point of the face's surface where t
 
 **3.** An in-band `ReachSpent` leaves `band_reach` at once, so a later face at its floor is not asked, and the word depends on the order of the faces. Taking it through `Unclear` could let a request build, which is an answer moved: not here. The docs of the variant and of `Unclear` say it, and the tracker row gets a line.
 
-**4.** `told` keeps the open mark of any edge, even where the least depth came from an edge that is settled. By the rule above: a settled edge that refuses is what refuses. `prism_inside` stops at the first edge that fails, so it cannot know of a later floor; leave it, and say so.
+**4.** `told` keeps the open mark of any edge, even where the least depth came from an edge that is settled. By the rule above: a settled edge that refuses is what refuses. `prism_inside` stops at the first edge that fails, so it cannot know of a later floor; leave it, and say so. The review's addendum (at the end of its file) goes through your sites by that rule and finds the others right; it also tells a ring or curved edge, whose floor refuses, from a straight line, whose floor does not refuse by itself. Put that distinction in the doc.
 
 **5.** Lines that no row holds. Write rows for the ones that change a word on a body you have: `either` dropping the second walk's cap, `told` not recording one, the other band's call site. For the rest (the grid checks, the poisoned key, the three collectors) one line in the body and one on the tracker row.
 

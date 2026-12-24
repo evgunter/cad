@@ -104,3 +104,24 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7. **Matters most: the first.**
 - `Floor` still able to hold a budget is disclosed, and acceptable.
 - The unpinned collectors are disclosed with nothing scheduled. They owe rows or a tracker line.
 - Silent: the slowdown, and the misses past exact contact.
+
+PR 10835, addendum: the sites judged by the corrected rule
+
+Your correction reached me after I had sent the report. The rule used here: the floor where what stands at it refuses whatever the rest would say, else the cap. This is by reading only, with nothing new run. **The verdict stays APPROVE-WITH-FIXES, and no site follows the short rule wrongly**, except possibly one path in `prism_inside`.
+
+| Site | A floor there refuses whatever the rest says? | Judgement |
+|---|---|---|
+| `Least` / `done` (one clearance walk) | Yes: one uncleared cell at its floor leaves that walk uncertified | floor is right |
+| `metered`, `either` (space and sheet) | No: the other walk may still certify the face | says the cap, right |
+| `inside_bound` | Yes: every cell must certify | floor is right |
+| `curve_in_core`, certifying | Yes, for that edge's own reading | floor is right |
+| `curve_in_core`, tightening | Yes: the shallowest piece sets the depth, and it has settled | right |
+| The readings of one face in `band_reach` | No: any one may certify it | says the cap, right |
+| `Unclear::bound`, between faces | Yes: every face must be clear | floor is right |
+| `range.rs`, `halves` | Yes: at the grid no deeper search halves it | floor is right |
+
+**This amends finding 4 (`prism_inside`), where I wrote "the floor should win".** That is too short in the same way:
+- **A ring edge or a curved edge at its floor** refuses that reading whatever the others say. If a capped edge is walked first, the cap is told, and it should be the floor. The finding stands here.
+- **A straight line at its floor** does not refuse by itself, because it is still taken if both its ends are certified by other edges. The `pending` loop returns the first uncertified line's stop. So a line at its floor can be told as the floor while another line, stopped by its cap, might with more pieces have certified the missing end. There the cap is right. I know of no body for either case (likely). If you count this under the short rule, list it as yours.
+
+**Claim 4** now reads: falsified by finding 2 (floors not found) and by finding 4 as amended. Finding 3 is unchanged: a later face at its floor refuses the request whatever the in-band face would say, so the early `ReachSpent` tells the wrong stop there.
