@@ -2626,3 +2626,9 @@ says whether it met its floor or its cap, at the sites that unit 4's sweep left.
 part T (`topo`) waits for PR 10765 and the spline face's reader, which are in the same
 files. Letter M, tier SINGLE, each a PR of its own. PR 10796 merged 19:29Z (the pin, and
 the log).
+
+## 2026-12-24 19:32Z: PR 10797 (the easy owed re-entries) is frozen for its review
+
+At `a5690341a93`: single, full, brief `briefs/review-the-easy-owed-re-entries.md`. 22
+marks retired. The fast sets of the crates that it touches had not run whole when it was
+frozen: the lane runs them beside the review, and what they find goes into the fix pass.
