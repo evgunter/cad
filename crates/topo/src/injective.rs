@@ -44015,7 +44015,7 @@ mod presentation_rows {
             )
             .expect("the section's ellipse");
             let mut rim = harmonic_rim(n, ends, harmonic([1.0, p], 1.0, (a, 0.0, 0.0)), t);
-            rim.arc = Some((ellipse, (iv0(t.0), iv0(t.1))));
+            rim.arc = Some(RunEdge::new(ellipse, (iv0(t.0), iv0(t.1))));
             rim
         };
         let major = 1.25_f64.sqrt();
