@@ -89,8 +89,11 @@ Every production site under `crates/topo/src/boolean` that raises a
 `BooleanError::Escalated` was read (about 110), before any was
 converted. Converted since: `zip.rs`, `insert.rs`,
 `ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
-`slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs`, `fan.rs`, and of
-`reduce.rs` its vertex-face readings. Until
+`slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs`, `fan.rs` and
+`reduce.rs`, which is all of the group below. In `reduce.rs`,
+`ConeNappeRead` has no map yet: `Placed::NappeGap` carries it typed, and
+`span_verdict` asks `ConeRoots` or `ArcConeRoots` by whether the edge is
+curved, as the lane's other root refusals do (step 4). Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -101,7 +104,8 @@ escalation to raise it. These become `?` through a total map from the
 enum to the question, with no lower change: `factored_crossing.rs`
 (`FactoredCrossingRead`), `fan.rs` (`FanRead`), `fate.rs` (`FateRead`),
 `insert.rs` (`InsertRead`), `join.rs`'s distance and winding readings
-(`GermJoinRead`), `node.rs` (`NodeRead`), `reduce.rs` (`ReduceRead`),
+(`GermJoinRead`), `node.rs` (`NodeRead`), `reduce.rs` (`VertexFaceRead`,
+`TouchSheetsRead`, `JunctionRead`),
 `sectors.rs` (`SectorPairRead`), `slit.rs` (`SlitRead`), `vtxfac.rs`
 (`VertexGlueRead`), `zip.rs` (`ZipRead`), `ops/interior_cuts.rs`
 (`InteriorCutRead`).
@@ -117,7 +121,7 @@ one raise each states its question in full until then: `Period::decide`'s
 `FootRefusal::Heading` carries the typed one.
 
 **2. One variant, two questions**: each is split before its enum can map.
-- `ReduceRead::VertexFaceSide`: `VertexOnFace`, `VertexOnCurvedFace` and
+- `reduce.rs`'s vertex-face side: `VertexOnFace`, `VertexOnCurvedFace` and
   `VertexOnCoveredFace`. Split: `VertexFaceRead::{Plane, Curved, Covered}`,
   chosen where the arm is.
 - `FanRead::Parallel`: `CornerCrossing` for two unglued planes, otherwise
