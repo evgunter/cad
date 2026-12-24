@@ -5,10 +5,11 @@
 //! The rows stand on spline edges of both solids, where nothing else
 //! could order the germs. They reduce a box stacked on a box, or a drum on
 //! a drum, whose rims' germs run along edges of both, and restate those
-//! edges on splines of the same points before the join
-//! ([`super::super::on_splines`]): the reduction reads no spline edge
-//! lying in the face glued under it. The curved arcs' rows are `sweep`'s
-//! (`germs_along_a_spline_edge`).
+//! edges on splines of the same points between the reduction and the join
+//! ([`super::super::on_splines`]), so that the join alone reads them. The
+//! curved arcs' rows are `sweep`'s (`germs_along_a_spline_edge`), and a
+//! union of solids with such edges is
+//! `one_run_rows::two_solids_unite_along_the_spline_edges_they_share`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

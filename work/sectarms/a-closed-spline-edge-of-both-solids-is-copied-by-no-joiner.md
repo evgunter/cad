@@ -19,10 +19,12 @@ edge. `join::site_cell` asks `chord_join::copies_closed_edge` whether the
 joiner can copy it, which takes a circle or an ellipse, and the join
 refuses `JoinError::SingleSiteSectionLoop`.
 
-No operand is known to reach this: with an open spline edge the sectors
-refuse first, at the edge's bend in the face glued under it
-(`geom_brep::ConicBendRead::Bend`), and a closed one was not tried. It is pinned
-on restated edges by
+No operand is known to reach this. Open spline edges of two solids do
+reach the join, and unite
+(`one_run_rows::two_solids_unite_along_the_spline_edges_they_share`). Two
+stacked drums, each one wall and one closed rim, refuse before the join
+with their rims on circles as with them on splines. It is pinned on edges
+restated after the reduction by
 `join_ends_rows::a_closed_spline_edge_is_a_one_site_loop`.
 
 ## What it needs

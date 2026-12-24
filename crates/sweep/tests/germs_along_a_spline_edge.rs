@@ -1,10 +1,10 @@
 //! **The join along spline edges of both solids leaves what it leaves
 //! along the circles they lie on.** Two round prisms stand one on the
 //! other with their arcs in common, and the join's germs run along those
-//! arcs. No operand reaches the join with a spline there (the reduction
-//! reads no spline edge lying in the face glued under it), so the arcs are restated on rational splines of
-//! the same points before the join
-//! (`topo::test_support::boolean_join_on_splines`).
+//! arcs. The arcs are restated on rational splines of the same points
+//! between the reduction and the join
+//! (`topo::test_support::boolean_join_on_splines`), so that the join alone
+//! reads them, and the prisms' level walls need no merging.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 

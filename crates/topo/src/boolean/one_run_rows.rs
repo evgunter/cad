@@ -2,7 +2,7 @@
 //! run** ([`super::one_run`]), on the curves alone: splines and their
 //! copies run back, a spline that crosses itself, and ellipses. Each row
 //! holds its answer in both orders. And [`super::one_segment`] on two
-//! solids' edges, which asks it.
+//! solids' edges, which asks it, and the solids' union.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -230,6 +230,87 @@ fn two_solids_spline_edges_are_one_segment_where_they_are_one_run() {
                     edge,
                     closed: false,
                 }) if edge == ea
+            ),
+            "{got:?}"
+        );
+    }
+}
+
+/// **Two solids unite along the spline edges they share**: a triangular
+/// prism and a leaning one on it, the rim between them on splines of one
+/// pace, in either order. No wall is level with another, so every edge
+/// stays. The union is the one along lines, but that the rim's edges are
+/// splines, and holds both volumes. With the lower rim at another pace the
+/// two are not read as one curve, and the union refuses.
+///
+/// Red where [`one_segment`] refuses a pair [`one_run`] reads as one, and
+/// where the join has no germ at the edge's other end.
+#[test]
+fn two_solids_unite_along_the_spline_edges_they_share() {
+    use crate::test_support_fixtures as fixtures;
+    let tol = Tol::witness();
+    let solid = |(z, lean): (f64, f64), skew: Option<f64>| {
+        let mut body = crate::Body::<f64>::new();
+        let map = |x: f64, y: f64, z: f64| {
+            Point3::new(x + lean * (z - 1.0), y + 0.5 * lean * (z - 1.0), z)
+        };
+        let corners = [(0.0, 0.0), (3.0, 0.0), (0.0, 4.0)];
+        let faces = fixtures::FaceGeometry::Certified;
+        fixtures::prism_ops(&mut body, &corners, (z, z + 1.0), map, faces, tol);
+        fixtures::describe_as_intersections(&mut body, tol);
+        if let Some(skew) = skew {
+            let level = |v| {
+                let at = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                (at.z - 1.0).abs() < 1e-9
+            };
+            let rim: Vec<_> = body
+                .edges()
+                .map(|(e, _)| e)
+                .filter(|&e| {
+                    let (p, q) = body.edge_vertices(e).unwrap();
+                    level(p) && level(q)
+                })
+                .collect();
+            assert_eq!(rim.len(), 3);
+            restate(&mut body, &rim, skew, tol);
+        }
+        crate::test_support::finished("a prism", body, tol)
+    };
+    let of = |skews: Option<[f64; 2]>| {
+        [((0.0, 0.0), 0), ((1.0, 0.3), 1)].map(|(at, k)| solid(at, skews.map(|s| s[k])))
+    };
+    for (skews, splines) in [(None, 0), (Some([1.0, 1.0]), 3)] {
+        let [below, above] = of(skews);
+        for (order, a, b) in [("ab", &below, &above), ("ba", &above, &below)] {
+            let what = format!("{skews:?} {order}");
+            let one = match crate::union(a, b, tol) {
+                Ok(crate::BooleanResult::Body(one)) => one.body,
+                other => panic!("{what}: {other:?}"),
+            };
+            assert_eq!(
+                (one.faces().count(), one.edges().count()),
+                (8, 15),
+                "{what}"
+            );
+            let on_splines = one
+                .edges()
+                .map(|(e, _)| one.proven_edge(e).certified().unwrap())
+                .filter(|e| matches!(e.carrier(), Curve3::Nurbs(_)))
+                .count();
+            assert_eq!(on_splines, splines, "{what}");
+            let resolution = crate::test_support::pinned_resolution(tol);
+            let read = crate::mass_properties(&one, tol, resolution).unwrap();
+            let volume = read.enclosure.volume;
+            assert!((volume - 12.0).abs() < 1e-9, "{what}: {volume}");
+        }
+    }
+    let [below, above] = of(Some([30.0, 1.0]));
+    for (a, b) in [(&below, &above), (&above, &below)] {
+        let got = crate::union(a, b, tol);
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::GermEdgeCarrierUnsupported { closed: false, .. })
             ),
             "{got:?}"
         );
