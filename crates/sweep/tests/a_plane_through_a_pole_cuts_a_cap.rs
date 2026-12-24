@@ -104,7 +104,7 @@ fn a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap() {
                     matches!(
                         &rest,
                         Err(topo::BooleanError::ResultInvalid { findings })
-                            if format!("{findings:?}").contains("props_sphere_loop_cusp")
+                            if format!("{findings:?}").contains(geom_brep::SphereFaceRead::LoopCusp.key())
                     ),
                     "{what}: the face left with a zero-angle corner at the rim refuses its \
                      measure, got {rest:?}"
@@ -190,7 +190,7 @@ fn the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds() {
             .escalations
             .iter()
             .map(geom_core::scope::Escalation::predicate)
-            .filter(|p| p.starts_with("pcurve_singular_turn"))
+            .filter(|p| p.starts_with(topo::PcurveJointRead::SingularTurn.key()))
             .collect();
         assert!(
             refused.is_empty(),
@@ -199,7 +199,10 @@ fn the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds() {
         let on_mark = read
             .verdicts
             .iter()
-            .filter(|v| v.predicate == "pcurve_singular_turn" && v.sign == geom_core::Sign::Zero)
+            .filter(|v| {
+                v.predicate == topo::PcurveJointRead::SingularTurn.key()
+                    && v.sign == geom_core::Sign::Zero
+            })
             .count();
         assert!(on_mark > 0, "a turn at the pole reads its gap on the mark");
     }

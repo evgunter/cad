@@ -140,9 +140,9 @@
 //! recourse (two-tolerance, D4 ¶1 addendum). And the must-carry rule
 //! over every contact edge at the description pass (`attach_contact`,
 //! through [`geom_brep::must_carry_over_edge`]):
-//! **`tangent_second_order`** at the certification schedule's seven
+//! **`geom_brep::WedgeRead::SecondOrder`** at the certification schedule's seven
 //! interior stations, each first gated by the first-order wedge
-//! (`dihedral_wedge` behind its `dihedral_arm`) —
+//! (`geom_brep::WedgeRead::Wedge` behind its `geom_brep::WedgeRead::Arm`) —
 //! jet-determinate stores the intrinsic tangency, under-determined the
 //! conventional chart image, in-band refuses [`BlendError::Escalated`]
 //! at the link, and a transverse station refuses

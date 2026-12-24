@@ -82,7 +82,7 @@ fn overlapping_balls_union_through_their_tilted_section() {
 /// reading's ball cull hands an in-band gap on rather than deciding it,
 /// and the circle × sphere pose's extreme rung, whose residual is the
 /// same exact quantity, escalates at the edge and the sphere, so the
-/// name on the refusal is the pose's (`curve_face_pose_extreme`).
+/// name on the refusal is the pose's (`geom_brep::EdgeFacePose::Extreme`).
 #[test]
 fn in_band_clearance_escalates_through_the_funnel() {
     let tol = Tol::witness().get();
@@ -95,7 +95,7 @@ fn in_band_clearance_escalates_through_the_funnel() {
         BooleanError::CurvedPierceEscalated { diag, .. } => {
             assert_eq!(
                 diag.predicate,
-                Some("curve_face_pose_extreme"),
+                Some(geom_brep::EdgeFacePose::Extreme.erased()),
                 "the escalation names the pose's extreme: {diag:?}"
             );
         }

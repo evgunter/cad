@@ -1247,7 +1247,7 @@ fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
 /// - Its top `0.2ε` above puts the exact curve about `2ε` inside, within
 ///   the band of the rim but not within ε: the rim and that curve do not
 ///   read apart, and both unions refuse typed as that coincidence
-///   (`ssi_boundary_side_coincidence`), never `JoinDesync`.
+///   (`geom_brep::BoundaryRead::SideCoincidence`), never `JoinDesync`.
 /// - Its top `0.1ε` below builds no row in band either. The seam
 ///   ruling's end reads ON the face, so it is the end's meeting, read by
 ///   the vertex's own distance (DL5.2), though the ruling continued past
@@ -1262,7 +1262,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
     for (k, refusal) in [
         (-0.05, None),
         (0.05, None),
-        (0.2, Some("ssi_boundary_side_coincidence")),
+        (0.2, Some(geom_brep::BoundaryRead::SideCoincidence.key())),
         (-0.1, None),
     ] {
         let dz = k * eps;

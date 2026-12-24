@@ -31,6 +31,20 @@ use super::{CensusSubject, CensusUnsupportedCause, FaceContainment, ValidationEr
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 
+geom_core::decisions! {
+    /// Whether two curved faces touch at a point.
+    pub enum PointTouchRead {
+        /// The two part at second order.
+        Kappa,
+        /// The two are at one point.
+        Gap,
+        /// The point stands off the sphere's centre.
+        Centre,
+        /// Two spheres' radii differ.
+        Radii,
+    }
+}
+
 /// A face carrier these lanes read.
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<T: Real> {
@@ -194,13 +208,15 @@ fn separates<T: Decide>(
     errors: &mut Vec<ValidationError>,
 ) -> Option<bool> {
     match geom_core::k_stats::decide_nonzero(
-        "pm_census_point_kappa",
+        PointTouchRead::Kappa,
         Margin::sagitta(kappa, arm),
         band,
     ) {
         Ok(sign) => Some(sign == geom_core::NonzeroSign::Positive),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.push(ValidationError::CensusEscalated {
+                cause: cause.erased(),
+            });
             None
         }
     }
@@ -232,7 +248,7 @@ fn coincident<T: Decide>(
     errors: &mut Vec<ValidationError>,
 ) -> Option<Touch<T>> {
     Some(
-        match decided_as("pm_census_point_gap", Margin::of(gap - reach), band, errors)? {
+        match decided_as(PointTouchRead::Gap, Margin::of(gap - reach), band, errors)? {
             Sign::Zero => Touch::At(at),
             _ => Touch::Apart,
         },
@@ -250,7 +266,7 @@ fn on_sphere<T: Decide>(
     let toward = Toward::of(c, r, foot);
     // The touch point is on the sphere along `c → foot`, so a foot at
     // the centre (the carrier through it) crosses.
-    if decided_as("pm_census_point_centre", Margin::of(toward.d), band, errors)? != Sign::Positive {
+    if decided_as(PointTouchRead::Centre, Margin::of(toward.d), band, errors)? != Sign::Positive {
         return Some(Touch::Apart);
     }
     let touch = coincident(toward.d, r, toward.at(), band, errors)?;
@@ -268,16 +284,11 @@ fn sphere_sphere<T: Decide>(
 ) -> Option<Touch<T>> {
     let outside = Outside::of((c1, r1), (c2, r2));
     let (u, dist) = (outside.u, outside.dist);
-    if decided_as("pm_census_point_centre", Margin::of(dist), band, errors)? != Sign::Positive {
+    if decided_as(PointTouchRead::Centre, Margin::of(dist), band, errors)? != Sign::Positive {
         return Some(Touch::Apart);
     }
     let small = r1.min(r2);
-    match decided_as(
-        "pm_census_point_gap",
-        Margin::of(outside.gap()),
-        band,
-        errors,
-    )? {
+    match decided_as(PointTouchRead::Gap, Margin::of(outside.gap()), band, errors)? {
         Sign::Zero => {
             return nondegenerate(
                 Touch::At(outside.at()),
@@ -292,7 +303,7 @@ fn sphere_sphere<T: Decide>(
     }
     let big = r1.max(r2);
     // The point is on the big sphere away from the small one's centre.
-    let (cb, out) = match decided_as("pm_census_point_radii", Margin::of(r1 - r2), band, errors)? {
+    let (cb, out) = match decided_as(PointTouchRead::Radii, Margin::of(r1 - r2), band, errors)? {
         Sign::Positive => (c1, u),
         Sign::Negative => (c2, -u),
         Sign::Zero => return Some(Touch::Apart),
@@ -753,13 +764,15 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
         Some(false) => unreachable!("census: sin²φ is never definitely negative"),
     }
     let gap = match geom_core::k_stats::decide_reported(
-        "pm_census_point_gap",
+        PointTouchRead::Gap,
         Margin::of(skew.gap()),
         band,
     ) {
         Ok(gap) => gap,
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.push(ValidationError::CensusEscalated {
+                cause: cause.erased(),
+            });
             return SkewRead::Point(Read::Pushed);
         }
     };

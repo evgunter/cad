@@ -466,7 +466,7 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
 /// **Whether two edges meeting at a point cross there at first order**
 /// ([`meeting_of`]): the sine of their tangents' angle at their
 /// parameters, levered by the shorter edge's extent, is decided against
-/// the band (`pm_census_ee_meeting_transversal`). `Some(true)` where it
+/// the band (`CensusRead::EdgesMeetingTransversal`). `Some(true)` where it
 /// clears the band, `Some(false)` where it is zero (tangent), `None`
 /// where it escalates or a tangent does not read.
 ///
@@ -481,7 +481,7 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
 /// the lean not counted (`tied_vertex::read_meeting`).
 ///
 /// Two lines that meet at one point are read apart by the census's
-/// reading already (`pm_census_ee_parallel`), so the pair reads `true`
+/// reading already ([`super::CensusRead::EdgesParallel`]), so the pair reads `true`
 /// without a second decision. A curved edge can meet another tangent
 /// to it, the two faces then parting only to second order: the question
 /// reads that only held to how the two edges part, which the tie then
@@ -510,7 +510,7 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
     }
     let mut escalated = Vec::new();
     super::gap_is_zero_as(
-        "pm_census_ee_meeting_transversal",
+        super::CensusRead::EdgesMeetingTransversal,
         Margin::levered(da.cross(db).norm(), xa.min(xb)),
         band,
         &mut escalated,
@@ -591,7 +591,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         for &(name, p) in &named {
             let gap = Margin::of((p - line.p0).dot(line.dir.get()) - bound.s);
             let mut cause = Vec::new();
-            match super::signed_is_zero_as("pm_census_span_gap", gap, band, &mut cause) {
+            match super::signed_is_zero_as(super::CensusRead::SpanGap, gap, band, &mut cause) {
                 Some(true) => here.push(name),
                 Some(false) => {}
                 None => open.push((name, cause)),
@@ -970,7 +970,10 @@ fn cut_at_a_slits_end<T: crate::props::AtRestPolicy>(
         let [Some(at), Some(x), Some(y)] = places else {
             return Ok(false);
         };
-        let side = |end: T| super::decide("pm_census_span_gap", Margin::of(end - at), band);
+        let side = |end: T| {
+            super::decide(super::CensusRead::SpanGap, Margin::of(end - at), band)
+                .map_err(geom_core::decision::Escalation::erased)
+        };
         if !matches!(
             (side(x)?, side(y)?),
             (Sign::Positive, Sign::Positive) | (Sign::Negative, Sign::Negative)
@@ -1018,7 +1021,7 @@ enum Stretches {
 ///
 /// The ends are named by records. Only their order along `e` is read, the
 /// gap between two of them decided as two cuts along an edge are
-/// (`pm_census_span_gap`).
+/// ([`super::CensusRead::SpanGap`]).
 ///
 /// # Errors
 ///
@@ -1041,7 +1044,12 @@ fn lie_beside<T: crate::props::AtRestPolicy>(
     };
     // Which way the second lies from the first along the edge.
     let from = |(_, s): (TiePoint, T), (_, t): (TiePoint, T)| {
-        super::decide("pm_census_span_gap", geom_core::Margin::of(t - s), band)
+        super::decide(
+            super::CensusRead::SpanGap,
+            geom_core::Margin::of(t - s),
+            band,
+        )
+        .map_err(geom_core::decision::Escalation::erased)
     };
     let in_order = |v, w| {
         Ok::<_, Indeterminate>(match from(v, w)? {
@@ -1821,7 +1829,7 @@ mod overlap_rows {
                         matches!(
                             found[..],
                             [ValidationError::CensusEscalated { cause }]
-                                if cause.predicate == Some("pm_census_span_gap")
+                                if cause.predicate == Some(super::super::CensusRead::SpanGap.key())
                         ),
                         "the pick's own decision: {found:?}"
                     );
