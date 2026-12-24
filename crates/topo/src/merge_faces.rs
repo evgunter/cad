@@ -3043,6 +3043,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         records: [&crate::entity::Face; 2],
         band: Band,
     ) -> Result<Option<Continuation<T>>, ContinuationUnread> {
+        self.count_spline_pair(faces, records, band);
         if let Some(one_key) = Continuation::one_key(records) {
             return Ok(one_key);
         }
@@ -3054,6 +3055,56 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(ContinuationUnread::Extent(side.of(faces)))
             }
+        }
+    }
+
+    /// Prints each neighbouring pair with a spline in it once a process.
+    fn count_spline_pair(
+        &self,
+        [f1, f2]: [FaceKey; 2],
+        records: [&crate::entity::Face; 2],
+        band: Band,
+    ) {
+        let kind = |r: &crate::entity::Face| self.get_surface(r.surface).ok().map(|s| s.kind());
+        let kinds = records.map(kind);
+        let spline = Some(geom::SurfaceKind::Nurbs);
+        if !kinds.contains(&spline) {
+            return;
+        }
+        let said = if Continuation::one_key(records).is_some() {
+            "one-key".to_owned()
+        } else if kinds != [spline; 2] {
+            format!("beside {kinds:?}")
+        } else {
+            let read = geom_core::k_stats::detached(|| {
+                crate::boolean::carrier_pair_decided(self, f1, self, f2, band)
+            });
+            match read.0 {
+                Ok(Ok(crate::boolean::PairVerdict::One(_))) => "one".to_owned(),
+                Ok(Ok(crate::boolean::PairVerdict::NoOneRecord(_))) => "none".to_owned(),
+                Ok(Ok(crate::boolean::PairVerdict::NetsUndecided(why))) => {
+                    let why = format!("{why:?}");
+                    format!("UNDECIDED {}", why.chars().take(120).collect::<String>())
+                }
+                _ => "other".to_owned(),
+            }
+        };
+        let ends = |f| {
+            let mut at: Vec<String> = self
+                .proven_face(f)
+                .boundary()
+                .filter_map(|m| crate::readback::vertex_point(self, m.vertex()).ok())
+                .map(|p| format!("{:.6?}", p))
+                .collect();
+            at.sort();
+            at.join(";")
+        };
+        static SEEN: std::sync::Mutex<std::collections::BTreeSet<String>> =
+            std::sync::Mutex::new(std::collections::BTreeSet::new());
+        let key = format!("{said} {} | {}", ends(f1), ends(f2));
+        if SEEN.lock().is_ok_and(|mut seen| seen.insert(key)) {
+            let name = std::thread::current().name().unwrap_or("?").to_owned();
+            eprintln!("SPLINEPAIR\t{name}\t{said}\t{}", self.faces().count());
         }
     }
 

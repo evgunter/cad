@@ -239,7 +239,7 @@ pub fn one_surface<T: Decide>(
     let Some((margin, charts_agree)) = zero else {
         let open = read.iter().find_map(|(r, _)| r.as_ref().err());
         return Err(match (open, read.first()) {
-            (Some(open), _) => NetsUndecided::InBand(open.clone().erased()),
+            (Some(open), _) => NetsUndecided::InBand(open.erased()),
             (None, Some((Ok(past), _))) => NetsUndecided::Past(*past),
             (None, _) => NetsUndecided::NoBasis,
         });
