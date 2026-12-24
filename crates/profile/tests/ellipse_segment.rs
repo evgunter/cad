@@ -570,6 +570,8 @@ fn a_sound_arc_is_never_called_inconsistent() {
                 panic!("{check:?} of a sound arc: {ellipse:?}")
             }
             Err(ProfileError::EllipseBelowSceneResolution { .. }) => unresolved += 1,
+            // A fact's own reading in the band.
+            Err(ProfileError::Escalated { .. }) => {}
             Ok(_) => read += 1,
             Err(e) => panic!("{e:?} of a sound arc and its chord: {ellipse:?}"),
         }

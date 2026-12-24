@@ -285,6 +285,31 @@ fn a_clearance_in_the_band_is_undecided() {
     }
 }
 
+/// **A crossing that was decided answers, whatever else was not**: a line
+/// that crosses the ellipse and stops in the band past its far side crosses
+/// it, and one that stops there from outside is undecided.
+#[test]
+fn a_decided_crossing_outranks_an_end_in_the_band() {
+    let far = 2.0 + in_the_gap();
+    let from = |x: f64| {
+        RawLoop::new([
+            (p(x, 0.0), Segment::Line),
+            (p(far, 0.0), Segment::Line),
+            (p(far + 1.0, 5.0), Segment::Line),
+            (p(x, 5.0), Segment::Line),
+        ])
+    };
+    for (lane, got) in numeric_lanes(&[whole(host()), from(-3.0)]) {
+        assert_eq!(said(&got), Some(Say::Crossing), "{lane}: {got:?}");
+    }
+    for (lane, got) in numeric_lanes(&[whole(host()), from(4.0)]) {
+        assert!(
+            matches!(got, Err(ProfileError::MeetingUndecided { .. })),
+            "{lane}: {got:?}"
+        );
+    }
+}
+
 /// A flower's meridian with its belly stretched along the axis by
 /// `factor`: a disc line, a neck cone where there is one, the belly, a
 /// pucker cone, a lip line and the axis close.
