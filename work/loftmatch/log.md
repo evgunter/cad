@@ -34,3 +34,5 @@ UX's slate.
 circle to a hexagon to a square whose counts agree and whose body is
 refused at rest. Met while following 9820's refusals to a body; not
 reproduced apart from that lane's own test.
+
+- 2026-12-23 — (survey session, on request in chat) `a-loft-between-a-rectangle-and-a-circle-refuses` went P0.

@@ -826,7 +826,7 @@ fn a_torus_face_refuses_a_ring_off_it_or_inside_another() {
 
 /// **The same at the certified scalar.** Two windows apart on the torus
 /// face were refused here once (`CycleSideUndecided`,
-/// `bool_torus_region_component` over `[-1.38, 2.37]`): a meridian leg
+/// `topo::TorusRegionRead::Component` over `[-1.38, 2.37]`): a meridian leg
 /// from one window's corner has a root at its own start on the plane of
 /// the other's parallel, and the torus door unwound it onto the branch of
 /// a whole turn about `π`, whose cut that root straddles
@@ -922,7 +922,7 @@ fn a_torus_cycle_missing_a_joint_element_is_not_read_as_contractible() {
 /// window's meridian line off the window, which the uncut door places in
 /// the face. A parallel leg from a point on a meridian edge's plane meets
 /// that edge at its own start, and the leg is a whole turn, endless, so
-/// its start is no end of it (`region::landings`): at `Interval` the
+/// its start is no end of it (`region::meetings`): at `Interval` the
 /// meeting is no cut's hull.
 fn windows_on_an_azimuth_grid<T: Scalar>(scalar: &str) {
     let at_f64 = donut::<f64>();

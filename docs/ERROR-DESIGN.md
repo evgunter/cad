@@ -77,12 +77,14 @@ the nominal, in its dimension, and a bounded form contains the nominal.
 **`Measure { primitive }` reads the bodies its references name and
 defines one quantity**, whose kind is the primitive's: `distance` and
 `gap` a length, `angle` an angle, `solids` a count. *Not built:* a
-measurement of a mass property. It is an ordinary step, so it is
-persisted, named, cached and evaluated at every scalar as any step is,
-and a reference that stops resolving is diagnosed. A side channel for
-queries would need all of that again. Arithmetic on measurements is a
-definition over their outputs (VR4). The output is observed: only an
-assertion reads it, directly or through a definition (DESIGN D10).
+measurement of a mass property
+(`work/atrest/a-mass-property-cannot-be-measured-in-a-document.md`). It
+is an ordinary step, so it is persisted, named, cached and evaluated at
+every scalar as any step is, and a reference that stops resolving is
+diagnosed. A side channel for queries would need all of that again.
+Arithmetic on measurements is a definition over their outputs (VR4). The
+output is observed: only an assertion reads it, directly or through a
+definition (DESIGN D10).
 
 **A clearance is a requirement, not a measurement.** An assertion bounds
 `clearance(a, b)` from below, from above, or both, and no node holds the
@@ -104,7 +106,7 @@ value, so arithmetic over one cannot be written.
 - **A violated clearance carries no depth.** Whether two bodies overlap
   is the census's question, and the signed quantity is `Gap`.
 - **It is pairwise.** *Not built:* a selection that means "everything
-  but this".
+  but this" (`work/select/no-selection-means-everything-but-this.md`).
 
 **A parallelism that a measure consumes is levered by the operands'
 extent, with no floor.** The verdict is used as "constant separation
@@ -174,7 +176,8 @@ which is a rule of the kernel, held by a test.
 - **A leaf that decides the other way is refused mass, never analyzed**
   (`FlipCrossing`, naming the decision). A change of topology under
   tolerance is usually the defect being looked for. *Not built:*
-  enumerating the far side's branches.
+  enumerating the far side's branches
+  (`work/doctail/the-far-side-of-a-flip-is-refused-and-not-enumerated.md`).
 - **A leaf whose record of decisions differs from the witness's, though
   none came out the other way**, is a kernel defect. It refuses as
   `Parted` while a cause of one is known and open.
@@ -218,8 +221,8 @@ asked: is the body's boundary free of self-intersection, and is
 - **`Holds`**: certified over the whole leaf and all pairs of cells.
 - **`Violated`**: at one parameter point and one pair of points, decided
   at `f64`.
-- **`Refused`**: a sliver or a spent budget. `d − c` is a margin like
-  any other.
+- **`Refused`**: a sliver or a spent budget. For a clearance the sliver
+  is on the violating side alone (DESIGN `[verdicts.bound]`).
 
 Leaves are subdivided in parameters, and inside each the faces are
 subdivided in their own domains, candidate pairs coming from interval
@@ -301,8 +304,11 @@ loses exactly its uses. It prunes nothing, and its advisory entries say
 
 An assertion is a requirement recorded in the document, versioned with
 it, as a test suite is. A value and its bound are scalar variables of
-one dimension. **It checks and never places**, so a failing one is a
-report and stops no build.
+one dimension. How a length is held against its bound is DESIGN
+`[verdicts.bound]`. A claim on a volume also states its tolerance, a
+third variable of that dimension (DESIGN `[tolerance.measure]`). **It
+checks and never places**, so a failing one is a report and stops no
+build.
 
 What is derived is cached under the content it was read from: the
 recipe, the box, ε and K.

@@ -241,6 +241,10 @@ pole above, are scheduled on
 
 ## Two faces of one sphere read as one chart (2026-12-14, `embedwalk/lune-meridian`)
 
+**Corrected 2026-12-22 (PR 9774):** the reading is asked of two faces that
+wear one surface record (one `SurfaceKey`, in one body). It no longer
+compares the carriers' values, as the next paragraph says it does.
+
 Arm (2) is built, narrowed to a sphere. `clearance::one_sphere` reads a
 pair of cells of two distinct faces whose carriers are one sphere as
 values (one frame, one radius, bit for bit) through their one chart

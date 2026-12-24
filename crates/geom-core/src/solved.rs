@@ -16,7 +16,7 @@
 //! hands on ([`Reach`]) is the enclosure's: its length along, the band's
 //! zero across. The value leaves with that bound ([`Admitted`]), so a
 //! reader that decides where the value stands decides for every
-//! candidate ([`decide_reaching`], [`Reach::bands`]) and not for the one
+//! candidate ([`decide_reaching`]) and not for the one
 //! drawn. What it does not hold: that the residual measures the
 //! candidate's point (a residual that ignores its argument admits
 //! anything inside the enclosure), that the enclosure is one its search
@@ -41,7 +41,8 @@
 //! use geom_core::{Band, Dual64, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: Dual64| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: Dual64| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -50,7 +51,8 @@
 //! use geom_core::{Band, Dual, Interval, Margin, Slots, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: Dual<Interval, Slots<Interval, 4>>| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: Dual<Interval, Slots<Interval, 4>>| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -59,7 +61,8 @@
 //! use geom_core::{Band, DualInterval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: DualInterval| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: DualInterval| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -71,11 +74,12 @@
 //! use geom_core::{Band, Interval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = decide_admit("row", 0.5, &held, band, |t: f64| Checked {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = decide_admit(Read::Row, 0.5, &held, band, |t: f64| Checked {
 //!     residual: Margin::of(t),
 //!     witness: (),
 //! });
-//! let _ = decide_admit("row", 0.5, &held, band, |t: Interval| Checked {
+//! let _ = decide_admit(Read::Row, 0.5, &held, band, |t: Interval| Checked {
 //!     residual: Margin::of(t),
 //!     witness: (),
 //! });
@@ -88,13 +92,10 @@
 //! admits the net, and hands back the net with what that check bounded.
 //!
 //! [`decide_admit`] is the entry of a number, and a value is never
-//! admitted with no bound on its other candidates. It is spelled
-//! `decide_*` so the predicate censuses read the row each caller hands it
-//! as decided, as they read any funnel's
-//! (`test_utils::source::predicate_census`).
+//! admitted with no bound on its other candidates.
 
 use crate::decision::Names;
-use crate::predicate::{Band, BandError, Decide, Decided, Indeterminate, Margin, Sign};
+use crate::predicate::{Band, Decide, Decided, Indeterminate, Margin, Sign};
 use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
@@ -144,30 +145,6 @@ impl Reach {
     #[must_use]
     pub const fn along(self) -> f64 {
         self.along
-    }
-
-    /// **The bands a reading taken at the admitted point is decided
-    /// against, for a reader that takes a band and not a margin**: under
-    /// the first a length decided past the band is past `band` at every
-    /// candidate's point, a length moving by at most [`Self::along`]
-    /// between them; under the second a length decided zero is zero at
-    /// every candidate's too. The second is `None` where the reach is
-    /// not inside the band's zero: no zero reading there is every
-    /// candidate's.
-    ///
-    /// # Errors
-    ///
-    /// [`Band::new`]'s, for a reach that takes the escalation past the
-    /// finite range.
-    pub fn bands(self, band: Band) -> Result<(Band, Option<Band>), BandError> {
-        let escalate = band.escalate() + self.along;
-        let clear = Band::new(band.zero(), escalate)?;
-        let on = if self.along < band.zero() {
-            Some(Band::new(band.zero() - self.along, escalate)?)
-        } else {
-            None
-        };
-        Ok((clear, on))
     }
 }
 
@@ -341,8 +318,8 @@ pub enum Unadmitted {
     /// The candidate lies outside the enclosure its search proved: it is
     /// no candidate of this root, whatever its residual reads.
     Outside {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
         /// The parameters the enclosure holds ([`Encloses::over`]).
@@ -350,8 +327,8 @@ pub enum Unadmitted {
     },
     /// The candidate's residual (`row`) read definitely past the band.
     Off {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
     },
@@ -361,8 +338,8 @@ pub enum Unadmitted {
     /// The enclosure gave no finite, ordered bound: no reader could
     /// decide for every candidate it holds.
     Unbounded {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
     },
@@ -392,7 +369,7 @@ pub fn decide_admit<T: Certifies, W>(
     band: Band,
     check: impl FnOnce(T) -> Checked<T, W>,
 ) -> Result<(Admitted<T>, W), Unadmitted> {
-    let key = row.predicate().name();
+    let key = row.predicate();
     let over = enclosure.over();
     let along = enclosure.length();
     // NaN ends or length, ends out of order, or a negative length bound

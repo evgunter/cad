@@ -46,9 +46,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crate::display::DisplayView;
 use crate::frame::{Message, Retold, Subject};
 use crate::generation::Generation;
+use crate::nodes::PickedName;
 use crate::pickindex::{PatchNameFault, PickError, PickIndex};
 use crate::session::FaceSelection;
-use crate::tree::PickedName;
 
 /// What the viewport should do about the GPU id query this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -271,7 +271,7 @@ pub enum IdAnswer {
     /// a corrupt readback. That holds only while the view in hand is
     /// the one the picture was drawn under, which a refused rebuild
     /// breaks
-    /// (`work/vnews/the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under.md`).
+    /// (`work/chrome/the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under.md`).
     Hidden {
         /// The id the id buffer read back.
         id: u32,
@@ -280,7 +280,7 @@ pub enum IdAnswer {
 
 impl Say for IdAnswer {
     /// Each arm in the words of the layer that raised it: a name in
-    /// its words ([`Speaker::name`]), a refused id in the index's
+    /// its words ([`pncad::document::SiteSpeaker::name`]), a refused id in the index's
     /// ([`PatchNameFault`]), and a hidden part's id as the picture's own
     /// fact, since the index does name it. The id is `id N` in every
     /// arm that carries one, because it is one `u32` read out of the id
@@ -295,14 +295,14 @@ impl Say for IdAnswer {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for IdAnswer {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -394,14 +394,14 @@ impl Say for Disagreement {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for Disagreement {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -432,7 +432,10 @@ fn cursor_notice(news: &impl Say, landed: (&Doc<ProfileProgram>, &Evaluation<f64
     let (doc, evaluation) = landed;
     Message::new(
         Subject::Cursor,
-        crate::tree::said(&Said(news, Speaker::of(doc).within(evaluation)).sentence()),
+        crate::nodes::said_in(
+            doc,
+            &Said(news, Speaker::of(doc).within(evaluation)).sentence(),
+        ),
         Retold::Again,
     )
 }
@@ -481,14 +484,14 @@ impl Say for IdNews {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for IdNews {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -507,7 +510,7 @@ impl IdNews {
     /// notices into one line under one subject. So the line wears
     /// `Document`, and [`crate::frame::cursor_status`]'s expiry of the
     /// cursor's subject does not reach it
-    /// (`work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`).
+    /// (`work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`).
     /// A [`IdNews::NoReadback`] beside a ray answer is retired with its
     /// query.
     pub fn notice(&self, landed: (&Doc<ProfileProgram>, &Evaluation<f64>)) -> Message {
@@ -594,7 +597,7 @@ impl IdNews {
 /// `display` is the view the picture and the ray were both drawn and
 /// asked under, while the view in hand is the one the picture was drawn
 /// under
-/// (`work/vnews/the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under.md`
+/// (`work/chrome/the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under.md`
 /// is where it is not). Neither AGREES with any ray answer. Agreement
 /// is a shared face, and these have none, so silence here would claim
 /// an agreement nobody can check. Nor is either said anywhere else.

@@ -221,6 +221,7 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
                     spent: 0,
                     next_cost: 0,
                     removable: 0.0,
+                    held: None,
                 })
             }
         },
@@ -580,8 +581,9 @@ mod tests {
     use super::super::net::RVec3;
     use super::*;
     use crate::props::quad::test_target::{CALIBRATING_FACE_WORK, met, patch, to_target};
-    use geom_core::Bounds;
+
     use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
 
     /// The patch lane on the flat unit square at z = 1: `S = (u, v, 1)`
     /// has `f = S·(S_u×S_v) = 1` and `|S_u×S_v| = 1`, so flux = area

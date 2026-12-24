@@ -606,8 +606,8 @@ jobs:
     # that says so, below). The env block is topo-scalpel's too, since both
     # restore `nightly-opt2` (scripts/gates/build-default-env-agrees.sh).
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "2"
       CARGO_PROFILE_TEST_OPT_LEVEL: "2"
@@ -778,8 +778,8 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 45
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "2"
       CARGO_PROFILE_TEST_OPT_LEVEL: "2"
@@ -991,8 +991,8 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 150
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
@@ -1332,14 +1332,14 @@ jobs:
               sys.exit(1)
           PY
   busy-mode:
-    name: CI busy mode left on (alarm)
+    name: CI mode left on (alarm)
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v4
-      - name: red if busy mode is on and PR CI was not queueing over the last 24 h
+      - name: red if CI is in a busier mode than the last 24 h needed
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci-busy.py nightly
@@ -1367,7 +1367,12 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag "$tag" "$SHA"
-          git push origin "refs/tags/$tag"
+          # GitHub can refuse a push on a timeout of its own (2026-12-23).
+          for wait in 20 60 0; do
+            if git push origin "refs/tags/$tag"; then break; fi
+            [ "$wait" != 0 ] || exit 1
+            sleep "$wait"
+          done
           echo "recorded $tag" >> "$GITHUB_STEP_SUMMARY"
   interaction-limit:
     name: re-arm the collaborators-only interaction limit

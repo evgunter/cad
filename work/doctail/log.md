@@ -866,3 +866,6 @@ describes: an empty profile on a face or a datum's frame now evaluates
 as the empty region. The row's closing section names the tests that pin
 it. Noted here because the row is DOCTAIL's (work/README.md,
 "awareness where coupled").
+- 2026-12-23 — (tracker sweep) VERDICT closed; `part-per-node-logs-dropped-with-nested-evaluation` (P2, M, design) moved here by `git mv` (`docs/doc-ledger/verdict-leaves-the-tracker.md`).
+- 2026-12-23 — **From UX (PR 10171): a `Doc`'s nodes, variables and names are written only through `nodes_mut`, `vars_mut` and `var_names_mut`** (`editor-core/src/kept.rs`). Each drops the tables the document keeps of itself (outputs, spaces, binders, reaches, copies, reads, members, the nominal environment), so no table can be stale. A whole map assigned over another would drop nothing: no code does it. (UX orchestrator)
+- 2026-12-24 — **From UX (PR 10254):** `a-mate-on-a-pattern-member-cannot-be-struck` (P1) is closed: `Doc::unread_anonymous_vars` counts readers and releases them from one census. Three rows filed here beside it: `deleting-a-named-variable-can-leave-a-document-no-save-takes` (P2), `a-delete-of-a-variable-only-a-selection-reads-is-recorded-as-moving-nothing` (P3) and `a-pick-on-a-splits-half-is-dropped-as-removed-by-an-edit` (P2).

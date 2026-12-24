@@ -78,31 +78,43 @@
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{
-    Band, Bounds, Decide, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
+    Band, Bounds, Decide, Ends, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
 };
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use crate::body::Body;
-use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, gap, ray_parity_as};
-use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey};
+use crate::chain_parity::{
+    ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side, gap,
+    ray_parity_as, read_side,
+};
+use crate::entity::{FaceKey, LoopKey};
 use crate::joint::Deck;
 use crate::joint::Winding;
-use crate::live::proven;
-use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, Side, SplineTrimGap};
+use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::validate::decide;
-
-/// A chart window's inf-side lever arm, gated as a length.
-pub(crate) const SPLINE_TRIM_ARM: &str = "spline_trim_arm";
-/// A query's clearance from the face's trim along the chart.
-pub(crate) const SPLINE_TRIM_CLEAR: &str = "spline_trim_clear";
 
 // The trim's work bounds are the ring rule's, at the crate root
 // (`crate::pcurves`): one home for both readers of a point against a
 // loop, and the one count for a ring's shifts and a query's copies.
 use crate::pcurves::{HALVINGS, PIECE_VISITS, SHIFTS as COPIES, WINDOW_SHARE};
+
+geom_core::decisions! {
+    /// Whether a point of a spline face's carrier is clear of the face's
+    /// trim.
+    pub enum SplineTrimRead {
+        /// A chart window has a lever.
+        Arm,
+        /// The point is clear of the trim.
+        Clear,
+        /// Which side of the trim a point is on: inside `Negative`,
+        /// outside `Positive`.
+        Side,
+    }
+}
 
 /// A rectangle of a chart's parameters, `u` then `v`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -346,7 +358,7 @@ fn blend<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) ->
 
 /// The middle of a value's bracket; NaN for the poison.
 fn middle<T: Decide>(x: T) -> f64 {
-    x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// **A homogeneous row refined along `knots`** by inserting `add`,
@@ -587,6 +599,11 @@ impl<S: Decide<Value = S>> Piece<S> {
         (Self::point(self.first()), Self::point(self.last()))
     }
 
+    /// Where the piece starts at every member: its first node's box.
+    pub(crate) fn start_box(&self) -> Option<Rect> {
+        Self::segment(self.first(), self.first()).bbox()
+    }
+
     /// **The hull of the nodes out of homogeneous form**, which holds the
     /// piece (the convex-hull property, every weight positive): each
     /// node's `h/w` at the scalar, read as its bracket. `None` for a
@@ -600,7 +617,7 @@ impl<S: Decide<Value = S>> Piece<S> {
                 return None;
             }
             let held = |c: S| -> Option<(f64, f64)> {
-                let (lo, hi) = (c / w).structure_bracket()?;
+                let (lo, hi) = (c / w).structure_ends().map(geom_core::Ends::pair)?;
                 #[cfg(test)]
                 if mutant("spline-trim-node-middle") {
                     let m = geom::bracket_mid((lo, hi));
@@ -682,14 +699,15 @@ pub(crate) struct Trim<S> {
     periods: [Option<S>; 2],
     /// The piece visits one query's reading may make.
     piece_visits: usize,
-    /// What every reading is charged where a piece is a fit's
+    /// What a reading is charged where a piece is a fit's
     /// ([`geom_brep::Pcurve::Fitted`]): the boundary it stands for is
     /// within the fit's envelope of it, which its check decided within the
-    /// band's zero threshold, so every reading of the trim, a ring's place
-    /// in the cover included, is read at the band padded by that threshold
+    /// band's zero threshold, so a reading at the band, a ring's place in
+    /// the cover included, is read at the band padded by that threshold
     /// ([`geom_brep::FitAllowance::clearance_band`]) and is the side every
-    /// admitted fit gives (DL5.2, DL5.3). Set from the chains alone
-    /// ([`Chain`]).
+    /// admitted fit gives (DL5.2, DL5.3). One whose clearance was measured
+    /// against the fit itself is not ([`ChartBands::clear`]). Set from the
+    /// chains alone ([`Chain`]).
     allowance: Option<geom_brep::FitAllowance>,
 }
 
@@ -875,7 +893,7 @@ impl<T: Decide> TrimChart<T> {
                 let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
                 run = run.iter().map(|p| p.shifted(d)).collect();
             }
-            if !walks_forward(body, row.half_edge) {
+            if !row.plus {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
             }
             close_gap(
@@ -941,7 +959,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let unread =
         |ring: Option<LoopKey>| move |cause| RingPlacementError::SplineTrimUnread { ring, cause };
     let Ok(surface) = body.proven_face(face).surface() else {
-        return Err(unread(None)(SplineTrimGap::Placeholder));
+        return Err(unread(None)(SplineTrimGap::Pending));
     };
     let Some(chart) = surface.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
@@ -962,9 +980,11 @@ pub(crate) fn ring_decks<T: Decide>(
             let Some(first) = chain.pieces.first() else {
                 unreachable!("a chain read is not empty")
             };
-            trim.ring_shift(&cells, (first.ends().0, chain.allowance), band)
-                .map(|shift| shift.deck)
-                .map_err(|miss| miss.of(ring))
+            let at = first
+                .start_box()
+                .ok_or_else(|| unread(Some(ring))(SplineTrimGap::NoBox))?;
+            let read = trim.ring_shift(&cells, (at, chain.allowance), band);
+            crate::pcurves::placed::<T>(read, ring, band)
         })
         .collect()
 }
@@ -979,7 +999,7 @@ pub(crate) enum ChartSideUnread {
     /// or a joint element missing.
     Unlifted,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
-    /// [`TrimChart::chain_wound`]): the face is pending (`Placeholder`);
+    /// [`TrimChart::chain_wound`]): the face is pending (`Pending`);
     /// the chart is decided closed in a channel it states no period for,
     /// or another (`Periods`); the outer loop lifts to no row, the loops'
     /// windings do not sum to zero, or they wind both channels, through
@@ -1082,7 +1102,7 @@ const AREA_PIECES: usize = 1 << 12;
 /// over every loop's chain ([`TrimChart::chain`]), metered to a lower
 /// bound on the region's mean width in metres and decided as the planar
 /// arm's winding is
-/// ([`crate::loop_winding::winding_refined`], `bool_ring_run_winding`):
+/// ([`crate::loop_winding::winding_refined`], `LoopWindingRead::RingRun`):
 /// a `Zero` there is a region thinner than the band, exempt. A loop that
 /// runs counterclockwise in `(u, v)` has its interior on the left about
 /// the chart normal `S_u × S_v`, so `Positive` claims the face's outward
@@ -1112,7 +1132,7 @@ pub(crate) fn chart_side<T: Decide>(
     let view = body.proven_face(face);
     let surface = view
         .surface()
-        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Placeholder))?;
+        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Pending))?;
     let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
     let (mut pieces, mut decks) = (Vec::new(), Vec::new());
@@ -1137,8 +1157,8 @@ pub(crate) fn chart_side<T: Decide>(
     let reach = Trim::<T::Value>::reach_of(&pieces).ok_or(gap)?;
     let [ou, ov] = sheet.start;
     let origin = [
-        ou.structure_bracket().ok_or(gap)?,
-        ov.structure_bracket().ok_or(gap)?,
+        ou.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
+        ov.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
     ];
     let window = moved_out(reach, origin);
     let cells =
@@ -1236,7 +1256,11 @@ fn shifted_out(r: Rect, origin: [(f64, f64); 2], by: Toward) -> Rect {
                 Toward::Chart => point(x) + point(o),
                 Toward::Held => point(x) - point(o),
             };
-            if low { moved.lo() } else { moved.hi() }
+            if low {
+                certified_lo(moved)
+            } else {
+                certified_hi(moved)
+            }
         };
         match by {
             Toward::Chart => (end(a, o0, true), end(b, o1, false)),
@@ -1405,14 +1429,11 @@ impl<T: Decide<Value = T>> Tiling<T> {
             let Some(p) = periods[k] else {
                 return vec![0.0];
             };
-            let (lo, hi) = (((w0 - d1) / p).floor(), ((w1 - d0) / p).ceil());
-            let mut out = Vec::new();
-            let mut n = lo;
-            while n <= hi && out.len() <= COPIES {
-                out.push(n * p);
-                n += 1.0;
-            }
-            out
+            // The two spare ones beside the most copies a query is read at.
+            periods_onto((d0, d1), (w0, w1), p)
+                .take(COPIES + 3)
+                .map(|n| n * p)
+                .collect()
         };
         let (su, sv) = (shifts(0, window.u, domain.u), shifts(1, window.v, domain.v));
         let mut tiling = Self {
@@ -1464,7 +1485,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
             u: open(0, window.u, domain.u),
             v: open(1, window.v, domain.v),
         };
-        tiling.uncovered = (rect_area(window) - rect_area(inside)).hi().max(0.0);
+        tiling.uncovered = max_bound(certified_hi(rect_area(window) - rect_area(inside)), 0.0);
         Ok(tiling)
     }
 
@@ -1489,10 +1510,11 @@ impl<T: Decide<Value = T>> Tiling<T> {
         let inf = geom_brep::chart_stretch_inf(&surface);
         let element = inf
             .area_inf
-            .structure_bracket()
+            .structure_ends()
+            .map(geom_core::Ends::pair)
             .map_or(0.0, |(lo, _)| if lo > 0.0 { lo } else { 0.0 });
         let sup = |x: T| {
-            let (_, hi) = x.structure_bracket()?;
+            let (_, hi) = x.structure_ends().map(geom_core::Ends::pair)?;
             hi.is_finite().then_some(hi)
         };
         let sup = [sup(inf.sup_u)?, sup(inf.sup_v)?];
@@ -1542,6 +1564,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// one, over `window`.
     #[cfg(test)]
     fn isometric(window: Rect) -> Self {
+        use geom_core::test_support::RawEnds as _;
         Self::of_tiles(vec![Tile::over(
             window,
             rect_area(window).hi(),
@@ -1585,7 +1608,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
         for (k, tile) in tiles.iter().enumerate() {
             let fresh = k == 0 || tiles[k - 1].element < tile.element;
             if fresh && tile.element > 0.0 {
-                floors.push((tile.element, below.hi()));
+                floors.push((tile.element, certified_hi(below)));
             }
             below = below + tile.area;
         }
@@ -1739,8 +1762,8 @@ fn area_terms(piece: &Piece<Interval>) -> Option<AreaTerms> {
             return None;
         }
         let held = |c: Interval| {
-            let (lo, hi) = (c / w).structure_bracket()?;
-            (lo.is_finite() && hi.is_finite()).then_some(c / w)
+            let q = (c / w).ends()?;
+            (q.lo().is_finite() && q.hi().is_finite()).then_some(c / w)
         };
         Some([held(x)?, held(y)?])
     };
@@ -1776,12 +1799,15 @@ fn area_terms(piece: &Piece<Interval>) -> Option<AreaTerms> {
     for pair in points.windows(2) {
         let leg = step(pair[0], pair[1]);
         for k in 0..2 {
-            longest[k] = Interval::from_bounds(0.0, longest[k].hi().max(leg[k].hi()));
+            longest[k] = Interval::from_bounds(
+                0.0,
+                max_bound(certified_hi(longest[k]), certified_hi(leg[k])),
+            );
         }
     }
     let (mut w_min, mut w_max) = (f64::INFINITY, 0.0_f64);
     for h in &piece.net {
-        let (lo, hi) = h[2].structure_bracket()?;
+        let (lo, hi) = h[2].ends()?.pair();
         (w_min, w_max) = (w_min.min(lo), w_max.max(hi));
     }
     let ratio = Interval::from_bounds(w_max, w_max) / Interval::from_bounds(w_min, w_min);
@@ -1856,7 +1882,8 @@ fn chart_winding_by<S: Decide<Value = S>>(
 ) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
     let lift = |c: S| {
-        c.structure_bracket()
+        c.structure_ends()
+            .map(geom_core::Ends::pair)
             .map(|(lo, hi)| Interval::from_bounds(lo, hi))
     };
     let lifted = pieces
@@ -1937,10 +1964,10 @@ fn chart_winding_by<S: Decide<Value = S>>(
         }
         // Each lune lies within `±` its bound, so their sum within `±` the
         // bounds' sum.
-        let reach = lunes.hi();
+        let reach = certified_hi(lunes);
         let area = area + Interval::from_bounds(-reach, reach);
         // The least `|A|` the enclosure allows, which picks the floor.
-        let least = area.lo().max(-area.hi()).max(0.0);
+        let least = area.ends().map_or(0.0, Ends::mig);
         let up = |x: f64| Interval::from_bounds(x, x);
         // The tiles that cost the last rung's margin, quartered once: the
         // ones that read no element first, then the ones its floor held
@@ -1974,7 +2001,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
                 bounded = false;
                 break;
             };
-            length = length + up(su) * up(ru.hi()) + up(sv) * up(rv.hi());
+            length = length + up(su) * up(certified_hi(ru)) + up(sv) * up(certified_hi(rv));
             fast.extend(from);
         }
         costly = Some((chosen.map_or(f64::INFINITY, |(t, _)| t), fast));
@@ -2002,7 +2029,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
         let area = area + Interval::from_bounds(-below, below);
         Ok(Margin::over_lever(
             area * Interval::from_f64(2.0) * up(t),
-            up(length.hi()),
+            up(certified_hi(length)),
         ))
     };
     match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band, false)? {
@@ -2121,7 +2148,8 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// **This outer trim with `rings` in its cover**, each moved by the
     /// ring rule ([`crate::pcurves::place_ring`]) with this trim's own
     /// reading of a point in the cover ([`Self::place_in_cover`]); `None`
-    /// where a ring has no place.
+    /// where a ring has no place, an undecided one on the record
+    /// ([`crate::pcurves::recorded`]).
     pub(crate) fn with_rings(
         self,
         cells: &[Patch<S>],
@@ -2130,9 +2158,18 @@ impl<S: Decide<Value = S>> Trim<S> {
     ) -> Option<Self> {
         let mut pieces = self.pieces.clone();
         let mut allowance = self.allowance;
+        // A box with no value is an unread clearance, the ring's own.
+        const NO_BOX: Result<Shift, RingMiss> = Err(RingMiss::Undecided(ChainSideUnread::Stopped(
+            ChainSideStop::NoBracket,
+        )));
         for ring in rings {
-            let start = ring.pieces.first()?.ends().0;
-            let shift = self.ring_shift(cells, (start, ring.allowance), band).ok()?;
+            let Some(first) = ring.pieces.first() else {
+                unreachable!("a chain read is not empty")
+            };
+            let read = first.start_box().map_or(NO_BOX, |start| {
+                self.ring_shift(cells, (start, ring.allowance), band)
+            });
+            let shift = crate::pcurves::recorded::<S>(read, band).ok()?;
             // One, not their sum: a query is read clear of each piece by
             // itself ([`Self::charged`]).
             allowance = allowance.or(ring.allowance);
@@ -2145,7 +2182,10 @@ impl<S: Decide<Value = S>> Trim<S> {
             ];
             pieces.extend(ring.pieces.iter().map(|p| p.shifted(d)));
         }
-        let reach = Self::reach_of(&pieces)?;
+        let Some(reach) = Self::reach_of(&pieces) else {
+            crate::pcurves::unread::<S>(band).ok()?;
+            unreachable!("a clearance nothing read is poison")
+        };
         Some(Self {
             pieces,
             reach,
@@ -2156,16 +2196,16 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// **The ring rule over this trim** ([`crate::pcurves::place_ring`]):
     /// the one shift that puts a ring whose chain, held about this trim's
-    /// origin, starts at `at` in this trim's region, each candidate read in
-    /// the cover by [`Self::place_in_cover`]. A fit on the ring (`ring`,
-    /// its chain's [`Chain`] allowance) moves where it starts by its
+    /// origin, starts in the box `at` in this trim's region, each candidate
+    /// read in the cover by [`Self::place_in_cover`]. A fit on the ring
+    /// (`ring`, its chain's [`Chain`] allowance) moves where it starts by its
     /// allowance, and a fit on the trim moves the boundary it is read
     /// against by its own, so the cover is read charged by both
     /// ([`geom_brep::FitAllowance::together`]).
     pub(crate) fn ring_shift(
         &self,
         cells: &[Patch<S>],
-        ([u, v], ring): ([f64; 2], Option<geom_brep::FitAllowance>),
+        (at, ring): (Rect, Option<geom_brep::FitAllowance>),
         band: Band,
     ) -> Result<Shift, RingMiss> {
         let allowance = geom_brep::FitAllowance::together([self.allowance, ring]);
@@ -2176,12 +2216,14 @@ impl<S: Decide<Value = S>> Trim<S> {
             allowance
         };
         crate::pcurves::place_ring(
-            self.period_values(),
+            // One number each: a period is a knot domain's length, and a
+            // chart of knots wider than a point cuts to no cells.
+            self.period_values().map(|p| p.map(|p| (p, p))),
             [self.reach.u, self.reach.v],
-            [u, v],
+            [at.u, at.v],
             |shift| {
                 let [du, dv] = shift.offset;
-                self.place_in_cover(cells, Rect::point(u + du, v + dv), (band, allowance))
+                self.place_in_cover(cells, at.shifted(du, dv), (band, allowance))
             },
         )
     }
@@ -2193,49 +2235,73 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// the window's arms are read off; `q` is in the chart's own
     /// coordinates, and is read about the trim's origin.
     pub(crate) fn place(&self, cells: &[Patch<S>], q: Rect, band: Band) -> Side {
+        self.place_at(
+            cells,
+            q,
+            ChartBands {
+                chart: band,
+                clear: None,
+            },
+        )
+    }
+
+    /// [`Self::place`] where the two things it decides have a band each
+    /// ([`ChartBands`]).
+    pub(crate) fn place_at(&self, cells: &[Patch<S>], q: Rect, bands: ChartBands) -> Side {
+        let chart = charged((bands.chart, self.allowance));
         let [ou, ov] = self.origin_value();
-        self.read_window(cells, q.shifted(-ou, -ov), (band, self.allowance), true)
+        let bands = (chart, bands.clear.unwrap_or(chart));
+        self.read_window(cells, q.shifted(-ou, -ov), bands, true)
     }
 
     /// [`Self::place`] of `q`, about the origin, alone, in the cover, with
-    /// no copy.
+    /// no copy. `q` is a point's box, whose width says nothing of how far
+    /// round it to look, so its window is a point's or wider.
     fn place_in_cover(
         &self,
         cells: &[Patch<S>],
         q: Rect,
         band: (Band, Option<geom_brep::FitAllowance>),
     ) -> Side {
-        self.read_window(cells, q, band, false)
+        let band = charged(band);
+        self.read_window(cells, q, (band, band), false)
     }
 
     /// The window round `q` (about the origin) its reading is metered
     /// over: its arms, read off the cells at the window's place in the
     /// chart, then its way out, then the copies (`copies`) or `q` alone.
-    /// Every reading is the band charged by a fit's `allowance`
-    /// ([`Trim::allowance`]).
-    fn read_window(
+    /// `clear` is what a piece, and the way out, is decided clear at, and
+    /// `chart` what the arms are gated at ([`ChartBands`]).
+    fn read_window(&self, cells: &[Patch<S>], at: Rect, bands: (Band, Band), copies: bool) -> Side {
+        read_side(SplineTrimRead::Side, || {
+            self.window_side(cells, at, bands, copies)
+        })
+    }
+
+    /// [`Self::read_window`]'s reading, its steps on the open frame.
+    fn window_side(
         &self,
         cells: &[Patch<S>],
         at: Rect,
-        (band, allowance): (Band, Option<geom_brep::FitAllowance>),
+        (chart, clear): (Band, Band),
         copies: bool,
     ) -> Side {
-        let band = match allowance {
-            #[cfg(test)]
-            Some(_) if mutant("spline-trim-fit-unpadded") => band,
-            Some(a) => a.clearance_band(band),
-            None => band,
-        };
         // The window is the chart's, read at the query's copy in the
         // domain; the parity is the cover's, read at the query itself.
         let q = self.principal(at);
         let (du, dv) = self.domain.size();
         let (su, sv) = q.size();
-        let reach = (
-            if su > 0.0 { su } else { du / WINDOW_SHARE },
-            if sv > 0.0 { sv } else { dv / WINDOW_SHARE },
-        );
-        let mut pending = None;
+        // A cell's window is of its own size; a point's a share of the
+        // domain, or its box's size where that is more.
+        let room = |s: f64, d: f64| {
+            if copies && s > 0.0 {
+                s
+            } else {
+                s.max(d / WINDOW_SHARE)
+            }
+        };
+        let reach = (room(su, du), room(sv, dv));
+        let mut pending = Pending::default();
         for halving in 0..HALVINGS {
             let scale = f64::from(1u32 << halving);
             let (ru, rv) = (reach.0 / scale, reach.1 / scale);
@@ -2244,31 +2310,36 @@ impl<S: Decide<Value = S>> Trim<S> {
                 v: (q.v.0 - rv, q.v.1 + rv),
             };
             let Some(window) = window.overlap(self.domain) else {
-                return Side::Near(None);
+                return pending.stops(ChainSideStop::NoWindow);
             };
             let [ou, ov] = self.origin_value();
-            let arms = match window_arms(cells, window.shifted(ou, ov), band) {
-                Ok(arms) => arms,
-                Err(diag) => {
-                    pending = pending.or(diag);
-                    continue;
-                }
-            };
+            let arms = pending.read(
+                || window_arms(cells, window.shifted(ou, ov), chart),
+                |arms| arms.as_ref().err().copied().flatten(),
+            );
+            let Ok(arms) = arms else { continue };
             // A path from `q` out of the window is at least the window's
             // way out long, so every piece's clearance is at most that:
             // it is decided past the band once, here. A narrower window
             // only shortens it, so past here a halving is for an arm
             // alone.
-            if let Err(diag) = self.exits_clear(q, window, arms, band) {
-                return Side::Near(diag.or(pending));
+            match self.exits_clear(q, window, arms, clear) {
+                // This window's arms are decided, so no wider one's is asked.
+                Ok(()) => pending.past(),
+                // A wider window's arm in band may have left the room.
+                Err(None) => return pending.stops(ChainSideStop::NoWindow),
+                Err(Some(diag)) => {
+                    pending.past();
+                    return Side::Near(ChainSideUnread::InBand(diag));
+                }
             }
             return if copies {
-                self.copies(at, arms, band)
+                self.copies(at, arms, clear)
             } else {
-                self.copy(at, arms, band)
+                self.copy(at, arms, clear)
             };
         }
-        Side::Near(pending)
+        pending.stops(ChainSideStop::NoWindow)
     }
 
     /// `q`'s copy whose centre lies in the domain, a whole number of
@@ -2307,13 +2378,13 @@ impl<S: Decide<Value = S>> Trim<S> {
                 continue;
             }
             match decide(
-                SPLINE_TRIM_CLEAR,
+                SplineTrimRead::Clear,
                 Margin::metered_bound(room.max(0.0), arm),
                 band,
             ) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => return Err(None),
-                Err(diag) => return Err(Some(diag)),
+                Err(diag) => return Err(Some(diag.erased())),
             }
         }
         Ok(())
@@ -2326,35 +2397,44 @@ impl<S: Decide<Value = S>> Trim<S> {
             let Some(p) = self.period_values()[channel].filter(|p| *p > 0.0) else {
                 return vec![0.0];
             };
-            let lo = ((r0 - q1) / p).floor() - 1.0;
-            let hi = ((r1 - q0) / p).ceil() + 1.0;
-            let mut k = lo;
-            let mut out = Vec::new();
-            while k <= hi && out.len() <= COPIES {
-                out.push(k * p);
-                k += 1.0;
-            }
-            out
+            periods_onto((q0, q1), (r0, r1), p)
+                .take(COPIES + 1)
+                .map(|k| k * p)
+                .collect()
         };
         let (us, vs) = (shifts(0, q.u, self.reach.u), shifts(1, q.v, self.reach.v));
         if us.len() * vs.len() > COPIES {
-            return Side::Near(None);
+            return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
         }
-        let mut out = true;
-        let mut near = None;
+        // A copy in band is decided past where another reads in: one copy in
+        // is in, whatever the others read. The first in band is reported,
+        // ahead of any stop.
+        let (mut pending, mut stopped) = (Pending::default(), None);
         for &du in &us {
             for &dv in &vs {
-                match self.copy(q.shifted(du, dv), arms, band) {
-                    Side::In => return Side::In,
-                    Side::Out => {}
-                    Side::Near(diag) => {
-                        out = false;
-                        near = near.or(diag);
+                let side = pending.read(
+                    || self.copy(q.shifted(du, dv), arms, band),
+                    |side| match side {
+                        Side::Near(why) => why.in_band(),
+                        Side::In | Side::Out => None,
+                    },
+                );
+                match side {
+                    Side::In => {
+                        pending.past();
+                        return Side::In;
                     }
+                    Side::Near(ChainSideUnread::Stopped(stop)) => {
+                        stopped = stopped.or(Some(stop));
+                    }
+                    Side::Out | Side::Near(ChainSideUnread::InBand(_)) => {}
                 }
             }
         }
-        if out { Side::Out } else { Side::Near(near) }
+        pending.in_band().unwrap_or(match stopped {
+            Some(stop) => Side::Near(ChainSideUnread::Stopped(stop)),
+            None => Side::Out,
+        })
     }
 
     /// One copy of the query in the cover: the ray parity of its centre
@@ -2362,7 +2442,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// first.
     fn copy<T: Decide>(&self, q: Rect, arms: (InfSpeed<T>, InfSpeed<T>), band: Band) -> Side {
         ray_parity_as(
-            SPLINE_TRIM_CLEAR,
+            SplineTrimRead::Clear,
             &self.pieces,
             q,
             arms,
@@ -2370,6 +2450,41 @@ impl<S: Decide<Value = S>> Trim<S> {
             band,
         )
     }
+}
+
+/// **What a chart point of a spline face is placed at**: two questions,
+/// each with its own band.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ChartBands {
+    /// What the chart and its trim are decided at: which channels close,
+    /// where a ring lies in the cover, whether an arm meters. The body's.
+    pub(crate) chart: Band,
+    /// How far from the trim's images a place must lie to have a side.
+    /// `None` reads `chart`, padded for a fit ([`Trim::allowance`]). A
+    /// caller that has shown the place off every image, each image's
+    /// distance from its edge measured, hands the reading's own rounding,
+    /// which is padded by nothing: a fit's miss is among those measured.
+    pub(crate) clear: Option<Band>,
+}
+
+/// A band padded by a fit's allowance, where there is one
+/// ([`Trim::allowance`]).
+fn charged((band, allowance): (Band, Option<geom_brep::FitAllowance>)) -> Band {
+    match allowance {
+        #[cfg(test)]
+        Some(_) if mutant("spline-trim-fit-unpadded") => band,
+        Some(a) => a.clearance_band(band),
+        None => band,
+    }
+}
+
+/// **The whole numbers of periods `p` that can move the range `q` onto a
+/// point of the range `onto`**, ascending, and one more at each end, so
+/// that none is lost to the quotients' rounding.
+pub(crate) fn periods_onto(q: (f64, f64), onto: (f64, f64), p: f64) -> impl Iterator<Item = f64> {
+    let first = ((onto.0 - q.1) / p).floor() - 1.0;
+    let last = ((onto.1 - q.0) / p).ceil() + 1.0;
+    core::iter::successors(Some(first), |k| Some(k + 1.0)).take_while(move |k| *k <= last)
 }
 
 impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
@@ -2389,7 +2504,7 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
         let b = self.bbox()?;
         Some(PieceBox {
             gap: [Gap::Bound(gap(q.u, b.u)), Gap::Bound(gap(q.v, b.v))],
-            extent: [b.u, b.v],
+            extent: [Some(b.u), Some(b.v)],
         })
     }
 
@@ -2414,21 +2529,16 @@ fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
         let same = |a: S, b: S| {
-            a.structure_bracket()
-                .map(|(l, h)| (l.to_bits(), h.to_bits()))
-                == b.structure_bracket()
-                    .map(|(l, h)| (l.to_bits(), h.to_bits()))
+            let bits = |x: S| {
+                x.structure_ends()
+                    .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+            };
+            bits(a).is_some_and(|a| bits(b) == Some(a))
         };
         if !(0..3).all(|c| same(from[c], to[c])) {
             chain.push(Piece::segment(from, to));
         }
     }
-}
-
-/// Whether the loop walks `he`'s edge forward in the carrier parameter.
-fn walks_forward<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> bool {
-    let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-    proven(&body.edges, edge, EntityId::Edge).he_plus == he
 }
 
 /// **An image's pieces over its edge's span `[t0, t1]`**, forward, held
@@ -2552,7 +2662,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
 /// Bézier cells the window overlaps, of each cell's arms restricted to
 /// the window ([`crate::chart_region::spline_chart_arms`], gated as the
 /// chart region gates its own). `Err` carries the in-band arm, if any.
-fn window_arms<T: Decide<Value = T>>(
+pub(crate) fn window_arms<T: Decide<Value = T>>(
     cells: &[Patch<T>],
     window: Rect,
     band: Band,
@@ -2563,9 +2673,13 @@ fn window_arms<T: Decide<Value = T>>(
             continue;
         };
         let surface = cell.restricted(part).surface().ok_or(None)?;
-        let floor = |x: T| x.structure_bracket().map_or(f64::NAN, |(lo, _)| lo);
+        let floor = |x: T| {
+            x.structure_ends()
+                .map(geom_core::Ends::pair)
+                .map_or(f64::NAN, |(lo, _)| lo)
+        };
         let (au, av) =
-            crate::chart_region::spline_chart_arms(&surface, SPLINE_TRIM_ARM, floor, band)
+            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, floor, band)
                 .map_err(|gate| match gate {
                     crate::chart_region::ArmGate::Unbounded => None,
                     crate::chart_region::ArmGate::Escalated(diag) => Some(diag),

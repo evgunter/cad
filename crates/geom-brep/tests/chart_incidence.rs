@@ -3,7 +3,7 @@
 //! — polar (the carrier plane ⊥ the axis, centred on it) and meridian —
 //! and the cone's reads one (a rim: ⊥ the axis, centred on it). Every
 //! carrier failing them is decided by an incidence test
-//! (`pcurve_sphere_chart_incident`, `pcurve_cone_chart_incident`): on
+//! (`geom_brep::ChartIncidence::Sphere`, `geom_brep::ChartIncidence::Cone`): on
 //! the chart, its image, or a class with no general lane yet; off
 //! it, a carrier off the chart. A
 //! gate that reads a SECOND, amplified quantity after an in-band first
@@ -19,7 +19,8 @@ use geom::{Curve3, Surface};
 use geom_brep::{Pcurve, PcurveCertifyError, chart_pcurve};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Tol, Vec3};
 
 /// The right circular cone of half-angle `alpha` about `+z` with its
 /// apex at the origin.
@@ -448,14 +449,14 @@ fn a_plane_chart_box_covers_every_span_of_its_net() {
         Interval::from_f64,
         |x: Interval| {
             if x.is_certified() {
-                geom_core::Bounds::lo(x)
+                geom_core::test_support::RawEnds::lo(x)
             } else {
                 f64::NAN
             }
         },
         |x: Interval| {
             if x.is_certified() {
-                geom_core::Bounds::hi(x)
+                geom_core::test_support::RawEnds::hi(x)
             } else {
                 f64::NAN
             }
@@ -465,7 +466,7 @@ fn a_plane_chart_box_covers_every_span_of_its_net() {
 }
 
 /// **A rim whose height is not shown away from the apex's refuses as
-/// not shown, quoting its margin** (`pcurve_cone_chart_nappe`'s Zero
+/// not shown, quoting its margin** (`geom_brep::ChartClass::ConeNappe`'s Zero
 /// arm). A circle ⊥ the axis, centred on it at a height inside the zero
 /// band, passes the rim gates and reaches the nappe: a band-decided Zero
 /// is not an exact one, so the refusal says the height "is not shown
@@ -519,7 +520,7 @@ fn a_rim_at_the_apex_height_refuses_as_not_shown_with_its_margin() {
 /// and neither reaches "not shown on the face", the undecided incidence
 /// read's ending. Read at `f64` and at `Interval`:
 /// - a rim whose height sits in the apex's sliver
-///   (`pcurve_cone_chart_nappe`, `cone_conic_incidence`): the pose the
+///   (`geom_brep::ChartClass::ConeNappe`, `cone_conic_incidence`): the pose the
 ///   in-band Zero names, so the pose lever, though it may lie on the cone;
 /// - a near-round ellipse 10 m off the sphere and off the torus: the
 ///   incidence test's definite miss, the kernel's defect at a build,
@@ -627,8 +628,8 @@ fn only_an_incidence_reading_ends_as_one() {
 /// **A class rate read Zero is no incidence reading: the carrier takes
 /// the general lane unless the incidence test shows it off** (D3; review
 /// on PR 5844, H2). Each closed-form arm that reads a class's rate
-/// (`pcurve_chart_orientation` on a cone ellipse,
-/// `pcurve_sphere_chart_polar_rate`, `pcurve_torus_chart_meridional_rate`)
+/// (`geom_brep::ChartClass::Orientation` on a cone ellipse,
+/// `geom_brep::ChartClass::SpherePolarRate`, `geom_brep::ChartClass::TorusMeridionalRate`)
 /// and reads it Zero sends the carrier through D3's one door to the
 /// general lane: a carrier off the chart is the test's definite miss, one
 /// not shown off is the general lane's, which images it where the lane is
@@ -856,7 +857,7 @@ fn an_ellipse_edge_within_the_band_of_a_sphere_certifies() {
     assert!(
         matches!(
             edge.description(),
-            geom_brep::EdgeDescription::Chart(c) if matches!(c.pcurve, Pcurve::Projected(_))
+            geom_brep::EdgeDescription::Chart(c) if matches!(*c.pcurve, Pcurve::Projected(_))
         ),
         "{edge:?}"
     );
@@ -1488,10 +1489,9 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
 /// **The certification reads a carrier as its mint read it** (N2): a
 /// stored row's check 4 re-derives the image on the chart's
 /// orthonormalised twin, and takes the stored chart's incidence read
-/// there rather than reading the carrier again on the twin. Read on the
-/// twin, an `Interval` chart reads wider than the stored one, so a row
-/// its mint imaged on the face would be read in band at its own
-/// certification.
+/// there rather than reading the carrier again on the twin, where a
+/// second read could round across the band's edge: a row its mint imaged
+/// on the face would be read in band at its own certification.
 ///
 /// The family is the far-anchor row's above: a rim `2ᵏ` m up a cylinder
 /// on a tilted axis, and a circle `2ᵏ` m along a tilted plane, `k` to

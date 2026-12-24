@@ -2,10 +2,12 @@
 id: a-spline-crossing-on-a-trim-edge-within-its-reach-refuses
 kind: issue
 title: A spline edge's crossing whose reach holds a trim edge refuses, where an edge-edge meeting over the reach would place it
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P1
 branch: scalar/a-crossings-trim-side-is-asked-of-the-curve-against-the-edge
+closed: 2026-12-23
+pr: 9799
 ---
 
 
@@ -114,3 +116,70 @@ This is the re-posing this row names, now for every crossing, not only searched 
 - **The 56-band body against the exact oracle.**
 
 PR 9147's guard stays until this unit and its two siblings land (`the-composites-root-pose-and-stretch-are-an-interim-the-9181-ruling-retires`).
+
+## Re-measured on main `4dee0a21d8`, and stopped (2026-12-22)
+
+The trim-side unit's brief asks that its premises hold before anything is built. One does not, so nothing is built. The ruling above still has work to do; what it buys, and what it costs first, is not what the brief says. The probes here were not kept.
+
+**The false premise: "a crossing that lands on a trim edge still refuses `Unsettled::Reach`, and three rows pin that".** PR 9147 (merged 2026-12-14) made the composite's reach its bracket's length, inside the band's zero, and its commits `ffb8e55bf5` and `69d4c17c90` turned the rows over:
+
+| the row the brief names | on main |
+|---|---|
+| `contain::reach_rows::a_shallow_crossings_containment_answers_one_way_or_refuses` | passes; refuses only for a reach the row states itself (`stretch()`); with the walk's bracket it asserts `OnEdge` |
+| `planar_lane_carrier_rows::an_arc_crossing_a_face_on_its_trim_edge_refuses_within_its_reach` | gone; now `an_arc_crossing_a_face_on_its_trim_edge_is_split_there` |
+| `face_reading_rows::a_spline_crossing_within_its_reach_of_the_trim_refuses` | gone; now `a_spline_crossing_on_the_trim_reads_the_edge` |
+
+- They pass at ε 1e-6, 1e-9 and 1e-12. So the aligned pair "How wide the class is" describes is split where the arc meets the edge today, and the brief's before-and-after body has no refusal to start from.
+- SPLICE's joined-end rows still pin a refusal, and not this one: `RUN_PAST_THE_BOUNDARY`, a boundary meeting on the run that is found and has no way to be placed. `work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md` holds that as an open design question (`design: true`).
+
+**What still differs from the ruling.** #8145's example (sine 1e-3, the curve 0.5ε over the edge, the root 500ε inside it) reads `In` on a plane face, for a line and a straight cubic, at `f64` and `Interval`. The ruling reads it on the edge. From 1.5ε to 9ε over the edge main also reads `In`, where the ruling refuses.
+
+**The callers.** `placed_within_reach` still has two: `face_crossings` and `reduce`'s `meeting_on_rim`. The second already stands behind the boundary pass: `reduce::spline_face` calls `spline_interior` only where `read_boundary` answers `Clear`. What is left there is the reach.
+
+**The boundary pass from `face_crossings`.**
+- It is reachable with no new type: `face_boundary::face_boundary(y, face)` and `FaceBoundary::located(span, band)`. `face_crossings` does not walk the boundary for a strict crossing today; `joined_on_face` does, through the stretch reading.
+- Cost per boundary edge, unoptimised build, `f64` medians: a line 35 to 60 µs, a circle about 75 µs, an ellipse 270 to 480 µs, a spline 0.5 to 2 ms.
+- An unread member's window on a spline is the whole span (the edge's cover ball is long), so "near the crossing" cannot be read off the window. On a line it is local.
+
+**`curve_pair::meet` is not ready to be the one reading.**
+- **At `Interval` a straight cubic against a line edge refuses `Exhausted`** at every sine from 0.7 to 1e-3, 0 and 0.5ε apart, where `f64` meets. A bent cubic meets. Filed as `work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`. Put ahead of the point reading as the brief asks, it turns a landing that reads `OnEdge` at `Interval` today into a refusal.
+- **Nearly parallel to the edge, at `f64`:** 0.5ε apart, a straight cubic escalates at 1e-3 and 1e-4 rad off the edge, where a line meets. A cubic bent by 2% escalates at 0.03 rad and meets at the others tried. With no gap all of them meet.
+
+**The refusal zone, counted.** Every strict crossing the face reading stored, read again by the boundary pass. "Unread" is any boundary edge the pass could not read, wherever it stands on the span, so it bounds the zone from above:
+
+| suite | ε | strict crossings | unread | of those, answered today |
+|---|---|---|---|---|
+| `topo --lib`, `ci` profile | 1e-9 | 309 | 1 | 0 |
+| `topo --lib`, `ci` profile | 1e-12 | 309 | 1 | 0 |
+| `sweep`, `ci` profile | 1e-9 | 9509 | 5 | 4 |
+| `sweep`, `ci` profile | 1e-12 | 9678 | 9 | 8 |
+| `demos/tour`, part (stopped at 480 s) | 1e-9 | 731 | 0 | 0 |
+| `demos/tour`, part (stopped at 480 s) | 1e-12 | 731 | 0 | 0 |
+
+- **Two rows would newly refuse**, both in `sweep`'s `two_rods_one_tilted_union`: `a_rod_turned_1e_6_about_x_unions_or_refuses_typed` (both ε) and `a_rod_turned_1e_8_about_x_unions_or_refuses_typed` (1e-12). Each has four circle × plane crossings that read `OnEdge` today and whose edge `meet` refuses (`Unsettled::Meter`, `curve_pair_pose_basin`). It is that meter, not the ε to Kε zone.
+- The other two refuse today: `topo` `arc_end_rows::a_root_beside_an_arc_end_in_the_bands_own_parting_escalates` (both ε) and `sweep` `crossing_equal_rods::a_rim_in_the_gap_off_the_bisector_plane_escalates` (both ε).
+- **The one row whose answer would move:** `a_spline_crossing_on_the_trim_reads_the_edge`, its crossing two escalations inside the edge at sine 1e-2. The curve passes 0.2ε over the edge, so its `In` becomes `OnEdge`.
+- Not counted: `demos/wild`, the slow sets, ε 1e-6, and the rest of `demos/tour` (its gallery, `eps_regression` and the whole-study drive among it). The exact oracle was not run either.
+
+**To settle before the unit is dispatched again.**
+1. Where `meet` cannot read a member and the crossing's own point reads on that member, does the point answer? The point is within the band of the edge, which is what the ruling asks. If it does, the rod crossings and the `Interval` landings keep their answers. If not, `cpair`'s row is a blocker.
+2. Whether `joined_on_face` belongs to this unit, while SPLICE's row on the same event is an open design question.
+
+### Built (PR 9799, 2026-12-22)
+
+- `boolean::face_reading::trim_side` asks a strict crossing's side of the curve against the trim, in the ruling's order: the crossing's own point where it reads on a member; the boundary pass's meeting near the crossing; the point's side where the pass shows the curve apart; else a typed refusal.
+- "Near the crossing" is `curve_face::Stored::near`: each way from the crossing to a point of the curve decided past twice the escalation from the surface. Nothing in it is computed from the crossing's sine.
+- Where the pass runs out of budget on a member (`work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`), a point of the curve that itself reads on the member still answers.
+- `placed_within_reach` and `meeting_on_rim` had no reader left and are deleted. `spline_interior` stands behind a boundary pass that already read the whole edge clear, so it reads each meeting at its own point.
+- `face_reading::joined_on_face` is not changed; it is `work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`'s.
+- The counts, the cost and the exact oracle's readings are in the PR.
+
+## Closed by PR 9799 (2026-12-23)
+
+A strict crossing's side is asked of its curve against the trim edge. A place where the curve meets the trim is the crossing's own only where the curve is certified to stay on the surface between the two. The certificate is `curve_face::Stored::until`, and it replaces the use of `Stored::near` described above, which only says which part of the curve to read. Through the public Boolean at ε 1e-9, against main: of 504 solids that cross a brick's face beside its edge, none that main builds is lost, and 168 that it refuses now build.
+
+What is left has rows of its own:
+
+- `a-sound-operand-reads-as-invalid-where-a-spline-edges-joined-run-crosses-the-trim`: 60 of those solids still refuse, and the refusal blames a sound operand.
+- `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` (P1): the split parameter's lost tangent, where the face is a spline.
+- `a-crossing-of-a-spline-face-refuses-where-its-edge-meets-the-trim-again`, and `a-rational-splines-speed-bound-prunes-a-crossings-trim-members-uncertified`.

@@ -346,7 +346,7 @@ fn short(s: &str) -> String {
 /// The read is three calls — `build_seg` on the fillet and on each
 /// constructed joint's neighbour, `joint_tangency` on each joint, which
 /// asks carrier identity of an arc/arc joint and then its turn under the
-/// read's own name (`path_fillet_joint_turn`), so the door's own
+/// read's own name (`profile::Gate::PathFilletJointTurn`), so the door's own
 /// junction turns are not in its share.
 #[test]
 fn the_stored_form_read_costs_a_fixed_k_count_per_fillet() {
@@ -396,7 +396,7 @@ fn the_stored_form_read_costs_a_fixed_k_count_per_fillet() {
         let bracket = Bracket::open();
         let out = build();
         let rec = bracket.finish();
-        let mut by: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut by: BTreeMap<geom_core::Predicate, usize> = BTreeMap::new();
         for v in &rec.verdicts {
             *by.entry(v.predicate).or_default() += 1;
         }
@@ -415,12 +415,12 @@ fn the_stored_form_read_costs_a_fixed_k_count_per_fillet() {
         // layer fires on this loop already, the turn under the read's
         // own name.
         let share: usize = [
-            "vertex_separation",
-            "segment_straightness",
-            "arc_diameter_clearance",
-            "chord_side",
-            "carrier_circles_identity",
-            "path_fillet_joint_turn",
+            profile::Gate::VertexSeparation.erased(),
+            profile::Gate::SegmentStraightness.erased(),
+            profile::Gate::ArcDiameterClearance.erased(),
+            profile::Gate::ChordSide.erased(),
+            profile::Gate::CarrierCirclesIdentity.erased(),
+            profile::Gate::PathFilletJointTurn.erased(),
         ]
         .iter()
         .map(|n| by.get(n).copied().unwrap_or(0))
@@ -440,7 +440,9 @@ fn the_stored_form_read_costs_a_fixed_k_count_per_fillet() {
         // neighbours. A read that stopped looking at one would show here
         // before it showed anywhere else.
         assert_eq!(
-            by.get("vertex_separation").copied().unwrap_or(0),
+            by.get(&profile::Gate::VertexSeparation.erased())
+                .copied()
+                .unwrap_or(0),
             3,
             "{name}: the read builds the fillet's stored segment and both neighbours"
         );

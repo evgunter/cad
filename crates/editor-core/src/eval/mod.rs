@@ -42,13 +42,14 @@ pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
 pub(crate) use wire::Arrivals;
+pub(crate) use wire::DECISION_WORDS;
+pub use wire::EvalRead;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
-pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
 
 pub(crate) use wire::unit as unit_direction;
-pub(crate) use wire::{View, reference_body_in, resolve_name};
+pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
 pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
 pub(crate) use anchor::{derive_naming, validated_naming};
@@ -150,8 +151,10 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// canceled — order is data, not schedule.
     pub order: Vec<RecipeNodeId>,
     /// Per-node results. On cancelation or exhaustion this holds the
-    /// completed prefix only.
-    pub nodes: BTreeMap<RecipeNodeId, NodeResult<T>>,
+    /// completed prefix only. Held inside the evaluator: a reader outside
+    /// it reads a node through [`Self::usable`], [`Self::stand`],
+    /// [`Self::stands`] or [`Self::node_error`].
+    pub(in crate::eval) nodes: BTreeMap<RecipeNodeId, NodeResult<T>>,
     /// **What each failed profile wrote**, beside its refusal in
     /// [`Self::nodes`] ([`Self::written`]); filled by profile evaluation
     /// alone. **Not persisted.**
@@ -312,6 +315,16 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
             read: self.parts.documents(),
             beside,
         }))
+    }
+
+    /// **The document of the part `part` as this run read it**, at any
+    /// depth; `None` where this run built none of it.
+    #[must_use]
+    pub fn part_read(
+        &self,
+        part: &crate::ident::DocRef,
+    ) -> Option<&std::sync::Arc<crate::ProfileDoc>> {
+        self.parts.document(part)
     }
 
     /// **The name table of the variable `var`** (NAMES N1, the scope):
@@ -515,8 +528,26 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// # Errors
     ///
     /// As [`Self::usable`], but never [`NodeStanding::Members`].
-    pub(crate) fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
+    pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
         stand_in(self.nodes.get(&id), id, || self.absent(id))
+    }
+
+    /// **Every node this run holds a result for, and what stands for
+    /// it** ([`Self::stand`]), in id order: a node the run did not reach
+    /// is absent, so no item is [`NodeStanding::NotEvaluated`] or
+    /// [`NodeStanding::NotInDocument`]. A failed node's own error is
+    /// [`Self::node_error`]'s.
+    pub fn stands(
+        &self,
+    ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
+        self.nodes.iter().map(|(&id, result)| {
+            (
+                id,
+                stand_in(Some(result), id, || {
+                    unreachable!("a held entry is never absent")
+                }),
+            )
+        })
     }
 
     /// Why `id`, which this run holds no result for, holds none.
@@ -568,13 +599,10 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         self.usable(id).ok()
     }
 
-    /// The node's result as typed data, for a reader that needs what
-    /// [`NodeStanding`] does not carry — a failed node's own
-    /// [`NodeError`] beside its value's absence (LIB-DOORS F3). `None`
-    /// means the id has no entry at all. A door that refuses on a node
-    /// with no value reads [`Evaluation::usable`] instead, which tells
-    /// "the run stopped before it" from "not in this document".
-    pub fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
+    /// The node's result as the evaluator holds it. `None` means the id
+    /// has no entry at all. A reader outside the evaluator reads
+    /// [`Evaluation::stand`] and [`Evaluation::node_error`] instead.
+    pub(in crate::eval) fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
         self.nodes.get(&id)
     }
 
@@ -602,7 +630,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// [`measure::ObservedRefusal`]: a measure under it with no value in
     /// this run, or an evaluation that refuses — a variable of no scalar
     /// kind, or one `doc` does not hold, among them.
-    pub fn reading<P: crate::ProfilePayload>(
+    pub fn reading<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         var: crate::VarId,
@@ -620,7 +648,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// # Errors
     ///
     /// As [`Self::reading`].
-    pub fn reading_formula<P: crate::ProfilePayload>(
+    pub fn reading_formula<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         formula: &crate::Formula,
@@ -634,7 +662,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// evaluation's refusal is said at the first measure under `var`,
     /// or none when no measure is. The one ladder every reader of a
     /// value outside an assertion takes.
-    pub(crate) fn reading_spoken<P: crate::ProfilePayload>(
+    pub(crate) fn reading_spoken<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         var: crate::VarId,
@@ -646,7 +674,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
             measure::ObservedRefusal::Measure(standing) => {
                 self.node_error(standing.node()).map_or_else(
                     || (Some(standing.node()), standing.spoken(doc)),
-                    |e| (Some(e.node), e.kind_spoken(doc)),
+                    |e| (Some(e.node), e.kind_spoken(doc, self)),
                 )
             }
             measure::ObservedRefusal::Expr(source) => (
@@ -660,9 +688,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 
     /// The typed root cause behind a node that produced no value:
     /// `Failed` answers its own error; `Poisoned` answers the nearest
-    /// failed ancestor's (one `through` hop — see
-    /// [`NodeResult::Poisoned`]'s invariant). `None` for a node that
-    /// succeeded or has no entry.
+    /// failed ancestor's (one `through` hop: every `through` names a
+    /// failed node). `None` for a node that succeeded or has no entry.
     pub fn node_error(&self, id: RecipeNodeId) -> Option<&NodeError> {
         match self.usable(id) {
             Ok(_) | Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
@@ -699,9 +726,9 @@ pub enum NodeStanding {
         node: RecipeNodeId,
     },
     /// **The node is a family of members and no one value**
-    /// ([`NodeResult::Members`]), bodies included: a reader outside its
+    /// ([`Stand::Family`]), bodies included: a reader outside its
     /// binder reads a yield — a member of it, or the family of bodies
-    /// it gathers ([`FamilyResult::bodies`]); [`Evaluation::result`]
+    /// it gathers ([`FamilyResult::bodies`]); [`Evaluation::stand`]
     /// holds the members.
     Members {
         /// The node.
@@ -717,7 +744,7 @@ pub enum NodeStanding {
     Poisoned {
         /// The node.
         node: RecipeNodeId,
-        /// Its nearest failed ancestor ([`NodeResult::Poisoned`]).
+        /// Its nearest failed ancestor, itself [`Self::Failed`].
         through: RecipeNodeId,
     },
 }
@@ -884,7 +911,7 @@ impl NodeStanding {
     /// standing is answered by an evaluation and carried inside values
     /// the evaluation memo reuses, so it holds ids, never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -896,7 +923,7 @@ impl core::error::Error for NodeStanding {}
 /// [`Evaluation`] exists: the op wiring's input read and the appearance
 /// pass. `absent` answers an id the results have no entry for, because
 /// only the caller knows whether that id is in the run's order.
-pub(crate) fn usable_in<T: topo::AtRestPolicy + Decide>(
+pub(in crate::eval) fn usable_in<T: topo::AtRestPolicy + Decide>(
     found: Option<&NodeResult<T>>,
     node: RecipeNodeId,
     absent: impl FnOnce() -> NodeStanding,
@@ -913,7 +940,7 @@ pub(crate) fn usable_in<T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **An assertion's evaluated payload** ([`crate::node::payload_exprs`]):
+/// **An assertion's evaluated expressions** ([`crate::Claim::exprs`]):
 /// a value claim's value and bound, or a clearance's bounds low to
 /// high, in that order.
 #[derive(Debug)]
@@ -945,9 +972,13 @@ pub enum EvalOutcome {
     },
 }
 
-/// One node's outcome (F2 verbatim, spec D2).
+/// One node's outcome (F2 verbatim, spec D2), as the evaluator holds
+/// it. Visible inside the evaluator alone: a reader outside it reads
+/// what stands for a node ([`Stand`], [`Evaluation::stand`]), why none
+/// does ([`NodeStanding`]), and a failure's own error
+/// ([`Evaluation::node_error`]).
 #[derive(Debug, Clone)]
-pub enum NodeResult<T: topo::AtRestPolicy + Decide> {
+pub(in crate::eval) enum NodeResult<T: topo::AtRestPolicy + Decide> {
     /// The node evaluated to a value.
     Ok(NodeValue<T>),
     /// **The node evaluated once per member, and is no one value** (D10
@@ -973,7 +1004,7 @@ pub enum NodeResult<T: topo::AtRestPolicy + Decide> {
 
 impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
     /// The successful value, if this result is `Ok`.
-    pub fn value(&self) -> Option<&NodeValue<T>> {
+    pub(in crate::eval) fn value(&self) -> Option<&NodeValue<T>> {
         match self {
             Self::Ok(v) => Some(v),
             Self::Members(_) | Self::Failed(_) | Self::Poisoned { .. } => None,
@@ -982,7 +1013,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
 
     /// **The members, if the node was evaluated once per member**
     /// ([`Self::Members`]).
-    pub fn members(&self) -> Option<&Arc<members::Members<T>>> {
+    pub(in crate::eval) fn members(&self) -> Option<&Arc<members::Members<T>>> {
         match self {
             Self::Members(family) => Some(&family.members),
             Self::Ok(_) | Self::Failed(_) | Self::Poisoned { .. } => None,
@@ -991,47 +1022,16 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
 
     /// The family of members, if the node is no one value
     /// ([`Self::Members`]).
-    pub fn family(&self) -> Option<&Arc<FamilyResult<T>>> {
+    pub(in crate::eval) fn family(&self) -> Option<&Arc<FamilyResult<T>>> {
         match self {
             Self::Members(family) => Some(family),
             Self::Ok(_) | Self::Failed(_) | Self::Poisoned { .. } => None,
         }
     }
 
-    /// **The node's coincidences**, if it evaluated: its value's, or a
-    /// family's, its members' in member order
-    /// ([`NodeValue::coincidences`]).
-    pub fn coincidences(&self) -> Option<&Arc<[crate::coincide::NamedCoincidence]>> {
-        match self {
-            Self::Ok(v) => Some(&v.coincidences),
-            Self::Members(family) => Some(&family.coincidences),
-            Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
-    /// **What the node carries**, if it evaluated: its value's, or a
-    /// family's, each member's its own ([`Carry::of_family`]).
-    pub fn carry(&self) -> Option<&Carry<T>> {
-        match self {
-            Self::Ok(v) => Some(&v.carry),
-            Self::Members(family) => Some(&family.carry),
-            Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
-    /// **What the node's scope left in the symbolic session**, if it
-    /// evaluated: its value's record, or a family's ([`NodeValue::sym`]).
-    pub(crate) fn sym(&self) -> Option<&Arc<geom_core::sym::NodeRecord>> {
-        match self {
-            Self::Ok(v) => Some(&v.sym),
-            Self::Members(family) => Some(&family.sym),
-            Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
     /// **The node's content key**, if it evaluated: its value's, or a
     /// family's, over its members' ([`NodeValue::content_key`]).
-    pub fn content_key(&self) -> Option<ContentKey> {
+    pub(in crate::eval) fn content_key(&self) -> Option<ContentKey> {
         match self {
             Self::Ok(v) => Some(v.content_key),
             Self::Members(family) => Some(family.content_key),
@@ -1039,62 +1039,14 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
         }
     }
 
-    /// **The node's naming key**, if it evaluated: its value's, or a
-    /// family's.
-    pub fn naming_key(&self) -> Option<NamingKey> {
-        match self {
-            Self::Ok(v) => Some(v.naming_key),
-            Self::Members(family) => Some(family.naming_key),
-            Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
-    /// **The node's verdict log**, if it evaluated: its value's, or a
-    /// family's, its members' in member order ([`NodeValue::verdicts`]).
-    pub fn verdicts(&self) -> Option<&Arc<VerdictLog>> {
-        match self {
-            Self::Ok(v) => Some(&v.verdicts),
-            Self::Members(family) => Some(&family.verdicts),
-            Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
-    /// **The node's escalation log**, if it evaluated, as
-    /// [`Self::verdicts`] ([`NodeValue::escalations`]).
-    pub fn escalations(&self) -> Option<&Arc<EscalationLog>> {
-        match self {
-            Self::Ok(v) => Some(&v.escalations),
-            Self::Members(family) => Some(&family.escalations),
-            Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
-    /// **The node's marks**, if it evaluated, as [`Self::verdicts`]
-    /// ([`NodeValue::marks`]).
-    pub fn marks(&self) -> Option<&Arc<MarkLog>> {
-        match self {
-            Self::Ok(v) => Some(&v.marks),
-            Self::Members(family) => Some(&family.marks),
-            Self::Failed(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
     /// The typed failure, if this node ITSELF failed. A poisoned
     /// node answers `None` — its own entry carries no error; the root
-    /// cause lives at [`NodeResult::poisoned_through`]'s target (or
-    /// ask [`Evaluation::node_error`], which walks the hop).
-    pub fn error(&self) -> Option<&NodeError> {
+    /// cause lives at its `through` (or ask [`Evaluation::node_error`],
+    /// which walks the hop).
+    pub(in crate::eval) fn error(&self) -> Option<&NodeError> {
         match self {
             Self::Failed(e) => Some(e),
             Self::Ok(_) | Self::Members(_) | Self::Poisoned { .. } => None,
-        }
-    }
-
-    /// The nearest failed ancestor, if this node was poisoned.
-    pub fn poisoned_through(&self) -> Option<RecipeNodeId> {
-        match self {
-            Self::Poisoned { through } => Some(*through),
-            Self::Ok(_) | Self::Members(_) | Self::Failed(_) => None,
         }
     }
 }
@@ -1162,7 +1114,7 @@ impl OutputNames {
 }
 
 /// **A family of members, which is no one value** (D10 `[repetition]`,
-/// [`NodeResult::Members`]): each member's value, and what the family
+/// [`Stand::Family`]): each member's value, and what the family
 /// carries of them together. It has no payload and no output of its own.
 /// A reader of one member reads that member (`xs[i]`); a reader of the
 /// family of bodies one of its ports yields gathers them through
@@ -1191,7 +1143,7 @@ pub struct FamilyResult<T: topo::AtRestPolicy + Decide> {
     /// ([`NodeValue::sym`]).
     pub sym: Arc<geom_core::sym::NodeRecord>,
     /// The family of bodies each port gathers, once ([`Self::bodies`]).
-    /// A family is shared, never cloned ([`NodeResult::Members`]), so
+    /// A family is shared, never cloned ([`Stand::Family`]), so
     /// every reader of one run gathers it once.
     pub(crate) gathered: Gathered<T>,
 }
@@ -1358,12 +1310,15 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
     }
 }
 
-/// **What stands in the results for an operation a node reads**: one
-/// value, or a family that is no one value ([`NodeResult::Members`]).
-/// What a node's keys and its scope's record read of its upstream
-/// ([`wire::SeenRead`]): each holds its keys and its record.
+/// **What stands for a node that built**: one value, or a family that
+/// is no one value (D10 `[repetition]`, a node evaluated once per
+/// member). The read [`Evaluation::stand`] and [`Evaluation::stands`]
+/// answer, a node with neither answering its [`NodeStanding`]; what a
+/// node's keys and its scope's record read of its upstream
+/// ([`wire::SeenRead`]). Its keys, logs, carry and coincidences are each
+/// a value's own or a family's, its members' in member order.
 #[derive(Debug)]
-pub(crate) enum Stand<'v, T: topo::AtRestPolicy + Decide> {
+pub enum Stand<'v, T: topo::AtRestPolicy + Decide> {
     /// One value.
     Value(&'v NodeValue<T>),
     /// A family that is no one value.
@@ -1379,8 +1334,27 @@ impl<T: topo::AtRestPolicy + Decide> Clone for Stand<'_, T> {
 impl<T: topo::AtRestPolicy + Decide> Copy for Stand<'_, T> {}
 
 impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
+    /// The one value, if it is one ([`Self::Value`]).
+    #[must_use]
+    pub fn value(self) -> Option<&'v NodeValue<T>> {
+        match self {
+            Self::Value(v) => Some(v),
+            Self::Family(_) => None,
+        }
+    }
+
+    /// The family, if it is one ([`Self::Family`]).
+    #[must_use]
+    pub fn family(self) -> Option<&'v FamilyResult<T>> {
+        match self {
+            Self::Value(_) => None,
+            Self::Family(f) => Some(f),
+        }
+    }
+
     /// Its content key.
-    pub(crate) fn content_key(self) -> ContentKey {
+    #[must_use]
+    pub fn content_key(self) -> ContentKey {
         match self {
             Self::Value(v) => v.content_key,
             Self::Family(f) => f.content_key,
@@ -1388,18 +1362,66 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
     }
 
     /// Its naming key.
-    pub(crate) fn naming_key(self) -> NamingKey {
+    #[must_use]
+    pub fn naming_key(self) -> NamingKey {
         match self {
             Self::Value(v) => v.naming_key,
             Self::Family(f) => f.naming_key,
         }
     }
 
-    /// What its scope registered and decided.
-    pub(crate) fn sym(self) -> &'v Arc<geom_core::sym::NodeRecord> {
+    /// What its scope registered and decided ([`NodeValue::sym`]).
+    #[must_use]
+    pub fn sym(self) -> &'v Arc<geom_core::sym::NodeRecord> {
         match self {
             Self::Value(v) => &v.sym,
             Self::Family(f) => &f.sym,
+        }
+    }
+
+    /// What it carries ([`NodeValue::carry`]; a family's, each member's
+    /// its own, [`Carry::of_family`]).
+    #[must_use]
+    pub fn carry(self) -> &'v Carry<T> {
+        match self {
+            Self::Value(v) => &v.carry,
+            Self::Family(f) => &f.carry,
+        }
+    }
+
+    /// Its coincidences ([`NodeValue::coincidences`]).
+    #[must_use]
+    pub fn coincidences(self) -> &'v Arc<[crate::coincide::NamedCoincidence]> {
+        match self {
+            Self::Value(v) => &v.coincidences,
+            Self::Family(f) => &f.coincidences,
+        }
+    }
+
+    /// Its verdict log ([`NodeValue::verdicts`]).
+    #[must_use]
+    pub fn verdicts(self) -> &'v Arc<VerdictLog> {
+        match self {
+            Self::Value(v) => &v.verdicts,
+            Self::Family(f) => &f.verdicts,
+        }
+    }
+
+    /// Its escalation log ([`NodeValue::escalations`]).
+    #[must_use]
+    pub fn escalations(self) -> &'v Arc<EscalationLog> {
+        match self {
+            Self::Value(v) => &v.escalations,
+            Self::Family(f) => &f.escalations,
+        }
+    }
+
+    /// Its marks ([`NodeValue::marks`]).
+    #[must_use]
+    pub fn marks(self) -> &'v Arc<MarkLog> {
+        match self {
+            Self::Value(v) => &v.marks,
+            Self::Family(f) => &f.marks,
         }
     }
 }
@@ -1618,26 +1640,70 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     pub fn forget_part(&mut self, part: crate::DocRef, tol: Tol) -> bool {
         self.parts.forget((part, tol.eps().to_bits()))
     }
+
+    /// **The node's value, to doctor in place**: `None` where the node
+    /// holds no one value.
+    pub fn value_mut(&mut self, id: RecipeNodeId) -> Option<&mut NodeValue<T>> {
+        match self.nodes.get_mut(&id)? {
+            NodeResult::Ok(value) => Some(value),
+            NodeResult::Members(_) | NodeResult::Failed(_) | NodeResult::Poisoned { .. } => None,
+        }
+    }
+
+    /// **Every value this run holds, to doctor in place**, by id; a
+    /// node that holds no one value is passed over.
+    pub fn values_mut(&mut self) -> impl Iterator<Item = (RecipeNodeId, &mut NodeValue<T>)> {
+        self.nodes
+            .iter_mut()
+            .filter_map(|(&id, result)| match result {
+                NodeResult::Ok(value) => Some((id, value)),
+                NodeResult::Members(_) | NodeResult::Failed(_) | NodeResult::Poisoned { .. } => {
+                    None
+                }
+            })
+    }
+
+    /// **A failure planted in this run** at `error.node`, as the run
+    /// would leave it had the node itself refused with `error`.
+    pub fn plant_failure(&mut self, error: NodeError) {
+        self.nodes.insert(error.node, NodeResult::Failed(error));
+    }
+
+    /// **A value planted in this run** at `id`, as the run would leave
+    /// it had the node built `value`.
+    pub fn plant_value(&mut self, id: RecipeNodeId, value: NodeValue<T>) {
+        self.nodes.insert(id, NodeResult::Ok(value));
+    }
+
+    /// **This run, holding no result for `id`**, as a run that stopped
+    /// before it. `false` where it held none.
+    pub fn forget_node(&mut self, id: RecipeNodeId) -> bool {
+        self.nodes.remove(&id).is_some()
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
 impl Evaluation<f64> {
-    /// A completed evaluation of `document` at `tol`, holding `nodes` in
-    /// `order`, each node's one output read through the variable
-    /// [`Self::hand_read`] mints for it.
+    /// A completed evaluation of `document` at `tol`, holding the values
+    /// `nodes` in `order`, each node's one output read through the
+    /// variable [`Self::hand_read`] mints for it.
     #[must_use]
     pub fn hand_built(
         document: crate::DocumentId,
         order: Vec<RecipeNodeId>,
-        nodes: BTreeMap<RecipeNodeId, NodeResult<f64>>,
+        nodes: BTreeMap<RecipeNodeId, NodeValue<f64>>,
         tol: Tol,
     ) -> Self {
+        let nodes: BTreeMap<RecipeNodeId, NodeResult<f64>> = nodes
+            .into_iter()
+            .map(|(id, value)| (id, NodeResult::Ok(value)))
+            .collect();
         let reads = nodes
             .keys()
             .map(|&node| (Self::hand_read(node), (node, 0)))
             .collect();
         Self {
-            epoch: crate::Epoch::mint(),
+            epoch: crate::eval::Epoch::mint(),
             document,
             pin: None,
             tolerance: tolerance_of(tol),
@@ -2085,9 +2151,9 @@ pub enum WrittenLoop {
 /// ([`WrittenLoops::named`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WrittenPlace {
-    /// A segment of a whole loop ([`profile::ErrorPlaces::segments`]).
+    /// A segment of a whole loop ([`profile::validate::ErrorPlaces::segments`]).
     Segment(profile::SegmentRef),
-    /// A whole loop ([`profile::ErrorPlaces::loops`]).
+    /// A whole loop ([`profile::validate::ErrorPlaces::loops`]).
     Loop(usize),
     /// Where a loop refused by its replay or its resolve stops: the tip
     /// of what it drew, or its anchor where it drew none.
@@ -2475,7 +2541,8 @@ pub enum NodeErrorKind {
     UnresolvedRead {
         /// The operand.
         slot: crate::OperandSlot,
-        /// The read.
+        /// The read: the variable that is gone, or the named source the
+        /// operand reads it through.
         var: crate::VarId,
     },
     /// **A name of a selection the node reads failed to resolve** (D10:
@@ -2942,23 +3009,18 @@ pub enum NodeErrorKind {
         /// The second operand's carrier class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// The measured expression has no closed form for the carrier pair
     /// it was asked about (E3's honest v1 scope).
     MeasureUnsupported(measure::MeasureUnsupported),
     /// A node's PAYLOAD expression failed to evaluate — a value
-    /// claim's value or its bound. A clearance's bound is a slot, and
-    /// fails as [`Self::Expr`] at it.
-    ///
-    /// The address is the expression's position in `payload_exprs`
-    /// order, because a value claim's two expressions have no slot
-    /// address. The rendering says WHICH one it is.
+    /// claim's value ([`crate::node::payload_expr`]), which has no slot
+    /// address. A claim's bound is a slot, and fails as [`Self::Expr`]
+    /// at it.
     PayloadExpr {
-        /// Which node kind's payload this is, for the message.
+        /// The expression, for the message.
         what: &'static str,
-        /// The expression's index in `payload_exprs` order.
-        index: usize,
         /// The expression evaluator's refusal, unaltered.
         source: EvalError,
     },
@@ -3083,7 +3145,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 format_args!(
                     "the expression at slot {} failed to evaluate: ",
-                    slot.label()
+                    by.slot_here(*slot)
                 ),
                 Said(source, by)
             ),
@@ -3167,11 +3229,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 by.node_as(*instance, "instance"),
                 "'s seam declaration crosses at ",
-                by.name(outer),
+                by.minted().name(outer),
                 sentence!(
                     " on the remainder and claims ", // The part's own nodes and steps are another document's
                     // ids, so its name is said by tag.
-                    crate::spoken::Speaker::TAG.name(name),
+                    crate::spoken::Speaker::TAG.unread().name(name),
                     format_args!(
                         " in \
                  the part, which this version of the part does not name. {}",
@@ -3227,7 +3289,7 @@ impl crate::spoken::Say for NodeErrorKind {
                     Some(name) => say!(
                         f,
                         format_args!("the {verb} op refused at "),
-                        by.name(name),
+                        by.here().name(name),
                         ": ",
                         told
                     ),
@@ -3278,12 +3340,29 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
+            // What was read has gone, and an unnamed source of it has
+            // nothing of its own to be called by. A document keeps no
+            // word of what a deleted variable was, so a body seat says
+            // both: the body, or a source whose body may still stand.
+            Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
+                f,
+                "its {slot} reads {} that was deleted. {}",
+                match slot.kind() {
+                    crate::SlotKind::Is(crate::VarKind::Body)
+                    | crate::SlotKind::Placeable
+                    | crate::SlotKind::Cleared => "a body or a source",
+                    crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
+                    crate::SlotKind::Is(crate::VarKind::Path) => "a path",
+                    _ => "something",
+                },
+                crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+            ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
                 format_args!("its {slot} reads "),
                 by.said_var(*var),
                 format_args!(
-                    ", which no live operation defines: the operation it read was deleted. {}",
+                    ", which no live operation defines: what it read was deleted. {}",
                     crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
                 )
             ),
@@ -3639,28 +3718,29 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::MeasureUnsupported(refusal) => write!(f, "{refusal}"),
+            // The predicate is routing, and rides `Debug`.
             Self::MeasureNotParallel {
                 verb,
                 a,
                 b,
-                predicate,
-            } => write!(
-                f,
-                "`{verb}` of {a} against {b} needs them parallel, and {predicate} decided they \
-                 are not — this pair IS in the v1 table, so the tilt is what to fix"
-            ),
+                predicate: _,
+            } => {
+                let [needs, these, pick] = measure::needs_parallel(a, b);
+                write!(
+                    f,
+                    "{} {verb} needs {needs}, {these}. {}",
+                    crate::sentence::article(verb),
+                    crate::sentence::Recourse(pick)
+                )
+            }
             Self::MeasureNonFinite { source } => say!(
                 f,
                 "the measured expression did not evaluate to a finite value: ",
                 Said(source, by)
             ),
-            Self::PayloadExpr {
-                what,
-                index,
-                source,
-            } => say!(
+            Self::PayloadExpr { what, source } => say!(
                 f,
-                format_args!("{what} {index} failed to evaluate: "),
+                format_args!("{what} failed to evaluate: "),
                 Said(source, by)
             ),
             Self::AssertionDimension { measured, bound } => write!(
@@ -3791,15 +3871,15 @@ pub struct CarriedLevel<'a> {
 
 impl CarriedLevel<'_> {
     /// The level as its node's own tree draws it
-    /// ([`NodeRefusal::line_at`]), its nodes spoken from `here`, the
-    /// document the outermost refusal was raised in, when the level is
-    /// in it. A level in a part says its nodes as the part's fault holds
+    /// ([`NodeRefusal::line_at`]), its nodes said by `here`, the speaker
+    /// for the document the outermost refusal was raised in, when the
+    /// level is in it. A level in a part says its nodes as the part's fault holds
     /// them, never from `here`: ids are not document-scoped, so `here`
     /// may hold the same id as another node.
     #[must_use]
-    pub fn line_in<P: crate::ProfilePayload>(&self, here: &Doc<P>) -> crate::Sentence {
+    pub fn line_in(&self, here: crate::spoken::Speaker<'_>) -> crate::Sentence {
         let by = match self.document {
-            CarriedIn::ThisDocument => crate::spoken::Speaker::of(here),
+            CarriedIn::ThisDocument => here,
             CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
         };
         self.refusal.line_at(self.node, by)
@@ -3809,11 +3889,7 @@ impl CarriedLevel<'_> {
     /// document by its tag, a part's as its fault holds it.
     #[must_use]
     pub fn line(&self) -> crate::Sentence {
-        let by = match self.document {
-            CarriedIn::ThisDocument => crate::spoken::Speaker::TAG,
-            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
-        };
-        self.refusal.line_at(self.node, by)
+        self.line_in(crate::spoken::Speaker::TAG)
     }
 }
 
@@ -3881,7 +3957,7 @@ impl NodeError {
     /// recomputes nothing), so it holds the id and never a label a rename
     /// could leave stale.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(
+    pub fn spoken<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         evaluation: &dyn crate::NameTables,
@@ -3894,14 +3970,20 @@ impl NodeError {
     }
 
     /// **The kind's prose alone, spoken from `doc`**: each node and
-    /// each formula's reader as `doc` holds them now, and the failing
+    /// each formula's reader as `doc` holds them now, each name within
+    /// its table in `evaluation`, the one that raised it, and the failing
     /// node as `this <noun>` where the prose names one of its seats.
     /// What a consumer that names the node itself quotes as the cause,
     /// in place of the kind's documentless `Display`, which writes a
     /// reader `#<ordinal>:<hex>`.
     #[must_use]
-    pub fn kind_spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
-        crate::spoken::Said(&self.kind, crate::spoken::Speaker::of(doc).about(self.node)).sentence()
+    pub fn kind_spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+        evaluation: &dyn crate::NameTables,
+    ) -> crate::Sentence {
+        let by = crate::spoken::Speaker::of(doc).within(evaluation);
+        crate::spoken::Said(&self.kind, by.about(self.node)).sentence()
     }
 }
 
@@ -4073,9 +4155,6 @@ pub(crate) mod leaf {
         /// carries a domain violation, `Err` when the node has no measured
         /// value at all (with the node and its reason).
         pub measure: Option<MeasureRead>,
-        /// The measure node's STORED bracket, for a report that tabulates
-        /// enclosures rather than certifying them.
-        pub measure_bracket: Option<(f64, f64)>,
         /// The assertion node's verdict, projected onto the numeric channel.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
         /// How the replay stopped short, where it did: what it read is
@@ -4181,10 +4260,10 @@ pub(crate) mod leaf {
                 .collect();
         }
         if let Some(var) = want.measure {
-            out.measure = Some(ev.reading_spoken(doc, var).map(|value| {
-                out.measure_bracket = Some((value.lo(), value.hi()));
-                geom_core::CertifiedEnclosure::certified_bracket(value)
-            }));
+            out.measure = Some(
+                ev.reading_spoken(doc, var)
+                    .map(|value| geom_core::Bounds::ends(value).map(geom_core::Ends::pair)),
+            );
         }
         if let Some(id) = want.assertion {
             out.assertion = match ev.value(id).map(|v| &v.payload) {
@@ -4502,8 +4581,12 @@ impl ComputingTwist {
             check: geom_core::RigidCheck::Col0Unit,
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
-        let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)
-            .map_err(|_| not_unit)?;
+        let axis = geom_core::UnitVec3::new(
+            lift(self.axis),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .map_err(|_| not_unit)?;
         geom_core::RigidMotion::rotation_then_translation(axis, number(self.angle), lift(self.by))
     }
 }
@@ -4528,7 +4611,7 @@ impl ComputingTwist {
 /// lane takes the first pass's validated form instead of running it
 /// again. In its place the node logs what that pass decides there: the
 /// first pass's decisions less those guidance pins
-/// ([`profile::PINNED_UNDER_GUIDANCE`]), so its log is the one running
+/// ([`profile::validate::PINNED_UNDER_GUIDANCE`]), so its log is the one running
 /// the pass would have left, and an `f64` log compares with any lane's. A box at `f64` whose
 /// degenerate axis binds `nominal + c` is not the first pass's
 /// environment, so the second pass runs there. Which
@@ -4715,12 +4798,11 @@ pub fn evaluate_running_pass_two<T: OwnRecord>(
 /// certified enclosure.
 impl crate::mate::SolveScalar for geom_core::Interval {
     fn quoted(self) -> f64 {
-        use geom_core::Bounds;
-        geom::mid_param(self.lo(), self.hi())
+        geom_core::SpanLocate::middle(self).unwrap_or(f64::NAN)
     }
 
     fn upper(self) -> f64 {
-        geom_core::Bounds::hi(self)
+        geom_core::interval::certified_hi(self)
     }
 
     fn spins_by_frames() -> bool {
@@ -4728,8 +4810,7 @@ impl crate::mate::SolveScalar for geom_core::Interval {
     }
 
     fn exactly_zero(self) -> bool {
-        use geom_core::Bounds;
-        self.lo() == 0.0 && self.hi() == 0.0
+        geom_core::Bounds::ends(self).and_then(geom_core::Ends::point) == Some(0.0)
     }
 
     /// The point enclosure `[0, 0]`, as `exactly_zero` reads it: an
@@ -5754,10 +5835,24 @@ where
 pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(Evaluation<T>);
 
 impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
-    /// [`Evaluation::result`]; `None` also for a node nothing asked for
-    /// reads.
-    pub fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
-        self.0.result(id)
+    /// [`Evaluation::stand`].
+    ///
+    /// # Errors
+    ///
+    /// The node's [`NodeStanding`]. A node nothing asked for reads is
+    /// [`NodeStanding::NotEvaluated`]; so is an id the document lacks,
+    /// which this run does not tell apart.
+    pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
+        self.0.stand(id).map_err(|standing| match standing {
+            NodeStanding::NotInDocument { node } => NodeStanding::NotEvaluated { node },
+            held => held,
+        })
+    }
+
+    /// The run of the nodes asked for, for the name tables a speaker
+    /// reads: no door may take it for a whole document's.
+    pub(crate) fn evaluated(&self) -> &Evaluation<T> {
+        &self.0
     }
 
     /// [`Evaluation::node_error`].
@@ -5806,14 +5901,14 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.usable(id)
     }
 
-    /// [`NodeResult::coincidences`], of a node asked for
+    /// [`Stand::coincidences`], of a node asked for
     /// ([`Self::asked`]); `None` where it did not evaluate.
     pub(crate) fn coincidences(
         &self,
         id: RecipeNodeId,
     ) -> Option<&Arc<[crate::coincide::NamedCoincidence]>> {
         self.asked(id);
-        self.0.result(id)?.coincidences()
+        self.0.stand(id).ok().map(Stand::coincidences)
     }
 
     /// [`Evaluation::read_port`]: the recipe's, for a node not asked for
@@ -7154,7 +7249,7 @@ fn recorded<T: topo::AtRestPolicy + Decide>(
 /// [`usable_in`] answers it. The one ladder from a result to what a read
 /// can see of it: a node's upstream ([`upstream_stands`]) and a finished
 /// evaluation ([`Evaluation::stand`]) are read through it.
-pub(crate) fn stand_in<T: topo::AtRestPolicy + Decide>(
+pub(in crate::eval) fn stand_in<T: topo::AtRestPolicy + Decide>(
     found: Option<&NodeResult<T>>,
     at: RecipeNodeId,
     absent: impl FnOnce() -> NodeStanding,
@@ -7308,11 +7403,13 @@ where
     // (D10): a deleted operation leaves its readers unresolved, and a
     // selection's or a pose definition's readers when it was what they
     // read.
-    if let Some((slot, var)) = node
-        .operand_rows()
-        .into_iter()
-        .find_map(|(slot, var)| doc.unresolved_read(var).map(|at| (slot, at)))
-    {
+    if let Some((slot, var)) = node.operand_rows().into_iter().find_map(|(slot, read)| {
+        // A named source whose body is gone is what a person wrote at
+        // the seat, and the body has no name left to say it by.
+        let named = |var: &crate::VarId| doc.source(*var).is_some() && doc.var_name(*var).is_some();
+        doc.unresolved_read(read)
+            .map(|gone| (slot, Some(read).filter(named).unwrap_or(gone)))
+    }) {
         return fail(bracket, NodeErrorKind::UnresolvedRead { slot, var });
     }
     let stands = match upstream_stands(doc, (id, node), results) {
@@ -7563,8 +7660,8 @@ where
                 form,
             }
         }
-        // AN ASSERTION'S EXPRESSIONS (E10): a value claim's value and
-        // bound, which are payload, and a clearance's bound slots, which
+        // AN ASSERTION'S EXPRESSIONS (E10): a value claim's value, which
+        // is payload, and either claim's bound slots, which
         // `slots::eval_slots` leaves to this arm. They are evaluated exactly once here, under the
         // discipline `slots` states and for the same reason: these
         // values feed BOTH the content key and the op, so a parameter
@@ -7579,7 +7676,7 @@ where
             for (index, &(var, dim)) in reads.iter().enumerate() {
                 let read = measure::observe(doc, env, results, var, dim).map_err(|refusal| {
                     match refusal {
-                        // A clearance's bound is a slot, and is named so.
+                        // A bound is a slot, and is named so.
                         measure::ObservedRefusal::Expr(source) => match claim {
                             crate::measure::Claim::Clearance { bounds, .. } => {
                                 let Some(&(slot, _)) = bounds.rows().get(index) else {
@@ -7587,13 +7684,14 @@ where
                                 };
                                 NodeErrorKind::Expr { slot, source }
                             }
-                            crate::measure::Claim::Value { .. } => NodeErrorKind::PayloadExpr {
-                                what: if index == 0 {
-                                    "the assertion's value,"
-                                } else {
-                                    "the assertion's bound,"
-                                },
-                                index,
+                            crate::measure::Claim::Value { .. } if index == 0 => {
+                                NodeErrorKind::PayloadExpr {
+                                    what: "the assertion's value",
+                                    source,
+                                }
+                            }
+                            crate::measure::Claim::Value { .. } => NodeErrorKind::Expr {
+                                slot: SlotId::Bound,
                                 source,
                             },
                         },
@@ -8808,9 +8906,8 @@ where
                 }
             }
         }
-        // The RELATION is payload. The value and the bound are payload
-        // expressions, whose evaluated values are fed with the others
-        // below; the measures under the value are upstream, so their
+        // The RELATION is payload. The value's and the bound's evaluated
+        // values are fed below; the measures under the value are upstream, so their
         // own keys carry them.
         Node::Assertion(crate::measure::Claim::Value {
             value: _,
@@ -8986,7 +9083,7 @@ where
             ),
         }
     }
-    // The node's evaluated PAYLOAD expressions, in `payload_exprs`
+    // An assertion's evaluated expressions, in `Claim::exprs`
     // order — resolved values, as the slots above are, so a parameter
     // under a measured bound moves the key exactly as one under an
     // extrude's distance does. No nominal rides them, and [`tag::slot`]
@@ -10917,7 +11014,7 @@ pub mod testing {
     /// [`crate::evaluate`], a dual through [`evaluate_bound`]. What a test
     /// helper generic over its scalar is bounded on, since the two doors
     /// take different arguments and a dual has no record-free one.
-    pub trait AnyEvaluate: crate::EvalScalar {
+    pub trait AnyEvaluate: crate::eval::EvalScalar {
         /// This scalar's evaluation of `doc`, through its own door.
         fn evaluate_here(
             doc: &crate::Doc<crate::ProfileProgram>,

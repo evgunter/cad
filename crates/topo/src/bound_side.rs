@@ -43,17 +43,31 @@
 //!
 //! Both orders are decided at the link's metric door
 //! ([`crate::link::metric::settle_as`]) on the [`Reading`] the caller
-//! passes: the run band alone about the bound's own vertex, or a cone's
-//! reading over its tie where the side is handed to that cone
-//! ([`crate::link::Cone::reading`]). Over a slack, a side the band decides
-//! and the slack does not is a tie, and a descent that does not clear
-//! the slack is [`Unresolved::Slack`].
+//! passes: the run band alone about the bound's own vertex, or, where
+//! the side is handed to a cone, over the distance between that vertex and
+//! the face's apex ([`crate::link::Cone::given_reading`]). Over a slack,
+//! a side the band decides and the slack does not is a tie, and a descent
+//! that does not clear the slack is [`Unresolved::Slack`].
 
 use geom_brep::recourse::{Classified, Refused};
 use geom_brep::{ConicBend, EntersMaterial, LeverEscalation, OutwardNormal, ReferenceNormal};
 use geom_core::{Band, Decide, Decided, Indeterminate, Mat3, Point3, Sign, Vec3};
 
 use crate::link::metric::{self, Departure, Distance, Reading, Refusal};
+
+geom_core::decisions! {
+    /// Which side of a face a corner's bound leaves to.
+    pub enum BoundSideRead {
+        /// Which side of a plane a straight bound leaves to.
+        ChordSide,
+        /// A bound's tangent stands off a curved face.
+        SectorSideCurved,
+        /// Which side a tied bound's witness is on.
+        WitnessSide,
+        /// A tied bound has no witness.
+        Unwitnessed,
+    }
+}
 
 /// What stands behind a sector bound, which decides how its side of a
 /// face is read ([`read`]). A bound is its edge's departure from the
@@ -577,7 +591,7 @@ pub(crate) enum Unresolved {
     /// the arm ([`Tie::witnessed`]) within it, or a tie the charge made
     /// whose jet, its rise and its parting together, is within it.
     Returned,
-    /// Read over a slack ([`crate::link::metric::Reading::tied`]): the
+    /// Read over a slack ([`crate::link::metric::Reading::apart`]): the
     /// parting is decided on the band and not over the slack, or the tie
     /// is the slack's (a first order the band decided and the slack did
     /// not) and the descent reads no side clear of it.
@@ -683,7 +697,7 @@ enum SlackRefusal {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ReadFault<T: geom_core::Real> {
     /// A line edge's far vertex lies in the band of the plane
-    /// (`bool_chord_side`).
+    /// (`BoundSideRead::ChordSide`).
     Chord(Indeterminate),
     /// The direction's arm or its first-order departure lies in the
     /// band, with the arm and the departure it read.
@@ -711,7 +725,7 @@ pub(crate) enum ReadFault<T: geom_core::Real> {
     /// witness its side: a conic with no arc, or a point on the
     /// carrier's axis. An edge bound always has one; this is a defect of
     /// the caller's bound, quoted as a poisoned reading under
-    /// `tangent_sector_unwitnessed`.
+    /// `BoundSideRead::Unwitnessed`.
     Unwitnessed(Indeterminate),
     /// A tie the charge made ([`TiedBy::Charge`]) whose descent reads no
     /// side: its bend not certified, its jet in the gap or within the
@@ -720,7 +734,7 @@ pub(crate) enum ReadFault<T: geom_core::Real> {
     /// does not read. The charge's Zero is no reading of the bound on
     /// the face, only of its first order not clearing the face's bend,
     /// so it refuses as the charge's own verdict, its margin quoted
-    /// under `bool_pierce_sector_side_curved`.
+    /// under `BoundSideRead::SectorSideCurved`.
     Charge(Classified),
 }
 
@@ -736,7 +750,7 @@ impl<T: geom_core::Real> ReadFault<T> {
             Self::Charge(Classified { margin, band }) => Indeterminate {
                 margin,
                 band,
-                predicate: Some(PIERCE_SECTOR_SIDE_CURVED),
+                predicate: Some(BoundSideRead::SectorSideCurved.key()),
                 terminal_sliver: false,
             },
         }
@@ -778,10 +792,11 @@ fn first_order_as<T: Decide>(
     let lever = reach.lever();
     // The two rows the support picks between, spelled where the census
     // reads them.
-    const BOOL_CHORD_SIDE: &str = "bool_chord_side";
-    const BOOL_ENTERS_MATERIAL: &str = "enters_material";
+    const BOOL_ENTERS_MATERIAL: &str = geom_brep::EntersRead::Enters.key();
     let (predicate, d) = match reach {
-        BoundSupport::Chord { base, far } => (BOOL_CHORD_SIDE, Distance::of(far, base, n)),
+        BoundSupport::Chord { base, far } => {
+            (BoundSideRead::ChordSide.key(), Distance::of(far, base, n))
+        }
         BoundSupport::Extent(_) | BoundSupport::Conic { .. } | BoundSupport::Bisector { .. } => {
             geom_brep::departure_arm(lever, rd.band).map_err(|escalation| {
                 ReadFault::Departure {
@@ -912,10 +927,11 @@ fn first_order_as<T: Decide>(
 /// # The reading it is decided on
 ///
 /// `rd` is the caller's: the run band alone where the bound is read
-/// about its own vertex, or a cone's reading over its tie
-/// ([`crate::link::Cone::reading`]) where the side is handed to that
-/// cone. A side the band decides and the slack does not is a tie, and
-/// its descent is held to the slack too ([`Tie::descend`]).
+/// about its own vertex, or, where the side is handed to a cone, over the
+/// distance between that vertex and the face's apex
+/// ([`crate::link::Cone::given_reading`]). A side the band decides and
+/// the slack does not is a tie, and its descent is held to the slack too
+/// ([`Tie::descend`]).
 pub(crate) fn read<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
@@ -949,7 +965,7 @@ pub(crate) fn read<T: Decide>(
         face.reference.vec(),
         arm,
     );
-    match metric::settle_reported(PIERCE_SECTOR_SIDE_CURVED, charge, rd) {
+    match metric::settle_reported(BoundSideRead::SectorSideCurved, charge, rd) {
         Ok(cleared) => match Refused::of(cleared, band) {
             None => Ok(FirstOrder::Off(side)),
             Some(Refused::Zero(_)) => Ok(FirstOrder::Tied(Tie {
@@ -958,7 +974,7 @@ pub(crate) fn read<T: Decide>(
                 face,
                 rd,
                 by: TiedBy::Charge,
-                predicate: PIERCE_SECTOR_SIDE_CURVED,
+                predicate: BoundSideRead::SectorSideCurved.key(),
                 decided: cleared,
             })),
             Some(refused) => Err(BoundSideFault::Charge(refused)),
@@ -984,10 +1000,6 @@ pub(crate) fn read<T: Decide>(
         })),
     }
 }
-
-/// K name: the curvature charge, a bound's tangent ray's least
-/// separation from a curved face within its reach, in metres ([`read`]).
-const PIERCE_SECTOR_SIDE_CURVED: &str = "bool_pierce_sector_side_curved";
 
 /// [`read`], descended where first order ties ([`Tie::descend`]).
 #[cfg(test)]
@@ -1063,7 +1075,7 @@ impl<T: Decide> Tie<T> {
                     face,
                     rd,
                     by: TiedBy::Band,
-                    predicate: "enters_material_arm",
+                    predicate: geom_brep::EntersRead::EntersArm.key(),
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
@@ -1172,7 +1184,7 @@ impl<T: Decide> Tie<T> {
                 true,
             ),
         };
-        // A slack that is not structurally nothing (a cone's tie of zero).
+        // A slack that is not structurally nothing (two vertices at one point).
         let over_slack = rd.slack.is_some_and(|s| s.point_value() != Some(0.0));
         let own = match (face.bend, reach) {
             (FaceBend::Fitted, _) | (_, BoundSupport::Bisector { bend: None, .. }) => {
@@ -1266,7 +1278,7 @@ impl<T: Decide> Tie<T> {
     /// point at the parting's arm ([`BoundSupport::witness`]), its signed
     /// distance from a sphere's or a cylinder's carrier
     /// ([`crate::link::Round`], [`Distance::at`]), decided on the tie's
-    /// reading under `tangent_sector_witness`. Where the parting was
+    /// reading under `BoundSideRead::WitnessSide`. Where the parting was
     /// decided toward `leading`, a witness decided on that side is
     /// [`Descent::Leaves`], one within the zero band
     /// [`Unresolved::Returned`], one in the gap [`Unresolved::Gap`], one
@@ -1304,11 +1316,11 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(UNWITNESSED),
+                predicate: Some(BoundSideRead::Unwitnessed.key()),
                 terminal_sliver: false,
             }));
         };
-        let decided = match metric::settle_reported(TANGENT_SECTOR_WITNESS, offset, rd) {
+        let decided = match metric::settle_reported(BoundSideRead::WitnessSide, offset, rd) {
             Ok(decided) => decided,
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => {
                 return Ok(Descent::Unresolved(Unresolved::Slack));
@@ -1324,30 +1336,25 @@ impl<T: Decide> Tie<T> {
             Sign::Negative => Side::Below,
         };
         match leading {
-            Some(lead) if lead != side => {
-                Err(ReadFault::Witness(geom_core::k_stats::gate_rejection(
-                    TANGENT_SECTOR_WITNESS,
+            Some(lead) if lead != side => Err(ReadFault::Witness(
+                geom_core::k_stats::gate_rejection(
+                    BoundSideRead::WitnessSide,
                     decided,
                     rd.band,
                     match lead {
                         Side::Above => geom_core::SizedPass::Positive,
                         Side::Below => geom_core::SizedPass::Negative,
                     },
-                )))
-            }
+                )
+                .erased(),
+            )),
             _ => Ok(Descent::Leaves(side)),
         }
     }
 }
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
-const TANGENT_SECTOR_ORDER2: &str = "tangent_sector_order2";
-
-/// The witness's reading ([`Tie::witnessed`]).
-const TANGENT_SECTOR_WITNESS: &str = "tangent_sector_witness";
-
-/// A tied edge with no point for its witness ([`ReadFault::Unwitnessed`]).
-const UNWITNESSED: &str = "tangent_sector_unwitnessed";
+const TANGENT_SECTOR_ORDER2: &str = geom_brep::EntersRead::SectorOrder2.key();
 
 /// Whether the classifier's escalation is the gap: a point margin it
 /// read between the zero band and the escalation band, or an enclosure
@@ -1572,7 +1579,11 @@ mod tests {
             else {
                 panic!("a line in the tangent plane ties at first order");
             };
-            assert_eq!(tie.predicate, "bool_chord_side", "the chord's tie");
+            assert_eq!(
+                tie.predicate,
+                BoundSideRead::ChordSide.key(),
+                "the chord's tie"
+            );
             assert_eq!(tie.descend().unwrap(), want, "{bend:?}");
         }
         let (dir, arc) = quarter_arc(Vec3::new(0.0, 0.0, -1.0), 0.0);
@@ -1681,26 +1692,26 @@ mod tests {
         );
     }
 
-    /// A cone of one whole plane about the origin whose apex stands
-    /// `tie` off it, and the reading every reading of it is taken on
-    /// ([`crate::link::Cone::reading`]).
-    fn tied_reading(tie: f64, band: Band) -> Reading<f64> {
-        let cone: crate::link::Cone<f64> = crate::link::Cone::of(
+    /// The reading a side of a face is given on for a cone of one whole
+    /// plane about the origin whose apex stands `gap` off it
+    /// ([`crate::link::Cone::given_reading`]).
+    fn tied_reading(gap: f64, band: Band) -> Reading<f64> {
+        let cone: crate::link::Cone<f64, crate::link::Dir<f64>> = crate::link::Cone::of(
             Point3::origin(),
             vec![crate::link::Sector {
                 outward: Vec3::new(0.0, 0.0, 1.0),
-                apex: Point3::new(0.0, tie, 0.0),
+                apex: Point3::new(0.0, gap, 0.0),
                 wedges: Vec::new(),
                 closed: true,
             }],
         )
         .unwrap();
-        cone.reading(band)
+        cone.given_reading(0, band)
     }
 
     /// **A tie's parting read for a cone clears the cone's slack too**: a
     /// unit line in a ball's tangent plane parts from it by `1.5·zero`,
-    /// read for a cone whose partner apex stands `0.9·zero` off the
+    /// read for a cone whose partner apex stands `1.8·zero` off the
     /// point. With `K = 1.4` the band decides the parting, which the
     /// slack (`1.8·zero`) does not: it reads no side. With `K = 3` the
     /// same parting is in the band's gap on the band alone, and one that
@@ -1733,12 +1744,12 @@ mod tests {
             "K 1.4, on the band alone: the parting is decided"
         );
         assert_eq!(
-            descent(1.5 * zero, tied_reading(0.9 * zero, k14)),
+            descent(1.5 * zero, tied_reading(1.8 * zero, k14)),
             Descent::Unresolved(Unresolved::Slack),
             "K 1.4, over the cone's slack: no side"
         );
         let k3 = Band::new(zero, 3.0 * zero).unwrap();
-        for rd in [Reading::plain(k3), tied_reading(0.9 * zero, k3)] {
+        for rd in [Reading::plain(k3), tied_reading(1.8 * zero, k3)] {
             assert_eq!(
                 descent(1.5 * zero, rd),
                 Descent::Unresolved(Unresolved::Gap),
@@ -1747,7 +1758,7 @@ mod tests {
             );
         }
         assert_eq!(
-            descent(5.0 * zero, tied_reading(0.9 * zero, k3)),
+            descent(5.0 * zero, tied_reading(1.8 * zero, k3)),
             Descent::Leaves(Side::Above),
             "K 3, a parting clear of the slack past K·zero leaves"
         );
@@ -1757,7 +1768,7 @@ mod tests {
     /// together** (the review's probe): a line edge `1.6·zero` below a
     /// ball's tangent plane at its far vertex, the ball parting it
     /// `3.3·zero` above, read on `K = 1.4` for a cone whose apex is
-    /// `0.9·zero` off. The band decides the rise below and the slack
+    /// `1.8·zero` off. The band decides the rise below and the slack
     /// (`1.8·zero`) does not: a tie. Its displacement at the arm is
     /// `1.7·zero` above, inside the slack, so it reads no side; the
     /// parting alone (`3.3·zero`) would say above.
@@ -1778,7 +1789,7 @@ mod tests {
             FaceBend::ball(z, radius),
             radius,
         );
-        let rd = tied_reading(0.9 * zero, k14);
+        let rd = tied_reading(1.8 * zero, k14);
         let FirstOrder::Tied(tie) = read(dir, line, face, rd).unwrap() else {
             panic!("a slack tie");
         };
@@ -1797,7 +1808,7 @@ mod tests {
     /// **Over a slack the curvature charge clears the slack too**: a
     /// straight bound rising `12·zero` over a unit reach against a hollow
     /// whose charge (`1.5·zero`) clears `K = 1.4`, read for a cone whose
-    /// tie's slack is `10·zero`. On the band alone the side stands; over
+    /// apex is `10·zero` off. On the band alone the side stands; over
     /// the slack the bound's separation from the hollow (at most
     /// `3·zero`) does not clear it, so the bound is the slack's tie, and
     /// its rise and parting together (about `0`) read no side.
@@ -1822,7 +1833,7 @@ mod tests {
             ),
             "on the band alone the charge clears"
         );
-        let rd = tied_reading(5.0 * zero, k14);
+        let rd = tied_reading(10.0 * zero, k14);
         let FirstOrder::Tied(tie) = read(dir, reach, hollow, rd).unwrap() else {
             panic!("over the slack the charged side is a tie");
         };
@@ -1840,17 +1851,16 @@ mod tests {
 
     /// **A first order read over a slack is monotone in the rise** (the
     /// second review's probe): a line edge rising `m·zero` above a plane
-    /// on `K = 1.4`, read for a cone whose apex is `0.9·zero` off (slack
-    /// `1.8·zero`). Every rise the band decides and the slack does not
-    /// is the slack's tie, whether the moved rise reads another side
-    /// (`m ≤ 2.8`) or lands in the band's gap (`2.8 < m < 3.2`); past
+    /// on `K = 1.4`, read for a cone whose apex is `1.8·zero` off. Every
+    /// rise the band decides and the slack does not is the slack's tie,
+    /// whether the moved rise reads another side (`m ≤ 2.8`) or lands in the band's gap (`2.8 < m < 3.2`); past
     /// `3.2·zero` the side clears the slack too. None refuses.
     #[test]
     fn a_first_order_over_a_slack_is_monotone_in_the_rise() {
         let zero = 1e-9;
         let z = Vec3::new(0.0, 0.0, 1.0);
         let k14 = Band::new(zero, 1.4 * zero).unwrap();
-        let rd = tied_reading(0.9 * zero, k14);
+        let rd = tied_reading(1.8 * zero, k14);
         let plane = FaceDatum::of_plane(geom_brep::ReferenceNormal::of_face_outward(
             OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
         ));
@@ -1888,8 +1898,8 @@ mod tests {
 
     /// **A slope hidden in a cone's tie is no side, at either order**: a
     /// straight bound rising at slope `5e-5` over a reach of `1e-3` m
-    /// against a hollow bending `−0.02`/m, read for a cone whose tie is
-    /// `1e-7`. On the band alone the rise (`5e-8`) decides it above the
+    /// against a hollow bending `−0.02`/m, read for a cone whose apex is
+    /// `2e-7` off. On the band alone the rise (`5e-8`) decides it above the
     /// face. Over the slack (`2e-7`) it is a tie the slack made, and its
     /// rise and parting together (`4e-8`) do not clear the slack:
     /// unresolved, so the boolean reads it `On` — not `Below`, which the
@@ -1910,7 +1920,7 @@ mod tests {
             BoundSide::Off(Side::Above),
             "on the band alone: the rise decides it"
         );
-        let FirstOrder::Tied(tie) = read(dir, reach, hollow, tied_reading(1e-7, band)).unwrap()
+        let FirstOrder::Tied(tie) = read(dir, reach, hollow, tied_reading(2e-7, band)).unwrap()
         else {
             panic!("over the slack the rise is a tie");
         };
@@ -2481,10 +2491,9 @@ mod tests {
                     matches!(
                         descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b),
                         Err(ReadFault::Witness(Indeterminate {
-                            predicate: Some(TANGENT_SECTOR_WITNESS),
+                            predicate: Some(read),
                             ..
-                        }))
-                    ),
+                        })) if read == BoundSideRead::WitnessSide.key()),
                     "{what}: a witness against its parting refuses"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, 0.9);

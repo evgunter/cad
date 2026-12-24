@@ -11,6 +11,7 @@
 use core::f64::consts::PI;
 
 use crate::band_open_mixed_chain::chamfer_row;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, BlendRefusal, Filleted, chamfer_edges, fillet_edges};
@@ -480,7 +481,7 @@ fn touch_encloses(text: &str, hi: f64) -> bool {
         .split_once("Enclosure { lo: 0.0, hi: ")
         .and_then(|(_, rest)| rest.split_once(','))
         .and_then(|(end, _)| end.parse::<f64>().ok());
-    text.contains("predicate: Some(\"contact_touch\")")
+    text.contains("predicate: Some(\"geom_brep::ContactRead::Touch\")")
         && end.is_some_and(|end| (hi / 2.0..=hi * 2.0).contains(&end))
 }
 
@@ -500,9 +501,9 @@ fn at_the_tightest(what: &str) -> Tightest {
     }
 }
 
-/// The stop of [`TOUCH_UNREAD_AT_THE_TIGHTEST`], its enclosure's upper
-/// end at `hi` ([`touch_encloses`]).
-fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
+/// A fillet's stop at the tightest ε on a contact edge's touch, its
+/// enclosure's upper end at `hi` ([`touch_encloses`]).
+pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
     let text = format!("{e:?}");
     for piece in [
         "surgery contact edge",
@@ -1320,7 +1321,7 @@ fn rounded_outlines_drawn_in_arc_pieces_chamfer_whole() {
 /// frustum's plane trim on a plate's top runs inward to `R − s`, so the
 /// top is too narrow for its setback at the arcs once `s ≥ R`: just
 /// below `R` the outline chamfers whole, and at and past it the screen
-/// refuses, its reading `R − s` (`fillet3_face_clearance`).
+/// refuses, its reading `R − s` (`sweep::blend::BlendDecision::FaceClearance`).
 #[test]
 fn a_setback_beside_the_arcs_radius_builds_below_it_and_refuses_past_it() {
     let r = 0.3;

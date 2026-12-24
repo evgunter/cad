@@ -67,7 +67,7 @@
 //!   it winds positively on the negative nappe; one that does not wind
 //!   leaves the singular points on the side its chart image does not
 //!   enclose, which is its left exactly when that image runs clockwise
-//!   (`chart_singularity_loop_side`, the area against its bound).
+//!   (`ChartSingularityRead::LoopSide`, the area against its bound).
 //!
 //! The face's side of each loop is its left under the outward normal,
 //! the chart normal turned by the face's sense. Sides are read on each
@@ -77,6 +77,7 @@
 use geom::{ChartArm, ChartInverse, Curve3, Nearest, Surface};
 use geom_core::NonzeroSign;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, decide_nonzero};
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, SizedPass, Vec3};
@@ -85,6 +86,37 @@ use crate::curve_pair::{GapMeter, Span, SpanEnd};
 use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
 use crate::recourse::{Classified, ReadAt, RefusedArm, RefusedSide, SizedDecision};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
+
+geom_core::decisions! {
+    /// Where a chart's singular point lies against a face's boundary, and
+    /// which side of a loop it is on.
+    pub enum ChartSingularityRead {
+        /// The point is on an edge, at the edge's nearest.
+        OnBoundary,
+        /// The point is a vertex's.
+        AtVertex,
+        /// A foot stands inside its edge's end.
+        InSpan,
+        /// One candidate is nearer than another.
+        Nearer,
+        /// A sampled span is clear of the point.
+        SampledClear,
+        /// A walk's sample stands off the singular point.
+        Sample,
+        /// A walk's area clears its error.
+        LoopSide,
+        /// A carrier's speed bound is positive.
+        SampledSpeed,
+        /// A walk's step is short enough to be certified.
+        WalkStep,
+        /// How many turns a walk makes, by the half-turn marks.
+        Winding,
+        /// Which nappe a loop runs on.
+        Nappe,
+        /// Which of a sheet's two apexes a chart end names.
+        SheetApexCopy,
+    }
+}
 
 /// **Whether a chart singularity lies on a face's boundary**, a sized
 /// decision: the distance from the point to a vertex or an edge of the
@@ -219,6 +251,42 @@ pub fn sheet_apexes<T: Real>(
         (Singularity::SheetApexUp, center + axis.get() * height),
         (Singularity::SheetApexDown, center - axis.get() * height),
     ]
+}
+
+/// **Which copy of a spindle sheet's apex a chart end at it names, the
+/// one home**: a sheet's tube angle is named in `(−π, π]`
+/// ([`geom::Window::Sheet`]), so its images lie in its window `[−v*, v*]`
+/// and an end at an apex reads `±v*`. The copy is the sign of the end's
+/// `v`, metred at the polar radius `minor` (`ChartSingularityRead::SheetApexCopy`), a
+/// margin of `r·v*`: positive for the copy at `+v*`
+/// ([`Singularity::SheetApexUp`]), negative for `−v*`. On a horn the two
+/// are one cusp, so only the face's own chart ends say which it reaches: the
+/// joint decision reads it there (`topo::pcurves`), and a reader of a
+/// face's loop reads it off the stored lift's ends the same way
+/// ([`crate::props::LiftedEnd`]). `Ok(None)` where `v` decides zero.
+///
+/// # Errors
+///
+/// The escalation of a `v` in the band: a sheet whose apexes lie within
+/// the band of its centre's plane.
+pub fn sheet_apex_copy<T: Decide>(
+    v: T,
+    minor: geom_core::SupSpeed<T>,
+    band: Band,
+) -> Result<Option<NonzeroSign>, Indeterminate> {
+    Ok(
+        match decide(
+            ChartSingularityRead::SheetApexCopy,
+            Margin::metered_sup(v, minor),
+            band,
+        )
+        .map_err(geom_core::Escalation::erased)?
+        {
+            Sign::Positive => Some(NonzeroSign::Positive),
+            Sign::Negative => Some(NonzeroSign::Negative),
+            Sign::Zero => None,
+        },
+    )
 }
 
 /// **A sphere's two poles**, north first: its centre plus and minus its
@@ -622,7 +690,7 @@ pub struct Located<T: Real> {
 
 /// **Whether a distance `d` from a singular point to an edge's nearest
 /// interior point puts it on that edge**, at `band`
-/// (`chart_singularity_on_boundary`, [`ON_BOUNDARY`]): on it where `d`
+/// (`ChartSingularityRead::OnBoundary`, [`ON_BOUNDARY`]): on it where `d`
 /// decides zero, off it where it decides clear. The one site every
 /// inside-an-edge decision of [`locate`] is taken at, once per distance.
 ///
@@ -630,12 +698,14 @@ pub struct Located<T: Real> {
 ///
 /// The escalation of a distance in the band.
 fn on_boundary<T: Decide>(d: T, band: Band) -> Result<bool, Indeterminate> {
-    decide("chart_singularity_on_boundary", Margin::of(d), band).map(|s| s == Sign::Zero)
+    decide(ChartSingularityRead::OnBoundary, Margin::of(d), band)
+        .map(|s| s == Sign::Zero)
+        .map_err(Escalation::erased)
 }
 
 /// **Whether the vertex whose stored point is `vertex` lies on the
 /// singular point `point`** of its chart, at the caller's `band`
-/// (`chart_singularity_at_vertex`, [`ON_BOUNDARY`]): their 3-D distance
+/// (`ChartSingularityRead::AtVertex`, [`ON_BOUNDARY`]): their 3-D distance
 /// decided zero. The one reading of that incidence. [`locate`] places a
 /// singular point at a face's vertex by it, and the loop walk decides a
 /// joint at a vertex it reads on as the face's turn there
@@ -652,7 +722,9 @@ pub fn vertex_at_singular_point<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let d = (vertex - point).norm();
-    decide("chart_singularity_at_vertex", Margin::of(d), band).map(|s| s == Sign::Zero)
+    decide(ChartSingularityRead::AtVertex, Margin::of(d), band)
+        .map(|s| s == Sign::Zero)
+        .map_err(Escalation::erased)
 }
 
 /// **Every singular point of `surface` against the face** whose loops
@@ -858,14 +930,14 @@ fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near
 }
 
 /// **A gap from an edge's end is strictly positive**, an exact order
-/// (`chart_singularity_in_span`): the edge's interval ends at its
+/// (`ChartSingularityRead::InSpan`): the edge's interval ends at its
 /// vertices, read before it ([`locate`]). The gap is the span's
 /// ([`Span::end_gap`]), metered at the least speed over it, under which a
 /// decided `Positive` is sound. [`foot`] names the parameter at or past
 /// the edge's first end, the door's premise for reading no period.
 fn strictly_inside<T: Decide>(gap: Margin<T>) -> bool {
     matches!(
-        geom_core::k_stats::prove("chart_singularity_in_span", gap),
+        geom_core::k_stats::prove(ChartSingularityRead::InSpan, gap),
         Ok(Sign::Positive)
     )
 }
@@ -883,9 +955,9 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
 /// enclosure's sign read outside the log (ledger row F53). It only orders
 /// candidates to read (the vertex tested, the sample kept, a span halved
 /// or a step bisected), and each answer is decided and logged on the
-/// candidate's own reading (`chart_singularity_at_vertex`,
-/// `on_boundary`, `chart_singularity_sampled_clear`,
-/// `chart_singularity_loop_side`). So another order can change what is
+/// candidate's own reading (`ChartSingularityRead::AtVertex`,
+/// `on_boundary`, `ChartSingularityRead::SampledClear`,
+/// `ChartSingularityRead::LoopSide`). So another order can change what is
 /// read, how far a walk refines, and whether the site answers or refuses
 /// (a farther corner refused in band where a nearer one is at the point,
 /// a span settled unclear where halving it again might clear it), never
@@ -893,7 +965,7 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
 fn below<T: Decide>(a: T, b: T) -> bool {
     matches!(
         geom_core::k_stats::choose_at(
-            "chart_singularity_nearer",
+            ChartSingularityRead::Nearer,
             Margin::sign_of(a - b),
             "F53",
             Band::enclosure_sign()
@@ -915,7 +987,7 @@ const SAMPLED_DEPTH: u32 = 60;
 /// point of a span `[a, b]` lies within `L·|b − a|/2` of the midpoint of
 /// its end samples, so the span is clear of `x` where that midpoint's
 /// distance less the reach decides past the band
-/// (`chart_singularity_sampled_clear`). A span that is not clear is
+/// (`ChartSingularityRead::SampledClear`). A span that is not clear is
 /// bisected, down to a depth where its samples are its points.
 ///
 /// On at the first interior sample whose distance decides zero. Off
@@ -974,7 +1046,7 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
             let reach = speed * (b - a).abs() * T::from_f64(0.5);
             if matches!(
                 decide(
-                    "chart_singularity_sampled_clear",
+                    ChartSingularityRead::SampledClear,
                     Margin::of((x - mid).norm() - reach),
                     band
                 ),
@@ -1230,7 +1302,11 @@ pub fn walk_loop<T: Decide>(
         let uv = if chart_read.singular {
             let on_point = points.iter().any(|&(_, s)| {
                 !matches!(
-                    decide("chart_singularity_sample", Margin::of((s - p).norm()), band),
+                    decide(
+                        ChartSingularityRead::Sample,
+                        Margin::of((s - p).norm()),
+                        band
+                    ),
                     Ok(Sign::Positive)
                 )
             });
@@ -1334,11 +1410,11 @@ pub fn walk_loop<T: Decide>(
 }
 
 /// Whether a winding-free walk's area clears its error bound, its
-/// reading wholly on one side of zero (`chart_singularity_loop_side`).
+/// reading wholly on one side of zero (`ChartSingularityRead::LoopSide`).
 fn area_clears<T: Decide>(walk: &LoopWalk<T>) -> bool {
     matches!(
         decide(
-            "chart_singularity_loop_side",
+            ChartSingularityRead::LoopSide,
             Margin::sign_of(walk.area.abs() - walk.error),
             Band::enclosure_sign()
         ),
@@ -1449,7 +1525,7 @@ fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<T> {
     (!speed.is_poison()
         && matches!(
             decide(
-                "chart_singularity_sampled_speed",
+                ChartSingularityRead::SampledSpeed,
                 Margin::sign_of(speed),
                 Band::enclosure_sign()
             ),
@@ -1517,7 +1593,7 @@ fn step_bound<T: Decide>(
     let positive = |m: T| {
         matches!(
             decide(
-                "chart_singularity_walk_step",
+                ChartSingularityRead::WalkStep,
                 Margin::sign_of(m),
                 Band::enclosure_sign()
             ),
@@ -1654,7 +1730,7 @@ fn sum_walk<T: Decide>(
     let pi = T::pi();
     let past = |c: i32| {
         decide(
-            "chart_singularity_winding",
+            ChartSingularityRead::Winding,
             Margin::sign_of(total - pi * T::integer(c)),
             Band::enclosure_sign(),
         )
@@ -1692,7 +1768,7 @@ fn sum_walk<T: Decide>(
 /// **Whether a walked loop's left side holds the singular point**, under
 /// the chart normal (module docs): a winding loop by its winding and,
 /// on a cone, its nappe; one that does not wind by its area's sign,
-/// where the area clears its error bound (`chart_singularity_loop_side`).
+/// where the area clears its error bound (`ChartSingularityRead::LoopSide`).
 ///
 /// # Errors
 ///
@@ -1709,7 +1785,7 @@ pub fn loop_holds_on_left<T: Decide>(
             }
             Ok(matches!(
                 decide(
-                    "chart_singularity_loop_side",
+                    ChartSingularityRead::LoopSide,
                     Margin::sign_of(walk.area),
                     Band::enclosure_sign()
                 ),
@@ -1728,7 +1804,7 @@ pub fn loop_holds_on_left<T: Decide>(
 }
 
 /// **The nappe a cone loop off the apex runs on**: the sign of its
-/// samples' slant (`chart_singularity_nappe`). Every step of the walk is
+/// samples' slant (`ChartSingularityRead::Nappe`). Every step of the walk is
 /// certified off the axis, so the loop stays on one nappe and every
 /// sample's slant has its sign: an exact order.
 ///
@@ -1737,7 +1813,7 @@ pub fn loop_holds_on_left<T: Decide>(
 /// [`SideUnread::Straddle`] for a slant range that reads no sign.
 pub fn nappe<T: Decide>(walk: &LoopWalk<T>) -> Result<NonzeroSign, SideUnread> {
     decide_nonzero(
-        "chart_singularity_nappe",
+        ChartSingularityRead::Nappe,
         Margin::sign_of(walk.nappe_v),
         Band::enclosure_sign(),
     )
@@ -1944,7 +2020,7 @@ mod order_rows {
     /// decides exactly and an enclosure straddles, leave no row in the
     /// record, and a definite order still orders. Red where `below`
     /// decides on a logged door (`f64` then logs
-    /// `chart_singularity_nearer` Zero that the box lane cannot).
+    /// `ChartSingularityRead::Nearer` Zero that the box lane cannot).
     #[test]
     fn the_order_that_chooses_what_to_read_logs_nothing() {
         let logged = |work: &dyn Fn() -> bool| {
@@ -2043,12 +2119,12 @@ mod axis_rows {
     /// **A point on an edge circle's axis is read on its one distance,
     /// alike at both lanes**: every point of the circle is `√(r² + h²)`
     /// from it (`r = 3`, `h = 4`: `5`), so the edge decides off on that
-    /// distance alone (`chart_singularity_on_boundary`), naming no
+    /// distance alone (`ChartSingularityRead::OnBoundary`), naming no
     /// parameter and walking no sample, at `f64` and on the zero-width
     /// box, with centres out to `1e9`. An arc across the seam
     /// (`[τ − 0.5, τ + 1]`) reads the same: no end gap is read. Red where
-    /// the reading takes a foot again (`chart_singularity_in_span`, or
-    /// the sampled walk's `chart_singularity_sampled_clear`, is logged).
+    /// the reading takes a foot again (`ChartSingularityRead::InSpan`, or
+    /// the sampled walk's `ChartSingularityRead::SampledClear`, is logged).
     #[test]
     fn a_point_on_an_edge_circles_axis_is_read_on_its_one_distance_alike() {
         let tau = core::f64::consts::TAU;
@@ -2062,7 +2138,10 @@ mod axis_rows {
                     at_f64,
                     (
                         "off",
-                        vec![("chart_singularity_on_boundary", Sign::Positive)]
+                        vec![(
+                            crate::chart_singularity::ChartSingularityRead::OnBoundary.key(),
+                            Sign::Positive
+                        )]
                     ),
                     "{o:e} {arc:?}: off on the one distance at f64"
                 );
@@ -2111,9 +2190,9 @@ mod axis_rows {
         let (answer, record) = read(&e, Point3::new(0.0, 0.0, 0.0) + axis * 4.0);
         assert_eq!(answer, "off", "off by its end gap at f64");
         assert!(
-            !record
-                .iter()
-                .any(|(p, _)| *p == "chart_singularity_on_boundary"),
+            !record.iter().any(
+                |(p, _)| *p == crate::chart_singularity::ChartSingularityRead::OnBoundary.key()
+            ),
             "no distance read at f64: {record:?}"
         );
     }

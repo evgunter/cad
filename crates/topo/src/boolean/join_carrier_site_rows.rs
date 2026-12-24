@@ -10,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::super::{BooleanError, EdgeCarrierSite, HalfGerm, Locus, Operand};
-use super::{IslandClosing, germ_locus, ring_run_ccw};
+use super::{IslandClosing, RunTurn, Twins, germ_locus, ring_run_turn};
 use crate::chord_join::SegmentCurve;
 use crate::test_support_fixtures::{bezier_arc_sheet, spiric_cap};
 use crate::{Body, EdgeKey, FaceKey, HalfEdgeKey};
@@ -144,6 +144,7 @@ fn a_germ_along_a_curved_edge_refuses_at_the_germ_frame() {
 fn a_ring_run_along_a_spline_edge_refuses_at_the_ring_run() {
     let (body, edge) = bezier_arc_sheet(1.0, 1.0, Tol::witness());
     let (face, he) = plus_side(&body, edge);
+    let red = super::over(&body);
     let chord = SegmentCurve::of((he, he), None);
     let closings = [
         ("quadric", IslandClosing::Quadric(&chord)),
@@ -158,16 +159,28 @@ fn a_ring_run_along_a_spline_edge_refuses_at_the_ring_run() {
     for operand in Operand::BOTH {
         for (name, closing) in closings {
             assert_site(
-                ring_run_ccw((&body, operand), face, ((he, he), None), closing, band()),
+                ring_run_turn(
+                    (&red, operand),
+                    face,
+                    ((he, he), &Twins::new()),
+                    closing,
+                    band(),
+                ),
                 (operand, edge, face),
                 EdgeCarrierSite::RingRun,
                 &format!("{name} closing, operand {operand:?}"),
             );
         }
         let planar = IslandClosing::Planar(Vec3::new(0.0, 0.0, 1.0), &chord);
-        let wound = ring_run_ccw((&body, operand), face, ((he, he), None), planar, band());
+        let wound = ring_run_turn(
+            (&red, operand),
+            face,
+            ((he, he), &Twins::new()),
+            planar,
+            band(),
+        );
         assert!(
-            matches!(wound, Ok(false)),
+            matches!(wound, Ok(RunTurn::Encloses { ccw: false })),
             "planar closing, operand {operand:?}: {wound:?}"
         );
     }

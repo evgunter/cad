@@ -3,7 +3,7 @@
 //! third edge `L` is unrequested, the two bands' feet on `L` definitely
 //! apart. The band whose foot is further, `k`, is cut off past the
 //! mitre by the other band's face of `L`, `Fⱼ`, in the circle or ellipse
-//! `fillet3_cap_transverse` picks for any cut-off there: from the
+//! `sweep::blend::BlendDecision::CapTransverse` picks for any cut-off there: from the
 //! mitre's end `q` on band `j`'s trimline down to `k`'s foot `p_k` on
 //! `L`, where `L` ends. The arc is tangent to the mitre at `q` and to
 //! `L` at `p_k`; every vertex is trivalent.
@@ -48,7 +48,8 @@
 use core::f64::consts::PI;
 
 use geom::Curve3;
-use geom_core::{Bounds, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3};
 use sweep::blend::build::{Blended, fillet_edges};
 use sweep::blend::{BlendDecision, BlendError};
 use sweep::test_support::{assert_naming_totality, at_rest, realized};
@@ -720,7 +721,7 @@ fn the_overrun_carves_at_the_certified_scalar() {
         let v0 = mass_properties(&ibody, tol(), topo::test_support::pinned_resolution(tol()))
             .expect("props");
         let p = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
@@ -1331,7 +1332,7 @@ fn the_needles_fillet_is_embedded_wherever_it_builds() {
 /// `FOOT_INSIDE_A_FACE` at the turn, the far band's trimline meeting the
 /// near band's face before its end face. At `0.03°` the default band
 /// escalates on the turn's own gap, and at `0.01°` the far band
-/// definitely reaches a face it does not round (`fillet3_face_clearance`
+/// definitely reaches a face it does not round (`sweep::blend::BlendDecision::FaceClearance`
 /// decided negative). A run whose band is coarser may escalate a build
 /// on another reading away from the turn too; one whose band is finer
 /// refuses at the turn's foot there instead. Every outcome is pinned at

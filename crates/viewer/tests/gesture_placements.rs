@@ -32,8 +32,8 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use viewer::nodes::RowStatus;
 use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, Selection, SessionOp};
-use viewer::tree::RowStatus;
 
 /// The bracket: 20 × 20 × 10 mm, centred on its sketch origin.
 const SIZE: [f64; 3] = [0.02, 0.02, 0.01];
@@ -324,7 +324,7 @@ fn says_on_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: RecipeNodeI
     )
     .iter()
     .any(|offer| {
-        offer.said.contains("placed copy") && offer.op == SessionOp::Follow(Selection::Node(body))
+        offer.said.contains(" alone") && offer.op == SessionOp::Follow(Selection::Node(body))
     })
 }
 
@@ -412,7 +412,7 @@ fn every_gesture_on(
                 }
             }
         }
-        for row in session.tree_rows() {
+        for row in session.node_rows() {
             if row.status != RowStatus::Ok {
                 bad.push(format!("{name}: {row:?}"));
             }
@@ -592,7 +592,7 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
         None,
         "nothing is left to offer"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
@@ -647,7 +647,7 @@ fn a_place_into_the_bodys_own_space_is_a_copy() {
         );
         assert_eq!(viewer::world::seat_read(doc, copy, Some(0)).0, copy);
     }
-    let row = common::row_of(&session.tree_rows(), body).clone();
+    let row = common::row_of(&session.node_rows(), body).clone();
     assert_eq!(
         row.placements,
         [first, second],
@@ -662,7 +662,7 @@ fn a_place_into_the_bodys_own_space_is_a_copy() {
     let on_top = displayed_face_at(&session, &index, &common::down_at(0.0, 0.0));
     assert_eq!((underside.node, on_top.node), (second, first), "premise");
     drawn::rest_on(&mut session, underside, on_top);
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let (lo, _) = drawn::extent(&mut session, second);
@@ -738,7 +738,7 @@ fn designer_as_worked_example() {
         pncad::geom_core::Tol::witness(),
     );
     assert!(
-        offers.iter().any(|offer| offer.said.contains("placed copy")
+        offers.iter().any(|offer| offer.said.contains(" alone")
             && offer.op == SessionOp::Follow(Selection::Node(bracket))),
         "on the placed copy, with a way to B: {offers:?}"
     );
@@ -776,7 +776,7 @@ fn designer_as_worked_example() {
         [doc.output(f, 0); 2],
         "both copies place F"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "after the re-point: {row:?}");
     }
     assert_eq!(drawn::extent(&mut session, c2), stood, "C2 stands");
@@ -791,7 +791,7 @@ fn designer_as_worked_example() {
         [doc.output(bracket, 0); 2],
         "both copies place B again"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "after the delete: {row:?}");
     }
     assert_eq!(drawn::extent(&mut session, c2), stood, "C2 stands");
@@ -869,7 +869,7 @@ fn delete_splices_by_continuation() {
     let select = doc.selection(*selection).expect("a selection");
     assert_eq!(Some(select.body.read), doc.output(first, 0), "on the copy");
     assert_eq!(select.names, [edges[1].clone()], "by the copy's name");
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
 
@@ -1063,12 +1063,12 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         .find(|offer| matches!(offer.op, SessionOp::RepointPlacements { .. }))
         .expect("the button");
         assert!(
-            offer.label.starts_with("Re-point the copy "),
+            offer.label.starts_with("Re-point copy 2 of "),
             "{}",
             offer.label
         );
         assert!(
-            offer.said.starts_with("the copy ") && offer.said.contains(" copies "),
+            offer.said.starts_with("copy 2 of ") && offer.said.contains(" copies "),
             "{}",
             offer.said
         );
@@ -1076,9 +1076,11 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         // selected it is disabled, in the op's refusal's words. C2's is
         // the offer's button.
         let c1_source = doc.copied_read(c1).expect("C1's source");
-        let withheld = session.repoint_button(c1_source, Some(u));
+        let withheld = session
+            .repoint_button(c1_source, Some(u))
+            .expect("a button");
         assert!(
-            withheld.label.starts_with("Re-point the copy "),
+            withheld.label.starts_with("Re-point copy 1 of "),
             "gesture={gesture}: {}",
             withheld.label
         );
@@ -1097,26 +1099,26 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             viewer::shown(&refused),
             "gesture={gesture}: its own words"
         );
-        // With C1 itself selected, C1's own row asks the check of C1 and
-        // says the op's refusal (the cycle), not that nothing is
-        // selected.
+        // With C1 itself selected, as its editor opens, C1's own row
+        // names no body to re-point onto and says what it waits for.
         let onto_itself = session
             .repoint_button(c1_source, Some(c1))
-            .op
-            .expect_err("C1's copy-of row is disabled with C1 selected");
-        let refused = session
-            .perform(SessionOp::RepointPlacements {
-                source: c1_source,
-                onto: c1.into(),
-            })
-            .refusal
-            .expect("the op refuses");
-        assert_eq!(
-            onto_itself,
-            viewer::shown(&refused),
-            "gesture={gesture}: C1 onto itself says the op's refusal"
+            .expect("a button");
+        assert!(
+            onto_itself.label.starts_with("Re-point copy 1 of ")
+                && onto_itself.label.ends_with('…')
+                && !onto_itself.label.contains(" onto "),
+            "gesture={gesture}: {}",
+            onto_itself.label
         );
-        let copy_of = session.repoint_button(doc.copied_read(c2).expect("C2's source"), Some(u));
+        assert_eq!(
+            onto_itself.op,
+            Err("select the body it should copy".to_owned()),
+            "gesture={gesture}: C1 is not a body for C1 to copy"
+        );
+        let copy_of = session
+            .repoint_button(doc.copied_read(c2).expect("C2's source"), Some(u))
+            .expect("a button");
         assert_eq!(
             (copy_of.label.as_str(), copy_of.op.as_ref()),
             (offer.label.as_str(), Ok(&offer.op)),
@@ -1125,6 +1127,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         assert_eq!(
             session
                 .repoint_button(doc.copied_read(c2).expect("C2's source"), None)
+                .expect("a button")
                 .op,
             Err(viewer::frame::SELECT_A_BODY_TO_RE_POINT_ONTO.to_owned()),
             "gesture={gesture}: with nothing selected the button waits for a body"
@@ -1169,7 +1172,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
     // words.
     let bracket = viewer::props::source_rows(session.committed_doc())
         .into_iter()
-        .find(|row| viewer::tree::spelled_var(&row.label) == "bracket")
+        .find(|row| viewer::nodes::spelled_var(&row.label) == "bracket")
         .expect("bracket's source row")
         .var;
     assert_eq!(
@@ -1177,7 +1180,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         Some(bracket),
         "C1's copy-of row reads bracket"
     );
-    let button = session.repoint_button(bracket, Some(u));
+    let button = session.repoint_button(bracket, Some(u)).expect("a button");
     assert!(
         button.label.starts_with("Re-point bracket onto "),
         "{}",
@@ -1241,7 +1244,7 @@ fn a_chain_on_a_copy_survives_the_re_point_and_its_delete() {
     );
     session.pump();
     let ok = |session: &DocSession, when: &str| {
-        for row in session.tree_rows() {
+        for row in session.node_rows() {
             assert_eq!(row.status, RowStatus::Ok, "{when}: {row:?}");
         }
     };
@@ -1354,7 +1357,7 @@ fn a_continuation_is_a_body_read_whole() {
         matches!(&members[..], [one] if one.is_indexed() && Some(one.read) == doc.output(family, 0)),
         "with member 0 its one operand: {members:?}"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
 
@@ -1591,7 +1594,7 @@ fn top_name(body: RecipeNodeId) -> StableName {
 
 fn rows_ok(session: &DocSession, when: &str) -> Vec<String> {
     session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .filter(|row| row.status != RowStatus::Ok)
         .map(|row| format!("{when}: {row:?}"))
@@ -1866,8 +1869,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
             pncad::geom_core::Tol::witness(),
         );
         let ok = offers.iter().any(|offer| {
-            offer.said.contains("placed copy")
-                && offer.op == SessionOp::Follow(Selection::Node(body))
+            offer.said.contains(" alone") && offer.op == SessionOp::Follow(Selection::Node(body))
         });
         if !ok || viewer::world::built_on_copy(doc, n).map(|(c, _)| c) != Some(c2) {
             bad.push(format!(
@@ -1884,10 +1886,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
                 id,
                 pncad::geom_core::Tol::witness(),
             );
-            if !offers
-                .iter()
-                .any(|offer| offer.said.contains("placed copy"))
-            {
+            if !offers.iter().any(|offer| offer.said.contains(" alone")) {
                 bad.push(format!("profile {id:?}: {offers:?}"));
             }
         }

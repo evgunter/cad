@@ -3,6 +3,7 @@
 //! arc, or through a boundary vertex; an edge in a far-origined plane;
 //! and the span's height and clearance.
 use super::*;
+use crate::census::CensusRead;
 use geom_core::Interval;
 
 /// The edge grazes the cap plane `z = 1` and crosses it at `x = 0.5`,
@@ -202,9 +203,10 @@ fn a_strip_whose_sides_hold_the_spans_ends_is_not_read_clear() {
         Point3::new(30.0, 30.0, 1.0),
     );
     let band = Band::new(1e-12, 1e-11).unwrap();
-    let PierceSpan { t: [lo, hi], .. } = Pair::new(&probe.body, probe.top_face, ends)
+    let [lo, hi] = Pair::new(&probe.body, probe.top_face, ends)
         .span(band)
-        .expect("a placed crossing");
+        .expect("a placed crossing")
+        .ends();
     let x = |t: f64| (ends[0] + (ends[1] - ends[0]) * t).x;
     assert!(x(hi) - x(lo) > 1e-4, "a span of {:e}", x(hi) - x(lo));
     let prism = crate::test_support_fixtures::prism_z::<f64>(
@@ -282,7 +284,7 @@ fn refused_by_the_span(got: Found, rows: &[&str]) -> bool {
         && !rows.is_empty()
         && rows
             .iter()
-            .all(|r| *r == "pm_census_ef_pierce_span_straddle")
+            .all(|r| *r == CensusRead::PierceSpanStraddle.key())
 }
 
 /// **A crossing far from a face's curved edge is read a pierce at both
@@ -358,7 +360,7 @@ fn span_over(
     let pair = Pair::new(&body, cap, ends);
     let span = pair.span(band).expect("a placed crossing");
     let at = |t: f64| ends[0].x + (ends[1].x - ends[0].x) * t;
-    ((at(span.t[0]), at(span.t[1])), span, pair.e)
+    ((at(span.ends()[0]), at(span.ends()[1])), span, pair.e)
 }
 
 /// **A curved edge is read from the span's middle**: a half-disc of
@@ -403,7 +405,7 @@ fn a_curved_edge_meeting_one_half_of_the_span_is_not_read_clear() {
 /// the cap; the refusal is the price of a bound read from one point.
 ///
 /// The clearance is decided in band, so the refusal is that decision's
-/// own escalation (`pm_census_ef_pierce_curve_clear`), kept by
+/// own escalation (`CensusRead::PierceCurveClear`), kept by
 /// `span_clear_as`'s ladder (PR 6739's review, F1). Before, an undecided
 /// clearance read as "not clear", and the census refused on the span's
 /// straddle row instead.
@@ -413,9 +415,9 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     let (centre, radius, origin) = ((990.0, 0.0), 0.5, (1020.0, 30.0));
     let x = (989.75, 990.25);
     let at = |y: f64| {
-        let ((lo, hi), PierceSpan { t, lever }, e) = span_over((x, y), origin);
-        let reach = span_reach(&e, t, lever, band);
-        let half = (t[1] - t[0]) * e.len / 2.0;
+        let ((lo, hi), span, e) = span_over((x, y), origin);
+        let reach = span_reach(&e, span, band);
+        let half = span.t.error * e.len;
         ((lo + hi) / 2.0, half, reach)
     };
     let mut y = radius / 2.0;
@@ -439,7 +441,7 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     );
     let (got, rows) = half_disc_read::<f64>(centre, radius, origin, (x, y));
     assert!(
-        got == Found::Refused && rows == ["pm_census_ef_pierce_curve_clear"],
+        got == Found::Refused && rows == [CensusRead::PierceCurveClear.key()],
         "read {got:?}, refused by {rows:?}"
     );
 }
@@ -467,8 +469,7 @@ fn a_side_with_no_closed_form_clearance_is_not_read_clear() {
             &pair.geo,
             &pair.e,
             pair.f(),
-            [0.5 - half, 0.5 + half],
-            lever,
+            PierceSpan::over([0.5 - half, 0.5 + half], lever),
             band,
             &mut errors,
         );
@@ -645,7 +646,8 @@ fn a_hole_narrower_than_the_span_is_no_pierce() {
     }
     for off in [1.2e-11, 1.5e-11] {
         let (f64_read, span, [p0, p1]) = go::<f64>(top, off, band);
-        let PierceSpan { t: [lo, hi], lever } = span.expect("a placed crossing");
+        let span = span.expect("a placed crossing");
+        let [lo, hi] = span.ends();
         let x = |t: f64| p0.x + (p1.x - p0.x) * t;
         assert!(
             (0.1..0.9).contains(&x(lo)) && (2.1..2.9).contains(&x(hi)),
@@ -653,7 +655,7 @@ fn a_hole_narrower_than_the_span_is_no_pierce() {
             x(lo),
             x(hi)
         );
-        let height = lever * (hi - lo);
+        let height = span.lever * span.width();
         assert!(
             height < 0.8 * band.zero(),
             "off {off:e}: the span stands {height:e} off"
@@ -687,8 +689,8 @@ fn a_span_standing_past_its_reach_off_the_plane_is_refused_by_its_height() {
         let face = prism.top_face;
         move_origin(&mut prism.body, face, Point3::new(far, -far, 1.0));
         let pair = Pair::new(&prism.body, face, level_ends((0.25, 0.75), 0.5));
-        let PierceSpan { t, lever } = pair.span(band).expect("a placed crossing");
-        let reach = span_reach(&pair.e, t, lever, band);
+        let span = pair.span(band).expect("a placed crossing");
+        let reach = span_reach(&pair.e, span, band);
         let errors = pair.read(band);
         let rows = escalated(&errors);
         (reach / band.zero(), found(&errors), rows)
@@ -703,7 +705,7 @@ fn a_span_standing_past_its_reach_off_the_plane_is_refused_by_its_height() {
             && !rows.is_empty()
             && rows
                 .iter()
-                .all(|r| r.starts_with("pm_census_ef_pierce_height")),
+                .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
         "a span reaching {reach}ε read {got:?}, refused by {rows:?}"
     );
     let (reach, got, _) = read(21.0);
@@ -735,8 +737,7 @@ fn a_spans_reach_counts_the_band_and_the_slope() {
             &pair.geo,
             &pair.e,
             pair.f(),
-            [0.5 - half, 0.5 + half],
-            lever,
+            PierceSpan::over([0.5 - half, 0.5 + half], lever),
             band,
             &mut errors,
         );
@@ -751,7 +752,7 @@ fn a_spans_reach_counts_the_band_and_the_slope() {
                 && !rows.is_empty()
                 && rows
                     .iter()
-                    .all(|r| r.starts_with("pm_census_ef_pierce_height")),
+                    .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
             "h = {height}ε, σ = {slope}: read {read:?}, refused by {rows:?}"
         );
     }
@@ -783,8 +784,7 @@ fn a_span_overhanging_its_edges_start_is_read_over_the_overhang() {
             &pair.geo,
             &pair.e,
             pair.f(),
-            window.map(T::from_f64),
-            lever,
+            PierceSpan::over(window.map(T::from_f64), lever),
             band,
             &mut errors,
         );
@@ -835,5 +835,132 @@ fn a_grazing_edge_far_inside_a_far_origined_face_is_read_pierced_at_both_scalars
                 assert_eq!(got, Found::Pierce, "{scalar}, {pose:?}");
             }
         }
+    }
+}
+
+/// `read` in a symbolic session of the drive's budget.
+fn over_a_box<R>(read: impl FnOnce() -> R) -> R {
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    geom_core::sym::with_session(budget, read).0
+}
+
+/// The scalar a drive's leaf replays at.
+type Boxed = geom_core::Sym<Interval>;
+
+/// The parameter `name` over `at ± half`.
+fn boxed(name: &str, at: f64, half: f64) -> Boxed {
+    let (lo, hi) = (at - half, at + half);
+    Boxed::param_over(
+        geom_core::ParamSymbol::new(test_utils::symbol_id(name)),
+        Interval::from_bounds(lo, hi),
+        lo,
+        hi,
+    )
+}
+
+/// An edge from `(x, 0.3, 0)`, two long, leaning along `x` by an angle of
+/// `0.3 ± half`: it meets the plane `z = 1` near `x + 0.31`.
+fn leaning(x: Boxed, half: f64) -> [Point3<Boxed>; 2] {
+    let f = Boxed::from_f64;
+    let (sin, cos) = boxed("pierce_lean", 0.3, half).sin_cos();
+    let (long, y) = (f(2.0), f(0.3));
+    [
+        Point3::new(x, y, f(0.0)),
+        Point3::new(x + sin * long, y, cos * long),
+    ]
+}
+
+/// **A crossing over a box on its edge's lean is decided as every member
+/// decides it**: a leaning edge through the plane of the unit square cap
+/// `z = 1`. The crossing's span is a rounding long at every lean, and is
+/// read so: its length is held, not taken back out of its two ends, whose
+/// fractions of the chord move with the lean. Inside the cap it is a
+/// pierce, a third of a metre outside it nothing, and nothing is left
+/// undecided either way.
+///
+/// **An edge whose crossing meets the cap's side inside the box is still
+/// refused**: its foot boxed so that the crossing passes `x = 1`.
+#[test]
+fn a_crossing_over_a_box_on_the_edges_lean_is_decided() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let read = |x: f64, by: f64, half: f64| {
+        over_a_box(|| {
+            let foot = if by > 0.0 {
+                boxed("pierce_foot", x, by)
+            } else {
+                Boxed::from_f64(x)
+            };
+            let prism =
+                crate::test_support_fixtures::prism_z::<Boxed>(&square, 0.0, 1.0, Tol::witness());
+            let bracket = geom_core::k_stats::Bracket::open();
+            let errors = Pair::new(&prism.body, prism.top_face, leaning(foot, half)).read(band);
+            let undecided: Vec<_> = bracket
+                .finish()
+                .escalations
+                .iter()
+                .map(geom_core::k_stats::Escalation::predicate)
+                .collect();
+            (found(&errors), undecided)
+        })
+    };
+    for half in [1e-4, 1e-3] {
+        assert_eq!(
+            read(0.3, 0.0, half),
+            (Found::Pierce, vec![]),
+            "± {half:e}, inside"
+        );
+        assert_eq!(
+            read(1.0, 0.0, half),
+            (Found::Nothing, vec![]),
+            "± {half:e}, outside"
+        );
+        let (got, undecided) = read(0.69, 1e-2, half);
+        assert!(
+            got == Found::Refused && !undecided.is_empty(),
+            "± {half:e}, across the side: {got:?}, undecided {undecided:?}"
+        );
+    }
+}
+
+/// **The clearance of a span a rounding long is decided over a box on its
+/// edge's lean**: asked of the span itself, whose height, whose stretch's
+/// length and whose overlap with a side are each read from the width it
+/// holds. [`pierce_inside`] answers such a span before it asks this, so
+/// the readings are held here.
+#[test]
+fn a_rounding_long_spans_clearance_over_a_box_is_decided() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    for half in [1e-4, 1e-3] {
+        let (read, undecided) = over_a_box(|| {
+            let prism =
+                crate::test_support_fixtures::prism_z::<Boxed>(&square, 0.0, 1.0, Tol::witness());
+            let ends = leaning(boxed("pierce_foot", 0.3, half).sin_cos().0, half);
+            let pair = Pair::new(&prism.body, prism.top_face, ends);
+            let span = pair.span(band).expect("a placed crossing");
+            let bracket = geom_core::k_stats::Bracket::open();
+            let mut errors = Vec::new();
+            let read = span_clear_as(
+                pair.body,
+                &pair.geo,
+                &pair.e,
+                pair.f(),
+                span,
+                band,
+                &mut errors,
+            );
+            let undecided: Vec<_> = bracket
+                .finish()
+                .escalations
+                .iter()
+                .map(geom_core::k_stats::Escalation::predicate)
+                .collect();
+            (read, undecided)
+        });
+        assert_eq!((read, undecided), (Some(true), vec![]), "± {half:e}");
     }
 }

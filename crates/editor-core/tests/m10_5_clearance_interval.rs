@@ -483,6 +483,15 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
+/// **A bound no reading of the tube's walls decides**: past their 0.5
+/// gap by three ε, inside the band (DESIGN `[verdicts.bound]`), so the
+/// cell pairs at the walls' closest approach stay undecided at every
+/// depth and the walk spends whatever dial it is given. The gap itself
+/// holds at the root.
+fn in_band_past_the_gap() -> f64 {
+    0.5 + 3.0 * Tol::witness().eps()
+}
+
 /// A query at a bound and a config, with no accelerator.
 fn query(c: f64, config: ClearanceConfig) -> ClearanceQuery<'static> {
     ClearanceQuery {
@@ -594,17 +603,16 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
 /// The question has to be one the engine cannot ANSWER cheaply, which
 /// since the exhibit arm landed is no longer "find a violation": a
 /// violation is witnessed at the root and costs one cell, and neither
-/// is a bound under the walls' gap: the tube's coaxial walls are 0.5 m
-/// apart, the root reads that off their depths about the axis, and
-/// 0.45 m holds in one cell. What still costs is the gap itself: at
-/// 0.5 m the depths less their pads fall short of the bound, and the
-/// bound is decided only by refining.
+/// is a bound at or under the walls' gap: the tube's coaxial walls are
+/// 0.5 m apart, the root reads that off their depths about the axis, and
+/// 0.5 m holds in one cell. What still costs is a bound in the band past
+/// the gap ([`in_band_past_the_gap`]).
 #[test]
 fn a_starved_cell_budget_refuses_typed() {
     let (doc, minted, _at) = tube();
     let (fa, fb) = tube_walls(&doc, minted);
     let q = query(
-        0.5,
+        in_band_past_the_gap(),
         ClearanceConfig {
             budgets: Budgets {
                 max_cell_pairs: 1,
@@ -637,7 +645,7 @@ fn a_starved_cell_depth_refuses_on_its_own_axis() {
     let (doc, minted, _at) = tube();
     let (fa, fb) = tube_walls(&doc, minted);
     let q = query(
-        0.5,
+        in_band_past_the_gap(),
         ClearanceConfig {
             budgets: Budgets {
                 max_cell_depth: 0,
@@ -659,6 +667,66 @@ fn a_starved_cell_depth_refuses_on_its_own_axis() {
         other => panic!("expected a depth refusal, got {other:?}"),
     }
     assert!(report.receipt().holds());
+}
+
+/// **The tube's gap answers each bound as the band reads it** (DESIGN
+/// `[verdicts.bound]`). The coaxial walls are 0.5 apart, read exactly at
+/// the root by their depths about the axis.
+///
+/// - `≥ 0.5`: holds at the root, with no split.
+/// - `≤ 0.5 − 3·zero`, the gap past the bound inside the band: no
+///   verdict, a refusal (the walk is held to depth 2).
+/// - `≤ 0.5 − 2·escalate`: exceeded.
+///
+/// The edges of the reading (exactly `zero` past the bound, and an ulp
+/// further) are `topo::clearance`'s
+/// `the_one_sided_reading_turns_at_the_bands_zero`.
+#[test]
+fn the_tubes_gap_answers_each_bound_as_the_band_reads_it() {
+    let (doc, minted, _at) = tube();
+    let (outer, inner) = tube_walls(&doc, minted);
+    let leaf = box_of(&doc, "place");
+    let band = geom_core::Band::linear(Tol::witness()).expect("the witness tolerance forms a band");
+    let at = |c: f64| geom_core::Interval::from_bounds(c, c);
+    let run = |bound: ClearanceBound| {
+        clearance_at_dials(
+            &doc,
+            &leaf,
+            &outer,
+            &inner,
+            &ClearanceQuery {
+                config: ClearanceConfig {
+                    budgets: Budgets {
+                        max_cell_depth: 2,
+                        ..ClearanceConfig::default().budgets
+                    },
+                    ..ClearanceConfig::default()
+                },
+                ..ClearanceQuery::at_dials(bound, crate::fixture::no_stop(), Tol::witness())
+            },
+        )
+    };
+    let gap = run(ClearanceBound::AtLeast(at(0.5)));
+    assert_eq!(
+        gap.verdict(),
+        &ClearanceVerdict::Holds,
+        "at least the gap: {}",
+        gap.render()
+    );
+    assert_eq!(gap.receipt().splits, 0, "at the root: {}", gap.render());
+    let in_band = run(ClearanceBound::AtMost(at(0.5 - 3.0 * band.zero())));
+    assert!(
+        matches!(in_band.verdict(), ClearanceVerdict::Refused(_)),
+        "the gap past the bound in the band gets no verdict: {}",
+        in_band.render()
+    );
+    let past = run(ClearanceBound::AtMost(at(0.5 - 2.0 * band.escalate())));
+    assert_eq!(
+        past.verdict(),
+        &ClearanceVerdict::Exceeded,
+        "the gap past the bound by more than the band: {}",
+        past.render()
+    );
 }
 
 /// **Trichotomy totality**: across a sweep of bounds and budgets every
@@ -925,9 +993,10 @@ fn the_answer_is_deterministic_across_repeats() {
     let leaf = box_of(&doc, "place");
     // The stable answer is the claim, and the run that has to be stable
     // is the EXPENSIVE one: thousands of cell pairs classified in a
-    // level-synchronous order that must not drift. A bound under the
-    // walls' 0.5 gap is answered at the root, off the walls' depths, so
-    // the run is the gap itself, refined until 4,096 pairs are spent.
+    // level-synchronous order that must not drift. A bound at or under
+    // the walls' 0.5 gap is answered at the root, off the walls' depths,
+    // so the run is a bound in the band past it, refined until 4,096
+    // pairs are spent.
     let deep = |tube: &ProfileDoc| {
         clearance_at_dials(
             tube,
@@ -935,7 +1004,7 @@ fn the_answer_is_deterministic_across_repeats() {
             &fa,
             &fb,
             &query(
-                0.5,
+                in_band_past_the_gap(),
                 ClearanceConfig {
                     budgets: Budgets {
                         max_cell_pairs: 4096,
@@ -959,7 +1028,7 @@ fn the_answer_is_deterministic_across_repeats() {
                 ..
             })
         ),
-        "the gap itself is refined to the budget: {}",
+        "a bound in the band past the gap is refined to the budget: {}",
         first.serialize()
     );
     assert!(
@@ -1288,13 +1357,14 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
 ///   walls below are 0.5 m apart, their depths about the axis say so,
 ///   and a bound under that holds in one cell.
 /// - **The frontier between them is what no budget settles**: a bound
-///   at the pair's own separation, within the depths' pads of it,
-///   leaves cell pairs whose enclosures straddle it at every depth, and
-///   those refuse.
+///   in the band past the pair's own separation leaves cell pairs whose
+///   enclosures reach past it by less than the band at every depth, and
+///   those refuse. A bound at the separation itself holds
+///   (DESIGN `[verdicts.bound]`).
 ///
 /// No row here shows the engine's limit on a bound that is true with
 /// room: every such bound on these fixtures is answered at the root,
-/// and the frontier below is a bound at the separation itself
+/// and the frontier below is a bound in the band past the separation
 /// (`work/embed/nested-tori-a-thin-gap-apart-spend-the-pair-budget-on-box-distance.md`
 /// says what fixture would show one).
 ///
@@ -1372,11 +1442,18 @@ fn the_cost_curve_is_measured_at_both_ends() {
         near.serialize()
     );
 
-    // The third regime, and the one no budget settles: the walls' own
-    // separation. The depths less their pads fall short of 0.5, and the
-    // cell pairs' enclosures straddle it at EVERY depth, so it spends
-    // the whole dial and refuses, priced.
-    let frontier = clearance(&tube, &leaf, &fa, &fb, 0.5, Tol::witness());
+    // The third regime, and the one no budget settles: a bound in the
+    // band past the walls' own separation. The cell pairs at the closest
+    // approach reach past it by less than the band at EVERY depth, so it
+    // spends the whole dial and refuses, priced.
+    let frontier = clearance(
+        &tube,
+        &leaf,
+        &fa,
+        &fb,
+        in_band_past_the_gap(),
+        Tol::witness(),
+    );
     let fr = frontier.receipt();
     assert!(fr.holds());
     match frontier.verdict() {
@@ -1388,7 +1465,7 @@ fn the_cost_curve_is_measured_at_both_ends() {
     }
     let frontier_cells = fr.discharged + fr.violated + fr.refused;
     println!(
-        "[limit] the frontier at c = 0.5: cells = {frontier_cells}, splits = {}, widths = {:?}",
+        "[limit] the frontier in the band past c = 0.5: cells = {frontier_cells}, splits = {}, widths = {:?}",
         fr.splits,
         frontier.widths()
     );
@@ -1546,20 +1623,25 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
     );
 }
 
-/// **A band is one subdivision** (the fused sweep). The tube's walls
-/// are 0.5 apart, and the walk's radial reading (`topo::clearance`'s
-/// depths about a curved carrier's locus, PR 8948) reads two coaxial
-/// walls' gap exactly at the root, so a bound under 0.5 by more than the
-/// escalation band is answered there (`≥ 0.5 − 2·escalate` holds with no
-/// split, and one `escalate` short is decided at the band's edge at
-/// ε 1e-6 and 1e-12). The two bounds here sit strictly inside the band:
-/// `≥ 0.5 − escalate/2` and `≤ 0.5 − escalate/4`, each undecided at every
-/// cell pair until a split would cut a cell a seventh time, where each
-/// refuses. Asked as one
-/// band, the sweep splits as often as either bound alone, not as often
-/// as both together.
+/// **A band whose upper bound answers at the root splits as its lower
+/// bound alone** (the fused sweep). The tube's walls are 0.5 apart, and
+/// the walk's radial reading (`topo::clearance`'s depths about a curved
+/// carrier's locus) reads two coaxial walls' gap exactly at the root.
+/// The lower bound sits in the band past the gap, `≥ 0.5 +
+/// escalate/2`, undecided at every cell pair until a split would cut a
+/// cell a seventh time, where it refuses. The upper bound,
+/// `≤ 0.5 + 3·escalate/4`, is proved at the root by the pair at the gap,
+/// with no split. Asked as one band, the sweep splits as often as the
+/// lower bound alone: the answered upper bound adds nothing.
+///
+/// Both bounds of one band cannot be left undecided by one gap: each is
+/// a claim about the closest approach, the lower undecided only in the
+/// band past it and the upper only in the band short of it, and a lower
+/// end above the upper is no band (DESIGN `[verdicts.bound]`). A band
+/// whose two bounds both cost splits and are both answered is
+/// `work/clear/a-band-whose-bounds-both-cost-splits-is-unpinned.md`.
 #[test]
-fn a_band_costs_the_larger_of_its_bounds_not_their_sum() {
+fn a_band_whose_upper_bound_answers_at_the_root_splits_as_its_lower_alone() {
     let (doc, minted, _) = tube();
     let (outer, inner) = tube_walls(&doc, minted);
     let leaf = box_of(&doc, "place");
@@ -1585,14 +1667,14 @@ fn a_band_costs_the_larger_of_its_bounds_not_their_sum() {
     let step = geom_core::Band::linear(Tol::witness())
         .expect("the witness tolerance forms a band")
         .escalate();
-    let (lo, hi) = (0.5 - 0.5 * step, 0.5 - 0.25 * step);
+    let (lo, hi) = (0.5 + 0.5 * step, 0.5 + 0.75 * step);
     let lower = run(ClearanceBound::AtLeast(at(lo)));
     let upper = run(ClearanceBound::AtMost(at(hi)));
     let band = run(ClearanceBound::Within {
         lo: at(lo),
         hi: at(hi),
     });
-    for (what, report) in [("lower", &lower), ("upper", &upper), ("band", &band)] {
+    for (what, report) in [("lower", &lower), ("band", &band)] {
         assert!(
             matches!(
                 report.verdict(),
@@ -1608,19 +1690,28 @@ fn a_band_costs_the_larger_of_its_bounds_not_their_sum() {
             report.render()
         );
     }
+    assert!(
+        matches!(upper.verdict(), ClearanceVerdict::Within(_)),
+        "the pair at the gap proves the upper bound: {}",
+        upper.render()
+    );
     let splits = |r: &ClearanceReport| r.receipt().splits;
     assert!(
-        splits(&lower) > 0 && splits(&upper) > 0,
-        "the fixture's point: each bound costs splits of its own ({} and {})",
-        splits(&lower),
-        splits(&upper)
+        splits(&lower) > 0,
+        "the fixture's point: the lower bound costs splits ({})",
+        splits(&lower)
+    );
+    assert_eq!(
+        splits(&upper),
+        0,
+        "the upper bound is answered at the root: {}",
+        upper.render()
     );
     assert_eq!(
         splits(&band),
-        splits(&lower).max(splits(&upper)),
-        "a band splits as its costlier bound does: lower {}, upper {}, band {}",
         splits(&lower),
-        splits(&upper),
+        "a band splits as its lower bound alone: lower {}, band {}",
+        splits(&lower),
         splits(&band)
     );
 }

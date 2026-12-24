@@ -55,7 +55,7 @@ pub use solve::{
     Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset, mate_holds,
     mate_implies, relative_freedom_components, solve_document, solve_document_at,
 };
-pub use turn::{SNAP_TURN, least_turn_onto, slides_across, slides_left_along, turn_onto};
+pub use turn::{least_turn_onto, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
 pub use value::{
     ChainTurn, Charted, DatumFrame, MatedDirection, MatedHold, chain_turns, face_chart_slides,
@@ -124,6 +124,17 @@ impl MateSense {
         match self {
             Self::Same => "same",
             Self::Opposed => "opposed",
+        }
+    }
+
+    /// **The sense as a person is shown it on a mate of `kind`**: two
+    /// planes the same way are `flush`, and every other sense is its
+    /// [`Self::name`].
+    #[must_use]
+    pub fn said_of(self, kind: crate::VarKind) -> &'static str {
+        match (self, kind) {
+            (Self::Same, crate::VarKind::Plane) => "flush",
+            _ => self.name(),
         }
     }
 
@@ -1221,7 +1232,7 @@ impl core::fmt::Display for LeverRefusal {
 /// the two documents a mispaired read named.
 ///
 /// **Which mate an arm is about is read per arm by its two consumers,
-/// `viewer::tree::blamed_mates` and `pncad_py::MateFaultPayload`.**
+/// `viewer::nodes::blamed_mates` and `pncad_py::MateFaultPayload`.**
 /// [`Self::PosesOfAnotherDocument`] names no mate and reaches no row,
 /// being raised by [`SolvedPoses::placement`] and never inserted in a
 /// fault map.
@@ -1426,95 +1437,124 @@ impl MateFault {
 /// `decision::words`): each is decided where a placement's bundle is
 /// solved (`coset`, and the chart its values are read on), so a flip
 /// between two runs of a placement reads what turned.
-pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
+pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
-        "mate_axes_parallel",
+        MateRead::AxesParallel.erased(),
         "whether a mate's two axes are parallel",
     ),
     (
-        "mate_axis_normal_perpendicular",
+        MateRead::AxisNormalPerpendicular.erased(),
         "whether a mate's axis lies across its plane's normal",
     ),
     (
-        "mate_axis_point_offset",
+        MateRead::AxisPointOffset.erased(),
         "whether a mate's point lies on its axis",
     ),
     (
-        MATE_POINT_HELD,
+        MateRead::PointHeld.erased(),
         "whether a pose the copy could stand at leaves a mated point where the mate holds it",
     ),
     // The `f64` door's rigidity margins (`geom_core::RigidMotion::
     // check_rigid`), asked of a frame a layout or a gesture hands in.
     (
-        geom_core::RigidCheck::Col0Unit.key(),
+        geom_core::RigidCheck::Col0Unit.erased(),
         "whether the map keeps its first axis's length",
     ),
     (
-        geom_core::RigidCheck::Col1Unit.key(),
+        geom_core::RigidCheck::Col1Unit.erased(),
         "whether the map keeps its second axis's length",
     ),
     (
-        geom_core::RigidCheck::Col2Unit.key(),
+        geom_core::RigidCheck::Col2Unit.erased(),
         "whether the map keeps its third axis's length",
     ),
     (
-        geom_core::RigidCheck::Col01Orth.key(),
+        geom_core::RigidCheck::Col01Orth.erased(),
         "whether the map keeps its first two axes square",
     ),
     (
-        geom_core::RigidCheck::Col12Orth.key(),
+        geom_core::RigidCheck::Col12Orth.erased(),
         "whether the map keeps its last two axes square",
     ),
     (
-        geom_core::RigidCheck::Col02Orth.key(),
+        geom_core::RigidCheck::Col02Orth.erased(),
         "whether the map keeps its first and third axes square",
     ),
     (
-        geom_core::RigidCheck::DetPlusOne.key(),
+        geom_core::RigidCheck::DetPlusOne.erased(),
         "whether the map keeps its handedness",
     ),
     (
-        "mate_chart_pole",
+        MateRead::ChartPole.erased(),
         "whether the mated direction lies opposite to where the orientation puts the copy's",
     ),
     (
-        "mate_chart_nearest",
+        MateRead::ChartNearest.erased(),
         "whether the mated direction lies opposite to where the orientation nearest the target puts the copy's",
     ),
     (
-        geom_core::LeastTurn::Conditioning.key(),
+        geom_core::LeastTurn::Conditioning.erased(),
         "whether a chart's least turn is determined at the tolerance by the two directions it turns between",
     ),
     (
-        value::FACE_CHART_SELECTION_POLE,
+        MateRead::FaceSelectionPole.erased(),
         "whether a face's chart's least turn has an answer over the session box, before what it carries is read",
     ),
     (
-        value::DATUM_SELECTION_POLE,
+        MateRead::DatumSelectionPole.erased(),
         "whether a datum's least turn has an answer over the session box, before its readers decide it",
     ),
     (
-        MATE_READ_SLIDE_WITHIN,
+        MateRead::ReadSlideWithin.erased(),
         "whether a placement's slide along a read direction stands off what its mates leave by no more than the tolerance",
     ),
     (
-        MATE_SLIDES_INDEPENDENT,
+        MateRead::SlidesIndependent.erased(),
         "whether a placement's slides, along the directions they name, are independent",
     ),
 ];
 
-/// The predicate deciding a pose a copy could stand at leaves a mated
-/// point where the mate holds it.
-pub(crate) const MATE_POINT_HELD: &str = "mate_point_held";
-
-/// The predicate deciding a read slide's stand-off is within the band:
-/// the length its value would leave the copy off what the mates leave,
-/// its value times its direction's tilt out of it.
-pub(crate) const MATE_READ_SLIDE_WITHIN: &str = "mate_read_slide_within";
-
-/// The predicate deciding a bundle's slides, along the directions they
-/// name, are independent.
-pub(crate) const MATE_SLIDES_INDEPENDENT: &str = "mate_slides_independent";
+geom_core::decisions! {
+    /// **What the mate solve decides**, and what the doors a gesture
+    /// seats a copy through decide beside it.
+    pub enum MateRead {
+        /// Whether two axes are parallel.
+        AxesParallel,
+        /// Whether an axis lies across a plane's normal.
+        AxisNormalPerpendicular,
+        /// Whether a point lies on an axis.
+        AxisPointOffset,
+        /// A pose a copy could stand at leaves a mated point where the
+        /// mate holds it.
+        PointHeld,
+        /// A placement's chart's least turn: its pole verdict.
+        ChartPole,
+        /// The least turn an unoriented placement is read against, from
+        /// the orientation nearest its target.
+        ChartNearest,
+        /// A face's chart's least turn where it is selected before the
+        /// extent it is consumed over exists (`value::Chart::selected`):
+        /// its pole verdict over the session box.
+        FaceSelectionPole,
+        /// A datum's least turn where it mints it (`value::DatumChart`):
+        /// its pole verdict over the session box.
+        DatumSelectionPole,
+        /// Whether a read slide's stand-off is within the band: the
+        /// length its value would leave the copy off what the mates
+        /// leave, its value times its direction's tilt out of it.
+        ReadSlideWithin,
+        /// Whether a bundle's slides, along the directions they name,
+        /// are independent.
+        SlidesIndependent,
+        /// The snap's least turn ([`turn_onto`]).
+        SnapTurn,
+        /// A seat's direction, carried back into the copy's own
+        /// coordinates.
+        SeatUnplaced,
+        /// Which side of the chart's cut a spin's azimuth lies.
+        SpinCutSide,
+    }
+}
 
 // Every node the fault names is in the mate's own document; a part's
 // face and refusal are numbered in the part and said by their own
@@ -1779,7 +1819,10 @@ impl MateFault {
     /// is memoized with the solve and the evaluation, so it holds ids,
     /// never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }

@@ -1,7 +1,8 @@
 # `scripts/gates/` — the invariants CI holds that Rust cannot express
 
 **Each file here is one gate, and the directory is the roster.**
-`scripts/run-gates.sh` runs every `*.sh` here except `lib.sh`. The
+`scripts/run-gates.sh` runs every `*.sh` here except `lib.sh`, and then
+`scripts/payload-rung-sweep.py`, which is no gate file. The
 `lint` job of `ci.yml` runs it, and the `gate-selftests` job of
 `nightly.yml` runs it with `--selftest`, and fails a gate that does not
 print its own `<gate> selftest OK`.
@@ -100,6 +101,11 @@ What the census holds instead then depends on what its subject is:
 - **A second copy of a surface** (a binding roster, a tag inventory).
   What follows a convention is derived from the code. Only real
   exceptions are written, each at its site with its reason.
+
+What a gate compares with today, for every gate that holds a count or a pin
+against the base: the base's count and, where a PR merges main into another
+branch, what main brought. `lib.sh` ("WHAT A RATCHET COMPARES WITH") names the
+commits and `census_ratchet.py` states the rule.
 
 **A source-reading check runs inside the merge gate on every PR that can
 change what it reads.** A gate here does, and so does a clippy lint, and

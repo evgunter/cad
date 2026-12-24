@@ -51,30 +51,54 @@ fn open(session: &mut DocSession, name: &str, bytes: &[u8]) -> Result<OpOutcome,
 }
 
 /// Every document the repo keeps as a file goes through Open… and a
-/// download byte for byte, and a desktop save writes the same bytes.
+/// download byte for byte.
 #[test]
 fn the_repos_documents_round_trip_byte_for_byte() {
     let tol = Tol::witness();
-    let dir = common::tempdir("web-review-corpus");
     for (at, (name, _)) in DOCUMENTS.into_iter().enumerate() {
         let text = document(at, tol);
-        let file = format!("{name}.pncad");
         let mut session = DocSession::inline(common::parametric_plate(tol).0, tol);
-        let opened = open(&mut session, &file, text.as_bytes()).expect("it reads");
+        let opened =
+            open(&mut session, &format!("{name}.pncad"), text.as_bytes()).expect("it reads");
         assert!(opened.refusal.is_none(), "{name}: {:?}", opened.refusal);
         let out = session.document_text().expect("saves");
         assert!(out == text, "{name}: the download is not the file opened");
-
-        let path = dir.join(&file);
-        let mut desktop = DocSession::inline(session.committed_doc().clone(), tol);
-        let saved = desktop.perform(SessionOp::SaveAnyway(
-            viewer::session::SaveAct::Save,
-            path.clone(),
-        ));
-        assert!(saved.refusal.is_none(), "{name}: {:?}", saved.refusal);
-        let written = std::fs::read_to_string(&path).expect("reads");
-        assert!(written == out, "{name}: a desktop save writes other bytes");
     }
+}
+
+/// A desktop save of each of them writes the same bytes, the ones a
+/// download hands over (the row above).
+#[test]
+fn a_desktop_save_writes_the_bytes_a_download_does() {
+    for at in 0..DOCUMENTS.len() - 1 {
+        saves_what_it_read(at);
+    }
+}
+
+/// The same of the last of [`DOCUMENTS`], the largest by far.
+#[test]
+fn a_desktop_save_of_the_largest_document_writes_the_bytes_a_download_does() {
+    saves_what_it_read(DOCUMENTS.len() - 1);
+}
+
+fn saves_what_it_read(at: usize) {
+    let tol = Tol::witness();
+    let name = DOCUMENTS[at].0;
+    let dir = common::tempdir(&format!("web-review-{name}"));
+    let text = document(at, tol);
+    let file = format!("{name}.pncad");
+    let read = DocSession::inline(common::parametric_plate(tol).0, tol)
+        .read_handed(&handed(&file, text.as_bytes()))
+        .expect("it reads");
+    let path = dir.join(&file);
+    let mut desktop = DocSession::inline(std::sync::Arc::unwrap_or_clone(read.doc), tol);
+    let saved = desktop.perform(SessionOp::SaveAnyway(
+        viewer::session::SaveAct::Save,
+        path.clone(),
+    ));
+    assert!(saved.refusal.is_none(), "{name}: {:?}", saved.refusal);
+    let written = std::fs::read_to_string(&path).expect("reads");
+    assert!(written == text, "{name}: a desktop save writes other bytes");
 }
 
 /// Work replaced on the desktop: a document with a file keeps every
@@ -99,7 +123,7 @@ fn the_desktop_keeps_replaced_work_only_where_there_is_a_file() {
             .is_none()
     );
     session.perform(edit());
-    assert!(session.unsaved(), "the premise");
+    assert_eq!(session.kept(), viewer::session::Kept::Folder);
     let work = session.committed_doc().clone();
     let new = || SessionOp::NewDocument {
         name: "fresh".to_owned(),
@@ -513,6 +537,34 @@ mod driven {
         }
     }
 
+    /// **The click that commits a field is asked about with it**, in the
+    /// frame that does both: a slow frame takes a press and its release
+    /// together.
+    #[test]
+    fn a_new_document_asks_over_the_edit_its_own_click_committed() {
+        let (mut driver, _page) = opened("web-review-same-frame");
+        click(&mut driver, "New…");
+        driver.type_text("fresh").expect("typed");
+        driver.settle().expect("settles");
+        driver.click("Profile 1", 1).expect("the name's field");
+        driver.settle().expect("settles");
+        driver.type_text("lid").expect("typed");
+        driver.settle().expect("settles");
+        let at = driver.find("Create document", 0).expect("the button");
+        driver.move_to(at);
+        let before = driver.session().history().len();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        driver.step(vec![button(true), button(false)]);
+        assert_eq!(driver.session().history().len(), before + 1, "committed");
+        driver.settle().expect("settles");
+        assert!(driver.shows("Create it"), "{}", driver.dump());
+    }
+
     /// **What a create form's fields hold is asked about when the tab
     /// closes**, each by itself: a new variable's name and New…'s name.
     /// Open… keeps them, so it opens unasked and only the tab asks.
@@ -569,6 +621,41 @@ mod driven {
         assert!(driver.shows("12.50"), "the premise\n{}", driver.dump());
         assert!(driver.session().display().holds_frames(), "taken");
         assert!(!page.asks_before_leaving(), "{}", driver.dump());
+    }
+
+    /// **What a value field holds is what it holds now**: a text no value
+    /// took is something to lose until it reads as a number the view
+    /// takes, and it is not the next field's.
+    #[test]
+    fn a_text_a_value_field_no_longer_holds_is_nothing_to_lose() {
+        for (then, asks) in [(Some("3"), false), (None, true)] {
+            let (mut driver, page) = opened("web-review-text-gone");
+            let field = probe_box(&mut driver);
+            driver
+                .click_at(
+                    field,
+                    egui::PointerButton::Primary,
+                    egui::Modifiers::NONE,
+                    1,
+                )
+                .expect("clicked");
+            driver
+                .key(egui::Key::A, egui::Modifiers::COMMAND)
+                .expect("select all");
+            driver.type_text("1e").expect("typed");
+            driver.settle().expect("settles");
+            assert!(page.asks_before_leaving(), "the premise\n{}", driver.dump());
+            if let Some(then) = then {
+                driver.type_text(then).expect("typed");
+                driver.settle().expect("settles");
+            }
+            assert_eq!(page.asks_before_leaving(), asks, "{}", driver.dump());
+            // New…'s field takes the keyboard, and holds nothing yet.
+            click(&mut driver, "New…");
+            driver.settle().expect("settles");
+            assert!(driver.shows("Create document"), "the premise");
+            assert!(!page.asks_before_leaving(), "{}", driver.dump());
+        }
     }
 
     /// **Keeping the document says nothing of the download**: whatever

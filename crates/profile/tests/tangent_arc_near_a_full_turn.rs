@@ -10,7 +10,7 @@
 //! Where such a loop is refused, the refusal answers the clearance
 //! rule: an arc short of a full circle by at most ε is `NearFullArc`,
 //! one short by a clearance inside the band escalates on
-//! `arc_diameter_clearance`, and one clear of the band is refused for
+//! `profile::Gate::ArcDiameterClearance`, and one clear of the band is refused for
 //! neither.
 #![allow(clippy::panic)]
 
@@ -21,7 +21,8 @@ test_utils::gated_to![
 ];
 
 use crate::common::{tol, try_replay_at};
-use geom_core::{Arc2, Bounds, Interval, Point2, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Arc2, Interval, Point2, Real};
 use profile::{
     ArcData, ConstructedLoop, ConstructedProfile, PathError, ProfileError, ReplayError,
     ReplayErrorKind, Segment, SketchPlane, Step, Target,
@@ -102,23 +103,26 @@ fn f64_replay_or_unresolvable(
         "{what}: pinned to build at ε = {eps:e}, refused: {refusal}"
     );
     let (eps, k) = (tol().get().eps, tol().get().k);
-    let ulps = |read: &str| {
-        if read.starts_with("path_arc_through_point")
-            || read.starts_with("path_arc_start_on_carrier")
+    let ulps = |read: geom_core::Predicate| {
+        if read == profile::Gate::PathArcThroughPoint.erased()
+            || read == profile::Gate::PathArcStartOnCarrier.erased()
         {
             Some(profile::READ_BACK_RIM_ULPS)
-        } else if read.starts_with("path_arc_landing") || read.starts_with("path_arc_branch") {
+        } else if read == profile::Gate::PathArcLanding.erased()
+            || read == profile::Gate::PathArcBranch.erased()
+        {
             Some(profile::READ_BACK_LANDING_ULPS)
         } else {
             None
         }
     };
-    let unresolvable =
-        |read: &str, scale: f64| ulps(read).is_some_and(|u| u * scale * ULP >= k * eps);
+    let unresolvable = |read: geom_core::Predicate, scale: f64| {
+        ulps(read).is_some_and(|u| u * scale * ULP >= k * eps)
+    };
     let answered = match &refusal.kind {
         ReplayErrorKind::Path(source) => match source.refusal() {
             PathError::ArcMissBelowSceneResolution { read, scale, .. } => {
-                unresolvable(read.gate().predicate(), crate::common::told(scale))
+                unresolvable(read.gate().erased(), crate::common::told(scale))
             }
             PathError::Escalated { source, .. } => {
                 source.predicate.is_some_and(|read| unresolvable(read, r))
@@ -213,14 +217,14 @@ fn clearance_reading(result: &Result<(), ProfileError>) -> (bool, bool) {
     let undecided = matches!(
         result,
         Err(ProfileError::Escalated { source, .. })
-            if source.predicate == Some("arc_diameter_clearance")
+            if source.predicate == Some(profile::Gate::ArcDiameterClearance.erased())
     );
     (near_full, undecided)
 }
 
 /// A replay's refusal on the departure line: the chord a
 /// `DegenerateArcChord` reports (its enclosure's ends), and whether the replay escalates on
-/// `path_collinear_target` instead; the replay's own answer when it is
+/// `profile::Gate::PathCollinearTarget` instead; the replay's own answer when it is
 /// anything else.
 fn departure_line_refusal<T: profile::ArcCarrierScalar>(
     steps: &[Step<f64>],
@@ -235,7 +239,7 @@ fn departure_line_refusal<T: profile::ArcCarrierScalar>(
                 _ => None,
             };
             let undecided = matches!(&e, PathError::Escalated { source, .. }
-                if source.predicate == Some("path_collinear_target"));
+                if source.predicate == Some(profile::Gate::PathCollinearTarget.erased()));
             Ok((chord, undecided))
         }
         Err(e) => Err(e.to_string()),
@@ -589,7 +593,7 @@ fn the_centre_arc_near_a_full_turn_keeps_its_end_vertex() {
             Err(ReplayError {
                 kind: ReplayErrorKind::Path(PathError::Escalated { source, .. }),
                 ..
-            }) if source.predicate == Some("path_arc_center_equidistant")
+            }) if source.predicate == Some(profile::Gate::PathArcCenterEquidistant.erased())
                 && 64.0 * r * ULP > tol().get().eps =>
             {
                 continue;

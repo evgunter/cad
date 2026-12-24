@@ -133,28 +133,32 @@ fn toggles_ui(
             }
         }
         for body in &group.bodies {
-            ui.horizontal(|ui| {
+            // A body under a hidden space keeps its own toggle, which the
+            // space's then overrides. The box toggles and the name beside
+            // it is a link to the body, so the two clicks are two widgets.
+            let mut on = body.on;
+            let mut changed = false;
+            let toggle = |ui: &mut egui::Ui| {
                 ui.add_space(crate::pane::INDENT_STEP);
-                let mut on = body.on;
-                // A body under a hidden space keeps its own toggle,
-                // which the space's then overrides. The box toggles and
-                // the name beside it is a link to the body, so the two
-                // clicks are two widgets.
-                let toggle = ui
+                changed = ui
                     .add_enabled(group.on, egui::Checkbox::without_text(&mut on))
-                    .on_disabled_hover_text(SPACE_HIDDEN);
+                    .on_disabled_hover_text(SPACE_HIDDEN)
+                    .changed();
+            };
+            let name = crate::widgets::led(ui, toggle, |ui| {
                 let name = crate::widgets::sentence(ui, &label(body.node), on_screen, None);
-                ops.extend(name.map(SessionOp::Follow));
                 if !body.drawn_by_default {
                     ui.weak(READ_AS_A_BODY);
                 }
-                if toggle.changed() {
-                    ops.push(SessionOp::SetBodyOn {
-                        node: body.node,
-                        on,
-                    });
-                }
+                name
             });
+            ops.extend(name.map(SessionOp::Follow));
+            if changed {
+                ops.push(SessionOp::SetBodyOn {
+                    node: body.node,
+                    on,
+                });
+            }
         }
     }
     ops
@@ -162,10 +166,7 @@ fn toggles_ui(
 
 /// A space as its toggle names it: as a sentence does, capitalised.
 fn space_label(doc: &Doc<ProfileProgram>, space: VarId) -> String {
-    crate::tools::capitalised(&crate::tree::said(
-        &pncad::document::Said(&doc.spoken_space(space), pncad::document::Speaker::of(doc))
-            .sentence(),
-    ))
+    crate::tools::capitalised(&crate::spaces::Stands::at(doc, space).name())
 }
 
 /// The camera's state as the View pane's two lines, read in the working
@@ -284,13 +285,13 @@ fn delta_field(
     let drafted = draft.is_some();
     let render = in_force.field_text_in(unit);
     let mut text = draft.take().unwrap_or_else(|| render.clone());
-    let field = ui
-        .horizontal(|ui| {
-            let field = ui.add(delta_text_edit(ui, &mut text));
-            ui.label(format!("{} display δ", unit.symbol()));
-            field
-        })
-        .inner;
+    let field = crate::widgets::row(ui, |ui| {
+        let field = ui.add(delta_text_edit(ui, &mut text));
+        ui.label(format!("{} display δ", unit.symbol()));
+        field
+    })
+    .inner;
+    crate::widgets::tabbing::holds_a_value(&field);
     // egui reports `changed` for a text mutation and for nothing else,
     // so this is the keystroke the paragraph above turns on. A field
     // already holding a draft keeps it on the frames between two
@@ -435,7 +436,7 @@ mod tests {
                 .said()
                 .clone()
         };
-        let name = crate::tree::node_label(&doc, extrude, &files);
+        let name = crate::nodes::node_label(&doc, extrude, &files);
         let at = crate::pane::headless::find(
             &crate::pane::headless::landed(|ui| {
                 toggles_ui(ui, &doc, &doc, &groups, label);

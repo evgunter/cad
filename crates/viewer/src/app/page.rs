@@ -7,9 +7,9 @@
 
 use eframe::egui;
 
-use super::{Control, Floating, UNTITLED, ViewerApp, document_name, save_as_file_name};
+use super::{Control, Stands, UNTITLED, ViewerApp, save_as_file_name};
 use crate::frame;
-use crate::loss::{Goes, Loss};
+use crate::loss::Goes;
 use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles};
 use crate::platform::Folders;
 use crate::session::{Refusal, SessionOp};
@@ -66,63 +66,58 @@ impl ViewerApp {
         self.page = page;
     }
 
-    /// **What would be lost if `goes` went away now**
-    /// ([`crate::loss::losses`]).
-    fn losses(&self, ctx: &egui::Context, goes: Goes) -> Vec<Loss> {
-        crate::loss::losses(
-            goes,
-            self.session.kept(),
-            &self.drafts,
-            &self.tools,
-            crate::widgets::text_in_the_field(ctx).as_deref(),
-            self.session.committed_doc(),
-        )
-    }
-
     /// The name the document's file goes out under.
-    fn download_name(&self) -> String {
+    pub(super) fn download_name(&self) -> String {
         save_as_file_name(self.session.backing())
             .unwrap_or_else(|| format!("{UNTITLED}.{}", pncad::workspace::DOC_EXTENSION))
     }
 
-    /// **`control`, drawn as the page's**, where it is one of the
-    /// page's; answers whether it was.
-    pub(super) fn page_control_ui(&mut self, ui: &mut egui::Ui, control: Control) -> bool {
-        let (act, note, blocked) = match control {
-            Control::Open => (
-                PageAct::Choose,
-                "choose a document's file to open".to_owned(),
-                None,
-            ),
-            Control::Save | Control::SaveAs => {
+    /// **What `control` asks of the page**, where there is one and the
+    /// control is one of its own: which are is said here alone.
+    fn page_does(&self, control: Control) -> Option<PageAct> {
+        self.page.as_ref()?;
+        match control {
+            Control::Open => Some(PageAct::Choose),
+            Control::Save | Control::SaveAs => Some(PageAct::Download),
+            Control::CopyDocument => Some(PageAct::Copy),
+            Control::New
+            | Control::Undo
+            | Control::Redo
+            | Control::ZoomToFit
+            | Control::Controls => None,
+        }
+    }
+
+    /// **How `control` stands as the page's** ([`ViewerApp::stands`]),
+    /// where it is one of the page's.
+    pub(super) fn page_stands(&self, control: Control) -> Option<Stands> {
+        let (words, blocked) = match self.page_does(control)? {
+            PageAct::Choose => ("choose a document's file to open".to_owned(), None),
+            PageAct::Download => {
                 let history = self.session.history();
                 let note = download_note(
                     &self.download_name(),
                     history.len() > 1,
                     self.session.display().holds_frames(),
                 );
-                (PageAct::Download, note, None)
+                (note, None)
             }
-            Control::CopyDocument => (
-                PageAct::Copy,
+            PageAct::Copy => (
                 format!("copies the text that {} would hold", self.download_name()),
-                self.page.as_ref().and_then(|page| page.no_clipboard()),
+                (self.page.as_ref())
+                    .and_then(|page| page.no_clipboard())
+                    .map(str::to_owned),
             ),
-            Control::New
-            | Control::Undo
-            | Control::Redo
-            | Control::ZoomToFit
-            | Control::Controls => return false,
         };
-        let button = ui.add_enabled(blocked.is_none(), egui::Button::new(control.label()));
-        let button = match blocked {
-            Some(reason) => button.on_disabled_hover_text(reason),
-            None => button.on_hover_text(note),
-        };
-        if button.clicked() {
-            self.page_acts.push(act);
-        }
-        true
+        Some(Stands { blocked, words })
+    }
+
+    /// **`control` pressed as the page's**, where it is one of the
+    /// page's; answers whether it was.
+    pub(super) fn page_press(&mut self, control: Control) -> bool {
+        let act = self.page_does(control);
+        self.page_acts.extend(act);
+        act.is_some()
     }
 
     /// **Do what this frame's controls asked of the page**, after its
@@ -170,16 +165,16 @@ impl ViewerApp {
     }
 
     /// A refusal outside any operation, by the committed document.
-    fn refused(&self, refusal: &Refusal) -> frame::Message {
+    pub(super) fn refused(&self, refusal: &Refusal) -> frame::Message {
         let by = pncad::document::Speaker::of(self.session.committed_doc());
         frame::refusal_message(refusal, by)
     }
 
     /// **Take what the page has answered since the last frame.**
-    pub(super) fn take_page_answers(&mut self, ctx: &egui::Context, ops: &mut Vec<SessionOp>) {
+    pub(super) fn take_page_answers(&mut self, ops: &mut Vec<SessionOp>) {
         while let Some(answer) = self.page.as_ref().and_then(|page| page.poll()) {
             match answer {
-                PageAnswer::Chosen(file) => self.file_chosen(ctx, &file, ops),
+                PageAnswer::Chosen(file) => self.file_chosen(&file, ops),
                 PageAnswer::Copied(Ok(())) => self.notices.push(document_news(
                     "the document's text is on the clipboard".to_owned(),
                 )),
@@ -188,98 +183,20 @@ impl ViewerApp {
         }
     }
 
-    /// **A chosen file**: read once, opened, and asked about first where
-    /// that would lose work ([`Floating::OpenFile`]). One that does not
-    /// read as a document is refused and replaces nothing, a question
-    /// about an earlier one included.
-    fn file_chosen(&mut self, ctx: &egui::Context, file: &HandedFile, ops: &mut Vec<SessionOp>) {
+    /// **A chosen file, or a dropped one**: read once, then opened
+    /// ([`ViewerApp::settle_leaving`]). One that does not read as a
+    /// document is refused and replaces nothing, a question about an
+    /// earlier one included.
+    fn file_chosen(&mut self, file: &HandedFile, ops: &mut Vec<SessionOp>) {
         match self.session.read_handed(file) {
             Err(refusal) => {
                 let by = pncad::document::Speaker::of(self.session.committed_doc());
                 let said = frame::chosen_file_refused(&file.name, &refusal, by);
                 self.notices.push(said);
             }
-            Ok(read) if self.losses(ctx, Goes::Document).is_empty() => {
-                self.asked_open = None;
-                ops.push(SessionOp::OpenHanded(read));
-            }
-            Ok(read) => self.asked_open = Some(read),
+            Ok(read) => ops.push(SessionOp::OpenHanded(read)),
         }
     }
-
-    /// **Whether the chosen file may replace the document**, asked in a
-    /// window that closing, Cancel and Escape all answer no.
-    pub(super) fn open_file_window(
-        &mut self,
-        ctx: &egui::Context,
-        room: egui::Rect,
-        ops: &mut Vec<SessionOp>,
-    ) {
-        let Some(chosen) = &self.asked_open else {
-            return;
-        };
-        let here = document_name(self.session.backing());
-        // Read as they stand: the document can be downloaded while the
-        // question does.
-        let losses = self.losses(ctx, Goes::Document);
-        let asked = format!("Opening {} closes {here}.", chosen.name);
-        let file = self.download_name();
-        let mut open = true;
-        let (mut commit, mut cancel) = (false, false);
-        let kept = egui::Id::new("open_file_losses_height");
-        let held = ctx.data(|data| data.get_temp::<f32>(kept));
-        let drawn = Floating::OpenFile
-            .window(room)
-            .open(&mut open)
-            .resizable(false)
-            .default_width(360.0)
-            .show(ctx, |ui| {
-                ui.set_width(ui.available_width());
-                crate::widgets::message(ui, asked);
-                let height = held_room(ui, held, |ui| {
-                    for loss in &losses {
-                        crate::widgets::message(ui, loss.said(&here, &file));
-                    }
-                });
-                let closing = crate::widgets::commit_row(ui, "Open it", None, |_| {});
-                (commit, cancel) = (closing.commit, closing.cancel.clicked());
-                // The window's first pass only measures it.
-                (!ui.is_sizing_pass()).then_some(held.unwrap_or(height))
-            });
-        // Pressing a button commits the text a field still holds, which
-        // rewords the losses between the press and its release.
-        let over = drawn.and_then(|drawn| {
-            let height = drawn.inner??;
-            drawn.response.contains_pointer().then_some(height)
-        });
-        ctx.data_mut(|data| match over {
-            Some(height) => {
-                data.insert_temp(kept, height);
-            }
-            None => data.remove::<f32>(kept),
-        });
-        if commit && let Some(chosen) = self.asked_open.take() {
-            ops.push(SessionOp::OpenHanded(chosen));
-        } else if cancel || !open {
-            self.asked_open = None;
-        }
-    }
-}
-
-/// **Draw `add` in the room it had when the pointer came to it**
-/// (`held`), so what is under it stays where it was: words that grow
-/// past the room scroll in it, and fewer leave it standing. With no
-/// room held, in as much as they take. Answers the height they take.
-fn held_room(ui: &mut egui::Ui, held: Option<f32>, add: impl FnOnce(&mut egui::Ui)) -> f32 {
-    // One widget either way, so the buttons under it keep their ids as
-    // the pointer arrives.
-    egui::ScrollArea::vertical()
-        .max_height(held.unwrap_or(f32::INFINITY))
-        .min_scrolled_height(held.unwrap_or(0.0))
-        .auto_shrink([false, held.is_none()])
-        .show(ui, add)
-        .content_size
-        .y
 }
 
 /// News of an act on the document, said once.
@@ -296,6 +213,9 @@ fn page_refusal(fault: &PageFault) -> frame::Message {
     )
 }
 
+#[cfg(target_family = "wasm")]
+pub(super) use browser::handed;
+
 /// **The browser's side**: the page's document, its clipboard and its
 /// file chooser.
 #[cfg(target_family = "wasm")]
@@ -309,12 +229,14 @@ mod browser {
     use eframe::wasm_bindgen::{JsCast as _, JsValue};
     use web_sys::js_sys;
 
-    use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles};
+    use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles, Reading, Turns};
 
     /// The answers that have arrived, and the wake that has them read.
     #[derive(Clone)]
     struct Inbox {
         arrived: Rc<RefCell<VecDeque<PageAnswer>>>,
+        /// Which file was handed over last.
+        turns: Turns,
         ctx: egui::Context,
     }
 
@@ -377,23 +299,33 @@ mod browser {
             .map_err(|_| format!("the page's <{tag}> is not one"))
     }
 
-    /// Read `file` into the inbox.
-    fn read(file: web_sys::File, inbox: Inbox) {
+    /// `file`, read.
+    pub(in crate::app) async fn handed(file: web_sys::File) -> HandedFile {
+        // A size is a whole number of bytes a `f64` holds exactly.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let size = file.size() as u64;
+        let bytes = match HandedFile::too_large(size) {
+            Some(why) => Err(why),
+            None => wasm_bindgen_futures::JsFuture::from(file.array_buffer())
+                .await
+                .map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec().into())
+                .map_err(|e| said(&e)),
+        };
+        HandedFile {
+            name: file.name(),
+            bytes,
+        }
+    }
+
+    /// Put what `file` reads as into the inbox, where no other has been
+    /// handed over while it was read ([`Turns`]).
+    fn read(file: impl Future<Output = HandedFile> + 'static, inbox: Inbox) {
+        let turn = inbox.turns.next();
         wasm_bindgen_futures::spawn_local(async move {
-            // A size is a whole number of bytes a `f64` holds exactly.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let size = file.size() as u64;
-            let bytes = match HandedFile::too_large(size) {
-                Some(why) => Err(why),
-                None => wasm_bindgen_futures::JsFuture::from(file.array_buffer())
-                    .await
-                    .map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec().into())
-                    .map_err(|e| said(&e)),
-            };
-            inbox.put(PageAnswer::Chosen(HandedFile {
-                name: file.name(),
-                bytes,
-            }));
+            let file = file.await;
+            if turn.is_last() {
+                inbox.put(PageAnswer::Chosen(file));
+            }
         });
     }
 
@@ -422,6 +354,7 @@ mod browser {
                 asks,
                 inbox: Inbox {
                     arrived: Rc::default(),
+                    turns: Turns::default(),
                     ctx,
                 },
                 chooser: RefCell::default(),
@@ -438,7 +371,7 @@ mod browser {
             let (heard, inbox) = (input.clone(), self.inbox.clone());
             let changed = Closure::<dyn FnMut()>::new(move || {
                 if let Some(file) = heard.files().and_then(|files| files.get(0)) {
-                    read(file, inbox.clone());
+                    read(handed(file), inbox.clone());
                 }
                 // Emptied, so choosing the same file again is a change.
                 heard.set_value("");
@@ -511,6 +444,10 @@ mod browser {
             chooser.input.click();
             *held = Some(chooser);
             Ok(())
+        }
+
+        fn read(&self, dropped: Reading) {
+            read(dropped, self.inbox.clone());
         }
 
         fn ask_before_leaving(&self, ask: bool) {

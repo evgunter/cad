@@ -32,7 +32,7 @@ use geom_core::running::rounding_charge;
 use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
 use super::{
-    CREST_ROW, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
+    ConicRead, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
     offset_crests, offset_extent, running_anomaly_offsets, running_sin_cos,
 };
 use crate::azimuth::{Azimuth, Quarter};
@@ -1055,7 +1055,7 @@ impl<T: Real> ConicPoly<T> {
     /// and holds it where the slope ([`Self::slope`], which no position
     /// enters) runs from one sign to the other across it; a sign misread
     /// at an end is a crest at that end, where the end reads it. Wider,
-    /// the window's own test decides ([`ArcWindow::crest_outside`]),
+    /// the window's own test decides ([`ArcWindow::at_crest`]),
     /// which cancels to a few ulps of the swing, and is charged what a
     /// misjudged one costs, an end read for a crest: a short chain's
     /// charge of the swing.
@@ -1157,7 +1157,7 @@ impl<T: Decide> ConicPoly<T> {
     #[must_use]
     pub fn crest(&self) -> T {
         let (_, p, q) = self.first();
-        Azimuth::of(q, p).principal_as(CREST_ROW, geom_core::Band::least())
+        Azimuth::of(q, p).principal_as(ConicRead::HarmonicCrest, geom_core::Band::least())
     }
 
     /// **Where the height equals `level`**: `[falling, rising]`, the root

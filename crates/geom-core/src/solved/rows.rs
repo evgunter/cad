@@ -6,8 +6,16 @@
 use super::{
     Checked, Unadmitted, Unreached, decide_admit, decide_reaching, decide_reaching_signed,
 };
+use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
-use crate::{Band, Bounds, Interval, Margin, Sign, Tol};
+use crate::{Band, Interval, Margin, Sign, Tol};
+
+crate::decisions! {
+    /// What this file's rows decide.
+    enum SolvedAsked {
+        SolvedRow,
+    }
+}
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness band")
@@ -39,7 +47,7 @@ fn residual_about<T: crate::SpanLocate>(root: f64, spread: f64) -> impl FnOnce(T
 #[test]
 fn a_candidate_on_its_root_is_admitted_with_what_its_residual_read() {
     let (admitted, witness) = decide_admit::<f64, f64>(
-        "solved_row",
+        SolvedAsked::SolvedRow,
         0.25,
         &held(3e-7),
         band(),
@@ -72,15 +80,17 @@ fn an_enclosure_that_bounds_nothing_admits_nothing() {
         enclosure((0.3, 0.2), 0.1),
     ];
     for held in unbounded {
-        let refused =
-            decide_admit::<f64, f64>("solved_row", 0.25, &held, band(), residual_about(0.25, 0.0));
+        let refused = decide_admit::<f64, f64>(
+            SolvedAsked::SolvedRow,
+            0.25,
+            &held,
+            band(),
+            residual_about(0.25, 0.0),
+        );
         assert!(
             matches!(
                 refused,
-                Err(Unadmitted::Unbounded {
-                    row: "solved_row",
-                    ..
-                })
+                Err(Unadmitted::Unbounded { row, .. }) if row == SolvedAsked::SolvedRow.erased()
             ),
             "{held:?}: {refused:?}"
         );
@@ -102,16 +112,16 @@ fn a_candidate_outside_the_enclosure_is_refused_and_its_ends_are_admitted() {
         witness: (),
     };
     for t in [lo, hi] {
-        let got = decide_admit::<f64, ()>("solved_row", t, &held, band(), anywhere);
+        let got = decide_admit::<f64, ()>(SolvedAsked::SolvedRow, t, &held, band(), anywhere);
         assert!(got.is_ok(), "{t}, an end of the enclosure: {got:?}");
     }
     let zero = band().zero();
     for t in [lo.next_down(), hi.next_up(), lo - zero, hi + zero] {
-        let got = decide_admit::<f64, ()>("solved_row", t, &held, band(), anywhere);
+        let got = decide_admit::<f64, ()>(SolvedAsked::SolvedRow, t, &held, band(), anywhere);
         assert_eq!(
             got,
             Err(Unadmitted::Outside {
-                row: "solved_row",
+                row: SolvedAsked::SolvedRow.erased(),
                 candidate: t,
                 over: (lo, hi),
             }),
@@ -127,18 +137,19 @@ fn a_candidate_outside_the_enclosure_is_refused_and_its_ends_are_admitted() {
 #[test]
 fn a_distance_is_decided_for_every_candidate_within_the_reach() {
     let (zero, escalate) = (band().zero(), band().escalate());
-    let read =
-        |length: f64, reach: f64| decide_reaching("solved_row", Margin::of(length), reach, band());
+    let read = |length: f64, reach: f64| {
+        decide_reaching(SolvedAsked::SolvedRow, Margin::of(length), reach, band())
+    };
     assert_eq!(read(3.0 * escalate, escalate).ok(), Some(Sign::Positive));
     assert_eq!(read(0.25 * zero, 0.5 * zero).ok(), Some(Sign::Zero));
     let straddle = read(0.25 * zero, 2.0 * escalate);
     assert!(
-        matches!(straddle, Err(d) if d.predicate == Some("solved_row")),
+        matches!(straddle, Err(d) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
         "on at the point, past the band at the reach: {straddle:?}"
     );
     let near = read(1.5 * escalate, escalate);
     assert!(
-        matches!(near, Err(d) if d.predicate == Some("solved_row")),
+        matches!(near, Err(d) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
         "past the band at the point, in its gap at the nearest candidate: {near:?}"
     );
 }
@@ -151,9 +162,9 @@ fn a_distance_is_decided_for_every_candidate_within_the_reach() {
 fn a_signed_length_is_decided_where_both_bounds_agree() {
     let (zero, escalate) = (band().zero(), band().escalate());
     let at = |value: f64, reach: Option<f64>| {
-        let f = decide_reaching_signed("solved_row", value, reach, band());
+        let f = decide_reaching_signed(SolvedAsked::SolvedRow, value, reach, band());
         let i = decide_reaching_signed(
-            "solved_row",
+            SolvedAsked::SolvedRow,
             Interval::from_bounds(value, value),
             reach.map(|r| Interval::from_bounds(r, r)),
             band(),
@@ -166,7 +177,11 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
             let read = match got {
                 Ok(sign) => Ok(sign),
                 Err(Unreached::Straddle(d)) => {
-                    assert_eq!(d.predicate, Some("solved_row"), "{label}, {lane}");
+                    assert_eq!(
+                        d.predicate,
+                        Some(SolvedAsked::SolvedRow.erased()),
+                        "{label}, {lane}"
+                    );
                     Err(true)
                 }
                 Err(Unreached::InBand(_)) => Err(false),
@@ -229,53 +244,20 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
 fn a_bound_in_band_across_zero_from_the_other_is_the_straddle() {
     let wide = Band::new(1e-9, 1e-8).expect("a band");
     for band in [wide, Band::new(1e-12, 1e-11).expect("a band")] {
-        let got = decide_reaching_signed("solved_row", 2e-5 - 5e-9, Some(2e-5), band);
+        let got = decide_reaching_signed(SolvedAsked::SolvedRow, 2e-5 - 5e-9, Some(2e-5), band);
         assert!(
-            matches!(got, Err(Unreached::Straddle(d)) if d.predicate == Some("solved_row")),
+            matches!(got, Err(Unreached::Straddle(d)) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
             "band {band:?}: {got:?}"
         );
     }
-    let near = decide_reaching_signed("solved_row", 1e-8, Some(4e-9), wide);
+    let near = decide_reaching_signed(SolvedAsked::SolvedRow, 1e-8, Some(4e-9), wide);
     assert!(matches!(near, Err(Unreached::InBand(_))), "{near:?}");
-}
-
-/// The bands a band-taking reader is handed: the escalation moved out by
-/// the reach, and the zero moved in by it where the reach is inside it.
-#[test]
-fn the_reach_moves_the_bands_thresholds_apart() {
-    let (zero, escalate) = (band().zero(), band().escalate());
-    let reach = |along: f64| {
-        decide_admit::<f64, f64>(
-            "solved_row",
-            0.25,
-            &held(along),
-            band(),
-            residual_about(0.25, 0.0),
-        )
-        .expect("a candidate on its root")
-        .0
-        .into_parts()
-        .1
-    };
-    let (clear, on) = reach(0.25 * zero).bands(band()).expect("finite");
-    assert_eq!(
-        (clear.zero(), clear.escalate()),
-        (zero, escalate + 0.25 * zero)
-    );
-    let on = on.expect("a reach inside the zero keeps a zero reading");
-    assert_eq!(
-        (on.zero(), on.escalate()),
-        (0.75 * zero, escalate + 0.25 * zero)
-    );
-    let (clear, on) = reach(2.0 * zero).bands(band()).expect("finite");
-    assert_eq!(clear.escalate(), escalate + 2.0 * zero);
-    assert!(on.is_none(), "no zero reading is every candidate's: {on:?}");
 }
 
 #[test]
 fn a_candidate_off_its_root_is_refused_off_by_its_row() {
     let refused = decide_admit::<f64, f64>(
-        "solved_row",
+        SolvedAsked::SolvedRow,
         0.25,
         &held(0.0),
         band(),
@@ -284,7 +266,7 @@ fn a_candidate_off_its_root_is_refused_off_by_its_row() {
     assert_eq!(
         refused,
         Err(Unadmitted::Off {
-            row: "solved_row",
+            row: SolvedAsked::SolvedRow.erased(),
             candidate: 0.25,
         }),
         "a residual definitely past the band refuses, naming the check and the candidate"
@@ -295,7 +277,7 @@ fn a_candidate_off_its_root_is_refused_off_by_its_row() {
 fn at_interval_one_point_is_admitted_only_where_every_member_reads_on() {
     let zero = band().zero();
     let narrow = decide_admit::<Interval, Interval>(
-        "solved_row",
+        SolvedAsked::SolvedRow,
         0.25,
         &held(0.0),
         band(),
@@ -306,7 +288,7 @@ fn at_interval_one_point_is_admitted_only_where_every_member_reads_on() {
         "a family whose members all read on at the candidate admits the candidate as one point: {narrow:?}"
     );
     let wide = decide_admit::<Interval, Interval>(
-        "solved_row",
+        SolvedAsked::SolvedRow,
         0.25,
         &held(0.0),
         band(),
@@ -330,14 +312,14 @@ fn at_interval_a_family_spread_past_the_bands_zero_refuses_by_its_row() {
         "the spread sits inside the escalation"
     );
     let spread = decide_admit::<Interval, Interval>(
-        "solved_row",
+        SolvedAsked::SolvedRow,
         0.25,
         &held(0.0),
         band(),
         residual_about(0.25, 3.0 * zero),
     );
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some("solved_row")),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
 }

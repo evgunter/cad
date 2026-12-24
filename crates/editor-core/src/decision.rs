@@ -11,7 +11,7 @@
 //! crate's evaluation's (`eval::DECISION_WORDS`), the mate solve's
 //! (`mate::DECISION_WORDS`), the boolean's
 //! (`topo::decision_words`) and the sketch validator's
-//! (`profile::decision_subject`). This function only consults them, so
+//! (`profile::gate::decision_subject`). This function only consults them, so
 //! a predicate is given words in one place, where it is decided.
 
 use geom_core::{COINCIDENCE_RECOURSE, EndingKind, Indeterminate};
@@ -19,16 +19,19 @@ use geom_core::{COINCIDENCE_RECOURSE, EndingKind, Indeterminate};
 /// The words for `predicate`, from whichever owner holds them; `None`
 /// when no owner has words for it (the caller then states
 /// `geom_core::UNNAMED_DECISION`).
-pub(crate) fn words(predicate: &str) -> Option<&'static str> {
+pub(crate) fn words(predicate: geom_core::Predicate) -> Option<&'static str> {
     lookup(crate::names::DECISION_WORDS, predicate)
         .or_else(|| lookup(crate::eval::DECISION_WORDS, predicate))
         .or_else(|| lookup(crate::mate::DECISION_WORDS, predicate))
         .or_else(|| topo::decision_words(predicate))
-        .or_else(|| profile::decision_subject(predicate))
+        .or_else(|| profile::gate::decision_subject(predicate))
 }
 
 /// The second column of `table`'s row for `predicate`.
-fn lookup<V: Copy>(table: &[(&str, V)], predicate: &str) -> Option<V> {
+fn lookup<V: Copy>(
+    table: &[(geom_core::Predicate, V)],
+    predicate: geom_core::Predicate,
+) -> Option<V> {
     table
         .iter()
         .find(|(name, _)| *name == predicate)
@@ -61,10 +64,10 @@ macro_rules! decisions {
             /// Every decision, once.
             pub(crate) const ALL: &[Self] = &[$(Self::$variant),*];
 
-            /// The funnel name the decision is made under.
-            pub(crate) const fn name(self) -> &'static str {
+            /// The key of the decision it renders.
+            pub(crate) const fn name(self) -> geom_core::Predicate {
                 match self {
-                    $(Self::$variant => $name,)*
+                    $(Self::$variant => $name.erased(),)*
                 }
             }
 
@@ -80,21 +83,21 @@ macro_rules! decisions {
 
 decisions! {
     /// A direction vector's length, decided at the evaluation's door: a gauge.
-    DirectionNorm => crate::eval::EVAL_DIRECTION_NORM, LEVER;
+    DirectionNorm => crate::eval::EvalRead::DirectionNorm, LEVER;
     /// Whether a revolve makes a full turn: an angle.
-    RevolveFullTurn => "revolve_full_vs_partial", LEVER;
+    RevolveFullTurn => crate::eval::EvalRead::RevolveFullTurn, LEVER;
     /// A point's place along a member edge: a distance in the result.
-    OnMemberEdge => crate::names::ON_MEMBER_EDGE, SIZED;
+    OnMemberEdge => crate::names::NameRead::OnMemberEdge, SIZED;
     /// Whether a chord lies on its rim: a distance in the result.
-    ChordOnRim => crate::names::CHORD_ON_RIM, SIZED;
+    ChordOnRim => crate::names::NameRead::ChordOnRim, SIZED;
     /// A distance from a plane against a stated value: a length the user
     /// wrote.
-    SelPlaneDistance => crate::pose::SEL_PLANE_DISTANCE, SIZED;
+    SelPlaneDistance => crate::pose::SelectionRead::PlaneDistance, SIZED;
 }
 
 impl Decision {
     /// The decision made under `predicate`, if this crate renders it.
-    pub(crate) fn named(predicate: &str) -> Option<Self> {
+    pub(crate) fn named(predicate: geom_core::Predicate) -> Option<Self> {
         Self::ALL.iter().copied().find(|d| d.name() == predicate)
     }
 }
@@ -114,7 +117,7 @@ pub(crate) fn subject(source: &Indeterminate) -> &'static str {
 /// its door reports: its [`Decision`]'s kind. A name with no row, and an
 /// escalation with no name, ends as a sized one and says no recourse is
 /// recorded for it ([`geom_core::MissingRecourse`]).
-pub(crate) fn ending(predicate: Option<&str>, source: &Indeterminate) -> String {
+pub(crate) fn ending(predicate: Option<geom_core::Predicate>, source: &Indeterminate) -> String {
     source.ending_by(
         predicate.and_then(Decision::named).map(Decision::ending),
         predicate,
@@ -133,7 +136,7 @@ mod census {
     /// with no row would end in the missing-recourse note.
     #[test]
     fn every_rendered_decision_has_a_row_and_words() {
-        let rows: BTreeSet<&str> = Decision::ALL.iter().map(|d| d.name()).collect();
+        let rows: BTreeSet<geom_core::Predicate> = Decision::ALL.iter().map(|d| d.name()).collect();
         assert_eq!(rows.len(), Decision::ALL.len(), "a name has two rows");
         for (name, _) in crate::names::DECISION_WORDS
             .iter()
@@ -156,7 +159,7 @@ mod undecided_text {
 
     /// The escalation under `predicate` at `margin`, against the band
     /// `(1e-9, 1e-8)`.
-    fn at(predicate: &'static str, margin: MarginDiag) -> Indeterminate {
+    fn at(predicate: geom_core::Predicate, margin: MarginDiag) -> Indeterminate {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
@@ -174,7 +177,7 @@ mod undecided_text {
         ]
     }
 
-    fn node(predicate: &'static str, margin: MarginDiag) -> String {
+    fn node(predicate: geom_core::Predicate, margin: MarginDiag) -> String {
         NodeErrorKind::Escalated {
             source: at(predicate, margin),
         }
@@ -199,7 +202,7 @@ mod undecided_text {
     fn an_evaluations_undecided_decision_ends_by_its_kind() {
         check(
             "a sized decision",
-            |m| node(crate::names::ON_MEMBER_EDGE, m),
+            |m| node(crate::names::NameRead::OnMemberEdge.erased(), m),
             [
                 "a point's place along an edge is undecided: margin 5e-9 lies inside \
                  the ambiguity band (1e-9, 1e-8). Recourse: move the geometry, or, if this size \
@@ -215,7 +218,7 @@ mod undecided_text {
         );
         check(
             "a lever-only decision",
-            |m| node("revolve_full_vs_partial", m),
+            |m| node(crate::eval::EvalRead::RevolveFullTurn.erased(), m),
             [
                 "whether the revolve makes a full turn is undecided: margin 5e-9 lies inside the \
                  ambiguity band (1e-9, 1e-8). Recourse: move the geometry",
@@ -244,13 +247,16 @@ mod undecided_text {
 
     /// **The evaluation's direction length is a gauge**, and ends in
     /// the lever alone. A pose's direction length, the
-    /// same arithmetic under `pose_unit_norm`, keep their held sentence
+    /// same arithmetic under `topo::PoseQueryRead::UnitNorm`, keep their held sentence
     /// (`NodeErrorKind::PoseDirectionEscalated`), so the two end two ways
     /// while D10's pose ground is held.
     #[test]
     fn the_evaluations_undecided_direction_length_ends_in_the_lever() {
         assert_eq!(
-            node(crate::eval::EVAL_DIRECTION_NORM, MarginDiag::value(5e-9)),
+            node(
+                crate::eval::EvalRead::DirectionNorm.erased(),
+                MarginDiag::value(5e-9)
+            ),
             "whether a direction has any length is undecided: margin 5e-9 lies inside the \
              ambiguity band (1e-9, 1e-8). Recourse: move the geometry"
         );
@@ -292,7 +298,7 @@ mod undecided_text {
             "naming",
             |m| {
                 NamingError::Escalated {
-                    source: at(crate::names::ON_MEMBER_EDGE, m),
+                    source: at(crate::names::NameRead::OnMemberEdge.erased(), m),
                 }
                 .to_string()
             },
@@ -326,8 +332,8 @@ mod undecided_text {
                         node: RecipeNodeId::new(0, 7),
                         path: vec![],
                     }),
-                    predicate: crate::SEL_PLANE_DISTANCE,
-                    source: at(crate::SEL_PLANE_DISTANCE, m),
+                    read: crate::SelectionRead::PlaneDistance,
+                    source: at(crate::SelectionRead::PlaneDistance.erased(), m),
                 }
                 .to_string()
             },

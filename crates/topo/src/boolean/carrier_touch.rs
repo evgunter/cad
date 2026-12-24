@@ -40,7 +40,7 @@
 //! # A span's ends, and the face's boundary
 //!
 //! A piece every point of which lies within the band of an end of the
-//! span is that end's meeting (`bool_touch_end_chord`), which the caller
+//! span is that end's meeting (`CarrierTouchRead::EndChord`), which the caller
 //! reads by its vertex, as the span's own placement reads a meeting at an
 //! end ([`geom_brep::curve_pair::Span::place_param`]: the chord decided
 //! zero). A cluster whose ball the face's boundary reaches, a span ending
@@ -70,19 +70,35 @@
 //! A carrier with no closed-form distance and foot (a cone, a spline)
 //! localizes nothing, and the door stays.
 
+use geom_core::interval::certified_hi;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
 
 use super::BooleanError;
 use super::face_reading::{MedialDistance, ball_off_face, cluster_off_face, distance, reach};
-use super::stretch_reading::{Class, RunOutcome, RunWalk};
+use super::stretch_reading::{Class, NO_NEAREST_POINT, RunOutcome, RunWalk};
 use crate::body::Body;
 use crate::boxes;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::validate::decide;
 use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
-use geom_brep::curve_pair::Span;
+use geom_brep::curve_pair::{MeetFault, Span};
+use geom_brep::roots::Unsettled;
 use geom_core::bisect::Step;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
+
+geom_core::decisions! {
+    /// Where two carriers touch along an edge.
+    pub enum CarrierTouchRead {
+        /// A piece stands off the axis.
+        PieceOffAxis,
+        /// A piece is clear of the carrier.
+        PieceClear,
+        /// Two touches are apart along the edge.
+        EndChord,
+        /// The edge is clear of the touch's ball.
+        EdgeClear,
+    }
+}
 
 /// The most clusters a span may localize into: the most meetings a span
 /// of a line or a conic has with these carriers. A conic against a
@@ -203,7 +219,7 @@ enum Stopped {
 /// distance `|dist|` over it (the one home of the bound,
 /// `geom_brep::curve_face::carrier_distance::piece_range`), whether that
 /// range is decided clear of the carrier past the band
-/// (`bool_touch_piece_clear`), and whether its reach is at the tangency
+/// (`CarrierTouchRead::PieceClear`), and whether its reach is at the tangency
 /// floor, past which it is not halved.
 pub(super) struct Piece<T: geom_core::Real> {
     pub(super) span: (T, T),
@@ -225,8 +241,8 @@ pub(super) enum Visit<R> {
 }
 
 /// The walk ended unread: a piece with no distance here, a halving asked
-/// past the floor, or the budget spent.
-pub(super) struct Unwalked;
+/// past the floor, or the budget spent: which.
+pub(super) struct Unwalked(MeetFault);
 
 /// **The one walk** (module docs): the span's carrier, the face's, the
 /// curve's speed and curvature bounds, the carrier's reach, the piece
@@ -260,8 +276,10 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             speed: geom::carrier_speed::speed_range(carrier).1,
             bend,
             rho,
-            floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate_width())
-                .hi(),
+            floor: certified_hi(geom_core::bisect::tangency_floor(
+                parting(rho, bend),
+                band.escalate_width(),
+            )),
             ends: span.ends().map(|(_, p)| p).collect(),
             band,
         }
@@ -285,20 +303,21 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             let mid = (a + b) * half;
             let ell = geom_core::bisect::reach(self.speed, (a, b));
             let Some((dist, _, normal)) = distance(self.surface, carrier.eval(mid)) else {
-                return Step::Stop(Err(Unwalked));
+                return Step::Stop(Err(Unwalked(NO_NEAREST_POINT)));
             };
             let curl = piece_curl(self.rho, self.bend, dist, ell, |axis_gap| {
                 matches!(
-                    decide("bool_touch_piece_off_axis", Margin::of(axis_gap), band),
+                    decide(CarrierTouchRead::PieceOffAxis, Margin::of(axis_gap), band),
                     Ok(Sign::Positive)
                 )
             });
             let range = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
             let clear = matches!(
-                decide("bool_touch_piece_clear", Margin::of(range.0), band),
+                decide(CarrierTouchRead::PieceClear, Margin::of(range.0), band),
                 Ok(Sign::Positive)
             );
-            let at_floor = ell.hi() <= self.floor;
+            // A piece whose reach does not certify is not halved either.
+            let at_floor = !ell.ends().is_some_and(|x| x.hi() > self.floor);
             let piece = Piece {
                 span: (a, b),
                 mid,
@@ -309,7 +328,9 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             };
             match visit(&piece) {
                 Visit::Settled => Step::Settled,
-                Visit::Halve if at_floor => Step::Stop(Err(Unwalked)),
+                Visit::Halve if at_floor => {
+                    Step::Stop(Err(Unwalked(MeetFault::Unsettled(Unsettled::Floor))))
+                }
                 Visit::Halve => Step::Halve([(a, mid), (mid, b)]),
                 Visit::Stop(r) => Step::Stop(Ok(r)),
             }
@@ -318,7 +339,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             Ok(None) => Ok(None),
             Ok(Some(Ok(r))) => Ok(Some(r)),
             Ok(Some(Err(u))) => Err(u),
-            Err(_) => Err(Unwalked),
+            Err(_) => Err(Unwalked(MeetFault::Unsettled(Unsettled::Exhausted))),
         }
     }
 
@@ -345,7 +366,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
                 return Visit::Settled;
             }
             // A piece every point of which lies within the band of an end
-            // of the span is that end's meeting (`bool_touch_end_chord`).
+            // of the span is that end's meeting (`CarrierTouchRead::EndChord`).
             // A piece is cut no finer than the floor, far coarser than the
             // band, so only a span, or a window of one, shorter than it
             // is read here, about its middle from either end alike.
@@ -353,7 +374,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             let at_end = self.ends.iter().any(|&end| {
                 matches!(
                     decide(
-                        "bool_touch_end_chord",
+                        CarrierTouchRead::EndChord,
                         Margin::of((m - end).norm() + p.ell),
                         band
                     ),
@@ -390,7 +411,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         match walk {
             Ok(None) => Ok(Some(out)),
             Ok(Some(Stopped::Fault(e))) => Err(e),
-            Ok(Some(Stopped::Unlocalized)) | Err(Unwalked) => Ok(None),
+            Ok(Some(Stopped::Unlocalized)) | Err(Unwalked(_)) => Ok(None),
         }
     }
 
@@ -416,7 +437,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         band: Band,
     ) -> Result<RunOutcome<T>, BooleanError> {
         let Some(rho) = reach(surface) else {
-            return Ok(RunOutcome::Held);
+            return Ok(RunOutcome::Held(NO_NEAREST_POINT));
         };
         // Every `?` and `Err` below is a `ClassificationInvariant`:
         // `face_reading::walk_joined`'s `unreachable!` depends on it.
@@ -435,8 +456,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             let walked = walk.walk(vec![root], |p| run.visit(p, class));
             match walked {
                 Ok(None) => {}
-                Ok(Some(Err(e))) => return Err(e),
-                Ok(Some(Ok(()))) | Err(Unwalked) => return Ok(RunOutcome::Held),
+                Ok(Some(never)) => match never {},
+                Err(Unwalked(why)) => return Ok(RunOutcome::Held(why)),
             }
         }
         run.finish(y, face, surface, span.carrier())
@@ -447,7 +468,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
 /// definitely exceeds its `radius`.
 pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
     matches!(
-        decide("bool_touch_edge_clear", Margin::of(gap - radius), band),
+        decide(CarrierTouchRead::EdgeClear, Margin::of(gap - radius), band),
         Ok(Sign::Positive)
     )
 }

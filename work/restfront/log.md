@@ -422,3 +422,131 @@ program's to correct and not a fork.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
 
 - 2026-12-23 — Seam note from LEVER: `lever/line-hinge` is stacked on your `restfront/check4-meter` and reads your meter (`parting.rs`, `section_run.rs`) from the wedge readers your unit leaves: edges not yet stored (`wedge_reach` with a carrier), `certify_edge_spec`, `describe_edges`, `finish`, the slit's rider wall, and the edge's own wedge at a vertex where you leave it. It also takes certification's parallelism cap, claimed from HONEONE. It edits neither of your new files and merges after your unit is on main. If review reshapes the run's or the meter's signature, a line on `work/lever/log.md` is enough. If your unit moves one of these readers after all, say so there and ours drops it.
+- 2026-12-23 08:45Z — Seam note from LEVER, correcting the one above: `lever/line-hinge` does add to `section_run.rs`. An op that joins two edges certifies the new edge before it kills the old ones, so `Rim::run_across` meets the other old edge at the station and reads a run of zero, and ordinary bodies refuse (a rod whose cap circle is two arcs being joined). The unit adds a reading that leaves out every edge the new one replaces, sharing `run_across`'s body, in a commit of its own on its branch. Nothing for you to do. If your review reshapes `run_across`, it follows. The two-answers hull it met at `Interval` on `2869146d2f` is gone at your `ab268d7670`.
+of `crates/geom-core/README.md`'s list of a lever's sources. `[ev]`
+PR 9781 marks them as today's means, so the next lever is the owning
+program's to correct and not a fork. No designers weighed it: it
+carries out Ev's own remark, and Ev's ruling on PR 5737 was the
+principle alone.
+
+Dispatched (2026-12-22), implementers on Opus, single FULL reviews on
+Fable to follow: `restfront/check4-meter` (both check-4 rows, one
+unit) and `restfront/loop-crossing`. The second also measures whether
+PR 9726's question 2 has the gap it claims, a hole whose corner rests
+on the outline; the question goes back to Ev once that is known.
+
+PR 9781 merged (2026-12-22): Ev approved the lever arms as today's
+means, and asked for `crates/geom-core/README.md` to be reorganized
+with it, since "Float rounding" held four subjects. No rule moved; the
+gates ran green locally on the head. ONEROUND's open PRs that edit the
+page (7619, 7948, 9580, 9588) are told on its log where each paragraph
+went.
+
+**Check 4's meter: the census came back, and the unit is two (2026-12-22).**
+The lane stopped at its census as briefed (probe `d74b6963b00` on
+`restfront/check4-meter`, reverted on top). The premise holds on whole
+bodies: the strip and both cylinder slivers pass today as creases and
+read smooth under the meter. With the validator alone on the meter, at
+ε 1e-9 over topo, sweep and step-import, 9 of 9142 tests go red, in
+extrude, revolve, shell and hand-built bodies; the shared readers were
+not on it, so more may.
+
+Decided here, not asked of Ev:
+
+- *A joint the meter reads smooth or in band refuses typed at the
+  sweep.* PR 9727's body states this consequence and its range (about
+  1e-6 to 4.5e-3 rad at r = 1e-3) and asks the unit for "a typed refusal
+  or a door fix for each op"; Ev answered yes. PR 5354 (approved)
+  has the profile read a joint by its turn and leaves whether the joint
+  is a legal edge to the sweep, "the sweep's second-order question", so
+  the profile's reading stays. What does change is its example: a 1e-5
+  rad joint it expected to build as a corner now refuses where the
+  curvature closes it. The recourse is to draw the joint tangent.
+- *Shell takes the foot* where the parting reads zero: it chooses its
+  own corner, so it can construct the tangency.
+- *The run on an ellipse is fixed first.* On a plane cutting a unit
+  cylinder at 1e-5, `run_from_edge` reads 1.0e-5 from below. By hand,
+  the wall at the far rim stands up to √(2·1e-5) ≈ 4.5e-3 off the
+  ellipse, so the faces part by about 4.5e-8, past the band: a real
+  crease that split must keep building. The bound is loose, the
+  principle is not at fault. First unit: that bound. Second: the meter,
+  read by check 4, check 2's crossing, the contact reader and the
+  constructors together.
+- *|κ_rel| from above* may be bounded tighter than κ1 + κ2, by a proved
+  bound; the README's formula does not name one.
+
+**The ellipse run is PR 9832; the meter's reds and their rulings
+(2026-12-23).** The hand arithmetic held: 4.4721e-3 by brute force where
+the run read 1.0e-5. With it in, six of the eight split poses build
+under the meter. The slow set, read in part, adds reds the first census
+never ran. Decided here:
+
+- *R at a station is the greater of two runs from below*: the face's
+  farthest station from the edge's whole locus, and the run straight
+  across the edge at that station. The first alone reads the distance to
+  an ellipse's flank at its tip (ψ = 3e-6), and zero where a face's whole
+  rim is one closed spline edge (ordinary cone and ball booleans); both
+  are real creases. The second alone reads zero at an acute corner.
+- *|κ_rel| from above* is min(κ1 + κ2, |k1 − k2| + sin²θ·max(|k1|, |k2|)),
+  kᵢ each face's normal curvature along its own transverse. κ1 + κ2 alone
+  refuses the split poses at the tip.
+- *A crescent face whose edge is truly inside the band* (sin θ 5e-6 over
+  a run of 6e-6) makes the boolean refuse typed, by the README's table of
+  endings. The boolean builds those today.
+
+**PR 9832's review (2026-12-23).** One full review. The bound re-derives
+and holds at `Interval`. At `f64` its spelling cancels for stations far
+from a small or thin ellipse and reads past the distance (1.6e-2
+relative at the worst sampled, 2.5e-9 m inside the session box), the
+unsafe side for a lever: re-posed, not charged. Six minors, all taken:
+the fuzz's `Interval` scales, a filed row false for the spiric, a lost
+certification on wide semi-axes, no row from below on a boxed station,
+one claim in the body, two multipliers no row holds. The fix pass is a
+separate lane, the author being on the meter.
+
+**The loop-crossing arm is PR 9830, in review (2026-12-23).** It reads
+two *voids* lying apart as a touch as well as two sectors (a notch's
+corner reaching the far side of its face; the rod bridge PR 9726 calls
+legal). That is `[topology.tiers]`' own words, "the face covers no point
+of its surface twice": a loop whose self-meetings are all touches can be
+moved off each to a simple one, so it covers nothing twice.
+
+PR 9726's question 2 rested on a shape said to have no legal form, a
+hole's corner on the interior of a straight outline edge. Measured: it
+has one. `subtract` builds it as one loop on one point key with its
+edge–edge record, for a through hole and a blind pocket alike, and it
+finishes. So the case for changing today's rule is gone for that shape,
+and the question is not asked again unless the review finds a touching
+hole with no legal form (a rim tangent to the outline is being tried).
+
+**PR 9830's review (2026-12-23).** One full review. The two-voids
+reading held under every attack. One MAJOR: a pair of edges sharing an
+end has the meeting reader's refusal dropped whole, and the refusal can
+be about a second meeting far from that end, so an in-band crossing or
+near-touch passes tier 3 with nothing said (an ellipse and a circle, from
+−2e-8 to +2e-8). To fix: a refusal says where. Six minors, all taken.
+
+PR 9726's question 2 is not asked again now. A hole touching the outline
+at a single point (a round hole or a cone's rim tangent to it) is refused
+by `subtract` for want of support, loudly, before the face's form
+matters; the lane files a row to ask it when a door reaches the shape.
+
+**PR 9832 merges (2026-12-23).** The fix pass re-posed the bound: at
+`f64` it is over by at most 1.1 ulps of the distance and the coordinates
+over 12,040 stations, and reads at least 0.98 of the distance. A wide box
+can read less than the pieces did, which costs a refusal and never
+soundness.
+
+**Two reviews went out undrawn (2026-12-23).** The reviewer comparison
+opened (`docs/REVIEWER-COMPARE-PROTOCOL.md`) hours before this sitting's
+reviews, and the orchestrator dispatched both, PR 9832's and PR 9830's,
+on the model planned earlier, with no byte. Their rows say so and are
+excluded from the counts. No byte was drawn after the fact. The meter's
+review is lettered, then drawn.
+- 2026-12-23 10:10Z — Seam note from LEVER: **`RimEdge::conic_again` drops a factor of the station's speed** (`crates/topo/src/section_run.rs`, `restfront/check4-meter` at `ab268d7670`). The code reads `2ab/(v² + k²)`; the distance is `2vab/(v² + k²)`, since `|r × c′| = ab` makes `|r × τ| = ab/v`. A circle of any radius reads 2 m across, so below 1 m radius the run "from below" is too long, the unsafe direction. Checked by hand on a circle (`v = r`, `k = 0`) and by the hinge lane against true chords at r = 0.3, 1 and 20 and a 2 × 0.5 ellipse, where the factor mends all four. Three of your own rows are red on it: `a_faces_run_across_its_edge_is_its_sections`, `a_thin_ellipses_run_is_its_normal_chord`, `no_run_is_past_the_boundarys_nearest_crossing`. LEVER leaves the line to you, and its measurements add the factor locally.
+- 2026-12-23 16:25Z — (BOXFINISH orchestrator) **Seam note on PR 10099, which nothing here asks you to hold.** Ev said yes on PR 10036: how two walls meet is the angle at which each leaves *the edge*, and their two copies of it are never compared. The lane (`boxfinish/a-wall-is-compared-with-its-edge`) changes which `sin θ` and which bend a spline wall hands to your meter, in `dihedral.rs`, `edge_wedge.rs` and `contact.rs`, and builds that part on top of your branch. It will also run a body for your row on the contact reader's crossing: a wall whose copy of the row is off by less than ε over a short first span, where I expect the stations to read a touch and the reader a crossing.
+- 2026-12-23 16:10Z — Seam note from LEVER, on PR 10099, from the hinge lane's work on top of `1c1cb81292`. Nothing here asks you to hold the PR.
+  - **A body for your row `the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting`**, which says none is known: a wall 0.05 wide on a cylinder of radius 20, its joint turned 19ε off tangent, revolved a full turn (ε 1e-9). The faces part by about 0.95ε over the 0.05. On `lever/line-hinge-wip` the touch just misses its proof over the narrower run and the reader then asserts a crossing at the longer arm, so the refusal is `SmoothJoinRefuted`, "the contact crosses", where `SliverJoin` is right. Refused either way, and read from the code and the refusal, not from a run with the arm changed. The hinge leaves the reader to you and holds only that the body refuses. A comment in `contact.rs`'s `classify` still says that the crossing's arm is no longer than the reach's bound from below as the touch reads it.
+  - **Two sentences your PR makes untrue are still on its head**: `crates/topo/README.md`, tier 3, "*Not yet*: check 4 reads the farther face's run, and the angle alone"; and `crates/topo/src/injective.rs`, "Tier 3's check 4 levers at the farther face's run".
+  - **Two `sweep` rows are red at ε 1e-6** on our integration branch with your meter merged (`c03f0d3ada`), the hinge's code in or out: `a_thin_slabs_end_face_is_read_whole::a_refusal_is_admitted_only_at_the_bands_edge`, which refuses `SliverRim`, and `band_open_mixed_chain_shapes::a_kinked_junction_refuses_chain_not_g1`. Not run without your meter, so the cause is not known.
+- 2026-12-23 22:40Z — Seam note from LEVER, on PR 10099: **a panic, not a refusal, when your meter meets PR 10108.** With `1c1cb81292` merged into LEVER's integration branch `oneround/ev-definite-sign` at `f6b5e79ea0`, a split that takes a strip of a cylinder whole (bowing 0.05 to 0.2ε off the split's plane) panics in `crates/topo/src/finish.rs`, line 2768 of that merge: "EdgeKey(10v1)'s settled tangency demands a description". Four rows of `crates/sweep/tests/a_face_in_the_split_plane_goes_with_its_material_whatever_its_kind.rs` meet it. LEVER's line hinge, on top, removes it for those bodies. Whether a body on main with your meter alone reaches it is not known. Nobody has rerun it on `954846265e`.

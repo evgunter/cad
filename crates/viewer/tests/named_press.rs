@@ -18,7 +18,7 @@ test_utils::loud_skip_marker!(
 #[cfg(feature = "app")]
 mod driven {
     use crate::common;
-    use pncad::document::{Doc, DocEdit, Node, Operand, ProfileProgram, RecipeNodeId, Speaker};
+    use pncad::document::{Doc, DocEdit, Node, Operand, ProfileProgram, RecipeNodeId};
     use pncad::geom_core::Tol;
     use viewer::app::drive::Driver;
     use viewer::placement::PlacementEditor;
@@ -481,7 +481,7 @@ mod driven {
 
     /// What was let go of, as the line says it.
     fn dropped(tools: &mut Tools) -> Vec<String> {
-        let dropped = tools.take_dropped(Speaker::TAG);
+        let dropped = tools.take_dropped(None);
         dropped.iter().map(ToString::to_string).collect()
     }
 
@@ -548,7 +548,7 @@ mod driven {
                     editor.strike(0, true);
                 }
                 let before: Vec<String> = tools
-                    .leaving_loses(way, Speaker::TAG)
+                    .leaving_loses(way, None)
                     .iter()
                     .map(ToString::to_string)
                     .collect();
@@ -677,7 +677,7 @@ mod driven {
         no_button(
             &mut driver,
             "Place 2 has 1 constraint of its own reading",
-            &["into: the space of Extrude 1"],
+            &["into: the space of Extrude 1, not the world"],
         );
     }
 
@@ -694,7 +694,7 @@ mod driven {
         no_button(
             &mut driver,
             "Place 2 reads Place 1 in the space it stands in",
-            &["into: the space of Extrude 2"],
+            &["into: the space of Extrude 2, not the world"],
         );
     }
 

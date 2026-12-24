@@ -31,9 +31,9 @@ jobs:
   closure:
     name: closure tests (outside the gate)
     runs-on: ubuntu-latest
-    # The quoted word is the busy-mode switch, `normal` or `busy`: set it with
-    # `scripts/ci-busy.py on|off`, whose header says what the mode does.
-    if: github.event.pull_request.draft != true && 'normal' != 'busy'
+    # The quoted word is CI's mode, `normal`, `mindful` or `busy`: set it with
+    # `scripts/ci-busy.py <word>`, whose header says what it does.
+    if: github.event.pull_request.draft != true && 'mindful' != 'busy'
     timeout-minutes: 120
     # At most ten of these hold or wait for a runner at once, across every
     # PR, so the runs no merge waits for queue behind each other and not in
@@ -56,8 +56,8 @@ jobs:
     outputs:
       other_red: ${{ steps.outcome.outputs.other_red }}
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
@@ -74,6 +74,14 @@ jobs:
         id: classify
         run: |
           set -o pipefail
+          # The `if:` above was read when the run was created, so a run that
+          # waited reads the mode again, off main as this checkout fetched it.
+          # If it cannot be read, the run goes on.
+          if mode="$(git show origin/main:.github/workflows/closure.yml | python3 scripts/ci-busy.py status --stdin)" \
+            && [ "$mode" = busy ]; then
+            echo "stood_down=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           scripts/ci-filter.py --base "$(git rev-parse HEAD^1)" > filter.out
           grep -E '^(TIER|SEEDS|PKGS|GATE_SCOPE|CLOSURE_SCOPE)=' filter.out
           grep -E '^(CLOSURE_SCOPE|TEST_FILTER)=' filter.out >> "$GITHUB_OUTPUT"
@@ -84,6 +92,13 @@ jobs:
           else
             echo "Testing outside the gate: $scope" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+      # `ci-busy.py demand` counts the runs in which this step ran, by its name.
+      - name: 'stood down: CI is in busy mode'
+        if: steps.classify.outputs.stood_down == 'true'
+        run: |
+          line="Nothing was tested: CI went into busy mode while this run waited, and closure tests do not run in it."
+          echo "::notice title=closure stood down::$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
       - uses: dtolnay/rust-toolchain@stable
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
       - uses: Swatinem/rust-cache@v2
@@ -91,7 +106,7 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
-      - name: integration-test binaries build at opt-level 0
+      - name: integration tests and three unit-test harnesses build at opt-level 0
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         run: |
           {
@@ -101,19 +116,15 @@ jobs:
             echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        if: steps.classify.outputs.CLOSURE_SCOPE != ''
+        run: python3 scripts/cut-self-edges.py
       - name: install cargo-nextest (pinned, official prebuilt)
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
-      - name: the scope resolves every member with the --workspace features
-        id: features
-        if: steps.classify.outputs.CLOSURE_SCOPE != ''
-        env:
-          SCOPE: ${{ steps.classify.outputs.CLOSURE_SCOPE }}
-        run: |
-          # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          python3 scripts/check-gate-features.py $SCOPE
       - name: build
         id: build
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
@@ -128,23 +139,23 @@ jobs:
           jobs=""
           case " $SCOPE " in *" -p topo "*) jobs="--build-jobs 2" ;; esac
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo nextest run --no-run --profile ci $jobs $SCOPE
-      - name: every integration binary built went through the opt-level-0 wrapper
+          cargo nextest run --tests --no-run --profile ci $jobs $SCOPE
+      - name: every opt-0 test binary built went through the opt-level-0 wrapper
         id: wrapper
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
           bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
             exit 1
           fi
       # crates/verbs/src/mono_anchors.rs pays only while editor-core links
@@ -162,7 +173,7 @@ jobs:
         run: |
           rc=0
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo nextest run --profile ci $SCOPE \
+          cargo nextest run --tests --profile ci $SCOPE \
             ${TEST_FILTER:+-E "$TEST_FILTER"} --no-fail-fast --no-tests=warn || rc=$?
           # The diff edits no test in these crates, so every test meets the 1 s
           # backstop and none the 0.25 s bar. Before nextest-failures.py, which
@@ -188,7 +199,7 @@ jobs:
         id: outcome
         if: always()
         env:
-          OUTCOMES: ${{ steps.classify.outcome }} ${{ steps.features.outcome }} ${{ steps.build.outcome }} ${{ steps.wrapper.outcome }} ${{ steps.anchors.outcome }} ${{ steps.doctests.outcome }}
+          OUTCOMES: ${{ steps.classify.outcome }} ${{ steps.build.outcome }} ${{ steps.wrapper.outcome }} ${{ steps.anchors.outcome }} ${{ steps.doctests.outcome }}
         run: |
           case " $OUTCOMES " in *" failure "*) echo "other_red=true";; *) echo "other_red=false";; esac | tee -a "$GITHUB_OUTPUT"
       - name: keep the failing rows for the reporter

@@ -133,11 +133,12 @@
 //! up: there, a blend radius against a spine's curvature; here, an
 //! offset distance against a patch's.
 
-use geom_core::Bounds;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{add_up, certified_hi, cross, div_down, max_bound, min_bound};
-use geom_core::{Band, Ends, Indeterminate, Margin, Readable, SupSpeed};
+use geom_core::interval::{
+    add_up, certified_hi, certified_lo, cross, div_down, max_bound, min_bound,
+};
+use geom_core::{Band, Bounds, Ends, Indeterminate, Margin, Readable, SupSpeed};
 
 use crate::dihedral::decide_reported;
 use crate::patch_bound::{Ball, PatchBoundError, PatchCell, patch_cells_refined};
@@ -165,29 +166,21 @@ use crate::shape_operator::FundamentalForms;
 /// the refusal names the numbers, so that consumer will know.
 pub const OFFSET_METER_LADDER: [usize; 2] = [16, 64];
 
-/// The two offset meters: each is one decision, a clearance that passes
-/// on a positive margin (D4 ¶1 (i)), and this is its closed type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Meter {
-    /// [`offset_normal_floor`]: is the chart normal bounded away from
-    /// degeneracy?
-    NormalFloor,
-    /// [`offset_curvature_headroom`]: does `|d|` stay inside the fold
-    /// radius on the side the face bends toward?
-    CurvatureHeadroom,
+geom_core::decisions! {
+    /// The two offset meters: each is one decision, a clearance that
+    /// passes on a positive margin (D4 ¶1 (i)), and this is its closed
+    /// type.
+    pub enum Meter {
+        /// [`offset_normal_floor`]: is the chart normal bounded away from
+        /// degeneracy?
+        NormalFloor,
+        /// [`offset_curvature_headroom`]: does `|d|` stay inside the fold
+        /// radius on the side the face bends toward?
+        CurvatureHeadroom,
+    }
 }
 
 impl Meter {
-    /// The predicate name the meter's classification carries into its
-    /// escalation's payload.
-    #[must_use]
-    pub const fn predicate(self) -> &'static str {
-        match self {
-            Self::NormalFloor => "offset_normal_floor",
-            Self::CurvatureHeadroom => "offset_curvature_headroom",
-        }
-    }
-
     /// The meter's decision: its lever, the size its margin measures,
     /// and what it passes on. A definite refusal read over a body at
     /// rest is still the lever's: the stored description's base and
@@ -424,16 +417,7 @@ impl core::error::Error for MeterError {}
 /// arithmetic reason. One spelling would have to pick one of the two
 /// docs, and the shared body is four comparisons.
 pub fn mig(i: Interval) -> f64 {
-    if !i.is_certified() {
-        return 0.0;
-    }
-    if i.lo() > 0.0 {
-        i.lo()
-    } else if i.hi() < 0.0 {
-        -i.hi()
-    } else {
-        0.0
-    }
+    i.ends().map_or(0.0, Ends::mig)
 }
 
 /// One cell's chart-normal facts: the enclosure of `S_u × S_v` and a
@@ -590,8 +574,10 @@ pub fn patch_regularity(cells: &[PatchCell]) -> PatchRegularity {
 pub fn offset_normal_floor(reg: &PatchRegularity, band: Band) -> Result<(), MeterError> {
     let meter = Meter::NormalFloor;
     let margin = Margin::over_lever_down(reg.floor, reg.speed_lever().get());
-    let decided = decide_reported(meter.predicate(), margin, band)
-        .map_err(|source| MeterError::Escalated { meter, source })?;
+    let decided = decide_reported(meter, margin, band).map_err(|source| MeterError::Escalated {
+        meter,
+        source: source.erased(),
+    })?;
     match Refused::of(decided, band) {
         None => Ok(()),
         Some(verdict) => Err(MeterError::NormalFloor {
@@ -656,6 +642,66 @@ fn cell_forms(cell: &PatchCell) -> Option<FundamentalForms<Interval>> {
     })
 }
 
+/// **A cell its chart lies flat on, by the net**: the control points
+/// active on the cell's knot span lie in one plane, decided exactly
+/// ([`exactly_coplanar`]), so every point of the span, an affine
+/// combination of them (the weights positive), lies in that plane, and
+/// the chart bends nowhere on it, whatever its cell bound reads. Such a
+/// span is a wall's collapsed side beside a flat triangle or a flat
+/// sector, where the cell bound reads no curvature (the normal not
+/// bounded from zero at the collapsed side) though there is none.
+///
+/// `false` where a control coordinate is a box wider than a point: the
+/// chart then stands for many, whose points are not one another's.
+fn flat_cell(net: &geom::surfaces::NurbsSurface<Interval>, cell: &PatchCell) -> bool {
+    let mid = geom_core::bracket_mid::<f64>;
+    let point = |x: Interval| geom_core::Bounds::ends(x)?.point();
+    let Some(window) = net.window_at(mid(cell.u), mid(cell.v)) else {
+        return false;
+    };
+    let control = net.control();
+    let mut points = Vec::new();
+    for iu in window.span_u().window() {
+        for iv in window.span_v().window() {
+            let at = control.get(iu * window.stride() + iv);
+            let Some([Some(x), Some(y), Some(z)]) = at.map(|p| p.to_array().map(point)) else {
+                return false;
+            };
+            points.push(geom_core::Point3::new(x, y, z));
+        }
+    }
+    exactly_coplanar(&points)
+}
+
+/// **Whether `points` span a plane and lie in it, in exact arithmetic**:
+/// three of them not on one line (their cross product exactly nonzero),
+/// and every point's orientation determinant against those three exactly
+/// zero ([`geom_core::exact::det3`] over [`geom_core::exact::Dyadic`]).
+/// `false` for a non-finite coordinate, or points on one line.
+pub(crate) fn exactly_coplanar(points: &[geom_core::Point3<f64>]) -> bool {
+    use geom_core::exact::{Dyadic, cross, det3, sub};
+    let exact = |p: &geom_core::Point3<f64>| -> Option<[Dyadic; 3]> {
+        Some([Dyadic::of(p.x)?, Dyadic::of(p.y)?, Dyadic::of(p.z)?])
+    };
+    let Some(exact_points) = points.iter().map(exact).collect::<Option<Vec<_>>>() else {
+        return false;
+    };
+    let Some(a) = exact_points.first() else {
+        return false;
+    };
+    let offsets: Vec<[Dyadic; 3]> = exact_points.iter().map(|p| sub(p, a)).collect();
+    let Some(b) = offsets.iter().find(|d| d.iter().any(|c| !c.is_zero())) else {
+        return false;
+    };
+    let Some(c) = offsets
+        .iter()
+        .find(|d| cross(b, d).iter().any(|x| !x.is_zero()))
+    else {
+        return false;
+    };
+    offsets.iter().all(|d| det3(d, b, c).is_zero())
+}
+
 /// One cell's certified principal-curvature range, or `None` when its
 /// normal could not be bounded away from zero (meter 1's refusal is
 /// the caller's, and it fires first).
@@ -711,9 +757,10 @@ fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
     // away from zero on a cell whose normal barely separated, and a
     // refused quotient carries real endpoints: `k_hi.is_finite()`
     // would pass on one.
-    if !h.is_certified() || !k.is_certified() {
+    if !k.is_certified() {
         return None;
     }
+    let h_ends = h.ends()?;
     // `H² − K` is nonnegative at every real point (the principal
     // curvatures are real): the outside fact that clamps the radicand.
     // A sound enclosure of it reaches zero, so a refused root is a
@@ -724,7 +771,7 @@ fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
     }
     // Each join of a certified end with a magnitude rounds outward
     // (`add_up`), so the range cannot land an ulp inside.
-    let (a_hi, a_lo) = (add_up(h.hi(), root), -add_up(-h.lo(), root));
+    let (a_hi, a_lo) = (add_up(h_ends.hi(), root), -add_up(-h_ends.lo(), root));
     // Assembly B — Gershgorin on the shape operator `W = I⁻¹·II`,
     // `I⁻¹ = (1/A)·[[G, −F], [−F, E]]`. Its eigenvalues ARE the
     // principal curvatures (real, since `W` is similar to a symmetric
@@ -733,9 +780,10 @@ fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
     let [[w11, w12], [w21, w22]] = forms.weingarten();
     // The same refusal, for the same reason, over Gershgorin's four
     // entries.
-    if !w11.is_certified() || !w12.is_certified() || !w21.is_certified() || !w22.is_certified() {
+    if !w12.is_certified() || !w21.is_certified() {
         return None;
     }
+    let (w11, w22) = (w11.ends()?, w22.ends()?);
     let b_hi = max_bound(add_up(w11.hi(), w12.mag()), add_up(w22.hi(), w21.mag()));
     let b_lo = min_bound(-add_up(-w11.lo(), w12.mag()), -add_up(-w22.lo(), w21.mag()));
     // Both assemblies are sound, so the tighter end of each wins.
@@ -805,7 +853,7 @@ pub(crate) fn patch_curvature(cells: &[PatchCell]) -> (f64, f64) {
 ///
 /// [`ChartArmRefusal`], where no bound is read, naming why.
 pub(crate) fn chart_arm(
-    net: &geom::surfaces::NurbsSurface<f64>,
+    net: &geom::surfaces::NurbsSurface<Interval>,
     p: [Ends; 3],
     reach: Ends,
 ) -> Result<f64, ChartArmRefusal> {
@@ -829,10 +877,13 @@ fn arm_question_is_poison(p: &[Ends; 3], slack: f64) -> bool {
 /// again at each ([`ChartArmCells::arm`]).
 #[derive(Clone)]
 pub struct ChartArmCells {
-    net: geom::surfaces::NurbsSurface<f64>,
+    net: geom::surfaces::NurbsSurface<Interval>,
     cells: std::rc::Rc<Vec<PatchCell>>,
     crease_u: Vec<f64>,
     crease_v: Vec<f64>,
+    /// Whether each cell is a whole span cell of `net`, which a reading
+    /// may cut finer ([`FinerCells`]).
+    spans: bool,
 }
 
 impl core::fmt::Debug for ChartArmCells {
@@ -850,15 +901,15 @@ impl ChartArmCells {
     ///
     /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
     /// chart.
-    pub fn of(net: &geom::surfaces::NurbsSurface<f64>) -> Result<Self, ChartArmRefusal> {
+    pub fn of(net: &geom::surfaces::NurbsSurface<Interval>) -> Result<Self, ChartArmRefusal> {
         let splits = crate::patch_bound::RATIONAL_CERT_SPLITS;
         // Not `patch_cells_across_creases` alone: it reads an integral
         // chart's raw spans, coarser than the refined schedule a turning
         // span needs.
         let cells = if net.constant_weight().is_some() {
-            patch_cells_refined(net, splits)
+            crate::patch_bound::cells_refined(net, splits)
         } else {
-            crate::patch_bound::patch_cells_across_creases(net)
+            crate::patch_bound::cells_across_creases(net)
         }
         .map_err(|_| ChartArmRefusal::PatchBound)?;
         Ok(Self::on(net, std::rc::Rc::new(cells)))
@@ -874,17 +925,25 @@ impl ChartArmCells {
     ///
     /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
     /// chart.
-    pub fn spans(net: &geom::surfaces::NurbsSurface<f64>) -> Result<Self, ChartArmRefusal> {
+    pub fn spans(net: &geom::surfaces::NurbsSurface<Interval>) -> Result<Self, ChartArmRefusal> {
         let cells = chart_arm_cells(net).ok_or(ChartArmRefusal::PatchBound)?;
-        Ok(Self::on(net, cells))
+        Ok(Self {
+            // A rational chart's cells are cut already.
+            spans: net.constant_weight().is_some(),
+            ..Self::on(net, cells)
+        })
     }
 
-    fn on(net: &geom::surfaces::NurbsSurface<f64>, cells: std::rc::Rc<Vec<PatchCell>>) -> Self {
+    fn on(
+        net: &geom::surfaces::NurbsSurface<Interval>,
+        cells: std::rc::Rc<Vec<PatchCell>>,
+    ) -> Self {
         Self {
-            crease_u: net.knot_values_u().crease_values(),
-            crease_v: net.knot_values_v().crease_values(),
+            crease_u: crease_points(net.knot_values_u()),
+            crease_v: crease_points(net.knot_values_v()),
             net: net.clone(),
             cells,
+            spans: false,
         }
     }
 
@@ -974,9 +1033,11 @@ impl ChartArmCells {
             return Err(ChartArmRefusal::Poisoned);
         }
         let (net, crease_u, crease_v) = (&self.net, &self.crease_u, &self.crease_v);
+        let distance = |cell: &PatchCell| (cell_distance(net, cell, p) - slack).max(0.0);
+        let mut finer = None;
         let mut near = Vec::new();
         for cell in self.cells.iter() {
-            let d = (cell_distance(net, cell, p) - slack).max(0.0);
+            let d = distance(cell);
             if d > reach {
                 continue;
             }
@@ -984,8 +1045,35 @@ impl ChartArmCells {
             if on(crease_u, cell.u) || on(crease_v, cell.v) {
                 return Err(ChartArmRefusal::CreaseWithinReach);
             }
-            let kappa = cell_curvature(cell).map_or(f64::INFINITY, |(lo, hi)| (-lo).max(hi));
-            near.push((d, kappa));
+            if let Some(kappa) = cell_bend(cell) {
+                near.push((d, kappa));
+                continue;
+            }
+            // A cell bounding no curvature is asked whether its net lies
+            // flat, which reads it exactly, so only where it is needed.
+            if flat_cell(net, cell) {
+                near.push((d, 0.0));
+                continue;
+            }
+            // Clear of the points read, it stops the arm at its distance;
+            // at them it leaves none, so there it is cut finer, and a piece
+            // that still bounds none at them ends the reading.
+            if d > 0.0 || !self.spans {
+                near.push((d, f64::INFINITY));
+                continue;
+            }
+            let pieces = finer
+                .get_or_insert_with(|| FinerCells::of(net))
+                .pieces(net, cell)
+                .ok_or(ChartArmRefusal::Unbounded)?;
+            for piece in pieces.iter() {
+                let (d, kappa) = (distance(piece), cell_bend(piece));
+                match kappa {
+                    None if d <= 0.0 => return Err(ChartArmRefusal::Unbounded),
+                    _ if d > reach => {}
+                    kappa => near.push((d, kappa.unwrap_or(f64::INFINITY))),
+                }
+            }
         }
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let (mut kappa, mut arm) = (0.0_f64, reach);
@@ -1006,6 +1094,45 @@ impl ChartArmCells {
         } else {
             Err(ChartArmRefusal::Unbounded)
         }
+    }
+}
+
+/// A cell's largest principal curvature in magnitude, bounded from above
+/// ([`cell_curvature`]), `None` where it is not.
+fn cell_bend(cell: &PatchCell) -> Option<f64> {
+    cell_curvature(cell).map(|(lo, hi)| (-lo).max(hi))
+}
+
+/// **An integral chart's span cells cut into [`CellResolution::Quarters`]**
+/// ([`span_cell_cells`]'s memo, which the turn bound reads too), so a span
+/// cell whose curvature its whole does not bound (one holding a collapsed
+/// side, or too coarse for a twisted wall) bounds it on the pieces clear
+/// of what stops it.
+struct FinerCells {
+    chart: Vec<u64>,
+    cells: Vec<crate::patch_bound::SpanCell>,
+}
+
+impl FinerCells {
+    fn of(net: &geom::surfaces::NurbsSurface<Interval>) -> Self {
+        Self {
+            chart: chart_key(net),
+            cells: crate::patch_bound::quotient_span_cells(net).unwrap_or_default(),
+        }
+    }
+
+    /// The pieces of the span cell `cell` is, `None` where the patch bound
+    /// refuses them.
+    fn pieces(
+        &self,
+        net: &geom::surfaces::NurbsSurface<Interval>,
+        cell: &PatchCell,
+    ) -> Option<std::rc::Rc<Vec<PatchCell>>> {
+        let &(at, ..) = self
+            .cells
+            .iter()
+            .find(|&&(_, u, v)| u == cell.u && v == cell.v)?;
+        span_cell_cells(net, &self.chart, CellResolution::Quarters, at)
     }
 }
 
@@ -1030,28 +1157,36 @@ pub enum ChartArmRefusal {
 
 /// The distance from `p` to `cell`'s spatial enclosure ([`chart_arm`]):
 /// the chart at the cell's low corner, plus, per coordinate, the partials'
-/// enclosures times each side's extent, signed toward either end. `0`, the
-/// vacuous lower bound, where a partial does not certify or the distance
-/// reads NaN: either way no enclosure was read.
+/// enclosures times each side's extent, signed toward either end. No farther
+/// than any point of the cell, to a rounding: the enclosures round outward,
+/// the sums and the root here in plain `f64`. `0`, the vacuous lower bound,
+/// where a partial does not certify or the distance reads NaN: either way
+/// no enclosure was read.
 fn cell_distance(
-    net: &geom::surfaces::NurbsSurface<f64>,
+    net: &geom::surfaces::NurbsSurface<Interval>,
     cell: &PatchCell,
     p: geom_core::Point3<f64>,
 ) -> f64 {
-    if !cell.s_u.iter().chain(&cell.s_v).all(|c| c.is_certified()) {
+    let ends = |s: [Interval; 3]| Some([s[0].ends()?, s[1].ends()?, s[2].ends()?]);
+    let Some((s_u, s_v)) = ends(cell.s_u).zip(ends(cell.s_v)) else {
         return 0.0;
-    }
-    let corner = net.ders(cell.u.0, cell.v.0).point;
+    };
+    let corner = net
+        .ders(Interval::point(cell.u.0), Interval::point(cell.v.0))
+        .point;
+    let Some(corner) = ends(corner.to_array()) else {
+        return 0.0;
+    };
     let (du, dv) = (cell.u.1 - cell.u.0, cell.v.1 - cell.v.0);
-    let gap = |c: f64, q: f64, su: Interval, sv: Interval| {
-        let lo = c + (su.lo() * du).min(0.0) + (sv.lo() * dv).min(0.0);
-        let hi = c + (su.hi() * du).max(0.0) + (sv.hi() * dv).max(0.0);
+    let gap = |c: Ends, q: f64, su: Ends, sv: Ends| {
+        let lo = c.lo() + (su.lo() * du).min(0.0) + (sv.lo() * dv).min(0.0);
+        let hi = c.hi() + (su.hi() * du).max(0.0) + (sv.hi() * dv).max(0.0);
         (lo - q).max(q - hi).max(0.0)
     };
     let g = [
-        gap(corner.x, p.x, cell.s_u[0], cell.s_v[0]),
-        gap(corner.y, p.y, cell.s_u[1], cell.s_v[1]),
-        gap(corner.z, p.z, cell.s_u[2], cell.s_v[2]),
+        gap(corner[0], p.x, s_u[0], s_v[0]),
+        gap(corner[1], p.y, s_u[1], s_v[1]),
+        gap(corner[2], p.z, s_u[2], s_v[2]),
     ];
     let d = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
     if d.is_nan() { 0.0 } else { d }
@@ -1092,22 +1227,37 @@ impl CellResolution {
     }
 }
 
+/// A chart's interior crease values, each the point a carrier's knot is.
+fn crease_points(knots: &geom_core::spline::Knots<Interval>) -> Vec<f64> {
+    knots
+        .crease_values()
+        .iter()
+        .map(|k| certified_lo(*k))
+        .collect()
+}
+
 /// A chart's data, bit for bit: its degrees, knots, control points and
-/// weights, the key every memo of a reading of it is held under.
-fn chart_key(net: &geom::surfaces::NurbsSurface<f64>) -> Vec<u64> {
+/// weights, each number both its bracket's ends, the key every memo of a
+/// reading of it is held under. A bracket that does not certify is NaN at
+/// both, whatever its ends.
+fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
     let (ku, kv) = (net.knot_values_u(), net.knot_values_v());
+    let ends = |x: Interval| {
+        let (lo, hi) = x.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
+        [lo.to_bits(), hi.to_bits()]
+    };
     let mut key = vec![
         ku.degree() as u64,
         kv.degree() as u64,
         ku.values().len() as u64,
     ];
-    key.extend(ku.values().iter().chain(kv.values()).map(|k| k.to_bits()));
+    key.extend(ku.values().iter().chain(kv.values()).flat_map(|&k| ends(k)));
     key.extend(
         net.control()
             .iter()
             .flat_map(|p| [p.x, p.y, p.z])
             .chain(net.weights().iter().copied())
-            .map(f64::to_bits),
+            .flat_map(ends),
     );
     key
 }
@@ -1117,14 +1267,16 @@ fn chart_key(net: &geom::surfaces::NurbsSurface<f64>) -> Vec<u64> {
 /// keyed by the chart ([`chart_key`]), so a chart read beside each of its
 /// edges, by each reader of an edge's contact, is bounded once. A pure
 /// function of the key ([`crate::memo`]).
-fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<f64>) -> Option<std::rc::Rc<Vec<PatchCell>>> {
+fn chart_arm_cells(
+    net: &geom::surfaces::NurbsSurface<Interval>,
+) -> Option<std::rc::Rc<Vec<PatchCell>>> {
     type Cells = Option<std::rc::Rc<Vec<PatchCell>>>;
     std::thread_local! {
         static MEMO: core::cell::RefCell<crate::memo::Memo<Vec<u64>, Cells>> =
             core::cell::RefCell::new(crate::memo::Memo::new());
     }
     crate::memo::read(&MEMO, chart_key(net), || {
-        crate::patch_bound::patch_cells_across_creases(net)
+        crate::patch_bound::cells_across_creases(net)
             .ok()
             .map(std::rc::Rc::new)
     })
@@ -1138,7 +1290,7 @@ fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<f64>) -> Option<std::rc::R
 /// once, and one no window meets never is. A pure function of the key
 /// ([`crate::memo`]).
 fn span_cell_cells(
-    net: &geom::surfaces::NurbsSurface<f64>,
+    net: &geom::surfaces::NurbsSurface<Interval>,
     chart: &[u64],
     resolution: CellResolution,
     cell: (usize, usize),
@@ -1173,6 +1325,8 @@ fn span_cell_cells(
 /// the turn is at most their product, the largest over the cells that
 /// meet the window, rounded up.
 ///
+/// The windows are the knot domain's: one past a closed channel's seam is
+/// its caller's to name there ([`crate::chart_cover::windows_in_domain`]).
 /// The cells are the quotient statement's on each span cell the window
 /// meets, cut at `resolution` ([`CellResolution`]), each span cell's
 /// through a memo ([`span_cell_cells`]).
@@ -1183,15 +1337,15 @@ fn span_cell_cells(
 /// speed the bound refuses, or one not finite; and where the patch bound
 /// refuses the chart.
 pub(crate) fn window_normal_turn(
-    net: &geom::surfaces::NurbsSurface<f64>,
+    net: &geom::surfaces::NurbsSurface<Interval>,
     windows: &[[f64; 4]],
     resolution: CellResolution,
 ) -> Option<f64> {
     let span_cells = crate::patch_bound::quotient_span_cells(net).ok()?;
     let chart = chart_key(net);
     let (crease_u, crease_v) = (
-        net.knot_values_u().crease_values(),
-        net.knot_values_v().crease_values(),
+        crease_points(net.knot_values_u()),
+        crease_points(net.knot_values_v()),
     );
     let domain = span_cells.iter().fold(
         [
@@ -1207,8 +1361,10 @@ pub(crate) fn window_normal_turn(
     windows
         .iter()
         .map(|&[u_lo, u_hi, v_lo, v_hi]| {
-            // The box is clipped to the domain: the image lies on the
-            // chart, so in its domain, and a box past it by its own
+            // The box is clipped to the domain, which holds every point of
+            // the chart a window names (an image past a closed chart's
+            // seam is named in the domain first,
+            // `chart_cover::windows_in_domain`): a box past it by its own
             // rounding holds no point of the image there. A box that does
             // not meet the domain is read off the chart, which no cell
             // covers.
@@ -1343,8 +1499,12 @@ pub enum MeterResult {
 /// ambiguity band or is refused.
 pub fn offset_curvature_headroom(coll: &PatchCollapse, band: Band) -> Result<(), MeterError> {
     let meter = Meter::CurvatureHeadroom;
-    let decided = decide_reported(meter.predicate(), Margin::of(coll.headroom), band)
-        .map_err(|source| MeterError::Escalated { meter, source })?;
+    let decided = decide_reported(meter, Margin::of(coll.headroom), band).map_err(|source| {
+        MeterError::Escalated {
+            meter,
+            source: source.erased(),
+        }
+    })?;
     match Refused::of(decided, band) {
         None => Ok(()),
         Some(verdict) => Err(MeterError::CurvatureHeadroom {
@@ -1360,6 +1520,7 @@ pub fn offset_curvature_headroom(coll: &PatchCollapse, band: Band) -> Result<(),
 mod tests {
     use geom_core::MarginDiag;
     use geom_core::predicate::COINCIDENCE_RECOURSE;
+    use geom_core::scalar_map::Included as _;
 
     use super::*;
     use crate::recourse::Classified;
@@ -1419,7 +1580,7 @@ mod tests {
             source: Indeterminate {
                 margin,
                 band: band(),
-                predicate: Some(meter.predicate()),
+                predicate: Some(meter.key()),
                 terminal_sliver: false,
             },
         }
@@ -1775,8 +1936,12 @@ mod tests {
                         .acos()
                 };
                 for resolution in CellResolution::LADDER {
-                    let turn = window_normal_turn(&net, &[[u_lo, u_hi, v_lo, v_hi]], resolution)
-                        .expect("a regular saddle's window is read");
+                    let turn = window_normal_turn(
+                        &net.included(),
+                        &[[u_lo, u_hi, v_lo, v_hi]],
+                        resolution,
+                    )
+                    .expect("a regular saddle's window is read");
                     assert!(
                         read <= turn,
                         "a {a}, b {b}, box {:?} at {resolution:?}: the normals turn {read} past {turn}",
@@ -1784,6 +1949,101 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// **A moving chart's turn holds every member's, and its arm is no
+    /// longer than any member's.** The trough `z = a(u − ½)²` over the unit
+    /// square, `a` anywhere in `[0.05, 0.1]`: over the box `u ∈ [0.1, 0.9]` a
+    /// member's normals turn `2·atan(0.8a)`, and at the trough's middle its
+    /// radius of curvature is `1/(2a)`. Red where the net is read at its
+    /// brackets' low ends, whose turn is under the member's at `a = 0.1` and
+    /// whose arm is over it, and where a wide net is read as none.
+    #[test]
+    fn a_moving_charts_turn_and_arm_bound_every_members() {
+        let kv = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        let height = |a: f64, i: usize| a * [0.25, -0.25, 0.25][i];
+        let trough = |a: f64| {
+            let control = (0..9)
+                .map(|k| {
+                    let (u, v) = (0.5 * (k / 3) as f64, 0.5 * (k % 3) as f64);
+                    geom_core::Point3::new(u, v, height(a, k / 3))
+                })
+                .collect();
+            geom::surfaces::NurbsSurface::new(kv(), kv(), control, vec![1.0; 9])
+                .unwrap()
+                .included()
+        };
+        let member = trough(0.1);
+        let control = (0..9)
+            .map(|k| {
+                let p = member.control()[k];
+                let ends = [height(0.05, k / 3), height(0.1, k / 3)];
+                let z = Interval::from_bounds(ends[0].min(ends[1]), ends[0].max(ends[1]));
+                geom_core::Point3::new(p.x, p.y, z)
+            })
+            .collect();
+        let moving = geom::surfaces::NurbsSurface::new(
+            member.knot_values_u().clone(),
+            member.knot_values_v().clone(),
+            control,
+            member.weights().to_vec(),
+        )
+        .unwrap();
+        for resolution in CellResolution::LADDER {
+            let turn = window_normal_turn(&moving, &[[0.1, 0.9, 0.5, 0.5]], resolution)
+                .expect("the moving trough's window is read");
+            for a in [0.05_f64, 0.075, 0.1] {
+                let read = 2.0 * (0.8 * a).atan();
+                assert!(read <= turn, "a {a}, {resolution:?}: {read} past {turn}");
+            }
+        }
+        let at = [0.5, 0.5, 0.0].map(|x| geom_core::Bounds::ends(x).unwrap());
+        let arm = ChartArmCells::spans(&moving)
+            .and_then(|cells| cells.arm_outward(at, 0.0, geom_core::Bounds::ends(20.0).unwrap()))
+            .expect("the moving trough has an arm");
+        assert!(
+            arm > 0.0 && arm <= 5.0,
+            "past the member's at a = 0.1: {arm}"
+        );
+    }
+
+    /// **A moving cell is no farther than its nearest member's**: the chart
+    /// `(u + v, −u − v, u)` over the unit square moving by `±0.1` along each
+    /// axis at once, read 0.5 off its low corner along `x`, which climbs in
+    /// both parameters, and along `y`, which falls in both. A member stands
+    /// 0.4 away. Red where the corner is read at the other end of its
+    /// bracket: nothing in the partials widens those two sides to cover it.
+    #[test]
+    fn a_moving_cell_is_no_farther_than_its_nearest_member() {
+        let kv = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let corners = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let still = corners.map(|(u, v)| geom_core::Point3::new(u + v, -u - v, u));
+        let shell = geom::surfaces::NurbsSurface::new(kv(), kv(), still.to_vec(), vec![1.0; 4])
+            .unwrap()
+            .included();
+        let moves = |x: f64| Interval::from_bounds(x - 0.1, x + 0.1);
+        let moving = geom::surfaces::NurbsSurface::new(
+            shell.knot_values_u().clone(),
+            shell.knot_values_v().clone(),
+            still
+                .map(|p| geom_core::Point3::new(moves(p.x), moves(p.y), moves(p.z)))
+                .to_vec(),
+            shell.weights().to_vec(),
+        )
+        .unwrap();
+        let cells = ChartArmCells::spans(&moving).unwrap();
+        assert_eq!(cells.cells.len(), 1, "one span, one cell");
+        let cell = &cells.cells[0];
+        for p in [[-0.5, 0.0, 0.0], [0.0, 0.5, 0.0]] {
+            let [x, y, z] = p;
+            let read = cell_distance(&cells.net, cell, geom_core::Point3::new(x, y, z));
+            assert!(
+                read <= 0.4 + 1e-12,
+                "{p:?}: {read}, where a member stands 0.4 away"
+            );
         }
     }
 
@@ -1823,10 +2083,18 @@ mod tests {
             .map(|b| Ball::of_box(&b)),
         };
         let at = geom_core::Point3::new(0.5, 0.5, 10.0);
-        assert_eq!(cell_distance(&net, &cell, at), 10.0, "the certified cell");
+        assert_eq!(
+            cell_distance(&net.included(), &cell, at),
+            10.0,
+            "the certified cell"
+        );
         let mut refused = cell;
         refused.s_u[2] = geom_core::test_support::refused_point(0.0);
-        assert_eq!(cell_distance(&net, &refused, at), 0.0, "the refused cell");
+        assert_eq!(
+            cell_distance(&net.included(), &refused, at),
+            0.0,
+            "the refused cell"
+        );
     }
 
     /// **A refused cell refuses the patch's chart speed.** One cell

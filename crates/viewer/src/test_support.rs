@@ -554,6 +554,69 @@ pub fn two_blocks_apart(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [R
     (doc, blocks, copies)
 }
 
+/// **A straight tube placed and mated in an elbow's own space**, the
+/// elbow unplaced and nothing in the world: a quarter-turn hollow tube
+/// labelled `HollowTube 1`, a straight one labelled `HollowTube 2`, and
+/// an unlabelled placement standing the second on the first's end,
+/// mated to the elbow's own geometry ([`against_in`]). Answers the
+/// document, the two bodies and the placement.
+pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeId) {
+    const BEND: f64 = 0.03;
+    const OUTER: f64 = 0.008;
+    const BORE: f64 = 0.006;
+    let labelled = |doc: &Doc<ProfileProgram>, node, label| {
+        let label = Some(pncad::document::Label::new(label).expect("a label"));
+        edited(doc, DocEdit::SetLabel { node, label }, tol).0
+    };
+    let (doc, elbow) = inserted(
+        &Doc::empty_derived("tube-on-an-elbow", tol),
+        Node::HollowTube {
+            major_radius: len(BEND),
+            window: pncad::document::TubeWindow::Arc {
+                t0: ang(0.0),
+                t1: ang(core::f64::consts::FRAC_PI_2),
+            },
+            minor_radius: len(OUTER),
+            wall: len(OUTER - BORE),
+        },
+        tol,
+    );
+    let doc = labelled(&doc, elbow, "HollowTube 1");
+    let (doc, ring) = inserted(
+        &doc,
+        Node::Profile(ProfileProgram {
+            loops: [OUTER, BORE]
+                .map(|r| LoopProgram::circle(0.0, 0.0, r).expect("a finite circle"))
+                .into(),
+            ids: Vec::new(),
+            on: None,
+        }),
+        tol,
+    );
+    let (doc, tube) = inserted(
+        &doc,
+        Node::Extrude {
+            profile: ring.into(),
+            distance: len(0.05),
+        },
+        tol,
+    );
+    let doc = labelled(&doc, tube, "HollowTube 2");
+    let on_the_end = pncad::document::Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        translation: [BEND, 0.0, 0.0],
+    };
+    let (doc, copy) = against_in(
+        &doc,
+        elbow.into(),
+        tube.into(),
+        &on_the_end,
+        &EvalOptions::default(),
+        tol,
+    );
+    (doc, [elbow, tube], copy)
+}
+
 /// The mating scene's bodies' centres, along x ([`two_mating_bodies`]).
 pub const MATING_AT: [f64; 2] = [0.0, 0.05];
 /// Their heights, the left's and the right's.
@@ -864,9 +927,9 @@ impl<S: crate::evalseam::IndexService> crate::evalseam::IndexService for Refusin
 pub fn unnamed_edge(node: RecipeNodeId, body: u32) -> pncad::select::UnnamedEntity {
     pncad::select::UnnamedEntity {
         node,
-        entity: editor_core::EntityRef {
+        entity: editor_core::names::EntityRef {
             body,
-            key: editor_core::EntityKey::Edge(pncad::topo::EdgeKey::default()),
+            key: editor_core::names::EntityKey::Edge(pncad::topo::EdgeKey::default()),
         },
     }
 }
@@ -1159,8 +1222,9 @@ fn valued(
 /// **The product fault's commits** — the label and op of each act the
 /// landed run's gather refusal offers ([`crate::recourse::offers`]),
 /// read off `current`, a session's run while it is the committed
-/// document's (`DocSession::current`). Empty with no fault, and with no
-/// current run.
+/// document's (`DocSession::current`); one still being tried is left out
+/// (`DocSession::tried_out`). Empty with no fault, and with no current
+/// run.
 pub fn product_commits(
     current: Option<crate::session::Current<'_>>,
 ) -> Vec<crate::recourse::Commit> {
@@ -1171,8 +1235,9 @@ pub fn product_commits(
     offers(Failure::Run(ran))
         .drawn
         .into_iter()
-        .map(|offer| match offer {
-            Offer::Commit(commit) => *commit,
+        .filter_map(|offer| match offer {
+            Offer::Commit(commit) => Some(*commit),
+            Offer::Checking(_) => None,
             other => panic!("a product fault offers commits alone: {other:?}"),
         })
         .collect()
@@ -1236,4 +1301,45 @@ pub fn mate_line(
         };
         (role, held)
     }))
+}
+
+/// The ends of a drawn plane's circle, and the foot and the tip of its
+/// normal.
+pub type DrawnPlane = (
+    Vec<pncad::geom_core::Point3<f64>>,
+    [pncad::geom_core::Point3<f64>; 2],
+);
+
+/// **A plane as it is drawn**: the ends of its circle's sides, and the foot
+/// and the tip of its normal, whose arrowhead's four legs run back from the
+/// tip. Of several planes, the last. `None` where `legs` is empty.
+///
+/// # Panics
+///
+/// Where the legs are not a plane's.
+pub fn drawn_plane(legs: &[[f32; 3]]) -> Option<DrawnPlane> {
+    let ends = |of: &[[f32; 3]]| -> Vec<_> {
+        of.iter()
+            .map(|&[x, y, z]| pncad::geom_core::Point3::new(x.into(), y.into(), z.into()))
+            .collect()
+    };
+    let [rest @ .., _, _, _, _, _, _, _, _, _, _] = legs else {
+        assert!(legs.is_empty(), "no plane: {legs:?}");
+        return None;
+    };
+    let (head, normal) = legs[rest.len()..].split_at(8);
+    assert!(
+        head.chunks(2).all(|leg| leg[0] == normal[1]),
+        "an arrowhead at the normal's tip: {normal:?} {head:?}"
+    );
+    // The circle's sides, each from the end of the one before.
+    let sides = rest.chunks(2).rev();
+    let joined = sides
+        .clone()
+        .zip(sides.skip(1))
+        .take_while(|(side, before)| side[0] == before[1])
+        .count();
+    let circle = ends(&rest[rest.len().saturating_sub(2 * (joined + 1))..]);
+    let normal = ends(normal);
+    Some((circle, [normal[0], normal[1]]))
 }

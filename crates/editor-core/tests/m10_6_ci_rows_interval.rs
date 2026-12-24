@@ -57,8 +57,8 @@ use editor_core::drive::{DriveConfig, VerdictVector, certifying_vector, drive};
 use editor_core::report::{MassBasis, MassBudget};
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, ClearanceBounds, Dimension, Distribution,
-    DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeResult,
-    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
+    DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc,
+    ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
 };
 use geom_core::Tol;
 
@@ -496,7 +496,7 @@ fn every_registered_assertion_holds_over_the_certified_leaves_within_budget() {
                     Tol::witness(),
                 );
                 for node in assertions_of(&entry.doc) {
-                    let Some(NodeResult::Ok(v)) = ev.result(node) else {
+                    let Ok(v) = ev.usable(node) else {
                         panic!("{}: assertion node {} did not evaluate", entry.name, node.0);
                     };
                     let ValuePayload::Assertion(verdict) = &v.payload else {
@@ -801,14 +801,14 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
 /// (`dropped=1` held, `plain_distance` unmoved), when the pose
-/// direction's predicate was renamed `pose_unit_norm` (it was
+/// direction's predicate was renamed `topo::PoseQueryRead::UnitNorm` (it was
 /// `datum_unit_norm`): the vector's rows carry the name.
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
 /// (`dropped=1` held, `plain_distance` unmoved), when D′2 charted a
 /// value on the target space's axes rather than the target body's
 /// frame: the fold no longer takes the mated direction back through the
-/// target body's motion, one `pose_unit_norm` decision fewer among the
+/// target body's motion, one `topo::PoseQueryRead::UnitNorm` decision fewer among the
 /// vector's rows. The neck's copy lands where it landed.
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
@@ -819,7 +819,7 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 ///
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when limb 2 came to decide its distance bound for every
-/// `Intersection` carrier (C2, PR 5728): the new `ssi_hull_sup` rows
+/// `Intersection` carrier (C2, PR 5728): the new `geom_brep::SectionLimbRead::HullSup` rows
 /// join the vector's contents. With those rows stripped, both
 /// documents' vectors give the keys held before (144 rows on
 /// `min_clearance_neck`, 24 on `plain_distance`).
@@ -843,7 +843,7 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// (`dropped=1` held, `plain_distance` unmoved), with the decided
 /// least-turn mint (fork 270): a pair that is one direction exactly
 /// turns by the identity with no pole verdict (its chord is 2), and the
-/// neck's placement charts an identity, so its `mate_chart_pole` row
+/// neck's placement charts an identity, so its `MateRead::ChartPole` row
 /// leaves the vector. Deciding the pole at the identity again puts back
 /// the keys main holds.
 ///
@@ -854,15 +854,15 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 ///
 /// `min_clearance_neck`'s two keys moved, and not the filter
 /// (`dropped=1` held, `plain_distance` unmoved), when the session box
-/// came to be asked at the door that places a copy (`session_box_reach`
+/// came to be asked at the door that places a copy (`geom_brep::SessionBoxRead::Reach`
 /// on the neck's placement): that ask joins the vector's rows. Skipping
 /// the placement's ask puts back the keys main holds.
 ///
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when validation stopped reading an adjacent line pair's shared vertex
 /// (`profile::seg`'s `line_line`): each document's profile node no
-/// longer decides that vertex's two `chord_side` sides, two `line_span`
-/// spans and two `contact_at_shared_vertex` coincidences, so those rows
+/// longer decides that vertex's two `profile::Gate::ChordSide` sides, two `profile::Gate::LineSpan`
+/// spans and two `profile::Gate::ContactAtSharedVertex` coincidences, so those rows
 /// left the vector at every corner of its straight loops. Merged over
 /// main's re-pin of the same two lines, the neck's keys are this
 /// change's on main's tree and `plain_distance` reads this change's keys.
@@ -870,8 +870,8 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when an `Intersection` carrier's limb 2 came to be read through the
 /// within-band reader (`[ev]` PR 7898): the reader logs its answer,
-/// `within_band`, where limb 2's `ssi_hull_sup` rows stood, and its
-/// closed forms answer some carriers with no `ssi_hull_sup` row at all.
+/// `geom_brep::WithinBandRead::Within`, where limb 2's `geom_brep::SectionLimbRead::HullSup` rows stood, and its
+/// closed forms answer some carriers with no `geom_brep::SectionLimbRead::HullSup` row at all.
 ///
 /// `min_clearance_neck`'s full key moved, and not the filter
 /// (`dropped=1` held, its certifying key and `plain_distance` unmoved),
@@ -904,7 +904,7 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
             Tol::witness(),
         );
         let full = VerdictVector::of(&ev);
-        let certifying = certifying_vector(d, &ev);
+        let certifying = certifying_vector(d, &ev).expect("the evaluation is of the document");
         assert_ne!(
             full.key().0,
             certifying.key().0,

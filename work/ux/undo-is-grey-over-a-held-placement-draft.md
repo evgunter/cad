@@ -2,10 +2,13 @@
 id: undo-is-grey-over-a-held-placement-draft
 kind: issue
 title: Undo is greyed while the placement editor holds a change, in a file opened without its history
-status: open
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: E
+branch: ux/number-fields
+closed: 2026-12-23
+pr: 9997
 ---
 ## Finding
 
@@ -33,3 +36,8 @@ Found by the review of PR 9792.
 The button offers Undo wherever `SessionOp::Undo` would do something:
 an open editor's held draft, or the history. A test clicks the button
 over a held draft in a document with an empty history.
+
+## Closed (2026-12-23)
+
+PR 9997. Undo is live wherever it would do something: over a held placement or
+outline, or where the history has a step. One reader answers for both editors.

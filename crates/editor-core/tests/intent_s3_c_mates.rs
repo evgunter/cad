@@ -23,7 +23,7 @@ use editor_core::Dimension;
 use editor_core::mate::coset::{Coset, Subgroup, intersect};
 use editor_core::pose::{PoseDef, RoleRead};
 use editor_core::{
-    BodyRead, Coord, DocEdit, EditError, EvalOptions, Formula, Mate, MateFault, Node, NodeResult,
+    BodyRead, Coord, DocEdit, EditError, EvalOptions, Formula, Mate, MateFault, Node, NodeStanding,
     Operand, ProfileDoc, RecipeNodeId, StableName, TargetAxis,
 };
 use geom_core::Tol;
@@ -35,7 +35,7 @@ fn band() -> Band {
 }
 
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
-    UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band()).expect("a direction")
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band()).expect("a direction")
 }
 
 /// A deterministic stream of numbers in `[-1, 1)`, so a row's failure
@@ -725,9 +725,9 @@ fn a_cap_at_the_antipode_places_without_a_turn() {
     );
     let ev = fixture::run(&doc, &EvalOptions::default());
     assert!(
-        !matches!(ev.result(placement), Some(NodeResult::Failed(_))),
+        !matches!(ev.usable(placement), Err(NodeStanding::Failed { .. })),
         "a rounding-level tilt is a rounding-level least turn, never refused: {:?}",
-        ev.result(placement)
+        ev.stand(placement)
     );
 }
 
@@ -973,16 +973,16 @@ fn evaluated<T: editor_core::test_support::AnyEvaluate>(
 }
 
 /// `placement`'s motion in `ev`, its placement evaluated.
-fn motion_of<T: editor_core::EvalScalar>(
+fn motion_of<T: editor_core::eval::EvalScalar>(
     ev: &editor_core::Evaluation<T>,
     placement: RecipeNodeId,
 ) -> Option<geom_core::RigidMotion<T>> {
-    match ev.result(placement) {
-        Some(NodeResult::Ok(value)) => value.motion,
-        Some(NodeResult::Poisoned { through }) => {
+    match ev.usable(placement) {
+        Ok(value) => value.motion,
+        Err(NodeStanding::Poisoned { through, .. }) => {
             panic!(
                 "the placement is poisoned through {through:?}: {:?}",
-                ev.node_error(*through)
+                ev.node_error(through)
             )
         }
         other => panic!("the placement evaluates: {other:?}"),
@@ -1331,9 +1331,10 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
     };
     let run =
         fixture::in_session(|| evaluated::<geom_core::Sym<geom_core::Interval>>(&doc, &boxed));
-    let map = match run.result(placement) {
-        Some(NodeResult::Ok(value)) => value.motion.expect("the box keeps a map").to_affine(),
-        Some(NodeResult::Failed(error)) => {
+    let map = match run.usable(placement) {
+        Ok(value) => value.motion.expect("the box keeps a map").to_affine(),
+        Err(NodeStanding::Failed { .. }) => {
+            let error = crate::fixture::own_failure(&run, placement).expect("its own error");
             assert!(
                 !error.escalations.is_empty(),
                 "a box that does not answer escalates: {error:?}"
@@ -1350,7 +1351,7 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
     for corner in [low, high] {
         for (column, want) in boxed_entries.iter().zip(entries(&corner)) {
             for (e, w) in column.iter().zip(want) {
-                use geom_core::Bounds;
+                use geom_core::test_support::RawEnds as _;
                 assert!(
                     e.lo() <= w && w <= e.hi(),
                     "the box encloses each corner: {e:?} against {w}"
@@ -1414,10 +1415,7 @@ fn a_copy_stands_where_its_body_stands_at_every_value() {
         let (doc, placement) = a_box_of_height_standing(nominal);
         let ev = evaluated::<f64>(&doc, &EvalOptions::default());
         assert!(motion_of(&ev, placement).is_none(), "at h = {nominal}");
-        assert!(
-            matches!(ev.result(placement), Some(NodeResult::Ok(_))),
-            "the placement evaluates"
-        );
+        assert!(ev.usable(placement).is_ok(), "the placement evaluates");
         assert_eq!(doc.node_space(placement), Some(editor_core::VarId::WORLD));
     }
     let (doc, placement) = a_box_of_height_standing(1.0);
@@ -1508,8 +1506,8 @@ fn a_part_inlined_twice_lands_at_the_composed_pose() {
         points
     };
     let (part, body) = a_box("s3c_inline_twice_part", 1.0);
-    let own = match fixture::run(&part, &EvalOptions::default()).result(body) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    let own = match fixture::run(&part, &EvalOptions::default()).usable(body) {
+        Ok(v) => match &v.payload {
             editor_core::ValuePayload::Body(b) => sorted(
                 b.body()
                     .vertex_points()
@@ -1844,9 +1842,9 @@ fn a_round_pins_spin_is_named(cx: f64, tilt: f64) -> bool {
     );
     let ev = fixture::run(&doc, &EvalOptions::default());
     assert!(
-        matches!(ev.result(placement), Some(NodeResult::Ok(_))),
+        ev.usable(placement).is_ok(),
         "the pin stands: {:?}",
-        ev.result(placement)
+        ev.stand(placement)
     );
     editor_core::unobservable(&doc, &ev, Tol::witness())
         .iter()

@@ -45,7 +45,7 @@ mod driven {
     /// The node the selection stands on: itself, or the body of a face or
     /// an edge.
     fn selected(d: &Driver) -> Option<RecipeNodeId> {
-        d.session().selection().node()
+        d.session().selection().node(d.session().doc())
     }
 
     fn noun(d: &Driver) -> Option<&'static str> {
@@ -120,7 +120,13 @@ mod driven {
     const READS: &str = "Reads (Profile 1)";
 
     /// What only the selected extrude's own rows paint.
-    const ROWS: [&str; 5] = ["Delete", "Add to the product", "0.003 m", READS, "Display"];
+    const ROWS: [&str; 5] = [
+        "Delete",
+        "Place Extrude 1 into the world and add to the product",
+        "0.003 m",
+        READS,
+        "Display",
+    ];
 
     /// **Ev's report**: a part placed and mated, its second side clicked
     /// on an elbow, and the elbow's bend radius under the mate's rows, a
@@ -147,14 +153,19 @@ mod driven {
         click(&mut d, "Place…");
         click_at(&mut d, on_block);
         let held = d.session().doc().clone();
+        let mated = selected(&d);
         click_at(&mut d, on_elbow);
         let dump = d.dump();
+        assert_eq!(selected(&d), mated, "the click answers the row: {dump}");
         assert!(d.shows("Close"), "the tool is still open: {dump}");
         assert!(!d.shows(BEND), "the elbow's rows are not: {dump}");
         assert!(!d.shows("Delete"), "nor its Delete: {dump}");
 
         click(&mut d, "Close");
-        assert_eq!(selected(&d), Some(elbow), "closing keeps the selection");
+        assert_eq!(selected(&d), mated, "closing keeps the selection");
+        assert!(!d.shows(BEND), "which is not the elbow: {}", d.dump());
+        click_at(&mut d, on_elbow);
+        assert_eq!(selected(&d), Some(elbow), "with it closed, a click selects");
         assert!(d.shows(BEND), "whose rows return: {}", d.dump());
         assert_eq!(
             d.session().doc().node(elbow),
@@ -372,7 +383,7 @@ mod driven {
             double_click(&mut d, door + egui::vec2(0.0, down));
             let dump = d.dump();
             assert!(
-                d.shows("Close") && dump.contains("editing the placement"),
+                d.shows("Close") && dump.contains("editing the copy of"),
                 "open at {down}: {dump}"
             );
             assert_eq!(d.session().history().len(), before, "{down}: {dump}");

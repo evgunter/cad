@@ -13,6 +13,14 @@ use crate::descent::Work;
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid};
 use crate::props::{PropsCheck, PropsError};
 
+geom_core::decisions! {
+    /// What a face's quadrature reads of its enclosures.
+    pub enum QuadRead {
+        /// The face has an area.
+        FaceExtent,
+    }
+}
+
 /// Pieces per trim edge at round 0, doubling per round: the composite
 /// rule of the cylinder lane and of the spiric lane.
 pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
@@ -23,8 +31,10 @@ pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 /// weighted cell evaluations: the unit is a tenth of one cell of the
 /// rational lane's composite arm, and each lane weighs its own cells by a
 /// fixed factor in that unit, so a unit costs about the same in every
-/// lane. A question spends it over every face it measures, its reading
-/// (every face's round 0) included; a caller of the public doors states
+/// lane. A question spends it over every face it measures, refining past
+/// its reading (every face's round 0), which runs whatever it costs and is
+/// not charged to it, so a large body's question gets the refinement a
+/// small one's does. A caller of the public doors states
 /// its own budget instead, as a multiple of that reading.
 ///
 /// **Where it sits: calibrated, not derived** (PR body). It is a backstop
@@ -188,6 +198,36 @@ pub struct LaneRun {
     /// The part of the last round's flux width a later round removes
     /// (the rule's remainder): what refining the face further buys.
     pub removable: f64,
+    /// The face's area as the lane holds it across calls, for a lane
+    /// whose area is per-face state (the trimmed lane): what a caller
+    /// resuming the face hands back. `None` for every other lane.
+    pub held: Option<HeldArea>,
+}
+
+/// **A face's area as its lane holds it across calls**: refined only
+/// until the decision it serves settles, then reused by every later
+/// call on the face, whatever round it enters at.
+#[derive(Clone, Copy, Debug)]
+pub struct HeldArea {
+    /// The area enclosure.
+    pub area: Interval,
+    /// An upper bound on the face's boundary length (m) read with it:
+    /// the extent gate's lever.
+    pub perimeter: f64,
+    /// The refinement level it was read at, its lane's own lever.
+    pub level: usize,
+    /// Whether no later call reads it again. Either it meets the
+    /// decision it is refined for, the convergence meter's lever
+    /// (`hi ≤ 3·lo`), or no finer level could make it: the width in the
+    /// way is one a level does not take off. On that second arm the
+    /// reading missed its lever and stands. Only the lane's own climb
+    /// reads this flag: the meter ([`mean_boundary_displacement`], the
+    /// area's middle), the extent gate where a caller asks it, and every
+    /// volume above read the enclosure and refuse on their own demand.
+    pub settled: bool,
+    /// Whether the area was read off the chart's density, which the next
+    /// level then reads first.
+    pub(super) off_density: bool,
 }
 
 impl LaneRun {
@@ -215,20 +255,24 @@ pub struct FaceCutBounds {
 /// are certification-substrate `f64` lengths decided at the caller's
 /// scalar ([`Margin::bound_of`]) so every lane (f64 / Probe / Interval)
 /// records identically.
-pub(super) fn classify_len_as<T: Decide>(
-    name: &'static str,
+pub(super) fn classify_len_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<f64>,
     band: Band,
     check: PropsCheck,
 ) -> Result<Sign, PropsError> {
-    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band)
-        .map_err(|cause| PropsError::Escalated { cause, check })
+    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band).map_err(|cause| {
+        PropsError::Escalated {
+            cause: N::erase(cause),
+            check,
+        }
+    })
 }
 
 /// **The face-extent gate**, asked of the enclosure a lane answers an
 /// accepting caller with: the area must be definitely positive, metered
 /// as the face's mean width `area/perimeter` — a length (the
-/// closed-form lanes' `props_face_extent` lever, quadrature-shaped).
+/// closed-form lanes' `FaceRead::Extent` lever, quadrature-shaped).
 ///
 /// **Two readings, under the one name.**
 ///
@@ -261,8 +305,8 @@ pub(in crate::props) fn face_extent<T: Decide>(
     perimeter: f64,
     band: Band,
 ) -> Result<(), PropsError> {
-    let lower = classify_len_as::<T>(
-        "props_quad_face_extent",
+    let lower = classify_len_as::<_, T>(
+        QuadRead::FaceExtent,
         Margin::over_lever(lo_or_refuse(area), perimeter),
         band,
         PropsCheck::Extent,
@@ -284,12 +328,12 @@ pub(in crate::props) fn face_extent<T: Decide>(
         Interval::from_bounds(lo.max(0.0), hi)
     };
     match geom_core::k_stats::decide(
-        "props_quad_face_extent",
+        QuadRead::FaceExtent,
         Margin::over_lever(unsigned, Interval::point(perimeter)),
         band,
     )
     .map_err(|cause| PropsError::Escalated {
-        cause,
+        cause: cause.erased(),
         check: PropsCheck::Extent,
     })? {
         Sign::Positive => Ok(()),
@@ -303,12 +347,13 @@ pub(in crate::props) fn face_extent<T: Decide>(
 pub(in crate::props) enum AreaRounds {
     /// Each round reads the area again over its own pieces.
     Narrows,
-    /// The area is read once per call, so no later round of the call
-    /// narrows it and a straddle stands at once. On the patch, rational
-    /// and cell lanes the area rule does not depend on the round, so that
-    /// is the lane's floor. On the trimmed lane it is the call's only: the
-    /// area is taken at the entering round's chords, and a call entered
-    /// at a later round reads a narrower one.
+    /// No later round of the call narrows the area, so a straddle stands
+    /// at once. On the patch, rational and cell lanes the area rule does
+    /// not depend on the round, so that is the lane's floor. The trimmed
+    /// lane's area is the face's own ([`HeldArea`]), refined on entry
+    /// until its decision settles, a finer polygon stops paying, or the
+    /// budget ends, and held across windows: a straddle there is at that
+    /// climb's end.
     Held,
 }
 
@@ -378,6 +423,9 @@ pub(in crate::props) struct Run<'c> {
     cost: &'c dyn Fn(usize) -> usize,
     /// Work spent once per call beside its rounds ([`Run::charge_entry`]).
     entry: usize,
+    /// The face's held area ([`Run::hold`]) and what the next call's
+    /// entry reads of it.
+    held: Option<(HeldArea, usize)>,
     narrowest: Option<(usize, FaceCutBounds)>,
     removable: f64,
     /// The extent escalation of the last round [`Run::ask`] sent back to
@@ -394,6 +442,7 @@ impl<'c> Run<'c> {
             work: Work::new(window.budget),
             cost,
             entry: 0,
+            held: None,
             narrowest: None,
             removable: 0.0,
             sent_back: None,
@@ -406,6 +455,20 @@ impl<'c> Run<'c> {
     /// everywhere else.
     fn goes_on(&self, round: usize, stop: LaneStop) -> bool {
         stop == LaneStop::Refinable && round < self.window.last
+    }
+
+    /// Whether the call's work, its entry included, still admits
+    /// `work` more within its budget.
+    pub(in crate::props) fn admits(&self, work: usize) -> bool {
+        self.work.admits(work)
+    }
+
+    /// **The face's area as the call leaves it** ([`HeldArea`]), which
+    /// the call answers with, and `next_entry`, what a caller resuming
+    /// the face spends reading it again: nothing once it is settled.
+    /// It replaces the call's own entry in [`LaneRun::next_cost`].
+    pub(in crate::props) fn hold(&mut self, held: HeldArea, next_entry: usize) {
+        self.held = Some((held, next_entry));
     }
 
     /// The round the call starts at.
@@ -528,9 +591,10 @@ impl<'c> Run<'c> {
         let rounds = round + 1;
         let (spent, next_cost, removable) = (
             self.work.spent(),
-            (self.cost)(round + 1).saturating_add(self.entry),
+            (self.cost)(round + 1).saturating_add(self.held.map_or(self.entry, |(_, next)| next)),
             self.removable,
         );
+        let held = self.held.map(|(held, _)| held);
         if accepted {
             return Some(LaneRun {
                 bounds,
@@ -540,6 +604,7 @@ impl<'c> Run<'c> {
                 spent,
                 next_cost,
                 removable,
+                held,
             });
         }
         if self.goes_on(round, stop) {
@@ -561,6 +626,7 @@ impl<'c> Run<'c> {
             spent,
             next_cost,
             removable,
+            held,
         })
     }
 
@@ -691,7 +757,7 @@ pub struct CellsRun {
 }
 
 /// **The extent gate of a rectangle face read through its cells**
-/// (`props_quad_face_extent`, [`face_extent`]): the area its reading
+/// (`QuadRead::FaceExtent`, [`face_extent`]): the area its reading
 /// read, metered over its `perimeter` ([`CellsRun`]). A walk asks it
 /// where a resolution is met, as a whole-face caller asks it of the
 /// round it accepts; a sign walk does not.
@@ -818,7 +884,7 @@ pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, u
 
 /// **Whether a later round can decide a ring reading this round left
 /// undecided.** The predicates the ringed lanes' `rings` reach are
-/// `props_chart_area_side` (the face's whole) and `props_ring_winding`
+/// `FaceRead::AreaSide` (the face's whole) and `FaceRead::RingWinding`
 /// (each ring), both the mean width `2·A/P` of a loop through
 /// `curved::require_holes_wound_against` at the interval scalar: `A` is
 /// this round's sound enclosure of the loop's signed chart area,
@@ -831,7 +897,7 @@ pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, u
 /// value, so none decides it; a point or poisoned margin is no
 /// enclosure to narrow. Read off the escalation itself, so a predicate
 /// reaching here that is not enclosure-shaped refines nothing.
-pub(super) fn refinable(cause: &geom_core::Indeterminate) -> bool {
+pub(in crate::props) fn refinable(cause: &geom_core::Indeterminate) -> bool {
     cause.margin.kind() == geom_core::MarginKind::Enclosure && !cause.terminal_sliver
 }
 
@@ -920,7 +986,8 @@ pub fn mean_boundary_displacement(flux: Interval, area: Interval) -> Result<f64,
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+
+    use geom_core::test_support::RawEnds as _;
 
     use super::super::net::PatchRect;
     use super::super::test_target;
@@ -1190,27 +1257,6 @@ mod tests {
         ];
         for (lane, cost, want) in rows {
             assert_eq!(last_admitted(cost), want, "{lane}");
-        }
-        // A round under an image of more knots than the round's blocks
-        // costs the image's knots: an image of 500 interior knots is 500
-        // blocks at round 0, where the schedule lays 8, and the
-        // schedule's count once that passes its knots; an image of no
-        // more knots than the schedule costs the schedule's count at
-        // every round. Red against a cost that reads the schedule's
-        // count alone: a question's budget then admits rounds of sixty
-        // times the work it reads.
-        let block = composite.round_cost((3, 3), 1, 0, 0) / 8;
-        for round in 0..9 {
-            assert_eq!(
-                composite.round_cost_of((3, 3), &[500], 0, round),
-                block * (8usize << round).max(500),
-                "round {round}"
-            );
-            assert_eq!(
-                composite.round_cost_of((3, 3), &[7, 0], 2, round),
-                composite.round_cost((3, 3), 2, 2, round),
-                "round {round}: images of fewer knots than the schedule's blocks"
-            );
         }
     }
 

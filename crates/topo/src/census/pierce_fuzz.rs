@@ -105,7 +105,7 @@ struct Pair<'b, T: Decide> {
     e: EdgeGeo<T>,
 }
 
-impl<'b, T: Decide> Pair<'b, T> {
+impl<'b, T: crate::props::AtRestPolicy> Pair<'b, T> {
     fn new(body: &'b Body<T>, face: FaceKey, [p0, p1]: [Point3<T>; 2]) -> Self {
         Self {
             body,
@@ -356,6 +356,10 @@ mod rows;
 #[path = "pierce_tilted.rs"]
 mod tilted;
 
+#[cfg(test)]
+#[path = "pierce_box_fuzz.rs"]
+mod over_boxes;
+
 /// **Each residual's rounding stays inside half its charge, and the
 /// placement's enclosure holds the exact crossing**: poses as the
 /// grazing fuzzer draws them, the origin up to a kilometre off, each
@@ -398,13 +402,10 @@ fn each_residual_stays_inside_its_charge_and_the_span_holds_the_crossing() {
                 }
             }
             let mut errors = Vec::new();
-            let Some(PierceSpan {
-                t: [lo, hi],
-                lever: reach,
-            }) = pierce_span(&e, &f, read, band, &mut errors)
-            else {
+            let Some(span) = pierce_span(&e, &f, read, band, &mut errors) else {
                 continue;
             };
+            let ([lo, hi], reach) = (span.ends(), span.lever);
             placed += 1;
             let lever = &exact[0] - &exact[1];
             let (num, lever) = if lever < BigInt::from(0) {

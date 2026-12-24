@@ -136,3 +136,31 @@ went red at the same merge with a different stop; it is
 axial extent stood exactly on the face-extent escalation edge (10ε). The
 mean-vertex anchor's interval width tipped it under the edge; PR 7659's
 point anchor tipped it back. BAND's fixture now stands clear of the edge.
+
+## 2026-12-23: PR 9529 reads a plane face through its record, and no pin here is left (NEARPOINT)
+
+`[geom-brep.face-anchored.plane]` was re-ratified in PR 9501 and carried
+out by PR 9529: a plane face's flux is its fan about the vertex mean less
+the mean's offset from the record times the projected area, so vertices
+standing off a face's own record no longer lever over it. At ε 1e-6 on
+main `08d1119f6`:
+
+| row | was | reads now |
+|---|---|---|
+| the frustum wedge's cap | 9.97e-7 under | 2.4e-9 over, `(2/3)·d·cap area`, inside the slab the two caps leave open |
+| `seams_lying_on_the_walls…` | 2.0e-7 to 2.8e-7 under | within 2e-13 of the closed form, every run |
+| `one_face_walls…` | 1.2e-7 under | within 3e-15 |
+| the keel's split | 5.2e-7 | the row passes, unpinned |
+
+The first three pins are lifted
+(`work/nearpoint/main-red-the-half-space-flush-with-a-wedge-cap-passes-its-1e-6-stop-since-pr-9529.md`).
+
+The opposite case, a face moved onto a record its boundary stands off, is
+the one that pays: it reads its record, not its boundary. The witness is
+the tall rod on a plate 4 wide, whose glued cap reads `4.4e-9` over the
+closed form at ε 1e-6
+(`work/nearpoint/main-red-a-tall-rod-leaning-on-a-plate-reads-its-volume-off-its-pin-at-1e-6-since-pr-9529.md`).
+The dependence on the vertex count is left in one place, a face whose
+record leans off it
+(`work/nearpoint/a-leaning-plane-faces-flux-moves-when-a-vertex-is-inserted-on-its-edge.md`).
+Whether anything of this row is still wanted is ONEDOOR's to say.

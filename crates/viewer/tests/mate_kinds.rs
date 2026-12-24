@@ -841,7 +841,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     eprintln!("frame, picked: {picked}");
     eprintln!("frame, landed: {line}");
     eprintln!("frame, written to: {:?}", tool.rows()[0].side(MateSide::To));
-    let text = viewer::tree::said(&line);
+    let text = viewer::nodes::said(&line);
     let said: Vec<&str> = text.split("; ").collect();
     let seat = |role: &str| {
         said.iter()
@@ -857,7 +857,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     // post_a. (Two unlabelled copies are said alike in plain text, the
     // pick line's words as well, so the copies are told apart here by
     // what each seat holds.)
-    use viewer::placement::{MateSideDraft, SeatHold, SeatReads, WrittenReads};
+    use viewer::placement::{MateSideDraft, SeatHold, SeatOn, SeatReads, WrittenReads};
     let bodies = |side: MateSide| match tool.rows()[0].side(side).given() {
         MateSideDraft::Written {
             reads: WrittenReads::Seats(seats),
@@ -865,7 +865,10 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
         } => seats
             .iter()
             .map(|seat| match seat {
-                SeatHold::Written(_, SeatReads::Entities(_, on, _), _) => on.map(|on| on.node()),
+                SeatHold::Written(_, SeatReads::Entities(_, SeatOn::Body(on), _), _) => {
+                    Some(on.node())
+                }
+                SeatHold::Written(_, SeatReads::Entities(..), _) => None,
                 other => panic!("{side:?}: a seat reads an entity: {other:?}"),
             })
             .collect::<Vec<_>>(),

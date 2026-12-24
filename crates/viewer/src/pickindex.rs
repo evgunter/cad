@@ -75,7 +75,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::resolve::RimNameFault;
 use pncad::document::{
-    Doc, Evaluation, Frame, ProfileProgram, RecipeNodeId, Said, Say, Speaker, VarId,
+    Doc, Evaluation, Frame, ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, VarId,
 };
 use pncad::geom_core::{Affine3, Point3, Tol};
 use pncad::prelude::StableName;
@@ -92,11 +92,11 @@ use crate::camera::{Camera, CameraError};
 use crate::display::DisplayView;
 use crate::generation::Generation;
 use crate::input::{PickAction, ViewportSize};
+use crate::nodes::DrawnBody;
 use crate::scene::{DisplayTolerance, SceneError, SceneMesh, ScenePart};
 use crate::session::{
     EdgeSelection, FaceSelection, Hovered, Selection, SessionOp, VertexSelection,
 };
-use crate::tree::DrawnBody;
 use crate::world::Shown;
 
 /// One drawn face patch, addressed the way selection speaks: the node
@@ -512,14 +512,14 @@ impl Say for IdMapError {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for IdMapError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -544,14 +544,14 @@ impl Say for PickIndexError {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for PickIndexError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -597,14 +597,14 @@ impl Say for UndrawnBody {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for UndrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -755,7 +755,7 @@ impl DrawnKind for Patches {
         eval: &Evaluation<f64>,
     ) -> Result<Vec<Result<StableName, UnnamedEntity>>, NameLookupError> {
         // standing-read: admitted — a `PickIndexError::Names` refuses the whole index, and
-        // `frame::index_badge` says it Actionable in its own words: louder than the tree, never
+        // `frame::index_badge` says it Actionable in its own words: louder than the graph, never
         // quieter
         part.patch_names(eval)
     }
@@ -783,7 +783,7 @@ impl DrawnKind for Edges {
         eval: &Evaluation<f64>,
     ) -> Result<Vec<Result<StableName, UnnamedEntity>>, NameLookupError> {
         // standing-read: admitted — a `PickIndexError::Names` refuses the whole index, and
-        // `frame::index_badge` says it Actionable in its own words: louder than the tree, never
+        // `frame::index_badge` says it Actionable in its own words: louder than the graph, never
         // quieter
         part.boundary_names(eval)
     }
@@ -1413,14 +1413,17 @@ pub struct PickIndex {
     /// Each drawn node's space ([`Doc::node_space`]): the pick orders
     /// faces within one space only.
     spaces: BTreeMap<RecipeNodeId, VarId>,
+    /// Per part, the corners of the box about each of its faces, in the
+    /// mesh's own coordinates ([`PickIndex::drawn_boxes`]).
+    face_boxes: std::sync::OnceLock<Vec<Vec<FaceBox>>>,
     /// The drawn bodies the product slot does not reach
     /// ([`crate::world::Picture::product`]), by node and body: drawn
     /// tinted as outside the product.
     outside: BTreeSet<(RecipeNodeId, u32)>,
     /// The drawn bodies that are stand-ins
     /// ([`crate::world::Picture::stands_in_for`]), by node and body,
-    /// each with the reader with no value it stands in for.
-    stand_ins: BTreeMap<(RecipeNodeId, u32), RecipeNodeId>,
+    /// each with the readers with no value it stands in for.
+    stand_ins: BTreeMap<(RecipeNodeId, u32), Vec<RecipeNodeId>>,
     /// The standing of the run this index was built from, which its
     /// picture reads.
     run_standing: crate::world::RunStanding,
@@ -1451,7 +1454,7 @@ impl PickIndex {
         let delta = key.delta().get();
         Self::assemble(doc, eval, key, |node, bodies| match bodies {
             // standing-read: admitted — held as an `UndrawnBody`; `frame::index_badge` says only a
-            // copy `tree::cause_row` names no row for, whose standing the tree draws unchanged
+            // copy `nodes::cause_row` names no row for, whose standing the graph draws unchanged
             None => NodePick::build_all(eval, node, delta, tol),
             Some(bodies) => bodies
                 .iter()
@@ -1535,8 +1538,9 @@ impl PickIndex {
                         if picture.is_outside(node, body) {
                             outside.insert((node, body));
                         }
-                        if let Some(reader) = picture.stands_in_for(node, body) {
-                            stand_ins.insert((node, body), reader);
+                        let readers = picture.stands_in_for(node, body);
+                        if !readers.is_empty() {
+                            stand_ins.insert((node, body), readers);
                         }
                         parts.push(part);
                     }
@@ -1580,6 +1584,7 @@ impl PickIndex {
             outside,
             stand_ins,
             run_standing,
+            face_boxes: std::sync::OnceLock::new(),
         })
     }
 
@@ -1730,6 +1735,18 @@ impl PickIndex {
         &self.parts
     }
 
+    /// **The one body this picture draws of `node`**, or `None` where it
+    /// draws none or several: what a node picked whole in the graph says
+    /// of a body.
+    pub fn only_body_of(&self, node: RecipeNodeId) -> Option<crate::nodes::DrawnBody> {
+        let mut drawn = self.parts().iter().filter(|part| part.node() == node);
+        let only = drawn.next()?;
+        drawn
+            .next()
+            .is_none()
+            .then(|| crate::nodes::DrawnBody::new(node, only.body()))
+    }
+
     /// **Whether the drawn body `body` of `node` is outside the
     /// product** — one the product slot does not reach, which the
     /// picture tints.
@@ -1750,21 +1767,21 @@ impl PickIndex {
         shown.first()?.first().copied()
     }
 
-    /// **The reader with no value the drawn body `body` of `node`
-    /// stands in for**, if it is a stand-in, which the picture marks.
-    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
-        self.stand_ins.get(&(node, body)).copied()
+    /// **What the drawn body `body` of `node` stands in for**, if it is
+    /// a stand-in, which the picture marks.
+    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<InPlace<'_>> {
+        let readers = self.stand_ins.get(&(node, body))?;
+        Some(InPlace { node, readers })
     }
 
-    /// **Each node a drawn body stands in for, beside the node that
-    /// body is**: `(stand-in, reader)`, once per pair, in node order.
-    pub fn stand_in_pairs(&self) -> Vec<(RecipeNodeId, RecipeNodeId)> {
-        let pairs: BTreeSet<(RecipeNodeId, RecipeNodeId)> = self
-            .stand_ins
+    /// **The stand-ins `display` shows**, in node order: the bodies of a
+    /// node that stand in for the same readers are one.
+    pub fn shown_in_place(&self, display: &DisplayView) -> BTreeSet<InPlace<'_>> {
+        self.stand_ins
             .iter()
-            .map(|(&(node, _), &reader)| (node, reader))
-            .collect();
-        pairs.into_iter().collect()
+            .filter(|&(&(node, body), _)| !display.hides(node, body))
+            .map(|(&(node, _), readers)| InPlace { node, readers })
+            .collect()
     }
 
     /// **The standing of the run this index was built from**: the one
@@ -1964,6 +1981,78 @@ impl PickIndex {
         SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
     }
 
+    /// **Whether the bodies drawn under `display` can look to stand
+    /// together where they do not**: there are two or more, and one of
+    /// them stands in a space other than the world.
+    pub fn mixes_spaces(&self, display: &DisplayView) -> bool {
+        let drawn = || {
+            self.parts
+                .iter()
+                .filter(|part| !display.hides(part.node(), part.body()))
+        };
+        drawn().nth(1).is_some()
+            && drawn().any(|part| {
+                self.spaces
+                    .get(&part.node())
+                    .is_some_and(|&space| space != VarId::WORLD)
+            })
+    }
+
+    /// **Each drawn body as the boxes about its faces** ([`DrawnBoxes`]),
+    /// where the picture draws them: what a label over the picture stands
+    /// clear of. The boxes are measured off the meshes once per index,
+    /// when first asked for.
+    pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes<'_>> {
+        let boxes = self
+            .face_boxes
+            .get_or_init(|| self.parts.iter().enumerate().map(face_boxes).collect());
+        self.parts
+            .iter()
+            .zip(boxes)
+            .filter(|(part, _)| !display.hides(part.node(), part.body()))
+            .map(|(part, faces)| {
+                let map = drawn(display, part);
+                DrawnBoxes {
+                    space: self.spaces.get(&part.node()).copied(),
+                    stands_in: self.stands_in_for(part.node(), part.body()),
+                    faces: faces
+                        .iter()
+                        .map(|face| FaceBox {
+                            of: face.of,
+                            corners: face
+                                .corners
+                                .map(|p| map.map_or(p, |map| map.transform_point(p))),
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    /// **The triangles of `face`**, where the picture draws them under
+    /// `display`: what a box about it ([`Self::drawn_boxes`]) says too
+    /// much of. None for a face this index has no part for.
+    pub fn drawn_triangles(
+        &self,
+        face: DrawnFace,
+        display: &DisplayView,
+    ) -> impl Iterator<Item = [Point3<f64>; 3]> {
+        self.parts
+            .get(face.part)
+            .and_then(|part| Some((part, part.mesh().patches.get(face.patch)?)))
+            .into_iter()
+            .flat_map(|(part, patch)| {
+                let map = drawn(display, part);
+                patch.triangles.iter().filter_map(move |corners| {
+                    let at = |i: u32| {
+                        let p = *part.mesh().positions.get(i as usize)?;
+                        Some(map.map_or(p, |map| map.transform_point(p)))
+                    };
+                    Some([at(corners[0])?, at(corners[1])?, at(corners[2])?])
+                })
+            })
+    }
+
     /// **Where the patch `id` is drawn**: the mean of its triangles'
     /// corners ([`Self::patch_corners`]) — the point a failure's callout
     /// stands on ([`crate::marks::SiteMark::anchors`]). `None` for an id
@@ -1977,7 +2066,7 @@ impl PickIndex {
     /// its part is drawn with ([`Self::scene_marked`]). Empty for an id no
     /// drawn part carries.
     pub fn patch_corners(&self, id: u32, display: &DisplayView) -> Vec<Point3<f64>> {
-        let Some((part, triangles)) = self.drawn_triangles(id, display) else {
+        let Some((part, triangles)) = self.patch_triangles(id, display) else {
             return Vec::new();
         };
         let drawn = placement(display, part);
@@ -1990,35 +2079,45 @@ impl PickIndex {
     }
 
     /// **The loops that bound the patch `id`, where they are drawn**, each
-    /// as its points in no order: its outline, and one for each hole in it.
-    /// Two that share a point are one.
-    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<Point3<f64>>> {
-        let Some((part, triangles)) = self.drawn_triangles(id, display) else {
+    /// as its sides in no order, a side running the way the triangle it is
+    /// of does: its outline, and one for each hole in it. Two that share a
+    /// point are one.
+    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<[Point3<f64>; 2]>> {
+        let Some((part, triangles)) = self.patch_triangles(id, display) else {
             return Vec::new();
         };
-        // A side one triangle alone has is on the patch's boundary.
-        let mut sides: BTreeMap<[u32; 2], usize> = BTreeMap::new();
+        // A side one triangle alone has is on the patch's boundary: `None`
+        // for one that two have.
+        let mut sides: BTreeMap<[u32; 2], Option<[u32; 2]>> = BTreeMap::new();
         for &[a, b, c] in triangles {
             for [p, q] in [[a, b], [b, c], [c, a]] {
-                *sides.entry([p.min(q), p.max(q)]).or_default() += 1;
+                sides
+                    .entry([p.min(q), p.max(q)])
+                    .and_modify(|side| *side = None)
+                    .or_insert(Some([p, q]));
             }
         }
-        let mut loops: Vec<BTreeSet<u32>> = Vec::new();
-        for (side, _) in sides.into_iter().filter(|&(_, on)| on == 1) {
+        let mut loops: Vec<(BTreeSet<u32>, Vec<[u32; 2]>)> = Vec::new();
+        for side in sides.into_values().flatten() {
             let (met, apart): (Vec<_>, Vec<_>) = loops
                 .into_iter()
-                .partition(|points| side.iter().any(|at| points.contains(at)));
+                .partition(|(points, _)| side.iter().any(|at| points.contains(at)));
             loops = apart;
-            loops.push(met.into_iter().flatten().chain(side).collect());
+            let mut joined = (BTreeSet::from(side), vec![side]);
+            for (points, sides) in met {
+                joined.0.extend(points);
+                joined.1.extend(sides);
+            }
+            loops.push(joined);
         }
         let drawn = placement(display, part);
+        let at = |i: u32| part.mesh().positions.get(i as usize).copied().map(&drawn);
         loops
             .into_iter()
-            .map(|points| {
-                points
+            .map(|(_, sides)| {
+                sides
                     .into_iter()
-                    .filter_map(|i| part.mesh().positions.get(i as usize).copied())
-                    .map(&drawn)
+                    .filter_map(|[p, q]| Some([at(p)?, at(q)?]))
                     .collect()
             })
             .collect()
@@ -2026,7 +2125,7 @@ impl PickIndex {
 
     /// The triangles of the patch `id`, and the part drawing it, which
     /// their indices are into.
-    fn drawn_triangles(&self, id: u32, display: &DisplayView) -> Option<(&NodePick, &[[u32; 3]])> {
+    fn patch_triangles(&self, id: u32, display: &DisplayView) -> Option<(&NodePick, &[[u32; 3]])> {
         self.parts.iter().find_map(|part| {
             if display.hides(part.node(), part.body()) {
                 return None;
@@ -2052,6 +2151,25 @@ impl PickIndex {
             let drawn = placement(display, part);
             part.mesh().positions.iter().map(|&at| drawn(at)).collect()
         })
+    }
+
+    /// **What takes `source`'s space to where the drawn part `copy` stands**,
+    /// in the part's own space, where the part is a copy of `source`, a node
+    /// and a body of its value, at any depth: a copy has its source's own
+    /// coordinates, so it is the copy's frame over the source's. `None`
+    /// where the picture does not draw `copy`, or `eval`, the evaluation
+    /// this index was built from, holds no such source.
+    pub fn copy_carry(
+        &self,
+        eval: &Evaluation<f64>,
+        copy: (RecipeNodeId, u32),
+        source: (RecipeNodeId, u32),
+    ) -> Option<Affine3<f64>> {
+        let part = self.part_of(copy.0, copy.1)?;
+        let (var, at) = eval.body_read_of(source.0, source.1)?;
+        let source = eval.read_body(var, at).ok()?.ok()?;
+        let back = composed_map(source).map(|map| map.inverse());
+        Some(crate::scene::composed(in_space_of(part), back).unwrap_or_else(Affine3::identity))
     }
 
     /// **The middle of `node`'s drawing**, in its space's coordinates: of
@@ -2288,9 +2406,9 @@ impl PickIndex {
         let PatchId { node, body, patch } = self.ids.key_of(id).expect("a drawn patch");
         let error = UnnamedEntity {
             node,
-            entity: editor_core::EntityRef {
+            entity: editor_core::names::EntityRef {
                 body,
-                key: editor_core::EntityKey::Face(pncad::topo::FaceKey::default()),
+                key: editor_core::names::EntityKey::Face(pncad::topo::FaceKey::default()),
             },
         };
         self.patches.unname(node, body, patch, error);
@@ -3468,6 +3586,35 @@ fn placement(display: &DisplayView, part: &NodePick) -> impl Fn(Point3<f64>) -> 
     }
 }
 
+impl PickIndex {
+    /// The corners of what is drawn in `spaces`, each part as `display`
+    /// draws it; none of what it hides.
+    pub(crate) fn corners_in_spaces(
+        &self,
+        display: &DisplayView,
+        spaces: &[VarId],
+    ) -> Vec<Point3<f64>> {
+        self.parts()
+            .iter()
+            .filter(|part| {
+                !display.hides(part.node(), part.body())
+                    && self
+                        .spaces
+                        .get(&part.node())
+                        .is_some_and(|space| spaces.contains(space))
+            })
+            .flat_map(|part| {
+                part.mesh()
+                    .positions
+                    .iter()
+                    .copied()
+                    .map(placement(display, part))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+}
+
 /// **Where an inserted space is drawn, clear of what is drawn**: the
 /// display frame that steps `space`'s drawn bodies past everything else
 /// drawn along [`crate::combine::STEP_DIRECTION`] by
@@ -3566,6 +3713,107 @@ pub(crate) fn witness_leg(
 /// map its node is drawn under ([`DisplayView::display_map`]), if any.
 fn drawn_target<'a>(display: &DisplayView, part: &'a NodePick) -> PickTarget<'a> {
     part.target().drawn(display.display_map(part.node()))
+}
+
+/// **A node drawn in place of those that read it and have no value**
+/// ([`PickIndex::stands_in_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct InPlace<'a> {
+    /// The node whose body is drawn.
+    pub node: RecipeNodeId,
+    /// The readers with no value, in document order; never empty.
+    pub readers: &'a [RecipeNodeId],
+}
+
+impl InPlace<'_> {
+    /// **The stand-in, said**: what the picture shows, and in place of
+    /// what. `None` where `doc` holds the node, or all it stands in for,
+    /// no longer.
+    #[must_use]
+    pub fn said(self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
+        doc.node(self.node)?;
+        let by = Speaker::of(doc);
+        let readers: Vec<Sentence> = (self.readers.iter())
+            .filter(|&&reader| doc.node(reader).is_some())
+            .map(|&reader| pncad::document::sentence!(by.node(reader)))
+            .collect();
+        if readers.is_empty() {
+            return None;
+        }
+        let mut said = pncad::document::sentence!("showing ", by.node(self.node), " in place of ");
+        said.append(crate::nodes::listed_sentences(readers));
+        Some(said)
+    }
+}
+
+/// **One drawn body as the boxes about its faces**
+/// ([`PickIndex::drawn_boxes`]).
+#[derive(Debug, Clone)]
+pub struct DrawnBoxes<'a> {
+    /// The space it stands in, `None` where it is in none.
+    pub space: Option<VarId>,
+    /// What it stands in for, where it is a stand-in.
+    pub stands_in: Option<InPlace<'a>>,
+    /// Per face, a box holding it, where the picture draws it.
+    pub faces: Vec<FaceBox>,
+}
+
+/// One face of one part of an index, by position.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DrawnFace {
+    part: usize,
+    patch: usize,
+}
+
+/// A face, and the eight corners of a box holding it.
+#[derive(Debug, Clone, Copy)]
+pub struct FaceBox {
+    /// The face.
+    pub of: DrawnFace,
+    /// Bit `k` of a corner's place is its side along axis `k` of the
+    /// mesh's own coordinates.
+    pub corners: [Point3<f64>; 8],
+}
+
+/// Per face of the part at `at`, the axis-aligned box about its
+/// triangles, in the mesh's own coordinates.
+fn face_boxes((at, part): (usize, &NodePick)) -> Vec<FaceBox> {
+    let mesh = part.mesh();
+    mesh.patches
+        .iter()
+        .enumerate()
+        .filter_map(|(face, patch)| {
+            let mut corners = patch
+                .triangles
+                .iter()
+                .flatten()
+                .filter_map(|&i| mesh.positions.get(i as usize).copied());
+            let first = corners.next()?;
+            let (low, high) = corners.fold((first, first), |(low, high), p| {
+                (
+                    Point3::new(low.x.min(p.x), low.y.min(p.y), low.z.min(p.z)),
+                    Point3::new(high.x.max(p.x), high.y.max(p.y), high.z.max(p.z)),
+                )
+            });
+            let corners = core::array::from_fn(|corner| {
+                let of = |bit: usize, low: f64, high: f64| {
+                    if corner >> bit & 1 == 0 { low } else { high }
+                };
+                Point3::new(
+                    of(0, low.x, high.x),
+                    of(1, low.y, high.y),
+                    of(2, low.z, high.z),
+                )
+            });
+            Some(FaceBox {
+                of: DrawnFace {
+                    part: at,
+                    patch: face,
+                },
+                corners,
+            })
+        })
+        .collect()
 }
 
 /// The part's frame in its space, `None` where its body is in its
@@ -3820,7 +4068,7 @@ impl core::fmt::Display for VertexNameFault {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3864,14 +4112,14 @@ impl Say for PatchNameFault {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for PatchNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3938,14 +4186,14 @@ impl Say for EdgeNameFault {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for EdgeNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4008,14 +4256,14 @@ impl Say for EdgeNamesRefused {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for EdgeNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4063,14 +4311,14 @@ impl Say for VertexNamesRefused {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for VertexNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4108,14 +4356,14 @@ impl Say for PickError {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for PickError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4166,7 +4414,7 @@ mod tests {
                 copy.to_string(),
                 format!(
                     "a node not in this document is not drawn: {}",
-                    crate::tree::said(&Said(&error, Speaker::TAG.about(node)).sentence())
+                    crate::nodes::said(&Said(&error, Speaker::TAG.about(node)).sentence())
                 ),
                 "the copy's sentence for {error:?}"
             );
@@ -4174,7 +4422,7 @@ mod tests {
     }
 
     /// **A copy that has a value and cannot be drawn is said loudly**:
-    /// no tree row reports it, so the badge names the copy, in the
+    /// no node row reports it, so the badge names the copy, in the
     /// build's own words, `Actionable`. No document reaches such a
     /// refusal today, so the plate's one copy is built through the
     /// index's own walk with its build answering a tessellation refusal.
@@ -4207,13 +4455,13 @@ mod tests {
         .expect("a copy that cannot be drawn does not refuse the index");
         assert!(index.parts().is_empty(), "the copy is not drawn");
         let badge = crate::frame::index_badge(None, Some(&index), Some((&doc, &eval)))
-            .expect("the copy has a value, so no tree row reports it: the badge does");
+            .expect("the copy has a value, so no node row reports it: the badge does");
         assert_eq!(badge.tone(), crate::frame::Tone::Actionable);
         assert_eq!(
             badge.label(),
             format!(
                 "picture: {}",
-                crate::tree::said(
+                crate::nodes::said(
                     &Said(
                         &UndrawnBody {
                             node: copy,
@@ -4227,9 +4475,7 @@ mod tests {
             "the copy, by name, in the build's own words"
         );
         assert!(
-            badge
-                .label()
-                .contains(&crate::tree::spelled(&doc.spoken(copy))),
+            crate::nodes::said_in(&doc, badge.said()).contains(&crate::nodes::name_of(&doc, copy)),
             "the label names the copy: {}",
             badge.label()
         );
@@ -4257,7 +4503,7 @@ mod tests {
             PatchNameFault::Unnamed { id: 9, error }.to_string(),
             format!(
                 "id 9, a drawn patch: {}",
-                crate::tree::said(&Said(&error, Speaker::TAG).sentence())
+                crate::nodes::said(&Said(&error, Speaker::TAG).sentence())
             )
         );
     }
@@ -4553,9 +4799,9 @@ mod tests {
         assert!(named > 0, "the plate draws named vertices");
         let unnamed = UnnamedEntity {
             node: copy,
-            entity: editor_core::EntityRef {
+            entity: editor_core::names::EntityRef {
                 body: 0,
-                key: editor_core::EntityKey::Vertex(pncad::topo::VertexKey::default()),
+                key: editor_core::names::EntityKey::Vertex(pncad::topo::VertexKey::default()),
             },
         };
         for _ in 0..2 {

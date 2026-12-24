@@ -355,7 +355,7 @@ pub struct Theme {
     /// a reader may need to act on: [`crate::frame::Tone::Actionable`]
     /// — an unresolved selection, a deleted feature, a FAILED badge.
     /// Chrome only; it tints no geometry. Which row statuses wear it is
-    /// not the palette's to say: `tree::RowStatus::tone` classifies
+    /// not the palette's to say: `nodes::RowStatus::tone` classifies
     /// them, and `app::toned` draws this colour for `Tone::Actionable`
     /// only.
     ///

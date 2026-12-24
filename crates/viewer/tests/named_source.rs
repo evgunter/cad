@@ -14,8 +14,8 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::RoleSeg;
+use viewer::nodes::RowStatus;
 use viewer::session::{DocSession, Refusal, SessionOp};
-use viewer::tree::RowStatus;
 
 const SIZE: [f64; 3] = [0.02, 0.02, 0.01];
 
@@ -232,7 +232,7 @@ fn accepting_the_offer_redefines_the_source_once() {
         [(Some(bracket), doc.output(fillet, 0)); 2],
         "both copies read bracket, and show F"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     assert_eq!(
@@ -578,7 +578,7 @@ fn accept_then_delete_f_is_the_identity_on_the_variables() {
     let out = session.perform(SessionOp::DeleteNode { node: f });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let after = (
@@ -698,7 +698,7 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
             selection: vec![carried],
         },
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let doc = session.committed_doc().clone();
@@ -719,11 +719,11 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
         [viewer::frame::PlacementOffer {
             said: format!(
                 "bracket (2 copies) copies {}, which this body is built on",
-                viewer::tree::said(&pncad::document::sentence!(by.read(b)))
+                viewer::nodes::said(&pncad::document::sentence!(by.read(b)))
             ),
             label: format!(
                 "Re-point bracket onto {}",
-                viewer::tree::said(&pncad::document::sentence!(by.node(g)))
+                viewer::nodes::said(&pncad::document::sentence!(by.node(g)))
             ),
             op: SessionOp::RepointPlacements {
                 source: bracket,
@@ -785,7 +785,7 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
             relates: Vec::new(),
         },
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let doc = session.committed_doc().clone();
@@ -819,11 +819,10 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
     assert_eq!(
         tool_row.said,
         format!(
-            "the copy {} copies {}, which this body is built on",
-            viewer::tree::said(&pncad::document::sentence!(by.node(tool_copy))),
-            viewer::tree::said(&pncad::document::sentence!(by.read(t)))
+            "the copy of {} copies a body this one is built on",
+            viewer::nodes::said_in(&doc, &pncad::document::sentence!(by.read(t)))
         ),
-        "the tool's row names its copy and the body it copies"
+        "the tool's row names its copy by the body it copies, once"
     );
 
     let out = session.perform(tool_row.op.clone());
@@ -1292,7 +1291,7 @@ fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
     let source = doc
         .copied_read(second)
         .expect("the placement reads a source");
-    let reads = relations(doc, &index, second, files).reads;
+    let reads = relations(doc, index, second, files).reads;
     let row = reads
         .iter()
         .find(|row| row.seat == Seat::Operand(OperandSlot::Source))
@@ -1332,7 +1331,7 @@ fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
         "the variable by its name"
     );
 
-    let read_by = relations(doc, &index, body, files).read_by;
+    let read_by = relations(doc, index, body, files).read_by;
     let placements: Vec<_> = read_by
         .iter()
         .filter(|row| row.seat == Seat::Operand(OperandSlot::Source))
@@ -1344,7 +1343,7 @@ fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
         "the body lists both copies made: {read_by:?}"
     );
     assert_eq!(
-        common::row_of(&session.tree_rows(), body).placements,
+        common::row_of(&session.node_rows(), body).placements,
         [first, second],
         "the badge counts the two copies made"
     );
@@ -1374,7 +1373,7 @@ fn a_read_of_a_deleted_node_says_so_in_words() {
     .expect("a delete refuses nothing")
     .doc;
     assert!(doc.node(body).is_some(), "the body stays, stranded");
-    let reads = relations(&doc, &doc.read_index(), body, session.part_files()).reads;
+    let reads = relations(&doc, doc.read_index(), body, session.part_files()).reads;
     let row = reads
         .iter()
         .find(|row| row.seat == Seat::Operand(OperandSlot::Profile))
@@ -1382,4 +1381,36 @@ fn a_read_of_a_deleted_node_says_so_in_words() {
     assert_eq!(row.entries.len(), 1, "{row:?}");
     assert_eq!(row.entries[0].said().to_string(), DELETED, "{row:?}");
     assert_eq!(row.entries[0].selects(), None, "{row:?}");
+}
+
+/// **A named source whose body was deleted says so on its row**: the
+/// person's own Delete of the bracket takes both copies with it and
+/// leaves `bracket`, whose row reads as a deleted node, the words the
+/// copies' own rows use, and counts no copy.
+///
+/// *Breaks if* the row spells what the source read as it spells a live
+/// variable without a name ("an unnamed variable").
+#[test]
+fn a_source_whose_body_was_deleted_says_so_on_its_row() {
+    use viewer::props::source_rows;
+    use viewer::relations::DELETED;
+    let tol = Tol::witness();
+    let (mut session, body, first, second) = placed_twice(tol);
+    let read = |session: &DocSession| {
+        let [row] = &source_rows(session.committed_doc())[..] else {
+            panic!("one named source, `bracket`")
+        };
+        (row.body.clone(), row.copies)
+    };
+    let (live, copies) = read(&session);
+    assert_eq!(copies, 2);
+    assert_ne!(live, DELETED, "the body is there");
+
+    let out = session.perform(SessionOp::DeleteNode { node: body });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+    for gone in [body, first, second] {
+        assert!(session.committed_doc().node(gone).is_none(), "{gone:?}");
+    }
+    assert_eq!(read(&session), (DELETED.to_owned(), 0));
 }

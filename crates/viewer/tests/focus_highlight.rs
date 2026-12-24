@@ -101,7 +101,7 @@ fn selecting_a_feature_marks_every_patch_it_drew() {
 }
 
 /// A face pick marks the feature the face belongs to — the SAME set
-/// selecting that feature in the tree marks.
+/// selecting that feature in the graph marks.
 ///
 /// That is the whole "highlight what the side panel is showing" claim:
 /// the panel shows the owning node's slots for a face pick, so the
@@ -455,7 +455,7 @@ fn a_node_that_made_nothing_marks_what_passed_through_it() {
 /// the die is drawn under the outer fillet, so a pick that inverted to
 /// "whose body did the ray meet" answered that fillet for a flat, a
 /// blend and a band alike. It inverts to the feature that MADE the
-/// face instead, and the tree highlight, the property rows and the
+/// face instead, and the graph highlight, the property rows and the
 /// picture all read that one answer.
 #[test]
 fn clicking_a_die_face_reaches_the_feature_that_made_it() {
@@ -485,7 +485,7 @@ fn clicking_a_die_face_reaches_the_feature_that_made_it() {
     let flat = selection_for(*flats.first().expect("the die has flats"));
     die.session.perform(SessionOp::Select(flat));
     assert_eq!(
-        die.session.selection().node(),
+        die.session.selection().node(die.session.doc()),
         Some(die.cube),
         "the flat's feature is the extrude that swept it"
     );
@@ -499,7 +499,10 @@ fn clicking_a_die_face_reaches_the_feature_that_made_it() {
     // A band: made by the rim fillet, which also happens to draw it.
     let band = selection_for(*bands.first().expect("the die has bands"));
     die.session.perform(SessionOp::Select(band));
-    assert_eq!(die.session.selection().node(), Some(die.composed));
+    assert_eq!(
+        die.session.selection().node(die.session.doc()),
+        Some(die.composed)
+    );
     assert_eq!(
         marks::focus(&index, die.session.doc(), die.session.selection()),
         bands,

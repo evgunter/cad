@@ -1,4 +1,4 @@
-//! **A spline wall against a cylinder, sphere or torus: the
+//! **A spline wall against a cylinder, cone, sphere or torus: the
 //! classification's rows.** Each pair is built where its answer is
 //! known by construction (an exact rational sphere patch, a wall whose
 //! side the partner's trace touches, a dome whose top the partner
@@ -9,6 +9,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::pair_section::spline_implicit::NurbsSectionRead;
+use crate::ssi::boundary::BoundaryRead;
+use crate::ssi::march::MarchRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
@@ -20,11 +23,11 @@ use crate::ssi::{ChartAxis, ChartEnd, ChartSide, ImplicitSection};
 
 use super::sweep::{Kind, Sweep};
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's tolerance forms a band")
 }
 
-fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
+pub(super) fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
     Point3::new(x, y, z)
 }
 
@@ -64,7 +67,11 @@ fn span(p: usize) -> KnotVector {
 
 /// The single-span wall of degrees `(p, q)` whose control point and
 /// weight `(i, j)` are `c(i, j)`.
-fn patch(p: usize, q: usize, c: &dyn Fn(usize, usize) -> (Point3<f64>, f64)) -> Surface<f64> {
+pub(super) fn patch(
+    p: usize,
+    q: usize,
+    c: &dyn Fn(usize, usize) -> (Point3<f64>, f64),
+) -> Surface<f64> {
     let (control, weights): (Vec<_>, Vec<_>) = (0..=p)
         .flat_map(|i| (0..=q).map(move |j| (i, j)))
         .map(|(i, j)| c(i, j))
@@ -109,12 +116,12 @@ fn the_zone(radius: f64) -> Surface<f64> {
     zone(radius, (-30.0 * d, 30.0 * d), (0.0, 60.0 * d))
 }
 
-fn side(fixed: ChartAxis, end: ChartEnd) -> ChartReach {
+pub(super) fn side(fixed: ChartAxis, end: ChartEnd) -> ChartReach {
     ChartReach::side(ChartSide { fixed, end })
 }
 
 /// The section of `a` and `b` through the march door.
-fn read(a: &Surface<f64>, b: &Surface<f64>) -> Result<Components<f64>, SectionError> {
+pub(super) fn read(a: &Surface<f64>, b: &Surface<f64>) -> Result<Components<f64>, SectionError> {
     match pair_section(a, b, None, Some(SsiLane::marched()), band())? {
         SectionRead::Built(s) => Ok(s.components().clone()),
         SectionRead::Elsewhere(route) => panic!("the value builds the pair: {route:?}"),
@@ -123,7 +130,7 @@ fn read(a: &Surface<f64>, b: &Surface<f64>) -> Result<Components<f64>, SectionEr
 
 /// Whether a reading answered the certified empty: no component, and
 /// nothing refused.
-fn certified_empty(got: &Result<Components<f64>, SectionError>) -> bool {
+pub(super) fn certified_empty(got: &Result<Components<f64>, SectionError>) -> bool {
     matches!(got, Ok(Components::Counted(c)) if c.is_empty())
 }
 
@@ -568,9 +575,8 @@ fn a_wall_leaving_a_large_cylinder_in_the_band_is_held_tangent() {
         matches!(
             got,
             Err(SectionError::Pinched {
-                predicate: "ssi_boundary_strip"
-            })
-        ),
+                predicate
+            }) if predicate == BoundaryRead::Strip.key()),
         "a wall leaving the cylinder at {theta:e} reads {got:?}"
     );
 }
@@ -671,7 +677,7 @@ fn a_torus_corner_in_the_band_is_no_clear_corner() {
     let rho = 0.9 - 0.85 * b.escalate();
     let p = pt(1.0 + rho * a.cos(), 0.0, rho * a.sin());
     let (_, metres) = (&curved).at_point(p);
-    let read = decide("ssi_boundary_corner", geom_core::Margin::of(metres), b);
+    let read = decide(BoundaryRead::Corner, geom_core::Margin::of(metres), b);
     assert!(
         !matches!(read, Ok(Sign::Positive)),
         "a corner {:e} inside the torus reads {metres:e}: {read:?}",
@@ -680,7 +686,10 @@ fn a_torus_corner_in_the_band_is_no_clear_corner() {
 }
 
 /// The section of `a` and `b` through the march door, whole.
-fn section(a: &Surface<f64>, b: &Surface<f64>) -> Result<crate::PairSection<f64>, SectionError> {
+pub(super) fn section(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+) -> Result<crate::PairSection<f64>, SectionError> {
     match pair_section(a, b, None, Some(SsiLane::marched()), band())? {
         SectionRead::Built(s) => Ok(s),
         SectionRead::Elsewhere(route) => panic!("the value builds the pair: {route:?}"),
@@ -721,7 +730,7 @@ fn a_dome_touching_a_sphere_is_one_touch() {
     );
     assert!(
         s.tangency()
-            .is_some_and(|z| z.decision.name() == "spline_critical_value"),
+            .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.key()),
         "the touch is a tangency decided Zero: {:?}",
         s.tangency()
     );
@@ -781,7 +790,7 @@ fn a_top_just_past_the_band_of_a_sphere_is_loop_free() {
 /// plane `z = 0`, each under the unit sphere whose lowest point stands
 /// `gap` above `z = 0`. Strictly inside the band, between its zero and
 /// its escalation, all three escalate: the plane at its centre gap
-/// (`ps_center_gap`), the walls at their top, a critical point whose
+/// (`SectionPoseRead::PlaneSphereGap`), the walls at their top, a critical point whose
 /// value reads in band. Past the band all three are apart. Red against
 /// a wall's in-band top answered by the whole reading (the empty, where
 /// the plane escalates), and against a wall's top past the band read as
@@ -950,7 +959,7 @@ fn a_loop_round_a_ridges_top_declines() {
         matches!(
             &got,
             Err(SectionError::Escalated(cause))
-                if cause.predicate == Some("ssi_step_progress")
+                if cause.predicate == Some(MarchRead::StepProgress.key())
         ),
         "the sphere cutting the ridge's top reads {got:?}"
     );

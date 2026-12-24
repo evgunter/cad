@@ -18,6 +18,18 @@ use crate::null::CurveGeom;
 use crate::validate::decide;
 use crate::vertex_section::VertexRefusal;
 
+geom_core::decisions! {
+    /// Which side of a split plane each part of a body is on.
+    pub enum SplitClassifyRead {
+        /// An entity's reach stands off the plane.
+        GateBoxSide,
+        /// A finished side's face stays on its side.
+        SideFaceReach,
+        /// Which side of the plane a vertex is on.
+        VertexSide,
+    }
+}
+
 /// **The carrier gate, scoped to what the plane can reach** (C12.1:
 /// the gate retires per arm, never wholesale).
 ///
@@ -26,7 +38,7 @@ use crate::vertex_section::VertexRefusal;
 /// (`Sphere`, `Torus`, `Nurbs`, `Approx`) refuses typed only when the
 /// plane MAY meet it: when its padded reach along the plane's normal
 /// (`census::face_reach_toward`, the face's cover at this body's
-/// scalar, with a sphere face's pole-side cut along the normal) is not
+/// scalar, met with the face's own support along the normal) is not
 /// definitely on one side of the plane
 /// ([`reach_clears`]). Behind a reach that clears, the face has no
 /// vertex on or across the plane, no edge crossing it and no section
@@ -149,10 +161,6 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
         })
 }
 
-/// K name: an unarmed entity's padded reach, its distance from the
-/// split plane along the plane's normal (metres).
-const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
-
 /// Whether the plane certainly misses a reach along its normal, bounds
 /// on `n·p`: the reach's gap from the plane's own offset along that
 /// normal, less the boolean sweep's pad, decided definitely positive.
@@ -160,15 +168,15 @@ const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
 fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
     reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
         matches!(
-            decide(SPLIT_GATE_BOX_SIDE, Margin::of(above.max(below)), band),
+            decide(
+                SplitClassifyRead::GateBoxSide,
+                Margin::of(above.max(below)),
+                band
+            ),
             Ok(Sign::Positive)
         )
     })
 }
-
-/// K name: a finished side's face reach, its gap from the split plane on
-/// the side's side (metres).
-const SPLIT_SIDE_FACE_REACH: &str = "split_side_face_reach";
 
 /// Whether the plane certainly misses a reach on `side`, the reach lying
 /// wholly there: [`reach_clears`] read toward that side alone. `On`
@@ -186,7 +194,7 @@ pub(super) fn reach_clears_on<T: Decide>(
     });
     gap.is_some_and(|gap| {
         matches!(
-            decide(SPLIT_SIDE_FACE_REACH, Margin::of(gap), band),
+            decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     })
@@ -212,7 +220,7 @@ fn reach_gaps<T: Decide>(
 }
 
 /// F6: classify every vertex against the plane through the
-/// `split_vertex_side` trilean (margin = signed distance in meters,
+/// `SplitClassifyRead::VertexSide` trilean (margin = signed distance in meters,
 /// linear band), then each vertex that reads ON against the sections
 /// the plane ends at it ([`crate::vertex_section`]), its walk reading
 /// the far vertices' offset verdicts. One offset evaluation per vertex
@@ -264,13 +272,13 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     for (vertex_key, p) in body.vertex_points() {
         let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
         let decided = crate::validate::decide_reported(
-            "split_vertex_side",
+            SplitClassifyRead::VertexSide,
             geom_core::Margin::of(offset),
             band,
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
             vertex: vertex_key,
-            diag,
+            diag: diag.erased(),
         })?;
         if decided.sign == Sign::Zero {
             zero.push((vertex_key, p, offset, decided));
@@ -1094,7 +1102,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some("curve_face_pose_belly_graze"),
+                    Some(geom_brep::EdgeFacePose::BellyGraze.key()),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =
@@ -1390,12 +1398,12 @@ mod torn_rows {
     }
 }
 
-/// **A ring composite's refusal at an end is never read as the end's
-/// meeting**: its window is the end's run, which reaches past the band's
-/// escalation into the span, so `edge_roots` answers the composite's
-/// typed refusal where `cross` refuses at an end, whatever the end's
-/// record. Carriers and the exact oracle are geom-brep's
-/// (`curve_face::composite::test_support_end_window`).
+/// **A ring composite's end is the end's meeting where `cross` gives it
+/// one, and a refusal where it refuses**: an end the walk reads ON is the
+/// end's meeting with its run carried (DL5.2), checked against the end's
+/// record ([`geom_brep::curve_face::ends_agree`]), and a window at an end
+/// refuses typed, whatever the record. Carriers and the exact oracle are
+/// geom-brep's (`curve_face::composite::test_support_end_window`).
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod end_window_rows {
@@ -1403,8 +1411,8 @@ mod end_window_rows {
     use geom_brep::curve_face::composite::test_support_end_window::{
         NEAR, THIN_RING_LEN, exact_root, stepped, straight, thin_ring,
     };
-    use geom_brep::curve_face::{CrossWhy, Door, Place, cross};
-    use geom_brep::curve_pair::{MeetFault, Span};
+    use geom_brep::curve_face::{CrossWhy, Door, OnSpan, Place, cross};
+    use geom_brep::curve_pair::{MeetFault, Span, SpanEnd};
     use geom_core::{Band, Tol};
 
     fn carrier(net: &NurbsCurve3<f64>) -> geom::Curve3<f64> {
@@ -1430,9 +1438,10 @@ mod end_window_rows {
     /// inside stands only where `cross` answers it (the end rule), or
     /// where the oracle's root lies within the band of the start. Where
     /// `cross` refuses, the answer is that refusal. At `2·10⁻¹³` the
-    /// root stands 2.4 bands inside every span, at `10⁻⁹` `5·10⁻⁴`
-    /// bands from every start: there every start is read as the start's
-    /// meeting. Red where a refused end's window is the end alone.
+    /// root stands 2.4 bands inside every span, and no start refuses: each
+    /// read ON is the start's meeting though the root is past its band; at
+    /// `10⁻⁹` it stands `5·10⁻⁴` bands from every start: there every
+    /// start is read as the start's meeting.
     #[test]
     fn a_crossing_bands_inside_a_refused_start_is_read_or_refused_never_dropped() {
         let (net, ring) = thin_ring(Tol::witness());
@@ -1474,28 +1483,25 @@ mod end_window_rows {
                 assert_eq!(at_start, 80, "ε {zero:e}: the start's meeting, read");
             }
             if zero == 2e-13 {
-                assert!(
-                    refused >= 3,
-                    "ε {zero:e}: {refused} refusals, the row's mode"
-                );
+                assert_eq!(refused, 0, "ε {zero:e}: a start read ON refuses");
             }
         }
     }
 
-    /// **A recorded stop a float step from its shallow crossing refuses**:
-    /// a straight cubic `0.002` long meeting a 1 km cylinder at the sine
-    /// `10⁻⁴`, its stop's vertex recorded, at `10⁻⁹`, from the six stops
-    /// review PR 9249 read it at. Each is within three float steps of the
-    /// oracle's crossing, `10⁻⁷` bands by the chord: the stop's own
-    /// meeting. The composite refuses at the stop
-    /// over the stop's run, `10⁵` bands long, and no reader reads a run
-    /// as an end's meeting, so the edge refuses typed. That is the cost
-    /// of closing the silent losses at `10⁻¹²` and `2·10⁻¹³`, where the
-    /// same reading of a point window dropped a crossing bands inside the
-    /// span; the reading this loses is
-    /// `work/scalar/a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run.md`.
+    /// **A recorded stop a float step from its shallow crossing is its
+    /// meeting**: a straight cubic `0.002` long meeting a 1 km cylinder at
+    /// the sine `10⁻⁴`, at `10⁻⁹`, from the six stops review PR 9249 read
+    /// it at. Each is within three float steps of the oracle's crossing,
+    /// `10⁻⁷` bands by the chord, and the walk reads the stop ON, so
+    /// `cross` answers the stop's meeting, its run carried as its arc
+    /// (geom-brep's `end_window_rows`), and nothing inside. With the
+    /// stop's vertex recorded on the plane `edge_roots` reads that meeting
+    /// and inserts nothing; with it decided off, the record and the
+    /// stop's meeting contradict. Red where the stop's reading refuses
+    /// (its continuation's reach in the band's gap), or where the record
+    /// decides the stop's meeting.
     #[test]
-    fn a_recorded_stop_a_float_step_from_its_shallow_crossing_refuses_typed() {
+    fn a_recorded_stop_a_float_step_from_its_shallow_crossing_is_its_meeting() {
         let len = 0.002;
         let (net, wall): (NurbsCurve3<f64>, Surface<f64>) = straight(
             ("cylinder", (1000.0, 0.0)),
@@ -1518,19 +1524,30 @@ mod end_window_rows {
                 (t1 - root.0).abs() * len <= 1e-7 * band.zero(),
                 "the stop {t1} is the crossing's"
             );
+            let crossed = cross(&Span::new(&carrier, (0.0, t1)), &wall, band);
+            assert!(
+                matches!(&crossed, Ok(found) if matches!(
+                    &found.meetings[..],
+                    [m] if m.on_span == OnSpan::End(SpanEnd::Stop)
+                )),
+                "stop {t1}: cross answers the stop's meeting: {crossed:?}"
+            );
             let answer =
                 super::edge_roots(&carrier, (0.0, t1), &wall, ((false, true), false), band);
             assert!(
+                matches!(&answer, Ok(Ok((roots, true))) if roots.is_empty()),
+                "stop {t1}, its vertex recorded: {answer:?}"
+            );
+            let off = super::edge_roots(&carrier, (0.0, t1), &wall, ((false, false), false), band);
+            assert!(
                 matches!(
-                    answer,
+                    off,
                     Err(CrossWhy::Method {
                         door: Door::SplineComposite,
-                        fault: MeetFault::Escalated(_),
+                        fault: MeetFault::Contradiction { .. },
                     })
                 ),
-                "stop {t1}: {answer:?}. A recorded stop's shallow meeting refuses typed until \
-                 work/scalar/a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run \
-                 reads the run as the end's meeting"
+                "stop {t1}, its vertex decided off: {off:?}"
             );
         }
     }

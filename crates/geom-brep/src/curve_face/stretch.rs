@@ -6,11 +6,12 @@
 //! two meetings (`curve_pair`'s `stretches`): a point of the span is off
 //! an edge where the edge's span reads it off ([`Span::contact`], `None`),
 //! and off a vertex where its chord to the vertex is decided past the band
-//! (`curve_face_stretch_chord`). From the meeting each way, the span is
-//! probed at `escalate/4` along it (at its greatest speed) and at each
-//! doubling of that, toward the end it runs to, and at that end itself,
-//! until a probe reads off; then the last probe read on and that one are
-//! bisected until they stand `escalate/4` apart. [`Stretch::within`] runs
+//! (`StretchRead::Chord`). From the meeting each way, the span is
+//! probed one step along it (at its greatest speed), a step under
+//! `escalate/4` ([`STEP`]), and at each doubling of that, toward the end
+//! it runs to, and at that end itself, until a probe reads off; then the
+//! last probe read on and that one are bisected until they stand no more
+//! than a step apart. [`Stretch::within`] runs
 //! to the last probe not read off, [`Stretch::reach`] to the first read
 //! off. A probe that cannot be read (a refusal) is not read off. Where no
 //! probe reads off, the span's end among them, the stretch runs to that
@@ -24,6 +25,11 @@
 //! `within`, ends before `reach`, and no point of `within` is decided off
 //! the cell where the pass read the span with no refusal.
 //!
+//! Every probe is a question of the body, recorded as one. `reach` rests
+//! on the probe read off, and `within` on the probes before it: over a box,
+//! one left undecided may stand off the cell at some member, whose stretch
+//! ends short of `within`, so the leaf is not to certify on it.
+//!
 //! A stretch is the cell's alone: another cell's meetings inside it are
 //! the reader's to weigh, as C5 has a stretch holding two meetings
 //! escalate.
@@ -32,6 +38,16 @@ use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use super::{BoundaryMeeting, OnBoundary};
 use crate::curve_pair::{Hit, Span};
+
+geom_core::decisions! {
+    /// How a point stands to a vertex along an edge.
+    pub enum StretchRead {
+        /// The point stands off the vertex.
+        Chord,
+        /// Two parameters are one.
+        Order,
+    }
+}
 
 /// **A meeting's stretch on the span** (module docs), each run given
 /// toward the span's start first, as the span's own parameters.
@@ -46,9 +62,19 @@ pub struct Stretch<T> {
     pub reach: (T, T),
 }
 
-/// The most doublings a probe takes from `escalate/4` toward an end: past
-/// any span the kernel holds at any band (`2⁶⁴` of `escalate/4`).
+/// The most doublings a probe takes from its first step toward an end:
+/// past any span the kernel holds at any band (`2⁶⁴` steps).
 const MAX_DOUBLINGS: u32 = 64;
+
+/// **The probe step, in escalations**, under a quarter of one. A probe
+/// stands a whole number of steps along the span, and what it is asked (an
+/// edge's contact, a vertex's chord) is decided at one escalation. A span
+/// square to what it leaves is as far off it as it has run, so a step
+/// dividing the escalation would stand a probe on the threshold, where
+/// `f64` rounds to a side and an enclosure straddles. No whole number of
+/// steps of `29/128` is one escalation, and a span at a sine `p/q` meets it
+/// only where 29 divides `q`.
+const STEP: f64 = 29.0 / 128.0;
 
 /// **The stretch of the span about `meeting`**, a meeting of the boundary
 /// pass ([`super::read`], over `edges` and `lone`): read toward each of the
@@ -83,31 +109,33 @@ pub fn stretch<T: geom::StoresFoot>(
     }
 }
 
-/// A point decided past the band from the vertex at `v`.
+/// A point decided past the band from the vertex at `v`: an undecided
+/// chord is not, and the probe steps on.
 fn chord_off<T: Decide>(q: Point3<T>, v: Point3<T>, band: Band) -> bool {
     matches!(
-        geom_core::k_stats::decide("curve_face_stretch_chord", Margin::norm3(q - v), band),
+        geom_core::k_stats::decide(StretchRead::Chord, Margin::norm3(q - v), band),
         Ok(Sign::Positive)
     )
 }
 
 /// Whether two parameters are one: their difference proved zero.
 fn param_same<T: Decide>(s: T, t: T) -> bool {
-    crate::curve_pair::compare("curve_face_stretch_order", s, t) == Some(Sign::Zero)
+    crate::curve_pair::compare(StretchRead::Order, s, t) == Some(Sign::Zero)
 }
 
 /// Whether `s` is proved below `t`.
 fn below<T: Decide>(s: T, t: T) -> bool {
-    crate::curve_pair::compare("curve_face_stretch_order", s, t) == Some(Sign::Negative)
+    crate::curve_pair::compare(StretchRead::Order, s, t) == Some(Sign::Negative)
 }
 
-/// The most halvings that close a run between a probe read on and one
-/// read off: past any doubling count ([`MAX_DOUBLINGS`]).
-const MAX_HALVINGS: u32 = 2 * MAX_DOUBLINGS;
-
 /// **The stretch's run from `from` toward `to`** (module docs): the last
-/// probe not read off and the first read off, `escalate/4` apart; or `to`
+/// probe not read off and the first read off, a step apart at most; or `to`
 /// twice where `to` itself, and every probe short of it, reads on.
+///
+/// The halvings are counted by the doublings that made the run, and the
+/// run's width is asked nothing: after the last, a run between two
+/// doublings is the step itself, a tie `f64` rounds to a side and an
+/// enclosure straddles.
 fn reach_toward<T: Decide>(
     span: &Span<'_, T>,
     off: &impl Fn(Point3<T>) -> bool,
@@ -117,19 +145,16 @@ fn reach_toward<T: Decide>(
 ) -> (T, T) {
     let carrier = span.carrier();
     let delta = to - from;
-    // The probe step, a fraction of the run: `escalate/4` metres at the
-    // span's greatest speed.
-    let quarter = band.escalate_width().at::<T>() * T::from_f64(0.25);
-    let first = quarter / (span.speeds().1.get() * delta.abs());
+    // The run in metres at the span's greatest speed, and how far along it
+    // the next doubling stands.
+    let run = span.speeds().1.get() * delta.abs();
+    let mut reach = band.escalate_width().at::<T>() * T::from_f64(STEP);
     let at = |f: T| from + delta * f;
     let off_at = |f: T| off(carrier.eval(at(f)));
     // The run from the last probe read on, `on`, to the first read off,
-    // `hi`, halved until it is no wider than the step.
-    let close = |mut on: T, mut hi: T| {
-        for _ in 0..MAX_HALVINGS {
-            if !below(first, hi - on) {
-                break;
-            }
+    // `hi`, halved `halvings` times.
+    let close = |mut on: T, mut hi: T, halvings: u32| {
+        for _ in 0..halvings {
             let mid = (on + hi) * T::from_f64(0.5);
             if off_at(mid) {
                 hi = mid;
@@ -139,20 +164,25 @@ fn reach_toward<T: Decide>(
         }
         (at(on), at(hi))
     };
-    let (mut on, mut f) = (T::zero(), first);
-    for _ in 0..MAX_DOUBLINGS {
-        if !below(f, T::one()) {
-            break;
-        }
+    // After `doublings` of them `reach` is `2^doublings` steps and `on`
+    // stands at half that, so the run between them is halved to a step by
+    // one fewer. A probe is a share of the run only once it is proved short
+    // of its end: a run of no length has none.
+    let (mut on, mut doublings) = (T::zero(), 0_u32);
+    while doublings < MAX_DOUBLINGS && below(reach, run) {
+        let f = reach / run;
         if off_at(f) {
-            return close(on, f);
+            return close(on, f, doublings.saturating_sub(1));
         }
         on = f;
-        f = f + f;
+        reach = reach + reach;
+        doublings += 1;
     }
-    // The span's end, past the last doubling: read like any probe.
+    // The span's end, read like any probe. It is no farther along than the
+    // doubling it stands short of, so the same count closes its run to
+    // a step or less.
     if off_at(T::one()) {
-        return close(on, T::one());
+        return close(on, T::one(), doublings.saturating_sub(1));
     }
     (to, to)
 }
@@ -161,9 +191,11 @@ fn reach_toward<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use geom::Curve3;
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use geom_core::k_stats::{Bracket, Verdict};
+    use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
     use super::super::{OnBoundary, located_stretched};
+    use super::StretchRead;
     use crate::curve_pair::{Hit, Span, SpanEnd};
 
     fn band() -> Band {
@@ -280,5 +312,130 @@ mod rows {
                 esc / sin
             );
         }
+    }
+
+    /// What a run asks, in order, and the questions it leaves undecided:
+    /// along a line that leaves a segment's middle at the sine `sin`, to its
+    /// parameter `to`, by the segment's contact and by the chord from where
+    /// it starts.
+    fn asked<T: geom::StoresFoot>(
+        (sin, cos): (f64, f64),
+        to: f64,
+    ) -> (Vec<Verdict>, Vec<Option<geom_core::Predicate>>) {
+        let line = |dir| {
+            Curve3::line(Point3::origin(), geom::stated_direction(dir))
+                .fixture_at::<T>(geom_core::lift::Embed)
+        };
+        let (line, x) = (line(Vec3::new(cos, sin, 0.0)), line(Vec3::unit_x()));
+        let edge = Span::new(&x, (T::from_f64(-1.0), T::one()));
+        let (at, to) = (T::zero(), T::from_f64(to));
+        let span = Span::new(&line, (at, to));
+        let contact = |q| matches!(edge.contact(q, T::zero(), band()), Ok(None));
+        let chord = |q| super::chord_off(q, Point3::origin(), band());
+        let bracket = Bracket::open();
+        for end in [at, to] {
+            let _ = super::reach_toward(&span, &contact, at, end, band());
+            let _ = super::reach_toward(&span, &chord, at, end, band());
+        }
+        let recorded = bracket.finish();
+        let undecided = recorded.escalations.iter();
+        (
+            recorded.verdicts,
+            undecided.map(|e| e.source.predicate).collect(),
+        )
+    }
+
+    /// **A run asks the same questions at `f64` and at a point
+    /// `Interval`**: spans that leave an edge square and at the sine `3/5`,
+    /// each way, the shortest read off first at its end, and the run of no
+    /// length toward the end the line starts at. Red where the halving asks
+    /// whether the run is wider than the step; where the step is a quarter
+    /// of the escalation, whose fourth probe on a square span stands on the
+    /// threshold; and where a run of no length is divided by.
+    #[test]
+    fn a_run_asks_alike_at_f64_and_at_a_point_interval() {
+        let esc = band().escalate();
+        for slope in [(1.0, 0.0), (0.6, 0.8)] {
+            for to in [0.5, 0.3, -0.7, 1.75 * esc] {
+                let (plain, boxed) = (asked::<f64>(slope, to), asked::<Interval>(slope, to));
+                assert!(
+                    plain
+                        .0
+                        .iter()
+                        .any(|v| v.predicate == StretchRead::Chord.erased()),
+                    "slope {slope:?} to {to:e}: a probe reads the chord"
+                );
+                assert_eq!(
+                    plain, boxed,
+                    "slope {slope:?} to {to:e}: the lanes ask alike"
+                );
+            }
+        }
+    }
+
+    /// **Over a box whose members leave the vertex at different places, the
+    /// stretch's undecided probe stays on the record.** A line starts from
+    /// anywhere within half an escalation of the vertex, so its chord at a
+    /// probe is off at some members and not at others. `within` runs past
+    /// that probe, which is right for the members still on, and a leaf over
+    /// the box must not certify on it. Red where the search drops its
+    /// undecided probes.
+    #[test]
+    fn a_box_whose_members_part_over_the_stretch_escalates() {
+        let esc = band().escalate();
+        let line = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_y()))
+            .fixture_at::<Interval>(geom_core::lift::Embed);
+        let span = Span::new(&line, (Interval::zero(), Interval::one()));
+        let vertex = Point3::new(
+            Interval::zero(),
+            Interval::from_bounds(-0.5 * esc, 0.5 * esc),
+            Interval::zero(),
+        );
+        let chord = |q| super::chord_off(q, vertex, band());
+        let bracket = Bracket::open();
+        let _ = super::reach_toward(&span, &chord, Interval::zero(), Interval::one(), band());
+        let undecided = bracket.finish().escalations;
+        assert!(
+            undecided
+                .iter()
+                .any(|e| e.source.predicate == Some(StretchRead::Chord.erased())),
+            "a probe the members part over is left undecided on the record: {undecided:?}"
+        );
+    }
+
+    /// **And so does an edge's.** A line leaves the middle of an edge at a
+    /// sine that runs from 0.55 to 0.65 over the box, so some probe stands
+    /// off the edge at one member and on it at another. What the probe asks
+    /// is the edge's contact, by [`super::stretch`] itself. Red where that
+    /// contact is asked off the record.
+    #[test]
+    fn a_box_whose_members_part_over_an_edges_stretch_escalates() {
+        let about = |x: f64| match x {
+            0.6 => Interval::from_bounds(0.55, 0.65),
+            x => Interval::from_f64(x),
+        };
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom::stated_direction(Vec3::new(0.8, 0.6, 0.0)).fixture_at(about),
+        });
+        let x = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()))
+            .fixture_at::<Interval>(geom_core::lift::Embed);
+        let (zero, one) = (Interval::zero(), Interval::one());
+        let edges = [(
+            Point3::origin() - Vec3::unit_x(),
+            Span::new(&x, (-one, one)),
+        )];
+        let span = Span::new(&line, (zero, one));
+        let pass = located_stretched(&span, &edges, &[], band());
+        let [meeting] = pass.meetings() else {
+            panic!("one meeting, at the start: {:?}", pass.meetings())
+        };
+        let bracket = Bracket::open();
+        let _ = super::stretch(&span, &edges, &[], meeting, band());
+        let undecided = bracket.finish().escalations;
+        assert!(
+            !undecided.is_empty(),
+            "a probe the members part over is left undecided on the record"
+        );
     }
 }

@@ -10,12 +10,14 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::CompositeRead;
 use core::f64::consts::FRAC_1_SQRT_2;
 
 use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
+use super::test_support_end_window::ground;
 use crate::curve_face::{CrossWhy, OnSpan, cross};
 use crate::curve_pair::{MeetFault, Span};
 use crate::roots::Unsettled;
@@ -24,13 +26,6 @@ const ZERO: f64 = 1e-9;
 
 fn band() -> Band {
     Band::new(ZERO, 10.0 * ZERO).unwrap()
-}
-
-/// The plane `z = 0`.
-fn ground() -> Surface<f64> {
-    Surface::Plane {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-    }
 }
 
 /// A non-rational carrier of `degree` on `knots`, its control points
@@ -477,7 +472,10 @@ fn a_reference_direction_along_the_axis_is_a_degenerate_face() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let got = read(&cubic([-1.0, -0.5, 0.5, 1.0]), &along);
-    assert!(matches!(got, Err(MeetFault::Unsupported { .. })), "{got:?}");
+    assert!(
+        matches!(got, Err(MeetFault::SurfaceUnread { .. })),
+        "{got:?}"
+    );
 }
 
 /// The rising line `z = 2t − 1` as a cubic over `[0, 1]`, at `Interval`,
@@ -532,8 +530,8 @@ fn settled(
 /// candidate.
 #[test]
 fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
-    use geom_core::Bounds as _;
     use geom_core::solved::Unadmitted;
+    use geom_core::test_support::RawEnds as _;
     let point = settled(&rising_family(0.0), 0.5);
     assert!(
         matches!(point, Ok(t) if t.lo() == 0.5 && t.hi() == 0.5),
@@ -544,17 +542,16 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
         matches!(
             off,
             Err(Unadmitted::Off {
-                row: "spline_composite_root_on",
+                row,
                 ..
-            })
-        ),
+            }) if row == CompositeRead::RootOn.erased()),
         "a candidate whose point reads definitely off the plane refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding
     // against a looser band would admit this family.
     let spread = settled(&rising_family(3.0 * ZERO), 0.5);
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some("spline_composite_root_on")),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.erased())),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
     let wide = settled(&rising_family(1e-6), 0.5);

@@ -9,9 +9,9 @@
 # a `pub` door.
 #
 # So the sites that break it today are COUNTED per (kind, file), and a
-# count only falls: the same counter runs on the merge base's tree
+# count only falls: the same counter runs on the base's tree
 # (`GATE_BASE`, lib.sh's `gate_base_tree`) and `census_ratchet.py` reds
-# any (kind, file) above its base count. No table holds them, so the
+# any (kind, file) that rose. No table holds them, so the
 # change that clears a site does nothing else. A file git moved keeps its
 # base count; a file split from another names it in a
 # `// census-origin: OLD_PATH` comment and is summed with it. The one
@@ -75,13 +75,13 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates/topo/src
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   grep '^LINES ' <<<"$report" || true
   local failed=0
   if grep -qE '^RAISED (names|boolean-names|splitting-names)' "$raised"; then
     grep -E '^RAISED (names|boolean-names|splitting-names)' "$raised"
-    gate_error "an engine is named more often than at the merge base (above; engine-leaves.sh --lines FILE lists a file's counted sites) — $RULE. Move the code; do not raise the count. A reader's site rises only where a move row retires it: mark it \`// engine-leaves: row work/<program>/<id>\`. A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`)"
+    gate_error "an engine is named more often than before this change (above; engine-leaves.sh --lines FILE lists a file's counted sites) — $RULE. Move the code; do not raise the count. A reader's site rises only where a move row retires it: mark it \`// engine-leaves: row work/<program>/<id>\`. A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`)"
     failed=1
   fi
   if grep -q '^RAISED refused-binding' "$raised"; then
@@ -102,7 +102,7 @@ gate() {
   [ "$failed" = 0 ] || exit 1
   if grep -q '^CITED ' "$raised"; then
     grep '^CITED ' "$raised"
-    base_note="no unmarked rise above the base $GATE_BASE's; $(grep -c '^CITED ' "$raised") cited rise(s), listed above"
+    base_note="no unmarked rise above $GATE_BASE_READ; $(grep -c '^CITED ' "$raised") cited rise(s), listed above"
   fi
   gate_ok "the engines' doors named at no more sites than the base ($(sed -n 's/^TOTAL //p' <<<"$report") sites in all); counts: $base_note"
 }
@@ -155,6 +155,13 @@ plant_module_through() {
 }
 plant_root_reexport_ambiguous() { append "$1" 'fn a(_: crate::Shared) {}' other.rs; }
 plant_fn_triggers() { append "$1" 'fn a() { union::<u8>(); mk!(); crate::union; }' other.rs; }
+# A decision enum: its name is an item (an engine's, named from outside,
+# is a site), and its variants are nobody's.
+plant_decisions_engine() {
+  append "$1" 'geom_core::decisions! { pub enum Asked { First } }' boolean/gear.rs
+  append "$1" 'fn a() { let _ = Asked::First; }' other.rs
+}
+plant_decisions_variant() { append "$1" 'geom_core::decisions! { pub enum Mine { Op, Inner } } fn a() { let _ = Mine::Op; }' reader.rs; }
 plant_capital_head() { append "$1" 'fn a() { Unknown::union(); }' other.rs; }
 
 plant_root_path_long()   { append "$1" 'use crate::Shared::{A, B}; fn a() { let _ = crate::Shared::A; }' other.rs; }
@@ -236,7 +243,7 @@ gate_selftest() {
   local p n
   for p in plant_glob_through_engine:3 plant_super_glob:2 plant_module_through:4 plant_root_reexport_ambiguous:1 \
       plant_fn_triggers:3 plant_capital_head:1 plant_root_path_long:3 plant_super_to_root:3 plant_topo_path:2 \
-      plant_local_const:2 plant_assoc_type:1; do
+      plant_local_const:2 plant_assoc_type:1 plant_decisions_engine:1; do
     n=${p#*:}
     gate_selftest_case --also "RAISED names-boolean crates/topo/src/other.rs: 0 -> $n" "Move the code" "${p%:*}"
   done
@@ -248,6 +255,7 @@ gate_selftest() {
   gate_selftest_case --also "RAISED crate-visible crates/topo/src/boolean/zip.rs: 0 -> 1" "private to the engine" plant_crate_visible
   gate_selftest_case --also "RAISED crate-visible crates/topo/src/splitting/mod.rs: 0 -> 1" "private to the engine" plant_super_from_mod
   gate_selftest_passes "a site gone, with nothing else edited" plant_site_gone
+  gate_selftest_passes "a decision enum whose variant shares an engine item's name" plant_decisions_variant
   gate_selftest_case --also "RAISED ambiguous Plane: 0 -> 1" "newly declared outside it" plant_ambiguous
   gate_selftest_case "declares a module named boolean" plant_mod_boolean
   gate_selftest_case --also "RAISED names-boolean crates/topo/src/reader.rs: 1 -> 2" "Move the code" add_site
@@ -263,6 +271,8 @@ gate_selftest() {
   gate_selftest_passes "a site moved into a file that names its origin" plant_split_named
   gate_selftest_case --also "RAISED names-boolean crates/topo/src/half.rs: 0 -> 1" "Move the code" plant_split_unnamed
   gate_selftest_case "is not a commit" plant_repo_without_base
+  gate_selftest_main_merge add_site "Move the code" \
+    "RAISED names-boolean crates/topo/src/reader.rs: 2 -> 4" "RAISED names-boolean crates/topo/src/reader.rs: 4 -> 5"
   GATE_BASE='' gate_selftest_passes "a new site with no base to compare (GATE_BASE unset)" add_site
   for p in plant_use_crate_as plant_use_crate_self_as plant_super_self_as plant_extern_self plant_leading_colons \
       plant_rename_item plant_rename_module plant_rename_root plant_rename_in_lib plant_type_alias \

@@ -131,13 +131,9 @@ pub(super) fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
 /// that encloses what `body` does (`body` split where `solid` is not:
 /// a body with a vertex `split_edge` left is not finished, and its mass
 /// properties are not read).
-pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> Got {
+pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &Body<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
-    match mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), tol()),
-        delta,
-        tol(),
-    ) {
+    match mesh::tessellate(body, delta, tol()) {
         Ok(m) => match mesh::validate::check_mesh(&m) {
             Ok(()) => match geometry_enclosing(body, solid, &m, delta) {
                 Ok(()) => Got::Meshed,
@@ -149,10 +145,7 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
             Err(e) => Got::Other(format!("meshed, and check_mesh refuses: {e:?}")),
         },
         Err(E::UnsupportedCurve { edge, note }) if note.contains("C⁰ kink") => {
-            Got::Kink(carrier_of(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-                edge,
-            ))
+            Got::Kink(carrier_of(body, edge))
         }
         Err(E::UnsupportedCurve { note, .. })
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>
@@ -1448,7 +1441,7 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
                             .0,
                         band,
                     ) == Err(geom_brep::props::PropsError::NotIsoRectangle {
-                        what: "props_rim_level",
+                        what: geom_brep::RimRead::Level.key(),
                     })
             })
             .count();
@@ -2157,8 +2150,7 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
 ///   and the mesh is the body's: the cone's certificate is the flat
 ///   triangle's own deviation (`mesh`'s `cert::cert_cone`), where a
 ///   bound over the triangle's chart box refused `CertificateExceeded`
-///   at the finer δ. At `s = 10⁻³` the door answers
-///   `Undecided { cause: None }`: no in-band decision stopped it, so the
+///   at the finer δ. At `s = 10⁻³` the door answers `Undecided`: the
 ///   reading of the outer loop ran past its work bounds or found no
 ///   window with lever arms round the ring's point.
 /// - **A torus outer loop with spirics, which meshes**: the donut less a

@@ -33,17 +33,19 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a curved kind's about its surface's datum. It is
+//!   of its vertices' box, a cylinder's about its anchor's lever, the
+//!   other curved kinds' about their surface's datum. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
-//!   ([`planar_face`]). A curved kind's is read against its surface's
-//!   datum, `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the
-//!   cylinder's axis point re-anchored at the face, the cone's apex, or
-//!   the sphere's or torus's centre: `s_f·K_f` against the chart normal,
-//!   0 for cones (generators through the apex), `radius·Area_f` for
-//!   cylinders and spheres, and an elementary trig form for tori.
+//!   ([`planar_face`]). A cylinder's is read at its anchor: the curvature
+//!   term and the anchor's offset term (`curved::cylinder_shape`). The
+//!   other curved kinds' are read against their surface's datum,
+//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the cone's apex,
+//!   or the sphere's or torus's centre: `s_f·K_f` against the chart
+//!   normal, 0 for cones (generators through the apex), `radius·Area_f`
+//!   for spheres, and an elementary trig form for tori.
 //!   `s_f = ±1` records whether the face's outward normal is the chart
 //!   normal or its negation, recovered from stored boundary data
 //!   (below).
@@ -104,7 +106,7 @@
 //! `pub`, but nothing here routes to it on a refusal.
 //!
 //! **The iso-rectangle premise is ONE named predicate** —
-//! `curved::require_rims_at_extremes` (`props_rim_level`): *every rim
+//! `curved::require_rims_at_extremes` (`RimRead::Level`): *every rim
 //! sits at one of the face's two extreme `v`-levels*. Before S58 it
 //! was re-derived per consumer to three different strengths, and the
 //! rim-group span-sum rule that stood in for it admitted a
@@ -131,7 +133,7 @@
 //! an interval lane sums the whole periods its junctions are nearest, a
 //! closed form reads its loop's total angle at half-turn thresholds. The
 //! sphere's Gauss–Bonnet decides every junction in space
-//! (`props_loop_closed`). The vector area reads the loop-local vertex
+//! (`SphereFaceRead::LoopClosed`). The vector area reads the loop-local vertex
 //! **tags** ([`LoopEdge`]) only to find each vertex's stored point.
 
 mod bracket;
@@ -144,9 +146,18 @@ pub mod spiric;
 pub(crate) mod taylor;
 mod trig;
 
+pub use closure::ChartLoopRead;
+pub use curved::ConeFaceRead;
+pub use curved::CylinderFaceRead;
+pub use curved::FaceRead;
+pub use curved::MeridianRead;
+pub use curved::RimRead;
+pub use curved::SphereFaceRead;
+pub use curved::TorusFaceRead;
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
 use geom_core::{Indeterminate, KERNEL_OR_FILE_DEFECT_ENDING, Point3, Real, SizedPass, Vec3};
+pub use quad::QuadRead;
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
 
@@ -165,6 +176,28 @@ pub use loop_area::{
     vector_area_reads,
 };
 
+/// Whether `predicate` is decided by a face's mass-properties reading:
+/// a name of a family declared in this module or under it.
+#[must_use]
+pub fn decided_by_props(predicate: &str) -> bool {
+    fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
+        D::of_key(predicate).is_some()
+    }
+    [
+        of::<FaceRead>,
+        of::<ChartLoopRead>,
+        of::<RimRead>,
+        of::<MeridianRead>,
+        of::<CylinderFaceRead>,
+        of::<ConeFaceRead>,
+        of::<SphereFaceRead>,
+        of::<TorusFaceRead>,
+        of::<QuadRead>,
+    ]
+    .iter()
+    .any(|decided| decided(predicate))
+}
+
 /// One traversed boundary edge of a face loop: a key-free view of
 /// (carrier, certified `he_plus`-forward parameter interval, traversal
 /// direction within this loop, loop-local endpoint tags). The owning
@@ -181,7 +214,7 @@ pub use loop_area::{
 /// loop that states its points joins an edge to another vertex; and a
 /// cone loop that passes its apex point more than once is measured only
 /// where every pass is at one vertex tag (`curved`'s apex lobes,
-/// `props_cone_apex_vertices`), so a tag lie there admits two cones of
+/// `ConeFaceRead::ApexVertices`), so a tag lie there admits two cones of
 /// material meeting at the apex. Elsewhere closure is decided on the
 /// traversed endpoints, and in a loop stated without points a tag lie
 /// moves no flux (`torus_flux_reads_no_tags`).
@@ -222,6 +255,31 @@ pub struct LoopEdge<T: Real> {
     /// loop stated without them ([`LoopEdge::hand_built`]), whose
     /// vertices are read as its carriers' ends.
     pub vertices: Option<VertexPoints<T>>,
+    /// Where the face's stored lift leaves the edge ([`LiftedEnd`]), on a
+    /// face whose readers take it: a spindle sheet's, where the copy of an
+    /// apex a loop passes is the lift's (`curved`'s apex jumps and tip
+    /// closure). `None` where the flattening read none: a loop stated
+    /// without a body ([`LoopEdge::hand_built`], which states it by
+    /// [`LoopEdge::lifted_at`]), a face of another kind, a half-edge
+    /// that stores no row, or an edge after which the chart image
+    /// dropped a spur whose tip the lift does not name once. A reader
+    /// that needs it refuses an edge without it ([`PropsError::Defect`]).
+    pub lifted: Option<LiftedEnd<T>>,
+}
+
+/// **The face's stored lift at one edge's end**, in its chart's second
+/// coordinate: `v` where the lift leaves the edge, and, where the face's
+/// chart image dropped a spur right after it (a wrap edge walked out to
+/// its tip and back), `v` at that spur's tip. On a spindle sheet an end
+/// at an apex reads `±v*`, and its sign is the copy of the apex the face
+/// reaches there ([`crate::chart_singularity::sheet_apex_copy`]).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct LiftedEnd<T: Real> {
+    /// `v` at the edge's traversal end.
+    pub exit: T,
+    /// `v` at the tip of the one spur the chart image dropped after the
+    /// edge, where it dropped one.
+    pub tip: Option<T>,
 }
 
 /// **A loop's vertex points, each stated once**: the stored point of
@@ -306,6 +364,18 @@ impl<T: Real> LoopEdge<T> {
             start,
             end,
             vertices: None,
+            lifted: None,
+        }
+    }
+
+    /// This edge with the face's stored lift at its end stated
+    /// ([`LiftedEnd`]): what a body's flattening reads, stated by the
+    /// author of a loop built without one.
+    #[must_use]
+    pub fn lifted_at(self, lifted: LiftedEnd<T>) -> Self {
+        Self {
+            lifted: Some(lifted),
+            ..self
         }
     }
 }
@@ -448,7 +518,7 @@ pub enum PropsError {
     ///
     /// **Name-only**, like [`Self::NotOneChartBranch`] and for the
     /// same reason. Where a margin decided the refusal, `what` is that
-    /// decision's predicate name (`props_rim_level`, `props_rim_side`)
+    /// decision's predicate name (`RimRead::Level`, `RimRead::Side`)
     /// and the K stream holds the margin under it; the other arms'
     /// `what` is a structural sentence no margin decided. Either way
     /// this `Decide`-generic lane does not read a margin back as
@@ -472,13 +542,13 @@ pub enum PropsError {
     /// The split is taken at the RAISING site, by the premise the
     /// residual checks ([`PropsCheck::Exact`]), not by a census of
     /// predicate names: the same name is one premise on one surface and
-    /// the other on another — `props_rim_fit` places a circle on a
+    /// the other on another — `RimRead::Fit` places a circle on a
     /// cylinder, cone or sphere, while on a torus it reads the circle as
     /// a coaxial one, so a miss is this variant only where the circle is
     /// coaxial (a Villarceau circle misses it on the surface, and is no
     /// rim). Where one decision cannot tell the two readings apart, the
     /// incidence is decided on the refusing path alone
-    /// (`props_meridian_great` on the sphere), so a face the parse admits
+    /// (`MeridianRead::Great` on the sphere), so a face the parse admits
     /// records the same decisions it did.
     ///
     /// **Name-only**, like [`Self::NotIsoRectangle`] and for the same
@@ -559,9 +629,9 @@ pub enum PropsError {
         what: &'static str,
     },
     /// **A face's holes cover more than its region**: every ring is
-    /// wound against the outer loop (`props_ring_winding` against
-    /// `props_cone_outer_side`), but their areas sum past the outer
-    /// loop's — the face's side (`props_cone_area_side`) is not the
+    /// wound against the outer loop (`FaceRead::RingWinding` against
+    /// `ConeFaceRead::OuterSide`), but their areas sum past the outer
+    /// loop's — the face's side (`ConeFaceRead::AreaSide`) is not the
     /// outer loop's — so the face's area would come out
     /// negative. Holes that overlap each other or leave the region.
     ///
@@ -610,7 +680,7 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     SeamRegionSensesDisagree,
-    /// **A hole is wound the same way as its face** (`props_ring_winding`):
+    /// **A hole is wound the same way as its face** (`FaceRead::RingWinding`):
     /// a ring's signed area has the sign of the face's whole, where a
     /// hole's boundary is traversed opposite to the region it is cut
     /// from. Its area would be ADDED to the face's. Stored data that is
@@ -621,7 +691,7 @@ pub enum PropsError {
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     RingWoundWithFace,
     /// **A loop does not close on its periodic chart**
-    /// (`props_chart_junction_open`): at one junction the edge after
+    /// (`ChartLoopRead::JunctionOpen`): at one junction the edge after
     /// starts definitely farther from where the edge before ends than
     /// the junction's stated slack allows, once whole periods are taken
     /// off. Stored data that is wrong: consecutive edges of a loop meet
@@ -664,7 +734,7 @@ pub enum PropsError {
     ///
     /// **Name-only: the measured overshoot's record is the K
     /// stream, not this payload.** The margin that decided the
-    /// refusal is the `props_meridian_pole` / `props_cone_apex`
+    /// refusal is the `MeridianRead::Pole` / `ConeFaceRead::Apex`
     /// decision, levered to metres, and `k_stats::decide` records it
     /// under that name — so the number that separates "re-author the
     /// part" from "kernel bug" exists, where a diagnosis reads
@@ -700,8 +770,8 @@ pub enum PropsError {
     /// The face's parameter extent is coincident with zero — a
     /// degenerate (zero-area) face, refused rather than integrated.
     ///
-    /// Read precisely: `props_face_extent` decided the extent zero, or
-    /// `props_quad_face_extent` read an area enclosure whose upper bound
+    /// Read precisely: `FaceRead::Extent` decided the extent zero, or
+    /// `QuadRead::FaceExtent` read an area enclosure whose upper bound
     /// is in the band (an enclosure straddling the band escalates there
     /// instead, [`PropsCheck::Extent`]), or the quadrature's convergence
     /// meter, which needs a positive lever, met an area enclosure
@@ -1088,8 +1158,8 @@ pub fn face_anchor<T: Real>(
 /// [`face_anchor`] of a face's loops: each loop's vertices' stored points
 /// ([`anchor_points`]), or, for a loop stated without them, its
 /// carriers' traversal starts.
-pub fn loops_anchor<T: SpanLocate>(loops: &[Vec<LoopEdge<T>>]) -> Option<FaceAnchor<T>> {
-    face_anchor(loops.iter().flat_map(|lp| anchor_points(lp)))
+pub fn loops_anchor<T: SpanLocate, L: AsRef<[LoopEdge<T>]>>(loops: &[L]) -> Option<FaceAnchor<T>> {
+    face_anchor(loops.iter().flat_map(|lp| anchor_points(lp.as_ref())))
 }
 
 /// **The points a loop's anchor is taken over**: one per vertex, the
@@ -1434,7 +1504,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("props_face_extent"),
+                predicate: Some(FaceRead::Extent.key()),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,
@@ -1465,7 +1535,7 @@ mod tests {
                 cause: Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some("props_rim_fit"),
+                    predicate: Some(RimRead::Fit.key()),
                     terminal_sliver: false,
                 },
                 check,
@@ -1524,7 +1594,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("props_face_extent"),
+                predicate: Some(FaceRead::Extent.key()),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,
@@ -1532,22 +1602,22 @@ mod tests {
         vec![
             PropsError::Unimplemented,
             PropsError::NotIsoRectangle {
-                what: "props_rim_level",
+                what: RimRead::Level.key(),
             },
             PropsError::OffSurface {
-                what: "props_rim_fit",
+                what: RimRead::Fit.key(),
             },
             PropsError::SpanUncertified {
-                what: "props_rim_span_winding",
+                what: RimRead::SpanWinding.key(),
             },
             PropsError::Defect {
-                what: "props_meridian_radial",
+                what: MeridianRead::Radial.key(),
             },
             PropsError::SphereLoop {
-                what: "props_sphere_loop_cusp",
+                what: SphereFaceRead::LoopCusp.key(),
             },
             PropsError::ConeLoop {
-                what: "props_cone_loop_vertex",
+                what: ConeFaceRead::LoopVertex.key(),
             },
             PropsError::HolesExceedFace,
             PropsError::SenseContradicted,

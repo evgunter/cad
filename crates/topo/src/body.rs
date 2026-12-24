@@ -286,6 +286,13 @@ pub struct Body<T: Real> {
 }
 
 impl<T: Real> Body<T> {
+    /// **Whether two surface keys name one stored record**: one key, in
+    /// one body. A key names a record of its own body alone, so equal
+    /// keys of two bodies, a clone's included, name two.
+    pub(crate) fn one_surface_record(a: (&Self, SurfaceKey), b: (&Self, SurfaceKey)) -> bool {
+        core::ptr::eq(a.0, b.0) && a.1 == b.1
+    }
+
     /// An empty body: every arena empty.
     pub fn new() -> Self {
         Self {
@@ -1347,6 +1354,21 @@ impl<T: Real> Body<T> {
         }
     }
 
+    /// **The run `h1 → h2` of a loop**: its cycle in `next` order from
+    /// `h1` through `h2`, both held ([`Body::loop_cycle`]). `Err` names the
+    /// half that is lost: `h1` where its cycle does not close, `h2` where
+    /// that cycle does not hold it.
+    pub(crate) fn cycle_run(
+        &self,
+        h1: HalfEdgeKey,
+        h2: HalfEdgeKey,
+    ) -> Result<Vec<HalfEdgeKey>, HalfEdgeKey> {
+        let mut run = self.loop_cycle(h1).ok_or(h1)?;
+        let end = run.iter().position(|&he| he == h2).ok_or(h2)?;
+        run.truncate(end + 1);
+        Ok(run)
+    }
+
     /// [`Body::loop_cycle`] proven to stay in `r#loop`: `None` also
     /// where a member, `he` included, does not claim `r#loop`
     /// ([`Body::claims`]), so a torn `next` that strays into another
@@ -1398,7 +1420,8 @@ impl<T: Real> Body<T> {
     /// half-edge's start along [`Body::loop_cycle`], or a lone-vertex
     /// loop's one vertex. `None` where the loop, or a link on the walk,
     /// does not resolve.
-    pub(crate) fn loop_vertices(&self, r#loop: LoopKey) -> Option<Vec<VertexKey>> {
+    #[must_use]
+    pub fn loop_vertices(&self, r#loop: LoopKey) -> Option<Vec<VertexKey>> {
         match self.loops.get(r#loop)?.boundary {
             crate::entity::LoopBoundary::Cycle { first } => self
                 .loop_cycle(first)?
@@ -1869,7 +1892,7 @@ impl<T: Real> Body<T> {
     /// **A face's loops in one sheet** ([`crate::pcurves::FaceLift`]):
     /// its outer loop's lift as [`Body::loop_lift`] reads it, and each
     /// cycle ring's moved by the one whole number of periods per closed
-    /// channel that puts the ring's first point in the region the outer
+    /// channel that puts one point of the ring in the region the outer
     /// loop's lift bounds, decided at `band` against the outer loop
     /// alone (`crate::pcurves`' ring rule).
     ///

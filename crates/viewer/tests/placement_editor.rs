@@ -310,7 +310,7 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
-    let held_line = viewer::tree::said(&viewer::test_support::mate_line(
+    let held_line = viewer::nodes::said(&viewer::test_support::mate_line(
         &tool,
         0,
         viewer::frame::landed_speaker(session.landed_pair()),
@@ -335,19 +335,19 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
             ..
         }
     ));
-    // The notice says the pick in the panel's words on the frame
-    // before — the copy as the document spoke it when it was picked —
-    // though the document that dropped it no longer holds it.
+    // The notice says the copy as the document spoke it when it was
+    // picked, though the document that dropped it no longer holds it. The
+    // part went from the run with its last copy, so the face is said by
+    // its kind and not in the part's words.
     // The shelf's underside is the start cap of the part's own extrude,
-    // a node the assembly does not hold, picked on the shelf's instance:
-    // words, its tag on hover (G4).
-    let said = "the start cap of a node not in this document, on Instance";
+    // on the shelf's instance: words, its tag on hover (G4).
+    let said = "Instance's copy of the start cap of Extrude";
     assert!(held_line.ends_with(&format!("to: {said}")), "{held_line:?}");
     assert_eq!(
-        viewer::tree::said(
+        viewer::nodes::said(
             &Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval)))).sentence()
         ),
-        format!("the mate 1 to pick ({said}) no longer resolves; the tool dropped it")
+        "the mate 1 to pick (Instance's copy of a face) no longer resolves; the tool dropped it"
     );
     let row = &tool.rows()[0];
     assert_eq!(
@@ -1234,13 +1234,13 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
     let proposal = common::proposed(&session, &tool, asm::seat_choice())
         .expect("an incomplete row holds nothing back");
     assert!(proposal.mates.is_empty(), "the bundle leaves it out");
-    let panel = viewer::tree::said(&viewer::test_support::mate_line(
+    let panel = viewer::nodes::said(&viewer::test_support::mate_line(
         &tool,
         0,
         viewer::frame::landed_speaker(session.landed_pair()),
     ));
     assert!(
-        panel.contains("on Instance") && !panel.contains("post"),
+        panel.contains("on: Instance's copy of ") && !panel.contains("post"),
         "the panel says the node by the landed label: {panel}"
     );
 }
@@ -1541,7 +1541,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
 /// and the panel names it as the pattern**: a pick on member 1 in the
 /// picture, the family picked in the graph, and the Properties'
 /// `edit placement` each open the family's placement, and each says
-/// "editing the pattern …: 2 members, its values read …".
+/// "editing the copies of …: 2 members, its values read …".
 #[test]
 fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
     let tol = Tol::witness();
@@ -1557,7 +1557,7 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
         ),
         (
             "a graph pick on the family",
-            common::tree_picked(doc, pattern).unwrap_or_else(|event| panic!("{event}")),
+            common::graph_picked(doc, pattern).unwrap_or_else(|event| panic!("{event}")),
         ),
         (
             "edit placement",
@@ -1581,7 +1581,7 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
         })
         .collect();
     assert!(
-        prompts[0].starts_with("editing the pattern ")
+        prompts[0].starts_with("editing the pattern of ")
             && prompts[0].contains(": 2 members, its values read "),
         "the panel names it as the pattern: {}",
         prompts[0]
@@ -2017,7 +2017,7 @@ fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
     };
     let line = said(&tool, 0);
     assert_eq!(line, picked, "mate 1 says the faces its picks were");
-    let text = viewer::tree::said(&line);
+    let text = viewer::nodes::said(&line);
     assert!(
         text.starts_with("on: ") && text.contains("; to: ") && !text.contains("as written"),
         "mate 1 says each side's face: {text}"

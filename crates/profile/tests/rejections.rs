@@ -135,7 +135,10 @@ fn near_coincident_vertices_escalate() {
     match err(&p) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 1)));
-            assert_eq!(source.predicate, Some("vertex_separation"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::VertexSeparation.erased())
+            );
         }
         other => panic!("expected escalation, got {other:?}"),
     }
@@ -154,7 +157,10 @@ fn sliver_arc_bulge_escalates() {
     match err(&p) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 0)));
-            assert_eq!(source.predicate, Some("segment_straightness"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::SegmentStraightness.erased())
+            );
         }
         other => panic!("expected escalation, got {other:?}"),
     }
@@ -502,7 +508,7 @@ fn a_run_end_in_band_of_a_carrier_past_its_segment_is_no_contact() {
     match validate_both(&straight_joint_at_start(0.9)) {
         Err(ProfileError::Escalated { site, source, .. }) => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 5), sref(0, 0)));
-            assert_eq!(source.predicate, Some("chord_side"));
+            assert_eq!(source.predicate, Some(profile::Gate::ChordSide.erased()));
         }
         other => panic!("only the joint at Start may escalate, got {other:?}"),
     }
@@ -579,7 +585,7 @@ fn a_loop_returning_to_a_vertex_along_a_straight_continuation_touches() {
 /// `Start`, their far ends stand in band of each other's carrier, and
 /// their projections touch at the shared vertex, so neither the gap nor a
 /// carrier side decides the pair, and `line_line` escalates on
-/// `chord_side`. Their overlap along segment 0 is within the band, so
+/// `profile::Gate::ChordSide`. Their overlap along segment 0 is within the band, so
 /// every point they share is within the band of `Start`, which the
 /// adjacency discount reads, and the pair pass reads no contact. What
 /// escalates is the joint at `Start` (`SegmentPair(5, 0)`), straight
@@ -590,7 +596,7 @@ fn an_adjacent_pair_through_a_joint_straight_within_the_band_escalates_only_at_i
     match validate_both(&straight_joint_at_start(1.8)) {
         Err(ProfileError::Escalated { site, source, .. }) => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 5), sref(0, 0)));
-            assert_eq!(source.predicate, Some("chord_side"));
+            assert_eq!(source.predicate, Some(profile::Gate::ChordSide.erased()));
         }
         other => panic!("only the joint at Start may escalate, got {other:?}"),
     }
@@ -615,9 +621,9 @@ fn short_leg_into_a_corner(h: f64) -> profile::Profile<f64> {
 /// not as a pair.** [`short_leg_into_a_corner`] at `in_band()`, and
 /// re-seamed to start at the leg's far end, so the short leg is the
 /// pair's first segment and the overlap is read along it. On main the
-/// pair escalated on `chord_side`. Its overlap is within the band, so the
+/// pair escalated on `profile::Gate::ChordSide`. Its overlap is within the band, so the
 /// pair pass reads no contact, and the joint at `(0, 0)` escalates on
-/// `path_junction_turn`: the turn levered by the shorter leg is the same
+/// `profile::Gate::PathJunctionTurn`: the turn levered by the shorter leg is the same
 /// in-band displacement the leg's far end stands off segment 0's carrier.
 #[test]
 fn an_adjacent_pair_with_an_in_band_side_escalates_at_its_joint() {
@@ -640,7 +646,11 @@ fn an_adjacent_pair_with_an_in_band_side_escalates_at_its_joint() {
                     EscalationSite::SegmentPair(sref(0, joint.0), sref(0, joint.1)),
                     "{name}"
                 );
-                assert_eq!(source.predicate, Some("path_junction_turn"), "{name}");
+                assert_eq!(
+                    source.predicate,
+                    Some(profile::Gate::PathJunctionTurn.erased()),
+                    "{name}"
+                );
             }
             other => panic!("{name}: only the joint may escalate, got {other:?}"),
         }
@@ -673,7 +683,7 @@ fn a_pair_sharing_no_vertex_still_escalates_on_an_in_band_side() {
     match err(&p) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(1, 0)));
-            assert_eq!(source.predicate, Some("chord_side"));
+            assert_eq!(source.predicate, Some(profile::Gate::ChordSide.erased()));
         }
         other => panic!("the pair across two loops must escalate, got {other:?}"),
     }
@@ -683,7 +693,7 @@ fn a_pair_sharing_no_vertex_still_escalates_on_an_in_band_side() {
 /// the refusal.** `(0,0) (1,0) (1,1) (1.2,0.5) (−0.1,h)`, `h` in band:
 /// the closing leg and segment 0 meet only at `(0, 0)`, read before the
 /// crossing of segments 1 and 3 in pass order. On main the pair
-/// escalated on `chord_side` and the crossing went unread.
+/// escalated on `profile::Gate::ChordSide` and the crossing went unread.
 #[test]
 fn a_crossing_after_an_adjacent_pairs_in_band_side_refuses() {
     let p = profile(vec![chain(&[
@@ -730,7 +740,10 @@ fn an_in_band_line_circle_clearance_escalates_only_where_the_arc_holds_the_graze
     match err(&with_arc(-sagging)) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(0, 3)));
-            assert_eq!(source.predicate, Some("carrier_line_circle"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::CarrierLineCircle.erased())
+            );
         }
         other => panic!("the arc through the graze must escalate, got {other:?}"),
     }
@@ -752,7 +765,7 @@ fn in_band() -> f64 {
 /// The major arc from `(3, 3)` to `(1, 3)` dips to an in-band height
 /// above `y = 0` at `x = 2`; the line along `y = 0` ends at `x = 1`,
 /// about `0.28` m from it. On main the pair pass escalated
-/// `SegmentPair(0, 6)` on `carrier_line_circle`: the arc holds the
+/// `SegmentPair(0, 6)` on `profile::Gate::CarrierLineCircle`: the arc holds the
 /// graze, so the arc's side cannot clear it. The line's side does: the
 /// centre's foot `(2, 0)` is past the line's end, and both its ends are
 /// outside the circle. The loop validates, at `f64` and `Interval`.
@@ -790,7 +803,7 @@ fn half_discs_outside(gap: f64, facing: bool) -> profile::Profile<f64> {
 /// **Arcs on the far sides of an in-band external tangency are no
 /// contact** (the arc×arc row of the item above). The circles' external
 /// clearance is in band, and on main the pass escalated
-/// `SegmentPair((0, 0), (1, 1))` on `carrier_circles_external`, though
+/// `SegmentPair((0, 0), (1, 1))` on `profile::Gate::CarrierCirclesExternal`, though
 /// the arcs stand two metres apart. Each arc excludes its point facing
 /// the other centre, and its ends lie outside the other circle, so the
 /// pair validates, at `f64` and `Interval`.
@@ -826,7 +839,10 @@ fn arcs_facing_an_in_band_external_tangency_escalate() {
     match err(&half_discs_outside(in_band(), true)) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(1, 0), sref(2, 1)));
-            assert_eq!(source.predicate, Some("carrier_circles_external"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::CarrierCirclesExternal.erased())
+            );
         }
         other => panic!("the facing arcs must escalate, got {other:?}"),
     }
@@ -855,7 +871,7 @@ fn half_discs_inside(gap: f64, outer_holds: bool) -> profile::Profile<f64> {
 /// **Arcs away from an in-band internal tangency are no contact** (the
 /// item's arc×arc row, its internal sibling). The internal clearance is
 /// in band, and on main the pass escalated on
-/// `carrier_circles_internal`. Where the big arc holds the tangency,
+/// `profile::Gate::CarrierCirclesInternal`. Where the big arc holds the tangency,
 /// the small arc clears it from inside: it excludes its point farthest
 /// from the big centre, and its ends lie inside the big circle. Where
 /// neither holds it, the big arc clears it from outside. Both validate,
@@ -1010,7 +1026,7 @@ fn legs_stopping_short_either_side_of_a_shallow_crossing_validate() {
 /// within ε of the small arc's carrier beside the crossing the arcs do
 /// not hold, while the arcs themselves cross at the other, 2.7e-3
 /// inside the large arc and 1.3e-3 inside the small one, where the
-/// large arc's compressed `arc_span` reads it in band. Lines join the
+/// large arc's compressed `profile::Gate::ArcSpan` reads it in band. Lines join the
 /// ends: E1₀ → arc1 → E1₁ → E2₁ → arc2 reversed → E2₀ → W → E1₀. The
 /// figure is drawn for ε = 1e-6 and scaled with ε, so every row reads
 /// the same figure.
@@ -1196,13 +1212,31 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
         kind: ContactKind::Crossing,
     };
     for (d, g, (from, sweep), (hi, lo), want) in [
-        (17.0, 0.5, (-0.2, 0.4), (0.2, -0.2), Err("arc_span")),
+        (
+            17.0,
+            0.5,
+            (-0.2, 0.4),
+            (0.2, -0.2),
+            Err(profile::Gate::ArcSpan.erased()),
+        ),
         (17.0, -0.5, (-0.2, 0.4), (0.2, -0.2), Ok(tangent())),
         (17.0, 0.5, (0.1, 0.4), (0.3, 0.05), Ok(crossing())),
         (17.0, 0.5, (-0.3, 0.2), (0.2, -0.2), Ok(touch())),
         (17.0, 0.5, (-0.2, 0.4), (0.3, 0.1), Ok(touch())),
-        (17.0, -0.5, (0.1, 0.4), (0.3, 0.05), Err("circle_side")),
-        (17.0, -0.5, (-0.3, 0.2), (-0.05, -0.25), Err("circle_side")),
+        (
+            17.0,
+            -0.5,
+            (0.1, 0.4),
+            (0.3, 0.05),
+            Err(profile::Gate::CircleSide.erased()),
+        ),
+        (
+            17.0,
+            -0.5,
+            (-0.3, 0.2),
+            (-0.05, -0.25),
+            Err(profile::Gate::CircleSide.erased()),
+        ),
         (34.0, 0.9, (0.05, 0.1), (0.12, 0.08), Ok(touch())),
     ] {
         let (one, two) = near_concentric(d * eps, g * eps);
@@ -1325,10 +1359,30 @@ fn a_compound_joint_escalates_only_where_its_readings_disagree() {
         (0.1, -0.5, smooth, None),
         (0.1, -0.9, smooth, None),
         (0.01, 0.03, smooth, None),
-        (0.5, 0.9, cusp, Some(Err("carrier_circles_chord"))),
-        (0.1, 0.2, cusp, Some(Err("carrier_circles_chord"))),
-        (0.1, 0.9, cusp, Some(Err("carrier_circles_chord"))),
-        (0.01, 0.03, cusp, Some(Err("carrier_circles_chord"))),
+        (
+            0.5,
+            0.9,
+            cusp,
+            Some(Err(profile::Gate::CarrierCirclesChord.erased())),
+        ),
+        (
+            0.1,
+            0.2,
+            cusp,
+            Some(Err(profile::Gate::CarrierCirclesChord.erased())),
+        ),
+        (
+            0.1,
+            0.9,
+            cusp,
+            Some(Err(profile::Gate::CarrierCirclesChord.erased())),
+        ),
+        (
+            0.01,
+            0.03,
+            cusp,
+            Some(Err(profile::Gate::CarrierCirclesChord.erased())),
+        ),
         (0.01, 0.2, cusp, Some(Ok(crossing()))),
     ] {
         let p = joint_loop(near_concentric(d, g * eps), 0.0, sweep);
@@ -1368,10 +1422,10 @@ fn a_tangent_cusps_far_end_draws_its_line() {
         (0.1, Err(Ok(touch.clone()))),
         (0.15, Err(Ok(touch.clone()))),
         (0.2, Err(Ok(touch.clone()))),
-        (0.3, Err(Err("line_span"))),
-        (0.5, Err(Err("line_span"))),
-        (0.7, Err(Err("line_span"))),
-        (1.0, Err(Err("circle_side"))),
+        (0.3, Err(Err(profile::Gate::LineSpan.erased()))),
+        (0.5, Err(Err(profile::Gate::LineSpan.erased()))),
+        (0.7, Err(Err(profile::Gate::LineSpan.erased()))),
+        (1.0, Err(Err(profile::Gate::CircleSide.erased()))),
         (1.3, Ok(())),
         (1.4, Ok(())),
         (1.5, Ok(())),
@@ -1581,7 +1635,10 @@ fn a_cusp_whose_crossing_one_arc_reads_in_band_escalates() {
     match validate_both(&p) {
         Err(ProfileError::Escalated { site, source, .. }) => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(0, 1)));
-            assert_eq!(source.predicate, Some("carrier_circles_chord"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::CarrierCirclesChord.erased())
+            );
         }
         got => panic!("the cusp's crossing should escalate: {got:?}"),
     }
@@ -1592,7 +1649,10 @@ fn near_tangent_hole_escalates_on_the_internal_clearance() {
     match err(&near_tangent_hole(tol().eps())) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(1, 0)));
-            assert_eq!(source.predicate, Some("carrier_circles_internal"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::CarrierCirclesInternal.erased())
+            );
             match source.margin.diagnostic_f64_for_error_text() {
                 ErrorTextReading::Value(m) => {
                     // The clearance is −5ε (up to the cancellation ulp).
@@ -1635,7 +1695,10 @@ fn almost_near_full_arc_escalates_on_diameter_clearance() {
     match err(&p) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 0)));
-            assert_eq!(source.predicate, Some("arc_diameter_clearance"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::ArcDiameterClearance.erased())
+            );
         }
         other => panic!("expected diameter-clearance escalation, got {other:?}"),
     }
@@ -1667,7 +1730,10 @@ fn nan_bulge_poisons_to_a_typed_error() {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 0)));
             assert_eq!(source.margin, MarginDiag::INVALID);
-            assert_eq!(source.predicate, Some("arc_sweep_length"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::ArcSweepLength.erased())
+            );
         }
         other => panic!("expected poison escalation, got {other:?}"),
     }
@@ -1733,7 +1799,7 @@ fn error_display_is_actionable() {
     let e = err(&near_tangent_hole(tol().eps()));
     let msg = e.to_string();
     assert!(
-        format!("{e:?}").contains("carrier_circles_internal"),
+        format!("{e:?}").contains(profile::Gate::CarrierCirclesInternal.key()),
         "{e:?}"
     );
     assert!(msg.contains("ambiguity band"), "{msg}");
@@ -1770,7 +1836,10 @@ fn concentric_circles_of_close_radii_escalate_as_sliver_annulus() {
     ]);
     match err(&p) {
         ProfileError::Escalated { source, .. } => {
-            assert_eq!(source.predicate, Some("carrier_circles_identity"));
+            assert_eq!(
+                source.predicate,
+                Some(profile::Gate::CarrierCirclesIdentity.erased())
+            );
         }
         other => panic!("expected identity escalation, got {other:?}"),
     }
@@ -1814,7 +1883,7 @@ fn a_radius_within_the_band_of_a_carrier_radius_escalates_the_enclosing_gate() {
     match &err {
         PathError::Escalated { source, .. } => assert_eq!(
             source.predicate,
-            Some("fillet_enclosing_carrier"),
+            Some(profile::Gate::FilletEnclosingCarrier.erased()),
             "the escalation must name the gate that could not be classified"
         ),
         other => panic!("expected an escalation, got {other:?}"),
@@ -1854,8 +1923,8 @@ fn half_turn_table(r: f64, off: f64) -> profile::Profile<f64> {
 /// refused as unreadable, not as inconsistent.** The radius is the
 /// power of two whose ulp is at least 4·K·ε at the running ε, so
 /// `f64` rounding at that magnitude is past the escalation band, and
-/// the start sits one ulp off the carrier: `arc_start_on_carrier`
-/// reads a definite difference, and `arc_carrier_resolution` says the
+/// the start sits one ulp off the carrier: `profile::Gate::ArcStartOnCarrier`
+/// reads a definite difference, and `profile::Gate::ArcCarrierResolution` says the
 /// scene cannot read it. The same one-ulp-scale offset (2·K·ε) at
 /// radius 1 is a real inconsistency, the control.
 #[test]

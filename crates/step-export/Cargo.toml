@@ -32,6 +32,11 @@ geom-brep = { path = "../geom-brep" }
 topo = { path = "../topo" }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+bvh = { path = "../bvh", features = ["test-support"] }
+geom-core = { path = "../geom-core", features = ["identity-pass-testing", "sym-profile-testing", "sym-revalue-testing"] }
+dev-externals = { path = "../dev-externals" }
 # The agreement pin of a certificate read by its support (geom-brep's
 # `read-pins-testing`), on in this crate's tests only.
 geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
@@ -58,7 +63,7 @@ sweep = { path = "../sweep", features = ["test-support"] }
 # `topo::test_support::arena_counts`, the kernel's ONE producer of
 # arena lengths, rather than re-walking the arenas beside it. Dev-only,
 # so no shipped build reaches the facade.
-topo = { path = "../topo", features = ["test-support"] }
+topo = { path = "../topo", features = ["test-support", "sweep-testing"] }
 # Float-printer round-trip property tests.
 proptest = { workspace = true }
 # Parse-back oracles (F6 decision: dev-dependencies ONLY — the writer

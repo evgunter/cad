@@ -1,7 +1,7 @@
 //! **A node's status, at the top of the Properties pane** — the one
 //! place a failure is put into words (GUI-DESIGN G6, G4).
 //!
-//! The section reads the node's [`TreeRow`], the same value every
+//! The section reads the node's [`NodeRow`], the same value every
 //! other surface reads its standing from, and draws all of it: the
 //! status and what the value says, a failure's own words, the refusals
 //! they carry, where it stands (`marks::say_unlit` says why a site
@@ -16,16 +16,14 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{
-    AssertionVerdict, Doc, ProfileProgram, RecipeNodeId, Sentence, UnevaluatedReason,
-};
+use pncad::document::{Doc, ProfileProgram, RecipeNodeId, Sentence};
 
 use crate::app::{ViewerBehavior, toned};
 use crate::frame;
+use crate::nodes::{self, NodeRow, Readout, RowStatus};
 use crate::props::Notation;
 use crate::session::{Selection, SessionOp};
 use crate::theme::Theme;
-use crate::tree::{self, Readout, RowStatus, TreeRow};
 
 /// The deepest a line nests.
 ///
@@ -60,7 +58,7 @@ pub(crate) struct StatusClicks {
     /// sentence, the pointer at the node carrying the cause, the node
     /// to repair: a link followed.
     pub(crate) followed: Option<Selection>,
-    /// The offer among the row's [`TreeRow::offers`] whose control was
+    /// The offer among the row's [`NodeRow::offers`] whose control was
     /// clicked.
     pub(crate) offered: Option<crate::widgets::Taken>,
 }
@@ -70,14 +68,14 @@ pub(crate) struct StatusClicks {
 /// beyond that.
 ///
 /// The words are drawn quiet whatever the status: how loud the node
-/// is, is its badge's, read off [`TreeRow::tone`] on the first line.
+/// is, is its badge's, read off [`NodeRow::tone`] on the first line.
 /// Sentences are drawn against `on_screen`
 /// ([`crate::widgets::sentence`]), so a node they name in this document
 /// is a link. `loses` answers what a lead's hover says goes with the editor
 /// open ([`crate::widgets::offer_control`]).
 pub(crate) fn status_ui(
     ui: &mut egui::Ui,
-    row: &TreeRow,
+    row: &NodeRow,
     on_screen: &Doc<ProfileProgram>,
     theme: &Theme,
     notation: Notation,
@@ -95,7 +93,7 @@ pub(crate) fn status_ui(
     let headline = !matches!(row.status, RowStatus::Ok) || row.readout.is_some();
     if headline || standing.is_some() {
         pieces.add(ui, ("headline", String::new()), |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::widgets::row(ui, |ui| {
                 ui.weak(STATUS_LEAD);
                 verdict(ui, row, theme, notation);
                 if let Some(badge) = standing {
@@ -137,28 +135,9 @@ pub(crate) fn status_ui(
     let pointed = pieces.add(ui, ("pointers", String::new()), |ui| {
         pointers(ui, row).map(Selection::Node)
     });
-    match &row.readout {
-        Some(Readout::Asserted(asserted)) => match &asserted.verdict {
-            AssertionVerdict::Unevaluated {
-                reason: reason @ UnevaluatedReason::Indeterminate { .. },
-            } => {
-                // reads-at: at_rest — an assertion's measurement is read at rest
-                let reason = reason.render(pncad::geom_brep::recourse::Reading::AtRest);
-                pieces.add(ui, ("readout", String::new()), |ui| {
-                    crate::widgets::message_toned(ui, reason, theme, frame::Tone::Advisory);
-                });
-            }
-            AssertionVerdict::Holds { .. }
-            | AssertionVerdict::Violated { .. }
-            | AssertionVerdict::Clearance(_) => {}
-        },
-        // A clearance's third state is a sentence with its recourse.
-        Some(Readout::Clearance(cleared)) => {
-            if let Some(sentence) = cleared.sentence() {
-                said(ui, &mut pieces, ("readout", String::new()), 0, &sentence);
-            }
-        }
-        Some(Readout::Value(_) | Readout::Empty(_)) | None => {}
+    // Why a requirement has no answer, with its recourse.
+    if let Some(sentence) = row.requirement().and_then(|held| held.why()) {
+        said(ui, &mut pieces, ("readout", String::new()), 0, &sentence);
     }
     // Each offer on a line and in a block of its own, keyed by what it
     // offers: one arriving ahead of another moves it down, which the
@@ -184,8 +163,8 @@ fn failure_ui(
     pieces: &mut Pieces,
     (failure, carried, site): (
         &pncad::document::Failure,
-        &[crate::tree::CarriedLine],
-        &[crate::tree::SiteSaid],
+        &[crate::nodes::CarriedLine],
+        &[crate::nodes::SiteSaid],
     ),
     on_screen: &Doc<ProfileProgram>,
     theme: &Theme,
@@ -260,10 +239,11 @@ fn labelled_at(
 
 /// What an offer is told apart by: its button's label, or its words.
 fn offer_words(offer: &crate::recourse::Offer) -> String {
-    match offer {
-        crate::recourse::Offer::Unoffered(act) => act.words().to_string(),
-        other => other.label().unwrap_or_default().to_string(),
-    }
+    offer
+        .label()
+        .or(offer.words())
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// **The pieces of a status section**, each drawn as a block of its own
@@ -300,26 +280,18 @@ impl Pieces {
 
 /// **The status line's verdict**: the badge of a node that is not
 /// `Ok`, and on one that is, what its value says — a measure's value,
-/// an assertion's verdict at its own tone and the comparison it
-/// decided, a clearance's equation, answer and detail, or which part of
-/// the value is empty and why.
-fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
+/// where a requirement stands at its own tone with what was asked and
+/// found ([`crate::nodes::Requirement`]), or which part of the value is
+/// empty and why.
+fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) {
     match &row.status {
         RowStatus::Ok => {
             let Some(readout) = &row.readout else {
                 return;
             };
-            if let Readout::Clearance(cleared) = readout {
-                ui.label(cleared.equation(notation));
-            }
-            ui.label(readout_said(readout, row.tone(), theme, notation));
-            let detail = match readout {
-                Readout::Asserted(asserted) => asserted.comparison(notation),
-                Readout::Clearance(cleared) => cleared.detail(notation),
-                Readout::Value(_) | Readout::Empty(_) => None,
-            };
-            if let Some(detail) = detail {
-                ui.label(detail);
+            ui.label(readout_said(row, readout, theme, notation));
+            if let Some(held) = row.requirement() {
+                ui.label(held.said(notation));
             }
         }
         // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
@@ -332,31 +304,30 @@ fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) 
 }
 
 /// **What an `Ok` value's readout says, in a word or a number**: a
-/// measure's value, which part of the value is empty, an assertion's
-/// verdict or a clearance's state in the row's `tone`. The status
-/// line's verdict draws it among the comparison and equation around it;
-/// a recipe graph box draws it alone, an empty value's in short
-/// ([`crate::tree::Emptiness::short`]).
+/// measure's value, which part of the value is empty, or where a
+/// requirement stands ([`crate::nodes::Judged`]) in the row's tone. The
+/// status line's verdict draws it beside what the requirement asked; a
+/// recipe graph box draws it alone, an empty value's in short
+/// ([`crate::nodes::Emptiness::short`]).
 pub(crate) fn readout_said(
+    row: &NodeRow,
     readout: &Readout,
-    tone: frame::Tone,
     theme: &Theme,
     notation: Notation,
 ) -> egui::RichText {
     match readout {
         Readout::Value(value) => egui::RichText::new(value.spelled(notation)),
         Readout::Empty(emptiness) => egui::RichText::new(emptiness.to_string()),
-        Readout::Asserted(asserted) => toned(asserted.verdict.label(), theme, tone),
-        Readout::Clearance(cleared) => toned(cleared.state(), theme, tone),
+        Readout::Asserted(_) | Readout::Clearance(_) => toned(row.status_word(), theme, row.tone()),
     }
 }
 
 /// **The links a row's status points with**: a poisoned node's
 /// pointer at the node carrying the cause, and a failed node's link to
-/// the node its words name to repair ([`TreeRow::repair_at`]). Neither
+/// the node its words name to repair ([`NodeRow::repair_at`]). Neither
 /// says why; both are a click, so the node that does say is one gesture
 /// away. The node a click selects.
-fn pointers(ui: &mut egui::Ui, row: &TreeRow) -> Option<RecipeNodeId> {
+fn pointers(ui: &mut egui::Ui, row: &NodeRow) -> Option<RecipeNodeId> {
     let mut pointed = None;
     // A chain that does not end at a failure has no pointer to draw
     // (`RowStatus::Poisoned::message`).
@@ -369,7 +340,7 @@ fn pointers(ui: &mut egui::Ui, row: &TreeRow) -> Option<RecipeNodeId> {
         pointed = Some(*through);
     }
     if let Some(to) = &row.repair_at
-        && link_line(ui, &tree::link_wording(to))
+        && link_line(ui, &nodes::link_wording(to))
     {
         pointed = Some(to.id());
     }
@@ -401,7 +372,7 @@ fn link_line(ui: &mut egui::Ui, text: &str) -> bool {
 impl ViewerBehavior<'_> {
     /// `node`'s row, where it is one of the frame's failed rows
     /// ([`ViewerBehavior::failed_rows`]).
-    pub(crate) fn failed_row(&self, node: RecipeNodeId) -> Option<&crate::tree::TreeRow> {
+    pub(crate) fn failed_row(&self, node: RecipeNodeId) -> Option<&crate::nodes::NodeRow> {
         self.failed_rows
             .iter()
             .find_map(|(id, row)| (*id == node).then_some(row))
@@ -420,6 +391,7 @@ impl ViewerBehavior<'_> {
             return;
         };
         crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
+        let unlit = crate::marks::requirement_unlit(self.site, node);
         let clicks = status_ui(
             ui,
             &row,
@@ -428,6 +400,19 @@ impl ViewerBehavior<'_> {
             *self.notation,
             &|lead| self.leaving_loses(lead.way()),
         );
+        // Under the status that shows the number it is about.
+        super::hold::block(ui, ("gap note", node), |ui| {
+            if let Some(note) = self.session.gap_note(node) {
+                crate::widgets::message_toned(ui, note, &self.theme, frame::Tone::Advisory);
+            }
+        });
+        // Always a block, empty where there is nothing to say
+        // (`pane::hold`).
+        super::hold::block(ui, ("requirement unlit", node), |ui| {
+            if let Some(unlit) = unlit {
+                crate::widgets::message_toned(ui, unlit, &self.theme, frame::Tone::Advisory);
+            }
+        });
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
         }
@@ -458,6 +443,7 @@ mod tests {
     use pncad::document::{RecipeNodeId, SpokenNode};
 
     use super::{MAX_NESTING, STATUS_LEAD, StatusClicks, nested_indent, status_ui};
+    use crate::nodes::{self, CarriedLine, NodeRow, Readout, RowStatus};
     use crate::pane::INDENT_STEP;
     use crate::pane::headless::{
         Landed, SLACK, assert_under, find, landed, landed_voiced, painted, painted_after_clicking,
@@ -467,7 +453,6 @@ mod tests {
     use crate::session::Selection;
     use crate::test_support::spoken;
     use crate::theme::Theme;
-    use crate::tree::{self, CarriedLine, Readout, RowStatus, TreeRow};
     use crate::widgets::{message, message_floor};
 
     /// A failure line of the length and shape a refusal has, quoting a
@@ -481,7 +466,7 @@ mod tests {
     }
 
     /// `row`'s status section, drawn; what a click in it followed.
-    fn drawn(ui: &mut egui::Ui, row: &TreeRow) -> Option<Selection> {
+    fn drawn(ui: &mut egui::Ui, row: &NodeRow) -> Option<Selection> {
         status_ui(
             ui,
             row,
@@ -564,14 +549,15 @@ mod tests {
     }
 
     /// A mate refused because its placer (node 3) did not derive, as
-    /// `tree::rows` builds its row: `Failed`, with the link.
-    fn placer_refused_row(repair_at: Option<SpokenNode>) -> TreeRow {
-        TreeRow {
+    /// `nodes::rows` builds its row: `Failed`, with the link.
+    fn placer_refused_row(repair_at: Option<SpokenNode>) -> NodeRow {
+        NodeRow {
             id: RecipeNodeId::new(0, test_utils::refusal::tagged(7)),
             spoken: spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(7)),
                 Some("Mate"),
             ),
+            name: "Mate".to_owned(),
             which: None,
             placements: Vec::new(),
             status: RowStatus::Failed {
@@ -582,7 +568,7 @@ mod tests {
                 carried: Vec::new(),
                 site: Vec::new(),
             },
-            repair_at,
+            repair_at: repair_at.map(Into::into),
             readout: None,
             offers: Vec::new(),
             standing: None,
@@ -597,7 +583,7 @@ mod tests {
     #[test]
     fn a_failures_words_changing_move_no_line_under_the_pointer() {
         let carried = "Fillet failed: the carried refusal";
-        let row = |message: &str| TreeRow {
+        let row = |message: &str| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -670,7 +656,7 @@ mod tests {
             ("bracket.pncad", "Fillet failed: the first level"),
             ("boss.pncad", "Shell failed: the second level"),
         ];
-        let row = TreeRow {
+        let row = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -719,7 +705,7 @@ mod tests {
 
     /// What the status of `row` follows once the text `target` is
     /// clicked, through `pane::headless`'s one click drive.
-    fn clicking(row: &TreeRow, target: &str) -> Option<Selection> {
+    fn clicking(row: &NodeRow, target: &str) -> Option<Selection> {
         let clicked = core::cell::RefCell::new(None);
         painted_after_clicking(target, |ui| {
             if let Some(to) = drawn(ui, row) {
@@ -736,7 +722,7 @@ mod tests {
     fn a_failures_link_to_the_node_to_repair_follows_to_it() {
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let row = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
-        let link = tree::link_wording(&spoken(placer, Some("Extrude")));
+        let link = nodes::link_wording(&spoken(placer, Some("Extrude")).into());
         assert_eq!(link, "see Extrude", "the node by its kind (GUI-DESIGN G4)");
         assert_eq!(clicking(&row, &link), Some(Selection::Node(placer)));
         assert_eq!(
@@ -758,7 +744,7 @@ mod tests {
         use core::cell::Cell;
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
-        let long = TreeRow {
+        let long = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -834,7 +820,7 @@ mod tests {
         use core::cell::Cell;
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
-        let long = TreeRow {
+        let long = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -892,13 +878,13 @@ mod tests {
     /// over the real hold as the Properties pane draws the status: six
     /// frames of `before` with the pointer resting on that line, then
     /// `after`.
-    fn line_tops(before: &TreeRow, after: &TreeRow, marker: &str) -> (f32, Vec<f32>) {
+    fn line_tops(before: &NodeRow, after: &NodeRow, marker: &str) -> (f32, Vec<f32>) {
         let (at, then) = line_at(before, after, marker);
         (at.y, then.into_iter().map(|at| at.y).collect())
     }
 
     /// [`line_tops`], with where the text began across too.
-    fn line_at(before: &TreeRow, after: &TreeRow, marker: &str) -> (egui::Pos2, Vec<egui::Pos2>) {
+    fn line_at(before: &NodeRow, after: &NodeRow, marker: &str) -> (egui::Pos2, Vec<egui::Pos2>) {
         use core::cell::Cell;
         let ctx = egui::Context::default();
         ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
@@ -953,7 +939,7 @@ mod tests {
     /// line moves under the pointer.
     #[test]
     fn a_site_entry_arriving_ahead_moves_no_site_line_under_the_pointer() {
-        let said = |lines: &[&str]| TreeRow {
+        let said = |lines: &[&str]| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -962,7 +948,7 @@ mod tests {
                 carried: Vec::new(),
                 site: lines
                     .iter()
-                    .map(|line| tree::SiteSaid {
+                    .map(|line| nodes::SiteSaid {
                         line: (*line).into(),
                         unlit: None,
                     })
@@ -986,7 +972,7 @@ mod tests {
     /// pointer moves nothing.
     #[test]
     fn a_site_entry_arriving_after_moves_no_site_line_under_the_pointer() {
-        let said = |lines: &[&str]| TreeRow {
+        let said = |lines: &[&str]| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -995,7 +981,7 @@ mod tests {
                 carried: Vec::new(),
                 site: lines
                     .iter()
-                    .map(|line| tree::SiteSaid {
+                    .map(|line| nodes::SiteSaid {
                         line: (*line).into(),
                         unlit: None,
                     })
@@ -1022,7 +1008,7 @@ mod tests {
     /// if it moves under the pointer.
     #[test]
     fn a_carried_level_arriving_ahead_moves_no_carried_line_under_the_pointer() {
-        let said = |levels: &[(&str, &str)]| TreeRow {
+        let said = |levels: &[(&str, &str)]| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -1057,7 +1043,7 @@ mod tests {
     /// lights nothing, with the pointer on entry 1.
     #[test]
     fn an_unlit_note_arriving_above_moves_no_site_line_under_the_pointer() {
-        let said = |unlit: Option<&'static str>| TreeRow {
+        let said = |unlit: Option<&'static str>| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -1065,11 +1051,11 @@ mod tests {
                 )),
                 carried: Vec::new(),
                 site: vec![
-                    tree::SiteSaid {
+                    nodes::SiteSaid {
                         line: "a face cited first".into(),
                         unlit,
                     },
-                    tree::SiteSaid {
+                    nodes::SiteSaid {
                         line: "the edge the pointer rests on".into(),
                         unlit: None,
                     },
@@ -1090,7 +1076,7 @@ mod tests {
 
     /// **A failure's offer arriving ahead of a standing's offer under
     /// the pointer.** A row's offers are its failure's, then its
-    /// instance's standing's (`TreeRow::offers`), drawn as one wrapped
+    /// instance's standing's (`NodeRow::offers`), drawn as one wrapped
     /// line in one block. The pointer rests on a behind instance's
     /// **Accept updated version**; a run lands in which the instance
     /// fails, and the failure's own offer is drawn first. Red if the
@@ -1101,12 +1087,12 @@ mod tests {
         use crate::session::SessionOp;
         let accept = "Accept updated version";
         let standing_offer = Offer::commit(accept, SessionOp::Undo);
-        let before = TreeRow {
+        let before = NodeRow {
             offers: vec![standing_offer.clone()],
             standing: Some(crate::parts::Standing::Behind),
             ..instance_row()
         };
-        let after = TreeRow {
+        let after = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -1168,8 +1154,8 @@ mod tests {
     #[test]
     fn a_poisoned_nodes_pointer_follows_to_the_node_it_names() {
         let through = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
-        let pointer = tree::downstream_wording(&spoken(through, Some("Fillet")));
-        let row = TreeRow {
+        let pointer = nodes::downstream_wording("Fillet");
+        let row = NodeRow {
             status: RowStatus::Poisoned {
                 through,
                 message: Some(pointer.clone()),
@@ -1183,7 +1169,7 @@ mod tests {
     /// section at all.
     #[test]
     fn a_healthy_node_with_nothing_to_say_draws_nothing() {
-        let row = TreeRow {
+        let row = NodeRow {
             status: RowStatus::Ok,
             ..placer_refused_row(None)
         };
@@ -1200,17 +1186,17 @@ mod tests {
 
     /// `row`'s status section, drawn in the default notation; what a
     /// click in it asked for.
-    fn status_drawn(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme) -> StatusClicks {
+    fn status_drawn(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme) -> StatusClicks {
         status_ui(ui, row, &screen(), theme, Notation::DEFAULT, &|_| None)
     }
 
     /// [`status_drawn`], its answer dropped.
-    fn status_shown(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme) {
+    fn status_shown(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme) {
         status_drawn(ui, row, theme);
     }
 
     /// [`status_drawn`], read in `notation`.
-    fn status_drawn_in(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
+    fn status_drawn_in(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) {
         status_ui(ui, row, &screen(), theme, notation, &|_| None);
     }
 
@@ -1233,7 +1219,7 @@ mod tests {
     }
 
     /// **A box's height, measured three ways over its two caps**, as
-    /// `tree::rows` builds the rows off a real evaluation: a
+    /// `nodes::rows` builds the rows off a real evaluation: a
     /// `distance`, which has a value; a distance read at the profile,
     /// which holds no face, so its node fails; and the right angle
     /// between a cap and a side. And assertions: the height, measured a
@@ -1397,8 +1383,8 @@ mod tests {
             self.evaluation.usable(id).ok().map(|value| &value.payload)
         }
 
-        fn row(&self, id: RecipeNodeId) -> TreeRow {
-            tree::rows(
+        fn row(&self, id: RecipeNodeId) -> NodeRow {
+            nodes::rows(
                 &self.doc,
                 Some(&self.evaluation),
                 &crate::parts::PartFiles::Unscanned,
@@ -1420,22 +1406,10 @@ mod tests {
         }
     }
 
-    /// The kernel's word for the state of `id`'s verdict.
-    fn state_of(fixture: &MeasureFixture, id: RecipeNodeId) -> &'static str {
-        verdict_of(fixture, id).label()
-    }
-
-    /// `measured` and `bound` — the chrome's spelling, written out —
-    /// with the kernel's relation for the side assertion `id` records.
-    fn compared(fixture: &MeasureFixture, id: RecipeNodeId, measured: &str, bound: &str) -> String {
-        match fixture.doc.node(id) {
-            Some(pncad::document::Node::Assertion(editor_core::Claim::Value {
-                relation, ..
-            })) => {
-                format!("{measured} {} {bound}", relation.symbol())
-            }
-            other => panic!("the premise: {id:?} is an assertion: {other:?}"),
-        }
+    /// What the status line says of a requirement on `what`, at
+    /// `measured` and `bound` as the chrome spells them.
+    fn compared(what: &str, relation: &str, bound: &str, measured: &str) -> String {
+        format!("asked {what} {relation} {bound}, measured {measured}")
     }
 
     /// **A measure with a value paints it on its status line**, in the
@@ -1482,17 +1456,18 @@ mod tests {
     /// badge: the row is `Ok`.
     ///
     /// Red if `verdict` stops drawing `Readout::Empty`, draws it off the
-    /// status line, or re-spells `tree::Emptiness`'s phrase.
+    /// status line, or re-spells `nodes::Emptiness`'s phrase.
     #[test]
     fn an_empty_value_paints_its_phrase_on_its_status_line() {
         use pncad::select::SplitHalf;
 
-        let row = |readout| TreeRow {
+        let row = |readout| NodeRow {
             id: RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
             spoken: spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
                 Some("Split"),
             ),
+            name: "Split".to_owned(),
             which: None,
             placements: Vec::new(),
             status: RowStatus::Ok,
@@ -1502,17 +1477,17 @@ mod tests {
             standing: None,
         };
         for (emptiness, phrase) in [
-            (tree::Emptiness::Whole, "empty"),
+            (nodes::Emptiness::Whole, "empty"),
             (
-                tree::Emptiness::Because(tree::EmptyWhy::NothingShared),
+                nodes::Emptiness::Because(nodes::EmptyWhy::NothingShared),
                 "empty: its operands share no material",
             ),
             (
-                tree::Emptiness::Because(tree::EmptyWhy::AllRemoved { several: false }),
+                nodes::Emptiness::Because(nodes::EmptyWhy::AllRemoved { several: false }),
                 "empty: the tool removes all of it",
             ),
-            (tree::Emptiness::Half(SplitHalf::Above), "above half empty"),
-            (tree::Emptiness::Half(SplitHalf::Below), "below half empty"),
+            (nodes::Emptiness::Half(SplitHalf::Above), "above half empty"),
+            (nodes::Emptiness::Half(SplitHalf::Below), "below half empty"),
         ] {
             let painted = landed(|ui| status_shown(ui, &row(emptiness), &Theme::DEFAULT));
             beside_the_lead(&painted, find(&painted, phrase));
@@ -1551,15 +1526,16 @@ mod tests {
             panic!("a clearance row reads as its equation: {:?}", row.readout);
         };
         let equation = cleared.equation(Notation::DEFAULT);
+        let asked = format!("asked {equation}");
         let (painted, voices) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
             status_drawn(ui, &row, theme);
         });
         let line = find(&painted, &reason);
-        assert_under(find(&painted, "Refused"), line);
+        assert_under(find(&painted, "undecided"), line);
         assert_eq!(line.ink, Some(voices.weak), "said quietly");
         assert_eq!(
             texts(&painted),
-            vec![STATUS_LEAD, equation.as_str(), "Refused", reason.as_str(),],
+            vec![STATUS_LEAD, "undecided", asked.as_str(), reason.as_str(),],
             "the status's line, then the sentence under it"
         );
         assert!(
@@ -1585,20 +1561,19 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "FAILED".to_owned(),
-                crate::tree::said(&failure.line)
+                crate::nodes::said(&failure.line)
             ],
             "the status: the badge and the words"
         );
     }
 
     /// **An assertion that holds paints its verdict and both numbers on
-    /// its status line**: the kernel's word, quietly, then the
-    /// comparison in the measure's notation with the kernel's relation
-    /// between.
+    /// its status line**: the word for it, quietly, then what was asked
+    /// and what was measured, in the measure's notation.
     ///
     /// Red if `verdict` stops drawing `Readout::Asserted`, draws it off
     /// the status line, draws a holding verdict loud, or if
-    /// `Asserted::comparison` drops a number or the relation.
+    /// `Requirement::said` drops a number or the relation.
     #[test]
     fn an_assertion_that_holds_paints_its_verdict_and_both_numbers() {
         let fixture = measure_fixture();
@@ -1612,11 +1587,8 @@ mod tests {
         let (painted, voices) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
             status_shown(ui, &fixture.row(fixture.holds), theme)
         });
-        let state = find(&painted, state_of(&fixture, fixture.holds));
-        let comparison = find(
-            &painted,
-            &compared(&fixture, fixture.holds, "0.0125 m", "0.01 m"),
-        );
+        let state = find(&painted, "holds");
+        let comparison = find(&painted, &compared("distance", "≥", "0.01 m", "0.0125 m"));
         for beside in [state, comparison] {
             beside_the_lead(&painted, beside);
         }
@@ -1636,12 +1608,12 @@ mod tests {
     /// **A violated assertion's verdict is drawn loud**, beside both
     /// numbers.
     ///
-    /// Red if `Asserted::tone` reads a violated verdict as advisory, or
+    /// Red if `Judged::tone` reads a broken requirement as advisory, or
     /// if the numbers are dropped from a violated row.
     #[test]
     fn a_violated_assertion_paints_its_verdict_loud_beside_both_numbers() {
         let fixture = measure_fixture();
-        let state = state_of(&fixture, fixture.violated);
+        let state = "broken";
         assert!(
             matches!(
                 verdict_of(&fixture, fixture.violated),
@@ -1657,27 +1629,27 @@ mod tests {
             vec![
                 STATUS_LEAD,
                 state,
-                &compared(&fixture, fixture.violated, "0.0125 m", "0.02 m"),
+                &compared("distance", "≥", "0.02 m", "0.0125 m"),
             ],
         );
         assert_eq!(find(&painted, state).ink, Some(voices.actionable));
     }
 
-    /// **A certified clearance row paints its equation, then its
-    /// answer**: a violated requirement's state loud and the pair that
-    /// violates it beside it, or the material its seats share, a passing
-    /// one quiet, an owed one
-    /// `certifying…` — and no refusal line under any of them.
+    /// **A certified clearance row paints where it stands, then what was
+    /// asked and what was found**: a broken requirement's word loud and
+    /// the pair that breaks it beside it, or the material its seats
+    /// share, a passing one quiet, an owed one `pending` — and no
+    /// refusal line under any of them.
     ///
     /// Red if `verdict` drops the equation or the pair's distance, or
-    /// `Cleared::tone` reads a violation as advisory.
+    /// `Judged::tone` reads a broken requirement as advisory.
     #[test]
     fn a_certified_clearance_row_paints_its_equation_and_its_answer() {
+        use nodes::{Bound, Certified, Cleared};
         use pncad::analysis::{BuriedPoint, ClearanceEvidence, ClearanceOutcome, PairOfPoints};
         use pncad::document::ClearanceBounds;
-        use tree::{Bound, Certified, Cleared};
         let id = RecipeNodeId::new(0, test_utils::refusal::tagged(9));
-        let row = |answer| TreeRow {
+        let row = |answer| NodeRow {
             readout: Some(Readout::Clearance(Cleared {
                 a: "\"left\" (0009)".to_owned(),
                 b: "\"right\" (000a)".to_owned(),
@@ -1711,28 +1683,23 @@ mod tests {
             },
         )));
         let equation = "clearance(\"left\" (0009), \"right\" (000a)) ≥ 0.02 m";
-        for (answer, state, detail, loud) in [
-            (
-                violated,
-                "Violated",
-                Some("a violating pair 0.01 m apart"),
-                true,
-            ),
+        for (answer, state, found, loud) in [
+            (violated, "broken", ", found a pair 0.01 m apart", true),
             (
                 buried,
-                "Violated",
-                Some("the two share material, 0 apart"),
+                "broken",
+                ", found the two sharing material, 0 apart",
                 true,
             ),
             (
                 Certified::Answered(ClearanceOutcome::Holds),
-                "Holds",
-                None,
+                "holds",
+                "",
                 false,
             ),
-            (Certified::Certifying, tree::CERTIFYING, None, false),
+            (Certified::Certifying, "pending", "", false),
         ] {
-            let row = TreeRow {
+            let row = NodeRow {
                 id,
                 status: RowStatus::Ok,
                 ..row(answer)
@@ -1740,13 +1707,8 @@ mod tests {
             let (painted, voices) =
                 landed_voiced(&Theme::DEFAULT, |ui, theme| status_shown(ui, &row, theme));
             let texts = texts(&painted);
-            assert_eq!(&texts[1..3], &[equation, state], "{state}");
-            assert_eq!(texts.get(3).copied(), detail, "{state}: {texts:?}");
-            assert_eq!(
-                texts.len(),
-                3 + usize::from(detail.is_some()),
-                "{state}: {texts:?}"
-            );
+            let said = format!("asked {equation}{found}");
+            assert_eq!(texts, vec![STATUS_LEAD, state, said.as_str()], "{state}");
             let ink = find(&painted, state).ink;
             if loud {
                 assert_eq!(ink, Some(voices.actionable), "{state} is drawn loud");
@@ -1760,7 +1722,7 @@ mod tests {
     /// dimension**, and its relation is the one it records.
     ///
     /// Red if `asserted` spells a verdict's numbers in any dimension
-    /// but its measure's, or `comparison` any relation but the one recorded.
+    /// but its measure's, or `asked` any relation but the one recorded.
     #[test]
     fn an_assertion_over_an_angle_paints_both_numbers_in_its_angle_unit() {
         let fixture = measure_fixture();
@@ -1772,7 +1734,7 @@ mod tests {
                 Notation::CANONICAL,
             );
         });
-        let comparison = compared(&fixture, fixture.angle_holds, "1.571 rad", "2 rad");
+        let comparison = compared("angle", "≤", "2 rad", "1.571 rad");
         assert!(
             drawn.contains(&comparison),
             "`{comparison}` among {drawn:?}"
@@ -1788,7 +1750,7 @@ mod tests {
             status_shown(ui, &fixture.row(fixture.equal_holds), &Theme::DEFAULT);
         });
         assert!(
-            drawn.contains(&"0.0125 m = 0.0125 m".to_owned()),
+            drawn.contains(&compared("distance", "=", "0.0125 m", "0.0125 m")),
             "`=` among {drawn:?}"
         );
     }
@@ -1839,7 +1801,7 @@ mod tests {
                 drawn.iter().any(|text| text == height),
                 "the measure reads {height}: {drawn:?}"
             );
-            let comparison = compared(&fixture, fixture.holds, height, bound);
+            let comparison = compared("distance", "≥", bound, height);
             assert!(
                 drawn.contains(&comparison),
                 "the assertion reads `{comparison}`: {drawn:?}"
@@ -1853,7 +1815,8 @@ mod tests {
     }
 
     /// **An indeterminate assertion paints the kernel's reason in its
-    /// status, byte for byte**, quietly, and no numbers.
+    /// status, byte for byte**, quietly, under what was asked, and no
+    /// measured number.
     ///
     /// Red if the status drops the reason, re-spells it, or draws it
     /// loud.
@@ -1868,16 +1831,18 @@ mod tests {
             } => reason.render(pncad::geom_brep::recourse::Reading::AtRest),
             other => panic!("the premise: a margin of 2ε is in the sliver band: {other:?}"),
         };
-        let state = state_of(&fixture, fixture.indeterminate);
         let row = fixture.row(fixture.indeterminate);
         let (painted, voices) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
             status_drawn(ui, &row, theme);
         });
-        assert_eq!(texts(&painted), vec![STATUS_LEAD, state, reason.as_str()],);
+        let shown = texts(&painted);
+        assert_eq!(shown[..2], [STATUS_LEAD, "undecided"], "{shown:?}");
+        assert!(shown[2].starts_with("asked distance "), "{shown:?}");
+        assert_eq!(shown[3..], [reason.as_str()], "{shown:?}");
         let line = find(&painted, &reason);
-        assert_under(find(&painted, state), line);
+        assert_under(find(&painted, "undecided"), line);
         assert_eq!(line.ink, Some(voices.weak), "said quietly");
-        assert_eq!(find(&painted, state).ink, Some(voices.weak));
+        assert_eq!(find(&painted, "undecided").ink, Some(voices.weak));
     }
 
     /// **An assertion over a failed measure is poisoned**: the badge
@@ -1902,14 +1867,15 @@ mod tests {
         );
     }
 
-    /// An instance row, as `tree::rows` builds one.
-    fn instance_row() -> TreeRow {
-        TreeRow {
+    /// An instance row, as `nodes::rows` builds one.
+    fn instance_row() -> NodeRow {
+        NodeRow {
             id: RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
             spoken: spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
                 Some("Instance"),
             ),
+            name: "InstantiatePart".to_owned(),
             which: Some(crate::test_support::PART_FILE.to_owned()),
             placements: Vec::new(),
             status: RowStatus::Ok,
@@ -1924,8 +1890,8 @@ mod tests {
     /// answers that offer's operation**; an act with no door here is its
     /// words alone.
     ///
-    /// The rows are assembled here with the fields `tree::rows` and
-    /// `DocSession::tree_rows` fill: an instance drawn from the version it
+    /// The rows are assembled here with the fields `nodes::rows` and
+    /// `DocSession::node_rows` fill: an instance drawn from the version it
     /// pins while its file holds another, with its standing and the accept
     /// `recourse::standing_offers` reads off it; the same instance current;
     /// and an instance its part's tolerance refuses, with the words that
@@ -1954,7 +1920,7 @@ mod tests {
         let label = format!("Accept updated version of {PART_FILE}, at every instance of it");
         let label = label.as_str();
         let accept = SessionOp::AcceptPartVersion { id: doc_ref.id };
-        let row = TreeRow {
+        let row = NodeRow {
             offers: vec![Offer::commit(label, accept.clone())],
             standing: Some(Standing::Behind),
             ..instance_row()
@@ -1978,7 +1944,7 @@ mod tests {
         assert_eq!(clicked.into_inner(), Some(Taken::Op(accept)));
         assert_eq!(followed, None, "the control selects nothing");
 
-        let current = TreeRow {
+        let current = NodeRow {
             standing: Some(Standing::Current),
             ..instance_row()
         };
@@ -1991,7 +1957,7 @@ mod tests {
             "a current reference says nothing of its standing: {drawn}"
         );
 
-        let words = TreeRow {
+        let words = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -2032,7 +1998,7 @@ mod tests {
             ("bracket.pncad", "Fillet failed: the first level"),
             ("boss.pncad", "Shell failed: the second level"),
         ];
-        let failed = TreeRow {
+        let failed = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -2044,7 +2010,7 @@ mod tests {
                         line: line.into(),
                     })
                     .to_vec(),
-                site: vec![tree::SiteSaid {
+                site: vec![nodes::SiteSaid {
                     line: SITE.into(),
                     unlit: Some(crate::marks::Unlit::NotDrawn.words()),
                 }],
@@ -2054,7 +2020,7 @@ mod tests {
             )],
             ..placer_refused_row(Some(repair.clone()))
         };
-        let link = tree::link_wording(&repair);
+        let link = nodes::link_wording(&repair.into());
         let words = [
             FAILURE,
             carried[0].0,

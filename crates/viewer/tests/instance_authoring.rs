@@ -20,14 +20,14 @@ use crate::common;
 use std::path::{Path, PathBuf};
 
 use common::asm;
-use pncad::document::{Doc, DocumentId, Node, NodeResult, RecipeNodeId, SlotId};
+use pncad::document::{Doc, DocumentId, Node, NodeStanding, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
+use viewer::nodes::{self, RowStatus};
 use viewer::parts::{PartChooser, PartEntry, Reach, Standing, StoreRead};
 use viewer::recourse::Offer;
 use viewer::session::{DocSession, Refusal, SessionOp};
-use viewer::tree::{self, RowStatus};
 
 /// A session over a NEW empty document, saved into the bench's
 /// directory — which is what gives it a resolver, and therefore a
@@ -117,9 +117,9 @@ fn an_assembly_authored_into_a_directory_of_parts_round_trips() {
     // The instances evaluate: the references resolve through the
     // directory rule, with no faults on any row.
     assert!(
-        !tree::has_faults(&session.tree_rows()),
+        !nodes::has_faults(&session.node_rows()),
         "the authored instances resolve: {:?}",
-        session.tree_rows()
+        session.node_rows()
     );
 
     // The three shipped GUI-4 tools this door exists to feed, on an
@@ -198,7 +198,7 @@ fn an_assembly_authored_into_a_directory_of_parts_round_trips() {
          values"
     );
     session.pump();
-    assert!(!tree::has_faults(&session.tree_rows()));
+    assert!(!nodes::has_faults(&session.node_rows()));
     // The same mate again joins the post's bundle, which the seat
     // already fixes: the door refuses it typed, overconstrained,
     // measuring nothing, and the document is as it was. A mate beyond
@@ -221,7 +221,7 @@ fn an_assembly_authored_into_a_directory_of_parts_round_trips() {
     }
     session.pump();
     probe(&mut session);
-    assert!(!tree::has_faults(&session.tree_rows()));
+    assert!(!nodes::has_faults(&session.node_rows()));
     // What the assembly makes: its two copies — the post, mated into
     // the world, is a world copy now, and the door adds it to the slot.
     assert_eq!(
@@ -239,9 +239,9 @@ fn an_assembly_authored_into_a_directory_of_parts_round_trips() {
     reopened.pump();
 
     assert!(
-        !tree::has_faults(&reopened.tree_rows()),
+        !nodes::has_faults(&reopened.node_rows()),
         "the reloaded assembly evaluates: {:?}",
-        reopened.tree_rows()
+        reopened.node_rows()
     );
     assert!(
         reopened.product_fault().is_none(),
@@ -430,9 +430,9 @@ fn an_unreadable_sibling_is_its_own_row_in_the_scans_own_words() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     assert!(
-        !tree::has_faults(&session.tree_rows()),
+        !nodes::has_faults(&session.node_rows()),
         "the instance resolves past the file: {:?}",
-        session.tree_rows()
+        session.node_rows()
     );
 }
 
@@ -452,9 +452,9 @@ fn two_instances_of_one_part_insert_and_evaluate() {
         "one part, two instances, one reference value"
     );
     assert!(
-        !tree::has_faults(&session.tree_rows()),
+        !nodes::has_faults(&session.node_rows()),
         "both resolve: {:?}",
-        session.tree_rows()
+        session.node_rows()
     );
 }
 
@@ -701,13 +701,13 @@ fn record_another_epsilon(bench: &asm::Bench) {
 
 /// Open `path` fresh and answer the instance row's FAILED badge
 /// message, having first checked it is the evaluation's own payload
-/// rendering rather than a sentence the tree composed.
+/// rendering rather than a sentence the graph composed.
 fn failed_badge(path: &Path, node: RecipeNodeId, tol: Tol) -> String {
     let mut session = DocSession::inline(Doc::empty_derived("gauth3-badge-boot", tol), tol);
     let opened = session.perform(SessionOp::Open(path.to_path_buf()));
     assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
     session.pump();
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     let row = common::row_of(&rows, node);
     let message = match &row.status {
         RowStatus::Failed { failure, .. } => failure.line.to_string(),
@@ -715,7 +715,9 @@ fn failed_badge(path: &Path, node: RecipeNodeId, tol: Tol) -> String {
     };
     assert_eq!(row.status.badge(), "FAILED");
     let evaluation = session.evaluation().expect("a result landed");
-    let Some(NodeResult::Failed(error)) = evaluation.result(node) else {
+    let (Err(NodeStanding::Failed { .. }), Some(error)) =
+        (evaluation.usable(node), evaluation.node_error(node))
+    else {
         panic!("the evaluation should report the instance as failed");
     };
     assert_eq!(
@@ -809,7 +811,7 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     );
     back.pump();
     assert_eq!(
-        common::status_of(&back.tree_rows(), instance),
+        common::status_of(&back.node_rows(), instance),
         RowStatus::Ok,
         "the part's file put back in the store's directory resolves"
     );
@@ -847,7 +849,7 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
         .0;
     let mut session = DocSession::inline(held.doc().clone(), tol);
     session.pump();
-    let none = match &common::status_of(&session.tree_rows(), instance) {
+    let none = match &common::status_of(&session.node_rows(), instance) {
         RowStatus::Failed { failure, .. } => failure.line.to_string(),
         other => panic!("an instance with no file fails, got {other:?}"),
     };
@@ -864,7 +866,7 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     );
     session.pump();
     assert_eq!(
-        common::status_of(&session.tree_rows(), instance),
+        common::status_of(&session.node_rows(), instance),
         RowStatus::Ok,
         "saved beside its parts, the assembly evaluates over their store"
     );
@@ -902,8 +904,8 @@ fn bench_with_the_post_moved(tag: &str, tol: Tol) -> (asm::Bench, DocSession) {
 }
 
 /// The row `node` draws on.
-fn row_of(session: &DocSession, node: RecipeNodeId) -> tree::TreeRow {
-    common::row_of(&session.tree_rows(), node).clone()
+fn row_of(session: &DocSession, node: RecipeNodeId) -> nodes::NodeRow {
+    common::row_of(&session.node_rows(), node).clone()
 }
 
 /// **Offer → accept → one undo**, on the real session over the bench's
@@ -972,15 +974,18 @@ fn an_unheld_instance_offers_the_accept_and_accepting_is_one_undo() {
     assert_eq!(session.history().len(), steps + 1, "as one action");
     // Until the accept's own run lands, the rows are the old run's, and
     // an offer read off them would be the edit just made, offered again.
-    let unlanded = session.tree_rows();
+    let unlanded = session.node_rows();
     assert_eq!(row_of(&session, bench.post_a).status.badge(), "FAILED");
     assert!(
         unlanded.iter().all(|row| row.offers.is_empty()),
         "no offer stands while the accept's run is outstanding: {unlanded:?}"
     );
     session.pump();
-    let rows = session.tree_rows();
-    assert!(!tree::has_faults(&rows), "the posts now evaluate: {rows:?}");
+    let rows = session.node_rows();
+    assert!(
+        !nodes::has_faults(&rows),
+        "the posts now evaluate: {rows:?}"
+    );
     assert!(
         rows.iter().all(|row| row.offers.is_empty()),
         "and nothing offers any more"
@@ -1033,7 +1038,7 @@ fn accepting_with_no_newer_version_or_no_file_says_the_kernels_refusal() {
     let bench = asm::bench("auth15-current", tol);
     let mut session = asm::open_bench(&bench, tol);
     assert!(
-        session.tree_rows().iter().all(|row| row.offers.is_empty()),
+        session.node_rows().iter().all(|row| row.offers.is_empty()),
         "a resolving assembly offers nothing"
     );
     let kernel = said(&mut session, &bench);
@@ -1103,8 +1108,11 @@ fn the_accept_reads_the_committed_document_before_its_run_lands() {
     assert_eq!(session.history().len(), steps + 1, "as one action");
 
     session.pump();
-    let rows = session.tree_rows();
-    assert!(!tree::has_faults(&rows), "the assembly evaluates: {rows:?}");
+    let rows = session.node_rows();
+    assert!(
+        !nodes::has_faults(&rows),
+        "the assembly evaluates: {rows:?}"
+    );
 
     let undone = session.perform(SessionOp::Undo);
     assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
@@ -1129,9 +1137,9 @@ fn a_part_re_saved_while_open_is_offered_at_the_re_read_and_stays_drawn() {
     let mut session = asm::open_bench(&bench, tol);
     let posts = [bench.post_a, bench.post_b];
     let quiet = |session: &DocSession, when: &str| {
-        let rows = session.tree_rows();
+        let rows = session.node_rows();
         assert!(
-            !tree::has_faults(&rows),
+            !nodes::has_faults(&rows),
             "{when}: every instance draws: {rows:?}"
         );
         for post in posts {
@@ -1225,7 +1233,7 @@ fn standings(session: &DocSession, posts: &[RecipeNodeId]) -> Vec<Option<Standin
         .iter()
         .map(|&post| {
             let row = row_of(session, post);
-            if tree::own_error(post, evaluation).is_some_and(|error| error.kind.fails_on_its_pin())
+            if nodes::own_error(post, evaluation).is_some_and(|error| error.kind.fails_on_its_pin())
             {
                 assert_eq!(
                     row.standing,
@@ -1293,7 +1301,10 @@ fn an_outside_save_under_deleted_instances_is_offered_when_their_undo_lands() {
     let accepted = session.perform(SessionOp::AcceptPartVersion { id: bench.post.id });
     assert!(accepted.refusal.is_none(), "{:?}", accepted.refusal);
     session.pump();
-    assert!(!tree::has_faults(&session.tree_rows()), "the posts resolve");
+    assert!(
+        !nodes::has_faults(&session.node_rows()),
+        "the posts resolve"
+    );
     assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
 }
 
@@ -1370,7 +1381,7 @@ fn an_instance_added_after_an_outside_save_pins_the_files_version() {
             "onto the file's version"
         );
     }
-    assert!(!tree::has_faults(&session.tree_rows()));
+    assert!(!nodes::has_faults(&session.node_rows()));
     assert_eq!(standings(&session, &posts), [Some(Standing::Current); 3]);
 }
 
@@ -1398,7 +1409,10 @@ fn an_accept_after_a_second_outside_save_moves_onto_the_files_version() {
             "onto the file's version"
         );
     }
-    assert!(!tree::has_faults(&session.tree_rows()), "the posts resolve");
+    assert!(
+        !nodes::has_faults(&session.node_rows()),
+        "the posts resolve"
+    );
     assert_eq!(standings(&session, &posts), [Some(Standing::Current); 2]);
 }
 
@@ -1730,7 +1744,7 @@ fn an_instances_part_row_names_its_file_and_is_no_link() {
     let instance = common::instance_in(&mut session, bench.post.id);
     let files = session.part_files();
     let doc = session.committed_doc();
-    let reads = viewer::relations::relations(doc, &doc.read_index(), instance, files).reads;
+    let reads = viewer::relations::relations(doc, doc.read_index(), instance, files).reads;
     let part = reads
         .iter()
         .find(|row| row.seat == viewer::relations::Seat::Part)
@@ -1783,7 +1797,7 @@ fn an_instances_own_copy_side_links_nowhere_either_way() {
     let [shelf] = owners[..] else {
         panic!("one instance reads its own copy: {owners:?}")
     };
-    let related = relations(doc, &index, shelf, session.part_files());
+    let related = relations(doc, index, shelf, session.part_files());
     assert!(
         related.reads.iter().any(|row| row
             .entries

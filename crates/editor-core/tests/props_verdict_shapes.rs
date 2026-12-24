@@ -36,8 +36,8 @@ use std::sync::Arc;
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, NodeResult, ProfileDoc, RecipeNodeId, VerdictFlip,
-    VerdictVector, diff_verdicts, evaluate,
+    CancelToken, EvalOptions, Evaluation, ProfileDoc, RecipeNodeId, evaluate, resolve::VerdictFlip,
+    resolve::VerdictVector, resolve::diff_verdicts,
 };
 use fixture::on_frame;
 use geom_core::k_stats::{Role, Verdict};
@@ -90,9 +90,9 @@ fn pair(a_log: Vec<Verdict>, b_log: Vec<Verdict>) -> (Evaluation<f64>, Evaluatio
     let (mut b, other) = run();
     assert_eq!(node, other, "one document, one node id");
     for (ev, log) in [(&mut a, a_log), (&mut b, b_log)] {
-        match ev.nodes.get_mut(&node) {
-            Some(NodeResult::Ok(value)) => value.verdicts = Arc::new(log),
-            _ => panic!("the profile node built"),
+        match ev.value_mut(node) {
+            Some(value) => value.verdicts = Arc::new(log),
+            None => panic!("the profile node built"),
         }
     }
     (a, b)
@@ -159,15 +159,15 @@ fn checks_trading_signs_name_no_flip_and_move_the_vector_key() {
     let (a, b) = pair(
         vec![
             v("side_of", Sign::Negative),
-            c("dihedral_sign", Sign::Positive),
-            c("dihedral_sign", Sign::Positive),
+            c(geom_brep::WedgeRead::Sign.key(), Sign::Positive),
+            c(geom_brep::WedgeRead::Sign.key(), Sign::Positive),
             v("orientation", Sign::Positive),
         ],
         vec![
             v("side_of", Sign::Negative),
-            c("dihedral_sign", Sign::Negative),
+            c(geom_brep::WedgeRead::Sign.key(), Sign::Negative),
             v("orientation", Sign::Positive),
-            c("dihedral_sign", Sign::Negative),
+            c(geom_brep::WedgeRead::Sign.key(), Sign::Negative),
         ],
     );
     assert_silent_engine_moved_key(&a, &b);
@@ -249,10 +249,8 @@ fn marked(
 ) -> (Evaluation<f64>, Evaluation<f64>) {
     let (mut a, mut b) = pair(a_log, b_log);
     for (ev, marks) in [(&mut a, a_marks), (&mut b, b_marks)] {
-        for result in ev.nodes.values_mut() {
-            if let NodeResult::Ok(value) = result
-                && !value.verdicts.is_empty()
-            {
+        for (_, value) in ev.values_mut() {
+            if !value.verdicts.is_empty() {
                 value.marks = Arc::new(marks.clone());
             }
         }
@@ -264,7 +262,7 @@ fn marked(
 /// only after the same candidates.
 #[test]
 fn a_turn_after_other_candidates_is_no_flip() {
-    let log = |sign| vec![v("plane_eq_parallel", sign)];
+    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel.key(), sign)];
     let (a, b) = marked(
         (log(Sign::Zero), vec![mark(0, Some(0)), mark(0, None)]),
         (log(Sign::Positive), vec![mark(0, None)]),
@@ -277,7 +275,7 @@ fn a_turn_after_other_candidates_is_no_flip() {
     assert_eq!(
         named(&a, &b),
         VerdictFlip {
-            predicate: "plane_eq_parallel",
+            predicate: geom_brep::PlaneEqRead::Parallel.key(),
             from: Sign::Zero,
             to: Sign::Positive,
         },
@@ -290,7 +288,7 @@ fn a_turn_after_other_candidates_is_no_flip() {
 /// differ only among checks: the turn is still named.
 #[test]
 fn a_check_scoped_query_parts_nothing() {
-    let log = |sign| vec![v("plane_eq_parallel", sign)];
+    let log = |sign| vec![v(geom_brep::PlaneEqRead::Parallel.key(), sign)];
     let check_mark = |item| geom_core::k_stats::Mark {
         role: Role::Check,
         ..mark(0, item)
@@ -302,7 +300,7 @@ fn a_check_scoped_query_parts_nothing() {
     assert_eq!(
         named(&a, &b),
         VerdictFlip {
-            predicate: "plane_eq_parallel",
+            predicate: geom_brep::PlaneEqRead::Parallel.key(),
             from: Sign::Zero,
             to: Sign::Positive,
         },

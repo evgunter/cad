@@ -84,6 +84,10 @@ const SLABS: [(f64, Height); 5] = [
 /// door's bands in any placement.
 const LEAN: f64 = 0.9;
 
+/// How far a distance between two of a placed slab's faces may lie from the
+/// closed form, in metres: some ulps of a coordinate a hundred units out.
+const ROUNDING: f64 = 1e-13;
+
 /// A slab's placement.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Pose {
@@ -119,9 +123,6 @@ struct Row {
     at_the_band: [(Pose, Reads); 5],
     /// A slab past the band: its placements. Each is embedded.
     past_it: [Pose; 5],
-    /// The loose pairs that stop on their cuts, showing no bracket
-    /// ([`Slab::loose`]), as measured: `(ε, width, which pair)`.
-    spent: &'static [(f64, f64, usize)],
 }
 
 const AT_F64: Row = Row {
@@ -139,7 +140,6 @@ const AT_F64: Row = Row {
         Pose::OffGrid,
         Pose::Mirrored,
     ],
-    spent: &[],
 };
 
 /// At `Interval` the enclosures straddle the band's edge in every
@@ -159,7 +159,6 @@ const AT_INTERVAL: Row = Row {
         Pose::OffGrid,
         Pose::Mirrored,
     ],
-    spent: &[(1e-9, 1.1, 0), (1e-6, 1.002, 0), (1e-6, 1.1, 1)],
 };
 
 impl Row {
@@ -264,14 +263,17 @@ struct Slab {
     caps: [FaceKey; 2],
     /// The long wall at `y = 0`.
     front: FaceKey,
-    /// **The two pairs the part ask refuses on a loose bound**: a cap and
-    /// the end wall whose far edge has its feet outside it. The lean puts
-    /// them `0.9ε` out, so the edge stands `√(K² + 0.81)·ε` from the cap
-    /// ([`loose_distance`]). That is too near the trim for the feet to be
-    /// placed off the cap, and in a generic orientation the cells do not
-    /// read the slant gap either, whether the body was moved or not (the row
-    /// `a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned`).
-    loose: [[FaceKey; 2]; 2],
+    /// `h·Kε`: how far the caps stand apart, and the front wall's far edge
+    /// from the top cap.
+    apart: f64,
+    /// **The two pairs parted by their slant alone**: a cap and the end
+    /// wall whose far edge has its feet outside it. The lean puts them
+    /// `0.9ε` out, so the edge stands `√(K² + 0.81)·ε` from the cap, 0.4%
+    /// past the band, where its height over the cap's plane is the band to
+    /// rounding. The feet are too near the trim to be placed off the cap, so
+    /// the cells part the pair, reading the edge as it runs: a turned edge's
+    /// box is as thick as it is long.
+    slant: [[FaceKey; 2]; 2],
     links: Links,
 }
 
@@ -309,7 +311,7 @@ impl Slab {
                 });
             far.clone().count() == 2 && far.into_iter().all(|p| p.x < least || p.x > most)
         };
-        let loose = caps.map(|cap| {
+        let slant = caps.map(|cap| {
             let mut out = ends.into_iter().filter(|&end| feet_outside(cap, end));
             let end = out.next().expect("an end wall leans out past each cap");
             assert!(out.next().is_none(), "and one alone");
@@ -318,7 +320,8 @@ impl Slab {
         Self {
             caps,
             front,
-            loose,
+            apart: slab.1.in_bands() * edge,
+            slant,
             links,
         }
     }
@@ -335,14 +338,34 @@ fn names(a: FaceKey, b: FaceKey, pair: [FaceKey; 2]) -> bool {
     [a, b] == pair || [b, a] == pair
 }
 
-/// How the verdict reads, where it is one a whole slab is measured at.
+/// How the verdict reads, where it is one a whole slab is measured at. A
+/// bracket is one where both its ends are the closed-form distance
+/// ([`Slab::apart`]), to [`ROUNDING`]; any other reads as nothing.
 fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
     let (a, b, how) = match verdict {
         Embedding::Embedded => return Some(Reads::Embedded),
         Embedding::Refused(EngineRefusal::Sliver { a, b, near, .. }) if near.is_some() => {
             (*a, *b, Reads::Sliver)
         }
-        Embedding::Refused(EngineRefusal::BandGap { a, b, near, .. }) if near.is_some() => {
+        Embedding::Refused(
+            EngineRefusal::BandGap {
+                a,
+                b,
+                near: Some(_),
+                separation: (low, high),
+                ..
+            }
+            | EngineRefusal::BracketBudget {
+                a,
+                b,
+                near: Some(_),
+                separation: (low, high),
+                ..
+            },
+        ) if [low, high]
+            .iter()
+            .all(|end| (*end - slab.apart).abs() <= ROUNDING) =>
+        {
             (*a, *b, Reads::BandGap)
         }
         _ => return None,
@@ -353,7 +376,7 @@ fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
 /// **A verdict a slab may read in any placement at any `ε` row**:
 /// embedded, or, at the band's edge, a distance read at the band between
 /// two faces that stand `Kε` apart: the caps, or the front wall and the top
-/// cap. A budget spent is no such reading, and off the edge nothing is.
+/// cap. The walk's budget spent is no such reading, and off the edge nothing is.
 fn may_read(slab: &Slab, height: Height, verdict: &Embedding) -> bool {
     match verdict {
         Embedding::Embedded => true,
@@ -411,79 +434,33 @@ fn hold(got: &[Reading<'_>], row: &Row) {
     }
 }
 
-/// How far each loose pair stands apart, in metres ([`Slab::loose`]).
-fn loose_distance() -> f64 {
-    let tol = Tol::witness();
-    (tol.k().powi(2) + LEAN.powi(2)).sqrt() * tol.eps()
-}
-
-/// What a pair asked alone shows of the bound that refuses it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Shows {
-    /// Its bracket holds a distance past the band: the low end is under the
-    /// band's edge, the high end at the pair's true distance.
-    Loose,
-    /// It stopped on its cuts and shows no bracket.
-    Spent,
-}
-
-/// What `verdict`, `pair`'s own, shows; `None` for anything else, a bracket
-/// about the band's edge itself among them. The high end is a distance
-/// found, so never under the true one: past half way from the band's edge
-/// to [`loose_distance`], it is not a pair's at the edge.
-fn shows(pair: [FaceKey; 2], verdict: &Embedding) -> Option<Shows> {
-    let tol = Tol::witness();
-    let edge = tol.k() * tol.eps();
-    match verdict {
-        Embedding::Refused(EngineRefusal::BandGap {
-            a,
-            b,
-            separation: (low, high),
-            near: Some(_),
-            ..
-        }) if names(*a, *b, pair) && *low < edge && *high > 0.5 * (edge + loose_distance()) => {
-            Some(Shows::Loose)
-        }
-        Embedding::Refused(EngineRefusal::Budget {
-            stop: CellBudget::RunCuts { .. },
-            a,
-            b,
-        }) if names(*a, *b, pair) => Some(Shows::Spent),
-        _ => None,
-    }
-}
-
-/// **The loose pairs of each mirrored slab at the band's edge**, asked
-/// alone: `(width, which pair, the pair, its verdict)`. Each is refused with
-/// its bracket's high end at the distance it stands, past the band. The ones
-/// that spend their cuts show no bracket and are pinned as that
-/// ([`Row::spent`]): never counted as loose. **Red here with `Embedded` is
-/// the bound tightened: re-pin it so.**
-fn the_loose_pairs(got: &[(f64, usize, [FaceKey; 2], Embedding)], row: &Row) {
-    assert_eq!(got.len(), 6, "two pairs of each slab at the band's edge");
-    let eps = Tol::witness().eps();
-    for (width, which, pair, verdict) in got {
-        let want = if row.spent.contains(&(eps, *width, *which)) {
-            Shows::Spent
-        } else {
-            Shows::Loose
-        };
-        assert_eq!(
-            shows(*pair, verdict),
-            Some(want),
-            "loose pair {which} of the slab {width} wide reads {verdict:?}"
+/// **The slant pairs of each slab at the band's edge, moved in a generic
+/// pose ([`Pose::Turned`], [`Pose::Mirrored`]) and asked alone, are
+/// embedded** ([`Slab::slant`]): `(width, pose, which pair, its verdict)`.
+/// Red where a straight edge is read as its box: the pair then stalls with
+/// its low end at the edge's height, or spends its cuts.
+fn the_slant_pairs(got: &[(f64, Pose, usize, Embedding)]) {
+    assert_eq!(
+        got.len(),
+        12,
+        "two pairs of each slab at the band's edge, in two poses"
+    );
+    for (width, pose, which, verdict) in got {
+        assert!(
+            matches!(verdict, Embedding::Embedded),
+            "slant pair {which} of the slab {width} wide, {pose:?}, reads {verdict:?}"
         );
     }
 }
 
-/// Each slab in each of `$row`'s placements at `$t`, held; and the loose
+/// Each slab in each of `$row`'s placements at `$t`, held; and the slant
 /// pairs.
 macro_rules! every_pose {
     ($t:ty, $c:expr, $row:expr) => {{
         let row: &Row = $row;
         let slabs = SLABS.map(|slab| (slab, Slab::of(slab)));
         let mut got = Vec::new();
-        let mut loose = Vec::new();
+        let mut slant = Vec::new();
         for (slab, faces) in &slabs {
             for pose in row.poses(slab.1) {
                 let body = placed!($t, $c, (slab.0, slab.1), pose)
@@ -495,15 +472,15 @@ macro_rules! every_pose {
                     pose,
                     verdict: asked!(body, body.faces().map(|(key, _)| key)),
                 });
-                if slab.1 == Height::AtTheBand && pose == Pose::Mirrored {
-                    for (which, pair) in faces.loose.into_iter().enumerate() {
-                        loose.push((slab.0, which, pair, asked!(body, pair)));
+                if slab.1 == Height::AtTheBand && [Pose::Turned, Pose::Mirrored].contains(&pose) {
+                    for (which, pair) in faces.slant.into_iter().enumerate() {
+                        slant.push((slab.0, pose, which, asked!(body, pair)));
                     }
                 }
             }
         }
         hold(&got, row);
-        the_loose_pairs(&loose, row);
+        the_slant_pairs(&slant);
     }};
 }
 
@@ -528,9 +505,8 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval() {
 
 /// **A slab at the band's edge extruded in the turned frame reads as the
 /// one turned after it is finished**: the front wall and the top cap refuse
-/// at the band's edge, and each loose pair refuses past it, though nothing
-/// moved the body. So the loose bound follows the orientation, not the
-/// motion. At `ε = 1e-12` the extrude door refuses this height, rounded
+/// at the band's edge, and each slant pair is embedded, though nothing moved
+/// the body. At `ε = 1e-12` the extrude door refuses this height, rounded
 /// under the band.
 #[test]
 fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
@@ -548,14 +524,9 @@ fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
     assert_eq!(links!(body), faces.links, "a face keeps its key");
     let verdict = asked!(body, faces.front_and_top());
     assert_eq!(reads(&faces, &verdict), Some(Reads::BandGap), "{verdict:?}");
-    assert_eq!(
-        shows(faces.front_and_top(), &verdict),
-        None,
-        "a pair at the band's edge is not loose: {verdict:?}"
-    );
-    for pair in faces.loose {
+    for pair in faces.slant {
         let verdict = asked!(body, pair);
-        assert_eq!(shows(pair, &verdict), Some(Shows::Loose), "{verdict:?}");
+        assert!(matches!(verdict, Embedding::Embedded), "{verdict:?}");
     }
 }
 
@@ -566,7 +537,7 @@ fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
 fn a_refusal_is_admitted_only_at_the_bands_edge() {
     let gap = |[a, b]: [FaceKey; 2]| {
         Embedding::Refused(EngineRefusal::BandGap {
-            predicate: "self_intersection_gap",
+            predicate: topo::ClearanceRead::SelfGap.key(),
             a,
             b,
             separation: (0.0, 1.0),
@@ -590,7 +561,7 @@ fn a_refusal_is_admitted_only_at_the_bands_edge() {
             });
             assert!(!may_read(&faces, slab.1, &spent), "{slab:?}, a budget");
         }
-        for pair in faces.loose {
+        for pair in faces.slant {
             assert!(!may_read(&faces, slab.1, &gap(pair)), "{slab:?}, an end");
         }
     }

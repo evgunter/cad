@@ -64,7 +64,7 @@ impl RangeTarget {
     pub(super) fn unit(&self, doc: &Doc<ProfileProgram>, notation: Notation) -> Option<UnitDef> {
         match self {
             Self::Slot { node, slot } => props::rendering_unit(
-                slot.expr_dimension(),
+                props::slot_dimension(doc, *node, *slot),
                 props::slot_unit(doc, *node, *slot),
                 notation,
             ),
@@ -120,7 +120,10 @@ impl RangeReading {
     /// **The reading's lines**, each a sentence on its own, with the
     /// document's nodes and variables said as `doc` speaks them.
     pub fn lines(&self, doc: &Doc<ProfileProgram>) -> Vec<String> {
-        self.said_lines(doc).iter().map(crate::tree::said).collect()
+        self.said_lines(doc)
+            .iter()
+            .map(crate::nodes::said)
+            .collect()
     }
 
     /// [`Self::lines`] as sentences, each node and variable a mention
@@ -408,6 +411,20 @@ struct Reason<'a> {
 
 impl Say for Reason<'_> {
     fn say(&self, out: &mut Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        /// The node a search stopped on, and what keeps it unsettled.
+        fn deciding(
+            out: &mut Sentence,
+            by: Speaker<'_>,
+            Deciding { node, unsettled }: &Deciding,
+        ) -> core::fmt::Result {
+            out.node(by.node(*node))?;
+            match unsettled {
+                Unsettled::Undecided => out.write_str(" does not settle"),
+                Unsettled::Failed { cause, .. } => {
+                    pncad::document::say!(out, " fails (", cause, ")")
+                }
+            }
+        }
         match self.reason {
             Unproven::Unfinished { replays } => write!(out, "stopped after {replays} replays"),
             Unproven::Stalled { width } => write!(
@@ -462,36 +479,29 @@ impl Say for Reason<'_> {
                 RefusalReason::Infeasible => {
                     out.write_str("the solver may have no solution over part of this ground")
                 }
-                RefusalReason::Budget {
-                    kind: BudgetKind::Depth { max_depth },
-                    ..
-                } => write!(
-                    out,
-                    "the search halved this side as finely as it may ({max_depth} halvings)"
-                ),
-                RefusalReason::Budget {
-                    kind: BudgetKind::Leaves { max_leaves },
-                    ..
-                } => {
-                    write!(out, "the search spent its {max_leaves} leaves")
-                }
-                RefusalReason::Budget {
-                    kind: BudgetKind::Resolution,
-                    ..
-                } => out.write_str("the ground is as narrow as the number grid allows"),
-                RefusalReason::ReadsNoVariable(Deciding { node, unsettled }) => {
-                    out.node(by.node(*node))?;
-                    match unsettled {
-                        Unsettled::Undecided => {
-                            out.write_str(" does not settle, and does not read this field")
-                        }
-                        Unsettled::Failed { cause, .. } => pncad::document::say!(
+                RefusalReason::Budget { kind, stopped_on } => {
+                    match kind {
+                        BudgetKind::Depth { max_depth } => write!(
                             out,
-                            " fails (",
-                            cause,
-                            "), and does not read this field"
+                            "the search halved this side as finely as it may ({max_depth} \
+                             halvings)"
                         ),
-                    }
+                        BudgetKind::Leaves { max_leaves } => {
+                            write!(out, "the search spent its {max_leaves} leaves")
+                        }
+                        BudgetKind::Resolution => {
+                            out.write_str("the ground is as narrow as the number grid allows")
+                        }
+                    }?;
+                    let Some(stopped_on) = stopped_on else {
+                        return Ok(());
+                    };
+                    out.write_str(", and ")?;
+                    deciding(out, by, stopped_on)
+                }
+                RefusalReason::ReadsNoVariable(stopped_on) => {
+                    deciding(out, by, stopped_on)?;
+                    out.write_str(", and does not read this field")
                 }
             },
         }
@@ -549,6 +559,7 @@ mod tests {
     fn every_line_of_a_reading_is_said_in_its_words() {
         let (doc, a, b) = named();
         let node = RecipeNodeId::new(7, 0);
+        let called = editor_core::sentence!(Speaker::of(&doc).node(node)).to_string();
         let said = |said: Said| {
             spoken_by(
                 &Line {
@@ -616,8 +627,10 @@ mod tests {
                     }),
                     more_time_helps: false,
                 },
-                "above: not decided past 3 mm: the ground is as narrow as the number grid \
-                 allows; more time will not help",
+                &format!(
+                    "above: not decided past 3 mm: the ground is as narrow as the number grid \
+                     allows, and {called} does not settle; more time will not help"
+                ),
             ),
             (
                 Said::BuildsDifferently(Side::Above, 0.0035),
@@ -707,6 +720,7 @@ mod tests {
     fn every_unproven_arm_is_said_in_plain_words() {
         let doc: Doc<ProfileProgram> = Doc::empty_derived("reasons", Tol::witness());
         let node = RecipeNodeId::new(7, 0);
+        let called = editor_core::sentence!(Speaker::of(&doc).node(node)).to_string();
         let said = |reason: Unproven| {
             spoken_by(
                 &Reason {
@@ -718,11 +732,11 @@ mod tests {
             .to_string()
         };
         let flip = editor_core::drive::FlipEvidence::new(
-            editor_core::Turn::Verdict {
+            editor_core::drive::Turn::Verdict {
                 node,
                 role: geom_core::k_stats::Role::Choice,
-                flip: editor_core::VerdictFlip {
-                    predicate: "segment_gap",
+                flip: editor_core::resolve::VerdictFlip {
+                    predicate: profile::Gate::SegmentGap.erased(),
                     from: geom_core::Sign::Negative,
                     to: geom_core::Sign::Positive,
                 },
@@ -730,15 +744,15 @@ mod tests {
             Vec::new(),
             std::collections::BTreeMap::new(),
         );
-        let fork = editor_core::WitnessBifurcation {
-            kind: editor_core::BifurcationKind::FoldProximity,
-            margin: editor_core::BranchMarginEvidence {
+        let fork = editor_core::witness::WitnessBifurcation {
+            kind: editor_core::witness::BifurcationKind::FoldProximity,
+            margin: editor_core::witness::BranchMarginEvidence {
                 margin: 0.0,
                 band_zero: 0.0,
                 band_escalate: 0.0,
             },
             implicated: Vec::new(),
-            witness_age: editor_core::WitnessAge {
+            witness_age: editor_core::witness::WitnessAge {
                 solved_under: Vec::new(),
                 at_solve: Vec::new(),
             },
@@ -754,7 +768,7 @@ mod tests {
             ),
             (
                 Unproven::Floor(RefusalReason::SliverTerminal {
-                    predicate: "segment_gap",
+                    predicate: profile::Gate::SegmentGap.erased(),
                 }),
                 "a decision here sits within tolerance of its boundary",
             ),
@@ -780,7 +794,10 @@ mod tests {
                         unsettled: Unsettled::Undecided,
                     }),
                 }),
-                "the search halved this side as finely as it may (32 halvings)",
+                &format!(
+                    "the search halved this side as finely as it may (32 halvings), and {called} \
+                     does not settle"
+                ),
             ),
             (
                 Unproven::Floor(RefusalReason::Budget {
@@ -791,13 +808,29 @@ mod tests {
             ),
             (
                 Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Leaves { max_leaves: 9 },
+                    stopped_on: Some(Deciding {
+                        node,
+                        unsettled: Unsettled::Failed {
+                            class: NodeErrorClass::Extrude,
+                            cause: "a sliver".into(),
+                        },
+                    }),
+                }),
+                &format!("the search spent its 9 leaves, and {called} fails (a sliver)"),
+            ),
+            (
+                Unproven::Floor(RefusalReason::Budget {
                     kind: BudgetKind::Resolution,
                     stopped_on: Some(Deciding {
                         node,
                         unsettled: Unsettled::Undecided,
                     }),
                 }),
-                "the ground is as narrow as the number grid allows",
+                &format!(
+                    "the ground is as narrow as the number grid allows, and {called} does not \
+                     settle"
+                ),
             ),
         ] {
             assert_eq!(said(reason), words);

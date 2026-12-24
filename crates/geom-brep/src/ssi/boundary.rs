@@ -1,6 +1,6 @@
 //! **The boundary pass of a spline wall against an implicit partner**:
 //! the wall's knot rectangle decided against the partner before any
-//! march (C3): a plane, cylinder, sphere or ring torus, on the 1×2 trace
+//! march (C3): a plane, cylinder, cone, sphere or ring torus, on the 1×2 trace
 //! and in the NURBS × implicit pair's classification (C5). `φ` is the
 //! partner's canonical form `f` ([`super::residual`]), the plane's
 //! distance `z` in its frame; the pass reads `φ` along each
@@ -53,9 +53,9 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{div_down, div_up, max_bound};
+use geom_core::interval::{certified_hi, div_down, div_up, max_bound};
 use geom_core::k_stats::decide;
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3, Sign};
+use geom_core::{Band, CertifiedBounds, Interval, Margin, Point3, Sign};
 
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
@@ -76,6 +76,22 @@ use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 /// the type [`geom_core::period::domain_end`] answers with, under the
 /// name a chart's sides and corners use.
 pub use geom_core::period::DomainEnd as ChartEnd;
+
+geom_core::decisions! {
+    /// How a marched section stands to its domain's sides.
+    pub enum BoundaryRead {
+        /// A strip of a side stands off the partner.
+        Strip,
+        /// A side lies on the partner.
+        SideCoincidence,
+        /// A corner stands off the partner.
+        Corner,
+        /// The section crosses a side.
+        Crossing,
+        /// A point of a side is on the partner.
+        OnPartner,
+    }
+}
 
 /// A side of a NURBS wall's knot rectangle: the iso-line where `fixed`
 /// sits at its `end`.
@@ -389,6 +405,7 @@ impl Partner for &ImplicitForm {
         if let Some(g) = self.constant_gradient() {
             return plane_partial([g.x, g.y, g.z], boxes, w, along_u);
         }
+        let chart = super::enclose::ChartPhi(self);
         let n = CURVED_PARTIAL_PIECES;
         let cut = |(a, b): (f64, f64), k: u32| {
             let at = |i: u32| {
@@ -408,14 +425,16 @@ impl Partner for &ImplicitForm {
                 let Some(piece) = UvWindow::new(u0, u1, v0, v1) else {
                     return Interval::refused();
                 };
-                let g = self.gradient(self.framed(boxes.rect_box(piece)));
+                let seated = chart.seat(boxes, Some(piece));
+                let (form, own) = (&*seated.form, &seated.boxes);
+                let g = form.gradient(form.framed(own.rect_box(piece)));
                 count_window();
-                let d = boxes.deriv_box(piece, along_u);
+                let d = own.deriv_box(piece, along_u);
                 let p = g.x * d.x + g.y * d.y + g.z * d.z;
                 out = Some(out.map_or(p, |o| Interval::hull(o, p)));
             }
         }
-        super::enclose::ChartPhi(self).met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
+        chart.met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
     }
 
     fn at_point(&self, p: Point3<f64>) -> (Interval, f64) {
@@ -431,12 +450,15 @@ impl Partner for &ImplicitForm {
 
     fn sine(&self, boxes: &NurbsBoxes<'_, f64>, r: UvRect, inf: f64, speed: f64) -> f64 {
         let g = r.window().map_or(f64::NAN, |w| {
-            self.gradient_sup(self.framed(boxes.rect_box(w)))
+            super::enclose::ChartPhi(self).gradient_sup(boxes, w)
         });
         if !(g.is_finite() && g > 0.0) {
             return 0.0;
         }
-        div_down(inf, (Interval::point(speed) * Interval::point(g)).hi())
+        div_down(
+            inf,
+            certified_hi(Interval::point(speed) * Interval::point(g)),
+        )
     }
 
     fn settle(
@@ -778,7 +800,7 @@ impl<P: Partner> Pass<'_, P> {
                 let sine = self.partner.sine(self.boxes, strip, inf, speed.get());
                 // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
                 let margin = Margin::levered(sine, geom_core::Lever::unsourced(self.extent));
-                if let Some(verdict) = band_verdict("ssi_boundary_strip", margin, self.band) {
+                if let Some(verdict) = band_verdict(BoundaryRead::Strip, margin, self.band) {
                     return Err(SsiError::BoundaryTangent { side, verdict });
                 }
             }
@@ -811,8 +833,7 @@ impl<P: Partner> Pass<'_, P> {
         }
         if zero && covered {
             let margin = Margin::of(apart);
-            if let Some(verdict) = band_verdict("ssi_boundary_side_coincidence", margin, self.band)
-            {
+            if let Some(verdict) = band_verdict(BoundaryRead::SideCoincidence, margin, self.band) {
                 // Every rung's cover distance read past ε, so none decides
                 // Zero; a `Refused` verdict here is the decision and the
                 // cover disagreeing, a defect, still refused typed.
@@ -1094,11 +1115,11 @@ impl<P: Partner> Pass<'_, P> {
             }
             let (phi, metres) = self.corner_distance(corner);
             let margin = Margin::of(metres);
-            let zero = match decide("ssi_boundary_corner", margin, self.band) {
+            let zero = match decide(BoundaryRead::Corner, margin, self.band) {
                 Ok(Sign::Positive) => continue,
                 Ok(Sign::Zero | Sign::Negative) => true,
-                Err(cause) if cause.margin.is_invalid() => {
-                    return Err(TraceDecision::BoundarySection.escalated(cause));
+                Err(cause) if cause.source().margin.is_invalid() => {
+                    return Err(TraceDecision::BoundarySection.escalated(cause.erased()));
                 }
                 Err(_) => false,
             };
@@ -1158,6 +1179,7 @@ impl<P: Partner> Pass<'_, P> {
                 if !in_start {
                     // A root within the floor of a corner the plane is
                     // decided clear of: an ordinary crossing.
+                    // question-mark: not-a-search — every root is a branch's end, so each must cross.
                     super::section::decide_crossing(*root, self.extent, self.band)
                         .map_err(|e| e.on_side(*side))?;
                 }

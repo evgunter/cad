@@ -237,7 +237,7 @@ fn a_space_is_a_box_marking_what_is_in_it() {
     assert_eq!(around.cone_of(orphan), None, "and no other space");
 
     let index = doc.read_index();
-    let read_by = viewer::relations::relations(&doc, &index, room, &PartFiles::default()).read_by;
+    let read_by = viewer::relations::relations(&doc, index, room, &PartFiles::default()).read_by;
     let mut listed = read_by.iter().flat_map(|row| &row.entries);
     assert!(
         listed.any(|entry| entry.selects() == Some(viewer::session::Selection::Node(placed))),
@@ -309,7 +309,7 @@ fn a_read_of_a_constructions_own_space_draws_no_arrow() {
 /// (an `Ok` beside red boxes) or read as a run that has not reached it.
 #[test]
 fn a_space_wears_no_status_beside_a_failure() {
-    use viewer::tree::RowStatus;
+    use viewer::nodes::RowStatus;
     let tol = Tol::witness();
     let (doc, extrude, moved) = crate::common::broken_document(tol);
     let (doc, space) = inserted(&doc, Node::Space, tol);
@@ -514,9 +514,9 @@ fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
     use pncad::document::{Dimension, MeasurePrimitive, Node, SitedRef};
     use pncad::prelude::StableName;
     use pncad::select::{CapEnd, EntityKind, RoleSeg};
+    use viewer::nodes::Readout;
     use viewer::props::{Computed, SlotValue};
     use viewer::session::{DocSession, SessionOp};
-    use viewer::tree::Readout;
 
     let tol = Tol::witness();
     // The plate is `thickness / 2` deep, and the measure reads it back.
@@ -607,7 +607,7 @@ fn no_shown_words_send_the_reader_to_a_tree() {
 
 /// **A node's row read alone is its row in the list, and the list is
 /// the graph's boxes**: for every node of a measured plate beside a
-/// `new_space()` nothing reads, `node_row` answers what `tree_rows`
+/// `new_space()` nothing reads, `node_row` answers what `node_rows`
 /// holds for it (the world, which has no row, answering `None` in
 /// both), the rows are the recipe graph's boxes, in the run's order
 /// then the spaces it schedules nowhere, each once, and the space
@@ -653,11 +653,11 @@ fn a_nodes_row_read_alone_is_its_row_in_the_list() {
     let in_doc: Vec<RecipeNodeId> = ids
         .iter()
         .copied()
-        .filter(|&id| doc.node(id).is_some_and(viewer::tree::has_row))
+        .filter(|&id| doc.node(id).is_some_and(viewer::nodes::has_row))
         .collect();
     let mut session = DocSession::inline(doc, tol);
     let agree = |session: &DocSession, when: &str| {
-        let rows = session.tree_rows();
+        let rows = session.node_rows();
         for &id in &ids {
             let listed = rows.iter().find(|row| row.id == id);
             assert_eq!(session.node_row(id).as_ref(), listed, "{when}: {id:?}");
@@ -700,7 +700,7 @@ fn a_nodes_row_read_alone_is_its_row_in_the_list() {
     agree(&session, "landed");
     assert_eq!(
         session.node_row(orphan).map(|row| row.status),
-        Some(viewer::tree::RowStatus::NoResult),
+        Some(viewer::nodes::RowStatus::NoResult),
         "a space has no result to wear, under a run as before one"
     );
 }

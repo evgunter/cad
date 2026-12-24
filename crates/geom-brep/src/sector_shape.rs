@@ -109,8 +109,8 @@
 //!
 //! # One K name per rung
 //!
-//! The three rungs emit `sector_arm`, `sector_reflex` and
-//! `sector_straight`, **one name each, spelled here and nowhere else**:
+//! The three rungs emit `SectorRead::Arm`, `SectorRead::Reflex` and
+//! `SectorRead::Straight`, **one name each, spelled here and nowhere else**:
 //! a reader that wants one of these margins calls [`sector_shape`] (or
 //! [`sector_arm`]). The names are private to this module, so no other
 //! file can import one; a crate's own guard row reads its sources for
@@ -124,36 +124,35 @@ use geom_core::{
     Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
 };
 
-/// Rung 1's K name: the corner's arm is positive. Private, as its two
-/// siblings are (module docs, "One K name per rung").
-const SECTOR_ARM: &str = "sector_arm";
-
-/// Rung 2's K name: the corner is convex (`sin θ` levered at the arm).
-const SECTOR_REFLEX: &str = "sector_reflex";
-
-/// Rung 3's K name: the straight/spike disambiguation (`cos θ` levered
-/// at the arm, so a straight corner reads NEGATIVE), reached only when
-/// rung 2 is not definitely signed. A recourse may read that sign: a
-/// tighter tolerance can decide a straight corner, never a spike.
-const SECTOR_STRAIGHT: &str = "sector_straight";
-
-/// Each rung's straddle: its two readings, at the arm's bound from below
-/// and from above, decided different signs ([`decide_at_lever`](crate::decide_at_lever)).
-const SECTOR_ARM_STRADDLE: &str = "sector_arm_straddle";
-const SECTOR_REFLEX_STRADDLE: &str = "sector_reflex_straddle";
-const SECTOR_STRAIGHT_STRADDLE: &str = "sector_straight_straddle";
+geom_core::decisions! {
+    /// The shape of a face's corner, rung by rung.
+    pub enum SectorRead {
+        /// The corner's arm is positive.
+        Arm,
+        /// The corner is convex.
+        Reflex,
+        /// A corner that reads neither convex nor reflex is straight,
+        /// or a spike.
+        Straight,
+        /// The arm's two readings disagree.
+        ArmStraddle,
+        /// The convexity's two readings disagree.
+        ReflexStraddle,
+        /// The straightness's two readings disagree.
+        StraightStraddle,
+    }
+}
 
 /// What the rung named `predicate` decides, in the words a flip report
 /// states; `None` for a name that is not one of the three or their
 /// straddles.
 pub fn rung_words(predicate: &str) -> Option<&'static str> {
-    Some(match predicate {
-        SECTOR_ARM | SECTOR_ARM_STRADDLE => SectorRung::Arm.subject(),
-        SECTOR_REFLEX | SECTOR_REFLEX_STRADDLE => "whether a corner is convex or reflex",
-        SECTOR_STRAIGHT | SECTOR_STRAIGHT_STRADDLE => {
+    Some(match geom_core::decision::Decision::of_key(predicate)? {
+        SectorRead::Arm | SectorRead::ArmStraddle => SectorRung::Arm.subject(),
+        SectorRead::Reflex | SectorRead::ReflexStraddle => "whether a corner is convex or reflex",
+        SectorRead::Straight | SectorRead::StraightStraddle => {
             SectorRung::Straight { full_circle: false }.subject()
         }
-        _ => return None,
     })
 }
 
@@ -253,7 +252,8 @@ impl<T: Real> ArmSide<T> for crate::PlacedReach<T> {}
 impl<T: Real> CornerArm<T> {
     /// **The arm of the corner between two bounds with reaches `own` and
     /// `next`**, each unplaced or placed at the corner: the lesser at each
-    /// bound, the gap between their rays carried.
+    /// bound. Two unplaced reaches leave the corner's one point and have no
+    /// gap; where one is placed, the gap between the two rays is carried.
     ///
     /// # Panics
     ///
@@ -274,7 +274,7 @@ impl<T: Real> CornerArm<T> {
             bounds: a.min(b),
             finite: a.is_finite() && b.is_finite(),
             underflowed: own.underflowed() || next.underflowed(),
-            gap: own.gap_to(next),
+            gap: own.corner_gap(next),
         }
     }
 
@@ -314,9 +314,9 @@ impl<T: Decide> CornerArm<T> {
     /// names the reading it takes ([`Self::decide_levered`],
     /// [`Self::decide_parting`]), so no closure outside it is handed a
     /// bound of the arm.
-    fn decide(
+    fn decide<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
     ) -> Result<Decided, Indeterminate> {
@@ -329,9 +329,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_levered_reading(
+    pub fn decide_levered_reading<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: Band,
     ) -> Result<Decided, Indeterminate> {
@@ -344,9 +344,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_levered(
+    pub fn decide_levered<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
@@ -360,9 +360,9 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_parting(
+    pub fn decide_parting<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         (bend, u): (Vec3<T>, Vec3<T>),
         band: Band,
     ) -> Result<Sign, Indeterminate> {
@@ -495,7 +495,7 @@ pub fn sector_shape<T: Decide>(
     // margin is definite whenever the first is not).
     let n = normal.vec();
     let reflex = arm.decide_levered(
-        (SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE),
+        (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
         b.cross(a).dot(n),
         band,
     );
@@ -509,7 +509,10 @@ pub fn sector_shape<T: Decide>(
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
                 .decide(
-                    (SECTOR_STRAIGHT, SECTOR_STRAIGHT_STRADDLE),
+                    (
+                        SectorRead::Straight.key(),
+                        SectorRead::StraightStraddle.key(),
+                    ),
                     |l| Margin::levered(a.dot(b), l),
                     band,
                 )
@@ -519,12 +522,10 @@ pub fn sector_shape<T: Decide>(
             // two distinct edges only θ ≈ π (a negative `cos θ`) is a
             // corner; a spike has no interior direction to guess.
             if !full_circle && straight.sign != Sign::Negative {
-                return Err(refused(rung)(gate_rejection(
-                    SECTOR_STRAIGHT,
-                    straight,
-                    band,
-                    SizedPass::Negative,
-                )));
+                return Err(refused(rung)(
+                    gate_rejection(SectorRead::Straight, straight, band, SizedPass::Negative)
+                        .erased(),
+                ));
             }
             // 90° into the interior, valid throughout the band.
             Some(UnitVec3::squared(n.cross(b)))
@@ -552,7 +553,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     }
     let decided = arm
         .decide(
-            (SECTOR_ARM, SECTOR_ARM_STRADDLE),
+            (SectorRead::Arm.key(), SectorRead::ArmStraddle.key()),
             |l| Margin::levered(T::one(), l),
             band,
         )
@@ -560,12 +561,9 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     if decided.sign == Sign::Positive {
         Ok(())
     } else {
-        Err(refused(SectorRung::Arm)(gate_rejection(
-            SECTOR_ARM,
-            decided,
-            band,
-            SizedPass::Positive,
-        )))
+        Err(refused(SectorRung::Arm)(
+            gate_rejection(SectorRead::Arm, decided, band, SizedPass::Positive).erased(),
+        ))
     }
 }
 
@@ -908,7 +906,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a spike is a rung refusal, not a chord-length one: {e:?}");
         };
-        assert_eq!(e.predicate, Some("sector_straight"));
+        assert_eq!(e.predicate, Some(SectorRead::Straight.key()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -941,7 +939,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some(SECTOR_ARM),
+                    Some(SectorRead::Arm.key()),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),
@@ -1030,10 +1028,14 @@ mod tests {
             "a straddle is no convex verdict: {shape:?}"
         );
         assert_eq!(
-            arm.decide_levered((SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE), t, band)
-                .expect_err("Zero at 1, Positive at 10")
-                .predicate,
-            Some(SECTOR_REFLEX_STRADDLE)
+            arm.decide_levered(
+                (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
+                t,
+                band
+            )
+            .expect_err("Zero at 1, Positive at 10")
+            .predicate,
+            Some(SectorRead::ReflexStraddle.key())
         );
     }
 
@@ -1096,8 +1098,174 @@ mod tests {
         assert_eq!(read(2.0, 2.0), read(boxed(1e-12), boxed(2e-12)));
     }
 
-    /// **Two rays out of one point, placed together, carry no gap between
-    /// them; two out of two points carry the distance between those
+    /// **A corner logs alike at `f64`, `Interval` and `Sym<Interval>`
+    /// where its two rays' points differ only in how they were computed**:
+    /// `x` and `(x + x) − x` are one double at `f64` and two enclosures
+    /// over a box. Read as two sides and as a corner's arm, at each sign,
+    /// as a check. Red where the gap's reading sets how many decisions are
+    /// logged.
+    #[test]
+    fn a_corner_of_two_computed_points_logs_alike_over_a_box() {
+        use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+        use geom_core::{Interval, Sym, k_stats::Bracket};
+        fn read<T: geom_core::Decide>(x: T) -> (bool, Vec<String>) {
+            let on = |x: T| geom_core::Point3::new(x, T::zero(), T::zero());
+            let (p, q) = (on(x), on((x + x) - x));
+            let ray = |from: geom_core::Point3<T>, d: Vec3<T>| {
+                EdgeReach::of_chord(from, from + d).placed_at(p)
+            };
+            let (a, b) = (
+                ray(p, Vec3::new(T::one(), T::zero(), T::zero())),
+                ray(q, Vec3::new(T::zero(), T::one(), T::zero())),
+            );
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            let names = ("computed_row", "computed_row_straddle");
+            let bracket = Bracket::open();
+            for (sine, sign) in [
+                (T::one(), Sign::Positive),
+                (-T::one(), Sign::Negative),
+                (T::zero(), Sign::Zero),
+            ] {
+                geom_core::k_stats::checking(|| {
+                    let sides = SideLength::from(b).decide_levered(a.into(), names, sine, band);
+                    assert_eq!(sides, Ok(sign), "two sides");
+                    let arm = CornerArm::of(a, b).decide_levered(names, sine, band);
+                    assert_eq!(arm, Ok(sign), "an arm");
+                });
+            }
+            let log = bracket.finish();
+            assert!(log.escalations.is_empty(), "each question is answered");
+            assert!(
+                log.verdicts
+                    .iter()
+                    .all(|v| v.role == geom_core::k_stats::Role::Check),
+                "recorded in the caller's role"
+            );
+            let log = log.verdicts.iter().map(|v| format!("{v:?}")).collect();
+            (crate::extent::same_point(p, q), log)
+        }
+        let (lo, hi) = (2.0 - 1e-12, 2.0 + 1e-12);
+        let boxed = Interval::from_bounds(lo, hi);
+        let (one, at_f64) = read(2.0);
+        let (one_boxed, at_interval) = read(boxed);
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let ((one_sym, at_sym), _) = with_session(budget, || {
+            read(Sym::param_over(ParamSymbol::new(0xb7), boxed, lo, hi))
+        });
+        assert!(
+            one && !one_boxed && !one_sym,
+            "the two points read as one at `f64` alone: {one}, {one_boxed}, {one_sym}"
+        );
+        // Two questions, each at both bounds of a placed reach: a definite
+        // sign is two entries there, a Zero one.
+        assert_eq!(at_f64.len(), 2 * 2 * (2 + 2 + 1));
+        assert_eq!(at_f64, at_interval);
+        assert_eq!(at_f64, at_sym);
+    }
+
+    /// **A corner whose two bounds disagree refuses, whichever way it
+    /// turns**: between placed reaches of 1 and of 100 a sine of `±5e-10`
+    /// stands within the band at one length and past it at the other, a
+    /// straddle under the straddle name and no panic on a negative side.
+    #[test]
+    fn a_placed_corner_straddling_its_bounds_refuses_on_either_side() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let names = ("bounds_row", "bounds_row_straddle");
+        let o = geom_core::Point3::origin();
+        let side = EdgeReach::fixture_at(
+            crate::LeverBounds::Between {
+                below: geom_core::test_support::fixture_lever(1.0),
+                above: geom_core::test_support::fixture_lever(100.0),
+            },
+            o,
+        )
+        .placed_at(o);
+        for sine in [5e-10, -5e-10] {
+            let got = CornerArm::of(side, side).decide_levered(names, sine, band);
+            assert_eq!(
+                got.unwrap_err().predicate,
+                Some("bounds_row_straddle"),
+                "{sine:e}"
+            );
+        }
+    }
+
+    /// **Each reading of a gapped corner is one K sample under its row**: a
+    /// definite sign is the far row's and the floor's at each bound of the
+    /// placed reach, a Zero the far row's alone.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_gapped_corner_leaves_a_sample_per_reading() {
+        use geom_core::{Probe, k_stats};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let zero = Probe::from_f64(0.0);
+        let o = geom_core::Point3::new(zero, zero, zero);
+        let x = Vec3::new(Probe::from_f64(1.0), zero, zero);
+        let side = EdgeReach::of_chord(o, o + x).placed_at(o);
+        for (sine, want) in [
+            (
+                1.0,
+                vec!["k_row", "k_row_straddle", "k_row", "k_row_straddle"],
+            ),
+            (0.0, vec!["k_row", "k_row"]),
+        ] {
+            k_stats::start_recording();
+            let _ = CornerArm::of(side, side).decide_levered(
+                ("k_row", "k_row_straddle"),
+                Probe::from_f64(sine),
+                band,
+            );
+            let got: Vec<_> = k_stats::take_samples()
+                .iter()
+                .map(|s| s.predicate)
+                .collect();
+            assert_eq!(got, want, "{sine}");
+        }
+    }
+
+    /// **A corner's own two sides carry no gap over a box as wide as a
+    /// coordinate**: they leave one point by construction, so a short
+    /// corner's arm is read past the band at `Interval`, where the
+    /// distance of its wide vertex from itself would swallow it. Red where
+    /// the two sides of one corner carry that distance.
+    #[test]
+    fn a_corners_own_sides_carry_no_gap_over_a_wide_box() {
+        use geom_core::Interval;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let zero = Interval::from_f64(0.0);
+        let p = geom_core::Point3::new(Interval::from_bounds(1.999, 2.001), zero, zero);
+        let bounds = crate::LeverBounds::Exact(geom_core::test_support::fixture_lever(
+            Interval::from_f64(1e-4),
+        ));
+        let side = EdgeReach::fixture_at(bounds, p);
+        assert_eq!(sector_arm(CornerArm::of(side, side), band), Ok(()));
+    }
+
+    /// **Two enclosures that read equal are not one point**: two rays out
+    /// of points each known only to within `±5e-9` carry the `1e-8` the
+    /// two may stand apart, so a reading of `1.25e-8`, past a band
+    /// escalating at `1e-8`, stands in band.
+    #[test]
+    fn two_points_read_as_one_enclosure_carry_their_gap() {
+        use geom_core::Interval;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let names = ("enclosed_row", "enclosed_row_straddle");
+        let zero = Interval::from_f64(0.0);
+        let p = geom_core::Point3::new(Interval::from_bounds(-5e-9, 5e-9), zero, zero);
+        let ray = |y: f64| {
+            let to = p + Vec3::new(zero, Interval::from_f64(y), zero);
+            SideLength::from(EdgeReach::of_chord(p, to))
+        };
+        let x = Interval::from_f64(1.25e-8);
+        let got = ray(1.0).decide_levered(ray(-1.0), names, x, band);
+        assert!(got.is_err(), "the points may stand apart: {got:?}");
+    }
+
+    /// **Two rays out of one point, placed together, carry a gap of zero
+    /// between them; two out of two points carry the distance between those
     /// points.** Two halves of one edge, both minted at its foot `f` and
     /// placed at `q`, `2e-9` off: their mutual turn, exactly zero, reads
     /// Zero at the arm, as unplaced. Two reaches minted `2e-9` either side
@@ -1234,7 +1402,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a collapsed chord has a finite length: {e:?}");
         };
-        assert_eq!(e.predicate, Some("sector_arm"));
+        assert_eq!(e.predicate, Some(SectorRead::Arm.key()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -1251,12 +1419,12 @@ mod tests {
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 0.0),
-                SECTOR_ARM,
+                SectorRead::Arm.key(),
             ),
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
-                SECTOR_STRAIGHT,
+                SectorRead::Straight.key(),
             ),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();
@@ -1320,25 +1488,12 @@ mod tests {
         assert_eq!(fractions, TurnOrder::FromNext.quarter_fractions());
     }
 
-    /// **The anti-re-fork row, for this crate's sources.** The three
-    /// rung names are spelled, in quotes, in this module and in no other
-    /// file under `geom-brep/src`, and the six per-reader names they
-    /// pooled (`bool_sector_*`, `split_sector_*`, `docs/K-REPORT.md`'s
-    /// census note) are spelled nowhere. A crate that reads these rungs
-    /// guards its own sources the same way (`topo::sector_shape`'s row).
-    ///
-    /// Both rosters are built from the rung words rather than written
-    /// out, so this file is read like any other. The retired set is
-    /// therefore tied to the current rung words: a rung renamed would
-    /// stop guarding its old retired spellings, and whoever renames one
-    /// carries them forward by hand.
-    ///
-    /// The check reads each file's code and string literals
-    /// (`test_utils::source::code_and_literals`), where a predicate name
-    /// is spelled; a name quoted in prose is not a spelling.
+    /// **The anti-re-fork row, for this crate's sources.** The code of
+    /// this module names the three rungs' variants, and no other file's
+    /// under `geom-brep/src` does. A crate that reads these rungs guards
+    /// its own sources the same way (`topo::sector_shape`'s row).
     #[test]
     fn the_rungs_are_decided_in_one_place() {
-        let (pooled, retired) = rung_rosters();
         let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
         let home = src.join("sector_shape.rs");
         let files = test_utils::source::rust_sources(&src);
@@ -1347,57 +1502,27 @@ mod tests {
             "the walk found {} file(s) but not the home module",
             files.len()
         );
+        let rungs = ["Arm", "Reflex", "Straight"].map(|rung| format!("SectorRead::{rung}"));
         for path in &files {
             let raw = std::fs::read_to_string(path).expect("a readable source file");
-            // A file whose text holds no rung name cannot spell one in a
-            // literal, so only the files that do are lexed.
-            if !pooled
-                .iter()
-                .chain(&retired)
-                .any(|name| raw.contains(name.as_str()))
+            // Only a file whose text holds a rung's name is lexed.
+            if path != &home
+                && !rungs
+                    .iter()
+                    .any(|name| test_utils::source::holds(&raw, name))
             {
                 continue;
             }
-            let text = test_utils::source::code_and_literals(&raw);
-            for name in &retired {
-                assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the retired per-reader sector predicate {name}",
-                    path.display()
-                );
-            }
-            if path == &home {
-                continue;
-            }
-            for name in &pooled {
-                assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the sector-shape predicate {name}: the rungs are decided \
-                     only in `sector_shape`",
+            let code = test_utils::source::code_only(&raw);
+            for name in &rungs {
+                assert_eq!(
+                    test_utils::source::holds(&code, name),
+                    path == &home,
+                    "{}: `{name}` is named by the code of `sector_shape`, where the rungs \
+                     are decided, and by no other file's",
                     path.display()
                 );
             }
         }
-        let here = test_utils::source::code_and_literals(
-            &std::fs::read_to_string(&home).expect("the home module is readable"),
-        );
-        for name in &pooled {
-            assert!(
-                here.contains(name.as_str()),
-                "{name} is spelled in the home"
-            );
-        }
-    }
-
-    /// The three pooled names and the six retired ones, each with its
-    /// quotes, assembled from the rung words.
-    fn rung_rosters() -> (Vec<String>, Vec<String>) {
-        let rungs = ["arm", "reflex", "straight"];
-        let pooled = rungs.iter().map(|r| format!("\"sector_{r}\"")).collect();
-        let retired = ["bool", "split"]
-            .iter()
-            .flat_map(|lane| rungs.iter().map(move |r| format!("\"{lane}_sector_{r}\"")))
-            .collect();
-        (pooled, retired)
     }
 }

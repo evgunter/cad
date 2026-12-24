@@ -2,11 +2,12 @@
 id: a-profile-segment-is-an-ellipse-arc
 kind: unit
 title: A profile segment can be an ellipse arc: stored, checked at validate, lifted to Curve3::Ellipse, every pair with another segment and every sweep refusing typed
-status: open
+status: dispatched
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
+branch: ovoid/ellipse-segment
 ---
 
 
@@ -72,6 +73,19 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
   frame, two semi-axes and signed sweep in the eccentric anomaly)". This
   is the approved change's re-word and lands with it.
 
+## Corrected at dispatch (2026-12-24)
+
+- PR 7384 merged on 2026-11-23, so check 1 below is answered: a
+  validated segment holds its directions in its kind's arm
+  (`SegmentKind::Arc`'s `radials`, `SegmentKind::Line`'s `stride`), and
+  the ellipse's arm does the same.
+- **NEWVERBS's PR 10225 is open on the same files**: a profile may bound
+  several regions, so `Profile::validate`'s nesting rule and every
+  sweep's loop walk change. This unit builds on main and merges it in
+  when it lands. The two meet where a loop's containment is read, which
+  refuses typed here for a loop that holds an ellipse.
+- The consumer counts are from 2026-11-22. Take them again.
+
 ## Check first
 
 1. BOXFINISH's open PR 7384 ("a validated segment holds its directions
@@ -113,3 +127,5 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
 - Review: **single (FULL)**. The consistency conditions are the
   format clause's and the refusal at the band is a margined verdict;
   one full read can check both. Difficulty **L**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

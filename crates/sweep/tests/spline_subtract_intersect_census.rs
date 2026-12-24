@@ -788,7 +788,7 @@ fn flipped<T: topo::AtRestPolicy>(
 
 /// **A cavity whose spline walls carry the wrong `sense` is refused at
 /// the at-rest gate, by each wall** (adopted from PR 6476's review;
-/// `work/verdict/m6-sense-gate-recorded-residuals.md`, residual 3).
+/// `work/boxfinish/a-spline-faces-material-side-is-read-by-no-sense-gate.md`).
 /// `brick ∖ prism` builds a cavity with sense-false NURBS walls; flipping
 /// each back — what a reversal that ignored `sense` on spline faces would
 /// build — leaves every wall's bit disagreeing with its loops' traversal
@@ -1247,13 +1247,12 @@ fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
 /// - Its top `0.2ε` above puts the exact curve about `2ε` inside, within
 ///   the band of the rim but not within ε: the rim and that curve do not
 ///   read apart, and both unions refuse typed as that coincidence
-///   (`ssi_boundary_side_coincidence`), never `JoinDesync`.
-/// - Its top `0.1ε` below builds no row in band either, but the seam
-///   ruling's meeting with the face, continued past the vertex, lies
-///   `1.005ε` along it, in band: the edge–face lane refuses typed
-///   (`spline_composite_end_stretch`), which reads the vertex by where
-///   the continuation meets the face rather than by the vertex's own
-///   distance. Every ε.
+///   (`geom_brep::BoundaryRead::SideCoincidence`), never `JoinDesync`.
+/// - Its top `0.1ε` below builds no row in band either. The seam
+///   ruling's end reads ON the face, so it is the end's meeting, read by
+///   the vertex's own distance (DL5.2), though the ruling continued past
+///   the vertex meets the face `1.005ε` along it, in band; both unions
+///   build closed at the closed form. Every ε.
 #[test]
 fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
     let t = tol();
@@ -1263,8 +1262,8 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
     for (k, refusal) in [
         (-0.05, None),
         (0.05, None),
-        (0.2, Some("ssi_boundary_side_coincidence")),
-        (-0.1, Some("spline_composite_end_stretch")),
+        (0.2, Some(geom_brep::BoundaryRead::SideCoincidence.key())),
+        (-0.1, None),
     ] {
         let dz = k * eps;
         let (bk, vb) = brick((-12.0, 12.0), (-12.0, 12.0), (-1.0, dz));

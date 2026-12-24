@@ -151,7 +151,7 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 // with no consumer, which is what a curated list does not publish.
 pub use geom_core::{
     Affine3, Band, BandError, Indeterminate, MarginDiag, MarginKind, Mat3, Point2, Point3, Real,
-    RigidMotion, Tol, Tolerance, Vec2, Vec3,
+    RigidMotion, Tol, Tolerance, Vec2, Vec3, decisions,
 };
 // The D6 quantity layer: value types, unit constants
 // (`25.0 * MM`), and the display formatter. NAME DISCIPLINE: this
@@ -324,9 +324,8 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // arms carry were not.
 //
 // The reach is worse here than for a payload at `topo`'s root, which
-// `pncad::topo::` names; `sweep` re-exports NOTHING from `blend`, so before this line the
-// only spelling was `pncad::sweep::blend::CornerConfig` (since retired) — and
-// `pncad::sweep::blend::battery::Convexity`, three submodules deep.
+// `pncad::topo::` names; `sweep` re-exports NOTHING from `blend`, so without this line the
+// only spelling is a longer one, `pncad::sweep::blend::Convexity`.
 // Contract clause 1 was met (one crate, a longer path); what was not
 // met is that a caller holding a prelude-curated `BlendError` could
 // not branch on what its arms say.
@@ -393,10 +392,9 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // here to split and none to pin. That the blend door is unprojected
 // is #1479's census row, not this list's business.
 pub use geom_core::Sign;
-pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
     BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
-    ContactUnbuilt, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
+    ContactUnbuilt, Convexity, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
     UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
@@ -634,8 +632,8 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    Budget, MassMeasurement, MassProperties, MassPropsError, Question, RoleNames, Settle,
-    SettleVerdict, ShellRole, SignNames, Stop, Unmet, VolumeEnclosure, mass_properties,
+    Budget, MassMeasurement, MassProperties, MassPropsError, Question, Settle, SettleVerdict,
+    ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
 // --- 7. Tessellation and export -------------------------------
@@ -778,10 +776,10 @@ pub use crate::select::{
     CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError,
     MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose,
     ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine,
-    SEL_PLANE_DISTANCE, SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense, Side,
-    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
-    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
-    face_name, select, select_where, vertex_position,
+    SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side, SplitHalf,
+    StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices, attribute,
+    denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name,
+    select, select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds

@@ -571,13 +571,13 @@ fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew() {
 /// band of coaxial with a circle. At ε `1e-6` every op builds a body that
 /// is closed, certified, a legal operand, and holds the closed form
 /// inside its enclosure, and tier 3′ escalates: the census cannot decide
-/// the seam against the caps' carriers (`curve_carrier_piece_clear`,
-/// `curve_carrier_gap`, margins `9.28e-6` to `9.9999e-6` against the
+/// the seam against the caps' carriers (`geom::CarrierRead::PieceClear`,
+/// `geom::CarrierRead::Gap`, margins `9.28e-6` to `9.9999e-6` against the
 /// `1e-5` escalation), an honest in-band reading. Since PR 7414 the
 /// census reads two spans' meetings with each end on a shared stored
 /// vertex named that vertex (`topo`'s `census::curved::joined`, over
 /// `geom_brep::curve_pair::Span::joined`), and the seam's end against a
-/// cap reads its side in band too (`curve_pair_span_end_side`, margin
+/// cap reads its side in band too (`geom_brep::SpanRead::EndSide`, margin
 /// `-9.99999e-6` against the same `1e-5`): the same seam against the same
 /// caps, read at the vertex the two edges share. Off the seam, at
 /// `x = 0.45` or `0.55`, tier 3′ passes. At the other ε every op refuses
@@ -617,9 +617,9 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
             escalated.iter().all(|e| {
                 let said = format!("{e:?}");
                 matches!(e, topo::ValidationError::CensusEscalated { .. })
-                    && (said.contains("curve_carrier_piece_clear")
-                        || said.contains("curve_carrier_gap")
-                        || said.contains("curve_pair_span_end_side"))
+                    && (said.contains(geom::CarrierRead::PieceClear.key())
+                        || said.contains(geom::CarrierRead::Gap.key())
+                        || said.contains(geom_brep::SpanRead::EndSide.key()))
             }),
             "{} | {op}: tier 3′ escalates the seam against the caps alone: {escalated:?}",
             pose.label
@@ -743,7 +743,7 @@ fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
         &[
             "the tipped rod is not a finished body",
             "VolumeUncomputable",
-            "props_cylinder_circle_off_axis",
+            geom_brep::CylinderFaceRead::CircleOffAxis.key(),
         ],
         a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row,
     );
@@ -838,7 +838,7 @@ fn seams_on_the_walls(axis: Vec3<f64>, theta: f64) -> Pose {
 /// about `(0.5, 0.5, 0)`, so each axis's foot of its centre levers the
 /// tip by `√2/2 + √3/2 ≈ 1.57`. Tipped `2.15·zero / 3.2` about `x` or
 /// about `y`, the tip reads about `1.06·zero` there, in the band, and
-/// every op escalates `cc_axes_parallel` as the axes' own decision, whose
+/// every op escalates `geom_brep::CcDecision::Parallel` as the axes' own decision, whose
 /// lever is a turn; the seams' corners move by the tip times `√2`,
 /// `0.95·zero`, inside the zero band, so their overlap decides first
 /// (at `3·zero / 3.2` it read `1.33·zero` and escalated ahead). Tipped `1.5·zero / 3.2`, it reads `0.74·zero` across the
@@ -854,35 +854,8 @@ fn seams_on_the_walls(axis: Vec3<f64>, theta: f64) -> Pose {
 /// stops at the budget, every run at 1e-12, under
 /// [`TURNED_WALL_GUARD`]), and about `y` an edge pierces a curved face the
 /// Boolean cannot yet read (`CurvedPierceUnsupported`).
-///
-/// At ε 1e-6 that is the row's claim and not what is built: six of the
-/// runs tipped `1.5·zero / 3.2` miss the closed form, and the row is
-/// pinned there.
 #[test]
 fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
-    // Pinned red at 1e-6: six of the runs tipped `1.5·zero / 3.2` build a
-    // body 2.0e-7 to 2.8e-7 under the closed form, where the row wants every
-    // one SOUND
-    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the seams on the walls tipped 1.5·zero / 3.2",
-        &[
-            "6 of the runs are not SOUND",
-            "tipped 4.6875e-7 about Vec3 { x: 1.0, y: 0.0, z: 0.0 } | U ab | OK BAD t2=true t3p=true cert=true operand=true v=8.853981355 want=8.853981634",
-            "tipped 4.6875e-7 about Vec3 { x: 1.0, y: 0.0, z: 0.0 } | U ba | OK BAD t2=true t3p=true cert=true operand=true v=8.853981433 want=8.853981634",
-            "tipped 4.6875e-7 about Vec3 { x: 1.0, y: 0.0, z: 0.0 } | S ba | OK BAD t2=true t3p=true cert=true operand=true v=2.570796126 want=2.570796327",
-            "tipped 4.6875e-7 about Vec3 { x: 0.0, y: 1.0, z: 0.0 } | U ab | OK BAD t2=true t3p=true cert=true operand=true v=8.853981433 want=8.853981634",
-            "tipped 4.6875e-7 about Vec3 { x: 0.0, y: 1.0, z: 0.0 } | U ba | OK BAD t2=true t3p=true cert=true operand=true v=8.853981433 want=8.853981634",
-            "tipped 4.6875e-7 about Vec3 { x: 0.0, y: 1.0, z: 0.0 } | S ba | OK BAD t2=true t3p=true cert=true operand=true v=2.570796126 want=2.570796327",
-        ],
-        seams_lying_on_the_walls_read_the_axes_across_the_region_row,
-    );
-}
-
-/// The row [`seams_lying_on_the_walls_read_the_axes_across_the_region`] runs, under its pin.
-fn seams_lying_on_the_walls_read_the_axes_across_the_region_row() {
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     let axes = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)];
@@ -912,7 +885,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region_row() {
                 Err(e @ BooleanError::Escalated {
                     decision: topo::BooleanDecision::CylinderAxes,
                     diag,
-                }) if diag.predicate == Some("cc_axes_parallel")
+                }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.key())
                     && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
             );
             assert!(
@@ -1042,34 +1015,10 @@ fn one_face_walls(az: f64, theta: f64) -> Pose {
 /// order; tipped `0.6·zero`, read across the operation's region (the
 /// ball about the boxes' overlap, `[0.2, 1] × [−1, 1] × [−0.3, 0.3]`,
 /// which levers it by `0.6 + √1.25 ≈ 1.72`), the tip reads `1.03·zero`,
-/// in the band, and every op escalates `cc_axes_parallel` as the axes'
+/// in the band, and every op escalates `geom_brep::CcDecision::Parallel` as the axes'
 /// own decision, its lever a turn.
-///
-/// At ε 1e-6 that is the row's claim and not what is built: four of the
-/// runs tipped `0.2·zero` miss the closed form, and the row is pinned
-/// there.
 #[test]
 fn one_face_walls_read_their_axes_as_an_angle() {
-    // Pinned red at 1e-6: four of the runs tipped `0.2·zero` build a body
-    // 1.2e-7 under the closed form, where the row wants every one SOUND
-    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the one-face walls tipped 0.2·zero",
-        &[
-            "4 of the runs are not SOUND",
-            "one-face walls, seams at 0, tipped 2e-7 | S ba | OK BAD t2=true t3p=true cert=true operand=true v=1.348201211 want=1.348201331",
-            "one-face walls, seams at 3.141592653589793, tipped 2e-7 | U ab | OK BAD t2=true t3p=true cert=true operand=true v=7.631386518 want=7.631386638",
-            "one-face walls, seams at 3.141592653589793, tipped 2e-7 | U ba | OK BAD t2=true t3p=true cert=true operand=true v=7.631386518 want=7.631386638",
-            "one-face walls, seams at 3.141592653589793, tipped 2e-7 | S ba | OK BAD t2=true t3p=true cert=true operand=true v=1.348201211 want=1.348201331",
-        ],
-        one_face_walls_read_their_axes_as_an_angle_row,
-    );
-}
-
-/// The row [`one_face_walls_read_their_axes_as_an_angle`] runs, under its pin.
-fn one_face_walls_read_their_axes_as_an_angle_row() {
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     let seams = [0.0, PI];
@@ -1089,7 +1038,7 @@ fn one_face_walls_read_their_axes_as_an_angle_row() {
                     Err(e @ BooleanError::Escalated {
                         decision: topo::BooleanDecision::CylinderAxes,
                         diag,
-                    }) if diag.predicate == Some("cc_axes_parallel")
+                    }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.key())
                         && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
                 ),
                 "{} | {op}: {:?}",

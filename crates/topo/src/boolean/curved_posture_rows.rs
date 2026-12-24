@@ -182,7 +182,7 @@ fn a_covered_cone_reads_its_pose() {
 /// plane touching the generator `x = z` of the cone of half-angle `π/4`
 /// from outside at `(1, 0, 1)`. Its form has a second harmonic, so the
 /// pose hands it to the ladder, whose walk reads its side in band at the
-/// touch (`conic_quadric_sub_side`); under the cover, which rules out a
+/// touch (`geom_brep::ConicQuadricRead::SubSide`); under the cover, which rules out a
 /// crossing, that is a touch, read by the covered rung's ends and interior.
 /// Mutant: a method's sign in band read as the coincidence's refusal, red.
 #[test]
@@ -305,7 +305,7 @@ fn at_apex() -> BooleanError {
 fn a_straddle_with_no_interior_crossing_fails_loud() {
     let fails_loud = |verdict: SpanVerdict<f64>| {
         matches!(
-            straddle_event(verdict, frontier, at_apex),
+            straddle_event(verdict, |_| frontier(), at_apex),
             Err(BooleanError::ClassificationInvariant { what }) if what.starts_with("a span whose endpoints straddle")
         )
     };
@@ -314,12 +314,12 @@ fn a_straddle_with_no_interior_crossing_fails_loud() {
     assert!(fails_loud(SpanVerdict::LiesOn));
     for quiet in [SpanVerdict::<f64>::OffFace, SpanVerdict::Elsewhere] {
         assert!(matches!(
-            straddle_event(quiet, frontier, at_apex),
+            straddle_event(quiet, |_| frontier(), at_apex),
             Ok(CurvedEvent::None)
         ));
     }
     assert!(matches!(
-        straddle_event(SpanVerdict::<f64>::Unsettled, frontier, at_apex),
+        straddle_event(SpanVerdict::<f64>::Unsettled, |_| frontier(), at_apex),
         Err(BooleanError::ClassificationInvariant {
             what: "the row's frontier"
         })
@@ -473,7 +473,7 @@ fn covered_near_miss(gap: f64) -> (usize, Result<(), BooleanError>) {
         &super::SweepKnobs::default(),
         None,
         &mut deferred,
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         tol,
     );
     if let Err(e) = swept {

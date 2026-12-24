@@ -34,9 +34,9 @@ fn probe_records_margin_distributions_without_changing_decisions() {
     // annulus, a plate (line outer, arc hole — line/arc pairs and rays
     // through lines), and an L with a hole whose circle crosses the
     // carrier of the L's inner edge on y = 1 at x ≈ 0.5 ± 0.31, off that
-    // edge's span [1, 2], so `line_span` reads each crossing. An
+    // edge's span [1, 2], so `profile::Gate::LineSpan` reads each crossing. An
     // adjacent line pair's shared vertex is not read, so neither plate
-    // alone reaches `line_span`.
+    // alone reaches `profile::Gate::LineSpan`.
     let plate = profile(vec![
         common::rect(0.0, 0.0, 6.0, 6.0),
         common::circle_h(3.0, 3.0, 1.0),
@@ -78,22 +78,22 @@ fn probe_records_margin_distributions_without_changing_decisions() {
     }
     // The suite's expected predicates all fired.
     for name in [
-        "vertex_separation",
-        "segment_straightness",
-        "arc_diameter_clearance",
-        "carrier_circles_identity",
-        "carrier_circles_internal",
-        "arc_span",
-        "arc_apex_identity",
-        "contact_at_shared_vertex",
-        "ray_side",
-        "ray_advance",
-        "carrier_line_circle",
-        "loop_orientation",
-        "canonical_order_x",
-        "canonical_order_y",
-        "chord_side",
-        "line_span",
+        profile::Gate::VertexSeparation.erased(),
+        profile::Gate::SegmentStraightness.erased(),
+        profile::Gate::ArcDiameterClearance.erased(),
+        profile::Gate::CarrierCirclesIdentity.erased(),
+        profile::Gate::CarrierCirclesInternal.erased(),
+        profile::Gate::ArcSpan.erased(),
+        profile::Gate::ArcApexIdentity.erased(),
+        profile::Gate::ContactAtSharedVertex.erased(),
+        profile::Gate::RaySide.erased(),
+        profile::Gate::RayAdvance.erased(),
+        profile::Gate::CarrierLineCircle.erased(),
+        profile::Gate::LoopOrientation.erased(),
+        profile::Gate::CanonicalOrderX.erased(),
+        profile::Gate::CanonicalOrderY.erased(),
+        profile::Gate::ChordSide.erased(),
+        profile::Gate::LineSpan.erased(),
     ] {
         assert!(
             samples.iter().any(|s| s.predicate == name),
@@ -117,7 +117,8 @@ fn probe_records_the_near_tangent_escalation() {
     let hit = samples
         .iter()
         .find(|s| {
-            s.predicate == "carrier_circles_internal" && s.outcome == SampleOutcome::Indeterminate
+            s.predicate == profile::Gate::CarrierCirclesInternal.erased()
+                && s.outcome == SampleOutcome::Indeterminate
         })
         .expect("the in-band internal clearance must be recorded");
     assert!((hit.margin + 5.0 * eps).abs() < 0.5 * eps);
@@ -182,13 +183,13 @@ fn probe_records_every_arc_fillet_gate() {
     .expect("the arc×arc fillet constructs at Probe");
     let samples = k_stats::take_samples();
     for name in [
-        "fillet_corner_arm",
-        "fillet_corner_turn",
-        "fillet_offset_line_circle",
-        "fillet_offset_circles_external",
-        "fillet_offset_circles_internal",
-        "fillet_leg_reach",
-        "fillet_leg_fit",
+        profile::Gate::FilletCornerArm.erased(),
+        profile::Gate::FilletCornerTurn.erased(),
+        profile::Gate::FilletOffsetLineCircle.erased(),
+        profile::Gate::FilletOffsetCirclesExternal.erased(),
+        profile::Gate::FilletOffsetCirclesInternal.erased(),
+        profile::Gate::FilletLegReach.erased(),
+        profile::Gate::FilletLegFit.erased(),
     ] {
         assert!(
             samples.iter().any(|s| s.predicate == name),

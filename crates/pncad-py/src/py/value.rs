@@ -132,7 +132,12 @@ fn node_failure(
         error.spoken(doc, evaluation).to_string(),
         None,
     );
-    with_carried(py, err, error.kind.carried_chain(), Some(doc))
+    with_carried(
+        py,
+        err,
+        error.kind.carried_chain(),
+        Some(d::Speaker::of(doc).within(evaluation)),
+    )
 }
 
 /// **`node`'s standing in `evaluation` raised**, with the REAL typed
@@ -236,7 +241,7 @@ pub(crate) fn with_carried(
     py: Python<'_>,
     err: PyErr,
     chain: d::CarriedChain<'_>,
-    here: Option<&d::ProfileDoc>,
+    here: Option<d::Speaker<'_>>,
 ) -> PyErr {
     if let Some(cause) = carried_cause(py, chain, here) {
         err.set_cause(py, Some(cause));
@@ -271,11 +276,11 @@ pub(crate) const LINKED_LEVELS: usize = 256;
 pub(crate) fn carried_cause(
     py: Python<'_>,
     chain: d::CarriedChain<'_>,
-    here: Option<&d::ProfileDoc>,
+    here: Option<d::Speaker<'_>>,
 ) -> Option<PyErr> {
     let levels: Vec<d::CarriedLevel<'_>> = chain.collect();
     let line = |level: &d::CarriedLevel<'_>| match here {
-        Some(doc) => level.line_in(doc).to_string(),
+        Some(by) => level.line_in(by).to_string(),
         None => level.line().to_string(),
     };
     let (linked, folded) = levels.split_at(levels.len().min(LINKED_LEVELS).saturating_sub(1));
@@ -361,7 +366,12 @@ fn poisoning(
         &fields,
     );
     match root {
-        Some(error) => with_carried(py, err, error.kind.carried_chain(), Some(doc)),
+        Some(error) => with_carried(
+            py,
+            err,
+            error.kind.carried_chain(),
+            Some(d::Speaker::of(doc).within(evaluation)),
+        ),
         None => err,
     }
 }
@@ -512,42 +522,55 @@ impl Question {
     }
 }
 
+pncad::geom_core::decisions! {
+    /// What a measurement asked from Python decides, one a constructor
+    /// of [`Settle`].
+    enum PyMeasureRead {
+        /// The volume's sign.
+        Sign,
+        /// The volume at most a bound.
+        AtMost,
+        /// The volume at least a bound.
+        AtLeast,
+        /// The volume within a range.
+        Contains,
+    }
+}
+
 #[pymethods]
 impl Settle {
     /// The volume's sign: `verdict` is `"outer"` for a positive volume
     /// and `"void"` for a negative one. Recorded under
-    /// `py_measure_sign` (the walk's sums) and `py_measure_sign_exact`
-    /// (the interval re-derivation).
+    /// `pncad_py::PyMeasureRead::Sign`.
     #[staticmethod]
     fn sign() -> Self {
-        Self(topo::Settle::Sign(topo::SignNames {
-            walk: topo::RoleNames::one("py_measure_sign"),
-            certified: topo::RoleNames::one("py_measure_sign_exact"),
-        }))
+        Self(topo::Settle::Sign {
+            name: PyMeasureRead::Sign.erased(),
+        })
     }
 
     /// The volume at most `bound` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_at_most`.
+    /// Recorded under `pncad_py::PyMeasureRead::AtMost`.
     #[staticmethod]
     fn at_most(bound: f64) -> Self {
         Self(topo::Settle::AtMost {
             bound,
-            name: "py_measure_at_most",
+            name: PyMeasureRead::AtMost.erased(),
         })
     }
 
     /// The volume at least `bound` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_at_least`.
+    /// Recorded under `pncad_py::PyMeasureRead::AtLeast`.
     #[staticmethod]
     fn at_least(bound: f64) -> Self {
         Self(topo::Settle::AtLeast {
             bound,
-            name: "py_measure_at_least",
+            name: PyMeasureRead::AtLeast.erased(),
         })
     }
 
     /// The volume within `[lo, hi]` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_contains`. A `lo` definitely above `hi`
+    /// Recorded under `pncad_py::PyMeasureRead::Contains`. A `lo` definitely above `hi`
     /// names no volume and is refused (`measure_refusal`
     /// `"empty_contains"`).
     #[staticmethod]
@@ -555,7 +578,7 @@ impl Settle {
         Self(topo::Settle::Contains {
             lo,
             hi,
-            name: "py_measure_contains",
+            name: PyMeasureRead::Contains.erased(),
         })
     }
 
@@ -588,7 +611,7 @@ impl Settle {
 
     fn __repr__(&self) -> String {
         match self.0 {
-            topo::Settle::Sign(_) => "Settle.sign()".to_owned(),
+            topo::Settle::Sign { .. } => "Settle.sign()".to_owned(),
             topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
             topo::Settle::AtLeast { bound, .. } => {
                 format!("Settle.at_least({})", py_float(bound))
@@ -1788,8 +1811,9 @@ impl Evaluation {
         };
         if let Some(family) = self
             .inner
-            .result(node.0)
-            .and_then(d::NodeResult::family)
+            .stand(node.0)
+            .ok()
+            .and_then(d::Stand::family)
             .and_then(|family| Value::family(family, *node))
         {
             return Ok(family);
@@ -2596,7 +2620,7 @@ impl StructureNormalization {
 
     /// The move's bound (metres): how far building the frames moved a
     /// point of the session box on `placement_re_minted`, how far a face
-    /// on either record lies from the other's surface on `one_record`,
+    /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
     /// `vertex_built`, how far the printed carrier stands off the built one
@@ -2759,6 +2783,13 @@ impl PlacedInstance {
             .map(|a| super::place::Frame(d::Frame::from_affine(a)))
     }
 
+    /// The input tolerance this solid was read at, in metres: the call's
+    /// `eps_in`, or the uncertainty the solid's own part declares.
+    #[getter]
+    fn eps_in(&self) -> f64 {
+        self.0.eps_in
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "PlacedInstance(index={}, solid={}, component={})",
@@ -2804,6 +2835,8 @@ pub(crate) struct ImportReport {
     certified: topo::AtRestBody<f64>,
     /// The import's input tolerance in metres: the file's declared
     /// uncertainty, which is a separate quantity from the kernel's ε.
+    /// Where an assembly's parts declare several, the coarsest; each
+    /// row of `instances` has its own.
     #[pyo3(get)]
     eps_in: f64,
     normalizations: Vec<StructureNormalization>,

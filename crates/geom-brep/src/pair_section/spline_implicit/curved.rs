@@ -1,4 +1,4 @@
-//! **A spline wall against a cylinder, sphere or torus: the hull, the
+//! **A spline wall against a cylinder, cone, sphere or torus: the hull, the
 //! door, the pass and the sweep** (module docs of [`super`]), through the
 //! march door, at `f64`.
 //!
@@ -33,11 +33,13 @@
 //!   (`super::sides`).
 
 use geom::NurbsSurface;
+use geom_core::decision::Escalation;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_lo, max_bound};
 use geom_core::k_stats::{decide, decide_magnitude};
 use geom_core::spline::TensorCoeffs;
 use geom_core::spline::compose::patch::PatchSpans;
-use geom_core::{Band, Bounds, Interval, Margin, Vec3};
+use geom_core::{Band, Bounds, Ends, Interval, Margin, Vec3};
 
 use super::super::{ChartReach, Components, PairSection};
 use super::sweep::{self, Declined, Sweep};
@@ -45,6 +47,18 @@ use super::{Bracketed, Hull, SplineImplicitPose, contact_reach, door_on, hull_ve
 use crate::intersect::SectionError;
 use crate::ssi::ImplicitSection;
 use crate::ssi::residual::{Form, ImplicitForm};
+
+geom_core::decisions! {
+    /// How a spline wall's net stands to a curved partner.
+    pub enum CurvedPartnerRead {
+        /// The net stands off the partner.
+        Hull,
+        /// The net stands on the partner.
+        Coincident,
+        /// A pole of the wall stands off the partner.
+        Pole,
+    }
+}
 
 /// **The section read whole** (module docs): C3's 1×2 reading over the
 /// wall's rectangle, every component listed.
@@ -87,10 +101,11 @@ pub(super) fn whole(
 /// [`SectionError::Escalated`]; the door's
 /// [`SectionError::Unaccounted`]; the pass's refusals, mapped
 /// ([`super::super::whole_reading_refused`]); the sweep's
-/// [`SectionError::Escalated`] at a critical point in band; where the
-/// sweep declines otherwise, the whole reading's ([`whole`]); and, where
-/// the section would have no component,
-/// [`super::sides::past_the_band`]'s and [`super::never_empty_in_band`]'s.
+/// [`SectionError::Escalated`] at a critical point in band and its
+/// [`SectionError::Pinched`] at a node on a cone's apex; where the sweep
+/// declines otherwise, the whole reading's ([`whole`]); and, where the
+/// section would have no component, [`super::sides::past_the_band`]'s and
+/// [`super::never_empty_in_band`]'s.
 pub(super) fn section(
     pose: SplineImplicitPose<f64>,
     band: Band,
@@ -123,6 +138,9 @@ pub(super) fn section(
         pose.ball().certified_diameter(),
     ) {
         Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::Escalated(why)),
+        Sweep::Declined(Declined::Apex) => Err(SectionError::Pinched {
+            predicate: crate::ssi::residual::SingularPointRead::AtApex.key(),
+        }),
         Sweep::Declined(declined) => {
             let out = super::Whole::read(reading, |r| {
                 r.all().map_err(super::super::whole_reading_refused)
@@ -237,6 +255,10 @@ pub(super) fn hull(
     let (num, den) = match form.form() {
         Form::Plane => (gz, gw),
         Form::Cylinder { radius } => (radial.sub(&w2.scale(radius.sqr())), w2),
+        Form::Cone { sin, cos } => (
+            radial.scale(cos.sqr()).sub(&gz.mul(&gz).scale(sin.sqr())),
+            w2,
+        ),
         Form::Sphere { radius } => (radial.add(&gz.mul(&gz)).sub(&w2.scale(radius.sqr())), w2),
         // As the patch composite associates it
         // (`geom_core::spline::compose::patch::canonical_patch_composite`):
@@ -256,7 +278,7 @@ pub(super) fn hull(
         for sv in 0..nvc {
             let d = den.cell_hull(su, sv);
             let f = num.cell_hull(su, sv) / d;
-            if !(d.is_certified() && d.lo() > 0.0 && f.is_certified()) {
+            if !(certified_lo(d) > 0.0 && f.is_certified()) {
                 return Err(SectionError::DegenerateOperand {
                     what: "the composite of the partner's form and the spline wall does not \
                            certify over a cell of the wall",
@@ -269,7 +291,7 @@ pub(super) fn hull(
         .iter()
         .map(|&f| {
             decide(
-                "section_nurbs_implicit_hull",
+                CurvedPartnerRead::Hull,
                 Margin::of(form.floor_metres(f, box_)),
                 band,
             )
@@ -277,15 +299,12 @@ pub(super) fn hull(
         })
         .collect();
     hull_verdict(&sides, || {
-        let reach = values
-            .iter()
-            .fold(0.0_f64, |m, f| m.max(f.lo().abs()).max(f.hi().abs()));
+        let reach = values.iter().fold(0.0, |m, f| {
+            max_bound(m, f.ends().map_or(f64::NAN, Ends::mag))
+        });
         let ceiling = form.ceiling_metres(reach, box_);
-        decide_magnitude(
-            "section_nurbs_implicit_coincident",
-            Margin::of(ceiling),
-            band,
-        )
+        decide_magnitude(CurvedPartnerRead::Coincident, Margin::of(ceiling), band)
+            .map_err(Escalation::erased)
     })
 }
 
@@ -302,7 +321,7 @@ pub(super) fn door(
     door_on(net, form.name(), |p| {
         let q = form.framed_point(p);
         decide(
-            "section_nurbs_implicit_pole",
+            CurvedPartnerRead::Pole,
             Margin::of(form.floor_metres(form.value(q), q)),
             band,
         )
@@ -329,5 +348,7 @@ fn swept(a: &geom::Surface<f64>, b: &geom::Surface<f64>, band: Band) -> Sweep {
     )
 }
 
+#[cfg(test)]
+mod cone_rows;
 #[cfg(test)]
 mod rows;

@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::cell::Cell;
+use geom_core::test_support::RawEnds as _;
 
 use geom_core::{
     CertifiedBounds, Interval, ParamSymbol, Point2, Real, RigidMotion, Sym, SymBudget, Tol,
@@ -251,7 +252,7 @@ fn outcome(read: Result<(Option<topo::ShellRole>, (f64, f64)), topo::MassPropsEr
                 .unwrap_or("other");
             let name = text
                 .split('"')
-                .find(|s| s.starts_with("props_"))
+                .find(|s| geom_brep::props::decided_by_props(s))
                 .unwrap_or("?")
                 .to_owned();
             format!("refused {kind} {name}")

@@ -182,7 +182,7 @@ use crate::distribution::Distribution;
 use crate::doc::{Doc, FreeVar};
 use crate::drive::{
     BudgetKind, Deciding, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict,
-    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_vector,
+    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_rows,
     classify, does_not_build, witness_build,
 };
 use crate::edit::{DocEdit, EditError, apply};
@@ -400,10 +400,8 @@ pub enum SideEnd {
 /// `proven_to` is the far end of the proven interval on this side (zero
 /// when nothing is). Between it and a [`SideEnd::Different`] point lies
 /// ground the search did NOT decide — [`Self::not_decided`] — which a
-/// consumer never renders as valid: a node that fails on part of an
-/// interval is among it (`drive::classify_replay` bisects such an
-/// interval to the floor and prices it `Budget`;
-/// `work/verdict/coincidence-zone-priced-budget-at-the-floor`).
+/// consumer never renders as valid: ground where a node fails is among
+/// it.
 ///
 /// [`Self::end`] is `None` exactly when the side is undecided with
 /// nothing proven different beyond; [`Self::not_decided`] is `None`
@@ -611,10 +609,10 @@ pub enum RangeRefusal {
         /// The slot asked for.
         slot: SlotId,
     },
-    /// The slot is STRUCTURAL (`Count`-typed): it selects between
-    /// shapes rather than measuring one, and a structural slot has no
-    /// interval to certify over.
-    StructuralSlot {
+    /// The slot holds a `Count`: a structural slot, or the bound of a
+    /// claim about a count ([`Doc::slot_dimension`]). A count steps
+    /// between whole numbers, and has no interval to certify over.
+    CountSlot {
         /// The node, spoken from the document asked about.
         node: SpokenNode,
         /// The slot.
@@ -683,16 +681,16 @@ impl crate::Say for RangeRefusal {
                     format_args!(" carries no {} slot", slot.label())
                 )
             }
-            Self::StructuralSlot { node, slot } => say!(
+            Self::CountSlot { node, slot } => say!(
                 f,
-                format_args!("the {} slot of ", slot.label()),
+                format_args!("the {} slot of ", by.slot(node.id(), *slot)),
                 by.mention(node),
-                " is structural (Count) — a structural slot selects \
-                 between shapes and has no interval to certify over"
+                " holds a count, which steps between whole numbers and has \
+                 no interval to certify over"
             ),
             Self::SlotIsDefined { node, slot } => say!(
                 f,
-                format_args!("the {} slot of ", slot.label()),
+                format_args!("the {} slot of ", by.slot(node.id(), *slot)),
                 by.mention(node),
                 format_args!(
                     " reads a variable defined by a formula, which has no \
@@ -843,9 +841,9 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                 });
             };
             // Whether THIS node carries the slot is asked first: a slot
-            // id is a vocabulary-wide name, so `Count` is structural
+            // id is a vocabulary-wide name, so `Count` holds a count
             // whatever node it is aimed at, and "the count slot of node
-            // N is structural" about a node with no count slot states
+            // N holds a count" about a node with no count slot states
             // the vocabulary's fact where the caller asked about this
             // document's.
             let Some(var) = n.expr(*slot) else {
@@ -854,8 +852,8 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                     slot: *slot,
                 });
             };
-            if slot.is_structural() {
-                return Err(RangeRefusal::StructuralSlot {
+            if doc.slot_dimension(*node, *slot).dimension() == Some(crate::Dimension::Count) {
+                return Err(RangeRefusal::CountSlot {
                     node: doc.spoken(*node),
                     slot: *slot,
                 });
@@ -1345,7 +1343,7 @@ impl RangeSearch {
         }
         let witness = witness_build(&derived.doc, &analyzed, resolver.as_ref(), stop, tol)
             .map_err(|e| RangeRefusal::Drive(Box::new(e)))?;
-        let witness_vector = certifying_vector(&derived.doc, &witness);
+        let witness_vector = certifying_rows(&derived.doc, &witness);
         let memo = DriveMemos::new(
             &derived.doc,
             budget.memo,
@@ -1570,7 +1568,7 @@ mod tests {
                 node: node(7),
                 role: Role::Choice,
                 flip: VerdictFlip {
-                    predicate: "segment_gap",
+                    predicate: profile::Gate::SegmentGap.erased(),
                     from: Sign::Negative,
                     to: Sign::Positive,
                 },

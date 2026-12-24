@@ -131,7 +131,8 @@ Ev's sign-off (`docs/LONGTERM-IDEAS.md`).
 
 ## DS9 — Checks from outside the tree
 
-*Not yet built:* `CheckId` is a closed enum with no registration.
+*Not yet built:* `CheckId` is a closed enum with no registration
+(`work/coincide/a-check-cannot-be-registered-from-outside.md`).
 Registration is ruled as follows (Ev, 2026-08-25).
 
 - **An outside check is first-class**: every severity, every way to

@@ -15,7 +15,7 @@
 use crate::common;
 
 use pncad::document::{
-    Constraint, Coord, Doc, Formula, Node, ProfileProgram, RecipeNodeId, Speaker, TargetAxis,
+    Constraint, Coord, Doc, Formula, Node, ProfileProgram, RecipeNodeId, TargetAxis,
 };
 use pncad::geom_core::Tol;
 use viewer::placement::PlacementEditor;
@@ -241,6 +241,112 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
         Some(first),
         "a pick on the moved copy edits its placement"
     );
+}
+
+/// **The name question goes with what it is about**: Place on a body
+/// placed already asks for the shared source's name; an edit elsewhere
+/// keeps the question and the name typed so far; and an undo of the
+/// first placement takes the source away, and the question with it, as a
+/// further undo takes the body.
+///
+/// *Breaks if* the question outlives the source it names: it then asks
+/// for a name for "an unnamed variable".
+#[test]
+fn the_name_question_goes_with_the_source_it_is_about() {
+    let tol = Tol::witness();
+    let mut session = session("place-live-asked-undone", tol);
+    let _wide = common::xy_box_in(&mut session, WIDE);
+    let body = common::xy_box_in(&mut session, SMALL);
+    session.pump();
+    let place = SessionOp::place_where_it_stands(session.committed_doc(), body.into())
+        .expect("a body in a space");
+    assert!(session.perform(place).refusal.is_none());
+    let elsewhere = session.perform(SessionOp::DeclareVar {
+        name: pncad::document::VarName::from_static("w"),
+        value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.01),
+    });
+    assert!(elsewhere.refusal.is_none(), "{:?}", elsewhere.refusal);
+    assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    session.pump();
+
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Place);
+    assert_eq!(fed(&session, &mut tools, Selection::Node(body)), None);
+    let asked = |tools: &Tools| match tools.placement().and_then(PlacementEditor::asking) {
+        Some(viewer::placement::PlaceAsk::Name { text, .. }) => Some(text.clone()),
+        None => None,
+        other => panic!("another question: {other:?}"),
+    };
+    *tools
+        .placement_mut()
+        .and_then(PlacementEditor::name_text_mut)
+        .expect("the name is asked") = "brac".to_owned();
+    let mut step = |session: &mut DocSession, op: SessionOp| {
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        session.pump();
+        let said = tools.reconcile(session.committed_doc(), session.landed_pair());
+        assert!(said.is_empty(), "{said:?}");
+        asked(&tools)
+    };
+    assert_eq!(
+        step(&mut session, SessionOp::Redo).as_deref(),
+        Some("brac"),
+        "the edit elsewhere keeps it"
+    );
+    assert_eq!(
+        step(&mut session, SessionOp::Undo).as_deref(),
+        Some("brac"),
+        "and its undo"
+    );
+    assert_eq!(
+        step(&mut session, SessionOp::Undo),
+        None,
+        "the first placement undone, its source is gone"
+    );
+}
+
+/// **The question which source to place goes with the body**: asked over
+/// two sources of one body, it closes when the body is deleted.
+///
+/// *Breaks if* the tool still offers a source whose body is gone.
+#[test]
+fn the_source_question_goes_with_the_body_it_is_about() {
+    use viewer::placement::PlaceAsk;
+    let tol = Tol::witness();
+    let mut session = session("place-live-sources-deleted", tol);
+    let body = common::xy_box_in(&mut session, SMALL);
+    let mut doc = session.committed_doc().clone();
+    let space = doc.node_space(body).expect("its space");
+    for name in ["left", "right"] {
+        let define = pncad::document::DocEdit::DeclareVar {
+            name: pncad::document::VarName::from_static(name),
+            def: pncad::document::VarDecl::source(pncad::document::Operand::Node(body)),
+        };
+        doc = pncad::document::apply(&doc, &define, tol)
+            .expect("declares")
+            .doc;
+    }
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Place);
+    assert_eq!(fed(&session, &mut tools, Selection::Node(body)), None);
+    let asking = |tools: &Tools| tools.placement().and_then(|tool| tool.asking().cloned());
+    assert!(
+        matches!(
+            asking(&tools),
+            Some(PlaceAsk::Source { space: at, sources, .. }) if at == space && sources.len() == 2
+        ),
+        "{:?}",
+        asking(&tools)
+    );
+    let out = session.perform(SessionOp::DeleteNode { node: body });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+    let said = tools.reconcile(session.committed_doc(), session.landed_pair());
+    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(asking(&tools), None);
 }
 
 /// The small box placed and the editor open on its copy, the wide box
@@ -544,14 +650,14 @@ fn every_way_out_of_a_held_draft_says_it() {
             "the document changed under them",
         ),
     ];
-    let on = viewer::tree::spelled(&doc.spoken(copy));
+    let on = viewer::nodes::name_of(doc, copy);
     for (door, leave, why) in &doors {
         let mut tools = Tools::new();
         tools.open_placement(held.clone());
         assert!(!tools.has_dropped(), "{door}: nothing let go of yet");
         leave(&mut tools);
         let said: Vec<String> = tools
-            .take_dropped(Speaker::TAG)
+            .take_dropped(None)
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -565,10 +671,10 @@ fn every_way_out_of_a_held_draft_says_it() {
 
         // The same door over an editor that holds nothing says nothing.
         tools.open_placement(edit(copy).expect("a placement"));
-        let _ = tools.take_dropped(Speaker::TAG);
+        let _ = tools.take_dropped(None);
         leave(&mut tools);
         assert!(
-            tools.take_dropped(Speaker::TAG).is_empty(),
+            tools.take_dropped(None).is_empty(),
             "{door}: nothing was held"
         );
     }
@@ -608,7 +714,7 @@ fn closing_loses_only_what_lands_nowhere() {
     assert!(tool.pick(session.doc(), top).is_none());
     assert!(offered(&session, &mut tool).is_none(), "half a mate");
     assert_eq!(
-        tool.closing_loses().map(pncad::document::SpokenNode::id),
+        tool.closing_loses().map(viewer::nodes::Named::id),
         Some(copy),
         "the side picked is lost"
     );
@@ -616,13 +722,14 @@ fn closing_loses_only_what_lands_nowhere() {
 
 /// **A placement that moved or went under a held draft says what was
 /// lost with it**, by the one loss sentence and nothing beside it; under
-/// a draft that held nothing, the reload is what is said.
+/// a draft that held nothing, a placement that went is said and one that
+/// moved is not, since the editor shows it as it is now.
 #[test]
 fn a_bundle_changed_under_a_held_mate_says_it_went() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-reload", tol);
     let held = flushed_across_spaces(&session, tool.clone());
-    let on = viewer::tree::spelled(&session.committed_doc().spoken(copy));
+    let on = viewer::nodes::name_of(session.committed_doc(), copy);
     let left = |event: &viewer::tools::ToolNotice| {
         use viewer::placement::PlacementEvent;
         use viewer::tools::ToolNotice;
@@ -655,7 +762,7 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
         let events = holding.reconcile(doc, session.landed_pair());
         assert!(!events.iter().any(left), "{what}: said once: {events:?}");
         let said: Vec<String> = holding
-            .take_dropped(Speaker::TAG)
+            .take_dropped(None)
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -667,9 +774,13 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
             "{what}"
         );
         let events = quiet.reconcile(doc, session.landed_pair());
-        assert!(events.iter().any(left), "{what}: its own news: {events:?}");
+        assert_eq!(
+            events.iter().any(left),
+            what == "deleted",
+            "{what}: its own news: {events:?}"
+        );
         assert!(
-            quiet.take_dropped(Speaker::TAG).is_empty(),
+            quiet.take_dropped(None).is_empty(),
             "{what}: nothing was held"
         );
     }

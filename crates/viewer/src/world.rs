@@ -14,7 +14,7 @@
 //! is drawn as its pieces: each operand it reads is drawn as itself,
 //! where it stands. Which readers have a value is the landed run's
 //! ([`RunStanding`]): a body some reader with no value reads is drawn,
-//! and is a **stand-in** for that reader
+//! and is a **stand-in** for every such reader
 //! ([`Picture::stands_in_for`]).
 //! What this derives is the picture only: the product stays the slot the
 //! document writes, and nothing here re-enters the model.
@@ -33,8 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef, VarId, VarKind,
-    eval_var_count,
+    Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef,
+    VarId, VarKind,
 };
 
 use crate::seatclass::{self, SeatClass};
@@ -154,36 +154,32 @@ fn taken_by(
 /// names**, one per member of `reader` in its member order (one for a
 /// reader evaluated once): each member's index values, the read's
 /// indices evaluated in that member's environment, found among the
-/// family's own ([`Doc::member_envs`], the evaluator's enumeration).
+/// family's own ([`Doc::members`], the evaluator's enumeration).
 /// `None` where a count, an index or a member does not evaluate: that
 /// read refuses at evaluation, and is taken to read the family whole.
-fn members_read(
+pub(crate) fn members_read(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     family: RecipeNodeId,
     at: &[VarId],
 ) -> Option<Vec<u32>> {
-    let members = members_of(doc, family)?;
-    let reader_reach = doc.node_reach(reader);
-    let chain = reader_reach.chain()?;
-    let envs = if chain.is_empty() {
-        vec![doc.var_env::<f64>()]
-    } else {
-        doc.member_envs::<f64>(chain)
-            .map(|member| member.map(|member| member.env))
-            .collect::<Result<Vec<_>, _>>()
-            .ok()?
+    let members = doc.members(family)?;
+    let position = |reader: Option<&KeptMember>| {
+        let values = at
+            .iter()
+            .map(|&index| doc.count_at(index, reader))
+            .collect::<Option<Vec<i64>>>()?;
+        // Members are listed in the order of their index values.
+        let position = members
+            .binary_search_by(|member| member.at.cmp(&values))
+            .ok()?;
+        u32::try_from(position).ok()
     };
-    envs.iter()
-        .map(|env| {
-            let values = at
-                .iter()
-                .map(|&index| eval_var_count(index, env).ok())
-                .collect::<Option<Vec<i64>>>()?;
-            let position = members.iter().position(|member| *member == values)?;
-            u32::try_from(position).ok()
-        })
-        .collect()
+    if doc.node_reach(reader).chain()?.is_empty() {
+        return Some(vec![position(None)?]);
+    }
+    let readers = doc.members(reader)?.iter();
+    readers.map(|reader| position(Some(reader))).collect()
 }
 
 /// **The members of the family `family`, by their index values**: one
@@ -193,18 +189,12 @@ fn members_read(
 /// members in. `None` for a node evaluated once, and where a count does
 /// not evaluate, which refuses the node at evaluation.
 pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec<Vec<i64>>> {
-    let reach = doc.node_reach(family);
-    let chain = reach.chain()?;
-    if chain.is_empty() {
-        return None;
-    }
-    doc.member_envs::<f64>(chain)
-        .map(|member| member.map(|member| member.at).ok())
-        .collect()
+    let members = doc.members(family)?.iter();
+    Some(members.map(|member| member.at.clone()).collect())
 }
 
 /// **How many bodies `node` builds**, read off the recipe: a split's
-/// two halves, a family's members ([`Doc::member_envs`]), one body
+/// two halves, a family's members ([`Doc::members`]), one body
 /// otherwise. `None` where a count does not evaluate, which refuses the
 /// node at evaluation.
 pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
@@ -214,7 +204,7 @@ pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Optio
     if doc.node_reach(node).chain()?.is_empty() {
         return Some(1);
     }
-    u32::try_from(members_of(doc, node)?.len()).ok()
+    u32::try_from(doc.members(node)?.len()).ok()
 }
 
 /// **The reads the node `id` takes bodies by**, each resolved to what
@@ -377,7 +367,7 @@ impl RunStanding {
                 // A family evaluated once per member built, as its members
                 // did: it lacks no value a reader reads.
                 // standing-read: admitted — `RunStanding::of` asks only whether a node built (a
-                // value, or a family evaluated once per member); the tree's re-read moves a
+                // value, or a family evaluated once per member); the graph's re-read moves a
                 // standing between failed and poisoned, never to or from a value, and the hover on
                 // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
@@ -605,14 +595,20 @@ impl Picture {
         !self.product.iter().any(|piece| piece.draws(node, body))
     }
 
-    /// **The reader with no value body `body` of `node` stands in for**,
-    /// the first in document order where several read it; `None` for
-    /// a body no such reader reads.
-    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
-        self.stand_ins
-            .iter()
-            .find(|stand_in| stand_in.node == node && stand_in.covers.covers(body))
-            .map(|stand_in| stand_in.reader)
+    /// **The readers with no value body `body` of `node` stands in for**,
+    /// in document order, each once; empty for a body no such reader
+    /// reads.
+    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
+        let mut readers = Vec::new();
+        for stand_in in &self.stand_ins {
+            if stand_in.node == node
+                && stand_in.covers.covers(body)
+                && !readers.contains(&stand_in.reader)
+            {
+                readers.push(stand_in.reader);
+            }
+        }
+        readers
     }
 
     /// **Which bodies of `node` the drawings cover**, by body index, or
@@ -901,11 +897,89 @@ pub fn carried_through(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<Vec
 /// source does not, so it is a pattern's family and its values are the
 /// pattern's rule.
 pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
-    let Some(Node::Place { source, .. }) = doc.node(placement) else {
-        return false;
+    doc.repeats_source(placement)
+}
+
+/// **The body `node` stands on, where the picture draws it**: the body
+/// whose face the profile it is swept from is drawn on
+/// ([`pncad::document::DrawnOn`]), or, where something with one body has
+/// been made of that body since (a fillet, a union), what was made of it
+/// last. What was cut with it holds none of it ([`seatclass::keeps_matter`]),
+/// and a copy placed of it is another body, so neither is what was made of it.
+///
+/// `None` wherever that body is not itself drawn ([`Picture::of`]): it is
+/// drawn as its copies, or went into something through a copy, or was cut
+/// away, or `standing` leaves it without a value. The picture asked is the
+/// document's, whatever the person shows or hides over it: a body hidden to
+/// see behind it is still there to be joined, and one shown inside a union
+/// is still in that union.
+///
+/// `None` too for a node swept from no profile on a face, for one member of
+/// a family (the read does not say which drawn body it is), where the body
+/// went into several things or into one that leaves several, and where it
+/// is in `node` or in something made of `node` already.
+pub fn stands_on(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    node: RecipeNodeId,
+) -> Option<crate::nodes::DrawnBody> {
+    let rows = |at: RecipeNodeId, of: fn(pncad::document::OperandSlot) -> bool| {
+        doc.node(at)
+            .into_iter()
+            .flat_map(Node::operand_rows)
+            .filter(move |&(seat, _)| of(seat))
+            .flat_map(|(_, var)| doc.read_ports(var))
     };
-    let own = doc.node_reach(placement);
-    !own.is_none() && own != doc.var_reach(source.read)
+    let on =
+        rows(node, |seat| seatclass::class(seat) == SeatClass::Shape).find_map(|(shape, _)| {
+            match doc.node(shape) {
+                Some(Node::Profile(profile)) => profile.on.as_ref(),
+                _ => None,
+            }
+        })?;
+    let VarDef::Pose(pncad::document::pose::PoseDef::FaceChart { face, .. }) =
+        doc.var(on.frame)?.def()
+    else {
+        return None;
+    };
+    let VarDef::Select(face) = doc.var(*face)?.def() else {
+        return None;
+    };
+    if face.body.is_indexed() {
+        return None;
+    }
+    let [mut under] = doc.read_ports(face.body.read)[..] else {
+        return None;
+    };
+    // What each made is downstream of what it read, so the walk ends.
+    loop {
+        let made: BTreeSet<RecipeNodeId> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.node(id).is_some_and(|at| !at.makes_a_copy()))
+            .filter(|&id| rows(id, seatclass::keeps_matter).any(|read| read == under))
+            .collect();
+        match made.into_iter().collect::<Vec<_>>()[..] {
+            [] => break,
+            [only] => {
+                let body = doc.read_of_node(only)?;
+                if doc.var(body)?.kind() != VarKind::Body {
+                    return None;
+                }
+                under = doc.defined_by(body)?;
+            }
+            _ => return None,
+        }
+    }
+    let (at, port) = under;
+    let body = u32::from(port);
+    let drawn = !standing.lacks(at)
+        && Picture::of(doc, standing)
+            .drawn
+            .iter()
+            .any(|drawn| drawn.draws(at, body));
+    (drawn && !at_and_after(doc, [&node]).contains(&at))
+        .then(|| crate::nodes::DrawnBody::new(at, body))
 }
 
 /// **What `node` is built on**: everything it reads as a body, at any
@@ -1278,9 +1352,9 @@ fn repoint_offer_on(
 /// second half is its node's body 1. `None` for a variable no operation
 /// defines: a placement's piece ([`Doc::pick`]) is a piece of a copy,
 /// whose index among the bodies the copy draws the read does not say.
-pub fn read_body(doc: &Doc<ProfileProgram>, var: VarId) -> Option<crate::tree::DrawnBody> {
+pub fn read_body(doc: &Doc<ProfileProgram>, var: VarId) -> Option<crate::nodes::DrawnBody> {
     let (operation, port) = doc.defined_by(var)?;
-    Some(crate::tree::DrawnBody::new(operation, u32::from(port)))
+    Some(crate::nodes::DrawnBody::new(operation, u32::from(port)))
 }
 
 /// **The original body of `node`**: down the copies `node` is a copy of
@@ -1468,21 +1542,87 @@ pub fn body_read(
     })
 }
 
+/// **The product's own `⊔`**: the one its slot reads, where nothing else
+/// does. It says what the product is made of and is no use of a body on
+/// its own, so a door that rewrites the product replaces it.
+pub fn products_own_list(doc: &Doc<ProfileProgram>) -> Option<RecipeNodeId> {
+    let read = doc.product()?;
+    doc.operation_of(read)
+        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })))
+        .filter(|&at| {
+            doc.output(at, 0)
+                .is_some_and(|out| doc.read_by_nothing_but_the_product(out))
+        })
+}
+
+/// **What the product reads outside the world**, in the slot's order:
+/// why it makes no body, whichever of its reads comes first.
+pub fn strays(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
+    strays_of(doc, &product_reads(doc))
+}
+
+/// Which of `reads` are of bodies outside the world, in order.
+pub(crate) fn strays_of(doc: &Doc<ProfileProgram>, reads: &[VarId]) -> Vec<VarId> {
+    reads
+        .iter()
+        .copied()
+        .filter(|&read| {
+            doc.space_of(read)
+                .is_some_and(|space| space != VarId::WORLD)
+        })
+        .collect()
+}
+
+/// **The read by which the product reads the body `var`**, itself or
+/// through sources; `None` where it does not.
+pub fn product_read_of(doc: &Doc<ProfileProgram>, var: VarId) -> Option<VarId> {
+    product_reads(doc)
+        .into_iter()
+        .find(|&read| same_body(doc, read, var))
+}
+
+/// Whether two reads name one body, through the sources they read.
+pub(crate) fn same_body(doc: &Doc<ProfileProgram>, a: VarId, b: VarId) -> bool {
+    a == b || doc.through_sources(a) == doc.through_sources(b)
+}
+
 /// **The copy the product door moves into the world rather than copy**:
 /// `node`'s copy where `node` is a placement (a `Place` or an instance)
-/// into a space other than the world whose copy nothing but the product
-/// slot reads — no operand, no mate pose, no pick
-/// ([`Doc::read_by_nothing_but_the_product`]). `None` for
-/// any other node. A copy whose own bundle reads that space is movable
-/// all the same: the door's target change is then held in its placement
-/// editor ([`crate::session::Refusal::TargetHeld`]).
+/// into a space other than the world whose copy nothing in that space
+/// reads and whose own constraints read nothing there. A reader the
+/// product's own `⊔` is not one ([`products_own_list`]), nor is one
+/// standing in another space, which cannot read it until it moves.
+/// `None` for any other node.
 pub fn movable_into_world(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<VarId> {
-    if !doc.node(node).is_some_and(Node::makes_a_copy) || doc.node_space(node) == Some(VarId::WORLD)
-    {
-        return None;
-    }
-    doc.output(node, 0)
-        .filter(|&copy| doc.read_by_nothing_but_the_product(copy))
+    let held = doc.node(node).filter(|held| held.makes_a_copy())?;
+    let space = doc
+        .node_space(node)
+        .filter(|&space| space != VarId::WORLD)?;
+    let copy = doc.output(node, 0)?;
+    let stands_on_it = held.bundle().into_iter().flatten().any(|constraint| {
+        constraint
+            .target_reads()
+            .into_iter()
+            .any(|&read| doc.space_of(read) == Some(space))
+    });
+    let own = products_own_list(doc);
+    let read_there = doc.ids().into_iter().any(|reader| {
+        if Some(reader) == own || reader == node {
+            return false;
+        }
+        let reads = doc.upstream(reader);
+        reads.contains(&node)
+            && match doc.node_space(reader) {
+                Some(stands) => stands == space,
+                // A reader in no space (a measure) reads the copy
+                // wherever it stands, unless it reads it against
+                // something there.
+                None => reads
+                    .iter()
+                    .any(|&other| other != node && doc.node_space(other) == Some(space)),
+            }
+    });
+    (!stands_on_it && !read_there).then_some(copy)
 }
 
 /// **The world copies of the body `read` names**, in document order:
@@ -1650,7 +1790,7 @@ pub fn drawn_space(
         [Some(space)] => Ok(*space),
         [None] | [] => Err(DrawnSpaceFault::NoSpace),
         _ => Err(DrawnSpaceFault::InSpaces(InSpaces {
-            node: doc.spoken(node),
+            node: crate::nodes::Named::of(doc, node),
             spaces: spaces
                 .iter()
                 .flatten()
@@ -1676,7 +1816,7 @@ pub enum DrawnSpaceFault {
 #[derive(Debug, Clone, PartialEq)]
 pub struct InSpaces {
     /// The node, as the document held it.
-    pub node: pncad::document::SpokenNode,
+    pub node: crate::nodes::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
     pub spaces: Vec<pncad::document::SpokenSpace>,
@@ -1704,19 +1844,19 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                crate::tree::said(
+                crate::nodes::said(
                     // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
                     // by the document that raised it
                     &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
                 )
             })
             .collect();
-        let spaces = crate::tree::listed(&said);
+        let spaces = crate::nodes::listed(&said);
         write!(
             f,
             "{node} is drawn through copies in {spaces}, so it stands in no one space: pick \
              the copy you mean",
-            node = crate::tree::spelled(&self.node)
+            node = self.node
         )
     }
 }

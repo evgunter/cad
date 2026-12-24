@@ -12,10 +12,10 @@ use crate::common::{self, asm};
 use pncad::document::Doc;
 use pncad::geom_core::Tol;
 use viewer::docio;
+use viewer::nodes::RowStatus;
 use viewer::page::HandedFile;
 use viewer::platform::Folders;
 use viewer::session::{DocSession, Kept, OpOutcome, Refusal, SessionOp, no_document_directory};
-use viewer::tree::RowStatus;
 
 /// A file as a browser hands it over.
 fn handed(name: &str, bytes: &[u8]) -> HandedFile {
@@ -331,6 +331,14 @@ mod driven {
         click(&mut driver, "New…");
         driver.type_text("other").expect("typed");
         click(&mut driver, "Create document");
+        assert!(
+            driver
+                .dump()
+                .contains("Check that it is in your downloads."),
+            "{}",
+            driver.dump()
+        );
+        click(&mut driver, "Create it");
         assert_ne!(driver.session().committed_doc(), &made);
         click(&mut driver, "Open…");
         assert_eq!(page.choosers(), 1, "Open… puts up the browser's chooser");
@@ -383,7 +391,9 @@ mod driven {
         for label in ["Save", "Save As…"] {
             driver.hover(label, 0).expect("hovered");
             assert!(
-                driver.shows("downloads untitled.pncad, which holds the whole document"),
+                driver
+                    .dump()
+                    .contains("downloads untitled.pncad, which holds the whole document⏎Ctrl+"),
                 "{label}: {}",
                 driver.dump()
             );

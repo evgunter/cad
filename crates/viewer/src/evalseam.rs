@@ -5,7 +5,8 @@
 //! checks report gets the coincidence door's answer at rest
 //! ([`DoorService`]), and where its clearance requirements get the
 //! certifying scalar's ([`CertifyService`]) — and, beside the landing,
-//! where a `range?` run steps ([`RangeService`]). **The one place in this crate that OWNS
+//! where an act a control offers is tried before it is pressed
+//! ([`TrialService`]) and where a `range?` run steps ([`RangeService`]). **The one place in this crate that OWNS
 //! a thread**: `app` spawns every worker because it decides which
 //! implementation this build runs, and every join
 //! handle, channel and hand-off between them is here. The options a
@@ -134,8 +135,9 @@ use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
 use pncad::topo::AtRestBody;
 
-use crate::generation::Generation;
+use crate::generation::{Generation, Moment};
 use crate::pickindex::{PickIndex, PickIndexError, PictureKey};
+use crate::recourse::{Answered, Question};
 use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product_of_evaluation};
 
 /// What the seam was asked to evaluate.
@@ -889,6 +891,103 @@ impl CertifyService for InlineCertifier {
     }
 }
 
+/// **What an act is tried on**: a landed document with everything an act
+/// reads of it, shared by every job of one landing.
+pub trait Trial: Send + Sync + core::fmt::Debug {
+    /// `question`, answered on a scratch copy. An answer reached after
+    /// `cancel` is of a run cut short, and is not one.
+    fn answer(&self, question: Question, cancel: &CancelToken) -> Answered;
+}
+
+/// Acts to try, and the landing they are asked of.
+#[derive(Debug)]
+pub struct TrialRequest {
+    /// The document and the run they are asked of.
+    pub moment: Moment,
+    /// Those, held.
+    pub on: Arc<dyn Trial>,
+    /// What is asked, answered in order.
+    pub questions: Vec<Question>,
+}
+
+/// What a trial job answered.
+#[derive(Debug)]
+pub struct TrialDone {
+    /// [`TrialRequest::moment`].
+    pub moment: Moment,
+    /// Each question's answer; short of the request where the job was
+    /// cancelled.
+    pub answers: Vec<Answered>,
+}
+
+/// The trial job, as both seams run it.
+fn run_trial(request: TrialRequest, cancel: &CancelToken) -> TrialDone {
+    let mut answers = Vec::new();
+    for question in request.questions {
+        let answered = request.on.answer(question, cancel);
+        if cancel.is_canceled() {
+            break;
+        }
+        answers.push(answered);
+    }
+    TrialDone {
+        moment: request.moment,
+        answers,
+    }
+}
+
+/// **The trial seam**: acts a control offers, tried on a scratch copy of
+/// the landed document at rest, so that no control asks on the thread that
+/// draws it.
+///
+/// Its own contract is [`DoorService`]'s.
+pub trait TrialService: Send {
+    /// Run `request`, canceling whatever run is in flight.
+    fn submit(&mut self, request: TrialRequest);
+
+    /// Raise the current run's cancel token: its remaining answers are
+    /// not wanted.
+    fn cancel(&mut self);
+
+    /// Take a finished run, if one is ready. Never blocks.
+    fn poll(&mut self) -> Option<TrialDone>;
+
+    /// Whether a run is outstanding.
+    fn busy(&self) -> bool;
+}
+
+/// The synchronous trial seam: a job runs inside
+/// [`TrialService::poll`].
+#[derive(Debug, Default)]
+pub struct InlineTrier {
+    pending: Option<TrialRequest>,
+}
+
+impl InlineTrier {
+    /// An idle seam.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl TrialService for InlineTrier {
+    fn submit(&mut self, request: TrialRequest) {
+        self.pending = Some(request);
+    }
+
+    fn cancel(&mut self) {
+        self.pending = None;
+    }
+
+    fn poll(&mut self) -> Option<TrialDone> {
+        Some(run_trial(self.pending.take()?, &CancelToken::new()))
+    }
+
+    fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
+}
+
 /// **Which `range?` run a report answers**: minted by the session per
 /// run, so a report of a run the session has since replaced is told
 /// from the one it is waiting on.
@@ -1125,6 +1224,8 @@ const _: fn() = || {
     assert_send::<DoorDone>();
     assert_send::<CertifyRequest>();
     assert_send::<CertifyDone>();
+    assert_send::<TrialRequest>();
+    assert_send::<TrialDone>();
     assert_send::<RangeRequest>();
     assert_send::<RangeReport>();
     // The memo moves onto the worker thread with the loop that owns it.
@@ -1134,7 +1235,7 @@ const _: fn() = || {
 #[cfg(not(target_family = "wasm"))]
 pub use threaded::{
     SpawnError, ThreadCertifier, ThreadEvaluator, ThreadFitter, ThreadIndexer, ThreadProver,
-    ThreadRanger, Worker,
+    ThreadRanger, ThreadTrier, Worker,
 };
 
 /// The native seam: one worker thread, a request channel, a result
@@ -1155,7 +1256,8 @@ mod threaded {
         CertifyDone, CertifyRequest, CertifyService, ClearanceMemo, DoorDone, DoorRequest,
         DoorService, EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService,
         IndexDone, IndexRequest, IndexService, PickMemo, PriorRun, RangeReport, RangeRequest,
-        RangeService, build_index, run_certify, run_fit, run_once, start_range, step_range,
+        RangeService, TrialDone, TrialRequest, TrialService, build_index, run_certify, run_fit,
+        run_once, run_trial, start_range, step_range,
     };
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
@@ -1173,6 +1275,8 @@ mod threaded {
         Door,
         /// The clearance certify worker ([`ThreadCertifier`]).
         Certify,
+        /// The act trial worker ([`ThreadTrier`]).
+        Trial,
         /// The certified range worker ([`ThreadRanger`]).
         Range,
     }
@@ -1185,6 +1289,7 @@ mod threaded {
                 Self::Fit => "display fit",
                 Self::Door => "coincidence door",
                 Self::Certify => "clearance certify",
+                Self::Trial => "act trial",
                 Self::Range => "certified range",
             })
         }
@@ -1829,7 +1934,7 @@ mod threaded {
     /// [`Coalescing`] over [`Tokened`] jobs and the token of the newest,
     /// which a submit cancels before it replaces it. Every such seam is
     /// one of these over its own request and answer
-    /// ([`ThreadProver`], [`ThreadCertifier`]), so its
+    /// ([`ThreadProver`], [`ThreadCertifier`], [`ThreadTrier`]), so its
     /// submit, cancel and shutdown are written once.
     #[derive(Debug)]
     struct Cancelling<R: core::fmt::Debug + Send + 'static, D: Send + 'static> {
@@ -1939,6 +2044,51 @@ mod threaded {
         }
 
         fn poll(&mut self) -> Option<DoorDone> {
+            self.inner.poll()
+        }
+
+        fn busy(&self) -> bool {
+            self.inner.busy()
+        }
+    }
+
+    /// A background-thread trial seam: [`Cancelling`] over the acts a
+    /// landing's controls offer. Its own thread, so trying one holds up
+    /// neither the next evaluation nor the checks of this one.
+    #[derive(Debug)]
+    pub struct ThreadTrier {
+        inner: Cancelling<TrialRequest, TrialDone>,
+    }
+
+    impl ThreadTrier {
+        /// Spawn the worker. Nothing survives between jobs.
+        ///
+        /// # Errors
+        ///
+        /// [`SpawnError::Thread`] if the OS refuses the thread: every
+        /// offered act would otherwise read as being checked forever.
+        pub fn spawn() -> Result<Self, SpawnError> {
+            Ok(Self {
+                inner: Cancelling::spawn(
+                    Worker::Trial,
+                    "viewer-trial",
+                    (),
+                    |(), request, cancel| run_trial(request, cancel),
+                )?,
+            })
+        }
+    }
+
+    impl TrialService for ThreadTrier {
+        fn submit(&mut self, request: TrialRequest) {
+            self.inner.submit(request);
+        }
+
+        fn cancel(&mut self) {
+            self.inner.cancel();
+        }
+
+        fn poll(&mut self) -> Option<TrialDone> {
             self.inner.poll()
         }
 

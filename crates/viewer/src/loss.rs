@@ -21,7 +21,7 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use pncad::document::{Doc, ProfileProgram, Speaker};
+use pncad::document::{Doc, ProfileProgram};
 
 use crate::drafts::Drafts;
 use crate::offer::Lost;
@@ -70,7 +70,7 @@ pub(crate) fn losses(
     let document = match kept {
         Kept::Nowhere => Some(Loss::Changes),
         Kept::Handed => Some(Loss::Download),
-        Kept::Untouched | Kept::File => None,
+        Kept::Untouched | Kept::File | Kept::Folder => None,
     };
     let placement = tools.placement();
     let begun = || {
@@ -83,7 +83,8 @@ pub(crate) fn losses(
         })
     };
     let placing = tools
-        .leaving_loses(Way::Leave, Speaker::of(doc))
+        // The picks, which alone are said over a document, are not read.
+        .leaving_loses(Way::Leave, None)
         .into_iter()
         .find_map(|lost| match lost {
             Lost::Changes { .. } if begun() => Some(Loss::Mate),
@@ -117,13 +118,17 @@ pub(crate) fn losses(
 
 impl Loss {
     /// **The loss as a question says it**, one sentence or two, of the
-    /// document called `here` whose file is `file`.
-    pub(crate) fn said(&self, here: &str, file: &str) -> String {
+    /// document called `here` whose file is `file`; `keeping` says how
+    /// its changes are kept instead, where there is a way.
+    pub(crate) fn said(&self, here: &str, file: &str, keeping: Option<&str>) -> String {
         match self {
-            Self::Changes => format!(
-                "{here} has changes that no file holds, and they are lost. Save As… downloads \
-                 {here} first."
-            ),
+            Self::Changes => {
+                let lost = format!("{here} has changes that no file holds, and they are lost.");
+                match keeping {
+                    Some(keeping) => format!("{lost} {keeping}"),
+                    None => lost,
+                }
+            }
             Self::Download => {
                 format!("{file} was handed to the browser. Check that it is in your downloads.")
             }
@@ -193,7 +198,7 @@ mod tests {
         let along = Coord::slide(TargetAxis::X);
         let by = typed_value(&doc, along.clone(), "5 mm").expect("a length");
         typed.type_value(along, by);
-        let said = crate::tree::spelled(&doc.spoken(placement));
+        let said = crate::nodes::name_of(&doc, placement);
         assert_eq!(held(typed), [Loss::Edits(said)]);
 
         let mut begun = opened();
@@ -230,7 +235,7 @@ mod tests {
         let edit = drafts.profile_edit(&doc, profile).expect("held");
         edit.remove_loop(0);
         edit.changed();
-        let said = crate::tree::spelled(&doc.spoken(profile));
+        let said = crate::nodes::spelled(&doc.spoken(profile));
         assert_eq!(
             losses(Kept::File, &drafts, &Tools::new(), &doc),
             [Loss::Edits(said)]

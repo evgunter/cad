@@ -22,7 +22,8 @@
 //! turn may move each stored point by its own rounding.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Decide, Interval, Point2, Point3, Real, Tol, Vec3, lift::Stated};
 use test_utils::vacuity::Exposure;
 use topo::splitting::split;
 
@@ -134,4 +135,165 @@ fn a_turned_sliver_validates_and_measures_its_own_volume() {
         1,
         "every ε builds a sliver to turn: ψ = 1e-3 is far outside each band",
     );
+}
+
+/// The unit cylinder, one long.
+fn cylinder<T: Decide + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>>(
+    tol: Tol,
+) -> topo::AtRestBody<T> {
+    let at = T::from_f64;
+    let circle = [1.0, -1.0].map(|x| (Point2::new(at(x), at(0.0)), at(1.0)));
+    let prism = sweep::test_support::prism(circle.to_vec(), at(1.0), tol);
+    topo::finish(topo::Built::of(prism), tol).unwrap()
+}
+
+/// The sliver the plane at pose `(ψ, φ, L)` leaves of `cylinder`, or why
+/// there is none.
+fn sliver_of<T: Decide + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>>(
+    cylinder: &topo::AtRestBody<T>,
+    (psi, phi, l): (f64, f64, f64),
+    tol: Tol,
+) -> Result<topo::Body<T>, &'static str> {
+    let at = T::from_f64;
+    let (c, s) = (phi.cos(), phi.sin());
+    let normal = Vec3::new(at(c * psi.cos()), at(s * psi.cos()), at(psi.sin()));
+    let origin = Point3::new(at(c - s * l), at(s + c * l), at(0.0));
+    let plane = topo::test_support::split_plane(origin, normal, tol);
+    let parts = split(cylinder, &plane, tol).map_err(|_| "split refused")?;
+    let sliver = parts.above.body().ok_or("no sliver side")?;
+    Ok((**sliver).clone())
+}
+
+/// The least and the greatest of how far the rim's middle stands from the
+/// section ellipse at `ψ`, on the wall and on the cut's chord: the
+/// distance of `(x, 0, 1)` from `(cos t, sin t, (1 − cos t)/tan ψ)`,
+/// scanned over the arc twice past the station and then, twice, over the
+/// steps either side of the least sample.
+fn width(psi: f64) -> (f64, f64) {
+    let searched = |x: f64| {
+        let at = |t: f64| {
+            let drop = 2.0 * (t / 2.0).sin().powi(2);
+            let along = 1.0 - drop / psi.tan();
+            ((1.0 - drop - x).powi(2) + t.sin().powi(2) + along.powi(2)).sqrt()
+        };
+        let mut middle = (2.0 * psi.tan()).sqrt();
+        let mut half = middle;
+        for _ in 0..3 {
+            let sample = |k: i32| middle + half * f64::from(k) / 500.0;
+            middle = (-500..=500)
+                .map(sample)
+                .min_by(|a, b| at(*a).total_cmp(&at(*b)))
+                .unwrap();
+            half /= 500.0;
+        }
+        at(middle)
+    };
+    let (wall, cut) = (searched(1.0), searched(1.0 - psi.tan()));
+    (wall.min(cut), wall.max(cut))
+}
+
+/// Every face of `body` beside an edge on an ellipse, with its run from
+/// that edge, the edge's carrier and the face's stations.
+fn runs_beside_an_ellipse<T: Decide>(
+    body: &topo::Body<T>,
+) -> Vec<(T, geom::Curve3<T>, Vec<Point3<T>>)> {
+    let wedges = topo::WedgeReach::for_runs(body);
+    let mut runs = Vec::new();
+    for (edge, record) in body.edges() {
+        let curve = body.get_curve_geom(record.curve).unwrap();
+        let curve = curve.certified().unwrap();
+        let carrier = curve.carrier();
+        if carrier.kind() == geom::CurveKind::Ellipse {
+            runs.extend(topo::edge_faces(body, edge).into_iter().map(|face| {
+                let run = wedges.run_from_edge(face, carrier, curve.params());
+                (run.length(), carrier.clone(), wedges.stations_of(face))
+            }));
+        }
+    }
+    runs
+}
+
+/// **Each face beside the section ellipse runs from it as far as the
+/// sliver is wide**: the sliver's two faces there stand between the
+/// ellipse's flanks, `√(2ψ)` apart to either side at the rim, and the
+/// rim's middle is about that far from the ellipse, a thousand times its
+/// depth. At every pose, before and after the turn, at `f64` and with the
+/// same stations at `Interval`, against the distance searched on the unit
+/// cylinder's own parameter.
+#[test]
+fn the_faces_beside_a_slivers_ellipse_run_its_width() {
+    let tol = Tol::witness();
+    let drum = cylinder::<f64>(tol);
+    let mut seen = Exposure::new("runs beside a section ellipse");
+    for (psi, phi, l, axis, angle) in POSES {
+        let sliver = match sliver_of(&drum, (psi, phi, l), tol) {
+            Ok(sliver) => sliver,
+            Err(why) => {
+                seen.note(why);
+                continue;
+            }
+        };
+        let [x, y, z] = axis;
+        let axis = Vec3::new(x, y, z);
+        let turn =
+            Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.5), axis / axis.norm(), angle);
+        let turned =
+            topo::transform_rigid(&sliver, &geom_core::test_support::rigid(&turn, tol)).unwrap();
+        let (least, most) = width(psi);
+        for (which, body) in [("still", &sliver), ("turned", &turned)] {
+            for (run, carrier, stations) in runs_beside_an_ellipse(body) {
+                let what = format!("ψ {psi:e}, φ {phi}, L {l}, {which}: {run:e}");
+                assert!(
+                    run >= least * (1.0 - 1e-5) && run <= most * (1.0 + 1e-5),
+                    "{what} against {least:e} to {most:e}"
+                );
+                let points = stations.into_iter().map(|p| p.map(Interval::from_f64));
+                let lifted = carrier.fixture_at(Stated(Interval::from_f64));
+                let boxed = geom_brep::BoundaryStations::of_boundary([], points)
+                    .run_from_edge(&lifted, (Interval::zero(), Interval::tau()))
+                    .length();
+                assert!(
+                    boxed.lo() >= least * (1.0 - 1e-5) && boxed.hi() <= most * (1.0 + 1e-5),
+                    "{what}, at Interval {boxed:?} against {least:e} to {most:e}"
+                );
+                seen.note("read");
+            }
+        }
+    }
+    seen.report();
+    // Two faces of two bodies a pose. The split cuts all eight poses at the
+    // default ε, and the two at `ψ = 1e-3` at every ε.
+    let poses = if tol.eps() == 1e-9 { 8 } else { 2 };
+    seen.require(
+        "read",
+        4 * poses,
+        "no pose the split cuts at this ε is lost",
+    );
+}
+
+/// **A sliver built at `Interval` runs its width from its own boxed
+/// stations**, beside the ellipse its own split placed.
+#[test]
+fn a_sliver_built_at_interval_runs_its_width() {
+    let tol = Tol::witness();
+    let psi = 1e-3;
+    let sliver = match sliver_of(&cylinder::<Interval>(tol), (psi, 0.0, 0.0), tol) {
+        Ok(sliver) => sliver,
+        Err(why) => {
+            assert!(tol.eps() <= 1e-12, "ψ {psi:e} at ε {:e}: {why}", tol.eps());
+            test_utils::vacuity::stood_down("a sliver at Interval", why);
+            return;
+        }
+    };
+    let (least, most) = width(psi);
+    let runs = runs_beside_an_ellipse(&sliver);
+    assert_eq!(runs.len(), 2, "the wall and the cut are beside the ellipse");
+    for (run, ..) in runs {
+        assert!(
+            run.is_certified()
+                && run.lo() >= least * (1.0 - 1e-5)
+                && run.hi() <= most * (1.0 + 1e-5),
+            "ψ {psi:e}: {run:?} against {least:e} to {most:e}"
+        );
+    }
 }

@@ -15,18 +15,18 @@
 //! is a [`BoxReach`] of its own).
 
 use geom::Curve3;
-use geom::cover::{BoxAxes, Cover, ParamWindow};
+use geom::cover::{BoxAxes, Cover, CoverSpan, ParamWindow};
 use geom_core::{Band, Decide, Lever, Margin, MarginDiag, Point3, Sign};
 
-/// The decision on a region's cover: its margin the box's extent less
-/// the cover's largest `|coordinate|`, or, where the box is asked which
-/// of its faces a body's cover reaches past, its reach toward one.
-pub const SESSION_BOX_REACH: &str = "session_box_reach";
-
-/// The decision on points known to lie on a region, asked where its
-/// cover reaches past the box: its margin the box's extent less their
-/// largest `|coordinate|`, or their reach toward one face of the box.
-pub const SESSION_BOX_POINT: &str = "session_box_point";
+geom_core::decisions! {
+    /// Whether a model stays inside the session's box.
+    pub enum SessionBoxRead {
+        /// A region's cover stays inside the box.
+        Reach,
+        /// Points known to lie on a region stay inside the box.
+        Point,
+    }
+}
 
 /// The box's one recourse: the box bounds the model, not the tolerance,
 /// so the geometry moves.
@@ -66,7 +66,11 @@ pub enum BoxRefusal<U, P = MarginDiag> {
 /// ([`geom_core::Real::without_tangent`]): the number itself at a scalar
 /// that carries no tangent, and at a dual its base's, so no derivative
 /// enters the decision.
-pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> Option<MarginDiag> {
+pub fn past_the_box_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    reach: T,
+    band: Band,
+) -> Option<MarginDiag> {
     let reach = reach.without_tangent();
     let margin = Margin::of(Lever::<T::Value>::session_box().length() - reach);
     match geom_core::k_stats::decide_reported(name, margin, band) {
@@ -87,7 +91,8 @@ pub trait BoxReach: Copy {
     type Past;
     /// `name`'s decision on the box's extent less the reach: what is
     /// definitely past the box, `None` where nothing is.
-    fn past_the_box(self, name: &'static str, band: Band) -> Option<Self::Past>;
+    fn past_the_box<N: geom_core::decision::Names>(self, name: N, band: Band)
+    -> Option<Self::Past>;
     /// Whether every reading the reach holds is a finite number.
     fn reads_finite(&self) -> bool;
 }
@@ -95,7 +100,11 @@ pub trait BoxReach: Copy {
 impl<T: Decide> BoxReach for T {
     type Past = MarginDiag;
 
-    fn past_the_box(self, name: &'static str, band: Band) -> Option<MarginDiag> {
+    fn past_the_box<N: geom_core::decision::Names>(
+        self,
+        name: N,
+        band: Band,
+    ) -> Option<MarginDiag> {
         past_the_box_as(name, self, band)
     }
 
@@ -127,7 +136,7 @@ pub fn region_in_box<R: BoxReach, U>(
     band: Band,
 ) -> Result<(), BoxRefusal<U, R::Past>> {
     let unshown = match cover {
-        Ok(reach) => match reach.past_the_box(SESSION_BOX_REACH, band) {
+        Ok(reach) => match reach.past_the_box(SessionBoxRead::Reach, band) {
             None => return Ok(()),
             Some(margin) => BoxRefusal::Unshown { margin },
         },
@@ -137,17 +146,17 @@ pub fn region_in_box<R: BoxReach, U>(
     if !inside.reads_finite() {
         return Err(unshown);
     }
-    match inside.past_the_box(SESSION_BOX_POINT, band) {
+    match inside.past_the_box(SessionBoxRead::Point, band) {
         Some(margin) => Err(BoxRefusal::Point { margin }),
         None => Err(unshown),
     }
 }
 
 /// The largest `|coordinate|` of a cover: of its box along the world
-/// axes ([`crate::box_reach`]).
+/// axes ([`geom::cover::box_reach`]).
 #[must_use]
 pub fn cover_reach<T: Decide>(cover: &Cover<T>) -> T {
-    crate::box_reach(cover.box_in(&BoxAxes::World))
+    geom::cover::box_reach(cover.box_in(&BoxAxes::World))
 }
 
 /// **Why an edge's region has no cover** ([`edge_cover`]).
@@ -281,7 +290,10 @@ impl core::fmt::Display for EdgeUncoveredCause {
 /// **An edge's region, read from outside**: `carrier`'s cover over
 /// `span` hulled with the two `ends`. The one construction of an edge's
 /// cover: certification's ask ([`edge_in_box`]) and topo's every reader
-/// of an edge's cover (`topo::cover::edge_cover_over`) build it here.
+/// of an edge's cover (`topo::cover::edge_cover_over`) build it here. An
+/// edge's span is [`crate::EdgeCurve::cover_span`], but for
+/// certification's ask, which is put before the turn is stored and reads
+/// the window.
 ///
 /// # Errors
 ///
@@ -289,12 +301,10 @@ impl core::fmt::Display for EdgeUncoveredCause {
 /// finite point.
 pub fn edge_cover<T: geom_core::spline::SpanLocate>(
     carrier: &Curve3<T>,
-    (t0, t1): (T, T),
+    span: impl Into<CoverSpan<T>>,
     (a, b): (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
-    let arc = carrier
-        .cover_over(ParamWindow::new(t0, t1))
-        .map_err(EdgeUncovered::Carrier)?;
+    let arc = carrier.cover_over(span).map_err(EdgeUncovered::Carrier)?;
     let ends = Cover::points(vec![a, b]).ok_or(EdgeUncovered::Ends)?;
     Ok(arc.hull(ends))
 }
@@ -359,7 +369,7 @@ pub fn edge_in_box<T: Decide>(
     band: Band,
 ) -> Result<(), BoxRefusal<EdgeUncovered>> {
     // cover-reader: refuses — the edge's own cover, the session box's outside read at its certification: a looser one refuses as a limit (SessionBoxUnshown) an edge that lies in the box, never as past it, since past the box is read off points on the edge (edge_points_reach)
-    let cover = edge_cover(carrier, span, ends);
+    let cover = edge_cover(carrier, ParamWindow::new(span.0, span.1), ends);
     region_in_box(
         cover.as_ref().map(cover_reach).map_err(Clone::clone),
         || edge_points_reach(carrier, span, ends, cover.as_ref().ok()),

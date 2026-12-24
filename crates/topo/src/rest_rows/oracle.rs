@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::{Band, Bounds as _, Interval, Point3, Real as _, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Real as _, Tol};
 
 use crate::clearance::{Read, RestLine, STALL_CUTS, Split, head_level, rest_census};
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
@@ -224,7 +225,7 @@ pub(crate) fn oracle(
                     }
                     Some(Read::InBand(_)) => "InBand",
                     Some(Read::AtBand(_)) => "AtBand",
-                    Some(Read::Undecided(_)) => "Undecided",
+                    Some(Read::Undecided(..)) => "Undecided",
                     None => panic!("{what}: a rest, not read"),
                 }
             }
@@ -330,11 +331,10 @@ fn the_cubes_rests_hold_against_the_closed_form_distance() {
 ///   caps' long edges within the level of the long walls end to end,
 ///   eight edges with no rest; past the level, none.
 ///
-/// It also pins the stall's margin (`part_distance::STALL_CUTS`): every
-/// rest is read stopped at half of it, and none stops there (no kind
-/// above is `AtBand`). A reading that decides before half the stall's
-/// idle cuts come in a row decides as it would under the whole stall, so
-/// the rows above hold of the ask's own readings too.
+/// Every rest is read as the ask reads it, with its own stall
+/// (`part_distance::STALL_CUTS`), and none stops at the band (no kind
+/// above is `AtBand`). No reading here cuts a cell, so the row says
+/// nothing of the stall's margin.
 #[test]
 fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
     let pyramid = |s: f64| -> Body<f64> {
@@ -373,7 +373,7 @@ fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
         ));
     }
     for (name, body, want) in &bodies {
-        let got = planar_oracle(name, body, rest_census(body, band(), STALL_CUTS / 2));
+        let got = planar_oracle(name, body, rest_census(body, band(), STALL_CUTS));
         assert!(want.contains(&got), "{name}: {got:?}, not one of {want:?}");
     }
 }
@@ -410,10 +410,16 @@ fn heads_hold(name: &str, body: &Body<f64>, lines: &[RestLine]) -> usize {
         });
         in_face
             || arcs[&f].iter().any(|(c, (t0, t1))| {
-                [0.0, 0.5, 1.0].iter().any(|x| {
-                    let start = t0 + (t1 - t0) * x;
-                    within(c.foot_within(p, (*t0, *t1), start, band()).gap())
-                })
+                // A line's or a circle's foot runs on past the arc.
+                c.distance_within(p, (*t0, *t1)).map_or_else(
+                    || {
+                        [0.0, 0.5, 1.0].iter().any(|x| {
+                            let start = t0 + (t1 - t0) * x;
+                            within(c.foot_within(p, (*t0, *t1), start, band()).gap())
+                        })
+                    },
+                    within,
+                )
             })
     };
     let mut read = 0;

@@ -1,5 +1,5 @@
 //! **Two shared arcs of a sphere read as one run through their vertex**
-//! ([`shared_run`]): two circles of [`unit_sphere`] tangent at a point
+//! ([`straight_run`]): two circles of [`unit_sphere`] tangent at a point
 //! `P` of the meridian `u = 0`, an arc of each, one arriving at `P` and
 //! one leaving it, both on the shared cell. Each image is its projected
 //! row, which the sphere reads by its enclosures, as a section spline's
@@ -76,7 +76,7 @@ impl Arcs {
             let rim = Rim {
                 stated: None,
                 key: edge(10 + i as u64),
-                arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+                arc: Some(RunEdge::new(carrier, (iv0(span.0), iv0(span.1)))),
                 ends: ends.map(vertex),
                 uses: vec![Use {
                     // The loop runs on from the second arc into the first.
@@ -99,7 +99,7 @@ impl Arcs {
             edges: vec![e, o],
             vertices: BTreeMap::from([(vertex(1), Point3::origin() + up(p)), a, b]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
             posed: false,
         }
@@ -177,12 +177,48 @@ fn a_partner_on_a_spheres_side_of_two_shared_arcs_is_not_parted() {
     assert!(!matches!(got, Outcome::Certified { .. }), "{got:?}");
 }
 
+/// **Two faces that both run on past the one edge they share are not
+/// parted** ([`past_read`]): [`against`]'s two faces, on opposite sides of
+/// the run and parted where they share both arcs, share the first alone.
+/// Each is presented, its zero past the vertex along the second arc, which
+/// is then no shared cell's though both faces reach it: the pair could
+/// meet there. Red if a past curve is read against a partner whose zero is
+/// past the shared cell too.
+#[test]
+fn two_faces_running_on_past_the_edge_they_share_are_not_parted() {
+    let (s, local) = (unit_sphere(), both_arcs());
+    let near = Near {
+        edges: vec![(0, 0)],
+        vertices: vec![vertex(1)],
+    };
+    let (face, partner) = (
+        RUN.boundary(),
+        Arcs {
+            plus: !RUN.plus,
+            ..RUN
+        }
+        .boundary(),
+    );
+    let a = about_the_seam(&s, &face, &local, 1, RUN.cell(0.02, (0.0, 0.0)));
+    let b = about_the_seam(&s, &partner, &local, 2, RUN.cell(0.02, (0.01, 0.01)));
+    for (piece, what) in [(&a, "the face"), (&b, "the partner")] {
+        let got = seam_read_on(piece, &[0]);
+        assert!(
+            got.as_ref()
+                .is_ok_and(|g| (g.run, g.past) == (Some(edge(11)), Some(vertex(1)))),
+            "{what} runs on past the vertex: {got:?}"
+        );
+    }
+    let got = certify_pair(&a, &b, &near, band());
+    assert!(!matches!(got, Outcome::Certified { .. }), "{got:?}");
+}
+
 /// **What is no run is not read as one.** Each differs from [`RUN`] in the
 /// one thing named, and is unread at any depth:
 /// - *a decided angle*: the second circle turned at `P` by a
 ///   thousand times ε: no corner reading;
 /// - *either arc past a turn*: a circle about the pole, over seven
-///   radians. Red if [`shared_run`] does not ask that arc's reach.
+///   radians. Red if [`straight_run`] does not ask that arc's reach.
 ///
 /// A cusp has a reading, its lean being a straight angle's, and is told by
 /// its advance (`shared_run_rows`' `a_cusp_of_two_shared_edges_is_no_run`).
@@ -291,7 +327,7 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
             (vertex(3), on_cyl(-4.0, -12.0)),
         ]),
         extent: None,
-        outer: None,
+        walk: None,
         facts: None,
         posed: false,
     }
@@ -313,7 +349,7 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
 /// the pole is `Local`, one off it is read. Red if [`graph_read`] does not
 /// ask it of the run's rectangle. A circle through the pole itself has no
 /// chart row at all, its azimuth jumping there, so its corner is read by
-/// nothing whatever [`shared_run`] would say of it.
+/// nothing whatever [`straight_run`] would say of it.
 #[test]
 fn a_spheres_run_is_not_read_on_a_rectangle_reaching_a_pole() {
     use core::f64::consts::FRAC_PI_2;
@@ -367,11 +403,11 @@ fn a_spheres_run_off_brackets_is_read_only_where_they_are_fine() {
                 geom_core::Size::fixture(wide(r0)),
                 ((p - c) * (1.0 / r0)).map(iv0),
             );
-            let (_, (t0, t1)) = r.arc.clone().expect("an arc");
+            let (_, (t0, t1)) = r.curve_and_span().expect("an arc");
             r.uses[0].curve = geom_brep::chart_pcurve_over(&carrier, t0, t1, &s, band())
                 .ok()
                 .and_then(|row| ChartCurve::of(row, (t0.lo(), t1.hi()), false));
-            r.arc = Some((carrier, (t0, t1)));
+            r.arc = Some(RunEdge::new(carrier, (t0, t1)));
         }
         seam_read(&about_the_seam(
             &s,

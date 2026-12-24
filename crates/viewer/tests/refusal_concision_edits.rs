@@ -238,6 +238,14 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "SourceBodyGone",
+            EditError::SourceBodyGone {
+                node: s(5, "Place"),
+                slot: SlotId::Operand(pncad::document::OperandSlot::Source),
+                source: Box::new(spoken_var()),
+            },
+        ),
+        (
             "AmbiguousOutput",
             EditError::AmbiguousOutput {
                 input: s(3, "Split"),
@@ -838,7 +846,7 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
                 radius: gl(1e-9),
                 scale: l(10.0),
                 resolution: l(1e-8),
-                predicate: "fillet_scene_resolution",
+                gate: profile::Gate::PathJunctionTurn,
                 margin: l(1e-12),
             },
         ),
@@ -1152,3 +1160,44 @@ const ADMISSIONS: &[Admission<'static>] = &[
         filed: "work/doctail/part-refusals-name-documents-by-hex-id.md",
     },
 ];
+
+/// **No sentence the viewer says holds a run of spaces**, as one joined
+/// without its source's indentation would. Every literal of `src/` is
+/// read, the labels and refusals written there among them.
+///
+/// Red if a literal has two spaces between words.
+#[test]
+fn no_sentence_holds_the_indentation_of_its_source() {
+    use test_utils::source::{Region, keeping};
+    let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
+    let word = |c: char| c.is_alphanumeric() || ",.;:—`".contains(c);
+    let mut read = 0;
+    let mut wide = Vec::new();
+    for path in test_utils::source::rust_sources(&src) {
+        let text = std::fs::read_to_string(&path).expect("a source file");
+        let literals = keeping(&text, &[Region::Literal]);
+        for (at, line) in literals.lines().enumerate() {
+            read += usize::from(line.contains('"'));
+            let mut rest = line.trim();
+            while let Some(gap) = rest.find("  ") {
+                let (before, after) = rest.split_at(gap);
+                let spaces = after.len() - after.trim_start().len();
+                let from = line.len() - line.trim_start().len();
+                let start = from + (line.trim().len() - after.len());
+                // The view blanks code to spaces: a gap is a sentence's
+                // own only where the source has spaces there too.
+                let own = text
+                    .lines()
+                    .nth(at)
+                    .and_then(|source| source.get(start..start + spaces))
+                    .is_some_and(|gap| gap.trim().is_empty());
+                rest = after.trim_start();
+                if own && before.ends_with(word) && rest.starts_with(word) {
+                    wide.push(format!("{}:{}: {}", path.display(), at + 1, line.trim()));
+                }
+            }
+        }
+    }
+    assert!(read > 1000, "the literals of the viewer are read: {read}");
+    assert!(wide.is_empty(), "{wide:#?}");
+}

@@ -8,8 +8,7 @@
 use crate::blocks::block;
 use crate::fixture::{self, insert};
 use editor_core::{
-    Bodies, BodyRead, Node, NodeResult, Operand, ProfileDoc, RecipeNodeId, Spell, SplitHalf,
-    TargetAxis, VarId,
+    Bodies, BodyRead, Node, Operand, ProfileDoc, RecipeNodeId, Spell, SplitHalf, TargetAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -72,8 +71,8 @@ fn a_union_of_a_yielded_half_is_that_half_of_every_member() {
     for (half, each) in [(above, 0.75), (below, 0.25)] {
         let (doc, union) = union_of(doc.clone(), half);
         let ev = fixture::run(&doc, &Default::default());
-        let body = match ev.result(union) {
-            Some(NodeResult::Ok(v)) => v.payload.output_body(0).expect("one body").body().clone(),
+        let body = match ev.usable(union) {
+            Ok(v) => v.payload.output_body(0).expect("one body").body().clone(),
             other => panic!("the union of the yielded half evaluates: {other:?}"),
         };
         let got = volume(&body);
@@ -103,8 +102,8 @@ fn one_members_yielded_half_reads_by_index() {
         },
     );
     let ev = fixture::run(&doc, &Default::default());
-    let framed = match ev.result(union) {
-        Some(NodeResult::Ok(v)) => v.payload.output_body(0).expect("one body").clone(),
+    let framed = match ev.usable(union) {
+        Ok(v) => v.payload.output_body(0).expect("one body").clone(),
         other => panic!("the member's half evaluates: {other:?}"),
     };
     let got = volume(framed.body());
@@ -251,7 +250,7 @@ fn a_union_of_a_yielded_half_with_an_empty_member_is_the_union_of_the_others() {
     let ev = fixture::run(&doc, &Default::default());
     let body = match ev.value(union).map(|v| v.payload.one_body()) {
         Some(Some(Some(body))) => body.body().clone(),
-        _ => panic!("the union is a body: {:?}", ev.result(union)),
+        _ => panic!("the union is a body: {:?}", ev.stand(union)),
     };
     assert_eq!(body.solids().count(), 1, "member 0's lower half alone");
     let got = volume(&body);
@@ -299,8 +298,8 @@ fn a_members_yielded_half_reads_whatever_another_members_half_is() {
         },
     );
     let ev = fixture::run(&doc, &Default::default());
-    let body = match ev.result(union) {
-        Some(NodeResult::Ok(v)) => v.payload.output_body(0).expect("one body").body().clone(),
+    let body = match ev.usable(union) {
+        Ok(v) => v.payload.output_body(0).expect("one body").body().clone(),
         other => panic!("member 0's lower half is read alone: {other:?}"),
     };
     let got = volume(&body);
@@ -328,7 +327,7 @@ fn a_leafs_keys_read_a_family_of_splits() {
         .order
         .iter()
         .copied()
-        .filter(|&id| ev.result(id).and_then(NodeResult::content_key).is_some())
+        .filter(|&id| ev.stand(id).is_ok())
         .collect();
     assert_eq!(keyed, evaluated, "every node that evaluated, in order");
 }
@@ -344,8 +343,8 @@ fn z_range(body: &topo::Body<f64>) -> (f64, f64) {
 
 /// The one body `node` evaluated to at output `port`.
 fn body_at(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId, port: u32) -> topo::Body<f64> {
-    match ev.result(node) {
-        Some(NodeResult::Ok(v)) => v
+    match ev.usable(node) {
+        Ok(v) => v
             .payload
             .output_body(port)
             .expect("a body at the port")
@@ -410,8 +409,8 @@ fn a_split_of_one_members_upper_half_by_its_lower_halfs_cap_is_the_upper_half() 
     let ev = fixture::run(&doc, &Default::default());
     // The cap's plane faces out of the box, down `z`: the whole upper half
     // lies on its `Below` side, and its `Above` side holds nothing.
-    let Some(NodeResult::Ok(value)) = ev.result(split) else {
-        panic!("the split evaluated: {:?}", ev.result(split))
+    let Ok(value) = ev.usable(split) else {
+        panic!("the split evaluated: {:?}", ev.stand(split))
     };
     assert!(
         value
@@ -489,11 +488,11 @@ fn a_datum_mated_to_two_members_of_one_family_of_splits_evaluates() {
     let ev = fixture::run(&doc, &Default::default());
     assert!(
         matches!(
-            ev.result(datum),
-            Some(NodeResult::Ok(_) | NodeResult::Failed(_))
+            ev.usable(datum),
+            Ok(_) | Err(editor_core::NodeStanding::Failed { .. })
         ),
         "the datum builds or refuses typed: {:?}",
-        ev.result(datum)
+        ev.stand(datum)
     );
 }
 
@@ -614,8 +613,8 @@ fn an_instance_mated_to_two_members_of_one_family_of_splits_evaluates() {
     let (doc, _) = fixture::write_bundle(doc, instance, placed.bundle());
     let ev = fixture::run(&doc, &opts);
     assert!(
-        matches!(ev.result(instance), Some(NodeResult::Ok(_))),
+        ev.usable(instance).is_ok(),
         "the instance builds: {:?}",
-        ev.result(instance)
+        ev.stand(instance)
     );
 }

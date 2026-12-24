@@ -83,6 +83,8 @@ mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
+#[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
+mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
@@ -107,6 +109,8 @@ mod corpus_fold;
 mod curve_promotion_report;
 #[path = "cusp_round_trip.rs"]
 mod cusp_round_trip;
+#[path = "each_part_is_read_at_its_own_uncertainty.rs"]
+mod each_part_is_read_at_its_own_uncertainty;
 #[path = "freecad.rs"]
 mod freecad;
 #[path = "halfcap_pole.rs"]
@@ -123,6 +127,8 @@ mod lamina_annulus_round_trip;
 mod nurbs_import;
 #[path = "onb_wild_normal_census.rs"]
 mod onb_wild_normal_census;
+#[path = "one_record_forms_its_sets_first.rs"]
+mod one_record_forms_its_sets_first;
 #[path = "one_record_reads_facing_at_the_faces.rs"]
 mod one_record_reads_facing_at_the_faces;
 #[path = "p1b_r1_import_scan.rs"]

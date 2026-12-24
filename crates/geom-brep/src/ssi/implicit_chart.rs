@@ -1,7 +1,7 @@
 //! **A residual side × NURBS: one complete section, read at a seed or
 //! whole**, on the 1×2 trace (C3).
 //!
-//! The section of a plane, cylinder, sphere or ring torus and a NURBS wall is
+//! The section of a plane, cylinder, cone, sphere or ring torus and a NURBS wall is
 //! the zero set of `φ = f∘S` over the wall's knot rectangle, `f` the
 //! partner's implicit residual in metres and `S` the wall's chart,
 //! traced on the wall's `(u, v)` alone ([`ImplicitChartR2`]): the point
@@ -33,15 +33,17 @@
 //!   none.
 //!
 //! **Exclusion.** Seeding and accounting exclude a cell where the
-//! partner's form over the wall's box there is clear of zero: the cell
-//! is certified apart from the partner. The test is a zero test, not a
+//! partner's form there is clear of zero ([`ChartPhi::clear_of_zero`]:
+//! over the wall's box, or about the cell's middle to second order): the
+//! cell is certified apart from the partner. The test is a zero test, not a
 //! band decision, so it reads the form itself; a distance in metres
 //! would carry its sign and no more.
 
 use std::cell::OnceCell;
 
 use geom::{NurbsSurface, Surface};
-use geom_core::{Band, Bounds, Interval, Point3};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Band, Interval, Point3};
 
 use super::boundary::BoundaryPass;
 use super::enclose::ChartPhi;
@@ -156,15 +158,9 @@ impl Lane<'_> {
     /// [`SsiError::UnsupportedCertificate`] where the form over the cell
     /// does not certify.
     fn excluded(&self, cell: UvRect) -> Result<bool, SsiError> {
-        let f = ChartPhi(&self.form).over_unless(
-            self.wall.boxes(),
-            cell.window(),
-            exhaust::excludes_zero,
-        );
-        if !f.is_certified() {
-            return Err(SsiError::UnsupportedCertificate { what: FORM_REFUSED });
-        }
-        Ok(exhaust::excludes_zero(f))
+        ChartPhi(&self.form)
+            .clear_of_zero(self.wall.boxes(), cell.window())
+            .ok_or(SsiError::UnsupportedCertificate { what: FORM_REFUSED })
     }
 }
 
@@ -172,7 +168,7 @@ impl Lane<'_> {
 const FORM_REFUSED: &str = "the partner's form over a cell of the NURBS wall does not \
      certify — the wall's enclosure refused there";
 
-/// **The section of a plane, cylinder, sphere or ring torus and a NURBS wall**
+/// **The section of a plane, cylinder, cone, sphere or ring torus and a NURBS wall**
 /// (module docs): the operands checked, the boundary pass run once, and
 /// every branch certified so far.
 pub struct ImplicitSection<'a> {
@@ -205,7 +201,7 @@ impl<'a> ImplicitSection<'a> {
     /// # Errors
     ///
     /// [`SsiError::WrongLane`] for a partner that is not a plane, a
-    /// cylinder, a sphere or a ring torus, [`SsiError::OperandNotFinite`]
+    /// cylinder, a cone, a sphere or a ring torus, [`SsiError::OperandNotFinite`]
     /// for an operand that is not finite, and [`ImplicitWall::of`]'s and
     /// the seeding floor's refusals.
     pub fn of(
@@ -262,7 +258,7 @@ impl<'a> ImplicitSection<'a> {
         // A partner that is not finite is refused by its kind's name
         // before its form is read, whose frame would refuse it as no
         // partner at all.
-        if let Some(kind) = ImplicitForm::kind(partner) {
+        if let Some(kind) = ImplicitForm::kind(partner.kind()) {
             finite_operand(kind, partner)?;
         }
         let form = ImplicitForm::of(partner).map_err(|_| SsiError::WrongLane {
@@ -340,8 +336,8 @@ impl<'a> ImplicitSection<'a> {
             partner: format!(
                 "{:?} lifted [{:e}, {:e}]",
                 self.lane.sys.partner,
-                lift.lo(),
-                lift.hi()
+                certified_lo(lift),
+                certified_hi(lift)
             ),
             wall: wall_digest(self.lane.sys.wall),
             domain: [

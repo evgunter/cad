@@ -20,7 +20,7 @@ engine hosts, so `cover.rs` carries a cited `names-boolean` pin
 - the sphere arm's chart window (`cover.rs` `sphere_window`) reads
   `solid_contain::sphere_chart_trim` and its
   `PointInSolidError`;
-- the pole-side cut along an aim (`cover.rs` `pole_side`) reads
+- a crest's placement on the face (`cover.rs` `crest_placement`) reads
   `contain::curved_face_placement`, `CurvedPlacement` and
   `FaceContainment`.
 
@@ -112,3 +112,10 @@ carrier on a 21 × 21 grid. That raised
 (`curved_face_placement` and `CurvedPlacement`'s two arms, where it
 named `curved_face_containment`), cited here. When containment moves to
 the root, `place` reads the moved door, and the line drops.
+
+## Since `boxes/one-chart-window` (2026-12-23)
+
+The first of the two readings is gone: the sphere arm reads
+`cover::bounded_chart_window`, and `sphere_chart_trim` was deleted with its
+last reader. A crest's placement (`crest_on_face`, `crest_off_face`) and `face_nearest` still
+read the containment door.

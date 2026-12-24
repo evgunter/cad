@@ -77,7 +77,7 @@ fn the_kind_refusal_says_the_entity_and_what_the_kind_reads() {
     );
 
     let operand = PlacementError::NotAPlacement {
-        node: pncad::document::SpokenNode::absent(pncad::document::RecipeNodeId::new(0, 0)),
+        node: pncad::document::SpokenNode::absent(pncad::document::RecipeNodeId::new(0, 0)).into(),
     }
     .to_string();
     assert!(

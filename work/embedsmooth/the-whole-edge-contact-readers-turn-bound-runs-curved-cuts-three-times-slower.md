@@ -57,3 +57,7 @@ No verdict should move but where the cover reads an edge the turn bound left unr
 Done when the donut row is back near its 42 s, the general pose near its 600 s, and the nightly's 1e-12 legs no longer stop at the budget for this cost.
 
 Reproduce: `cargo nextest run -p sweep --ignore-default-filter -E 'test(=germ_torus_components::a_ball_round_the_donuts_axis_passes_the_germ_mint)'` at `48ce8e0285` and at `cee484d9fd` (default ε).
+
+## 2026-12-23: what PR 9707 buys on an everyday pair (SECT orchestrator)
+
+ball ∪ rod (`union` of a unit ball and `cyl(0.1, 0, r 0.3, z −2..2)`), default ε, opt 2, idle box, three fresh runs of each build alternated (SECT lane `sect/ball-cylinder-reprofile`): main `e2082bc52` 21.1 / 20.5 / 23.3 s, main with PRs 9957 and 9707 merged in 6.8 / 5.2 / 6.0 s. The operation asks `edge_contact` 52 times, on 16 distinct inputs. On main those calls and their wedge walks take about 7 s of it; with PR 9707 the same 52 take 0.27 s.

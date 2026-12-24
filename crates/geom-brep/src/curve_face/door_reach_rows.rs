@@ -14,7 +14,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
-use geom_core::{Band, Bounds, Interval, Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Vec3};
 
 use super::cross::place;
 use super::line_patch::Advance;
@@ -163,8 +164,7 @@ fn a_parameter_outside_the_bracket_is_no_candidate(
         );
     }
     // The search's own candidate is stored, with the bracket's length for
-    // its reach: inside the band's zero, so a reading on a boundary can
-    // be every candidate's.
+    // its reach, far inside the band's zero.
     let span = Span::new(&carrier, wide);
     let (t, _, bounded) = Place::Proposed(found)
         .stored(&span, &surface, band())
@@ -179,10 +179,10 @@ fn a_parameter_outside_the_bracket_is_no_candidate(
         "the reach is the carrier's length over the bracket: {} over [{lo}, {hi}]",
         reach.along()
     );
-    let (_, on) = reach.bands(band()).expect("the reach forms a band");
     assert!(
-        on.is_some_and(|on| on.zero() > 0.999 * ZERO),
-        "a boundary reading at the stored point is every candidate's: {on:?}"
+        reach.along() < 1e-3 * ZERO,
+        "far inside the band's zero: {}",
+        reach.along()
     );
 }
 

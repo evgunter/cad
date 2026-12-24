@@ -223,7 +223,7 @@ Seam note (STRUT U2, PR 7941, 2026-12-02): check 12 now refuses hand-split curve
 - `torax_axial::torax_a_two_arc_lune_re_authors_its_equator_seam_and_hollows` is retired;
 - editor-core's `names::emit_shell::tests` are retired.
 
-The two-arc lune's hollow rows in `self_intersection_proves_injectivity` now read a hollow assembled at construction state (`common::latitude_seam::split_hollow`). The dispositions are in `work/strut/check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens.md`.
+The two-arc lune's hollow rows in `self_intersection_proves_injectivity` now read a hollow assembled at construction state (`common::latitude_seam::split_hollow`). The dispositions are in `check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens` (PR 7941; `docs/doc-ledger/strut-leaves-the-tracker.md`).
 
 ## Measured on main `136648b158` (EMBEDGATE, lane f64-cavity, 2026-12-06)
 

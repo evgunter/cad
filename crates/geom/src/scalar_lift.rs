@@ -222,6 +222,19 @@ impl<T: Real> Curve3<T> {
         }
     }
 
+    /// **The projection a view reads** ([`Self::value_view`] at a dual):
+    /// the curve's ([`MapScalar::projected`]), a spline's payload the one
+    /// it holds ([`NurbsCurve3::held_projection`]).
+    pub(crate) fn held_projection(&self) -> Curve3<T::Value> {
+        match self {
+            Curve3::Nurbs(n) => Curve3::Nurbs(n.held_projection()),
+            Curve3::Periodic(n) => Curve3::Periodic(n.held_projection()),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                MapScalar::projected(self)
+            }
+        }
+    }
+
     /// **A test's fixture curve built at `U`**, every number through
     /// `lift` ([`Self::walk`]): test builds only.
     #[cfg(any(test, feature = "test-support"))]
@@ -344,6 +357,21 @@ impl<T: Real> MapScalar<T> for crate::curves::Ellipse<T> {
         self.walk_by(|at| at.walk(walk), walk)
     }
 }
+
+/// A surface's decided datum in a record map: each by its own sealed
+/// lift, which keeps what its mint decided.
+macro_rules! walked_by_lifted {
+    ($($datum:ident),* $(,)?) => {$(
+        impl<T: Real> MapScalar<T> for crate::$datum<T> {
+            type At<U: Real> = crate::$datum<U>;
+            fn walked<W: Walk<T>>(&self, walk: &W) -> crate::$datum<W::To> {
+                self.lifted(walk)
+            }
+        }
+    )*};
+}
+
+walked_by_lifted!(Radius, HalfAngle, RingTorus, SpindleSheet);
 
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
 impl<T: Real> MapScalar<T> for Frame<T> {

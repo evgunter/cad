@@ -32,8 +32,8 @@ use crate::fixture;
 use editor_core::UnitSym;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram,
-    MeasurePrimitive, Node, NodeErrorKind, NodeResult, ParamValue, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, SeedError, SitedRef, VarName, seed_env,
+    MeasurePrimitive, Node, NodeErrorKind, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    SeedError, SitedRef, VarName, analysis::seed_env, expr::ParamValue,
 };
 use geom_core::{Dual64, Tol};
 
@@ -233,12 +233,16 @@ fn with_count() -> ProfileDoc {
 fn every_node_refuses_seed(ev: &Evaluation<impl topo::AtRestPolicy>, expect: impl Fn(&SeedError)) {
     assert!(!ev.order.is_empty());
     for id in &ev.order {
-        match ev.result(*id) {
-            Some(NodeResult::Failed(e)) => match &e.kind {
+        match crate::fixture::own_failure(ev, *id) {
+            Some(e) => match &e.kind {
                 NodeErrorKind::Seed { source } => expect(source),
                 other => panic!("node {} refused for another reason: {other}", id.0),
             },
-            other => panic!("node {} did not refuse the seed: {other:?}", id.0),
+            None => panic!(
+                "node {} did not refuse the seed: {:?}",
+                id.0,
+                ev.stand(*id).err()
+            ),
         }
     }
 }
@@ -547,7 +551,7 @@ fn a_profile_dimension_seed_propagates_through_the_lift() {
 /// not a claim beyond it.
 #[test]
 fn the_truncated_normal_sigma_is_finite_and_the_variance_floor_is_measured() {
-    use editor_core::{Distribution, std_deviation};
+    use editor_core::{Distribution, analysis::std_deviation};
     let phi = |x: f64| (-0.5 * x * x).exp() / f64::sqrt(2.0 * core::f64::consts::PI);
     let mass =
         |a: f64, b: f64| 0.5 * (libm::erf(b / f64::sqrt(2.0)) - libm::erf(a / f64::sqrt(2.0)));
@@ -612,7 +616,8 @@ fn seed_and_box_compose_exactly_at_dual_interval() {
     use std::sync::Arc;
 
     use editor_core::analysis::{BoxAxis, ParamBox};
-    use geom_core::{Bounds, DualInterval, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{DualInterval, Interval};
     let doc = two_param_web();
     let m = measure_node(&doc);
     let boxed = |lo: f64, hi: f64| {
@@ -648,8 +653,8 @@ fn seed_and_box_compose_exactly_at_dual_interval() {
     for id in &dual64.order {
         assert!(
             matches!(
-                dual64.result(*id),
-                Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
+                crate::fixture::own_failure(&dual64, *id),
+                Some(e) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
             ),
             "node {} did not refuse the widened box at Dual64",
             id.0
@@ -692,8 +697,8 @@ fn a_dual_interval_over_a_box_of_width_refuses_at_its_axis_door() {
     for id in &ev.order {
         assert!(
             matches!(
-                ev.result(*id),
-                Some(NodeResult::Failed(e)) if matches!(
+                crate::fixture::own_failure(&ev, *id),
+                Some(e) if matches!(
                     &e.kind,
                     NodeErrorKind::ParamBox {
                         source: ParamBoxError::AxisUnbound {
@@ -706,7 +711,7 @@ fn a_dual_interval_over_a_box_of_width_refuses_at_its_axis_door() {
             ),
             "node {} refuses at the axis door, naming the scalar: {:?}",
             id.0,
-            ev.result(*id)
+            ev.stand(*id)
         );
     }
 }

@@ -19,6 +19,7 @@ use crate::description::{CurveSelector, EdgeDescriptionSpec, SurfacePair};
 use crate::edge_nurbs::{PXN_FIT_SAMPLES, PlaneNurbsRefusal, curved_nurbs_limbs};
 use crate::keys::SurfaceKey;
 use crate::pair_section::{CarriedComponent, SsiLane};
+use crate::ssi::certify::SectionLimbRead;
 use crate::ssi::{PointLever, SsiLimb, SsiTube};
 
 /// The cylinder along `x` about `(y, z) = (1.15·s, 1.6·s)` of radius
@@ -41,6 +42,20 @@ fn ring(s: f64) -> Surface<f64> {
     }
 }
 
+/// The cone about the line of [`rod`]'s axis, its apex `3·s` off [`wall`]'s
+/// middle along `x` and its section there `0.5·s` in radius: it cuts the
+/// wall as the rod does, its arc rising toward the wide side.
+fn horn(s: f64) -> Surface<f64> {
+    Surface::Cone {
+        frame: geom::Frame::new(
+            pt(-3.0 * s, 1.15 * s, 1.6 * s),
+            Vec3::unit_x(),
+            Vec3::unit_z(),
+        ),
+        half_angle: geom::HalfAngle::fixture((0.5f64 / 3.0).atan()),
+    }
+}
+
 fn chart(wall: &Surface<f64>) -> &NurbsSurface<f64> {
     let Surface::Nurbs(net) = wall else {
         unreachable!("the fixture's wall is a spline")
@@ -50,7 +65,7 @@ fn chart(wall: &Surface<f64>) -> &NurbsSurface<f64> {
 
 /// The edge certificate of `carrier` over `span` as the `Intersection` of
 /// `partner` and `wall`, its witness the carrier's own middle.
-fn at_rest(
+pub(super) fn at_rest(
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     partner: &Surface<f64>,
@@ -94,10 +109,11 @@ fn witnessed(
 
 /// **A carried rim arc certifies at rest against its partner, and refuses
 /// once either surface stands off it**: a sphere at `s = 0.01, 1, 10, 100`, a
-/// cylinder and a torus at `s = 1`, each against the lofted wall. The
+/// cylinder, a torus and a cone at `s = 1`, each against the lofted wall. The
 /// carrier the whole reading fitted certifies as the pair's
 /// `Intersection` edge, its tube proved on the wall's chart. With the
-/// partner's radius a thousand ε larger the arc lies on the wall and off
+/// partner's radius a thousand ε larger, a cone's nappe pushed as far
+/// out along its normal, the arc lies on the wall and off
 /// the partner, and with the wall pushed out as far it lies on the
 /// partner and off the wall: the certificate refuses the first on the
 /// on-locus residual, which the arc as fitted passes on both surfaces,
@@ -129,6 +145,7 @@ fn a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it(
         ("the sphere", 100.0, ball(100.0, (0.0, 1.1, 0.0), 0.4)),
         ("the cylinder", 1.0, rod(1.0)),
         ("the torus", 1.0, ring(1.0)),
+        ("the cone", 1.0, horn(1.0)),
     ];
     for (what, s, partner) in &cases {
         let w = wall(*s);
@@ -273,7 +290,8 @@ fn first(section: &crate::pair_section::PairSection<f64>) -> CarriedComponent<f6
         .clone()
 }
 
-/// `partner` with its radius, a torus's minor one, `dr` larger.
+/// `partner` with its radius, a torus's minor one, `dr` larger; a cone
+/// with its opening nappe `dr` farther out along its normal.
 fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
     match partner.clone() {
         Surface::Sphere {
@@ -305,6 +323,14 @@ fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
                 ),
             }
         }
+        Surface::Cone { frame, half_angle } => Surface::Cone {
+            frame: geom::Frame::new(
+                frame.origin() - frame.axis() * (dr / half_angle.get().sin()),
+                frame.axis(),
+                frame.u_ref(),
+            ),
+            half_angle,
+        },
         other => panic!("the rows' partners are curved: {:?}", other.kind()),
     }
 }
@@ -617,7 +643,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
     let read = dipping(3.0 * eps);
     match &read {
         Err(CertifyError::Escalated { cause, .. })
-            if cause.predicate == Some("ssi_hull_value_chart") =>
+            if cause.predicate == Some(SectionLimbRead::HullValueChart.key()) =>
         {
             let margin = cause
                 .margin
@@ -778,42 +804,191 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
     }
 }
 
-/// **The lane's door takes a sphere, a cylinder or a torus, and the
-/// resolver sends a cone beside a spline nowhere**: a plane has its own
-/// lane, and a cone has no form the chart tube reads
-/// (`ssi::certify::chart_partner_form`), so each is refused by the lane
-/// as the wrong one, and a cone × spline `Intersection` stays
-/// unimplemented.
+/// **The curved lane's door takes no plane**: a plane has its own lane,
+/// so the curved one refuses it as the wrong one.
 ///
 /// Red against: a door that admits any analytic partner.
 #[test]
-fn the_curved_lane_takes_no_plane_and_no_cone() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(pt(0.0, 3.0, 1.0), -Vec3::unit_y(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.3),
-    };
+fn the_curved_lane_takes_no_plane() {
     let plane = Surface::Plane {
         frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
     };
     let line = Curve3::line(pt(0.0, 1.0, 1.0), geom_core::UnitVec3::exact_x());
-    for (what, partner) in [("a plane", &plane), ("a cone", &cone)] {
-        let refused = curved_nurbs_limbs(
-            &line,
-            (-0.5, 0.5),
-            partner,
-            &flat(),
-            fixture_lever(1.0),
-            band(),
-        );
-        assert!(
-            matches!(refused, Err(PlaneNurbsRefusal::WrongLane { .. })),
-            "{what} is not the curved lane's partner: {refused:?}"
-        );
-    }
-    let flat = Surface::Nurbs(std::sync::Arc::new(flat()));
-    let refused = at_rest(&line, (-0.5, 0.5), &cone, &flat, 1.0);
-    assert!(
-        matches!(refused, Err(CertifyError::Unimplemented)),
-        "a cone × spline edge has no at-rest arm: {refused:?}"
+    let refused = curved_nurbs_limbs(
+        &line,
+        (-0.5, 0.5),
+        &plane,
+        &flat(),
+        fixture_lever(1.0),
+        band(),
     );
+    assert!(
+        matches!(refused, Err(PlaneNurbsRefusal::WrongLane { .. })),
+        "a plane is not the curved lane's partner: {refused:?}"
+    );
+}
+
+/// How a rim pose is held: the pair and the rim turned together about
+/// `(1, 2, 3)`, and the partner's stored frame alone spun, a sphere's
+/// about `(1, 2, 3)` through its centre and a cylinder's about its axis.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    turned: f64,
+    spun: f64,
+}
+
+/// Whether a quarter of a rim `s` times 0.225 across certifies at rest
+/// between a sphere at latitude `rise` (a cylinder at 0) and a wall
+/// resting on the rim, its far row off the partner's tangent there by
+/// `lean` of a fifth of the wall's height at the rim's start, middle and
+/// end.
+fn rim_rests(s: f64, rise: f64, lean: [f64; 3], held: Held) -> bool {
+    let tol = geom_core::Tol::witness();
+    let about = Vec3::new(1.0, 2.0, 3.0).normalize();
+    let origin = pt(0.0, 0.0, 0.0);
+    let turn = geom_core::Affine3::rotation_about_axis(origin, about, held.turned);
+    let axis = if rise == 0.0 { Vec3::unit_z() } else { about };
+    let spin = geom_core::Affine3::rotation_about_axis(origin, axis, held.spun).linear;
+    let (r, tall, unit) = (0.225 * s, 0.3 * s, 0.06 * s);
+    let (sin, cos) = rise.sin_cos();
+    let frame = |z: f64| {
+        geom::Frame::new(
+            turn.transform_point(pt(0.0, 0.0, z)),
+            turn.linear * (spin * Vec3::unit_z()),
+            turn.linear * (spin * Vec3::unit_x()),
+        )
+    };
+    let partner = if rise == 0.0 {
+        Surface::Cylinder {
+            frame: frame(0.0),
+            radius: geom::Radius::fixture(r, tol),
+        }
+    } else {
+        Surface::Sphere {
+            frame: frame(-r * sin / cos),
+            radius: geom::Radius::fixture(r / cos, tol),
+        }
+    };
+    let k2 = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let k1 = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+        .into_iter()
+        .zip(lean)
+        .flat_map(|((x, y), lean)| {
+            let far = r - tall * sin + lean * unit * cos;
+            let up = tall * cos + lean * unit * sin;
+            [pt(r * x, r * y, 0.0), pt(far * x, far * y, up)]
+        })
+        .map(|p| turn.transform_point(p))
+        .collect();
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    let wall = NurbsSurface::new(k2, k1, control, vec![1.0, 1.0, h, h, 1.0, 1.0]).unwrap();
+    let circle = Curve3::circle(
+        turn.transform_point(origin),
+        turn.linear * Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        turn.linear * Vec3::unit_x(),
+    );
+    at_rest(
+        &circle,
+        (0.0, std::f64::consts::FRAC_PI_2),
+        &partner,
+        &Surface::Nurbs(std::sync::Arc::new(wall)),
+        s,
+    )
+    .is_ok()
+}
+
+/// Whether `f64` covers a rim of size `s` whose wall leans by `least` at
+/// its shallowest. The rim runs along a side of the wall, and is read as
+/// that side's piece where every zero beside it lies within ε of it: within
+/// `|φ|`'s bound along the side over the slope across it
+/// (`crate::ssi::boundary`'s `side_cover`). The bound is `φ`'s rounding,
+/// which grows with `s`. Under this, a pose whose coordinates `f64` holds
+/// exactly is covered and the same pose turned is not.
+fn covered(s: f64, least: f64) -> bool {
+    geom_core::Tol::witness().eps() * least >= 1e-14 * s
+}
+
+/// The ways [`rim_rests`] is asked to answer alike in.
+const HELD: [Held; 4] = [
+    Held {
+        turned: 0.0,
+        spun: 0.0,
+    },
+    Held {
+        turned: 0.7,
+        spun: 0.0,
+    },
+    Held {
+        turned: 0.0,
+        spun: 0.7,
+    },
+    Held {
+        turned: 0.7,
+        spun: 2.1,
+    },
+];
+
+/// **A wall leaning off a partner's rim ever less toward an end certifies
+/// at rest, however the pair is turned and its partner stored**
+/// ([`crate::ssi::enclose::Seat`]): the lean at that end is where the
+/// surfaces' angle is least, so a box wide there hides it.
+///
+/// Red at ε 1e-6 against one frame for the whole wall on the chord
+/// between two of its corners, against the world's axes, which hold the
+/// upright pose alone, and, at the least lean, against a window read in
+/// the frame at its middle alone (`crate::ssi::enclose`'s
+/// `along_at_corners`).
+#[test]
+fn a_rim_leaning_least_at_an_end_certifies_however_it_is_held() {
+    for lean in [
+        [0.03, 0.5, 1.0],
+        [1.0, 0.5, 0.03],
+        [0.03, 1.0, 0.03],
+        [1e-3, 0.5, 1.0],
+    ] {
+        if !covered(1.0, f64::min(lean[0], lean[2])) {
+            continue;
+        }
+        for held in HELD {
+            let ok = rim_rests(1.0, 0.5, lean, held);
+            assert!(ok, "the sphere's rim leaning {lean:?}, {held:?}");
+        }
+    }
+}
+
+/// **The same over the partners, the sizes and the leans**: every pose
+/// answers held each way as it does upright, whether that is a certificate
+/// or a refusal, and at ε 1e-6 and 1e-9 no fewer certify than the counts
+/// below.
+///
+/// A pose is asked where `f64` covers its rim ([`covered`]).
+#[test]
+fn a_leaning_rims_answer_does_not_turn() {
+    let eps = geom_core::Tol::witness().eps();
+    let mut certified = 0;
+    for s in [0.01, 1.0, 100.0] {
+        for rise in [0.0, 0.1, 0.5, 1.2] {
+            for t in [0.3, 0.03, 1e-3] {
+                if !covered(s, t) {
+                    continue;
+                }
+                for lean in [[t, 0.5, 1.0], [1.0, 0.5, t], [t, 1.0, t], [t, t, t]] {
+                    let answers = HELD.map(|held| rim_rests(s, rise, lean, held));
+                    assert!(
+                        answers.iter().all(|a| *a == answers[0]),
+                        "{s} × the rim at latitude {rise} leaning {lean:?}: {answers:?}"
+                    );
+                    certified += usize::from(answers[0]);
+                }
+            }
+        }
+    }
+    let least = match eps {
+        1e-6 => 115,
+        1e-9 => 136,
+        _ => 0,
+    };
+    assert!(certified >= least, "{certified} of the poses certify");
 }

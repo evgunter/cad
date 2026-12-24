@@ -267,6 +267,86 @@ impl std::fmt::Display for Editor {
     }
 }
 
+/// **Text typed in a field and not in the document**, gone with the
+/// field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextGone {
+    /// What the field was of, as the document that held it spoke it.
+    pub said: String,
+    /// What was typed.
+    pub text: String,
+    /// What took its field away.
+    pub why: TextWent,
+}
+
+/// **What took a field and its text away.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextWent {
+    /// The document holds what it was of, and holds it otherwise.
+    Changed,
+    /// The document holds what it was of no more.
+    Deleted,
+    /// The form or the editor asks for it no more: a pick, a row or a
+    /// loop of its own went, and the document may be as it was.
+    Unasked,
+}
+
+impl TextGone {
+    /// **As the line carries it**, [`crate::frame::Retold::Never`] as
+    /// [`Dropped::notice`] is.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for TextGone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let why = match self.why {
+            TextWent::Changed => "the document changed under it",
+            TextWent::Deleted => "it is no longer in the document",
+            TextWent::Unasked => "nothing asks for it now",
+        };
+        write!(
+            f,
+            "{}: “{}”, typed in a field, was discarded — {why}",
+            self.said, self.text
+        )
+    }
+}
+
+/// **Text that was to be entered once its variable was declared, whose
+/// field was not there to take it.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotEntered {
+    /// What was typed.
+    pub text: String,
+}
+
+impl NotEntered {
+    /// **As the line carries it**, as [`TextGone::notice`] is.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for NotEntered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "“{}” was not entered: the field it was typed in is not shown now — open it and type it again",
+            self.text
+        )
+    }
+}
+
 /// Why a pending draft was let go of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropWhy {

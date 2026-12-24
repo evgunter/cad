@@ -51,6 +51,13 @@ use viewer::session::{
     Step,
 };
 
+/// The badge's count over a document that asks nothing.
+const NO_REQUIREMENT: frame::RequirementCount = frame::RequirementCount {
+    broken: 0,
+    undecided: 0,
+    pending: 0,
+};
+
 /// An empty document and its evaluation: the landed pair a door that
 /// says its names within an evaluation is handed where nothing is drawn.
 fn empty_landed(
@@ -141,8 +148,8 @@ fn a_clean_action_clears_and_a_refusal_shows_even_from_a_hover_batch() {
 #[test]
 fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
     use viewer::blend::BlendEvent;
+    use viewer::nodes::DrawnBody;
     use viewer::tools::ToolNotice;
-    use viewer::tree::DrawnBody;
 
     let declined = [SessionOp::Select(Selection::None)];
     // Both notices through the door the frame loop uses, so each
@@ -245,7 +252,7 @@ fn a_joined_line_splits_back_into_the_notices_it_was_made_from() {
     let dashes = frame::Message::new(
         frame::Subject::Document,
         AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(3))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(3))).into(),
             space: Box::new(spoken_space(9)),
         }
         .to_string(),
@@ -382,47 +389,47 @@ fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
 fn every_cause() -> Vec<AdmissionFault> {
     vec![
         AdmissionFault::NoSuchNode {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(4))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(4))).into(),
         },
         AdmissionFault::DrawsNothing {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(5))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(5))).into(),
         },
         AdmissionFault::NotASpace {
             space: Box::new(spoken_space(19)),
         },
         AdmissionFault::NotDrawn {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(20))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(20))).into(),
         },
         AdmissionFault::InTheWorld {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(6))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(6))).into(),
         },
         AdmissionFault::NotEvaluated {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))).into(),
         },
         AdmissionFault::DrawnOnAFrame {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))).into(),
             into: Some(Box::new(spoken_space(25))),
         },
         AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))).into(),
             spaces: vec![spoken_space(23), spoken_space(24)],
         }),
         AdmissionFault::NoSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))).into(),
         },
         AdmissionFault::Stranded {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))).into(),
         },
         AdmissionFault::MovedSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))).into(),
             into: Box::new(spoken_space(10)),
         },
         AdmissionFault::NoSuchSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(15))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(15))).into(),
             space: Box::new(spoken_space(16)),
         },
         AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(17))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(17))).into(),
             space: Box::new(spoken_space(18)),
         },
     ]
@@ -463,7 +470,7 @@ fn a_withdrawn_cause_never_carries_the_list_mark() {
     assert_eq!(
         covered.len(),
         cause_ordinal(&AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))).into(),
             space: Box::new(spoken_space(2)),
         }) + 1,
         "the vocabulary is bigger than this row covers — see `cause_ordinal`'s obligation",
@@ -495,10 +502,10 @@ fn a_withdrawn_cause_never_carries_the_list_mark() {
 fn a_space_not_known_yet_ranks_below_a_space_that_refuses() {
     let admission = |fault| Refusal::Display(DisplayFault::Admission(fault));
     let waiting = admission(AdmissionFault::NotEvaluated {
-        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))),
+        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))).into(),
     });
     let refused = admission(AdmissionFault::InTheWorld {
-        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(2))),
+        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(2))).into(),
     });
     assert!(waiting.rank() > refused.rank());
     let kept = Refusal::preferred(Some(waiting), refused);
@@ -871,6 +878,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                     pending: Vec::new(),
                 }),
                 None,
+                NO_REQUIREMENT,
             )),
             frame::Subject::Document,
             "so do the advisory checks",
@@ -957,7 +965,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
     );
 }
 
-/// **The failed-nodes badge names each row the tree draws FAILED, and
+/// **The failed-nodes badge names each row the graph draws FAILED, and
 /// only those**, each as a link to its row: loud, about the document,
 /// saying where and never what. The poisoned copy downstream of the
 /// failed extrude is not named — its row points at the named one.
@@ -967,11 +975,11 @@ fn the_failed_badge_names_exactly_the_rows_the_tree_draws_failed() {
     let (doc, extrude, moved) = common::broken_document(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert!(
         matches!(
             common::status_of(&rows, moved),
-            viewer::tree::RowStatus::Poisoned { .. }
+            viewer::nodes::RowStatus::Poisoned { .. }
         ),
         "the premise: the copy is drawn downstream"
     );
@@ -990,17 +998,20 @@ fn the_failed_badge_names_exactly_the_rows_the_tree_draws_failed() {
     let (landed, _) = session.landed_pair().expect("landed");
     assert_eq!(
         badge.label(),
-        format!("failed: {}", viewer::tree::spelled(&landed.spoken(extrude))),
+        format!(
+            "failed: {}",
+            viewer::nodes::spelled(&landed.spoken(extrude))
+        ),
         "where, never what"
     );
 }
 
 /// **A copy with no value takes away its own picture and no other's,
-/// and its tree row is the notice.**
+/// and its node row is the notice.**
 ///
 /// The index is built over every drawn copy; a copy whose node failed
 /// or was poisoned is held undrawn with its reason, and every other
-/// copy is drawn and picked. No badge is added for it: the tree's one
+/// copy is drawn and picked. No badge is added for it: the graph's one
 /// loud row already says it. Every expected value here is a literal or
 /// a fixture id, so a badge that came back, or an index that refused
 /// again, reds the row.
@@ -1043,9 +1054,9 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     assert_eq!(
         frame::index_badge(None, Some(&index), session.landed_pair()),
         None,
-        "no badge beside the tree's row"
+        "no badge beside the graph's row"
     );
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert_eq!(
         common::status_of(&rows, extrude).tone(),
         frame::Tone::Actionable,
@@ -1104,10 +1115,10 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     assert_eq!(
         frame::index_badge(None, Some(&index), session.landed_pair()),
         None,
-        "no badge beside the tree's row"
+        "no badge beside the graph's row"
     );
 
-    // **A copy the tree names no failed row for is said loudly**: a
+    // **A copy the graph names no failed row for is said loudly**: a
     // copy with no value whose standing ends at no failed row is on
     // screen nowhere else. Built here as a placement added after the
     // run the index is read against, which that run never saw.
@@ -1128,11 +1139,11 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
         .expect("the unrun copy badges");
     assert_eq!(badge.tone(), frame::Tone::Actionable);
     assert_eq!(
-        badge.label(),
-        "picture: Place is not drawn: pick: this node is not a node of the document this \
-         evaluation ran over. Recourse: ask about one of that document's nodes, or evaluate the \
+        viewer::nodes::said_in(&later, badge.said()),
+        "picture: copy 2 of Extrude is not drawn: pick: this node is not a node of the document \
+         this evaluation ran over. Recourse: ask about one of that document's nodes, or evaluate the \
          document the node is in",
-        "the copy, by its kind, and its build's own words; the failed copy is still not badged"
+        "the copy, by what it copies, and its build's own words; the failed copy is still not badged"
     );
 
     // The refusals that are the index's own are loud, in their own
@@ -1153,7 +1164,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
 /// rest.** A placement mated against a bundle that refused reads that
 /// placement's copy, so the evaluation reports it poisoned through the
 /// refused placement; both are held undrawn, every other copy of the
-/// bench is drawn and picked, and the tree's rows are the notice.
+/// bench is drawn and picked, and the graph's rows are the notice.
 #[test]
 fn a_mate_refusal_draws_every_copy_it_does_not_reach() {
     let tol = Tol::witness();
@@ -1207,7 +1218,7 @@ fn a_mate_refusal_draws_every_copy_it_does_not_reach() {
     assert_eq!(
         frame::index_badge(None, Some(&index), session.landed_pair()),
         None,
-        "the tree's rows are the notice"
+        "the graph's rows are the notice"
     );
 }
 
@@ -1280,12 +1291,18 @@ fn the_policies_that_expire_are_the_subjects_the_roster_names() {
         }],
         refused: None,
     };
+    let moved = SessionOp::PreviewVariableGesture {
+        var: pncad::document::VarId::WORLD,
+        value: 1.0,
+    };
     let issued: Vec<frame::Subject> = [
         frame::fold_status(&clean),
         frame::cursor_status(IdStep::Void),
         frame::cursor_status(IdStep::Ask { serial: 7 }),
         frame::cursor_status(IdStep::Hold),
         frame::tool_status(None, Some(viewer::tools::ToolKind::Boolean)),
+        frame::drag_status(&[moved]),
+        frame::drag_status(&[SessionOp::CancelGesture]),
         frame::tool_status(
             Some(viewer::tools::ToolKind::Boolean),
             Some(viewer::tools::ToolKind::Boolean),
@@ -1420,10 +1437,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 12, "the badge family");
+    assert_eq!(badge_doors, 13, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — thirteen"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -1441,13 +1458,13 @@ fn the_readme_counts_its_two_populations_correctly() {
     );
 }
 
-/// **The checks badge is always there, and always quiet** (Ev,
-/// 2026-12-10: whether any check is flagging anything is visible at a
-/// glance, but not loudly). It counts by severity, highest first, and
+/// **The checks badge is always there, and no finding makes it loud**
+/// (Ev, 2026-12-10: whether any check is flagging anything is visible at
+/// a glance, but not loudly). It counts by severity, highest first, and
 /// "unused" — every feature, the moment after it is made — is the
 /// lowest. Its silence used to be a row here; its presence is now.
 #[test]
-fn the_checks_badge_is_always_drawn_and_never_loud() {
+fn findings_never_make_the_checks_badge_loud() {
     let finding = |check, evidence, quiet| CheckFinding {
         check,
         subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(3))),
@@ -1527,7 +1544,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             "checks: 1 note, more pending",
         ),
     ] {
-        let badge = frame::checks_badge(report.as_ref(), None);
+        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT);
         assert_eq!(badge.label(), words, "{what}");
         assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
         assert_eq!(
@@ -1538,7 +1555,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
     }
     // The registry run and refused is a refusal, said in its own words
     // on hover — not "not run", and not loud either.
-    let refused = frame::checks_badge(None, Some("the tolerance forms no band"));
+    let refused = frame::checks_badge(None, Some("the tolerance forms no band"), NO_REQUIREMENT);
     assert_eq!(refused.label(), "checks: refused");
     assert_eq!(refused.tone(), frame::Tone::Advisory);
     assert!(
@@ -1551,7 +1568,8 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
     assert_eq!(
         frame::checks_badge(
             Some(&report(Vec::new(), Vec::new(), Vec::new())),
-            Some("stale")
+            Some("stale"),
+            NO_REQUIREMENT,
         )
         .label(),
         "checks: clear",
@@ -1579,6 +1597,82 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
         (frame::CheckSeverity::Caution, frame::CheckSeverity::Warning),
         "a body in pieces holds at today's values; one that cannot be counted is unchecked"
     );
+}
+
+/// **The checks badge counts the document's requirements first and by
+/// name**, whatever the registry did, and is loud exactly while one is
+/// broken; `clear` is never said beside one that is broken, undecided
+/// or pending.
+///
+/// *Breaks if* the undecided are counted with the broken, a finding is
+/// said ahead of them, an undecided or pending one is loud, or a
+/// document whose registry did not run says so in their place.
+#[test]
+fn the_checks_badge_counts_requirements_first_and_by_name() {
+    use pncad::document::{CheckEvidence, CheckFinding, CheckId, ChecksReport, DocumentId};
+    let clear = ChecksReport {
+        document: DocumentId(1),
+        findings: Vec::new(),
+        skipped: Vec::new(),
+        pending: Vec::new(),
+    };
+    let noted = ChecksReport {
+        findings: vec![CheckFinding {
+            check: CheckId::Unused,
+            subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(3))),
+            evidence: CheckEvidence::Unused { named: Vec::new() },
+            quiet: None,
+        }],
+        ..clear.clone()
+    };
+    for (report, refused, [broken, undecided, pending], words) in [
+        (
+            Some(&clear),
+            None,
+            [1, 0, 0],
+            "checks: 1 requirement broken",
+        ),
+        (
+            Some(&clear),
+            None,
+            [0, 1, 0],
+            "checks: 1 requirement undecided",
+        ),
+        (Some(&clear), None, [0, 0, 1], "checks: pending"),
+        (
+            Some(&noted),
+            None,
+            [2, 3, 1],
+            "checks: 2 requirements broken, 3 requirements undecided, 1 note, more pending",
+        ),
+        (
+            None,
+            None,
+            [1, 0, 0],
+            "checks: 1 requirement broken, others not run",
+        ),
+        (
+            None,
+            Some("the tolerance forms no band"),
+            [0, 2, 0],
+            "checks: 2 requirements undecided, others refused",
+        ),
+    ] {
+        let count = frame::RequirementCount {
+            broken,
+            undecided,
+            pending,
+        };
+        let badge = frame::checks_badge(report, refused, count);
+        assert_eq!(badge.label(), words);
+        let tone = if broken > 0 {
+            frame::Tone::Actionable
+        } else {
+            frame::Tone::Advisory
+        };
+        assert_eq!(badge.tone(), tone, "{words}");
+        assert_eq!(badge.affordance(), frame::Affordance::Opens, "{words}");
+    }
 }
 
 /// **Every badge's silence is a row now**, which is the whole reason
@@ -1614,7 +1708,7 @@ fn a_badge_that_has_nothing_to_say_says_nothing() {
 
 /// A refusal of one of `target`'s drawn edges' names, as
 /// `PickIndex::edge_names_in` answers it.
-fn unnamed_on(target: viewer::tree::DrawnBody) -> pickindex::EdgeNamesRefused {
+fn unnamed_on(target: viewer::nodes::DrawnBody) -> pickindex::EdgeNamesRefused {
     pickindex::EdgeNamesRefused {
         node: target.node(),
         body: target.body(),
@@ -1632,8 +1726,8 @@ fn unnamed_on(target: viewer::tree::DrawnBody) -> pickindex::EdgeNamesRefused {
 #[test]
 fn an_unnamed_drawn_edge_wears_one_subject_on_both_channels() {
     use viewer::blend::BlendEvent;
+    use viewer::nodes::DrawnBody;
     use viewer::tools::ToolNotice;
-    use viewer::tree::DrawnBody;
 
     let target = DrawnBody::new(RecipeNodeId::new(0, tagged(3)), 0);
     let refused = unnamed_on(target);
@@ -1659,7 +1753,7 @@ fn a_held_edge_refusal_is_said_from_its_own_document_and_by_tag_from_another() {
     let tol = Tol::witness();
     let (session, extrude) = plate_session(tol);
     let (landed, _) = session.landed_pair().expect("landed");
-    let refused = unnamed_on(viewer::tree::DrawnBody::new(extrude, 0));
+    let refused = unnamed_on(viewer::nodes::DrawnBody::new(extrude, 0));
     let label = |spelled: &frame::Spelled<pickindex::EdgeNamesRefused>| {
         frame::held_edges_badge(Some(spelled), Some(landed))
             .expect("a refusal badges")
@@ -1668,7 +1762,7 @@ fn a_held_edge_refusal_is_said_from_its_own_document_and_by_tag_from_another() {
     };
     let own = label(&frame::Spelled::in_landed(refused.clone(), Some(landed)));
     assert!(
-        own.contains(&viewer::tree::spelled(&landed.spoken(extrude))) && own.contains("Extrude"),
+        own.contains(&viewer::nodes::spelled(&landed.spoken(extrude))) && own.contains("Extrude"),
         "spoken from the document it is spelled in: {own}"
     );
     let other: Doc<ProfileProgram> = Doc::empty_derived("another", tol);
@@ -1845,7 +1939,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report), None);
+    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
     assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
@@ -2231,9 +2325,10 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         .text()
         .to_owned();
     let rendered = |name: &StableName| {
-        viewer::tree::said(&pncad::document::sentence!(
+        viewer::nodes::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(landed)
                 .within(evaluation)
+                .unread()
                 .name(name)
         ))
     };
@@ -2417,7 +2512,7 @@ fn an_unnamed_patch_is_said_as_its_id_and_its_own_refusal() {
         sentence,
         format!(
             "picking paths disagree at the cursor: id buffer id 9, a drawn patch: {}, ray nothing",
-            viewer::tree::said(
+            viewer::nodes::said(
                 &pncad::document::Said(&error, pncad::document::Speaker::TAG).sentence()
             )
         )
@@ -2614,7 +2709,7 @@ fn a_twin_copys_face_wears_the_same_name_and_the_cross_check_tells_the_copies_ap
         .runs()
         .iter()
         .filter_map(|run| match run {
-            pncad::document::Run::ByTag(tagged) => Some(viewer::tree::by_tag_hover(tagged)),
+            pncad::document::Run::ByTag(tagged) => Some(viewer::nodes::by_tag_hover(tagged)),
             _ => None,
         })
         .collect();
@@ -2909,7 +3004,7 @@ fn a_refused_index_is_attempted_once_per_generation_and_not_once_per_frame() {
         "three pictures, three attempts — not one per frame"
     );
 
-    // The failed body is what the gather refuses on, and the tree
+    // The failed body is what the gather refuses on, and the graph
     // badges the node.
     assert!(
         session.product_fault().is_some(),
@@ -2917,9 +3012,9 @@ fn a_refused_index_is_attempted_once_per_generation_and_not_once_per_frame() {
     );
     assert!(
         session
-            .tree_rows()
+            .node_rows()
             .iter()
-            .any(|row| matches!(row.status, viewer::tree::RowStatus::Failed { .. })),
+            .any(|row| matches!(row.status, viewer::nodes::RowStatus::Failed { .. })),
         "and the node itself badges"
     );
 }
@@ -3427,23 +3522,23 @@ fn the_feature_tree_reads_the_landed_pair_not_the_shown_document() {
     let (doc, extrude) = scene::plate_with_hole(tol).expect("the plate authors");
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let before = session.tree_rows().len();
+    let before = session.node_rows().len();
     assert!(before >= 2);
 
     // Hold the seam: submit an edit and do NOT pump, so the document
     // has moved past the landed evaluation.
     session.perform(SessionOp::DeleteNode { node: extrude });
     assert!(session.busy(), "a run is outstanding");
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     let (landed_doc, _) = session.landed_pair().expect("a landed pair");
     assert_eq!(
         rows.len(),
         landed_doc.len(),
-        "the tree describes the landed document, which is what is drawn"
+        "the graph describes the landed document, which is what is drawn"
     );
     session.pump();
     assert_eq!(
-        session.tree_rows().len(),
+        session.node_rows().len(),
         before - 2,
         "and then it catches up: the extrude and its placement are gone"
     );
@@ -3465,7 +3560,7 @@ fn opening_a_document_drops_the_previous_ones_landed_run() {
     let opened = session.perform(SessionOp::Open(path.clone()));
     assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
     // Before the new run lands there is NO pair: the old one answered
-    // the previous document and would have rendered its tree and
+    // the previous document and would have rendered its graph and
     // resolved the new document's names against it.
     assert!(
         session.landed_pair().is_none(),
@@ -3474,9 +3569,9 @@ fn opening_a_document_drops_the_previous_ones_landed_run() {
     assert!(session.product_fault().is_none());
     assert!(
         session
-            .tree_rows()
+            .node_rows()
             .iter()
-            .all(|row| matches!(row.status, viewer::tree::RowStatus::Unevaluated))
+            .all(|row| matches!(row.status, viewer::nodes::RowStatus::Unevaluated))
     );
     session.pump();
     assert!(session.landed_pair().is_some(), "and the fresh run lands");
@@ -3547,11 +3642,11 @@ fn the_pixel_to_ndc_conversion_round_trips_and_flips_y_once() {
 /// policies hand both to the chrome.** An expression naming an
 /// undeclared variable refuses at the parse door (typo-safety — text
 /// never creates a variable); its offer is the lead that prefills
-/// the add-variable affordance, and `retype_draft` hands the
-/// refused text back so acting on the offer does not cost the very
-/// expression that raised it.
+/// the add-variable affordance, and `Refusal::keeps_text` leaves the
+/// refused text in its field so acting on the offer does not cost the
+/// very expression that raised it.
 #[test]
-fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
+fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
     let tol = Tol::witness();
     let doc: Doc<ProfileProgram> = Doc::empty_derived("frame-offer", tol);
     let (doc, profile) = common::square_profile(&doc, 0.04, tol);
@@ -3588,10 +3683,9 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         },
         "the offer is the heard lead to create the undeclared name"
     );
-    assert_eq!(
-        frame::retype_draft(&batch, refusal.as_ref()),
-        Some((extrude, SlotId::Distance, "margin * 2.0".to_owned())),
-        "and the refused draft comes back"
+    assert!(
+        refusal.as_ref().is_some_and(Refusal::keeps_text),
+        "and the field keeps the text"
     );
 
     // A parse refusal that names NO variable restores the draft but
@@ -3612,7 +3706,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert!(frame::retype_draft(&batch, refusal.as_ref()).is_some());
+    assert!(refusal.as_ref().is_some_and(Refusal::keeps_text));
 
     // And a clean batch offers and restores nothing.
     let batch = vec![SessionOp::SetSlotExpression {
@@ -3631,7 +3725,6 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert_eq!(frame::retype_draft(&batch, refusal.as_ref()), None);
 }
 
 /// The offers a refused batch makes, or none for a clean one.
@@ -3853,7 +3946,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     // placement went: two typed values, each rendering itself, which
     // is the join's rule.
     // The space is named by its kind, never its tag (GUI-DESIGN G4).
-    let in_the_world = "Instance is in the world, the product's space, so the free-move \
+    let in_the_world = "Instance is in the world, so the free-move \
          probe refuses. Free-move moves another shown space";
     let not_shown = "Instance's free-move moves Space, which is not shown — every body \
          in it is read by an operation and drawn there — so there is no picture of it to move";
@@ -3881,9 +3974,9 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
 #[test]
 fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
     use viewer::blend::BlendEvent;
+    use viewer::nodes::DrawnBody;
     use viewer::seats::{Seat, SeatEvent};
     use viewer::tools::{ToolKind, ToolNotice};
-    use viewer::tree::DrawnBody;
 
     let declined = frame::tool_notice(
         &ToolNotice::Blend(BlendEvent::OtherTarget {
@@ -4086,11 +4179,11 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     use editor_core::{Resolution, ResolveIndeterminate};
     use pncad::document::MateSide;
     use viewer::blend::BlendEvent;
+    use viewer::nodes::DrawnBody;
     use viewer::placement::PlacementEvent;
     use viewer::seats::{Seat, SeatEvent};
     use viewer::session::FaceSelection;
     use viewer::tools::{ToolKind, ToolNotice};
-    use viewer::tree::DrawnBody;
 
     let target = DrawnBody::new(RecipeNodeId::new(0, tagged(3)), 0);
     let face = StableName {
@@ -4105,7 +4198,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
                 row: 0,
                 side: MateSide::To,
                 seat: viewer::placement::MateSeat::One,
-                pick: viewer::tree::HeldPick::new(
+                pick: viewer::nodes::HeldPick::new(
                     &pncad::document::Doc::empty_derived("cases", Tol::witness()),
                     viewer::placement::MatePick::Face(FaceSelection {
                         name: face.clone(),
@@ -4261,7 +4354,7 @@ fn every_withdrawal_kind_rides_beside_a_refusal() {
     let gone = |node: u64| Withdrawn {
         held: viewer::display::Held::Node(RecipeNodeId::new(0, tagged(node))),
         cause: AdmissionFault::NoSuchNode {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(node))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(node))).into(),
         },
     };
     let report = PruneReport {

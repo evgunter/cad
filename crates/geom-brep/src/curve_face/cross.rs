@@ -16,11 +16,26 @@
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-use super::carrier_distance::RunReading;
+use super::carrier_distance::{Run, RunReading};
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
 use crate::curve_pair::{MeetFault, RootPlace, Span, SpanEnd};
 use crate::roots::{RootRefusal, Unsettled};
+
+geom_core::decisions! {
+    /// How the crossings an edge makes with a face are told apart and
+    /// placed on the edge.
+    pub enum CrossRead {
+        /// The scalar tells a bracket's two parameters apart.
+        BracketScalarOrder,
+        /// Two crossings stand apart.
+        Apart,
+        /// Which of two crossings comes first.
+        Order,
+        /// A crossing stands off its edge's end.
+        EndReach,
+    }
+}
 
 /// **How the span reads a meeting**: strictly inside it, or at one of
 /// its ends, by its chord or by a run. A root placed by its parameter has
@@ -137,7 +152,7 @@ pub(super) enum EveryCandidate {
 impl<T: Real> Along<T> {
     /// A bracket stated whole: the carrier's length `arc` over the
     /// parameters `over`, which hold every candidate.
-    fn whole(arc: T, over: (T, T)) -> Self {
+    pub(super) fn whole(arc: T, over: (T, T)) -> Self {
         Self {
             arc,
             over: super::ascending(over),
@@ -183,12 +198,11 @@ impl<T: Real> Held<T> {
     }
 
     /// How far along the carrier another candidate could stand from the
-    /// proposed one: the bracket's length, `None` for a span end proved the
-    /// root itself.
-    pub(crate) fn reach(&self) -> Option<T> {
+    /// proposed one: the bracket's length, or a span end's arc.
+    pub(crate) fn reach(&self) -> T {
         match self {
             Self::Composite(bracket) => bracket.reach(),
-            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => Some(self.along().arc),
+            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => self.along().arc,
         }
     }
 
@@ -238,12 +252,12 @@ impl<T: Decide> Along<T> {
     /// # Errors
     ///
     /// The band's escalation of the reading that would have answered.
-    pub(super) fn decide_every(
+    pub(super) fn decide_every<N: geom_core::decision::Names>(
         self,
-        row: &'static str,
+        row: N,
         chord: geom_core::Vec3<T>,
         band: Band,
-    ) -> Result<EveryCandidate, Indeterminate> {
+    ) -> Result<EveryCandidate, N::Escalation> {
         let (chord, reach) = (chord.norm(), self.arc);
         let nearest = (chord - reach).max(T::zero());
         if decide(row, Margin::of(nearest), band)? == Sign::Positive {
@@ -259,16 +273,16 @@ impl<T: Decide> Along<T> {
 // sole-bounds: payload — `metres` reads a searched crossing's reach along its carrier, `arc + zero
 // · lever`, each term at its bracket's upper end, into the f64 a reader moves a band by
 // (`solved::Reach`) and stops; nothing branches on it here. A poisoned term is a NaN, which the
-// storing door refuses (`Unadmitted::Unbounded`) and of which `Reach::bands` makes no band
+// storing door refuses (`Unadmitted::Unbounded`)
 impl<T: geom_core::Bounds> Along<T> {
     /// **The reach in metres**, an upper bound read off the scalar's
     /// bracket for a reader that decides against a band moved by it
     /// (`geom_core::solved::Reach`): `arc` at its bracket's upper end,
     /// rounded up a step where it is not zero, so the `f64` bounds the arc
-    /// at every scalar. NaN where it is poison, which bounds nothing.
+    /// at every scalar. NaN where it does not certify, which bounds nothing.
     #[must_use]
     pub fn metres(self) -> f64 {
-        let arc = self.arc.hi();
+        let arc = self.arc.ends().map_or(f64::NAN, geom_core::Ends::hi);
         if arc > 0.0 { arc.next_up() } else { arc }
     }
 }
@@ -281,11 +295,15 @@ impl<T: geom_core::Bounds> Along<T> {
 /// root. A span end the ring composite reads as the meeting is the end
 /// itself, of length zero: the end rule names it the meeting, its point
 /// within the band's zero of the face across, so the door admits that one
-/// parameter and no other, and no other candidate stands along it.
+/// parameter and no other. The run and the arc the end stands for say
+/// where the crossing may lie, not what may be stored.
 impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Held<T> {
     fn over(&self) -> (f64, f64) {
         let (lo, hi) = self.along().over;
-        (lo.lo(), hi.hi())
+        (
+            lo.ends().map_or(f64::NAN, geom_core::Ends::lo),
+            hi.ends().map_or(f64::NAN, geom_core::Ends::hi),
+        )
     }
 
     fn length(&self) -> f64 {
@@ -607,7 +625,12 @@ impl<T: Decide> Proposal<T> {
 
     /// As [`Self::stated_within`], a span end that is its own meeting.
     pub(crate) fn stated_at(carrier: &geom::Curve3<T>, t: T) -> Self {
-        Self::stated_within(carrier, t, super::composite::Bracket::End(t, None))
+        let end = super::composite::Bracket::End {
+            at: t,
+            run: (t, t),
+            arc: T::zero(),
+        };
+        Self::stated_within(carrier, t, end)
     }
 
     /// This proposal with another candidate, its bracket kept: the
@@ -717,13 +740,26 @@ impl<T: Real> Place<T> {
 
     /// How far along the carrier another candidate could stand from this
     /// place, in metres at `T`: a searched root's bracket's arc
-    /// ([`Along`]), `None` for a root
-    /// in closed form or a span end proved the root itself.
+    /// ([`Along`]), or a span end's arc; `None` for a root in closed
+    /// form.
     #[must_use]
     pub(crate) fn reach(&self) -> Option<T> {
         match self {
             Self::Solved { .. } => None,
-            Self::Proposed(found) => found.held.reach(),
+            Self::Proposed(found) => Some(found.held.reach()),
+        }
+    }
+
+    /// The parameters from a span end into the span that a ring
+    /// composite's meeting at that end stands for, ascending, on the value
+    /// channel; `None` for any other place.
+    pub(super) fn end_run(&self) -> Option<(T::Value, T::Value)> {
+        match self {
+            Self::Proposed(Proposal {
+                held: Held::Composite(super::composite::Bracket::End { run: (lo, hi), .. }),
+                ..
+            }) => Some((lo.without_tangent(), hi.without_tangent())),
+            _ => None,
         }
     }
 
@@ -791,10 +827,6 @@ pub enum Each<R> {
 /// bracket of more is a stretch.
 const EACH_SCALARS: usize = 4;
 
-/// The order of two parameters of one bracket, read exactly: whether
-/// the scalar tells them apart.
-const BRACKET_ORDER: &str = "curve_face_bracket_scalar_order";
-
 /// **Every scalar of the bracket `(lo, hi)`**, ascending, where a few
 /// readings cover it ([`EACH_SCALARS`]).
 ///
@@ -806,7 +838,7 @@ const BRACKET_ORDER: &str = "curve_face_bracket_scalar_order";
 /// middle the scalar neither orders between its ends nor reads as one
 /// of them (an enclosure's) leaves the gap uncovered.
 fn every_scalar<T: Decide>((lo, hi): (T, T)) -> Option<Vec<T>> {
-    let order = |a: T, b: T| geom_core::k_stats::param_order(BRACKET_ORDER, b, a);
+    let order = |a: T, b: T| geom_core::k_stats::param_order(CrossRead::BracketScalarOrder, b, a);
     match order(lo, hi) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Negative) => return None,
@@ -1393,21 +1425,9 @@ pub fn cross<T: crate::ScalarLanes>(
     // is refused, [`place_by_runs`]); on every other door's methods an
     // uncertified run reads as not joined. The pose reads first and
     // places a touch three ways on every arm ([`super::pose`]'s
-    // `reaches`): on a line near-tangent to a cylinder, with an end within
-    // the band of the wall, it refuses there where this gate would not
-    // (`work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`).
-    // A line's run from a root to an end on a plane is read at the end
-    // alone ([`super::carrier_distance::line_run_from_a_root`]).
+    // `reaches`).
     let three_ways = matches!(door, Door::ConicTorus | Door::ConicQuadric);
-    let affine = matches!(
-        (span.carrier(), surface),
-        (geom::Curve3::Line(_), geom::Surface::Plane { .. })
-    );
-    let on = |run| match if affine {
-        super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
-    } else {
-        super::carrier_distance::run_reading(surface, span.carrier(), run, band)
-    } {
+    let on = |run| match super::carrier_distance::run_reading(surface, span.carrier(), run, band) {
         RunReading::Uncertified(_) if !three_ways => RunReading::Off,
         reading => reading,
     };
@@ -1533,7 +1553,7 @@ fn line_patch_method<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     pose: Pose<T>,
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
     use super::line_patch::{PatchRefusal, read};
@@ -1678,10 +1698,10 @@ pub(super) fn merged<T: Decide>(
 }
 
 /// **W4**: windows that overlap, or stand apart by a gap that is not
-/// definitely positive (`curve_face_window`, at the span's least speed),
+/// definitely positive (`WindowRead::Gap`, at the span's least speed),
 /// are one window over their hull, ascending. Its why is a fault's
 /// ([`CrossWhy::fault`]) ahead of anything else, otherwise the earlier
-/// window's (by its start, `curve_face_window`; a level start keeps the
+/// window's (by its start, `WindowRead::Gap`; a level start keeps the
 /// one read first).
 ///
 /// Each window comes and goes beside its source index (the window handed
@@ -1936,8 +1956,8 @@ impl<T: Decide> Placed<T> {
 /// joined is each end's. The meetings
 /// are then ordered
 /// ascending, each pair decided apart by its chord
-/// (`curve_face_cross_apart`) and ordered by its parameters
-/// (`curve_face_cross_order`, at the carrier's greatest speed, a chord
+/// (`CrossRead::Apart`) and ordered by its parameters
+/// (`CrossRead::Order`, at the carrier's greatest speed, a chord
 /// being at most its arc): two within the band of each other are a
 /// window over both, neither kept: the found meetings sit outside every
 /// window.
@@ -1953,7 +1973,7 @@ pub(super) fn place<T: Decide>(
     span: &Span<'_, T>,
     roots: &[T],
     reaches: &[Along<T>],
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     place_past(span, (roots, reaches), &[], on, band)
@@ -1984,7 +2004,7 @@ pub(super) fn place_past<T: Decide>(
     span: &Span<'_, T>,
     (roots, reaches): (&[T], &[Along<T>]),
     past: &[PastEnd<T>],
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     let carrier = span.carrier();
@@ -2128,21 +2148,18 @@ pub(super) fn place_past<T: Decide>(
             // neither is a found meeting: found meetings sit outside every
             // window.
             let chord = item.2 - before.2;
-            let apart =
-                match (stated(&item), stated(before)) {
-                    (None, None) => decide("curve_face_cross_apart", Margin::norm3(chord), band)
-                        .map(|sign| match sign {
-                            Sign::Zero => EveryCandidate::Within,
-                            Sign::Positive | Sign::Negative => EveryCandidate::Apart,
-                        }),
-                    (Some(a), Some(b)) => {
-                        a.with(b)
-                            .decide_every("curve_face_cross_apart", chord, band)
-                    }
-                    (Some(along), None) | (None, Some(along)) => {
-                        along.decide_every("curve_face_cross_apart", chord, band)
-                    }
-                };
+            let apart = match (stated(&item), stated(before)) {
+                (None, None) => {
+                    decide(CrossRead::Apart, Margin::norm3(chord), band).map(|sign| match sign {
+                        Sign::Zero => EveryCandidate::Within,
+                        Sign::Positive | Sign::Negative => EveryCandidate::Apart,
+                    })
+                }
+                (Some(a), Some(b)) => a.with(b).decide_every(CrossRead::Apart, chord, band),
+                (Some(along), None) | (None, Some(along)) => {
+                    along.decide_every(CrossRead::Apart, chord, band)
+                }
+            };
             match apart {
                 Ok(EveryCandidate::Within) => {
                     refused.push((window, PlaceWhy::Together(before.0)));
@@ -2157,13 +2174,13 @@ pub(super) fn place_past<T: Decide>(
                     continue 'next;
                 }
                 Err(diag) => {
-                    refused.push((window, PlaceWhy::Apart(diag)));
+                    refused.push((window, PlaceWhy::Apart(diag.erased())));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
             }
             match decide(
-                "curve_face_cross_order",
+                CrossRead::Order,
                 Margin::metered_sup(item.0 - before.0, span.speeds().1),
                 band,
             ) {
@@ -2177,7 +2194,7 @@ pub(super) fn place_past<T: Decide>(
                     continue 'next;
                 }
                 Err(diag) => {
-                    refused.push((window, PlaceWhy::Apart(diag)));
+                    refused.push((window, PlaceWhy::Apart(diag.erased())));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
@@ -2221,7 +2238,7 @@ type EndWindow<T> = (SpanEnd, (T, T));
 pub(super) fn place_by_runs<T: Decide>(
     span: &Span<'_, T>,
     t: T,
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<RootPlace<T>, PlaceWhy<T>> {
     // The runs read neither on nor off, by the end each reaches: the
@@ -2277,8 +2294,8 @@ pub(super) fn place_by_runs<T: Decide>(
     let diag = uncertain.iter().find_map(|&(_, _, diag)| diag);
     let run = others
         .iter()
-        .map(|&(_, run, _)| super::ascending(run))
-        .fold(super::ascending(first_run), |(a0, a1), (b0, b1)| {
+        .map(|&(_, run, _)| run.ascending())
+        .fold(first_run.ascending(), |(a0, a1), (b0, b1)| {
             (a0.min(b0), a1.max(b1))
         });
     Err(PlaceWhy::Unjoined(diag, run))
@@ -2378,9 +2395,6 @@ fn located_place<T: Decide>(
     Err(windows)
 }
 
-/// A searched root's chord to a span end, decided for every candidate.
-const END_REACH: &str = "curve_face_cross_end_reach";
-
 /// **Whether a searched root at `t` is apart from both the span's ends at
 /// every candidate** (`along`, its reach): its point's chord to each end
 /// decided past the band by more than the reach
@@ -2400,12 +2414,15 @@ fn clear_of_ends<T: Decide>(
 ) -> Result<bool, Indeterminate> {
     let point = span.carrier().eval(t);
     let read = |end: Option<(T, Point3<T>)>| match end {
-        Some((_, p)) => along.decide_every(END_REACH, point - p, band),
+        Some((_, p)) => along.decide_every(CrossRead::EndReach, point - p, band),
         // An endless span has no end to stand at.
         None => Ok(EveryCandidate::Apart),
     };
     let mut ends = span.ends();
-    let (start, stop) = (read(ends.next())?, read(ends.next())?);
+    let (start, stop) = (
+        read(ends.next()).map_err(geom_core::decision::Escalation::erased)?,
+        read(ends.next()).map_err(geom_core::decision::Escalation::erased)?,
+    );
     Ok(start == EveryCandidate::Apart && stop == EveryCandidate::Apart)
 }
 
@@ -2449,8 +2466,8 @@ fn every_candidates<T: Decide>(
             };
             let chord = span.carrier().eval(t) - p;
             match along
-                .decide_every(END_REACH, chord, band)
-                .map_err(PlaceWhy::End)?
+                .decide_every(CrossRead::EndReach, chord, band)
+                .map_err(|e| PlaceWhy::End(e.erased()))?
             {
                 EveryCandidate::Within => Ok(at),
                 EveryCandidate::Apart | EveryCandidate::Neither => Err(PlaceWhy::Reach),
@@ -2495,10 +2512,11 @@ mod beside_end_index_rows {
     /// The end-rule refusal over the root at `t`, its window `(lo, hi)`.
     fn placed(line: &Curve3<f64>, t: f64, (lo, hi): (f64, f64)) -> Placed<f64> {
         let diag = geom_core::k_stats::decide(
-            "curve_face_end_window_row",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Margin::of(5e-9),
             band(),
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         Placed {
             meetings: Vec::new(),

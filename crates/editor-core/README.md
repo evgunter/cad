@@ -7,6 +7,14 @@ is a value, so every client is a consumer of the same few doors.
 - **The document** (`Doc<P>`, `src/doc.rs`) is the recipe (the DAG of
   `Node`s, DESIGN D8), its variables, the tolerance ε, witness data,
   appearance and metadata.
+- **A document answers for one node out of a table of all of them**
+  (`src/kept.rs`): which variables a node defines, whose space it is in,
+  what reads it, what a variable's value is, which members a family has.
+  Each table is built the first time it is asked of, so a client may ask
+  of every node on every frame. A write of the nodes, the variables or
+  their names goes through a door that drops them all. Outside the crate
+  there is no other way to write one. Inside it a whole map could be put
+  in another's place, which drops none, and no code does that.
 - **Every change is a `DocEdit`** through `apply` (`src/edit.rs`), which
   is pure. It returns the new document and what the edit maintained on
   the way. Undo is keeping the old value.
@@ -55,10 +63,11 @@ is the stored datum saying which one the user meant. Selection is
 a branch along the path of edits is banned, because the result would
 then depend on how the document was reached.
 
-*Not yet built:* the sketch solver. What exists is the document's side
-of this contract: the datum, its doors and its refusal types. No
-evaluation constructs `WitnessBifurcation`, and no predicate is named
-`solver_branch_margin`.
+*Not yet built:* the sketch solver
+(`work/doctail/a-sketch-has-no-constraint-solver.md`). What exists is
+the document's side of this contract: the datum, its doors and its
+refusal types. No evaluation constructs `WitnessBifurcation`, and no
+predicate is named `solver_branch_margin`.
 
 **W1 — The witness is the committed solved assignment**: every solved
 coordinate, at the last committed sketch edit, with the parameters it
@@ -93,7 +102,7 @@ through the document.
 - `ReWitnessBulk` adopts many at once, and is legitimate exactly when
   the W2 certificate proves each old witness and its new solution share
   one region, since then no outcome changes. *Not yet:* `apply` checks
-  only its shape.
+  only its shape (`work/doctail/a-sketch-has-no-constraint-solver.md`).
 - A drag is a path the user supplies, so it may author the proposal.
   Crossing the wall where the margin vanishes is recorded as their
   explicit intent.
@@ -116,13 +125,14 @@ answer right either way.
 
 **W8 — Mates take the same contract.** A mate node can store points of
 ∏SE(3) in the same opaque datum. The box is then in a chart that is a
-deterministic function of the witness. *Not yet designed:* the
-mechanism. `src/mate/` places instances by a constructive fold with no
-witness.
+deterministic function of the witness. *Not yet designed:* the mechanism
+(`work/msolve/mates-that-need-a-numerical-solve-refuse.md`). `src/mate/`
+places instances by a constructive fold with no witness.
 
 **W9 — The structural layer is a function of the constraint graph**
 alone, exact and free of floats. It may key a cache and never reads a
-coordinate. *Not yet built.*
+coordinate. *Not yet built*
+(`work/doctail/a-sketch-has-no-constraint-solver.md`).
 
 ## A union over copies
 

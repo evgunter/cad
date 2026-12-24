@@ -160,11 +160,14 @@ pub enum SessionOp {
     /// It is a document edit and enters the history like any other:
     /// the unit is stored in the document and persists, so changing it
     /// is a change to the document, not to the picture.
+    ///
+    /// Every slot it names moves together: one pick on a vector's row is
+    /// one history action, and a refusal at any of them refuses it whole.
     SetSlotUnit {
         /// The node.
         node: RecipeNodeId,
-        /// The slot.
-        slot: SlotId,
+        /// The slots: one, or a vector's written components.
+        slots: Vec<SlotId>,
         /// The unit to write it in.
         unit: UnitDef,
     },
@@ -277,6 +280,27 @@ pub enum SessionOp {
         name: VarName,
         /// Its declared dimension and exact value.
         value: FreeVar,
+    },
+    /// **Declare the variable a typed text named, and enter the text**:
+    /// what taking the offer of a refused entry's unknown name does, one
+    /// action and one undo.
+    ///
+    /// Where the text at a slot is the name alone and the slot reads a
+    /// value of its own, that value is named instead, exactly as the
+    /// slot's `name…` door names it, and `value` is not read: the number,
+    /// its unit and its tolerance are already the variable's.
+    ///
+    /// Refused as the declaration or the entry would be by itself, and
+    /// where a variable's text reads no variable at all
+    /// ([`Refusal::EntryReadsNoVariable`]), as it is then not the entry
+    /// this one is declared for. A refusal writes nothing.
+    DeclareInto {
+        /// The new variable's name.
+        name: VarName,
+        /// Its declared dimension and exact value.
+        value: FreeVar,
+        /// The entry whose text reads it.
+        entry: NamingEntry,
     },
     /// Rename a document variable, or clear its name — exactly one
     /// `DocEdit::RenameVar`.
@@ -1357,9 +1381,9 @@ pub enum SessionOp {
     /// product set to the one body of `bodies`, or to a `⊔` of them in
     /// the order given, inserted in the same action; to nothing where
     /// `bodies` is empty. One action, one undo. The door refuses a read
-    /// whose body is not in the world. The properties pane offers it on a
-    /// copy the product reads, to take it out; a body joins the product
-    /// through [`SessionOp::AddToProduct`].
+    /// whose body is not in the world. A body joins the product through
+    /// [`SessionOp::AddToProduct`] and leaves it through
+    /// [`SessionOp::TakeFromProduct`].
     SetProduct {
         /// The bodies the document makes.
         bodies: Vec<Operand>,
@@ -1369,11 +1393,10 @@ pub enum SessionOp {
     /// pick, on a selected body's Properties, and as the action of the
     /// product's recourses and the `unused` finding's. A copy in the
     /// world is added to the slot; a placement's copy nothing reads has
-    /// its placement re-targeted into the world, a `new_space()` it
-    /// leaves empty deleted, and is added — where its own constraints read
-    /// the space it leaves, the move is held instead
-    /// ([`super::Refusal::TargetHeld`]), the chrome opening its placement
-    /// editor with the target set to the world; any other body is placed into
+    /// its placement re-targeted into the world, a `new_space()` a
+    /// gesture made for it and it leaves empty deleted, and is added;
+    /// bodies mated together in another space are added together, as one
+    /// `⊔` placed once ([`crate::group`]); any other body is placed into
     /// the world by the identity bundle and that copy added. One action,
     /// one undo. A copy the product reads already is refused
     /// ([`super::Refusal::InTheProduct`]), and so is a node the landed
@@ -1384,6 +1407,25 @@ pub enum SessionOp {
         node: RecipeNodeId,
         /// The output body a viewport pick hit, for a node with several
         /// outputs (a split's halves); `None` for a graph box.
+        body: Option<u32>,
+    },
+    /// **Bring into the world every body the product reads from outside
+    /// it**, each by the branch of the product door it takes
+    /// ([`SessionOp::AddToProduct`]), the product reading what is brought
+    /// in the body's place: the one act that answers a product that reads
+    /// a body outside the world. One action, one undo. It writes nothing
+    /// where the product reads no such body.
+    ProductIntoWorld,
+    /// **Take a body out of the product**: the product stops reading it,
+    /// or, where it is a member of a group the product holds, the group's
+    /// `⊔` stops listing it and the others stay. One action, one undo. A
+    /// body the product does not hold is refused
+    /// ([`super::Refusal::NotInTheProduct`]), and so is a member a pick
+    /// names a piece of ([`super::Refusal::PieceRead`]).
+    TakeFromProduct {
+        /// The node whose body is taken out.
+        node: RecipeNodeId,
+        /// The output body, for a node with several.
         body: Option<u32>,
     },
     /// **Redefine the source `source` as a read of `onto`** (Ev, PR 6353
@@ -1610,6 +1652,40 @@ pub struct PlacementBase {
     pub constraints: Vec<pncad::document::Constraint<Formula>>,
 }
 
+/// **An entry whose text names a variable the document does not hold**,
+/// as [`SessionOp::DeclareInto`] writes it once the variable is there.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NamingEntry {
+    /// A slot's text ([`SessionOp::SetSlotExpression`]).
+    Slot {
+        /// The node.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: SlotId,
+        /// What was typed.
+        text: String,
+    },
+    /// A variable's own text ([`SessionOp::SetVariableText`]).
+    Variable {
+        /// The variable typed over.
+        var: VarId,
+        /// What was typed.
+        text: String,
+    },
+    /// The placement editor's draft with the text in it
+    /// ([`SessionOp::SetBundle`]).
+    Bundle {
+        /// The placement.
+        placement: RecipeNodeId,
+        /// What the draft was loaded from.
+        base: PlacementBase,
+        /// The space the copy is placed into.
+        target: PlaceTarget,
+        /// The bundle, reading the variable by its name.
+        constraints: Vec<pncad::document::Constraint<Formula>>,
+    },
+}
+
 impl SessionOp {
     /// **The slot a value field's typed entry is aimed at**: a number
     /// ([`Self::SetSlot`]) and text ([`Self::SetSlotExpression`]) are
@@ -1621,6 +1697,18 @@ impl SessionOp {
             Self::SetSlot { node, slot, .. } | Self::SetSlotExpression { node, slot, .. } => {
                 Some((*node, *slot))
             }
+            _ => None,
+        }
+    }
+
+    /// **The variable whose row this enters a value at**, by a number, a
+    /// text or a drag's release; `None` for every other op.
+    #[must_use]
+    pub(crate) fn row_entry(&self) -> Option<VarId> {
+        match self {
+            Self::SetVariable { var, .. }
+            | Self::SetVariableText { var, .. }
+            | Self::CommitVariableGesture { var } => Some(*var),
             _ => None,
         }
     }
@@ -1691,6 +1779,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::BeginGesture { .. }
@@ -1728,6 +1817,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. }
             | Self::CreateLabelled { .. } => false,
         }
@@ -1781,6 +1872,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::Undo
@@ -1834,6 +1926,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. }
             | Self::CreateLabelled { .. } => None,
         }
@@ -2041,6 +2135,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::Undo
@@ -2085,6 +2180,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => false,
             // A labelled creation is its creation, labelled.
             Self::CreateLabelled { creation, .. } => creation.op().permitted_during_value_gesture(),
@@ -2198,6 +2295,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::BeginGesture { .. }
@@ -2239,6 +2337,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => true,
             Self::CreateLabelled { creation, .. } => creation.op().permitted_during_free_move(),
         }
@@ -2312,6 +2412,7 @@ impl SessionOp {
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
+            | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
             | Self::BeginGesture { .. }
@@ -2353,6 +2454,8 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::ProductIntoWorld
+            | Self::TakeFromProduct { .. }
             | Self::RepointPlacements { .. } => false,
             Self::CreateLabelled { creation, .. } => creation.op().replaces_the_document(),
         }
@@ -2369,6 +2472,19 @@ pub enum ToolPlane {
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
     Read(pncad::document::pose::RoleRead<Operand>),
+}
+
+/// **Where a [`ToolPlane`] lies**
+/// ([`crate::session::DocSession::plane_taken`]), in its space's
+/// coordinates.
+#[derive(Debug, Clone, Copy)]
+pub struct TakenPlane {
+    /// The space it is read in.
+    pub space: Option<VarId>,
+    /// The point of it nearest that space's origin.
+    pub foot: pncad::geom_core::Point3<f64>,
+    /// Its unit normal.
+    pub normal: pncad::geom_core::Vec3<f64>,
 }
 
 /// **What a re-pick writes into its slot** ([`SessionOp::Repick`]), as
@@ -2543,6 +2659,9 @@ pub struct OpOutcome {
     /// gesture's previews: a preview enters no history, so nothing it
     /// did has happened yet.
     pub maintenance: Vec<Maintenance>,
+    /// **The file a save wrote** ([`Saved`]): `None` for every operation
+    /// that is no save, and for one refused.
+    pub saved: Option<Saved>,
     /// **What the document's saved layout came to** — the frames an
     /// open could not restore and why, or a layout an open could not
     /// read or a save could not write ([`crate::layout`]). Neither
@@ -2564,6 +2683,27 @@ pub struct OpOutcome {
     /// **A handed-over file's name the document could not take**
     /// ([`SessionOp::OpenHanded`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
+}
+
+/// **The file a save wrote**, said as other done things are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    /// The file, as a label names it.
+    pub file: String,
+    /// Whether it holds the document under an identity of its own, which
+    /// is now the document on screen ([`SessionOp::SaveAsNewDocument`]).
+    pub as_new: bool,
+}
+
+impl core::fmt::Display for Saved {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let as_new = if self.as_new {
+            " as a new document"
+        } else {
+            ""
+        };
+        write!(f, "saved {}{as_new}", self.file)
+    }
 }
 
 /// **A file's name that no document may have**, and why, in the words
@@ -2595,11 +2735,26 @@ pub enum Kept {
     Untouched,
     /// The file it was read from or written to.
     File,
+    /// Its folder's history: opening its file again, and Undo or Redo
+    /// from there, brings it back.
+    Folder,
     /// Only a file handed to the browser, which does not say whether
     /// the person has it.
     Handed,
     /// Nobody: it holds changes no file does.
     Nowhere,
+}
+
+/// **What a save at the document's own file meets there**
+/// ([`super::DocSession::file_stands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileStands {
+    /// The version this session last read or wrote: the save replaces it.
+    AsRead,
+    /// Another writer's version: the save is refused, with this choice.
+    Moved(super::HeadChoice),
+    /// No version of the document that can be read.
+    Unread,
 }
 
 impl OpOutcome {

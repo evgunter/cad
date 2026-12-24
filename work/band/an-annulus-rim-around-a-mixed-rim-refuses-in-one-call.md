@@ -4,7 +4,7 @@ kind: issue
 title: An annulus rim around a mixed rim refuses in one call
 status: open
 opened: 2026-11-12
-priority: P1
+priority: P0
 cost: M
 refs: [a-mixed-rim-and-an-annulus-rim-on-one-support-refuse-in-one-call, a-mixed-ring-inside-a-few-wide-arcs-refuses-at-the-support-meter]
 ---
@@ -28,3 +28,13 @@ So the meter no longer stops the pair: the exact read alone suffices, and the an
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   filleting every edge of an ordinary disc with a rounded outline
   refuses in one call and builds in two.
+
+## An everyday witness, and P0 (2026-12-23)
+
+A round boss on a plate, its top edge and its base edge filleted in one
+call: the same gate refuses, "an annulus and a ladder or mixed rim share
+a support; blend them in SEQUENTIAL calls" (main `312541cf0e`, from
+Python). The shared support here is the boss's own wall, between its two
+rims, where the disc's is the cap. Two calls build. "Fillet everything"
+on a boss is what a person asks first, so the row is banded P0, on
+request in chat. The boss should be a second row of the fix.

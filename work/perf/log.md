@@ -172,3 +172,5 @@ measured regression, the ruling it forced, and the shell grain).
   - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
   - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+
+- 2026-12-23 — (survey session, on request in chat) Filed `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut` (P0, X, `design`): 100 holes cut one by one take 47 s.

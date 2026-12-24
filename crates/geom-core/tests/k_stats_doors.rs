@@ -39,6 +39,54 @@ use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
 };
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        Swing,
+        SwingFloor,
+        ReportedBound,
+        DoorA,
+        DoorB,
+        DoorC,
+        DoorD,
+        DoorE,
+        DoorF,
+        DoorG,
+        DoorH,
+        DoorR,
+        DoorS,
+        GateA,
+        GateB,
+        GateC,
+        GateCertain,
+        GateD,
+        GateE,
+        GateEdge,
+        GateEnclosed,
+        GateF,
+        GateInBand,
+        GateNegZero,
+        GateNegZeroEnclosure,
+        GateNegative,
+        GatePosZero,
+        GateWord,
+        GateZero,
+        GateZeroEnclosure,
+        MagA,
+        MagB,
+        MagC,
+        MagNegative,
+        Measured,
+        NameA,
+        NameB,
+        NameC,
+        NameD,
+        Row,
+        RowFloor,
+        Unbracketed,
+    }
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -50,15 +98,21 @@ fn the_doors_share_one_verdict_stream_in_decision_order() {
     let b = band();
     let mid = f64::midpoint(b.zero(), b.escalate());
     let bracket = Bracket::open();
-    assert_eq!(decide("door_a", Margin::of(1.0f64), b), Ok(Sign::Positive));
-    assert_eq!(decide("door_b", Margin::of(-1.0f64), b), Ok(Sign::Negative));
     assert_eq!(
-        decide_flagged("door_c", 1.0f64, b, "test fixture: door interleaving"),
+        decide(Asked::DoorA, Margin::of(1.0f64), b),
+        Ok(Sign::Positive)
+    );
+    assert_eq!(
+        decide(Asked::DoorB, Margin::of(-1.0f64), b),
+        Ok(Sign::Negative)
+    );
+    assert_eq!(
+        decide_flagged(Asked::DoorC, 1.0f64, b, "test fixture: door interleaving"),
         Ok(Sign::Positive)
     );
     let half = b.zero() / 2.0;
     assert_eq!(
-        decide_reported("door_r", Margin::of(half), b),
+        decide_reported(Asked::DoorR, Margin::of(half), b),
         Ok(Decided {
             sign: Sign::Zero,
             margin: MarginDiag::value(half),
@@ -67,46 +121,57 @@ fn the_doors_share_one_verdict_stream_in_decision_order() {
     // One indeterminate per door: escalated outcomes are not verdicts,
     // so none of these may appear or shift the positions after them —
     // they are the frame's OTHER channel, in their own decision order.
-    let d = decide("door_d", Margin::of(mid), b).unwrap_err();
-    let e = decide_flagged("door_e", mid, b, "test fixture: door interleaving").unwrap_err();
-    let f = decide("door_f", Margin::of(mid), b).unwrap_err();
-    let s = decide_reported("door_s", Margin::of(mid), b).unwrap_err();
+    let d = decide(Asked::DoorD, Margin::of(mid), b)
+        .unwrap_err()
+        .erased();
+    let e = decide_flagged(Asked::DoorE, mid, b, "test fixture: door interleaving")
+        .unwrap_err()
+        .erased();
+    let f = decide(Asked::DoorF, Margin::of(mid), b)
+        .unwrap_err()
+        .erased();
+    let s = decide_reported(Asked::DoorS, Margin::of(mid), b)
+        .unwrap_err()
+        .erased();
     assert_eq!(
-        decide_flagged("door_g", 0.0f64, b, "test fixture: door interleaving"),
+        decide_flagged(Asked::DoorG, 0.0f64, b, "test fixture: door interleaving"),
         Ok(Sign::Zero)
     );
-    assert_eq!(decide("door_h", Margin::of(-1.0f64), b), Ok(Sign::Negative));
+    assert_eq!(
+        decide(Asked::DoorH, Margin::of(-1.0f64), b),
+        Ok(Sign::Negative)
+    );
     let recorded = bracket.finish();
     assert_eq!(
         recorded.verdicts,
         vec![
             Verdict {
-                predicate: "door_a",
+                predicate: Asked::DoorA.erased(),
                 sign: Sign::Positive,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "door_b",
+                predicate: Asked::DoorB.erased(),
                 sign: Sign::Negative,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "door_c",
+                predicate: Asked::DoorC.erased(),
                 sign: Sign::Positive,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "door_r",
+                predicate: Asked::DoorR.erased(),
                 sign: Sign::Zero,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "door_g",
+                predicate: Asked::DoorG.erased(),
                 sign: Sign::Zero,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "door_h",
+                predicate: Asked::DoorH.erased(),
                 sign: Sign::Negative,
                 role: Role::Choice,
             },
@@ -127,7 +192,12 @@ fn the_doors_share_one_verdict_stream_in_decision_order() {
             .iter()
             .map(Escalation::predicate)
             .collect::<Vec<_>>(),
-        ["door_d", "door_e", "door_f", "door_s"]
+        [
+            Asked::DoorD.erased(),
+            Asked::DoorE.erased(),
+            Asked::DoorF.erased(),
+            Asked::DoorS.erased()
+        ]
     );
 }
 
@@ -142,12 +212,20 @@ fn every_door_names_its_own_sample_for_the_recording_scalar() {
 
     let b = band();
     start_recording();
-    decide("name_a", Margin::of(Probe(1.0)), b).unwrap();
-    decide("name_b", Margin::of(Probe(-1.0)), b).unwrap();
-    decide_flagged("name_c", Probe(1.0), b, "test fixture: name channel").unwrap();
-    decide_reported("name_d", Margin::of(Probe(1.0)), b).unwrap();
-    let names: Vec<&str> = take_samples().iter().map(|s| s.predicate).collect();
-    assert_eq!(names, vec!["name_a", "name_b", "name_c", "name_d"]);
+    decide(Asked::NameA, Margin::of(Probe(1.0)), b).unwrap();
+    decide(Asked::NameB, Margin::of(Probe(-1.0)), b).unwrap();
+    decide_flagged(Asked::NameC, Probe(1.0), b, "test fixture: name channel").unwrap();
+    decide_reported(Asked::NameD, Margin::of(Probe(1.0)), b).unwrap();
+    let names: Vec<geom_core::Predicate> = take_samples().iter().map(|s| s.predicate).collect();
+    assert_eq!(
+        names,
+        vec![
+            Asked::NameA.erased(),
+            Asked::NameB.erased(),
+            Asked::NameC.erased(),
+            Asked::NameD.erased()
+        ]
+    );
 }
 
 /// **A gate's rejection is the funnel's escalation, on the frame.**
@@ -163,15 +241,24 @@ fn every_door_names_its_own_sample_for_the_recording_scalar() {
 fn a_rejected_gate_records_both_channels_under_its_own_name() {
     let b = band();
     let bracket = Bracket::open();
-    assert_eq!(decide_positive("gate_a", Margin::of(1.0f64), b), Ok(()));
-    let rejected = decide_positive("gate_b", Margin::of(-1.0f64), b).unwrap_err();
+    assert_eq!(decide_positive(Asked::GateA, Margin::of(1.0f64), b), Ok(()));
+    let rejected = decide_positive(Asked::GateB, Margin::of(-1.0f64), b)
+        .unwrap_err()
+        .erased();
     assert_eq!(
-        decide_nonzero("gate_c", Margin::of(-1.0f64), b),
+        decide_nonzero(Asked::GateC, Margin::of(-1.0f64), b),
         Ok(NonzeroSign::Negative)
     );
-    let zeroed = decide_nonzero("gate_d", Margin::of(0.0f64), b).unwrap_err();
-    assert_eq!(decide_negative("gate_e", Margin::of(-1.0f64), b), Ok(()));
-    let unsigned = decide_negative("gate_f", Margin::of(1.0f64), b).unwrap_err();
+    let zeroed = decide_nonzero(Asked::GateD, Margin::of(0.0f64), b)
+        .unwrap_err()
+        .erased();
+    assert_eq!(
+        decide_negative(Asked::GateE, Margin::of(-1.0f64), b),
+        Ok(())
+    );
+    let unsigned = decide_negative(Asked::GateF, Margin::of(1.0f64), b)
+        .unwrap_err()
+        .erased();
     let recorded = bracket.finish();
     assert_eq!(
         (
@@ -181,7 +268,7 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(1.0), Some(Sign::Positive)),
         "decided positive"
     );
-    assert_eq!(unsigned.predicate, Some("gate_f"));
+    assert_eq!(unsigned.predicate, Some(Asked::GateF.erased()));
 
     assert_eq!(
         (
@@ -191,7 +278,7 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(-1.0), Some(Sign::Negative)),
         "decided negative"
     );
-    assert_eq!(rejected.predicate, Some("gate_b"));
+    assert_eq!(rejected.predicate, Some(Asked::GateB.erased()));
     assert_eq!(
         (
             zeroed.margin.diagnostic_f64_for_error_text(),
@@ -200,37 +287,37 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(0.0), Some(Sign::Zero)),
         "decided zero"
     );
-    assert_eq!(zeroed.predicate, Some("gate_d"));
+    assert_eq!(zeroed.predicate, Some(Asked::GateD.erased()));
     assert_eq!(
         recorded.verdicts,
         [
             Verdict {
-                predicate: "gate_a",
+                predicate: Asked::GateA.erased(),
                 sign: Sign::Positive,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "gate_b",
+                predicate: Asked::GateB.erased(),
                 sign: Sign::Negative,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "gate_c",
+                predicate: Asked::GateC.erased(),
                 sign: Sign::Negative,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "gate_d",
+                predicate: Asked::GateD.erased(),
                 sign: Sign::Zero,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "gate_e",
+                predicate: Asked::GateE.erased(),
                 sign: Sign::Negative,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "gate_f",
+                predicate: Asked::GateF.erased(),
                 sign: Sign::Positive,
                 role: Role::Choice,
             },
@@ -256,8 +343,9 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
 fn a_rejection_tells_the_decided_margin_it_carries() {
     let b = band();
     let small = 0.5 * b.zero();
-    let zeroed = decide_positive("gate_zero", Margin::of(small), b)
+    let zeroed = decide_positive(Asked::GateZero, Margin::of(small), b)
         .unwrap_err()
+        .erased()
         .to_string();
     assert!(zeroed.contains("lies within the zero band"), "{zeroed}");
     assert_eq!(
@@ -266,15 +354,17 @@ fn a_rejection_tells_the_decided_margin_it_carries() {
         "an offer exactly where its tolerance lies above EPS_MIN: {zeroed}"
     );
 
-    let negative = decide_positive("gate_negative", Margin::of(-1.0f64), b)
+    let negative = decide_positive(Asked::GateNegative, Margin::of(-1.0f64), b)
         .unwrap_err()
+        .erased()
         .to_string();
     let enclosed = decide_positive(
-        "gate_enclosed",
+        Asked::GateEnclosed,
         Margin::of(Interval::from_bounds(-2.0, -1.0)),
         b,
     )
     .unwrap_err()
+    .erased()
     .to_string();
     for text in [&negative, &enclosed] {
         assert!(text.contains("lies past the ambiguity band"), "{text}");
@@ -300,17 +390,22 @@ fn a_rejection_tells_the_decided_margin_it_carries() {
 #[test]
 fn a_decided_signs_word_rides_the_payload_once() {
     let b = band();
-    let rejected = |margin: f64| decide_positive("gate_word", Margin::of(margin), b).unwrap_err();
+    let rejected = |margin: f64| {
+        decide_positive(Asked::GateWord, Margin::of(margin), b)
+            .unwrap_err()
+            .erased()
+    };
     let decided = "a decided sign this decision cannot use";
     let near = "a near-coincidence";
     for cause in [
         rejected(-1.0),
         decide_positive(
-            "gate_word",
+            Asked::GateWord,
             Margin::of(Interval::from_bounds(-2.0, -1.0)),
             b,
         )
-        .unwrap_err(),
+        .unwrap_err()
+        .erased(),
     ] {
         let payload = cause.payload().to_string();
         let whole = cause.to_string();
@@ -357,8 +452,7 @@ fn a_decided_signs_word_rides_the_payload_once() {
         let reported = Indeterminate {
             margin,
             band: b,
-            // UNDECIDED-NAME: a bound reported to the door by hand, to see it pass through unread
-            predicate: Some("reported_bound"),
+            predicate: Some(Asked::ReportedBound.erased()),
             terminal_sliver: false,
         };
         let payload = reported.payload().to_string();
@@ -385,26 +479,28 @@ fn the_magnitude_door_reads_zero_and_positive() {
     let mid = f64::midpoint(b.zero(), b.escalate());
     let bracket = Bracket::open();
     assert_eq!(
-        decide_magnitude("mag_a", Margin::of(0.0f64), b),
+        decide_magnitude(Asked::MagA, Margin::of(0.0f64), b),
         Ok(Magnitude::Zero)
     );
     assert_eq!(
-        decide_magnitude("mag_b", Margin::of(1.0f64), b),
+        decide_magnitude(Asked::MagB, Margin::of(1.0f64), b),
         Ok(Magnitude::Positive)
     );
-    let escalated = decide_magnitude("mag_c", Margin::of(mid), b).unwrap_err();
+    let escalated = decide_magnitude(Asked::MagC, Margin::of(mid), b)
+        .unwrap_err()
+        .erased();
     let recorded = bracket.finish();
     assert_eq!(escalated.margin, MarginDiag::value(mid));
     assert_eq!(
         recorded.verdicts,
         [
             Verdict {
-                predicate: "mag_a",
+                predicate: Asked::MagA.erased(),
                 sign: Sign::Zero,
                 role: Role::Choice,
             },
             Verdict {
-                predicate: "mag_b",
+                predicate: Asked::MagB.erased(),
                 sign: Sign::Positive,
                 role: Role::Choice,
             },
@@ -416,9 +512,9 @@ fn the_magnitude_door_reads_zero_and_positive() {
 /// A decided `Negative` breaks the door's precondition, and the panic
 /// names the predicate and the margin a reader debugging it wants.
 #[test]
-#[should_panic(expected = "`mag_negative` decided a magnitude Negative (margin -1e0")]
+#[should_panic(expected = "::Asked::MagNegative` decided a magnitude Negative (margin -1e0")]
 fn the_magnitude_door_panics_on_a_decided_negative() {
-    let _ = decide_magnitude("mag_negative", Margin::of(-1.0f64), band());
+    let _ = decide_magnitude(Asked::MagNegative, Margin::of(-1.0f64), band());
 }
 
 /// An IN-BAND margin escalates through `classify` itself, and the gate
@@ -430,7 +526,9 @@ fn a_gate_over_an_in_band_margin_records_one_escalation_with_its_margin() {
     let b = band();
     let mid = f64::midpoint(b.zero(), b.escalate());
     let bracket = Bracket::open();
-    let escalated = decide_positive("gate_in_band", Margin::of(mid), b).unwrap_err();
+    let escalated = decide_positive(Asked::GateInBand, Margin::of(mid), b)
+        .unwrap_err()
+        .erased();
     let recorded = bracket.finish();
     assert_eq!(escalated.margin, MarginDiag::value(mid));
     assert!(recorded.verdicts.is_empty());
@@ -448,12 +546,11 @@ fn a_gate_over_an_in_band_margin_records_one_escalation_with_its_margin() {
 fn the_measurement_gate_records_only_its_escalation() {
     let b = band();
     let bracket = Bracket::open();
-    assert_eq!(gate_measured("measured", 0.5f64, b), Ok(0.5f64));
-    let poisoned = gate_measured("measured", f64::NAN, b).unwrap_err();
+    assert_eq!(gate_measured(Asked::Measured, 0.5f64, b), Ok(0.5f64));
+    let poisoned = gate_measured(Asked::Measured, f64::NAN, b).unwrap_err();
     let recorded = bracket.finish();
     assert_eq!(poisoned.margin, MarginDiag::INVALID);
-    // UNDECIDED-NAME: the row handed gate_measured, a door no census reads a name at
-    assert_eq!(poisoned.predicate, Some("measured"));
+    assert_eq!(poisoned.predicate, Some(Asked::Measured.erased()));
     assert!(
         recorded.verdicts.is_empty(),
         "no comparand, no sign, no verdict: {:?}",
@@ -469,16 +566,17 @@ fn the_measurement_gate_records_only_its_escalation() {
 fn a_gate_outside_every_bracket_still_refuses() {
     let b = band();
     assert_eq!(
-        decide_positive("unbracketed", Margin::of(-1.0f64), b)
+        decide_positive(Asked::Unbracketed, Margin::of(-1.0f64), b)
             .unwrap_err()
+            .erased()
             .predicate,
-        Some("unbracketed")
+        Some(Asked::Unbracketed.erased())
     );
     assert_eq!(
-        gate_measured("unbracketed", f64::NAN, b)
+        gate_measured(Asked::Unbracketed, f64::NAN, b)
             .unwrap_err()
             .predicate,
-        Some("unbracketed")
+        Some(Asked::Unbracketed.erased())
     );
 }
 
@@ -491,11 +589,12 @@ fn a_decided_zero_enclosure_rejection_offers_no_subdivision() {
     let b = band();
     let half = 0.5 * b.zero();
     let text = decide_positive(
-        "gate_zero_enclosure",
+        Asked::GateZeroEnclosure,
         Margin::of(Interval::from_bounds(-half, half)),
         b,
     )
     .unwrap_err()
+    .erased()
     .to_string();
     assert!(text.contains("lies within the zero band"), "{text}");
     assert!(!text.contains("subdivide"), "decided: {text}");
@@ -509,11 +608,13 @@ fn a_decided_zero_enclosure_rejection_offers_no_subdivision() {
 fn a_rejection_at_the_escalation_edge_reads_past_the_band() {
     let b = band();
     for text in [
-        decide_positive("gate_edge", Margin::of(-b.escalate()), b)
+        decide_positive(Asked::GateEdge, Margin::of(-b.escalate()), b)
             .unwrap_err()
+            .erased()
             .to_string(),
-        decide_negative("gate_edge", Margin::of(b.escalate()), b)
+        decide_negative(Asked::GateEdge, Margin::of(b.escalate()), b)
             .unwrap_err()
+            .erased()
             .to_string(),
     ] {
         assert!(text.contains("lies past the ambiguity band"), "{text}");
@@ -533,23 +634,25 @@ fn a_zero_on_the_rejected_side_offers_no_tolerance() {
     let b = band();
     let small = 0.5 * b.zero();
     let rejected = [
-        decide_positive("gate_neg_zero", Margin::of(-small), b),
+        decide_positive(Asked::GateNegZero, Margin::of(-small), b),
         decide_positive(
-            "gate_neg_zero_enclosure",
+            Asked::GateNegZeroEnclosure,
             Margin::of(Interval::from_bounds(-small, -0.5 * small)),
             b,
         ),
-        decide_negative("gate_pos_zero", Margin::of(small), b),
+        decide_negative(Asked::GatePosZero, Margin::of(small), b),
     ];
     for refusal in rejected {
-        let text = refusal.unwrap_err().to_string();
+        let text = refusal.unwrap_err().erased().to_string();
         assert!(!text.contains("tighten"), "{text}");
         assert!(
             text.contains("a reading with no size on the side this decision accepts"),
             "{text}"
         );
     }
-    let passing = decide_positive("gate_pos_zero", Margin::of(small), b).unwrap_err();
+    let passing = decide_positive(Asked::GatePosZero, Margin::of(small), b)
+        .unwrap_err()
+        .erased();
     assert_eq!(passing.margin.rejected_sign(), Some(Sign::Zero));
     let text = passing.to_string();
     assert_eq!(
@@ -570,7 +673,9 @@ fn a_zero_on_the_rejected_side_offers_no_tolerance() {
 /// geometry (D4 ¶1 (i)).
 #[test]
 fn a_past_band_rejection_offers_no_declaration() {
-    let rejected = decide_positive("gate_certain", Margin::of(-1.0f64), band()).unwrap_err();
+    let rejected = decide_positive(Asked::GateCertain, Margin::of(-1.0f64), band())
+        .unwrap_err()
+        .erased();
     assert_eq!(rejected.margin.rejected_sign(), Some(Sign::Negative));
     let text = rejected.to_string();
     assert!(text.contains("move the geometry"), "{text}");
@@ -599,8 +704,10 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let k = band.k();
 
-    let fixed = decide_across(["row", "row_floor"], 6e-9, 2e-9, band).unwrap_err();
-    assert_eq!(fixed.predicate, Some("row"));
+    let fixed = decide_across([Asked::Row, Asked::RowFloor], 6e-9, 2e-9, band)
+        .unwrap_err()
+        .erased();
+    assert_eq!(fixed.predicate, Some(Asked::Row.erased()));
     assert_eq!(
         fixed.margin.diagnostic_f64_for_error_text(),
         ErrorTextReading::Value(6e-9 - 2e-9),
@@ -609,27 +716,33 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
     let offered = fixed.offered_band().unwrap();
     assert_eq!(offered.zero(), band.offer_deciding(6e-9 - 2e-9).unwrap());
     assert_eq!(
-        decide_across(["row", "row_floor"], 6e-9, 2e-9, offered),
+        decide_across([Asked::Row, Asked::RowFloor], 6e-9, 2e-9, offered),
         Ok(Sign::Positive)
     );
     assert_eq!(
-        decide_across(["row", "row_floor"], -6e-9, 2e-9, offered),
+        decide_across([Asked::Row, Asked::RowFloor], -6e-9, 2e-9, offered),
         Ok(Sign::Negative)
     );
     let far_offer = Band::new(8e-9 / k, 8e-9).unwrap();
     assert_eq!(
-        decide_across(["row", "row_floor"], 6e-9, 2e-9, far_offer)
+        decide_across([Asked::Row, Asked::RowFloor], 6e-9, 2e-9, far_offer)
             .unwrap_err()
+            .erased()
             .predicate,
-        Some("row_floor"),
+        Some(Asked::RowFloor.erased()),
         "the far reading's own offer leaves the floor in band"
     );
 
     let scaled = |datum: f64, bands: f64, band: Band| {
-        decide_across(["row", "row_floor"], datum, bands * band.zero(), band)
+        decide_across(
+            [Asked::Row, Asked::RowFloor],
+            datum,
+            bands * band.zero(),
+            band,
+        )
     };
-    let tie = scaled(0.0, 9.9, band).unwrap_err();
-    assert_eq!(tie.predicate, Some("row"));
+    let tie = scaled(0.0, 9.9, band).unwrap_err().erased();
+    assert_eq!(tie.predicate, Some(Asked::Row.erased()));
     assert!(!tie.offers_tolerance(), "a reading that is its own swing");
     assert_eq!(tie.offered_band(), None);
     assert_eq!(
@@ -638,15 +751,15 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
         "the far reading is kept"
     );
     for (datum, bands) in [(3e-10, 9.9), (1e-9, 1.5)] {
-        let within = scaled(datum, bands, band).unwrap_err();
+        let within = scaled(datum, bands, band).unwrap_err().erased();
         assert!(
             !within.offers_tolerance(),
             "{datum:e} inside {bands} bands: the bracket holds zero at this band"
         );
     }
 
-    let sized = scaled(3e-9, 0.8, band).unwrap_err();
-    assert_eq!(sized.predicate, Some("row"));
+    let sized = scaled(3e-9, 0.8, band).unwrap_err().erased();
+    assert_eq!(sized.predicate, Some(Asked::Row.erased()));
     let smaller = sized.offered_band().unwrap();
     assert_eq!(
         smaller.zero(),
@@ -656,12 +769,13 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
 
     let boxed = |lo: f64, hi: f64, swing: f64| {
         decide_across(
-            ["row", "row_floor"],
+            [Asked::Row, Asked::RowFloor],
             Interval::from_bounds(lo, hi),
             Interval::from_bounds(swing, swing),
             band,
         )
         .unwrap_err()
+        .erased()
     };
     let positive = boxed(5.5e-9, 6e-9, 2e-9);
     assert_eq!(
@@ -690,24 +804,94 @@ fn a_band_scaled_swing_is_decided_below_a_band_that_offers_none() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let k = band.k();
     for (datum, bands, refused_on) in [
-        (1e-9, 1.5, "row"),
-        (3e-10, 9.9, "row_floor"),
-        (5e-9, 9.9, "row_floor"),
+        (1e-9, 1.5, Asked::Row.erased()),
+        (3e-10, 9.9, Asked::RowFloor.erased()),
+        (5e-9, 9.9, Asked::RowFloor.erased()),
     ] {
-        let refusal =
-            decide_across(["row", "row_floor"], datum, bands * band.zero(), band).unwrap_err();
+        let refusal = decide_across(
+            [Asked::Row, Asked::RowFloor],
+            datum,
+            bands * band.zero(),
+            band,
+        )
+        .unwrap_err()
+        .erased();
         assert_eq!(refusal.predicate, Some(refused_on), "{datum:e}");
         assert!(!refusal.offers_tolerance(), "{datum:e}: offered none");
         let eps = 0.99 * datum / (k + bands);
         let smaller = Band::new(eps, k * eps).unwrap();
         assert_eq!(
-            decide_across(["row", "row_floor"], datum, bands * smaller.zero(), smaller),
+            decide_across(
+                [Asked::Row, Asked::RowFloor],
+                datum,
+                bands * smaller.zero(),
+                smaller
+            ),
             Ok(Sign::Positive),
             "{datum:e}: decided at {eps:e} with the swing scaled to it"
         );
         assert!(
-            decide_across(["row", "row_floor"], datum, bands * band.zero(), smaller).is_err(),
+            decide_across(
+                [Asked::Row, Asked::RowFloor],
+                datum,
+                bands * band.zero(),
+                smaller
+            )
+            .is_err(),
             "{datum:e}: the same swing held fixed is not"
+        );
+    }
+}
+
+/// **What a reading across a swing records does not depend on what the
+/// swing reads**, and the margin served carries the sign
+/// (`decide_across_served`), in a band of `(1e-9, 1e-8)`: a definite sign
+/// is the far row and the floor row, a Zero the far row alone, at a swing
+/// of zero, at a real one, and over an enclosure that holds zero.
+#[test]
+fn a_swings_reading_sets_no_count_of_records() {
+    use geom_core::k_stats::{Bracket, decide_across_served};
+    use geom_core::{Band, Decide, Interval, Sign};
+    fn read<T: Decide>(datum: T, swing: T) -> (Sign, Vec<(geom_core::Predicate, Sign)>) {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let bracket = Bracket::open();
+        let served =
+            decide_across_served([Asked::Swing, Asked::SwingFloor], datum, swing, band).unwrap();
+        let log = bracket.finish();
+        assert!(log.escalations.is_empty());
+        let kept = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        (served.sign, kept)
+    }
+    for (m, sign) in [
+        (1.0, Sign::Positive),
+        (-1.0, Sign::Negative),
+        (0.0, Sign::Zero),
+    ] {
+        let want = if sign == Sign::Zero {
+            vec![(Asked::Swing.erased(), Sign::Zero)]
+        } else {
+            vec![
+                (Asked::Swing.erased(), Sign::Positive),
+                (Asked::SwingFloor.erased(), sign),
+            ]
+        };
+        for swing in [0.0, 9e-10] {
+            assert_eq!(read(m, swing), (sign, want.clone()), "{m} across {swing:e}");
+        }
+        let boxed = read(
+            Interval::from_bounds(m, m),
+            Interval::from_bounds(0.0, 9e-10),
+        );
+        assert_eq!(boxed, (sign, want), "{m} over a box");
+    }
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    for (m, near) in [(1.0, 1.0 - 0.25), (-1.0, 0.25 - 1.0)] {
+        let served =
+            decide_across_served([Asked::Swing, Asked::SwingFloor], m, 0.25, band).unwrap();
+        assert_eq!(
+            served.margin.diagnostic_f64_for_error_text(),
+            geom_core::ErrorTextReading::Value(near),
+            "{m}: the reading nearest the flip, on the sign's own side"
         );
     }
 }
