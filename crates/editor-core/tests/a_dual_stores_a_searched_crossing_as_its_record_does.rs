@@ -14,7 +14,7 @@
 //! What a document shows of a stored crossing, and this row compares:
 //!
 //! - **the admission**: the dual admits the crossing where its record
-//!   does, by the base's side of its door (`conic_stored_root_on`, in the
+//!   does, by the base's side of its door (`geom_brep::StoredRootRead::ConicOn`, in the
 //!   node's verdict log);
 //! - **the value**: the extrusion's copy-out stores the record's numbers
 //!   bit for bit;
@@ -45,7 +45,7 @@ use geom_core::{ArcSweep, Dual64, Tol};
 use crate::fixture::{self, len, len2};
 
 /// The admission a conic's bisected root is stored by.
-const ADMITTED: &str = "conic_stored_root_on";
+const ADMITTED: &str = geom_brep::StoredRootRead::ConicOn.key();
 
 /// The tube's radius.
 const R: f64 = 0.5;

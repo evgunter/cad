@@ -42,8 +42,8 @@
 //!    circular spine, `geom::RadiusMint::BlendCylinder` on a straight one
 //! 4. [`chain_g1`] — `BlendDecision::ChainG1`
 //! 5. the edge's wedge read whole (`topo::edge_wedge`) — at every
-//!    station `dihedral_wedge` and on a corner `dihedral_sign`, on a
-//!    tangency `material_wedge_side` and the end `material_cusp_side`,
+//!    station `geom_brep::WedgeRead::Wedge` and on a corner `geom_brep::WedgeRead::Sign`, on a
+//!    tangency `geom_brep::WedgeRead::MaterialSide` and the end `geom_brep::WedgeRead::CuspSide`,
 //!    the sign and the end read as choices
 //! 6. [`corner_independence`] — `BlendDecision::CornerIndependence`; and,
 //!    at a RULED link's end, [`cap_transverse`] —
@@ -288,20 +288,20 @@ geom_core::decisions! {
         /// edge's wedge arm that escalated ([`Self::of_wedge`]): the same
         /// question of the link, which the fold asks under its own arm gate.
         ChainArm,
-        /// `dihedral_sign`: the edge is convex, concave, or neither at its
+        /// `geom_brep::WedgeRead::Sign`: the edge is convex, concave, or neither at its
         /// lever, each corner's sign as the edge's wedge fold decides it
         /// (`topo::edge_wedge`). The blend builds from it, so it reads it as
         /// a choice; its words also state the fold's class step
         /// ([`Self::of_wedge`]).
         ConvexitySign,
-        /// `material_wedge_side`: an edge whose faces meet smoothly is a
+        /// `geom_brep::WedgeRead::MaterialSide`: an edge whose faces meet smoothly is a
         /// smooth seam or a cusp or slit ([`geom_brep::MATERIAL_PAIRING`]).
         MaterialSide,
-        /// `tangent_second_order`: whether the two faces of an edge that
+        /// `geom_brep::WedgeRead::SecondOrder`: whether the two faces of an edge that
         /// meet smoothly along it curve apart there or share their
         /// curvature — the fold's bend rung ([`Self::of_wedge`]).
         LinkBend,
-        /// `material_cusp_side`: a cusp's or slit's end, which side of the
+        /// `geom_brep::WedgeRead::CuspSide`: a cusp's or slit's end, which side of the
         /// edge its material lies on, each station's end as the edge's wedge
         /// fold decides it (`topo::edge_wedge`). The end picks which side the
         /// ball rests on, so the blend reads it as a choice. Passes on either
@@ -335,24 +335,24 @@ geom_core::decisions! {
         /// `BlendDecision::SupportCoaxiality`: a curved support pair shares the
         /// axis or ruling its arm is derived from. Passes only at zero.
         SupportCoaxiality,
-        /// `dihedral_arm`: the must-carry rule's first-order arm gate at a
+        /// `geom_brep::WedgeRead::Arm`: the must-carry rule's first-order arm gate at a
         /// contact edge the surgery is about to describe — whether the
         /// edge is [`geom_brep::DIHEDRAL_ARM_CLAUSE`]. Decided in
         /// `geom_brep` (`must_carry_over_edge`), whose in-band verdict names
         /// the rung ([`geom_brep::WedgeRung::Arm`]).
         ContactArm,
-        /// `dihedral_wedge`: the must-carry rule's first-order wedge at a
+        /// `geom_brep::WedgeRead::Wedge`: the must-carry rule's first-order wedge at a
         /// contact edge — whether the faces meet smoothly or at an angle.
         /// The surgery routes only smooth joins here, so it passes only at
         /// zero: a wedge decided transverse refutes the routing.
         ContactWedge,
-        /// `wedge_chart_span`: whether the band meets a face it touches along
+        /// `geom_brep::WedgeChartRead::Span`: whether the band meets a face it touches along
         /// all of a contact edge as it meets it at the stations the
         /// must-carry rule reads ([`geom_brep::WedgeRung::Span`]). No bound
         /// the kernel holds carries the stations' class across the edge: a
         /// limit of the kernel, which no move of the blend reaches.
         ContactSpan,
-        /// `tangent_second_order`: the must-carry rule's second-order
+        /// `geom_brep::WedgeRead::SecondOrder`: the must-carry rule's second-order
         /// separation at a contact edge, read once every station is
         /// smooth first-order ([`geom_brep::WedgeRung::Bend`]).
         ContactSecondOrder,
@@ -436,13 +436,13 @@ impl BlendDecision {
     #[must_use]
     pub const fn predicate(self) -> &'static str {
         match self {
-            Self::ConvexitySign => geom_brep::DIHEDRAL_SIGN,
-            Self::MaterialSide => "material_wedge_side",
-            Self::LinkBend | Self::ContactSecondOrder => geom_brep::TANGENT_SECOND_ORDER,
-            Self::KnifeEnd => geom_brep::MATERIAL_CUSP_SIDE,
-            Self::ContactArm => "dihedral_arm",
-            Self::ContactWedge => geom_brep::DIHEDRAL_WEDGE,
-            Self::ContactSpan => "wedge_chart_span",
+            Self::ConvexitySign => geom_brep::WedgeRead::Sign.key(),
+            Self::MaterialSide => geom_brep::WedgeRead::MaterialSide.key(),
+            Self::LinkBend | Self::ContactSecondOrder => geom_brep::WedgeRead::SecondOrder.key(),
+            Self::KnifeEnd => geom_brep::WedgeRead::CuspSide.key(),
+            Self::ContactArm => geom_brep::WedgeRead::Arm.key(),
+            Self::ContactWedge => geom_brep::WedgeRead::Wedge.key(),
+            Self::ContactSpan => geom_brep::WedgeChartRead::Span.key(),
             Self::MitreSection => "cylinder_cylinder_section",
             Self::Size
             | Self::RadiusHeadroom
@@ -656,13 +656,13 @@ impl BlendDecision {
     /// pairing's, `cos θ · arm` over the folded arm (a length: an arm too
     /// short to read a side over), or, where the tolerance the pairing
     /// would offer leaves the smooth verdict's wedge in band, the wedge
-    /// `sin θ · arm` it re-quotes under `material_pairing_wedge`
+    /// `sin θ · arm` it re-quotes under `geom_brep::WedgeRead::PairingWedge`
     /// (`geom_brep::Tangency::pairing`). A smaller tolerance
     /// decides that one positive, and reads the edge as a crease.
     fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
-                if source.predicate == Some("material_pairing_wedge") =>
+                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.key()) =>
             {
                 Some(("wedge opening", SizedPass::Positive))
             }
@@ -1042,10 +1042,9 @@ pub enum ContactUnbuilt {
     Foot,
     /// Making a support one face again merges it across an edge another
     /// contact's record holds a touch on, and that record cannot be read
-    /// on the merged face (a touch along a line of a cylinder's face by
-    /// another cylinder's edge is not recorded). Where two contacts each
-    /// hold the other's edge (pieces in a row, every seam on a touch),
-    /// each refuses so, and neither builds first.
+    /// on the merged face: a ball resting on the seam merged away touches
+    /// the merged wall at a point. A line's record is read again there, so
+    /// pieces in a row, every seam on a touch, blend in any order.
     Held,
 }
 
@@ -1075,7 +1074,7 @@ impl ContactUnbuilt {
             Self::Held => {
                 "would merge a support across an edge another contact's record holds, and that \
                  record cannot be read on the merged face; blend that contact first, or, where it \
-                 refuses the same way, draw a piece with its seam off the touch"
+                 refuses too, draw a piece with its seam off the touch"
             }
             Self::Foot => {
                 "has a band foot, or its touch's end, on a vertex of a support's rim (a seam within \
@@ -1300,7 +1299,7 @@ pub const FILLET3_RADIUS_RECOURSE: &str =
 /// cannot tell from zero builds no band, so the way out is a larger one.
 pub const FILLET3_SIZE_RECOURSE: &str = "supply a larger radius or setback";
 /// The recourse for a contact edge whose second-order separation the
-/// must-carry rule finds in band (`tangent_second_order` at the
+/// must-carry rule finds in band (`geom_brep::WedgeRead::SecondOrder` at the
 /// surgery's description pass). The margin the rule meters is
 /// `|κ_rel|·arm²/2` with `arm = min(curvature arm of either surface,
 /// the edge's extent)`, so the blend radius levers it three ways, and
@@ -1326,7 +1325,7 @@ pub const FILLET3_CONTACT_RECOURSE: &str = "change the radius: larger on a plane
      band; smaller on one curving the band's way (past the margin's peak), or on a slim \
      corner arc, which builds conventionally; or blend a larger feature";
 /// The recourse for a contact edge whose first-order arm the must-carry
-/// rule finds in band (`dihedral_arm`, `BlendDecision::ContactArm`):
+/// rule finds in band (`geom_brep::WedgeRead::Arm`, `BlendDecision::ContactArm`):
 /// the arm is the shorter of the edge's extent and its faces' radii of
 /// curvature, and the band's radius is one of those radii and sets a
 /// corner arc's extent.
@@ -1334,7 +1333,7 @@ pub const FILLET3_CONTACT_ARM_RECOURSE: &str = "enlarge the radius, or blend a l
      every edge where the band touches a face is clearly longer than the tolerance and no face \
      curves tightly beside it";
 /// The recourse for a contact edge whose first-order wedge the
-/// must-carry rule finds in band (`dihedral_wedge`,
+/// must-carry rule finds in band (`geom_brep::WedgeRead::Wedge`,
 /// `BlendDecision::ContactWedge`): the band is built tangent to the
 /// faces it touches, so a wedge it cannot call smooth is the
 /// construction's precision against the faces' own.
@@ -1904,9 +1903,9 @@ pub enum BlendError {
         /// Meters; positive = convex. This is the link's OWN
         /// classified margin, the one its convexity was decided from
         /// when the link resolved (`chain::Link::convexity_margin`):
-        /// `((n₊ × n₋)·τ̂)·arm` under `dihedral_sign` at the
+        /// `((n₊ × n₋)·τ̂)·arm` under `geom_brep::WedgeRead::Sign` at the
         /// fold's first station on a crease, and on a knife link the end's
-        /// levered sagitta under `material_cusp_side` (a cusp convex, a slit
+        /// levered sagitta under `geom_brep::WedgeRead::CuspSide` (a cusp convex, a slit
         /// concave) — the reading whose sign is the disagreement,
         /// carried from the decision rather than re-derived at the
         /// refusal.

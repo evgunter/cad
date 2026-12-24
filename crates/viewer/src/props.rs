@@ -1399,7 +1399,7 @@ fn reading(
     };
     let chain = match doc.expr_reach(expr) {
         Reached::Chain(chain) if chain.is_empty() => {
-            return at(&doc.var_env())
+            return at(doc.nominal_env())
                 .map(Reading::One)
                 .map_err(SlotFault::Eval);
         }
@@ -2081,8 +2081,10 @@ pub struct SourceRow {
     pub var: VarId,
     /// Its name.
     pub label: SpokenVar,
-    /// The body it reads, as the document speaks it.
-    pub body: SpokenVar,
+    /// The body it reads, as a person reads it, or
+    /// [`crate::relations::DELETED`] where that body is gone: a delete
+    /// leaves a named source to be re-pointed.
+    pub body: String,
     /// The placements reading it.
     pub copies: usize,
 }
@@ -2094,11 +2096,17 @@ pub fn source_rows(doc: &Doc<ProfileProgram>) -> Vec<SourceRow> {
         .iter()
         .filter_map(|&var| {
             doc.var_name(var)?;
-            let body = doc.source(var)?;
+            let body = doc.source(var)?.read;
             Some(SourceRow {
                 var,
                 label: doc.spoken_var(var),
-                body: doc.spoken_var(body.read),
+                // A read with a name is live and says itself what it reads:
+                // the words are for the body this source reads directly.
+                body: if doc.var_name(body).is_some() || doc.unresolved_read(body).is_none() {
+                    variable_label(doc, body)
+                } else {
+                    crate::relations::DELETED.to_owned()
+                },
                 copies: doc.placements_of_var(var).len(),
             })
         })
@@ -2355,8 +2363,7 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
     if doc.lowers_to_constant(own) {
         return Vec::new();
     }
-    let env = doc.var_env::<f64>();
-    let value_of = |var: VarId| value_in(doc, &env, var);
+    let value_of = |var: VarId| value_in(doc, doc.nominal_env(), var);
     let Some(value) = value_of(own) else {
         return Vec::new();
     };
@@ -2378,10 +2385,10 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
 /// what its definition evaluates to; `None` where the document holds no
 /// such variable or it does not evaluate.
 pub fn variable_value(doc: &Doc<ProfileProgram>, var: VarId) -> Option<SlotValue> {
-    value_in(doc, &doc.var_env::<f64>(), var)
+    value_in(doc, doc.nominal_env(), var)
 }
 
-/// [`variable_value`] against an environment built once for a scan.
+/// [`variable_value`] in the environment `env`.
 fn value_in(doc: &Doc<ProfileProgram>, env: &VarEnv<f64>, var: VarId) -> Option<SlotValue> {
     let dimension = doc.var(var)?.kind().dimension()?;
     let expr = Expr::var(var, dimension);

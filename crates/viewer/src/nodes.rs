@@ -1527,6 +1527,7 @@ impl DrawnBody {
     /// whether the node draws only one, or says what it wants.
     pub fn of_selection(selection: &Selection) -> Option<Self> {
         match selection {
+            Selection::Body(body) => Some(*body),
             Selection::Edge(EdgeSelection { node, body, .. })
             | Selection::Face(FaceSelection { node, body, .. })
             | Selection::Vertex(crate::session::VertexSelection { node, body, .. }) => {
@@ -1872,7 +1873,7 @@ pub fn rows(
 ) -> Vec<NodeRow> {
     let index = doc.read_index();
     row_nodes(doc, evaluation)
-        .map(|(id, node)| row(doc, &index, id, node, evaluation, files))
+        .map(|(id, node)| row(doc, index, id, node, evaluation, files))
         .collect()
 }
 
