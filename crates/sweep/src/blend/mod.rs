@@ -171,7 +171,7 @@ pub use battery::{
     cap_transverse, chain_g1, corner_independence, face_clearance, radius_headroom, run_battery,
     run_battery_for, signed, spine_regularity,
 };
-pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
+pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges, what_builds};
 pub use chain::{
     Chain, ChainClosure, ContactEnd, ContactLink, ContactSite, Crescent, EdgeSite, Junction, Link,
     LinkSite, Meet,
@@ -2512,8 +2512,7 @@ impl ClearanceFit {
     }
 
     /// **How many edges the search blended, over every build it made**,
-    /// of a size or of a split's part: at most [`build::MOST_EDGES`] and
-    /// one more build of the request.
+    /// of a size or of a split's part: at most [`build::MOST_EDGES`].
     #[must_use]
     pub fn edges_tried(&self) -> usize {
         self.search.as_ref().map_or(0, build::Search::edges)
@@ -3872,12 +3871,17 @@ mod recourse_tests {
         seeds
     }
 
-    /// How many of [`ALL_RECOURSES`] appear in `text`.
+    /// Which of [`ALL_RECOURSES`] appear in `text`, one that is part of
+    /// another there left to the other: a ring's sentence begins with
+    /// the size lever's words.
     fn recourses_in(text: &str) -> Vec<&'static str> {
-        super::ALL_RECOURSES
+        let found: Vec<&'static str> = super::ALL_RECOURSES
             .into_iter()
             .map(|(_, r)| r)
             .filter(|r| text.contains(r))
+            .collect();
+        (found.iter().copied())
+            .filter(|r| !found.iter().any(|other| other != r && other.contains(r)))
             .collect()
     }
 

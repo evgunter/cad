@@ -50,7 +50,7 @@
 use geom_core::{Tell as _, Tol};
 use sweep::Revolution;
 use sweep::blend::BlendError;
-use sweep::blend::build::{Filleted, fillet_edges};
+use sweep::blend::build::{Filleted, fillet_edges, what_builds};
 use sweep::test_support::lantern_rims::{self, NECK, SHOULDER};
 use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
 use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed};
@@ -405,12 +405,13 @@ fn twice_split_seams(src: &Body<f64>, out: &Filleted<f64>) -> usize {
 /// bands' contact circles meet (`−0.5 + r = 1 − r`). The refusal is
 /// the battery's face-clearance metering — typed, before any mutation,
 /// NEVER the mid-carve stale-seam death #932 found. Its two setbacks
-/// belong to two different chains, so the door tries the split, and at
-/// `r = 0.749` it renders the SPLIT recourse
-/// (`FILLET3_CLEARANCE_SPLIT_RECOURSE`), which this row then executes:
-/// the sequential composition builds. At `r = 0.8` the composition is
-/// refused too, so the refusal does not name it. Both state a size that
-/// builds in one call.
+/// belong to two different chains, so asked what builds
+/// (`what_builds`) it tries the split, and at `r = 0.749` it renders the
+/// SPLIT recourse (`FILLET3_CLEARANCE_SPLIT_RECOURSE`), which this row
+/// then executes: the sequential composition builds. At `r = 0.8` the
+/// composition is refused too, so the refusal does not name it. Both
+/// state a size that builds in one call. The door itself is asked for
+/// none of this, and says none.
 ///
 /// **What the r = 0.749 gap is, said precisely** (measured in review):
 /// it is NOT a one-call metering penalty — on a plane×cylinder spool,
@@ -431,7 +432,16 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
         zone.one_edge_rim_in(&body, 0, SPHERE_HI),
     ];
     for (r, apart) in [(0.749, true), (0.8, false)] {
-        match fillet_edges(&body, &rims, r, tol()).map_err(|r| r.error) {
+        let refused = fillet_edges(&body, &rims, r, tol()).map_err(|refused| {
+            let alone = refused.render(geom_brep::recourse::Reading::Build);
+            assert!(
+                !alone.contains(" builds")
+                    && !alone.contains(sweep::blend::FILLET3_CLEARANCE_SPLIT_RECOURSE),
+                "the door searched for what builds: {alone}"
+            );
+            what_builds(&body, &rims, r, refused, tol(), || false).error
+        });
+        match refused {
             Err(
                 ref e @ BlendError::FaceClearanceUncertified {
                     margin,
@@ -517,6 +527,38 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
         .is_err(),
         "the split builds at r = 0.8, so the refusal should name it"
     );
+}
+
+/// **The search asks whether to stop before every build**: over the
+/// colliding pair, stopped at its `n`th asking it has made at most `n`
+/// builds, and stopped at once it has made none and states nothing.
+#[test]
+fn a_search_for_what_builds_stops_where_it_is_told_to() {
+    let zone = zone();
+    let body = sweep::test_support::finished("body", zone.body.clone(), tol());
+    let rims = [
+        zone.one_edge_rim_in(&body, 0, SPHERE_LO),
+        zone.one_edge_rim_in(&body, 0, SPHERE_HI),
+    ];
+    let mut whole = None;
+    for n in (0..6).chain([usize::MAX]) {
+        let refused = fillet_edges(&body, &rims, 0.8, tol()).expect_err("0.8 collides");
+        let asked = core::cell::Cell::new(0_usize);
+        let found = what_builds(&body, &rims, 0.8, refused, tol(), || {
+            asked.set(asked.get() + 1);
+            asked.get() > n
+        });
+        let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = found.error else {
+            panic!("the refusal stays the request's own");
+        };
+        // Each build blends one rim of a split or both of a size.
+        assert!(fit.edges_tried() <= 2 * n.min(1000), "stopped after {n}");
+        if n == 0 {
+            assert!(fit.builds().is_none() && fit.none_down_to().is_none());
+        }
+        whole = fit.builds();
+    }
+    assert!(whole.is_some(), "the premise: unstopped, it finds a size");
 }
 
 /// **A `meridian_splits` row names the seam its foot SPLIT, not merely

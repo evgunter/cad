@@ -249,7 +249,7 @@ use super::open::planar::{
     cut_off_plan, junction_plan, mixed_link_plans, planned_stations, turn_plan,
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
-use super::reach::{RingOn, TakenRing, Unclear, sure};
+use super::reach::{Ask, RingOn, TakenRing, Unclear, sure};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
     classify,
@@ -582,6 +582,7 @@ impl<T: Real> RimPlan<'_, T> {
 pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     operand: &T::Finished,
     verdict: &BatteryVerdict<T>,
+    ask: Ask,
     band: Band,
     tol: Tol,
 ) -> Result<Blended<T>, BlendError> {
@@ -842,7 +843,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         radius,
         kind,
         band,
-        unclear,
+        unclear.asked(ask),
     )?;
     // ---- A request whose verdict is inside takes each feature wholly
     // inside a straight band's material, whole, or refuses

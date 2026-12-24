@@ -634,25 +634,26 @@ fn a_point_told_is_three_figures_and_types_back_to_the_size_tried() {
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
-/// How many sizes the door built for a refusal: `None` for a refusal
-/// that is not the clearance screen's.
-fn searched(e: &NodeError) -> Option<usize> {
+/// How many sizes were built for a refusal, and how many edges blended
+/// for it: `None` for a refusal that is not the clearance screen's.
+fn searched(e: &NodeError) -> Option<(usize, usize)> {
     match &e.kind {
         editor_core::NodeErrorKind::Blend {
             error: sweep::blend::BlendError::FaceClearanceUncertified { fit: Some(fit), .. },
             ..
-        } => Some(fit.tries()),
+        } => Some((fit.tries(), fit.edges_tried())),
         _ => None,
     }
 }
 
-/// **Claim 5, the cost of a refusal, counted**: a refusal builds at most
-/// [`sweep::blend::build::MOST_TRIES`] sizes in the requested one's
-/// place, and every clearance refusal searches. Counted, not timed: the door's
-/// own tally of what it built, on the holed corner plate and a plain
-/// one, every edge alone and every pair.
+/// **Claim 5, the cost of a refusal, counted**: a refusal's search blends
+/// at most [`sweep::blend::build::MOST_EDGES`] edges, the split's builds
+/// counted, and every clearance refusal of no more edges than that
+/// searches. Counted, not timed: the search's own tally, on the
+/// holed corner plate and a plain one, every edge alone, every pair, and
+/// all of them at once.
 #[test]
-fn a_refusal_builds_at_most_the_stated_number_of_sizes() {
+fn a_refusals_search_blends_at_most_the_stated_number_of_edges() {
     let mut searched_any = 0;
     let mut broken = Vec::new();
     for (tag, loops) in [
@@ -662,19 +663,23 @@ fn a_refusal_builds_at_most_the_stated_number_of_sizes() {
         let s = solid(&format!("r4-tries-{tag}"), loops, 100.0);
         let mut requests = singles(&s);
         requests.extend(sets(&s, 1));
+        requests.push(s.edges.clone());
         for (i, request) in requests.iter().enumerate() {
             for size in [60.0, 24.0] {
                 for chamfer in [false, true] {
                     let Some((_, e)) = refused(&s, request, size, chamfer) else {
                         continue;
                     };
-                    let Some(tries) = searched(&e) else {
+                    let Some((tries, edges)) = searched(&e) else {
                         continue;
                     };
                     searched_any += usize::from(tries > 0);
-                    if tries > sweep::blend::build::MOST_TRIES {
+                    let most = sweep::blend::build::MOST_EDGES;
+                    if edges > most || edges < tries * request.len() {
                         broken.push(format!(
-                            "{tag}#{i} {size} mm chamfer={chamfer}: {tries} sizes built"
+                            "{tag}#{i} {size} mm chamfer={chamfer}: {tries} sizes of {} edges, \
+                             {edges} edges blended, at most {most}",
+                            request.len()
                         ));
                     }
                     if tries == 0 {

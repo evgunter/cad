@@ -74,6 +74,7 @@ use super::admit::{CornerFaces, CornerLinks};
 use super::arms::corner_chart;
 use super::battery::{BlendRequest, ball_side, run_battery, sided};
 use super::chain::{Link, Meet};
+use super::reach::Ask;
 use super::surgery::{CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_geometry};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendRefusal, BlendSite, BlendSizeRefusal,
@@ -167,7 +168,7 @@ where
     F::Scalar: Bounds,
 {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
-    fillet_edges_inner(body, &meets, radius, tol).map_err(|error| BlendRefusal {
+    fillet_edges_inner(body, &meets, radius, Ask::Refusal, tol).map_err(|error| BlendRefusal {
         verb: BlendKind::Fillet,
         error,
     })
@@ -209,10 +210,10 @@ where
     let (request, sizes) = ((body, &meets[..], size), (certified_lo(size), across));
     let error = match verb {
         BlendKind::Fillet => answered(error, request, sizes, stop, |body, meets, radius| {
-            fillet_edges_inner(body, meets, radius, tol)
+            fillet_edges_inner(body, meets, radius, Ask::Whether, tol)
         }),
         BlendKind::Chamfer => answered(error, request, sizes, stop, |body, meets, distance| {
-            chamfer_edges_inner(body, meets, distance, tol)
+            chamfer_edges_inner(body, meets, distance, Ask::Whether, tol)
         }),
     };
     BlendRefusal { verb, error }
@@ -343,12 +344,17 @@ const HALVINGS: usize = 3;
 
 /// **The work one answer may take, in edges blended**: every build the
 /// search makes, of a size or of a split's part, is counted at the edges
-/// it blends, and none is started once this many are spent. A blend costs
-/// about its number of edges, so a request of many is tried at fewer
-/// sizes, and never at none: the first size is tried whatever the split
-/// spent. So an answer costs at most this and one more build of the
-/// request, whatever the request. A count and no clock, so the answer is
-/// the same on every machine.
+/// it blends, and none is started that would pass this many. A blend
+/// costs about its number of edges (a few milliseconds each at `f64`), so
+/// a request of many is tried at fewer sizes, and one of more edges than
+/// this at none: its refusal states no size, since finding one would take
+/// longer than a person waits for a refusal. A count and no clock, so the
+/// answer is the same on every machine.
+///
+/// A try stops at the first reading that is not clear
+/// ([`super::reach::Ask::Whether`]), and not after every pair of bands: without
+/// that, one hopeless try of a 24-gon's cap costs ten seconds and no
+/// count of edges bounds an answer.
 pub const MOST_EDGES: usize = 24;
 
 /// **What was built in a refused request's place, and how it
@@ -441,10 +447,6 @@ impl Search {
 /// on a clearance refusal ([`super::ClearanceFit`]); any other refusal is
 /// returned as it came.
 ///
-/// - **The split**, where the refusal's two setbacks are two chains': the
-///   request at the size `asked`, its parts made one after another
-///   ([`one_after_another`]), held to build both ways round, since the
-///   refusal does not say which to make first.
 /// - **A size**: from a place to start, each fraction of it in turn
 ///   ([`STEPS_DOWN`]), or a smaller candidate a clearance refusal there
 ///   names, rounded down to three figures of a metre and tried at exactly
@@ -456,8 +458,15 @@ impl Search {
 ///   ([`super::ClearanceFit::share`]), which is the room the face has;
 ///   and where the screen measured none, `across`, the least face the
 ///   blend sits on, where that is under the size asked.
+/// - **The split**, where the refusal's two setbacks are two chains': the
+///   request at the size `asked`, its parts made one after another
+///   ([`one_after_another`]), held to build both ways round, since the
+///   refusal does not say which to make first.
 ///
 /// All of it within [`MOST_EDGES`], and `stop` read before every build.
+/// The split is tried once a size is found or none is left, and the
+/// halvings last, so that what a tight budget drops is the fineness of
+/// the size.
 ///
 /// The refusal states that size and nothing of the sizes under it: the
 /// clearance decision does not fall as the size grows on every body (a
@@ -481,20 +490,11 @@ fn answered<T: Decide + topo::AtRestPolicy>(
         return error;
     };
     let spent = core::cell::Cell::new(0_usize);
-    let may_build = || spent.get() < MOST_EDGES && !stop();
+    let may_build = |edges: usize| spent.get() + edges <= MOST_EDGES && !stop();
     let counted = |body: &T::Finished, meets: &[Meet], size: T| {
         spent.set(spent.get() + meets.len());
         run(body, meets, size)
     };
-    let apart = *cross_chain
-        && [Order::Asked, Order::Reversed].into_iter().all(|order| {
-            let words = [TRIAL_APART, u64::from(order == Order::Asked)];
-            geom_core::k_stats::trial(&words, || {
-                one_after_another(body, meets, order, |body, meets| {
-                    may_build().then(|| counted(body, meets, size).ok())?
-                })
-            })
-        });
     let retry = |tried: ThreeFigures| {
         geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], || {
             counted(body, meets, tried.at()).map(drop)
@@ -502,7 +502,7 @@ fn answered<T: Decide + topo::AtRestPolicy>(
     };
     let share = fit.as_ref().and_then(|fit| fit.share);
     let mut search = Search {
-        apart,
+        apart: false,
         built: None,
         refused: None,
         end: None,
@@ -525,7 +525,7 @@ fn answered<T: Decide + topo::AtRestPolicy>(
         let Some(size) = ThreeFigures::down(at).filter(|size| size.metres() < asked) else {
             continue;
         };
-        if stop() || (search.tries > 0 && !may_build()) {
+        if !may_build(meets.len()) {
             search.through = false;
             break;
         }
@@ -549,13 +549,23 @@ fn answered<T: Decide + topo::AtRestPolicy>(
             }
         }
     }
+    search.apart = *cross_chain
+        && may_build(2 * meets.len())
+        && [Order::Asked, Order::Reversed].into_iter().all(|order| {
+            let words = [TRIAL_APART, u64::from(order == Order::Asked)];
+            geom_core::k_stats::trial(&words, || {
+                one_after_another(body, meets, order, |body, meets| {
+                    may_build(meets.len()).then(|| counted(body, meets, size).ok())?
+                })
+            })
+        });
     if let (Some(lo), Some(mut hi)) = (under.as_mut(), over) {
         for _ in 0..HALVINGS {
             let middle = geom_core::mid_param(lo.metres(), hi.metres());
             let Some(size) = ThreeFigures::down(middle).filter(|s| s.metres() > lo.metres()) else {
                 break;
             };
-            if !may_build() {
+            if !may_build(meets.len()) {
                 break;
             }
             search.tries += 1;
@@ -647,6 +657,7 @@ fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
     radius: T,
+    ask: Ask,
     tol: Tol,
 ) -> Result<Filleted<T>, BlendError> {
     let operand = body;
@@ -664,7 +675,7 @@ fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     let verdict = run_battery(&request, band)?;
 
     // ---- Then the assembly, which is the composition surgery. ----
-    super::surgery::blend_surgery(operand, &verdict, band, tol)
+    super::surgery::blend_surgery(operand, &verdict, ask, band, tol)
 }
 
 /// **Both doors' operand read** (module docs): the finished body as a
@@ -966,7 +977,7 @@ where
     F::Scalar: Bounds,
 {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
-    chamfer_edges_inner(body, &meets, distance, tol).map_err(|error| BlendRefusal {
+    chamfer_edges_inner(body, &meets, distance, Ask::Refusal, tol).map_err(|error| BlendRefusal {
         verb: BlendKind::Chamfer,
         error,
     })
@@ -980,6 +991,7 @@ fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
     distance: T,
+    ask: Ask,
     tol: Tol,
 ) -> Result<Chamfered<T>, BlendError> {
     let operand = body;
@@ -994,7 +1006,7 @@ fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
         size,
     };
     let verdict = super::battery::run_battery_for(&request, band, BlendKind::Chamfer)?;
-    super::surgery::blend_surgery(operand, &verdict, band, tol)
+    super::surgery::blend_surgery(operand, &verdict, ask, band, tol)
 }
 
 #[cfg(test)]
@@ -1009,6 +1021,48 @@ mod tests {
     use crate::test_support::{L, all_links, cube};
     use geom_brep::Convexity;
     use topo::EdgeKey;
+
+    /// **Asked only whether it builds, a request answers as the door
+    /// does**: every edge alone, every cap and every edge at once of a
+    /// twelve-sided prism, whose caps' bands the reach refuses in many
+    /// pairs, at sizes that build and sizes that do not.
+    #[test]
+    fn a_try_builds_exactly_where_the_door_does() {
+        use super::super::reach::Ask;
+        let tol = Tol::witness();
+        let corners = (0..12)
+            .map(|i| {
+                let turn = std::f64::consts::TAU * f64::from(i) / 12.0;
+                (geom_core::Point2::new(turn.cos(), turn.sin()), 0.0)
+            })
+            .collect();
+        let body = crate::test_support::prism_at(corners, 0.0, 0.7, tol);
+        let edges: Vec<Meet> = body.edges().map(|(k, _)| Meet::Edge(k)).collect();
+        let body = crate::test_support::at_rest(&body, tol);
+        let mut requests: Vec<&[Meet]> = edges.chunks(1).step_by(5).collect();
+        requests.extend([&edges[..2], &edges[..12], &edges[12..24], &edges[..]]);
+        let (mut built, mut refused) = (0, 0);
+        for meets in requests {
+            for size in [0.01, 0.04, 0.1, 0.3] {
+                let whole = super::fillet_edges_inner(&body, meets, size, Ask::Refusal, tol);
+                let tried = super::fillet_edges_inner(&body, meets, size, Ask::Whether, tol);
+                assert_eq!(
+                    whole.is_ok(),
+                    tried.is_ok(),
+                    "{} edges at {size}: {:?} against {:?}",
+                    meets.len(),
+                    whole.err(),
+                    tried.err()
+                );
+                *(if tried.is_ok() {
+                    &mut built
+                } else {
+                    &mut refused
+                }) += 1;
+            }
+        }
+        assert!(built > 0 && refused > 0, "{built} built, {refused} refused");
+    }
 
     /// An empty fan is the corruption refusal; a stale key's `None`
     /// stays one; a live fan passes through untouched.

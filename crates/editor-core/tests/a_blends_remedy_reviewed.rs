@@ -92,9 +92,13 @@ fn failure(doc: &ProfileDoc, node: RecipeNodeId) -> Option<(Failure, NodeError)>
     Some((e.failure(doc, Speaker::of(doc)), e.clone()))
 }
 
-/// The size a failure says builds, in mm.
+/// The size a failure says builds, in mm, for a reader working in mm: a
+/// size that is a sum has no unit of its own to be told in.
 fn size(failure: &Failure) -> Option<f64> {
-    let n = failure.notation(Notation::DEFAULT);
+    let n = failure.notation(Notation {
+        length: quantity::MM,
+        ..Notation::DEFAULT
+    });
     failure.levers.iter().find_map(|l| match l {
         FailureLever::Slot {
             builds: Some(told), ..
@@ -135,8 +139,9 @@ fn a_blend_refused_at_one_member_of_a_family_states_a_size() {
     let (doc, family) = mint(&doc, Node::fillet(plate, radius, edges[..2].to_vec()));
     let doc = crate::fixture::yielded(doc, family);
     let (told, _) = failure(&doc, family).expect("the member at 40 mm is refused");
-    assert!(
-        size(&told).is_some(),
+    assert_eq!(
+        size(&told),
+        size(&alone.0),
         "the member's refusal states no size: {} {:?}",
         told.headline(Notation::DEFAULT),
         told.levers

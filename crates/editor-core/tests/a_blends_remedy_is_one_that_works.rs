@@ -13,7 +13,7 @@ use editor_core::{
 };
 use geom_core::{Notation, Tell, Tol};
 
-const SPLIT: &str = "split the request into blends made one after another";
+const SPLIT: &str = sweep::blend::FILLET3_CLEARANCE_SPLIT_RECOURSE;
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -261,7 +261,7 @@ fn half_a_rim_is_told_that_no_smaller_size_builds_and_to_take_the_whole() {
             ["pick every edge of this rim, so that the blend goes all the way round it"],
             "chamfer={chamfer}"
         );
-        assert_eq!(said.size, Some((1, None)), "chamfer={chamfer}");
+        assert_eq!(said.size, None, "chamfer={chamfer}: no radius to change");
         assert!(
             said.account.contains("; at 1.99 mm, "),
             "chamfer={chamfer}: the account says what refuses there: {}",
@@ -335,7 +335,7 @@ fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
              ways, the one that rounds unlike the other two alone"
         ]
     );
-    assert_eq!(said.size, Some((1, None)));
+    assert_eq!(said.size, None, "no radius to change");
     // The corner's other bottom edge and its upright, picked too. The
     // upright between the third side and the fourth is named by one of
     // them, and the request builds with either's.
@@ -355,5 +355,74 @@ fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
             blend((&doc, ell), &corner, 5.0, false).2.is_none(),
             "the corner's edges picked too build"
         );
+    }
+}
+
+/// **Nobody is searched for who is not reading**: the 80 × 50 × 6 mm
+/// plate's two edges at 40 mm, refused in a run that asks for no remedy
+/// and in the runs a door makes for itself (`Stop::options`), states no
+/// size and was asked for none.
+#[test]
+fn a_run_whose_refusals_nobody_reads_searches_for_no_size() {
+    let (doc, plate, edges) = solid("remedy-unread", vec![rect(80.0, 50.0)], 6.0);
+    let vertical: Vec<_> = edges
+        .into_iter()
+        .filter(|name| format!("{name:?}").contains("LateralEdge"))
+        .collect();
+    let (doc, node) = mint(&doc, Node::fillet(plate, mm(40.0), vertical[..2].to_vec()));
+    let tries = |opts: EvalOptions| {
+        let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+        let e = crate::fixture::own_failure(&ev, node).expect("40 mm twice does not fit");
+        let editor_core::NodeErrorKind::Blend {
+            error: sweep::blend::BlendError::FaceClearanceUncertified { fit: Some(fit), .. },
+            ..
+        } = &e.kind
+        else {
+            panic!("the premise: a clearance refusal: {:?}", e.kind);
+        };
+        (fit.tries(), said(&e.failure(&doc, Speaker::of(&doc))).size)
+    };
+    assert_ne!(tries(EvalOptions::default()).0, 0, "a shown run searches");
+    let quiet = EvalOptions {
+        remedies: false,
+        ..EvalOptions::default()
+    };
+    let door = editor_core::Stop::default().options(EvalOptions::default());
+    for opts in [quiet, door] {
+        assert_eq!(tries(opts), (0, Some((0, None))));
+    }
+}
+
+/// **A cancel ends a refusal's search, and what it left is not kept**:
+/// whenever the cancel comes, the run either completed with the size that
+/// builds stated, or was canceled and holds nothing at the blend.
+#[test]
+fn a_canceled_search_leaves_no_refusal_without_its_size() {
+    let (doc, plate, edges) = solid("remedy-cancel", vec![rect(80.0, 50.0)], 6.0);
+    let vertical: Vec<_> = edges
+        .into_iter()
+        .filter(|name| format!("{name:?}").contains("LateralEdge"))
+        .collect();
+    let (doc, node) = mint(&doc, Node::fillet(plate, mm(40.0), vertical[..2].to_vec()));
+    for wait in (0..24).map(|i| std::time::Duration::from_micros(400 * i)) {
+        let cancel = CancelToken::new();
+        let ev = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(wait);
+                cancel.cancel();
+            });
+            evaluate::<f64>(&doc, None, &cancel, &EvalOptions::default(), Tol::witness())
+        });
+        let size = crate::fixture::own_failure(&ev, node)
+            .map(|e| said(&e.failure(&doc, Speaker::of(&doc))).size);
+        match ev.outcome {
+            editor_core::EvalOutcome::Completed => {
+                assert_eq!(size, Some(Some((0, Some(24.9)))), "completed at {wait:?}");
+            }
+            _ => assert!(
+                size.is_none() || size == Some(Some((0, Some(24.9)))),
+                "canceled at {wait:?}, a refusal without its size is kept: {size:?}"
+            ),
+        }
     }
 }
