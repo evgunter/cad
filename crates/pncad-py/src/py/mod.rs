@@ -102,7 +102,12 @@ pyo3::create_exception!(
      `mass_properties` shape when the gate passed and the \
      measurement could not be made. That second refusal carries \
      `measure_refusal` beside `reason`: which arm of the measurement \
-     refused."
+     refused. A claim on the volume that the model does not determine \
+     (`\"undetermined\"`) carries the `volume` it read, the most that a \
+     move of the boundary's points by less than ε would `change` it by, the least \
+     `tolerance` it would hold with (for `Settle.contains` the `range` \
+     it would hold with), and `eps`, a smaller ε that decides it as \
+     stated, where one is known."
 );
 pyo3::create_exception!(
     pncad,
@@ -479,8 +484,9 @@ pyo3::create_exception!(
     ChecksError,
     PncadError,
     "The advisory-check registry could not RUN. Carries `variant`, the \
-     stable tag of the refusing arm (`placement_without_value`, `band`, \
-     `product_unavailable`), and `node` — the placement without a value, \
+     stable tag of the refusing arm (`placement_without_value`, \
+     `evaluation_of_another_document`, `product_unavailable`, \
+     `canceled`), and `node` — the placement without a value, \
      `None` on the other arms. Its message names each node as the \
      evaluation's own document holds it, the gather's included.\n\n\
      NOT a finding. A check that ran and disagreed is a value in the \

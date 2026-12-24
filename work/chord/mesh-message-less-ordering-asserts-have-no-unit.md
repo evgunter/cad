@@ -4,6 +4,8 @@ kind: issue
 title: crates/mesh's message-less ordering asserts that are not dominations have no unit
 status: open
 opened: 2026-09-18
+priority: P4
+cost: C
 ---
 
 ## Finding
@@ -60,3 +62,9 @@ Filed on CHORD's slate because most of the list is in CHORD's four files
 (`nurbs_cert.rs`, `sizing.rs`, `chords.rs`); the `crates/mesh/tests/` and
 `curved.rs` entries are TESS's ground and ride along rather than getting a
 second row for one class.
+
+## Merged from r2-probe-whole-net-digits-asserts-nothing
+
+`nurbs_cert::tests::r2_probe_whole_net_digits` is a `#[test]` that prints five figures for three fixtures and asserts nothing. Delete it, turn its digits into pins, or mark it `#[ignore = "measurement harness"]` as `cert10_fold_cost_table` is.
+
+2026-12-24: the `curved.rs` entry above is moot, since the file is gone.

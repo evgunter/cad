@@ -3647,7 +3647,11 @@ mod tests {
                 arm,
             );
             let cause = got.expect_err("no arm decides the crossing");
-            assert_eq!(cause.predicate, Some(ContactRead::Crossing.key()), "{at}");
+            assert_eq!(
+                cause.predicate,
+                Some(ContactRead::Crossing.erased()),
+                "{at}"
+            );
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]), "{at}");
         }
         for arm in [None, Some(3.0 * band().zero())] {
@@ -3758,7 +3762,7 @@ mod tests {
             let named: Vec<_> = log.iter().map(|e| e.predicate).collect();
             assert_eq!(
                 named,
-                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.key())),
+                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.erased())),
                 "{at}"
             );
             assert_eq!(format!("{cause:?}"), format!("{:?}", log[0]), "{at}");
@@ -4153,7 +4157,7 @@ mod tests {
             let cause = got
                 .expect("a row against a plane")
                 .expect_err("the wall leaves its row in no direction");
-            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.key()));
+            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
             let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
             assert_eq!(
                 format!("{logged:?}"),
@@ -4517,7 +4521,7 @@ mod tests {
             ] {
                 let mut of = decisions
                     .iter()
-                    .filter(|d| d.predicate == name.key())
+                    .filter(|d| d.predicate == name.erased())
                     .peekable();
                 assert!(of.peek().is_some(), "{name:?}: no wall decided it");
                 assert!(of.all(|d| d.asks == asks), "{name:?}: not {asks:?}");
@@ -4545,7 +4549,15 @@ mod tests {
         for (lean, name) in [(1.0, ContactRead::Crossing), (within, ContactRead::Touch)] {
             // The closest call on the first span, and on the second. The
             // verdict's record is the last decision: nothing follows it.
-            for lean in [[lean, lean, 0.5 * lean], [0.5 * lean, lean, lean]] {
+            // The two spans share the middle control point, and a touch
+            // reads a span's greatest lean, so the middle point leans as
+            // little as the far end does: each span then reads its own
+            // value, at every ε, and not the middle point's twice, apart by
+            // rounding alone.
+            for lean in [
+                [lean, 0.5 * lean, 0.5 * lean],
+                [0.5 * lean, 0.5 * lean, lean],
+            ] {
                 let run = || {
                     read_strips::<geom_core::Sym<f64>>(
                         [0.0, 0.5, 1.0],
@@ -4561,13 +4573,13 @@ mod tests {
                 assert!(got.is_ok(), "{name:?}: {got:?}");
                 let read: Vec<f64> = decisions
                     .iter()
-                    .filter(|d| d.predicate == name.key() && d.sign != Some(Sign::Negative))
+                    .filter(|d| d.predicate == name.erased() && d.sign != Some(Sign::Negative))
                     .filter_map(|d| d.value)
                     .collect();
                 let (least, most) = read
                     .iter()
                     .fold((f64::MAX, f64::MIN), |(l, m), &x| (l.min(x), m.max(x)));
-                assert!(least < most, "{name:?}: the two spans read apart");
+                assert!(least < most, "{name:?}: the two spans read apart: {read:?}");
                 let closest = if name == ContactRead::Touch {
                     most
                 } else {

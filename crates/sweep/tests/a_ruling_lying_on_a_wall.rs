@@ -322,8 +322,10 @@ fn a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on() {
                         {
                             decision
                         }
-                        Err(BooleanError::Escalated { decision, .. }) => decision,
-                        r => panic!("{label}: escalates: {r:?}"),
+                        r => match r.as_ref().err().and_then(BooleanError::escalated) {
+                            Some((decision, _)) => decision,
+                            None => panic!("{label}: escalates: {r:?}"),
+                        },
                     };
                     if how == "leaned" {
                         assert_eq!(
@@ -868,7 +870,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 assert_eq!(*decision, BooleanDecision::CurveMeeting, "{label}");
                 assert_eq!(
                     diag.predicate,
-                    Some(geom::CarrierRead::Gap.key()),
+                    Some(geom::CarrierRead::Gap.erased()),
                     "{label}: on the end's reading"
                 );
             } else if meter_refuses {
@@ -878,7 +880,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 );
             } else {
                 let first = op.starts_with('t');
-                let meeting = |res: &Result<_, BooleanError>, predicate: &str| {
+                let meeting = |res: &Result<_, BooleanError>, predicate: geom_core::Predicate| {
                     let Err(e @ BooleanError::CurvedPierceEscalated { decision, diag, .. }) = res
                     else {
                         panic!("{label}: the meeting escalates, located: {res:?}");
@@ -894,10 +896,12 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     );
                 };
                 let escalated = |res: &Result<_, BooleanError>, want, predicate| {
-                    let Err(BooleanError::Escalated { decision, diag }) = res else {
+                    let Some((decision, diag)) =
+                        res.as_ref().err().and_then(BooleanError::escalated)
+                    else {
                         panic!("{label}: escalates on {predicate}: {res:?}");
                     };
-                    assert_eq!(*decision, want, "{label}");
+                    assert_eq!(decision, want, "{label}");
                     assert_eq!(diag.predicate, Some(predicate), "{label}");
                 };
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
@@ -905,12 +909,12 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (80, true) => escalated(
                         &res,
                         coincidence(Coincide::SectorSide),
-                        geom_brep::ConicBendRead::Bend.key(),
+                        geom_brep::ConicBendRead::Bend.erased(),
                     ),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
                     (80, false) if tol.eps() == 1e-12 => {
-                        meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key());
+                        meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased());
                     }
                     // The walk's clear reading decides zero there: main's frontier.
                     (80, false) => assert!(
@@ -920,10 +924,10 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     (200, true) => escalated(
                         &res,
                         coincidence(Coincide::VertexOnFace),
-                        topo::ReduceRead::VertexFaceSide.key(),
+                        topo::ReduceRead::VertexFaceSide.erased(),
                     ),
-                    (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.key()),
-                    _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.key()),
+                    (200, false) => meeting(&res, geom_brep::EdgePairPose::Swing.erased()),
+                    _ => meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased()),
                 }
             }
         }

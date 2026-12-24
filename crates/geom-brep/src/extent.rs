@@ -225,8 +225,7 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 /// widen the anchored datum by its lever along the orbit. The place is
 /// chosen here, and leaves only inside the anchored datum, which carries
 /// it (`geom_core`'s README, DL5.2's place row): a reader of that datum
-/// as a point reads the place (the cylinder face's flux does,
-/// `work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
+/// as a point reads the place.
 /// With no door (a point scalar, a scalar that carries a tangent), the
 /// anchor is `at` itself.
 #[must_use]
@@ -679,7 +678,7 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
             let (big, r) = (major_radius.abs(), minor_radius.abs());
             geom::curves::spiric_rate_bounds(r, *offset, (big - r, big + r), T::one()).0
         }
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_range(carrier).1.get(),
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_sup(carrier).get(),
     }
 }
 

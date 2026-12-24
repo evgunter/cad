@@ -234,7 +234,7 @@ fn retirement_breadth_a_multicell_wall_is_served_or_refuses_loudly() {
     let certifies_here = [1.0e-6, 1.0e-9, 1.0e-12].contains(&eps());
     match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_domain(), band()) {
         Ok(out) => {
-            let sup = out.branches[0].certificate.hull_sup;
+            let sup = out.branches[0].certificate().hull_sup;
             eprintln!("[review] multi-cell wall CERTIFIED, hull_sup {sup:.3e}");
             assert!(sup <= eps());
         }

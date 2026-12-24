@@ -2,11 +2,11 @@
 id: maximal-faces-curved-arm-cannot-tell-a-licensed-curved-skip
 kind: issue
 title: The maximal-faces gate's curved arm cannot tell a declared continuation's recorded curved skip from an unlicensed cosurface adjacency
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P2
 cost: M
-design: true
 refs: [3657, 3613]
 ---
 
@@ -70,3 +70,7 @@ E builds option 3's premise only in part. The merge now reads curved pairs by th
 ## The rounded stack no longer ships a skip (tracker sweep, 2026-10-26)
 
 On main at `bb25fa4f`, the conflict's witness is gone. The rounded two-plate stack unions to 10 faces, with four merged fillets and `merge_skipped` empty (`crates/sweep/tests/reach_continuation.rs:158`–`:190`, `a_continuation_merges_planar_and_curved_walls`). So option 3's premise, that the merge glues the curved run, now holds on this body. `the_stack_is_a_legal_operand` (`:587`) has no skip left to tolerate. The gate still has no curved arm (`crates/topo/src/boolean/reduce.rs:791`, `gate_maximal_faces`: same-key curved adjacencies pass, different-key ones reach only the planar ladder). Before building the arm, measure whether any producer still ships a different-key curved skip (`MergeSkip`'s `PeriodClosure` run, for one). If none does, the design question may be moot.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`gate_maximal_faces` (`crates/topo/src/boolean/reduce.rs`) reads `merge_faces::unmerged_pairs`, the merge's own test over every adjacent pair, planar or curved. A curved pair stands only where the merge itself records its run as skipped, and a pair the merge would glue refuses `NonMaximalFaces`. So the gate now tells a licensed skip from a missed merge, by the "maximal faces at rest" ruling its doc cites (PR 7891).

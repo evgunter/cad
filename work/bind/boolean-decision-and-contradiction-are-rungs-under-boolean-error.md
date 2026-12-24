@@ -2,8 +2,9 @@
 id: boolean-decision-and-contradiction-are-rungs-under-boolean-error
 kind: issue
 title: BooleanDecision and Contradiction are payload rungs under BooleanError that the prelude does not carry
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -152,3 +153,7 @@ and the tube half as a radius under its producer's row
 `TorusConvention::{Tube, Ring}` ends in those mints' refusals
 (`geom::NotARingTorus`, the radius mint's) instead; the question this
 row asks is unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `payload-rungs-behind-struct-payloads`
+
+The finding is carried in `payload-rungs-behind-struct-payloads` under "Merged from"; one lane would do both.
