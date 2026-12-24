@@ -18,7 +18,7 @@
 //! direction, so spans off the plane are shown apart or not shown, and
 //! never shown apart wrongly.
 
-mod nets;
+pub mod nets;
 mod parts;
 
 use geom::Curve3;

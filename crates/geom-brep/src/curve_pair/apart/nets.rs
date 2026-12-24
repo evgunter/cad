@@ -24,41 +24,41 @@ use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Real, SpanLocate};
 
 /// A box: each coordinate's ends.
-pub(super) type Box<const N: usize> = [(f64, f64); N];
+pub type Box<const N: usize> = [(f64, f64); N];
 
 /// A piece's control point in homogeneous form, `(w·x, w)`.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Node<const N: usize> {
+pub struct Node<const N: usize> {
     /// The point, weighted.
-    pub(super) at: [Interval; N],
+    pub at: [Interval; N],
     /// The weight.
-    pub(super) weight: Interval,
+    pub weight: Interval,
 }
 
 impl<const N: usize> Node<N> {
     /// The node out of homogeneous form.
     #[must_use]
-    pub(super) fn point(&self) -> [Interval; N] {
+    pub fn point(&self) -> [Interval; N] {
         self.at.map(|x| x / self.weight)
     }
 }
 
 /// **A Bézier piece's control net**, degree plus one nodes.
 #[derive(Clone, Debug)]
-pub(super) struct Net<const N: usize>(Vec<Node<N>>);
+pub struct Net<const N: usize>(Vec<Node<N>>);
 
 impl<const N: usize> Net<N> {
     /// The piece of `nodes`; `None` for none, or a weight not shown
     /// positive.
     #[must_use]
-    pub(super) fn new(nodes: Vec<Node<N>>) -> Option<Self> {
+    pub fn new(nodes: Vec<Node<N>>) -> Option<Self> {
         let weighted = nodes.iter().all(|n| certified_lo(n.weight) > 0.0);
         (weighted && !nodes.is_empty()).then_some(Self(nodes))
     }
 
     /// The nodes.
     #[must_use]
-    pub(super) fn nodes(&self) -> &[Node<N>] {
+    pub fn nodes(&self) -> &[Node<N>] {
         &self.0
     }
 
@@ -78,7 +78,7 @@ impl<const N: usize> Net<N> {
     }
 
     /// The two halves of the piece's parameter, by de Casteljau.
-    pub(super) fn halves(&self) -> Option<(Self, Self)> {
+    pub fn halves(&self) -> Option<(Self, Self)> {
         let half = point(0.5);
         let step = |x, y| Interval::homogeneous_step(x, y, half);
         let mut row = self.0.clone();
@@ -100,13 +100,13 @@ impl<const N: usize> Net<N> {
 }
 
 /// `x`, exact.
-pub(super) fn point(x: f64) -> Interval {
+pub fn point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 
 /// **A run of a chain's pieces under one box**, halved down to the pieces.
 #[derive(Clone, Debug)]
-pub(super) struct Run<const N: usize> {
+pub struct Run<const N: usize> {
     bounds: Box<N>,
     under: Under<N>,
 }
@@ -121,7 +121,7 @@ impl<const N: usize> Run<N> {
     /// The run of `pieces`; `None` for none of them, or a piece with no
     /// box.
     #[must_use]
-    pub(super) fn over(pieces: &[Net<N>]) -> Option<Self> {
+    pub fn over(pieces: &[Net<N>]) -> Option<Self> {
         if let [piece] = pieces {
             return Self::leaf(piece.clone());
         }
@@ -141,13 +141,13 @@ impl<const N: usize> Run<N> {
 
     /// The box that holds the run.
     #[must_use]
-    pub(super) fn bounds(&self) -> &Box<N> {
+    pub fn bounds(&self) -> &Box<N> {
         &self.bounds
     }
 
     /// The run's one piece, or `None` where it holds more.
     #[must_use]
-    pub(super) fn piece(&self) -> Option<&Net<N>> {
+    pub fn piece(&self) -> Option<&Net<N>> {
         match &self.under {
             Under::Piece(piece) => Some(piece),
             Under::Halves(_) => None,
@@ -181,7 +181,7 @@ impl<const N: usize> Run<N> {
 /// **A lower bound on the way between two boxes**, each coordinate
 /// stretched by its `arms`.
 #[must_use]
-pub(super) fn between<const N: usize>(a: &Box<N>, b: &Box<N>, arms: [f64; N]) -> f64 {
+pub fn between<const N: usize>(a: &Box<N>, b: &Box<N>, arms: [f64; N]) -> f64 {
     let sum = (0..N).fold(Interval::zero(), |sum, c| {
         let (a, b) = (a[c], b[c]);
         let (from, to) = if b.0 > a.1 { (a.1, b.0) } else { (b.1, a.0) };
@@ -196,7 +196,7 @@ pub(super) fn between<const N: usize>(a: &Box<N>, b: &Box<N>, arms: [f64; N]) ->
 /// **An upper bound on the way from any point of one box to any of the
 /// other.**
 #[must_use]
-pub(super) fn across<const N: usize>(a: &Box<N>, b: &Box<N>) -> f64 {
+pub fn across<const N: usize>(a: &Box<N>, b: &Box<N>) -> f64 {
     let sum = (0..N).fold(Interval::zero(), |sum, c| {
         let far = |hi: f64, lo: f64| certified_hi(point(hi) - point(lo));
         let most = far(a[c].1, b[c].0).max(far(b[c].1, a[c].0));
@@ -211,7 +211,7 @@ pub(super) fn across<const N: usize>(a: &Box<N>, b: &Box<N>) -> f64 {
 /// the way between the hulls' middles, the one with the most room at the
 /// points' middles. Zero where none parts them.
 #[must_use]
-pub(super) fn strip<const N: usize>(
+pub fn strip<const N: usize>(
     a: &[[Interval; N]],
     b: &[[Interval; N]],
     turned: impl Fn([f64; N]) -> [f64; N],
@@ -282,7 +282,7 @@ pub(super) fn strip<const N: usize>(
 
 /// What a caller reads of two runs.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Way {
+pub enum Way {
     /// A lower bound on the way between them.
     AtLeast(f64),
     /// No point of one is past what is asked from any point of the other.
@@ -291,7 +291,7 @@ pub(super) enum Way {
 
 /// Why two chains were not shown clear of each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Unclear {
+pub enum Unclear {
     /// Two pieces lie wholly within what is asked of each other.
     Within,
     /// The readings ran out.
@@ -312,7 +312,7 @@ pub(super) enum Unclear {
 /// # Errors
 ///
 /// [`Unclear`], of the first pair that shows it.
-pub(super) fn search<const N: usize>(
+pub fn search<const N: usize>(
     (a, b): (&Run<N>, &Run<N>),
     need: f64,
     mut visits: usize,
