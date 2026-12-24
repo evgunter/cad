@@ -979,29 +979,55 @@ mod on_an_edge {
         ]
     }
 
-    /// What the cells about the vertex, `half` across each way, are told,
-    /// each face first.
-    fn told([f, g]: &[Face; 2], half: f64) -> [Outcome; 2] {
+    /// `read` of the cells about the vertex, `half` across each way, and the
+    /// shared edge's index in each face.
+    fn asked<R>(
+        [f, g]: &[Face; 2],
+        half: f64,
+        read: impl FnOnce(&Piece<'_>, &Piece<'_>, (usize, usize)) -> R,
+    ) -> R {
         let (f, g) = (f.built((10, 50)), g.built((50, 21)));
         let local = both_rims_and_vertex_1();
         let about = (-half, half);
-        let (x, y) = (
-            cell_keyed(1, &f, &local, about, about),
-            cell_keyed(2, &g, &local, about, about),
-        );
-        let near = |e| Near {
-            edges: vec![e],
-            vertices: vec![vertex(1)],
-        };
-        let none = FacePoses::default();
-        [
-            departure(&x, &y, &near((1, 0)), band(), true, (&none, &none)),
-            departure(&y, &x, &near((0, 1)), band(), true, (&none, &none)),
-        ]
+        read(
+            &cell_keyed(1, &f, &local, about, about),
+            &cell_keyed(2, &g, &local, about, about),
+            (1, 0),
+        )
     }
 
+    fn near(e: (usize, usize)) -> Near {
+        Near {
+            edges: vec![e],
+            vertices: vec![vertex(1)],
+        }
+    }
+
+    /// Whether the pair is certified, each face first.
     fn certified(faces: &[Face; 2], half: f64) -> [bool; 2] {
-        told(faces, half).map(|o| matches!(o, Outcome::Certified { .. }))
+        let none = FacePoses::default();
+        asked(faces, half, |x, y, (i, j)| {
+            [(x, y, (i, j)), (y, x, (j, i))].map(|(x, y, e)| {
+                let told = departure(x, y, &near(e), band(), true, (&none, &none));
+                matches!(told, Outcome::Certified { .. })
+            })
+        })
+    }
+
+    /// Whether the cut alone parts the pair ([`cut_apart`]), each face
+    /// first: [`departure`] asks it only of a pair no reading before it
+    /// parted, which most of these are.
+    fn cut(faces: &[Face; 2], half: f64) -> [bool; 2] {
+        let none = FacePoses::default();
+        let poses = Poses::of(&none);
+        asked(faces, half, |x, y, (i, j)| {
+            [(x, y, (i, j)), (y, x, (j, i))].map(|(x, y, e)| {
+                let near = near(e);
+                let read = |p, e| present(p, &[e], &near.vertices, band(), &poses);
+                let read = (&read(x, e.0), &read(y, e.1));
+                cut_apart(x, y, &near, read, extent_of(x, y, &near), band()) == Cut::Parted
+            })
+        })
     }
 
     /// How far past the vertex, off the shared edge, the two faces have a
@@ -1032,6 +1058,7 @@ mod on_an_edge {
                         let faces = hinged((angle, bend), phi, (turned, 0.0));
                         let what = format!("{angle} {bend} {phi} {turned}");
                         assert!(past(&faces, 1e-3) == 0.0, "{what}: they meet past it");
+                        assert_eq!(cut(&faces, 1e-3), [true; 2], "{what}");
                         assert_eq!(certified(&faces, 1e-3), [true; 2], "{what}");
                     }
                 }
@@ -1055,8 +1082,58 @@ mod on_an_edge {
                     let faces = hinged((angle, bend), phi, (angle, bend));
                     let what = format!("{angle} {bend} {phi}");
                     assert!(past(&faces, half) > 0.5 * half, "{what}: they cross");
+                    assert_eq!(cut(&faces, half), [false; 2], "{what}");
                     assert_eq!(certified(&faces, half), [false; 2], "{what}");
                 }
+            }
+        }
+    }
+
+    /// **A partner that crosses the arc's piece past the line's end is not
+    /// certified**: its own arm turns past a straight angle, so it holds the
+    /// line's continuation, and so does the first face, straight on into an
+    /// arc that bends out over it, or round a reflex corner. Red where the
+    /// cut leaves the arc's piece out, or takes the partner to end at the
+    /// line's continuation.
+    #[test]
+    fn a_partner_crossing_the_arcs_piece_past_the_lines_end_is_not_certified() {
+        for first in [
+            (PI, 4.0),
+            (1.3 * PI, 4.0),
+            (1.3 * PI, -4.0),
+            (1.8 * PI, 0.5),
+        ] {
+            for turned in [1.05 * PI, 1.3 * PI, 1.7 * PI] {
+                for phi in [1e-2, 0.5, FRAC_PI_2, 2.5, PI + 0.6] {
+                    let faces = hinged(first, phi, (turned, 0.0));
+                    let what = format!("{first:?} {phi} {turned}");
+                    assert!(past(&faces, 1e-3) > 5e-4, "{what}: they cross");
+                    assert_eq!(cut(&faces, 1e-3), [false; 2], "{what}");
+                    assert_eq!(certified(&faces, 1e-3), [false; 2], "{what}");
+                }
+            }
+        }
+    }
+
+    /// **A partner that turns back over the line onto the face is not
+    /// certified**: the two lie on one side of it, in one plane, half of ε
+    /// apart a metre off, and 3 ε, inside the escalation band. Stood a tenth
+    /// of a radian off, the pair is certified. Red where the two pieces on
+    /// the line are parted with no departure decided between the faces.
+    #[test]
+    fn a_partner_turned_back_over_the_shared_line_is_not_certified() {
+        let eps = Tol::witness().eps();
+        for (phi, clear) in [
+            (0.0, false),
+            (0.5 * eps, false),
+            (3.0 * eps, false),
+            (0.1, true),
+        ] {
+            for first in [(PI, 0.5), (PI, -0.5), (0.7 * PI, 0.5), (1.3 * PI, 0.5)] {
+                let faces = hinged(first, phi, (FRAC_PI_2, 0.0));
+                let what = format!("{first:?}, {phi:e} off");
+                assert_eq!(cut(&faces, 1e-3), [clear; 2], "{what}");
+                assert_eq!(certified(&faces, 1e-3), [clear; 2], "{what}");
             }
         }
     }
@@ -1066,7 +1143,7 @@ mod on_an_edge {
     /// of a full turn, a third of them straight on, bent either way by up to
     /// 10/m, on planes at any angle. Red where a certified pair has a point
     /// in common past the vertex; and where fewer than half of the pairs
-    /// that meet there nowhere are certified.
+    /// that meet there nowhere are parted by the cut.
     #[test]
     fn a_certified_pair_at_a_shared_lines_end_meets_on_the_line_alone() {
         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
@@ -1092,10 +1169,11 @@ mod on_an_edge {
             let faces = hinged(first, draw(0.05, 2.0 * PI - 0.05), second);
             let half = 1e-3;
             let met = past(&faces, half) > 0.0;
-            let got = certified(&faces, half);
+            let got = cut(&faces, half);
+            let told = certified(&faces, half);
             assert!(
-                !(met && got.contains(&true)),
-                "{faces:?} meet past the vertex: {got:?}"
+                !(met && (got.contains(&true) || told.contains(&true))),
+                "{faces:?} meet past the vertex: {got:?}, {told:?}"
             );
             crossing += usize::from(met);
             clear += usize::from(!met);
@@ -1120,11 +1198,63 @@ mod on_an_edge {
             // and its line ends `apart` from there.
             g.shift = [-slide * eps, 0.0, 0.0];
             g.apart = [slide * eps, 0.0];
-            assert_eq!(
-                certified(&[f, g], 1e-3),
-                [reads; 2],
-                "started {slide} ε past"
-            );
+            assert_eq!(cut(&[f, g], 1e-3), [reads; 2], "started {slide} ε past");
+        }
+    }
+
+    /// **An arc that starts off the shared line's end into its face is read
+    /// within ε of it**, on planes a fifth of a radian apart, whose separator
+    /// sees a tenth of the way: half of ε is read, and 3 ε is not. Red where
+    /// the curve's piece takes its corner unread: the face about the line's
+    /// end, short of the arc's, is then in neither piece.
+    #[test]
+    fn an_arc_starting_off_the_shared_lines_end_is_read_within_the_band() {
+        let eps = Tol::witness().eps();
+        for (off, reads) in [(0.0, true), (0.5, true), (3.0, false)] {
+            let [mut f, g] = hinged((0.7 * PI, 0.5), 0.2, (FRAC_PI_2, 0.0));
+            let (s, c) = (0.35 * PI).sin_cos();
+            f.apart = [off * eps * c, off * eps * s];
+            assert_eq!(cut(&[f, g], 1e-3), [reads; 2], "started {off} ε off");
+        }
+    }
+
+    /// **The strip between the line's end and an arc that starts short of
+    /// it is in the arc's piece**: an arc whose end stands `0.8ε` off the
+    /// line's, across the ray that cuts the corner. Every point of a lattice
+    /// about the vertex that the face holds is in one of the two pieces,
+    /// but within `1.5ε` of the vertex. Red where the arc's corner is not
+    /// moved back to the line's ray.
+    #[test]
+    fn the_strip_between_the_lines_end_and_the_arcs_is_in_the_arcs_piece() {
+        let eps = Tol::witness().eps();
+        for angle in [2.0, PI, 1.3 * PI] {
+            for (dx, dy) in [(0.8, 0.0), (0.0, 0.8), (-0.8, 0.0), (0.0, -0.8), (0.5, 0.5)] {
+                let [mut f, g] = hinged((angle, 0.0), FRAC_PI_2, (FRAC_PI_2, 0.0));
+                f.into.1 = 1e-3;
+                f.apart = [dx * eps, dy * eps];
+                asked(&[f, g], 1e-3, |x, _, (i, _)| {
+                    let what = format!("{angle}, ({dx}, {dy}) ε");
+                    let cut = present_cut_on_an_edge(x, i, vertex(1), band())
+                        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                    let pieces = cut.pieces();
+                    let ray = 0.5 * angle;
+                    for n in 1..200_u32 {
+                        for side in -20..=20_i32 {
+                            let along = 2.0 * eps + f64::from(n) * 0.5 * eps;
+                            let across = 0.05 * f64::from(side) * eps;
+                            let p = [
+                                along * ray.cos() - across * ray.sin(),
+                                along * ray.sin() + across * ray.cos(),
+                            ];
+                            let held = pieces.iter().any(|q| {
+                                let [a, b] = in_frame(q, p);
+                                a >= -1e-9 * eps && b >= -1e-9 * eps
+                            });
+                            assert!(held, "{what}: {p:?} is in neither piece");
+                        }
+                    }
+                });
+            }
         }
     }
 }

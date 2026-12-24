@@ -715,7 +715,12 @@ fn every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate() {
 /// plane holds.
 #[test]
 fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     let tol = Tol::witness();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
     let ball = build(&fixtures()[2], FAR);
     let Ok(ball) = topo::finish(topo::Built::of(ball), tol) else {
         assert!(
@@ -748,7 +753,25 @@ fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
             .filter_map(|(e, _)| half.edge_vertices(e))
             .filter(|&(a, b)| a != b && (at(a) - at(b)).norm() < 0.1)
             .count();
-        let (_, not) = crate::join2_r1_probes::flat_pairs_not_embedded(half);
+        let flat: Vec<_> = half
+            .faces()
+            .filter(|(_, face)| {
+                matches!(
+                    half.get_surface(face.surface),
+                    Ok(geom::Surface::Plane { .. })
+                )
+            })
+            .map(|(f, _)| f)
+            .collect();
+        let mut not = Vec::new();
+        for (i, &f) in flat.iter().enumerate() {
+            for &g in &flat[i + 1..] {
+                let got = embedded(&half.geometric(), vec![f, g], band(), budgets).verdict;
+                if got != Embedding::Embedded {
+                    not.push(format!("{f:?} and {g:?}: {got:?}"));
+                }
+            }
+        }
         assert!(not.is_empty(), "{not:#?}");
     }
     assert!(short > 0, "the short shared edge is there");
