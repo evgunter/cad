@@ -32472,6 +32472,62 @@ mod properties_pane_tests {
             assert_eq!(members(&driven, row), 6, "the family stands");
         }
 
+        /// **A row's commit waits for the run, greyed and saying so**: its
+        /// spacing is measured off the body, and after an edit whose run
+        /// was cancelled there is no body of that document to measure. A
+        /// ring measures nothing, and stays live.
+        ///
+        /// Red if a row's commit is live there, which its press would
+        /// refuse.
+        #[test]
+        fn the_patterns_commit_waits_for_the_run_and_says_so() {
+            use crate::forms::PatternLayoutChoice;
+            use crate::tools::ToolKind;
+            let why = crate::generation::Waits::Run.words();
+            let mut driven = Driven::with(Vec::new());
+            driven.settle();
+            driven.app.tools.open(ToolKind::Pattern);
+            driven.app.drafts.pattern_kind = PatternLayoutChoice::Linear;
+            driven.click_through(vec![Selection::Node(extrude())]);
+            let said = |driven: &mut Driven| {
+                let mut painted = Vec::new();
+                for _ in 0..2 {
+                    painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                }
+                assert!(
+                    painted
+                        .iter()
+                        .any(|(run, _)| *run == ToolKind::Pattern.commit()),
+                    "the commit is drawn: {painted:?}"
+                );
+                painted.iter().any(|(run, _)| run.contains(why))
+            };
+            assert!(!said(&mut driven), "the premise: the run is landed");
+            let space = driven
+                .app
+                .session
+                .committed_doc()
+                .node_space(extrude())
+                .expect("a space");
+            driven
+                .app
+                .session
+                .perform(SessionOp::AddDatum { space, seat: None });
+            driven.app.session.perform(SessionOp::CancelEvaluation);
+            assert!(said(&mut driven), "the row waits, and says so");
+            let states = driven.app.session.history().len();
+            driven.click(&ToolKind::Pattern.commit());
+            assert_eq!(driven.app.session.history().len(), states, "and is greyed");
+            driven.app.drafts.pattern_kind = PatternLayoutChoice::Circular;
+            assert!(!said(&mut driven), "a ring measures nothing");
+            driven.app.drafts.pattern_kind = PatternLayoutChoice::Linear;
+            driven.app.session.perform(SessionOp::Reevaluate);
+            driven.settle();
+            assert!(!said(&mut driven), "the run has landed");
+            driven.click(&ToolKind::Pattern.commit());
+            assert_eq!(driven.app.session.history().len(), states + 1, "it lands");
+        }
+
         /// **A ring's defaults edit on its rows**: the ring inserts
         /// `PATTERN_COUNT` copies turned `RING_STEP` about the target's
         /// `z`, and its step edits on the placement editor's spin row,

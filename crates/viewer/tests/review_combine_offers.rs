@@ -620,38 +620,34 @@ fn every_offer_is_the_press_over_parts_added_from_files() {
     assert!(tally.faults.is_empty(), "{:#?}", tally.faults);
 }
 
-/// **After a cancelled run a row's commit is offered, and its press is
-/// refused**: the pattern tool's own reading of the body wants a landing,
-/// which nothing is bringing.
+/// **A row's step waits for the run of the document it is written in**,
+/// one that is pending and one that was cancelled alike, and is measured
+/// once that run lands. The pattern tool's panel and its press read this
+/// one answer (`the_patterns_commit_waits_for_the_run_and_says_so`, in
+/// the app, drives it).
 #[test]
-fn a_rows_press_is_refused_after_a_cancelled_run() {
+fn a_rows_step_waits_for_the_run_pending_or_cancelled() {
     let tol = Tol::witness();
     let mut session = common::inline_without_door(Doc::empty_derived("review-cancelled", tol), tol);
     let body = common::xy_box_in(&mut session, BOX);
     session.pump();
+    let mut tool = PatternTool::default();
+    tool.pick_at(session.committed_doc(), body, None);
+    let read = tool.read().expect("held");
+    let measured = session.step_clear_of(&read).expect("landed");
+    let waits = |session: &DocSession| {
+        let refused = session.step_clear_of(&read).expect_err("no run");
+        assert_eq!(refused.to_string(), viewer::generation::Waits::Run.words());
+    };
     common::xy_box_in(&mut session, BOX);
+    waits(&session);
     session.perform(SessionOp::CancelEvaluation);
     session.pump();
     assert!(session.busy() && !session.running(), "cancelled");
-    let mut tool = PatternTool::default();
-    tool.pick_at(session.committed_doc(), body, None);
-    let op = tool
-        .linear_op(
-            PatternOutputChoice::Instances,
-            2,
-            PatternDirection::Axis(TargetAxis::X),
-            common::len(1.0),
-        )
-        .expect("held");
-    // What the panel asks answers that it lands ...
-    assert!(session.creation_refusal(&op).is_none());
-    // ... and what the click measures refuses.
-    let read = tool.read().expect("held");
-    let clear = session.step_clear_of(&read);
-    assert!(
-        clear.is_ok(),
-        "offered, and refused at the click: {clear:?}"
-    );
+    waits(&session);
+    session.perform(SessionOp::Reevaluate);
+    session.pump();
+    assert_eq!(session.step_clear_of(&read).expect("landed"), measured);
 }
 
 /// **A row's refusal does not hang on its spacing**: zero, negative, tiny,
@@ -896,11 +892,11 @@ mod driven {
         d
     }
 
-    /// **Cancel stands where it did whichever way the last pick is
-    /// answered**, wide and narrow: the same panel with a plane the door
+    /// **The commit and Cancel stand where they did whichever way the last
+    /// pick is answered**, wide and narrow: the same panel with a plane the door
     /// takes and one it refuses.
     #[test]
-    fn cancel_stands_still_as_the_commit_leaves() {
+    fn cancel_stands_still_as_the_commit_greys() {
         for width in [1600.0, 1100.0, 800.0] {
             for (tool, commit, taken, refused) in [
                 (
@@ -925,10 +921,17 @@ mod driven {
             ] {
                 let live = holding("review-cancel", width, tool, taken);
                 assert!(live.shows(commit), "{tool} at {width}: {}", live.dump());
-                let gone = holding("review-cancel", width, tool, refused);
-                assert!(!gone.shows(commit), "{tool} at {width}: {}", gone.dump());
-                let at = |d: &Driver| d.find("Cancel", 0).expect("Cancel");
-                assert_eq!(at(&live), at(&gone), "{tool} at {width}");
+                let mut greyed = holding("review-cancel", width, tool, refused);
+                let at = |d: &Driver| [commit, "Cancel"].map(|text| d.find(text, 0).expect(text));
+                assert_eq!(at(&live), at(&greyed), "{tool} at {width}");
+                assert!(
+                    matches!(
+                        greyed.click(commit, 0),
+                        Err(viewer::app::drive::DriveError::Disabled { .. })
+                    ),
+                    "{tool} at {width}: {}",
+                    greyed.dump()
+                );
             }
         }
     }

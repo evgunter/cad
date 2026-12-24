@@ -1,5 +1,6 @@
-//! **What each tool of the Combine menu offers, its press does** (GUI-DESIGN
-//! G6: nothing is offered that does nothing): over one document holding
+//! **What each tool of the Combine menu offers, its press does**
+//! (`crates/viewer/README.md`: controls that cannot be used are disabled,
+//! and say why): over one document holding
 //! a body of each kind that a person can pick, every offer a tool makes
 //! lands, and every pick the door would refuse is told at the pick.
 

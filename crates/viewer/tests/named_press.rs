@@ -20,7 +20,7 @@ mod driven {
     use crate::common;
     use pncad::document::{Doc, DocEdit, Node, Operand, ProfileProgram, RecipeNodeId};
     use pncad::geom_core::Tol;
-    use viewer::app::drive::Driver;
+    use viewer::app::drive::{DriveError, Driver};
     use viewer::placement::PlacementEditor;
     use viewer::session::{BooleanSpec, DocSession, PatternRuleSpec, Refusal, Relation, SessionOp};
     use viewer::tools::{ToolKind, Tools, Way};
@@ -193,13 +193,30 @@ mod driven {
         );
     }
 
-    /// **A combine in one space that would read itself has no commit**: the
-    /// `⊔` the product shows, united with a body it lists. The panel says
-    /// why at the pick.
+    /// **`commit` is greyed, and says `why`** on its hover and in the panel,
+    /// in the same words.
+    fn greyed(driver: &mut Driver, commit: &str, why: &str) {
+        let before = doc(driver).clone();
+        let hover = match driver.click(commit, 0) {
+            Err(DriveError::Disabled { why, .. }) => why.replace('⏎', " "),
+            other => panic!("{commit}: {other:?}: {}", driver.dump()),
+        };
+        assert!(hover.contains(why), "its hover says {why}: {hover}");
+        driver.move_to(egui::pos2(400.0, 600.0));
+        driver.settle().expect("settles");
+        let panel = driver.dump().replace('⏎', " ");
+        assert!(panel.contains(why), "the panel says {why}: {panel}");
+        assert!(doc(driver).bit_eq(&before), "nothing is recorded");
+    }
+
+    /// **A combine in one space that would read itself has a greyed
+    /// commit**: the `⊔` the product shows, united with a body it lists.
+    /// The panel says why at the pick, of the bodies picked, and of no
+    /// edit, since none was made.
     ///
     /// *Breaks if* a combine of operands in one space is offered unjudged.
     #[test]
-    fn a_union_with_the_list_that_holds_it_has_no_commit() {
+    fn a_union_with_the_list_that_holds_it_is_greyed() {
         let tol = pncad::tolerance::witness();
         let (mut session, plate, pin) = plate_and_pin("named-press-cycle", tol);
         for node in [plate, pin] {
@@ -210,28 +227,29 @@ mod driven {
         let shown = common::copy_of(session.committed_doc(), plate);
         let whole = common::product_assemble(&session);
         let mut session = labelled(&session, &[(shown, "Shown 1"), (whole, "Whole 1")]);
-        let driver = tool_holding(
+        let mut driver = tool_holding(
             "named-press-cycle",
             &mut session,
             "union",
             &["Shown 1", "Whole 1"],
         );
-        assert!(!driver.shows("Commit boolean"), "{}", driver.dump());
-        assert!(
-            driver.dump().contains("the recipe graph would cycle"),
-            "the panel says why: {}",
-            driver.dump()
+        greyed(
+            &mut driver,
+            "Commit boolean",
+            "Shown 1 is in Whole 1, where the result would take its place, so it cannot be \
+             combined with Whole 1",
         );
+        let said = driver.dump();
+        assert!(!said.contains("edit was refused"), "{said}");
     }
 
-    /// **Every other tool of the menu is offered only where its press
-    /// lands**: with a pick the door refuses there is no commit, and the
-    /// panel says why; with one that it takes the commit is there and
-    /// lands.
+    /// **Every other tool of the menu has a live commit only where its
+    /// press lands**: with a pick the door refuses the commit is greyed
+    /// and says why; with one that it takes, it lands.
     ///
     /// *Breaks if* a tool's commit is drawn unjudged.
     #[test]
-    fn a_tool_of_the_menu_has_a_commit_only_where_it_lands() {
+    fn a_tool_of_the_menu_has_a_live_commit_only_where_it_lands() {
         let tol = pncad::tolerance::witness();
         let (mut session, plate, pin) = plate_and_pin("menu-offers", tol);
         let space = |session: &DocSession, of| session.committed_doc().node_space(of);
@@ -246,7 +264,7 @@ mod driven {
             &[(near, "Near 1"), (far, "Far 1"), (row, "Pattern 1")],
         );
         let apart = "only a placement relates two spaces";
-        let of_one = "is not a body in this document";
+        let of_one = "is not a body in this document; pick a body";
         type Case<'a> = (&'a str, &'a str, &'a [&'a str], &'a str, &'a [&'a str]);
         let cases: [Case<'_>; 4] = [
             (
@@ -274,15 +292,13 @@ mod driven {
                 "Projection tool…",
                 "Commit projection",
                 &["Extrude 1"],
-                "is not a pattern",
+                "is not a pattern in this document; pick a pattern",
                 &["Pattern 1"],
             ),
         ];
         for (tool, commit, refused, why, taken) in cases {
-            let driver = holding("menu-offers", &mut session, tool, refused);
-            let dump = driver.dump();
-            assert!(!driver.shows(commit), "{tool} over {refused:?}: {dump}");
-            assert!(dump.contains(why), "{tool} says why: {dump}");
+            let mut driver = holding("menu-offers", &mut session, tool, refused);
+            greyed(&mut driver, commit, why);
             let mut driver = holding("menu-offers", &mut session, tool, taken);
             let states = driver.session().history().len();
             driver
@@ -458,22 +474,12 @@ mod driven {
         assert_eq!(doc.node_space(out.made.expect("the cut")), there);
     }
 
-    /// **There is no button where the press would leave something owed**:
-    /// neither a commit that names the relation nor one that hides it,
+    /// **`commit` is greyed where the press would leave something owed**,
     /// and the panel says `why`. The way on opens the placement's
     /// editor, which draws `editing`, and records nothing.
-    fn no_button(driver: &mut Driver, why: &str, editing: &[&str]) {
+    fn held_back(driver: &mut Driver, commit: &str, why: &str, editing: &[&str]) {
         let before = doc(driver).clone();
-        assert!(
-            !driver
-                .screen()
-                .iter()
-                .any(|run| run.text.contains(" and subtract") || run.text == "Commit boolean"),
-            "no commit is offered: {}",
-            driver.dump()
-        );
-        let said = driver.dump().replace('⏎', " ");
-        assert!(said.contains(why), "the panel says why: {said}");
+        greyed(driver, commit, why);
         driver
             .hover(viewer::recourse::EDIT_THE_PLACEMENT, 0)
             .expect("the way to the into row");
@@ -519,12 +525,12 @@ mod driven {
             .unwrap_or_else(|| panic!("{text}: {}", driver.dump()))
     }
 
-    /// **The closing row keeps its place without its commit**: `Clear
-    /// picks` and `Cancel` stand where they do beside the button that
-    /// would name the same press. The panel says the operands are in two
+    /// **The closing row keeps its place under a greyed commit**: the
+    /// commit, `Clear picks` and `Cancel` stand where they do where the
+    /// same press lands. The panel says the operands are in two
     /// spaces either way, and only the button's says what it does.
     #[test]
-    fn the_closing_row_stands_where_it_did_without_its_commit() {
+    fn the_closing_row_stands_where_it_did_under_a_greyed_commit() {
         let tol = pncad::tolerance::witness();
         let picks = ["Place 4", "Place 2"];
         let (mut free, plate, pin) = plate_and_pin("named-press-row-free", tol);
@@ -532,10 +538,10 @@ mod driven {
         let mut free = labelled(&free, &[(kept, "Place 4"), (tool, "Place 2")]);
         let offered = tool_holding("named-press-row-free", &mut free, "subtract", &picks);
         let (mut held, ..) = mated_copies("named-press-row-held", tol);
-        let withheld = tool_holding("named-press-row-held", &mut held, "subtract", &picks);
-        assert!(offered.shows("Move Place 2 into the space of Extrude 1 and subtract"));
-        assert!(!withheld.dump().contains("and subtract"));
-        for still in ["Clear picks", "Cancel"] {
+        let mut withheld = tool_holding("named-press-row-held", &mut held, "subtract", &picks);
+        let commit = "Move Place 2 into the space of Extrude 1 and subtract";
+        greyed(&mut withheld, commit, "of its own reading");
+        for still in [commit, "Clear picks", "Cancel"] {
             assert_eq!(stands(&offered, still), stands(&withheld, still), "{still}");
         }
         let two = "Place 4 and Place 2 are in two spaces";
@@ -784,8 +790,9 @@ mod driven {
         let (mut session, ..) = mated_copies("named-press-held", tol);
         let picks = ["Place 4", "Place 2"];
         let mut driver = tool_holding("named-press-held", &mut session, "subtract", &picks);
-        no_button(
+        held_back(
             &mut driver,
+            "Move Place 2 into the space of Extrude 1 and subtract",
             "Place 2 has 1 constraint of its own reading",
             &["into: the space of Extrude 1, not the world"],
         );
@@ -801,8 +808,9 @@ mod driven {
         let (mut session, ..) = mated_copies("named-press-read", tol);
         let picks = ["Place 4", "Place 1"];
         let mut driver = tool_holding("named-press-read", &mut session, "subtract", &picks);
-        no_button(
+        held_back(
             &mut driver,
+            "Move Place 1 into the space of Extrude 1 and subtract",
             "Place 2 reads Place 1 in the space it stands in",
             &["into: the space of Extrude 2, not the world"],
         );

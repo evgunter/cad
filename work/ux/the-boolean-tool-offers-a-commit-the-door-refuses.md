@@ -23,8 +23,9 @@ family whole. `Commit boolean` stays live, and the commit is refused:
 The tool withholds its commit only on a `SeatError`
 (`tool_commit_row`, via `formed(tool.op())`, in
 `crates/viewer/src/combine.rs`). It never dry-runs the write, so a
-pick the door will refuse is held and offered. GUI-DESIGN G6 says
-nothing is offered that does nothing. The re-pick and plane holders
+pick the door will refuse is held and offered, where
+`crates/viewer/README.md` says: "Other controls stay when they cannot be
+used, disabled, and say why." The re-pick and plane holders
 already dry-run their write and decline the pick in the door's own
 words, so the person hears why at the click that seats it.
 
