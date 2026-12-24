@@ -1401,11 +1401,15 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// edge (C7, `geom_brep::contact`), by the joint's wedge fold
 /// (`edge_wedge::fold`) and again by the certificate's crease check
 /// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872.
+/// only, the full washer 394 → 570 and the partial 640 → 872. A line is
+/// then asked against a plane at its two ends (PR 10346), where limb 2
+/// asked once at a free parameter: the partial washer's 12 such questions
+/// take 24 decisions for 12, each a theorem, 497 → 509. The full washer
+/// asks none.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
-    assert_eq!(washer_counts(false), (true, 497, 872), "the partial washer");
+    assert_eq!(washer_counts(false), (true, 509, 872), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
