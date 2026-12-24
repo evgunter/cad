@@ -746,7 +746,7 @@ rows! {
     // at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
     // A contact's crossing margin does not re-value, at every ε.
     revalue_cut_cylinder: "cut_cylinder", Apart, 2214, [(
-        "geom_brep::ContactRead::Crossing",
+        geom_brep::ContactRead::Crossing.erased(),
         "work/embedsmooth/revalue-declared-tangency-reads-a-contacts-touch-that-does-not-re-value.md"
     )];
 }
