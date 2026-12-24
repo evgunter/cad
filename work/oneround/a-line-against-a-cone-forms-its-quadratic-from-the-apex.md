@@ -2,11 +2,12 @@
 id: a-line-against-a-cone-forms-its-quadratic-from-the-apex
 kind: issue
 title: a line against a cone forms its quadratic from the apex, which a narrow cone puts far from the run
-status: open
+status: parked
 opened: 2026-12-12
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
+blocked_on: [a-cone-is-stored-in-steps-form-with-its-apex-derived]
 ---
 
 
@@ -25,3 +26,5 @@ With the cone's charge deleted and the apex form kept, `sweep::revolve` of the p
 ## What a unit here does
 
 Re-poses the cone's quadratic, deletes `ConeCharge` and the cone slack, counts what moves on the lane's battery (`analysis/oneround/line-foot/battery` on the PR's branch) with narrow cones added, and reports a class of valid bodies that newly refuses before it lands.
+
+**Order, 2026-12-24 (orchestrator).** Parked on the cone's storage. A point of the cone's own beside the run, computed from a stored apex 1e7 m away, rounds at the apex's scale, so this re-posing is only as good as what is stored. A cone stored at the piece has that point.
