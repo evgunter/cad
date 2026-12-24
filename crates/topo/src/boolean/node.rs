@@ -905,11 +905,12 @@ pub(super) type FacePair<'b, T> = (
 /// is indefinite). `None` where no node of a carried section lists it,
 /// which the pierce refuses typed: the section lists the apex as a touch
 /// (`NoCarrier::ApexTouch`, the form definite there) or reads it on a
-/// component; or the table holds no section of the pair because the
-/// value reads it elsewhere, a closed form or none
-/// ([`super::section_table::SectionTable::read_elsewhere`]: a sphere or a
-/// torus coaxial with the cone, two cones the value leaves unclassified),
-/// or because no glue door read the table.
+/// component (a sphere centred on the cone's axis through its apex, held
+/// through its door, `geom_brep::ClosedDoor::on_the_value`, lists the
+/// apex as a touch); or the table holds no section of the pair because
+/// the value reads it elsewhere and its door lists nothing
+/// ([`super::section_table::SectionTable::read_elsewhere`]: two cones
+/// through one apex), or because no glue door read the table.
 ///
 /// # Errors
 ///
@@ -1474,12 +1475,17 @@ mod apex_rows {
     /// **A pair the table holds no section of reads no apex node, except
     /// where a glue door never read it** ([`super::apex_node`]): a
     /// sweep-only door's table reads none, and a pair the value reads
-    /// elsewhere (a sphere centred on a cone's axis, through its apex)
+    /// elsewhere whose door lists nothing (two cones through one apex)
     /// holds none; both are `None`, the pierce's typed refusal. A door's
-    /// table that never read the pair is a desync. Red against an
-    /// `apex_node` that desyncs on every pair the table does not hold
-    /// (the coaxial ball then desyncs), and against one that reads every
-    /// such pair as `None` (the unread pair then passes).
+    /// table that never read the pair is a desync. A sphere centred on a
+    /// cone's axis through its apex is held through its door
+    /// (`geom_brep::ClosedDoor::on_the_value`), its section listing the
+    /// apex as a touch, which carries nothing: `None` too. Red against an
+    /// `apex_node` that desyncs on every pair the table does not hold (the
+    /// shared apex then desyncs), against one that reads every such pair
+    /// as `None` (the unread pair then passes), and against a door that
+    /// lists the coaxial ball's circle and not its apex (the apex then
+    /// reads on no component, a desync).
     #[test]
     fn a_pair_read_elsewhere_reads_no_apex_node_and_an_unread_one_desyncs() {
         let ((a, fa), (b, fb)) = (face(), face());
@@ -1487,6 +1493,10 @@ mod apex_rows {
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
             half_angle: geom::HalfAngle::fixture(0.4),
+        };
+        let through = geom::Surface::Cone {
+            frame: geom::Frame::new(apex, Vec3::unit_x(), Vec3::unit_y()),
+            half_angle: geom::HalfAngle::fixture(0.3),
         };
         let ball = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.4), Vec3::unit_z(), Vec3::unit_x()),
@@ -1499,12 +1509,26 @@ mod apex_rows {
             matches!(ask(&SectionTable::default()), Ok(None)),
             "a sweep-only door's table"
         );
-        let elsewhere = table((&a, fa), (&b, fb), Some((&cone, &ball)));
+        let elsewhere = table((&a, fa), (&b, fb), Some((&cone, &through)));
         assert!(
             elsewhere.read_elsewhere((&a, fa), (&b, fb)),
-            "the coaxial pair is read elsewhere"
+            "two cones through one apex are read elsewhere"
         );
-        assert!(matches!(ask(&elsewhere), Ok(None)), "the coaxial pair");
+        assert!(matches!(ask(&elsewhere), Ok(None)), "the shared apex");
+        let coaxial = table((&a, fa), (&b, fb), Some((&cone, &ball)));
+        assert!(
+            !coaxial.read_elsewhere((&a, fa), (&b, fb))
+                && matches!(
+                    coaxial.held((&a, fa), (&b, fb)),
+                    Some(Ok(s)) if matches!(s.pose(), geom_brep::PairPose::Door(_))
+                ),
+            "the coaxial ball is held through its door"
+        );
+        assert!(
+            matches!(ask(&coaxial), Ok(None)),
+            "the coaxial ball's apex touch: {:?}",
+            ask(&coaxial)
+        );
         assert!(
             matches!(
                 ask(&table((&a, fa), (&b, fb), None)),
@@ -1551,10 +1575,10 @@ mod apex_rows {
                     panic!("{p:?}, ray {j}: an arc");
                 };
                 let c = &section.components()[k];
-                let leaves = [(c.span.0, 1.0), (c.span.1, -1.0)]
+                let leaves = [(c.span().0, 1.0), (c.span().1, -1.0)]
                     .into_iter()
-                    .filter(|&(t, _)| (c.carrier.eval(t) - node.point).norm() < 1e-9)
-                    .map(|(t, sign)| (c.carrier.deriv(t) * sign).normalize())
+                    .filter(|&(t, _)| (c.carrier().eval(t) - node.point).norm() < 1e-9)
+                    .map(|(t, sign)| (c.carrier().deriv(t) * sign).normalize())
                     .any(|d| (d - ray).norm() < 1e-9);
                 assert!(leaves, "{p:?}, ray {j}: arc {k} leaves along it");
             }

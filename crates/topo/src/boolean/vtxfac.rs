@@ -1579,7 +1579,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .sections
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
-                let in_plane = match &section.components()[k].carrier {
+                let in_plane = match &section.components()[k].carrier() {
                     geom::Curve3::Ellipse(e) => e
                         .axis()
                         .normalize()
@@ -4264,7 +4264,7 @@ fn unglued_flat_sector<T: Decide>(
         [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => tie,
         [EntryTie::Bend(diag), EntryTie::Bend(_)] => return bend_refusal(diag),
     };
-    super::unglued_corner(super::CornerOn::Tie(tie), band)
+    super::unglued_corner(super::CornerOn::Tie(tie), (piercing, s.face, pierced), band)
 }
 
 /// The refusal of a conic bound whose bend read no side
