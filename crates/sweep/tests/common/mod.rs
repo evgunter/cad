@@ -862,14 +862,14 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
 pub fn channels(r: &geom_core::k_stats::Recorded) -> String {
     let mut v = Vec::new();
     for verdict in &r.verdicts {
-        v.extend_from_slice(verdict.predicate.as_bytes());
+        v.extend_from_slice(verdict.predicate.name().as_bytes());
         v.push(1);
         v.extend_from_slice(format!("{:?}", verdict.sign).as_bytes());
         v.push(0);
     }
     let mut e = Vec::new();
     for esc in &r.escalations {
-        e.extend_from_slice(esc.predicate().as_bytes());
+        e.extend_from_slice(esc.predicate().name().as_bytes());
         e.push(0);
     }
     format!(

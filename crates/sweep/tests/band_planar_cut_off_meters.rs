@@ -170,7 +170,9 @@ fn a_spike_into_the_strip_refuses_at_the_strip_meter() {
                 };
                 assert!(!cross_chain, "{verb:?}: one band's strip");
                 assert_eq!(
-                    fit.as_ref().map(|fit| fit.room),
+                    fit.as_ref()
+                        .and_then(|fit| fit.measured.as_ref())
+                        .map(|m| m.1),
                     Some(sweep::blend::Room::ToAnotherEdge),
                     "{verb:?}: the strip meter refuses, measuring to the spike"
                 );
