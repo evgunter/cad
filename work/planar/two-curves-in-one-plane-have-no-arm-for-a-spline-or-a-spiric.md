@@ -3,6 +3,7 @@ id: two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric
 kind: issue
 title: Two curves in one plane have no arm where one is a spline or a spiric, so the plane instance refuses the pair
 status: open
+priority: P2
 opened: 2026-12-24
 ---
 
