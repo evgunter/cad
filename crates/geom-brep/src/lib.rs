@@ -76,6 +76,7 @@ pub mod curve_pair;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
+mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;
 pub mod edge_wedge;
@@ -290,8 +291,8 @@ pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::LocusRead;
 pub use locus::{
-    Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
-    tangent_locus_of_faces,
+    Crossed, LocusMargin, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus,
+    tangent_locus_kinds, tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{

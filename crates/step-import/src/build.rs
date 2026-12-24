@@ -1250,8 +1250,8 @@ fn tangent(
                     crate::snap::UNCATALOGUED_LANE,
                 ));
             }
-            Err(geom_brep::TangentLocusError::Escalated(source)) => {
-                return Err(untouched(file, id, source));
+            Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+                return Err(untouched(file, id, margin.reading()));
             }
             Err(geom_brep::TangentLocusError::Unsupported { what }) => {
                 return Err(unbuilt(

@@ -400,7 +400,7 @@ fn table_extent<T: Decide>(
     Ok((locus.max(reach.whole), second, far))
 }
 
-/// **Whether the table's in-band reading `diag` is a bend that changes
+/// **Whether the table's reading `in_band` is a bend that changes
 /// sign along `carrier`**: the table refused on its second-order row
 /// (`ContactVerifyRead::SecondOrder`), and on the certification schedule over `[t0, t1]`
 /// the signed relative curvature `κ_rel` reads definitely positive at one
