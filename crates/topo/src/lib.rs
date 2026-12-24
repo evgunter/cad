@@ -1674,14 +1674,16 @@ pub mod test_support {
         T: crate::props::AtRestPolicy + geom_core::Bounds,
     {
         let every = crate::solid_contain::operand_faces(body);
-        let near = point_in_solid_near(body, points, band, tol);
+        let near = crate::face_boxes::Indexed::fresh(body, band);
         points
             .iter()
-            .zip(near)
-            .map(|(&q, near)| {
+            .map(|&q| {
                 let every = every
                     .as_ref()
                     .map_err(Clone::clone)
+                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                let near = near
+                    .faces()
                     .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
                 (every, near)
             })
@@ -1695,11 +1697,12 @@ pub mod test_support {
         crate::solid_contain::reads_during(work)
     }
 
-    /// [`point_in_solid_both_ways`]'s near read alone, over one selection.
+    /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its
+    /// operand: of a selection that reads what is near.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
     // reads no bracket of its own
     pub fn point_in_solid_near<T>(
-        body: &Body<T>,
+        body: &T::Finished,
         points: &[geom_core::Point3<T>],
         band: geom_core::Band,
         tol: geom_core::Tol,
@@ -1707,7 +1710,7 @@ pub mod test_support {
     where
         T: crate::props::AtRestPolicy + geom_core::Bounds,
     {
-        let near = crate::face_boxes::Indexed::fresh(body, band);
+        let near = crate::face_boxes::Indexed::finished(body, band);
         points
             .iter()
             .map(|&q| crate::point_in_solid_faces(near.faces()?, q, band, tol))

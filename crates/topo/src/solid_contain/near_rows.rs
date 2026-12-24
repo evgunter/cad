@@ -132,43 +132,6 @@ fn a_box_that_reaches_a_faces_box_records_as_its_point() {
     assert!(wide.escalations.is_empty());
 }
 
-/// **A face the ray test cannot read refuses only a query that comes near
-/// it**, and the side at infinity is read past it, whichever face is aimed
-/// at first: a spline chart with no trim on each face of a brick in turn.
-/// The answer is a ray's that misses that face's box.
-#[test]
-fn a_face_with_no_reading_refuses_only_near_it() {
-    let sound = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
-    let mut answered = 0;
-    for (bad, _) in sound.faces() {
-        let mut body = sound.clone();
-        let key = body.get_face(bad).unwrap().surface;
-        *body.surfaces.get_mut(key).unwrap() =
-            crate::SurfaceSlot::plain(geom::test_support::unit_patch()).unwrap();
-        let indexed = Indexed::fresh(&body, band());
-        let every = operand_faces(&body).unwrap();
-        for (q, want) in [
-            ([0.5, 0.5, 0.5], SolidContainment::In),
-            ([0.5, 0.5, 1.5], SolidContainment::Out),
-            ([-3.0, 0.4, 0.3], SolidContainment::Out),
-        ] {
-            let q = Point3::from_array(q);
-            let near = point_in_solid_faces(indexed.faces().unwrap(), q, band(), tol());
-            match near {
-                Ok(side) => {
-                    assert_eq!(side, want, "{bad:?} at {q:?}");
-                    answered += 1;
-                }
-                Err(_) => assert!(
-                    point_in_solid_faces(&every, q, band(), tol()).is_err(),
-                    "{bad:?} at {q:?}"
-                ),
-            }
-        }
-    }
-    assert!(answered >= 12, "answered {answered} of 18");
-}
-
 /// **A face with no cover refuses the query**, wherever it is asked: its
 /// reach is unknown, so no ray is shown to miss it.
 #[test]

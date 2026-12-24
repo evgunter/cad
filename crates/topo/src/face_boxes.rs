@@ -412,6 +412,8 @@ pub(crate) struct Indexed<'a, T: Real> {
     body: &'a Body<T>,
     band: Band,
     held: HeldBoxes<T>,
+    /// The side at infinity, where a finish has shown it.
+    role: Option<crate::props::ShellRole>,
     reads: BoxReads<T>,
     boxes: OnceLock<Arc<BodyBoxes<T>>>,
     faces: OnceLock<Result<SolidFaces<'a, T>, PointInSolidError>>,
@@ -430,10 +432,13 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
     where
         T: Bounds,
     {
-        Self::with(body, HeldBoxes::default(), band)
+        Self::with(body, HeldBoxes::default(), None, band)
     }
 
-    /// The finished `body`, with the boxes it holds.
+    /// The finished `body`, with the boxes it holds. Its finish refused
+    /// every solid that holds infinity (check 7,
+    /// [`crate::ValidationError::NegativeVolume`]), so its side at
+    /// infinity is outside, and no query reads it again.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
     // reads no bracket of its own
     pub(crate) fn finished(body: &'a T::Finished, band: Band) -> Self
@@ -442,10 +447,15 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
     {
         use crate::FinishedBody;
         let held = body.held_boxes(crate::KernelOnly(())).clone();
-        Self::with(body, held, band)
+        Self::with(body, held, Some(crate::props::ShellRole::Outer), band)
     }
 
-    fn with(body: &'a Body<T>, held: HeldBoxes<T>, band: Band) -> Self
+    fn with(
+        body: &'a Body<T>,
+        held: HeldBoxes<T>,
+        role: Option<crate::props::ShellRole>,
+        band: Band,
+    ) -> Self
     where
         T: Bounds,
     {
@@ -453,6 +463,7 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
             body,
             band,
             held,
+            role,
             reads: BoxReads::held(),
             boxes: OnceLock::new(),
             faces: OnceLock::new(),
@@ -484,7 +495,11 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
                     boxes: Arc::clone(self.boxes()),
                     reads: self.reads,
                 };
-                Ok(crate::solid_contain::operand_faces(self.body)?.near(near))
+                let faces = crate::solid_contain::operand_faces(self.body)?.near(near);
+                Ok(match self.role {
+                    Some(role) => faces.with_role(role),
+                    None => faces,
+                })
             })
             .as_ref()
             .map_err(Clone::clone)

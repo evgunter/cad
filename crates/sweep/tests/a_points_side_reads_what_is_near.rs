@@ -268,7 +268,7 @@ fn a_cut_reads_no_far_hole_to_place_its_sides() {
 #[test]
 fn a_question_reads_no_far_hole() {
     let asked = |nx: u32| {
-        let plate = plate::<f64>(nx, 1);
+        let plate = at_rest(&plate::<f64>(nx, 1), tol());
         [[0.5, 0.4, 0.15], [0.25, 0.0, 0.3], [0.0, 0.0, 0.1]].map(|p| {
             let ask = || point_in_solid_near(&plate, &[Point3::from_array(p)], band(), tol());
             let (read, mut side) = point_reads_during(ask);
@@ -282,4 +282,50 @@ fn a_question_reads_no_far_hole() {
     );
     assert!(few.iter().all(|&(read, _)| read > 0), "each reads: {few:?}");
     assert_eq!(few, many, "at 10 holes and at 40");
+}
+
+/// **A face the ray test cannot read refuses only near it**: a ball and a
+/// lemon, a face no ray crosses, in one body and in either order, so that
+/// the side at infinity aims at each first. Asked about the ball, the near
+/// read answers by rays that miss the lemon's box, where the read of every
+/// face refuses for the lemon; asked inside the lemon, both refuse.
+#[test]
+fn a_face_no_ray_crosses_refuses_only_near_it() {
+    let lemon = topo::transform_rigid(
+        &sweep::test_support::revolved_about_y(
+            vec![(Point2::new(0.0, -1.0), 0.4), (Point2::new(0.0, 1.0), 0.0)],
+            sweep::Revolution::Full,
+            tol(),
+        ),
+        &geom_core::RigidMotion::translation(Vec3::new(6.0, 0.0, 0.0)).unwrap(),
+    )
+    .unwrap();
+    let ball = ball_poled_z_at(1.0, Vec3::new(0.0, 0.0, 0.0), tol());
+    let (ball, lemon) = (at_rest(&ball, tol()), at_rest(&lemon, tol()));
+    for (first, second) in [(&ball, &lemon), (&lemon, &ball)] {
+        let BooleanResult::Body(both) = topo::union(first, second, tol()).unwrap() else {
+            panic!("two lumps");
+        };
+        for (p, want) in [
+            ([0.1, 0.2, 0.3], C::In),
+            ([-0.6, 0.5, -0.2], C::In),
+            ([0.0, 0.0, 1.5], C::Out),
+            ([-2.0, 0.3, 0.1], C::Out),
+        ] {
+            let q = Point3::from_array(p);
+            let (every, near) = point_in_solid_both_ways(&both.body, &[q], band(), tol())
+                .pop()
+                .unwrap();
+            assert!(
+                matches!(every, Err(PointInSolidError::KindUnsupported { .. })),
+                "the premise: {every:?} at {p:?}"
+            );
+            assert_eq!(near, Ok(want), "at {p:?}");
+        }
+        let inside = Point3::new(6.0, 0.0, 0.1);
+        let (every, near) = point_in_solid_both_ways(&both.body, &[inside], band(), tol())
+            .pop()
+            .unwrap();
+        assert!(every.is_err() && near.is_err(), "{every:?} {near:?}");
+    }
 }
