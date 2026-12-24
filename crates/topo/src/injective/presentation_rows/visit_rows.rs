@@ -58,7 +58,7 @@ fn passed(visits: &[Face], loops: Loops, key: u64) -> (Surface<Interval>, Bounda
         .map(|(k, f)| f.built((k, k + 1)))
         .collect();
     let surface = built[0].0.clone();
-    let rows: Vec<Vec<(usize, bool)>> = (0..visits.len())
+    let rows: Vec<Vec<Step>> = (0..visits.len())
         .map(|k| vec![(2 * k, false), (2 * k + 1, true)])
         .collect();
     let walk = match loops {
@@ -323,6 +323,50 @@ fn a_wall_on_no_visit_or_a_second_vertex_in_reach_refuses() {
         "a vertex reached"
     );
     assert_eq!(presented(&pricked(0.5), &four, HALF), Ok(2), "far off");
+}
+
+/// **The visits are told only where each use of each wall is made by one of
+/// them** ([`Boundary::visits_by`]). Each half of the count is red alone: a
+/// use made twice, with every use made; and as many made as there are, with
+/// one never made. So is a wall that ends elsewhere, and one with both its
+/// ends at the vertex.
+#[test]
+fn visits_are_told_only_where_they_account_for_the_walls() {
+    let four = [0, 1, 2, 3];
+    let looped = |rows: &[Step]| {
+        let mut b = passed(&two(), Loops::One, 10).1;
+        b.walk = Some(Walk::ringless(rows.to_vec()));
+        b
+    };
+    let told = |b: &Boundary, walls: &[usize]| b.visits_by(walls, vertex(1)).map(|v| v.len());
+    let (first, second) = ([(0, false), (1, true)], [(2, false), (3, true)]);
+    assert_eq!(told(&looped(&[first, second].concat()), &four), Some(2));
+    let twice = looped(&[first, second, first].concat());
+    assert_eq!(told(&twice, &four), None, "a visit made twice");
+    let never = looped(&[first, first].concat());
+    assert_eq!(told(&never, &four), None, "one made twice, one never");
+    let run_back = looped(&[first, [(3, false), (2, true)]].concat());
+    assert_eq!(told(&run_back, &four), None, "uses the walls do not make");
+
+    let with = |ends: [VertexKey; 2]| {
+        let mut b = looped(&[first, second].concat());
+        let mut wall = b.edges[1].clone();
+        (wall.key, wall.ends) = (edge(90), ends);
+        b.edges.push(wall);
+        b
+    };
+    let far = with([vertex(91), vertex(92)]);
+    assert_eq!(
+        told(&far, &[0, 1, 2, 3, 4]),
+        None,
+        "one that ends elsewhere"
+    );
+    let mut round = with([vertex(1), vertex(1)]);
+    round.walk = Some(Walk {
+        outer: [first, second].concat(),
+        rings: vec![vec![(4, true)]],
+    });
+    assert_eq!(told(&round, &[0, 1, 2, 3, 4]), None, "one closed there");
 }
 
 /// **Two visits whose sectors overlap within the band hide nothing**: the

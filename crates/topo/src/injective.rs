@@ -1232,25 +1232,28 @@ mod one_run;
 mod quadric;
 use one_run::{StraightRun, straight_run};
 
-/// **The walks of a face's loops**, each loop's rows in its own order: an
-/// index into [`Boundary::edges`] and whether the use runs along the edge.
+/// **A loop's row**: an index into [`Boundary::edges`], and whether the
+/// loop runs along that edge.
+pub(crate) type Step = (usize, bool);
+
+/// **The walks of a face's loops**, each loop's rows in its own order.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Walk {
     /// The outer loop's rows, none where it has no edge.
-    pub(crate) outer: Vec<(usize, bool)>,
+    pub(crate) outer: Vec<Step>,
     /// Each ring's rows; a ring with no edge is not listed.
-    pub(crate) rings: Vec<Vec<(usize, bool)>>,
+    pub(crate) rings: Vec<Vec<Step>>,
 }
 
 impl Walk {
     /// The outer loop's rows where the face has no ring with an edge: a
     /// reading of the face as the outer loop's one side.
-    fn alone(&self) -> Option<&[(usize, bool)]> {
+    fn alone(&self) -> Option<&[Step]> {
         (self.rings.is_empty() && !self.outer.is_empty()).then_some(self.outer.as_slice())
     }
 
     /// Every loop's rows, the outer loop's first.
-    fn loops(&self) -> impl Iterator<Item = &[(usize, bool)]> {
+    fn loops(&self) -> impl Iterator<Item = &[Step]> {
         std::iter::once(&self.outer)
             .chain(&self.rings)
             .map(Vec::as_slice)
@@ -1260,33 +1263,67 @@ impl Walk {
 impl Boundary {
     /// **The visits a loop's `rows` make at `v`**: each the row that
     /// arrives there and the row after it, which leaves.
-    fn visits(&self, rows: &[(usize, bool)], v: VertexKey) -> Vec<(usize, usize)> {
-        let arrives = |&(i, plus): &(usize, bool)| {
+    fn visits(&self, rows: &[Step], v: VertexKey) -> Vec<(Step, Step)> {
+        let arrives = |&(i, plus): &Step| {
             let to = self.edges.get(i).map(|r| r.ends[usize::from(plus)]);
             to == Some(v)
         };
         rows.iter()
             .zip(rows.iter().cycle().skip(1))
             .filter(|(step, _)| arrives(step))
-            .map(|(&(i, _), &(j, _))| (i, j))
+            .map(|(&step, &next)| (step, next))
             .collect()
     }
 
-    /// **The visits the face's loops make at `v`, where they account for
-    /// `walls`**: every wall is in one visit, once ([`Self::visits`]), and
-    /// every visit is of two of them. Read off the loops' own order, never
-    /// off an angle. `None` for a face with no walk, a wall on no visit, or
-    /// a visit by an edge not in `walls`.
-    fn visits_at(&self, walls: &[usize], v: VertexKey) -> Option<Vec<(usize, usize)>> {
-        let walk = self.walk.as_ref()?;
-        let visits: Vec<_> = walk.loops().flat_map(|rows| self.visits(rows, v)).collect();
-        let held: BTreeSet<usize> = visits.iter().flat_map(|&(i, j)| [i, j]).collect();
-        (2 * visits.len() == walls.len() && held == walls.iter().copied().collect())
-            .then_some(visits)
+    /// **The visits the face's loops make at `v`, each use of `edges` there
+    /// made by exactly one of them**: the one reader of a vertex a face
+    /// passes more than once, for a plane's sectors ([`present_plane`]).
+    ///
+    /// `edges` are the cell's edges that end at `v`. A null edge from `v` to
+    /// `v` is a stop there and no edge of the visit.
+    ///
+    /// `None` where the walks are not known, or a use is passed by no visit
+    /// or by two: the face's fact, the same in every cell holding `v`.
+    fn visits_of(&self, edges: &[usize], v: VertexKey) -> Option<Vec<[Step; 2]>> {
+        let mut visits = Vec::new();
+        for rows in self.walk.as_ref()?.loops() {
+            let placed = |&(i, _): &Step| {
+                let null = |r: &Rim| r.arc.is_none() && r.ends == [v, v];
+                !self.edges.get(i).is_some_and(null)
+            };
+            let rows: Vec<Step> = rows.iter().copied().filter(placed).collect();
+            visits.extend(self.visits(&rows, v).into_iter().map(|(i, j)| [i, j]));
+        }
+        let held: BTreeSet<Step> = visits.iter().flatten().copied().collect();
+        let uses: Vec<Step> = edges
+            .iter()
+            .filter_map(|&i| Some((i, self.edges.get(i)?)))
+            .flat_map(|(i, r)| {
+                // An edge with both ends at `v` is passed twice by a use.
+                let ends = r.ends.iter().filter(|&&w| w == v).count();
+                r.uses
+                    .iter()
+                    .flat_map(move |u| std::iter::repeat_n((i, u.plus), ends))
+            })
+            .collect();
+        let once = 2 * visits.len() == uses.len() && held == uses.iter().copied().collect();
+        once.then_some(visits)
+    }
+
+    /// **[`Self::visits_of`] all the walls a cell holds**: `None` too where
+    /// one of `walls` does not end at `v`, which that reader does not see, or
+    /// has both its ends there, whose visits no corner of two walls is.
+    fn visits_by(&self, walls: &[usize], v: VertexKey) -> Option<Vec<[Step; 2]>> {
+        let ends_once = |&i: &usize| {
+            let r = self.edges.get(i);
+            r.is_some_and(|r| r.ends[0] != r.ends[1] && r.ends.contains(&v))
+        };
+        let all = walls.iter().all(ends_once);
+        self.visits_of(walls, v).filter(|_| all)
     }
 
     /// [`Walk::alone`] of the face's walk.
-    fn walk_alone(&self) -> Option<&[(usize, bool)]> {
+    fn walk_alone(&self) -> Option<&[Step]> {
         self.walk.as_ref()?.alone()
     }
 }
@@ -1294,7 +1331,7 @@ impl Boundary {
 #[cfg(test)]
 impl Walk {
     /// The walk of a face with no ring.
-    fn ringless(outer: Vec<(usize, bool)>) -> Self {
+    fn ringless(outer: Vec<Step>) -> Self {
         Self {
             outer,
             rings: Vec::new(),
@@ -11498,16 +11535,23 @@ fn present_plane<'a>(
     // cell holding `vtx`: `Structural`.
     let sectors = |vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         let visits = b
-            .visits_at(&edges, vtx)
+            .visits_by(&edges, vtx)
             .ok_or_else(|| Unpresented::Structural(Stuck::at(vtx)))?;
-        each_visit(&visits, |(arrive, leave)| pieces(arrive, leave, vtx))
+        each_visit(&visits, |[(arrive, _), (leave, _)]| {
+            pieces(arrive, leave, vtx)
+        })
     };
     // Four or more walls there, one of them curved: a visit of two lines is
     // the corner it is above, and any other a quadrant.
     if let Some((vtx, visits, unread)) = visited {
-        return read_visits(piece, &edges, vtx, &visits, band, |(arrive, leave)| {
-            pieces(arrive, leave, vtx)
-        })
+        return read_visits(
+            piece,
+            &edges,
+            vtx,
+            &visits,
+            band,
+            |[(arrive, _), (leave, _)]| pieces(arrive, leave, vtx),
+        )
         .map_err(|e| visits_unread(e, unread));
     }
     // **A straight corner**: two line edges on one stored line as one
@@ -19165,7 +19209,7 @@ impl Among<'_> {
 }
 
 /// **A vertex shared alone that the face's loops pass more than once, a
-/// curved wall there**: the vertex and its visits ([`Boundary::visits_at`]).
+/// curved wall there**: the vertex and its visits ([`Boundary::visits_by`]).
 /// `None` where the cell holds another vertex, a wall that is shared or is on
 /// no visit, or fewer than two visits, and on a chart no quadrant reads
 /// ([`quadrant_chart`]).
@@ -19174,7 +19218,7 @@ fn visited_alone(
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
-) -> Option<(VertexKey, Vec<(usize, usize)>)> {
+) -> Option<(VertexKey, Vec<[Step; 2]>)> {
     let (&[v], &[held]) = (near_vertices, piece.local.vertices.as_slice()) else {
         return None;
     };
@@ -19185,7 +19229,7 @@ fn visited_alone(
     {
         return None;
     }
-    let visits = piece.boundary.visits_at(walls, v)?;
+    let visits = piece.boundary.visits_by(walls, v)?;
     Some((v, visits))
 }
 
@@ -19203,8 +19247,8 @@ fn visits_unread(visit: Unpresented, unread: Unpresented) -> Unpresented {
 /// **Every visit read by `corner`, as one presentation.** A visit that does
 /// not read refuses the face, a `Structural` one first: none is dropped.
 fn each_visit<'a>(
-    visits: &[(usize, usize)],
-    corner: impl Fn((usize, usize)) -> Result<Presentation<'a>, Unpresented>,
+    visits: &[[Step; 2]],
+    corner: impl Fn([Step; 2]) -> Result<Presentation<'a>, Unpresented>,
 ) -> Result<Presentation<'a>, Unpresented> {
     let read: Vec<_> = visits.iter().map(|&visit| corner(visit)).collect();
     if let Some(Err(e)) = read
@@ -19278,12 +19322,12 @@ fn read_visits<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
     v: VertexKey,
-    visits: &[(usize, usize)],
+    visits: &[[Step; 2]],
     band: Band,
-    lines: impl Fn((usize, usize)) -> Result<Presentation<'a>, Unpresented>,
+    lines: impl Fn([Step; 2]) -> Result<Presentation<'a>, Unpresented>,
 ) -> Result<Presentation<'a>, Unpresented> {
     let (surface, b) = (piece.surface, piece.boundary);
-    let corner_of_visit = |&(arrive, _): &(usize, usize)| {
+    let corner_of_visit = |&[(arrive, _), _]: &[Step; 2]| {
         let r = b.edges.get(arrive)?;
         if !is_curved(surface, r) {
             return straight(surface, r, v).map(|(_, [near, _])| [near.x, near.y]);
@@ -19307,9 +19351,10 @@ fn read_visits<'a>(
         corners: &corners,
     };
     let curved = |i: usize| b.edges.get(i).is_some_and(|r| is_curved(surface, r));
-    each_visit(visits, |(arrive, leave)| {
+    each_visit(visits, |visit| {
+        let [arrive, leave] = visit.map(|(i, _)| i);
         if !curved(arrive) && !curved(leave) {
-            return lines((arrive, leave));
+            return lines(visit);
         }
         let pair = [arrive, leave];
         vertex_corner(piece, &pair, &[], &[v], band)
@@ -24587,7 +24632,7 @@ impl<'r> PlaneCorner<'r> {
         }
         let b = p.boundary;
         let order = b.walk_alone()?;
-        let &[(arrive, leave)] = b.visits(order, v).as_slice() else {
+        let &[((arrive, _), (leave, _))] = b.visits(order, v).as_slice() else {
             return None;
         };
         let unit = unit_iv;
@@ -33817,7 +33862,7 @@ mod presentation_rows {
     ];
 
     /// The visits of [`pinched_at_vertex_1`]'s walk as built, two rows each.
-    fn visits_of(b: &Boundary) -> Vec<Vec<(usize, bool)>> {
+    fn visits_of(b: &Boundary) -> Vec<Vec<Step>> {
         let walk = b.walk.as_ref().and_then(Walk::alone);
         let walk = walk.expect("the walk as built, one loop");
         walk.chunks(2).map(<[_]>::to_vec).collect()
