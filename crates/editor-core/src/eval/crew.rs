@@ -26,7 +26,6 @@
 //! The board (what is ready, what is running, and the caller's own
 //! account of the run) is under one lock, which no step runs under.
 
-use std::any::Any;
 use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
@@ -116,7 +115,7 @@ struct Board<A> {
     /// less those that its steps are in.
     pools: Vec<Pool>,
     stopped: bool,
-    panicked: Option<Box<dyn Any + Send>>,
+    panicked: std::thread::Result<()>,
 }
 
 impl<A> Board<A> {
@@ -204,7 +203,7 @@ where
             seated: 1,
             pools: Vec::new(),
             stopped: false,
-            panicked: None,
+            panicked: Ok(()),
         }),
         bell: Condvar::new(),
         readers: &plan.readers,
@@ -219,7 +218,7 @@ where
         .board
         .into_inner()
         .unwrap_or_else(PoisonError::into_inner);
-    if let Some(panicked) = board.panicked {
+    if let Err(panicked) = board.panicked {
         resume_unwind(panicked);
     }
     board.account
@@ -241,9 +240,12 @@ where
     /// One seat, until nothing is left for it to do. A panic, a step's or
     /// the account's, is the run's, and ends it.
     fn sit<'scope, 'env>(&'env self, scope: &'scope std::thread::Scope<'scope, 'env>, seat: Seat) {
-        if let Err(panicked) = catch_unwind(AssertUnwindSafe(|| self.serve(scope, seat))) {
-            self.board().panicked.get_or_insert(panicked);
+        let served = catch_unwind(AssertUnwindSafe(|| self.serve(scope, seat)));
+        let mut board = self.board();
+        if board.panicked.is_ok() {
+            board.panicked = served;
         }
+        drop(board);
         self.bell.notify_all();
     }
 
@@ -254,7 +256,7 @@ where
     ) {
         let mut board = self.board();
         loop {
-            if board.stopped || board.panicked.is_some() {
+            if board.stopped || board.panicked.is_err() {
                 return;
             }
             if board.ready.is_empty() {
@@ -406,8 +408,8 @@ impl Drop for Pool {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use std::sync::Barrier;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier};
 
     /// What the board said, in order: `(step, true)` at its start and
     /// `(step, false)` as it settled.
@@ -552,16 +554,21 @@ mod tests {
         assert!(log.stopped);
     }
 
-    /// A step's panic is the run's, with its own words, on any seat.
+    /// A step's panic is the run's, handed on as the step made it, on any
+    /// seat; of two at once, one is. What each panics with is a clone of
+    /// `word`, so its count says how many the run handed on.
     #[test]
     fn a_steps_panic_is_the_runs() {
-        for seats in [1, 3] {
+        for (seats, panicking) in [(1, 1..2), (3, 1..2), (3, 0..2)] {
+            let word = Arc::new(());
             let met = Barrier::new(seats.min(2));
             let work = |step: usize| {
                 if step < 2 {
                     met.wait();
                 }
-                assert!(step != 1, "step one gave way");
+                if panicking.contains(&step) {
+                    std::panic::panic_any(Arc::clone(&word));
+                }
                 true
             };
             let caught = catch_unwind(AssertUnwindSafe(|| {
@@ -575,27 +582,10 @@ mod tests {
                 )
             }));
             let said = caught.err().expect("the run panics");
-            assert_eq!(said.downcast_ref::<&str>(), Some(&"step one gave way"));
+            assert_eq!(Arc::strong_count(&word), 2, "{seats} seats, {panicking:?}");
+            drop(said);
+            assert_eq!(Arc::strong_count(&word), 1, "it is the step's own");
         }
-    }
-
-    /// Two steps that panic together end the run with the words of one,
-    /// and it does not hang.
-    #[test]
-    fn two_panics_at_once_are_one() {
-        let met = Barrier::new(2);
-        let work = |step: usize| -> bool {
-            met.wait();
-            panic!("step {step} gave way")
-        };
-        let caught = catch_unwind(AssertUnwindSafe(|| {
-            run(chains(), 2, Choice::Earliest, Log::default(), work, || {
-                false
-            })
-        }));
-        let said = caught.err().expect("the run panics");
-        let said = said.downcast_ref::<String>().expect("its words");
-        assert!(["step 0 gave way", "step 1 gave way"].contains(&said.as_str()));
     }
 
     /// **A step may make a run of its own**, on the caller's pool or a hired
