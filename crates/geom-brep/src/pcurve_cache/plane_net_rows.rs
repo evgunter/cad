@@ -252,6 +252,32 @@ fn a_net_far_out_in_its_plane_is_read_on_it_at_the_default_eps() {
     }
 }
 
+/// **Only a plane's distance is read off the control points**: four of them on a
+/// cylinder of radius one, whose cubic cuts inside it by some hundredths. Red if
+/// they are read on any chart, as they stand at distance zero.
+#[test]
+fn control_points_on_a_cylinder_do_not_put_their_curve_on_it() {
+    let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+    let cylinder = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), z.map(at), x.map(at)),
+        radius: geom_core::Size::fixture(at(1.0)),
+    };
+    let on = |i: i32| {
+        let (sin, cos) = (0.4 * f64::from(i)).sin_cos();
+        Point3::new(cos, sin, 0.0).map(at)
+    };
+    let flat = net(&[0.0; 4], UNIT, false);
+    let curve = NurbsCurve3::new(
+        flat.knot_values().clone(),
+        (0..4).map(on).collect(),
+        flat.weights().to_vec(),
+    )
+    .unwrap();
+    assert!(plane_net_reach(&curve, curve.knot_values().domain(), &cylinder).is_none());
+    let read = net_sampled_incidence(&curve, None, &cylinder, band());
+    assert!(matches!(read, Ok(Incidence::Off(_))), "{read:?}");
+}
+
 /// **No net has a weight that is not positive**, which the bound rests on
 /// ([`super::plane_net_reach`]): with one, a point of the curve may stand past
 /// every control point. Red if a net is ever built with one.
