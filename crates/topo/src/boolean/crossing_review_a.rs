@@ -66,6 +66,11 @@ fn a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal() {
     ] {
         let dip = k * zero;
         let half = (2.0 * dip - dip * dip).sqrt();
+        // The spline is over the drum's base only where `x² ≤ 1/8`. A dip
+        // this deep, which a wide band asks for, enters through the base.
+        if half * half >= 0.125 {
+            continue;
+        }
         match dipped(dip) {
             Err(e) => {
                 assert!(k < 1e6, "a millimetre-scale dip is read: {e:?}");
