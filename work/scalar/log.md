@@ -2391,3 +2391,5 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10173 merged** (`a10af2512ff`, 07:18Z): a claim on a length or a clearance holds where its value sits just inside its limit. Its row is closed. On the landing head's last merge but one: the fast sets of `topo`, `geom-core` and `geom-brep` 11,206 of 11,206, and the slow claim and clearance rows 269 of 269. On the landing head: clippy over the workspace, and the gates.
 - **Running on the merged main**: the fast sets of those crates and `editor-core`, and then `sweep`'s slow injectivity rows. A red there is mended before anything else is dispatched.
 - It took the comparison's two late rows out of `docs/reviewer-compare-log/`: ours (PR 10159's), and COINCIDE's of PR 10015.
+
+2026-12-24 08:21Z (EMBEDGATE's orchestrator) `m10_5_clearance_interval::a_band_whose_upper_bound_answers_at_the_root_splits_as_its_lower_alone` is back on the slow list. PR 10173's merge gave its place to `a_band_costs_the_larger_of_its_bounds_not_their_sum`; both exist, and the closure job is red on the first (3.9 s alone against the 1.0 s bar).
