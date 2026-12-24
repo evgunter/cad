@@ -892,7 +892,12 @@ promises, and holds the tier before it.
      lie apart, a **touch**. A reader in chart coordinates reads the
      loops as stored and a chart-free one the surface boundary; none
      reads a turn at a wrap tip. Whether a point lies in a face is read
-     by the point-in-face doors alone, on the face's edge curves.
+     by the point-in-face doors alone, on the face's edge curves. *Not
+     yet:* two cycles that meet where neither has a vertex pass tier 3 on
+     a spiric, spline or periodic edge
+     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
+     and on any edge off the plane
+     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
      reader in chart coordinates meets a singularity only at a vertex.
@@ -1122,8 +1127,10 @@ The type is `EdgeDescription<T>`
   faces close (`crates/geom-brep/README.md`, C7).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. *Not yet:*
-  `TangentIntersection` and `OnPair` are still variants of their own
+  order k), and the description keeps no second record of it. Where a
+  face is a fit, it is read from what the face describes
+  (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
+  and `OnPair` are still variants of their own
   (`work/select/program.md`).
 - **Prefer-intrinsic, enforced at tier 3**, because a preference nobody
   enforces drifts silently. Every two-surface edge is an `Intersection`
@@ -1331,14 +1338,19 @@ suits the slot. How variables are stored is
 - *Shapes:* `Body`; `Bodies`, an ordered list whose length is a `Count`;
   `Profile`; and `Path`.
   - A **`Profile`** is 2-D shape whose numbers are read only against
-    each other. A sweep reads it with a heading and a tilt in its own
-    axes (an extrude's signed depth and slant), a line in its plane (a
-    revolve's axis, the sign of whose angle is the way it turns), or a
-    path and a heading. Drawn on a `Frame` it may read traces in its
-    plane ("Constructing a coincidence"). Drawn on a face's chart it may
-    also hold that face's boundary loops as its own: such a loop stores
-    names and no number, and is the boundary as it is at each
-    evaluation.
+    each other. A sweep reads it with a depth and a slant (an extrude), a
+    line in its plane (a revolve's axis, the sign of whose angle is the
+    way it turns), or a path and a heading. An extrude's depth and its
+    slant are each kept in the form that its author wrote
+    ([recipe.forms]). Today each has one form: the depth is the signed
+    distance between the end planes along the profile's normal, and the
+    slant is two slides, how far the far end stands sideways along each of
+    the profile's axes, both `0` for a straight extrude (*Not yet*:
+    `work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`).
+    Drawn on a `Frame` it may read traces in its plane ("Constructing a
+    coincidence"). Drawn on a face's chart it may also hold that face's
+    boundary loops as its own: such a loop stores names and no number, and
+    is the boundary as it is at each evaluation.
   - A **`Path`** is a planar open chain of line and arc legs whose
     numbers, like a profile's, are read only against each other, written
     in the PATHS steps with no closing step. A path sweep is the exact
@@ -2143,7 +2155,7 @@ swallowed.
   field tells two classes apart, that field is the cause, or the variant
   splits. `Limit` is row 1's, a precision limit no tolerance moves. *Not
   yet:* the code has neither the trait nor `Unbuilt`, and row-2 arms
-  stand `Limit` (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+  stand `Limit` (`work/standing/row-2-is-a-typed-standing-in-code.md`).
 - **Row 3's poison flows through values**, never through decisions
   ([scalars]).
 - **Rows 4 and 5 split on re-derivation, not on cost.** `unreachable!`
