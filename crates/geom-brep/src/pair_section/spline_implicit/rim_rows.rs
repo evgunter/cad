@@ -265,6 +265,28 @@ fn a_spheres_rim_nearly_tangent_at_its_far_end_certifies() {
     }
 }
 
+/// **A turned rim that meets its wall at a slope falling to 4e-5
+/// certifies**, its node 0.3 mm off its start, beside a sphere and a cone.
+/// Under a band finer than 1e-10 it refuses, so it is not read there. Red
+/// at ε 1e-6 against the frames at a window's corners taken as readings at
+/// a point (`crate::ssi::enclose`'s `along_at_corners`): the whole window
+/// is read in them, so they are seats.
+#[test]
+fn a_turned_rim_whose_node_is_past_its_start_certifies() {
+    if band().zero() < 1e-10 {
+        return;
+    }
+    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
+    let by = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
+    for rim in rims() {
+        if !["the sphere", "the cone"].contains(&rim.what) {
+            continue;
+        }
+        let got = read(&rim, off_the_start(3e-4), &by);
+        assert!(got.is_ok(), "{}: {got:?}", rim.what);
+    }
+}
+
 /// **A rim tangent to its wall between its ends refuses**: where a sample
 /// stands on the tangency, as its angle; between the samples, as a tube
 /// that straddles; and beside a tangent end, the same, as near as 0.02 of
