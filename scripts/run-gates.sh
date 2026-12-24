@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # run-gates.sh [--selftest] — run every gate in scripts/gates/ (each
-# `*.sh` but lib.sh), each in its own log group, then the payload-rung
-# sweep (scripts/payload-rung-sweep.py), and exit 1 if any was red.
+# `*.sh` but lib.sh) and the payload-rung sweep
+# (scripts/payload-rung-sweep.py), each in its own log group, and exit 1
+# if any was red.
 # ci.yml's `lint` job runs it plain; nightly.yml's `gate-selftests` job
 # runs it with --selftest.
 #
@@ -15,7 +16,7 @@
 # scratch is mktemp or PID-keyed) and reads the view cache below only once
 # it is complete, so they are independent. Each gate's
 # output is held until it finishes and then printed whole, in name order,
-# so the log reads as a serial run would.
+# the sweep last, so the log reads as a serial run would.
 set -u
 
 mode=plain
@@ -77,14 +78,12 @@ else
   done
 fi
 
-# One gate, its output and exit status written under $held/<name>.
+# NAME COMMAND... — one gate, its output and exit status written under
+# $held/NAME.
 run_one() {
-  local g=$1 name=$2 start=$SECONDS status=0
-  if [ "$mode" = plain ]; then
-    bash "$g" >"$held/$name.out" 2>&1 || status=$?
-  else
-    bash "$g" --selftest >"$held/$name.out" 2>&1 || status=$?
-  fi
+  local name=$1 start=$SECONDS status=0
+  shift
+  "$@" >"$held/$name.out" 2>&1 || status=$?
   printf '%s\n' "$((SECONDS - start))" >"$held/$name.secs"
   printf '%s\n' "$status" >"$held/$name.status"
 }
@@ -95,9 +94,26 @@ for g in "$(dirname "$0")"/gates/*.sh; do
   gates+=("$g")
 done
 
-for g in "${gates[@]}"; do
+# The payload-rung sweep reads the façade's curated lists against every
+# crate they carry, and has readers of its own, so it is not a gate file.
+# It runs here so that a local run asks all that ci.yml's gates step does.
+sweep=$(dirname "$0")/payload-rung-sweep.py
+if [ "$mode" = plain ]; then ask=--check flag=(); else ask=--selftest flag=(--selftest); fi
+
+# start NAME COMMAND... — in the background, once fewer than GATE_JOBS run.
+start() {
   while [ "$(jobs -rp | wc -l)" -ge "$jobs_max" ]; do wait -n; done
-  run_one "$g" "$(basename "$g" .sh)" &
+  run_one "$@" &
+}
+
+# The gate that reads the whole tree by both routes takes longer than any
+# other several times over, so it starts first: started in name order it
+# would run on alone after the rest.
+longest=$(dirname "$0")/gates/view-cache-agrees.sh
+start view-cache-agrees bash "$longest" ${flag[@]+"${flag[@]}"}
+start payload-rung-sweep python3 "$sweep" "$ask"
+for g in "${gates[@]}"; do
+  [ "$g" = "$longest" ] || start "$(basename "$g" .sh)" bash "$g" ${flag[@]+"${flag[@]}"}
 done
 wait
 
@@ -117,12 +133,9 @@ for g in "${gates[@]}"; do
   endgroup
 done
 
-# The payload-rung sweep reads the façade's curated lists against every
-# crate they carry, and has readers of its own, so it is not a gate file.
-# It runs here so that a local run asks all that ci.yml's gates step does.
-sweep=$(dirname "$0")/payload-rung-sweep.py
-if [ "$mode" = plain ]; then ask=--check; else ask=--selftest; fi
 group "$sweep $ask"
-python3 "$sweep" "$ask" || fail "$sweep $ask failed"
+cat "$held/payload-rung-sweep.out" 2>/dev/null
+[ "$(cat "$held/payload-rung-sweep.status" 2>/dev/null || echo missing)" = 0 ] || fail "$sweep $ask failed"
+printf '%s: %s s\n' "$sweep" "$(cat "$held/payload-rung-sweep.secs" 2>/dev/null || echo '?')"
 endgroup
 exit "$rc"
