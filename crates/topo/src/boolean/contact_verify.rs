@@ -63,8 +63,8 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Sign};
 
 use crate::body::Body;
 use crate::contact::{
-    ContactRefusal, ContactVerifyRead, RestRow, RestRuling, RestVerdict, TangentRow, TangentRuling,
-    TangentVerdict, Uncertified,
+    ContactRefusal, ContactVerifyRead, ContactVerifyUnraisedRead, RestRow, RestRuling, RestVerdict,
+    TangentInBand, TangentMargin, TangentRow, TangentRuling, TangentVerdict, Uncertified,
 };
 use crate::entity::FaceKey;
 
@@ -199,7 +199,8 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     );
     // The arms reach over the two faces' meet, as the glue door's and the
     // census's do; a face whose cover does not read refuses.
-    let faces = super::faces_meet((a, fa), (b, fb), band).map_err(|_| super::MEET_UNREAD)?;
+    let faces =
+        crate::faces_meet::faces_meet((a, fa), (b, fb), band).map_err(|_| super::MEET_UNREAD)?;
     let reach =
         super::touch_reach_of(&faces, (carrier, (t0, t1)), band).map_err(|_| super::MEET_UNREAD)?;
     Ok(tangent_locus_relation_within(
@@ -342,7 +343,7 @@ enum SecondArm<T: geom_core::Real> {
     LocusOnly,
     /// The faces' run off the locus is in the band: the second order
     /// reads in band.
-    Sliver(Indeterminate),
+    Sliver(TangentInBand),
 }
 
 /// The caps [`table_extent`] reads: `(extent, second, far)`.
@@ -389,14 +390,17 @@ fn table_extent<T: Decide>(
         // Faces that share no length of the locus cross it at a point:
         // no second order along it is read.
         geom_brep::SharedRun::NoLength => (SecondArm::LocusOnly, None),
-        geom_brep::SharedRun::InBand(diag) => (SecondArm::Sliver(diag), None),
+        geom_brep::SharedRun::InBand(diag) => (
+            SecondArm::Sliver(TangentInBand::Lower(TangentMargin::of(diag))),
+            None,
+        ),
         geom_brep::SharedRun::Straddles => return Err(Uncertified::RunStraddles),
         geom_brep::SharedRun::Unread(_) => return Err(Uncertified::RunUnread),
     };
     Ok((locus.max(reach.whole), second, far))
 }
 
-/// **Whether the table's in-band reading `diag` is a bend that changes
+/// **Whether the table's reading `in_band` is a bend that changes
 /// sign along `carrier`**: the table refused on its second-order row
 /// (`ContactVerifyRead::SecondOrder`), and on the certification schedule over `[t0, t1]`
 /// the signed relative curvature `κ_rel` reads definitely positive at one
@@ -417,15 +421,18 @@ fn table_extent<T: Decide>(
 /// ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
 pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
-    diag: &Indeterminate,
+    in_band: &TangentInBand,
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
 ) -> bool {
-    if diag.predicate != Some(ContactVerifyRead::SecondOrder.erased()) {
-        return false;
+    match in_band {
+        TangentInBand::Read(why) if why.decision() == ContactVerifyRead::SecondOrder => {}
+        TangentInBand::Read(_) | TangentInBand::NoLength(_) | TangentInBand::Lower(_) => {
+            return false;
+        }
     }
     let Ok((_, SecondArm::Beside(across), _)) = table_extent(carrier, (t0, t1), None) else {
         unreachable!("a table with no reach levers its second order at the locus's extent")
@@ -434,7 +441,7 @@ pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
         let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
         let arm = geom_brep::folded_lever(s1, s2, p, across);
         let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
-        crate::validate::decide(ContactVerifyRead::BendSign, bend, band)
+        crate::validate::decide(ContactVerifyUnraisedRead::BendSign, bend, band)
             .map_err(geom_core::Escalation::erased)
     }))
 }
@@ -675,7 +682,7 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
     };
     let unread = |refusal| match refusal {
         Refusal::Escalated { cause, .. } | Refusal::Stalled { cause, .. } => {
-            TangentVerdict::InBand(cause)
+            TangentVerdict::InBand(TangentInBand::Lower(TangentMargin::of(cause)))
         }
         _ => TangentVerdict::NotCertifiable(Uncertified::WitnessUnbounded),
     };
@@ -708,7 +715,7 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
         Ok(Decided { .. }) => Err(TangentVerdict::NotCertifiable(
             Uncertified::WitnessUnbounded,
         )),
-        Err(diag) => Err(TangentVerdict::InBand(diag.erased())),
+        Err(why) => Err(TangentVerdict::InBand(TangentInBand::Read(why))),
     }
 }
 
@@ -722,12 +729,12 @@ enum Unsettled {
     /// A ruling no finer schedule changes.
     Ruled(TangentRuling),
     /// An in-band reading no finer schedule changes.
-    InBand(Indeterminate),
+    InBand(TangentInBand),
     /// Every sample decided, and the curvature drift between them keeping
     /// the second order from deciding: its reading where it was in band,
     /// `None` where beyond; and whether the outward normals agree along
     /// the locus.
-    Sag(Option<Indeterminate>, bool),
+    Sag(Option<TangentInBand>, bool),
 }
 
 /// [`TangentRuling::Row`] on `row`, as a pass ends.
@@ -760,8 +767,8 @@ fn tangent_pass<T: Decide>(
     // other reading on every sample decides: a later verdict or
     // escalation answers instead. An in-band reading stands before one
     // beyond the band.
-    let mut sag: Option<Option<Indeterminate>> = None;
-    let mut unsettled = |reading: Option<Indeterminate>| {
+    let mut sag: Option<Option<TangentInBand>> = None;
+    let mut unsettled = |reading: Option<TangentInBand>| {
         if !matches!(sag, Some(Some(_))) {
             sag = Some(reading.or(sag.flatten()));
         }
@@ -801,7 +808,14 @@ fn tangent_pass<T: Decide>(
             extent,
             band,
         )
-        .map_err(Unsettled::InBand)?;
+        .map_err(|why| {
+            Unsettled::InBand(match why {
+                geom_brep::AlignmentUnread::Cosine(why) => TangentInBand::Read(why),
+                geom_brep::AlignmentUnread::Lever(why) => {
+                    TangentInBand::NoLength(TangentMargin::of(why.erased()))
+                }
+            })
+        })?;
         let senses = reading.decided();
         let agree = match reading.alignment() {
             geom_brep::GradientAlignment::Same => true,
@@ -838,7 +852,7 @@ fn tangent_pass<T: Decide>(
             SecondArm::Beside(_) => sag_arm.map(|sag_arm| {
                 let so = Margin::sagitta(jet.kappa_rel.abs() - drift, sag_arm);
                 crate::validate::decide_reported(ContactVerifyRead::SecondOrder, so, band)
-                    .map_err(geom_core::Escalation::erased)
+                    .map_err(TangentInBand::Read)
             }),
         });
         let positive = matches!(
@@ -886,7 +900,7 @@ fn tangent_pass<T: Decide>(
             && sag_arm.is_some_and(|sag_arm| {
                 let (at, log) = geom_core::k_stats::detached(|| {
                     crate::validate::decide(
-                        ContactVerifyRead::SecondOrderAt,
+                        ContactVerifyUnraisedRead::SecondOrderAt,
                         Margin::sagitta(jet.kappa_rel.abs(), sag_arm),
                         band,
                     )
@@ -914,7 +928,7 @@ fn tangent_pass<T: Decide>(
             Ok(_) => {}
             // First-order tangency is must-verify-DEFINITE (C4's first
             // list): an in-band angular defect escalates.
-            Err(diag) => return Err(Unsettled::InBand(diag.erased())),
+            Err(diag) => return Err(Unsettled::InBand(TangentInBand::Read(diag))),
         }
         // (3′) The senses, at a sample read tangent. A contact's outward
         // normals must point at each other, since aligned normals on a
@@ -973,7 +987,7 @@ fn tangent_pass<T: Decide>(
                         ..
                     }) => {}
                     Ok(by) => return Err(ruled(TangentRow::Overlap, by)),
-                    Err(diag) => return Err(Unsettled::InBand(diag.erased())),
+                    Err(diag) => return Err(Unsettled::InBand(TangentInBand::Read(diag))),
                 }
             }
             Ok(Decided {
@@ -985,15 +999,14 @@ fn tangent_pass<T: Decide>(
             Ok(_) if deferred => unsettled(None),
             Err(diag) if deferred => unsettled(Some(diag)),
             Ok(decided) => {
-                return Err(Unsettled::InBand(
+                return Err(Unsettled::InBand(TangentInBand::Read(
                     geom_core::k_stats::gate_rejection(
                         ContactVerifyRead::SecondOrder,
                         decided,
                         band,
                         geom_core::SizedPass::Positive,
-                    )
-                    .erased(),
-                ));
+                    ),
+                )));
             }
             Err(diag) => return Err(Unsettled::InBand(diag)),
         }
@@ -1044,7 +1057,7 @@ fn touching<T: Decide>(
             sign: Sign::Zero, ..
         }) => Ok(separation),
         Ok(by) => Err(ruled(TangentRow::Gap, by)),
-        Err(diag) => Err(Unsettled::InBand(diag.erased())),
+        Err(diag) => Err(Unsettled::InBand(TangentInBand::Read(diag))),
     }
 }
 
@@ -1067,7 +1080,7 @@ fn on_surface_at<T: Decide>(side: PairSide, r: T, band: Band) -> Result<(), Unse
             sign: Sign::Zero, ..
         }) => Ok(()),
         Ok(by) => Err(ruled(row, by)),
-        Err(undecided) => Err(Unsettled::InBand(undecided.erased())),
+        Err(why) => Err(Unsettled::InBand(TangentInBand::Read(why))),
     }
 }
 
@@ -1191,8 +1204,12 @@ mod tests {
         let TangentVerdict::InBand(diag) = read else {
             panic!("a collapsed locus refuses, not {read:?}");
         };
+        assert!(
+            matches!(diag, TangentInBand::NoLength(_)),
+            "the lever gate refuses: {diag:?}"
+        );
         assert_eq!(
-            diag.predicate,
+            diag.diag().predicate,
             Some(geom_brep::WedgeRead::AlignmentLever.erased()),
             "the lever gate refuses: {diag:?}"
         );
@@ -1260,7 +1277,7 @@ mod tests {
         match on_surface_at(PairSide::Second, 3.0 * eps, b) {
             Err(Unsettled::InBand(diag)) => {
                 assert_eq!(
-                    diag.predicate,
+                    diag.diag().predicate,
                     Some(off.predicate().erased()),
                     "the sample's own"
                 );
@@ -1336,11 +1353,11 @@ mod tests {
         match whole {
             TangentVerdict::InBand(diag) => {
                 assert!(
-                    log.escalations.iter().any(|e| e.source == diag),
+                    log.escalations.iter().any(|e| e.source == diag.diag()),
                     "the rejection the refusal quotes is on the log: {diag:?}"
                 );
                 assert_eq!(
-                    diag.predicate,
+                    diag.diag().predicate,
                     Some(ContactVerifyRead::SecondOrder.erased())
                 );
             }
@@ -1410,7 +1427,7 @@ mod tests {
                 b,
             ) {
                 TangentVerdict::InBand(diag) => {
-                    assert_eq!(diag.predicate, Some(ContactVerifyRead::Gap.erased()));
+                    assert_eq!(diag.diag().predicate, Some(ContactVerifyRead::Gap.erased()));
                 }
                 other => panic!("the touch along the rim: {other:?}"),
             }
@@ -1453,7 +1470,7 @@ mod tests {
         match lifted_cylinder_on_plane(1.8 * eps, 0.9 * eps) {
             TangentVerdict::InBand(diag) => {
                 assert_eq!(
-                    diag.predicate,
+                    diag.diag().predicate,
                     Some(ContactVerifyRead::Gap.erased()),
                     "1.8ε: {diag:?}"
                 );
@@ -1576,10 +1593,13 @@ mod tests {
         let TangentVerdict::InBand(diag) = out else {
             panic!("an in-band defect escalates: {out:?}");
         };
-        assert_eq!(diag.predicate, Some(ContactVerifyRead::Parallel.erased()));
+        assert_eq!(
+            diag.diag().predicate,
+            Some(ContactVerifyRead::Parallel.erased())
+        );
         assert_eq!(
             escalations,
-            vec![diag],
+            vec![diag.diag()],
             "the refusal is the log's escalation"
         );
         // A touch: the second-order reading is the refusal.
@@ -1588,12 +1608,12 @@ mod tests {
             panic!("an in-band κ_rel escalates: {out:?}");
         };
         assert_eq!(
-            diag.predicate,
+            diag.diag().predicate,
             Some(ContactVerifyRead::SecondOrder.erased())
         );
         assert_eq!(
             escalations,
-            vec![diag],
+            vec![diag.diag()],
             "the refusal is the log's escalation"
         );
     }
@@ -1776,7 +1796,7 @@ mod tests {
                 b,
             );
             let neutral = matches!(read, TangentVerdict::InBand(diag)
-                if diag.predicate == Some(ContactVerifyRead::SecondOrder.erased()));
+                if diag.diag().predicate == Some(ContactVerifyRead::SecondOrder.erased()));
             assert!(parallel(&read) || neutral, "started at {t0}: {read:?}");
         }
         let p = circle.eval(opposed + tau / 8.0);
@@ -1873,7 +1893,7 @@ mod tests {
             panic!("the bend's zeros keep the table from certifying the rim");
         };
         assert_eq!(
-            diag.predicate,
+            diag.diag().predicate,
             Some(ContactVerifyRead::SecondOrder.erased()),
             "on the second-order row"
         );
@@ -1885,10 +1905,12 @@ mod tests {
             !bend_changes_sign(&diag, &cylinder, &sphere, &rim, (0.0, turn), band()),
             "the sphere bends one way all round"
         );
-        let elsewhere = Indeterminate {
-            predicate: Some(ContactVerifyRead::Parallel.erased()),
-            ..diag
-        };
+        let b = band();
+        let mid = Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let elsewhere = TangentInBand::Read(
+            crate::validate::decide(ContactVerifyRead::Parallel, mid, b)
+                .expect_err("a margin inside the band"),
+        );
         assert!(
             !bend_changes_sign(&elsewhere, &cylinder, &torus, &rim, (0.0, turn), band()),
             "a reading on another row is not the bend's"
@@ -1906,7 +1928,7 @@ mod tests {
             Err(Indeterminate {
                 margin: geom_core::MarginDiag::value(0.5 * band().zero()),
                 band: band(),
-                predicate: Some(ContactVerifyRead::BendSign.erased()),
+                predicate: Some(ContactVerifyUnraisedRead::BendSign.erased()),
                 terminal_sliver: false,
             })
         };

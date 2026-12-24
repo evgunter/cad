@@ -51,6 +51,8 @@ Each module's header has its own rules and what it does not do yet.
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
+| Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
+| The extent that two faces' touch is read over | `faces_meet.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
@@ -187,7 +189,9 @@ of touch it is follows from the two cells.
   (CURVED-DESIGN C7). The curve is the edge's own where an edge lies in
   a face, and otherwise comes from the two surfaces, by the closed form
   that the operation used. A record of the touch at each end bounds it,
-  unless it closes. An end with none is `UnrecordedContact`.
+  unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
+  the gate does not ask it of two faces that touch along a line
+  (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
@@ -203,6 +207,12 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
+  - **An edge that ends a line touch** has its point on that line. Where
+    a face–face record says that a face the edge bounds touches the other
+    face, and the two surfaces are tangent along a line, the point is
+    where the edge meets the line. Against the surface it would be a
+    double root, which lies in the band. With no such record beside it,
+    it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
   straight lines in the chart, as on a plane, or on a cylinder cut
@@ -542,14 +552,32 @@ promises. Here is how each is checked.
 
 **How the wedge at an edge is read (tier 3).**
 
-- **Two faces part only where no move within the band could take the
-  edge off either face, or turn their surfaces tangent beside it.** So
-  the reading is how far apart they get over the room that both have,
-  the shorter face's run `R` across the edge, by angle and curvature
-  together: `max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²)`. A crease is
-  clear of the band by that length, and a tangency within it. *Not yet*:
-  check 4 reads the farther face's run, and the angle alone
-  (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
+- **An edge is legal where its two faces part** past the band, somewhere
+  within the run that both have, on the side where the material puts
+  them ([topology.tiers]). The outward normals at the edge say which
+  case it is.
+  - *They agree*: the faces run on to opposite sides of the edge, so they
+    part at any angle, curvature and width, and nothing more is asked.
+  - *They oppose*: one face stands over the other, with a thin blade of
+    material or a thin slit between. Its thickness is what is asked.
+    Today's means: over the shorter face's run `R`, the greatest of
+    `sin θ·s + ½κ·s²` for `0 ≤ s ≤ R` is past the band, with `κ`
+    positive where the sheets bend apart, and nowhere there does one
+    sheet pass the other by more than ε.
+- **Whether the edge is a crease or a tangency is asked only by a reader
+  that needs it**, such as a fillet. It is a crease where no move within
+  the band could take the edge off either face, or turn their surfaces
+  tangent beside it. Today's means is how far apart the surfaces get over
+  the same run, bending toward each other at worst:
+  `max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²)`. A crease is past the
+  band by that length. An edge that is not, and has no certificate as a
+  tangency (`crates/geom-brep/README.md`, C7), is undecided, and the
+  reader refuses.
+- *Not yet*, for both: check 4 asks every edge for the class, at the
+  farther face's run and by the angle alone, and refuses one that it
+  cannot decide
+  (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`,
+  `work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
   `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
@@ -714,7 +742,9 @@ how a touch is kept.
   both are on, and nothing is compared. Where the pair does not fix the
   curve, the two carriers are compared. A boolean records the decision
   where it rested on reading a carrier, unless both edges are pieces of
-  one input edge. A pole, an apex or a crossing is never joinable.
+  one input edge. A pole, an apex or a crossing is never joinable, and
+  neither is a vertex where the way the two faces meet changes
+  (DESIGN [topology.conventions]).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no
   identity of its own: it is named for its edge, and a reference or a

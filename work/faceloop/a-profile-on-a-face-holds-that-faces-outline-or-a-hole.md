@@ -194,7 +194,5 @@ longer parked on it. Plan question 4 is settled by that check: a
 sweep stores `TangentIntersection` at a drawn tangent joint, read at
 every lane including `Sym<Interval>` over a box of width. The plan's
 questions 1–3 are still open on it, hence `design: true`. The joint
-read does not reach a filleted body at `Sym<Interval>` over a box of
-width, because the fillet does not build there
-(`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`);
-this row's lanes (`f64`, `Interval`, the `Sym` replay) all build it.
+read reaches a filleted body at every lane, `Sym<Interval>` over a box of
+width among them.
