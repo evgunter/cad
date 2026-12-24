@@ -1966,9 +1966,13 @@ pub fn must_carry_over_edge<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> MustCarryVerdict {
-    let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
-    let stations = interior_stations(carrier, t0, t1).map(|(i, station)| (i, station, faces));
-    let reads = match crate::edge_wedge::class_pass(stations, reach, band) {
+    use crate::edge_wedge::{FirstOrder, StationClasses};
+    let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
+    let StationClasses { classes, held } = match FirstOrder::read(&walk, &stations, reach, band) {
+        FirstOrder::Crease(_) => return MustCarryVerdict::Transverse,
+        FirstOrder::Stations(first) => first,
+    };
+    let reads = match classes {
         Ok(reads) => reads,
         Err((i, escalation)) => {
             return MustCarryVerdict::InBand(MustCarryEscalation::from(escalation).at_station(i));
@@ -1982,7 +1986,8 @@ pub fn must_carry_over_edge<T: Decide>(
     if let Some(mixed) = MixedStations::class(&class) {
         return MustCarryVerdict::Mixed(mixed);
     }
-    match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band)
+    match walk
+        .contact_class(!crease, &stations, held, reach, band)
         .map_err(crate::edge_wedge::ContactRefusal::wedge)
     {
         Ok(_) if crease => return MustCarryVerdict::Transverse,
@@ -2038,17 +2043,34 @@ pub(crate) fn pair_contact_class<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal> {
+    let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
+    walk.contact_class(tangency, &stations, None, reach, band)
+        .map(|crossed| crossed.map(|c| c.sign))
+}
+
+/// The walk of two analytic faces along `carrier` over the span, and its
+/// stations' faces, each read through its own implicit normal.
+fn pair_walk<'a, T: Decide>(
+    s1: &'a Surface<T>,
+    s2: &'a Surface<T>,
+    carrier: &'a geom::Curve3<T>,
+    (t0, t1): (T, T),
+) -> (
+    crate::WedgeWalk<'a, T>,
+    Vec<crate::edge_wedge::StationRead<'a, T>>,
+) {
     let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
-    let stations: Vec<_> = interior_stations(carrier, t0, t1)
+    let stations = interior_stations(carrier, t0, t1)
         .map(|(i, station)| (i, station, faces))
         .collect();
     let side = |surface| crate::SideFace {
         surface,
         sense: crate::FaceSense::ALONG,
     };
-    crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
-        .contact_class(tangency, &stations, reach, band)
-        .map(|crossed| crossed.map(|c| c.sign))
+    (
+        crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1),
+        stations,
+    )
 }
 
 /// **What a settled reading of an edge stores**: the one map from a

@@ -194,8 +194,14 @@ pub(crate) fn row_contact<T: Decide>(
         touching: crate::ReachBounds::exact(extent),
     };
     let [(a, ia), (b, ib)] = walls;
-    let read =
-        crate::contact::contact_over([(a, Some(ia)), (b, Some(ib))], carrier, span, arms, band)?;
+    let read = crate::contact::contact_over(
+        [(a, Some(ia)), (b, Some(ib))],
+        carrier,
+        span,
+        arms,
+        crate::contact::Ends::Vertices,
+        band,
+    )?;
     Some(match read {
         Ok(Contact::Crossing(_) | Contact::Crossings { .. }) => Ok(RowContact::Crossing),
         Ok(Contact::Touching) => Ok(RowContact::Touching),

@@ -929,9 +929,7 @@ fn row_crossing_verdict<T: Decide>(
 /// the certificate's samples read, `tangency` or a crease, checked
 /// against the one reading of the faces' contact over the edge
 /// ([`crate::dihedral::pair_contact_class`]). A reading that does not
-/// decide the class over the whole edge (one the edge's geometry gives no
-/// means, or a crease or touch that leaves the band only short of an
-/// end) refutes nothing, and the certificate stands on its samples as an
+/// decide the class over the whole edge refutes nothing, and the certificate stands on its samples as an
 /// unread edge does.
 ///
 /// # Errors
@@ -957,6 +955,64 @@ fn edge_contact<T: Decide>(
             Err(CertifyError::ContactContrary { crossing })
         }
     }
+}
+
+/// **An `Intersection` sample's class, as it bears on the edge** (C7): the
+/// sample's own ([`wedge_decided`]), read as a corner where it reads none
+/// and the whole edge reads a crease (`crease`). Such a sample lies beside
+/// an end the faces close toward, and refutes nothing. A point where a face
+/// has no tangent plane stands.
+///
+/// # Errors
+///
+/// [`wedge_decided`]'s.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a sample beside a closing end decides nothing of a crease the whole edge's reading proves; every other sample's is spliced whole"
+)]
+fn sample_wedge<T: Decide>(
+    [s1, s2]: [&Surface<T>; 2],
+    p: Point3<T>,
+    crease: impl FnOnce() -> bool,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
+    use geom_core::k_stats::{detached, splice, splice_superseded};
+    let (read, recording) = detached(|| wedge_decided(s1, s2, p, reach, band));
+    let margin = match read {
+        Ok((DihedralClass::Smooth, margin)) => margin,
+        Err(FirstOrderEscalation::Lever(escalation)) => escalation.diag().margin,
+        _ => {
+            splice(recording);
+            return read;
+        }
+    };
+    if crease() {
+        splice_superseded(recording);
+        Ok((DihedralClass::Transverse, margin))
+    } else {
+        splice(recording);
+        read
+    }
+}
+
+/// Whether the one reading of the faces' contact over the whole edge
+/// ([`crate::dihedral::pair_contact_class`]) proves a crease, asked aside:
+/// the certificate takes it again, recorded, once its samples have passed
+/// ([`edge_contact`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the reading is taken again, whole, by edge_contact, which refuses on it"
+)]
+fn crease_along<T: Decide>(
+    [s1, s2]: [&Surface<T>; 2],
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> bool {
+    let ask = || crate::dihedral::pair_contact_class(s1, s2, carrier, span, false, reach, band);
+    matches!(geom_core::k_stats::detached(ask).0, Ok(Some(_)))
 }
 
 /// A shared row's certificate on `surface` refused: escalated or definite,
@@ -6357,6 +6413,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let mut tangent_sigma: Option<geom_core::NonzeroSign> = None;
     let mut tangent_kappa_min = T::from_f64(f64::MAX);
     let mut tangent_arm_min: Option<crate::ReachBounds<'_, T>> = None;
+    // Whether the whole edge reads a crease, asked where a sample reads no
+    // corner ([`sample_wedge`]).
+    let mut crease: Option<bool> = None;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
         // Each arm takes the point through the door it needs: the
@@ -6387,7 +6446,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     &mut max_residual,
                 )?;
                 if i > 0 && i < CERT_SAMPLES - 1 {
-                    match wedge_decided(surf1, surf2, p, reach, band) {
+                    let crease = || {
+                        *crease.get_or_insert_with(|| {
+                            crease_along([surf1, surf2], &spec.carrier, (t0, t1), reach, band)
+                        })
+                    };
+                    match sample_wedge([surf1, surf2], p, crease, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
                         Ok((DihedralClass::Smooth, margin)) => {
                             let verdict = Refused::Zero(Classified { margin, band });

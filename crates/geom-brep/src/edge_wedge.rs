@@ -10,6 +10,12 @@
 //! convex corner beside a concave one — bracket a point in the band that
 //! no station read, and the edge is [`WedgeVerdict::Mixed`] (D2).
 //!
+//! That is where the point lies along the edge. Beside an end of it the
+//! faces of a crease may close, and a station there that reads no corner
+//! refutes nothing (C7). So where some station reads none, the reader of the
+//! whole edge is asked first ([`FirstOrder`]), and a crease it
+//! proves is the edge's.
+//!
 //! An edge tangent at every station descends one order, through the one
 //! [`crate::dihedral::second_order_walk`]. Before each station's
 //! second-order decision the walk reads its tangency's material pairing
@@ -31,7 +37,7 @@ use geom_core::NonzeroSign;
 use geom_core::k_stats::{Role, recorded_as};
 use geom_core::{Band, Decide, Margin, Real};
 
-use crate::contact::{CreaseCloses, Crossed};
+use crate::contact::{Contact, CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
@@ -78,12 +84,15 @@ pub enum Bend {
 /// [`Mixed`](Self::Mixed).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WedgeVerdict {
-    /// A corner at every station, of one sign.
+    /// A crease of one sign along the whole edge: a corner at every
+    /// station, but for those beside an end its faces close toward.
     Crease {
-        /// The sign every station decided.
+        /// Its sign.
         convexity: Convexity,
-        /// The margin the first station's sign was decided on
-        /// ([`crate::DIHEDRAL_SIGN`]).
+        /// The margin its sign was decided on at a point of the edge
+        /// ([`crate::DIHEDRAL_SIGN`]): the first station, or, where a
+        /// station reads no corner, a point the reader of the whole edge
+        /// decided the faces apart at.
         margin: geom_core::MarginDiag,
         /// Where its faces close toward the edge's ends, as the reading of
         /// the whole edge decided it; `None` where that reading does not
@@ -765,8 +774,97 @@ fn fold<T: Decide>(
         Ok(stations) => stations,
         Err(escalation) => return WedgeVerdict::InBand(escalation),
     };
-    let verdict = station_fold(walk, &stations, reach, band, side, in_band);
-    walk.spanned(verdict, &stations, reach, band)
+    let first = match FirstOrder::read(walk, &stations, reach, band) {
+        FirstOrder::Crease(crossed) => return walk.crease_at(crossed, reach, band, side),
+        FirstOrder::Stations(first) => first,
+    };
+    let verdict = station_fold(walk, first.classes, reach, band, side, in_band);
+    walk.spanned(verdict, &stations, first.held, reach, band)
+}
+
+/// **The first-order reading of an edge's stations** (C7), as the
+/// whole-edge fold and the must-carry rule ([`crate::must_carry_over_edge`])
+/// both take it.
+pub(crate) enum FirstOrder<'f, T: Real> {
+    /// Some station reads no corner, and the reader of the whole edge
+    /// proves a crease: such a station lies beside an end the faces close
+    /// toward, and refutes nothing. The reader decides every point past
+    /// that stretch apart, at an arm no longer than a station's there, and
+    /// the lean within it against the crease within ε, so no station it
+    /// answers past is one decided against the crease.
+    Crease(Crossed<T>),
+    /// The stations stand.
+    Stations(StationClasses<'f, T>),
+}
+
+/// The stations' classes, with the contact reading of the whole edge where
+/// it was taken past them.
+pub(crate) struct StationClasses<'f, T: Real> {
+    /// [`class_pass`]'s.
+    pub(crate) classes: Result<Vec<ClassRead<'f, T>>, (u32, crate::LeverEscalation)>,
+    /// The whole edge's contact, held for the reader that asks it next.
+    pub(crate) held: Option<HeldContact<T>>,
+}
+
+impl<'f, T: Decide> FirstOrder<'f, T> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, superseded: where the reader of the whole edge proves a crease, the stations' undecided readings beside its ends decide nothing; else they are spliced whole and the contact's recording is held for the reader that uses it, or dropped where none does"
+    )]
+    pub(crate) fn read(
+        walk: &WedgeWalk<'_, T>,
+        stations: &[StationRead<'f, T>],
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Self {
+        use geom_core::k_stats::{detached, splice, splice_superseded};
+        let (classes, firsts) = detached(|| class_pass(stations.iter().copied(), reach, band));
+        let corners = classes.as_ref().is_ok_and(|classes| {
+            classes
+                .iter()
+                .all(|read| matches!(read.dihedral, Dihedral::Corner(_)))
+        });
+        let held = (!corners).then(|| HeldContact::read(walk, reach, band));
+        if let Some(HeldContact {
+            read: Some(Ok(Contact::Crossing(crossed))),
+            recording,
+        }) = held
+        {
+            splice_superseded(firsts);
+            splice(recording);
+            return Self::Crease(crossed);
+        }
+        splice(firsts);
+        Self::Stations(StationClasses { classes, held })
+    }
+}
+
+/// **The contact of a walk's faces over its whole span**, with what the
+/// reading recorded, so that it is read once and recorded where it is used.
+pub(crate) struct HeldContact<T> {
+    read: Option<Result<Contact<T>, geom_core::Indeterminate>>,
+    recording: geom_core::k_stats::Detached,
+}
+
+impl<T: Decide> HeldContact<T> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, whole: the recording is spliced by the reader that uses the reading ([`HeldContact::take`])"
+    )]
+    fn read(walk: &WedgeWalk<'_, T>, reach: crate::ReachBounds<'_, T>, band: Band) -> Self {
+        let (read, recording) = geom_core::k_stats::detached(|| walk.contact(reach, band));
+        Self { read, recording }
+    }
+
+    /// The reading, recorded in the caller's frame.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, whole: a held reading recorded where it is used"
+    )]
+    fn take(self) -> Option<Result<Contact<T>, geom_core::Indeterminate>> {
+        geom_core::k_stats::splice(self.recording);
+        self.read
+    }
 }
 
 /// The faces at every station of `walk`, in schedule order
@@ -805,6 +903,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         &self,
         verdict: WedgeVerdict,
         stations: &[StationRead<'_, T>],
+        held: Option<HeldContact<T>>,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> WedgeVerdict {
@@ -814,7 +913,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             verdict => return verdict,
         };
         match self
-            .contact_class(tangency, stations, reach, band)
+            .contact_class(tangency, stations, held, reach, band)
             .map_err(ContactRefusal::wedge)
         {
             Ok(None) => verdict,
@@ -830,6 +929,53 @@ impl<T: Decide> WedgeWalk<'_, T> {
             },
             Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
             Err(WedgeRefusal::InBand(cause)) => WedgeVerdict::InBand(cause),
+        }
+    }
+
+    /// **The verdict of a crease the whole edge's reader proved past a
+    /// station that reads none** ([`FirstOrder::Crease`]): its sign read as
+    /// a station's is, recorded as `side`, at a point where that reader
+    /// decided the faces apart.
+    fn crease_at(
+        &self,
+        crossed: Crossed<T>,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+        side: Role,
+    ) -> WedgeVerdict {
+        let station = Station::on(self.carrier, crossed.at);
+        let faces = match self.faces_at(&station, reach.below().length(), band) {
+            Ok(faces) => faces,
+            Err(stop) => return WedgeVerdict::InBand(stop.escalation(band)),
+        };
+        let senses = [self.plus.sense, self.minus.sense];
+        let mut signed = None;
+        for [f1, f2] in faces {
+            let read = classify_faces(f1, f2, station.point(), reach, band)
+                .map_err(WedgeEscalation::from)
+                .and_then(|(dihedral, _)| match dihedral {
+                    Dihedral::Corner(corner) => {
+                        recorded_as(side, || corner.convexity(&station, senses, band)).map(Some)
+                    }
+                    Dihedral::Tangent(_) => Ok(None),
+                });
+            match read {
+                Ok(Some((convexity, margin))) if convexity == self.convexity_of(crossed.sign) => {
+                    signed.get_or_insert((convexity, margin));
+                }
+                Ok(_) => {
+                    return WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true });
+                }
+                Err(escalation) => return WedgeVerdict::InBand(escalation),
+            }
+        }
+        let Some((convexity, margin)) = signed else {
+            unreachable!("a station's faces are read in one pair at least")
+        };
+        WedgeVerdict::Crease {
+            convexity,
+            margin,
+            closes: crossed.closes,
         }
     }
 
@@ -855,10 +1001,8 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// normals and the carrier's direction, for the caller to set against
     /// its stations', and the ends it closes at. `Ok(None)` is the stations'
     /// class proved over the walk with nothing more to compare (a touch, or a
-    /// crease the bound carried). A crease whose sine closes at an end of the walk is read
-    /// one order down there ([`crate::contact::decide_cover`]) and is the
-    /// edge's crease: whether its faces close flat or folded at that
-    /// vertex is the vertex's to read.
+    /// crease the bound carried). `held` is the identity means' reading
+    /// where the caller has taken it.
     ///
     /// # Errors
     ///
@@ -871,33 +1015,17 @@ impl<T: Decide> WedgeWalk<'_, T> {
         &self,
         tangency: bool,
         stations: &[StationRead<'_, T>],
+        held: Option<HeldContact<T>>,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Result<Option<Crossed>, ContactRefusal> {
-        use crate::contact::Contact;
+    ) -> Result<Option<Crossed<T>>, ContactRefusal> {
         let span = |cause| {
             ContactRefusal::Wedge(WedgeRefusal::InBand(WedgeEscalation::at(
                 WedgeRung::Span,
                 cause,
             )))
         };
-        let cell = core::cell::OnceCell::new();
-        let read_arm = || self.crossing_arm(reach);
-        let arms = crate::contact::ContactArms {
-            crossing: crate::contact::LazyArm::new(&cell, &read_arm),
-            touching: reach,
-        };
-        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
-        let read = crate::contact::contact_over(
-            [
-                (self.plus.surface, image(0)),
-                (self.minus.surface, image(1)),
-            ],
-            self.carrier,
-            self.span,
-            arms,
-            band,
-        );
+        let read = held.map_or_else(|| self.contact(reach, band), HeldContact::take);
         match read {
             None if tangency => Err(span(crate::dihedral_side::unread("wedge_chart_span", band))),
             None => self
@@ -920,6 +1048,35 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 Err(ContactRefusal::Contrary { crossing: tangency })
             }
         }
+    }
+
+    /// **The identity means' reading of the faces' contact over the whole
+    /// walk** ([`crate::contact::contact_over`]): `None` where none reaches
+    /// it. A rim walked all the way round has no ends.
+    fn contact(
+        &self,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Option<Result<Contact<T>, geom_core::Indeterminate>> {
+        use crate::contact::Ends;
+        let cell = core::cell::OnceCell::new();
+        let read_arm = || self.crossing_arm(reach);
+        let arms = crate::contact::ContactArms {
+            crossing: crate::contact::LazyArm::new(&cell, &read_arm),
+            touching: reach,
+        };
+        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
+        crate::contact::contact_over(
+            [
+                (self.plus.surface, image(0)),
+                (self.minus.surface, image(1)),
+            ],
+            self.carrier,
+            self.span,
+            arms,
+            self.around.map_or(Ends::Vertices, |_| Ends::None),
+            band,
+        )
     }
 
     /// **The caller's arm a crossing is decided over**
@@ -1236,7 +1393,7 @@ fn implicit_turn<T: Decide>(
 /// asks what it certifies of the spans between them.
 fn station_fold<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    stations: &[StationRead<'_, T>],
+    classes: Result<Vec<ClassRead<'_, T>>, (u32, crate::LeverEscalation)>,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
     side: Role,
@@ -1244,7 +1401,7 @@ fn station_fold<T: Decide>(
 ) -> WedgeVerdict {
     let (plus, minus) = (walk.plus, walk.minus);
     let senses = [plus.sense, minus.sense];
-    let classes = match class_pass(stations.iter().copied(), reach, band) {
+    let classes = match classes {
         Ok(classes) => classes,
         Err((i, escalation)) => {
             return WedgeVerdict::InBand(WedgeEscalation::from(escalation).at_station(i));
@@ -1962,7 +2119,7 @@ mod tests {
         let stations = read_stations(walk, reach, band()).expect("every station read");
         station_fold(
             walk,
-            &stations,
+            class_pass(stations.iter().copied(), reach, band()),
             reach,
             band(),
             Role::Check,
@@ -3599,40 +3756,6 @@ mod cone_ruling_rows {
         }
     }
 
-    /// **P3: a ruling whose margin leaves the band along it is no one
-    /// class.** At `θ = 3.3e-7` over `(1e-3, 1)` the margin is within ε
-    /// below `t ≈ 6e-3` and past the escalation band above `t ≈ 0.06`:
-    /// D1 reads smooth at the start and a corner at the end. The reader
-    /// finds the contact turning, or leaves it unread; it never carries
-    /// one crease over the whole edge. Red where the ruling is levered at
-    /// the reach, and where the end at `1e-3`, which is not the apex, is
-    /// read one order down.
-    #[test]
-    fn a_ruling_whose_margin_leaves_the_band_is_no_one_class() {
-        let (cone, carrier, plane) = (cone(), ruling(), plane(tilt(3.3e-7)));
-        let span = (1e-3, 1.0);
-        let stations = d1(&cone, &plane, &carrier, &[1e-3, 3e-3, 0.5, 1.0]);
-        assert_eq!(stations, "SSTT", "D1 along the ruling");
-        let [_, crease] = reader(&cone, &plane, &carrier, span);
-        assert!(
-            matches!(
-                crease,
-                Err(ContactRefusal::Wedge(
-                    WedgeRefusal::Mixed(MixedStations::Turn { .. }) | WedgeRefusal::InBand(_)
-                ))
-            ),
-            "the crease read: {crease:?}"
-        );
-        let verdict = must_carry(&cone, &plane, &carrier, span);
-        assert!(
-            matches!(
-                verdict,
-                crate::MustCarryVerdict::Mixed(_) | crate::MustCarryVerdict::InBand(_)
-            ),
-            "must-carry: {verdict:?}"
-        );
-    }
-
     /// **P4: a crease that reaches the apex is decided, its margin read
     /// one order down there.** At `θ = 0.5` over `(0, 1)` the arm closes
     /// at the apex, so no piece touching it decides a crossing over its
@@ -3714,6 +3837,233 @@ mod cone_ruling_rows {
     }
 }
 
+/// **A crease's ends, on real faces** (C7): what an edge reads where its
+/// faces stay within the band beside an end, by the fold, the must-carry
+/// rule and the reader, at every scalar. The slopes are stated at
+/// `ε = 1e-9` and scaled with the run's ε, so every margin keeps its place
+/// against the band.
+#[cfg(test)]
+mod a_crease_beside_its_ends {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use core::fmt::Debug;
+    use geom::{Curve3, Surface};
+    use geom_core::{Interval, Point3, Sym, Vec3};
+
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+
+    fn c<T: Real>(x: f64) -> T {
+        T::from_f64(x)
+    }
+
+    fn v<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
+        Vec3::new(c(x), c(y), c(z))
+    }
+
+    /// `x` at `ε = 1e-9`, at the run's.
+    fn scaled(x: f64) -> f64 {
+        x * band().zero() / 1e-9
+    }
+
+    /// A pair of faces and a carrier they meet along.
+    type Pair<T> = ([Surface<T>; 2], Curve3<T>);
+
+    /// Two unit cylinders whose axes are `tilt` apart, and the circle they
+    /// meet along to within `tilt²/8`: at the parameter `t` the sine
+    /// between them is `sin tilt · cos t`, zero at the tangent point
+    /// `π/2`.
+    fn cylinders<T: Decide>(tilt: f64) -> Pair<T> {
+        let (s, k) = (tilt / 2.0).sin_cos();
+        let cylinder = |s: f64| Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(c(0.0), c(0.0), c(0.0)),
+                v(s, 0.0, k),
+                v(0.0, 1.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
+        };
+        let circle = Curve3::circle(
+            Point3::new(c(0.0), c(0.0), c(0.0)),
+            v(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(c(1.0)),
+            v(1.0, 0.0, 0.0),
+        );
+        ([cylinder(s), cylinder(-s)], circle)
+    }
+
+    /// A cone of half-angle 0.5 and a plane through its apex, turned by the
+    /// angle of sine `sine` about a ruling, and that ruling from the apex:
+    /// the margin along it is `sine · 0.479·t`.
+    fn ruling<T: Decide>(sine: f64) -> Pair<T> {
+        let ((sa, ca), (st, ct)) = (0.5_f64.sin_cos(), sine.asin().sin_cos());
+        let apex = Point3::new(c(0.0), c(0.0), c(0.0));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(apex, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(c(0.5)),
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(apex, v(ca * ct, st, -sa * ct), v(sa, 0.0, ca)),
+        };
+        let carrier = Curve3::line(apex, geom_core::UnitVec3::squared(v(sa, 0.0, ca)));
+        ([cone, plane], carrier)
+    }
+
+    /// Whether the fold, the must-carry rule and the reader each read the
+    /// pair a crease over `span`, and which ends the fold names.
+    fn creases<T: Decide + Debug>(
+        ([a, b], carrier): &Pair<T>,
+        (t0, t1): (f64, f64),
+    ) -> ([bool; 3], Option<CreaseCloses>) {
+        let reach = crate::ReachBounds::exact(geom_core::test_support::fixture_lever(T::one()));
+        let (t0, t1) = (c(t0), c(t1));
+        let side = |surface| crate::SideFace {
+            surface,
+            sense: crate::FaceSense::ALONG,
+        };
+        let walk = WedgeWalk::along_edge(side(a), side(b), carrier, t0, t1);
+        let wedge = edge_wedge_over(&walk, reach, band());
+        let must = crate::must_carry_over_edge(a, b, carrier, t0, t1, reach, band());
+        let read =
+            crate::dihedral::pair_contact_class(a, b, carrier, (t0, t1), false, reach, band());
+        let closes = match wedge {
+            WedgeVerdict::Crease { closes, .. } => closes,
+            _ => None,
+        };
+        (
+            [
+                matches!(wedge, WedgeVerdict::Crease { .. }),
+                matches!(must, crate::MustCarryVerdict::Transverse),
+                matches!(read, Ok(Some(_))),
+            ],
+            closes,
+        )
+    }
+
+    /// Asserts it of `pair` at every scalar.
+    macro_rules! reads {
+        ($pair:expr, $span:expr, $crease:expr, $closes:expr, $what:expr) => {{
+            let want = ([$crease; 3], $closes);
+            assert_eq!(creases::<f64>(&$pair, $span), want, "{} at f64", $what);
+            assert_eq!(
+                creases::<Interval>(&$pair, $span),
+                want,
+                "{} at Interval",
+                $what
+            );
+            assert_eq!(
+                creases::<Sym<f64>>(&$pair, $span),
+                want,
+                "{} at Sym<f64>",
+                $what
+            );
+            assert_eq!(
+                creases::<Sym<Interval>>(&$pair, $span),
+                want,
+                "{} at Sym<Interval>",
+                $what
+            );
+        }};
+    }
+
+    const CLOSES: Option<CreaseCloses> = Some(CreaseCloses {
+        start: Some(crate::contact::CloseOrder::First),
+        end: None,
+    });
+
+    /// **Edges the same to within ε read the same** (PR 9884's case). Two
+    /// unit cylinders 1e-6 rad apart: from 0.9 mm before their tangent
+    /// point (the faces lean `0.9ε` against the crease there), from it, and
+    /// from 0.9 mm past it, each to a radian on, one crease closing at its
+    /// start. From 1.5 mm before (`1.5ε`) and from 20 mm before (`20ε`, a
+    /// decided lean) it is none. Red where the start is read by its sign,
+    /// where a lean past ε is conceded, or where one is dropped by the fold
+    /// alone.
+    #[test]
+    fn edges_the_same_within_eps_read_one_crease() {
+        let tangent = core::f64::consts::FRAC_PI_2;
+        for before in [0.9e-3, 0.0, -0.9e-3] {
+            let span = (tangent - before, tangent + 1.0);
+            reads!(
+                cylinders(scaled(1e-6)),
+                span,
+                true,
+                CLOSES,
+                format!("{before} before")
+            );
+        }
+        for before in [1.5e-3, 20e-3] {
+            let span = (tangent - before, tangent + 1.0);
+            reads!(
+                cylinders(scaled(1e-6)),
+                span,
+                false,
+                None,
+                format!("{before} before")
+            );
+        }
+    }
+
+    /// **How long the faces stay in the band is read by nothing.** The
+    /// margin of cylinders `2e-8` rad apart grows to `17ε` over a radian,
+    /// so it is within ε for 5 cm and short of decided for half of it, past
+    /// the first of the cover's eight cuts and the first stations. Where it
+    /// grows to `11.8ε` over the quarter turn, only the last stations are
+    /// decided. Up to `9.6ε` it is no crease. Red where an end's stretch is
+    /// read within one cut, or at its length.
+    #[test]
+    fn a_crease_that_opens_slowly_is_one() {
+        let tangent = core::f64::consts::FRAC_PI_2;
+        for (tilt, turn, crease) in [
+            (2e-8, 1.0, true),
+            (1.18e-8, tangent, true),
+            (9.6e-9, tangent, false),
+        ] {
+            let pair = format!("{tilt} rad");
+            let closes = if crease { CLOSES } else { None };
+            reads!(
+                cylinders(scaled(tilt)),
+                (tangent, tangent + turn),
+                crease,
+                closes,
+                pair
+            );
+        }
+    }
+
+    /// **Cutting off a crease's shallow start leaves the crease.** Along the
+    /// cone's ruling only the arm closes, so no end closes. At `1e-3` rad
+    /// the ruling from 1 µm to 1 m is the crease the whole one is; so is it
+    /// at `3.3e-7` rad from 1 mm, within ε for its first 5 mm; and at
+    /// `2.19e-8` rad, whose margin is `10.5ε` at its end and undecided at
+    /// every station. Red where the apex alone is read as an end, and, the
+    /// last, where the fold needs a station that reads a corner.
+    #[test]
+    fn a_crease_cut_short_of_the_apex_is_one() {
+        let open = Some(CreaseCloses::default());
+        for (sine, from) in [
+            (1e-3, 0.0),
+            (1e-3, 1e-6),
+            (3.3e-7, 0.0),
+            (3.3e-7, 1e-3),
+            (2.19e-8, 0.0),
+        ] {
+            let what = format!("{sine} from {from}");
+            let sine = scaled(sine).min(1.0);
+            reads!(ruling(sine), (from, 1.0), true, open, what);
+        }
+        reads!(
+            ruling(scaled(1.9e-8)),
+            (0.0, 1.0),
+            false,
+            None,
+            "9.1ε at its end"
+        );
+    }
+}
+
 #[cfg(test)]
 mod a_crease_within_a_bracketed_reach {
     #![allow(clippy::unwrap_used)]
@@ -3784,6 +4134,7 @@ mod a_crease_within_a_bracketed_reach {
             let got = walk.contact_class(
                 false,
                 &[],
+                None,
                 crate::ReachBounds::exact(geom_core::Lever::curvature_radius(reach)),
                 Band::linear(Tol::witness()).unwrap(),
             );
