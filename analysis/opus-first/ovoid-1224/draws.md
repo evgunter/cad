@@ -13,7 +13,7 @@ PR 10340: the pair was dispatched together at 2026-12-24 06:05Z on f5d63dee5c an
 
 PR 10340: new frozen head ea3e6f9efd, sent to both reviewers at 2026-12-24 07:44Z in the same message. The stage's code is as at f5d63dee5c; docs, three rows, a filed row and a merge of main are new. Both had read the old head for about four minutes. The review's time counts from the release.
 
-PR 10332: reviewer w9 reported at 2026-12-24 07:51Z, started 07:03Z (48 min). Report 6fa95d7efe on `ovoid/review-meeting-kind-w9`. Served claude-opus-5-6; output 83,533 tokens, cache read 13,072,662, cache write 440,024, cost $7.81. Its findings are held until r4 has reported.
+PR 10332: reviewer w9 reported at 2026-12-24 07:51Z, started 07:03Z (48 min). Report 6fa95d7efe on `ovoid/review-meeting-kind-w9`. Served Opus 5.6; output 83,533 tokens, cache read 13,072,662, cache write 440,024, cost $7.81. Its findings are held until r4 has reported.
 
 PR 10462: the pair (h3, t8) was created at 2026-12-24 07:49Z with identical briefs, and the account's session limit refused both starts. Asked again, with the same words, at 07:51Z. Both started then, within a second of each other, at 07:51Z, and the time counts from there.
 
@@ -21,7 +21,7 @@ PR 10340: k7 started on the release of 07:44Z. The account's container limit ref
 
 PR 10328: the pair (p5, v1) runs as two subagents on the orchestrator's own machine and not in cloud sessions, because the account's container limit refuses new ones. Each has its own worktree. Started together at 2026-12-24 07:57Z with identical prompts. They share four cores and the build slots, so their times are not comparable with those of the cloud pairs.
 
-PR 10332: R1 = r4 and R2 = w9, by order of dispatch. r4 reported at 2026-12-24 08:00Z, started 07:03Z (57 min), report 898f5c7579 on `ovoid/review-meeting-kind-r4`. Served claude-opus-5-6; output 55,253 tokens, cache read 6,840,572, cache write 292,073, cost $4.81. Blind coding byte 18: A = R1 (r4), B = R2 (w9) (even: A = R1). Fix pass sent 08:01Z.
+PR 10332: R1 = r4 and R2 = w9, by order of dispatch. r4 reported at 2026-12-24 08:00Z, started 07:03Z (57 min), report 898f5c7579 on `ovoid/review-meeting-kind-r4`. Served Opus 5.6; output 55,253 tokens, cache read 6,840,572, cache write 292,073, cost $4.81. Blind coding byte 18: A = R1 (r4), B = R2 (w9) (even: A = R1). Fix pass sent 08:01Z.
 
 Pre-note (orchestrator, unblinded). Bilateral: a touch's sides read wrong on a circle of about the band's size (w9 MAJOR, r4 MINOR); the witness search's midpoint probe (both MINOR); no row at the census call sites; the moved verdict understated; the audit text's definite margin; the arc on another turn. Only w9: two crossings merged as one `Crossing`; the silent `Escalated`; `beside` and sigma without rows. Only r4: seam, wrong-edge guard and swapped touch without rows. Tally candidates: none, since the one MAJOR is bilateral. Adjudicated MAJOR, all findings TAKEN.
 
@@ -29,7 +29,7 @@ PR 10332: blind coding done (`pr-10332/coding.md`). Tally 0. Seven defects bilat
 
 PR 10340: m2 never got a machine for the new head (refused at 07:44Z, 07:47Z, 07:52Z, 07:54Z, 08:00Z and 08:12Z). It read the first head for about four minutes and made no finding. A fresh Opus agent, n6, takes its place as R2, on the orchestrator's own machine, with the same brief and the same release text. Started 2026-12-24 08:14Z. The draw and the arm (OO) stand. k7 has not reported, so nothing of it could reach n6. m2 was told to stand down.
 
-PR 10462: R1 = h3 and R2 = t8, by order of dispatch. t8 reported at 2026-12-24 08:13Z, started 07:51Z (22 min), report bbc4d7b4db on `ovoid/review-plane-instance-t8` (it corrects the commit before it). Served claude-opus-5-6; output 74,501 tokens, cache read 6,803,024, cache write 407,223, cost $6.12. Its findings are held until h3 has reported.
+PR 10462: R1 = h3 and R2 = t8, by order of dispatch. t8 reported at 2026-12-24 08:13Z, started 07:51Z (22 min), report bbc4d7b4db on `ovoid/review-plane-instance-t8` (it corrects the commit before it). Served Opus 5.6; output 74,501 tokens, cache read 6,803,024, cache write 407,223, cost $6.12. Its findings are held until h3 has reported.
 
 PR 10462: at 08:17Z the author reported a new head, 4c0b7f1925, which mends a defect that the author found in the lowering (a short arc's image off its own vertices). A message of mine had reached the lane late. Both reviewers stay on 57bf59f0a1, so the pair is on one head, and neither is told. The author's own find counts as the author's, whoever else raises it.
 
@@ -37,7 +37,7 @@ PR 10462: h3 reported at 2026-12-24 08:20Z, started 07:51Z (29 min), report b3a9
 
 Pre-note (orchestrator, unblinded). Bilateral, each MAJOR to one and MINOR to the other: the short arc's image (h3 MAJOR, t8 MINOR; the author found it too, before either report); the gap that compares a point with itself (t8 MAJOR, h3 MINOR). Bilateral: no row for the holder's ends; "no caller asserts it"; an edge off its face. Only h3: refusals at `Interval` and ε 1e-12; an arc's two sources for its vertex. Only t8: the reachable assertion. Tally candidates: none. Both MAJORs upheld, all findings TAKEN but two that are filed.
 
-PR 10462: h3 served claude-opus-5-6; output 72,492 tokens, cache read 8,965,200, cache write 269,050, cost $5.40. Blind coding done (`pr-10462/coding.md`): tally 0, eight defects bilateral, unilateral A (R2) 3 NOTE, unilateral B (R1) 2 MINOR and 1 NOTE. It agrees with the pre-note but for the reachable assertion, which it matches in part to h3's MINOR 5.
+PR 10462: h3 served Opus 5.6; output 72,492 tokens, cache read 8,965,200, cache write 269,050, cost $5.40. Blind coding done (`pr-10462/coding.md`): tally 0, eight defects bilateral, unilateral A (R2) 3 NOTE, unilateral B (R1) 2 MINOR and 1 NOTE. It agrees with the pre-note but for the reachable assertion, which it matches in part to h3's MINOR 5.
 
 PR 10340: R1 = k7, R2 = n6 (in m2's place). k7 reported at 2026-12-24 08:25Z, 41 min after the release (and about four minutes before the hold), report cc3974a8d0 on `ovoid/review-spans-apart-k7`. Its tokens are still to be read. Its findings are held until n6 has reported.
 
@@ -52,7 +52,7 @@ The pair is uneven in means: k7 had a cloud machine, and n6 shared a local one. 
 
 Pre-note (orchestrator, unblinded). Bilateral: the feet on the log (MINOR both); no row on the log; the marker's class; the unreachable concentric arm; coordinates' rounding far out; the feet read twice; the one-curve reading read twice. Only k7: spans that share an end; memory on one pair. Only n6: the lanes part on `shared`; the dropped one-curve reading. Tally candidates: none. All TAKEN.
 
-PR 10340: k7 served claude-opus-5-6; output 57,908 tokens, cache read 10,997,152, cache write 454,924, cost $7.00. Blind coding done (`pr-10340/coding.md`): tally 0; six defects bilateral; unilateral A (R1) 1 MINOR and 4 NOTE, unilateral B (R2) 2 MINOR and 2 NOTE.
+PR 10340: k7 served Opus 5.6; output 57,908 tokens, cache read 10,997,152, cache write 454,924, cost $7.00. Blind coding done (`pr-10340/coding.md`): tally 0; six defects bilateral; unilateral A (R1) 1 MINOR and 4 NOTE, unilateral B (R2) 2 MINOR and 2 NOTE.
 **EXCLUDED from the tally by rule 6(e)**: n6 was cut short. The machine's build slot held it up, and the orchestrator asked it to finish before its 20 mutants had run. Recorded all the same. Cause: three local reviewers on one 4-core machine with one build slot, because cloud machines were refused.
 PR 10328: both reviewers (p5, v1) got the same "bring it to an end" message at 10:20Z. Whether that truncated either is read from their reports.
 
