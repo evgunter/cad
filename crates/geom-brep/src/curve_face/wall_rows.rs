@@ -432,27 +432,18 @@ fn a_closed_span_that_touches_elsewhere_has_a_side_at_both_ends() {
     assert!(matches!(stop, Ok(Leaves::Above)), "{stop:?}");
 }
 
-/// **A closed edge that crosses the surface does not run on it**, where the
-/// crossing reading places nothing past its end: a near miss in the band
-/// far out leaves the whole span one window, so there is no stretch to
-/// read.
+/// **So does a near miss in the band far out**: the crossing reading
+/// refuses the miss in a window of its own, and the stretch from either
+/// end to that window has a side.
 #[test]
-fn a_span_with_nothing_read_past_its_end_is_not_on_the_surface() {
+fn a_closed_span_in_band_elsewhere_has_a_side_at_both_ends() {
     let whole = (0.0, std::f64::consts::TAU);
     for gap in [5.0 * ZERO, -5.0 * ZERO] {
         let (cylinder, circle) = across_a_ruling_and_near_the_other(gap);
-        for from in [SpanEnd::Start, SpanEnd::Stop] {
-            let left = departure(
-                ANY_READING,
-                &Span::new(&circle, whole),
-                from,
-                &cylinder,
-                band(),
-            );
-            assert!(
-                matches!(left, Err(DepartureRefusal::Cross(_))),
-                "{gap:e}, from its {from:?}: {left:?}"
-            );
-        }
+        let span = Span::new(&circle, whole);
+        let left = |from| departure(ANY_READING, &span, from, &cylinder, band());
+        let (start, stop) = (left(SpanEnd::Start), left(SpanEnd::Stop));
+        assert!(matches!(start, Ok(Leaves::Below)), "{gap:e}: {start:?}");
+        assert!(matches!(stop, Ok(Leaves::Above)), "{gap:e}: {stop:?}");
     }
 }

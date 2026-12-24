@@ -620,15 +620,15 @@ mod tests {
         });
     }
 
-    /// **A pair reads through the held balls as it reads alone**, over
+    /// **A pair reads through the held regions as it reads alone**, over
     /// every ordered pair of a brick's faces, margins included: its
-    /// planes two carriers, one face re-described on its neighbour's
-    /// plane (one carrier), one on a sphere whose centre is not finite
+    /// planes two carriers and a face with itself one, one face re-described
+    /// on its neighbour's plane, one on a sphere whose centre is not finite
     /// (no extent, refused on the side it stands on, against a plane
     /// too), and one on a spline (outside the inventory, against the face
     /// with no extent too).
     #[test]
-    fn a_pair_reads_through_the_held_balls_as_it_reads_alone() {
+    fn a_pair_reads_through_the_held_regions_as_it_reads_alone() {
         use crate::test_support_fixtures::{brick, dome};
         let band = Band::linear(Tol::witness()).unwrap();
         let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
@@ -667,7 +667,10 @@ mod tests {
             }
         }
         let of = |pair| &said.iter().find(|(at, _)| *at == pair).unwrap().1;
-        assert!(matches!(of((plane, on_it)), Ok(Ok(PairVerdict::One(_)))));
+        assert!(matches!(of((plane, plane)), Ok(Ok(PairVerdict::One(_)))));
+        // Its boundary stands off the plane it is described on, so points
+        // known on it part the two.
+        assert!(matches!(of((plane, on_it)), Ok(Ok(PairVerdict::Two(_)))));
         assert!(
             said.iter()
                 .any(|(_, read)| matches!(read, Ok(Ok(PairVerdict::Two(_)))))

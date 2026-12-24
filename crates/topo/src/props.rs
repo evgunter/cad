@@ -4930,11 +4930,14 @@ mod measure_door_rows {
     }
 
     /// **No multiple of ε times the area bounds what a move changes, and a
-    /// claim is not held as though one did.** Two tetrahedra the at-rest
-    /// gate keeps: a hair a few ε across, whose volume a move changes by
-    /// 2.645·ε·A, and the regular one 10ε wide, by 1.246·ε·A. The factor
-    /// `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
-    /// many ε·A is undetermined on both.
+    /// claim is not held as though one did.** The regular tetrahedron 10ε
+    /// wide, whose volume a move changes by 1.246·ε·A: the factor
+    /// `1 + 2/K + 4/(3K²)`, 1.213, does not bound it, and a claim within
+    /// that many ε·A is undetermined.
+    ///
+    /// A hair a few ε across, by 2.645·ε·A, is no body to ask of: every
+    /// corner of a face stands within the band of its neighbour's plane,
+    /// so the at-rest gate cannot tell the two planes apart and refuses.
     ///
     /// Red where an edge adds nothing to the change.
     #[test]
@@ -4950,34 +4953,9 @@ mod measure_door_rows {
             let (s, c) = Real::sin_cos(2.0 * third * i);
             [ring * c, ring * s, -tall]
         });
-        // How far the volume does change, over ε·A.
-        for (what, base, changes) in [
-            (
-                "the hair",
-                [
-                    [
-                        -1.415_426_043_702_229_7,
-                        0.822_326_276_293_255_4,
-                        -2_376.920_498_520_087_7,
-                    ],
-                    [
-                        -1.268_187_158_447_329_7,
-                        -0.507_411_687_462_427,
-                        463.773_212_127_434_5,
-                    ],
-                    [
-                        -0.661_703_124_032_549,
-                        0.496_910_230_747_216_24,
-                        2_148.324_493_519_963,
-                    ],
-                ]
-                .map(|corner| corner.map(|x| x * eps)),
-                2.645,
-            ),
-            ("the regular one", round, 1.246),
-        ] {
-            let body = crate::test_support_meeting::apex_pyramid_kept(
-                &base,
+        let kept = |base: &[[f64; 3]]| {
+            crate::test_support_meeting::apex_pyramid_kept(
+                base,
                 &crate::test_support_meeting::Pose::turn(
                     "as drawn",
                     [0.0, 0.0, 1.0],
@@ -4986,21 +4964,49 @@ mod measure_door_rows {
                 ),
                 tol,
             )
-            .unwrap_or_else(|e| panic!("{what}: the gate keeps it: {e:?}"));
-            let faces = crate::query::all_faces(&body);
-            let props = crate::test_support::pinned_volume(what, &body, tol);
-            let (volume, ea) = (props.volume, eps * props.surface_area);
-            let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
-            assert!(candidate < changes, "{what}: the factor is short of it");
-            let ask = |tolerance| asked(&body, &faces, at_most(volume, tolerance));
-            let (change, ..) = undetermined(what, &ask(candidate * ea));
-            println!(
-                "{what}: a move changes {changes}, and the bound is {}",
-                change / ea
-            );
-            assert!(change >= changes * 0.999 * ea, "{what}: {}", change / ea);
-            assert_eq!(ask(1.001 * change), HOLDS, "{what}: within the bound");
-        }
+        };
+        let hair = [
+            [
+                -1.415_426_043_702_229_7,
+                0.822_326_276_293_255_4,
+                -2_376.920_498_520_087_7,
+            ],
+            [
+                -1.268_187_158_447_329_7,
+                -0.507_411_687_462_427,
+                463.773_212_127_434_5,
+            ],
+            [
+                -0.661_703_124_032_549,
+                0.496_910_230_747_216_24,
+                2_148.324_493_519_963,
+            ],
+        ]
+        .map(|corner| corner.map(|x| x * eps));
+        let refused = kept(&hair).expect_err("the hair: its planes are in band");
+        assert!(
+            refused
+                .as_slice()
+                .iter()
+                .all(|f| matches!(f, crate::ValidationError::MergeUndecidedAtRest { .. })),
+            "the hair: {refused:?}"
+        );
+        // How far the volume does change, over ε·A.
+        let (what, changes) = ("the regular one", 1.246);
+        let body = kept(&round).expect("the gate keeps the regular one");
+        let faces = crate::query::all_faces(&body);
+        let props = crate::test_support::pinned_volume(what, &body, tol);
+        let (volume, ea) = (props.volume, eps * props.surface_area);
+        let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
+        assert!(candidate < changes, "{what}: the factor is short of it");
+        let ask = |tolerance| asked(&body, &faces, at_most(volume, tolerance));
+        let (change, ..) = undetermined(what, &ask(candidate * ea));
+        println!(
+            "{what}: a move changes {changes}, and the bound is {}",
+            change / ea
+        );
+        assert!(change >= changes * 0.999 * ea, "{what}: {}", change / ea);
+        assert_eq!(ask(1.001 * change), HOLDS, "{what}: within the bound");
     }
 
     /// **A containment whose least volume is above its greatest names no
