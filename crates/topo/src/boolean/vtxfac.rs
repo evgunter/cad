@@ -127,6 +127,9 @@ geom_core::decisions! {
         NodeRimWedge,
         /// Two faces' planes meet in a line.
         GermLine,
+        /// A piercing edge's sector's plane meets the pierced face's in a
+        /// line.
+        PierceGermLine,
         /// A curved face crosses at the pierce point.
         HeldPierceCurved,
     }
@@ -151,7 +154,11 @@ geom_core::decisions! {
 impl super::refusal_routes::OneQuestion for VertexGlueRead {
     fn question(self) -> super::BooleanDecision {
         match self {
-            Self::NodeCapLine | Self::NodeEdgeSector | Self::NodeRimWedge | Self::GermLine => {
+            Self::NodeCapLine
+            | Self::NodeEdgeSector
+            | Self::NodeRimWedge
+            | Self::GermLine
+            | Self::PierceGermLine => {
                 super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::HeldPierceCurved => super::BooleanDecision::PierceCurvature,
@@ -4074,13 +4081,12 @@ fn germ_order<T: Decide>(
     curving: impl Fn(Turn, geom_core::Lever<T>) -> Result<Option<Sign>, BooleanError>,
     band: Band,
 ) -> Result<(Vec<usize>, Vec<[usize; 2]>), BooleanError> {
-    let refuse = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     // The ties of different pierces: a germ in a second one puts three
     // on one ray.
     let mut ties: Vec<[usize; 2]> = Vec::new();
     // Of germs `i` and `j` along one direction, whether `i` comes after
     // `j` clockwise.
-    let after = |i: usize, j: usize, diag| -> Result<bool, BooleanError> {
+    let after = |i: usize, j: usize, why| -> Result<bool, BooleanError> {
         if member[i] != member[j] {
             if ties.iter().flatten().any(|&k| k == i || k == j) {
                 return Err(BooleanError::PinchRaysInAFace {
@@ -4094,7 +4100,7 @@ fn germ_order<T: Decide>(
         match curving(Turn { from: j, to: i }, germs[i].1.min(germs[j].1))? {
             Some(Sign::Negative) => Ok(true),
             Some(Sign::Positive) => Ok(false),
-            Some(Sign::Zero) | None => Err(refuse(diag)),
+            Some(Sign::Zero) | None => Err(BooleanError::from(why)),
         }
     };
     let pair = |i: usize, j: usize, arm| {
@@ -4108,7 +4114,7 @@ fn germ_order<T: Decide>(
         germs,
         normal,
         crate::star::Ties { along: after, pair },
-        super::sectors::order_fault,
+        BooleanError::from,
         band,
     )?;
     // A tie's two germs stand next to each other round the vertex.
@@ -4320,6 +4326,7 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Leaned<T::Value>, BooleanError> {
     let line = crate::star::germ_line(
+        VertexGlueRead::PierceGermLine,
         s.tangent().projected().vec(),
         pierced_normal,
         out,
@@ -4330,9 +4337,7 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
         crate::star::GermLineFault::Coplanar => BooleanError::ClassificationInvariant {
             what: "pierce transition on a coplanar sector",
         },
-        crate::star::GermLineFault::Undecided(diag) => {
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-        }
+        crate::star::GermLineFault::Undecided(why) => why.into(),
     })?;
     // The germ is the transition's (`out`), not a membership reading: a
     // bound read by its departure can stand on the side its direction

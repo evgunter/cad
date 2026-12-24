@@ -254,6 +254,34 @@ mod driven {
         assert!(said(&d).contains(GONE), "{}", d.dump());
     }
 
+    /// **The verb menu shows its first verb and its last at once**, and in
+    /// a window too short for that it scrolls to its last. Red where the
+    /// menu stops short of the window, or runs past it.
+    #[test]
+    fn the_verb_menu_is_whole_or_scrolls() {
+        let mut d = empty("easy-verb-menu");
+        presses(&mut d, &["Add", "New profile", "Add circle loop"]);
+        let first = "head at angle";
+        click(&mut d, "circle");
+        assert!(d.find(first, 0).is_ok(), "{}", d.dump());
+        assert!(d.find("rectangle", 0).is_ok(), "{}", d.dump());
+        d.key(Key::Escape, Modifiers::NONE).expect("closes");
+
+        d.resize(Vec2::new(1600.0, 420.0));
+        d.settle().expect("settles");
+        let row = d.find("Add circle loop", 0).expect("the row above");
+        d.scroll(row, Vec2::new(0.0, -120.0)).expect("scrolls");
+        d.settle().expect("settles");
+        click(&mut d, "circle");
+        let top = d
+            .find(first, 0)
+            .unwrap_or_else(|why| panic!("{why}\n{}", d.dump()));
+        assert!(d.find("rectangle", 0).is_err(), "too short: {}", d.dump());
+        d.scroll(top, Vec2::new(0.0, -2000.0)).expect("scrolls");
+        d.settle().expect("settles");
+        assert!(d.find("rectangle", 0).is_ok(), "{}", d.dump());
+    }
+
     /// **A drag of a value that an expression drives keeps the reason**
     /// that its press was refused for, through its moves and its release.
     /// Red where a move says "no drag is in progress".

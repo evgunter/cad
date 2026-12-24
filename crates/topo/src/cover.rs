@@ -5,8 +5,9 @@
 //! ([`face_cover_unproven`]: its carrier's, `geom`'s `Surface::cover`,
 //! or where the carrier is unbounded the region its boundary bounds on
 //! it, `Surface::face_region`) and meets every trim constraint its one
-//! arm per kind proves; an edge's is its carrier's over its span
-//! (`geom`'s `Curve3::cover_over`) hulled with its ends. Those readings
+//! arm per kind proves; a straight edge's is the segment between its ends,
+//! and a curved one's its carrier's over its span (`geom`'s
+//! `Curve3::cover_over`) hulled with them. Those readings
 //! in `geom` hold the kind matches that state a region; this file's arms
 //! match a kind only to prove a constraint, and [`carrier_crests`] to
 //! name where a carrier's extremes along a direction can stand. Every bound a door reads (a box in any frame, a
@@ -402,18 +403,14 @@ fn support_slab<T: geom_brep::ScalarLanes>(
     let surface = f.surface().ok().filter(|s| aim_narrows(s))?;
     let (center, radius) = surface.cover().ok()?.ball();
     let d = aim.get();
-    let at = (center - Point3::origin()).dot(d);
-    let above = face_support_along(body, face, d, band)?;
-    let below = face_support_along(body, face, -d, band)?;
-    Cover::slab(
-        center,
-        aim,
-        radius,
-        ParamWindow::new(T::zero() - below - at, above - at),
-    )
+    let above = face_support_along(body, face, center, d, band)?;
+    let below = face_support_along(body, face, center, -d, band)?;
+    let window = ParamWindow::new(T::zero() - below, above);
+    Cover::slab(center, aim, radius, window)
 }
 
-/// **How far `face` reaches along `e`**, `e` unit, from above: the lesser
+/// **How far `face` reaches along `e`**, `e` unit, from above, as a
+/// coordinate in the world's frame: the lesser
 /// of `cover`'s support, the face's own ([`face_cover`]), and its support
 /// read off its boundary and its carrier's crests
 /// ([`face_support_along`]). Each holds the face, so the lesser does; a
@@ -431,7 +428,7 @@ pub(crate) fn face_reach_along<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> T {
     let reach = cover.support(e);
-    face_support_along(body, face, e, band).map_or(reach, |own| reach.min(own))
+    face_support_along(body, face, Point3::origin(), e, band).map_or(reach, |own| reach.min(own))
 }
 
 /// **The allowance [`face_cover`] hands a face's chart window**:
@@ -744,9 +741,10 @@ struct Crest<T: Real> {
 }
 
 impl<T: Real> Crest<T> {
-    /// The crest's reach along `e`, or `floor` where it is on no sheet.
-    fn along(&self, e: Vec3<T>, floor: T) -> T {
-        let at = (self.point - Point3::origin()).dot(e);
+    /// The crest's reach from `from` along `e`, or `floor` where it is on
+    /// no sheet.
+    fn along(&self, from: Point3<T>, e: Vec3<T>, floor: T) -> T {
+        let at = (self.point - from).dot(e);
         self.off_axis
             .map_or(at, |rho| rho.select_le_zero(floor, at))
     }
@@ -841,9 +839,9 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
     )
 }
 
-/// **An upper bound on `x·e` over `face`**, `e` unit: the greatest of its
-/// boundary's support along `e` ([`boundary_cover`]: each edge's carrier
-/// over its own span, hulled with its ends) and `x·e` at its carrier's
+/// **An upper bound on `(x − from)·e` over `face`**, `e` unit: the greatest
+/// of its boundary's support along `e` ([`boundary_cover`]: each edge's cover,
+/// [`edge_cover_of`]) and the same at its carrier's
 /// crests ([`carrier_crests`]), less each placed definitely out of the
 /// face ([`crest_off_face`]). A face with an
 /// outline ([`outer_bounds`]) is compact, and a linear function's greatest
@@ -862,6 +860,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
 pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
+    from: Point3<T>,
     e: Vec3<T>,
     band: Band,
 ) -> Option<T> {
@@ -870,7 +869,7 @@ pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
         return None;
     }
     let crests = carrier_crests(f.surface().ok()?, &[e])?;
-    let boundary = boundary_cover(body, f).ok()?.support(e);
+    let boundary = boundary_cover(body, f).ok()?.support_from(from, e);
     // Only a definite `Out` drops a crest. Kept on any other reading,
     // the answer is a bound whether the placement decides or not, so
     // nothing it returns rests on the placement's escalations, which
@@ -878,18 +877,19 @@ pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
     let reach = crests
         .iter()
         .filter(|crest| !crest_off_face(body, face, crest, band))
-        .map(|crest| crest.along(e, boundary))
+        .map(|crest| crest.along(from, e, boundary))
         .fold(boundary, T::max);
     geom_core::is_finite_length(reach).then_some(reach)
 }
 
-/// **A lower bound on `x·e` over `face`**, `e` unit: the greatest over
+/// **A lower bound on `(x − from)·e` over `face`**, `e` unit: the greatest over
 /// points of its boundary, each edge's at the quarters of its span, so the
 /// face reaches at least so far. [`face_support_along`]'s bound from the
 /// other side. `None` for a face with no certified boundary edge.
 pub(crate) fn boundary_support_below<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
+    from: Point3<T>,
     e: Vec3<T>,
 ) -> Option<T> {
     body.face(face)?
@@ -902,7 +902,7 @@ pub(crate) fn boundary_support_below<T: Decide>(
             let (t0, t1) = curve.params();
             [0_u32, 1, 2, 3, 4].map(|k| {
                 let at = curve.carrier().eval(T::station(t0, t1, k, 4_u32));
-                (at - Point3::origin()).dot(e)
+                (at - from).dot(e)
             })
         })
         .reduce(T::max)
@@ -1115,8 +1115,8 @@ impl core::fmt::Display for BoundaryReachUnread {
 }
 
 /// **How far `face` reaches from `at` along `axis`**: bounds `(lo, hi)`
-/// on `(x − at)·axis` over the face, its cover's range along `axis`
-/// ([`Cover::range_along`]) read from `at`.
+/// on `(x − at)·axis` over the face, its cover's range along `axis` from
+/// `at` ([`Cover::range_along`]).
 ///
 /// # Errors
 ///
@@ -1128,11 +1128,7 @@ pub(crate) fn face_range_along<T: geom_brep::ScalarLanes>(
     axis: Vec3<T>,
     band: Band,
 ) -> Result<(T, T), FaceUncovered> {
-    Ok(geom_brep::extent::cover_range_from(
-        &face_cover(body, face, band)?,
-        at,
-        axis,
-    ))
+    Ok(face_cover(body, face, band)?.range_along(at, axis))
 }
 
 /// **How far `face` reaches from `at` either way along `axis`**:
@@ -1181,7 +1177,7 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let cover = face_cover(body, face, band)?;
     let region = within.map_or_else(|| cover.clone(), |w| cover.clone().meet(w.clone()));
-    let (lo, hi) = geom_brep::extent::cover_range_from(&region, apex, axis);
+    let (lo, hi) = region.range_along(apex, axis);
     let at_axis = (at - apex).dot(axis);
     Ok(geom_brep::Reach::of_face(
         at,
@@ -2410,10 +2406,11 @@ fn periodic_chart_window<'a, T: SpanLocate>(
 
 /// **Topo's reading of the region an edge can occupy** (DESIGN
 /// `[one-way.places]`, "The region a carrier, an edge or a face can
-/// occupy"): its certified carrier's cover over its span
-/// ([`geom::Curve3::cover_over`], which holds the one kind match),
-/// hulled with its two end vertices, which sit on the carrier only to
-/// its certification residual. Every bound on where an edge is reads
+/// occupy"): a straight edge's segment between its two end vertices, and a
+/// curved one's certified carrier's cover over its span
+/// ([`geom::Curve3::cover_over`], which holds the one kind match), hulled
+/// with the two, which sit on the carrier only to its certification
+/// residual ([`geom_brep::session_box::edge_cover`]). Every bound on where an edge is reads
 /// this ([`edge_box`](crate::boxes::edge_box), the census's
 /// and the narrow phase's reads in a frame, the containment, shell and
 /// reduction doors) through the cover's methods, and none matches on
@@ -2433,8 +2430,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
 }
 
 /// **[`edge_cover_of`]'s construction**, from a carrier, its span and
-/// the edge's two ends: the carrier's cover over the span hulled with
-/// the ends, built at its one home
+/// the edge's two ends, built at its one home
 /// (`geom_brep::session_box::edge_cover`, which certification's session
 /// box ask reads too). Read alone where there is no certified edge record to read
 /// it from: rows whose near-fold sector `mev`'s witness certification
@@ -2711,9 +2707,10 @@ pub fn edge_cover<T: SpanLocate>(body: &Body<T>, edge: EdgeKey) -> Result<Cover<
 }
 
 impl<T: SpanLocate> Body<T> {
-    /// **The region `edge` can occupy** (`[one-way.places]`): its
-    /// certified carrier's cover over its span hulled with its two end
-    /// vertices, topo's one reading of an edge ([`edge_cover_of`]), for
+    /// **The region `edge` can occupy** (`[one-way.places]`): the segment
+    /// between its two end vertices for a straight edge, and its certified
+    /// carrier's cover over its span hulled with them for a curved one,
+    /// topo's one reading of an edge ([`edge_cover_of`]), for
     /// a reader outside topo.
     ///
     /// # Errors
@@ -3277,7 +3274,7 @@ pub(crate) mod face_support_rows {
             ("plane", Surface::Plane { frame }, Vec3::unit_x()),
         ] {
             let (body, face) = lone_vertex_face(surface);
-            let got = face_support_along(&body, face, e, band());
+            let got = face_support_along(&body, face, Point3::origin(), e, band());
             assert!(
                 got.is_none(),
                 "the lone-vertex {what} reads support {got:?}"
@@ -3291,7 +3288,8 @@ pub(crate) mod face_support_rows {
     #[test]
     fn a_sphere_zones_interior_crest_is_its_support() {
         let (body, cap) = sphere_cap(0.6, Tol::witness());
-        let got = face_support_along(&body, cap, Vec3::unit_x(), band()).expect("read");
+        let got =
+            face_support_along(&body, cap, Point3::origin(), Vec3::unit_x(), band()).expect("read");
         assert!(
             (got - 1.0).abs() < 1e-12,
             "the cap's support along x is {got}, not the equator's 1"
@@ -3345,7 +3343,8 @@ pub(crate) mod face_support_rows {
     #[test]
     fn a_cone_face_holding_its_apex_reaches_it() {
         let (body, cap) = cone_cap(0.5, 1.0, Tol::witness());
-        let got = face_support_along(&body, cap, -Vec3::unit_z(), band()).expect("read");
+        let got = face_support_along(&body, cap, Point3::origin(), -Vec3::unit_z(), band())
+            .expect("read");
         assert!(
             got.abs() < 1e-12,
             "the cone's support along -z is {got}, not the apex's 0"
@@ -3380,7 +3379,8 @@ pub(crate) mod face_support_rows {
         let band = band();
         let at = |phi: f64| Vec3::new(phi.cos(), phi.sin(), 0.0);
         let beside = at(1.9 + core::f64::consts::FRAC_PI_2);
-        let support = face_support_along(&body, face, beside, band).expect("read");
+        let support =
+            face_support_along(&body, face, Point3::origin(), beside, band).expect("read");
         assert!(
             support.abs() < 1e-12,
             "beside the face the support is {support}, not the meridian's 0"
@@ -3391,7 +3391,8 @@ pub(crate) mod face_support_rows {
             "the cover reaches {cover} beside the face, inside the band's zero: \
              this row cannot tell the two readings apart"
         );
-        let across = face_support_along(&body, face, at(1.1), band).expect("read");
+        let across =
+            face_support_along(&body, face, Point3::origin(), at(1.1), band).expect("read");
         assert!(
             (across - (major + minor)).abs() < 1e-12,
             "across the face the support is {across}, not the outer equator's {}",
@@ -3681,7 +3682,8 @@ pub(crate) mod face_support_rows {
                 };
                 let s = local.x.hypot(local.y);
                 let tight = (s - charted.crossover).abs() >= 1e-12 || charted.crossover.is_nan();
-                let support = face_support_along(&turned.body, charted.face, e, band());
+                let support =
+                    face_support_along(&turned.body, charted.face, Point3::origin(), e, band());
                 hold("support", support, far, tight);
                 let aimed = face_cover_toward(&turned.body, charted.face, band(), unit(e)).unwrap();
                 hold("aimed cover", Some(aimed.support(e)), far, tight);
