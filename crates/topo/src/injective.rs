@@ -22151,7 +22151,7 @@ fn left_is_above(forward: bool, column: Axis) -> bool {
 /// signed distance, a cone's offset from its nappe (`ρ·cos α − ν·h·sin α`),
 /// and a distance from a cylinder's axis, a sphere's centre or a torus's
 /// spine circle less a radius. So a difference in it is a length
-/// ([`Psi::lipschitz`]); `geom_core::spline::compose`'s implicit forms
+/// ([`Psi::lipschitz`]); `geom_core::canonical_form`'s forms
 /// are residuals in metres² or metres⁴, whose differences are not.
 #[derive(Clone, Copy, Debug)]
 enum Implicit {
@@ -80822,9 +80822,9 @@ mod torus_carrier_rows {
     /// coefficients drift from the polynomial both of the others spell.
     #[test]
     fn the_torus_quartic_reads_alike_in_its_three_spellings() {
+        use geom_core::canonical_form::CanonicalSurface;
         use geom_core::spline::compose::{
-            CanonicalSurface, CurveCertData, ImplicitSurface, canonical_composite,
-            implicit_composite,
+            CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
         };
         let psi = upright();
         let kv = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");

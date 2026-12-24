@@ -387,7 +387,11 @@ pub use editor_core::{
     PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
     ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
+// `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
+// `NodeErrorKind::capped` answers: a run that ran out at one allowance
+// and the one that asks again are both stated with these.
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+pub use geom_core::{WorkAllowance, descent::Capped};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
 pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
@@ -638,24 +642,6 @@ pub use editor_core::{
 // geometry or constructed, and the faults the doors and the evaluator
 // name. A module, so its arms keep their names (`pose::PoseDef::Plane`).
 pub use editor_core::pose;
-/// The shell door's typed refusal, which two `CheckEvidence` arms
-/// carry — by the payload rule this list states at `NodeRefusal`.
-///
-/// [`CheckEvidence::Escalated`] and [`CheckEvidence::Unsupported`] are
-/// two different findings about the SAME thing: this subject's pieces
-/// cannot be counted, because a shell's orientation read
-/// escalated or because a face of it is outside the flux inventory.
-/// Which shell, and which of the five ways the door refused, is
-/// `source` — and a consumer that could match the arm and not name its
-/// type read that only out of the message prose.
-///
-/// It is `topo`'s rather than the document layer's, like
-/// [`crate::select`]'s `ContactFinding`: the check registry inherits
-/// the props lane's refusal unaltered rather than restating it. Its
-/// own rungs are already reachable — [`crate::prelude`] carries
-/// `BandError` and `Indeterminate`, and the shell key and the mass-
-/// properties refusal are one module hop away at `pncad::topo::…`.
-pub use topo::ShellClassifyError;
 pub use topo::coincidence;
 
 // The profile description node type and its document alias, plus the
