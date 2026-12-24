@@ -2779,3 +2779,20 @@ orientation known by construction. The fix brief is one list off both
 
 Letter M, tier SINGLE. Its sites share no file with PRs 10675 and 10817, so it does not wait for
 them. The brief carries the rule as put right and what parts G and S met (`8b10c7bb5a7`).
+
+## 2026-12-24 21:46Z: the rest of "no fake zeros" is under way
+
+`from-computed-claims-a-zero-tangent-at-a-dual` (P1) closes with its children. After PR 10797's four,
+eight are left with marks in the code, and two pieces of work cover six of them:
+
+- **Built:** three rows, 21 marks, on numbers that the code chose or found (`places-held…`,
+  `a-place-read-inside…`, `project-seed…`). Brief `a-place-enters-as-a-place.md` @ `75898e91c33`,
+  letter M, tier SINGLE.
+- **Weighed:** three rows, 17 marks, on a certified bound that has to take part in arithmetic at the
+  scalar (`lever-arms…`, `projected-hull…` group 3, `volume-bracket…`). They were filed apart, and
+  each stopped at the same thing. One statement to the designers:
+  `designer-a-bound-inside-a-margins-arithmetic.md` @ `fe5658094b6`. The draw is on its analysis
+  branch.
+
+What is left after those: `f64-data-left-lifted…`, less what PR 10797 did of it, and the parent's own
+step, that the dual has no such door at all.
