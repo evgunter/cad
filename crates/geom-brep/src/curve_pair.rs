@@ -1547,6 +1547,7 @@ impl From<SpanRefusal> for MeetFault {
 }
 
 #[cfg(test)]
+#[cfg(test)]
 mod arc_held_rows;
 #[cfg(test)]
 mod end_rule_rows;
@@ -1556,6 +1557,8 @@ pub(crate) mod far_graze_rows;
 mod found_meeting_rows;
 #[cfg(test)]
 mod ladder_rows;
+#[cfg(test)]
+mod leaning_pair_rows;
 #[cfg(test)]
 mod lever_rows;
 #[cfg(test)]

@@ -2,8 +2,10 @@
 id: two-circles-in-leaning-planes-that-cross-twice-read-no-meeting-with-the-small-one-first
 kind: issue
 title: Two closed circles that cross twice read Ok(0) with the small one first: the centres' distance is laid in the first circle's plane, which leans
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+branch: boxfinish/two-circles-centres-are-apart-by-all-of-their-offset
 priority: P0
 cost: E
 ---
@@ -47,3 +49,19 @@ beside them. Look at the other arms that read two planes as one
 
 **Closes when** the row is green in both orders, and a search over leaning pairs
 of unequal circles finds no order that answers with fewer meetings than there are.
+
+## 2026-12-24: cured
+
+**Reproduced on main** at `d5dadc670a`: `Ok(0)` with the small one first at
+`0.18 mrad`, at `f64` and at `Interval`, and a refusal from `0.05 mrad`.
+
+The square of the first circle's distance from the second's centre is
+`r₁² + |w|² + 2r₁d·cos`, `w` all of the centres' offset and `d` the part in the
+first's plane. The code had `d²` in the constant. With `|w|²` it is exact in
+either order, and flat pairs read as before.
+
+`crates/geom-brep/src/curve_pair/leaning_pair_rows.rs` holds the pose and a search
+over leaning pairs, either curve a circle or an ellipse: 39,498 pairs in both
+orders, no answer short. The ellipse arm reads each point by its level in the
+other's own plane, which drops nothing, and never had the fault. The search finds
+the old line at its default depth.

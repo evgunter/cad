@@ -127,10 +127,14 @@
 //!     the one-curve reading, which is at most `d + |Δr|` plus the slant and
 //!     its rounding: only that rounding can part the two, under an escalation
 //!     hardly past the zero, and it refuses ([`Unsettled::Meter`]). Definite,
-//!     the first circle's distance from the second's centre runs between
-//!     `|r₁ − d|` and `r₁ + d`, so its distance from the second circle has
-//!     those extremes less `r₂`, exactly; and its square is a first harmonic in the first circle's
-//!     angle, whose roots are read from the extremes (below);
+//!     the first circle's distance from the second's centre has a square
+//!     that is a first harmonic in the first circle's angle: `r₁² + |w|²`
+//!     and `2r₁d·cos`, `w` all of the offset between the centres and `d`
+//!     the part of it in the first's plane. The offset along the first's
+//!     axis stays in the constant: a small first circle leans within the
+//!     band of a large one's plane, and by thousands of the band over the
+//!     way to its centre. Its extremes less `r₂` are the residual's, and
+//!     its roots are read from them (below);
 //!   - **two ellipses, or an ellipse and a circle**: the first's level on
 //!     the second, of degree two in the first's angle, goes to the
 //!     certified subdivision ([`crate::half_angle::certified_subdivision`])
@@ -2602,7 +2606,10 @@ fn coplanar_circles<T: Decide>(
 ) -> Result<Pose<T>, MeetFault> {
     let (ra, rb) = (ka.speed_hi(), kb.speed_hi());
     let w = ka.frame().origin() - kb.frame().origin();
-    let w = w - ka.axis() * w.dot(ka.axis());
+    // The centres' offset along the first's axis, which the first's lean
+    // makes of their distance, and the rest of it, in the first's plane.
+    let along = w.dot(ka.axis());
+    let w = w - ka.axis() * along;
     let d = w.norm();
     if !definite_as(EdgePairPose::Centres, Margin::norm3(w), band)? {
         // The one-curve gap is at most `d + |r₁ − r₂|` plus the slant, so
@@ -2616,10 +2623,12 @@ fn coplanar_circles<T: Decide>(
             }))
         };
     }
-    // `|C₁(θ) − c₂|` runs between `|r₁ − d|` and `r₁ + d`; its square
-    // less `r₂²` is `c₀ + 2r₁d·cos(θ − θ_hi)`, a first harmonic whose
-    // swing is `4r₁d`. `θ_hi` is the angle of `w`.
-    let (near, far) = ((ra - d).abs(), ra + d);
+    // `|C₁(θ) − c₂|²` is `r₁² + d² + along² + 2r₁d·cos(θ − θ_hi)`, a first
+    // harmonic whose swing is `4r₁d`, so `|C₁(θ) − c₂|` runs between
+    // `√((r₁ − d)² + along²)` and `√((r₁ + d)² + along²)`. `θ_hi` is the
+    // angle of `w`.
+    let off = |x: T| (x.powi(2) + along.powi(2)).sqrt();
+    let (near, far) = (off(ra - d), off(ra + d));
     let (lo, hi) = (near - rb, far - rb);
     let swing = T::from_f64(4.0) * ra * d;
     let toward = Azimuth::of(w.dot(ka.plane_basis().1), w.dot(ka.plane_basis().0))
