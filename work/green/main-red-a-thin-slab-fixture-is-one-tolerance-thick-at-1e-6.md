@@ -12,3 +12,7 @@ opened: 2026-12-24
 It is deterministic at that tolerance and came with the test, in `fed321ad396` (2026-12-24). Seen on PR 10678, run 51614752999, whose branch touches neither file; every other kernel test passed there at all three tolerances.
 
 Fix: state the slab's thickness as a multiple of the band, as its neighbours in the module could too.
+
+## The same commit's fuzz row is over the time bar
+
+`geom-brep curve_face::line_patch::rows::a_boxs_crossings_are_every_members`, also added by `fed321ad396`, costs 6.5 s alone in the fast set (bar 1.0 s), in the same run's kernel job. It belongs in the slow set.
