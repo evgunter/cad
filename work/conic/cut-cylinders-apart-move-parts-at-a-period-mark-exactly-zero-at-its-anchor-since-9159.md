@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-14
 closed: 2026-12-24
 branch: conic/cut-cylinder-apart-at-anchor
+pr: 10386
 priority: P1
 cost: M
 ---
