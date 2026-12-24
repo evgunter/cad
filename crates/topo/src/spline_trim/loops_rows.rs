@@ -8,7 +8,7 @@ use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol};
 
-use super::super::{Chain, Piece, TrimChart, bezier_cells};
+use super::super::{Chain, Piece, Rect, TrimChart, bezier_cells};
 use super::{LoopsUnread, bound_one_region};
 
 type P = [f64; 2];
@@ -104,6 +104,42 @@ fn a_face_with_holes_bounds_one_region() {
         polygon(&square([0.3, 0.3], 0.1)),
     ];
     assert_eq!(read(METRE, &turned), Ok(()));
+}
+
+/// An outline whose sides stand where the cut that reaches them from the
+/// chart's own side rounds short of them, round a hole.
+#[test]
+fn an_outline_whose_cuts_round_short_of_it_is_read() {
+    let ([l, r], [b, t]) = (
+        [0.083_333_333_333_333_31, 0.916_666_666_666_666_6],
+        [0.083_333_333_333_333_33, 0.549_999_999_999_999_9],
+    );
+    let outline = polygon(&[[l, b], [r, b], [r, t], [l, t]]);
+    let ring = hole(square([0.5, 0.3], 0.1));
+    assert_eq!(read(METRE, &[outline, ring]), Ok(()));
+}
+
+/// **A cell cut to a rectangle holds all of it**, whatever the cuts round
+/// to, and reaches no further past it than they do.
+#[test]
+fn a_cell_cut_to_a_rectangle_holds_it() {
+    let cell = &bezier_cells(&chart(METRE)).unwrap()[0];
+    let at = |k: u32| f64::from(k + 1).sin().abs();
+    for k in 0..2000 {
+        let side = |k| {
+            let (a, b) = (at(k), at(k + 7));
+            (a.min(b), a.max(b))
+        };
+        let want = Rect {
+            u: side(k),
+            v: side(k + 3),
+        };
+        let got = cell.restricted(want).rect;
+        for ((w0, w1), (g0, g1)) in [(want.u, got.u), (want.v, got.v)] {
+            assert!(g0 <= w0 && w1 <= g1, "{want:?} is cut to {got:?}");
+            assert!(w0 - g0 < 1e-15 && g1 - w1 < 1e-15, "{want:?}, {got:?}");
+        }
+    }
 }
 
 #[test]

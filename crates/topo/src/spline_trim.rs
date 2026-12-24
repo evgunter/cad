@@ -287,7 +287,7 @@ impl<T: Decide<Value = T>> Patch<T> {
             }
         }
         let (r0, r1) = if along_u { self.rect.u } else { self.rect.v };
-        let cut = r0 + (r1 - r0) * s;
+        let cut = place_of((r0, r1), s);
         if along_u {
             left.rect.u = (r0, cut);
             right.rect.u = (cut, r1);
@@ -304,21 +304,18 @@ impl<T: Decide<Value = T>> Patch<T> {
         (a.split(false, Cut::Half), b.split(false, Cut::Half))
     }
 
-    /// The cell restricted to `rect`, a rectangle inside its own.
+    /// The cell restricted to `rect`, a rectangle inside its own: cut no
+    /// nearer than `rect`'s sides ([`cut_past`]), so it holds all of it.
     pub(crate) fn restricted(&self, rect: Rect) -> Self {
         let mut cell = self.clone();
         for along_u in [true, false] {
-            let ((r0, r1), (w0, w1)) = if along_u {
-                (cell.rect.u, rect.u)
-            } else {
-                (cell.rect.v, rect.v)
-            };
-            if w0 > r0 {
-                cell = cell.split(along_u, Cut::At((w0 - r0) / (r1 - r0))).1;
+            let own = |cell: &Self| if along_u { cell.rect.u } else { cell.rect.v };
+            let (w0, w1) = if along_u { rect.u } else { rect.v };
+            if let Some(cut) = cut_past(own(&cell), w0, Past::Low) {
+                cell = cell.split(along_u, cut).1;
             }
-            let (r0, r1) = if along_u { cell.rect.u } else { cell.rect.v };
-            if w1 < r1 {
-                cell = cell.split(along_u, Cut::At((w1 - r0) / (r1 - r0))).0;
+            if let Some(cut) = cut_past(own(&cell), w1, Past::High) {
+                cell = cell.split(along_u, cut).0;
             }
         }
         cell
@@ -347,6 +344,39 @@ impl<T: Decide<Value = T>> Patch<T> {
         .ok()?;
         Some(Surface::Nurbs(Arc::new(surface)))
     }
+}
+
+/// **The cut of `(r0, r1)` at `w`, or the first past it toward an end**
+/// whose place, as [`Patch::split`] computes it, does not round to the
+/// near side of `w`. `None` where that is the end itself: nothing to cut.
+/// The ratio steps by what one rounding of the place is, doubling, so it
+/// is there in a few.
+fn cut_past((r0, r1): (f64, f64), w: f64, toward: Past) -> Option<Cut> {
+    let width = r1 - r0;
+    let mut s = (w - r0) / width;
+    let mut step = f64::EPSILON * (1.0 + r0.abs().max(r1.abs()) / width);
+    while s > 0.0 && s < 1.0 {
+        let place = place_of((r0, r1), s);
+        match toward {
+            Past::Low if place > w => s -= step,
+            Past::High if place < w => s += step,
+            Past::Low | Past::High => return Some(Cut::At(s)),
+        }
+        step *= 2.0;
+    }
+    None
+}
+
+/// Where the ratio `s` of `(r0, r1)` stands.
+fn place_of((r0, r1): (f64, f64), s: f64) -> f64 {
+    r0 + (r1 - r0) * s
+}
+
+/// Which end [`cut_past`] looks toward.
+#[derive(Clone, Copy)]
+enum Past {
+    Low,
+    High,
 }
 
 /// A homogeneous control point; the weight is the last channel.
