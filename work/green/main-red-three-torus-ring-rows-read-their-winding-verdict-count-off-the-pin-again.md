@@ -24,3 +24,4 @@ Three slow-set rows of `crates/topo/src/chord_join/torus_ring_rows.rs` read thei
 **Owed.** Bisect the move on main, then either re-take the pin with the move's cause named or fix the cause. The row's message says a change here moves the K record.
 
 - 2026-12-20: the reproduction above used `--all-features`, which turns on `topo/per-op-postcondition`, a feature the gate holds out. PR 9104's delta review measured at the gate's features on merged main `79b9c10515`, and read the same three counts (11,441,280, 14,362,560, 14,691,840). That is the measurement of record.
+- 2026-12-24: moved again. On main `4207433480` in a clean worktree, default features, the three read 10,103,040, 12,666,240 and 13,013,760 against the same pins, now below them; the same on SECTARMS's plane-split branch, whose diff does not touch the winding.

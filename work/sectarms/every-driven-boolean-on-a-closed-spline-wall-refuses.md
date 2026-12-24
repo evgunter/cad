@@ -64,3 +64,14 @@ normal geometry, and has to build.
 Each pose of the table builds with its volume against a second path, or
 has a row of its own that says what stops it; the tilted half spaces
 build.
+
+## 2026-12-24: the plane split refuses across such a wall too
+
+`topo::split` of the smooth barrel (its two faces cut at `u` 0 and 0.5) by a
+level plane refuses `Reduce(WallSection { why: Unpaired })`
+(`splitting::wall_runs`), where the boolean's level half space refuses
+`UnpairedLooseEnds`: the section is listed as one open component whose two
+ends meet at the seam, so the arc that arrives at the seam finds its site at
+the component's start. Along the wall (y = 0.3) the split reduces, joins and
+then refuses the halves' volume for a trim image read over a sub-range. A
+loft reaches neither: it cuts its walls at every joint.

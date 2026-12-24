@@ -15,7 +15,7 @@ z = 0, 1, 2 with half-width or radius 1, 1.4, 1:
 | loft | plane | split | boolean, against a box on either side |
 |---|---|---|---|
 | square, degree 2 or 1 | x + y = 0 (two corner edges) | `CrossingEscalated { Method { SplineComposite, Unsettled(Tangency) } }` | `SplineCrossingUnsettled { why: Tangency }` |
-| round, degree 2 | y = 0, and x = 0 (two seam edges each) | the same | not run |
+| round, degree 2 | y = 0, and x = 0 (two seam edges each) | the same | the same |
 
 The planes a round loft is most naturally halved by are among them. A
 plane 1e-7 beside one builds.
