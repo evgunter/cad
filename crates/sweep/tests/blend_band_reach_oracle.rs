@@ -247,6 +247,41 @@ fn a_concave_floor_rim_meets_a_ball_island_where_the_oracle_says() {
     }
 }
 
+/// **A ball that crosses its band by a hair is at the reading's floor,
+/// and one that clears it by a hair is out of work.** The island of the
+/// row above, about the gap at which it touches the rim's arc: `10 µm`
+/// into the material no cell clears it, whatever the budget, and
+/// `100 µm` clear of it more cells would, so the refusal says which cap
+/// ran out. At a millimetre it builds.
+#[test]
+fn an_island_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not() {
+    use sweep::test_support::keyed;
+    use topo::boolean::BooleanOp;
+    let r = 0.25;
+    let (sealed, floor) = crate::common::cavity::sealed_round_void();
+    let (s, phi) = (0.12, 2.0_f64);
+    let touch = (r - s) * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
+    for (what, off, cap) in [("across", -1e-5, false), ("clear", 1e-4, true)] {
+        let g = touch + off;
+        let (rho, y) = (1.5 - s - g, 1.0 + s + g);
+        let c = Vec3::new(rho * phi.cos(), y, rho * phi.sin());
+        let ball = ball_poled_z(s, c, tol());
+        let made = keyed::realized(BooleanOp::Union, &sealed, &ball, tol());
+        let rim = made.a_rim(&floor);
+        let body = finished("the void and its island", made.into_body(), tol());
+        match (
+            cap,
+            fillet_edges(&body, &rim, r, tol()).map_err(|e| e.error),
+        ) {
+            (true, Err(BlendError::ReachSpent { out, .. })) => {
+                assert_eq!(out.cap().name(), "blend_reach_cells", "{what}");
+            }
+            (false, Err(BlendError::FaceClearance { bounded: true, .. })) => {}
+            (_, out) => panic!("{what}: the cap {cap}, got {:?}", out.map(|_| ())),
+        }
+    }
+}
+
 /// The distance from `x` to the polytope `{n_i · p ≤ h_i}` (Dykstra's
 /// alternating projections).
 fn dist_polytope(x: [f64; 3], hs: &[([f64; 3], f64)]) -> f64 {
