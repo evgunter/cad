@@ -706,7 +706,7 @@ test_utils::f6_variants! {
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
-        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, SelectResolve,
+        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
         YieldsNothing,
@@ -1229,6 +1229,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::Motion(_) => Forward::Unwelded(UNWELDED_PLACEMENT),
         NodeErrorKind::MissingInput { .. }
         | NodeErrorKind::UnresolvedRead { .. }
+        | NodeErrorKind::AxisPiece { .. }
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::RecordRefused
         | NodeErrorKind::RecordMispaired(_)
@@ -2005,6 +2006,16 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::UnresolvedRead {
                 slot: editor_core::OperandSlot::Selection,
                 var: editor_core::VarId::new(0, tagged(4)),
+            },
+        ),
+        row(
+            "AxisPiece",
+            NodeErrorKind::AxisPiece {
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
             },
         ),
         row(

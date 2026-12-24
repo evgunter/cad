@@ -1151,6 +1151,9 @@ BOUND_AS = {
     # `StepIdFault` is what `EditError::StepIdsRefused` carries, and
     # its arms cross at the carrier's second word.
     "StepIdFault": "EditError.inner_variant",
+    # `LineFault` is what `EditError::AxisLine` carries, and its arms
+    # cross at the carrier's second word.
+    "LineFault": "EditError.inner_variant",
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
@@ -1187,6 +1190,12 @@ BOUND_AS = {
     "keep_grid": "DocEdit.set_program",
     "ProfileEdgeRef": "Piece",
     "PieceRole": "Role",
+    # The line of a revolve: the piece it runs along, and the axis and
+    # the moves of the other form, whose numbers cross as the revolve's
+    # `axis_slide_x`, `axis_slide_y` and `axis_spin` slots.
+    "DrawnPiece": "Pose2Def.piece",
+    "SketchAxis": "Pose2Def.axis",
+    "LineMove": "EditError.slot",
     # `MetaVersionError` is the same row one arm over, and it arrives
     # by the same reading failing. It was `NOT_CARRIED` under "the
     # curated face is a different shape", qualified: it is a nested
@@ -2968,13 +2977,6 @@ NOT_BOUND = {
     "Tolerance": SHAPE,
     "Vec2": SHAPE,
     "Vec3": SHAPE,
-    # The slot vocabulary's 3-vector families, beside `Axis3`: Python
-    # addresses a slot through a door that names it, so the Rust enum
-    # grouping three of them is not a name a Python caller needs. The
-    # COMPONENT is not lost with it — `EditError.slot` spells the axis
-    # into the word (`origin_x`), so a family and its axis read off
-    # one string rather than off a type Python would have to hold.
-    "VectorSlot": SHAPE,
     "VertexKey": SHAPE,
     "attribute": SHAPE,
     # A name's leaf role in words. Python holds a name as its opaque
