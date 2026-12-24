@@ -631,14 +631,14 @@ fn a_rod_leaning_on_one_long_plate_is_glued_over_the_faces_meet() {
             refused,
             Some(editor_core::NodeErrorKind::Boolean { error, .. })
                 if matches!(
-                    **error,
-                    topo::BooleanError::Escalated {
-                        decision: topo::BooleanDecision::Coincidence(
+                    error.escalated(),
+                    Some((
+                        topo::BooleanDecision::Coincidence(
                             topo::Coincide::VertexOnFace | topo::Coincide::EdgeOnPlane,
                             _,
                         ),
-                        ..
-                    }
+                        _
+                    ))
                 )
         ),
         "ε/2.4: the cap edges in band refuse typed: {refused:?}"

@@ -87,7 +87,10 @@ pyo3::create_exception!(
      caller splitting words by prefix.\n\n\
      `inner_kind` is `None` where the refusal has no arms, and where \
      `kind` is already the payload's own word (a mate, part or \
-     placement-rule fault reads its discriminant straight through)."
+     placement-rule fault reads its discriminant straight through).\n\n\
+     `capped` is a `ReachedCap` where the node ran out of the work its \
+     run allowed, and `None` where more work is not what it lacks: what \
+     a retry at a larger `work_factor=` reads."
 );
 pyo3::create_exception!(
     pncad,
@@ -484,8 +487,9 @@ pyo3::create_exception!(
     ChecksError,
     PncadError,
     "The advisory-check registry could not RUN. Carries `variant`, the \
-     stable tag of the refusing arm (`placement_without_value`, `band`, \
-     `product_unavailable`), and `node` — the placement without a value, \
+     stable tag of the refusing arm (`placement_without_value`, \
+     `evaluation_of_another_document`, `product_unavailable`, \
+     `canceled`), and `node` — the placement without a value, \
      `None` on the other arms. Its message names each node as the \
      evaluation's own document holds it, the gather's included.\n\n\
      NOT a finding. A check that ran and disagreed is a value in the \

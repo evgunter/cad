@@ -51,7 +51,7 @@ fn lemon(bulge: f64, rev: Revolution<f64>, tol: Tol) -> Option<topo::AtRestBody<
                 bulge == 0.02 && matches!(rev, Revolution::Partial(_)) && limit
             };
             assert!(
-                tol.eps() == 1e-12 && measured,
+                tol.eps() == test_utils::least_eps() && measured,
                 "bulge {bulge}: the revolve refuses at ε {}, pinned to refuse only at 1e-12 on \
                  the profile's apex-end sliver clearance or the spindle's kernel limit: {e:?}",
                 tol.eps()

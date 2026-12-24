@@ -6,7 +6,7 @@ Opened 2026-09-20 by CARVE's priority-seam cut
 (`work/README.md`, Track size). Split 2026-10-26 along its own priority
 seam: its P3 tail of conservative refusals and wide meters went to
 BANDRULE, BANDREACH and BANDMETER, and three chain-walk and corner rows
-to CARVEREST (`work/band/log.md`).
+to LOFTMATCH (`work/band/log.md`).
 
 ## The slate
 

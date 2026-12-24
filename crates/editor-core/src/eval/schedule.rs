@@ -24,6 +24,9 @@ pub(crate) struct Schedule {
     /// Longest-path levels; concatenated they are ALSO a topological
     /// order (level ascending, id order within a level).
     pub levels: Vec<Vec<RecipeNodeId>>,
+    /// What each node reads, itself in the document, each once
+    /// ([`Doc::upstream_of`]).
+    pub reads: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
     /// Nodes Kahn never released (in-cycle or downstream of one), in id
     /// order.
     pub unschedulable: Vec<RecipeNodeId>,
@@ -53,20 +56,19 @@ pub(crate) fn schedule<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Sched
     // A space is scheduled nowhere: the world's and a `new_space()`'s
     // hold nothing, so no node reads a value of either, and an
     // evaluation is of the nodes that build.
-    let upstream: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = doc
+    let reads: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = doc
         .nodes
         .iter()
         .filter(|&(_, node)| !node.is_space())
-        .map(|(&id, node)| (id, doc.upstream_of(id, node)))
+        .map(|(&id, node)| {
+            let mut live = doc.upstream_of(id, node);
+            live.retain(|&input| doc.node(input).is_some());
+            (id, live)
+        })
         .collect();
-    for (&id, inputs) in &upstream {
-        let live_inputs: Vec<RecipeNodeId> = inputs
-            .iter()
-            .copied()
-            .filter(|i| doc.node(*i).is_some())
-            .collect();
-        indegree.insert(id, live_inputs.len());
-        for input in live_inputs {
+    for (&id, inputs) in &reads {
+        indegree.insert(id, inputs.len());
+        for &input in inputs {
             dependents.entry(input).or_default().push(id);
         }
     }
@@ -80,7 +82,7 @@ pub(crate) fn schedule<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Sched
     let mut level: BTreeMap<RecipeNodeId, usize> = BTreeMap::new();
     while let Some(Reverse(id)) = ready.pop() {
         order.push(id);
-        let lvl = upstream
+        let lvl = reads
             .get(&id)
             .into_iter()
             .flatten()
@@ -115,6 +117,7 @@ pub(crate) fn schedule<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Sched
     Schedule {
         order,
         levels,
+        reads,
         unschedulable,
     }
 }

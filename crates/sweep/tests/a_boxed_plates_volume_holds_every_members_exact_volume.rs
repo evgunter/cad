@@ -111,7 +111,7 @@ fn a_boxed_plates_volume_holds_every_members_exact_volume() {
         max_terms: 4096,
         max_degree: 128,
     };
-    let eps = [1e-9, 1e-6, 1e-12]
+    let eps = [1e-9, 1e-6, test_utils::least_eps()]
         .iter()
         .position(|e: &f64| e.to_bits() == tol.eps().to_bits())
         .expect("a matrix ε");

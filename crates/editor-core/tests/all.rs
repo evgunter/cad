@@ -73,6 +73,8 @@ mod a_boxed_lofts_copies_census_as_at_the_nominal;
 mod a_bridges_minted_edges_meeting_is_quiet;
 #[path = "a_buried_body_violates_a_clearance_interval.rs"]
 mod a_buried_body_violates_a_clearance_interval;
+#[path = "a_capped_node_is_asked_again.rs"]
+mod a_capped_node_is_asked_again;
 #[path = "a_census_row_is_among_the_values_coincidences.rs"]
 mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
@@ -93,6 +95,8 @@ mod a_dual_stores_a_searched_crossing_as_its_record_does;
 mod a_failure_is_one_value;
 #[path = "a_flush_pair_unions_over_a_box_interval.rs"]
 mod a_flush_pair_unions_over_a_box_interval;
+#[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
+mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -107,6 +111,8 @@ mod a_path_node;
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
 mod a_rerun_asks_again_only_what_changed;
+#[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
+mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
@@ -385,6 +391,8 @@ mod review_10277_b_scenes;
 mod review_9816;
 #[path = "review_9816_delta.rs"]
 mod review_9816_delta;
+#[path = "review_a_10367.rs"]
+mod review_a_10367;
 #[path = "review_gather_taker_census.rs"]
 mod review_gather_taker_census;
 #[path = "review_replay_switch_rows.rs"]
@@ -1133,6 +1141,8 @@ mod range_over_a_boolean_stack;
 mod review_10254_unread;
 #[path = "review_10323.rs"]
 mod review_10323;
+#[path = "review_10479.rs"]
+mod review_10479;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
