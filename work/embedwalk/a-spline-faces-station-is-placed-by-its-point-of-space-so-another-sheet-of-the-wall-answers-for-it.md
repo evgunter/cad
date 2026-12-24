@@ -2,11 +2,13 @@
 id: a-spline-faces-station-is-placed-by-its-point-of-space-so-another-sheet-of-the-wall-answers-for-it
 kind: issue
 title: A spline face's station is placed by its point of space, so another sheet of the wall answers for it
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
 branch: embedgate/a-station-on-its-own-sheet
+pr: 10612
+closed: 2026-12-24
 ---
 
 ## Finding
