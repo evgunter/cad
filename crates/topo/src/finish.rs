@@ -2576,6 +2576,7 @@ impl ValidationError {
             | Self::WrapTipUndecided { .. } => F::FaceSense,
             Self::RingMeetsOuter { .. }
             | Self::RingContactEscalated { .. }
+            | Self::RingContactUnread { .. }
             | Self::RingOutsideOuter { .. }
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
@@ -2583,6 +2584,7 @@ impl ValidationError {
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }
+            | Self::RingPairContactUnread { .. }
             | Self::RingInsideRing { .. }
             | Self::RingPairNestingUndecided { .. }
             | Self::PinchCornerCrossed { .. }

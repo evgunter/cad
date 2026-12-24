@@ -669,6 +669,15 @@ impl<T: Real> SweptChord<T> for WallSeg<T> {
     fn kind(&self) -> swept::Traversed<T> {
         self.chord.kind
     }
+    fn with_seg(self, f: impl FnOnce(swept::SweptSeg<T>) -> swept::SweptSeg<T>) -> Self {
+        Self {
+            chord: f(self.chord),
+            ..self
+        }
+    }
+    fn seg(&self) -> &swept::SweptSeg<T> {
+        &self.chord
+    }
 }
 
 /// **Which way an extrusion runs, decided once** from what the user
@@ -862,12 +871,7 @@ pub(crate) fn loop_runs<T: Decide>(
     for (li, lp) in profile.loops().iter().enumerate() {
         let segs = wall_segments(lp, reverse);
         if profile::validate::is_full_turn(&segs) {
-            runs.push(Collapsed {
-                members: vec![vec![0]],
-                canonical: vec![vec![segs[0].chord.canonical_segment]],
-                joins: vec![swept::Join::Corner],
-                segs,
-            });
+            runs.push(Collapsed::whole(segs[0]));
             continue;
         }
         let pair = swept::cosurface_pairs(
@@ -881,15 +885,7 @@ pub(crate) fn loop_runs<T: Decide>(
                 source,
             },
         )?;
-        runs.push(swept::collapse_runs(
-            &segs,
-            &swept::joins(&segs, &pair),
-            |seg, next| WallSeg {
-                chord: seg.chord.continued(&next.chord),
-                ..seg
-            },
-            |seg| seg.chord.canonical_segment,
-        ));
+        runs.push(swept::collapse_runs(&segs, &pair));
     }
     Ok(runs)
 }
@@ -1107,7 +1103,9 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             // normal is subtracted back out of it, and a coordinate its
             // expression proves zero is spelled zero: over a box the
             // products of a boxed rise with the frame's components cancel
-            // in the expression and not in the value.
+            // in the expression and not in the value. The Zeros such a
+            // coordinate rested on are the vector's and the frame's, and
+            // `lean` still reads both.
             let (su, sv) = (place.u().get(), place.v().get());
             let spelled = |c: T| match c.expression().and_then(Expression::proves_zero) {
                 Some(_) => T::zero(),

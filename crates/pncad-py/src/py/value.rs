@@ -132,7 +132,12 @@ fn node_failure(
         error.spoken(doc, evaluation).to_string(),
         None,
     );
-    with_carried(py, err, error.kind.carried_chain(), Some(doc))
+    with_carried(
+        py,
+        err,
+        error.kind.carried_chain(),
+        Some(d::Speaker::of(doc).within(evaluation)),
+    )
 }
 
 /// **`node`'s standing in `evaluation` raised**, with the REAL typed
@@ -236,7 +241,7 @@ pub(crate) fn with_carried(
     py: Python<'_>,
     err: PyErr,
     chain: d::CarriedChain<'_>,
-    here: Option<&d::ProfileDoc>,
+    here: Option<d::Speaker<'_>>,
 ) -> PyErr {
     if let Some(cause) = carried_cause(py, chain, here) {
         err.set_cause(py, Some(cause));
@@ -271,11 +276,11 @@ pub(crate) const LINKED_LEVELS: usize = 256;
 pub(crate) fn carried_cause(
     py: Python<'_>,
     chain: d::CarriedChain<'_>,
-    here: Option<&d::ProfileDoc>,
+    here: Option<d::Speaker<'_>>,
 ) -> Option<PyErr> {
     let levels: Vec<d::CarriedLevel<'_>> = chain.collect();
     let line = |level: &d::CarriedLevel<'_>| match here {
-        Some(doc) => level.line_in(doc).to_string(),
+        Some(by) => level.line_in(by).to_string(),
         None => level.line().to_string(),
     };
     let (linked, folded) = levels.split_at(levels.len().min(LINKED_LEVELS).saturating_sub(1));
@@ -361,7 +366,12 @@ fn poisoning(
         &fields,
     );
     match root {
-        Some(error) => with_carried(py, err, error.kind.carried_chain(), Some(doc)),
+        Some(error) => with_carried(
+            py,
+            err,
+            error.kind.carried_chain(),
+            Some(d::Speaker::of(doc).within(evaluation)),
+        ),
         None => err,
     }
 }
@@ -512,40 +522,55 @@ impl Question {
     }
 }
 
+pncad::geom_core::decisions! {
+    /// What a measurement asked from Python decides, one a constructor
+    /// of [`Settle`].
+    enum PyMeasureRead {
+        /// The volume's sign.
+        Sign,
+        /// The volume at most a bound.
+        AtMost,
+        /// The volume at least a bound.
+        AtLeast,
+        /// The volume within a range.
+        Contains,
+    }
+}
+
 #[pymethods]
 impl Settle {
     /// The volume's sign: `verdict` is `"outer"` for a positive volume
     /// and `"void"` for a negative one. Recorded under
-    /// `py_measure_sign_exact`.
+    /// `pncad_py::PyMeasureRead::Sign`.
     #[staticmethod]
     fn sign() -> Self {
         Self(topo::Settle::Sign {
-            name: "py_measure_sign_exact",
+            name: PyMeasureRead::Sign.erased(),
         })
     }
 
     /// The volume at most `bound` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_at_most`.
+    /// Recorded under `pncad_py::PyMeasureRead::AtMost`.
     #[staticmethod]
     fn at_most(bound: f64) -> Self {
         Self(topo::Settle::AtMost {
             bound,
-            name: "py_measure_at_most",
+            name: PyMeasureRead::AtMost.erased(),
         })
     }
 
     /// The volume at least `bound` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_at_least`.
+    /// Recorded under `pncad_py::PyMeasureRead::AtLeast`.
     #[staticmethod]
     fn at_least(bound: f64) -> Self {
         Self(topo::Settle::AtLeast {
             bound,
-            name: "py_measure_at_least",
+            name: PyMeasureRead::AtLeast.erased(),
         })
     }
 
     /// The volume within `[lo, hi]` (m³): `verdict` is whether it holds.
-    /// Recorded under `py_measure_contains`. A `lo` definitely above `hi`
+    /// Recorded under `pncad_py::PyMeasureRead::Contains`. A `lo` definitely above `hi`
     /// names no volume and is refused (`measure_refusal`
     /// `"empty_contains"`).
     #[staticmethod]
@@ -553,7 +578,7 @@ impl Settle {
         Self(topo::Settle::Contains {
             lo,
             hi,
-            name: "py_measure_contains",
+            name: PyMeasureRead::Contains.erased(),
         })
     }
 

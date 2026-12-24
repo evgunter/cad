@@ -303,7 +303,7 @@ pub enum SelectRefusal {
 // that wrap another layer's refusal forward that layer's words.
 impl crate::spoken::Say for SelectRefusal {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        let named = |f: &mut crate::Sentence, name: &StableName| say!(f, by.name(name));
+        let named = |f: &mut crate::Sentence, name: &StableName| say!(f, by.here().name(name));
         match self {
             // The name rides in its bracket, so a name whose words run on
             // (a join, a qualifier's list) never reads as more of the
@@ -313,11 +313,11 @@ impl crate::spoken::Say for SelectRefusal {
                 // The subject is written ahead of the refusal's own
                 // words, which an empty subject leaves whole.
                 format_args!("whether the {} (", name.kind.noun()),
-                by.name(name),
+                by.here().name(name),
                 ") is in or out of the selection",
                 format_args!(
                     "{}",
-                    source.undecided("", crate::decision::ending(Some(read.key()), source))
+                    source.undecided("", crate::decision::ending(Some(read.erased()), source))
                 )
             ),
             Self::TiedDisagrees {
@@ -677,7 +677,7 @@ mod census {
         geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-11),
             band: Band::new(1e-12, 1e-9).expect("zero < escalate"),
-            predicate: Some(SelectionRead::PlaneDistance.key()),
+            predicate: Some(SelectionRead::PlaneDistance.erased()),
             terminal_sliver: false,
         }
     }

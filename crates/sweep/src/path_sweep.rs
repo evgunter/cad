@@ -587,21 +587,25 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
                         }
                     }
                 }
-                match slabs.last_mut() {
+                let continues = match slabs.last_mut() {
                     Some(Slab {
                         legs,
                         sweep: SlabSweep::Turn(run),
                         ..
-                    }) if run
+                    }) => run
                         .coaxial(&own, band)
-                        .map_err(|source| PathSweepError::CoaxialUndecided { leg, source })? =>
-                    {
+                        .map_err(|source| PathSweepError::CoaxialUndecided { leg, source })?
+                        .map(|coaxial| (legs, run, coaxial)),
+                    _ => None,
+                };
+                match continues {
+                    Some((legs, run, coaxial)) => {
                         *run = run
-                            .continued(&own, profile, band)
+                            .continued(&own, coaxial, profile, band)
                             .map_err(|source| PathSweepError::Turn { leg, source })?;
                         legs.push(leg);
                     }
-                    _ => slabs.push(Slab {
+                    None => slabs.push(Slab {
                         legs: vec![leg],
                         station,
                         sweep: SlabSweep::Turn(own),
