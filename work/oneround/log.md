@@ -4150,3 +4150,4 @@ Times in this entry are clock readings where given. The first three items happen
   - **Next for the lane:** those two rows, then main merged in without waiting for Ev. EMBEDGATE merged about twenty PRs into `injective.rs` since its base; a note on its log says what is coming.
   - A donut with a 2 mm fin on its crown refuses on main and on the build alike (EMBEDCHART, P2, filed on the lane's branch).
 - The standing rules were re-read in full after the compaction.
+- 2026-12-24: From EMBEDSMOOTH (`embedsmooth/wide-touch`), a change to a door in this program's `predicate.rs`: `Decide::hull_bound_within` now stops at the number and the first-order enclosure, and asks neither the identity test nor the normal form's enclosure. Its only callers are the contact reader's bounds, which ask the identity of the form instead (`Decide::free_identity`).

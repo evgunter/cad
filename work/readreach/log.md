@@ -68,3 +68,4 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - **The lesson: test an outage before planning around it.** I carried a reset time from other tracks' logs for a day and never made the one call that checks it.
 - The PR's head is d967795981, which adds only tracker text to the frozen one. The review stays on ae2d3b0f44.
 - Noted on BOXFINISH's and EMBEDSMOOTH's logs, which plan around the outage.
+- 2026-12-24: From EMBEDSMOOTH (`embedsmooth/wide-touch`), a change to a door in this program's `sym.rs` and `sym/read.rs`: `Decide::hull_bound_within` now stops at the number and the first-order enclosure, and asks neither the identity test nor the normal form's enclosure. Its only callers are the contact reader's bounds, which ask the identity of the form instead (`Decide::free_identity`).

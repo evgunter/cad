@@ -24,6 +24,8 @@ A torus on a cone along its contact circle, as a fillet meets a cone, its radius
 | 2e-5 | not run | not run | stopped at 100 s, 3.9 GB |
 | 1e-4 | out of memory at 4.7 GB | out of memory at 4.3 GB, 20 s | stopped at 100 s, 3.0 GB |
 
+**The fixture is not an exact tangency.** It places the torus by the cone's sine and cosine written as the `f64`s 0.6 and 0.8, whose squares do not sum to one, while the cone's own half-angle is `atan(0.75)`. So the torus misses the cone by a rounding, and the identity test's no is right. Built from the cone's half-angle, as the fillet's mint builds it, the pair is an identity. The table below ("Closed") has both.
+
 ## What the ask buys, and what decides
 
 - Up to ±1e-5 the first-order enclosure of the expression reads the touch. It is asked before the identity test, so the dear question is not reached.
@@ -43,3 +45,29 @@ Options, not weighed here:
 Not taken in PR 10178, because none is plainly free of moving a verdict: a piece the test would have proved must still be read.
 
 Done when the table's last two rows finish within the memory of the others, with the edge read as a touch or refused, and no verdict of a narrower box moved.
+
+## Closed
+
+**The identity test does see the exact touch, at any width.** It was asked of the wrong thing: of the hull bound of each piece, a maximum over eleven coefficients over the root of three norms, each piece with its own angle's sine, cosine and tangent. Asked of the form the bound bounds, it answers at once.
+
+- **The reader asks the form, once.** Where a first cut's bound does not decide on its number or its first-order enclosure, the sine's numerator is asked at a free point: along a line or a conic between two analytic faces one form for the whole edge (`AlongFaces::sine_numerator`), along a row each knot span's own. A row's height over a plane and an end's lower orders are asked the same way.
+- **A hull bound asks the tier for no proof** (`Decide::hull_bound_within`).
+- **A piece whose two ends each straddle the band is not halved** (`straddles_at_its_ends`): what is wide there is the box.
+- **A halving averages.** It took differences, which doubled the coefficients' widths at every level, so a half was wider than its whole.
+
+One edge at `Sym<Interval>`, default ε, everything at opt-level 0, address space capped at 5 GB. "Before" is main after PR 10178, measured on it or on this tree with the old reading switched back on; the row's fixture up to 1e-6 is the table above.
+
+| ±w | exact, before | exact, now | the row's fixture, before | the row's fixture, now |
+|---|---|---|---|---|
+| 0 | 0.11 s, 42 MB | 0.12 s, 32 MB, touch | not run | 0.08 s, 34 MB, touch |
+| 1e-9 | 0.38 s, 50 MB | 0.31 s, 40 MB, touch | 0.32 s, 51 MB | 0.30 s, 41 MB, touch |
+| 1e-8 | not run | 0.32 s, 41 MB, touch | 0.41 s, 51 MB | 0.35 s, 41 MB, touch |
+| 1e-6 | not run | 0.43 s, 41 MB, touch | 0.39 s, 51 MB | 0.36 s, 41 MB, touch |
+| 1e-5 | 0.48 s, 41 MB | 0.30 s, 41 MB, touch | 0.47 s, 41 MB | 0.45 s, 41 MB, touch |
+| 2e-5 | 59 s, 1.24 GB, touch | 1.3 s, 90 MB, touch | stopped at 60 s, 2.4 GB | 11 s, 347 MB, undecided |
+| 1e-4 | 53 s, 1.24 GB, touch | 1.7 s, 91 MB, touch | stopped at 60 s, 2.2 GB | 2.3 s, 126 MB, undecided |
+| 1e-2 | 57 s, 1.25 GB, touch | 1.6 s, 90 MB, touch | not run | 2.2 s, 126 MB, undecided |
+
+The dearest is the inexact fixture just past the width its enclosure reads (1.7e-5 to 3e-5), where halving still narrows a piece and is still tried.
+
+**What it does not reach.** No part built through the public API asks this read over a wide box with a curved carrier yet: `a-revolved-drawn-fillet-refuses-its-tangent-circle-over-any-box`. A touch whose lengths carry more than one decimal literal can pass the tier's coefficient bound and stay undecided: `a-contact-form-with-two-decimal-factors-passes-the-coefficient-bound`.

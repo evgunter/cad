@@ -1623,6 +1623,10 @@ fn end_read<T: Decide>(
 /// `edge` is the ends of the edge the piece holds. A crease may close at
 /// one of them ([`end_read`]), so there the end is unread only where its
 /// sine is no identity either.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: each end is explored aside for whether to halve, and no answer is taken from it"
+)]
 fn straddles_at_its_ends<T: Decide>(
     p: &Piece<T>,
     edge: [Option<End>; 2],
@@ -2924,7 +2928,7 @@ fn net_pieces<T: Decide>(
             let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
             let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
             let gap = lo.abs().max(hi.abs()) / least;
-            let read = bound_or_identity(
+            let height = bound_or_identity(
                 gap,
                 Some(&|free| form_identity(&off, free)),
                 |gap, asked| {
@@ -2938,8 +2942,8 @@ fn net_pieces<T: Decide>(
                     }
                 },
             );
-            // question-mark: not-a-search — every span of the row must lie on the plane.
-            if read.map_err(Escalation::erased)? != geom_core::k_stats::Magnitude::Zero {
+            // Every span of the row must lie on the plane.
+            if height.map_err(Escalation::erased)? != geom_core::k_stats::Magnitude::Zero {
                 return Err(crate::dihedral_side::unread(ContactRead::RowOnPlane, band));
             }
         }

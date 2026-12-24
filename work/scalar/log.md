@@ -2158,3 +2158,4 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
 - 2026-12-23 (GREEN, lane B, PR 10240) Filed `the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097` (P2, M): since PR 10097 the 345 wedge's edge witness at ε 1e-6 builds three of six runs (its parent built six). Pinned red at main's reading in `near_tangent_pierce_poses`.
+- 2026-12-24: From EMBEDSMOOTH (`embedsmooth/wide-touch`), a change to a door in this program's `predicate.rs`: `Decide::hull_bound_within` now stops at the number and the first-order enclosure, and asks neither the identity test nor the normal form's enclosure. Its only callers are the contact reader's bounds, which ask the identity of the form instead (`Decide::free_identity`).
