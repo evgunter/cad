@@ -804,10 +804,11 @@ impl<'a> SaidFinding<'a> {
                 restated,
                 ..
             } => {
+                let part = finding.subject.through_a_part();
                 let statement = if whole {
-                    crate::coincide::statement_words(row, by)
+                    crate::coincide::statement_words(row, part, by)
                 } else {
-                    crate::coincide::headline_words(row, finding.subject.through_a_part(), by)
+                    crate::coincide::headline_words(row, part, by)
                 };
                 say!(
                     f,
@@ -854,7 +855,7 @@ impl<'a> SaidFinding<'a> {
                 interference_words(
                     f,
                     &finding.finding,
-                    crate::spoken::Speaker::of(&**finding.doc.get()),
+                    by.in_part(finding.doc.get()),
                     self.depth,
                     false,
                 )
@@ -902,10 +903,13 @@ impl<'a> SaidFinding<'a> {
 
     /// A part's own finding as this one says it: from the part's
     /// document, at this depth.
-    fn of_the_part<'b>(&self, carried: &'b at_rest::CarriedCoincidence) -> SaidFinding<'b> {
+    fn of_the_part<'b>(&self, carried: &'b at_rest::CarriedCoincidence) -> SaidFinding<'b>
+    where
+        'a: 'b,
+    {
         SaidFinding {
             finding: &carried.finding,
-            by: crate::spoken::Speaker::of(&**carried.doc.get()),
+            by: self.by.in_part(carried.doc.get()),
             depth: self.depth,
             beside: false,
         }
@@ -984,9 +988,7 @@ impl<'a> SaidFinding<'a> {
                 &finding.route,
                 interference_recourse(
                     finding.finding.quieting.as_ref(),
-                    self.depth
-                        .whole()
-                        .then(|| crate::spoken::Speaker::of(&**finding.doc.get())),
+                    self.depth.whole().then(|| by.in_part(finding.doc.get())),
                 ),
             ),
             CheckEvidence::CarriedCoincidence { finding } => {
@@ -1114,8 +1116,10 @@ fn interference_words(
     match &finding.overlap {
         at_rest::Overlap::Bounded { .. } if beside => f.write_str(", bounded by the faces below"),
         at_rest::Overlap::Bounded { faces } => {
-            let names =
-                crate::Sentence::joined(faces.iter().map(|s| sentence!(by.name(&s.face))), ", ");
+            let names = faces
+                .iter()
+                .map(|s| sentence!(s.copy.said_by(by).name(&s.face)));
+            let names = crate::Sentence::joined(names, ", ");
             say!(f, ", bounded by ", names)
         }
         at_rest::Overlap::Unlocalized(why) => {

@@ -3013,13 +3013,14 @@ fn cone_apex_plane<T: Decide>(
     // Coaxial at the band, the rulings have no plane to span: no frame
     // is read.
     let axes = match geom_brep::ApartAxes::posed(
-        GermJoinRead::ApexCoaxial.key(),
+        GermJoinRead::ApexCoaxial,
         (b1, b2),
         reach.lever_from(apex),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
-    {
+    .map_err(|diag| {
+        BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag.erased())
+    })? {
         geom_brep::AxesPose::Apart(axes) => axes,
         geom_brep::AxesPose::Coaxial(_) => {
             return Err(straight_refusal(
@@ -3399,7 +3400,7 @@ pub(super) fn section_unbuilt(
         // The cylinder pose's parallelism, the axes' own decision with
         // its lever a turn.
         Uncarried::Section(SectionError::Escalated(diag))
-            if diag.predicate == Some(geom_brep::CcDecision::Parallel.key()) =>
+            if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased()) =>
         {
             BooleanError::Escalated {
                 decision: BooleanDecision::CylinderAxes,
@@ -3616,7 +3617,7 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 /// The gap of a site off its component's carrier, read in band: on a
 /// stood-in circle, the circle's miss off the section
 /// ([`carried_site_refusal`]).
-const SITE_GAP: &str = geom::CarrierRead::Gap.key();
+const SITE_GAP: geom_core::Predicate = geom::CarrierRead::Gap.erased();
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section
@@ -5603,7 +5604,7 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
         // No chord decided: the loop is left to `loop_roles`, whose
         // refusal `SectionLoopUndecided` carries no reading, so the ranked
         // one kept here is dropped (registered on
-        // `work/onecopy/value-discards-read-a-refusal-as-nothing-found.md`).
+        // `work/standing/value-discards-read-a-refusal-as-nothing-found.md`).
         Ok(Climb::Passed | Climb::Undecided(_)) => Ok(None),
         Err(_) => Err(BooleanError::ClassificationInvariant {
             what: "a section loop's chords read its regions on both sides of the other operand",
@@ -6705,7 +6706,7 @@ mod edge_foot_rows {
                 matches!(
                     heading(Vec3::new(1.0, lean, 0.0), p),
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
                 ),
                 "{pl:?}: an in-band heading escalates"
             );
@@ -6798,7 +6799,7 @@ mod edge_foot_rows {
                 matches!(
                     &got,
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
                 ),
                 "{pl:?}: in band at speed ¼: {got:?}"
             );
@@ -7707,7 +7708,7 @@ mod folded_run_rows {
         } = crate::test_support_fixtures::unit_circle_from(from);
         let turns = |t: f64| t * param_end;
         if far {
-            let back = carrier.reversed().unwrap();
+            let back = carrier.reversed();
             EdgeCurveSpec::arc_of_circle(back, -turns(0.75), -turns(0.5)).unwrap()
         } else {
             EdgeCurveSpec::arc_of_circle(carrier, 0.0, turns(0.25)).unwrap()
@@ -7841,7 +7842,12 @@ mod folded_run_rows {
         } = planted();
         let section = (
             Point3::new(0.0, 1.0, 0.0),
-            UnitVec3::new(Vec3::new(0.0, 1.0, 0.0), "folded_run_rows", band()).unwrap(),
+            UnitVec3::new(
+                Vec3::new(0.0, 1.0, 0.0),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
         );
         let turn = super::ring_run_turn(
             (&on.red, Operand::A),
@@ -7935,7 +7941,12 @@ mod folded_run_rows {
 
     /// The unit vector along `(x, y, z)`.
     fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
-        UnitVec3::new(Vec3::new(x, y, z), "folded_run_rows", band()).unwrap()
+        UnitVec3::new(
+            Vec3::new(x, y, z),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap()
     }
 
     /// **A ring of a cylinder's wall that goes out along a ruling and back
@@ -8716,7 +8727,7 @@ mod first_pair_rows {
 
     fn escalates_nearest(got: &Result<Option<(Slot, Slot)>, BooleanError>) -> bool {
         matches!(got, Err(BooleanError::Escalated { diag, .. })
-            if diag.predicate == Some(GermJoinRead::Nearest.key()))
+            if diag.predicate == Some(GermJoinRead::Nearest.erased()))
     }
 
     /// **A mutual pair's two entries must read one distance**
@@ -8789,10 +8800,11 @@ mod first_pair_rows {
     /// **An in-band order between two pairs is free exactly where the
     /// round is all mutual** ([`first_pair`]). Two disjoint mutual straight
     /// pairs whose chords differ by five zeros, at `K = 10`: the pair met
-    /// first keeps the round. So it does at `K = 2`: the theorem reads no
-    /// chord, travel or `K` (conic germs:
-    /// [`an_all_mutual_round_on_a_conic_is_free_of_its_pairs_in_band_order`]). A fifth
-    /// germ whose nearest lands in a pair, not mutual, leaves the same
+    /// first keeps the round (conic germs:
+    /// [`an_all_mutual_round_on_a_conic_is_free_of_its_pairs_in_band_order`];
+    /// a narrow `K`:
+    /// [`an_all_mutual_rounds_matching_is_free_of_the_commit_order`]). A
+    /// fifth germ whose nearest lands in a pair, not mutual, leaves the same
     /// reading in contention, and it escalates on `GermJoinRead::Nearest`. A
     /// poisoned chord escalates even where the order is free.
     #[test]
@@ -8811,19 +8823,6 @@ mod first_pair_rows {
             .collect();
         let got = first_pair(by_germ(contested), band);
         assert!(escalates_nearest(&got), "a non-mutual nearest: {got:?}");
-
-        let k2 = Band::new(zero, 2.0 * zero).unwrap();
-        let tied = vec![
-            met(1, (0, 0), (1, 0), 1.0 + 1.5 * zero),
-            met(2, (1, 0), (0, 0), 1.0 + 1.5 * zero),
-            met(3, (2, 0), (3, 0), 1.0),
-            met(4, (3, 0), (2, 0), 1.0),
-        ];
-        let got = first_pair(by_germ(tied), k2);
-        assert!(
-            matches!(got, Ok(Some((partner, germ))) if partner == (1, 0) && germ == (0, 0)),
-            "K = 2, all mutual: the pair met first keeps the round, got {got:?}"
-        );
 
         let mut poisoned = two_pairs(zero);
         poisoned[2].1.chord = f64::NAN;
@@ -9351,7 +9350,7 @@ mod of_join_rows {
         Indeterminate {
             margin: MarginDiag::value(1.2e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
+            predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
             terminal_sliver: false,
         }
     }

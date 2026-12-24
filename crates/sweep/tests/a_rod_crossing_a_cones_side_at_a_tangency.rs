@@ -529,7 +529,7 @@ enum Want {
 /// 1e-12**: the ruling sweep's ceiling over the crossing reads about
 /// `1.0`–`1.3·10⁻¹²`, in band, on the moved rods and the rod at `π/3`,
 /// so every run refuses there before any march
-/// (`work/sectcone/a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12.md`,
+/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`,
 /// which holds the probes that read it). At the default ε and `1e-6`
 /// the row builds.
 fn escalates_at_the_finest(tol: Tol) -> Want {
@@ -537,7 +537,7 @@ fn escalates_at_the_finest(tol: Tol) -> Want {
         Want::Refuses("the ruling tangency escalated", |e| {
             matches!(
                 e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
             )
         })
     } else {
@@ -907,7 +907,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::A,
                         diag,
                         ..
-                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
                 )
             })
         } else {
@@ -918,7 +918,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::B,
                         diag,
                         ..
-                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
                 )
             })
         }
@@ -926,7 +926,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
         Want::Refuses("the ruling tangency escalated", |e| {
             matches!(
                 e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
             )
         })
     } else {
@@ -989,7 +989,7 @@ fn narrow_cone_runs(tol: Tol) -> Want {
             matches!(
                 e,
                 BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some(geom_brep::RulingRead::Tangency.key())
+                    if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
             )
         })
     } else {
@@ -1048,7 +1048,7 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
                             predicate
                         }),
                         ..
-                    } if *predicate == geom_brep::ConeDecision::SphereTangency.key())
+                    } if *predicate == geom_brep::ConeDecision::SphereTangency.erased())
             })
         },
         tol,

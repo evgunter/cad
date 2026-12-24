@@ -487,17 +487,14 @@ decided wherever it holds.
   there. `≥` is the mirror, and `=` is both at once. A question that Zero
   and definite answer differently, as whether there is a gap at all,
   keeps the whole band. A claim on a volume states a tolerance of its
-  own, and [tolerance.measure] says how it is read. *Not yet:* a
-  length or a clearance in the sliver band short of its bound gets no
-  verdict
-  (`work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md`).
+  own, and [tolerance.measure] says how it is read.
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
   to the **subdivision driver** (`editor_core::drive`, ERROR-DESIGN E6),
   which splits the parameter box and replays; a pure model makes that
-  trivially correct. An enclosure wholly inside the band never refines,
-  so there it is terminal.
+  trivially correct. Where no smaller box could decide the question, the
+  refusal is terminal.
 - **K is a policy dial, not a correctness parameter.** It sets the
   refusal rate and the headroom that absorbs `f64` rounding
   ([simple.conditioned]); a formula whose error a vanishing quantity
@@ -505,9 +502,7 @@ decided wherever it holds.
   2: at K ≤ 2, two pieces decided at least K·ε apart can both lie within
   ε of one point, and a reading that names the piece a point lies on
   would not be unique. K = 10 is the ratified default
-  (`docs/K-REPORT.md`), configured per run like ε. *Not yet enforced:*
-  the run still admits K ≤ 2
-  (`work/onecopy/ks-admitted-floor-rises-above-2.md`).
+  (`docs/K-REPORT.md`), configured per run like ε.
 - **A coincidence is a margined verdict.** Zero glues, definite keeps
   the cells apart, and in band refuses. Nothing is declared; whether
   each coincidence also holds structurally is the `unproven-coincidence`
@@ -541,10 +536,11 @@ means only that the case is not shown. Its consumer is one of two kinds,
 and says which.
 
 A **lane choice** picks a form for one certified statement the body has
-either way: a pcurve row's class, an edge's rest locus, a section
-curve's formula where both answers give the same cells. Zero takes the
-closed form; in band and definite take the general lane, whose
-certificate does not rest on the answer.
+either way: a pcurve row's class, an edge's rest locus, the kind a wall
+or a profile's leg is stored as where one is a special case of the other
+([surfaces]), a section curve's formula where both answers give the same
+cells. Zero takes the closed form; in band and definite take the general
+lane, whose certificate does not rest on the answer.
 
 - It makes no cells one, so it is no coincidence and no finding. But the
   form holds only while the Zero does, so a proof that reads the form
@@ -705,9 +701,6 @@ call; there is no default.
   claim would hold at. *Today's means:* a bound on what such a move
   changes, which is ε times the boundary's area to first order, widens
   the enclosure, and the widened enclosure is read alone, as a sign's is.
-  *Not yet:* the door holds the difference over the area against the
-  band, and takes no tolerance
-  (`work/scalar/a-volume-relation-is-held-against-epsilon-as-a-mean-thickness.md`).
 - **A consumer that wants the number and nothing else passes a
   resolution**: the boundary displacement that the enclosure's width may
   amount to. That is a sizing and decides nothing against ε. The model
@@ -1132,8 +1125,10 @@ The type is `EdgeDescription<T>`
   faces close (`crates/geom-brep/README.md`, C7).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. *Not yet:*
-  `TangentIntersection` and `OnPair` are still variants of their own
+  order k), and the description keeps no second record of it. Where a
+  face is a fit, it is read from what the face describes
+  (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
+  and `OnPair` are still variants of their own
   (`work/select/program.md`).
 - **Prefer-intrinsic, enforced at tier 3**, because a preference nobody
   enforces drifts silently. Every two-surface edge is an `Intersection`
@@ -1160,13 +1155,24 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. Hence the two less usual ones:
+a curve kind that exists. Hence the three less usual ones:
 
-- a **spheroid** is a sphere stretched along one axis, its equatorial
-  and polar radii differing past the band; a revolve mints it from an
-  ellipse arc centred on its axis with a principal direction along it;
+- a **spheroid** is a sphere stretched along one axis; a revolve mints it
+  from an ellipse arc centred on its axis with a principal direction
+  along it;
+- an **elliptic cylinder** is a cylinder whose section square to its
+  rulings is an ellipse; an extrusion mints it from an ellipse arc, and
+  from a circular arc swept along a direction that leans out of the
+  sketch's normal (*Not yet*:
+  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
+
+**Between a kind and its special case the choice is one of form**
+([verdicts.consumers]). A wall is stored as the special kind, a sphere or
+a circular cylinder, where one stands in for it to within ε; everywhere
+else, in band included, it is stored as the general kind, which is exact
+there. So no stretch and no lean refuses for being slight.
 
 **`Nurbs` is the universal kind.** Any exotic surface is representable,
 and a wall swept from a segment with no kind of its own is the exact
@@ -1289,9 +1295,7 @@ at every binding it runs (each member, each analysis sample, the
 nominal). Evaluation reports either as that node's typed error. So the
 edit door and the load door admit the same documents, a value edit owes
 either door nothing, and no edit is refused for a fault it did not
-write. *Not yet*: both doors still refuse a chain of steps for their
-order, one that has not closed among them
-(`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+write.
 
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may
@@ -1341,14 +1345,20 @@ suits the slot. How variables are stored is
 - *Shapes:* `Body`; `Bodies`, an ordered list whose length is a `Count`;
   `Profile`; and `Path`.
   - A **`Profile`** is 2-D shape whose numbers are read only against
-    each other. A sweep reads it with a heading and a tilt in its own
-    axes (an extrude's signed depth and slant), a line in its plane (a
-    revolve's axis, the sign of whose angle is the way it turns), or a
-    path and a heading. Drawn on a `Frame` it may read traces in its
-    plane ("Constructing a coincidence"). Drawn on a face's chart it may
-    also hold that face's boundary loops as its own: such a loop stores
-    names and no number, and is the boundary as it is at each
-    evaluation.
+    each other. A sweep reads it with a depth and a slant (an extrude), a
+    line in its plane (a revolve's axis, the sign of whose angle is the
+    way it turns), a path and a heading, or an axis and a climb for each
+    turn (a screw, `crates/sweep/README.md` `[sweep.screw]`). An
+    extrude's depth and its slant are each kept in the form that its
+    author wrote ([recipe.forms]). Today each has one form: the depth is the signed
+    distance between the end planes along the profile's normal, and the
+    slant is two slides, how far the far end stands sideways along each of
+    the profile's axes, both `0` for a straight extrude (*Not yet*:
+    `work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`).
+    Drawn on a `Frame` it may read traces in its plane ("Constructing a
+    coincidence"). Drawn on a face's chart it may also hold that face's
+    boundary loops as its own: such a loop stores names and no number, and
+    is the boundary as it is at each evaluation.
   - A **`Path`** is a planar open chain of line and arc legs whose
     numbers, like a profile's, are read only against each other, written
     in the PATHS steps with no closing step. A path sweep is the exact
@@ -2153,7 +2163,7 @@ swallowed.
   field tells two classes apart, that field is the cause, or the variant
   splits. `Limit` is row 1's, a precision limit no tolerance moves. *Not
   yet:* the code has neither the trait nor `Unbuilt`, and row-2 arms
-  stand `Limit` (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+  stand `Limit` (`work/standing/row-2-is-a-typed-standing-in-code.md`).
 - **Row 3's poison flows through values**, never through decisions
   ([scalars]).
 - **Rows 4 and 5 split on re-derivation, not on cost.** `unreachable!`
@@ -2274,6 +2284,8 @@ detail is its own README's or its crate docs' to say.
 | `mesh` / `stl` | Certified tessellation with source-`Face`/`Edge` back-references; STL export |
 | `step-export` / `step-import` | STEP (AP214) analytic-subset export, and its import as adoption ([import]) |
 | `quantity` | Typed quantities at the API boundary ([units]) |
+| `text-outlines` | A string in a font as outlines, by the published font readers, which it carries as files and runs in an interpreter ([variables.text]). It depends on no other crate here |
+| `font-readers` | The sources of those readers, and the call between them and the kernel (`font-readers/CALL.md`). A separate workspace on purpose, so no font library enters the kernel's graph |
 | `editor-core` | The headless document and parametric layer: the document as a value, typed edits, expressions, DAG evaluation, naming and selection, assemblies, distributions and the subdivision driver, checks. No rendering dependency |
 | `pncad` / `pncad-py` | The authoring façade, one crate to depend on (LIBRARY-DESIGN U1), and its Python bindings, which speak the document layer |
 | `viewer` | The interaction layer over `editor-core`, renderer-free and headless-tested; the application itself is behind the non-default `app` feature |
@@ -2532,6 +2544,8 @@ serde-free (`scripts/gates/kernel-serde-free.sh`).
 | Mesh refinement | `spade` | **Adopted** (`mesh`): constrained Delaunay and Ruppert refinement in UV; which triangles are outside is ours. Insertion is quadratic for nested near-cocircular loops |
 | Serialization | `serde`, `serde_json` | **Adopted**; its `float_roundtrip` feature is load-bearing |
 | Hashing | `sha2` | **Adopted** (`editor-core`) for content pins, which *are* version identity. The in-process FNV `ContentKey` is a separate, weaker vocabulary |
+| Text | `wasmi` | **Adopted** (`text-outlines`): interprets the font readers, with `portable-dispatch` and `deterministic`, so that it runs alike everywhere, a browser included |
+| Fonts | `harfrust`, `skrifa` | **Adopted** inside a font reader's file alone (`font-readers`), never in the kernel's graph |
 | OS randomness | `getrandom` | **Adopted** (`pncad`, and `viewer` on wasm32) for document ids, so `editor-core` stays deterministic |
 | GUI | `egui`, `eframe`, `egui-wgpu`, `winit`, `egui_tiles`, `bytemuck`, `rfd` | **Adopted** (`viewer`), all behind the non-default `app` feature |
 | Python bindings | `pyo3` | **Adopted** (`pncad-py`), optional, so a kernel build never links Python |

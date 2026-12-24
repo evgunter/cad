@@ -104,16 +104,7 @@ pub(crate) fn losses(
         .map(str::trim)
         .filter(|text| !text.is_empty())
         .map(|text| Loss::Text(text.to_owned()));
-    document
-        .into_iter()
-        .chain(
-            drafts
-                .held_profile()
-                .map(|said| Loss::Edits(said.to_owned())),
-        )
-        .chain(placing)
-        .chain(typed)
-        .collect()
+    document.into_iter().chain(placing).chain(typed).collect()
 }
 
 impl Loss {
@@ -217,29 +208,6 @@ mod tests {
             .expect("the field")
             .push_str("bracket");
         assert_eq!(held(asked), [Loss::Text("bracket".to_owned())]);
-    }
-
-    /// **Changes the profile editor holds are lost with it**, by the
-    /// profile's words.
-    #[test]
-    fn what_the_profile_editor_holds_would_be_lost() {
-        let tol = pncad::tolerance::witness();
-        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
-        let profile = doc
-            .ids()
-            .iter()
-            .copied()
-            .find(|&id| matches!(doc.node(id), Some(pncad::document::Node::Profile(_))))
-            .expect("the plate is drawn");
-        let mut drafts = Drafts::default();
-        let edit = drafts.profile_edit(&doc, profile).expect("held");
-        edit.remove_loop(0);
-        edit.changed();
-        let said = crate::nodes::spelled(&doc.spoken(profile));
-        assert_eq!(
-            losses(Kept::File, &drafts, &Tools::new(), &doc),
-            [Loss::Edits(said)]
-        );
     }
 
     /// **The document's own standing** comes first, and a blank text is

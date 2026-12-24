@@ -52,7 +52,7 @@ fn recharted(
             .unwrap();
         let mut image = EdgeDescriptionSpec::chart(body.get_face(other).unwrap().surface);
         if let EdgeDescriptionSpec::Chart { image: slot, .. } = &mut image {
-            *slot = body.pcurve(he).map(|row| row.pcurve().clone());
+            *slot = body.pcurve(he).map(|row| Box::new(row.pcurve().clone()));
         }
         spec.description = image;
     }
