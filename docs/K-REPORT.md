@@ -448,7 +448,7 @@ margin sources, exactly the pressure source Finding 4 anticipated:
   `bool_contact_*` names through `contfp`.
 - **10 `split_*`** (split reduction/classification/join):
   `split_bisector_side`, `split_edge_param_interior`,
-  `split_join_frame_arm`, `split_section_area`,
+  `split_join_frame_arm`, `split_section_area` (**since RETIRED**),
   `split_sector_{arm,coplanar,extent,reflex,straight}`,
   `split_vertex_side`.
 - **4 `point_in_loop_*`** (trilean containment, `laringmv`/F8 ray
