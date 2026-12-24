@@ -6167,7 +6167,7 @@ pub(super) fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         if certified_lo(t1 - t0) > 0.0 {
             Some((curve, t0, t1))
         } else {
-            let back = curve.reversed()?;
+            let back = curve.reversed();
             let (t0, t1) = window(&back)?;
             Some((back, t0, t1))
         }

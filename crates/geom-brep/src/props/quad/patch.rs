@@ -18,7 +18,7 @@ use super::cells::{
 };
 use super::net::{
     Collapse, GridSlice, PatchGrid, PatchNet, PatchRect, clipped_spans, grid_slice, grid_slice_at,
-    grid_vec, newton_cotes_weights, norm_hi, normal_partials, range_spans, widen,
+    newton_cotes_weights, norm, norm_hi, normal_partials, range_spans, widen,
 };
 use super::rational::rational_patch;
 use super::run::{
@@ -49,6 +49,7 @@ pub(super) fn patch_flux_exact(
     let (u0, u1, v0, v1) = rect;
     let (mu, mv) = (3 * kv_u.degree(), 3 * kv_v.degree());
     let (wu, wv) = (newton_cotes_weights(mu)?, newton_cotes_weights(mv)?);
+    let grids = [Some(s), su, sv];
     let mut flux = Interval::zero();
     for &(au, bu, mid_u) in &clipped_spans(kv_u, u0, u1) {
         let su_scale = pt(bu) - pt(au);
@@ -56,6 +57,11 @@ pub(super) fn patch_flux_exact(
         #[allow(clippy::cast_precision_loss)]
         let nodes_u: Vec<Interval> = (0..=mu)
             .map(|j| pt(au) + su_scale * (pt(j as f64) / pt(mu as f64)))
+            .collect();
+        // One u collapse per node column, read by every v span.
+        let columns: Vec<[GridSlice; 3]> = nodes_u
+            .iter()
+            .map(|t| grids.map(|g| grid_slice(g, Collapse::AtSpan { mid: mid_u, t })))
             .collect();
         for &(av, bv, mid_v) in &clipped_spans(kv_v, v0, v1) {
             let sv_scale = pt(bv) - pt(av);
@@ -65,21 +71,16 @@ pub(super) fn patch_flux_exact(
                 .collect();
             let scale = su_scale * sv_scale;
             let mut acc = Interval::zero();
-            for (nu_i, wu_i) in nodes_u.iter().zip(&wu) {
-                let cu = Collapse::AtSpan {
-                    mid: mid_u,
-                    t: nu_i,
-                };
+            for (column, wu_i) in columns.iter().zip(&wu) {
                 let mut row = Interval::zero();
                 for (nv_j, wv_j) in nodes_v.iter().zip(&wv) {
                     let cv = Collapse::AtSpan {
                         mid: mid_v,
                         t: nv_j,
                     };
-                    let fm = dot(
-                        &s.vec(cu, cv),
-                        &cross(&grid_vec(su, cu, cv), &grid_vec(sv, cu, cv)),
-                    );
+                    let [p, pu, pv] =
+                        core::array::from_fn(|k| grid_slice_at(grids[k], column[k].as_ref(), cv));
+                    let fm = dot(&p, &cross(&pu, &pv));
                     row = row + *wv_j * fm;
                 }
                 acc = acc + *wu_i * row;
@@ -401,46 +402,63 @@ fn nurbs_patch<T: Decide, R>(
     // ([`CellsRun::area`]): a walk refining some cells keeps the area its
     // first reading read.
     let area_of = || {
-        let mut column: Option<(f64, [GridSlice; 7])> = None;
+        // A hull read off a net is span-granular ([`range_hull`]): over a
+        // cell it is the hull over the span rectangle holding it. So the
+        // pads and the hull of `g` are read once a span rectangle.
+        let (ends_u, ends_v) = (
+            knot_aligned_cuts(u0, u1, 1, knots_u),
+            knot_aligned_cuts(v0, v1, 1, knots_v),
+        );
+        let hulls: Vec<(f64, f64, Interval)> = ends_u
+            .windows(2)
+            .flat_map(|u| {
+                let ou = Collapse::Over(cut_window(u[0], u[1]));
+                let sl = area_grids.map(|g| grid_slice(g, ou));
+                ends_v
+                    .windows(2)
+                    .map(|v| {
+                        let ov = Collapse::Over(cut_window(v[0], v[1]));
+                        let [h_su, h_sv, h_suu, h_suv, h_svv] = core::array::from_fn(|k| {
+                            grid_slice_at(area_grids[k], sl[k].as_ref(), ov)
+                        });
+                        let (d_u, d_v) = normal_partials(&h_su, &h_sv, &h_suu, &h_suv, &h_svv);
+                        (norm_hi(d_u), norm_hi(d_v), norm(cross(&h_su, &h_sv)))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let mut column: Option<(f64, [GridSlice; 2])> = None;
+        let (mut iu, mut iv) = (0usize, 0usize);
         area_midpoint_taylor(
             rect,
             AREA_CELLS_PER_SPAN,
             boundary_defect,
             (knots_u, knots_v),
             |b| -> Result<AreaCell, PropsError> {
-                // One u collapse per column: the pass walks `u` outermost.
+                // One u collapse per column: the pass walks `u` outermost,
+                // and each column's cells `v` upward.
                 if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
-                    let (m, o) = (Collapse::At(b.umid), Collapse::Over(b.u));
+                    let m = Collapse::At(b.umid);
                     column = Some((
                         b.umid,
-                        [
-                            grid_slice(area_grids[0], m),
-                            grid_slice(area_grids[1], m),
-                            grid_slice(area_grids[0], o),
-                            grid_slice(area_grids[1], o),
-                            grid_slice(area_grids[2], o),
-                            grid_slice(area_grids[3], o),
-                            grid_slice(area_grids[4], o),
-                        ],
+                        [grid_slice(area_grids[0], m), grid_slice(area_grids[1], m)],
                     ));
+                    iv = 0;
                 }
                 let Some((_, sl)) = column.as_ref() else {
                     unreachable!("the column was just sliced")
                 };
-                let (m, o) = (Collapse::At(b.vmid), Collapse::Over(b.v));
-                let at = |k: usize, i: usize, v| grid_slice_at(area_grids[k], sl[i].as_ref(), v);
-                let cm = cross(&at(0, 0, m), &at(1, 1, m));
-                let (h_su, h_sv) = (at(0, 2, o), at(1, 3, o));
-                let (d_u, d_v) =
-                    normal_partials(&h_su, &h_sv, &at(2, 4, o), &at(3, 5, o), &at(4, 6, o));
+                let m = Collapse::At(b.vmid);
+                let [at_su, at_sv] =
+                    core::array::from_fn(|k| grid_slice_at(area_grids[k], sl[k].as_ref(), m));
+                advance_block(&mut iu, b.u.start(), &ends_u);
+                advance_block(&mut iv, b.v.start(), &ends_v);
+                let (g_u, g_v, g_hull) = hulls[iu * (ends_v.len() - 1) + iv];
                 Ok(AreaCell {
-                    g_mid: (cm[0].sqr() + cm[1].sqr() + cm[2].sqr()).sqrt(),
-                    g_u: norm_hi(d_u),
-                    g_v: norm_hi(d_v),
-                    g_hull: {
-                        let c = cross(&h_su, &h_sv);
-                        (c[0].sqr() + c[1].sqr() + c[2].sqr()).sqrt()
-                    },
+                    g_mid: norm(cross(&at_su, &at_sv)),
+                    g_u,
+                    g_v,
+                    g_hull,
                 })
             },
         )
@@ -578,7 +596,7 @@ fn nurbs_patch<T: Decide, R>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::super::net::RVec3;
+    use super::super::net::{RVec3, lines_collapsed_by};
     use super::*;
     use crate::props::quad::test_target::{CALIBRATING_FACE_WORK, met, patch, to_target};
 
@@ -674,6 +692,59 @@ mod tests {
             out.area.lo() - 1e-2 <= oracle_area && oracle_area <= out.area.hi() + 1e-2,
             "area {:?} vs oracle {oracle_area}",
             out.area
+        );
+    }
+
+    /// **A polynomial face costs its points, whatever net they are read
+    /// off**: a bicubic patch collapses at most twice the lines that its
+    /// rules' points read of a slice, a span rectangle. The flux rule is
+    /// read on eight spans, where one that collapsed the rows its node does
+    /// not lie over would pay for the whole net at each node. The area rule
+    /// is read on one, where one that read its hulls a cell and not a span
+    /// rectangle would pay three times over.
+    #[test]
+    fn a_polynomial_faces_work_is_its_points_whatever_the_net() {
+        let kv = |spans: usize| {
+            let mut knots = vec![0.0; 3];
+            knots.extend((0..=spans).map(|k| k as f64 / spans as f64));
+            knots.extend([1.0; 3]);
+            KnotVector::clamped(knots, 3).unwrap()
+        };
+        let points: Vec<RVec3> = (0..11 * 4)
+            .map(|k| {
+                let (x, y) = ((k / 4) as f64, (k % 4) as f64);
+                [pt(x), pt(y), pt((x * y).sin())]
+            })
+            .collect();
+        let rect = (0.0, 1.0, 0.0, 1.0);
+        // Three channels of `S`, `S_u` and `S_v` at each node, and of the
+        // last two at each midpoint.
+        let at_nodes = 10 * 10 * 9;
+        let at_midpoints = AREA_CELLS_PER_SPAN * AREA_CELLS_PER_SPAN * 6;
+
+        let (long, one) = (kv(8), kv(1));
+        let s = PatchGrid::base(&patch(&long, &one, &points, &[1.0; 44]).positions());
+        let (su, sv) = (s.deriv_u(), s.deriv_v());
+        let flux = lines_collapsed_by(|| {
+            let flux = patch_flux_exact(&s, su.as_ref(), sv.as_ref(), &long, &one, rect);
+            assert!(flux.is_some_and(|f| f.is_certified()));
+        });
+        assert!(
+            (8 * at_nodes..=16 * at_nodes).contains(&flux),
+            "the flux of eight spans read {flux} lines"
+        );
+
+        let band = Band::linear(Tol::witness()).unwrap();
+        let net = patch(&one, &one, &points[..16], &[1.0; 16]);
+        let face = lines_collapsed_by(|| {
+            let rounds = CellRounds::Every(0);
+            let face = nurbs_patch_face_cells::<f64>(&net, rect, 4.0, 0.0, band, rounds);
+            assert!(face.unwrap().area.unwrap().is_certified());
+        });
+        let read = at_nodes + at_midpoints;
+        assert!(
+            (read..=2 * read).contains(&face),
+            "a face of one span read {face} lines"
         );
     }
 
