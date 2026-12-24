@@ -1,6 +1,6 @@
 # Review brief: PR 10241, a reached cap is a refusal of its own, with one work factor
 
-- **The PR:** 10241, branch `scalar/a-reached-cap-is-a-class-of-its-own`, FROZEN HEAD `@@HEAD@@`. Diff: `git diff @@BASE@@...@@HEAD@@`; compare with main at `@@BASE@@`. The PR body is the author's account, and what it says ran is a claim.
+- **The PR:** 10241, branch `scalar/a-reached-cap-is-a-class-of-its-own`, FROZEN HEAD `3f5c0b52547d46fb601bfe4384b9ecf18ebaf3fd`. Diff: `git diff 76b0517c73e...3f5c0b52547d46fb601bfe4384b9ecf18ebaf3fd`; compare with main at `76b0517c73e`. The PR body is the author's account, and what it says ran is a claim. The author's full suites on this head run beside you, and nothing is pushed to the branch while you read.
 - **Unit row:** `work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md` (on the branch): "The design (2026-12-23)", and "Unit 1 (built 2026-12-23)". This is unit 1 of eight.
 - **Implementer brief**, on `scalar/briefs`: `a-reached-cap-is-a-class-of-its-own.md`.
 - **Tier:** DUAL, letter M, and you are its **second reviewer**: a first one read `c4c5e6ae6b4`, and its findings are repaired on your head. Review the whole unit as if nobody had, and not only the repairs. Form your own view of the claims below first, and read "Repairs to confirm" after that. The class and the argument that every public door now takes are what seven later units build on, so a wrong shape is dear.
