@@ -4,7 +4,12 @@
 //! judges where a copy stands by the planes, edges and points of the
 //! two bodies.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::result_large_err
+)]
 
 use crate::fixture::{self, ang, len};
 use editor_core::eval::bound_pose;

@@ -1747,9 +1747,9 @@ built in the target space defines and that does not read this placement.
 - **A mate places and never checks**, and holds no number of its own. A
   standoff along a plane's normal is a construction on the target.
 - **A plane, axis, pivot or direction mate holds its sense**, same or
-  opposed, so there is one place to say it: a side flipped an odd number of times
-  in this document is refused, naming the variable and the sense to
-  write. A flip inside a copied source is that pose's own. A point mate
+  opposed, so there is one place to say it: a side flipped an odd number
+  of times in this document is refused, naming the variable and the sense
+  to write. A flip inside a copied source is that pose's own. A point mate
   has no sense to hold, and a frame turned over is a `Flip`, which is
   another pose. (A flag's `Flip` keeps its side: the half-turn about the
   line in its plane perpendicular to its own.)

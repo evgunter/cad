@@ -329,7 +329,8 @@ impl<T: Real> PoseSymmetry<T> for PoseValue<T> {
 /// The distance of `p` from a pose: SIGNED along a plane's, a flag's or
 /// a frame's normal (unit by construction, so the dot product is already
 /// a length), UNSIGNED to an axis or a point. A flag and a frame answer
-/// as the plane they lie in, a pivot as its point. `None` for a direction, which has no position.
+/// as the plane they lie in, a pivot as its point. `None` for a
+/// direction, which has no position.
 ///
 /// Arithmetic only: deciding what the distance means is
 /// [`pose_distance_sign`]'s.
@@ -453,9 +454,9 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
         vertex: R,
     },
     /// **A pose slid** along a direction by a length: a point, an axis,
-    /// a plane, a pivot, a flag or a frame moved, its kind kept. A direction has no
-    /// position to slide, so its slide is no variant. A chain is
-    /// nesting, in the order the author wrote it.
+    /// a plane, a pivot, a flag or a frame moved, its kind kept. A
+    /// direction has no position to slide, so its slide is no variant. A
+    /// chain is nesting, in the order the author wrote it.
     Slide {
         /// The pose slid.
         pose: RoleRead<R>,
@@ -496,9 +497,8 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
     /// **The opposite sense** of a direction, axis, plane, pivot, flag
     /// or frame (a frame turned a half-turn about its `x`, a flag about
     /// the line in its plane perpendicular to its own, so its side is
-    /// kept). A flip of a flip is the
-    /// pose itself: the edit door normalises one whose inner flip reads
-    /// plainly to that pose, and refuses one whose inner flip reads
+    /// kept). A flip of a flip is the pose itself: the edit door
+    /// normalises one whose inner flip reads plainly to that pose, and refuses one whose inner flip reads
     /// through a role (the pose read through the role is the one
     /// spelling), so a document never stores one
     /// ([`PoseFault::DoubleFlip`] at the load door).
@@ -780,10 +780,11 @@ impl<R> RoleRead<R> {
     /// (D10 `[placement.mates]`): read plainly, or through a plane's
     /// normal, an axis's direction or a pivot's axis, a flip reverses
     /// the pose. A flag's flip keeps its side, so it reverses its plane
-    /// and its line. A frame's flip is a half-turn about its own x, so it reverses the
-    /// frame's y and z axes and its xy and zx planes, and keeps its x
-    /// axis and yz plane. `None` for a frame's origin or a pivot's
-    /// point, a point with no sense. The one rule [`crate::mate::flipped`], a sensed mate's side
+    /// and its line. A frame's flip is a half-turn about its own x, so it
+    /// reverses the frame's y and z axes and its xy and zx planes, and
+    /// keeps its x axis and yz plane. `None` for a frame's origin or a
+    /// pivot's point, a point with no sense. The one rule
+    /// [`crate::mate::flipped`], a sensed mate's side
     /// ([`crate::mate::reversed_side`]) and the mate's equated poses read.
     #[must_use]
     pub fn flip_reverses(&self) -> Option<bool> {
