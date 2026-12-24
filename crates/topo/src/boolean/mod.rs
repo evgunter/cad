@@ -414,6 +414,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::SplineCompositeBracket | R::NurbsFoot => None,
         };
     }
+    if predicate == VertexGlueRead::NodeCapsParallel.erased() {
+        return Some(Coincide::Sectors.subject());
+    }
     if predicate == geom_brep::CarrierEqRead::CylAxisParallel.erased() {
         return Some(refusal_routes::CYLINDER_AXES_PARALLEL);
     }
@@ -708,7 +711,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::rows::SlitRead as R;
         return Some(match read {
-            R::RiderOnCurved => Coincide::EdgeOnCurvedFace.subject(),
+            R::RiderOnCurved
+            | R::RiderSpiricOffAxis
+            | R::RiderSpiricTwoOvals
+            | R::RiderSpiricTwoOvalsFloor => Coincide::EdgeOnCurvedFace.subject(),
             R::RiderWallSide | R::RiderWallBendAcross | R::RiderWallCoplanar => {
                 Coincide::Sectors.subject()
             }
@@ -10978,7 +10984,7 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 
 /// The ruling's table's routing of a shared rim, or the escalation that
 /// stopped it ([`crate::rim_wedge::classify_shared_rim`]).
-type RimRead = Result<crate::rim_wedge::RimRouting, Indeterminate>;
+type RimRead = Result<crate::rim_wedge::RimRouting, geom_brep::WedgeEscalation>;
 
 /// **The routing of the rim `fa` and `fb` share**, read once for the glue
 /// door's junction, its nested touch and its routing after a touch: the
@@ -11099,7 +11105,9 @@ fn route_rim<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), TangencyFailure> {
     use TangencyFailure::{Refused, Unrouted};
-    let in_band = |diag| Refused(BooleanError::coincidence(Coincide::Rim, read, diag));
+    let in_band = |why: geom_brep::WedgeEscalation| {
+        Refused(BooleanError::coincidence(Coincide::Rim, read, why.diag()))
+    };
     match routing.map_err(in_band)? {
         crate::rim_wedge::RimRouting::Seam => {
             match crate::rim_wedge::departures(
