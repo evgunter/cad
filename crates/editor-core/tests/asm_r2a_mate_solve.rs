@@ -909,19 +909,16 @@ fn row6h_the_constraint_door_refuses_a_head_naming_no_node() {
     );
 }
 
-/// A saved file is DATA: a constraint's face read naming an id past the
-/// mint counter is as corrupt as a declared pair naming one, and worse
-/// to let in — `Rebind`'s source door refuses a never-minted id, so the
-/// document would load unrepairable.
+/// A constraint's face read naming an id no mint of this document drew
+/// is a part's whose copy is gone, for all the document can say: it
+/// loads, and the placement refuses, for the pose that reads it.
 ///
-/// *Breaks if* the load door admits a name headed at a node no mint
-/// drew.
+/// *Breaks if* the load door refuses it, or the placement solves.
 #[test]
-fn row6i_the_load_check_refuses_a_mate_head_the_mint_never_minted() {
+fn row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded() {
     let (doc, ids, kit) = assembly("asm-r2a-mate-wire-id", 2);
     // The mate's `to` is a face of a body of THIS document, placed in
-    // the world: a part's name, read in an instance's copy, is spelled
-    // in the part's ids, which no mint of this document drew.
+    // the world, which no instance's copy brings a name in to.
     let (doc, profile) = on_frame(
         doc,
         [0.0, 0.0, 0.0],
@@ -971,12 +968,13 @@ fn row6i_the_load_check_refuses_a_mate_head_the_mint_never_minted() {
         };
         head["node"] = serde_json::json!(RecipeNodeId::new(0, 99).0);
     });
-    match load(&corrupt, Tol::witness()) {
-        Err(editor_core::PersistError::Snapshot(editor_core::SnapshotError::NodeNotMinted {
-            id,
-        })) => assert_eq!(id.id(), RecipeNodeId::new(0, 99)),
-        other => panic!("expected NodeNotMinted, got {other:?}"),
-    }
+    let doc = load(&corrupt, Tol::witness()).expect("it loads");
+    let run = fixture::run(&doc, &kit.opts());
+    let error = run.node_error(ids[1]).expect("the placement refuses");
+    assert!(
+        error.to_string().contains("`to` pose did not evaluate"),
+        "{error}"
+    );
 }
 
 /// The name-level edit door (`apply_with_names`, PR 3's R6 obligation)

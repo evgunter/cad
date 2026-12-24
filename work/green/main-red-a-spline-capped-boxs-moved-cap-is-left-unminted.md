@@ -2,8 +2,9 @@
 id: main-red-a-spline-capped-boxs-moved-cap-is-left-unminted
 kind: issue
 title: Main red: shell_general_door's spline-capped box leaves its moved cap's pcurves unminted at 1e-9
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-24
 ---
 
 
@@ -36,3 +37,7 @@ its name does not run it.
 
 The row is green on main, or re-pinned with the reason the cap's rows
 are unminted.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The same test's twin, `main-red-a-spline-capped-boxs-chart-move-refuses-pcurve-unminted`, closed with its fix named (PR 9052). `a_spline_capped_box_moves_every_chart_onto_its_closed_form` stands unpinned today.

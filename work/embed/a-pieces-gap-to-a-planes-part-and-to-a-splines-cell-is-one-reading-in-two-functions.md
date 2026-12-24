@@ -5,6 +5,7 @@ title: A piece's gap to a plane face's part and to a spline face's cell is one r
 status: open
 opened: 2026-12-23
 priority: P3
+cost: E
 ---
 
 Both read a piece of a part against a cell of the other face as the gap

@@ -2,8 +2,9 @@
 id: a-rest-contacts-volume-backstop-decides-its-equality-by-rounding
 kind: issue
 title: A rest contact's volume backstop decides its equality case by rounding
-status: open
+status: closed
 opened: 2026-10-18
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -22,3 +23,7 @@ PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle,
 - Apart (`REVALUE_APART=1`): `compared 4311, moved 3001`; the builds part early, on `segment_gap` sign flips at decisions 32 and 33 (`−7.1e-15 → −2.96e-7`, `−1.2e-14 → −2.96e-7`), with `side_at_infinity_{edge,vertex,winding}` laundered — not the backstop.
 
 So `face_sketch` can come back as an in-step row; under the apart move it parts for another reason, which this row now holds.
+
+## Closed (2026-12-24, tracker clean-up): merged into `under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane`
+
+The volume backstop this row is about was deleted by PR 5842. What was left, `face_sketch` parting under the apart move at `segment_gap` margins that are zero up to rounding, is the survivor's question.

@@ -25,7 +25,7 @@ separately:
 | `crates/geom-brep/src/implicit.rs` `conic_cone_harmonics` (`cc`, `ss`) | trigonometric harmonics along a conic, at `T` | the circle-carrier door |
 | `crates/geom-brep/src/implicit.rs`, its reach charge (`cc * radial_reach…`) | scalar bound at `T` | the same door's charge |
 | `crates/geom-brep/src/carrier_resolution.rs`, the cone arm (`dd.sub(&hh).mul(&cc).sub(&hh.mul(&ss))`) | exact rationals `Q` | the carrier's resolution |
-| `crates/geom-core/src/spline/compose.rs` `CanonicalSurface::Cone { cos2, sin2 }` | composite of a carrier net | limb 2 |
+| `crates/geom-core/src/canonical_form.rs` `CanonicalSurface::Cone { cos2, sin2 }` | a polynomial along a carrier, in the reader's basis (`Along`) | limb 2, the ring walk, the patch composite, a spline wall's hull, an edge's end |
 | `crates/geom-brep/src/curve_face/composite.rs` `framed_form` | builds that composite's coefficients | the curve × face door |
 | `crates/geom-brep/src/props/curved.rs` (`cos2`, `sin2`, the bilinear `m`) | polar form at `T` | measures |
 

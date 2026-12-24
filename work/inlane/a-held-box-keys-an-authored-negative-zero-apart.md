@@ -4,6 +4,8 @@ kind: issue
 title: A held (Fixed) box binds an authored -0.0 as +0.0, so a slot reading it keys differently from the unboxed build
 status: open
 opened: 2026-10-18
+priority: P4
+cost: E
 ---
 
 
@@ -33,3 +35,5 @@ bits as the unboxed build does, or the declaration doors write no
 signed zero (as `mate::pin::written` does), or the key feeds a slot's
 zero unsigned. Whichever is chosen, `m10_4_seed` gains a row over a
 document holding an authored `-0.0`.
+
+**2026-12-24 (tracker clean-up):** Banded: it costs a cache miss and no wrong value.

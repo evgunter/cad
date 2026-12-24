@@ -3,7 +3,7 @@ id: the-trimmed-cylinder-arm-chords-its-boundary-to-no-lattice
 kind: issue
 title: The trimmed cylinder arm is the one lattice the chord rule does not size a boundary against: its boundary chords at its target alone
 status: open
-priority: P2
+priority: P3
 cost: M
 opened: 2026-11-14
 ---
@@ -57,3 +57,5 @@ that cause named. A tighter azimuth bound for the projected image
 (`|C′_xy|/ρ_min`) belongs with that change.
 
 - 2026-11-23 — **The trimmed cylinder arm lays no lattice now** (PR 7526, `chart_table::AnalyticRow::lattice_rows`), so the lattice this item measures the boundary against is gone: there is no `r·h_u` row and no lattice step for a boundary chord to span. What a `Projected` image's chord spanning several columns does now is put a triangle on the face's boundary points whose span round the axis the target does not bound; the certificate reads it, and one it refuses gets the lane's correction (a point inside it, the face triangulated again). Whether the chord rule should hold such an image to a column at all is this item's question still, read against the boundary-point triangulation rather than a lattice.
+
+2026-12-24 (tracker clean-up): P2 to P3. The arm lays no lattice (above), so nothing is chorded coarser than a lattice beside it; a triangle past δ is corrected or refused typed. What is left is a sizing question with no measured cost.

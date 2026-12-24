@@ -15,6 +15,6 @@ The document's sweep gains the screw as a form of its motion
 sign is the hand, turns, and the stance. The form is kept as written, edits
 replay, and the refusals are typed. It writes a thread by hand, and a
 square-wire spring whose wire keeps a face to the axis, which closes
-CARVEREST's `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`.
+LOFTMATCH's `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`.
 
 **Review: single, full; letter M.**

@@ -13,6 +13,7 @@ change when the rule does.
 |---|---|---|
 | `reviewer-style-lane.md` | reviewers, alongside the claims to falsify | `docs/REVIEW-STYLE-DISPATCH.md` |
 | `implementer-discipline.md` | every implementer lane | `memories/orchestration-model.md` |
+| `ci-and-merging.md` | whoever verifies or merges a change: every implementer lane, by `implementer-discipline.md` §2, and every orchestrator | `memories/orchestration-model.md` |
 | `designer.md` | the Opus and Fable designers who weigh a design fork before it goes to Ev | `memories/orchestration-model.md`, `docs/DESIGN-FORK-PROTOCOL.md` |
 | `ev-pr.md` | whoever writes an `[ev]` PR, the orchestrator included; designers keep it in mind | "Asking Ev" in `CLAUDE.md` |
 

@@ -566,7 +566,7 @@ pub enum RestVerdict {
 /// that must act on which reading ruled the record out (a viewer drawing
 /// the tangent line for a tangent ruling and both faces for a `Rest`
 /// one); the carry is
-/// `work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md`.
+/// `work/bind/payload-rungs-behind-struct-payloads.md`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // The variant roster the sample-coverage row reads (test builds only).
 #[cfg_attr(

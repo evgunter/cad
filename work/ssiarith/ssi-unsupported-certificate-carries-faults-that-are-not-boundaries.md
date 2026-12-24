@@ -5,6 +5,7 @@ title: geom-brep: SsiError::UnsupportedCertificate is raised for kernel faults a
 status: open
 priority: P3
 opened: 2026-10-02
+cost: M
 ---
 
 (SSI implementer, from the PR "SSI: every SsiError arm ends in the

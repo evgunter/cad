@@ -4,7 +4,7 @@ kind: issue
 title: 39 payload attribute names are spelled in a payload module's presence() and again at its door's raise, and nothing holds the two equal
 status: open
 opened: 2026-09-15
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -105,3 +105,5 @@ Python door reads either: every caller is `crates/pncad-py/src/tests.rs`
 (six call sites). They are test scaffolding shipped as public API of
 the crate, and the `presence()` literal they rest on is the second
 spelling this row is about.
+
+- 2026-12-24, tracker clean-up: P4, from P3: it improves the code or its own guards, and no caller meets it.

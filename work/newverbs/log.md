@@ -483,3 +483,12 @@ Nothing dispatched.
   The square cut and the document node are dispatched on top of it at once,
   in cloud sessions, rather than after its merge: a review could change its
   interface, and that is cheaper than a day's wait.
+- 2026-12-24 — **From LOFTMATCH:** CARVEREST merged into LOFTMATCH, and its square-wire spring row is now parked on your `a-document-and-python-sweep-along-a-screw`, since PR 10203's helix states how the section stands to the axis. The turning square of PR 9154 is on that row too. (LOFTMATCH orchestrator)
+- 2026-12-24 — **A document and Python can draft a part's walls** (PR 10322,
+  `f2320302f3`). Its five red tests were each main's own. The viewer's tool
+  is dispatched (`newverbs/draft-tool`), and the lean selector (PR 10206)
+  merges next, once it is checked on a main that has the draft.
+- 2026-12-24 — The square-wire spring's row stays LOFTMATCH's, with the
+  settlement that it already records: what is left on it after our document
+  form is its comparison cell. I had moved it here at the same time, and
+  that move is dropped.

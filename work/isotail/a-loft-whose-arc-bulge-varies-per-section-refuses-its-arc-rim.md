@@ -2,8 +2,9 @@
 id: a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim
 kind: issue
 title: A loft whose arc bulge differs per section refuses its arc-wall cap rim at the arc-rim pick
-status: open
+status: closed
 opened: 2026-10-23
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -101,3 +102,7 @@ states (`ends`). At v-degree 2 with bulges `tan(π/8)`, `tan 50°` and
 integrated volume (2.1e-5 relative at δ 2e-3). Pinned by
 `sweep::all degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`.
 Every case this row names now builds.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The last section above records that every case this row names builds. `crates/sweep/tests/degree1_loft_slabs.rs` pins it: `an_interior_arc_refined_by_its_neighbours_lofts` and `an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`.

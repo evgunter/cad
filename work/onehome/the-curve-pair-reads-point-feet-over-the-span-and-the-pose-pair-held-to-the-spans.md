@@ -2,8 +2,9 @@
 id: the-curve-pair-reads-point-feet-over-the-span-and-the-pose-pair-held-to-the-spans
 kind: unit
 title: Fork 275 steps 3b and 3c: point questions read their foot over the span, the sampled search retires, and the pose's polished pair is read as a pair held to the spans
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 ---
 
 
@@ -34,3 +35,7 @@ Fork 275's build order (PR 7025, decided; C5 in `crates/geom-brep/README.md`) af
 **Ruling** (orchestrator, 2026-11-17): (p2), the option that conforms to C5. (p1), polishing on the whole carriers and narrowing by `past_by`, would revise ratified text to fit the code and answers a wider question than the edges' closest pair. (p3), two polishes, is out.
 
 **Stop conditions.** Stop and report where (p2) needs a decision C5 does not answer (for instance where region ∩ spans is not one connected piece, so the one-sided window's premise fails), or where the probe or the pose oracle shows holding costs verdicts. Either would make (p1) a real `[ev]` question, to be asked with the numbers.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Both steps are on main. 3b: `SPLINE_SAMPLES` and `spline_starts` are gone, and a point's foot is held to the span. 3c: the pose's closest pair is polished held to the spans and read with nothing past them (`WindowSpans::Held`, `Found::read_posed`; `curve_pair/pose.rs`, "Held to the spans").

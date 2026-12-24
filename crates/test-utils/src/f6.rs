@@ -2,8 +2,7 @@
 //! its own `Debug` dump** (the ratified `Display` contract, #1111).
 //!
 //! The predicate lives here, once, so that a clause added to F6 reaches
-//! every suite that asserts it rather than one of N copies
-//! (`work/view/f6-display-predicate-is-spelled-three-times-with-no-home`).
+//! every suite that asserts it rather than one of N copies.
 //!
 //! The variant identifier is read off the VALUE
 //! ([`variant_identifier`]), so it cannot fall behind a rename. The

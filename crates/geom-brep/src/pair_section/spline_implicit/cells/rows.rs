@@ -67,7 +67,9 @@ fn rects(arcs: &[Listed<'_>]) -> Vec<crate::ssi::exhaust::UvRect> {
 
 /// The arc's component, carried.
 fn carried(arc: &Listed<'_>, b: &SsiBranch) -> CarriedComponent<f64> {
-    cells(arc).carried(b, open()).expect("the arc carries")
+    cells(arc)
+        .carried(b, open(), true)
+        .expect("the arc carries")
 }
 
 /// Asserts the chart probe proves each hand-built branch's tube at the
@@ -133,12 +135,10 @@ fn hand_built(
     nodes: [Option<(f64, f64)>; 2],
     hull_sup: f64,
 ) -> SsiBranch {
-    SsiBranch {
-        witness: carrier.eval(0.5),
-        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(carrier)),
-        params: (0.0, 1.0),
-        end: crate::ssi::BranchEnd::Closed,
-        certificate: crate::ssi::certify::SsiCertificate {
+    SsiBranch::stand_in(
+        carrier,
+        pcurve,
+        crate::ssi::certify::SsiCertificate {
             samples: 0,
             on_locus_max: 0.0,
             hull_sup,
@@ -152,10 +152,8 @@ fn hand_built(
             tube_transversality: 1.0,
             tube_boxes: 1,
         },
-        pcurve_a: None,
-        pcurve_b: Some(pcurve),
-        march_tol: 1e-9,
-    }
+        0.5,
+    )
 }
 
 /// A straight hand-built branch on the flat wall from `(0, y)` to
@@ -693,7 +691,7 @@ fn a_window_that_holds_no_cell_is_a_desync() {
     let arc = Enclosure::first(&b, &net, partner, [None, None], band()).expect("the tube reads");
     assert!(arc.cells.is_empty(), "the rod's form clears every cell");
     assert!(
-        matches!(arc.carried(&b, open()), Err(CarryError::Desync(_))),
+        matches!(arc.carried(&b, open(), true), Err(CarryError::Desync(_))),
         "an arc with a window of no cells is a desync"
     );
 }
@@ -836,9 +834,9 @@ fn each_reader_lays_a_certificate_laid_per_span_per_span() {
         pad_v,
         layout: ChartLayout::Spans,
         ..
-    } = b.certificate.tube
+    } = b.certificate().tube
     else {
-        panic!("the certificate records spans: {:?}", b.certificate.tube)
+        panic!("the certificate records spans: {:?}", b.certificate().tube)
     };
     let pcurve = b.pcurve_b.as_ref().unwrap();
     let laid = |nodes, layout| {
@@ -862,7 +860,7 @@ fn each_reader_lays_a_certificate_laid_per_span_per_span() {
         "the cells read the chain per span"
     );
     let (_, window) = super::super::witness_window(&b).expect("a window holds the middle");
-    let mid = geom::mid_param(b.params.0, b.params.1);
+    let mid = geom::mid_param(b.params().0, b.params().1);
     let held = spans
         .iter()
         .find(|w| w.ends.0 <= mid && mid <= w.ends.1)
@@ -877,9 +875,11 @@ fn each_reader_lays_a_certificate_laid_per_span_per_span() {
     let mut noded = b.clone();
     noded.pcurve_b = Some(pose.pcurve_merging_last(30));
     let h = 4e-3;
-    if let SsiTube::Chart { nodes, .. } = &mut noded.certificate.tube {
+    let mut limbs = *noded.certificate();
+    if let SsiTube::Chart { nodes, .. } = &mut limbs.tube {
         *nodes = [None, Some((h, h))];
     }
+    noded.relimb(limbs);
     let before = |layout| {
         let ws = crate::ssi::certify::chart_tube(
             noded.pcurve_b.as_ref().unwrap(),

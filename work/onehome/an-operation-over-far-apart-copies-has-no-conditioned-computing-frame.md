@@ -52,3 +52,13 @@ Under PR 7099's interim rule at `439110eb7` (the nearest frame the operands shar
 This goes to designers, then to Ev. It does not block PR 7099 (stage 1 of the operand-coordinates work), which ships main's frame rule with this over-refusal pinned.
 
 **Evidence from OFFER (`offer/the-box-refusal-leads-to-the-placement`).** A node over copies (the `⊔`, a distribute's assembly, the Boolean fold and the subtract) now refuses this case as `NodeErrorKind::PastSessionBox { stood: StoodBy::ComputingFrame { .. } }`, whose words say the copies are too far apart to combine and do not say "nearer the origin". The product's gather does not: `product::gather_sources` (`crates/editor-core/src/product.rs`) still raises `GraftIn::Moved` as `ProductError::ProductInvalid`, whose sentence is the box finding's own and ends in topo's `SESSION_BOX` recourse, "place the geometry nearer the origin", false here (`product_finishes_once::a_product_over_copies_past_the_box_apart_refuses_as_its_aggregate`). `ProductError` has no arm naming the computing frame; whatever this row decides, the product's refusal needs the same words.
+
+## Merged from `a-gathers-box-ask-reads-each-image-in-its-computing-frame` (2026-12-24)
+
+The gathers' half is the table above. One more site has the shape: under
+`EvalOptions::computing_twist` only, `twisted`
+(`crates/editor-core/src/eval/wire.rs`) moves a construction's body by
+its node's twist and asks the session box of the image there, not of
+where the body stands in its space, so a body inside the box can refuse
+under a twist that carries it out. The twist is a test lever that should
+change no verdict.

@@ -5,6 +5,7 @@ title: ConicPoly::extent_rounded's wide-window misjudge charge is pinned by no r
 status: open
 opened: 2026-12-14
 priority: P3
+cost: E
 ---
 
 

@@ -394,7 +394,7 @@ fn grid_a_census_of_the_reports_that_changed() {
     assert_eq!(hits, 19, "every changed authoring is visited");
     // At an ε row whose band holds some of the grid's overruns, those
     // anchor fits are Zero or in band rather than refused.
-    // At 1e-12 the half-turn class takes some as well.
+    // At the least ε the half-turn class takes some as well.
     let (inside_in, inside_out, _) = crate::common::grid_a_overruns_inside_the_band();
     let (half_in, half_out, _) = crate::common::grid_a_half_turn();
     assert_eq!(

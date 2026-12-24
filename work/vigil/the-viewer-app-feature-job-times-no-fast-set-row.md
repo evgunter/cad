@@ -2,8 +2,9 @@
 id: the-viewer-app-feature-job-times-no-fast-set-row
 kind: issue
 title: The viewer app-feature job runs its fast set untimed, so the 0.25 s and 1 s bars are unenforced for every app-gated row
-status: open
+status: closed
 opened: 2026-12-04
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -23,3 +24,7 @@ Witness: the passing app-feature job of PR 8180's run 47291496734 (job 144901470
 These are parallel readings, so the re-run alone that the check makes would decide which ones really break a bar.
 
 The fix is to time this step the way the test job times its own pass: write the run's JUnit or libtest JSON and hand it to `check-fast-set-times.py` with this job's scope. Then re-home whatever reads over the bar. Related: GREEN's `the-slow-set-name-check-cannot-see-app-feature-tests` (the name half, since fixed by the listing step beside it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `viewer-app-feature-tests-are-timed-by-no-fast-set-check`
+
+The same finding, filed twice. The slow tests it names are carried there.

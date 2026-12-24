@@ -4,6 +4,8 @@ kind: issue
 title: The walk and the replay each refuse a step's order, from two copies of the pen's state
 status: open
 opened: 2026-12-06
+cost: H
+priority: P1
 ---
 
 
@@ -23,3 +25,5 @@ Found in the review of PR 8671 (the replay fills the walk's schedule). There are
 
 ## What would fix it
 The replay takes the walk's verdict as its order refusal, filed at the walk's step with the replay's values for the message, and stops asking the predicates itself. The pen keeps only what the walk cannot know: the run out's sign and the points. Until then, a change to an order predicate's input has to be made in both places.
+
+**2026-12-24, tracker clean-up.** Banded P1, cost H: two implementations of one check.
