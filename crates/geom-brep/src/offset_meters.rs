@@ -2063,7 +2063,9 @@ mod tests {
                         "{name}, {weights:?}, tangent {tangent}, {:?} x {:?}",
                         cell.u, cell.v
                     );
-                    let bend = cell_bend(cell).unwrap_or_else(|| panic!("{what}: no bend"));
+                    let bend = cell_bend(cell);
+                    assert!(bend.is_some(), "{what}: no bend");
+                    let bend = bend.unwrap();
                     let mut most = 0.0_f64;
                     let along = |(lo, hi): (f64, f64), f: f64| lo + (hi - lo) * f;
                     let shares = [0.001, 0.1, 0.5, 0.9, 0.999];
