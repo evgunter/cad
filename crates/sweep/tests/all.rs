@@ -82,6 +82,8 @@ mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
 mod a_boxed_fillets_joints_are_read_by_the_census;
+#[path = "a_boxed_loft_records_alike_at_every_scalar.rs"]
+mod a_boxed_loft_records_alike_at_every_scalar;
 #[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
 mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
@@ -198,6 +200,8 @@ mod a_lofts_arc_junction_is_one_row_of_both_walls;
 mod a_lofts_chart_ends_read_as_placed;
 #[path = "a_lofts_finish_is_logged_alike_at_every_scalar.rs"]
 mod a_lofts_finish_is_logged_alike_at_every_scalar;
+#[path = "a_lofts_wall_clipped_or_cut_twice_has_a_volume.rs"]
+mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
@@ -212,6 +216,8 @@ mod a_mirrored_loft_placement_is_no_sketch_plane;
 mod a_move_through_a_neighbour_inverts_the_body;
 #[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
 mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
+#[path = "a_moved_cylinders_axis_is_decided_along_its_caps_normal.rs"]
+mod a_moved_cylinders_axis_is_decided_along_its_caps_normal;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
 #[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
@@ -304,6 +310,8 @@ mod a_ruling_through_a_box_corner_edge;
 mod a_seam_region_carrying_both_poles;
 #[path = "a_seam_region_covering_the_sphere_twice.rs"]
 mod a_seam_region_covering_the_sphere_twice;
+#[path = "a_section_a_few_eps_wide_is_cut.rs"]
+mod a_section_a_few_eps_wide_is_cut;
 #[path = "a_shallow_dome_holds_at_its_circle.rs"]
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
@@ -1685,8 +1693,8 @@ mod a_cut_loft_unites_again;
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
 mod a_cylinder_through_a_hole_tangent_to_its_wall;
-#[path = "a_frame_within_its_rounding_is_kept_and_one_beyond_it_refuses.rs"]
-mod a_frame_within_its_rounding_is_kept_and_one_beyond_it_refuses;
+#[path = "a_frame_within_its_rounding_is_admitted_and_one_beyond_it_refuses.rs"]
+mod a_frame_within_its_rounding_is_admitted_and_one_beyond_it_refuses;
 #[path = "a_mirrored_body_is_its_image.rs"]
 mod a_mirrored_body_is_its_image;
 #[path = "a_moved_body_keeps_its_verdict.rs"]
