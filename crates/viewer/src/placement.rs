@@ -4698,7 +4698,7 @@ impl PlacementEditor {
     }
 
     /// **Strike everything in the draft that reads `space`**, as one
-    /// change (`strike the N that read <space>`): each mate row struck
+    /// change (`remove the N that read <space>`): each mate row struck
     /// out, and each loaded value read off `space` struck so its freedom
     /// is measured afresh; the freed values are measured where the copy
     /// stands, as `remove` measures them.
