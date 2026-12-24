@@ -524,7 +524,7 @@ impl RimUnread {
 /// rim names the face's side only where the face ENDS there; an edge
 /// elsewhere on the same circle says nothing about the stretch where the
 /// two faces meet. So the rim is cut, by its angle, at every point where
-/// either face's membership can change ([`Round`]): the ends of each face's
+/// either face's membership can change ([`Places`]): the ends of each face's
 /// riding edges, each face's vertices on the rim, and each point
 /// where one of its other boundary edges crosses the rim. Between two
 /// consecutive cuts each face either contains the rim or does not,
@@ -716,7 +716,6 @@ fn of_pieces(
     for piece in read {
         match piece {
             Ok(piece) => seen.push(piece),
-            // question-mark: not-a-search — every piece is read, and only a fault stops here.
             Err(why) => open.keep_or_abort(why.standing(), why)?,
         }
     }
@@ -873,20 +872,16 @@ impl<T: Decide> Touch<T> {
             match stretch {
                 Stretch::Whole => inside.push(rides),
                 Stretch::Point(at) => {
-                    // question-mark: not-a-search — every stretch is read.
                     if is(at)? {
                         starts.push(rides);
                         point = true;
                     }
                 }
                 Stretch::Between(lo, hi) => {
-                    // question-mark: not-a-search — every stretch is read.
                     if is(lo.at)? {
                         starts.push(rides);
-                    // question-mark: not-a-search — every stretch is read.
                     } else if is(hi.at)? {
                         stops.push(rides);
-                    // question-mark: not-a-search — every stretch is read.
                     } else if !at_zero && before(lo.angle, angle)? && before(angle, hi.angle)? {
                         inside.push(rides);
                     }
@@ -1006,7 +1001,6 @@ impl<T: Decide> Places<T> {
         for i in 1..found.len() {
             let mut to = order.len();
             for (k, &j) in order.iter().enumerate().skip(1) {
-                // question-mark: not-a-search — a sort needs every comparison it makes.
                 if geom_core::k_stats::param_order(RimWedgeRead::CoverOrder, angles[i], angles[j])?
                     == geom_core::Sign::Negative
                 {
@@ -1053,7 +1047,7 @@ impl<T: Real> Places<T> {
     }
 
     /// The rim's point halfway along a piece.
-    fn midpoint(&self, piece: usize) -> Point3<T> {
+    fn halfway(&self, piece: usize) -> Point3<T> {
         let from = self.stops[piece].angle;
         let to = self
             .stops
@@ -1173,7 +1167,7 @@ impl Rides {
         Ok(match signs.next() {
             Some(sign) if signs.all(|other| other == sign) => Cover::Rides(sign),
             Some(_) => Cover::RidesBothWays,
-            None => match contains(face, places.midpoint(piece), band)? {
+            None => match contains(face, places.halfway(piece), band)? {
                 Some(inside) => Cover::Contains(inside),
                 None => Cover::Unread,
             },
@@ -1262,7 +1256,6 @@ fn reach_as<T: geom::StoresFoot>(
     let mut others = Vec::new();
     let mut own = None;
     for (he, curve) in face_boundary_arcs(body, face) {
-        // question-mark: not-a-search — reach reads every arc's traversal.
         if !rides(curve, rim, band)? {
             others.push(curve);
             continue;
@@ -1285,7 +1278,6 @@ fn reach_as<T: geom::StoresFoot>(
         let ends = [t0, t1].map(|t| curve.carrier().eval(t));
         let first = out.cuts.len();
         out.cuts.extend(ends);
-        // question-mark: not-a-search — reach reads every arc's traversal.
         let (from, to) = match curve_sense(curve, rim, band)? {
             geom_core::Sign::Negative => (first + 1, first),
             _ => (first, first + 1),
