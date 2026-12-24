@@ -390,8 +390,9 @@ fn carry(
 
 /// **A bracket of one foot's angle over the setbacks `d`**, from its angle
 /// `psi` at the least of them: `h` has its two signs at the bracket's ends
-/// at every setback, the bracket holds `psi`, and `h` rises over it. So it
-/// holds one foot at each setback, and the one that the last step ended on.
+/// at every setback, the bracket is made wider than `psi` about its middle,
+/// and `h` rises over it. So it holds one foot at each setback, and the one
+/// that the last step ended on.
 fn bracket(
     s: &Support,
     sheet: &Sheet,
@@ -415,7 +416,7 @@ fn bracket(
         let high = sheet.miss(s, Interval::point(c + half), d).0;
         let rises = least(sheet.miss(s, over, d).1) > 0.0;
         if greatest(low) < 0.0 && least(high) > 0.0 {
-            return (rises && within(psi - Interval::point(c), half)).then_some(over);
+            return rises.then_some(over);
         }
         if !rises {
             return None;

@@ -55,6 +55,14 @@
 //! such a ceiling on every ball inside it, and so is a singular point that
 //! lies past the first.
 //!
+//! **A stop just past the size asked for.** The growth goes on past that
+//! size by the band's escalation half-width and no farther, ten times the
+//! tolerance. A stop within that much is handed on with its margin, which
+//! the caller classifies as it does any length: in band it escalates, and
+//! within the tolerance it is a stop. A stop farther past than that refuses
+//! nothing, since a layer that it breaks is tried again thinner, and none
+//! has to reach from under the size asked for to the last.
+//!
 //! **A flat** fills the same strip by its setback, station by station, with
 //! its two feet for the ball's two contacts. It stops where a support
 //! reaches no farther from the edge, and where the two feet meet: a larger

@@ -275,6 +275,8 @@ fn joined(run: &Run, reached: &Reached, critical: &Critical, work: &mut Work) ->
         joints.min_by(|a, b| (a.2 - from).norm().total_cmp(&(b.2 - from).norm()))?;
     let laid = Laid::over(run, critical, to)?;
     // The path's own end, on the edge's stretch of the cell it is joined to.
+    // `to` is only a proposal, taken today from that very cell; one taken
+    // another way is held to the same here.
     let (x, rho) = laid.piece((1.0, 1.0))?;
     let station = cell.carries(x, rho)?;
     if least(station) <= first || greatest(station) >= last {
