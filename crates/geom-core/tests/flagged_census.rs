@@ -108,13 +108,14 @@ struct Door {
 /// The home's `pub` fns that take a row-like parameter and cite no
 /// ledger row: each must be one ([`home_doors`] refuses a stale entry).
 /// `new` is the mark sites' constructors (`QuerySite`, `TestSite`), whose
-/// `words` say what a site asks; `one_sided`, `prove_one_sided`, `step` and
-/// `supersede` take a site's `why`, an argument in words and no row.
-const NON_ROW_DOORS: [&str; 6] = [
+/// `words` say what a site asks; `one_sided`, `prove_one_sided`, `proved`,
+/// `step` and `supersede` take a site's `why`, an argument in words and no row.
+const NON_ROW_DOORS: [&str; 7] = [
     "one_sided",
     "identity_pass_set",
     "new",
     "prove_one_sided",
+    "proved",
     "step",
     "supersede",
 ];

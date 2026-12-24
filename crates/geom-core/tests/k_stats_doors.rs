@@ -34,7 +34,7 @@ use geom_core::Tol;
 use geom_core::k_stats::{
     Bracket, Escalation, Magnitude, OneSided, Recorded, Role, Verdict, Wanting, checking, decide,
     decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
-    decide_reported, gate_measured, one_sided, prove_one_sided, step,
+    decide_reported, gate_measured, one_sided, prove_one_sided, proved, step,
 };
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
@@ -230,6 +230,26 @@ fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
         "a row's own",
     ));
     assert!(point.undecided().is_some() && !point.may_settle());
+}
+
+/// **A question asked one way and then the other leaves the signs it was
+/// shown**, and no escalation where neither way is.
+#[test]
+fn a_question_of_two_ways_leaves_the_signs_shown() {
+    let run = |lo: f64, hi: f64| {
+        let bracket = Bracket::open();
+        let m = Margin::of(Interval::from_bounds(lo, hi));
+        let shown = proved(Asked::OneSided, m, "the other way is asked");
+        let left = bracket.finish();
+        assert!(left.escalations.is_empty());
+        (
+            shown,
+            left.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(run(1.0, 2.0), (true, vec![Sign::Positive]));
+    assert_eq!(run(-2.0, -1.0), (false, vec![Sign::Negative]));
+    assert_eq!(run(-1.0, 1.0), (false, Vec::new()));
 }
 
 /// **A step the answer does not rest on leaves neither channel**; one it

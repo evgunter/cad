@@ -73,9 +73,10 @@ about that walk, whatever door its test goes through:
 ## Closed (2026-12-24, PR 10499)
 
 A one-sided test records nothing (`k_stats::one_sided`,
-`prove_one_sided`), inside the reader door and outside it. `proved` is gone,
-and a settled `step` drops its verdicts with its escalations. Every listed
-site goes through them, and no `// reader_door:` marker is left at one.
+`prove_one_sided`), inside the reader door and outside it. `proved` is
+kept for a question asked one way and then the other, whose shown sign is
+its answer (a touch's parting, on main since). A settled `step` drops its
+verdicts with its escalations. Every listed site goes through these doors, and no `// reader_door:` marker is left at one.
 
 What the row did not foresee: "not shown" often ends in a refusal, and a
 refusal that leaves nothing claims to hold at every member of the box. So a

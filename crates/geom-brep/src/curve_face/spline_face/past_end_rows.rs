@@ -10,7 +10,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use geom::{Curve3, NurbsSurface};
+use geom::{Curve3, NurbsCurve3, NurbsSurface};
 use geom_core::k_stats::Wanting;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
@@ -227,4 +227,68 @@ fn a_box_past_an_end_settles_only_past_the_band_of_that_ends_point() {
         let undecided = what.starts_with("within the band");
         assert_eq!(wanting.undecided().is_some(), undecided, "{what}: {x:?}");
     }
+}
+
+/// **A span slower at its end than its pace misses no crossing there**
+/// ([`END_REACH`]): a cubic a hundredth as fast at its end as on the
+/// whole, crossing the patch from two thousand zeros inside that end to
+/// as many past it, either way along. A crossing decided inside the span
+/// is the one meeting or is refused, and one past the end is no meeting.
+#[test]
+fn a_crossing_at_a_slow_end_is_found_or_refused() {
+    let slow = Point3::new(0.5, 0.5, 0.0);
+    let step = Vec3::new(5e-4, 1.5e-4, 5e-4);
+    let net = [
+        Point3::new(0.1, 0.2, -0.4),
+        slow - step,
+        slow,
+        slow + step,
+        Point3::new(0.9, 0.6, 0.4),
+    ];
+    let mut read = 0;
+    for forward in [true, false] {
+        let mut net = net.to_vec();
+        if !forward {
+            net.reverse();
+        }
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0], 3);
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(knots.unwrap(), net, vec![1.0; 5]).unwrap(),
+        ));
+        // The one crossing: the height is monotone along the carrier.
+        let (mut below, mut above) = if forward { (0.0, 1.0) } else { (1.0, 0.0) };
+        for _ in 0..100 {
+            let mid = (below + above) / 2.0;
+            if carrier.eval(mid).z < 0.0 {
+                below = mid;
+            } else {
+                above = mid;
+            }
+        }
+        let (at, speed) = (below, carrier.ders1(below).1.norm());
+        let whole = (carrier.eval(1.0) - carrier.eval(0.0)).norm();
+        assert!(speed < whole / 100.0, "slow at {at}: {speed:e} of {whole}");
+        for gaps in [0.0, 0.5, 20.0, 500.0, 2e3] {
+            for inside in [true, false] {
+                let gap = gaps * band().zero() / speed;
+                let start = if inside { at - gap } else { at + gap };
+                let got = crate::NurbsLane::<f64>::certified().chart_meetings(
+                    &carrier,
+                    (start, 1.0),
+                    &flat(),
+                    band(),
+                );
+                let Ok(found) = &got else { continue };
+                read += 1;
+                let on = |t: f64| (carrier.eval(t) - carrier.eval(at)).norm() <= band().zero();
+                let held = match found.as_slice() {
+                    [] => gaps < 1.0 || !inside,
+                    [one] => gaps > 1.0 && inside && on(one.t),
+                    _ => false,
+                };
+                assert!(held, "{gaps} zeros, inside {inside}: {got:?}");
+            }
+        }
+    }
+    assert!(read >= 10, "{read} of 20 answered");
 }
