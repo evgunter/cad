@@ -648,3 +648,189 @@ fn d5s_joints_in_full() {
         );
     }
 }
+
+/// Last check, 2: the two readings against the distance, on ellipses from 2:1 to 1e6:1.
+#[test]
+fn d5l_readings() {
+    use geom_core::{Interval, Real as _};
+    use geom_core::test_support::RawEnds;
+    for far in [0.0, 1e3] {
+        for ratio in [2.0, 1e2, 1e3, 1e4, 1e6] {
+            let mut r = R(3);
+            let (mut over, mut under, mut iv, mut iva, mut loose) = (f64::MIN, f64::MIN, f64::MIN, f64::MIN, 0.0f64);
+            for n in 0..6000 {
+                let a = r.log(1e-2, 1e2);
+                let b = a / ratio;
+                let th = if far == 0.0 { 0.0 } else { r.r(-PI, PI) };
+                let c = p(r.r(-far, far), r.r(-far, far));
+                let e = Ellipse2 { centre: c, principal: UnitVec2::of_angle(th), semi_u: if n % 2 == 0 { a } else { b }, semi_v: if n % 2 == 0 { b } else { a }, sweep: 1.0 };
+                // A phase of any size off either axis, and a point off it by up to the ellipse's own size.
+                let t = r.log(1e-9, 1.57);
+                let d = r.log(1e-10, 0.9 * a);
+                let w = r.r(-PI, PI);
+                let (x, y) = (a * t.cos() + d * w.cos(), b * t.sin() + d * w.sin());
+                let far_off = dist(a, b, p(x, y));
+                let (lx, ly) = if n % 2 == 0 { (x, y) } else { (y, x) };
+                let u = e.principal.get();
+                let q = p(c.x + lx * u.x - ly * u.y, c.y + lx * u.y + ly * u.x);
+                let slack = 1e-15 * a + 4.0 * f64::EPSILON * far;
+                let (lo, hi) = (e.off_carrier_at_least(q), e.off_carrier(q));
+                over = over.max((lo - far_off - slack) / far_off.max(1e-10));
+                under = under.max((far_off - hi - slack) / far_off.max(1e-10));
+                loose = loose.max(hi / lo.max(1e-300));
+                let f = Interval::from_f64;
+                let ie = Ellipse2 { centre: Point2::new(f(c.x), f(c.y)), principal: UnitVec2::of_angle(f(th)), semi_u: f(e.semi_u), semi_v: f(e.semi_v), sweep: f(1.0) };
+                let iq = Point2::new(f(q.x), f(q.y));
+                iv = iv.max((ie.off_carrier_at_least(iq).lo() - far_off - slack) / far_off.max(1e-10));
+                iva = iva.max((far_off - ie.off_carrier(iq).hi() - slack) / far_off.max(1e-10));
+            }
+            println!("{ratio:e}:1 centre {far:e}: from below over the distance by {over:.2e} of it, from above under by {under:.2e}; at Interval {iv:.2e}, {iva:.2e}; hi/lo up to {loose:.1e}");
+        }
+    }
+}
+
+/// Last check, 2: the arc and its two feet, ends within the band: where the stored arc is against the exact one.
+#[test]
+fn d5l_sweep_between_feet() {
+    let eps = tol().eps();
+    for ratio in [2.0, 1e3, 1e5] {
+        let mut r = R(8);
+        let (mut drawn, mut und, mut refused_near, mut worst, mut off) = (0, 0, 0, 0.0f64, 0.0f64);
+        for _ in 0..4000 {
+            let a = r.log(0.05, 10.0);
+            let b = a / ratio;
+            if b < 20.0 * eps { continue; }
+            let (t0, t1) = (PI + r.r(-1.0, 1.0), r.log(1e-9, 1.5));
+            let d = r.log(1e-2, 20.0) * eps;
+            let w = r.r(-PI, PI);
+            let e = p(a * t1.cos() + d * w.cos(), b * t1.sin() + d * w.sin());
+            let from = p(a * t0.cos(), b * t0.sin());
+            let far = dist(a, b, e) / eps;
+            match Open.at(from).ellipse_to(Stretched { c: p(0.0, 0.0), along: Vec2::new(1.0, 0.0), factor: ratio, winding: ArcSweep::Ccw, p: e }, tol()) {
+                Ok(t) => {
+                    drawn += 1;
+                    off = off.max(far);
+                    if let Ok(lp) = t.line_to(p(-3.0 * a, -7.0 * a), tol()).and_then(|t| t.line_to(Start, tol())) {
+                        let Segment::Ellipse(s) = lp.loop_.segments()[0].segment() else { panic!() };
+                        worst = worst.max(s.landing(from).distance(e) / eps);
+                    }
+                }
+                Err(x) if x.kind() == PathErrorKind::StretchEndOffEllipse => refused_near += usize::from(far <= 10.0 * (1.0 - 1e-6)),
+                Err(_) => und += usize::from(far <= 0.99),
+            }
+        }
+        println!("eps {eps:e} {ratio:e}:1 drew {drawn}, farthest {off:.4}, lands {worst:.4}; REFUSED as off within the band {refused_near}; undecided within eps {und}");
+    }
+}
+
+/// Last check, 1: how far a size may be off and read as equal, by distance and ratio.
+#[test]
+fn d5l_size_read_as_equal() {
+    let eps = tol().eps();
+    for far in [0.0, 10.0, 1e3] {
+        for ratio in [2.0, 1e2, 1e3] {
+            let mut r = R(21);
+            let (mut worst, mut n, mut inside) = (0.0f64, 0, 0.0f64);
+            for _ in 0..40000 {
+                let long = r.log(0.1, 10.0);
+                let (a, b) = (long / ratio, long);
+                if a < 20.0 * eps { continue; }
+                let th = r.r(-PI, PI);
+                let c = p(r.r(-far, far), r.r(-far, far));
+                let e = Ellipse2 { centre: c, principal: UnitVec2::of_angle(th), semi_u: a, semi_v: b, sweep: r.r(0.5, 6.2) };
+                let t = UnitVec2::of_angle(r.r(-1.5, 1.5) * if r.u() < 0.5 { 1e-3 } else { 1.0 });
+                let q = e.on_phase(t);
+                let off = r.log(1e-14, 0.9 * eps.min(1e-8));
+                let from = p(q.x + off * r.r(-1.0, 1.0), q.y + off * r.r(-1.0, 1.0));
+                let to = e.landing(from);
+                let raw = RawLoop::new([(from, Segment::Ellipse(e)), (to, Segment::Line)]);
+                if let LiftOutcome::Lifted { program, .. } = lift_checked(&raw, tol()) {
+                    n += 1;
+                    let again = profile::replay(&program, tol()).unwrap();
+                    let Segment::Ellipse(g) = again.segments()[0].segment() else { panic!() };
+                    let size = (g.semi_u - a).abs().max((g.semi_v - b).abs());
+                    worst = worst.max(size);
+                    if far == 1e3 && c.x.hypot(c.y) < 1000.0 { inside = inside.max(size) }
+                }
+            }
+            println!("eps {eps:e} centre {far:e} {ratio}:1: {n} equal, a semi-axis off by at most {worst:.2e} m, {inside:.2e} within 1 km");
+        }
+    }
+}
+
+/// Last check, 1: every loop the verbs draw lifts, either way round.
+#[test]
+fn d5l_drawn_loops_lift() {
+    for far in [0.0, 10.0, 1e3, 1e4] {
+        let mut r = R(31);
+        let mut said = BTreeMap::<String, usize>::new();
+        for _ in 0..3000 {
+            let q = Arc::random(&mut r, p(0.0, 0.0), 0.0, 0.5, false);
+            let q = Arc { c: p(r.r(-far, far), r.r(-far, far)), s: if r.u() < 0.3 { q.s.signum() * (TAU - r.log(1e-6, 0.1)) } else { q.s }, ..q };
+            let (from, to) = (q.at(q.t0), q.at(q.t0 + q.s));
+            let k = r.log(1e-6, 1e6);
+            let mut s = q.spec(to);
+            s.along = Vec2::new(s.along.x * k, s.along.y * k);
+            let Ok(lp) = Open.at(from).ellipse_to(s, tol()).and_then(|t| t.line_to(Start, tol())) else { *said.entry("not drawn".into()).or_default() += 1; continue };
+            let Segment::Ellipse(e) = lp.loop_.segments()[0].segment() else { panic!() };
+            for (way, raw) in [("forward", RawLoop::new([(from, Segment::Ellipse(e)), (to, Segment::Line)])), ("back", RawLoop::new([(to, Segment::Ellipse(e.reversed())), (from, Segment::Line)]))] {
+                let k = match lift_checked(&raw, tol()) {
+                    LiftOutcome::Lifted { .. } => "lifts".to_owned(),
+                    LiftOutcome::Mismatch { .. } => "MISMATCH".into(),
+                    LiftOutcome::ReplayRefused { error, .. } => format!("replay {:.70}", error.to_string()),
+                    LiftOutcome::Refused(x) => format!("refused {:.110}", x.to_string()),
+                };
+                *said.entry(format!("{way} {k}")).or_default() += 1;
+            }
+        }
+        println!("centre {far:e}: {said:?}");
+    }
+}
+
+/// Last check, 3: `along` of every length, against its unit.
+#[test]
+fn d5l_along() {
+    let eps = tol().eps();
+    let leg = |v: Vec2<f64>| {
+        let lp = Open.at(p(1.7, 1.85)).ellipse_to(Stretched { c: p(0.5, 0.25), along: v, factor: 2.0, winding: ArcSweep::Ccw, p: p(0.5 - 0.8, 0.25 + 0.6) }, tol())?;
+        lp.line_to(p(-3.0, -7.0), tol())?.line_to(Start, tol()).map(|l| l.loop_.segments()[0].segment())
+    };
+    let unit = leg(Vec2::new(0.6, 0.8)).unwrap();
+    println!("eps {eps:e} unit {unit:?}");
+    for k in [0.0, 0.5 * eps, 3.0 * eps, 9.9 * eps, 10.1 * eps, 1e-6, 1e-5, 1e-3, 3.0, 5.0, 7.3, 1e6, 1e150, 1e160, f64::INFINITY, f64::NAN, -1.0, -5.0] {
+        let got = leg(Vec2::new(0.6 * k, 0.8 * k));
+        println!("{k:e}: {}", match got { Ok(s) if format!("{s:?}") == format!("{unit:?}") => "the unit's, bit for bit".into(), Ok(Segment::Ellipse(s)) => format!("draws {:?} sweep {:e}", s.principal, s.sweep), Ok(_) => "?".into(), Err(e) => format!("{:?}", e.kind()) });
+    }
+}
+
+/// Last check, 2: ends a few bands from the start, at the tip and off it: which way round the sweep goes, against the exact phases.
+#[test]
+fn d5l_near_ends() {
+    let eps = tol().eps();
+    for ratio in [2.0, 1e3, 1e5] {
+        let mut r = R(77);
+        let (mut drawn, mut wrong, mut worst) = (0, 0, 0.0f64);
+        for _ in 0..8000 {
+            let a = r.log(0.05, 10.0);
+            let b = a / ratio;
+            if b < 20.0 * eps { continue; }
+            // Phases whose points stand 1 to 300 eps apart, astride the tip or to one side of it.
+            let t0 = r.r(-1.0, 1.0) * r.log(1e-6, 1.0);
+            let speed = (a * t0.sin()).hypot(b * t0.cos());
+            let dt = r.log(1.0, 300.0) * eps / speed * if r.u() < 0.5 { 1.0 } else { -1.0 };
+            if dt.abs() > 1.0 { continue; }
+            let t1 = t0 + dt;
+            let (d, w) = (r.log(1e-3, 0.9) * eps, r.r(-PI, PI));
+            let from = p(a * t0.cos(), b * t0.sin());
+            let e = p(a * t1.cos() + d * w.cos(), b * t1.sin() + d * w.sin());
+            let want = if dt > 0.0 { dt } else { dt + TAU };
+            let Ok(t) = Open.at(from).ellipse_to(Stretched { c: p(0.0, 0.0), along: Vec2::new(1.0, 0.0), factor: ratio, winding: ArcSweep::Ccw, p: e }, tol()) else { continue };
+            let Ok(lp) = t.line_to(p(30.0 * a, 7.0 * a), tol()).and_then(|t| t.line_to(Start, tol())) else { continue };
+            let Segment::Ellipse(s) = lp.loop_.segments()[0].segment() else { panic!() };
+            drawn += 1;
+            wrong += usize::from((s.sweep - want).abs() > PI);
+            worst = worst.max(s.landing(from).distance(e) / eps);
+        }
+        println!("eps {eps:e} {ratio:e}:1 near ends drew {drawn}, the wrong way round {wrong}, lands {worst:.4}");
+    }
+}

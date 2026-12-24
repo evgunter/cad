@@ -1,6 +1,6 @@
 # Review of PR 10480: `ellipse_to`
 
-A [second read](#second-read), at `eb1a1345e5`, is at the end, and its verdict is the one that stands.
+A [second read](#second-read), at `eb1a1345e5`, and a [last check](#last-check), at `fe28e1c1cf`, are at the end. The last check's verdict is the one that stands, for the three places it reads.
 
 Frozen head `8355b69054`. The diff read is `05516d44d..8355b69054`, all of it.
 
@@ -272,3 +272,39 @@ S1 to S5, S7, S8 and S10 are gone. S6's test follows the recourse now from a bar
 On this head: `profile`'s integration suite at ε 1e-6, 1e-9 and 1e-12 (842 passed and 1 ignored at each, my probes aside), its lib tests (100) at 1e-9, the mutants above, and my probes `crates/profile/tests/review_d5_second.rs` (new) and `review_d5.rs` (again). 139 `editor-core` tests, one of which failed (R6): the refusal texts, the wire, persistence, step edits, the path node and the value channel. 97 Python tests, `test_ty` among them, and `review/probe_ellipse.py` again, whose texts are Rust's.
 
 Not run: the viewer's suite, the rest of `editor-core`'s, Python's and the slow set, clippy, the gates and hosted CI.
+
+## Last check
+
+Frozen head `fe28e1c1cf`. Read: what is new since `eb1a1345e5` in the lift, the end's reading and `along`. The texts were not read, so nothing here speaks to R1.
+
+**Verdict: APPROVE-WITH-FIXES.** 0 MAJOR, 1 MINOR, 1 NOTE. The code is right in all three places. The one fix is a sentence of documentation.
+
+Probes are the `d5l_*` tests in `crates/profile/tests/review_d5_second.rs`, run at ε 1e-6, 1e-9 and 1.37e-12 or 2e-12.
+
+### 1. The lift
+
+- **The tables of R2 now differ.** At ε 1e-6 and 1e-9, of the 80 rows with a start 0.5 or 0.9 ε off, 52 read as a mismatch and 28 are not valid loops. None reads as equal. DEMONSTRATED (`d5s_differing_ellipses_that_lift_equal`).
+- **No plain loop fails to lift** at ε 1e-6 and 1e-9. Drawn loops with centres to 0, 10 m, 1 km and 10 km off, some within 1e-6 of a full turn, lift stored either way round: 2118 of 2118 at each distance at 1e-6, and 2620 of 2620 at 1e-9. DEMONSTRATED (`d5l_drawn_loops_lift`). At 2e-12 one of 2865 at 1 km is refused by the end's check when stored the other way round, which is coordinate rounding against that ε, and not a false mismatch.
+- **The figure is right for one coordinate.** 4096 ulps of a coordinate between 512 m and 1024 m is 4.66e-10 m, and over a factor of 0.01 that is 4.7e-8 m.
+
+**L1, MINOR, DEMONSTRATED. A reader of `ValueEqual` is not told the limit.** `crates/profile/src/lift.rs:89` says that a derived value "differs in its last bits". For an ellipse arc a semi-axis can differ by the vertex allowance over the factor: 5.9e-8 m at 100:1 and 5.9e-7 m at 1000:1, at 1 km. That is said only in `work/profile/an-ellipse-arc-of-factor-under-one-lifts-back-with-its-size-moved.md:27`. `ellipse_values` (`lift.rs:769`) says why sizes are not compared, and gives no bound. Fix: one sentence at `ValueEqual` that says an ellipse arc's semi-axes may be off by a vertex's allowance over the ratio.
+
+**L2, NOTE, DEMONSTRATED. The largest is about 1.3 times the figure.** Each coordinate has the allowance by itself, so a foot can be off by √2 of it, 6.6e-10 m, and a semi-axis by 6.6e-8 m at 100:1. The largest found in 40000 tries is 5.9e-8 m (`d5l_size_read_as_equal`). "About 4.7e-8" holds as an order.
+
+### 2. The end
+
+- **The reading from below is never over the distance.** Both of its halves are sound by argument: the first is the supporting line of a convex function, and the second is the Lipschitz bound of the unstretching. BY-INSPECTION. Over 60000 points, from 2:1 to 1e6:1, centred at the origin and to 1 km off, none is over it past rounding, at `f64` or at `Interval`. The reading from above is never under it. DEMONSTRATED (`d5l_readings`).
+- **At 1000:1**, no end within 10 ε is refused as off, and none past ε is taken (farthest 0.9997 ε). Ends within ε do go undecided: 94 beside 2721 drawn at ε 1e-6, and none at 1e-9. At 1e5:1 it is 448 beside 341, and 417 beside 2388. The PR body says so. DEMONSTRATED (`d5l_sweep_between_feet`).
+- **The sweep between the two feet is right.** The arc from the start's foot lands within 0.9997 ε of the end. With the end 1 to 300 ε from the start, astride the tip or to one side of it, none of about 33000 drawn arcs goes the wrong way round. DEMONSTRATED (`d5l_near_ends`).
+
+### 3. `along`
+
+DEMONSTRATED (`d5l_along`). Every length from 10.1 ε to 1e150 draws. Of ten such lengths, nine give the unit's own arc bit for bit, and a length of 3 differs in the last bit. Zero, and a length under ε, is `ZeroDirection`. From ε to 10 ε it is undecided. 1e160, infinity and NaN are `NonFiniteDirection`. This is what `.toward` does, through the same function.
+
+### What ran
+
+- The PR's own `profile` suite: 847 pass, 1 ignored, at ε 1e-6 and at 1e-9. At 1.37e-12, without `chain_shape`: 837 pass, 1 ignored.
+- At ε 1.4e-12, 14 tests fail. The same 14 fail on main at `95e6746ec`, so they are not from this PR.
+- Four mutants of the new code each turn a test red (`review/mutants_last.py`): the foot left out of the lift's comparison, an end accepted from below, an end refused from above, and `along` normalized with no check.
+
+**Not run:** the other crates' suites, the slow tests, the symbolic scalar on the new readings, and hosted CI. The branch has since moved to `6f80f15e5c`, which touches `docs/DESIGN.md` and a tracker row only. I did not review that commit.
