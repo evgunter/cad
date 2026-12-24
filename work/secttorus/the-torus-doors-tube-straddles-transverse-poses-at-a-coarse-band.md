@@ -72,4 +72,4 @@ The booleans over these pairs moved with them
 builds at placements 2 and 5 and stops at the pierce-curvature decision
 at placement 3; two donuts at placement 2 build in one member order and
 escalate a minted edge's tube in the other
-(`work/ssiarith/a-rung-proved-on-a-halved-cover-can-carry-a-margin-inside-the-band.md`).
+(`work/ssiedge/ssi-limb-three-takes-the-widest-one-arc-rungs-band-verdict.md`).

@@ -885,7 +885,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
                 Err(e @ BooleanError::Escalated {
                     decision: topo::BooleanDecision::CylinderAxes,
                     diag,
-                }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.key())
+                }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
                     && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
             );
             assert!(
@@ -1038,7 +1038,7 @@ fn one_face_walls_read_their_axes_as_an_angle() {
                     Err(e @ BooleanError::Escalated {
                         decision: topo::BooleanDecision::CylinderAxes,
                         diag,
-                    }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.key())
+                    }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
                         && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
                 ),
                 "{} | {op}: {:?}",

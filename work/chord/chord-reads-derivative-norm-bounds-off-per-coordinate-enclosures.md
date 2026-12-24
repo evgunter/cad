@@ -4,7 +4,7 @@ kind: issue
 title: chord: the NURBS chord and patch certificates read derivative norms off per-coordinate enclosures, so they depend on the frame
 status: open
 opened: 2026-10-01
-priority: P4
+priority: P3
 cost: M
 ---
 
@@ -40,3 +40,9 @@ coefficient norms.
 For each site, decide whether frame sensitivity costs anything here (a
 re-derived verdict near its threshold, or tightness), and if so read the
 bound from the vector coefficients' norms.
+
+## Merged from mesh-nurbs-cert-reads-partial-norms-off-per-coordinate-cell-boxes
+
+(P3 is that row's band.) The same face rotated rigidly gets different second-derivative bounds, and so different tessellation sizing. DESIGN `[tolerance.residuals]` (then D4 ¶2) has certified vector upper bounds read from each coefficient's Euclidean norm. `PatchCell` already carries `s_u_sup` and `s_v_sup` read that way on the integral arm (`window_norm_sup`, `crates/geom-brep/src/patch_bound.rs`). The fix gives it the same for `s_uu`, `s_uv` and `s_vv`, and `cell_readings` reads them. Inferred from the code, not measured on a tessellation. Also open: what the k-lint baselines do when the bounds tighten.
+
+2026-12-24: only `cell_readings` is left. `rational_carrier_m_bound` now reads the curve's own `accel_upper_bound()`.
