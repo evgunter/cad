@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-24
 priority: P1
 cost: M
-refs: [main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary]
+refs: [a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677]
 ---
 
 Seen by the FULL review of PR 10386 (CONIC's cross-program sitting), and
@@ -17,8 +17,8 @@ not re-run by its lane. Two witnesses of `editor-core`'s slow-set
 - `the_lanes_record_alike_at_the_nominal_interval::loft_prism`, listed
   `None` (no parting owed). It parts at `geom_brep::PcurveInterval::Meter`
   against `geom_brep::SessionBoxRead::Reach`. Red on main and on the
-  2026-12-23 nightly. BOXFINISH's
-  `main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary`
+  2026-12-23 nightly. EMBEDSMOOTH's
+  `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677`
   names the same two routes and infers one cause, untraced.
 - `the_lanes_record_alike_at_the_nominal_interval::vessel`, listed as
   parting at `geom_brep::SphereFaceRead::CircleOn:Zero:Choice` against
