@@ -321,7 +321,7 @@ impl<'a, T: AtRestPolicy> Outline<'a, T> {
     fn place(&self, k: usize) -> (Point3<T>, Vec3<T>) {
         if self.side.is_chord() {
             let along = self.side.to - self.side.from;
-            let share = T::station(T::zero(), T::one(), k, CHORDS);
+            let share = T::integer(k) / T::integer(CHORDS);
             (self.side.from + along * share, along)
         } else {
             (self.at[k], self.at[k + 1] - self.at[k - 1])
@@ -575,14 +575,13 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             }
         }
         let depth = deep.iter().map(|&(depth, _)| depth);
-        let depth = distance_reading(depth.fold(T::zero(), T::max), band);
+        let (Ok((_, depth)) | Err(depth)) = distance_reading(depth.fold(T::zero(), T::max), band);
         Err(if said.is_empty() {
-            self.nearest(&outlines, band)
-                .unwrap_or_else(|| thin(depth.0))
+            self.nearest(&outlines, band).unwrap_or_else(|| thin(depth))
         } else {
             LoopTurnUnread {
                 why: LoopTurnWhy::Crosses,
-                gap: depth.0,
+                gap: depth,
             }
         })
     }
@@ -867,8 +866,11 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             .into_iter()
             .flatten()
             .find_map(|(i, k, d)| {
-                let (gap, sign) = distance_reading(d, band);
-                (sign != Some(Sign::Positive)).then(|| LoopTurnUnread {
+                let gap = match distance_reading(d, band) {
+                    Ok((Sign::Positive, _)) => return None,
+                    Ok((_, gap)) | Err(gap) => gap,
+                };
+                Some(LoopTurnUnread {
                     why: LoopTurnWhy::Together([self.sides[i].name, self.sides[k].name]),
                     gap,
                 })
@@ -901,20 +903,20 @@ fn piece_length<T: AtRestPolicy>(carrier: &Curve3<T>, (a, b): (T, T)) -> T {
     }
 }
 
-/// The distance `d` as a refusal quotes it, and the sign it is decided at,
-/// where it is.
-fn distance_reading<T: Decide>(d: T, band: Band) -> (Indeterminate, Option<Sign>) {
-    match geom_core::k_stats::decide_reported(LoopTurnRead::Gap, Margin::of(d), band) {
-        Err(undecided) => (undecided.erased(), None),
-        Ok(decided) => {
-            let passes = match decided.sign {
-                Sign::Positive => SizedPass::Zero,
-                Sign::Zero | Sign::Negative => SizedPass::Positive,
-            };
-            let gate = geom_core::k_stats::gate_rejection(LoopTurnRead::Gap, decided, band, passes);
-            (gate.erased(), Some(decided.sign))
-        }
-    }
+/// The distance `d` as a refusal quotes it, with the sign it is decided at.
+///
+/// # Errors
+///
+/// The reading's own escalation, which the refusal quotes in its place.
+fn distance_reading<T: Decide>(d: T, band: Band) -> Result<(Sign, Indeterminate), Indeterminate> {
+    let decided = geom_core::k_stats::decide_reported(LoopTurnRead::Gap, Margin::of(d), band)
+        .map_err(Escalation::erased)?;
+    let passes = match decided.sign {
+        Sign::Positive => SizedPass::Zero,
+        Sign::Zero | Sign::Negative => SizedPass::Positive,
+    };
+    let gate = geom_core::k_stats::gate_rejection(LoopTurnRead::Gap, decided, band, passes);
+    Ok((decided.sign, gate.erased()))
 }
 
 impl<T: Real> Side<'_, T> {
