@@ -1322,7 +1322,9 @@ fn cone_cone<T: Decide>(
     // line is an unbounded component, as the plane's line pair through an
     // apex is ([`cone_plane`]). A pairing that touches along a ruling is
     // R-tan.
-    if !parallel && super::fan::cones_share_apex(one.apex, two.apex, band) == Ok(true) {
+    if !parallel
+        && super::fan::cones_share_apex(FanRead::ShareApex, one.apex, two.apex, band) == Ok(true)
+    {
         let lever = reach.lever_from(one.apex).max(reach.lever_from(two.apex));
         // The pairings divide by the axes' sine: posed first, coaxial or
         // undecided is a pose no closed form here claims.
@@ -2055,7 +2057,7 @@ mod section_cert_cone_rows;
 mod section_cert_parallel_tori_rows;
 #[cfg(test)]
 #[path = "section_cert_rows.rs"]
-pub(super) mod section_cert_rows;
+pub(crate) mod section_cert_rows;
 #[cfg(test)]
 #[path = "section_cert_spline_pair_rows.rs"]
 mod section_cert_spline_pair_rows;

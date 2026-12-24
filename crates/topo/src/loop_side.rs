@@ -77,6 +77,7 @@ pub(crate) fn sided<B, X, E>(
         Rung::InBand(e) => Rung::InBand(e),
         Rung::Blocked(e) => Rung::Blocked(e),
         Rung::Unsettled(e) => Rung::Unsettled(e),
+        Rung::Capped(e) => Rung::Capped(e),
     }
 }
 
@@ -142,6 +143,7 @@ pub(crate) fn inside_at_every_vertex<B, E>(
             }
             Rung::InBand(e) => Rung::InBand(e),
             Rung::Unsettled(e) => Rung::Unsettled(e),
+            Rung::Capped(e) => Rung::Capped(e),
         },
         |a, b| a.0 == b.0,
     );

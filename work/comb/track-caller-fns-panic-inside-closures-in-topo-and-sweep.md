@@ -13,7 +13,7 @@ cost: M
 
 **Ownership.** The hits span several programs (`work.py territory`):
 - carve and carvetail, for `sweep/src/revolve/*`;
-- carve, carverest and strut, for `sweep/src/swept.rs`;
+- carve, loftmatch and strut, for `sweep/src/swept.rs`;
 - topotail, for `topo/src/body.rs`;
 - cleave and hone, for `topo/src/boolean/combine.rs`;
 - topo, for `euler`, `merge_faces`, `movefac` and `revert`;

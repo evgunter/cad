@@ -73,7 +73,7 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
     pieces, refuses or runs out of pieces. Five read it by its own spans
     or halve a piece that is too long for what it stands beside: the
     point walk and the curvature bound
-    (`geom::carrier_speed::window_speed`, `curvature_hi_over`), the
+    (`geom::carrier_speed::speed_inf_between`, `curvature_hi_over`), the
     curve pairs' meeting walk, the section's bounds
     (`section_bounds.rs`) and a cone net's envelope
     (`pcurve_cache/projected.rs`, `axis_cuts`). The mesher does not yet
