@@ -123,6 +123,27 @@ fn records_at(r: &topo::BooleanBody<f64>, p: Point3<f64>) -> Vec<(topo::Cell, to
         .collect()
 }
 
+/// Whether `p` is strictly inside an edge of the record `pair`: a record
+/// is a pair of cells, so one edge that touches one face at two such
+/// points has one record for both.
+fn inside_its_edge(
+    r: &topo::BooleanBody<f64>,
+    pair: (topo::Cell, topo::Cell),
+    p: Point3<f64>,
+) -> bool {
+    [pair.0, pair.1].into_iter().any(|c| match c {
+        topo::Cell::Edge(e) => {
+            let curve = r.body.edge(e).unwrap().certified().expect("a curve");
+            let (t0, t1) = curve.params();
+            passes_through(curve, p)
+                && [t0, t1]
+                    .iter()
+                    .all(|&t| (curve.carrier().eval(t) - p).norm() > 10.0 * eps())
+        }
+        topo::Cell::Vertex(_) | topo::Cell::Face(_) => false,
+    })
+}
+
 /// ∪ of the pair in both orders: `true` where it builds, with a record at
 /// each of `touches`, and `false` where it escalates.
 fn unions(
@@ -136,17 +157,22 @@ fn unions(
             Ok(BooleanResult::Body(u)) => {
                 // An arc the union leaves whole passes through both of its
                 // touches, so each takes a record of its own, the one with
-                // fewer to choose from first.
+                // fewer to choose from first, unless both are inside one
+                // edge of one record.
                 let mut at: Vec<_> = touches.iter().map(|&t| (t, records_at(&u, t))).collect();
                 at.sort_by_key(|(_, records)| records.len());
-                let mut taken = Vec::new();
+                let mut taken: Vec<((topo::Cell, topo::Cell), Point3<f64>)> = Vec::new();
                 for (t, records) in &at {
-                    let own = records.iter().find(|r| !taken.contains(r));
+                    let own = records.iter().find(|&&r| {
+                        taken.iter().all(|&(other, q)| {
+                            other != r || inside_its_edge(&u, r, *t) && inside_its_edge(&u, r, q)
+                        })
+                    });
                     assert!(
                         own.is_some(),
                         "{what}, {order}: ∪ builds with no record of the touch at {t:?}: {at:?}"
                     );
-                    taken.extend(own);
+                    taken.extend(own.map(|&r| (r, *t)));
                 }
                 true
             }
@@ -208,9 +234,9 @@ fn a_rim_arc_touching_a_rod_at_an_end_and_inside_is_not_dropped() {
 /// chord's end: outside it, on it, or inside, up to halfway. In band of
 /// the wall the start is on it by the band alone, and the arc's one
 /// meeting with the ruling may be the far one. ∪ in both orders records
-/// every touch the arc holds, or escalates. Today every one escalates, at
-/// the census's confirm of the records or before it. The row passes either
-/// way, and does not notice when they start to build.
+/// every touch the arc holds, or escalates. Today six of the eight poses
+/// build. The two that escalate start a fifth of the way in at the lower
+/// rise, and a tenth outside at the higher. The row passes either way.
 ///
 /// Mutant: the one meeting in an end's stretch taken for that end's, red.
 #[test]
