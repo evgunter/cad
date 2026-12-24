@@ -121,7 +121,8 @@ let leaning = |leans: &[Lean]| {
 };
 // Which walls are still to draft?
 assert_eq!(leaning(&[Lean::Parallel]).len(), 4);
-// Which faces have any undercut? Only the cap at the far end leans back.
+// Which faces lean back anywhere? Every undercut would, and the cap at the
+// far end does. This box has no undercut, so it is the only one.
 assert_eq!(leaning(&[Lean::Against, Lean::Both]), vec![floor.clone()]);
 // What does the pull release? The top and the four walls.
 assert_eq!(leaning(&[Lean::With, Lean::Parallel]).len(), 5);

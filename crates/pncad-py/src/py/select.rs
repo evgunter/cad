@@ -761,9 +761,10 @@ impl GeomPred {
     /// names never match.
     ///
     /// A face leans one way where one of its steepest lines moves more
-    /// than ε sideways as it leans that way. Between ε and K·ε it refuses
-    /// `in_band`, and a spline or a spindle face `lean_unread`, wherever
-    /// the answer could change whether the face is in the set.
+    /// than ε sideways as it leans that way. It refuses wherever the
+    /// answer could change whether the face is in the set: `in_band`
+    /// between ε and K·ε, and on a face whose run is bounded too
+    /// loosely to say, and `lean_unread` on a spline or a spindle face.
     #[staticmethod]
     fn face_lean(pull: &str, leans: Leans) -> PyResult<Self> {
         Ok(Self(s::GeomPred::FaceLean {

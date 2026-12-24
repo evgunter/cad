@@ -31,7 +31,9 @@
 //! **From below** ([`Below`]), at points decided to lie inside the face.
 //! No boundary edge comes nearer such a point than its clearance, so the
 //! steepest line through it stays on the face for that length each way,
-//! and over it the sine falls no faster than the surface bends. Points are
+//! and over it the sine falls no faster than the surface bends. On a
+//! plane it is straight, and is followed to the first edge it meets.
+//! Points are
 //! sought only while one more could change what is decided: none where the
 //! bound from above is within ε, and no more once one runs past the band.
 //!
@@ -408,6 +410,13 @@ impl<T: geom_brep::ScalarLanes> Ruled<T> {
     }
 }
 
+/// An edge of the boundary.
+struct Side<T: Real> {
+    cover: Cover<T>,
+    /// Its ends, where it is straight.
+    ends: Option<[Point3<T>; 2]>,
+}
+
 /// A point of the boundary.
 struct Rim<T: Real> {
     spot: Spot<T>,
@@ -423,8 +432,8 @@ struct Below<'a, T: Real> {
     face: FaceKey,
     shape: &'a Shape<T>,
     band: Band,
-    /// The boundary edges' covers.
-    edges: Vec<Cover<T>>,
+    /// The boundary edges, or none where one of them could be anywhere.
+    edges: Vec<Side<T>>,
     /// Points round the boundary, in its order.
     rim: Vec<Rim<T>>,
     /// The boundary's corners.
@@ -453,6 +462,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             middle,
         };
         let mut curves = Vec::new();
+        let mut edges = Vec::new();
         let mut keys = Vec::new();
         for member in view.edges() {
             // A closed face's seam bounds it twice, and is one edge.
@@ -464,12 +474,16 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             // cover-reader: refuses — an edge's cover bounds how near the
             // edge comes, and a looser one leaves more undecided.
             let (Some(curve), Ok(cover)) = (edge.certified(), edge_cover(body, edge.key())) else {
-                // An edge that could be anywhere clears nothing.
+                // Beside an edge that could be anywhere no point is clear.
                 return below;
             };
+            let straight = matches!(curve.carrier(), Curve3::Line(_));
+            let (t0, t1) = curve.params();
+            let ends = straight.then(|| [t0, t1].map(|t| curve.carrier().eval(t)));
             curves.push(curve);
-            below.edges.push(cover);
+            edges.push(Side { cover, ends });
         }
+        below.edges = edges;
         let each = (RIM / curves.len().max(1)).max(1);
         let every = curves.len().div_ceil(RIM).max(1);
         for (edge, curve) in curves.iter().enumerate().step_by(every) {
@@ -493,12 +507,12 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     /// No more than the distance from `rim` to any other edge, or its own
     /// edge's size where that is the only one.
     fn room(&self, rim: &Rim<T>) -> T {
-        let (_, size) = self.edges[rim.edge].ball();
+        let (_, size) = self.edges[rim.edge].cover.ball();
         self.edges
             .iter()
             .enumerate()
             .filter(|(edge, _)| *edge != rim.edge)
-            .map(|(_, cover)| cover.distance_range(&Site::Point(rim.spot.at)).0)
+            .map(|(_, side)| side.cover.distance_range(&Site::Point(rim.spot.at)).0)
             .fold(size, T::min)
     }
 
@@ -560,7 +574,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     fn clearance(&self, x: Point3<T>) -> T {
         self.edges
             .iter()
-            .map(|cover| cover.distance_range(&Site::Point(x)).0)
+            .map(|side| side.cover.distance_range(&Site::Point(x)).0)
             .reduce(T::min)
             .map_or(T::zero(), claimed)
     }
@@ -594,7 +608,10 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             (Shape::Flat { .. }, _) => {
                 // The steepest line itself. A face square to the pull has
                 // none, and every line through the point serves.
-                let straight = |along| self.along(spot.at, along, clear, |_| Some(T::one()));
+                let straight = |along| {
+                    self.along(spot.at, along, clear, |_| Some(T::one()))
+                        .max(self.crossing(spot, along))
+                };
                 let long = direction(off_axis(spot.normal, e))
                     .map_or(clear + clear, |along| straight(along) + straight(-along));
                 leaning * long
@@ -627,6 +644,51 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             }
             _ => both_ways(sine, [(clear, spot.bends); 2]),
         }
+    }
+
+    /// **How far a plane's face goes from `spot`, inside it, straight
+    /// `along`**, from below: to the first edge that comes within ε of the
+    /// line, so that a line through a corner is stopped there by whichever
+    /// of its two edges a rounding leaves it on. A curved edge stops it
+    /// where the edge's cover begins.
+    fn crossing(&self, spot: &Spot<T>, along: Vec3<T>) -> T {
+        let beside = spot.normal.cross(along);
+        let near = self.band.zero_width().at::<T>();
+        let from = |way: Vec3<T>| (spot.at - Point3::origin()).dot(way);
+        let stops = self.edges.iter().filter_map(|side| {
+            let ((ahead, last), (left, right)) = match side.ends {
+                Some([a, b]) => {
+                    let [u, v] = [along, beside].map(|way| [a, b].map(|x| (x - spot.at).dot(way)));
+                    let (least, most) = (u[0].min(u[1]), u[0].max(u[1]));
+                    // Where the edge crosses the line, and how far along it
+                    // the edge goes on within `near` of it.
+                    let across = v[1] - v[0];
+                    let crossed = quotient(T::one(), across.abs()).map(|by| {
+                        let slope = (u[1] - u[0]) * across * by.powi(2);
+                        let at = u[0] - v[0] * slope;
+                        let aside = slope.abs() * near;
+                        ((at - aside).max(least), (at + aside).min(most))
+                    });
+                    let within = crossed.unwrap_or((least, most));
+                    (within, (v[0].min(v[1]), v[0].max(v[1])))
+                }
+                None => {
+                    let [u, v] = [along, beside].map(|way| {
+                        let (least, most) = side.cover.range_along(way);
+                        (least - from(way), most - from(way))
+                    });
+                    (u, v)
+                }
+            };
+            let missed = [left - near, -right - near, -last]
+                .into_iter()
+                .any(|clear| clear.structure_positive());
+            (!missed).then_some(ahead)
+        });
+        stops
+            .reduce(T::min)
+            .map_or(T::zero(), claimed)
+            .max(T::zero())
     }
 
     /// **How long the steepest line through `x` stays on the face one
@@ -762,8 +824,10 @@ fn run_above<T: geom_brep::ScalarLanes>(
             // over the tube's radius along the tube, and round the axis by
             // `|cos v|` over the distance from it, which inside the hole
             // turns the other way and by no more than one over the hole's
-            // radius. So the sine falls at least so fast. No row fails
-            // without the hole's part: it is this argument that keeps it.
+            // radius. So the sine falls at least by that bend times what a
+            // steepest line climbs along the pull, which is `level` or more.
+            // No row fails without the hole's part, nor without `level`: it
+            // is this argument that keeps them.
             let bent = quotient(off_axis(frame.axis(), e).norm_squared(), level.powi(2));
             let bent = bent.and_then(|round| {
                 let bend = (T::one() - round) / *minor - round / (*major - *minor);

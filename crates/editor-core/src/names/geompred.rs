@@ -152,9 +152,16 @@ impl Lean {
 }
 
 /// **A set of [`Lean`]s**, [`GeomPred::FaceLean`]'s comparand, so one
-/// atom asks "with any undercut", which is `Against` or `Both`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+/// atom asks which faces lean against the pull anywhere, which is
+/// `Against` or `Both`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct LeanSet(u8);
+
+impl core::fmt::Debug for LeanSet {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_set().entries(self.iter()).finish()
+    }
+}
 
 impl LeanSet {
     /// The set of exactly these leans. An empty set matches nothing.
@@ -198,6 +205,24 @@ impl LeanSet {
         possible
             .all(|lean| self.contains(lean) == first)
             .then_some(first)
+    }
+
+    /// **The way that leaves [`Self::holds`] without an answer**: the
+    /// first that is not known, and on which the answer turns for some
+    /// lean that is still possible. `None` where there is an answer.
+    fn turns_on(self, known: [Option<bool>; 2]) -> Option<usize> {
+        (0..2).find(|&way| {
+            let other = known[1 - way].map_or(vec![false, true], |leans| vec![leans]);
+            known[way].is_none()
+                && other.into_iter().any(|other| {
+                    let [out, within] = [false, true].map(|leans| {
+                        let mut known = [Some(other); 2];
+                        known[way] = Some(leans);
+                        self.holds(known)
+                    });
+                    out != within
+                })
+        })
     }
 }
 
@@ -277,9 +302,9 @@ pub enum GeomPred {
     /// planar wall, the sine of its lean times its longest such line. The
     /// whole face answers, and never its surface past its edges. What is
     /// left undecided refuses only where it could change whether the face
-    /// is in the set, so "any undercut", `Against` or `Both`, is answered
-    /// once the face is known to lean against the pull. A spline or a
-    /// spindle face refuses ([`SelectRefusal::LeanUnread`]). Non-face
+    /// is in the set, so "leans back anywhere", `Against` or `Both`, is
+    /// answered once the face is known to lean against the pull. A spline
+    /// or a spindle face refuses ([`SelectRefusal::LeanUnread`]). Non-face
     /// names never match.
     FaceLean {
         /// The planar face whose outward normal is the pull, as the
@@ -715,21 +740,26 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
             .ok()
             .map(|decided| decided.sign == Sign::Positive)
     });
-    match (leans.holds(known), decided) {
-        (Some(held), _) => Ok(held),
-        (None, [Err(source), _] | [Ok(_), Err(source)]) => Err(SelectRefusal::InBand {
-            name: Box::new(name.clone()),
-            read: if source.predicate == Some(SelectionRead::FaceLeanStraddle.erased()) {
-                SelectionRead::FaceLeanStraddle
-            } else {
-                SelectionRead::FaceLean
-            },
-            source,
-        }),
-        (None, [Ok(_), Ok(_)]) => {
-            unreachable!("two decided ways are one lean, in the set or out of it")
-        }
+    if let Some(held) = leans.holds(known) {
+        return Ok(held);
     }
+    let turned_on = leans.turns_on(known);
+    let undecided = decided
+        .into_iter()
+        .enumerate()
+        .find_map(|(way, decided)| decided.err().filter(|_| turned_on == Some(way)));
+    let Some(source) = undecided else {
+        unreachable!("a face not known to be in the set or out of it is so by a way undecided")
+    };
+    Err(SelectRefusal::InBand {
+        name: Box::new(name.clone()),
+        read: if source.predicate == Some(SelectionRead::FaceLeanStraddle.erased()) {
+            SelectionRead::FaceLeanStraddle
+        } else {
+            SelectionRead::FaceLean
+        },
+        source,
+    })
 }
 
 /// Resolves every atom's recipe references once, before any candidate
@@ -941,6 +971,38 @@ mod census {
             predicate: Some(SelectionRead::PlaneDistance.erased()),
             terminal_sliver: false,
         }
+    }
+
+    /// **A refusal names a way whose answer the set turns on**: over every
+    /// set and all that can be known, there is one just where the set has
+    /// no answer, and settling the other way alone never settles the set
+    /// for every lean that is left. "Leans back anywhere" turns on
+    /// `against` alone.
+    #[test]
+    fn a_set_turns_on_a_way_that_is_undecided_where_it_has_no_answer() {
+        let sides = [None, Some(false), Some(true)];
+        for bits in 0..16_u8 {
+            let set = LeanSet::of(Lean::ALL.into_iter().filter(|l| bits & lean_bit(*l) != 0));
+            for known in sides.into_iter().flat_map(|a| sides.map(|b| [a, b])) {
+                let way = set.turns_on(known);
+                assert_eq!(
+                    way.is_none(),
+                    set.holds(known).is_some(),
+                    "{set:?} {known:?}"
+                );
+                let Some(way) = way else { continue };
+                assert_eq!(known[way], None, "{set:?} {known:?}");
+                let others = [false, true].map(|other| {
+                    let mut known = known;
+                    known[1 - way] = known[1 - way].or(Some(other));
+                    set.holds(known)
+                });
+                assert!(others.contains(&None), "{set:?} {known:?} turns on {way}");
+            }
+        }
+        let back = LeanSet::of([Lean::Against, Lean::Both]);
+        assert_eq!(back.turns_on([None, None]), Some(1));
+        assert_eq!(format!("{back:?}"), "{Against, Both}");
     }
 
     #[test]

@@ -51,8 +51,9 @@ the normal that points out of the material, against the pull:
 
 **The atom takes a set of these**, as the kind atoms take sets of kinds,
 since what a mould asks is seldom one of them: the walls still to draft
-are *parallel*, every face with any undercut is *against* or *both*, and
-all that a half releases is *with* or *parallel*.
+are *parallel*, every face that leans back anywhere is *against* or
+*both* (the undercuts, and the cap at the other end), and all that a half
+releases is *with* or *parallel*.
 
 **It is decided on how far the face runs sideways while it leans that
 way**, since an angle matters only by what it moves (DESIGN
@@ -60,8 +61,10 @@ way**, since an angle matters only by what it moves (DESIGN
 its steepest lines against the pull, how far sideways the line moves
 while it leans that way, for the line of the face that moves farthest. On
 a plane that is the sine of the normal against the pull times the longest
-steepest line in the face. A face's width is no part of it, so a wide
-wall is not read as a tall one. Where a curved face's sine falls to zero
+steepest line in the face. A face square to the pull has a sine of one and
+no line steeper than another, so it is read by how far any line goes
+across it. A face's width is otherwise no part of it, so a wide wall is
+not read as a tall one. Where a curved face's sine falls to zero
 along such a line, at a silhouette, a face that overruns the silhouette by
 a small angle runs back only by the square of it: a blend tangent to a
 wall leans the one way, though its rim is parallel to the pull.
@@ -71,10 +74,10 @@ edges, and not a sample of it. The run each way is bounded from below and
 from above, two bounds of that one length, and is decided where they
 agree. Where they do not, or the run is in the band, that way is
 undecided, and the atom refuses (§2) only where it could change whether
-the face is in the set asked for. *Not yet:* a bound from above as near
-the run on every face
+the face is in the set asked for. *Not yet:* two bounds near the run on
+every face
 (`work/newverbs/some-faces-leans-are-bounded-loosely-and-refuse.md`), so
-some faces refuse that lean one way beyond doubt.
+some of them refuse that lean one way beyond doubt.
 
 **Convexity is reserved, not built (GS-Q2).** An edge's wedge
 (`topo::edge_wedge`) is read at stations along it, and one that changes
@@ -94,10 +97,12 @@ A decided atom may have no answer, and neither silence is honest, so
 
 - **A margin in the band refuses, naming the candidate.** Including it
   or dropping it would each be a guess.
-- **A face whose lean nothing bounds refuses, naming it.** The atoms are
-  asked in the order written and the first that fails settles a
-  candidate, so a surface kind put ahead of the lean leaves such faces
-  out of the answer, unread: they are the caller's to look at. *Not yet:* a lean over a spline or a spindle face
+- **A face whose lean nothing bounds refuses, naming it**, where its lean
+  could change the answer: never for the set of all four or of none. The
+  atoms are asked in the order written and the first that fails settles a
+  candidate, so a surface kind put ahead of the lean leaves such faces out
+  of the answer, unread: they are the caller's to look at. *Not yet:* a
+  lean over a spline or a spindle face
   (`work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md`).
 - **A tied name is asked of every candidate (GS-Q4).** All match and the
   name is in, still tied; none match and it is out; a mixture refuses.

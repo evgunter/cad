@@ -228,8 +228,8 @@ class TestFaceLean(unittest.TestCase):
         self.assertIn(lid, with_)
         self.assertEqual(len(leaning(lid, Lean.Parallel)), 3)
 
-        # A set is one question: any undercut is both of them, and so is
-        # all that the pull releases.
+        # A set is one question: what leans back anywhere is two leans,
+        # and so is all that the pull releases.
         self.assertEqual(leaning(lid, [Lean.Against, Lean.Both]), against)
         self.assertEqual(
             leaning(lid, [Lean.With, Lean.Parallel]),

@@ -1,7 +1,7 @@
 ---
 id: some-faces-leans-are-bounded-loosely-and-refuse
 kind: issue
-title: FaceLean's bound from above is loose on some faces, which refuse though they lean one way
+title: FaceLean's bounds are loose on some faces, which refuse though how they lean is not in doubt
 status: open
 opened: 2026-12-24
 priority: P3
@@ -27,10 +27,20 @@ honest and names the face, but on these the face's lean is not in doubt.
   `sought`). The points that the bound from below is read at are sought
   from the corners and along the edges, and a part that leans between two
   of them can hold none.
+- **A long narrow strip of a cylinder or a cone** (`Below`, `along`). From
+  a point inside it a ruling is followed through eight balls that keep off
+  every edge, so a strip longer than about sixteen of its widths is read
+  from below as sixteen widths long. A strip of a plane is not, since its
+  steepest line is straight and is followed to the edge it meets
+  (`Below`, `crossing`).
+- **A plane cut into short pieces** (`run_above`, the `Flat` arm). A hole
+  or a notch that every steepest line crosses is not read from above, so a
+  comb pulled across its teeth is read as long as the whole comb.
 
 ## Owed
 
 A second-order bound on a torus at every pull, from the sine's fall along
-the steepest line where the hole's bend wins, and points sought where the
-sine is greatest on the face. Then the *Not yet* in
+the steepest line where the hole's bend wins, points sought where the
+sine is greatest on the face, a ruling followed to the edge it meets, and
+a plane's longest line read between its edges. Then the *Not yet* in
 `docs/SELECT-DESIGN.md` §1 goes.

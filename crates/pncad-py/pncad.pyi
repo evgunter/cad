@@ -5776,9 +5776,10 @@ class GeomPred:
         """DECIDED: how the face leans against a pull direction is one of
         these leans. A list is a set, and an empty list matches nothing:
         `Lean.Parallel` is the walls still to draft,
-        `[Lean.Against, Lean.Both]` every face with any undercut (the cap
-        away from the pull among them), and `[Lean.With, Lean.Parallel]`
-        all that a half drawn off along the pull releases.
+        `[Lean.Against, Lean.Both]` every face that leans back anywhere
+        (the undercuts, and the cap away from the pull), and
+        `[Lean.With, Lean.Parallel]` all that a half drawn off along the
+        pull releases.
 
         The pull is the way the planar face `pull` faces: its outward
         normal, so the rule moves with the body. `pull` is named as
@@ -5788,10 +5789,11 @@ class GeomPred:
         A face leans one way where one of its steepest lines moves more
         than ε sideways as it leans that way: on a planar wall, the sine
         of its lean times its longest such line. The whole face answers,
-        never its surface past its edges. Between ε and K·ε it refuses
-        `SelectRefusal` (`in_band`), and a spline or a spindle face
-        (`lean_unread`), wherever the answer could change whether the
-        face is in the set. Putting `surface_kind` ahead of this atom
+        never its surface past its edges. It refuses `SelectRefusal`
+        wherever the answer could change whether the face is in the set:
+        `in_band` between ε and K·ε, and on a face whose run is
+        bounded too loosely to say, though its lean may not be in doubt;
+        `lean_unread` on a spline or a spindle face. Putting `surface_kind` ahead of this atom
         leaves the faces of the other kinds out of the answer, so look at
         them by themselves."""
 

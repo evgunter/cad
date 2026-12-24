@@ -20,8 +20,8 @@ use topo::query::{FaceLean, face_lean};
 
 const WAYS: [Lean; 4] = Lean::ALL;
 
-/// Every face with any undercut.
-const UNDERCUT: [Lean; 2] = [Lean::Against, Lean::Both];
+/// Every face that leans back anywhere.
+const LEANS_BACK: [Lean; 2] = [Lean::Against, Lean::Both];
 
 fn eval_boxed(doc: &ProfileDoc) -> Evaluation<Interval> {
     evaluate::<Interval>(
@@ -237,18 +237,18 @@ fn a_wall_is_decided_by_how_far_it_runs_sideways() {
     let wall = facing(&ev, block, [1.0, 0.0, 0.0]);
     let holds = |leans: &[Lean]| ask_any(&ev, block, &pull, leans).map(|f| f.contains(&wall));
     assert!(holds(&[Lean::With, Lean::Parallel]).unwrap());
-    assert!(!holds(&UNDERCUT).unwrap());
+    assert!(!holds(&LEANS_BACK).unwrap());
     assert!(matches!(
         holds(&[Lean::With, Lean::Against]),
         Err(SelectRefusal::InBand { .. })
     ));
 }
 
-/// **A face that is certain to lean against the pull is in "any
-/// undercut", whatever it does with the pull**: a round over its flat
+/// **A face that is certain to lean against the pull is among
+/// those that lean back anywhere, whatever it does with the pull**: a round over its flat
 /// that overhangs it by a strip whose run is in the band.
 #[test]
-fn any_undercut_is_certain_as_soon_as_against_is() {
+fn leaning_back_is_certain_as_soon_as_against_is() {
     let t = Tol::witness().get();
     // The strip runs `1 − cos` of the angle it overruns by.
     let overrun = (t.eps * (1.0 + t.k)).sqrt();
@@ -268,7 +268,7 @@ fn any_undercut_is_certain_as_soon_as_against_is() {
             "{undecided:?}"
         );
     }
-    assert!(round(&UNDERCUT).unwrap());
+    assert!(round(&LEANS_BACK).unwrap());
     assert!(!round(&[Lean::With, Lean::Parallel]).unwrap());
 }
 
@@ -970,6 +970,135 @@ fn a_strip_pulled_askew_is_as_short_as_it_is_narrow() {
         .filter(|read| read.with.above <= 0.8 * eps && read.against.above <= 0.8 * eps)
         .count();
     assert_eq!(short, 2, "{read:?}");
+}
+
+/// The longest that a line `along` a polygon with holes stays in it: the
+/// longest chord beside any of its corners.
+fn longest_chord(loops: &[Vec<(f64, f64)>], along: (f64, f64)) -> f64 {
+    let place = |(x, y): (f64, f64)| (x * along.0 + y * along.1, y * along.0 - x * along.1);
+    let corners = || loops.iter().flatten().map(|p| place(*p).1);
+    let mut longest = 0.0_f64;
+    for v in corners().flat_map(|v| [v - 1e-9, v + 1e-9]) {
+        let mut met: Vec<f64> = Vec::new();
+        for ring in loops {
+            for (i, p) in ring.iter().enumerate() {
+                let ((ua, va), (ub, vb)) = (place(*p), place(ring[(i + 1) % ring.len()]));
+                if (va > v) != (vb > v) {
+                    met.push(ua + (ub - ua) * (v - va) / (vb - va));
+                }
+            }
+        }
+        met.sort_by(f64::total_cmp);
+        for inside in met.chunks_exact(2) {
+            longest = longest.max(inside[1] - inside[0]);
+        }
+    }
+    longest
+}
+
+/// **A plane's bounds hold its longest steepest line**, on plates whose
+/// steepest line leaves across a slanted edge, on one with a notch and on
+/// one with a hole: the one from above is never under it, nor the one from
+/// below over it, and that one finds most of it.
+#[test]
+fn a_planes_bounds_hold_its_longest_steepest_line() {
+    let eps = Tol::witness().get().eps;
+    // So near parallel that no point settles it, and every one is read.
+    let sine = 3.0 * eps;
+    let plates: [Vec<Vec<(f64, f64)>>; 4] = [
+        vec![vec![(0.0, 0.0), (1.0, 0.0), (0.5, 2.0)]],
+        vec![vec![(0.0, 0.0), (1.0, 0.0), (2.0, 1.5), (1.0, 1.5)]],
+        vec![vec![
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 2.0),
+            (1.2, 2.0),
+            (0.9, 0.5),
+            (0.7, 2.0),
+            (0.0, 2.0),
+        ]],
+        vec![
+            vec![(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
+            vec![(0.7, 0.3), (0.9, 0.7), (1.2, 0.4)],
+        ],
+    ];
+    for loops in &plates {
+        let (doc, plate) = extruded(loops.iter().map(|ring| polygon(ring)).collect(), 0.5);
+        let ev = eval(&doc);
+        for k in 0..12 {
+            let (y, x) = (0.1 + f64::from(k) * core::f64::consts::TAU / 12.0).sin_cos();
+            let truth = sine * longest_chord(loops, (x, y));
+            let body = body(&ev, plate);
+            let caps = body.faces().filter(|(face, _)| {
+                topo::readback::face_pose(body, *face).unwrap().axis.z.abs() > 0.9
+            });
+            let band = Band::linear(Tol::witness()).unwrap();
+            let pull = Vec3::new(x, y, sine);
+            let pull = UnitVec3::new(pull, topo::PoseQueryRead::UnitNorm, band).unwrap();
+            let mut read = 0;
+            for (face, _) in caps {
+                let FaceLean { with, against } = face_lean(body, face, pull, band).unwrap();
+                let run = if with.above > 0.0 { with } else { against };
+                assert!(
+                    run.above >= truth * (1.0 - 1e-6),
+                    "{loops:?} {k}: {run:?}, {truth}"
+                );
+                assert!(
+                    run.below <= truth * (1.0 + 1e-6),
+                    "{loops:?} {k}: {run:?}, {truth}"
+                );
+                assert!(run.below >= 0.5 * truth, "{loops:?} {k}: {run:?}, {truth}");
+                read += 1;
+            }
+            assert_eq!(read, 2, "{loops:?}");
+        }
+    }
+}
+
+/// **A strip a hundred times as long as it is wide is read to its ends**,
+/// square ones and round ones, and a spike as long as that to where it
+/// narrows: drafted so little that sixteen of its widths would run within
+/// the band, and all of it runs past.
+#[test]
+fn a_long_strip_is_read_to_its_ends() {
+    let t = Tol::witness().get();
+    let (wide, long) = (1e-3, 0.1);
+    let half = wide / 2.0;
+    let sine = 3.0 * t.k * t.eps / long;
+    let pt = |x: f64, y: f64| [len(x), len(y)];
+    let round = |x: f64, y: f64| {
+        ProgramStep::ArcTo(ProgramArcData::Center {
+            c: pt(x, 0.0),
+            winding: profile::ArcSweep::Ccw,
+            target: ProgramTarget::Point(pt(if x < half { 0.0 } else { long }, y)),
+        })
+    };
+    let slot = LoopProgram::Chain(vec![
+        ProgramStep::At(pt(0.0, half)),
+        round(half / 2.0, -half),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(long, -half))),
+        round(long - half / 2.0, half),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    let square = polygon(&[(0.0, 0.0), (long, 0.0), (long, wide), (0.0, wide)]);
+    let spike = polygon(&[(0.0, 0.0), (long, 0.0), (0.0, wide)]);
+    for (strip, part) in [(square, 0.9), (slot, 0.9), (spike, 0.4)] {
+        let (doc, strip) = extruded(vec![strip], 0.5);
+        let ev = eval(&doc);
+        let read = runs(body(&ev, strip), SurfaceKind::Plane, [1.0, 0.0, sine]);
+        let run = sine * long;
+        // A cap leans one way, and the walls beside it along the pull none.
+        for way in [
+            |read: &FaceLean<f64>| read.with,
+            |read: &FaceLean<f64>| read.against,
+        ] {
+            let caps = read
+                .iter()
+                .map(way)
+                .filter(|way| way.below > part * run && way.above < 1.1 * run);
+            assert_eq!(caps.count(), 1, "{read:?}");
+        }
+    }
 }
 
 /// **A dome runs its radius from its rim to its crest, and a whole ball
