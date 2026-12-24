@@ -807,7 +807,7 @@ impl<'e, T: Decide> RimPieces<'e, T> {
         };
         let mut odd = false;
         for (carrier, spans, pieces) in self.pieces() {
-            let across = pieces.range_along(line.origin, normal);
+            let across = pieces.range_along(if geom::cover::review_mut("wedge") { geom_core::Point3::origin() } else { line.origin }, normal);
             // Read only for an edge with a piece the plane's side does
             // not decide.
             let ahead = std::cell::OnceCell::new();

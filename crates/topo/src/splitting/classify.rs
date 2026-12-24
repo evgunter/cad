@@ -153,7 +153,7 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
     // cover-reader: refuses — an unarmed edge's cover in the plane's frame: a looser box reaches the plane and refuses the cut by kind
     let reach = crate::cover::edge_cover(body, edge)
         .ok()
-        .map(|cover| cover.range_along(plane.origin, plane.normal.get()));
+        .map(|cover| cover.range_along(if geom::cover::review_mut("classify") { geom_core::Point3::origin() } else { plane.origin }, plane.normal.get()));
     reach_clears(reach, band)
         || [e.he_plus, e.he_minus].into_iter().any(|he| {
             let face = body.face_of_linked(he);
@@ -207,6 +207,7 @@ pub(super) fn reach_clears_on<T: Decide>(
 fn reach_gaps<T: Decide>(reach: Option<(T, T)>, band: Band) -> Option<(T, T)> {
     let (lo, hi) = reach?;
     let pad = crate::boxes::sweep_pad_width(band).at::<T>();
+    if geom::cover::review_mut("classify:swap") { return Some((T::zero() - hi - pad, lo - pad)); }
     Some((lo - pad, T::zero() - hi - pad))
 }
 

@@ -11043,7 +11043,7 @@ fn witness_span<T: geom_brep::ScalarLanes>(
         // cover-reader: examines — each face's cover's range along the tangent line bounds the witness span: a bigger range admits a pair to the exact line reading and lengthens the metered span, which only refuses more
         let cover = crate::cover::face_cover(body, f, band)
             .map_err(|_| invalid("a face of the pair has no cover to meter the tangent witness"))?;
-        Ok(cover.range_along(line.origin, line.dir.get() / line.dir.get().norm_squared()))
+        Ok(cover.range_along(if geom::cover::review_mut("witness") { geom_core::Point3::origin() } else { line.origin }, line.dir.get() / line.dir.get().norm_squared()))
     };
     let (sa, sb) = (span(a, fa, Operand::A)?, span(b, fb, Operand::B)?);
     let pad = witness_pad::<T>(band);

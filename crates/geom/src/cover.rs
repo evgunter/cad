@@ -667,6 +667,24 @@ impl<T: Real> OffAxis<T> {
     }
 }
 
+/// Review mutants, switched by the environment.
+pub fn review_mut(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUT").unwrap_or_default()) == name
+}
+
+/// `(c - from).e`, or the old reading, or `from` left out, or its sign turned.
+fn rel<T: Real>(kind: &str, c: Point3<T>, from: Point3<T>, e: Vec3<T>) -> T {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let m = M.get_or_init(|| std::env::var("REVIEW_MUT").unwrap_or_default());
+    match m.strip_prefix(kind) {
+        Some(":old") => vec_of(c).dot(e) - vec_of(from).dot(e),
+        Some(":out") => vec_of(c).dot(e),
+        Some(":neg") => (c + vec_of(from) - Point3::origin()).dot(e),
+        _ => (c - from).dot(e),
+    }
+}
+
 fn vec_of<T: Real>(p: Point3<T>) -> Vec3<T> {
     p - Point3::origin()
 }
@@ -931,7 +949,8 @@ impl<T: Real> Cover<T> {
     pub fn wall(frame: &Frame<T>, radius: T, within: &Self) -> Option<Self> {
         let unit = UnitVec3::squared(frame.axis());
         let axis = unit.get();
-        let (lo, hi) = within.range_along(frame.origin(), axis);
+        let at = if review_mut("wall:out") { Point3::origin() } else { frame.origin() };
+        let (lo, hi) = within.range_along(at, axis);
         let window = ParamWindow::new(lo, hi);
         let (low, top) = OffAxis::of(frame, axis).off;
         let r = radius.abs();
@@ -968,7 +987,8 @@ impl<T: Real> Cover<T> {
     pub fn cone(frame: &Frame<T>, half_angle: T, within: &Self) -> Option<Self> {
         let unit = UnitVec3::squared(frame.axis());
         let axis = unit.get();
-        let (lo, hi) = within.range_along(frame.origin(), axis);
+        let at = if review_mut("cone:out") { Point3::origin() } else { frame.origin() };
+        let (lo, hi) = within.range_along(at, axis);
         let window = ParamWindow::new(lo, hi);
         let radial = OffAxis::of(frame, axis);
         let (sin, cos) = half_angle.sin_cos();
@@ -1212,7 +1232,11 @@ impl<T: Real> Core<T> {
     ) -> (T, T) {
         let (near, far) = line(&Site::Line(self.axis));
         let a = self.axis.dir.get().normalize();
-        let (below, above) = support_range(&support, self.axis.origin, a);
+        let (below, above) = if review_mut("through:out") {
+            support_range(&support, Point3::origin(), a)
+        } else {
+            support_range(&support, self.axis.origin, a)
+        };
         let r = self.radius.abs();
         let outside = |x: T, lo: T, hi: T| (lo - x).max(x - hi).max(T::zero());
         let radial = (near - r).abs().max((far - r).abs());
@@ -1432,6 +1456,12 @@ impl<T: Real> Pieced<T> {
     /// **Each piece's range along `dir`, read from `p`**, in the pieces'
     /// order ([`Cover::range_along`]); `None` for a piece with no cover.
     pub fn range_along(&self, p: Point3<T>, dir: Vec3<T>) -> Vec<Option<(T, T)>> {
+        let arm = match &self.0 {
+            Pieces::Arcs { .. } => "pieced_arcs:out",
+            Pieces::Covers(_) => "pieced_covers:out",
+            Pieces::Met { .. } => "pieced_met:out",
+        };
+        let p = if review_mut(arm) { Point3::origin() } else { p };
         match &self.0 {
             Pieces::Arcs { turn, windows } => {
                 let Some((arc, whole)) = turn else {
@@ -1523,8 +1553,17 @@ impl<T: Real> Node<T> {
     fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
         match self {
             Node::Piece(p) => p.support(from, e),
+            Node::Meet(chain) if review_mut("meet:old") => {
+                fold(chain, |n| n.support(Point3::origin(), e), T::min) - vec_of(from).dot(e)
+            }
             Node::Meet(chain) => fold(chain, |n| n.support(from, e), T::min),
+            Node::Hull(chain) if review_mut("hull:old") => {
+                fold(chain, |n| n.support(Point3::origin(), e), T::max) - vec_of(from).dot(e)
+            }
             Node::Hull(chain) => fold(chain, |n| n.support(from, e), T::max),
+            Node::Convex(inner) if review_mut("convex:old") => {
+                inner.support(Point3::origin(), e) - vec_of(from).dot(e)
+            }
             Node::Convex(inner) => inner.support(from, e),
         }
     }
@@ -1721,7 +1760,7 @@ impl<T: Real> Tube<T> {
         let (p, q, a) = self.components(e);
         let m = (p.powi(2) + q.powi(2)).sqrt();
         let reach = self.major * m + self.minor * (m.powi(2) + a.powi(2)).sqrt();
-        (self.frame.origin() - from).dot(e) + reach
+        rel("tube", self.frame.origin(), from, e) + reach
     }
 
     /// The longest radial direction `|ρ(u)|`, and the longest tube offset
@@ -1817,7 +1856,7 @@ impl<T: Real> Patch<T> {
         let (g0, g1) = self.u.arc_window().extent(T::zero(), p, q);
         let v = self.v.arc_window();
         let at = |g: T| self.major * g + v.extent(T::zero(), self.minor * g, self.minor * a).1;
-        (t.frame.origin() - from).dot(e) + at(g0).max(at(g1))
+        rel("patch", t.frame.origin(), from, e) + at(g0).max(at(g1))
     }
 }
 
@@ -1826,7 +1865,7 @@ impl<T: Real> Slab<T> {
         let (lo, hi) = self.window.ordered();
         let ae = self.axis.dir.get().dot(e);
         let room = self.axis.dir.get().cross(e).norm();
-        (self.axis.origin - from).dot(e) + (lo * ae).max(hi * ae) + self.radius * room
+        rel("slab", self.axis.origin, from, e) + (lo * ae).max(hi * ae) + self.radius * room
     }
 
     /// The least distance from the axis: a wall's, or zero.
@@ -1883,7 +1922,7 @@ impl<T: Real> Frustum<T> {
         let k = self.tan * self.axis.dir.get().cross(e).norm();
         // Convex in `t`, so greatest at an end.
         let at = |t: T| t * ae + t.abs() * k;
-        (self.axis.origin - from).dot(e) + at(lo).max(at(hi))
+        rel("frustum", self.axis.origin, from, e) + at(lo).max(at(hi))
     }
 
     /// The slab the frustum lies in: its widest radius over the window.
@@ -1906,7 +1945,7 @@ impl<T: Real> Arc<T> {
     /// `q` of `(x − from)·e = c + p·cos t + q·sin t`.
     fn harmonic_along(&self, from: Point3<T>, e: Vec3<T>) -> (T, T, T) {
         (
-            (self.frame.origin() - from).dot(e),
+            rel("arc", self.frame.origin(), from, e),
             self.semi_u * self.frame.u_ref().dot(e),
             self.semi_v * self.frame.v_ref().dot(e),
         )
@@ -2101,6 +2140,12 @@ fn bulge_factor<T: Real>(quarter: T) -> T {
 impl<T: Real> HeldArc<T> {
     fn support(&self, from: Point3<T>, e: Vec3<T>) -> T {
         let window = self.span.arc_window();
+        if review_mut("held:old") {
+            return self.ellipse.extent_along(&window, Point3::origin(), e).1 - vec_of(from).dot(e);
+        }
+        if review_mut("held:out") {
+            return self.ellipse.extent_along(&window, Point3::origin(), e).1;
+        }
         self.ellipse.extent_along(&window, from, e).1
     }
 
@@ -2307,8 +2352,8 @@ impl<T: Real> Piece<T> {
 fn points_support<T: Real>(points: &[Point3<T>], from: Point3<T>, e: Vec3<T>) -> T {
     points[1..]
         .iter()
-        .fold((points[0] - from).dot(e), |best, &p| {
-            best.max((p - from).dot(e))
+        .fold(rel("points", points[0], from, e), |best, &p| {
+            best.max(rel("points", p, from, e))
         })
 }
 

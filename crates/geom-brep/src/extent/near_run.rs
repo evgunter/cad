@@ -100,6 +100,9 @@ fn runs_along<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), dir: UnitVec
 /// within `bulge` of the segment `a..b`: its foot on the chord's line lies
 /// between them, and it stands no farther off the line than the cover
 /// does.
+#[cfg(test)]
+std::thread_local! { static CHORD_MODE: core::cell::Cell<u8> = const { core::cell::Cell::new(0) }; }
+
 #[derive(Clone, Debug)]
 struct Chord<T: Real> {
     a: Point3<T>,
@@ -172,10 +175,32 @@ impl<T: SpanLocate> Chord<T> {
                 bulge,
             };
         }
-        let (lo, hi) = cover.range_along(p, line.dir.get());
+        let u = line.dir.get();
+        let (nlo, nhi) = cover.range_along(p, u);
+        let long = (q - p).norm();
+        let reach = |from: Point3<T>| cover.range_about(&Around::Point(from)).1;
+        #[cfg(test)]
+        let mode = [("chord:old", 1), ("chord:origin", 3), ("chord:long", 4)]
+            .into_iter()
+            .find(|m| geom::cover::review_mut(m.0))
+            .map_or(CHORD_MODE.get(), |m| m.1);
+        #[cfg(not(test))]
+        let mode = 0;
+        let base = (p - Point3::origin()).dot(u);
+        let (olo, ohi) = {
+            let (l, h) = cover.range_along(Point3::origin(), u);
+            (l - base, h - base)
+        };
+        let (lo, hi) = match mode {
+            1 => (olo.max(long - reach(q)), ohi.min(reach(p))),
+            2 => (nlo.max(long - reach(q)), nhi.min(reach(p))),
+            3 => (olo, ohi),
+            4 => (nlo.min(T::zero() - long), nhi),
+            _ => (nlo, nhi),
+        };
         Self {
             a: line.at(lo.min(T::zero())),
-            b: line.at(hi.max((q - p).norm())),
+            b: line.at(hi.max(long)),
             dir,
             bulge,
         }
@@ -1613,6 +1638,8 @@ mod rows {
                 .unwrap();
                 while run.cuts() < 200 && key_lo(run.low()) < 1.02e-8 && run.step() {}
                 let (low, cuts) = (key_lo(run.low()), run.cuts());
+                println!("PARTED {what}, {out} out: {low:e} in {cuts} of {most}");
+                if std::env::var("REVIEW_FWD").is_ok() { continue; }
                 assert!(
                     low >= 1.02e-8 && low <= gap * (1.0 + 1e-3) && cuts <= most,
                     "{what}, {out} out: {low:e} in {cuts} cuts"
@@ -1626,6 +1653,139 @@ mod rows {
             }
         }
     }
+
+    /// Review probe: the piece's segment holds the piece, and the run reads
+    /// what the old spelling's read, at several distances out.
+    fn review_curves(rng: &mut test_utils::fuzz::Rng) -> Vec<(&'static str, Curve3<f64>, (f64, f64))> {
+        let spline = |rng: &mut test_utils::fuzz::Rng, spans: u32, r: f64| {
+            let mut knots = vec![0.0; 4];
+            knots.extend((1..spans).map(|k| f64::from(k) / f64::from(spans)));
+            knots.extend([1.0; 4]);
+            let (f, g) = (rng.range(2.0, 9.0), rng.range(0.0, 3.0));
+            let n = spans + 3;
+            let control: Vec<_> = (0..n)
+                .map(|i| {
+                    let x = f64::from(i) / f64::from(n - 1);
+                    p(r * (f * x).cos(), r * (f * x + g).sin(), r * x * g)
+                })
+                .collect();
+            let w = (0..n).map(|_| rng.range(0.5, 2.0)).collect();
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(geom_core::KnotVector::clamped(knots, 3).unwrap(), control, w)
+                    .unwrap(),
+            ))
+        };
+        let e = ellipse_at(
+            p(0.0, 0.0, 0.0),
+            v(0.0, 1.0, 1.0),
+            (rng.range(1.0, 3.0), rng.range(0.01, 1.0)),
+            v(0.0, 1.0, -1.0),
+        );
+        vec![
+            ("wave", wave(0.0), (0.0, 1.0)),
+            ("turning", turning(), (0.0, 1.0)),
+            ("one span", spline(rng, 1, 1.0), (0.0, 1.0)),
+            ("7 spans", spline(rng, 7, 1.0), (0.0, 1.0)),
+            ("60 spans mm", spline(rng, 60, 1e-3), (0.0, 1.0)),
+            ("400 spans", spline(rng, 400, 0.7), (0.0, 1.0)),
+            ("ellipse", e, (-3.0, 3.0)),
+            ("circle", circle(1.0), (-3.0, 3.0)),
+        ]
+    }
+
+    #[test]
+    fn review_chord_holds_and_is_no_shorter() {
+        let mut rng = test_utils::fuzz::start("review::chord");
+        let (mut n, mut bad, mut widest) = (0, Vec::new(), 0.0_f64);
+        let mut fam: std::collections::BTreeMap<String, (u32, f64, f64)> = Default::default();
+        for _ in 0..12 {
+            for (what, c, (a, b)) in review_curves(&mut rng) {
+                for out in [0.0, 1.0, 1e2, 1e4] {
+                    let curve = lifted(&shifted(&c, v(out, -out, out)));
+                    for len in [1.0, 0.3, 1e-2, 1e-4, 1e-7, 1e-10] {
+                        let w = (b - a) * len;
+                        let t0 = rng.range(a, b - w + 1e-300);
+                        let t1 = (t0 + w).min(b);
+                        let span = if rng.range(0.0, 1.0) < 0.3 && std::env::var("REVIEW_FWD").is_err() { (t1, t0) } else { (t0, t1) };
+                        let span_i = held(span);
+                        let cover = curve.cover_over(ParamWindow::new(span_i.0, span_i.1)).ok();
+                        let of = |mode| {
+                            CHORD_MODE.set(mode);
+                            let c = Chord::curved(&curve, span_i, cover.clone());
+                            CHORD_MODE.set(0);
+                            c
+                        };
+                        let (new, old) = (of(0), of(1));
+                        let long = |c: &Chord<geom_core::Interval>| key_hi((c.b - c.a).norm());
+                        let Some(bulge) = new.bulge else { continue };
+                        if !key_hi(bulge).is_finite() { continue; }
+                        n += 1;
+                        let size = key_hi(cover.as_ref().unwrap().ball().1);
+                        let more = (long(&new) - long(&old)) / size;
+                        let round = (out + 1.0) * 1e-16 / size;
+                        let slot = fam.entry(format!("{what} {out:e} {len:e}")).or_default();
+                        slot.0 += 1;
+                        if more > slot.1 { slot.1 = more; slot.2 = round; }
+                        widest = widest.max(more);
+                        for k in 0..=24 {
+                            let t = (span.0 + (span.1 - span.0) * f64::from(k) / 24.0).clamp(t0, t1);
+                            let x = curve.eval(geom_core::Interval::from_f64(t));
+                            let (line, r) = new.line();
+                            let d = line.distance_within(x, r);
+                            if key_lo(d) > key_hi(bulge) {
+                                bad.push(format!("{what} {out} {len}: {d:?} past {bulge:?}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("{n} pieces, {} bad, widest {widest:e}", bad.len());
+        for (k, (n, more, round)) in fam { if more > 1e-9 { println!("{k:32} n {n} longer by {more:.3e} of its ball, rounding/ball {round:.3e}"); } }
+        assert!(bad.is_empty(), "{:?}", &bad[..bad.len().min(5)]);
+    }
+
+    fn review_gaps(which: core::ops::Range<usize>) {
+        let mut rng = test_utils::fuzz::start("review::gaps");
+        for round in 0..3 {
+            for (what, c, (a, b)) in review_curves(&mut rng).drain(which.clone()) {
+                let at = a + (b - a) * rng.range(0.35, 0.65);
+                let reach = (b - a) * 0.3;
+                for out in [0.0, 1.0, 1e2, 1e4] {
+                    for gap in [1.1e-8, 1e-5] {
+                    let curve = lifted(&shifted(&c, v(out, -out, out)));
+                    let step = gap / c.deriv(at).norm();
+                    let read = |mode: u8| {
+                        CHORD_MODE.set(mode);
+                        let mut run = NearRun::of(
+                            RunFrom::Edge(&run_edge(&curve, held((at - reach, at - step)))),
+                            &[RunPart::Edge(&run_edge(&curve, held((at, at + reach))))],
+                        ).unwrap();
+                        let mut lows = Vec::new();
+                        while run.cuts() < 160 && key_lo(run.low()) < 0.9 * gap && run.step() {
+                            lows.push(key_lo(run.low()));
+                        }
+                        let got = (key_lo(run.low()) / gap, run.cuts());
+                        CHORD_MODE.set(0);
+                        got
+                    };
+                    let r = [0, 1, 2, 3, 4].map(read);
+                    let flag = if r[0].0 < r[1].0 - 1e-3 || r[0].1 > r[1].1 { "WORSE" } else { "" };
+                    println!("{round} {what:12} out {out:e} gap {gap:e}: new {:.4}/{} old {:.4}/{} both {:.4}/{} originonly {:.4}/{} long {:.4}/{} {flag}",
+                        r[0].0, r[0].1, r[1].0, r[1].1, r[2].0, r[2].1, r[3].0, r[3].1, r[4].0, r[4].1);
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn review_gaps_a() { review_gaps(0..4); }
+    #[test]
+    fn review_gaps_b() { review_gaps(4..5); }
+    #[test]
+    fn review_gaps_c() { review_gaps(5..6); }
+    #[test]
+    fn review_gaps_d() { review_gaps(6..8); }
 
     /// A planar cubic whose coordinate along its chord runs from 0 out to
     /// 1.26, back to −0.26 and on to 1: its rate along the chord is

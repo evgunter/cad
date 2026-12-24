@@ -6299,7 +6299,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     // piece's support along `dir`, which holds the boundary and is tight
     // in any frame.
     let offset = |origin: Point3<Interval>, dir: Vec3<Interval>| -> Interval {
-        let (lo, hi) = cover.range_along(origin, dir);
+        let (lo, hi) = cover.range_along(if geom::cover::review_mut("window") { geom_core::Point3::origin() } else { origin }, dir);
         Interval::from_bounds(certified_lo(lo), certified_hi(hi))
     };
     // The boundary's range of a chart parameter that the carrier

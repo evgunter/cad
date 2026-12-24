@@ -127,6 +127,11 @@ impl Reach {
         self.0.distance_range(&Site::Point(at)).1
     }
 
+    #[cfg(test)]
+    pub(crate) fn of_points(points: Vec<Point3<f64>>) -> Self {
+        Self(Cover::points(points).unwrap())
+    }
+
     /// The least and greatest `(q − at) · dir` over the region's points `q`.
     pub(crate) fn along(&self, at: Point3<f64>, dir: Vec3<f64>) -> (f64, f64) {
         self.0.range_along(at, dir)

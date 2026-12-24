@@ -226,8 +226,8 @@ impl<T: Decide> FaceRun<T> {
     /// enclosure is a point and it states no allowance.
     #[must_use]
     pub fn of_support(cover: &Cover<T>, at: Point3<T>, dir: Vec3<T>) -> Self {
-        let (lo, with) = cover.range_along(at, dir);
-        let against = T::zero() - lo;
+        let (lo, with) = cover.range_along(if geom::cover::review_mut("ofsupport") { geom_core::Point3::origin() } else { at }, dir);
+        let (with, against) = if geom::cover::review_mut("ofsupport:swap") { (T::zero() - lo, with) } else { (with, T::zero() - lo) };
         Self {
             toward: dir,
             runs: ((with, with), (against, against)),

@@ -336,7 +336,7 @@ fn plane_gap(own: geom::Frame<f64>, to: geom::Frame<f64>, region: &Reach) -> f64
     };
     let (n, m) = (own.axis(), to.axis());
     let across = m - n * n.dot(m);
-    off(to.origin(), m, 0.0).max(off(own.origin(), across, m.dot(own.origin() - to.origin())))
+    off(to.origin(), m, 0.0).max(off(own.origin(), across, if geom::cover::review_mut("gap:neg") { m.dot(to.origin() - own.origin()) } else if geom::cover::review_mut("gap:zero") { 0.0 } else { m.dot(own.origin() - to.origin()) }))
 }
 
 /// Whether the pass reads records of `surface`'s kind: a plane, or a round
@@ -727,5 +727,40 @@ mod tests {
                 "senses {senses:?}: a join makes the faces wear one record, and only a join"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod review_gap {
+    use super::*;
+    /// The old form beside the new.
+    #[test]
+    fn review_plane_gap_is_the_old_one() {
+        let mut rng = test_utils::fuzz::start("review::plane_gap");
+        let mut worst = 0.0_f64;
+        for _ in 0..4000 {
+            let mut v = |s: f64| Vec3::new(rng.range(-s, s), rng.range(-s, s), rng.range(-s, s));
+            let (a, b) = (v(1.0).normalize(), v(1.0).normalize());
+            let near = (a + v(1e-3)).normalize();
+            let at = [v(5.0), v(5.0), v(5.0), v(5.0), v(5.0)].map(|w| Point3::origin() + w);
+            for m in [b, near, -near] {
+                let side = b + v(0.1);
+                let f = |o: Point3<f64>, n: Vec3<f64>| geom::Frame::new(o, n, n.cross(side).normalize());
+                let (own, to) = (f(at[0], a), f(at[1], m));
+                let region = Reach::of_points(at[2..].to_vec());
+                let new = plane_gap(own, to, &region);
+                let height = |f: geom::Frame<f64>| f.axis().dot(f.origin() - Point3::origin());
+                let off = |dir: Vec3<f64>, level: f64| {
+                    let (lo, hi) = region.along(Point3::origin(), dir);
+                    (lo - level).abs().max((hi - level).abs())
+                };
+                let c = own.axis().dot(to.axis());
+                let old = off(to.axis(), height(to))
+                    .max(off(to.axis() - own.axis() * c, height(to) - height(own) * c));
+                worst = worst.max((new - old).abs());
+            }
+        }
+        println!("worst {worst:e}");
+        assert!(worst < 1e-12);
     }
 }

@@ -400,10 +400,12 @@ fn support_slab<T: geom_brep::ScalarLanes>(
     let surface = f.surface().ok().filter(|s| aim_narrows(s))?;
     let (center, radius) = surface.cover().ok()?.ball();
     let d = aim.get();
+    let center0 = center;
+    let center = if geom::cover::review_mut("slabwin") { geom_core::Point3::origin() } else { center };
     let above = face_support_along(body, face, (center, d), band)?;
     let below = face_support_along(body, face, (center, -d), band)?;
-    let window = ParamWindow::new(T::zero() - below, above);
-    Cover::slab(center, aim, radius, window)
+    let window = if geom::cover::review_mut("slabwin:swap") { ParamWindow::new(T::zero() - above, below) } else { ParamWindow::new(T::zero() - below, above) };
+    Cover::slab(center0, aim, radius, window)
 }
 
 /// **How far `face` reaches along `e`**, `e` unit, from above, as a

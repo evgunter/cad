@@ -2413,8 +2413,8 @@ fn ray_passes_beside<N: geom_core::decision::Names, T: Decide>(
         (h, T::zero() - h)
     };
     let edge = |c: &geom::cover::Cover<T>| {
-        let (lo, hi) = c.range_along(q, m);
-        (lo, T::zero() - hi)
+        let (lo, hi) = c.range_along(if geom::cover::review_mut("ray") { geom_core::Point3::origin() } else { q }, m);
+        if geom::cover::review_mut("ray:swap") { (T::zero() - hi, lo) } else { (lo, T::zero() - hi) }
     };
     for (a, b) in verts.into_iter().map(vertex).chain(covers.iter().map(edge)) {
         above = Some(above.map_or(a, |x| x.min(a)));

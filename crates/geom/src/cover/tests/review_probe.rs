@@ -271,3 +271,72 @@ fn build(
     let wide_p = near.map(|x| Interval::from_bounds(x - 1e-3, x + 1e-3));
     from(&mut rows, "widep", near, wide_p);
 }
+
+/// A wall whose stored origin stands far down its axis from its window.
+#[test]
+fn stored_origin_far() {
+    let c = Point3::new(0.0, 0.0, -1e4);
+    let f = Frame::new(ipt(c), ivec(Vec3::unit_z()), ivec(Vec3::unit_x()));
+    let p = ipt(Point3::new(0.0, 0.0, 0.5));
+    let e = Vec3::new(0.6, 0.0, 0.8).map(|x| Interval::from_bounds(x - 1e-6, x + 1e-6));
+    let win = |a: f64, b: f64| ParamWindow::new(iv(a), iv(b));
+    let ax = unit_at(ivec(Vec3::unit_z()));
+    let near = Cover::slab(ipt(Point3::origin()), ax, iv(1.0), win(0.0, 1.0)).unwrap();
+    let far = Cover::slab(ipt(c), ax, iv(1.0), win(1e4, 1e4 + 1.0)).unwrap();
+    let cone = Cover::frustum(ipt(c), ax, iv(1e-4), win(1e4, 1e4 + 1.0)).unwrap();
+    let _ = f;
+    for (w, k) in [("origin at the window", near), ("origin 1e4 down the axis", far), ("frustum, apex 1e4 down", cone)] {
+        println!("{w}: {:?}", k.range_along(p, e));
+    }
+}
+
+/// Every `Pieced` arm holds its pieces, from a point near and far.
+#[test]
+fn pieced_holds() {
+    let mut rng = fuzz::start("review::pieced");
+    let mut n = 0;
+    let mut kinds = std::collections::BTreeMap::<&str, u32>::new();
+    for _ in 0..60 {
+        for out in [0.0, 1e3, 1e6] {
+            let away = unit(&mut rng) * out;
+            let o = point(&mut rng, 1.0) + away;
+            let a = unit(&mut rng);
+            let u = across(a, &mut rng);
+            let sz = |x: f64| geom_core::Size::new(x).unwrap();
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 3.0, 3.0], 3).unwrap();
+            let net: Vec<_> = (0..6).map(|_| point(&mut rng, 1.0) + away).collect();
+            let spiric = Curve3::spiric(
+                o, a, u,
+                crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+                0.3,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            ).unwrap();
+            for (what, c, (lo, hi)) in [
+                ("ellipse", Curve3::ellipse(o, a, sz(2.0), sz(0.7), u).unwrap(), (0.0, 6.0)),
+                ("held", Curve3::ellipse_anchored(o, a, u, (sz(2.0), sz(0.7))).unwrap(), (0.0, 6.0)),
+                ("spline", Curve3::Nurbs(std::sync::Arc::new(NurbsCurve3::new(knots, net, vec![1.0; 6]).unwrap())), (0.0, 3.0)),
+                ("spiric", spiric, (0.0, 6.0)),
+            ] {
+                let c = c.fixture_at(geom_core::lift::Stated(Interval::from_f64));
+                let cut = |k: usize| lo + (hi - lo) * k as f64 / 5.0;
+                let windows: Vec<_> = (0..5).map(|k| ParamWindow::new(iv(cut(k)), iv(cut(k + 1)))).collect();
+                let pieces = c.pieces_over(&windows);
+                *kinds.entry(match &pieces.0 { Pieces::Arcs { .. } => "arcs", Pieces::Covers(_) => "covers", Pieces::Met { .. } => "met" }).or_default() += 1;
+                for p in [o, o + unit(&mut rng) * 1e4] {
+                    let e = unit(&mut rng) * 3.0;
+                    let ranges = pieces.range_along(ipt(p), ivec(e));
+                    for (k, r) in ranges.iter().enumerate() {
+                        let (l, h) = r.unwrap();
+                        for j in 0..=20 {
+                            let t = (cut(k) + (cut(k + 1) - cut(k)) * j as f64 / 20.0).clamp(cut(k), cut(k + 1));
+                            let x = (c.eval(iv(t)) - ipt(p)).dot(ivec(e));
+                            assert!(l.lo() <= x.hi() && x.lo() <= h.hi(), "{what} {out} piece {k}: {x:?} [{l:?},{h:?}]");
+                            n += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{n} samples, {kinds:?}");
+}
