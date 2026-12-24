@@ -4503,38 +4503,42 @@ enum LeftOut {
     Nothing,
     /// What names the edge's upper end.
     TheUpperEnd,
+    /// That the upper end is on the top rim: it is recorded on the wall.
+    TheRim,
 }
 
 /// **A part with an edge along a ruling of the drum's wall**, from height
-/// 1/2 up by `up`, its other two edges `b` and `c`, `(out, around, up)`:
+/// 1/2 up by `up`, its upper end `lean` out from the ruling, its other two
+/// edges `b` and `c`, `(out, around, up)`:
 /// inside the wall, to its top rim at `up = 1/2`, or on past it. `beside` is
 /// grafted in too. The body; what the confirm finds amiss in the records of
 /// the edge on the wall and its two ends, but what `without` leaves out; and
 /// the gate's reading of them.
 fn along_a_ruling(
-    up: f64,
+    (up, lean): (f64, f64),
     [b, c]: [[f64; 3]; 2],
     beside: Option<Part>,
     without: LeftOut,
 ) -> (Body<f64>, usize, crate::census::SelfTies<f64>) {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
-    let part = on_the_wall(0.0, [[0.0, 0.0, up], b, c]);
+    let part = on_the_wall(0.0, [[lean, 0.0, up], b, c]);
     let mut parts = vec![part];
     parts.extend(beside);
     let (body, corners, top) = drum_and_parts(&parts);
     let wall = drum_wall(&body);
     let low = corners[0];
-    let [x, y, z] = part.0;
+    let (o, a) = (part.0, part.1);
+    let end = Point3::new(o[0] + a[0], o[1] + a[1], o[2] + a[2]);
     let far = body
         .vertex_points()
-        .find(|(_, p)| p.equals_exactly(Point3::new(x, y, z + up)))
+        .find(|(_, p)| p.equals_exactly(end))
         .map(|(v, _)| v)
         .expect("the edge's upper end");
     let edge = edge_between(&body, low, far);
     let mut pairs = vec![(Edge(edge), Face(wall)), (Vertex(low), Face(wall))];
-    if without == LeftOut::Nothing {
-        pairs.push(if up < 0.5 {
+    if without != LeftOut::TheUpperEnd {
+        pairs.push(if up < 0.5 || without == LeftOut::TheRim {
             (Vertex(far), Face(wall))
         } else if up == 0.5 {
             (Vertex(far), Edge(top))
@@ -4553,18 +4557,21 @@ fn along_a_ruling(
 /// ruling of it, ending inside the wall, on its top rim, and across it.
 ///
 /// - Every record confirms, the gate reads one slit and no record refuses:
-///   embedded. Across the rim the finish refuses, twice over: the sides where
-///   the line crosses the circle are undecided, and the question certifies no
-///   cell at the slit's end there, where the part's face runs on along the
-///   ruling past the wall.
-/// - With a block through the wall beside the ruling: crossing, or across
-///   the rim that refusal or a crossing.
+///   embedded. Across the rim the finish still refuses, by the sides where
+///   the line crosses the circle, which are undecided. The slit cuts the
+///   loops' one visit there in two (`injective::parts_beside`).
+/// - With a block through the wall beside the ruling: crossing.
 /// - With no record naming the edge's upper end: `EdgeFaceEndUnrecorded`,
-///   no slit read.
+///   or `EdgeFaceAcrossRim` where it crosses the rim; no slit read.
 #[test]
 fn an_edge_along_a_ruling_is_a_slit_of_the_wall() {
     let off = [[0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
-    for up in [0.3, 0.5, 0.8] {
+    use crate::UnreadTie::{EdgeFaceAcrossRim, EdgeFaceEndUnrecorded};
+    for (up, unnamed) in [
+        (0.3, EdgeFaceEndUnrecorded),
+        (0.5, EdgeFaceEndUnrecorded),
+        (0.8, EdgeFaceAcrossRim),
+    ] {
         for blocked in [false, true] {
             // Through the wall at 0.8, a tenth from the ruling at 0.7.
             let (s, c) = 0.8_f64.sin_cos();
@@ -4575,45 +4582,88 @@ fn an_edge_along_a_ruling_is_a_slit_of_the_wall() {
                 [0.0, 0.0, 0.1],
             );
             let (body, amiss, got) =
-                along_a_ruling(up, off, blocked.then_some(block), LeftOut::Nothing);
+                along_a_ruling((up, 0.0), off, blocked.then_some(block), LeftOut::Nothing);
             assert_eq!(amiss, 0, "up {up}: the records confirm");
             assert!(
                 got.unread.is_empty() && got.ties.slits.len() == 1,
                 "up {up}, one slit, no record refuses: {got:?}"
             );
-            let undecided = matches!(
-                got.sides[..],
-                [crate::ValidationError::BoundaryCrossesItselfUndecided { .. }]
-            );
+            let across_the_rim = |f: &crate::ValidationError| {
+                use crate::ValidationError::BoundaryCrossesItselfUndecided as Undecided;
+                up > 0.5 && matches!(f, Undecided { .. })
+            };
             assert!(
-                if up > 0.5 {
-                    undecided
-                } else {
-                    got.sides.is_empty()
-                },
+                got.sides.iter().all(across_the_rim),
                 "up {up}, the sides: {got:?}"
             );
             let verdict = verdict_tied(&body, got.ties);
-            let at_the_slit = |r: &crate::clearance::EngineRefusal| {
-                matches!(r, crate::clearance::EngineRefusal::Uncertified {
-                    shared: crate::clearance::SharedCell::Edge(e), ..
-                } if body.edge(*e).is_none())
-            };
             assert!(
-                match &verdict {
-                    Embedding::Embedded => !blocked && up <= 0.5,
+                match verdict {
+                    Embedding::Embedded => !blocked,
                     Embedding::Crosses(_) => blocked,
-                    Embedding::Refused(r) => up > 0.5 && at_the_slit(r),
+                    Embedding::Refused(_) => false,
                 },
                 "up {up}, blocked {blocked}: {verdict:?}"
             );
         }
-        let (_, _, got) = along_a_ruling(up, off, None, LeftOut::TheUpperEnd);
+        let (_, _, got) = along_a_ruling((up, 0.0), off, None, LeftOut::TheUpperEnd);
         let kinds: Vec<_> = got.unread.iter().map(|u| u.2).collect();
         assert!(
-            got.ties.slits.is_empty() && kinds == [crate::UnreadTie::EdgeFaceEndUnrecorded],
+            got.ties.slits.is_empty() && kinds == [unnamed],
             "up {up}, the upper end unnamed: {got:?}"
         );
+    }
+}
+
+/// **A slit's end at the rim that no record puts there is never read as
+/// ending on it.** The part of
+/// [`an_edge_along_a_ruling_is_a_slit_of_the_wall`] with its upper end on the
+/// wall's top rim, ε/2 or 3ε short of it, and recorded on the wall alone. The
+/// rim passes the end untied: refused, or told a crossing, at the ties or by
+/// the question, and never embedded.
+#[test]
+fn a_slits_end_at_the_rim_and_recorded_on_the_wall_alone_is_not_embedded() {
+    let eps = tol().eps();
+    for short in [0.0, 0.5 * eps, 3.0 * eps] {
+        let off = [[0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
+        let (body, _, got) = along_a_ruling((0.5 - short, 0.0), off, None, LeftOut::TheRim);
+        let read = got.unread.is_empty() && got.sides.is_empty();
+        let verdict = read.then(|| verdict_tied(&body, got.ties));
+        assert!(
+            !matches!(verdict, Some(Embedding::Embedded)),
+            "{short:e} short of the rim: {verdict:?}"
+        );
+    }
+}
+
+/// **A slit that leans off its ruling by less than ε is read, and one that
+/// leans past the band is never embedded** (`clearance::slit_on_a_cylinder`):
+/// the part of [`an_edge_along_a_ruling_is_a_slit_of_the_wall`], its edge's
+/// upper end ε/2 or 3ε off the wall, out of the drum or into it, the edge
+/// ending inside the wall or crossing its rim.
+#[test]
+fn a_slit_leaning_off_its_ruling_is_read_within_eps_alone() {
+    let eps = tol().eps();
+    let off = [[0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
+    for up in [0.3, 0.8] {
+        for lean in [
+            0.5 * eps,
+            -0.5 * eps,
+            3.0 * eps,
+            -3.0 * eps,
+            20.0 * eps,
+            -20.0 * eps,
+        ] {
+            let (body, _, got) = along_a_ruling((up, lean), off, None, LeftOut::Nothing);
+            // The gate asks the question of a body whose ties are read.
+            let read = got.unread.is_empty() && got.ties.slits.len() == 1;
+            let verdict = read.then(|| verdict_tied(&body, got.ties));
+            assert_eq!(
+                matches!(verdict, Some(Embedding::Embedded)),
+                lean.abs() < eps,
+                "up {up}, leaning {lean:e}: {verdict:?}"
+            );
+        }
     }
 }
 
@@ -4651,7 +4701,7 @@ fn the_sides_along_a_ruling_are_read_at_the_gate() {
         ),
     ];
     for (what, legs, side) in cases {
-        let (body, _, got) = along_a_ruling(0.3, legs, None, LeftOut::Nothing);
+        let (body, _, got) = along_a_ruling((0.3, 0.0), legs, None, LeftOut::Nothing);
         assert!(
             got.sides.iter().any(side),
             "{what}: the sides refuse: {got:?}"

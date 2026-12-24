@@ -99,9 +99,16 @@ Review tier: dual Opus.
 
 ## An edge along a cylinder's ruling
 
-`EdgeFaceOffPlanes` still refuses a line edge lying in a cylinder face along its
-ruling. Where only the edge's corner is recorded on the wall, and not the edge, the
-corner's tie is read (a cylinder face is punctured since 2026-12-23) and the question is
-asked. In a cavity of a block it takes 9 s alone in CI's build settings, where the gate
-refused `VertexCurvedFace` at once before (PR 10239's review). Reading the edge along
-the ruling as a slit frees it, once the edge's own record is held.
+Read since 2026-12-24, as a slit of the wall, where the edge's own faces are planes and its
+own record is held. The reading is the plane's: each end named by a record, the sides at
+the overlap's middle, the wall's part of a cell either side of the slit, and the loops' one
+visit cut in two where the slit ends on the rim (`injective::parts_beside`). The slit has no
+row on the wall, so its ruling is read off its two ends (`clearance::slit_on_a_cylinder`).
+
+It freed `sweep::all a_pierce_held_in_a_curved_face`'s
+`a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order`, and
+`a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order` with PR 10301, which reads the
+sides where a line crosses the wall's rim. Both hold a square prism's edge on a rod's wall.
+
+`EdgeFaceOffPlanes` still refuses an edge on any other curved face, a curved edge, and an
+edge with a curved face of its own.

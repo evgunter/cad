@@ -737,20 +737,17 @@ of both faces:
   they share. Each is cut where the other ends inside it.
 - **A line edge along the interior of a plane or cylinder face** is a slit
   of that face: a rim on no loop, used once each way. The edge's own faces
-  are planes, and on a cylinder it lies along a ruling. An edge that lies in the face
-  over more than one cell refuses. Each end is a vertex inside the face, a
-  corner of the face, a vertex resting inside an edge of its rim, or the
-  recorded point where the edge crosses one, and it has to be where the
+  are planes, and on a cylinder it lies along a ruling. An edge that lies in
+  the face over more than one cell refuses. Each end is a vertex inside the
+  face, a corner of the face, a vertex resting inside an edge of its rim, or
+  the recorded point where the edge crosses one, and it has to be where the
   edge enters the face. A point where the edge only touches the rim ends no
   slit, and is read by its own tie. A crossing elsewhere on the edge, inside
-  a slit of it or away from every slit, refuses. An edge may be a
-  slit along one part and tied to another edge along the next, since each
-  piece is named by one tie. A piece in both refuses, whether or not the
-  other edge has a record of its own on the face, where it would lie too. A
-  missing record is named.
-  *Not yet:* a slit of a cylinder that ends at such a crossing is read as a
-  tie and refused by the question
-  ([row](../../work/embedgate/the-question-refuses-a-slit-of-a-cylinder-wall-that-ends-where-its-edge-crosses-the-rim.md)).
+  a slit of it or away from every slit, refuses. An edge may be a slit along
+  one part and tied to another edge along the next, since each piece is
+  named by one tie. A piece in both refuses, whether or not the other edge
+  has a record of its own on the face, where it would lie too. A missing
+  record is named.
 - **Two edges that meet at one point inside both** are one vertex there.
   The record names the tie and the gate's own reading places it, so a
   record whose edges no longer meet names none. The edges cross at first

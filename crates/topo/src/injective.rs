@@ -9627,9 +9627,14 @@ fn present_two_sides<'a>(
 ///
 /// Near one end `v` of the rim, a part for each visit the loops make there
 /// ([`Boundary::with_visit`]), and two for the visit at the rim's tip,
-/// which passes both its uses. Elsewhere, one for each use, with the rest
-/// of the face's boundary: off the rim's ends, about both of them, and
-/// where no loop known passes the rim at `v`.
+/// which passes both its uses. **A slit on no loop, a record's, that ends on
+/// the face's rim** cuts the one visit there in two, as on a plane
+/// ([`present_plane`]): it leaves `v` into the face, so it lies in that
+/// visit's sector, and the two parts are the sectors either side of it.
+/// Elsewhere, one for each use, with the rest of the face's boundary: off
+/// the rim's ends, about both of them, where no loop known passes the rim
+/// at `v`, and at a slit's end where the loops make another number of
+/// visits than one, since which one it cuts is not known.
 fn parts_beside(piece: &Piece<'_>, ei: usize) -> Vec<(Boundary, bool)> {
     let b = piece.boundary;
     let one_use = |mut own: Boundary, plus: bool| {
@@ -9648,6 +9653,14 @@ fn parts_beside(piece: &Piece<'_>, ei: usize) -> Vec<(Boundary, bool)> {
             .map(|(arrive, leave)| (v, [arrive, leave]))
             .collect(),
         _ => Vec::new(),
+    };
+    let visits = match visits.as_slice() {
+        // A slit is on no loop, and the one visit there runs past its end.
+        &[(v, [arrive, leave])] if b.edges.get(ei).is_some_and(|e| on_no_loop(b, e.key)) => {
+            let out = b.edges[ei].ends[0] == v;
+            vec![(v, [arrive, (ei, out)]), (v, [(ei, !out), leave])]
+        }
+        _ => visits,
     };
     let passes = |steps: &[Step; 2], plus: bool| steps.contains(&(ei, plus));
     if !visits
@@ -70182,6 +70195,17 @@ mod presentation_rows {
     ///   visit's arc, `u < 0`, is not the other's.
     ///
     /// Red if the first is read by the visits that pass the tied edge alone.
+    ///
+    /// **The same ruling as a slit**, on no loop, which cuts the one visit the
+    /// loops make at `V` in two: certified and refused alike. With two visits
+    /// it cuts neither, since which of them it is in is not known, and the
+    /// face is read with all its boundary. A wall whose rim turns away at `V`
+    /// is certified in every pose, by the cylinder's own carrier, which signs
+    /// that wall there and not the one that runs on.
+    ///
+    /// **It must not certify a face on the cylinder itself, on either side of
+    /// the ruling**, below the rim. Red if either part beside the ruling is
+    /// dropped.
     #[test]
     fn every_visit_at_a_tied_edges_end_is_read_by_its_own_edges() {
         use crate::EdgeClass::Crease;
@@ -70233,7 +70257,7 @@ mod presentation_rows {
                 .collect();
             r
         };
-        let face_past = |past: Past| {
+        let face_past = |past: Past, slit: bool| {
             let (left, foot, right) = ((-1.0, 1.0), (0.0, 1.0), (1.0, 1.0));
             let mut edges = vec![
                 side(9, [1, 2], (0.0, 0.0), foot, &[true, false]),
@@ -70275,6 +70299,12 @@ mod presentation_rows {
                     ]);
                 }
             }
+            if slit {
+                // Its two uses left out, the loops either side of it are one.
+                let right_of_it = loops.remove(1);
+                loops[0].remove(0);
+                loops[0].extend(right_of_it.into_iter().filter(|&(i, _)| i != 0));
+            }
             let outer = loops.remove(0);
             let corners = [
                 (1, 0.0, 0.0),
@@ -70302,20 +70332,34 @@ mod presentation_rows {
             .with_class(edge(40), Crease(Concave))
             .with_class(edge(41), Crease(Convex));
             let facts = b.facts.get_or_insert_with(Facts::default);
+            if slit {
+                facts.slits.insert(edge(9));
+                return b;
+            }
             facts.owns.insert(edge(9), [edge(40), edge(41)].into());
             facts.sides.insert((edge(9), false), edge(40));
             facts.sides.insert((edge(9), true), edge(41));
             b
         };
-        // Charted `(z, x)`: up the line from vertex 1 through `V`, and round.
-        let wall = {
+        // Charted `(z, x)`: up the line from vertex 1 to `V`, on past it or
+        // not, and round.
+        let wall = |past_v: bool| {
             let out = |z: f64| origin() + v3(2.0, 0.0, z);
-            let ends = [on(0.0, 0.0), on(0.0, 1.0), on(0.0, 2.0), out(2.0), out(0.0)];
-            let names = [1, 2, 10, 11, 12];
-            let edges = [9, 31, 32, 33, 34].iter().enumerate().map(|(i, &n)| Rim {
+            let mut round = vec![
+                (1, 9, on(0.0, 0.0)),
+                (2, 31, on(0.0, 1.0)),
+                (10, 32, on(0.0, 2.0)),
+                (11, 33, out(if past_v { 2.0 } else { 1.0 })),
+                (12, 34, out(0.0)),
+            ];
+            if !past_v {
+                round.remove(2);
+            }
+            let next = |i: usize| round[(i + 1) % round.len()];
+            let edges = round.iter().enumerate().map(|(i, &(v, n, p))| Rim {
                 key: edge(n),
-                arc: line(ends[i], ends[(i + 1) % 5]),
-                ends: [names[i], names[(i + 1) % 5]].map(vertex),
+                arc: line(p, next(i).2),
+                ends: [v, next(i).0].map(vertex),
                 uses: vec![Use {
                     plus: true,
                     image: None,
@@ -70327,8 +70371,10 @@ mod presentation_rows {
             let mut b = Boundary {
                 sense: geom_brep::FaceSense::ALONG,
                 edges: edges.collect(),
-                vertices: (names.map(vertex).into_iter().zip(ends)).collect(),
-                walk: Some(Walk::ringless((0..5).map(|i| (i, true)).collect())),
+                vertices: round.iter().map(|&(v, _, p)| (vertex(v), p)).collect(),
+                walk: Some(Walk::ringless(
+                    (0..round.len()).map(|i| (i, true)).collect(),
+                )),
                 ..Boundary::default()
             }
             .with_runs()
@@ -70337,31 +70383,44 @@ mod presentation_rows {
             facts.owns.insert(edge(9), [edge(40)].into());
             b
         };
-        for past in [Past::Nothing, Past::AboveTheArc, Past::NoArc] {
-            let b = face_past(past);
-            let at_v = |b: &Boundary| Local {
-                edges: (0..b.edges.len())
-                    .filter(|&i| b.edges[i].ends.contains(&vertex(2)))
-                    .collect(),
-                vertices: vec![vertex(2)],
-            };
-            let (lb, lw) = (at_v(&b), at_v(&wall));
-            let near = |x: f64| (x - 1e-3, x + 1e-3);
-            let piece = |n: u64, surface, boundary, u, v, local| Piece {
+        let at_v = |b: &Boundary| Local {
+            edges: (0..b.edges.len())
+                .filter(|&i| b.edges[i].ends.contains(&vertex(2)))
+                .collect(),
+            vertices: vec![vertex(2)],
+        };
+        let near = |x: f64| (x - 1e-3, x + 1e-3);
+        fn on_v<'a>(surface: &'a Surface<Interval>, b: &'a Boundary, l: &'a Local) -> Piece<'a> {
+            let v = Point3::new(iv0(1.0), iv0(0.0), iv0(1.0));
+            Piece {
                 toward: None,
-                face: face(n),
+                face: face(1),
                 surface,
                 whole: false,
-                boundary,
-                u,
-                v,
-                local,
-                ball: Ball::holding(on(0.0, 1.0), on(0.0, 1.0)),
-            };
-            for first in [true, false] {
+                boundary: b,
+                u: (-1e-3, 1e-3),
+                v: (1.0 - 1e-3, 1.0 + 1e-3),
+                local: l,
+                ball: Ball::holding(v, v),
+            }
+        }
+        // The pair at `V`, sharing the ruling, in either order.
+        let ask = |b: &Boundary, (surface, other, u): (&Surface<Interval>, &Boundary, f64)| {
+            let (lb, lo) = (at_v(b), at_v(other));
+            [true, false].map(|first| {
                 let (n, m) = if first { (1, 2) } else { (2, 1) };
-                let x = piece(n, &cylinder, &b, near(0.0), near(1.0), &lb);
-                let y = piece(m, &plane, &wall, near(1.0), near(1.0), &lw);
+                let x = Piece {
+                    face: face(n),
+                    ..on_v(&cylinder, b, &lb)
+                };
+                let y = Piece {
+                    face: face(m),
+                    surface,
+                    boundary: other,
+                    u: near(u),
+                    local: &lo,
+                    ..x
+                };
                 let shared = Near {
                     edges: vec![(0, 0)],
                     vertices: vec![vertex(2)],
@@ -70371,10 +70430,60 @@ mod presentation_rows {
                 } else {
                     certify_pair(&y, &x, &shared, band())
                 };
+                matches!(got, Outcome::Certified { .. })
+            })
+        };
+        for on_past in [true, false] {
+            let (b, wall) = (face_past(Past::Nothing, true), wall(on_past));
+            let (lb, lw) = (at_v(&b), at_v(&wall));
+            let x = on_v(&cylinder, &b, &lb);
+            let y = Piece {
+                u: near(1.0),
+                ..on_v(&plane, &wall, &lw)
+            };
+            let shared = Near {
+                edges: vec![(0, 0)],
+                vertices: vec![vertex(2)],
+            };
+            let on = OnCarrier::of(&x, band()).expect("the cylinder's carrier");
+            let part = present_plane(&y, &[0], &[vertex(2)], band()).expect("the wall's part");
+            let extent = extent_of(&x, &y, &shared);
+            let signs =
+                |p: &&Presented<'_>| signed(&on.psi, None, p, None, extent, band()).is_some();
+            assert_eq!(
+                part.pieces().iter().all(signs),
+                !on_past,
+                "the cylinder's carrier signs the wall whose rim runs on past V {on_past}"
+            );
+        }
+        for slit in [false, true] {
+            for past in [Past::Nothing, Past::AboveTheArc, Past::NoArc] {
+                let b = face_past(past, slit);
+                for on_past in [true, false] {
+                    let got = ask(&b, (&plane, &wall(on_past), 1.0));
+                    let want = !on_past || past == Past::Nothing;
+                    assert_eq!(
+                        got, [want; 2],
+                        "{past:?}, a slit {slit}, the wall's rim on past V {on_past}"
+                    );
+                }
+            }
+            // The half of the cylinder's face one side of the ruling.
+            let b = face_past(Past::Nothing, slit);
+            for (plus, others) in [(true, [1, 2, 3]), (false, [4, 5, 6])] {
+                let mut half = face_past(Past::Nothing, false);
+                let mut edges = vec![half.edges[0].clone()];
+                edges[0].uses.retain(|u| u.plus == plus);
+                edges.extend(others.map(|i: usize| half.edges[i].clone()));
+                half.edges = edges;
+                half.walk = None;
+                let facts = half.facts.get_or_insert_with(Facts::default);
+                facts.sides.clear();
+                facts.classes.clear();
                 assert_eq!(
-                    matches!(got, Outcome::Certified { .. }),
-                    past == Past::Nothing,
-                    "{past:?}, the cylinder first {first}: {got:?}"
+                    ask(&b, (&cylinder, &half, 0.0)),
+                    [false; 2],
+                    "a slit {slit}, a face on the cylinder, the side {plus}"
                 );
             }
         }
