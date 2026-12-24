@@ -409,7 +409,7 @@ fn a_tied_across_choice_records_no_escalation() {
     assert!(
         rec.escalations
             .iter()
-            .all(|e| e.predicate() != EdgePairPose::Across.key()),
+            .all(|e| e.predicate() != EdgePairPose::Across.erased()),
         "the across choice recorded an escalation: {got:?}"
     );
 }

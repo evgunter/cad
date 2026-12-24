@@ -456,9 +456,7 @@ fn refusal_of<V: core::fmt::Debug>(read: &Result<V, topo::MassPropsError>) -> (S
         .into_iter()
         .find(|kind| text.contains(kind))
         .unwrap_or("other");
-    let named = text
-        .split('"')
-        .find(|part| geom_brep::props::decided_by_props(part));
+    let named = text.split('"').find(|part| part.starts_with("geom_brep::"));
     (kind.into(), named.unwrap_or("none").into())
 }
 
