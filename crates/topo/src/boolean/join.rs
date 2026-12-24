@@ -8103,6 +8103,127 @@ mod folded_run_rows {
         }
     }
 
+    /// **A wall's island is closed by the chord that the join mints**, on
+    /// the section plane itself, where the run's ends stand a hundredth of
+    /// ε off that plane. A run along one steep section, `u` from `-w` to
+    /// `w`, is closed along the plane of another whose arc passes under the
+    /// run by several ε at its top, so the run goes clockwise about the
+    /// outward normal. The join certifies the chord in the order that the
+    /// turn gives, and the minted arc is under the run too. Red where the
+    /// closing is laid through the run's end and not on its plane: `n·p`
+    /// off by `d` moves the arc by `d/across` along the wall, the whole
+    /// of it.
+    #[test]
+    fn a_walls_island_is_closed_on_the_section_plane_itself() {
+        use crate::ring_path::tilted_section;
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let mut wrong = Vec::new();
+        for (w, slope) in [(1e-2_f64, 30.0), (1e-2, 10.0), (0.1, 12.0)] {
+            let rise = 0.5 * slope * w;
+            // How far under the run's ends the closing's arc passes, 0.8 ε
+            // off them, and how much of that its own top gives back.
+            let shift = 0.8 * eps * f64::hypot(1.0, slope);
+            let flat = 2.0 * (w * 0.5).sin().powi(2);
+            let (k1, k2) = ((rise - 0.5 * shift) / flat, rise / flat);
+            let base = 0.2;
+            let mut body = Body::<f64>::new();
+            let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+                &mut body,
+                None,
+                (-0.7, 0.7),
+                (0.0, 1.0),
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
+            let cyl = body.get_face(face).unwrap().surface;
+            let outer = body.face(face).unwrap().area_loops().unwrap().outer();
+            let anchor = outer.cycle_loop().first();
+            let at = |u: f64| Point3::new(u.cos(), u.sin(), base);
+            let (p, ring) = body.ring_vertex(anchor, at(-w), tol).unwrap();
+            let null = body
+                .mev_null(MevSite::Lone { r#loop: ring }, NewVertexSide::Above)
+                .unwrap();
+            let fan = |he| MevSite::Fan { he1: he, he2: he };
+            let centre = base - k1 * w.cos();
+            let (ellipse, along) = tilted_section(centre, k1);
+            let plane = body.add_surface(geom::Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, centre), along, Vec3::unit_y()),
+            });
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::Intersection {
+                    pair: geom_brep::SurfacePair::new(cyl, plane),
+                    selector: geom_brep::CurveSelector::Witness(ellipse.mid_point(-w, w)),
+                },
+                carrier: ellipse,
+                param_start: -w,
+                param_end: w,
+            };
+            let over_top = body
+                .mev(fan(out(&body, null.edge, p)), at(w), spec, tol)
+                .unwrap();
+            let far = body
+                .mev_null(
+                    fan(out(&body, over_top.edge, over_top.vertex)),
+                    NewVertexSide::Above,
+                )
+                .unwrap();
+            let run = (
+                out(&body, null.edge, null.vertex),
+                out(&body, far.edge, over_top.vertex),
+            );
+            let normal = unit(-k2, 0.0, 1.0);
+            let origin = Point3::new(1.0, 0.0, base + rise - shift);
+            let off = (at(w) - origin).dot(normal.get()).abs();
+            assert!(off < 0.1 * eps, "the ends stand {off} off the plane");
+            let turn = super::ring_run_turn(
+                (&over(&body), Operand::A),
+                face,
+                (run, &Twins::new()),
+                super::IslandClosing::Wall((origin, normal)),
+                band(),
+            );
+            // A refusal is no wrong answer.
+            let Ok(turn) = turn else { continue };
+            let ccw = turn == super::RunTurn::Encloses { ccw: true };
+            let order = if ccw { run } else { (run.1, run.0) };
+            let mut joiner = crate::chord_join::ChordJoiner::new(band());
+            let plan = joiner
+                .plan(&body, order, crate::chord_join::SegmentEdge::Locus(None))
+                .unwrap();
+            let mut ctx = crate::chord_join::SectionCtx {
+                origin,
+                normal,
+                plane_key: None,
+            };
+            let up = |y: f64| Vec3::new(0.0, y, slope).normalize();
+            let ends = [run.0, run.1].map(|he| (he, up(if he == run.0 { 1.0 } else { -1.0 })));
+            let leave = crate::chord_join::Leave {
+                at: if ccw { ends } else { [ends[1], ends[0]] },
+                datum: crate::chord_join::Datum::Germ,
+            };
+            let lane = crate::chord_join::JoinLane::Split(&mut ctx);
+            let curve = joiner
+                .segment_curve(&mut body, &plan, lane, leave)
+                .unwrap()
+                .unwrap();
+            let chord = curve.spec().unwrap();
+            let top = chord.carrier.mid_point(chord.param_start, chord.param_end);
+            let under = (base + rise - 0.5 * shift - top.z) / eps;
+            assert!(under > 1.5, "the minted arc is {under} ε under the run");
+            let joined = joiner.join(&mut body, &plan, &curve, tol);
+            if ccw {
+                wrong.push(format!(
+                    "w {w}, slope {slope}: ends {:.3} ε off the plane, the minted arc {under:.1} ε \
+                     under the run, read counterclockwise; the join: {:?}",
+                    off / eps,
+                    joined.map(|_| ())
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// **A wall's folded run builds along its ruling or refuses at its
     /// chord**, whatever the record's order, under each plane that holds
     /// the ruling's ends to ε: one through the ruling, one near tangent
