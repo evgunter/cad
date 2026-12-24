@@ -121,7 +121,8 @@ meet 14. Halves that don't match were not run:
     again (`link::Cone::reads_given_departed`). The edge is a fit whose end
     tangent leaves the wall's tangent plane by 2.9e-8 over the edge's
     length, so the cone decides it off and the two are read as a
-    contradiction. The round barrel's was not traced.
+    contradiction. The round barrel's at 1.37e-12 is the same, 1.4e-11 off.
+    Each such edge is certified within ε of the wall.
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces
@@ -148,8 +149,12 @@ distance between their nets (`crates/topo/README.md`;
 cut edge is read by the certificate that names the kept record
 (`one_record::spline_cells_hold`). The crossing stage's use of
 it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
-dissolves the edge. 13 is answered by PR 10458. 12 is answered by PR 10489. 14, 15 and 16 have no answer yet.
-All of 4 and on are met only once 1 is answered.
+dissolves the edge. 12 is answered by reading the wall's period off its
+net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
+met on a cut loft outside the prototype before the measurement below, which
+has it in. 13 is answered by PR 10458. 14, 15 and 16 have no answer yet. The
+answers to 6, 7, 9 and 12 are on main. All of 4 and on are met only once 1 is
+answered.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
 together with the reading of 8 at the merge, no stop stepped past: three
