@@ -106,6 +106,22 @@ fn an_unknown_variant_refuses_naming_it() {
     }
 }
 
+/// **`TangentArcTo` is no step**: a document that names it, for the arc
+/// `ArcTo` draws in the mode `End`, refuses by that name.
+#[test]
+fn a_step_named_tangent_arc_to_refuses_naming_it() {
+    let renamed = small().replacen("\"LineTo\":", "\"TangentArcTo\":", 1);
+    assert_ne!(renamed, small(), "the square has a straight side");
+    match load(&renamed, Tol::witness()) {
+        Err(err @ PersistError::Unreadable { .. }) => {
+            let msg = err.to_string();
+            assert!(msg.contains("unknown variant `TangentArcTo`"), "{msg}");
+            assert_eq!(msg.matches(REGENERATE_RECOURSE).count(), 1, "{msg}");
+        }
+        other => panic!("a step this build lacks must refuse unreadable, got {other:?}"),
+    }
+}
+
 /// A snapshot of the wrong JSON type: the refusal names the type the
 /// file spells, `Doc`, and carries the recourse once.
 #[test]

@@ -28,7 +28,7 @@ use profile::{
     Bulge, Open, ProfileLoop, Segment, Start, Step, Target, Verb, circle, circle_split, replay,
     test_support::bulge_loop,
 };
-use profile::{End, RawLoop};
+use profile::{ArcData, End, RawLoop};
 
 /// The coarse bucket a census row falls in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -441,7 +441,11 @@ fn a_cocircular_run_lifts_with_its_joint_constructed() {
             Verb::ArcTo,
             Verb::LineTo
         ],
-        "the joint is constructed, the arc derived from the inherited tangent"
+        "the joint is constructed"
+    );
+    assert!(
+        matches!(program[3], Step::ArcTo(ArcData::End { .. })),
+        "the arc is derived from the inherited tangent: {program:?}"
     );
     let replayed = replay(&program, Tol::witness()).expect("the tangent spelling replays");
     let n = raw.vertices().len();
