@@ -907,7 +907,8 @@ promises, and holds the tier before it.
      yet:* two cycles that meet where neither has a vertex pass tier 3 on
      a spiric, spline or periodic edge
      (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-     and on any edge off the plane
+     and on any edge off the plane, on a spline chart only on a face the
+     region arm exempts (`crates/topo/src/one_region.rs` lists them)
      (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
@@ -2377,12 +2378,14 @@ otherwise.
   other's triangle, never a difference of two ray parameters. Crossings
   the band does not order are a tie: one face where they all name one,
   and a refusal listing them otherwise. Nothing else decides a pick.
-- **Cancelation**: a run stops by a `CancelToken`, read between nodes,
-  levels and family members, or by exhausting its member budget. Either
-  way it returns the completed prefix as a typed outcome, and a family
-  stopped part-way holds no result. The budget counts index values as
-  families are listed, before anything is built, and no document caps a
-  family. *Not yet:* progress reporting, and yield points inside one
+- **Cancelation**: a run can be stopped, and one that stopped is never
+  taken for an evaluation of the document. It stops by a `CancelToken`,
+  read between nodes, levels and family members, or by exhausting its
+  member budget. Either way it returns the run in progress, a type of its
+  own (`Underway`), in which each node is settled or says why it is owed,
+  and a family stopped part-way holds no result. The budget counts index
+  values as families are listed, before anything is built, and no document
+  caps a family. *Not yet:* progress reporting, and yield points inside one
   long operation
   (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
 - **Selection stability across edits**, the user face of [identity]: one

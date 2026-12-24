@@ -113,6 +113,16 @@ geom_core::decisions! {
     }
 }
 
+/// Where on the rim the touch runs: the same question as whether the end is
+/// on the rim at all.
+impl super::refusal_routes::OneQuestion for crate::rim_wedge::TouchExtentRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::InExtent => BooleanDecision::JunctionEndOnRim,
+        }
+    }
+}
+
 impl super::refusal_routes::OneQuestion for JunctionRead {
     fn question(self) -> BooleanDecision {
         match self {
@@ -357,6 +367,8 @@ pub(crate) struct PendingRow {
     /// with this one, on it by the glue's record. That face lies about the
     /// corner and divides the partner there, so where both are left the
     /// corner bounds what is left of the partner and is structure.
+    /// (`a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`,
+    /// `crates/topo/tests`.)
     pub(crate) margin: Option<MarginDiag>,
     /// What put the first cell's vertex, minted by a split, strictly
     /// inside the second cell, a face; `None` for every other row.
@@ -2997,10 +3009,9 @@ fn locus_window<T: Decide>(
     let dir = line.dir.get();
     // cover-reader: examines — an edge cover's range along a glued tangent line, widened by its ball's radius, bounds the stretch of the line its meetings with the edge are read over: a bigger cover reads more of the line, where the edge has no point, and finds the same meetings
     let cover = crate::cover::edge_cover_linked(x, view).ok()?;
-    let (lo, hi) = cover.range_along(dir);
+    let (lo, hi) = cover.range_along(line.origin, dir);
     let (_, radius) = cover.ball();
-    let at = (line.origin - Point3::origin()).dot(dir);
-    Some((lo - at - radius, hi - at + radius))
+    Some((lo - radius, hi + radius))
 }
 
 /// The one-sided covers an edge's parent faces hold against `face`
@@ -3468,10 +3479,9 @@ fn junction_end_held<T: Decide>(
     match geom_core::k_stats::decide(JunctionRead::OnRim, Margin::of(off), band)
         .map_err(JunctionEndUnsettled::asked)?
     {
-        // The same question, where on the rim the touch runs.
         Sign::Zero => touch
             .holds(rim, p, band)
-            .map_err(|diag| JunctionEndUnsettled::InBand(BooleanDecision::JunctionEndOnRim, diag)),
+            .map_err(JunctionEndUnsettled::asked),
         Sign::Positive | Sign::Negative => Ok(crate::rim_wedge::OnTouch::Off),
     }
 }

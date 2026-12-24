@@ -79,7 +79,7 @@
 //! (a spline's) reads none there, and non-plane faces never reach that
 //! reading. The faces' senses play no part.
 
-use crate::sector_shape::ApexSectorRead;
+use crate::sector_shape::WithinSectorRead;
 use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
@@ -108,7 +108,7 @@ pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever, Rides}
 /// A partner vertex's face, as a bound's record names it
 /// ([`Rides`]): the operand it is in, and its key there.
 pub(super) type PartnerFace = (Operand, FaceKey);
-use crate::bound_side::{BoundSideFault, FaceDatum, FirstOrder, ReadFault, Side};
+use crate::bound_side::{BoundSideFault, BoundSideRead, FaceDatum, FirstOrder, ReadFault, Side};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
 
@@ -131,6 +131,12 @@ geom_core::decisions! {
         CutOnRay,
         /// Which side of a face a bound leaves to.
         DepartureSense,
+        /// Which side of a face's carrier an edge leaves to, past its
+        /// meeting with it.
+        FaceDeparture,
+        /// Which side of the wall through a bound an edge leaves to, past
+        /// its meeting with it.
+        WallDeparture,
         /// Two of one vertex's bounds are along one ray.
         BoundsParallel,
         /// Two solids' edges are along one ray.
@@ -176,9 +182,10 @@ impl super::refusal_routes::OneQuestion for SectorPairRead {
             | Self::Crescent
             | Self::RunAhead
             | Self::CutOnRay
-            | Self::BoundsParallel => Coincide::Sectors,
+            | Self::BoundsParallel
+            | Self::WallDeparture => Coincide::Sectors,
             Self::GermTiePlane => Coincide::EdgeOnPlane,
-            Self::DepartureSense => Coincide::SectorSide,
+            Self::DepartureSense | Self::FaceDeparture => Coincide::SectorSide,
             Self::EdgesCollinear => Coincide::EdgeOnEdge,
         };
         BooleanDecision::Coincidence(which, DeclarationRead::Moot)
@@ -649,7 +656,7 @@ pub(super) fn star_fault(
             band,
         },
         StarFault::Shape(face, fault) => sector_fault(fault, vertex, face),
-        StarFault::Cut(_, diag) => sectors_coincide(DeclarationRead::Moot, diag),
+        StarFault::Cut(_, why) => BooleanError::with_read(why, None),
     }
 }
 
@@ -1009,24 +1016,42 @@ fn code_of(side: Side) -> SideCode {
     }
 }
 
+/// The star's cut and the sectors' own membership read a corner alike:
+/// both ask how the two solids' corners overlap.
+impl super::refusal_routes::CoincidenceQuestion for WithinSectorRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::PartnerTilt | Self::PartnerTiltStraddle | Self::Within | Self::WithinStraddle => {
+                Coincide::Sectors
+            }
+        }
+    }
+}
+
+impl super::refusal_routes::OneQuestion for BoundSideRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::ChordSide | Self::WitnessSide => {
+                BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot)
+            }
+            Self::SectorSideCurved => BooleanDecision::PierceCurvature,
+        }
+    }
+}
+
 /// The boolean's refusal of a bound's side the reading did not decide.
 fn bound_refusal<T: Decide>(fault: BoundSideFault<T>, band: Band) -> BooleanError {
     match fault {
         BoundSideFault::Read(fault) => read_refusal(fault, band),
         BoundSideFault::Charge(verdict) => BooleanError::CurvedSectorSideUnsupported { verdict },
-        BoundSideFault::ChargeEscalated(diag) => BooleanError::Escalated {
-            decision: BooleanDecision::PierceCurvature,
-            diag,
-        },
+        BoundSideFault::ChargeEscalated(why) => why.into(),
     }
 }
 
 /// [`bound_refusal`] before any charge.
 fn read_refusal<T: Decide>(fault: ReadFault<T>, band: Band) -> BooleanError {
     match fault {
-        ReadFault::Chord(diag) | ReadFault::Witness(diag) => {
-            BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-        }
+        ReadFault::Chord(why) | ReadFault::Witness(why) => why.into(),
         ReadFault::Unwitnessed(_) => BooleanError::ClassificationInvariant {
             what: "a tied edge bound against a sphere or a cylinder has no point to witness its \
                    side",
@@ -1359,7 +1384,7 @@ pub(super) fn junction_lump<T: Decide>(
         face: sector_face,
         kind: sector_kind,
     };
-    let in_band = |diag| BooleanError::coincidence(Coincide::Rim, read, diag);
+    let in_band = |why| BooleanError::with_read(why, Some(read));
     let rim = rim.ok_or_else(unplaced)?;
     if !crate::rim_wedge::on_rim(rim, p, band).map_err(in_band)? {
         return Err(unplaced());
@@ -1433,7 +1458,7 @@ pub(super) fn junction_bound_side<T: Decide>(
             what: "a junction site placed on no rim",
         });
     };
-    let in_band = |diag| BooleanError::coincidence(Coincide::Rim, read, diag);
+    let in_band = |why| BooleanError::with_read(why, Some(read));
     if let Some(circle) = support.circle()
         && crate::rim_wedge::circle_is_rim(circle, rim, band).map_err(in_band)?
     {
@@ -2046,7 +2071,6 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         DepartureRefusal, Leaves, departure, distance, wall,
     };
     use geom_brep::curve_pair::Span;
-    let escalate = |diag| sectors_coincide(DeclarationRead::Moot, diag);
     let Some(surface) = wall(&bound.carrier, n, at, band) else {
         return Ok(None);
     };
@@ -2064,9 +2088,10 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         Sign::Zero => return Ok(None),
     };
     let span = Span::new(&curve.carrier, curve.params);
-    let leaves = match departure(&span, curve.from, &surface, band) {
+    let read = SectorPairRead::WallDeparture;
+    let leaves = match departure(read, &span, curve.from, &surface, band) {
         Ok(leaves) => leaves,
-        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(DepartureRefusal::InBand(Some(why))) => return Err(why.into()),
         Err(_) => return Ok(None),
     };
     Ok(Some(match (leaves, above_is_left) {
@@ -2162,7 +2187,8 @@ fn within_side<T: Decide>(
         Which::End => (dir.cross(s.end), s.end_reach),
     };
     let side = Margin::levered(turn.dot(s.tangent().vec()), exact_lever(reach.lever(), own));
-    decide(ApexSectorRead::Within, side, band).map_err(|e| sectors_coincide(read, e.erased()))
+    decide(WithinSectorRead::Within, side, band)
+        .map_err(|why| BooleanError::with_read(why, Some(read)))
 }
 
 /// **Which rays of `line` lie within every one of `sectors`**:
@@ -4025,14 +4051,13 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
 ) -> Result<Option<SideCode>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, distance};
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
-    let escalate =
-        |diag| BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag);
-    let leaves = match departure(&span, edge.from, surface, band) {
+    let read = SectorPairRead::FaceDeparture;
+    let leaves = match departure(read, &span, edge.from, surface, band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(_))) if in_band == InBandDeparture::Holds => {
             return Ok(None);
         }
-        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(DepartureRefusal::InBand(Some(why))) => return Err(why.into()),
         // The crossing reading decided no meeting of the end: no stretch
         // past it is read, so there is no departure.
         Err(
@@ -4856,7 +4881,7 @@ mod tests {
             *decision,
             BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
         );
-        assert_eq!(diag.predicate, Some(ApexSectorRead::Within.erased()));
+        assert_eq!(diag.predicate, Some(WithinSectorRead::Within.erased()));
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with("how two corners of the two solids overlap where they meet is ")

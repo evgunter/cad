@@ -95,6 +95,8 @@ mod a_dual_stores_a_searched_crossing_as_its_record_does;
 mod a_failure_is_one_value;
 #[path = "a_flush_pair_unions_over_a_box_interval.rs"]
 mod a_flush_pair_unions_over_a_box_interval;
+#[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
+mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -1139,6 +1141,8 @@ mod range_over_a_boolean_stack;
 mod review_10254_unread;
 #[path = "review_10323.rs"]
 mod review_10323;
+#[path = "review_10479.rs"]
+mod review_10479;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]

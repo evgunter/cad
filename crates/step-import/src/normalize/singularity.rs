@@ -660,6 +660,7 @@ fn first_hit(
                     shared: why.shared,
                     points: why.found,
                     beside: why.beside,
+                    undecided: Some(why.fault),
                 },
                 true,
             ),

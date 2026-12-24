@@ -142,6 +142,57 @@ fn a_crossing_union_emits_no_vertex_fusion() {
     );
 }
 
+/// **A glued face's corners stay in the result and leave no record
+/// without a decision**: a tool of two solids set on a slab, a brick whose
+/// bottom is glued to the slab's top and a cube balanced on one corner on
+/// it. The brick's four corners are on the top by the glue, so no margin
+/// puts them there. They bound what is left of the top, and are no touch.
+/// The balanced corner is one: the one record, citing the one decision of
+/// a vertex. The operation refuses a surviving record that cites none, so
+/// a glued corner left as a record would be a lost build. Red where the
+/// glue's row is gone, and where a glued corner is measured.
+#[test]
+fn a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest() {
+    let slab = box_of((0.0, 4.0), (0.0, 4.0), (0.0, 1.0), "the slab");
+    let brick = box_of((0.5, 1.5), (0.5, 1.5), (1.0, 2.0), "the brick");
+    let tip = [3.0, 3.0, 1.0];
+    let tilted = common::mapped_cube(
+        |u, v, w| {
+            geom_core::Point3::new(
+                tip[0] + 0.9 * u - 0.2 * v - 0.3 * w,
+                tip[1] + 0.1 * u + 0.8 * v - 0.4 * w,
+                tip[2] + 0.3 * u + 0.45 * v + 0.85 * w,
+            )
+        },
+        tol(),
+    );
+    let tilted = finished("the balanced cube", tilted, tol());
+    let tool = finished("the tool", united(&brick, &tilted).body.into_body(), tol());
+    for (a, b, at) in [(&slab, &tool, Operand::B), (&tool, &slab, Operand::A)] {
+        let r = united(a, b);
+        for (x, y) in [(0.5, 0.5), (1.5, 0.5), (1.5, 1.5), (0.5, 1.5)] {
+            vertex_at(&r.body, [x, y, 1.0]);
+        }
+        assert_eq!(r.contacts().len(), 1, "one rest: {:?}", r.contacts());
+        let rows = cited_rows(&r);
+        let [row] = rows[0][..] else {
+            panic!("the rest cites one decision: {:?}", rows[0]);
+        };
+        assert_eq!(fusions(&r), [row], "and it is the one decided of a vertex");
+        let corner = RowCell::Input {
+            input: at,
+            cell: Cell::Vertex(vertex_at(&tool, tip)),
+        };
+        assert!(row.cells.contains(&corner), "the balanced corner: {row:?}");
+        let glued = r
+            .coincidences
+            .iter()
+            .filter(|c| c.relation == Relation::SameOpposite)
+            .count();
+        assert_eq!(glued, 1, "the glue's row: {:?}", r.coincidences);
+    }
+}
+
 /// `r`'s `VertexFusion` rows.
 fn fusions(r: &BooleanBody<f64>) -> Vec<&Coincidence> {
     r.coincidences

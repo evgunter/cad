@@ -128,6 +128,7 @@ impl<'s, T: Decide> Variety<'s, T> {
         });
         read_identity(residuals, band)
             .holds()
+            .map_err(N::erase)
             .map(|on| if on { Piece::Sampled } else { Piece::Off })
     }
 }
