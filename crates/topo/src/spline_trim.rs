@@ -8,9 +8,9 @@
 //! (`solid_contain`'s spline face geometry), which crosses the trim; the
 //! ring door ([`crate::Body::face_lift`]), which reads a spline face's
 //! ring decks through [`ring_decks`]; and check 6's spline reading
-//! ([`chart_side`]), which reads the side the loops' chains encode,
-//! metered to a lower bound on the region's metric mean width over tiles
-//! of the loops' window ([`Tiling`]).
+//! ([`chart_side`]), which reads the side the loops' chains encode at a
+//! point that they wind round and that stands clear of the edges in space
+//! ([`side`]).
 //!
 //! # The trim, in the chart
 //!
@@ -23,7 +23,7 @@
 //! are the face's that bound area ([`crate::FaceView::area_loops`]): a
 //! point ring is left out, and a face with no outline is not read. A
 //! loop that winds a closed channel bounds no chart polygon and the trim
-//! is not read; check 6 reads such a face's side by the strip form
+//! is not read; check 6 reads such a face's side across the channel
 //! instead ([`chart_side`]). Each loop's
 //! lift starts on one of its own rows, so on a closed channel a ring is
 //! first moved the one whole number of periods that places it in its
@@ -1100,13 +1100,12 @@ pub(crate) enum ChartSideUnread {
     /// the chart is decided closed in a channel it states no period for,
     /// or another (`Periods`); the outer loop lifts to no row, the loops'
     /// windings do not sum to zero, or they wind both channels, through
-    /// the twin sheet, or one channel of a chart closed in both
-    /// (`NoClosedLift`); a row is moved by a period the chart does not
+    /// the twin sheet (`NoClosedLift`); a row is moved by a period the chart does not
     /// decide closed, or onto the twin sheet (`Moved`); an image is of a
     /// kind the trim reads no pieces of (`NoPieces`); a node's weight is
     /// not shown positive, or a coordinate has no finite bracket
-    /// (`NoBox`); the chart's Bézier cells do not cut, so no tile is read
-    /// over them (`NoCells`).
+    /// (`NoBox`); a joint is closed by a segment, and the chart cuts into no
+    /// Bézier cells to measure it on (`NoCells`).
     Chain(SplineTrimGap),
     /// The loops wind one channel of a chart that is closed across it as
     /// well. They bound two bands of it, and the traversal describes the
@@ -1132,6 +1131,7 @@ impl From<side::SideUnread> for ChartSideUnread {
             side::SideUnread::Crosses => Self::Crosses,
             side::SideUnread::RanOut(out) => Self::RanOut(out),
             side::SideUnread::NoBox => Self::Chain(SplineTrimGap::NoBox),
+            side::SideUnread::NoCells => Self::Chain(SplineTrimGap::NoCells),
         }
     }
 }
@@ -1180,7 +1180,6 @@ pub(crate) fn chart_side<T: Decide>(
     let decks: Vec<_> = read.iter().map(|(wound, _)| wound.deck).collect();
     let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
     let chart = chart.value_view();
-    let cells = bezier_cells(&chart).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
     let loops: Vec<_> = read
         .iter()
         .map(|(wound, rows)| side::Loop {
@@ -1188,18 +1187,18 @@ pub(crate) fn chart_side<T: Decide>(
             rows,
         })
         .collect();
-    loops_side(&sheet, (&chart, &cells), &loops, strip, band)
+    loops_side(&sheet, &chart, &loops, strip, band)
 }
 
-/// [`chart_side`]'s reading of `loops` on `sheet`, whose chart and Bézier
-/// cells are `on`, winding the channel `strip` where they do not close.
+/// [`chart_side`]'s reading of `loops` on `sheet`, whose chart is `on`,
+/// winding the channel `strip` where they do not close.
 ///
 /// # Errors
 ///
 /// [`chart_side`]'s, past the chart's and the chains' own.
 fn loops_side<T: Decide>(
     sheet: &TrimChart<T>,
-    on: (&NurbsSurface<T::Value>, &[Patch<T::Value>]),
+    on: &NurbsSurface<T::Value>,
     loops: &[side::Loop<'_, T::Value>],
     strip: Option<Channel>,
     band: Band,

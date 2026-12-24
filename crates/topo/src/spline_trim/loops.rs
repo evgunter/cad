@@ -121,8 +121,7 @@ fn chains_bound_a_region<T: Decide>(
             pieces: &chain.pieces,
             rows: edges.get(i).map_or(&[], Vec::as_slice),
         };
-        let way = loops_side(sheet, (chart, cells), &[one], None, band)
-            .map_err(|_| LoopsUnread::Way(i))?;
+        let way = loops_side(sheet, chart, &[one], None, band).map_err(|_| LoopsUnread::Way(i))?;
         if *round.get_or_insert(way) == way && i > 0 {
             return Err(LoopsUnread::WoundAlike(i));
         }

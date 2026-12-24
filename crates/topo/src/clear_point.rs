@@ -90,8 +90,8 @@ pub(crate) trait Field {
     /// The touch made ready; `None` where the surface has no frame there,
     /// or the corner is none.
     fn grown(&self, touch: Touch) -> Option<Self::Grown>;
-    /// The centre of the disc of radius `r` that touches there; `None`
-    /// off the surface.
+    /// The centre of the disc of radius `r` that touches there, on the
+    /// other side for a radius under zero; `None` off the surface.
     fn centre(&self, at: &Self::Grown, r: f64) -> Option<Self::Place>;
     /// How far that centre stands from the place it touches.
     fn from_touch(&self, at: &Self::Grown, q: &Self::Place) -> f64;
@@ -124,11 +124,12 @@ fn spread(edges: usize, most: usize) -> impl Iterator<Item = usize> {
 pub(crate) fn beside<F: Field>(field: &F, least: f64) -> Vec<Found<F::Place>> {
     let mut found = Vec::new();
     for i in spread(field.edges(), LOOKED) {
-        for side in [1.0, -1.0] {
-            let Some(at) = field.grown(Touch::Edge(i, 0.5, side)) else {
-                continue;
-            };
-            let Some(q) = field.centre(&at, 0.5 * field.room(&at)) else {
+        let Some(at) = field.grown(Touch::Edge(i, 0.5, 1.0)) else {
+            continue;
+        };
+        let half = 0.5 * field.room(&at);
+        for r in [half, -half] {
+            let Some(q) = field.centre(&at, r) else {
                 continue;
             };
             let clear = field.clear(&q);

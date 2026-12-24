@@ -8,7 +8,7 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide, Interval, Point3, Real, Sign, Tol, Vec3};
 
-use super::super::{Channel, ChartSideUnread, Node, Piece, Rect, bezier_cells, chart_side};
+use super::super::{Channel, ChartSideUnread, Node, Piece, Rect, chart_side};
 use super::{Edge, Loop, Row, Sheet, SideUnread};
 use crate::pcurves::SplineTrimGap;
 use crate::{Body, FaceKey};
@@ -147,7 +147,6 @@ impl<'a> On<'a> {
     ) -> Result<(Sign, P), SideUnread> {
         let stated = geom_core::lift::Stated(lift);
         let chart: NurbsSurface<S> = self.chart.fixture_at(lift);
-        let cells = bezier_cells(&chart).unwrap();
         let point = |p: Point3<f64>| p.map(lift);
         let loops: Vec<(Vec<Piece<S>>, Vec<Row<S>>)> = loops
             .iter()
@@ -179,7 +178,7 @@ impl<'a> On<'a> {
             v: self.chart.knot_values_v().domain(),
         };
         Sheet::of(
-            (&chart, &cells),
+            &chart,
             (domain, start.map(lift)),
             self.periods.map(|p| p.map(lift)),
             &loops,
@@ -618,8 +617,8 @@ fn a_wall_with_a_collapsed_side_reads_its_side() {
 
 /// **A loop across a fold reads the way it runs in the chart**, whichever
 /// side of the fold its point is on: the chart is right-handed about its
-/// own normal on both. That a face's chart folds is check 9's to refuse
-/// ([`crate::injective`]).
+/// own normal on both. That a face folds is not a question of its side
+/// ([`a_folded_face_reads_its_loop_and_is_refused_as_meeting_itself`]).
 #[test]
 fn a_loop_across_a_fold_reads_the_way_it_runs_in_the_chart() {
     let bow = [
@@ -633,6 +632,84 @@ fn a_loop_across_a_fold_reads_the_way_it_runs_in_the_chart() {
     ] {
         let read = On::open(&sheet).side(&[polygon(&SQUARE)], witness());
         assert_eq!(read, Ok(Sign::Positive));
+    }
+}
+
+/// The unit square at height one on a bicubic net, straight along its
+/// sides, whose inside is folded back over itself in `x` and bulges by
+/// `up`.
+fn folded(up: f64) -> NurbsSurface<f64> {
+    let at = |i: u32| f64::from(i) / 3.0;
+    let grid: Vec<Vec<_>> = (0..4)
+        .map(|i| {
+            let row = |j| match (i, j) {
+                (1, 1 | 2) => [2.0, at(j), 1.0 + up],
+                (2, 1 | 2) => [-1.0, at(j), 1.0 + up],
+                _ => [at(i), at(j), 1.0],
+            };
+            (0..4).map(row).collect()
+        })
+        .collect();
+    surface((&[0.0, 1.0], 3), (&[0.0, 1.0], 3), &grid)
+}
+
+/// **A body's face whose chart folds over itself reads the way its loop
+/// runs, and it is the injectivity verdict that refuses it**
+/// ([`crate::clearance::embedded`], which walks a spline face's cells
+/// against each other), flat or bulging. Tier 3 asks no such question
+/// (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+#[test]
+fn a_folded_face_reads_its_loop_and_is_refused_as_meeting_itself() {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    for up in [0.0, 0.5] {
+        let sheet = folded(up);
+        let turn = |u: f64| {
+            let j = sheet.ders(u, 0.5);
+            j.du.cross(j.dv).z
+        };
+        assert!(turn(0.02) * turn(0.5) < 0.0, "the chart folds");
+        let (body, top) = crate::test_support_fixtures::cube_topped_by(sheet);
+        assert_eq!(chart_side(&body, top, witness()), Ok(Sign::Positive));
+        let body = crate::geometric(&body, Tol::witness()).unwrap();
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        };
+        let verdict = embedded(&body, vec![top], witness(), budgets).verdict;
+        assert!(
+            matches!(verdict, Embedding::Crosses(_)),
+            "{up}: {verdict:?}"
+        );
+    }
+}
+
+/// **A body's face whose one loop crosses itself reads no side**, the face
+/// either side of it (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`):
+/// the walk of that row's block.
+#[test]
+fn a_bodys_loop_that_crosses_itself_reads_no_side() {
+    let twisted = surface(
+        (&[0.0, 2.0], 1),
+        (&[0.0, 2.0], 1),
+        &[
+            vec![[0.0, 0.0, 1.0], [0.0, 2.0, 1.0]],
+            vec![[2.0, 0.0, 1.0], [2.0, 2.0, 1.6]],
+        ],
+    );
+    let walk = [
+        (0.7, 0.6),
+        (0.7, 1.1),
+        (1.2, 1.1),
+        (1.2, 0.8),
+        (0.5, 0.8),
+        (0.5, 0.6),
+    ];
+    let (body, _) = crate::spline_region::rows::sheet(&twisted, &walk);
+    for face in body.faces().map(|(f, _)| f).collect::<Vec<_>>() {
+        assert_eq!(
+            chart_side(&body, face, witness()),
+            Err(ChartSideUnread::Crosses)
+        );
     }
 }
 
@@ -1083,6 +1160,8 @@ fn thin_shape(rng: &mut test_utils::fuzz::Rng, family: usize, size: f64) -> Vec<
     let e = eps();
     let long = 0.25 * size * 10_f64.powf(rng.range(-3.0, 0.0));
     let w = [1.5, 2.2, 2.5, 3.0, 5.0, 9.0, 12.0, 40.0][rng.below(8)] * e;
+    // No wider than it is long, so that no family crosses itself.
+    let w = w.min(long / 3.0);
     let local: Vec<P> = match family {
         0 => strip(long, w),
         1 => vec![[0.0, 0.0], [long, 0.0], [long, w]],
@@ -1096,7 +1175,7 @@ fn thin_shape(rng: &mut test_utils::fuzz::Rng, family: usize, size: f64) -> Vec<
         ],
         3 => {
             let (p, at, c) = (w * 0.9, long * 0.4, 1.5 * e);
-            if p <= c {
+            if p <= c || c > long / 3.0 {
                 strip(long, c)
             } else {
                 vec![
@@ -1262,10 +1341,11 @@ fn no_movement_within_eps_carries_an_edge_over_the_point_read_at() {
         let off = rng.range(-1.0, 1.0) * e;
         let face = sheet.face(&p, off);
         let got = On::open(&sheet.sheet).read_at([0.0; 2], &[face.clone()], witness(), |x| x);
-        let Ok((_, at)) = got else {
+        let Ok((side, at)) = got else {
             refused += 1;
             continue;
         };
+        assert_eq!(side, Sign::Positive, "case {case}");
         read += 1;
         let q = sheet.sheet.ders(at[0], at[1]);
         let normal = q.du.cross(q.dv).normalize();

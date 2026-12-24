@@ -60,6 +60,7 @@
 //! that no looked-at place is beside, is not seen
 //! (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`).
 
+use core::cell::OnceCell;
 use core::ops::Range;
 
 use geom::{Curve3, NurbsSurface};
@@ -70,7 +71,7 @@ use geom_core::{
     Band, Decide, Indeterminate, Interval, Lit, Margin, Point3, Real, Sign, SizedPass, Vec3, lit,
 };
 
-use super::{Patch, Piece, Rect, middle, periods_onto};
+use super::{Patch, Piece, Rect, bezier_cells, middle, periods_onto};
 use crate::clear_point::{Field, Found, Touch, beside, levels};
 use crate::validate::decide;
 
@@ -163,12 +164,16 @@ pub(crate) enum SideUnread {
     /// A piece of a chain has no box: a weight not shown positive, or a
     /// coordinate with no finite bracket.
     NoBox,
+    /// The chart cuts into no Bézier cells, and a joint is closed by a
+    /// segment that is measured on them.
+    NoCells,
 }
 
 /// The sheet and the loops on it, as the reader measures them.
 pub(super) struct Sheet<'a, S: Real> {
     chart: &'a NurbsSurface<S>,
-    cells: &'a [Patch<S>],
+    /// Its Bézier cells, cut where a joint's closing first asks.
+    cells: OnceCell<Option<Vec<Patch<S>>>>,
     /// The chart's domain in its own coordinates, and its start, which the
     /// chains are held about.
     domain: Rect,
@@ -359,7 +364,7 @@ impl<S: Decide<Value = S>> Run<'_, S> {
 impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     /// The loops `loops` on `chart`.
     pub(super) fn of(
-        (chart, cells): (&'a NurbsSurface<S>, &'a [Patch<S>]),
+        chart: &'a NurbsSurface<S>,
         (domain, start): (Rect, [S; 2]),
         periods: [Option<S>; 2],
         loops: &[Loop<'a, S>],
@@ -368,7 +373,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     ) -> Result<Self, SideUnread> {
         let mut sheet = Self {
             chart,
-            cells,
+            cells: OnceCell::new(),
             domain,
             start,
             periods,
@@ -785,7 +790,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 return Err(SideUnread::RanOut(spent.ran_out()));
             }
             spent.spend(1);
-            let points = self.hull_over(piece.bbox().ok_or(SideUnread::NoBox)?);
+            let points = self.hull_over(piece.bbox().ok_or(SideUnread::NoBox)?)?;
             let Some(&first) = points.first() else {
                 return Ok(None);
             };
@@ -830,12 +835,14 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
 
     /// The control points of the chart's cells cut to `held`, a box about
     /// its start, on every sheet of a closed channel that it meets.
-    fn hull_over(&self, held: Rect) -> Vec<Point3<S>> {
+    fn hull_over(&self, held: Rect) -> Result<Vec<Point3<S>>, SideUnread> {
+        let cells = self.cells.get_or_init(|| bezier_cells(self.chart));
+        let cells = cells.as_ref().ok_or(SideUnread::NoCells)?;
         let ends = [self.domain.u, self.domain.v];
         let mut boxes: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
         for (k, side) in [held.u, held.v].into_iter().enumerate() {
             let Some(start) = self.start[k].structure_ends().map(geom_core::Ends::pair) else {
-                return Vec::new();
+                return Ok(Vec::new());
             };
             let (lo, hi) = ends[k];
             let by = (hi - lo) * 1e-12;
@@ -859,7 +866,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let mut points = Vec::new();
         for &u in &boxes[0] {
             for &v in &boxes[1] {
-                for cell in self.cells {
+                for cell in cells {
                     if let Some(part) = cell.rect.overlap(Rect { u, v }) {
                         let cut = cell.restricted(part);
                         points.extend(cut.points().map(|p| p + cut.centre));
@@ -867,7 +874,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 }
             }
         }
-        points
+        Ok(points)
     }
 
     /// **The side** (module docs): `Positive` where the loops run

@@ -862,8 +862,10 @@ tiers".
   crosses itself. It does not ask how thin the loop is: the finished
   body's pairs are asked that ([topology.census]). *Not yet:* the search
   misses such a point in some thin loops, which are then refused
-  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
-  on a curved face's chart the turn is read off the loop's mean width;
+  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
+  and the search on a spline face is not proved to miss none
+  (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`);
+  on a cylinder's chart the turn is read off the loop's mean width;
   `certify_section_area` and the sweep's `loop_turn` keep copies of the
   sum; and check 6 passes a loop whose turn is not read
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).

@@ -1120,9 +1120,21 @@ speculative — each row below states what it measured):
     names, or from the deepest point found to its nearest edge, in metres
     on the run's band.
 
-  A chart's winding (`chart_island_winding`, `spline_trim::chart_side`)
-  is still a mean width under `bool_ring_run_winding`
+  A cylinder chart's winding (`chart_island_winding`) is still a mean
+  width under `bool_ring_run_winding`
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
+
+- **F4, on a spline face** `SplineSideRead` (check 6's spline reading
+  `spline_trim::chart_side`, and each loop's own way round in
+  `spline_trim::loops`; one home, `spline_trim::side`, whose module docs
+  hold the proof). It decided `2A/P` over a metric floor. Now it reads the
+  winding round a point, counted in the chart, and two margins, each a
+  distance in space:
+  - `SplineSideRead::Clearance`: how far the nearest edge stands from the
+    normal line at the point, or from the point less 2ε, less ε. Its sign
+    alone is read, since ε is what the promise names.
+  - `SplineSideRead::Gap`: how far off every edge the deepest point found
+    stands, on the run's band, which a refusal quotes.
 
 Flagged, NOT fixed here (dispositions):
 
@@ -2943,6 +2955,16 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
   `a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence`.
+
+- **F68** (added by SCALAR's spline side reader)
+  `topo/src/spline_trim/side.rs`, one choice: whether a piece of an edge
+  is cut again (`SplineSideRead::Piece`, a clearance less ε or a length
+  less a share of it). What keeps it off the logged doors is that no
+  answer rests on it: the pieces kept are held to ε together by
+  `SplineSideRead::Clearance`, and a piece given up passes its point over.
+  Logged, a wide piece would leave an escalation beside a side that its
+  halves read. **Carried as `k_stats::choose(.., "F68")`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
