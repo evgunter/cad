@@ -12,7 +12,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    Doc, Mention, Mentioned, Node, OperandRead, OperandSlot, ProfileProgram, ReadIndex,
+    Doc, Mention, Mentioned, Node, OperandRead, OperandSlot, Pose2Def, ProfileProgram, ReadIndex,
     RecipeNodeId, Sentence, Speaker,
 };
 
@@ -197,6 +197,10 @@ pub struct Relations {
 /// it read is gone.
 pub const DELETED: &str = "a deleted node";
 
+/// What an entry reads as where a revolve's axis runs along a piece that
+/// is no longer drawn: its profile may still be there.
+pub const UNDRAWN: &str = "a piece no longer drawn";
+
 /// What an entry reads as where an instance's constraint reads its own
 /// copy, which is no other node.
 pub const OWN_COPY: &str = "this instance's own copy";
@@ -262,11 +266,15 @@ fn read_row(
         })
         .collect();
     if entries.is_empty() {
-        entries.push(Related::plain(if read.own_copy {
-            OWN_COPY
-        } else {
-            DELETED
-        }));
+        entries.push(match doc.var(read.read).and_then(|var| var.def().pose2()) {
+            // A line of the profile that reads nothing beyond it.
+            Some(Pose2Def::Moved { axis, .. }) => {
+                Related::plain(format!("the profile's {}", axis.label()))
+            }
+            Some(Pose2Def::Along { .. }) => Related::plain(UNDRAWN),
+            None if read.own_copy => Related::plain(OWN_COPY),
+            None => Related::plain(DELETED),
+        });
     }
     RelationRow {
         seat: Seat::of(held, read.seat),
