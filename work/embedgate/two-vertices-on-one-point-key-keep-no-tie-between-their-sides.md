@@ -18,4 +18,4 @@ The same body may still refuse with the ties kept: each straight edge also has a
 
 ## Fix
 
-Read the sides across two vertices of one solid on one point key as `ties_across` reads a recorded pair, the distance between them zero. It reaches every body with such a pair, so it wants its own census. Next to it: `a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate`.
+`ties_across` reads every two vertices of a class that holds a recorded one, a point-key mate among them. Let it read a class with no recorded vertex too, the distance between its vertices zero. It reaches every body with such a pair, so it wants its own census. Next to it: `a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate`.

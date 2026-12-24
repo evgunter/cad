@@ -2692,7 +2692,12 @@ fn revolve_axis(
 /// has no one value.
 fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
     let expr = doc.slot_expansion(revolve, SlotId::RevolveAngle)?;
-    let row = crate::props::formula_row(doc, SlotId::RevolveAngle, String::new(), &expr);
+    let row = crate::props::formula_row(
+        doc,
+        (SlotId::RevolveAngle, pncad::document::Dimension::Angle),
+        String::new(),
+        &expr,
+    );
     match row.value.ok()?.one()? {
         crate::props::SlotValue::Continuous(angle) => Some(angle),
         crate::props::SlotValue::Count(_) => None,

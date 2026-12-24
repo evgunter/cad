@@ -356,7 +356,8 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// every ε.
 #[test]
 fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     use std::collections::BTreeMap;
     let mut want = Vec::new();
     let mut at_f64: BTreeMap<(String, String, usize), [f64; 3]> = BTreeMap::new();
@@ -459,7 +460,8 @@ const PATH_SWEEPS_HELD: [&str; 3] = [
 /// The 152 points are this lane's move on top.
 #[test]
 fn the_interval_corpus_holds_sectcones_move_unjudged() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let got = id_free_corpus_digest_at::<Interval>(
         |p| {
             p.to_array()

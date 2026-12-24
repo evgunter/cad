@@ -96,3 +96,12 @@ Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged int
 ## Evidence (germ/co-surface-table, 2026-11-23)
 
 `topo`'s `boolean::section_cert::square_search::the_square_wall_arm_agrees_with_the_traced_section` is red on `origin/main` at seed `0x52e3da8fbe22079e` (re-run on a main worktree, 2026-11-23, from PR 7431's review).
+
+## 2026-12-23 (SECTARMS): the seeds above are the torus gap's, and the row stays open
+
+The mismatches this row collects at "a pipe along the core's tangent" were
+`ct_critical_gap` left undecided by the sweep's rounding charge, which is
+gone (`germ/the-square-wall-arm-reads-a-tangent-past-the-reach-its-row-allows-at-1e-12`).
+The six seeds recorded above pass at ε 1e-12, and the last three at 1e-9.
+They are no evidence for the claim above: `square_pose` still reads the
+trace as if the axis stood exactly square, and that is unchanged.

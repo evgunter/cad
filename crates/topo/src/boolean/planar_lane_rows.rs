@@ -290,6 +290,55 @@ fn a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
     }
 }
 
+/// **Where the run from a cubic fragment's start to its root is not read
+/// against the trim, the refusal says why, and blames no operand**: both
+/// solids are sound.
+///
+/// - At a sine of `5·10⁻³`, the root eight to ten zero bands along from the
+///   trim, the run's foot stands within the band's gap of it: that decision's
+///   escalation, with its margin.
+/// - At `10⁻⁴` the root's bracket leaves the zero band of the face beside
+///   the trim, and the walk of the run ends at its floor: unsettled.
+///
+/// Mutants, each red: a held run, and a run no piece of which places, read
+/// as a pose with no reading.
+#[test]
+fn a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand() {
+    use crate::boolean::BooleanError;
+    let read = |sine, over| {
+        let [a, b] = prism_over_a_trim_edge(sine, over, true);
+        [
+            crate::union(&a, &b, Tol::witness()),
+            crate::subtract(&a, &b, Tol::witness()),
+            crate::intersect(&a, &b, Tol::witness()),
+        ]
+        .map(|got| got.map(|_| ()))
+    };
+    // Rounding decides which of these poses the placement reads in band.
+    let near: Vec<_> = [8.0, 8.5, 9.0, 9.5, 10.0]
+        .into_iter()
+        .flat_map(|along| read(5e-3, 5e-3 * along))
+        .collect();
+    let in_band = |got: &Result<(), _>| matches!(got, Err(BooleanError::Escalated { .. }));
+    assert!(near.iter().any(in_band), "{near:?}");
+    assert!(
+        near.iter().all(|got| got.is_ok() || in_band(got)),
+        "{near:?}"
+    );
+    for got in read(1e-4, 0.5) {
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::SplineCrossingUnsettled {
+                    why: geom_brep::roots::Unsettled::Floor,
+                    ..
+                })
+            ),
+            "at the floor: {got:?}"
+        );
+    }
+}
+
 /// **A conic grazing a plane face inside its trim is split at the touch
 /// point**, as the graze net did (U4 §2.3: the planar lane's touch
 /// treatment). The unit cylinder wall's sheet over `u ∈ [−1, 1]`,

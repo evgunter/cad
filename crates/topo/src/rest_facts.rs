@@ -26,8 +26,9 @@
 //!   ([`crate::edge_in_corner`]).
 //! - **A solid's recorded ties** ([`RecordTies`]): tier 3′'s, read at
 //!   the gate on the records it confirmed between two cells of one solid
-//!   (`crate::census::self_ties`), and the runs of each face at a vertex
-//!   one of them ties.
+//!   (`crate::census::self_ties`), the runs of each face at a vertex
+//!   one of them ties, and the ties between the sides at two vertices they
+//!   make one ([`RecordTies::across`]).
 //! - **A plane face's line edges on its plane**: each that check 5 read
 //!   within ε of the face's plane over its span.
 //! - **A plane face's vertices on its plane**: each that check 3 read
@@ -85,7 +86,10 @@ impl EdgeClass {
 }
 
 /// **Two sides that leave a vertex along one ray, decided apart one
-/// order down**: the vertex analogue of [`EdgeClass::End`]. The second
+/// order down**: the vertex analogue of [`EdgeClass::End`]. The two may
+/// leave two vertices that a contact record makes one, up to the band apart
+/// ([`crate::tied_vertex`], "Across a record"); [`Tier3Facts::ties`] hands
+/// out only those of one vertex. The second
 /// side stands past the first toward [`Self::across`] by
 /// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], that sagitta
 /// decided past the band at [`Self::arm`]. Where the two sides are one face's corner
@@ -1142,8 +1146,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.edges_along.get(vertex).map_or(&[], Vec::as_slice)
     }
 
-    /// `vertex`'s ties: empty where no two of its sides leave it along
-    /// one ray.
+    /// The ties between `vertex`'s own sides: empty where no two of them
+    /// leave it along one ray. A tie between one of its sides and one at
+    /// another vertex, which a contact record makes one with it, is not among
+    /// them: the embedding question alone reads those, with these.
     #[must_use]
     pub fn ties(&self, vertex: VertexKey) -> &[TiedVertex<T>] {
         self.ties.get(vertex).map_or(&[], Vec::as_slice)
@@ -1323,15 +1329,34 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
         self.singular
     }
 
-    /// [`Tier3Facts::ties`]; none for a vertex the face was not made over.
-    pub(crate) fn ties(&self, vertex: VertexKey) -> &'a [TiedVertex<T>] {
-        self.ties.get(&vertex).copied().unwrap_or_default()
+    /// **Every tie the question reads at `vertex`**: those between its own
+    /// sides ([`Tier3Facts::ties`]), and those across a record
+    /// ([`RecordTies::across`]) that part this face from another, `own`
+    /// telling the face's edges. None for a vertex the face was not made
+    /// over.
+    ///
+    /// A tie across a record between two edges of this one face is left out:
+    /// it would reach only the readers of a face's lens or horn, and no row
+    /// shows what they make of one
+    /// (`work/embedgate/a-tie-across-a-record-between-one-faces-own-edges-is-not-read.md`).
+    pub(crate) fn ties(
+        &self,
+        vertex: VertexKey,
+        own: impl Fn(EdgeKey) -> bool,
+    ) -> impl Iterator<Item = &'a TiedVertex<T>> {
+        let at = |ties: &BTreeMap<VertexKey, &'a [TiedVertex<T>]>| {
+            ties.get(&vertex).copied().unwrap_or_default()
+        };
+        let across = at(&self.across).iter();
+        at(&self.ties)
+            .iter()
+            .chain(across.filter(move |t| !t.edges().into_iter().all(&own)))
     }
 
-    /// [`RecordTies::across`] at `vertex`; none for a vertex the face was
-    /// not made over.
-    pub(crate) fn across(&self, vertex: VertexKey) -> &'a [TiedVertex<T>] {
-        self.across.get(&vertex).copied().unwrap_or_default()
+    /// [`Tier3Facts::edges_along`]; none for a vertex the face was not made
+    /// over.
+    pub(crate) fn edges_along(&self, vertex: VertexKey) -> &'a [EdgeAlongFace] {
+        self.edges_along.get(&vertex).copied().unwrap_or_default()
     }
 
     /// [`Tier3Facts::on_plane`] of the face.

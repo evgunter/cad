@@ -72,9 +72,17 @@ macro_rules! row {
                     made.naming.merge_skipped
                 );
                 let asked = |name: Option<&str>| name.is_some_and(|n| n.starts_with("ring_place_"));
-                assert!(
-                    log.verdicts.iter().any(|v| asked(Some(v.predicate))),
-                    "{what}, {order}: the merge asked the ring door"
+                let mut held: Vec<_> = log
+                    .verdicts
+                    .iter()
+                    .filter(|v| asked(Some(v.predicate)))
+                    .map(|v| (v.predicate, v.sign == geom_core::Sign::Positive))
+                    .collect();
+                held.sort_unstable();
+                assert_eq!(
+                    held,
+                    [("ring_place_outline", false), ("ring_place_outline", true)],
+                    "{what}, {order}: one answer per slot on the record, at every scalar"
                 );
                 assert_eq!(
                     log.escalations

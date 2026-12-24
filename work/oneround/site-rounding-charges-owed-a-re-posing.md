@@ -166,7 +166,8 @@ re-posing that empties a file lowers or drops its row in the same change.
   `topo::splitting::section_loops::conics_clear` (deleted by PR 7436;
   the nesting reads `curve_pair::meet`).
 - `topo::injective::few_ulps`, `topo::separation::image`'s slop,
-  `topo::props::rounding_bound`, `topo::props::quad_lane::end_slack`.
+  `topo::props::rounding_bound` (deleted: a dual's role is its base's
+  read), `topo::props::quad_lane::end_slack`.
 - `topo::cover::holds_points` (`re-pose`): whether a face's cover holds
   its stored vertices, decided on the nearest distance moved toward zero
   by a short chain's charge at the point's distance from the origin plus
@@ -533,3 +534,9 @@ are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 terms.
 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `topo::boolean::join::off_conic_slack` is gone: the join reads each site's orthogonal foot on its carrier, and no slack is charged.
+
+## 2026-12-23 (SECTARMS): `pair_section::gap`
+
+It is re-posed as a move in metres and holds no charge, no `turning` and
+no `toward_zero`. The lines above that name it (the charges, `e_r1` and
+`e_r2` over `rho`, and its share of U6) have no site left there.
