@@ -99,8 +99,8 @@ pub use editor_core::{
     MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NamingError, OpGroup, PieceRole,
     PieceRun, ProfileEdgeRef, ProfilePieces, ProfileVertexRef, RimShare, RimSupport, RolePath,
     RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
-    SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, SplitHalf, StepId,
-    SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
+    SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf,
+    StepId, SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
     all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
     edge_carrier_kind, edge_frame, edge_name, entity_measure, entity_pose, face_carrier_kind,
     face_frame, face_name, family_entity, leaf_role, member_entity, member_table, meridian_vertex,
@@ -132,7 +132,7 @@ pub use topo::GlueClass;
 /// re-exported from the kernel's read-back module so a façade user
 /// names one crate, not two. [`ReadbackError::Dangling`]'s payload is
 /// an [`EntityId`](topo::EntityId), carried with the keys.
-pub use topo::readback::{Pose, ReadbackError};
+pub use topo::readback::{CarrierKind, Pose, ReadbackError};
 
 // **Picking: the fourth door onto a name.** The three above answer
 // "which entities match this shape" (`select`), "where is this named

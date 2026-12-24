@@ -74,7 +74,9 @@ At ε 1e-12 the `(1, 2, 0)` and `(1, 1, 0)` caps escalate instead
 (`Escalated { GeneralLane, sample 0, margin ≈ −2e-12 / −3e-12 }`): the
 hull's lower end sits on zero, read in band. This is the shape of the
 1e-6 GAUGE red on the two-ball row
-(`work/gauge/the-in-arc-pairing-turns-the-pole-arcs-lane-gap-into-an-indeterminate-at-eps-1e-6.md`).
+(GAUGE's closed
+`the-in-arc-pairing-turns-the-pole-arcs-lane-gap-into-an-indeterminate-at-eps-1e-6`,
+`docs/doc-ledger/gauge-leaves-the-tracker.md`).
 At 1e-6 all six caps refuse `Pose`, as at 1e-9.
 
 The fix therefore belongs to the general lane's image of an arc with an

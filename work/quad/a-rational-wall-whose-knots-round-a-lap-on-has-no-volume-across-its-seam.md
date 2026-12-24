@@ -11,7 +11,7 @@ priority: P2
 
 The volume lane reads a face past its closed chart's seam on the chart's
 net repeated over the laps it touches
-(`crates/geom-brep/src/props/quad/cover.rs`, `CoverNet::repeated_u`). A
+(`crates/geom-brep/src/props/quad/cover.rs`, `repeated_u`). A
 knot moved a lap on, `k + nP`, rounds unless the domain is kind to it
 (`[0, 1]` with dyadic knots is, `[0, 2π]` and a chord-length loft's are
 not). Where it rounds, the net is first cut into its Bézier cells, so that

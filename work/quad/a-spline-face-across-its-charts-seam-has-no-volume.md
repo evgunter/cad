@@ -20,8 +20,8 @@ hands the lifted images to `quad::trimmed_patch_face_rounds`, whose
 `span_reads` (`geom-brep/src/props/quad/trimmed.rs`) clamps every range to
 the knot domain, and whose point reads past it are the boundary cell's
 extension. Read so, a barrel of true volume 3.8084 cut at `u` 0.3 and
-0.95 measured 3.8191, certified. `quad::trim_past_seam` now refuses the
-face by name, at `props_trim_past_seam`.
+0.95 measured 3.8191, certified. The lane was then made to refuse
+the face by name, at a decision `props_trim_past_seam`, since retired.
 
 So the body does not finish: the door's one finding is
 `VolumeUncomputable`. Row:

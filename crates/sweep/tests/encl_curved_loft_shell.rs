@@ -21,6 +21,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Dual64, Tol, Vec3};
 use topo::construction::Construct;
 use topo::{Body, EdgeKey, FaceKey, ReplaceFaceError, ShellError};
@@ -620,7 +621,7 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     // row's (their slabs differ by 1.7e-13); what it pins is a gross misread,
     // such as the wall's rectangle taken from `v = 0`, which moves the volume
     // by 0.16.
-    use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
     topo::validate_geometric(&alone, Tol::witness())
         .expect("the vase with its cap moved alone validates");
     let measured = topo::mass_properties(
@@ -1491,7 +1492,7 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
 /// corner is a root of the moved cap plane a few ε inside the seam
 /// carrier's end. Since a corner's root became a crossing, the crossing
 /// table's window at that end is read as "the carrier stops short", and
-/// the offset refuses (`offset_vertex_agreement` escalated, or the
+/// the offset refuses (`topo::ReplaceFaceRead::VertexAgreement` escalated, or the
 /// description uncertified at the moved end).
 ///
 /// Disabled red: the corner is the root now, and the offset still

@@ -5,6 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_brep::ChartAxis;
 use geom_core::Tol;
 use mesh::validate::{check_mesh, check_volume, signed_volume};
 use topo::test_support::{
@@ -44,7 +45,8 @@ fn a_barrel_meshes_wherever_its_wall_is_cut() {
 #[test]
 fn a_face_of_iso_rows_across_the_seam_meshes_on_the_wall() {
     let tol = Tol::witness();
-    let body = barrel_solid_split_on_the_seam(&barrel(1.0, 0.0), (0.0625, 0.875), tol);
+    let body =
+        barrel_solid_split_on_the_seam(&barrel(1.0, 0.0), ChartAxis::U, (0.0625, 0.875), tol);
     let body = finished("the barrel", body, tol);
     for (delta, within) in [(2e-2, 1e-2), (5e-3, 2e-3)] {
         let mesh = mesh::tessellate(&body, delta, tol).unwrap();

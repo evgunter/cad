@@ -259,8 +259,8 @@ fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
     // `f64`'s are the value's, `Interval`'s its bracket's.
     let bits = |e: T| {
         (
-            geom_core::Bounds::lo(e).to_bits(),
-            geom_core::Bounds::hi(e).to_bits(),
+            geom_core::test_support::RawEnds::lo(e).to_bits(),
+            geom_core::test_support::RawEnds::hi(e).to_bits(),
         )
     };
     let parent_hull = bits(parent.certificate().envelope);
@@ -410,7 +410,8 @@ fn rows(body: &Body<f64>) -> Vec<String> {
 fn the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range() {
     let (mut body, he, edge, _) = general_seam_at_rest::<f64>();
     let measured = |body: &Body<f64>| {
-        let resolution = topo::test_support::pinned_resolution(Tol::witness());
+        // The body is two millimetres across: a nanometre of width.
+        let resolution = topo::test_support::resolution(1e-9);
         // Raw door: the measured body is a body whose edge descriptions do not certify, which tier 3 refuses (DescriptionNotAdjacent).
         let read = topo::test_support::measure_unvalidated(body, Tol::witness(), resolution)
             .expect("the trimmed lane measures the body");
@@ -430,7 +431,7 @@ fn the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_r
     );
     let split = measured(&body);
     assert!(
-        (split.0 - whole.0).abs() <= split.1 + whole.1 + 1e-12,
+        (split.0 - whole.0).abs() <= split.1 + whole.1 && split.1 + whole.1 < 1e-3 * whole.0.abs(),
         "the split body measures {split:?}, the unsplit one {whole:?}"
     );
 }

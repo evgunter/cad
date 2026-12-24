@@ -67,7 +67,8 @@ use editor_core::{
     LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
     expr::ParamValue, resolve::RunStatus,
 };
-use geom_core::{Bounds, Interval, Sym, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Sym, Tol};
 
 use fixture::{Recorder, len};
 
@@ -602,7 +603,7 @@ fn the_split_rule_is_relative_width_with_a_lowest_index_tie() {
 /// is undecided), and with bisection everything but the sliver's leaf
 /// certifies. Two mechanisms once ended the one-leaf regime well short of
 /// it — a wall's line carrier with no certified enclosure over the box
-/// (0.094756 at every ε row), and before that `dihedral_wedge` and a
+/// (0.094756 at every ε row), and before that `geom_brep::WedgeRead::Wedge` and a
 /// side wall's Newell normal whose enclosure reached zero — and both
 /// were the stored data's width, not the geometry's.
 #[test]
@@ -1458,7 +1459,7 @@ fn a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined() {
         .collect();
     assert_eq!(
         slivers.first(),
-        Some(&topo::POSE_UNIT_NORM),
+        Some(&topo::PoseQueryRead::UnitNorm.key()),
         "classes were {:?}",
         v.refused()
             .iter()

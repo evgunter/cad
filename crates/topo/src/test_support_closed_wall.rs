@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
-use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
+use geom_brep::{ChartAxis, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
 use geom_core::spline::KnotVector;
 use geom_core::{Point2, Point3, Real, Tol, Vec3};
 
@@ -280,6 +280,7 @@ fn capped(mut body: Body<f64>, [floor, top]: [crate::FaceKey; 2], tol: Tol) -> B
 fn iso_rim(
     wall: &NurbsSurface<f64>,
     key: SurfaceKey,
+    axis: ChartAxis,
     (a, b): (f64, f64),
     z: f64,
 ) -> EdgeCurveSpec<f64> {
@@ -293,7 +294,13 @@ fn iso_rim(
         .collect();
     let weights = vec![1.0; control.len()];
     EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_row(z, (a, b), (a, b))),
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            match axis {
+                ChartAxis::U => Pcurve::iso_row(z, (a, b), (a, b)),
+                ChartAxis::V => Pcurve::iso_column(z, (a, b), (a, b)),
+            },
+        ),
         carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(wall.knot_values_u().clone(), control, weights).unwrap(),
         )),
@@ -302,8 +309,19 @@ fn iso_rim(
     }
 }
 
+/// `wall` with its channels exchanged: closed in `v`, its normal inward.
+fn exchanged(wall: &NurbsSurface<f64>) -> NurbsSurface<f64> {
+    let (_, rows) = wall.control_counts();
+    let row = |r| wall.control().iter().skip(r).step_by(rows).copied();
+    let control: Vec<_> = (0..rows).flat_map(row).collect();
+    let weights = vec![1.0; control.len()];
+    let (u, v) = (wall.knot_values_v().clone(), wall.knot_values_u().clone());
+    NurbsSurface::new(u, v, control, weights).unwrap()
+}
+
 /// **[`barrel_solid`], `0 < a`, its rims split at vertices on the seam**, so
-/// that every image of the face across it is an iso line in the knot domain.
+/// that every image of the face across it is an iso line in the knot domain,
+/// on the wall's net with its closed channel `axis`.
 ///
 /// # Panics
 ///
@@ -311,17 +329,32 @@ fn iso_rim(
 #[must_use]
 pub fn barrel_solid_split_on_the_seam(
     wall: &NurbsSurface<f64>,
+    axis: ChartAxis,
     (a, b): (f64, f64),
     tol: Tol,
 ) -> Body<f64> {
+    let (net, sense) = match axis {
+        ChartAxis::U => (wall.clone(), FaceSense::ALONG),
+        ChartAxis::V => (exchanged(wall), FaceSense::AGAINST),
+    };
+    let generator = |wall, key, u| match axis {
+        ChartAxis::U => generator(wall, key, u),
+        ChartAxis::V => EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart_image(
+                key,
+                Pcurve::iso_row(u, (0.0, 1.0), (0.0, 1.0)),
+            ),
+            ..generator(wall, key, u)
+        },
+    };
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(wall, a, 0.0), FaceSense::ALONG).unwrap();
+    let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: Surface::Nurbs(Arc::new(wall.clone())),
-                sense: FaceSense::ALONG,
+                surface: Surface::Nurbs(Arc::new(net)),
+                sense,
             },
         )
         .unwrap();
@@ -331,20 +364,25 @@ pub fn barrel_solid_split_on_the_seam(
         r#loop: seed.r#loop,
     };
     let ab = body
-        .mev(lone, at(wall, b, 0.0), iso_rim(wall, key, (a, b), 0.0), tol)
+        .mev(
+            lone,
+            at(wall, b, 0.0),
+            iso_rim(wall, key, axis, (a, b), 0.0),
+            tol,
+        )
         .unwrap();
     let bs = body
         .mev(
             fan(ab.he_minus),
             at(wall, 0.0, 0.0),
-            iso_rim(wall, key, (b, period(wall)), 0.0),
+            iso_rim(wall, key, axis, (b, period(wall)), 0.0),
             tol,
         )
         .unwrap();
     let floor = body
         .mef(
             chords(bs.he_minus, ab.he_plus),
-            iso_rim(wall, key, (0.0, a), 0.0),
+            iso_rim(wall, key, axis, (0.0, a), 0.0),
             FaceSurface::Inherit,
             tol,
         )
@@ -368,7 +406,7 @@ pub fn barrel_solid_split_on_the_seam(
     let top = body
         .mef(
             chords(up_a.he_minus, up_b.he_minus),
-            iso_rim(wall, key, (a, b), 1.0),
+            iso_rim(wall, key, axis, (a, b), 1.0),
             FaceSurface::Inherit,
             tol,
         )
@@ -377,13 +415,13 @@ pub fn barrel_solid_split_on_the_seam(
         .mev(
             fan(up_b.he_minus),
             at(wall, 0.0, 1.0),
-            iso_rim(wall, key, (b, period(wall)), 1.0),
+            iso_rim(wall, key, axis, (b, period(wall)), 1.0),
             tol,
         )
         .unwrap();
     body.mef(
         chords(top_s.he_minus, top.he_plus),
-        iso_rim(wall, key, (0.0, a), 1.0),
+        iso_rim(wall, key, axis, (0.0, a), 1.0),
         FaceSurface::Inherit,
         tol,
     )

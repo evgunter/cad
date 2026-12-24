@@ -279,16 +279,9 @@ pub(crate) fn removal_pass_bound<T: Real, P: ControlPoint<T>>(
 /// every reading of the cell. Nothing certifies the point, and nothing
 /// needs to ([`rational_slope`]).
 ///
-/// The middle is [`geom_core::mid_param`], which is `∞` only where an
-/// enclosure's two ends sum past `f64::MAX` (`[1e308, 1e308]` among
-/// them, finite). A model's coordinates lie inside the
-/// session box (`geom_core::tolerance::SESSION_BOX_EXTENT`, D4), far
-/// below that, so such an enclosure is no point of the model, and this
-/// refuses it as it refuses poison.
+/// The middle is [`SpanLocate::middle`].
 pub(crate) fn cell_origin(p: Point3<Interval>) -> Option<Point3<f64>> {
-    use geom_core::Bounds as _;
-    let c = p.map(|x| geom_core::mid_param(x.lo(), x.hi()));
-    [c.x, c.y, c.z].iter().all(|x| x.is_finite()).then_some(c)
+    Some(Point3::new(p.x.middle()?, p.y.middle()?, p.z.middle()?))
 }
 
 /// A homogeneous control point about `origin`: `[w·(P − origin), w]`.

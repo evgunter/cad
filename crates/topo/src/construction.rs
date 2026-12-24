@@ -1629,7 +1629,7 @@ pub trait Construct<T: geom_core::Real> {
     /// FLOOR is not read here: a carrier whose speed collapses (a spline
     /// that stops, whose `speed_lower_bound` is not positive) passes on
     /// its chord and is refused by its children's certification, check 2's
-    /// `nurbs_span_meter` ([`EulerOpError::DescriptionUncertified`]).
+    /// `geom_brep::CertifyRead::NurbsSpanMeter` ([`EulerOpError::DescriptionUncertified`]).
     ///
     /// **Surgery** (derived from the interior-left rule, replacing the
     /// book's `lmev(e->he1, e->he2->nxt, p)`): with parent halves
@@ -1695,15 +1695,8 @@ pub trait Construct<T: geom_core::Real> {
     /// element nothing decided. A half-edge with no row keeps none: the op carries
     /// what is there, and the finish completes what is missing.
     ///
-    /// The carry is exact on every chart; two readers of the split body are
-    /// narrower, both stated at `split_cache`. On a SPLINE chart the
-    /// recovery step the caveat below names, `mint_pcurves`, refuses on
-    /// a described-NURBS wall's split: the iso derivation's rim arms
-    /// map an edge's WHOLE interval onto the chart's whole `u` domain,
-    /// which a sub-edge no longer spans (pre-existing, filed on ISO's
-    /// slate; a split of such a wall no longer NEEDS that pass). And
-    /// the trimmed quadrature lane refuses a carried `General` row's
-    /// sub-range typed (filed on QUAD's slate).
+    /// The carry is exact on every chart. What still reads a split body
+    /// short is stated at `split_cache`.
     ///
     /// # Tier-3 caveat (review F2)
     ///

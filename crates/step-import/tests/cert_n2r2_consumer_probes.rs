@@ -153,8 +153,8 @@ fn n2r2_class3_chart_stretch_sup_inf_interval() {
     let show = |x: Interval| {
         format!(
             "[{}, {}] poison={}",
-            geom_core::Bounds::lo(x),
-            geom_core::Bounds::hi(x),
+            geom_core::test_support::RawEnds::lo(x),
+            geom_core::test_support::RawEnds::hi(x),
             x.is_poison()
         )
     };
