@@ -61,4 +61,14 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
         "locus (reads, derivations): {locus:?}"
     );
     assert!(row.0 >= 8, "the gate's row reads: {row:?}");
+
+    // The body's faces the rotational lane sides, each assembled once for
+    // its side and its volume: the validation that makes both assembles
+    // no more than the one that stops at the side.
+    let body = &made.body().unwrap().body;
+    let assemblies = topo::test_support::read_points::assemblies::<f64, _>;
+    let (_, sides) = assemblies(body, || topo::geometric(body, tol).map(drop).unwrap());
+    let (_, both) = assemblies(body, || topo::validate_geometric(body, tol).unwrap());
+    assert!(sides > 0, "the lane sides a face of the union");
+    assert_eq!(both, sides, "assemblies, for the sides and with the volume");
 }

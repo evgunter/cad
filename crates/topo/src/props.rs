@@ -6378,6 +6378,37 @@ pub mod read_points {
     static OPEN: AtomicUsize = AtomicUsize::new(0);
     static READS: Mutex<Vec<(usize, FaceKey, bool)>> = Mutex::new(Vec::new());
     static GATE: Mutex<()> = Mutex::new(());
+    static ASSEMBLED: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+    pub(super) fn assembled<T: geom_core::Real>(body: &crate::Body<T>) {
+        if OPEN.load(Ordering::Acquire) > 0 {
+            ASSEMBLED
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(core::ptr::from_ref(body).addr());
+        }
+    }
+
+    /// `door` run with every assembly of a face of `body` for the
+    /// rotational lane it made counted (`quad_lane::rotational_face`): the
+    /// row that pins one assembly for a face's side and its volume.
+    pub fn assemblies<T: geom_core::Real, R>(
+        body: &crate::Body<T>,
+        door: impl FnOnce() -> R,
+    ) -> (R, usize) {
+        let all = || {
+            ASSEMBLED
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        let (out, _) = recorded(body, || {
+            all().clear();
+            door()
+        });
+        let at = core::ptr::from_ref(body).addr();
+        let made = all().iter().filter(|&&on| on == at).count();
+        (out, made)
+    }
 
     pub(super) fn note<T: geom_core::Real>(body: &crate::Body<T>, face: FaceKey, regional: bool) {
         if OPEN.load(Ordering::Acquire) > 0 {

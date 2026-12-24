@@ -769,6 +769,8 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
     loops: &[super::FlatLoop<T>],
 ) -> Result<(quad::RotationalFaceQ, ChartArea<T>), PropsError> {
+    #[cfg(any(test, feature = "test-support"))]
+    super::read_points::assembled(body);
     let iv = Interval::from_certified;
     let (origin, chart) = match surface {
         Surface::Cylinder { frame, radius, .. } => {
