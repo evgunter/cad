@@ -593,6 +593,15 @@ fn spin_mated(n: u64, turn: f64) -> editor_core::Constraint<Formula> {
     )
 }
 
+/// The leg step `step` draws.
+fn drawn_leg(step: u64) -> editor_core::DrawnPiece {
+    editor_core::DrawnPiece {
+        step: editor_core::StepId::new(0, step),
+        role: profile::PieceRole::Leg,
+        member: Vec::new(),
+    }
+}
+
 /// A `Slide(Z)` value sliding by `by`.
 fn slide_z(n: u64, by: f64) -> editor_core::Constraint<Formula> {
     value(
@@ -661,6 +670,31 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                 }],
             }],
             matching: editor_core::LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+            first_id: None,
+        },
+        Node::Loft {
+            first: nid(1).into(),
+            then: vec![editor_core::LoftSection {
+                id: None,
+                profile: nid(2).into(),
+                station: vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by: len(1.0),
+                }],
+            }],
+            matching: editor_core::LoftMatch::Struts(vec![editor_core::LoftStrut {
+                ends: vec![
+                    editor_core::LoftStrutEnd::Vertex {
+                        piece: drawn_leg(1),
+                    },
+                    editor_core::LoftStrutEnd::Along {
+                        piece: drawn_leg(2),
+                        fraction: editor_core::test_support::scl(0.25),
+                    },
+                ],
+                id: None,
+            }]),
             v_degree: Formula::count(1),
             first_id: None,
         },

@@ -729,6 +729,7 @@ mod kernel {
     use profile::ProfileError;
     use sweep::ExtrudeError;
     use sweep::LoftError;
+    use sweep::MatchError;
     use sweep::ProfileRefusal;
     use sweep::RevolveError;
     use sweep::SegmentError;
@@ -774,6 +775,14 @@ mod kernel {
         pub(super) const TUBE_ERROR: TubeError = [
             Band, DegenerateWindow, FullRangeWindow, NonpositiveWall, WallExceedsRadius,
             WallGapCollapsed, Escalated, Revolve,
+        ];
+    }
+
+    test_utils::f6_variants! {
+        /// `MatchError`'s arms, for the `Skin/Match/` rows.
+        pub(super) const MATCH_ERROR: MatchError = [
+            LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
+            EndNotWithin, EndUndecided, EndsShared, EndsUndecided, StrutsCross,
         ];
     }
 
@@ -1013,6 +1022,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("RevolveError", REVOLVE_ERROR.identifiers()),
         ("TubeError", TUBE_ERROR.identifiers()),
         ("SkinError", SKIN_ERROR.identifiers()),
+        ("MatchError", MATCH_ERROR.identifiers()),
         ("ProfileRefusal", PROFILE_REFUSAL.identifiers()),
         ("SegmentError", SEGMENT_ERROR.identifiers()),
         ("LoftError", LOFT_ERROR.identifiers()),
@@ -3817,12 +3827,13 @@ fn skinned(error: sweep::SkinError) -> NodeErrorKind {
 }
 
 fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
+    use payloads::diag;
     use sweep::{MatchError as M, SkinError as E};
     let tried = |name, refusal| (name, E::Match(refusal));
     vec![
         ("TooFewSections", E::TooFewSections { have: 1, need: 2 }),
         tried(
-            "Match(loops)",
+            "Match/LoopCounts",
             M::LoopCounts {
                 section: 2,
                 first: 2,
@@ -3830,14 +3841,14 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             },
         ),
         tried(
-            "Match(counts)",
+            "Match/VertexCounts",
             M::VertexCounts {
                 loop_index: 1,
                 counts: [(0, 2), (2, 9)],
             },
         ),
         tried(
-            "Match(vertex)",
+            "Match/VertexWithoutStrut",
             M::VertexWithoutStrut {
                 section: 2,
                 loop_index: 0,
@@ -3845,7 +3856,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             },
         ),
         tried(
-            "Match(ends)",
+            "Match/EndCount",
             M::EndCount {
                 strut: 1,
                 ends: 1,
@@ -3853,7 +3864,41 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             },
         ),
         tried(
-            "Match(within)",
+            "Match/NoSuchLoop",
+            M::NoSuchLoop {
+                strut: 1,
+                loop_index: 2,
+                loops: 1,
+            },
+        ),
+        tried(
+            "Match/NoSuchEnd",
+            M::NoSuchEnd {
+                strut: 1,
+                section: 2,
+                loop_index: 0,
+                named: 7,
+                sides: 4,
+            },
+        ),
+        tried(
+            "Match/EndUndecided",
+            M::EndUndecided {
+                strut: 1,
+                section: 2,
+                source: diag(),
+            },
+        ),
+        tried(
+            "Match/EndsUndecided",
+            M::EndsUndecided {
+                struts: [1, 2],
+                section: 2,
+                source: diag(),
+            },
+        ),
+        tried(
+            "Match/EndNotWithin",
             M::EndNotWithin {
                 strut: 1,
                 section: 2,
@@ -3862,7 +3907,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             },
         ),
         tried(
-            "Match(shared)",
+            "Match/EndsShared",
             M::EndsShared {
                 struts: [1, 2],
                 section: 2,
@@ -3870,7 +3915,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             },
         ),
         tried(
-            "Match(cross)",
+            "Match/StrutsCross",
             M::StrutsCross {
                 struts: [1, 2],
                 section: 2,
