@@ -3033,7 +3033,7 @@ pub struct Indeterminate {
 /// payload or a recorder slot must hold a name, rather than being
 /// credited to some decision. It is a mark, never a funnel name: no
 /// decision is made under it.
-pub const UNNAMED_PREDICATE: crate::Predicate = "<unnamed>";
+pub const UNNAMED_PREDICATE: crate::Predicate = crate::Predicate::UNNAMED;
 
 /// The unified sub-ε_input recourse sentence (the two-tolerance
 /// principle, D4 ¶1 addendum, #129): below ε_input, "exactly on the
