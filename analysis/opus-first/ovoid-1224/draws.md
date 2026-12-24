@@ -106,3 +106,5 @@ PR 10614: e2 (R1) reported 15:48Z, 5f20290865, NOT-MERGEABLE-AS-IS 1/6/8 (dispat
 PR 10328: narrow read of the fixes dispatched 15:32Z to a fresh Opus (u3), at 5e75527c1f.
 
 PR 10462: MERGED 15:52Z, d6fd7d16a1.
+
+PR 10614: n6 (R2) reported 15:58Z, a3ff3151d6, NOT-MERGEABLE-AS-IS 2/6/7 (dispatched 15:07Z). Both served by Opus 5.6. Coding byte 74: A = R1 (e2), B = R2 (n6).
