@@ -64,3 +64,29 @@ comparison should know it as a theorem, and then the default-ε pin comes
 off. If the zero is accidental, the row may instead want the in-step move,
 with an apart-to-parting row holding coverage up to decision 971, as
 `plate_param` has. But that row would hold at the default ε only.
+
+## 2026-12-24: with the switch deleted, both moves part on a step of a question (BOXFINISH)
+
+Measured at 1e-9 on `d3354b255f` (PR 9931) with the leaf-switch deletion
+(`d0fd214c9e5`) merged in. Without the deletion the row stops in step, as on
+main, at 3,094 compared.
+
+The in-step move parts at choice 2777 and the apart move at 2817, both on
+`geom::FootRead::On` (−5.6e-17 and −4.4e-17, zero): one build asks it twice and
+the other not at all. The point stands 0.65 m from a conic arc. The arc's two
+end chords are read just before it, and the carrier's gap and clearance after.
+
+**No build answered otherwise, and no certificate rests on it** (by reading).
+The reader is `topo`'s `ConicArc::hit`, which asks `Span::read`, one question
+since PR 9931, and the search for the foot is a step inside it that no node's
+record holds. The row compares `sym::revalue::record`'s stream, which holds
+every decision taken. It pairs apart only those taken in an unlogged scope
+(`k_stats::off_the_record::here`), and a step inside a question's attempt is
+not marked as one.
+
+**The cure** is there: a decision taken inside an attempt is marked as off the
+record, and pairs in the stream that already is. It must still be re-valued
+there, value by value, since a computed value read back as a constant is as
+wrong inside a step as outside one: a value laundered inside an attempt has to
+turn a row red. Other rows compare this stream too, so their counts may move.
+It is the foot-reading lane's next unit.

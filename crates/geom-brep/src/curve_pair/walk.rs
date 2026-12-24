@@ -16,8 +16,8 @@
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
-//! points halfway between one span's end and the feet of the other's ends
-//! held to the span, one of which a positive-length overlap holds, are read on both spans: on
+//! points halfway from one span's ends to the feet of the other's that lie
+//! inside it ([`Span::witness_params`]), are read on both spans: on
 //! the span each was read from at its own parameter there, and on the other
 //! at each of its feet. A foot is the carrier's closed-form parameter where
 //! it inverts (a line, a circle), and otherwise the middle of the first of
@@ -769,8 +769,8 @@ fn pieces_apart<T: Decide>(
 type Witness<T> = (Point3<T>, bool, T);
 
 /// **The witness points** (module docs): each span's middle, and the
-/// points halfway between each of its ends and the feet on it of the
-/// other span's ends, held to it ([`Span::witness_params`]), each with its
+/// points halfway from each of its ends to the feet on it of the other
+/// span's ends that lie inside it ([`Span::witness_params`]), each with its
 /// span (`true` the first) and its parameter there.
 fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
@@ -785,7 +785,7 @@ fn witnesses<T: geom::StoresFoot>(
         }
         points.extend(
             r.span
-                .witness_params(ends)
+                .witness_params(ends, band)
                 .into_iter()
                 .map(|t| (r.curve().eval(t), first, t)),
         );
@@ -1354,8 +1354,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom::Curve3;
-    use geom_core::k_stats::decide;
-    use geom_core::{Band, Margin, Point3, Sign, Vec3};
+    use geom_core::{Band, Point3, Vec3};
 
     use super::{Piece, Read, at_end, read_polished, step_taken, stop_log, window, witnesses};
     use crate::curve_pair::Span;
@@ -2071,9 +2070,9 @@ mod tests {
     /// the pieces near it, up to about the band's escalation from the
     /// joint; a witness halfway between such a seed and the spline's end
     /// lies a few nanometres off the joint, in the band's gap of both
-    /// spans' ends. Polished, every foot is the joint, and every witness
-    /// lies within the zero band of the joint or past the band from it.
-    /// Red where the seeds are taken as feet.
+    /// spans' ends. Polished, every foot is the joint, an end of both spans,
+    /// and gives none: the witnesses are the two middles, and no end's place
+    /// is left undecided. Red where the seeds are taken as feet.
     #[test]
     fn the_walks_witnesses_stand_on_polished_feet() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -2092,24 +2091,17 @@ mod tests {
         ));
         let edge = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
         let (a, b) = (Span::new(&spline, (0.0, 1.0)), Span::new(&edge, (0.0, 1.0)));
-        let points: Vec<_> = witnesses(&Read::of(&a), &Read::of(&b), band)
-            .unwrap()
-            .into_iter()
-            .map(|(q, _, _)| q)
-            .collect();
-        let off = |q: &Point3<f64>| {
-            decide(
-                geom_core::test_support::StandIn::Reading,
-                Margin::norm3(*q - Point3::origin()),
-                band,
-            )
-        };
-        assert!(
-            points.iter().any(|q| off(q) == Ok(Sign::Zero)),
-            "a witness at the joint: {points:?}"
-        );
-        for q in &points {
-            assert!(off(q).is_ok(), "{q:?} lies in the band's gap of the joint");
+        let points = witnesses(&Read::of(&a), &Read::of(&b), band).unwrap();
+        assert_eq!(points.len(), 2, "{points:?}");
+        for (span, other) in [(&a, &b), (&b, &a)] {
+            let feet: Vec<f64> = other
+                .ends()
+                .flat_map(|(_, q)| super::polished_feet(&Read::of(span), q, band).unwrap())
+                .collect();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let _ = span.witness_params(feet.iter().copied(), band);
+            let left = bracket.finish().escalations;
+            assert!(left.is_empty(), "the feet {feet:?}: {left:?}");
         }
     }
 

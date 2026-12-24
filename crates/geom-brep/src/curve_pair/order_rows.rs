@@ -79,22 +79,23 @@ fn agree(
         return Some(format!("{label}: answers differ\n  {got:?}\n  {back:?}"));
     }
     let e = band.escalate();
-    if got.shares_a_run() && back.shares_a_run() {
-        let off = |m: &Meeting<f64>, on: [(&Curve3<f64>, &Hit<f64>); 2]| {
-            on.into_iter().any(|(c, hit)| match hit {
-                Hit::On { t, .. } => (c.eval(*t) - m.point).norm() > e,
-                Hit::End(_) => true,
-            })
-        };
-        let astray = (got
-            .points
-            .iter()
-            .find(|m| off(m, [(a, &m.on_a), (b, &m.on_b)])))
-        .or_else(|| (back.points.iter()).find(|m| off(m, [(b, &m.on_a), (a, &m.on_b)])));
-        return astray.map(|m| format!("{label}: the run's witness is off a span: {m:?}"));
-    }
     let slack = 1e3 * e;
+    let is_the_witness = |m: &Meeting<f64>| {
+        got.shares_a_run() && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))
+    };
+    let is_off = |m: &Meeting<f64>, on: [(&Curve3<f64>, &Hit<f64>); 2]| {
+        on.into_iter().any(|(c, hit)| match hit {
+            Hit::On { t, .. } => (c.eval(*t) - m.point).norm() > e,
+            Hit::End(_) => false,
+        })
+    };
     for p in &got.points {
+        if is_the_witness(p) {
+            if is_off(p, [(a, &p.on_a), (b, &p.on_b)]) {
+                return Some(format!("{label}: the run's witness is off a span: {p:?}"));
+            }
+            continue;
+        }
         let partner = back.points.iter().any(|q| {
             (p.point - q.point).norm() <= e
                 && same_hit(&p.on_a, &q.on_b, a.period(), slack)
@@ -104,7 +105,9 @@ fn agree(
             return Some(format!("{label}: {p:?} has no swapped partner in {back:?}"));
         }
     }
-    None
+    (back.points.iter())
+        .find(|q| is_the_witness(q) && is_off(q, [(b, &q.on_a), (a, &q.on_b)]))
+        .map(|q| format!("{label}: the run's witness is off a span: {q:?}"))
 }
 
 /// Each pair read in both orders, the failures collected.
