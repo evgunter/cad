@@ -8381,6 +8381,7 @@ fn sides_are_the_faces(
     merged: &[Clip],
     rect: ChartRect,
     cell: ChartRect,
+    beside_use: Option<(usize, bool)>,
 ) -> Option<Vec<bool>> {
     let other_axis = |c: &Clip, d: &Clip| {
         c.side.axis() != d.side.axis() && c.collapsed.is_none() && d.collapsed.is_none()
@@ -8389,7 +8390,7 @@ fn sides_are_the_faces(
         merged
             .iter()
             .skip(i + 1)
-            .all(|d| !other_axis(c, d) || convex(b, c, d))
+            .all(|d| !other_axis(c, d) || convex(b, c, d, beside_use))
     });
     let open = merged
         .iter()
@@ -9057,7 +9058,7 @@ fn present_chart_in<'a>(
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
-        let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+        let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell, beside_use) else {
             return Err(Unpresented::Local(None));
         };
         for (c, open) in merged.iter_mut().zip(open) {
@@ -10097,12 +10098,22 @@ fn wall_told(
 
 /// Whether the face is the quadrant two clips cut at the vertex their
 /// edges share: each edge leaves the vertex into the other's face side.
-fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
-    let away = |ei: usize, v: VertexKey| -> Option<f64> {
+///
+/// **A closed edge leaves its one vertex both ways.** Its two ends are two
+/// sectors of the face, and it is read by its start, so a corner with its
+/// other end is not granted. Beside a rim the face lies on both sides of
+/// (`beside_use`, [`present_two_sides`]) each end is on its own side of that
+/// rim, in its own cut: the corner in this cut is with the end that leaves
+/// onto its side, whichever that is. So a slit up to a cone's whole-turn rim
+/// has a corner on either side of it.
+fn convex(b: &Boundary, c: &Clip, d: &Clip, beside_use: Option<(usize, bool)>) -> bool {
+    let cut_at = |c: &Clip| beside_use.is_some_and(|(i, _)| c.edges == [i]);
+    // Whether the edge `ei` leaves `v` toward `c`'s face side.
+    let leaves = |ei: usize, v: VertexKey, c: &Clip| -> Option<bool> {
         let e = b.edges.get(ei)?;
         let u = e.uses.first()?;
-        let forward = forward(u, u.iso?)?;
-        Some(forward * End::of(e, v)?.away())
+        let away = forward(u, u.iso?)? * End::of(e, v)?.away();
+        Some(away * c.side.into() > 0.0 || (closed(e) && cut_at(c) && away != 0.0))
     };
     // EVERY corner the two clips make must be convex. No corner: the two
     // lines cross where neither edge reaches, which the cover has already
@@ -10114,7 +10125,7 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
         d.edges
             .iter()
             .filter(|&&j| b.edges.get(j).is_some_and(|e| e.ends.contains(&v)))
-            .all(|&j| away(j, v).is_some_and(|s| s * c.side.into() > 0.0))
+            .all(|&j| leaves(j, v, c) == Some(true))
     };
     corners(b, c, d)
         .into_iter()
@@ -66318,6 +66329,80 @@ mod presentation_rows {
                 );
             }
         }
+    }
+
+    /// **A slit up to a cone's whole-turn rim has a corner with it on either
+    /// side** ([`convex`]): the 45° cone's cap `v ≤ 1`, its rim one closed
+    /// circle from vertex 2 round to it, and the ruling `u = 1` from the apex
+    /// to vertex 2 used both ways, a name for two edges. The cell at vertex 2
+    /// is read as its two sides, each a rectangle on its own side of the
+    /// ruling whose zero names that side's use. Red if a closed edge's corner
+    /// is read by one of its ends: one side is then not read in any cell there.
+    #[test]
+    fn a_slit_up_to_a_cones_closed_rim_has_a_corner_on_either_side() {
+        let s2 = core::f64::consts::FRAC_1_SQRT_2;
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let root = origin() + v3(1f64.cos() * s2, 1f64.sin() * s2, s2);
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+        };
+        let (dir, len) = geom_core::UnitVec3::chord(root - origin());
+        let mut slit = rim(9, [1, 2], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0));
+        slit.arc = Some((Curve3::line(origin(), dir), (iv0(0.0), len)));
+        let mut back = slit.uses[0].clone();
+        back.plus = false;
+        slit.uses.push(back);
+        let mut circle = rim(12, [2, 2], Axis::V, 1.0, (1.0, 1.0), (1.0 + TURN, 1.0));
+        circle.arc = Some((
+            Curve3::circle(
+                origin() + v3(0.0, 0.0, s2),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(iv0(s2)),
+                v3(1.0, 0.0, 0.0),
+            ),
+            (iv0(1.0), iv0(1.0 + TURN)),
+        ));
+        circle.uses[0].plus = false;
+        let mut b = Boundary {
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![slit, circle],
+            vertices: BTreeMap::from([(vertex(1), origin()), (vertex(2), root)]),
+            extent: Some([(1.0, 1.0 + TURN), (0.0, 1.0)]),
+            ..Boundary::default()
+        };
+        let facts = b.facts.get_or_insert_with(Facts::default);
+        facts.owns.insert(edge(9), [edge(40), edge(41)].into());
+        facts.sides.insert((edge(9), false), edge(40));
+        facts.sides.insert((edge(9), true), edge(41));
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(2)],
+        };
+        let piece = Piece {
+            toward: None,
+            face: face(1),
+            surface: &cone,
+            whole: false,
+            boundary: &b,
+            u: (0.99, 1.01),
+            v: (0.99, 1.0),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let read = present_chart(&piece, &[0], &[vertex(2)], band())
+            .unwrap_or_else(|e| panic!("the cell at the slit's root is presented: {e:?}"));
+        let mut sides: Vec<_> = read
+            .pieces()
+            .iter()
+            .map(|q| (q.zero.use_of(edge(9)), q.x))
+            .collect();
+        sides.sort_by(|a, b| a.1.0.total_cmp(&b.1.0));
+        assert_eq!(
+            sides,
+            [(Some(true), (0.99, 1.0)), (Some(false), (1.0, 1.01))],
+            "the two sides, each named by its use"
+        );
     }
 
     /// **The one-shared-vertex arm reads a corner at its vertex by its
